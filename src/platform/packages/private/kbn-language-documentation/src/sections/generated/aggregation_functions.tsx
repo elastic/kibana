@@ -32,15 +32,15 @@ export const functions = {
       description: {
         markdownContent: i18n.translate('languageDocumentation.documentationESQL.absent.markdown', {
           defaultMessage: `
-  ### ABSENT
-  Returns true if the input expression yields no non-null values within the current aggregation context. Otherwise it returns false.
+### ABSENT
+Returns true if the input expression yields no non-null values within the current aggregation context. Otherwise it returns false.
 
-  \`\`\`esql
-  FROM employees
-  | WHERE emp_no == 10020
-  | STATS is_absent = ABSENT(languages)
-  \`\`\`
-  `,
+\`\`\`esql
+FROM employees
+| WHERE emp_no == 10020
+| STATS is_absent = ABSENT(languages)
+\`\`\`
+`,
           description:
             'Text is in markdown. Do not translate function names, special characters, or field names like sum(bytes)',
           ignoreTag: true,
@@ -57,14 +57,14 @@ export const functions = {
       description: {
         markdownContent: i18n.translate('languageDocumentation.documentationESQL.avg.markdown', {
           defaultMessage: `
-  ### AVG
-  The average of a numeric field.
+### AVG
+The average of a numeric field.
 
-  \`\`\`esql
-  FROM employees
-  | STATS AVG(height)
-  \`\`\`
-  `,
+\`\`\`esql
+FROM employees
+| STATS AVG(height)
+\`\`\`
+`,
           description:
             'Text is in markdown. Do not translate function names, special characters, or field names like sum(bytes)',
           ignoreTag: true,
@@ -81,14 +81,14 @@ export const functions = {
       description: {
         markdownContent: i18n.translate('languageDocumentation.documentationESQL.count.markdown', {
           defaultMessage: `
-  ### COUNT
-  Returns the total number (count) of input values.
+### COUNT
+Returns the total number (count) of input values.
 
-  \`\`\`esql
-  FROM employees
-  | STATS COUNT(height)
-  \`\`\`
-  `,
+\`\`\`esql
+FROM employees
+| STATS COUNT(height)
+\`\`\`
+`,
           description:
             'Text is in markdown. Do not translate function names, special characters, or field names like sum(bytes)',
           ignoreTag: true,
@@ -107,16 +107,16 @@ export const functions = {
           'languageDocumentation.documentationESQL.count_distinct.markdown',
           {
             defaultMessage: `
-  ### COUNT DISTINCT
-  Returns the approximate number of distinct values.
+### COUNT DISTINCT
+Returns the approximate number of distinct values.
 
-  Note: [Counts are approximate](https://www.elastic.co/docs/reference/query-languages/esql/functions-operators/aggregation-functions/count_distinct#esql-agg-count-distinct-approximate).
+Note: [Counts are approximate](https://www.elastic.co/docs/reference/query-languages/esql/functions-operators/aggregation-functions/count_distinct#esql-agg-count-distinct-approximate).
 
-  \`\`\`esql
-  FROM hosts
-  | STATS COUNT_DISTINCT(ip0), COUNT_DISTINCT(ip1)
-  \`\`\`
-  `,
+\`\`\`esql
+FROM hosts
+| STATS COUNT_DISTINCT(ip0), COUNT_DISTINCT(ip1)
+\`\`\`
+`,
             description:
               'Text is in markdown. Do not translate function names, special characters, or field names like sum(bytes)',
             ignoreTag: true,
@@ -136,24 +136,24 @@ export const functions = {
           'languageDocumentation.documentationESQL.earliest.markdown',
           {
             defaultMessage: `
-  ### EARLIEST
-  An alias for [\`FIRST\`](https://www.elastic.co/docs/reference/query-languages/esql/functions-operators/aggregation-functions/first) where
-  the sort field (the second parameter) is implicit and is set to \`@timestamp\`.
+### EARLIEST
+An alias for [\`FIRST\`](https://www.elastic.co/docs/reference/query-languages/esql/functions-operators/aggregation-functions/first) where
+the sort field (the second parameter) is implicit and is set to \`@timestamp\`.
 
-  \`\`\`esql
-          @timestamp        |  name   | number
-  "2025-11-25T00:00:00.000Z | alpha   | 1"
-  "2025-11-25T00:00:01.000Z | alpha   | 2"
-  "2025-11-25T00:00:02.000Z | bravo   | null"
-  "2025-11-25T00:00:03.000Z | alpha   | 4"
-  "2025-11-25T00:00:04.000Z | bravo   | 5"
-  "2025-11-25T00:00:05.000Z | charlie | [6, 7, 8]"
-  "2025-11-25T00:00:06.000Z | delta   | null"
+\`\`\`esql
+        @timestamp        |  name   | number
+"2025-11-25T00:00:00.000Z | alpha   | 1"
+"2025-11-25T00:00:01.000Z | alpha   | 2"
+"2025-11-25T00:00:02.000Z | bravo   | null"
+"2025-11-25T00:00:03.000Z | alpha   | 4"
+"2025-11-25T00:00:04.000Z | bravo   | 5"
+"2025-11-25T00:00:05.000Z | charlie | [6, 7, 8]"
+"2025-11-25T00:00:06.000Z | delta   | null"
 
-  From dataset
-  | STATS value = EARLIEST(number)
-  \`\`\`
-  `,
+From dataset
+| STATS value = EARLIEST(number)
+\`\`\`
+`,
             description:
               'Text is in markdown. Do not translate function names, special characters, or field names like sum(bytes)',
             ignoreTag: true,
@@ -171,29 +171,29 @@ export const functions = {
       description: {
         markdownContent: i18n.translate('languageDocumentation.documentationESQL.first.markdown', {
           defaultMessage: `
-  ### FIRST
-  This function calculates the earliest occurrence of the search field
-  (the first parameter), where sorting order is determined by the sort
-  field (the second parameter). This sorting order is always ascending
-  and null values always sort last. Both fields support null,
-  single-valued, and multi-valued input. If the earliest sort field
-  value appears in multiple documents, this function is allowed to
-  return any corresponding search field value.
+### FIRST
+This function calculates the earliest occurrence of the search field
+(the first parameter), where sorting order is determined by the sort
+field (the second parameter). This sorting order is always ascending
+and null values always sort last. Both fields support null,
+single-valued, and multi-valued input. If the earliest sort field
+value appears in multiple documents, this function is allowed to
+return any corresponding search field value.
 
-  \`\`\`esql
-          @timestamp        |  name   | number
-  "2025-11-25T00:00:00.000Z | alpha   | 1"
-  "2025-11-25T00:00:01.000Z | alpha   | 2"
-  "2025-11-25T00:00:02.000Z | bravo   | null"
-  "2025-11-25T00:00:03.000Z | alpha   | 4"
-  "2025-11-25T00:00:04.000Z | bravo   | 5"
-  "2025-11-25T00:00:05.000Z | charlie | [6, 7, 8]"
-  "2025-11-25T00:00:06.000Z | delta   | null"
+\`\`\`esql
+        @timestamp        |  name   | number
+"2025-11-25T00:00:00.000Z | alpha   | 1"
+"2025-11-25T00:00:01.000Z | alpha   | 2"
+"2025-11-25T00:00:02.000Z | bravo   | null"
+"2025-11-25T00:00:03.000Z | alpha   | 4"
+"2025-11-25T00:00:04.000Z | bravo   | 5"
+"2025-11-25T00:00:05.000Z | charlie | [6, 7, 8]"
+"2025-11-25T00:00:06.000Z | delta   | null"
 
-  From dataset
-  | STATS first_val = FIRST(number, @timestamp)
-  \`\`\`
-  `,
+From dataset
+| STATS first_val = FIRST(number, @timestamp)
+\`\`\`
+`,
           description:
             'Text is in markdown. Do not translate function names, special characters, or field names like sum(bytes)',
           ignoreTag: true,
@@ -210,29 +210,29 @@ export const functions = {
       description: {
         markdownContent: i18n.translate('languageDocumentation.documentationESQL.last.markdown', {
           defaultMessage: `
-  ### LAST
-  This function calculates the latest occurrence of the search field
-  (the first parameter), where sorting order is determined by the sort
-  field (the second parameter). This sorting order is always ascending
-  and null values always sort last. Both fields support null,
-  single-valued, and multi-valued input. If the latest sort field
-  value appears in multiple documents, this function is allowed to
-  return any corresponding search field value.
+### LAST
+This function calculates the latest occurrence of the search field
+(the first parameter), where sorting order is determined by the sort
+field (the second parameter). This sorting order is always ascending
+and null values always sort last. Both fields support null,
+single-valued, and multi-valued input. If the latest sort field
+value appears in multiple documents, this function is allowed to
+return any corresponding search field value.
 
-  \`\`\`esql
-          @timestamp        |  name   | number
-  "2025-11-25T00:00:00.000Z | alpha   | 1"
-  "2025-11-25T00:00:01.000Z | alpha   | 2"
-  "2025-11-25T00:00:02.000Z | bravo   | null"
-  "2025-11-25T00:00:03.000Z | alpha   | 4"
-  "2025-11-25T00:00:04.000Z | bravo   | 5"
-  "2025-11-25T00:00:05.000Z | charlie | [6, 7, 8]"
-  "2025-11-25T00:00:06.000Z | delta   | null"
+\`\`\`esql
+        @timestamp        |  name   | number
+"2025-11-25T00:00:00.000Z | alpha   | 1"
+"2025-11-25T00:00:01.000Z | alpha   | 2"
+"2025-11-25T00:00:02.000Z | bravo   | null"
+"2025-11-25T00:00:03.000Z | alpha   | 4"
+"2025-11-25T00:00:04.000Z | bravo   | 5"
+"2025-11-25T00:00:05.000Z | charlie | [6, 7, 8]"
+"2025-11-25T00:00:06.000Z | delta   | null"
 
-  From dataset
-  | STATS last_val = LAST(number, @timestamp) BY name
-  \`\`\`
-  `,
+From dataset
+| STATS last_val = LAST(number, @timestamp) BY name
+\`\`\`
+`,
           description:
             'Text is in markdown. Do not translate function names, special characters, or field names like sum(bytes)',
           ignoreTag: true,
@@ -249,24 +249,24 @@ export const functions = {
       description: {
         markdownContent: i18n.translate('languageDocumentation.documentationESQL.latest.markdown', {
           defaultMessage: `
-  ### LATEST
-  An alias for [\`LAST\`](https://www.elastic.co/docs/reference/query-languages/esql/functions-operators/aggregation-functions/last) where
-  the sort field (the second parameter) is implicit and is set to \`@timestamp\`.
+### LATEST
+An alias for [\`LAST\`](https://www.elastic.co/docs/reference/query-languages/esql/functions-operators/aggregation-functions/last) where
+the sort field (the second parameter) is implicit and is set to \`@timestamp\`.
 
-  \`\`\`esql
-          @timestamp        |  name   | number
-  "2025-11-25T00:00:00.000Z | alpha   | 1"
-  "2025-11-25T00:00:01.000Z | alpha   | 2"
-  "2025-11-25T00:00:02.000Z | bravo   | null"
-  "2025-11-25T00:00:03.000Z | alpha   | 4"
-  "2025-11-25T00:00:04.000Z | bravo   | 5"
-  "2025-11-25T00:00:05.000Z | charlie | [6, 7, 8]"
-  "2025-11-25T00:00:06.000Z | delta   | null"
+\`\`\`esql
+        @timestamp        |  name   | number
+"2025-11-25T00:00:00.000Z | alpha   | 1"
+"2025-11-25T00:00:01.000Z | alpha   | 2"
+"2025-11-25T00:00:02.000Z | bravo   | null"
+"2025-11-25T00:00:03.000Z | alpha   | 4"
+"2025-11-25T00:00:04.000Z | bravo   | 5"
+"2025-11-25T00:00:05.000Z | charlie | [6, 7, 8]"
+"2025-11-25T00:00:06.000Z | delta   | null"
 
-  From dataset
-  | STATS last_val = LATEST(number) BY name
-  \`\`\`
-  `,
+From dataset
+| STATS last_val = LATEST(number) BY name
+\`\`\`
+`,
           description:
             'Text is in markdown. Do not translate function names, special characters, or field names like sum(bytes)',
           ignoreTag: true,
@@ -283,14 +283,14 @@ export const functions = {
       description: {
         markdownContent: i18n.translate('languageDocumentation.documentationESQL.max.markdown', {
           defaultMessage: `
-  ### MAX
-  The maximum value of a field.
+### MAX
+The maximum value of a field.
 
-  \`\`\`esql
-  FROM employees
-  | STATS MAX(languages)
-  \`\`\`
-  `,
+\`\`\`esql
+FROM employees
+| STATS MAX(languages)
+\`\`\`
+`,
           description:
             'Text is in markdown. Do not translate function names, special characters, or field names like sum(bytes)',
           ignoreTag: true,
@@ -307,16 +307,16 @@ export const functions = {
       description: {
         markdownContent: i18n.translate('languageDocumentation.documentationESQL.median.markdown', {
           defaultMessage: `
-  ### MEDIAN
-  The value that is greater than half of all values and less than half of all values, also known as the 50% [\`PERCENTILE\`](https://www.elastic.co/docs/reference/query-languages/esql/functions-operators/aggregation-functions/percentile).
+### MEDIAN
+The value that is greater than half of all values and less than half of all values, also known as the 50% [\`PERCENTILE\`](https://www.elastic.co/docs/reference/query-languages/esql/functions-operators/aggregation-functions/percentile).
 
-  Note: Like [\`PERCENTILE\`](https://www.elastic.co/docs/reference/query-languages/esql/functions-operators/aggregation-functions/percentile), \`MEDIAN\` is [usually approximate](https://www.elastic.co/docs/reference/query-languages/esql/functions-operators/aggregation-functions/percentile#esql-percentile-approximate).
+Note: Like [\`PERCENTILE\`](https://www.elastic.co/docs/reference/query-languages/esql/functions-operators/aggregation-functions/percentile), \`MEDIAN\` is [usually approximate](https://www.elastic.co/docs/reference/query-languages/esql/functions-operators/aggregation-functions/percentile#esql-percentile-approximate).
 
-  \`\`\`esql
-  FROM employees
-  | STATS MEDIAN(salary), PERCENTILE(salary, 50)
-  \`\`\`
-  `,
+\`\`\`esql
+FROM employees
+| STATS MEDIAN(salary), PERCENTILE(salary, 50)
+\`\`\`
+`,
           description:
             'Text is in markdown. Do not translate function names, special characters, or field names like sum(bytes)',
           ignoreTag: true,
@@ -335,18 +335,18 @@ export const functions = {
           'languageDocumentation.documentationESQL.median_absolute_deviation.markdown',
           {
             defaultMessage: `
-  ### MEDIAN ABSOLUTE DEVIATION
-  Returns the median absolute deviation, a measure of variability. It is a robust statistic, meaning that it is useful for describing data that may have outliers, or may not be normally distributed. For such data it can be more descriptive than standard deviation.
+### MEDIAN ABSOLUTE DEVIATION
+Returns the median absolute deviation, a measure of variability. It is a robust statistic, meaning that it is useful for describing data that may have outliers, or may not be normally distributed. For such data it can be more descriptive than standard deviation.
 
-  It is calculated as the median of each data point’s deviation from the median of the entire sample. That is, for a random variable \`X\`, the median absolute deviation is \`median(|median(X) - X|)\`.
+It is calculated as the median of each data point’s deviation from the median of the entire sample. That is, for a random variable \`X\`, the median absolute deviation is \`median(|median(X) - X|)\`.
 
-  Note: Like [\`PERCENTILE\`](https://www.elastic.co/docs/reference/query-languages/esql/functions-operators/aggregation-functions/percentile), \`MEDIAN_ABSOLUTE_DEVIATION\` is [usually approximate](https://www.elastic.co/docs/reference/query-languages/esql/functions-operators/aggregation-functions/percentile#esql-percentile-approximate).
+Note: Like [\`PERCENTILE\`](https://www.elastic.co/docs/reference/query-languages/esql/functions-operators/aggregation-functions/percentile), \`MEDIAN_ABSOLUTE_DEVIATION\` is [usually approximate](https://www.elastic.co/docs/reference/query-languages/esql/functions-operators/aggregation-functions/percentile#esql-percentile-approximate).
 
-  \`\`\`esql
-  FROM employees
-  | STATS MEDIAN(salary), MEDIAN_ABSOLUTE_DEVIATION(salary)
-  \`\`\`
-  `,
+\`\`\`esql
+FROM employees
+| STATS MEDIAN(salary), MEDIAN_ABSOLUTE_DEVIATION(salary)
+\`\`\`
+`,
             description:
               'Text is in markdown. Do not translate function names, special characters, or field names like sum(bytes)',
             ignoreTag: true,
@@ -364,14 +364,14 @@ export const functions = {
       description: {
         markdownContent: i18n.translate('languageDocumentation.documentationESQL.min.markdown', {
           defaultMessage: `
-  ### MIN
-  The minimum value of a field.
+### MIN
+The minimum value of a field.
 
-  \`\`\`esql
-  FROM employees
-  | STATS MIN(languages)
-  \`\`\`
-  `,
+\`\`\`esql
+FROM employees
+| STATS MIN(languages)
+\`\`\`
+`,
           description:
             'Text is in markdown. Do not translate function names, special characters, or field names like sum(bytes)',
           ignoreTag: true,
@@ -390,16 +390,16 @@ export const functions = {
           'languageDocumentation.documentationESQL.percentile.markdown',
           {
             defaultMessage: `
-  ### PERCENTILE
-  Returns the value at which a certain percentage of observed values occur. For example, the 95th percentile is the value which is greater than 95% of the observed values and the 50th percentile is the \`MEDIAN\`.
+### PERCENTILE
+Returns the value at which a certain percentage of observed values occur. For example, the 95th percentile is the value which is greater than 95% of the observed values and the 50th percentile is the \`MEDIAN\`.
 
-  \`\`\`esql
-  FROM employees
-  | STATS p0 = PERCENTILE(salary,  0)
-       , p50 = PERCENTILE(salary, 50)
-       , p99 = PERCENTILE(salary, 99)
-  \`\`\`
-  `,
+\`\`\`esql
+FROM employees
+| STATS p0 = PERCENTILE(salary,  0)
+     , p50 = PERCENTILE(salary, 50)
+     , p99 = PERCENTILE(salary, 99)
+\`\`\`
+`,
             description:
               'Text is in markdown. Do not translate function names, special characters, or field names like sum(bytes)',
             ignoreTag: true,
@@ -419,14 +419,14 @@ export const functions = {
           'languageDocumentation.documentationESQL.present.markdown',
           {
             defaultMessage: `
-  ### PRESENT
-  Returns true if the input expression yields any non-null values within the current aggregation context. Otherwise it returns false.
+### PRESENT
+Returns true if the input expression yields any non-null values within the current aggregation context. Otherwise it returns false.
 
-  \`\`\`esql
-  FROM employees
-  | STATS is_present = PRESENT(languages)
-  \`\`\`
-  `,
+\`\`\`esql
+FROM employees
+| STATS is_present = PRESENT(languages)
+\`\`\`
+`,
             description:
               'Text is in markdown. Do not translate function names, special characters, or field names like sum(bytes)',
             ignoreTag: true,
@@ -444,14 +444,14 @@ export const functions = {
       description: {
         markdownContent: i18n.translate('languageDocumentation.documentationESQL.sample.markdown', {
           defaultMessage: `
-  ### SAMPLE
-  Collects sample values for a field.
+### SAMPLE
+Collects sample values for a field.
 
-  \`\`\`esql
-  FROM sample_data
-  | STATS sample_messages = SAMPLE(message, 3)
-  \`\`\`
-  `,
+\`\`\`esql
+FROM sample_data
+| STATS sample_messages = SAMPLE(message, 3)
+\`\`\`
+`,
           description:
             'Text is in markdown. Do not translate function names, special characters, or field names like sum(bytes)',
           ignoreTag: true,
@@ -470,14 +470,14 @@ export const functions = {
           'languageDocumentation.documentationESQL.sparkline.markdown',
           {
             defaultMessage: `
-  ### SPARKLINE
-  The values representing the y-axis values of a sparkline graph for a given aggregation over a period of time.
+### SPARKLINE
+The values representing the y-axis values of a sparkline graph for a given aggregation over a period of time.
 
-  \`\`\`esql
-  FROM employees
-  | STATS sparkline = SPARKLINE(COUNT(*), hire_date, 20, "1985-01-01T00:00:00Z", "1985-12-31T00:00:00Z")
-  \`\`\`
-  `,
+\`\`\`esql
+FROM employees
+| STATS sparkline = SPARKLINE(COUNT(*), hire_date, 20, "1985-01-01T00:00:00Z", "1985-12-31T00:00:00Z")
+\`\`\`
+`,
             description:
               'Text is in markdown. Do not translate function names, special characters, or field names like sum(bytes)',
             ignoreTag: true,
@@ -506,15 +506,15 @@ export const functions = {
           'languageDocumentation.documentationESQL.st_centroid_agg.markdown',
           {
             defaultMessage: `
-  ### ST CENTROID AGG
-  Calculate the spatial centroid over a field with spatial geometry type.
-  Supports \`geo_point\` and \`cartesian_point\`, as well as \`geo_shape\` and \`cartesian_shape\`.
+### ST CENTROID AGG
+Calculate the spatial centroid over a field with spatial geometry type.
+Supports \`geo_point\` and \`cartesian_point\`, as well as \`geo_shape\` and \`cartesian_shape\`.
 
-  \`\`\`esql
-  FROM airports
-  | STATS centroid=ST_CENTROID_AGG(location)
-  \`\`\`
-  `,
+\`\`\`esql
+FROM airports
+| STATS centroid=ST_CENTROID_AGG(location)
+\`\`\`
+`,
             description:
               'Text is in markdown. Do not translate function names, special characters, or field names like sum(bytes)',
             ignoreTag: true,
@@ -543,15 +543,15 @@ export const functions = {
           'languageDocumentation.documentationESQL.st_extent_agg.markdown',
           {
             defaultMessage: `
-  ### ST EXTENT AGG
-  Calculate the spatial extent over a field with geometry type. Returns a bounding box for all values of the field.
+### ST EXTENT AGG
+Calculate the spatial extent over a field with geometry type. Returns a bounding box for all values of the field.
 
-  \`\`\`esql
-  FROM airports
-  | WHERE country == "India"
-  | STATS extent = ST_EXTENT_AGG(location)
-  \`\`\`
-  `,
+\`\`\`esql
+FROM airports
+| WHERE country == "India"
+| STATS extent = ST_EXTENT_AGG(location)
+\`\`\`
+`,
             description:
               'Text is in markdown. Do not translate function names, special characters, or field names like sum(bytes)',
             ignoreTag: true,
@@ -571,14 +571,14 @@ export const functions = {
           'languageDocumentation.documentationESQL.std_dev.markdown',
           {
             defaultMessage: `
-  ### STD DEV
-  The population standard deviation of a numeric field.
+### STD DEV
+The population standard deviation of a numeric field.
 
-  \`\`\`esql
-  FROM employees
-  | STATS std_dev_height = STD_DEV(height)
-  \`\`\`
-  `,
+\`\`\`esql
+FROM employees
+| STATS std_dev_height = STD_DEV(height)
+\`\`\`
+`,
             description:
               'Text is in markdown. Do not translate function names, special characters, or field names like sum(bytes)',
             ignoreTag: true,
@@ -596,14 +596,14 @@ export const functions = {
       description: {
         markdownContent: i18n.translate('languageDocumentation.documentationESQL.sum.markdown', {
           defaultMessage: `
-  ### SUM
-  The sum of a numeric expression.
+### SUM
+The sum of a numeric expression.
 
-  \`\`\`esql
-  FROM employees
-  | STATS SUM(languages)
-  \`\`\`
-  `,
+\`\`\`esql
+FROM employees
+| STATS SUM(languages)
+\`\`\`
+`,
           description:
             'Text is in markdown. Do not translate function names, special characters, or field names like sum(bytes)',
           ignoreTag: true,
@@ -620,14 +620,14 @@ export const functions = {
       description: {
         markdownContent: i18n.translate('languageDocumentation.documentationESQL.top.markdown', {
           defaultMessage: `
-  ### TOP
-  Collects the top values for a field. Includes repeated values.
+### TOP
+Collects the top values for a field. Includes repeated values.
 
-  \`\`\`esql
-  FROM employees
-  | STATS top_salaries = TOP(salary, 3, "desc"), top_salary = MAX(salary)
-  \`\`\`
-  `,
+\`\`\`esql
+FROM employees
+| STATS top_salaries = TOP(salary, 3, "desc"), top_salary = MAX(salary)
+\`\`\`
+`,
           description:
             'Text is in markdown. Do not translate function names, special characters, or field names like sum(bytes)',
           ignoreTag: true,
@@ -644,18 +644,18 @@ export const functions = {
       description: {
         markdownContent: i18n.translate('languageDocumentation.documentationESQL.values.markdown', {
           defaultMessage: `
-  ### VALUES
-  Returns unique (deduplicated) values as a multivalued field. The order of the returned values isn’t guaranteed.
-  If you need the values returned in order use
-  [\`MV_SORT\`](https://www.elastic.co/docs/reference/query-languages/esql/functions-operators/mv-functions/mv_sort).
+### VALUES
+Returns unique (deduplicated) values as a multivalued field. The order of the returned values isn’t guaranteed.
+If you need the values returned in order use
+[\`MV_SORT\`](https://www.elastic.co/docs/reference/query-languages/esql/functions-operators/mv-functions/mv_sort).
 
-  \`\`\`esql
-  FROM employees
-  | EVAL first_letter = SUBSTRING(first_name, 0, 1)
-  | STATS first_name = MV_SORT(VALUES(first_name)) BY first_letter
-  | SORT first_letter
-  \`\`\`
-  `,
+\`\`\`esql
+FROM employees
+| EVAL first_letter = SUBSTRING(first_name, 0, 1)
+| STATS first_name = MV_SORT(VALUES(first_name)) BY first_letter
+| SORT first_letter
+\`\`\`
+`,
           description:
             'Text is in markdown. Do not translate function names, special characters, or field names like sum(bytes)',
           ignoreTag: true,
@@ -674,14 +674,14 @@ export const functions = {
           'languageDocumentation.documentationESQL.variance.markdown',
           {
             defaultMessage: `
-  ### VARIANCE
-  The population variance of a numeric field.
+### VARIANCE
+The population variance of a numeric field.
 
-  \`\`\`esql
-  FROM employees
-  | STATS var_height = VARIANCE(height)
-  \`\`\`
-  `,
+\`\`\`esql
+FROM employees
+| STATS var_height = VARIANCE(height)
+\`\`\`
+`,
             description:
               'Text is in markdown. Do not translate function names, special characters, or field names like sum(bytes)',
             ignoreTag: true,
@@ -701,17 +701,17 @@ export const functions = {
           'languageDocumentation.documentationESQL.weighted_avg.markdown',
           {
             defaultMessage: `
-  ### WEIGHTED AVG
-  The weighted average of a numeric expression.
+### WEIGHTED AVG
+The weighted average of a numeric expression.
 
-  \`\`\`esql
-  FROM employees
-  | STATS w_avg = WEIGHTED_AVG(salary, height) BY languages
-  | EVAL w_avg = ROUND(w_avg)
-  | KEEP w_avg, languages
-  | SORT languages
-  \`\`\`
-  `,
+\`\`\`esql
+FROM employees
+| STATS w_avg = WEIGHTED_AVG(salary, height) BY languages
+| EVAL w_avg = ROUND(w_avg)
+| KEEP w_avg, languages
+| SORT languages
+\`\`\`
+`,
             description:
               'Text is in markdown. Do not translate function names, special characters, or field names like sum(bytes)',
             ignoreTag: true,

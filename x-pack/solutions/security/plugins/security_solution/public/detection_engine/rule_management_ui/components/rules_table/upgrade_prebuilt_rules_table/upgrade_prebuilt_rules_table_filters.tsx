@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { EuiFilterGroup, EuiFlexGroup, EuiFlexItem } from '@elastic/eui';
+import { EuiFilterButton, EuiFilterGroup, EuiFlexGroup, EuiFlexItem } from '@elastic/eui';
 import { isEqual } from 'lodash/fp';
 import React, { useCallback } from 'react';
 import styled from 'styled-components';
@@ -14,6 +14,7 @@ import { usePrebuiltRulesCustomizationStatus } from '../../../../rule_management
 import { RuleSearchField } from '../rules_table_filters/rule_search_field';
 import { TagsFilterPopover } from '../rules_table_filters/tags_filter_popover';
 import * as i18n from './translations';
+import { ENABLED_RULES, DISABLED_RULES } from '../../../../common/translations';
 import { useUpgradePrebuiltRulesTableContext } from './upgrade_prebuilt_rules_table_context';
 import { RuleCustomizationFilterPopover } from './upgrade_rule_customization_filter_popover';
 
@@ -28,12 +29,23 @@ const FilterWrapper = styled(EuiFlexGroup)`
 const UpgradePrebuiltRulesTableFiltersComponent = () => {
   const {
     state: { filterOptions, tags },
-    actions: { setFilterOptions },
+    actions: { setFilterOptions, setPagination },
   } = useUpgradePrebuiltRulesTableContext();
 
   const { isRulesCustomizationEnabled } = usePrebuiltRulesCustomizationStatus();
 
-  const { tags: selectedTags, customization_status: customizationStatus } = filterOptions;
+  const { tags: selectedTags, customization_status: customizationStatus, enabled } = filterOptions;
+
+  const handleEnabledChange = useCallback(
+    (value: boolean) => {
+      setFilterOptions((filters) => ({
+        ...filters,
+        enabled: filters.enabled === value ? undefined : value,
+      }));
+      setPagination((pagination) => ({ ...pagination, page: 1 }));
+    },
+    [setFilterOptions, setPagination]
+  );
 
   const handleOnSearch = useCallback(
     (nameString: string) => {
@@ -76,6 +88,27 @@ const UpgradePrebuiltRulesTableFiltersComponent = () => {
       />
       <EuiFlexItem grow={false}>
         <EuiFlexGroup gutterSize="s">
+          <EuiFilterGroup>
+            <EuiFilterButton
+              isToggle
+              isSelected={enabled === true}
+              hasActiveFilters={enabled === true}
+              onClick={() => handleEnabledChange(true)}
+              data-test-subj="upgradeRulesEnabledRulesFilterButton"
+              withNext
+            >
+              {ENABLED_RULES}
+            </EuiFilterButton>
+            <EuiFilterButton
+              isToggle
+              isSelected={enabled === false}
+              hasActiveFilters={enabled === false}
+              onClick={() => handleEnabledChange(false)}
+              data-test-subj="upgradeRulesDisabledRulesFilterButton"
+            >
+              {DISABLED_RULES}
+            </EuiFilterButton>
+          </EuiFilterGroup>
           {isRulesCustomizationEnabled && (
             <EuiFilterGroup>
               <RuleCustomizationFilterPopover

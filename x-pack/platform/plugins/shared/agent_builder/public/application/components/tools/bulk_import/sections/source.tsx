@@ -17,6 +17,7 @@ import { Controller, useFormContext, useWatch } from 'react-hook-form';
 import { useListConnectors, useListMcpTools } from '../../../../hooks/tools/use_mcp_connectors';
 import { labels } from '../../../../utils/i18n';
 import { ToolFormSection } from '../../form/components/tool_form_section';
+import { IncludeMetadataCheckbox } from '../../form/components/mcp/include_metadata_checkbox';
 import { useAddMcpServerFlyout } from '../../form/hooks/use_add_mcp_server_flyout';
 import type { BulkImportMcpToolsFormData } from '../types';
 import { McpToolsSelectionTable } from '../mcp_tools_selection_table';
@@ -155,6 +156,8 @@ export const SourceSection = () => {
             )}
           />
         </EuiFormRow>
+
+        <IncludeMetadataCheckbox />
       </ToolFormSection>
       {isCreateMcpServerFlyoutOpen && createMcpServerFlyout}
     </>

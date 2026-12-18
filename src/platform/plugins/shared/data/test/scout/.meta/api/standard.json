@@ -1,9 +1,189 @@
 {
-  "sha1": "8ac52c8ef064d6b0624497ed47f61cd60f9c3022",
+  "sha1": "a3b914878a63ded4a5f1cd45683e2d8c2984644e",
   "testChannels": [
     "ci-on-commit"
   ],
   "tests": [
+    {
+      "id": "c2396b124788b27-ec81396f33929ce",
+      "title": "ES date rounding parity for ES|QL bucket keys roundToBucketKey matches ES|QL BUCKET: Rome clocks go back",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_bucket_keys.spec.ts",
+        "line": 237,
+        "column": 30
+      }
+    },
+    {
+      "id": "c2396b124788b27-dfaa7e75a9195aa",
+      "title": "ES date rounding parity for ES|QL bucket keys roundToBucketKey matches ES|QL BUCKET: Rome clocks go forward",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_bucket_keys.spec.ts",
+        "line": 237,
+        "column": 30
+      }
+    },
+    {
+      "id": "c2396b124788b27-63bfb3e156e31e0",
+      "title": "ES date rounding parity for ES|QL bucket keys roundToBucketKey matches ES|QL BUCKET: New York clocks go back",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_bucket_keys.spec.ts",
+        "line": 237,
+        "column": 30
+      }
+    },
+    {
+      "id": "c2396b124788b27-eedb12894413e00",
+      "title": "ES date rounding parity for ES|QL bucket keys roundToBucketKey matches ES|QL BUCKET: New York clocks go forward",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_bucket_keys.spec.ts",
+        "line": 237,
+        "column": 30
+      }
+    },
+    {
+      "id": "c2396b124788b27-87b9749a1d83ed1",
+      "title": "ES date rounding parity for ES|QL bucket keys roundToBucketKey matches ES|QL BUCKET: St. Johns rollback one minute after midnight",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_bucket_keys.spec.ts",
+        "line": 237,
+        "column": 30
+      }
+    },
+    {
+      "id": "c2396b124788b27-b97fb0751d970e0",
+      "title": "ES date rounding parity for ES|QL bucket keys roundToBucketKey matches ES|QL BUCKET: Santiago skipped midnight",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_bucket_keys.spec.ts",
+        "line": 237,
+        "column": 30
+      }
+    },
+    {
+      "id": "c2396b124788b27-4e583dc684e6a53",
+      "title": "ES date rounding parity for ES|QL bucket keys roundToBucketKey matches ES|QL BUCKET: New York ISO weeks across the clock change",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_bucket_keys.spec.ts",
+        "line": 237,
+        "column": 30
+      }
+    },
+    {
+      "id": "c2396b124788b27-af7dc128e615be9",
+      "title": "ES date rounding parity for ES|QL bucket keys roundToBucketKey matches ES|QL BUCKET: Rome months and month multiples",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_bucket_keys.spec.ts",
+        "line": 237,
+        "column": 30
+      }
+    },
+    {
+      "id": "c2396b124788b27-f5f46bcbd20e1e5",
+      "title": "ES date rounding parity for ES|QL bucket keys roundToBucketKey matches ES|QL BUCKET: UTC year multiples",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_bucket_keys.spec.ts",
+        "line": 237,
+        "column": 30
+      }
+    },
     {
       "id": "641219711c48a84-f1cec04c368de2f",
       "title": "KQL telemetry API should increment the opt *in* counter in the kql-telemetry document and report success",
@@ -20,7 +200,7 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/data/test/scout/api/tests/kql_telemetry.spec.ts",
-        "line": 53,
+        "line": 54,
         "column": 43
       }
     },
@@ -40,8 +220,28 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/data/test/scout/api/tests/kql_telemetry.spec.ts",
-        "line": 53,
+        "line": 54,
         "column": 43
+      }
+    },
+    {
+      "id": "641219711c48a84-1489d4f5d11c352",
+      "title": "KQL telemetry API should reject an unauthenticated request",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/kql_telemetry.spec.ts",
+        "line": 64,
+        "column": 18
       }
     },
     {
@@ -60,8 +260,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/data/test/scout/api/tests/kql_telemetry.spec.ts",
-        "line": 80,
-        "column": 5
+        "line": 89,
+        "column": 42
       }
     },
     {
@@ -80,8 +280,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/data/test/scout/api/tests/kql_telemetry.spec.ts",
-        "line": 80,
-        "column": 5
+        "line": 89,
+        "column": 42
       }
     },
     {
@@ -100,8 +300,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/data/test/scout/api/tests/kql_telemetry.spec.ts",
-        "line": 80,
-        "column": 5
+        "line": 89,
+        "column": 42
       }
     },
     {
@@ -120,8 +320,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/data/test/scout/api/tests/kql_telemetry.spec.ts",
-        "line": 80,
-        "column": 5
+        "line": 89,
+        "column": 42
       }
     },
     {
@@ -140,8 +340,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/data/test/scout/api/tests/kql_telemetry.spec.ts",
-        "line": 80,
-        "column": 5
+        "line": 89,
+        "column": 42
       }
     },
     {
@@ -525,6 +725,466 @@
       }
     },
     {
+      "id": "395668710c0e10d-1be3ba18e0e01d3",
+      "title": "Saved queries API find: should match non-ASCII titles for Han only search",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/saved_queries.spec.ts",
+        "line": 600,
+        "column": 31
+      }
+    },
+    {
+      "id": "395668710c0e10d-24fbfb87d3a94b0",
+      "title": "Saved queries API find: should match non-ASCII titles for Han substring search",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/saved_queries.spec.ts",
+        "line": 600,
+        "column": 31
+      }
+    },
+    {
+      "id": "395668710c0e10d-d0537a281cbb19c",
+      "title": "Saved queries API find: should match non-ASCII titles for Han mixed with an uppercase ASCII word search",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/saved_queries.spec.ts",
+        "line": 600,
+        "column": 31
+      }
+    },
+    {
+      "id": "395668710c0e10d-c136e3ddea82fb6",
+      "title": "Saved queries API find: should match non-ASCII titles for Hiragana search",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/saved_queries.spec.ts",
+        "line": 600,
+        "column": 31
+      }
+    },
+    {
+      "id": "395668710c0e10d-fb9d3e53322ebd7",
+      "title": "Saved queries API find: should match non-ASCII titles for Katakana search",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/saved_queries.spec.ts",
+        "line": 600,
+        "column": 31
+      }
+    },
+    {
+      "id": "395668710c0e10d-665cd65d771b7b1",
+      "title": "Saved queries API find: should match non-ASCII titles for Katakana substring search",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/saved_queries.spec.ts",
+        "line": 600,
+        "column": 31
+      }
+    },
+    {
+      "id": "395668710c0e10d-1bdd98c352b5c74",
+      "title": "Saved queries API find: should match non-ASCII titles for Hangul search",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/saved_queries.spec.ts",
+        "line": 600,
+        "column": 31
+      }
+    },
+    {
+      "id": "395668710c0e10d-8e9b8db77adf427",
+      "title": "Saved queries API find: should match non-ASCII titles for Cyrillic search",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/saved_queries.spec.ts",
+        "line": 600,
+        "column": 31
+      }
+    },
+    {
+      "id": "395668710c0e10d-c6740d9a5fe7b2f",
+      "title": "Saved queries API find: should match non-ASCII titles for Cyrillic with different case search",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/saved_queries.spec.ts",
+        "line": 600,
+        "column": 31
+      }
+    },
+    {
+      "id": "395668710c0e10d-2354480b5c14424",
+      "title": "Saved queries API find: should match non-ASCII titles for Cyrillic substring search",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/saved_queries.spec.ts",
+        "line": 600,
+        "column": 31
+      }
+    },
+    {
+      "id": "395668710c0e10d-80553ebc5e4b78e",
+      "title": "Saved queries API find: should match non-ASCII titles for accented Latin search",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/saved_queries.spec.ts",
+        "line": 600,
+        "column": 31
+      }
+    },
+    {
+      "id": "395668710c0e10d-964a1f7dc7abee4",
+      "title": "Saved queries API find: should match non-ASCII titles for accented Latin typed with combining marks search",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/saved_queries.spec.ts",
+        "line": 600,
+        "column": 31
+      }
+    },
+    {
+      "id": "395668710c0e10d-f5615d26bdf13e9",
+      "title": "Saved queries API find: should match non-ASCII titles for Thai substring search",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/saved_queries.spec.ts",
+        "line": 600,
+        "column": 31
+      }
+    },
+    {
+      "id": "395668710c0e10d-adb1c7b52a1eea2",
+      "title": "Saved queries API find: should match non-ASCII titles for partial middle word search",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/saved_queries.spec.ts",
+        "line": 600,
+        "column": 31
+      }
+    },
+    {
+      "id": "395668710c0e10d-1d5bec3205de4c5",
+      "title": "Saved queries API find: should match non-ASCII titles for a standalone and word search",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/saved_queries.spec.ts",
+        "line": 600,
+        "column": 31
+      }
+    },
+    {
+      "id": "395668710c0e10d-44508a3cbcff490",
+      "title": "Saved queries API find: should match non-ASCII titles for a standalone or word search",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/saved_queries.spec.ts",
+        "line": 600,
+        "column": 31
+      }
+    },
+    {
+      "id": "395668710c0e10d-d034458cf7dbc1a",
+      "title": "Saved queries API find: should match non-ASCII titles for a standalone not word search",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/saved_queries.spec.ts",
+        "line": 600,
+        "column": 31
+      }
+    },
+    {
+      "id": "395668710c0e10d-3ae7f66f48e8534",
+      "title": "Saved queries API find: should match non-ASCII titles for not inside a word search",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/saved_queries.spec.ts",
+        "line": 600,
+        "column": 31
+      }
+    },
+    {
+      "id": "395668710c0e10d-6239f095a0f1b87",
+      "title": "Saved queries API find: should match non-ASCII titles for accented Latin stored with combining marks search",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/saved_queries.spec.ts",
+        "line": 600,
+        "column": 31
+      }
+    },
+    {
+      "id": "395668710c0e10d-48eb3898554d713",
+      "title": "Saved queries API find: should match non-ASCII titles for accented Latin typed and stored with combining marks search",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/saved_queries.spec.ts",
+        "line": 600,
+        "column": 31
+      }
+    },
+    {
+      "id": "395668710c0e10d-b081199d9e0bac4",
+      "title": "Saved queries API find: should match non-ASCII titles for Arabic search",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/saved_queries.spec.ts",
+        "line": 600,
+        "column": 31
+      }
+    },
+    {
+      "id": "395668710c0e10d-da5d9a2c964a565",
+      "title": "Saved queries API find: should still return every query when the search has no searchable characters",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/saved_queries.spec.ts",
+        "line": 617,
+        "column": 27
+      }
+    },
+    {
+      "id": "395668710c0e10d-c4dc483123b2e8e",
+      "title": "Saved queries API find: should keep matching ASCII words of a mixed-script title",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/saved_queries.spec.ts",
+        "line": 633,
+        "column": 27
+      }
+    },
+    {
       "id": "395668710c0e10d-20fd96aa39e0085",
       "title": "Saved queries API count: should return 200 for saved query count",
       "expectedStatus": "passed",
@@ -540,8 +1200,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/data/test/scout/api/tests/saved_queries.spec.ts",
-        "line": 302,
-        "column": 14
+        "line": 651,
+        "column": 27
       }
     },
     {
@@ -560,8 +1220,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/data/test/scout/api/tests/saved_queries.spec.ts",
-        "line": 304,
-        "column": 71
+        "line": 654,
+        "column": 27
       }
     },
     {
@@ -580,8 +1240,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/data/test/scout/api/tests/saved_queries.spec.ts",
-        "line": 318,
-        "column": 24
+        "line": 668,
+        "column": 27
       }
     },
     {
@@ -600,8 +1260,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/data/test/scout/api/tests/saved_queries.spec.ts",
-        "line": 325,
-        "column": 11
+        "line": 675,
+        "column": 27
       }
     },
     {
@@ -620,8 +1280,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/data/test/scout/api/tests/saved_queries.spec.ts",
-        "line": 329,
-        "column": 98
+        "line": 682,
+        "column": 27
       }
     },
     {
@@ -642,6 +1302,20 @@
         "file": "src/platform/plugins/shared/data/test/scout/api/tests/saved_query_shared_delete.spec.ts",
         "line": 38,
         "column": 23
+      }
+    },
+    {
+      "id": "4a974bedd6571c4-5517d0ff8e63591",
+      "title": "eql search strategy - long polling (SNAPSHOT only) holds a poll open until the search completes when pollLength is set",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/search/eql_long_poll.spec.ts",
+        "line": 32,
+        "column": 79
       }
     },
     {
@@ -849,6 +1523,22 @@
       }
     },
     {
+      "id": "0faec1c28709e23-8d2bd49e9ed36c2",
+      "title": "ese search - long polling (SNAPSHOT only) holds a poll open until the search completes when pollLength is set",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/search/ese_long_poll.spec.ts",
+        "line": 38,
+        "column": 7
+      }
+    },
+    {
       "id": "d31b6baf5ea7a72-e563cb6fd7a2342",
       "title": "ese search - post async (SNAPSHOT only) should return 200 with search id and partial response if wait_for_completion_timeout is not long enough",
       "expectedStatus": "passed",
@@ -1014,8 +1704,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/data/test/scout/api/tests/search/ese_rollup.spec.ts",
-        "line": 19,
-        "column": 57
+        "line": 25,
+        "column": 11
       }
     },
     {
@@ -1028,8 +1718,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/data/test/scout/api/tests/search/ese_rollup.spec.ts",
-        "line": 30,
-        "column": 42
+        "line": 35,
+        "column": 26
       }
     },
     {
@@ -1042,8 +1732,36 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/data/test/scout/api/tests/search/ese_rollup.spec.ts",
-        "line": 53,
+        "line": 57,
         "column": 28
+      }
+    },
+    {
+      "id": "3a19570ef837c26-88ab07c422e46cb",
+      "title": "esql_async search strategy - long polling (SNAPSHOT only) holds a poll open until the search completes when pollLength is set",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/search/esql_async_long_poll.spec.ts",
+        "line": 33,
+        "column": 72
+      }
+    },
+    {
+      "id": "ee41a98c9010d40-5183a0735b023cb",
+      "title": "sql search strategy - long polling (SNAPSHOT only) holds a poll open until the search completes when pollLength is set",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/search/sql_long_poll.spec.ts",
+        "line": 33,
+        "column": 72
       }
     },
     {

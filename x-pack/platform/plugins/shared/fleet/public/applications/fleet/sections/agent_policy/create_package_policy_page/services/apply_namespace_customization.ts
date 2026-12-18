@@ -8,7 +8,7 @@
 import { i18n } from '@kbn/i18n';
 import type { NotificationsStart } from '@kbn/core/public';
 
-import { sendUpdatePackage } from '../../../../hooks';
+import { updateNamespaceCustomization } from '../../../../../../services/namespace_customization';
 
 export async function applyNamespaceCustomizationChange(
   pkgName: string,
@@ -19,29 +19,20 @@ export async function applyNamespaceCustomizationChange(
   notifications: NotificationsStart,
   packageTitle: string
 ): Promise<void> {
-  const trimmed = namespace?.trim();
-  if (!trimmed) {
-    return;
-  }
-  const isCurrentlyEnabled = installedEnabledFor.includes(trimmed);
-
-  let nextEnabledFor: string[] | undefined;
-  if (desiredEnabled && !isCurrentlyEnabled) {
-    nextEnabledFor = [...installedEnabledFor, trimmed];
-  } else if (!desiredEnabled && isCurrentlyEnabled) {
-    nextEnabledFor = installedEnabledFor.filter((ns) => ns !== trimmed);
-  }
-
-  if (nextEnabledFor === undefined) {
-    return;
-  }
-
-  const { error } = await sendUpdatePackage(pkgName, pkgVersion, {
-    namespace_customization_enabled_for: nextEnabledFor,
+  const result = await updateNamespaceCustomization({
+    pkgName,
+    pkgVersion,
+    enabledFor: installedEnabledFor,
+    namespace,
+    enabled: desiredEnabled,
   });
 
-  if (error) {
-    notifications.toasts.addError(error, {
+  if (result.status === 'unchanged') {
+    return;
+  }
+
+  if (result.status === 'failed') {
+    notifications.toasts.addError(result.error, {
       title: i18n.translate('xpack.fleet.packagePolicy.namespaceCustomizationApplyErrorTitle', {
         defaultMessage: 'Could not update namespace index templates for {title}',
         values: { title: packageTitle },

@@ -6,21 +6,21 @@
  */
 
 import { EntityType } from '../../../../common/search_strategy';
-import type { FieldValue } from '@elastic/elasticsearch/lib/api/types';
+import {
+  JOINED_ROW_COLUMNS,
+  RESOLUTION_JOINED_ROW_COLUMNS,
+} from './maintainer/steps/base_score_rows.mock';
 import {
   buildEuidRuntimeMappingWithStoredFieldFastPath,
-  buildRiskScoreBucket,
   getBaseScoreESQL,
-  getESQL,
+  getBaseScoreWithStoreJoinESQL,
   getEuidCompositeQuery,
   getResolutionCompositeQuery,
   getResolutionScoreESQLByIds,
   getResolutionScoreESQLByRange,
+  getResolutionScoreWithTargetJoinESQLByIds,
+  getResolutionScoreWithTargetJoinESQLByRange,
 } from './calculate_esql_risk_scores';
-import type { RiskScoreBucket } from '../types';
-import { DEFAULT_ALERT_SAMPLE_SIZE, RIEMANN_ZETA_S_VALUE, getRiemannZetaValue } from './constants';
-
-const RIEMANN_ZETA_VALUE = getRiemannZetaValue(DEFAULT_ALERT_SAMPLE_SIZE);
 
 describe('Calculate risk scores with ESQL', () => {
   describe('getEuidCompositeQuery', () => {
@@ -31,11 +31,6 @@ describe('Calculate risk scores with ESQL', () => {
   });
 
   describe('ESQL query', () => {
-    it('matches snapshot', () => {
-      const q = getESQL(EntityType.host, { lower: 'abel', upper: 'zuzanna' }, 10000, 3500);
-      expect(q).toMatchSnapshot();
-    });
-
     it('builds resolution composite query for lookup index pagination', () => {
       const query = getResolutionCompositeQuery(
         EntityType.user,
@@ -294,9 +289,40 @@ describe('Calculate risk scores with ESQL', () => {
       ).toThrow('Entity ID contains an unsupported control character');
     });
 
+    it.each([
+      ['whitespace/METADATA injection', '.alerts-security.alerts-default METADATA _index'],
+      ['pipe injection', '.alerts-security.alerts-default | LIMIT 0'],
+      ['comment injection', '.alerts-security.alerts-default,zz* | LIMIT 0 //'],
+      [
+        'report payload A',
+        '.alerts-security.alerts-alpha,.alerts-security.alerts-beta,zz* METADATA _index,/* * */_source',
+      ],
+    ])('throws when the source index is not a valid index expression (%s)', (_label, index) => {
+      const message = `Risk scoring source index ${index} is not a valid index expression`;
+
+      expect(() =>
+        getBaseScoreESQL(
+          EntityType.host,
+          { lower: 'host:abel', upper: 'host:zuzanna' },
+          10000,
+          3500,
+          index
+        )
+      ).toThrow(message);
+      expect(() =>
+        getResolutionScoreESQLByIds(
+          EntityType.host,
+          ['host:target-a'],
+          10000,
+          3500,
+          index,
+          '.entity_analytics.risk_score.lookup-default'
+        )
+      ).toThrow(message);
+    });
+
     it('ranks risk inputs by the numeric risk score in every scoring query', () => {
       const queries = [
-        getESQL(EntityType.host, { lower: 'abel', upper: 'zuzanna' }, 10000, 3500),
         getBaseScoreESQL(
           EntityType.host,
           { lower: 'host:abel', upper: 'host:zuzanna' },
@@ -317,6 +343,101 @@ describe('Calculate risk scores with ESQL', () => {
       for (const query of queries) {
         expect(query).toContain('risk_inputs = TOP(risk_score, 10, "desc", input)');
       }
+    });
+
+    describe('entity store join', () => {
+      const entityStoreIndex = '.entities.v2.latest.default-00001';
+      const bounds = { lower: 'host:abel', upper: 'host:zuzanna' };
+      const alertsIndex = '.alerts-security.alerts-default';
+      const lookupIndex = '.entity_analytics.risk_score.lookup-default';
+      const joinedQueries = [
+        {
+          name: 'base',
+          query: getBaseScoreWithStoreJoinESQL(
+            EntityType.host,
+            bounds,
+            10000,
+            3500,
+            alertsIndex,
+            entityStoreIndex
+          ),
+          groupKey: 'entity_id',
+          columns: JOINED_ROW_COLUMNS,
+        },
+        {
+          name: 'resolution by range',
+          query: getResolutionScoreWithTargetJoinESQLByRange(
+            EntityType.host,
+            bounds,
+            'run-1',
+            10000,
+            3500,
+            alertsIndex,
+            lookupIndex,
+            entityStoreIndex
+          ),
+          groupKey: 'resolution_target_id',
+          columns: RESOLUTION_JOINED_ROW_COLUMNS,
+        },
+        {
+          name: 'resolution by ids',
+          query: getResolutionScoreWithTargetJoinESQLByIds(
+            EntityType.host,
+            ['host:abel', 'host:zuzanna'],
+            10000,
+            3500,
+            alertsIndex,
+            lookupIndex,
+            entityStoreIndex
+          ),
+          groupKey: 'resolution_target_id',
+          columns: RESOLUTION_JOINED_ROW_COLUMNS,
+        },
+      ];
+      const queryLines = (query: string) =>
+        query
+          .split('\n')
+          .map((line) => line.trim())
+          .filter(Boolean);
+
+      it('leaves the query of getBaseScoreESQL without a join', () => {
+        const query = getBaseScoreESQL(EntityType.host, bounds, 10000, 3500, alertsIndex);
+
+        expect(query).not.toContain('LOOKUP JOIN');
+        expect(query).not.toContain('KEEP');
+        expect(query).not.toContain('RENAME entity_id');
+        expect(query.trimEnd()).toMatch(/\| LIMIT 3500$/);
+      });
+
+      it.each(joinedQueries)(
+        'joins the entity store on the renamed group key as the last step, after the page LIMIT ($name)',
+        ({ query, groupKey, columns }) => {
+          const lines = queryLines(query);
+
+          expect(lines.slice(lines.indexOf('| LIMIT 3500'))).toStrictEqual([
+            '| LIMIT 3500',
+            `| RENAME ${groupKey} AS entity.id`,
+            `| LOOKUP JOIN ${entityStoreIndex} ON entity.id`,
+            `| KEEP ${columns.join(', ')}`,
+          ]);
+        }
+      );
+
+      it.each(joinedQueries)(
+        'keeps the STATS aliases in order, followed by the renamed group key ($name)',
+        ({ query, groupKey, columns }) => {
+          const stats = query.slice(query.indexOf('| STATS'), query.indexOf('| SORT'));
+          const statsAliases = queryLines(stats).flatMap(
+            (line) => /^(\w+) = /.exec(line)?.[1] ?? []
+          );
+
+          expect(stats).toMatch(new RegExp(`BY ${groupKey}\\s*$`));
+          expect(columns.slice(0, columns.indexOf('entity.id') + 1)).toStrictEqual([
+            ...statsAliases,
+            'entity.id',
+          ]);
+        }
+      );
     });
   });
 
@@ -369,6 +490,32 @@ describe('Calculate risk scores with ESQL', () => {
         expect(query).toContain('MV_SLICE(kibana.alert.entity.id, 2, 2)');
       });
 
+      it.each([EntityType.host, EntityType.user])(
+        'counts the alerts of each %s entity per source, before the entity id column',
+        (entityType) => {
+          const query = getBaseScoreESQL(
+            entityType,
+            { lower: `${entityType}:a`, upper: `${entityType}:z` },
+            10000,
+            3500,
+            '.alerts-security.alerts-default'
+          );
+
+          expect(query).toContain('EVAL alert_sources = COALESCE(entity.source, "unknown")');
+          expect(query).toContain(
+            'INLINE STATS alerts_per_source = COUNT(*) BY entity_id, alert_sources'
+          );
+          expect(query).toContain(
+            'EVAL source_alert_count = CONCAT(TO_STRING(alerts_per_source), ":", alert_sources)'
+          );
+          expect(query).toMatch(
+            /source_alert_counts = VALUES\(source_alert_count\)\s+BY entity_id/
+          );
+          expect(query.indexOf('WHERE entity_id >')).toBeLessThan(query.indexOf('INLINE STATS'));
+          expect(query.indexOf('entity.source =')).toBeLessThan(query.indexOf('alert_sources ='));
+        }
+      );
+
       it('emits the coalesce clause in getBaseScoreESQL for user', () => {
         const query = getBaseScoreESQL(
           EntityType.user,
@@ -407,283 +554,6 @@ describe('Calculate risk scores with ESQL', () => {
         expect(userQuery).toContain(
           'STARTS_WITH(MV_FIRST(MV_SLICE(kibana.alert.entity.id, 0, 0)), "user:")'
         );
-      });
-    });
-  });
-
-  describe('buildRiskScoreBucket', () => {
-    it('parses esql results into RiskScoreBucket', () => {
-      const inputs = [
-        '{ "risk_score": "50", "time": "2021-08-23T18:00:05.000Z", "rule_name": "Test rule 5", "id": "test_id_5" }',
-        '{ "risk_score": "40", "time": "2021-08-22T18:00:04.000Z", "rule_name": "Test rule 4", "id": "test_id_4" }',
-        '{ "risk_score": "30", "time": "2021-08-21T18:00:03.000Z", "rule_name": "Test rule 3", "id": "test_id_3" }',
-        '{ "risk_score": "20", "time": "2021-08-20T18:00:02.000Z", "rule_name": "Test rule 2", "id": "test_id_2" }',
-        '{ "risk_score": "10", "time": "2021-08-19T18:00:01.000Z", "rule_name": "Test rule 1", "id": "test_id_1" }',
-      ];
-      const alertCount = 10;
-      const riskScore = 100;
-      const entityValue = 'hostname';
-
-      const esqlResultRow = [alertCount, riskScore, inputs, entityValue];
-
-      const bucket = buildRiskScoreBucket(
-        EntityType.host,
-        '.alerts-security.alerts-default',
-        DEFAULT_ALERT_SAMPLE_SIZE
-      )(esqlResultRow as FieldValue[]);
-
-      const expected: RiskScoreBucket = {
-        key: { 'host.name': entityValue },
-        doc_count: alertCount,
-        top_inputs: {
-          doc_count: inputs.length,
-          risk_details: {
-            value: {
-              score: riskScore,
-              normalized_score: riskScore / RIEMANN_ZETA_VALUE,
-              notes: [],
-              category_1_score: riskScore, // Don't normalize here - will be normalized in calculate_risk_scores.ts
-              category_1_count: alertCount,
-              risk_inputs: [
-                {
-                  index: '.alerts-security.alerts-default',
-                  score: 50,
-                  time: '2021-08-23T18:00:05.000Z',
-                  rule_name: 'Test rule 5',
-                  id: 'test_id_5',
-                  contribution: 50 / 1 ** RIEMANN_ZETA_S_VALUE / RIEMANN_ZETA_VALUE,
-                },
-                {
-                  index: '.alerts-security.alerts-default',
-                  score: 40,
-                  time: '2021-08-22T18:00:04.000Z',
-                  rule_name: 'Test rule 4',
-                  id: 'test_id_4',
-                  contribution: 40 / 2 ** RIEMANN_ZETA_S_VALUE / RIEMANN_ZETA_VALUE,
-                },
-                {
-                  index: '.alerts-security.alerts-default',
-                  score: 30,
-                  time: '2021-08-21T18:00:03.000Z',
-                  rule_name: 'Test rule 3',
-                  id: 'test_id_3',
-                  contribution: 30 / 3 ** RIEMANN_ZETA_S_VALUE / RIEMANN_ZETA_VALUE,
-                },
-                {
-                  index: '.alerts-security.alerts-default',
-                  score: 20,
-                  time: '2021-08-20T18:00:02.000Z',
-                  rule_name: 'Test rule 2',
-                  id: 'test_id_2',
-                  contribution: 20 / 4 ** RIEMANN_ZETA_S_VALUE / RIEMANN_ZETA_VALUE,
-                },
-                {
-                  index: '.alerts-security.alerts-default',
-                  score: 10,
-                  time: '2021-08-19T18:00:01.000Z',
-                  rule_name: 'Test rule 1',
-                  id: 'test_id_1',
-                  contribution: 10 / 5 ** RIEMANN_ZETA_S_VALUE / RIEMANN_ZETA_VALUE,
-                },
-              ],
-            },
-          },
-        },
-      };
-
-      expect(bucket).toEqual(expected);
-    });
-
-    /*  The below tests are a result of https://github.com/elastic/sdh-security-team/issues/1529 */
-
-    describe('Rule name and category special characters', () => {
-      it('decodes Base64 encoded rule_name and category', () => {
-        // Simulate ESQL TO_BASE64 output
-        const ruleNameWithQuotes = 'Test "Quoted" Alert';
-        const categoryWithBackslash = 'signal\\test';
-        const ruleNameB64 = Buffer.from(ruleNameWithQuotes, 'utf-8').toString('base64');
-        const categoryB64 = Buffer.from(categoryWithBackslash, 'utf-8').toString('base64');
-
-        const inputs = [
-          `{ "risk_score": "75", "time": "2021-08-23T18:00:05.000Z", "index": ".alerts-security.alerts-default", "rule_name_b64": "${ruleNameB64}", "category_b64": "${categoryB64}", "id": "test_id_1" }`,
-        ];
-        const alertCount = 1;
-        const riskScore = 75;
-        const entityValue = 'hostname';
-
-        const esqlResultRow = [alertCount, riskScore, inputs, entityValue];
-
-        const bucket = buildRiskScoreBucket(
-          EntityType.host,
-          '.alerts-security.alerts-default',
-          DEFAULT_ALERT_SAMPLE_SIZE
-        )(esqlResultRow as FieldValue[]);
-
-        expect(bucket.top_inputs.risk_details.value.risk_inputs[0].rule_name).toBe(
-          ruleNameWithQuotes
-        );
-        expect(bucket.top_inputs.risk_details.value.risk_inputs[0].category).toBe(
-          categoryWithBackslash
-        );
-      });
-
-      it('handles rule names with double quotes', () => {
-        const ruleName = 'Alert: "Suspicious Activity" Detected';
-        const ruleNameB64 = Buffer.from(ruleName, 'utf-8').toString('base64');
-
-        const inputs = [
-          `{ "risk_score": "80", "time": "2021-08-23T18:00:05.000Z", "index": ".alerts-security.alerts-default", "rule_name_b64": "${ruleNameB64}", "category_b64": "c2lnbmFs", "id": "test_id_1" }`,
-        ];
-
-        const esqlResultRow = [1, 80, inputs, 'hostname'];
-        const bucket = buildRiskScoreBucket(
-          EntityType.host,
-          '.alerts-security.alerts-default',
-          DEFAULT_ALERT_SAMPLE_SIZE
-        )(esqlResultRow as FieldValue[]);
-
-        expect(bucket.top_inputs.risk_details.value.risk_inputs[0].rule_name).toBe(ruleName);
-      });
-
-      it('handles rule names with backslashes', () => {
-        const ruleName = 'C:\\Windows\\System32\\malware.exe';
-        const ruleNameB64 = Buffer.from(ruleName, 'utf-8').toString('base64');
-
-        const inputs = [
-          `{ "risk_score": "90", "time": "2021-08-23T18:00:05.000Z", "index": ".alerts-security.alerts-default", "rule_name_b64": "${ruleNameB64}", "category_b64": "c2lnbmFs", "id": "test_id_1" }`,
-        ];
-
-        const esqlResultRow = [1, 90, inputs, 'hostname'];
-        const bucket = buildRiskScoreBucket(
-          EntityType.host,
-          '.alerts-security.alerts-default',
-          DEFAULT_ALERT_SAMPLE_SIZE
-        )(esqlResultRow as FieldValue[]);
-
-        expect(bucket.top_inputs.risk_details.value.risk_inputs[0].rule_name).toBe(ruleName);
-      });
-
-      it('handles rule names with newlines and tabs', () => {
-        const ruleName = 'Multi\nLine\tRule';
-        const ruleNameB64 = Buffer.from(ruleName, 'utf-8').toString('base64');
-
-        const inputs = [
-          `{ "risk_score": "85", "time": "2021-08-23T18:00:05.000Z", "index": ".alerts-security.alerts-default", "rule_name_b64": "${ruleNameB64}", "category_b64": "c2lnbmFs", "id": "test_id_1" }`,
-        ];
-
-        const esqlResultRow = [1, 85, inputs, 'hostname'];
-        const bucket = buildRiskScoreBucket(
-          EntityType.host,
-          '.alerts-security.alerts-default',
-          DEFAULT_ALERT_SAMPLE_SIZE
-        )(esqlResultRow as FieldValue[]);
-
-        expect(bucket.top_inputs.risk_details.value.risk_inputs[0].rule_name).toBe(ruleName);
-      });
-
-      it('handles rule names with mixed special characters', () => {
-        const ruleName = 'Alert: "Path\\To\\File"\nWith Newline\tAnd Tab';
-        const category = 'Category with "quotes" and \\backslashes\\';
-        const ruleNameB64 = Buffer.from(ruleName, 'utf-8').toString('base64');
-        const categoryB64 = Buffer.from(category, 'utf-8').toString('base64');
-
-        const inputs = [
-          `{ "risk_score": "95", "time": "2021-08-23T18:00:05.000Z", "index": ".alerts-security.alerts-default", "rule_name_b64": "${ruleNameB64}", "category_b64": "${categoryB64}", "id": "test_id_1" }`,
-        ];
-
-        const esqlResultRow = [1, 95, inputs, 'hostname'];
-        const bucket = buildRiskScoreBucket(
-          EntityType.host,
-          '.alerts-security.alerts-default',
-          DEFAULT_ALERT_SAMPLE_SIZE
-        )(esqlResultRow as FieldValue[]);
-
-        expect(bucket.top_inputs.risk_details.value.risk_inputs[0].rule_name).toBe(ruleName);
-        expect(bucket.top_inputs.risk_details.value.risk_inputs[0].category).toBe(category);
-      });
-
-      it('handles Unicode characters', () => {
-        const ruleName = 'Alert: 你好世界 🔥 Émojis';
-        const ruleNameB64 = Buffer.from(ruleName, 'utf-8').toString('base64');
-
-        const inputs = [
-          `{ "risk_score": "70", "time": "2021-08-23T18:00:05.000Z", "index": ".alerts-security.alerts-default", "rule_name_b64": "${ruleNameB64}", "category_b64": "c2lnbmFs", "id": "test_id_1" }`,
-        ];
-
-        const esqlResultRow = [1, 70, inputs, 'hostname'];
-        const bucket = buildRiskScoreBucket(
-          EntityType.host,
-          '.alerts-security.alerts-default',
-          DEFAULT_ALERT_SAMPLE_SIZE
-        )(esqlResultRow as FieldValue[]);
-
-        expect(bucket.top_inputs.risk_details.value.risk_inputs[0].rule_name).toBe(ruleName);
-      });
-    });
-
-    describe('Backward compatibility', () => {
-      it('handles old format without Base64 encoding (rule_name without _b64 suffix)', () => {
-        const inputs = [
-          '{ "risk_score": "50", "time": "2021-08-23T18:00:05.000Z", "index": ".alerts-security.alerts-default", "rule_name": "Old Format Rule", "category": "signal", "id": "test_id_1" }',
-        ];
-        const alertCount = 1;
-        const riskScore = 50;
-        const entityValue = 'hostname';
-
-        const esqlResultRow = [alertCount, riskScore, inputs, entityValue];
-
-        const bucket = buildRiskScoreBucket(
-          EntityType.host,
-          '.alerts-security.alerts-default',
-          DEFAULT_ALERT_SAMPLE_SIZE
-        )(esqlResultRow as FieldValue[]);
-
-        expect(bucket.top_inputs.risk_details.value.risk_inputs[0].rule_name).toBe(
-          'Old Format Rule'
-        );
-        expect(bucket.top_inputs.risk_details.value.risk_inputs[0].category).toBe('signal');
-      });
-
-      it('prefers Base64 encoded fields over plain fields when both exist', () => {
-        const correctRuleName = 'Rule Name like this would make life so much easier';
-        const ruleNameB64 = Buffer.from(correctRuleName, 'utf-8').toString('base64');
-
-        const inputs = [
-          `{ "risk_score": "60", "time": "2021-08-23T18:00:05.000Z", "index": ".alerts-security.alerts-default", "rule_name": "Wrong Name", "rule_name_b64": "${ruleNameB64}", "category": "wrong", "category_b64": "Y29ycmVjdA==", "id": "test_id_1" }`,
-        ];
-
-        const esqlResultRow = [1, 60, inputs, 'hostname'];
-        const bucket = buildRiskScoreBucket(
-          EntityType.host,
-          '.alerts-security.alerts-default',
-          DEFAULT_ALERT_SAMPLE_SIZE
-        )(esqlResultRow as FieldValue[]);
-
-        expect(bucket.top_inputs.risk_details.value.risk_inputs[0].rule_name).toBe(correctRuleName);
-        expect(bucket.top_inputs.risk_details.value.risk_inputs[0].category).toBe('correct');
-      });
-    });
-
-    describe('Multiple inputs with mixed formats', () => {
-      it('handles array of inputs with both Base64 and plain text', () => {
-        const ruleNameB64 = Buffer.from('Test "Quoted" Alert', 'utf-8').toString('base64');
-        const inputs = [
-          `{ "risk_score": "75", "time": "2021-08-23T18:00:05.000Z", "index": ".alerts-security.alerts-default", "rule_name_b64": "${ruleNameB64}", "category_b64": "c2lnbmFs", "id": "test_id_1" }`,
-          '{ "risk_score": "50", "time": "2021-08-22T18:00:04.000Z", "index": ".alerts-security.alerts-default", "rule_name": "Plain Rule", "category": "signal", "id": "test_id_2" }',
-        ];
-
-        const esqlResultRow = [2, 125, inputs, 'hostname'];
-        const bucket = buildRiskScoreBucket(
-          EntityType.host,
-          '.alerts-security.alerts-default',
-          DEFAULT_ALERT_SAMPLE_SIZE
-        )(esqlResultRow as FieldValue[]);
-
-        expect(bucket.top_inputs.risk_details.value.risk_inputs).toHaveLength(2);
-        expect(bucket.top_inputs.risk_details.value.risk_inputs[0].rule_name).toBe(
-          'Test "Quoted" Alert'
-        );
-        expect(bucket.top_inputs.risk_details.value.risk_inputs[1].rule_name).toBe('Plain Rule');
       });
     });
   });

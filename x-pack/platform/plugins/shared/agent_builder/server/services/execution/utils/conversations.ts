@@ -18,6 +18,7 @@ import type {
   ConversationRoundAuthor,
   ConversationRoundOrigin,
   ConverseInput,
+  EventActor,
   ExecutionInterruption,
   ExecutionPartialRunSummary,
   RoundCompleteEvent,
@@ -46,6 +47,7 @@ import {
   executionTerminatedEventId,
   resumeExecutionId,
   roundUserMessageEventId,
+  EventActorType,
 } from '@kbn/agent-builder-common';
 import type { ActivityContext, ConversationClient } from '../../conversation';
 import type { AcquireActiveExecution } from '../../conversation/client/types';
@@ -57,12 +59,13 @@ import {
   interruptedExecutionToEvents,
   lastTerminatedExecutionIndex,
   nextResumeIndex,
+  agentMessageEvent,
 } from '../../conversation/client/rounds_to_events';
 import { createConversationUpdatedEvent, createConversationCreatedEvent } from './events';
 import { getPendingResumeRound } from './pending_round';
 import { toClientError } from './convert_errors';
 import { serializeExecutionError } from './serialize_execution_error';
-import { interleaveAttachmentEvents } from './interleave_attachment_events';
+import { interleaveNoticeEvents } from './interleave_notice_events';
 
 /**
  * Resolves a persisted timeline event by id from the write result we just committed.
@@ -135,12 +138,14 @@ export const persistUserMessage = async ({
   input,
   author,
   origin,
+  actor,
   user,
   additionalEvents = [],
   attachments,
   activity,
   appendRefresh,
   activeExecution,
+  consumeBackgroundExecution,
 }: {
   conversation: ConversationWithOperation;
   conversationClient: ConversationClient;
@@ -149,6 +154,8 @@ export const persistUserMessage = async ({
   input: ConverseInput;
   author?: ConversationRoundAuthor;
   origin?: ConversationRoundOrigin;
+  /** An agent actor posts an `agent_message`; anything else a `user_message` from the poster. */
+  actor?: EventActor;
   /** Actor fallback when the poster has no author, for a conversation they do not own. */
   user?: UserIdAndName;
   /** Attachment change events to store in the same write, after the message. */
@@ -163,22 +170,29 @@ export const persistUserMessage = async ({
   appendRefresh?: Refresh;
   /** Makes the execution this message opens the conversation's active execution. */
   activeExecution?: AcquireActiveExecution;
+  consumeBackgroundExecution?: string;
 }): Promise<string> => {
-  const event = userMessageEvent(
-    {
-      id: eventId,
-      createdAt: receivedAt.toISOString(),
-      input: { message: input.message?.trim() ?? '' },
-      ...(author ? { author } : {}),
-      ...(origin ? { origin } : {}),
-    },
-    { ...conversation, ...(user ? { user } : {}) }
-  );
+  const createdAt = receivedAt.toISOString();
+  const message = { message: input.message?.trim() ?? '' };
+  const event =
+    actor?.type === EventActorType.agent
+      ? agentMessageEvent({ id: eventId, createdAt, input: message, actor })
+      : userMessageEvent(
+          {
+            id: eventId,
+            createdAt,
+            input: message,
+            ...(author ? { author } : {}),
+            ...(origin ? { origin } : {}),
+          },
+          { ...conversation, ...(user ? { user } : {}) }
+        );
 
   const events = [event, ...additionalEvents];
 
   if (conversation.operation === 'CREATE') {
-    const isPersistentSubagentCreate = Boolean(conversation.parent_conversation);
+    const isPersistentSubagentCreate =
+      conversation.parent_conversation?.relation === ConversationParentRelation.subagent;
     const hasResolvedParentUser =
       Boolean(conversation.user) && !isPlaceholderUser(conversation.user);
     try {
@@ -218,6 +232,7 @@ export const persistUserMessage = async ({
       events,
       ...(attachments ? { attachments } : {}),
       ...(activeExecution ? { activeExecution } : {}),
+      ...(consumeBackgroundExecution ? { consumeBackgroundExecution } : {}),
     },
     {
       access: 'converse',
@@ -255,9 +270,9 @@ export const appendRoundTerminated$ = ({
             workspace_id: workspaceId,
           } = roundCompletedEvent.data;
 
-          const events = interleaveAttachmentEvents(
+          const events = interleaveNoticeEvents(
             roundToEvents(round, conversation),
-            roundCompletedEvent.data.attachment_events ?? []
+            roundCompletedEvent.data.notice_events ?? []
           );
 
           const resolvedTitle = title$ ? await firstValueFrom(title$) : undefined;
@@ -387,19 +402,17 @@ export const appendResumeExecution$ = ({
 
           // Attachment events were stamped with the initial execution id at round-complete time;
           // for a resume they belong to exec_k.
-          const attachmentEvents = (roundCompletedEvent.data.attachment_events ?? []).map(
-            (event) => ({ ...event, execution_id: resumeExecutionId(round.id, resumeIndex) })
-          );
+          const noticeEvents = (roundCompletedEvent.data.notice_events ?? []).map((event) => ({
+            ...event,
+            execution_id: resumeExecutionId(round.id, resumeIndex),
+          }));
 
           const resolvedTitle = title$ ? await firstValueFrom(title$) : undefined;
 
           const persisted = await conversationClient.appendEvents(
             {
               id: conversation.id,
-              events: interleaveAttachmentEvents(
-                [promptResponse, ...executionEvents],
-                attachmentEvents
-              ),
+              events: interleaveNoticeEvents([promptResponse, ...executionEvents], noticeEvents),
               status: round.status,
               ...(resolvedTitle !== undefined ? { title: resolvedTitle } : {}),
               ...(conversationState ? { state: conversationState } : {}),
@@ -558,7 +571,7 @@ export const persistExecutionInterruption = async (
     // On a resume, `completed.round` is the folded round, whose input can still hold legacy refs.
     const processedInput = interrupted?.input ?? completed?.resume_execution?.follow_up_round.input;
     const attachments = interrupted?.attachments ?? completed?.attachments;
-    const attachmentEvents = interrupted?.attachment_events ?? completed?.attachment_events ?? [];
+    const noticeEvents = interrupted?.notice_events ?? completed?.notice_events ?? [];
     const workspaceId = interrupted?.workspace_id ?? completed?.workspace_id;
 
     const attachmentsUpdate = attachments
@@ -624,7 +637,7 @@ export const persistExecutionInterruption = async (
         {
           id: conversation.id,
           roundId,
-          events: interleaveAttachmentEvents([userMessage, ...executionEvents], attachmentEvents),
+          events: interleaveNoticeEvents([userMessage, ...executionEvents], noticeEvents),
           status: ConversationRoundStatus.completed,
           skipIfTerminalExistsFor: executionId,
           activeExecution: { action: 'release', executionId: releaseExecutionId },
@@ -661,19 +674,16 @@ export const persistExecutionInterruption = async (
       interruption,
       conversation,
     });
-    // Attachment events were stamped with the initial execution id by the handler; they belong
+    // Notice events were stamped with the initial execution id by the handler; they belong
     // to exec_k on a resume, exactly as in `appendResumeExecution$`.
-    const resumeAttachmentEvents = attachmentEvents.map((event) => ({
+    const resumeNoticeEvents = noticeEvents.map((event) => ({
       ...event,
       execution_id: executionId,
     }));
     const persisted = await conversationClient.appendEvents(
       {
         id: conversation.id,
-        events: interleaveAttachmentEvents(
-          [promptResponse, ...executionEvents],
-          resumeAttachmentEvents
-        ),
+        events: interleaveNoticeEvents([promptResponse, ...executionEvents], resumeNoticeEvents),
         status: ConversationRoundStatus.completed,
         skipIfTerminalExistsFor: executionId,
         activeExecution: { action: 'release', executionId: releaseExecutionId },

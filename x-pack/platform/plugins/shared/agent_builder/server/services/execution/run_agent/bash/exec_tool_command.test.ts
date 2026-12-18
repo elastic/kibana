@@ -5,14 +5,14 @@
  * 2.0.
  */
 
-import { z } from '@kbn/zod/v4';
+import { z, type ZodObject } from '@kbn/zod/v4';
 import { Bash } from 'just-bash';
-import {
-  createExecToolCommand,
-  type ExecToolFn,
-  type ResolveToolIdFn,
-  type GetToolSchemaFn,
-} from './exec_tool_command';
+import type { RunToolReturn } from '@kbn/agent-builder-server/runner';
+import { createExecToolCommand } from './exec_tool_command';
+
+type ExecToolFn = (toolId: string, toolParams: Record<string, unknown>) => Promise<RunToolReturn>;
+type ResolveToolIdFn = (toolName: string) => string;
+type GetToolSchemaFn = (toolId: string) => ZodObject<any>;
 
 const identityResolve: ResolveToolIdFn = (id) => id;
 const emptySchema: GetToolSchemaFn = () => z.object({});
@@ -23,7 +23,11 @@ const runScript = async (
   resolve: ResolveToolIdFn = identityResolve,
   getToolSchema: GetToolSchemaFn = emptySchema
 ) => {
-  const cmd = createExecToolCommand({ execToolFn, resolveToolId: resolve, getToolSchema });
+  const cmd = createExecToolCommand({
+    resolveToolId: resolve,
+    getSchema: async (toolId) => getToolSchema(toolId),
+    execute: ({ toolId, toolParams }) => execToolFn(toolId, toolParams),
+  });
   const bash = new Bash({ customCommands: [cmd] });
   return bash.exec(script);
 };
@@ -52,14 +56,14 @@ describe('exec_tool command', () => {
   it('runs the tool with no args when --args is omitted', async () => {
     const fn: ExecToolFn = jest.fn().mockResolvedValue({ results: [] });
     await runScript('exec_tool bar', fn);
-    expect(fn).toHaveBeenCalledWith('bar', undefined);
+    expect(fn).toHaveBeenCalledWith('bar', {});
   });
 
   it('resolves sanitized → internal IDs via resolveToolId', async () => {
     const fn: ExecToolFn = jest.fn().mockResolvedValue({ results: [] });
     const resolve: ResolveToolIdFn = jest.fn((id) => (id === 'sanitized' ? 'internal.id' : id));
     await runScript('exec_tool sanitized', fn, resolve);
-    expect(fn).toHaveBeenCalledWith('internal.id', undefined);
+    expect(fn).toHaveBeenCalledWith('internal.id', {});
   });
 
   it('exits 1 with stderr on tool execution error', async () => {

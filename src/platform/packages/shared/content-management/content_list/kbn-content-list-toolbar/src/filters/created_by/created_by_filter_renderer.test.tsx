@@ -37,12 +37,10 @@ const mockUsers: UserProfileEntry[] = [
   },
 ];
 
-const mockFindItems = jest.fn(
-  async (_params: FindItemsParams): Promise<FindItemsResult> => ({
-    items: [],
-    total: 0,
-  })
-);
+const mockFindItems = jest.fn(async (_params: FindItemsParams): Promise<FindItemsResult> => ({
+  items: [],
+  total: 0,
+}));
 
 const mockUserProfilesService: ContentListUserProfilesServices = {
   bulkResolve: async (uids) => mockUsers.filter((u) => uids.includes(u.uid)),
@@ -110,6 +108,19 @@ describe('CreatedByFilterRenderer', () => {
     expect(await screen.findByText('Jane Example')).toBeInTheDocument();
     expect(screen.getByText('John Example')).toBeInTheDocument();
     expect(screen.getByTestId('createdBy-searchbar-option-u_jane')).toBeInTheDocument();
+  });
+
+  it('keys the option subject on the username, not the uid or the full name', async () => {
+    await act(async () => {
+      render(<CreatedByFilterRenderer query={Query.parse('')} />, {
+        wrapper: createWrapper(mockUserProfilesService),
+      });
+    });
+
+    fireEvent.click(screen.getByText('Created by'));
+
+    expect(await screen.findByTestId('createdBy-option-jane')).toBeInTheDocument();
+    expect(screen.getByTestId('createdBy-option-john')).toBeInTheDocument();
   });
 
   it('calls onChange with the selected email value', async () => {

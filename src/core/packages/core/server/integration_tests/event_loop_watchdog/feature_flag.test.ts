@@ -11,6 +11,7 @@ import { BehaviorSubject, of } from 'rxjs';
 import { configServiceMock } from '@kbn/config-mocks';
 import { mockCoreContext } from '@kbn/core-base-server-mocks';
 import { httpServiceMock } from '@kbn/core-http-server-mocks';
+import { savedObjectsServiceMock } from '@kbn/core-saved-objects-server-mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { FeatureFlagsService } from '@kbn/core-feature-flags-server-internal';
 import { EventLoopWatchdogService, opsConfig } from '@kbn/core-metrics-server-internal';
@@ -19,10 +20,11 @@ import { ServiceStatusLevels } from '@kbn/core-status-common';
 const STARTED = /^Event loop watchdog started/;
 
 /**
- * Resolves the flag through Core's real FeatureFlagsService, where `feature_flags.overrides` wins
- * over the fallback, `ops.eventLoopWatchdog.enabled`.
+ * Resolves the flags through Core's real FeatureFlagsService, where `feature_flags.overrides` wins
+ * over the fallbacks: `ops.eventLoopWatchdog.enabled` and
+ * `ops.eventLoopWatchdog.profiling.startAfter`.
  */
-describe('event loop watchdog feature flag', () => {
+describe('event loop watchdog feature flags', () => {
   let featureFlagsConfig$: BehaviorSubject<{ overrides: Record<string, unknown> }>;
   let featureFlags: FeatureFlagsService;
   let watchdog: EventLoopWatchdogService;
@@ -67,14 +69,21 @@ describe('event loop watchdog feature flag', () => {
     const coreContext = mockCoreContext.create({ logger, configService });
 
     featureFlags = new FeatureFlagsService(coreContext);
-    featureFlags.setup({ http: httpServiceMock.createInternalSetupContract() });
+    featureFlags.setup({
+      http: httpServiceMock.createInternalSetupContract(),
+      savedObjects: savedObjectsServiceMock.createInternalSetupContract(),
+    });
     watchdog = new EventLoopWatchdogService(coreContext);
     await watchdog.setup({
       status: { overall$: of({ level: ServiceStatusLevels.available, summary: '' }) },
       nodeRoles: ['ui'],
       serviceVersion: 'test',
     });
-    watchdog.start({ featureFlags: featureFlags.start() });
+    watchdog.start({
+      featureFlags: featureFlags.start({
+        savedObjects: savedObjectsServiceMock.createInternalStartContract(),
+      }),
+    });
   };
 
   beforeEach(() => {
@@ -118,5 +127,26 @@ describe('event loop watchdog feature flag', () => {
     await waitFor(() => infoLogLines().some((line) => STARTED.test(line)));
     setOverride(false);
     await waitFor(() => infoLogLines().includes('Event loop watchdog stopped'));
+  });
+
+  it('applies a startAfter override at runtime and uses the config value again without it', async () => {
+    await start({ enabled: true });
+    await waitFor(started);
+
+    featureFlagsConfig$.next({
+      overrides: { 'core.eventLoopWatchdog.profiling.running.startAfterMs': 2_000 },
+    });
+    await waitFor(() =>
+      infoLogLines().includes(
+        'Event loop watchdog profiling startAfter: starting 30000ms (config), running 2000ms (flag)'
+      )
+    );
+
+    featureFlagsConfig$.next({ overrides: {} });
+    await waitFor(() =>
+      infoLogLines().includes(
+        'Event loop watchdog profiling startAfter: starting 30000ms (config), running 30000ms (config)'
+      )
+    );
   });
 });

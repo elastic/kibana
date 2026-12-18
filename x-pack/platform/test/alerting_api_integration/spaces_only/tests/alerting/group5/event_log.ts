@@ -714,6 +714,59 @@ export default function eventLogTests({ getService }: FtrProviderContext) {
           });
         });
 
+        it('should generate events with the configuration reason for user errors reported by the rule', async () => {
+          const response = await supertest
+            .post(`${getUrlPrefix(space.id)}/api/alerting/rule`)
+            .set('kbn-xsrf', 'foo')
+            .send(
+              getTestRuleData({
+                rule_type_id: 'test.reportUserError',
+                schedule: { interval: '24h' },
+                throttle: null,
+              })
+            );
+
+          expect(response.status).to.eql(200);
+          const alertId = response.body.id;
+          objectRemover.add(space.id, alertId, 'rule', 'alerting');
+
+          const events = await retry.try(async () => {
+            return await getEventLog({
+              getService,
+              spaceId: space.id,
+              type: 'alert',
+              id: alertId,
+              provider: 'alerting',
+              actions: new Map([['execute', { equal: 1 }]]),
+            });
+          });
+
+          const [executeEvent] = getEventsByAction(events, 'execute');
+          expect(executeEvent).to.be.ok();
+
+          validateEvent(executeEvent, {
+            spaceId: space.id,
+            savedObjects: [
+              { type: 'alert', id: alertId, rel: 'primary', type_id: 'test.reportUserError' },
+            ],
+            outcome: 'failure',
+            message: `test.reportUserError:${alertId}: execution failed`,
+            errorMessage: 'this rule is intended to be misconfigured',
+            status: 'error',
+            reason: 'configuration',
+            shouldHaveTask: true,
+            ruleTypeId: response.body.rule_type_id,
+            rule: {
+              id: alertId,
+              category: response.body.rule_type_id,
+              license: 'basic',
+              ruleset: 'alertsFixture',
+              name: 'abc',
+            },
+            consumer: 'alertsFixture',
+          });
+        });
+
         it('should generate expected events for flapping alerts that settle on active', async () => {
           await supertest
             .post(`${getUrlPrefix(space.id)}/internal/alerting/rules/settings/_flapping`)

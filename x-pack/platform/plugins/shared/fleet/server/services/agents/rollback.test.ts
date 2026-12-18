@@ -536,6 +536,43 @@ describe('rollback', () => {
       expect(mockGetAgentPolicyForAgent).not.toHaveBeenCalled();
       expect(mockCreateAgentAction).not.toHaveBeenCalled();
     });
+
+    it('should send rollback action if agent is in upgrade watching state', async () => {
+      const agent: Agent = {
+        id: mockAgentId,
+        type: 'PERMANENT',
+        active: true,
+        enrolled_at: '2023-01-01T00:00:00Z',
+        local_metadata: {},
+        upgrade_started_at: '2023-06-01T00:00:00Z',
+        upgrade_details: {
+          state: 'UPG_WATCHING',
+          target_version: '8.11.0',
+          action_id: 'upgrade-action-1',
+        },
+        upgrade: {
+          rollbacks: [
+            {
+              version: '8.10.0',
+              valid_until: futureDate.toISOString(),
+            },
+          ],
+        },
+      } as Agent;
+
+      mockGetAgentPolicyForAgent.mockResolvedValue({ id: 'policy-1', is_managed: false } as any);
+      mockCreateAgentAction.mockResolvedValue({ id: mockActionId } as any);
+      mockUpdateAgent.mockResolvedValue(undefined);
+
+      const actionId = await sendRollbackAgentAction(soClient, esClient, agent);
+
+      expect(actionId).toBe(mockActionId);
+      expect(mockCreateAgentAction).toHaveBeenCalledWith(
+        esClient,
+        soClient,
+        expect.objectContaining({ data: { version: '8.10.0', rollback: true } })
+      );
+    });
   });
 
   describe('sendRollbackAgentsActions', () => {

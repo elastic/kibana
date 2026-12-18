@@ -97,11 +97,14 @@ describe('history snapshot retention', () => {
               data_streams: [],
             };
           }
-          return {
-            indices: [{ name: '.entities.v2.history.security_default.2026-07-01-00' }],
-            aliases: [],
-            data_streams: [],
-          };
+          if (name === '.entities.v2.history.security_default.*') {
+            return {
+              indices: [{ name: '.entities.v2.history.security_default.2026-07-01-00' }],
+              aliases: [],
+              data_streams: [],
+            };
+          }
+          return { indices: [], aliases: [], data_streams: [] };
         }
       );
 
@@ -145,11 +148,14 @@ describe('history snapshot retention', () => {
               data_streams: [],
             };
           }
-          return {
-            indices: [{ name: '.entities.v2.history.security_default.2026-07-01-00' }],
-            aliases: [],
-            data_streams: [],
-          };
+          if (name === '.entities.v2.history.security_default.*') {
+            return {
+              indices: [{ name: '.entities.v2.history.security_default.2026-07-01-00' }],
+              aliases: [],
+              data_streams: [],
+            };
+          }
+          return { indices: [], aliases: [], data_streams: [] };
         }
       );
 
@@ -193,15 +199,76 @@ describe('history snapshot retention', () => {
         logger,
       });
 
-      expect(esClient.indices.resolveIndex).toHaveBeenCalledTimes(1);
-      expect(esClient.indices.resolveIndex).toHaveBeenCalledWith(
-        {
-          name: '.entities.v2.history.default.*',
-          ignore_unavailable: true,
-          allow_no_indices: true,
-        },
-        { signal: undefined }
+      const resolvedPatterns = (esClient.indices.resolveIndex as jest.Mock).mock.calls.map(
+        ([{ name }]) => name
       );
+      expect(resolvedPatterns).toContain('.entities.v2.history.default.*');
+      expect(resolvedPatterns).not.toContain('.entities.v2.history.security_default.*');
+    });
+
+    it('resolves v1 history patterns for every entity type in the namespace', async () => {
+      (esClient.indices.resolveIndex as jest.Mock).mockResolvedValue({
+        indices: [],
+        aliases: [],
+        data_streams: [],
+      });
+
+      await deleteExpiredHistorySnapshots({
+        esClient,
+        namespace,
+        retentionDays: 30,
+        logger,
+      });
+
+      const resolvedPatterns = (esClient.indices.resolveIndex as jest.Mock).mock.calls.map(
+        ([{ name }]) => name
+      );
+      expect(resolvedPatterns).toEqual(
+        expect.arrayContaining([
+          '.entities.v1.history.*.security_user_default',
+          '.entities.v1.history.*.security_host_default',
+          '.entities.v1.history.*.security_service_default',
+          '.entities.v1.history.*.security_generic_default',
+        ])
+      );
+    });
+
+    it('deletes expired v1 history indices with v2 ones, oldest first, and keeps recent ones', async () => {
+      const today = new Date().toISOString().slice(0, 10);
+      (esClient.indices.resolveIndex as jest.Mock).mockImplementation(
+        async ({ name }: { name: string }) => {
+          if (name === '.entities.v2.history.default.*') {
+            return {
+              indices: [{ name: '.entities.v2.history.default.2026-08-01-00' }],
+              aliases: [],
+              data_streams: [],
+            };
+          }
+          if (name === '.entities.v1.history.*.security_host_default') {
+            return {
+              indices: [
+                { name: '.entities.v1.history.2025-04-01.security_host_default' },
+                { name: `.entities.v1.history.${today}.security_host_default` },
+              ],
+              aliases: [],
+              data_streams: [],
+            };
+          }
+          return { indices: [], aliases: [], data_streams: [] };
+        }
+      );
+
+      const result = await deleteExpiredHistorySnapshots({
+        esClient,
+        namespace,
+        retentionDays: 30,
+        logger,
+      });
+
+      expect(result.deleted).toEqual([
+        '.entities.v1.history.2025-04-01.security_host_default',
+        '.entities.v2.history.default.2026-08-01-00',
+      ]);
     });
 
     it('rejects when an index delete fails', async () => {

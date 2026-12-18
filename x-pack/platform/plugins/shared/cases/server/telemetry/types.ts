@@ -140,6 +140,7 @@ export type CaseAggregationResult = Record<
   counts: Buckets;
   syncAlerts: Buckets;
   extractObservables: Buckets;
+  extractObservablesSource: Buckets;
   observables: ObservablesAggregationResult;
   status: Buckets;
   users: Cardinality;
@@ -350,6 +351,19 @@ export interface UserActionsSourceTelemetry {
   bySource: UserActionsBySourceRow[];
 }
 
+/** Number of security solution configurations that disable one default path of a built-in type. */
+export interface DisabledDefaultFieldRow {
+  typeKey: string;
+  path: string;
+  count: number;
+}
+
+export interface ObservableTypeSettingsTelemetry {
+  configurationsWithSettings: number;
+  customFieldsAdded: number;
+  disabledDefaultFields: DisabledDefaultFieldRow[];
+}
+
 export interface CasesTelemetry {
   cases: {
     all: Count &
@@ -360,6 +374,10 @@ export interface CasesTelemetry {
         syncAlertsOff: number;
         extractObservablesOn: number;
         extractObservablesOff: number;
+        extractObservablesSourceExplicit: number;
+        extractObservablesSourceTemplate: number;
+        extractObservablesSourceSpaceDefault: number;
+        extractObservablesSourceRule: number;
         observables: ObservablesTelemetry;
         totalWithMaxObservables: number;
         totalUsers: number;
@@ -401,6 +419,8 @@ export interface CasesTelemetry {
         manually: number;
         automatic: number;
       };
+      extractObservablesDefaultOn: number;
+      extractObservablesDefaultOff: number;
       customFields: CustomFieldsTelemetry;
     };
     sec: CustomFieldsSolutionTelemetry;
@@ -419,6 +439,7 @@ export interface CasesTelemetry {
     obs: WorkflowsSolutionTelemetry;
     main: WorkflowsSolutionTelemetry;
   };
+  observableTypeSettings: ObservableTypeSettingsTelemetry;
 }
 
 export type CountSchema = MakeSchemaFrom<Count>;

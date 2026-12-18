@@ -10,7 +10,7 @@
 import { v4 as uuidv4 } from 'uuid';
 import type { Filter } from '@kbn/es-query';
 import type { SavedObjectReference } from '@kbn/core/types';
-import type { MigrateFunctionsObject, VersionedState } from '@kbn/kibana-utils-plugin/common';
+import type { MigrateFunctionsObject, VersionedState } from '@kbn/kibana-utils-common';
 import { DATA_VIEW_SAVED_OBJECT_TYPE } from '@kbn/data-views-plugin/common';
 
 export const extract = (filters: Filter[]) => {

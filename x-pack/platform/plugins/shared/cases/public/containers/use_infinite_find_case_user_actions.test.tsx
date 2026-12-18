@@ -277,6 +277,31 @@ describe('UseInfiniteFindCaseUserActions', () => {
     expect(result.current.hasNextPage).toBe(false);
   });
 
+  it('decides the last page from the first page total, not a later one', async () => {
+    jest.spyOn(api, 'findCaseUserActions').mockImplementation(async (_caseId, requestParams) => ({
+      ...findCaseUserActionsResponse,
+      page: requestParams.page,
+      // Activities added between fetches grow the total on later pages.
+      total: requestParams.page === 1 ? 30 : 45,
+    }));
+
+    const { result } = renderHook(
+      () => useInfiniteFindCaseUserActions(basicCase.id, params, isEnabled),
+      { wrapper: TestProviders }
+    );
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(result.current.hasNextPage).toBe(true);
+
+    act(() => {
+      result.current.fetchNextPage();
+    });
+    await waitFor(() => expect(result.current.data?.pages).toHaveLength(2));
+
+    // total 30 / perPage 10 => page 3 is the separately fetched last page, so page 2 is the end.
+    expect(result.current.hasNextPage).toBe(false);
+  });
+
   it('returns hasNextPage correctly', async () => {
     jest.spyOn(api, 'findCaseUserActions').mockRejectedValue(initialData);
 

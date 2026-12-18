@@ -70,6 +70,20 @@ describe('Case Configuration API', () => {
       expect(resp).toEqual([casesConfigurationsMock]);
     });
 
+    test('keeps the observable type settings of the response', async () => {
+      const observableTypeSettings = [
+        {
+          key: 'observable-type-ipv4',
+          paths: [{ path: 'source.ip', enabled: false, excludedValues: ['10.0.0.1'] }],
+        },
+      ];
+      fetchMock.mockResolvedValue([{ ...caseConfigurationResponseMock, observableTypeSettings }]);
+
+      const resp = await getCaseConfigure({ signal: abortCtrl.signal });
+
+      expect(resp?.[0].observableTypeSettings).toEqual(observableTypeSettings);
+    });
+
     test('return null on empty response', async () => {
       fetchMock.mockResolvedValue({});
       const resp = await getCaseConfigure({

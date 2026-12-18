@@ -11,9 +11,7 @@ applies_to:
 
 The GitLab connector connects to the GitLab REST API v4. It supports searching projects, listing and managing issues and merge requests, browsing repository branches and files, listing commits and CI/CD pipelines, and triggering new pipeline runs. Both GitLab.com and self-managed GitLab instances are supported.
 
-::::{note}
-This connector is currently available in **Agent Builder** only. Workflow support is planned for a future release.
-::::
+You can use this connector in **Agent Builder** and **Workflows**.
 
 ## Create connectors in {{kib}} [define-gitlab-ui]
 

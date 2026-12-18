@@ -6,7 +6,7 @@
  */
 
 import React, { useCallback, useMemo } from 'react';
-import { EuiSelectable, EuiPopoverTitle, EuiIcon } from '@elastic/eui';
+import { EuiSelectable, EuiPopoverTitle } from '@elastic/eui';
 import type { EuiSelectableOption } from '@elastic/eui';
 import { css } from '@emotion/react';
 import * as i18n from './translations';
@@ -18,6 +18,8 @@ interface InlineFilterPopoverProps {
   selectedValues: string[];
   singleSelect: boolean;
   onSelectionChange: (values: string[]) => void;
+  /** Custom row content (Cases-style badges). Label stays for a11y and search. */
+  renderOption?: (option: EuiSelectableOption) => React.ReactNode;
   searchable?: boolean;
   searchValue?: string;
   onSearchChange?: (value: string) => void;
@@ -32,6 +34,7 @@ export function InlineFilterPopover({
   selectedValues,
   singleSelect,
   onSelectionChange,
+  renderOption,
   searchable = false,
   searchValue = '',
   onSearchChange,
@@ -48,23 +51,11 @@ export function InlineFilterPopover({
           key: o.value,
           label: o.label,
           prepend: o.prepend,
-          // Multi-select hides the native checkbox indicator (`showIcons: false` below) in favor of
-          // the highlighted-row style used by the single-select filters, so we surface selection with
-          // a trailing checkmark to match the single-select indicator.
-          append:
-            !singleSelect && checked ? (
-              <EuiIcon
-                type="check"
-                color="primary"
-                data-test-subj={`${dataTestSubj}-option-${o.value}-check`}
-                aria-label={i18n.INLINE_FILTER_POPOVER_ARIA_LABEL}
-              />
-            ) : undefined,
           checked: checked ? ('on' as const) : undefined,
           'data-test-subj': `${dataTestSubj}-option-${o.value}`,
         };
       }),
-    [options, selectedValues, singleSelect, dataTestSubj]
+    [options, selectedValues, dataTestSubj]
   );
 
   const handleChange = useCallback(
@@ -84,6 +75,7 @@ export function InlineFilterPopover({
       options={selectableOptions}
       singleSelection={singleSelect}
       isPreFiltered
+      renderOption={renderOption}
       {...(searchable &&
         onSearchChange && {
           searchable,
@@ -99,9 +91,7 @@ export function InlineFilterPopover({
       listProps={{
         onFocusBadge: false,
         paddingSize: 's',
-        // Multi-select relies on the highlighted-row style (and our own checkmark) rather than
-        // native checkbox indicators, matching the single-select filters.
-        showIcons: singleSelect,
+        showIcons: true,
       }}
       emptyMessage={emptyMessage}
       aria-label={i18n.INLINE_FILTER_POPOVER_ARIA_LABEL}

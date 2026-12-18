@@ -17,11 +17,8 @@ import {
   StringFormat,
 } from '@kbn/field-formats-plugin/common';
 import { dataViewMock } from '../__mocks__';
-import {
-  formatFieldStringValueWithHighlights,
-  formatFieldValueReact,
-  formatFieldValueText,
-} from './format_value';
+import { formatFieldValueText } from './format_value';
+import { formatFieldStringValueWithHighlights, formatFieldValueReact } from './format_value_react';
 
 const services = {
   fieldFormats: {
@@ -30,7 +27,7 @@ const services = {
         ({
           convertToText: (value: unknown) => value,
           convertToReact: (value: unknown) => value,
-        } as unknown as FieldFormat)
+        }) as unknown as FieldFormat
     ),
   } as unknown as FieldFormatsStart,
 };

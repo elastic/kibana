@@ -7,16 +7,14 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+const mockCsvESQLGeneratorConstructor = jest.fn();
+
 jest.mock('@kbn/generate-csv', () => {
-  class CsvGeneratorMock {
-    generateData() {
-      return { content_type: 'text/csv' };
-    }
-  }
+  const generateData = () => ({ content_type: 'text/csv' });
 
   return {
-    CsvGenerator: CsvGeneratorMock,
-    CsvESQLGenerator: CsvGeneratorMock,
+    CsvGenerator: jest.fn().mockImplementation(() => ({ generateData })),
+    CsvESQLGenerator: mockCsvESQLGeneratorConstructor.mockImplementation(() => ({ generateData })),
   };
 });
 
@@ -87,6 +85,32 @@ const setupExportType = () => {
 
 beforeAll(() => {
   setFieldFormats(createFieldFormatsStartMock());
+});
+
+beforeEach(() => {
+  mockCsvESQLGeneratorConstructor.mockClear();
+});
+
+test('uses the columns of the locator params for ES|QL reports', async () => {
+  const { discover, exportType } = setupExportType();
+  const locatorClient = await discover.locator.asScopedClient(request);
+  jest.mocked(locatorClient.queryFromLocator).mockResolvedValue({ esql: 'FROM logs-*' });
+
+  const payload = createPayload();
+  payload.locatorParams[0].params = { columns: ['@timestamp', 'message'] };
+
+  await exportType.runTask({
+    jobId: 'esql-columns-report',
+    request,
+    payload,
+    taskInstanceFields,
+    cancellationToken: new CancellationToken(),
+    stream,
+  });
+
+  const [generatorJob] = mockCsvESQLGeneratorConstructor.mock.calls[0];
+  expect(generatorJob.columns).toEqual(['@timestamp', 'message']);
+  expect(locatorClient.columnsFromLocator).not.toHaveBeenCalled();
 });
 
 test('uses space-scoped clients for ES|QL reports', async () => {

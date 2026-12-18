@@ -6,12 +6,7 @@
  */
 
 import { difference } from 'lodash';
-import { ES_FIELD_TYPES } from '@kbn/field-types';
 import type { FindFileStructureResponse } from '@kbn/file-upload-common';
-import type { SupportedFieldType } from '../../../../../common/types';
-import { SUPPORTED_FIELD_TYPES } from '../../../../../common/constants';
-
-// clone of data viz code. this should be removed and the data viz code moved to a common package
 
 export function getFieldNames(results: FindFileStructureResponse) {
   const { mappings, field_stats: fieldStats, column_names: columnNames } = results;
@@ -35,25 +30,4 @@ export function getFieldNames(results: FindFileStructureResponse) {
     tempFields.push(...differenceFields);
   }
   return tempFields;
-}
-
-export function getSupportedFieldType(type: string): SupportedFieldType {
-  switch (type) {
-    case ES_FIELD_TYPES.FLOAT:
-    case ES_FIELD_TYPES.HALF_FLOAT:
-    case ES_FIELD_TYPES.SCALED_FLOAT:
-    case ES_FIELD_TYPES.DOUBLE:
-    case ES_FIELD_TYPES.INTEGER:
-    case ES_FIELD_TYPES.LONG:
-    case ES_FIELD_TYPES.SHORT:
-    case ES_FIELD_TYPES.UNSIGNED_LONG:
-      return SUPPORTED_FIELD_TYPES.NUMBER;
-
-    case ES_FIELD_TYPES.DATE:
-    case ES_FIELD_TYPES.DATE_NANOS:
-      return SUPPORTED_FIELD_TYPES.DATE;
-
-    default:
-      return type as SupportedFieldType;
-  }
 }

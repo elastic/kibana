@@ -76,12 +76,6 @@ export const RowControlCell = ({
   return record ? rowControlColumn.render(Control, { record, rowIndex }) : null;
 };
 
-export const getRowControlColumn = (rowControlColumn: RowControlColumn) => {
-  return (props: EuiDataGridCellValueElementProps) => {
-    return <RowControlCell {...props} rowControlColumn={rowControlColumn} />;
-  };
-};
-
 /**
  * Returns a per-row getter backed by a WeakMap so `isAvailable` is evaluated at most once
  * per record across all consumers (inline slots and the overflow menu).

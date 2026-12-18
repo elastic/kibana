@@ -6,7 +6,7 @@
  */
 
 import type { MustCondition } from './query_clauses';
-import { shouldBeOneOf, mustBeAllOf, matchesClauses } from './query_clauses';
+import { shouldBeOneOf, mustBeAllOf, filterDownBy, matchesClauses } from './query_clauses';
 
 describe('matchesClauses', () => {
   test('merges multiple types of Bool Clauses into one', () => {
@@ -38,5 +38,35 @@ describe('matchesClauses', () => {
         should: [RunningTask, IdleTaskWithExpiredRunAt],
       },
     });
+  });
+  test('joins clauses that share a must, filter or must_not key instead of overwriting them', () => {
+    const first = { term: { 'task.status': 'idle' } };
+    const second = { term: { 'task.enabled': true } };
+
+    expect(
+      matchesClauses(
+        mustBeAllOf(first),
+        filterDownBy(first),
+        { bool: { must_not: [first] } },
+        mustBeAllOf(second),
+        filterDownBy(second),
+        { bool: { must_not: second } }
+      )
+    ).toEqual({
+      bool: {
+        must: [first, second],
+        filter: [first, second],
+        must_not: [first, second],
+      },
+    });
+  });
+
+  test('throws when a key that cannot be joined is set by more than one clause', () => {
+    const first = { term: { 'task.status': 'idle' } };
+    const second = { term: { 'task.status': 'running' } };
+
+    expect(() => matchesClauses(shouldBeOneOf(first), shouldBeOneOf(second))).toThrow(
+      'Unable to merge bool clauses: "should" is set by more than one clause'
+    );
   });
 });

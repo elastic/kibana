@@ -31,8 +31,9 @@ import {
   type SimplifiedPackagePolicy,
   simplifiedPackagePolicytoNewPackagePolicy,
 } from '../../common/services/simplified_package_policy_helper';
+import { sanitizeAgentPolicyOverrides } from '../../common/services/agent_policy_overrides';
 
-import { FleetError } from '../errors';
+import { FleetError, PackagePolicyAgentVersionIncompatibleError } from '../errors';
 
 import { escapeSearchQueryPhrase } from './saved_object';
 import { pkgToPkgKey } from './epm/registry';
@@ -123,6 +124,7 @@ export async function ensurePreconfiguredPackagesAndPolicies(
     force: true, // Always force outdated packages to be installed if a later version isn't installed
     skipIfInstalled: true, // force flag alone would reinstall packages that are already installed
     spaceId,
+    backoffAfterAssetVerificationFailure: true,
   });
 
   const fulfilledPackages = [];
@@ -151,10 +153,29 @@ export async function ensurePreconfiguredPackagesAndPolicies(
   // packages that are stuck in the installing state.
   await ensurePackagesCompletedInstall(defaultSoClient, esClient);
 
+  // kibana.yml still accepts the denied override keys so that Kibana keeps starting after an upgrade.
+  // Never store them: the stored policy would keep differing from the config, and every start would
+  // write them back and bump the policy revision.
+  const policiesWithAllowedOverrides = policies.map((policy) => {
+    if (!policy.overrides) {
+      return policy;
+    }
+    const { overrides, removedKeys } = sanitizeAgentPolicyOverrides(policy.overrides);
+    if (removedKeys.length === 0) {
+      return policy;
+    }
+    logger.warn(
+      `Ignoring disallowed overrides [${removedKeys.join(', ')}] of preconfigured agent policy [${
+        policy.id ?? policy.name
+      }]; remove them from xpack.fleet.agentPolicies in kibana.yml`
+    );
+    return { ...policy, overrides };
+  });
+
   // Create policies specified in Kibana config
   logger.debug(`Creating preconfigured policies`);
   const preconfiguredPolicies = await Promise.allSettled(
-    policies.map(async (preconfiguredAgentPolicy) => {
+    policiesWithAllowedOverrides.map(async (preconfiguredAgentPolicy) => {
       if (preconfiguredAgentPolicy.id) {
         // Check to see if a preconfigured policy with the same preconfiguration id was already deleted by the user
         const preconfigurationId = preconfiguredAgentPolicy.id.toString();
@@ -262,9 +283,11 @@ export async function ensurePreconfiguredPackagesAndPolicies(
             savedObjectsClient: defaultSoClient,
             pkgName: pkg.name,
           });
-          if (!installedPackage) {
-            const rejectedPackage = rejectedPackages.find((rp) => rp.package?.name === pkg.name);
-
+          const rejectedPackage = rejectedPackages.find((rp) => rp.package?.name === pkg.name);
+          // A failed fresh install can be kept as install_failed (e.g. after an asset verification
+          // failure), don't add policies for it.
+          const isFailedInstall = installedPackage?.install_status === 'install_failed';
+          if (!installedPackage || (isFailedInstall && rejectedPackage)) {
             if (rejectedPackage) {
               throw new FleetError(
                 i18n.translate('xpack.fleet.preconfiguration.packageRejectedError', {
@@ -360,7 +383,12 @@ export async function ensurePreconfiguredPackagesAndPolicies(
           )}`
       );
       const s = apm.startSpan('Add preconfigured package policies', 'preconfiguration');
-      await addPreconfiguredPolicyPackages(esClient, policy!, packagePoliciesToAdd!, defaultOutput);
+      const addedPackagePoliciesCount = await addPreconfiguredPolicyPackages(
+        esClient,
+        policy!,
+        packagePoliciesToAdd!,
+        defaultOutput
+      );
       s?.end();
 
       logger.debug(
@@ -405,7 +433,7 @@ export async function ensurePreconfiguredPackagesAndPolicies(
       }
 
       if (
-        packagePoliciesToAdd.length > 0 ||
+        addedPackagePoliciesCount > 0 ||
         packagePoliciesUpdates.length > 0 ||
         shouldAddIsManagedFlag
       ) {
@@ -466,7 +494,8 @@ async function addPreconfiguredPolicyPackages(
   }>,
   defaultOutput: Output,
   bumpAgentPolicyRevison = false
-) {
+): Promise<number> {
+  let addedCount = 0;
   // Cache package info objects so we don't waste lookup time on the latest package
   // every time we call `getPackageInfo`
   const packageInfoMap = new Map<string, PackageInfo>();
@@ -484,44 +513,60 @@ async function addPreconfiguredPolicyPackages(
       });
     }
 
-    if (Array.isArray(packagePolicy.inputs)) {
-      const { id, name, description, inputs } = packagePolicy;
-      await addPackageToAgentPolicy(
-        namespacedSoClient,
-        esClient,
-        agentPolicy,
-        packageInfo,
-        name,
-        id,
-        description,
-        (policy) => preconfigurePackageInputs(policy, packageInfo, inputs),
-        bumpAgentPolicyRevison
-      );
-    } else {
-      const simplifiedPackagePolicy = packagePolicy as SimplifiedPackagePolicy;
-      const id = simplifiedPackagePolicy.id?.toString();
-      // Simplified package policy
-      const newPackagePolicy = simplifiedPackagePolicytoNewPackagePolicy(
-        {
-          ...(simplifiedPackagePolicy as SimplifiedPackagePolicy),
+    try {
+      if (Array.isArray(packagePolicy.inputs)) {
+        const { id, name, description, inputs } = packagePolicy;
+        await addPackageToAgentPolicy(
+          namespacedSoClient,
+          esClient,
+          agentPolicy,
+          packageInfo,
+          name,
           id,
-          policy_id: agentPolicy.id,
-          policy_ids: [agentPolicy.id],
-          namespace: packagePolicy.namespace || agentPolicy.namespace,
-        },
-        packageInfo,
-        {}
-      );
+          description,
+          (policy) => preconfigurePackageInputs(policy, packageInfo, inputs),
+          bumpAgentPolicyRevison
+        );
+      } else {
+        const simplifiedPackagePolicy = packagePolicy as SimplifiedPackagePolicy;
+        const id = simplifiedPackagePolicy.id?.toString();
+        // Simplified package policy
+        const newPackagePolicy = simplifiedPackagePolicytoNewPackagePolicy(
+          {
+            ...(simplifiedPackagePolicy as SimplifiedPackagePolicy),
+            id,
+            policy_id: agentPolicy.id,
+            policy_ids: [agentPolicy.id],
+            namespace: packagePolicy.namespace || agentPolicy.namespace,
+          },
+          packageInfo,
+          {}
+        );
 
-      await packagePolicyService.create(namespacedSoClient, esClient, newPackagePolicy, {
-        id,
-        bumpRevision: bumpAgentPolicyRevison,
-        skipEnsureInstalled: true,
-        skipUniqueNameVerification: true,
-        overwrite: true,
-        force: true, // To add package to managed policy we need the force flag
-        packageInfo,
-      });
+        await packagePolicyService.create(namespacedSoClient, esClient, newPackagePolicy, {
+          id,
+          bumpRevision: bumpAgentPolicyRevison,
+          skipEnsureInstalled: true,
+          skipUniqueNameVerification: true,
+          overwrite: true,
+          force: true, // To add package to managed policy we need the force flag
+          packageInfo,
+        });
+      }
+      addedCount++;
+    } catch (error) {
+      // A preconfigured package policy can't be acknowledged from kibana.yml: failing here would
+      // fail Fleet setup on a configuration the operator can only fix by editing kibana.yml.
+      if (!(error instanceof PackagePolicyAgentVersionIncompatibleError)) {
+        throw error;
+      }
+      appContextService
+        .getLogger()
+        .warn(
+          `Skipped preconfigured package policy ${packagePolicy.name} of agent policy ${agentPolicy.id}: ${error.message}`
+        );
     }
   }
+
+  return addedCount;
 }

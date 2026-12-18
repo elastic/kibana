@@ -30,15 +30,6 @@ describe('createEsqlAdHocDataView', () => {
     );
   });
 
-  it('uses the given id, e.g. the persisted one, instead of the datasetId', async () => {
-    await createEsqlAdHocDataView({ dataViews, query: 'FROM logs-*', id: 'persisted-id' });
-
-    expect(dataViews.create).toHaveBeenCalledWith(
-      expect.objectContaining({ id: 'persisted-id' }),
-      false
-    );
-  });
-
   it('forwards allowNoIndex and skipFetchFields', async () => {
     await createEsqlAdHocDataView({
       dataViews,

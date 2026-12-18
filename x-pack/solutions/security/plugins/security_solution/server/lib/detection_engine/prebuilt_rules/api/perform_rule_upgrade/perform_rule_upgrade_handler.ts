@@ -105,6 +105,7 @@ export const performRuleUpgradeHandler = async (
       const kqlFilter = filter
         ? convertRulesFilterToKQL({
             filter: filter.name,
+            enabled: filter.enabled,
             tags: filter.tags,
             customizationStatus: filter.customization_status,
           })

@@ -9,8 +9,10 @@
 
 import { readFile as readFileAsync } from 'fs/promises';
 import { extractI18nMessageDescriptors } from '../../extractors/formatjs';
-import { globNamespacePaths } from '../../utils';
+import { globNamespacePaths, normalizePath } from '../../utils';
 import { I18N_CALL_PATTERN } from '../../constants';
+import type { PathOverride } from '../../types';
+import { findExtractionDecision } from '../verify_rc_files/i18n_config';
 
 const formatJsRunner = async (filePaths: string[]) => {
   const allNamespaceMessages = new Map();
@@ -37,9 +39,14 @@ const formatJsRunner = async (filePaths: string[]) => {
   return allNamespaceMessages;
 };
 
-export const runForNamespacePath = async (namespaceRoots: string[]) => {
+export const runForNamespacePath = async (
+  namespaceRoots: string[],
+  pathOverrides: Record<string, PathOverride>
+) => {
   const namespacePaths = await globNamespacePaths(namespaceRoots);
-  const allNamespaceMessages = await formatJsRunner(namespacePaths);
+  const extractablePaths = namespacePaths.filter(
+    (filePath) => findExtractionDecision(pathOverrides, normalizePath(filePath)) !== 'skip'
+  );
 
-  return allNamespaceMessages;
+  return formatJsRunner(extractablePaths);
 };

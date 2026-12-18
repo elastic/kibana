@@ -7,10 +7,11 @@
 
 import type { SavedObjectReference } from '@kbn/core/server';
 import type { RuleChangeTracking } from '@kbn/alerting-types';
-import type { IntervalSchedule } from '../../../../../common';
+import type { RuleSchedule } from '../../../../../common';
 import type { RuleParams } from '../../types';
 import type { CreateRuleData } from '../create/types';
 import type { CreateRuleOptions } from '../create/create_rule';
+import type { ConnectorsById } from '../../../../rules_client/lib/prefetch_connectors';
 import type { BulkOperationError, RulesClientContext } from '../../../../rules_client/types';
 import type { RawRule } from '../../../../types';
 import type { ApiKeyEntry } from '../common_utils/invalidate_keys';
@@ -21,7 +22,7 @@ export interface PreparedRule {
   enabled: boolean;
   rawRule: RawRule;
   references: SavedObjectReference[];
-  schedule: IntervalSchedule;
+  schedule: RuleSchedule;
   consumer: string;
   ruleTypeId: string;
   producer: string;
@@ -38,6 +39,7 @@ export interface PrepareRuleArgs<Params extends RuleParams> {
   rule: BulkCreateRulesItem<Params>;
   apiKeys: Map<string, ApiKeyEntry>;
   invalidKeys: ApiKeyEntry[];
+  connectorsById?: ConnectorsById;
 }
 
 export interface BulkCreateRulesItem<Params extends RuleParams = never> {

@@ -131,6 +131,9 @@ export const processVersionedRouter = async ({
         ...(description ? { description } : {}),
         ...(hasDeprecations ? { deprecated: true } : {}),
         ...(route.options.discontinued ? { 'x-discontinued': route.options.discontinued } : {}),
+        ...(route.options.spaceIsolated !== undefined
+          ? { 'x-space-isolated': route.options.spaceIsolated }
+          : {}),
         requestBody: hasBody
           ? {
               content: extractVersionedRequestBody(

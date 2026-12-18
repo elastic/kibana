@@ -39,7 +39,11 @@ export const ruleExecutionFailedTrigger: RuleExecutorWorkflowTriggerBinding<
   triggerId: RuleExecutionFailedTriggerId,
   definition: ruleExecutionFailedTriggerCommonDefinition,
   toPayload: (event) => ({
-    rule: { id: event.payload.rule.id, spaceId: event.payload.rule.spaceId },
+    rule: {
+      id: event.payload.rule.id,
+      spaceId: event.payload.rule.spaceId,
+      version: event.payload.rule.version,
+    },
     error: event.payload.error.slice(0, RULE_EXECUTION_FAILED_ERROR_MAX_LENGTH),
   }),
 };

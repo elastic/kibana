@@ -1,4 +1,5 @@
 get:
+  x-space-isolated: false
   summary: Get a list of agent configurations
   description: >
     Retrieve all agent configurations.
@@ -47,6 +48,7 @@ get:
             notFoundResponse:
               $ref: '../components/examples/error_404_response.yaml'
 delete:
+  x-space-isolated: false
   summary: Delete agent configuration
   description: >
     Delete an existing agent configuration.
@@ -114,6 +116,7 @@ delete:
             notFoundResponse:
               $ref: '../components/examples/error_404_response.yaml'
 put:
+  x-space-isolated: false
   summary: Create or update agent configuration
   description: >
     Create or update an agent configuration.

@@ -7,7 +7,6 @@
 import type { FC } from 'react';
 import React, { useMemo } from 'react';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
-import { KibanaRenderContextProvider } from '@kbn/react-kibana-context-render';
 import type {
   GetAdditionalLinks,
   OpenFileUploadLiteContext,
@@ -26,14 +25,11 @@ export interface Props {
   onClose?: () => void;
 }
 
-export const FileDataVisualizerLite: FC<Props> = ({
-  dependencies,
-  getAdditionalLinks,
-  resultLinks,
-  props,
-  onClose,
-}) => {
-  const { data, fileUpload, application, http, notifications, coreStart } = dependencies;
+export const useFileUploadLiteContextValue = (
+  dependencies: FileUploadStartDependencies,
+  props: OpenFileUploadLiteContext
+) => {
+  const { data, fileUpload, application, http, notifications } = dependencies;
 
   const {
     existingIndex,
@@ -55,7 +51,7 @@ export const FileDataVisualizerLite: FC<Props> = ({
           capabilities: application.capabilities,
         },
         autoAddInference ?? null,
-        autoCreateDataView,
+        autoCreateDataView ?? false,
         true,
         existingIndex ?? null,
         indexSettings,
@@ -76,7 +72,7 @@ export const FileDataVisualizerLite: FC<Props> = ({
     ]
   );
 
-  const fileUploadContextValue = useFileUpload(
+  return useFileUpload(
     fileUploadManager,
     data,
     application,
@@ -85,20 +81,28 @@ export const FileDataVisualizerLite: FC<Props> = ({
     undefined,
     onUploadComplete
   );
+};
+
+export const FileDataVisualizerLite: FC<Props> = ({
+  dependencies,
+  getAdditionalLinks,
+  resultLinks,
+  props,
+  onClose,
+}) => {
+  const fileUploadContextValue = useFileUploadLiteContextValue(dependencies, props);
 
   return (
-    <KibanaRenderContextProvider {...coreStart}>
-      <KibanaContextProvider services={{ ...dependencies }}>
-        <FileUploadContext.Provider value={fileUploadContextValue}>
-          <FileUploadLiteView
-            getAdditionalLinks={getAdditionalLinks}
-            resultLinks={resultLinks}
-            props={props}
-            onClose={onClose}
-          />
-        </FileUploadContext.Provider>
-      </KibanaContextProvider>
-    </KibanaRenderContextProvider>
+    <KibanaContextProvider services={{ ...dependencies }}>
+      <FileUploadContext.Provider value={fileUploadContextValue}>
+        <FileUploadLiteView
+          getAdditionalLinks={getAdditionalLinks}
+          resultLinks={resultLinks}
+          props={props}
+          onClose={onClose}
+        />
+      </FileUploadContext.Provider>
+    </KibanaContextProvider>
   );
 };
 

@@ -82,7 +82,7 @@ export class OAuthStateClient {
     spaceId,
     createdBy,
   }: CreateStateOptions): Promise<{
-    state: OAuthState;
+    state: Omit<OAuthState, 'codeVerifier'>;
     codeChallenge: string;
   }> {
     const id = SavedObjectsUtils.generateId();
@@ -91,6 +91,14 @@ export class OAuthStateClient {
     const codeChallenge = generateCodeChallenge(codeVerifier);
     const now = new Date();
     const expiresAt = new Date(now.getTime() + STATE_EXPIRATION_MS);
+    const metadata = {
+      connectorId,
+      kibanaReturnUrl,
+      spaceId: brandSpaceId(spaceId),
+      createdAt: now.toISOString(),
+      expiresAt: expiresAt.toISOString(),
+      createdBy,
+    };
 
     this.logger.debug(`Creating OAuth state for connectorId "${connectorId}"`);
     try {
@@ -100,12 +108,7 @@ export class OAuthStateClient {
           {
             state,
             codeVerifier,
-            connectorId,
-            kibanaReturnUrl,
-            spaceId,
-            createdAt: now.toISOString(),
-            expiresAt: expiresAt.toISOString(),
-            createdBy,
+            ...metadata,
           },
           isUndefined
         ),
@@ -115,15 +118,14 @@ export class OAuthStateClient {
       return {
         state: {
           id: result.id,
-          ...result.attributes,
-        } as OAuthState,
+          state,
+          ...metadata,
+        },
         codeChallenge,
       };
-    } catch (err) {
-      this.logger.error(
-        `Failed to create OAuth state for connectorId "${connectorId}". Error: ${err.message}`
-      );
-      throw err;
+    } catch {
+      this.logger.error(`Failed to create OAuth state for connectorId "${connectorId}".`);
+      throw new Error('Failed to create OAuth state.');
     }
   }
 
@@ -140,9 +142,7 @@ export class OAuthStateClient {
       });
 
       if (result.saved_objects.length === 0) {
-        this.logger.warn(
-          `OAuth state not found for state parameter: ${stateParam}. Sanitised parameter: ${sanitisedStateParam}`
-        );
+        this.logger.warn('OAuth state not found.');
         return null;
       }
 
@@ -150,7 +150,7 @@ export class OAuthStateClient {
 
       // Check if expired
       if (new Date(stateObject.attributes.expiresAt) < new Date()) {
-        this.logger.warn(`OAuth state expired for state parameter: ${stateParam}`);
+        this.logger.warn('OAuth state expired.');
         await this.delete(stateObject.id);
         return null;
       }
@@ -167,10 +167,8 @@ export class OAuthStateClient {
         ...decrypted.attributes,
         spaceId: brandSpaceId(decrypted.attributes.spaceId),
       };
-    } catch (err) {
-      this.logger.error(
-        `Failed to fetch OAuth state for state parameter "${stateParam}". Error: ${err.message}`
-      );
+    } catch {
+      this.logger.error('Failed to fetch OAuth state.');
       return null;
     }
   }

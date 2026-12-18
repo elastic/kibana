@@ -1,0 +1,20 @@
+summary: Add a custom observable type and adjust auto-extract settings.
+description: >
+  Adds a custom type with a value pattern, and skips one value for the preset `observable-type-agent-id` type. This request replaces the existing custom types and settings, so include any you want to keep.
+value:
+  version: WzExOSw0XQ==
+  observableTypes:
+    - key: employee-id
+      label: Employee ID
+  observableTypeSettings:
+    - key: observable-type-agent-id
+      paths:
+        - path: agent.id
+          enabled: true
+          excludedValues:
+            - static-integration-id
+    - key: employee-id
+      valuePattern: ^E\d{6}$
+      paths:
+        - path: user.employee_id
+          enabled: true

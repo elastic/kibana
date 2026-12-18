@@ -21,7 +21,7 @@ import { getMapNestingLevel } from '../maps';
 // Strip quoted segments so foo(bar) inside strings doesn't get picked as a function
 export const DOUBLE_QUOTED_STRING_REGEX = /"([^"\\]|\\.)*"/g;
 // Extracts all object keys from "key": patterns in JSON-like syntax
-export const OBJECT_KEYS_REGEX = /"([^"]+)"\s*:/g;
+const OBJECT_KEYS_REGEX = /"([^"]+)"\s*:/g;
 const EMPTY_MAP_VALUE_REGEX = /:\s*"?$/;
 
 export interface MapParameterValues {
@@ -58,15 +58,21 @@ export type MapParameters = Record<string, MapParameterValues>;
 export function getCommandMapExpressionSuggestions(
   innerText: string,
   availableParameters: MapParameters,
-  includePlaceholder = false
+  includePlaceholder = false,
+  caseInsensitiveNames = false
 ): ISuggestionItem[] {
+  // With `caseInsensitiveNames`, the parameter names must be lowercase.
+  const normalizeName = (name: string) => (caseInsensitiveNames ? name.toLowerCase() : name);
+
   // Return no suggestions if we're inside a nested map (nesting level > 1)
   if (getMapNestingLevel(innerText) > 1) {
     return [];
   }
   // Suggest a parameter entry after { or after a comma or when opening quotes after those
   if (/{\s*"?$/i.test(innerText) || /,\s*"?$/.test(innerText)) {
-    const usedParams = new Set([...innerText.matchAll(OBJECT_KEYS_REGEX)].map(([, name]) => name));
+    const usedParams = new Set(
+      [...innerText.matchAll(OBJECT_KEYS_REGEX)].map(([, name]) => normalizeName(name))
+    );
     const availableParamNames = Object.keys(availableParameters).filter(
       (paramName) => !usedParams.has(paramName)
     );
@@ -87,7 +93,7 @@ export function getCommandMapExpressionSuggestions(
   if (/:\s*"?[^"]*$/i.test(innerText)) {
     const match = innerText.match(/"([^"]+)"\s*:\s*"?[^"]*$/);
     const paramName = match ? match[1] : undefined;
-    const paramConfig = paramName ? availableParameters[paramName] : undefined;
+    const paramConfig = paramName ? availableParameters[normalizeName(paramName)] : undefined;
 
     if (paramConfig) {
       const { type, suggestions = [], description } = paramConfig;

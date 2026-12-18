@@ -30,7 +30,6 @@
       "home"
     ],
     "requiredBundles": [
-      "kibanaUtils",
       "kibanaReact",
       "fieldFormats"
     ]

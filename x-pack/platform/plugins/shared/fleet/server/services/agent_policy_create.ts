@@ -20,17 +20,20 @@ import { getDefaultFleetServerpolicyId } from '../../common/services/agent_polic
 
 import {
   FLEET_ELASTIC_AGENT_PACKAGE,
+  FLEET_HOSTMETRICS_OTEL_PACKAGE,
   FLEET_SERVER_PACKAGE,
   FLEET_SYSTEM_PACKAGE,
 } from '../../common';
+import { outputType } from '../../common/constants';
 
 import type { AgentPolicy, NewAgentPolicy } from '../types';
-import { PackagePolicyNameExistsError } from '../errors';
+import { OutputNotFoundError, PackagePolicyNameExistsError } from '../errors';
 
 import { type AgentPolicyServiceInterface, appContextService, packagePolicyService } from '.';
 import { incrementPackageName } from './package_policies';
-import { bulkInstallPackages } from './epm/packages';
+import { bulkInstallPackages, isBulkInstallError } from './epm/packages';
 import { ensureDefaultEnrollmentAPIKeyForAgentPolicy } from './api_keys';
+import { getDataOutputForAgentPolicy } from './agent_policies/outputs_helpers';
 
 async function getFleetServerAgentPolicyId(
   soClient: SavedObjectsClientContract,
@@ -153,6 +156,26 @@ interface CreateAgentPolicyParams {
   request?: KibanaRequest;
 }
 
+/**
+ * The `system` package only has Beats inputs, which can't be used with an OTLP data output.
+ * Use the OTel host metrics input package for system monitoring instead.
+ */
+async function getSysMonitoringPackage(
+  soClient: SavedObjectsClientContract,
+  newPolicy: NewAgentPolicy
+): Promise<string> {
+  const dataOutput = await getDataOutputForAgentPolicy(soClient, newPolicy).catch((err) => {
+    if (err instanceof OutputNotFoundError) {
+      return undefined;
+    }
+    throw err;
+  });
+
+  return dataOutput?.type === outputType.Otlp
+    ? FLEET_HOSTMETRICS_OTEL_PACKAGE
+    : FLEET_SYSTEM_PACKAGE;
+}
+
 export async function createAgentPolicyWithPackages({
   soClient,
   esClient,
@@ -176,10 +199,7 @@ export async function createAgentPolicyWithPackages({
   );
 
   let agentPolicyId = newPolicy.id;
-  const packagesToInstall: string[] = [];
   if (hasFleetServer) {
-    packagesToInstall.push(FLEET_SERVER_PACKAGE);
-
     agentPolicyId =
       agentPolicyId || (await getFleetServerAgentPolicyId(soClient, agentPolicyService));
 
@@ -206,16 +226,39 @@ export async function createAgentPolicyWithPackages({
     logger.info(`Enabling keep monitoring alive for agentless policy [${newPolicy.name}]`);
   }
 
-  if (withSysMonitoring) {
-    packagesToInstall.push(FLEET_SYSTEM_PACKAGE);
+  const sysMonitoringPackage = withSysMonitoring
+    ? await getSysMonitoringPackage(soClient, newPolicy)
+    : undefined;
+  if (sysMonitoringPackage === FLEET_HOSTMETRICS_OTEL_PACKAGE) {
+    logger.info(
+      `Using ${FLEET_HOSTMETRICS_OTEL_PACKAGE} instead of ${FLEET_SYSTEM_PACKAGE} for system monitoring on policy [${newPolicy.name}] with OTLP data output`
+    );
+  }
+
+  const packagesToInstall: Array<string | { name: string; prerelease: boolean }> = [];
+  if (hasFleetServer) {
+    packagesToInstall.push(FLEET_SERVER_PACKAGE);
+  }
+  if (sysMonitoringPackage === FLEET_HOSTMETRICS_OTEL_PACKAGE) {
+    // Only published as a prerelease (beta) version. `prerelease: true` also prefers a newer beta over
+    // a GA version; this interim choice is replaced by the OTel variant of `system` in
+    // TODO https://github.com/elastic/ingest-dev/issues/10945
+    packagesToInstall.push({ name: FLEET_HOSTMETRICS_OTEL_PACKAGE, prerelease: true });
+  } else if (sysMonitoringPackage) {
+    packagesToInstall.push(sysMonitoringPackage);
   }
   if (monitoringEnabled?.length) {
     packagesToInstall.push(FLEET_ELASTIC_AGENT_PACKAGE);
   }
   if (packagesToInstall.length > 0) {
-    logger.debug(() => `Installing packages [${packagesToInstall.join(', ')}]`);
+    logger.debug(
+      () =>
+        `Installing packages [${packagesToInstall
+          .map((pkg) => (typeof pkg === 'string' ? pkg : pkg.name))
+          .join(', ')}]`
+    );
 
-    await bulkInstallPackages({
+    const installResults = await bulkInstallPackages({
       savedObjectsClient: soClient,
       esClient,
       packagesToInstall,
@@ -223,6 +266,14 @@ export async function createAgentPolicyWithPackages({
       request,
       force,
     });
+
+    for (const result of installResults ?? []) {
+      if (isBulkInstallError(result)) {
+        logger.warn(
+          `Failed to install package [${result.name}] for agent policy [${newPolicy.name}]: ${result.error.message}`
+        );
+      }
+    }
   }
 
   const { id, monitoring_enabled: _, ...policy } = newPolicy; // omit id from create object
@@ -264,13 +315,13 @@ export async function createAgentPolicyWithPackages({
   }
 
   // Create the system monitoring package policy and add it to agent policy.
-  if (withSysMonitoring) {
+  if (sysMonitoringPackage) {
     await createPackagePolicy(
       soClient,
       esClient,
       agentPolicyService,
       agentPolicyWithStagedSpaces,
-      FLEET_SYSTEM_PACKAGE,
+      sysMonitoringPackage,
       {
         spaceId,
         user,

@@ -97,12 +97,15 @@ const RequiredFieldsList = ({
 
   const typesByFieldName: Record<string, string[]> = useMemo(
     () =>
-      indexPatternFields.reduce((accumulator, field) => {
-        if (field.esTypes?.length) {
-          accumulator[field.name] = field.esTypes;
-        }
-        return accumulator;
-      }, {} as Record<string, string[]>),
+      indexPatternFields.reduce(
+        (accumulator, field) => {
+          if (field.esTypes?.length) {
+            accumulator[field.name] = field.esTypes;
+          }
+          return accumulator;
+        },
+        {} as Record<string, string[]>
+      ),
     [indexPatternFields]
   );
 
@@ -233,7 +236,7 @@ const RequiredFieldsList = ({
           {(foldedRowsCount > 0 || isExpanded) && (
             <EuiButtonEmpty
               size="xs"
-              iconType={isExpanded ? 'arrowUp' : 'arrowDown'}
+              iconType={isExpanded ? 'chevronSingleUp' : 'chevronSingleDown'}
               onClick={toggleExpanded}
               data-test-subj="toggleRequiredFieldsFoldButton"
             >

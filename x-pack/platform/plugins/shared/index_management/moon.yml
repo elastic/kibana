@@ -41,7 +41,6 @@ dependsOn:
   - '@kbn/core-ui-settings-browser'
   - '@kbn/shared-ux-page-kibana-template'
   - '@kbn/react-field'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/core-http-browser'
   - '@kbn/search-api-panels'
   - '@kbn/cloud-plugin'
@@ -84,6 +83,7 @@ dependsOn:
   - '@kbn/core-chrome-app-menu-components'
   - '@kbn/app-header'
   - '@kbn/ui-callout'
+  - '@kbn/kibana-utils-server'
 tags:
   - plugin
   - prod

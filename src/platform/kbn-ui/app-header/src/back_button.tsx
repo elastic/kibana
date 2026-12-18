@@ -122,7 +122,13 @@ export const BackButton = React.memo<BackButtonProps>(({ targets }) => {
     );
   }
 
-  return <EuiToolTip content={tooltip}>{buttonIcon}</EuiToolTip>;
+  // The button's aria-label already carries this text; skip the tooltip's
+  // aria-describedby so screen readers announce the name only once.
+  return (
+    <EuiToolTip content={tooltip} disableScreenReaderOutput>
+      {buttonIcon}
+    </EuiToolTip>
+  );
 });
 
 BackButton.displayName = 'BackButton';

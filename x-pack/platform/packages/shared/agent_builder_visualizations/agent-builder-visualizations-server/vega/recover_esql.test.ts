@@ -20,6 +20,21 @@ describe('extractEsqlFromSpec', () => {
     expect(extractEsqlFromSpec(spec)).toBe(ESQL);
   });
 
+  it('recovers the ES|QL query from an HJSON spec, as Kibana stores it', () => {
+    const spec = `{
+      // a comment
+      mark: bar
+      data: {
+        url: {
+          %type%: esql
+          query: ${ESQL}
+        }
+      }
+    }`;
+
+    expect(extractEsqlFromSpec(spec)).toBe(ESQL);
+  });
+
   it('recovers the ES|QL query from an already-parsed spec object', () => {
     expect(extractEsqlFromSpec({ data: { url: { '%type%': 'esql', query: ESQL } } })).toBe(ESQL);
   });
@@ -30,6 +45,14 @@ describe('extractEsqlFromSpec', () => {
       extractEsqlFromSpec({ data: { url: { '%type%': 'index', query: ESQL } } })
     ).toBeUndefined();
     expect(extractEsqlFromSpec({ data: { values: [{ a: 1 }] } })).toBeUndefined();
+  });
+
+  it('returns undefined when the spec has a data array', () => {
+    expect(
+      extractEsqlFromSpec({
+        data: [{ values: [{ a: 1 }] }, { url: { '%type%': 'esql', query: ESQL } }],
+      })
+    ).toBeUndefined();
   });
 
   it('returns undefined for empty, malformed, or blank-query input', () => {

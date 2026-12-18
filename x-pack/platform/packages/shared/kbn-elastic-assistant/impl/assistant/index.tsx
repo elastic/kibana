@@ -127,10 +127,7 @@ const AssistantComponent: React.FC<Props> = ({
     featureId: 'elastic_assistant',
     settings,
   });
-  const defaultConnector = useMemo(
-    () => getDefaultConnector(connectors, settings),
-    [connectors, settings]
-  );
+  const defaultConnector = useMemo(() => getDefaultConnector(connectors), [connectors]);
   const spaceId = useAssistantSpaceId();
   const { getLastConversation, setLastConversation } = useAssistantLastConversation({ spaceId });
   const lastConversationFromLocalStorage = useMemo(

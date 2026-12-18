@@ -7,6 +7,11 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+export {
+  extractDataViewReference,
+  injectDataViewReference,
+  type StoredAsCodeDataView,
+} from './src/data_view_references';
 export * from './src/from_stored_data_view';
 export * from './src/from_stored_fields';
 export * from './src/to_stored_data_view';

@@ -15,6 +15,7 @@ import {
   ElasticSearchSchema,
   LogstashSchema,
   KafkaSchema,
+  OtlpSchema,
   RemoteElasticSearchSchema,
   UpdateOutputSchema,
 } from './output';
@@ -169,12 +170,133 @@ describe('Output model', () => {
                 auth_type: 'keytab',
                 config_path: '/etc/krb5.conf',
                 keytab: '/etc/kafka.keytab',
+                username: 'kafka',
                 realm: 'EXAMPLE.COM',
               },
               secrets: undefined,
             })
           )
         ).not.toThrow();
+      });
+
+      it('should require a username for the keytab authentication', () => {
+        const keytabKerberos = {
+          auth_type: 'keytab',
+          config_path: '/etc/krb5.conf',
+          keytab: '/etc/kafka.keytab',
+          realm: 'EXAMPLE.COM',
+        };
+
+        expect(() =>
+          schema
+            .object(KafkaSchema)
+            .validate(kerberosOutput({ kerberos: keytabKerberos, secrets: undefined }))
+        ).toThrow();
+        expect(() =>
+          schema.object(KafkaSchema).validate(
+            kerberosOutput({
+              kerberos: { ...keytabKerberos, username: '' },
+              secrets: undefined,
+            })
+          )
+        ).toThrow();
+      });
+
+      describe.each(['username', 'realm', 'config_path'])('a blank %s', (setting) => {
+        const validKerberos = {
+          auth_type: 'keytab',
+          config_path: '/etc/krb5.conf',
+          keytab: '/etc/kafka.keytab',
+          username: 'kafka',
+          realm: 'EXAMPLE.COM',
+        };
+
+        it.each(['keytab', 'password'])(
+          'should not be accepted for the %s authentication',
+          (authType) => {
+            expect(() =>
+              schema.object(KafkaSchema).validate(
+                kerberosOutput({
+                  kerberos: { ...validKerberos, auth_type: authType, [setting]: '   ' },
+                })
+              )
+            ).toThrow(new RegExp(`${setting}\\]: must not be blank`));
+          }
+        );
+
+        it('should not be accepted in an update payload (UpdateOutputSchema)', () => {
+          const update = (kerberos: Record<string, unknown>) => ({
+            name: 'test-kafka-output',
+            type: 'kafka',
+            auth_type: kafkaAuthType.Kerberos,
+            kerberos,
+          });
+
+          // the same payload with a value is accepted, so the error is about the blank setting
+          expect(() => UpdateOutputSchema.validate(update(validKerberos))).not.toThrow();
+          expect(() =>
+            UpdateOutputSchema.validate(update({ ...validKerberos, [setting]: '   ' }))
+          ).toThrow(new RegExp(`${setting}\\]: must not be blank`));
+        });
+      });
+
+      describe('a blank keytab', () => {
+        const withKeytab = (authType: string, keytab: string) => ({
+          auth_type: authType,
+          config_path: '/etc/krb5.conf',
+          keytab,
+          username: 'kafka',
+          realm: 'EXAMPLE.COM',
+        });
+
+        it.each(['', '   '])(
+          'should not be accepted for the keytab authentication (%j)',
+          (keytab) => {
+            expect(() =>
+              schema
+                .object(KafkaSchema)
+                .validate(kerberosOutput({ kerberos: withKeytab('keytab', keytab) }))
+            ).toThrow(/keytab must not be blank/);
+            expect(() =>
+              UpdateOutputSchema.validate({
+                name: 'test-kafka-output',
+                type: 'kafka',
+                auth_type: kafkaAuthType.Kerberos,
+                kerberos: withKeytab('keytab', keytab),
+              })
+            ).toThrow(/keytab must not be blank/);
+          }
+        );
+
+        it.each(['', '   '])(
+          'should be accepted for the password authentication, which ignores it (%j)',
+          (keytab) => {
+            expect(() =>
+              schema
+                .object(KafkaSchema)
+                .validate(kerberosOutput({ kerberos: withKeytab('password', keytab) }))
+            ).not.toThrow();
+          }
+        );
+      });
+
+      it('should limit the length of the username', () => {
+        const withUsername = (username: string) =>
+          kerberosOutput({
+            kerberos: {
+              auth_type: 'keytab',
+              config_path: '/etc/krb5.conf',
+              keytab: '/etc/kafka.keytab',
+              username,
+              realm: 'EXAMPLE.COM',
+            },
+            secrets: undefined,
+          });
+
+        expect(() =>
+          schema.object(KafkaSchema).validate(withUsername('a'.repeat(256)))
+        ).not.toThrow();
+        expect(() => schema.object(KafkaSchema).validate(withUsername('a'.repeat(257)))).toThrow();
       });
 
       it('should accept a secret reference as the password', () => {
@@ -195,7 +317,12 @@ describe('Output model', () => {
         expect(() =>
           schema.object(KafkaSchema).validate(
             kerberosOutput({
-              kerberos: { auth_type: 'token', config_path: '/etc/krb5.conf', realm: 'EXAMPLE.COM' },
+              kerberos: {
+                auth_type: 'token',
+                config_path: '/etc/krb5.conf',
+                username: 'kafka',
+                realm: 'EXAMPLE.COM',
+              },
             })
           )
         ).toThrow();
@@ -203,16 +330,18 @@ describe('Output model', () => {
 
       it('should require the path of the configuration and the realm', () => {
         expect(() =>
-          schema
-            .object(KafkaSchema)
-            .validate(kerberosOutput({ kerberos: { auth_type: 'keytab', realm: 'EXAMPLE.COM' } }))
+          schema.object(KafkaSchema).validate(
+            kerberosOutput({
+              kerberos: { auth_type: 'keytab', username: 'kafka', realm: 'EXAMPLE.COM' },
+            })
+          )
         ).toThrow();
         expect(() =>
-          schema
-            .object(KafkaSchema)
-            .validate(
-              kerberosOutput({ kerberos: { auth_type: 'keytab', config_path: '/etc/krb5.conf' } })
-            )
+          schema.object(KafkaSchema).validate(
+            kerberosOutput({
+              kerberos: { auth_type: 'keytab', username: 'kafka', config_path: '/etc/krb5.conf' },
+            })
+          )
         ).toThrow();
       });
 
@@ -223,6 +352,7 @@ describe('Output model', () => {
               kerberos: {
                 auth_type: 'password',
                 config_path: '/etc/krb5.conf',
+                username: 'kafka',
                 realm: 'EXAMPLE.COM',
                 password: 'plain',
               },
@@ -543,6 +673,114 @@ describe('Output model', () => {
           secrets: { ssl: { key: null } },
         })
       ).toThrow();
+    });
+  });
+
+  describe('OTLP authentication credential reference', () => {
+    const validateCreate = (credential: unknown) =>
+      schema.object(OtlpSchema).validate({
+        name: 'otlp',
+        type: 'otlp',
+        otlp_exporter: { endpoint: 'https://otel.example.com:4317', protocol: 'grpc' },
+        auth: { type: 'auth_header', scheme: 'api_key' },
+        secrets: { auth: { credential } },
+      });
+    const validateUpdate = (credential: unknown) =>
+      UpdateOutputSchema.validate({ type: 'otlp', secrets: { auth: { credential } } });
+
+    describe.each([
+      ['create', validateCreate],
+      ['update', validateUpdate],
+    ])('%s payload', (_, validate) => {
+      it('accepts a reference with an id and a hash', () => {
+        expect(() => validate({ id: 'a'.repeat(512), hash: 'b'.repeat(512) })).not.toThrow();
+      });
+
+      it('rejects an empty id', () => {
+        expect(() => validate({ id: '' })).toThrow();
+      });
+
+      it('rejects an id longer than 512 characters', () => {
+        expect(() => validate({ id: 'a'.repeat(513) })).toThrow();
+      });
+
+      it('rejects a hash longer than 512 characters', () => {
+        expect(() => validate({ id: 'credential-id', hash: 'b'.repeat(513) })).toThrow();
+      });
+    });
+  });
+
+  describe('OTLP Azure authentication', () => {
+    const validate = (auth: unknown, secrets?: unknown) =>
+      schema.object(OtlpSchema).validate({
+        name: 'otlp',
+        type: 'otlp',
+        otlp_exporter: { endpoint: 'https://otel.example.com:4318', protocol: 'http/protobuf' },
+        auth,
+        secrets,
+      });
+
+    it('accepts a service principal with its client secret', () => {
+      expect(() =>
+        validate(
+          {
+            type: 'azure',
+            azure_auth_method: 'service_principal',
+            tenant_id: 'tenant',
+            client_id: 'client',
+            scopes: ['https://monitor.azure.com/.default'],
+          },
+          { auth: { azure_client_secret: 'my-secret' } }
+        )
+      ).not.toThrow();
+    });
+
+    it('accepts a managed identity without any setting', () => {
+      expect(() =>
+        validate({ type: 'azure', azure_auth_method: 'managed_identity' })
+      ).not.toThrow();
+    });
+
+    it('rejects an unknown method', () => {
+      expect(() => validate({ type: 'azure', azure_auth_method: 'workload_identity' })).toThrow();
+    });
+
+    it('rejects the settings of the header types', () => {
+      expect(() =>
+        validate({ type: 'azure', azure_auth_method: 'managed_identity', scheme: 'api_key' })
+      ).toThrow();
+    });
+
+    it('rejects empty or too many scopes', () => {
+      const auth = { type: 'azure', azure_auth_method: 'managed_identity' };
+      expect(() => validate({ ...auth, scopes: [] })).toThrow();
+      expect(() => validate({ ...auth, scopes: [''] })).toThrow();
+      expect(() => validate({ ...auth, scopes: ['  '] })).toThrow('scope cannot be blank');
+      // a token is issued for a single resource, whatever the method
+      expect(() =>
+        validate({
+          ...auth,
+          scopes: ['https://monitor.azure.com/.default', 'https://other.example.com/.default'],
+        })
+      ).toThrow();
+      expect(() =>
+        validate({
+          type: 'azure',
+          azure_auth_method: 'service_principal',
+          tenant_id: 'tenant',
+          client_id: 'client',
+          scopes: ['https://monitor.azure.com/.default', 'https://other.example.com/.default'],
+        })
+      ).toThrow();
+    });
+
+    it('accepts removing the client secret in an update', () => {
+      expect(() =>
+        UpdateOutputSchema.validate({
+          type: 'otlp',
+          secrets: { auth: { azure_client_secret: null } },
+        })
+      ).not.toThrow();
     });
   });
 });

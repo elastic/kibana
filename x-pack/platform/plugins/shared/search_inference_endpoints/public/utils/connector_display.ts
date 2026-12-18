@@ -7,9 +7,8 @@
 
 import type { InferenceConnector } from '@kbn/inference-common';
 import { InferenceConnectorType } from '@kbn/inference-common';
-import { SERVICE_PROVIDERS } from '@kbn/inference-endpoint-ui-common';
+import { SERVICE_PROVIDERS, getProviderKeyForCreator } from '@kbn/inference-endpoint-ui-common';
 import type { ServiceProviderKeys } from '@kbn/inference-endpoint-ui-common';
-import { getProviderKeyForCreator } from './eis_utils';
 
 /**
  * Returns the icon identifier for a given connector, suitable for use with EuiIcon.

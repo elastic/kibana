@@ -69,6 +69,7 @@ const fullyMigratedReportMappings = () => ({
         hunted_technique_ids: {},
         pending_technique_ids: {},
         coverage_pending: {},
+        hunt_retry_count: {},
       },
     },
     extracted: {
@@ -107,6 +108,7 @@ const fullyMigratedReportMappings = () => ({
           },
         },
         artifacts: {},
+        technologies: { properties: { demoted_from: {} } },
         vulnerability: {},
         iocs: {
           properties: {
@@ -300,6 +302,119 @@ describe('index_templates — migrations', () => {
     expect(iocsFragment?.type).toBe('nested');
   });
 
+  describe('extracted.technologies', () => {
+    it('is declared nested with vendor, product, kind, platforms and a non-indexed quote', async () => {
+      const { byIndex } = await runInstall();
+
+      const extracted = (
+        byIndex(THREAT_REPORTS_INDEX)?.template?.mappings as {
+          properties: { extracted: { properties: Record<string, unknown> } };
+        }
+      ).properties.extracted.properties;
+
+      expect(extracted.technologies).toEqual({
+        type: 'nested',
+        properties: {
+          vendor: { type: 'keyword', ignore_above: 2048 },
+          product: { type: 'keyword', ignore_above: 2048 },
+          kind: { type: 'keyword' },
+          demoted_from: { type: 'keyword' },
+          platforms: { type: 'keyword' },
+          evidence_quote: { type: 'text', index: false },
+        },
+      });
+    });
+
+    it('adds extracted.technologies to an index that lacks it', async () => {
+      const mappings = fullyMigratedReportMappings();
+      delete (mappings.properties.extracted.properties as Record<string, unknown>).technologies;
+
+      const { patchedPaths } = await runMigrations({ reportMappings: mappings });
+
+      expect(patchedPaths.some((p) => p.startsWith('extracted.technologies'))).toBe(true);
+    });
+
+    it('adds demoted_from to an index that has extracted.technologies without it', async () => {
+      const mappings = fullyMigratedReportMappings();
+      Reflect.deleteProperty(
+        mappings.properties.extracted.properties.technologies.properties,
+        'demoted_from'
+      );
+
+      const { patchedPaths, putMappingArgs } = await runMigrations({ reportMappings: mappings });
+
+      expect(patchedPaths).toEqual(['extracted.technologies.demoted_from']);
+      // An omitted type defaults to object, which Elasticsearch rejects against the nested field.
+      const [patch] = putMappingArgs;
+      expect(
+        (patch.properties as { extracted: { properties: { technologies: { type?: string } } } })
+          .extracted.properties.technologies.type
+      ).toBe('nested');
+    });
+
+    it('patches an index that lacks extracted.technologies once, with demoted_from inside it', async () => {
+      const mappings = fullyMigratedReportMappings();
+      delete (mappings.properties.extracted.properties as Record<string, unknown>).technologies;
+
+      const { patchedPaths } = await runMigrations({ reportMappings: mappings });
+
+      expect(patchedPaths.filter((p) => p === 'extracted.technologies.demoted_from')).toHaveLength(
+        1
+      );
+    });
+
+    it('keeps the bootstrap check on the demoted_from leaf', async () => {
+      const mappings = fullyMigratedReportMappings();
+      Reflect.deleteProperty(
+        mappings.properties.extracted.properties.technologies.properties,
+        'demoted_from'
+      );
+
+      const { verificationError } = await runMigrations({ reportMappings: mappings });
+
+      expect(verificationError?.message).toMatch(/extracted\.technologies\.demoted_from/);
+    });
+
+    it('declares extracted.technologies in the migration fragment as the template does', async () => {
+      const mappings = fullyMigratedReportMappings();
+      delete (mappings.properties.extracted.properties as Record<string, unknown>).technologies;
+
+      const { putMappingArgs } = await runMigrations({ reportMappings: mappings });
+
+      const fragment = putMappingArgs
+        .map(
+          (arg) =>
+            (arg.properties as { extracted?: { properties?: Record<string, unknown> } })?.extracted
+              ?.properties?.technologies
+        )
+        .find((technologies): technologies is { type?: string } => technologies !== undefined);
+      const { byIndex } = await runInstall();
+      const templateTechnologies = (
+        byIndex(THREAT_REPORTS_INDEX)?.template?.mappings as {
+          properties: { extracted: { properties: Record<string, unknown> } };
+        }
+      ).properties.extracted.properties.technologies;
+      expect(fragment).toEqual(templateTechnologies);
+    });
+
+    it('fails the install when the field is still missing after migrating', async () => {
+      const mappings = fullyMigratedReportMappings();
+      delete (mappings.properties.extracted.properties as Record<string, unknown>).technologies;
+
+      const { verificationError } = await runMigrations({ reportMappings: mappings });
+
+      expect(verificationError?.message).toMatch(/extracted\.technologies/);
+    });
+
+    it('passes the install check when the field is present', async () => {
+      const { verificationError } = await runMigrations({
+        reportMappings: fullyMigratedReportMappings(),
+      });
+
+      expect(verificationError).toBeUndefined();
+    });
+  });
+
   it('adds lineage.content_scrubbed_at when absent', async () => {
     const mappings = fullyMigratedReportMappings();
     delete (mappings.properties.lineage.properties as Record<string, unknown>).content_scrubbed_at;
@@ -319,17 +434,19 @@ describe('index_templates — migrations', () => {
   });
 
   describe('hunt coverage ledger on evidence', () => {
-    it.each(['hunted_technique_ids', 'pending_technique_ids', 'coverage_pending'])(
-      'adds evidence.%s when absent',
-      async (field) => {
-        const mappings = fullyMigratedReportMappings();
-        delete (mappings.properties.evidence.properties as Record<string, unknown>)[field];
+    it.each([
+      'hunted_technique_ids',
+      'pending_technique_ids',
+      'coverage_pending',
+      'hunt_retry_count',
+    ])('adds evidence.%s when absent', async (field) => {
+      const mappings = fullyMigratedReportMappings();
+      delete (mappings.properties.evidence.properties as Record<string, unknown>)[field];
 
-        const { patchedPaths } = await runMigrations({ reportMappings: mappings });
+      const { patchedPaths } = await runMigrations({ reportMappings: mappings });
 
-        expect(patchedPaths).toContain(`evidence.${field}`);
-      }
-    );
+      expect(patchedPaths).toContain(`evidence.${field}`);
+    });
 
     // Elasticsearch defaults an omitted `type` on a mapping-update fragment to `object` and
     // rejects merging that into the existing `nested` evidence field, which would keep
@@ -733,7 +850,7 @@ describe('index_templates — mapping coverage guard', () => {
     );
   });
 
-  it('evidence declares the hunt coverage ledger: searched and pending technique ids and a pending flag', async () => {
+  it('evidence declares the hunt coverage ledger: searched and pending technique ids, a pending flag and a retry count', async () => {
     const { byIndex } = await runInstall();
 
     const properties = (
@@ -747,6 +864,7 @@ describe('index_templates — mapping coverage guard', () => {
         hunted_technique_ids: { type: 'keyword' },
         pending_technique_ids: { type: 'keyword' },
         coverage_pending: { type: 'boolean' },
+        hunt_retry_count: { type: 'integer' },
       })
     );
   });
@@ -755,6 +873,7 @@ describe('index_templates — mapping coverage guard', () => {
     'evidence.hunted_technique_ids',
     'evidence.pending_technique_ids',
     'evidence.coverage_pending',
+    'evidence.hunt_retry_count',
   ])(
     '%s is a required report field so a half-applied migration fails bootstrap loudly',
     (requiredPath) => {

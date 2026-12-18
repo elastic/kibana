@@ -379,4 +379,36 @@ describe('extractSchemaPropertyPaths', () => {
       expect(result).toEqual([{ path: 'union', type: 'union' }]);
     });
   });
+
+  describe('includeSegments', () => {
+    it('keeps a key that contains a dot as one segment', () => {
+      const schema = z.object({
+        'host.name': z.string(),
+        user: z.object({ 'first.name': z.string(), id: z.number() }),
+      });
+
+      const result = extractSchemaPropertyPaths(schema, { includeSegments: true });
+
+      expect(result.map(({ segments }) => segments)).toEqual([
+        ['host.name'],
+        ['user'],
+        ['user', 'first.name'],
+        ['user', 'id'],
+      ]);
+    });
+
+    it('keeps the dot-joined path as it is', () => {
+      const schema = z.object({ user: z.object({ 'first.name': z.string() }) });
+
+      expect(extractSchemaPropertyPaths(schema, { includeSegments: true })[1].path).toBe(
+        'user.first.name'
+      );
+    });
+
+    it('adds no segments unless asked', () => {
+      expect(extractSchemaPropertyPaths(z.object({ a: z.string() }))).toEqual([
+        { path: 'a', type: 'string' },
+      ]);
+    });
+  });
 });

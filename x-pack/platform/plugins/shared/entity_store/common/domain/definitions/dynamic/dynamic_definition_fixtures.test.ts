@@ -46,4 +46,9 @@ describe('dynamic definition fixtures', () => {
     const result = entitySchema.safeParse({ ...definition, id: 'host' });
     expect(result.success).toBe(true);
   });
+
+  it('built-in host leads its row with host.name, ahead of its first identity field, host.id', () => {
+    const { dynamic } = getBuiltInEntityDefinition('host');
+    expect(dynamic?.defaultColumns?.[0]).toBe('host.name');
+  });
 });

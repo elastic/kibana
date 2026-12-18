@@ -14,7 +14,11 @@ import {
   ContentListTable,
   ContentListToolbar,
 } from '@kbn/content-list';
-import type { ContentListItem, ContentListItemConfig } from '@kbn/content-list';
+import type {
+  ContentListFeatures,
+  ContentListItem,
+  ContentListItemConfig,
+} from '@kbn/content-list';
 import { useService } from '@kbn/core-di-browser';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
@@ -30,6 +34,24 @@ import {
 import { RuleTemplateTagsFilter, RULE_LIBRARY_FEATURES_FIELDS } from './rule_library_filters';
 
 const { Column, Action } = ContentListTable;
+
+const RULE_LIBRARY_FEATURES: ContentListFeatures = {
+  sorting: {
+    initialSort: { field: 'name', direction: 'asc' },
+    fields: [
+      {
+        field: 'name',
+        name: i18n.translate('xpack.alertingV2.ruleLibrary.sort.name', {
+          defaultMessage: 'Name',
+        }),
+      },
+    ],
+  },
+  pagination: { initialPageSize: 20 },
+  search: true,
+  selection: false,
+  fields: RULE_LIBRARY_FEATURES_FIELDS,
+};
 
 const RULE_LIBRARY_LIST_TITLE = i18n.translate('xpack.alertingV2.ruleLibrary.pageTitle', {
   defaultMessage: 'Rule library',
@@ -128,29 +150,7 @@ export const RuleLibraryList = ({ onCreateFromTemplate }: RuleLibraryListProps) 
       }}
       dataSource={dataSource}
       item={itemConfig}
-      features={{
-        sorting: {
-          initialSort: { field: 'name', direction: 'asc' },
-          fields: [
-            {
-              field: 'name',
-              name: i18n.translate('xpack.alertingV2.ruleLibrary.sort.name', {
-                defaultMessage: 'Name',
-              }),
-            },
-            {
-              field: 'tags',
-              name: i18n.translate('xpack.alertingV2.ruleLibrary.sort.tags', {
-                defaultMessage: 'Tags',
-              }),
-            },
-          ],
-        },
-        pagination: { initialPageSize: 20 },
-        search: true,
-        selection: false,
-        fields: RULE_LIBRARY_FEATURES_FIELDS,
-      }}
+      features={RULE_LIBRARY_FEATURES}
     >
       <ContentList emptyState={emptyState} data-test-subj="ruleLibraryList">
         <ContentListToolbar>
@@ -163,7 +163,7 @@ export const RuleLibraryList = ({ onCreateFromTemplate }: RuleLibraryListProps) 
           scrollableInline
           responsiveBreakpoint={false}
         >
-          <Column.Name showDescription width="40em" />
+          <Column.Name field="name" showDescription width="40em" />
           <Column
             id="tags"
             name={i18n.translate('xpack.alertingV2.ruleLibrary.column.tags', {

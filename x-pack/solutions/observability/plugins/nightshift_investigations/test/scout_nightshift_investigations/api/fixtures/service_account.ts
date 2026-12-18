@@ -10,9 +10,9 @@ import {
   createHttpServiceAccountsApi,
   ensureNightshiftServiceAccountRoles,
   ensureNightshiftServiceAccounts,
-  type InvestigatorServiceAccountStatus,
   type NightshiftServiceAccountIds,
-} from '../../../../common';
+} from '@kbn/nightshift-shared';
+import type { InvestigatorServiceAccountStatus } from '../../../../common';
 import { COMMON_HEADERS } from './constants';
 
 export const SERVICE_ACCOUNT_PATH = 'internal/nightshift/investigations/service_account';
@@ -25,7 +25,10 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Carries the status of a failed request, which the account setup reads for `404` and `409`. */
 class ServiceAccountRequestError extends Error {
-  constructor(message: string, public readonly status: number) {
+  constructor(
+    message: string,
+    public readonly status: number
+  ) {
     super(message);
     this.name = 'ServiceAccountRequestError';
   }

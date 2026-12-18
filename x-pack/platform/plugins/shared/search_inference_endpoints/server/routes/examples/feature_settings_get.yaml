@@ -1,0 +1,28 @@
+responses:
+  200:
+    content:
+      application/json:
+        examples:
+          featureSettings:
+            summary: Feature settings for the current space
+            value:
+              features:
+                - feature_id: agent_builder
+                  endpoints:
+                    - id: .anthropic-claude-4.6-sonnet-chat_completion
+                      parameters:
+                        reasoning:
+                          effort: low
+          emptyFeatureSettings:
+            summary: Nothing saved
+            value:
+              features: []
+x-codeSamples:
+- lang: curl
+  source: |
+    curl \
+      -X GET "${KIBANA_URL}/api/model_management/feature_settings" \
+      -H "Authorization: ApiKey ${API_KEY}"
+- lang: Console
+  source: |
+    GET kbn://api/model_management/feature_settings

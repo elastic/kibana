@@ -66,6 +66,21 @@ describe('AppHeader adapter', () => {
     );
   });
 
+  it('passes statusSummary to the presentation layer', () => {
+    renderAppHeader(
+      <AppHeader
+        title="Policy"
+        statusSummary={{
+          total: 220,
+          popoverTitle: 'Agent status',
+          statuses: [{ label: 'Healthy', count: 200, color: 'success' }],
+        }}
+      />
+    );
+
+    expect(screen.getByTestId(APP_HEADER_TEST_SUBJECTS.statusSummary)).toBeInTheDocument();
+  });
+
   it('renders legacy badge fallback content', () => {
     const chrome = chromeServiceMock.createStartContract();
     chrome.getBadge$.mockReturnValue(

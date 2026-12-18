@@ -45,21 +45,21 @@ describe('slugifyId', () => {
     }
   });
 
-  it('agrees with normalizeBuildkiteKey on native OpenRouter ids, including dots', () => {
-    const samples = ['openai/gpt-5.4', 'anthropic/claude-sonnet-4.6', 'openrouter/openai-gpt-5.4'];
+  it('agrees with normalizeBuildkiteKey on native model ids, including dots', () => {
+    const samples = ['openai/gpt-5.4', 'anthropic/claude-sonnet-4.6', 'llm-gateway/openai-gpt-5.4'];
 
     for (const sample of samples) {
       expect(slugifyId(sample)).toBe(normalizeBuildkiteKey(sample));
     }
   });
 
-  it('produces the connector ids Buildkite will compute as openrouter-${normalizeBuildkiteKey(id)}', () => {
-    expect(`openrouter-${slugifyId('openai/gpt-5.4')}`).toBe('openrouter-openai-gpt-5-4');
-    expect(`openrouter-${slugifyId('anthropic/claude-sonnet-4.6')}`).toBe(
-      'openrouter-anthropic-claude-sonnet-4-6'
+  it('produces the connector ids Buildkite will compute as llm-gateway-${normalizeBuildkiteKey(id)}', () => {
+    expect(`llm-gateway-${slugifyId('openai/gpt-5.4')}`).toBe('llm-gateway-openai-gpt-5-4');
+    expect(`llm-gateway-${slugifyId('anthropic/claude-sonnet-4.6')}`).toBe(
+      'llm-gateway-anthropic-claude-sonnet-4-6'
     );
-    expect(`openrouter-${normalizeBuildkiteKey('openai/gpt-5.4')}`).toBe(
-      `openrouter-${slugifyId('openai/gpt-5.4')}`
+    expect(`llm-gateway-${normalizeBuildkiteKey('openai/gpt-5.4')}`).toBe(
+      `llm-gateway-${slugifyId('openai/gpt-5.4')}`
     );
   });
 });

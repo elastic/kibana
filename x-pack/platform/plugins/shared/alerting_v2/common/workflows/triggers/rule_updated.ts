@@ -26,7 +26,7 @@ export const ruleUpdatedTriggerCommonDefinition: CommonTriggerDefinition<
   documentation: {
     details: i18n.translate('xpack.alertingV2.workflowTriggers.ruleUpdated.documentation.details', {
       defaultMessage:
-        'Emitted after any rule update. The payload includes event.rule with ruleId, spaceId, and tags. When enabled state changes, ruleEnabled or ruleDisabled is also emitted. Subscribe to this trigger for all updates, or to the enable/disable triggers for state changes only.',
+        'Emitted after any rule update. The payload includes event.rule with ruleId, spaceId, version, and tags. When enabled state changes, ruleEnabled or ruleDisabled is also emitted. Subscribe to this trigger for all updates, or to the enable/disable triggers for state changes only.',
     }),
     examples: [
       i18n.translate('xpack.alertingV2.workflowTriggers.ruleUpdated.documentation.example', {

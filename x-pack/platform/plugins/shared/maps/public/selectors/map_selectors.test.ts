@@ -280,8 +280,8 @@ describe('getQueryableUniqueIndexPatternIds', () => {
       },
       visible,
       sourceDescriptor: ESSearchSource.createDescriptor({
-        indexPatternId,
-        geoField: 'field',
+        index_pattern_id: indexPatternId,
+        geo_field: 'field',
       }),
     };
   }
@@ -374,7 +374,7 @@ describe('getSpatialFiltersLayer', () => {
   test('should not show layer when showSpatialFilters is false', () => {
     const geoJsonVectorLayer = getSpatialFiltersLayer.resultFunc([], undefined, {
       ...getDefaultMapSettings(),
-      showSpatialFilters: false,
+      show_spatial_filters: false,
     });
     expect(geoJsonVectorLayer.isVisible()).toBe(false);
   });

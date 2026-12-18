@@ -8,7 +8,9 @@
 import { httpServerMock } from '@kbn/core/server/mocks';
 import { NIGHTSHIFT_API_PRIVILEGES } from '@kbn/nightshift-shared';
 import { securityMock } from '@kbn/security-plugin/server/mocks';
+import { isLocalAuthorizationDenial } from '../../lib/errors/local_authorization_denial';
 import {
+  assertCanChangeSources,
   assertCanManageSignificantEvents,
   assertCanReadSignificantEvents,
   canReadSignificantEvents,
@@ -37,5 +39,29 @@ describe('Nightshift privilege checks', () => {
     expect(checkPrivileges).toHaveBeenNthCalledWith(3, {
       kibana: [`api:${NIGHTSHIFT_API_PRIVILEGES.read}`],
     });
+  });
+
+  it('marks denials from local privilege gates', async () => {
+    const request = httpServerMock.createKibanaRequest();
+    const security = securityMock.createStart();
+    const checkPrivileges = jest.fn(async () => ({ hasAllRequested: false }));
+    security.authz.checkPrivilegesDynamicallyWithRequest.mockReturnValue(checkPrivileges);
+    security.authz.actions.api.get = jest.fn((privilege: string) => `api:${privilege}`);
+    const server = { security };
+    const deniedAssertions = [
+      assertCanManageSignificantEvents,
+      assertCanChangeSources,
+      assertCanReadSignificantEvents,
+    ];
+
+    for (const assertPrivilege of deniedAssertions) {
+      const error = await assertPrivilege({ request, server }).then(
+        () => undefined,
+        (caught: unknown) => caught
+      );
+
+      expect(error).toBeInstanceOf(Error);
+      expect(isLocalAuthorizationDenial(error)).toBe(true);
+    }
   });
 });

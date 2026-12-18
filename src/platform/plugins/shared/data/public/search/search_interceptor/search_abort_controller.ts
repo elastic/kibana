@@ -9,7 +9,7 @@
 
 import type { Subscription } from 'rxjs';
 import { timer } from 'rxjs';
-import { AbortReason } from '@kbn/kibana-utils-plugin/common';
+import { AbortReason } from '@kbn/kibana-utils-common';
 
 export class SearchAbortController {
   private inputAbortSignals: AbortSignal[] = new Array();

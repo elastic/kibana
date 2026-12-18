@@ -381,6 +381,26 @@ describe('getReportingUserIdentity', () => {
     }
   );
 
+  it('skips the api key owner lookup when asked not to resolve it', async () => {
+    const request = httpServerMock.createKibanaRequest({
+      headers: { authorization: esApiKeyHeader('api-key-id') },
+    });
+
+    await expect(
+      getReportingUserIdentity({
+        user: {
+          username: 'rshared',
+          authentication_type: 'api_key',
+          api_key: { id: 'api-key-id', managed_by: 'elasticsearch' },
+        } as never,
+        request,
+        esClient,
+        resolveApiKeyOwner: false,
+      })
+    ).resolves.toEqual({ ids: [], apiKeyId: 'api-key-id', username: 'rshared' });
+    expect(scopedEsClient.security.getApiKey).not.toHaveBeenCalled();
+  });
+
   it.each(['api_key', 'token'])(
     'uses the effective human identity when an API key runs as another user using %s authentication',
     async (authenticationType) => {

@@ -7,13 +7,13 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { DataView, DataViewField } from '@kbn/data-views-plugin/public';
+import type { DataViewField } from '@kbn/data-views-plugin/public';
 import type { DataTableRecord } from '@kbn/discover-utils';
 import { getSortingCriteria, NonStringSortableFieldType } from '@kbn/sort-predicates';
 import { useMemo } from 'react';
 import type { EuiDataGridColumnSortingConfig, EuiDataGridProps } from '@elastic/eui';
 import type { DataSource } from '@kbn/data-source';
-import { getDataViewFieldFromDataSource } from '@kbn/discover-utils';
+import type { FieldFormatsStart } from '@kbn/field-formats-plugin/public';
 import type { SortOrder } from '../components/data_table';
 import { kibanaJSON } from '../constants';
 import { SOURCE_COLUMN } from '../utils/columns';
@@ -23,7 +23,7 @@ export const useSorting = ({
   visibleColumns,
   dataSource,
   sort,
-  dataView,
+  fieldFormats,
   isSortEnabled,
   isInMemorySortEnabled,
   isSummaryOnlyColumn,
@@ -33,7 +33,7 @@ export const useSorting = ({
   visibleColumns: string[];
   dataSource: DataSource | undefined;
   sort: SortOrder[];
-  dataView: DataView;
+  fieldFormats: FieldFormatsStart;
   isSortEnabled: boolean;
   isInMemorySortEnabled: boolean;
   isSummaryOnlyColumn: boolean;
@@ -52,13 +52,17 @@ export const useSorting = ({
 
     return sortingColumns.reduce<Array<(a: DataTableRecord, b: DataTableRecord) => number>>(
       (acc, { id, direction }) => {
-        const field = getDataViewFieldFromDataSource({ dataView, dataSource, fieldName: id });
+        const column = dataSource.getColumn(id);
 
-        if (!field) {
+        if (!column) {
           return acc;
         }
 
-        const sortField = getSortingCriteria(field.type, id, dataView.getFormatterForField(field));
+        const sortField = getSortingCriteria(
+          column.type,
+          id,
+          dataSource.getFormatter(column, fieldFormats)
+        );
 
         acc.push((a, b) => sortField(a.flattened, b.flattened, direction as 'asc' | 'desc'));
 
@@ -66,7 +70,7 @@ export const useSorting = ({
       },
       []
     );
-  }, [dataSource, dataView, isInMemorySortEnabled, rows, sortingColumns]);
+  }, [dataSource, fieldFormats, isInMemorySortEnabled, rows, sortingColumns]);
 
   const sortedRows = useMemo(() => {
     if (!rows || !comparators) {
@@ -130,10 +134,10 @@ export const isSortable = ({
     }
     return Boolean(
       columnSchema !== kibanaJSON ||
-        (dataViewField?.type &&
-          Object.values(NonStringSortableFieldType).includes(
-            dataViewField.type as NonStringSortableFieldType
-          ))
+      (dataViewField?.type &&
+        Object.values(NonStringSortableFieldType).includes(
+          dataViewField.type as NonStringSortableFieldType
+        ))
     );
   }
 

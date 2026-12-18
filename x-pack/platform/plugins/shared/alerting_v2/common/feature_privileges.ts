@@ -20,6 +20,7 @@ import {
 import { ACTION_POLICY_KI_TYPE, RULE_KI_TYPE } from '@kbn/agent-builder-elastic-ai-index-ki-types';
 import {
   ACTION_POLICY_SAVED_OBJECT_TYPE,
+  EXTERNAL_SOURCE_SAVED_OBJECT_TYPE,
   RULE_SAVED_OBJECT_TYPE,
   RULE_TEMPLATE_SAVED_OBJECT_TYPE,
 } from './saved_object_types';
@@ -45,6 +46,11 @@ export const ALERTING_V2_API_PRIVILEGES = {
   executionHistory: {
     read: 'read_alerting-v2-execution-history',
   },
+} as const;
+
+/** API tags owned by other plugins that alerting_v2 features grant. */
+export const PLATFORM_API_PRIVILEGES = {
+  bulkGetUserProfiles: 'bulkGetUserProfiles',
 } as const;
 
 /**
@@ -85,6 +91,7 @@ export const ALERTING_V2_SUB_FEATURE_UI_CAPABILITIES = {
 } as const satisfies Record<string, Record<string, string>>;
 
 type AlertingV2ApiPrivilege = NestedValueOf<typeof ALERTING_V2_API_PRIVILEGES>;
+type PlatformApiPrivilege = ValueOf<typeof PLATFORM_API_PRIVILEGES>;
 type AlertingV2TopLevelUICapability = NestedValueOf<typeof ALERTING_V2_UI_CAPABILITIES>;
 type AlertingV2SubFeatureUICapability = NestedValueOf<
   typeof ALERTING_V2_SUB_FEATURE_UI_CAPABILITIES
@@ -95,7 +102,7 @@ type AlertingV2FeaturePrivilege = Pick<
   FeatureKibanaPrivileges,
   'api' | 'ui' | 'savedObject' | 'alerts' | 'aiIndex'
 > & {
-  readonly api: readonly AlertingV2ApiPrivilege[];
+  readonly api: ReadonlyArray<AlertingV2ApiPrivilege | PlatformApiPrivilege>;
   readonly ui: readonly AlertingV2TopLevelUICapability[];
   readonly savedObject: {
     readonly all: readonly string[];
@@ -153,7 +160,11 @@ export const ALERTING_V2_FEATURES = {
     privileges: {
       all: {
         aiIndex: { read: [RULE_KI_TYPE] },
-        api: [ALERTING_V2_API_PRIVILEGES.rules.read, ALERTING_V2_API_PRIVILEGES.rules.write],
+        api: [
+          ALERTING_V2_API_PRIVILEGES.rules.read,
+          ALERTING_V2_API_PRIVILEGES.rules.write,
+          PLATFORM_API_PRIVILEGES.bulkGetUserProfiles,
+        ],
         ui: [ALERTING_V2_UI_CAPABILITIES.rules.all, ALERTING_V2_UI_CAPABILITIES.rules.read],
         savedObject: {
           // Templates are Fleet-installed catalog objects — grant read only so
@@ -164,7 +175,7 @@ export const ALERTING_V2_FEATURES = {
       },
       read: {
         aiIndex: { read: [RULE_KI_TYPE] },
-        api: [ALERTING_V2_API_PRIVILEGES.rules.read],
+        api: [ALERTING_V2_API_PRIVILEGES.rules.read, PLATFORM_API_PRIVILEGES.bulkGetUserProfiles],
         ui: [ALERTING_V2_UI_CAPABILITIES.rules.read],
         savedObject: {
           all: [],
@@ -181,20 +192,25 @@ export const ALERTING_V2_FEATURES = {
     privileges: {
       all: {
         alerts: { read: true },
-        api: [ALERTING_V2_API_PRIVILEGES.alerts.read, ALERTING_V2_API_PRIVILEGES.alerts.write],
+        api: [
+          ALERTING_V2_API_PRIVILEGES.alerts.read,
+          ALERTING_V2_API_PRIVILEGES.alerts.write,
+          PLATFORM_API_PRIVILEGES.bulkGetUserProfiles,
+        ],
         ui: [ALERTING_V2_UI_CAPABILITIES.alerts.all, ALERTING_V2_UI_CAPABILITIES.alerts.read],
         savedObject: {
-          all: [],
+          // Alert imports configure how alerts are written into the system from 3rd parties, so they require alerts access.
+          all: [EXTERNAL_SOURCE_SAVED_OBJECT_TYPE],
           read: [],
         },
       },
       read: {
         alerts: { read: true },
-        api: [ALERTING_V2_API_PRIVILEGES.alerts.read],
+        api: [ALERTING_V2_API_PRIVILEGES.alerts.read, PLATFORM_API_PRIVILEGES.bulkGetUserProfiles],
         ui: [ALERTING_V2_UI_CAPABILITIES.alerts.read],
         savedObject: {
           all: [],
-          read: [],
+          read: [EXTERNAL_SOURCE_SAVED_OBJECT_TYPE],
         },
       },
     },
@@ -210,6 +226,7 @@ export const ALERTING_V2_FEATURES = {
         api: [
           ALERTING_V2_API_PRIVILEGES.actionPolicies.read,
           ALERTING_V2_API_PRIVILEGES.actionPolicies.write,
+          PLATFORM_API_PRIVILEGES.bulkGetUserProfiles,
         ],
         ui: [
           ALERTING_V2_UI_CAPABILITIES.actionPolicies.all,
@@ -222,7 +239,10 @@ export const ALERTING_V2_FEATURES = {
       },
       read: {
         aiIndex: { read: [ACTION_POLICY_KI_TYPE] },
-        api: [ALERTING_V2_API_PRIVILEGES.actionPolicies.read],
+        api: [
+          ALERTING_V2_API_PRIVILEGES.actionPolicies.read,
+          PLATFORM_API_PRIVILEGES.bulkGetUserProfiles,
+        ],
         ui: [ALERTING_V2_UI_CAPABILITIES.actionPolicies.read],
         savedObject: {
           all: [],

@@ -72,13 +72,16 @@ describe('handleResolutionLink', () => {
   });
 
   it.each([
-    [new SelfLinkError('target-1')],
-    [new MixedEntityTypesError(['user', 'host'])],
-    [new ChainResolutionError('entity-1', 'other')],
-    [new EntityHasAliasesError('entity-1', ['alias-1'])],
-    [new ResolutionSearchTruncatedError('findEntitiesWithAliases', 1, 100)],
-    [new EntitiesNotFoundError(['missing'])],
-  ])('maps %s to a 400 response', async (error) => {
+    ['SelfLinkError', new SelfLinkError('target-1')],
+    ['MixedEntityTypesError', new MixedEntityTypesError(['user', 'host'])],
+    ['ChainResolutionError', new ChainResolutionError('entity-1', 'other')],
+    ['EntityHasAliasesError', new EntityHasAliasesError('entity-1', ['alias-1'])],
+    [
+      'ResolutionSearchTruncatedError',
+      new ResolutionSearchTruncatedError('findEntitiesWithAliases', 1, 100),
+    ],
+    ['EntitiesNotFoundError', new EntitiesNotFoundError(['missing'])],
+  ])('maps %s to a 400 response', async (_name, error) => {
     mockLinkEntities.mockRejectedValue(error);
 
     const ctx = createMockContext({ linkEntities: mockLinkEntities });

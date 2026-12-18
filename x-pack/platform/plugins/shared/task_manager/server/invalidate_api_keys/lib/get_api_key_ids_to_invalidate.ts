@@ -5,16 +5,17 @@
  * 2.0.
  */
 
-import type { SavedObjectsFindResponse, SavedObjectsClientContract } from '@kbn/core/server';
-import { isSavedObjectErrorResult } from '@kbn/core/server';
+import type { Logger, SavedObject, SavedObjectsClientContract } from '@kbn/core/server';
+import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import type { EncryptedSavedObjectsClient } from '@kbn/encrypted-saved-objects-shared';
 import type { AggregationsStringTermsBucketKeys } from '@elastic/elasticsearch/lib/api/types';
 import type { ApiKeyToInvalidate } from '../../saved_objects/schemas/api_key_to_invalidate';
-import { TASK_SO_NAME } from '../../saved_objects';
-import type { SerializedConcreteTaskInstance } from '../../task';
-import { TaskStatus } from '../../task';
 import type { SavedObjectTypesToQuery } from './run_invalidate';
 import { queryForApiKeysInUse } from './query_for_api_keys_in_use';
+import {
+  collectApiKeyIdsProtectedByRunningTasks,
+  getLiveRunStartedAtByTaskId,
+} from './running_task_api_keys';
 
 export interface ApiKeyIdAndSOId {
   id: string;
@@ -33,8 +34,9 @@ interface RunningTask {
 }
 
 interface GetApiKeyIdsToInvalidateOpts {
-  apiKeySOsPendingInvalidation: SavedObjectsFindResponse<ApiKeyToInvalidate>;
+  apiKeySOsPendingInvalidation: { saved_objects: Array<SavedObject<ApiKeyToInvalidate>> };
   encryptedSavedObjectsClient?: EncryptedSavedObjectsClient;
+  logger: Logger;
   savedObjectsClient: SavedObjectsClientContract;
   savedObjectType: string;
   savedObjectTypesToQuery: SavedObjectTypesToQuery[];
@@ -49,6 +51,7 @@ interface GetApiKeysToInvalidateResult {
 export async function getApiKeyIdsToInvalidate({
   apiKeySOsPendingInvalidation,
   encryptedSavedObjectsClient,
+  logger,
   savedObjectsClient,
   savedObjectType,
   savedObjectTypesToQuery,
@@ -67,11 +70,31 @@ export async function getApiKeyIdsToInvalidate({
     // Decrypt the apiKeyId for each pending invalidation SO
     await Promise.all(
       apiKeySOsPendingInvalidation.saved_objects.map(async (apiKeyPendingInvalidationSO) => {
-        const decryptedApiKeyPendingInvalidationObject =
-          await encryptedSavedObjectsClient.getDecryptedAsInternalUser<ApiKeyToInvalidate>(
-            savedObjectType,
-            apiKeyPendingInvalidationSO.id
+        let decryptedApiKeyPendingInvalidationObject: SavedObject<ApiKeyToInvalidate>;
+        try {
+          decryptedApiKeyPendingInvalidationObject =
+            await encryptedSavedObjectsClient.getDecryptedAsInternalUser<ApiKeyToInvalidate>(
+              savedObjectType,
+              apiKeyPendingInvalidationSO.id
+            );
+        } catch (err) {
+          // One that no longer exists was removed after it was read, and needs nothing more.
+          if (SavedObjectsErrorHelpers.isNotFoundError(err)) {
+            return;
+          }
+          // It is read before it is decrypted, and a read fails with an error of the saved objects
+          // client. That is not about this pending invalidation, so it fails the page instead of
+          // being logged once for each one in it.
+          if (SavedObjectsErrorHelpers.isSavedObjectsClientError(err)) {
+            throw err;
+          }
+          // One that cannot be decrypted is left in place. Failing here would end the run on it
+          // every time, before the other pending invalidations are reached.
+          logger.error(
+            `Failed to decrypt pending API key invalidation "${apiKeyPendingInvalidationSO.id}": ${err.message}`
           );
+          return;
+        }
 
         trackRunningTask(
           decryptedApiKeyPendingInvalidationObject.id,
@@ -114,6 +137,11 @@ export async function getApiKeyIdsToInvalidate({
     });
   }
 
+  // Nothing is left to look up when none of the pending invalidations could be decrypted.
+  if (apiKeyIds.length === 0 && uiamApiKeys.length === 0) {
+    return { apiKeyIdsToInvalidate: [], apiKeyIdsToExclude: [] };
+  }
+
   // Query saved objects index to see if any API keys are in use
   const apiKeyIdStrings = apiKeyIds.map(({ apiKeyId }) => apiKeyId);
   const uiamApiKeyIdStrings = uiamApiKeys.map(({ apiKeyId }) => apiKeyId);
@@ -135,12 +163,19 @@ export async function getApiKeyIdsToInvalidate({
     runningTasks,
     savedObjectsClient
   );
+  // A marker for this key can be a different object, including one newer than the removal delay.
+  const apiKeyIdsProtectedByLiveRuns = await collectApiKeyIdsProtectedByRunningTasks({
+    apiKeyIds: allApiKeyIdStrings,
+    savedObjectsClient,
+    savedObjectType,
+  });
   // Keys are shared across tasks of the same type, so protect every pending SO with the same key.
-  const apiKeyIdsUsedByRunningTasks = new Set(
-    [...apiKeyIds, ...uiamApiKeys]
+  const apiKeyIdsUsedByRunningTasks = new Set([
+    ...[...apiKeyIds, ...uiamApiKeys]
       .filter(({ id }) => soIdsUsedByRunningTasks.has(id))
-      .map(({ apiKeyId }) => apiKeyId)
-  );
+      .map(({ apiKeyId }) => apiKeyId),
+    ...apiKeyIdsProtectedByLiveRuns,
+  ]);
   const isInUse = (apiKeyId: string) =>
     apiKeyIdsUsedByRunningTasks.has(apiKeyId) ||
     apiKeyIdsInUseBuckets.some((bucket) => bucket.key === apiKeyId);
@@ -183,31 +218,13 @@ async function getSOIdsUsedByRunningTasks(
     return soIds;
   }
 
-  const allTaskIds = Array.from(runningTasksBySOId.values(), (runningTask) => runningTask.taskId);
-  const taskIds = [...new Set(allTaskIds)];
-  const { saved_objects: tasks } = await savedObjectsClient.bulkGet<
-    Pick<SerializedConcreteTaskInstance, 'status' | 'startedAt' | 'retryAt'>
-  >(taskIds.map((id) => ({ type: TASK_SO_NAME, id })));
-
-  const now = Date.now();
-  const runningTasks = new Map<string, string>();
-  for (const task of tasks) {
-    if (isSavedObjectErrorResult(task)) {
-      continue;
-    }
-    const { id, attributes } = task;
-    if (attributes.status !== TaskStatus.Running || !attributes.startedAt) {
-      continue;
-    }
-    // A run that outlived its retryAt is presumed dead (e.g. its Kibana node crashed).
-    if (!attributes.retryAt || Date.parse(attributes.retryAt) <= now) {
-      continue;
-    }
-    runningTasks.set(id, attributes.startedAt);
-  }
+  const startedAtByTaskId = await getLiveRunStartedAtByTaskId(
+    [...runningTasksBySOId.values()].map((runningTask) => runningTask.taskId),
+    savedObjectsClient
+  );
 
   for (const [soId, { taskId, taskStartedAt }] of runningTasksBySOId) {
-    const startedAt = runningTasks.get(taskId);
+    const startedAt = startedAtByTaskId.get(taskId);
     if (startedAt && Date.parse(startedAt) === Date.parse(taskStartedAt)) {
       soIds.add(soId);
     }

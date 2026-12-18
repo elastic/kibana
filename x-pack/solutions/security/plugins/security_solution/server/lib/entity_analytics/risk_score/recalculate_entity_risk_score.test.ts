@@ -25,7 +25,7 @@ const mockScoreBaseEntities = jest.fn();
 const mockPersistZeroBaseScore = jest.fn();
 const mockRunResolutionScoringStep = jest.fn();
 
-jest.mock('../risk_engine/utils/saved_object_configuration', () => ({
+jest.mock('./configuration/saved_object_configuration', () => ({
   getConfiguration: (...args: unknown[]) => mockGetConfiguration(...args),
 }));
 
@@ -38,10 +38,6 @@ const ENTITY_IDENTITY_FILTER = { term: { 'user.name': 'alice' } };
 
 jest.mock('./maintainer/steps/build_alert_filters', () => ({
   buildAlertFilters: () => [ENGINE_ALERT_FILTER],
-}));
-
-jest.mock('./maintainer/lookup/lookup_index', () => ({
-  getLookupIndexName: () => '.risk-score-lookup-default',
 }));
 
 jest.mock('./maintainer/utils/fetch_watchlist_configs', () => ({
@@ -96,7 +92,6 @@ describe('recalculateEntityRiskScore', () => {
       entityId: ENTITY_ID,
       identifierType: EntityType.user,
       getWriter: async () => writer,
-      idBasedRiskScoringEnabled: true,
       logger,
       telemetry,
       profiling,
@@ -205,6 +200,15 @@ describe('recalculateEntityRiskScore', () => {
     expect(mockRunResolutionScoringStep).toHaveBeenCalledWith(
       expect.objectContaining({ alertFilters: [ENGINE_ALERT_FILTER] })
     );
+  });
+
+  it('waits for the entity store refresh on every write, so the caller can read the scores back', async () => {
+    (crudClient.listEntities as jest.Mock).mockResolvedValue({ entities: [storeEntity(70)] });
+
+    await run();
+
+    expect(mockScoreBaseEntities.mock.calls[0][0]).not.toHaveProperty('entityStoreRefresh');
+    expect(mockRunResolutionScoringStep.mock.calls[0][0]).not.toHaveProperty('entityStoreRefresh');
   });
 
   it('writes no zero base score for an entity that has never been scored', async () => {

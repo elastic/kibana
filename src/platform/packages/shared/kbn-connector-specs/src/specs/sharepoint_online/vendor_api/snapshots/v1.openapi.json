@@ -1,0 +1,3963 @@
+{
+  "components": {
+    "parameters": {
+      "count": {
+        "explode": false,
+        "in": "query",
+        "name": "$count",
+        "schema": {
+          "type": "boolean"
+        },
+        "style": "form"
+      },
+      "filter": {
+        "explode": false,
+        "in": "query",
+        "name": "$filter",
+        "schema": {
+          "type": "string"
+        },
+        "style": "form"
+      },
+      "search": {
+        "explode": false,
+        "in": "query",
+        "name": "$search",
+        "schema": {
+          "type": "string"
+        },
+        "style": "form"
+      },
+      "skip": {
+        "explode": false,
+        "in": "query",
+        "name": "$skip",
+        "schema": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "style": "form"
+      },
+      "top": {
+        "explode": false,
+        "in": "query",
+        "name": "$top",
+        "schema": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "style": "form"
+      }
+    },
+    "responses": {
+      "error": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/microsoft.graph.ODataErrors.ODataError"
+            }
+          }
+        }
+      },
+      "microsoft.graph.baseSitePageCollectionResponse": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/microsoft.graph.baseSitePageCollectionResponse"
+            }
+          }
+        }
+      },
+      "microsoft.graph.driveCollectionResponse": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/microsoft.graph.driveCollectionResponse"
+            }
+          }
+        }
+      },
+      "microsoft.graph.listCollectionResponse": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/microsoft.graph.listCollectionResponse"
+            }
+          }
+        }
+      },
+      "microsoft.graph.listItemCollectionResponse": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/microsoft.graph.listItemCollectionResponse"
+            }
+          }
+        }
+      },
+      "microsoft.graph.siteCollectionResponse": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/microsoft.graph.siteCollectionResponse"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "BaseCollectionPaginationCountResponse": {
+        "properties": {
+          "@odata.count": {
+            "format": "int64",
+            "nullable": true,
+            "type": "integer"
+          },
+          "@odata.nextLink": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "title": "Base collection pagination and count responses",
+        "type": "object"
+      },
+      "ReferenceNumeric": {
+        "enum": [
+          "-INF",
+          "INF",
+          "NaN"
+        ],
+        "nullable": true,
+        "type": "string"
+      },
+      "microsoft.graph.Dictionary": {
+        "discriminator": {
+          "mapping": {
+            "#microsoft.graph.resultTemplateDictionary": "#/components/schemas/microsoft.graph.resultTemplateDictionary"
+          },
+          "propertyName": "@odata.type"
+        },
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "Dictionary",
+        "type": "object"
+      },
+      "microsoft.graph.ODataErrors.ErrorDetails": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "target": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "type": "object"
+      },
+      "microsoft.graph.ODataErrors.InnerError": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "client-request-id": {
+            "nullable": true,
+            "type": "string"
+          },
+          "date": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
+            "type": "string"
+          },
+          "request-id": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "InnerError",
+        "type": "object"
+      },
+      "microsoft.graph.ODataErrors.MainError": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "details": {
+            "items": {
+              "$ref": "#/components/schemas/microsoft.graph.ODataErrors.ErrorDetails"
+            },
+            "type": "array"
+          },
+          "innerError": {
+            "$ref": "#/components/schemas/microsoft.graph.ODataErrors.InnerError"
+          },
+          "message": {
+            "type": "string"
+          },
+          "target": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "type": "object"
+      },
+      "microsoft.graph.ODataErrors.ODataError": {
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/microsoft.graph.ODataErrors.MainError"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "type": "object"
+      },
+      "microsoft.graph.aggregationOption": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "bucketDefinition": {
+            "$ref": "#/components/schemas/microsoft.graph.bucketAggregationDefinition"
+          },
+          "field": {
+            "type": "string"
+          },
+          "size": {
+            "format": "int32",
+            "maximum": 2147483647,
+            "minimum": -2147483648,
+            "nullable": true,
+            "type": "number"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "aggregationOption",
+        "type": "object"
+      },
+      "microsoft.graph.album": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "coverImageItemId": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "album",
+        "type": "object"
+      },
+      "microsoft.graph.alterationResponse": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "originalQueryString": {
+            "nullable": true,
+            "type": "string"
+          },
+          "queryAlteration": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/microsoft.graph.searchAlteration"
+              },
+              {
+                "nullable": true,
+                "type": "object"
+              }
+            ]
+          },
+          "queryAlterationType": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/microsoft.graph.searchAlterationType"
+              },
+              {
+                "nullable": true,
+                "type": "object"
+              }
+            ]
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "alterationResponse",
+        "type": "object"
+      },
+      "microsoft.graph.alteredQueryToken": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "length": {
+            "format": "int32",
+            "maximum": 2147483647,
+            "minimum": -2147483648,
+            "nullable": true,
+            "type": "number"
+          },
+          "offset": {
+            "format": "int32",
+            "maximum": 2147483647,
+            "minimum": -2147483648,
+            "nullable": true,
+            "type": "number"
+          },
+          "suggestion": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "alteredQueryToken",
+        "type": "object"
+      },
+      "microsoft.graph.audio": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "album": {
+            "nullable": true,
+            "type": "string"
+          },
+          "albumArtist": {
+            "nullable": true,
+            "type": "string"
+          },
+          "artist": {
+            "nullable": true,
+            "type": "string"
+          },
+          "bitrate": {
+            "format": "int64",
+            "nullable": true,
+            "type": "number"
+          },
+          "composers": {
+            "nullable": true,
+            "type": "string"
+          },
+          "copyright": {
+            "nullable": true,
+            "type": "string"
+          },
+          "disc": {
+            "format": "int16",
+            "maximum": 32767,
+            "minimum": -32768,
+            "nullable": true,
+            "type": "number"
+          },
+          "discCount": {
+            "format": "int16",
+            "maximum": 32767,
+            "minimum": -32768,
+            "nullable": true,
+            "type": "number"
+          },
+          "duration": {
+            "format": "int64",
+            "nullable": true,
+            "type": "number"
+          },
+          "genre": {
+            "nullable": true,
+            "type": "string"
+          },
+          "hasDrm": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "isVariableBitrate": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "title": {
+            "nullable": true,
+            "type": "string"
+          },
+          "track": {
+            "format": "int32",
+            "maximum": 2147483647,
+            "minimum": -2147483648,
+            "nullable": true,
+            "type": "number"
+          },
+          "trackCount": {
+            "format": "int32",
+            "maximum": 2147483647,
+            "minimum": -2147483648,
+            "nullable": true,
+            "type": "number"
+          },
+          "year": {
+            "format": "int32",
+            "maximum": 2147483647,
+            "minimum": -2147483648,
+            "nullable": true,
+            "type": "number"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "audio",
+        "type": "object"
+      },
+      "microsoft.graph.baseItem": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/microsoft.graph.entity"
+          },
+          {
+            "discriminator": {
+              "mapping": {
+                "#microsoft.graph.baseSitePage": "#/components/schemas/microsoft.graph.baseSitePage",
+                "#microsoft.graph.drive": "#/components/schemas/microsoft.graph.drive",
+                "#microsoft.graph.driveItem": "#/components/schemas/microsoft.graph.driveItem",
+                "#microsoft.graph.list": "#/components/schemas/microsoft.graph.list",
+                "#microsoft.graph.listItem": "#/components/schemas/microsoft.graph.listItem",
+                "#microsoft.graph.site": "#/components/schemas/microsoft.graph.site",
+                "#microsoft.graph.sitePage": "#/components/schemas/microsoft.graph.sitePage"
+              },
+              "propertyName": "@odata.type"
+            },
+            "properties": {
+              "@odata.type": {
+                "type": "string"
+              },
+              "createdBy": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/microsoft.graph.identitySet"
+                  },
+                  {
+                    "nullable": true,
+                    "type": "object"
+                  }
+                ]
+              },
+              "createdDateTime": {
+                "format": "date-time",
+                "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
+                "type": "string"
+              },
+              "description": {
+                "nullable": true,
+                "type": "string"
+              },
+              "eTag": {
+                "nullable": true,
+                "type": "string"
+              },
+              "lastModifiedBy": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/microsoft.graph.identitySet"
+                  },
+                  {
+                    "nullable": true,
+                    "type": "object"
+                  }
+                ]
+              },
+              "lastModifiedDateTime": {
+                "format": "date-time",
+                "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
+                "type": "string"
+              },
+              "name": {
+                "nullable": true,
+                "type": "string"
+              },
+              "parentReference": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/microsoft.graph.itemReference"
+                  },
+                  {
+                    "nullable": true,
+                    "type": "object"
+                  }
+                ]
+              },
+              "webUrl": {
+                "nullable": true,
+                "type": "string"
+              }
+            },
+            "required": [
+              "@odata.type"
+            ],
+            "title": "baseItem",
+            "type": "object"
+          }
+        ]
+      },
+      "microsoft.graph.baseSitePage": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/microsoft.graph.baseItem"
+          },
+          {
+            "discriminator": {
+              "mapping": {
+                "#microsoft.graph.sitePage": "#/components/schemas/microsoft.graph.sitePage"
+              },
+              "propertyName": "@odata.type"
+            },
+            "properties": {
+              "@odata.type": {
+                "default": "#microsoft.graph.baseSitePage",
+                "type": "string"
+              },
+              "pageLayout": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/microsoft.graph.pageLayoutType"
+                  },
+                  {
+                    "nullable": true,
+                    "type": "object"
+                  }
+                ]
+              },
+              "publishingState": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/microsoft.graph.publicationFacet"
+                  },
+                  {
+                    "nullable": true,
+                    "type": "object"
+                  }
+                ]
+              },
+              "title": {
+                "nullable": true,
+                "type": "string"
+              }
+            },
+            "required": [
+              "@odata.type"
+            ],
+            "title": "baseSitePage",
+            "type": "object"
+          }
+        ]
+      },
+      "microsoft.graph.baseSitePageCollectionResponse": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/BaseCollectionPaginationCountResponse"
+          },
+          {
+            "properties": {
+              "value": {
+                "items": {
+                  "$ref": "#/components/schemas/microsoft.graph.baseSitePage"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          }
+        ],
+        "title": "Collection of baseSitePage",
+        "type": "object"
+      },
+      "microsoft.graph.bucketAggregationDefinition": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "isDescending": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "minimumCount": {
+            "format": "int32",
+            "maximum": 2147483647,
+            "minimum": -2147483648,
+            "nullable": true,
+            "type": "number"
+          },
+          "prefixFilter": {
+            "nullable": true,
+            "type": "string"
+          },
+          "ranges": {
+            "items": {
+              "$ref": "#/components/schemas/microsoft.graph.bucketAggregationRange"
+            },
+            "type": "array"
+          },
+          "sortBy": {
+            "$ref": "#/components/schemas/microsoft.graph.bucketAggregationSortProperty"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "bucketAggregationDefinition",
+        "type": "object"
+      },
+      "microsoft.graph.bucketAggregationRange": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "bucketAggregationRange",
+        "type": "object"
+      },
+      "microsoft.graph.bucketAggregationSortProperty": {
+        "enum": [
+          "count",
+          "keyAsString",
+          "keyAsNumber",
+          "unknownFutureValue"
+        ],
+        "title": "bucketAggregationSortProperty",
+        "type": "string"
+      },
+      "microsoft.graph.bundle": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "album": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/microsoft.graph.album"
+              },
+              {
+                "nullable": true,
+                "type": "object"
+              }
+            ]
+          },
+          "childCount": {
+            "format": "int32",
+            "maximum": 2147483647,
+            "minimum": -2147483648,
+            "nullable": true,
+            "type": "number"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "bundle",
+        "type": "object"
+      },
+      "microsoft.graph.canvasLayout": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/microsoft.graph.entity"
+          },
+          {
+            "properties": {
+              "@odata.type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "@odata.type"
+            ],
+            "title": "canvasLayout",
+            "type": "object"
+          }
+        ]
+      },
+      "microsoft.graph.collapseProperty": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "fields": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "limit": {
+            "format": "int16",
+            "maximum": 32767,
+            "minimum": -32768,
+            "type": "number"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "collapseProperty",
+        "type": "object"
+      },
+      "microsoft.graph.contentTypeInfo": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "id": {
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "contentTypeInfo",
+        "type": "object"
+      },
+      "microsoft.graph.deleted": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "state": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "deleted",
+        "type": "object"
+      },
+      "microsoft.graph.drive": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/microsoft.graph.baseItem"
+          },
+          {
+            "properties": {
+              "@odata.type": {
+                "default": "#microsoft.graph.drive",
+                "type": "string"
+              },
+              "driveType": {
+                "nullable": true,
+                "type": "string"
+              },
+              "owner": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/microsoft.graph.identitySet"
+                  },
+                  {
+                    "nullable": true,
+                    "type": "object"
+                  }
+                ]
+              },
+              "quota": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/microsoft.graph.quota"
+                  },
+                  {
+                    "nullable": true,
+                    "type": "object"
+                  }
+                ]
+              },
+              "sharePointIds": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/microsoft.graph.sharepointIds"
+                  },
+                  {
+                    "nullable": true,
+                    "type": "object"
+                  }
+                ]
+              },
+              "system": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/microsoft.graph.systemFacet"
+                  },
+                  {
+                    "nullable": true,
+                    "type": "object"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "@odata.type"
+            ],
+            "title": "drive",
+            "type": "object"
+          }
+        ]
+      },
+      "microsoft.graph.driveCollectionResponse": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/BaseCollectionPaginationCountResponse"
+          },
+          {
+            "properties": {
+              "value": {
+                "items": {
+                  "$ref": "#/components/schemas/microsoft.graph.drive"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          }
+        ],
+        "title": "Collection of drive",
+        "type": "object"
+      },
+      "microsoft.graph.driveItem": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/microsoft.graph.baseItem"
+          },
+          {
+            "properties": {
+              "@odata.type": {
+                "default": "#microsoft.graph.driveItem",
+                "type": "string"
+              },
+              "audio": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/microsoft.graph.audio"
+                  },
+                  {
+                    "nullable": true,
+                    "type": "object"
+                  }
+                ]
+              },
+              "bundle": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/microsoft.graph.bundle"
+                  },
+                  {
+                    "nullable": true,
+                    "type": "object"
+                  }
+                ]
+              },
+              "cTag": {
+                "nullable": true,
+                "type": "string"
+              },
+              "content": {
+                "format": "base64url",
+                "nullable": true,
+                "type": "string"
+              },
+              "deleted": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/microsoft.graph.deleted"
+                  },
+                  {
+                    "nullable": true,
+                    "type": "object"
+                  }
+                ]
+              },
+              "file": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/microsoft.graph.file"
+                  },
+                  {
+                    "nullable": true,
+                    "type": "object"
+                  }
+                ]
+              },
+              "fileSystemInfo": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/microsoft.graph.fileSystemInfo"
+                  },
+                  {
+                    "nullable": true,
+                    "type": "object"
+                  }
+                ]
+              },
+              "folder": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/microsoft.graph.folder"
+                  },
+                  {
+                    "nullable": true,
+                    "type": "object"
+                  }
+                ]
+              },
+              "image": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/microsoft.graph.image"
+                  },
+                  {
+                    "nullable": true,
+                    "type": "object"
+                  }
+                ]
+              },
+              "location": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/microsoft.graph.geoCoordinates"
+                  },
+                  {
+                    "nullable": true,
+                    "type": "object"
+                  }
+                ]
+              },
+              "malware": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/microsoft.graph.malware"
+                  },
+                  {
+                    "nullable": true,
+                    "type": "object"
+                  }
+                ]
+              },
+              "package": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/microsoft.graph.package"
+                  },
+                  {
+                    "nullable": true,
+                    "type": "object"
+                  }
+                ]
+              },
+              "pendingOperations": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/microsoft.graph.pendingOperations"
+                  },
+                  {
+                    "nullable": true,
+                    "type": "object"
+                  }
+                ]
+              },
+              "photo": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/microsoft.graph.photo"
+                  },
+                  {
+                    "nullable": true,
+                    "type": "object"
+                  }
+                ]
+              },
+              "publication": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/microsoft.graph.publicationFacet"
+                  },
+                  {
+                    "nullable": true,
+                    "type": "object"
+                  }
+                ]
+              },
+              "remoteItem": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/microsoft.graph.remoteItem"
+                  },
+                  {
+                    "nullable": true,
+                    "type": "object"
+                  }
+                ]
+              },
+              "root": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/microsoft.graph.root"
+                  },
+                  {
+                    "nullable": true,
+                    "type": "object"
+                  }
+                ]
+              },
+              "searchResult": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/microsoft.graph.searchResult"
+                  },
+                  {
+                    "nullable": true,
+                    "type": "object"
+                  }
+                ]
+              },
+              "shared": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/microsoft.graph.shared"
+                  },
+                  {
+                    "nullable": true,
+                    "type": "object"
+                  }
+                ]
+              },
+              "sharepointIds": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/microsoft.graph.sharepointIds"
+                  },
+                  {
+                    "nullable": true,
+                    "type": "object"
+                  }
+                ]
+              },
+              "size": {
+                "format": "int64",
+                "nullable": true,
+                "type": "number"
+              },
+              "specialFolder": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/microsoft.graph.specialFolder"
+                  },
+                  {
+                    "nullable": true,
+                    "type": "object"
+                  }
+                ]
+              },
+              "video": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/microsoft.graph.video"
+                  },
+                  {
+                    "nullable": true,
+                    "type": "object"
+                  }
+                ]
+              },
+              "webDavUrl": {
+                "nullable": true,
+                "type": "string"
+              }
+            },
+            "required": [
+              "@odata.type"
+            ],
+            "title": "driveItem",
+            "type": "object"
+          }
+        ]
+      },
+      "microsoft.graph.entity": {
+        "discriminator": {
+          "mapping": {
+            "#microsoft.graph.baseItem": "#/components/schemas/microsoft.graph.baseItem",
+            "#microsoft.graph.baseSitePage": "#/components/schemas/microsoft.graph.baseSitePage",
+            "#microsoft.graph.canvasLayout": "#/components/schemas/microsoft.graph.canvasLayout",
+            "#microsoft.graph.drive": "#/components/schemas/microsoft.graph.drive",
+            "#microsoft.graph.driveItem": "#/components/schemas/microsoft.graph.driveItem",
+            "#microsoft.graph.list": "#/components/schemas/microsoft.graph.list",
+            "#microsoft.graph.listItem": "#/components/schemas/microsoft.graph.listItem",
+            "#microsoft.graph.site": "#/components/schemas/microsoft.graph.site",
+            "#microsoft.graph.sitePage": "#/components/schemas/microsoft.graph.sitePage"
+          },
+          "propertyName": "@odata.type"
+        },
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "entity",
+        "type": "object"
+      },
+      "microsoft.graph.entityType": {
+        "enum": [
+          "event",
+          "message",
+          "driveItem",
+          "externalItem",
+          "site",
+          "list",
+          "listItem",
+          "drive",
+          "unknownFutureValue",
+          "chatMessage",
+          "person",
+          "acronym",
+          "bookmark"
+        ],
+        "title": "entityType",
+        "type": "string"
+      },
+      "microsoft.graph.file": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "hashes": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/microsoft.graph.hashes"
+              },
+              {
+                "nullable": true,
+                "type": "object"
+              }
+            ]
+          },
+          "mimeType": {
+            "nullable": true,
+            "type": "string"
+          },
+          "processingMetadata": {
+            "nullable": true,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "file",
+        "type": "object"
+      },
+      "microsoft.graph.fileSystemInfo": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "createdDateTime": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
+            "type": "string"
+          },
+          "lastAccessedDateTime": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
+            "type": "string"
+          },
+          "lastModifiedDateTime": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "fileSystemInfo",
+        "type": "object"
+      },
+      "microsoft.graph.folder": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "childCount": {
+            "format": "int32",
+            "maximum": 2147483647,
+            "minimum": -2147483648,
+            "nullable": true,
+            "type": "number"
+          },
+          "view": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/microsoft.graph.folderView"
+              },
+              {
+                "nullable": true,
+                "type": "object"
+              }
+            ]
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "folder",
+        "type": "object"
+      },
+      "microsoft.graph.folderView": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "sortBy": {
+            "nullable": true,
+            "type": "string"
+          },
+          "sortOrder": {
+            "nullable": true,
+            "type": "string"
+          },
+          "viewType": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "folderView",
+        "type": "object"
+      },
+      "microsoft.graph.geoCoordinates": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "altitude": {
+            "oneOf": [
+              {
+                "format": "double",
+                "nullable": true,
+                "type": "number"
+              },
+              {
+                "nullable": true,
+                "type": "string"
+              },
+              {
+                "$ref": "#/components/schemas/ReferenceNumeric"
+              }
+            ]
+          },
+          "latitude": {
+            "oneOf": [
+              {
+                "format": "double",
+                "nullable": true,
+                "type": "number"
+              },
+              {
+                "nullable": true,
+                "type": "string"
+              },
+              {
+                "$ref": "#/components/schemas/ReferenceNumeric"
+              }
+            ]
+          },
+          "longitude": {
+            "oneOf": [
+              {
+                "format": "double",
+                "nullable": true,
+                "type": "number"
+              },
+              {
+                "nullable": true,
+                "type": "string"
+              },
+              {
+                "$ref": "#/components/schemas/ReferenceNumeric"
+              }
+            ]
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "geoCoordinates",
+        "type": "object"
+      },
+      "microsoft.graph.hashes": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "crc32Hash": {
+            "nullable": true,
+            "type": "string"
+          },
+          "quickXorHash": {
+            "nullable": true,
+            "type": "string"
+          },
+          "sha1Hash": {
+            "nullable": true,
+            "type": "string"
+          },
+          "sha256Hash": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "hashes",
+        "type": "object"
+      },
+      "microsoft.graph.identity": {
+        "discriminator": {
+          "propertyName": "@odata.type"
+        },
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "displayName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "identity",
+        "type": "object"
+      },
+      "microsoft.graph.identitySet": {
+        "discriminator": {
+          "propertyName": "@odata.type"
+        },
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "application": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/microsoft.graph.identity"
+              },
+              {
+                "nullable": true,
+                "type": "object"
+              }
+            ]
+          },
+          "device": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/microsoft.graph.identity"
+              },
+              {
+                "nullable": true,
+                "type": "object"
+              }
+            ]
+          },
+          "user": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/microsoft.graph.identity"
+              },
+              {
+                "nullable": true,
+                "type": "object"
+              }
+            ]
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "identitySet",
+        "type": "object"
+      },
+      "microsoft.graph.image": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "height": {
+            "format": "int32",
+            "maximum": 2147483647,
+            "minimum": -2147483648,
+            "nullable": true,
+            "type": "number"
+          },
+          "width": {
+            "format": "int32",
+            "maximum": 2147483647,
+            "minimum": -2147483648,
+            "nullable": true,
+            "type": "number"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "image",
+        "type": "object"
+      },
+      "microsoft.graph.itemReference": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "driveId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "driveType": {
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "nullable": true,
+            "type": "string"
+          },
+          "path": {
+            "nullable": true,
+            "type": "string"
+          },
+          "shareId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "sharepointIds": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/microsoft.graph.sharepointIds"
+              },
+              {
+                "nullable": true,
+                "type": "object"
+              }
+            ]
+          },
+          "siteId": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "itemReference",
+        "type": "object"
+      },
+      "microsoft.graph.list": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/microsoft.graph.baseItem"
+          },
+          {
+            "properties": {
+              "@odata.type": {
+                "default": "#microsoft.graph.list",
+                "type": "string"
+              },
+              "displayName": {
+                "nullable": true,
+                "type": "string"
+              },
+              "list": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/microsoft.graph.listInfo"
+                  },
+                  {
+                    "nullable": true,
+                    "type": "object"
+                  }
+                ]
+              },
+              "sharepointIds": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/microsoft.graph.sharepointIds"
+                  },
+                  {
+                    "nullable": true,
+                    "type": "object"
+                  }
+                ]
+              },
+              "system": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/microsoft.graph.systemFacet"
+                  },
+                  {
+                    "nullable": true,
+                    "type": "object"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "@odata.type"
+            ],
+            "title": "list",
+            "type": "object"
+          }
+        ]
+      },
+      "microsoft.graph.listCollectionResponse": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/BaseCollectionPaginationCountResponse"
+          },
+          {
+            "properties": {
+              "value": {
+                "items": {
+                  "$ref": "#/components/schemas/microsoft.graph.list"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          }
+        ],
+        "title": "Collection of list",
+        "type": "object"
+      },
+      "microsoft.graph.listInfo": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "contentTypesEnabled": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "hidden": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "template": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "listInfo",
+        "type": "object"
+      },
+      "microsoft.graph.listItem": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/microsoft.graph.baseItem"
+          },
+          {
+            "properties": {
+              "@odata.type": {
+                "default": "#microsoft.graph.listItem",
+                "type": "string"
+              },
+              "contentType": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/microsoft.graph.contentTypeInfo"
+                  },
+                  {
+                    "nullable": true,
+                    "type": "object"
+                  }
+                ]
+              },
+              "deleted": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/microsoft.graph.deleted"
+                  },
+                  {
+                    "nullable": true,
+                    "type": "object"
+                  }
+                ]
+              },
+              "sharepointIds": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/microsoft.graph.sharepointIds"
+                  },
+                  {
+                    "nullable": true,
+                    "type": "object"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "@odata.type"
+            ],
+            "title": "listItem",
+            "type": "object"
+          }
+        ]
+      },
+      "microsoft.graph.listItemCollectionResponse": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/BaseCollectionPaginationCountResponse"
+          },
+          {
+            "properties": {
+              "value": {
+                "items": {
+                  "$ref": "#/components/schemas/microsoft.graph.listItem"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          }
+        ],
+        "title": "Collection of listItem",
+        "type": "object"
+      },
+      "microsoft.graph.malware": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "description": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "malware",
+        "type": "object"
+      },
+      "microsoft.graph.metaDataKeyStringPair": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "key": {
+            "nullable": true,
+            "type": "string"
+          },
+          "value": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "metaDataKeyStringPair",
+        "type": "object"
+      },
+      "microsoft.graph.package": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "type": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "package",
+        "type": "object"
+      },
+      "microsoft.graph.pageLayoutType": {
+        "enum": [
+          "microsoftReserved",
+          "article",
+          "home",
+          "unknownFutureValue"
+        ],
+        "title": "pageLayoutType",
+        "type": "string"
+      },
+      "microsoft.graph.pagePromotionType": {
+        "enum": [
+          "microsoftReserved",
+          "page",
+          "newsPost",
+          "unknownFutureValue"
+        ],
+        "title": "pagePromotionType",
+        "type": "string"
+      },
+      "microsoft.graph.pendingContentUpdate": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "queuedDateTime": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "pendingContentUpdate",
+        "type": "object"
+      },
+      "microsoft.graph.pendingOperations": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "pendingContentUpdate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/microsoft.graph.pendingContentUpdate"
+              },
+              {
+                "nullable": true,
+                "type": "object"
+              }
+            ]
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "pendingOperations",
+        "type": "object"
+      },
+      "microsoft.graph.photo": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "cameraMake": {
+            "nullable": true,
+            "type": "string"
+          },
+          "cameraModel": {
+            "nullable": true,
+            "type": "string"
+          },
+          "exposureDenominator": {
+            "oneOf": [
+              {
+                "format": "double",
+                "nullable": true,
+                "type": "number"
+              },
+              {
+                "nullable": true,
+                "type": "string"
+              },
+              {
+                "$ref": "#/components/schemas/ReferenceNumeric"
+              }
+            ]
+          },
+          "exposureNumerator": {
+            "oneOf": [
+              {
+                "format": "double",
+                "nullable": true,
+                "type": "number"
+              },
+              {
+                "nullable": true,
+                "type": "string"
+              },
+              {
+                "$ref": "#/components/schemas/ReferenceNumeric"
+              }
+            ]
+          },
+          "fNumber": {
+            "oneOf": [
+              {
+                "format": "double",
+                "nullable": true,
+                "type": "number"
+              },
+              {
+                "nullable": true,
+                "type": "string"
+              },
+              {
+                "$ref": "#/components/schemas/ReferenceNumeric"
+              }
+            ]
+          },
+          "focalLength": {
+            "oneOf": [
+              {
+                "format": "double",
+                "nullable": true,
+                "type": "number"
+              },
+              {
+                "nullable": true,
+                "type": "string"
+              },
+              {
+                "$ref": "#/components/schemas/ReferenceNumeric"
+              }
+            ]
+          },
+          "iso": {
+            "format": "int32",
+            "maximum": 2147483647,
+            "minimum": -2147483648,
+            "nullable": true,
+            "type": "number"
+          },
+          "orientation": {
+            "format": "int16",
+            "maximum": 32767,
+            "minimum": -32768,
+            "nullable": true,
+            "type": "number"
+          },
+          "takenDateTime": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "photo",
+        "type": "object"
+      },
+      "microsoft.graph.publicError": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "code": {
+            "nullable": true,
+            "type": "string"
+          },
+          "details": {
+            "items": {
+              "$ref": "#/components/schemas/microsoft.graph.publicErrorDetail"
+            },
+            "type": "array"
+          },
+          "innerError": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/microsoft.graph.publicInnerError"
+              },
+              {
+                "nullable": true,
+                "type": "object"
+              }
+            ]
+          },
+          "message": {
+            "nullable": true,
+            "type": "string"
+          },
+          "target": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "publicError",
+        "type": "object"
+      },
+      "microsoft.graph.publicErrorDetail": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "code": {
+            "nullable": true,
+            "type": "string"
+          },
+          "message": {
+            "nullable": true,
+            "type": "string"
+          },
+          "target": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "publicErrorDetail",
+        "type": "object"
+      },
+      "microsoft.graph.publicInnerError": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "code": {
+            "nullable": true,
+            "type": "string"
+          },
+          "details": {
+            "items": {
+              "$ref": "#/components/schemas/microsoft.graph.publicErrorDetail"
+            },
+            "type": "array"
+          },
+          "message": {
+            "nullable": true,
+            "type": "string"
+          },
+          "target": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "publicInnerError",
+        "type": "object"
+      },
+      "microsoft.graph.publicationFacet": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "checkedOutBy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/microsoft.graph.identitySet"
+              },
+              {
+                "nullable": true,
+                "type": "object"
+              }
+            ]
+          },
+          "level": {
+            "nullable": true,
+            "type": "string"
+          },
+          "versionId": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "publicationFacet",
+        "type": "object"
+      },
+      "microsoft.graph.quota": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "deleted": {
+            "format": "int64",
+            "nullable": true,
+            "type": "number"
+          },
+          "remaining": {
+            "format": "int64",
+            "nullable": true,
+            "type": "number"
+          },
+          "state": {
+            "nullable": true,
+            "type": "string"
+          },
+          "storagePlanInformation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/microsoft.graph.storagePlanInformation"
+              },
+              {
+                "nullable": true,
+                "type": "object"
+              }
+            ]
+          },
+          "total": {
+            "format": "int64",
+            "nullable": true,
+            "type": "number"
+          },
+          "used": {
+            "format": "int64",
+            "nullable": true,
+            "type": "number"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "quota",
+        "type": "object"
+      },
+      "microsoft.graph.reactionsFacet": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "commentCount": {
+            "format": "int32",
+            "maximum": 2147483647,
+            "minimum": -2147483648,
+            "nullable": true,
+            "type": "number"
+          },
+          "likeCount": {
+            "format": "int32",
+            "maximum": 2147483647,
+            "minimum": -2147483648,
+            "nullable": true,
+            "type": "number"
+          },
+          "shareCount": {
+            "format": "int32",
+            "maximum": 2147483647,
+            "minimum": -2147483648,
+            "nullable": true,
+            "type": "number"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "reactionsFacet",
+        "type": "object"
+      },
+      "microsoft.graph.remoteItem": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "createdBy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/microsoft.graph.identitySet"
+              },
+              {
+                "nullable": true,
+                "type": "object"
+              }
+            ]
+          },
+          "createdDateTime": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
+            "type": "string"
+          },
+          "file": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/microsoft.graph.file"
+              },
+              {
+                "nullable": true,
+                "type": "object"
+              }
+            ]
+          },
+          "fileSystemInfo": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/microsoft.graph.fileSystemInfo"
+              },
+              {
+                "nullable": true,
+                "type": "object"
+              }
+            ]
+          },
+          "folder": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/microsoft.graph.folder"
+              },
+              {
+                "nullable": true,
+                "type": "object"
+              }
+            ]
+          },
+          "id": {
+            "nullable": true,
+            "type": "string"
+          },
+          "image": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/microsoft.graph.image"
+              },
+              {
+                "nullable": true,
+                "type": "object"
+              }
+            ]
+          },
+          "lastModifiedBy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/microsoft.graph.identitySet"
+              },
+              {
+                "nullable": true,
+                "type": "object"
+              }
+            ]
+          },
+          "lastModifiedDateTime": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
+            "type": "string"
+          },
+          "name": {
+            "nullable": true,
+            "type": "string"
+          },
+          "package": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/microsoft.graph.package"
+              },
+              {
+                "nullable": true,
+                "type": "object"
+              }
+            ]
+          },
+          "parentReference": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/microsoft.graph.itemReference"
+              },
+              {
+                "nullable": true,
+                "type": "object"
+              }
+            ]
+          },
+          "shared": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/microsoft.graph.shared"
+              },
+              {
+                "nullable": true,
+                "type": "object"
+              }
+            ]
+          },
+          "sharepointIds": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/microsoft.graph.sharepointIds"
+              },
+              {
+                "nullable": true,
+                "type": "object"
+              }
+            ]
+          },
+          "size": {
+            "format": "int64",
+            "nullable": true,
+            "type": "number"
+          },
+          "specialFolder": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/microsoft.graph.specialFolder"
+              },
+              {
+                "nullable": true,
+                "type": "object"
+              }
+            ]
+          },
+          "video": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/microsoft.graph.video"
+              },
+              {
+                "nullable": true,
+                "type": "object"
+              }
+            ]
+          },
+          "webDavUrl": {
+            "nullable": true,
+            "type": "string"
+          },
+          "webUrl": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "remoteItem",
+        "type": "object"
+      },
+      "microsoft.graph.resultTemplateDictionary": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/microsoft.graph.Dictionary"
+          },
+          {
+            "properties": {
+              "@odata.type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "@odata.type"
+            ],
+            "title": "resultTemplateDictionary",
+            "type": "object"
+          }
+        ]
+      },
+      "microsoft.graph.resultTemplateOption": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "enableResultTemplate": {
+            "nullable": true,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "resultTemplateOption",
+        "type": "object"
+      },
+      "microsoft.graph.root": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "root",
+        "type": "object"
+      },
+      "microsoft.graph.searchAggregation": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "buckets": {
+            "items": {
+              "$ref": "#/components/schemas/microsoft.graph.searchBucket"
+            },
+            "type": "array"
+          },
+          "field": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "searchAggregation",
+        "type": "object"
+      },
+      "microsoft.graph.searchAlteration": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "alteredHighlightedQueryString": {
+            "nullable": true,
+            "type": "string"
+          },
+          "alteredQueryString": {
+            "nullable": true,
+            "type": "string"
+          },
+          "alteredQueryTokens": {
+            "items": {
+              "$ref": "#/components/schemas/microsoft.graph.alteredQueryToken"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "searchAlteration",
+        "type": "object"
+      },
+      "microsoft.graph.searchAlterationOptions": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "enableModification": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "enableSuggestion": {
+            "nullable": true,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "searchAlterationOptions",
+        "type": "object"
+      },
+      "microsoft.graph.searchAlterationType": {
+        "enum": [
+          "suggestion",
+          "modification",
+          "unknownFutureValue"
+        ],
+        "title": "searchAlterationType",
+        "type": "string"
+      },
+      "microsoft.graph.searchBucket": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "aggregationFilterToken": {
+            "nullable": true,
+            "type": "string"
+          },
+          "count": {
+            "format": "int32",
+            "maximum": 2147483647,
+            "minimum": -2147483648,
+            "nullable": true,
+            "type": "number"
+          },
+          "key": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "searchBucket",
+        "type": "object"
+      },
+      "microsoft.graph.searchContent": {
+        "enum": [
+          "sharedContent",
+          "privateContent",
+          "unknownFutureValue"
+        ],
+        "title": "searchContent",
+        "type": "string"
+      },
+      "microsoft.graph.searchHit": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "contentSource": {
+            "nullable": true,
+            "type": "string"
+          },
+          "hitId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "isCollapsed": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "rank": {
+            "format": "int32",
+            "maximum": 2147483647,
+            "minimum": -2147483648,
+            "nullable": true,
+            "type": "number"
+          },
+          "resultTemplateId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "summary": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "searchHit",
+        "type": "object"
+      },
+      "microsoft.graph.searchHitsContainer": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "aggregations": {
+            "items": {
+              "$ref": "#/components/schemas/microsoft.graph.searchAggregation"
+            },
+            "type": "array"
+          },
+          "hits": {
+            "items": {
+              "$ref": "#/components/schemas/microsoft.graph.searchHit"
+            },
+            "type": "array"
+          },
+          "moreResultsAvailable": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "total": {
+            "format": "int32",
+            "maximum": 2147483647,
+            "minimum": -2147483648,
+            "nullable": true,
+            "type": "number"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "searchHitsContainer",
+        "type": "object"
+      },
+      "microsoft.graph.searchQuery": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "queryString": {
+            "type": "string"
+          },
+          "queryTemplate": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "searchQuery",
+        "type": "object"
+      },
+      "microsoft.graph.searchRequest": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "aggregationFilters": {
+            "items": {
+              "nullable": true,
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "aggregations": {
+            "items": {
+              "$ref": "#/components/schemas/microsoft.graph.aggregationOption"
+            },
+            "type": "array"
+          },
+          "collapseProperties": {
+            "items": {
+              "$ref": "#/components/schemas/microsoft.graph.collapseProperty"
+            },
+            "type": "array"
+          },
+          "contentSources": {
+            "items": {
+              "nullable": true,
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "enableTopResults": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "entityTypes": {
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/microsoft.graph.entityType"
+                },
+                {
+                  "nullable": true,
+                  "type": "object"
+                }
+              ]
+            },
+            "type": "array"
+          },
+          "fields": {
+            "items": {
+              "nullable": true,
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "from": {
+            "format": "int32",
+            "maximum": 2147483647,
+            "minimum": -2147483648,
+            "type": "number"
+          },
+          "query": {
+            "$ref": "#/components/schemas/microsoft.graph.searchQuery"
+          },
+          "queryAlterationOptions": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/microsoft.graph.searchAlterationOptions"
+              },
+              {
+                "nullable": true,
+                "type": "object"
+              }
+            ]
+          },
+          "region": {
+            "nullable": true,
+            "type": "string"
+          },
+          "resultTemplateOptions": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/microsoft.graph.resultTemplateOption"
+              },
+              {
+                "nullable": true,
+                "type": "object"
+              }
+            ]
+          },
+          "sharePointOneDriveOptions": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/microsoft.graph.sharePointOneDriveOptions"
+              },
+              {
+                "nullable": true,
+                "type": "object"
+              }
+            ]
+          },
+          "size": {
+            "format": "int32",
+            "maximum": 2147483647,
+            "minimum": -2147483648,
+            "type": "number"
+          },
+          "sortProperties": {
+            "items": {
+              "$ref": "#/components/schemas/microsoft.graph.sortProperty"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "searchRequest",
+        "type": "object"
+      },
+      "microsoft.graph.searchResponse": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "hitsContainers": {
+            "items": {
+              "$ref": "#/components/schemas/microsoft.graph.searchHitsContainer"
+            },
+            "type": "array"
+          },
+          "queryAlterationResponse": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/microsoft.graph.alterationResponse"
+              },
+              {
+                "nullable": true,
+                "type": "object"
+              }
+            ]
+          },
+          "resultTemplates": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/microsoft.graph.resultTemplateDictionary"
+              },
+              {
+                "nullable": true,
+                "type": "object"
+              }
+            ]
+          },
+          "searchTerms": {
+            "items": {
+              "nullable": true,
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "searchResponse",
+        "type": "object"
+      },
+      "microsoft.graph.searchResult": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "onClickTelemetryUrl": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "searchResult",
+        "type": "object"
+      },
+      "microsoft.graph.serverProcessedContent": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "htmlStrings": {
+            "items": {
+              "$ref": "#/components/schemas/microsoft.graph.metaDataKeyStringPair"
+            },
+            "type": "array"
+          },
+          "imageSources": {
+            "items": {
+              "$ref": "#/components/schemas/microsoft.graph.metaDataKeyStringPair"
+            },
+            "type": "array"
+          },
+          "links": {
+            "items": {
+              "$ref": "#/components/schemas/microsoft.graph.metaDataKeyStringPair"
+            },
+            "type": "array"
+          },
+          "searchablePlainTexts": {
+            "items": {
+              "$ref": "#/components/schemas/microsoft.graph.metaDataKeyStringPair"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "serverProcessedContent",
+        "type": "object"
+      },
+      "microsoft.graph.sharePointOneDriveOptions": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "includeContent": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/microsoft.graph.searchContent"
+              },
+              {
+                "nullable": true,
+                "type": "object"
+              }
+            ]
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "sharePointOneDriveOptions",
+        "type": "object"
+      },
+      "microsoft.graph.shared": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "owner": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/microsoft.graph.identitySet"
+              },
+              {
+                "nullable": true,
+                "type": "object"
+              }
+            ]
+          },
+          "scope": {
+            "nullable": true,
+            "type": "string"
+          },
+          "sharedBy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/microsoft.graph.identitySet"
+              },
+              {
+                "nullable": true,
+                "type": "object"
+              }
+            ]
+          },
+          "sharedDateTime": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "shared",
+        "type": "object"
+      },
+      "microsoft.graph.sharepointIds": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "listId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "listItemId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "listItemUniqueId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "siteId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "siteUrl": {
+            "nullable": true,
+            "type": "string"
+          },
+          "tenantId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "webId": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "sharepointIds",
+        "type": "object"
+      },
+      "microsoft.graph.site": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/microsoft.graph.baseItem"
+          },
+          {
+            "properties": {
+              "@odata.type": {
+                "default": "#microsoft.graph.site",
+                "type": "string"
+              },
+              "displayName": {
+                "nullable": true,
+                "type": "string"
+              },
+              "error": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/microsoft.graph.publicError"
+                  },
+                  {
+                    "nullable": true,
+                    "type": "object"
+                  }
+                ]
+              },
+              "isPersonalSite": {
+                "nullable": true,
+                "type": "boolean"
+              },
+              "root": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/microsoft.graph.root"
+                  },
+                  {
+                    "nullable": true,
+                    "type": "object"
+                  }
+                ]
+              },
+              "sharepointIds": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/microsoft.graph.sharepointIds"
+                  },
+                  {
+                    "nullable": true,
+                    "type": "object"
+                  }
+                ]
+              },
+              "siteCollection": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/microsoft.graph.siteCollection"
+                  },
+                  {
+                    "nullable": true,
+                    "type": "object"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "@odata.type"
+            ],
+            "title": "site",
+            "type": "object"
+          }
+        ]
+      },
+      "microsoft.graph.siteArchivalDetails": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "archiveStatus": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/microsoft.graph.siteArchiveStatus"
+              },
+              {
+                "nullable": true,
+                "type": "object"
+              }
+            ]
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "siteArchivalDetails",
+        "type": "object"
+      },
+      "microsoft.graph.siteArchiveStatus": {
+        "enum": [
+          "recentlyArchived",
+          "fullyArchived",
+          "reactivating",
+          "unknownFutureValue"
+        ],
+        "title": "siteArchiveStatus",
+        "type": "string"
+      },
+      "microsoft.graph.siteCollection": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "archivalDetails": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/microsoft.graph.siteArchivalDetails"
+              },
+              {
+                "nullable": true,
+                "type": "object"
+              }
+            ]
+          },
+          "dataLocationCode": {
+            "nullable": true,
+            "type": "string"
+          },
+          "hostname": {
+            "nullable": true,
+            "type": "string"
+          },
+          "root": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/microsoft.graph.root"
+              },
+              {
+                "nullable": true,
+                "type": "object"
+              }
+            ]
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "siteCollection",
+        "type": "object"
+      },
+      "microsoft.graph.siteCollectionResponse": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/BaseCollectionPaginationCountResponse"
+          },
+          {
+            "properties": {
+              "value": {
+                "items": {
+                  "$ref": "#/components/schemas/microsoft.graph.site"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          }
+        ],
+        "title": "Collection of site",
+        "type": "object"
+      },
+      "microsoft.graph.sitePage": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/microsoft.graph.baseSitePage"
+          },
+          {
+            "properties": {
+              "@odata.type": {
+                "type": "string"
+              },
+              "canvasLayout": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/microsoft.graph.canvasLayout"
+                  },
+                  {
+                    "nullable": true,
+                    "type": "object"
+                  }
+                ]
+              },
+              "promotionKind": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/microsoft.graph.pagePromotionType"
+                  },
+                  {
+                    "nullable": true,
+                    "type": "object"
+                  }
+                ]
+              },
+              "reactions": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/microsoft.graph.reactionsFacet"
+                  },
+                  {
+                    "nullable": true,
+                    "type": "object"
+                  }
+                ]
+              },
+              "showComments": {
+                "nullable": true,
+                "type": "boolean"
+              },
+              "showRecommendedPages": {
+                "nullable": true,
+                "type": "boolean"
+              },
+              "thumbnailWebUrl": {
+                "nullable": true,
+                "type": "string"
+              },
+              "titleArea": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/microsoft.graph.titleArea"
+                  },
+                  {
+                    "nullable": true,
+                    "type": "object"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "@odata.type"
+            ],
+            "title": "sitePage",
+            "type": "object"
+          }
+        ]
+      },
+      "microsoft.graph.sortProperty": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "isDescending": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "sortProperty",
+        "type": "object"
+      },
+      "microsoft.graph.specialFolder": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "name": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "specialFolder",
+        "type": "object"
+      },
+      "microsoft.graph.storagePlanInformation": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "upgradeAvailable": {
+            "nullable": true,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "storagePlanInformation",
+        "type": "object"
+      },
+      "microsoft.graph.systemFacet": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "systemFacet",
+        "type": "object"
+      },
+      "microsoft.graph.titleArea": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "alternativeText": {
+            "nullable": true,
+            "type": "string"
+          },
+          "enableGradientEffect": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "imageWebUrl": {
+            "nullable": true,
+            "type": "string"
+          },
+          "layout": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/microsoft.graph.titleAreaLayoutType"
+              },
+              {
+                "nullable": true,
+                "type": "object"
+              }
+            ]
+          },
+          "serverProcessedContent": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/microsoft.graph.serverProcessedContent"
+              },
+              {
+                "nullable": true,
+                "type": "object"
+              }
+            ]
+          },
+          "showAuthor": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "showPublishedDate": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "showTextBlockAboveTitle": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "textAboveTitle": {
+            "nullable": true,
+            "type": "string"
+          },
+          "textAlignment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/microsoft.graph.titleAreaTextAlignmentType"
+              },
+              {
+                "nullable": true,
+                "type": "object"
+              }
+            ]
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "titleArea",
+        "type": "object"
+      },
+      "microsoft.graph.titleAreaLayoutType": {
+        "enum": [
+          "imageAndTitle",
+          "plain",
+          "colorBlock",
+          "overlap",
+          "unknownFutureValue"
+        ],
+        "title": "titleAreaLayoutType",
+        "type": "string"
+      },
+      "microsoft.graph.titleAreaTextAlignmentType": {
+        "enum": [
+          "left",
+          "center",
+          "unknownFutureValue"
+        ],
+        "title": "titleAreaTextAlignmentType",
+        "type": "string"
+      },
+      "microsoft.graph.video": {
+        "properties": {
+          "@odata.type": {
+            "type": "string"
+          },
+          "audioBitsPerSample": {
+            "format": "int32",
+            "maximum": 2147483647,
+            "minimum": -2147483648,
+            "nullable": true,
+            "type": "number"
+          },
+          "audioChannels": {
+            "format": "int32",
+            "maximum": 2147483647,
+            "minimum": -2147483648,
+            "nullable": true,
+            "type": "number"
+          },
+          "audioFormat": {
+            "nullable": true,
+            "type": "string"
+          },
+          "audioSamplesPerSecond": {
+            "format": "int32",
+            "maximum": 2147483647,
+            "minimum": -2147483648,
+            "nullable": true,
+            "type": "number"
+          },
+          "bitrate": {
+            "format": "int32",
+            "maximum": 2147483647,
+            "minimum": -2147483648,
+            "nullable": true,
+            "type": "number"
+          },
+          "duration": {
+            "format": "int64",
+            "nullable": true,
+            "type": "number"
+          },
+          "fourCC": {
+            "nullable": true,
+            "type": "string"
+          },
+          "frameRate": {
+            "oneOf": [
+              {
+                "format": "double",
+                "nullable": true,
+                "type": "number"
+              },
+              {
+                "nullable": true,
+                "type": "string"
+              },
+              {
+                "$ref": "#/components/schemas/ReferenceNumeric"
+              }
+            ]
+          },
+          "height": {
+            "format": "int32",
+            "maximum": 2147483647,
+            "minimum": -2147483648,
+            "nullable": true,
+            "type": "number"
+          },
+          "width": {
+            "format": "int32",
+            "maximum": 2147483647,
+            "minimum": -2147483648,
+            "nullable": true,
+            "type": "number"
+          }
+        },
+        "required": [
+          "@odata.type"
+        ],
+        "title": "video",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "title": "OData Service for namespace microsoft.graph"
+  },
+  "openapi": "3.0.4",
+  "paths": {
+    "/drives/{drive-id}/items/{driveItem-id}/content": {
+      "get": {
+        "operationId": "drives.GetItemsContent",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "$format",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "$ref": "#/components/responses/error"
+          },
+          "5XX": {
+            "$ref": "#/components/responses/error"
+          }
+        }
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "drive-id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "in": "path",
+          "name": "driveItem-id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ]
+    },
+    "/search/query": {
+      "post": {
+        "operationId": "search.query",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "requests": {
+                    "items": {
+                      "$ref": "#/components/schemas/microsoft.graph.searchRequest"
+                    },
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "2XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/BaseCollectionPaginationCountResponse"
+                    },
+                    {
+                      "properties": {
+                        "value": {
+                          "items": {
+                            "$ref": "#/components/schemas/microsoft.graph.searchResponse"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ],
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "$ref": "#/components/responses/error"
+          },
+          "5XX": {
+            "$ref": "#/components/responses/error"
+          }
+        },
+        "x-ms-pageable": {
+          "nextLinkName": "@odata.nextLink",
+          "operationName": "listMore"
+        }
+      }
+    },
+    "/sites": {
+      "get": {
+        "operationId": "sites.site.ListSite",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/top"
+          },
+          {
+            "$ref": "#/components/parameters/skip"
+          },
+          {
+            "$ref": "#/components/parameters/search"
+          },
+          {
+            "$ref": "#/components/parameters/filter"
+          },
+          {
+            "$ref": "#/components/parameters/count"
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "$orderby",
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "uniqueItems": true
+            },
+            "style": "form"
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "$select",
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "uniqueItems": true
+            },
+            "style": "form"
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "$expand",
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "uniqueItems": true
+            },
+            "style": "form"
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "$ref": "#/components/responses/microsoft.graph.siteCollectionResponse"
+          },
+          "4XX": {
+            "$ref": "#/components/responses/error"
+          },
+          "5XX": {
+            "$ref": "#/components/responses/error"
+          }
+        },
+        "x-ms-pageable": {
+          "nextLinkName": "@odata.nextLink",
+          "operationName": "listMore"
+        }
+      }
+    },
+    "/sites/{site-id}": {
+      "get": {
+        "operationId": "sites.site.GetSite",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "$select",
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "uniqueItems": true
+            },
+            "style": "form"
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "$expand",
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "uniqueItems": true
+            },
+            "style": "form"
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/microsoft.graph.site"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "$ref": "#/components/responses/error"
+          },
+          "5XX": {
+            "$ref": "#/components/responses/error"
+          }
+        }
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "site-id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ]
+    },
+    "/sites/{site-id}/drives": {
+      "get": {
+        "operationId": "sites.ListDrives",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/top"
+          },
+          {
+            "$ref": "#/components/parameters/skip"
+          },
+          {
+            "$ref": "#/components/parameters/search"
+          },
+          {
+            "$ref": "#/components/parameters/filter"
+          },
+          {
+            "$ref": "#/components/parameters/count"
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "$orderby",
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "uniqueItems": true
+            },
+            "style": "form"
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "$select",
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "uniqueItems": true
+            },
+            "style": "form"
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "$expand",
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "uniqueItems": true
+            },
+            "style": "form"
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "$ref": "#/components/responses/microsoft.graph.driveCollectionResponse"
+          },
+          "4XX": {
+            "$ref": "#/components/responses/error"
+          },
+          "5XX": {
+            "$ref": "#/components/responses/error"
+          }
+        },
+        "x-ms-pageable": {
+          "nextLinkName": "@odata.nextLink",
+          "operationName": "listMore"
+        }
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "site-id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ]
+    },
+    "/sites/{site-id}/lists": {
+      "get": {
+        "operationId": "sites.ListLists",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/top"
+          },
+          {
+            "$ref": "#/components/parameters/skip"
+          },
+          {
+            "$ref": "#/components/parameters/search"
+          },
+          {
+            "$ref": "#/components/parameters/filter"
+          },
+          {
+            "$ref": "#/components/parameters/count"
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "$orderby",
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "uniqueItems": true
+            },
+            "style": "form"
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "$select",
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "uniqueItems": true
+            },
+            "style": "form"
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "$expand",
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "uniqueItems": true
+            },
+            "style": "form"
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "$ref": "#/components/responses/microsoft.graph.listCollectionResponse"
+          },
+          "4XX": {
+            "$ref": "#/components/responses/error"
+          },
+          "5XX": {
+            "$ref": "#/components/responses/error"
+          }
+        },
+        "x-ms-pageable": {
+          "nextLinkName": "@odata.nextLink",
+          "operationName": "listMore"
+        }
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "site-id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ]
+    },
+    "/sites/{site-id}/lists/{list-id}/items": {
+      "get": {
+        "operationId": "sites.lists.ListItems",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/top"
+          },
+          {
+            "$ref": "#/components/parameters/skip"
+          },
+          {
+            "$ref": "#/components/parameters/search"
+          },
+          {
+            "$ref": "#/components/parameters/filter"
+          },
+          {
+            "$ref": "#/components/parameters/count"
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "$orderby",
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "uniqueItems": true
+            },
+            "style": "form"
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "$select",
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "uniqueItems": true
+            },
+            "style": "form"
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "$expand",
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "uniqueItems": true
+            },
+            "style": "form"
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "$ref": "#/components/responses/microsoft.graph.listItemCollectionResponse"
+          },
+          "4XX": {
+            "$ref": "#/components/responses/error"
+          },
+          "5XX": {
+            "$ref": "#/components/responses/error"
+          }
+        },
+        "x-ms-pageable": {
+          "nextLinkName": "@odata.nextLink",
+          "operationName": "listMore"
+        }
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "site-id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "in": "path",
+          "name": "list-id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ]
+    },
+    "/sites/{site-id}/pages": {
+      "get": {
+        "operationId": "sites.ListPages",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/top"
+          },
+          {
+            "$ref": "#/components/parameters/skip"
+          },
+          {
+            "$ref": "#/components/parameters/search"
+          },
+          {
+            "$ref": "#/components/parameters/filter"
+          },
+          {
+            "$ref": "#/components/parameters/count"
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "$orderby",
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "uniqueItems": true
+            },
+            "style": "form"
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "$select",
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "uniqueItems": true
+            },
+            "style": "form"
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "$expand",
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array",
+              "uniqueItems": true
+            },
+            "style": "form"
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "$ref": "#/components/responses/microsoft.graph.baseSitePageCollectionResponse"
+          },
+          "4XX": {
+            "$ref": "#/components/responses/error"
+          },
+          "5XX": {
+            "$ref": "#/components/responses/error"
+          }
+        },
+        "x-ms-pageable": {
+          "nextLinkName": "@odata.nextLink",
+          "operationName": "listMore"
+        }
+      },
+      "parameters": [
+        {
+          "in": "path",
+          "name": "site-id",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ]
+    }
+  },
+  "servers": [
+    {
+      "url": "https://graph.microsoft.com/v1.0"
+    }
+  ]
+}

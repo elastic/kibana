@@ -43,12 +43,13 @@ export class TrustedDevicesApiClient extends ExceptionsListApiClient {
   /**
    * Returns suggestions for given field
    */
-  async getSuggestions(body: EndpointSuggestionsBody): Promise<string[]> {
+  async getSuggestions(body: EndpointSuggestionsBody, signal?: AbortSignal): Promise<string[]> {
     const result: string[] = await this.getHttp().post(
       resolvePathVariables(SUGGESTIONS_INTERNAL_ROUTE, { suggestion_type: 'trustedDevices' }),
       {
         version: '1',
         body: JSON.stringify(body),
+        signal,
       }
     );
 

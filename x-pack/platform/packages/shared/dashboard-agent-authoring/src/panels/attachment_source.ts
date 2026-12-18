@@ -8,19 +8,21 @@
 import { z, lazySchema } from '@kbn/zod/v4';
 
 /**
- * Creates a panel from a visualization attachment the conversation already holds. Carries no panel
- * `type`: the attachment's own renderer decides which embeddable it becomes.
+ * Creates a panel from a visualization attachment the conversation already holds. It is not a panel
+ * kind: the attachment decides which embeddable it becomes.
  */
 export const attachmentPanelInputSchema = lazySchema(() =>
   z.object({
-    source: z.literal('attachment'),
+    type: z
+      .literal('attachment')
+      .describe(
+        'Place a visualization that create_visualization already returned, or a panel copy the user added to the chat.'
+      ),
     attachment_id: z
       .string()
       .max(256)
       .describe(
-        "ID of a visualization attachment in this conversation, as returned by create_visualization. The panel is built from the attachment's latest version, so its renderer (Lens, Vega or custom content) determines the panel type."
+        "ID of a visualization attachment in this conversation, as returned by create_visualization or added by the user. The panel is built from the attachment's latest version: its kind (Lens, Vega or custom content) determines the panel type; a copy of another panel type keeps that type and config verbatim."
       ),
   })
 );
-
-export type AttachmentPanelInput = z.infer<typeof attachmentPanelInputSchema>;

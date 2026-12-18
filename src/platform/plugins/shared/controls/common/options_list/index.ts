@@ -22,3 +22,4 @@ export type {
   GetESQLSingleColumnValuesSuccess,
 } from './get_esql_single_column_values';
 export { getESQLSingleColumnValues } from './get_esql_single_column_values';
+export { esqlColumnValuesToOptionsListResponse } from './options_list_esql_response';

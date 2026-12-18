@@ -13,13 +13,13 @@
 
 const { parseMaybeBase64Json } = require('./ai_connectors');
 
-const rawOpenrouter = process.env.KIBANA_TESTING_INFERENCE_ENDPOINTS || '';
+const rawLlmGateway = process.env.KIBANA_TESTING_INFERENCE_ENDPOINTS || '';
 const rawEis = process.env.EIS_CONNECTORS_B64 || '';
 
-const openrouter = parseMaybeBase64Json(rawOpenrouter);
+const llmGateway = parseMaybeBase64Json(rawLlmGateway);
 const eis = parseMaybeBase64Json(rawEis);
 
 // Prefer EIS values if there are key collisions.
-const merged = { ...openrouter, ...eis };
+const merged = { ...llmGateway, ...eis };
 
 process.stdout.write(Buffer.from(JSON.stringify(merged), 'utf8').toString('base64'));

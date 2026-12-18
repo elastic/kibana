@@ -44,6 +44,15 @@ export const VIS_ICONS = {
   sortDown: 'sortDown',
   sortUp: 'sortUp',
   temperature: 'thermometer',
+  // metric
+  article: 'article',
+  branch: 'branch',
+  calendar: 'calendar',
+  documents: 'documents',
+  money: 'money',
+  payment: 'payment',
+  productAgent: 'productAgent',
+  server: 'server',
   // TSVB
   warning: 'warning',
   // Graph icons

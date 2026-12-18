@@ -28,6 +28,10 @@ import { buildPerPolicyTag } from '../../../../../common/endpoint/service/artifa
 import { NO_PRIVILEGE_FOR_MANAGEMENT_OF_GLOBAL_ARTIFACT_MESSAGE } from '../../../common/translations';
 import type { MenuItemPropsByPolicyId } from '../../artifact_entry_card';
 import { useArtifactAssignedPolicies as _useArtifactAssignedPolicies } from '../hooks/use_artifact_assigned_policies';
+import {
+  GLOBAL_EFFECT_SCOPE,
+  POLICY_EFFECT_SCOPE,
+} from '../../artifact_entry_card/components/translations';
 
 jest.mock('../../../../common/components/user_privileges');
 jest.mock('../hooks/use_artifact_assigned_policies');
@@ -390,7 +394,7 @@ describe('ArtifactSimpleTable', () => {
       });
 
       expect(renderResult.getByTestId('testTable-columnPolicyAssignment-global')).toHaveTextContent(
-        'Global'
+        GLOBAL_EFFECT_SCOPE
       );
     });
 
@@ -400,7 +404,7 @@ describe('ArtifactSimpleTable', () => {
       });
 
       expect(renderResult.getByTestId('testTable-columnPolicyAssignment-none')).toHaveTextContent(
-        'None'
+        POLICY_EFFECT_SCOPE(0)
       );
     });
 

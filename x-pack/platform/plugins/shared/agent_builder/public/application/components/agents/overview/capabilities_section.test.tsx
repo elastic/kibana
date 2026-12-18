@@ -15,16 +15,13 @@ const baseProps = {
   skillsCount: 2,
   pluginsCount: 0,
   toolsCount: 2,
+  connectorsCount: 0,
   skillsCountLoading: false,
   pluginsCountLoading: false,
   toolsCountLoading: false,
-  enableElasticCapabilities: false,
-  skillsHref: '/agents/a/skills',
-  pluginsHref: '/agents/a/plugins',
-  toolsHref: '/agents/a/tools',
-  connectorsCount: 0,
-  hasConnectorsPrivileges: true,
-  connectorsHref: '/agents/a/connectors',
+  enableElasticCapabilities: true,
+  canEditAgent: true,
+  onOpenEditFlyout: jest.fn(),
   onNavigateToSkills: jest.fn(),
   onNavigateToPlugins: jest.fn(),
   onNavigateToTools: jest.fn(),
@@ -36,68 +33,77 @@ describe('CapabilitiesSection', () => {
     jest.clearAllMocks();
   });
 
-  it('renders Skills, Plugins, and Tools cards when experimental features are enabled', () => {
+  it('renders Skills, Plugins, Connectors and Tools cards when experimental features are enabled', () => {
     render(<CapabilitiesSection {...baseProps} isExperimentalFeaturesEnabled={true} />);
 
     expect(screen.getByTestId('agentOverviewCapabilityCardSkills')).toBeInTheDocument();
     expect(screen.getByTestId('agentOverviewCapabilityCardPlugins')).toBeInTheDocument();
-    expect(screen.getByTestId('agentOverviewCapabilityCardTools')).toBeInTheDocument();
-  });
-
-  it('omits the Plugins card when experimental features are disabled, but keeps Connectors', () => {
-    render(<CapabilitiesSection {...baseProps} isExperimentalFeaturesEnabled={false} />);
-
-    expect(screen.getByTestId('agentOverviewCapabilityCardSkills')).toBeInTheDocument();
-    expect(screen.queryByTestId('agentOverviewCapabilityCardPlugins')).not.toBeInTheDocument();
     expect(screen.getByTestId('agentOverviewCapabilityCardConnectors')).toBeInTheDocument();
     expect(screen.getByTestId('agentOverviewCapabilityCardTools')).toBeInTheDocument();
   });
 
-  it('renders the Connectors card when experimental features are enabled', () => {
-    render(<CapabilitiesSection {...baseProps} isExperimentalFeaturesEnabled={true} />);
+  it('omits the Plugins card when experimental features are disabled', () => {
+    render(<CapabilitiesSection {...baseProps} isExperimentalFeaturesEnabled={false} />);
 
+    expect(screen.queryByTestId('agentOverviewCapabilityCardPlugins')).not.toBeInTheDocument();
     expect(screen.getByTestId('agentOverviewCapabilityCardConnectors')).toBeInTheDocument();
   });
 
   it('fires navigation handlers when non-loading cards are clicked', async () => {
     const user = userEvent.setup();
-    const onNavigateToSkills = jest.fn();
-    const onNavigateToTools = jest.fn();
-    const onNavigateToConnectors = jest.fn();
+    render(<CapabilitiesSection {...baseProps} isExperimentalFeaturesEnabled={false} />);
 
+    await user.click(screen.getByTestId('agentOverviewCapabilityCardSkills'));
+    expect(baseProps.onNavigateToSkills).toHaveBeenCalled();
+
+    await user.click(screen.getByTestId('agentOverviewCapabilityCardTools'));
+    expect(baseProps.onNavigateToTools).toHaveBeenCalled();
+
+    await user.click(screen.getByTestId('agentOverviewCapabilityCardConnectors'));
+    expect(baseProps.onNavigateToConnectors).toHaveBeenCalled();
+  });
+
+  it('does not navigate from a card whose count is still loading', async () => {
+    const user = userEvent.setup();
     render(
       <CapabilitiesSection
         {...baseProps}
         isExperimentalFeaturesEnabled={false}
-        onNavigateToSkills={onNavigateToSkills}
-        onNavigateToTools={onNavigateToTools}
-        onNavigateToConnectors={onNavigateToConnectors}
+        skillsCountLoading={true}
       />
     );
 
     await user.click(screen.getByTestId('agentOverviewCapabilityCardSkills'));
-    expect(onNavigateToSkills).toHaveBeenCalled();
-
-    await user.click(screen.getByTestId('agentOverviewCapabilityCardTools'));
-    expect(onNavigateToTools).toHaveBeenCalled();
-
-    await user.click(screen.getByTestId('agentOverviewCapabilityCardConnectors'));
-    expect(onNavigateToConnectors).toHaveBeenCalled();
+    expect(baseProps.onNavigateToSkills).not.toHaveBeenCalled();
   });
 
-  it("does not navigate when the Connectors card's technical-preview badge is clicked", async () => {
+  it('opens the edit flyout from the built-in capabilities badge when the agent is editable', async () => {
     const user = userEvent.setup();
-    const onNavigateToConnectors = jest.fn();
+    render(<CapabilitiesSection {...baseProps} isExperimentalFeaturesEnabled={false} />);
 
+    const badge = screen.getByTestId('agentOverviewAutoIncludeBadge');
+    expect(badge).toHaveTextContent('Enabled');
+    await user.click(badge);
+    expect(baseProps.onOpenEditFlyout).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows a plain badge and still navigates when the agent is read-only', async () => {
+    const user = userEvent.setup();
     render(
       <CapabilitiesSection
         {...baseProps}
         isExperimentalFeaturesEnabled={false}
-        onNavigateToConnectors={onNavigateToConnectors}
+        canEditAgent={false}
+        enableElasticCapabilities={false}
       />
     );
 
-    await user.click(screen.getByText('Technical preview'));
-    expect(onNavigateToConnectors).not.toHaveBeenCalled();
+    const badge = screen.getByTestId('agentOverviewAutoIncludeBadge');
+    expect(badge).toHaveTextContent('Not set');
+    await user.click(badge);
+    expect(baseProps.onOpenEditFlyout).not.toHaveBeenCalled();
+
+    await user.click(screen.getByTestId('agentOverviewCapabilityCardSkills'));
+    expect(baseProps.onNavigateToSkills).toHaveBeenCalled();
   });
 });

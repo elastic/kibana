@@ -18,7 +18,7 @@ export const kiRetrievalSkill = defineSkillType({
   // Granted at runtime by Agent Builder (`select_skills.ts`), never offered in the skill library.
   hidden: true,
   description:
-    'Retrieve context from a Context Engine AI Index at query time using keyword, semantic, or hybrid (FORK+FUSE) ES|QL search.',
+    'Query AI Indices with ES|QL for what `recall` cannot do: count or group Knowledge Indicators, or filter them on exact field values such as type or tag. Also how to search AI Indices when you have no `recall` tool.',
   content,
   referencedContent: [],
   getRegistryTools: () => Object.values(contextEngineAiIndexTools),

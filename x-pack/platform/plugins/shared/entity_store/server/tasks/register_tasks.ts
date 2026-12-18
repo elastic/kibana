@@ -13,6 +13,7 @@ import { registerHistorySnapshotTask } from './history_snapshot_task';
 import { registerResilienceTask } from './resilience_task';
 import { registerStatusReportTask } from './status_report_task';
 import { registerLegacySecurityAssetsMigrationTask } from './legacy_security_assets_migration_task';
+import { registerLatestIndexMappingsMigrationTask } from './latest_index_mappings_migration_task';
 import type { EntityStoreCoreSetup } from '../types';
 import { ALL_ENTITY_TYPES } from '../../common/domain/definitions/entity_schema';
 
@@ -36,6 +37,7 @@ export function registerTasks(
   });
   registerHistorySnapshotTask({ taskManager, logger, core });
   registerResilienceTask({ taskManager, logger, core });
-  registerStatusReportTask({ taskManager, logger, core });
+  registerStatusReportTask({ taskManager, logger, core, isServerless });
   registerLegacySecurityAssetsMigrationTask({ taskManager, logger, core });
+  registerLatestIndexMappingsMigrationTask({ taskManager, logger, core });
 }

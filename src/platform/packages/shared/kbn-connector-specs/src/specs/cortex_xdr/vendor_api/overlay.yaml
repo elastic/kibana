@@ -1,0 +1,53 @@
+overlay: 1.0.0
+info:
+  title: Cortex XDR 6.0 public API corrections
+  version: 1.0.0
+actions:
+  - target: $.servers[?@.url == 'https://api-yourfqdn']
+    description: >-
+      Each tenant serves the API from its own host, "https://api-{fqdn}" as the docs write it
+      (https://cortex-docs.paloaltonetworks.com/xdr-api/make-your-first-api-call.md), which the
+      connector takes from its config. The spec names the placeholder host https://api-yourfqdn.
+    update:
+      url: https://{host}
+      variables:
+        host:
+          default: api-yourfqdn
+
+  - target: $.paths.*.*.servers[?@.url == 'https://api-yourfqdn']
+    description: >-
+      The same placeholder host, repeated on most platform operations; see above.
+    update:
+      url: https://{host}
+      variables:
+        host:
+          default: api-yourfqdn
+
+  - target: $.paths['/public_api/v1/endpoints/get_endpoint'].post.requestBody.content['application/json'].schema.properties.request_data.properties.filters.items.properties.field.enum
+    description: >-
+      scan_status is missing from the field enum, but the operation's own request example filters
+      on it ({"field": "scan_status", "operator": "in", "value": ["none", "pending", ...]}), and the
+      Assign Tags operation lists it among the same endpoint filter fields.
+    update:
+      - scan_status
+
+  - target: $.paths['/public_api/v1/scripts/get_scripts'].post.requestBody.content['application/json'].schema.properties.request_data.properties.filters.items.properties.value.oneOf[?@.type == 'boolean']
+    description: >-
+      The value oneOf allows a boolean, but the operator text says the in operator on
+      windows_supported, linux_supported, macos_supported and is_high_risk takes a "List of
+      strings", and the operation's own example sends {"field": "is_high_risk", "operator": "in",
+      "value": ["false"]}. A live test on a real tenant (2026-12-07) confirmed it: a JSON boolean
+      is refused with HTTP 500 ("argument of type 'bool' is not iterable" for true, "value param
+      is missing" for false), and a list of strings such as ["true"] is accepted.
+    remove: true
+
+  - target: $.paths['/public_api/v1/quarantine/status'].post.requestBody.content['application/json'].schema.properties.request_data.properties.files.items
+    description: >-
+      The spec marks file_path optional, but a live test on a real tenant (2026-12-09) answered
+      HTTP 500 "file_path param is missing" to every request without it, in the single-file and
+      the several-files form, and HTTP 200 with a path. Each file needs all three fields.
+    update:
+      required:
+        - endpoint_id
+        - file_hash
+        - file_path

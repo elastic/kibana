@@ -4,7 +4,8 @@
     "outDir": "target/types",
   },
   "include": [
-    "server/**/*"
+    "server/**/*",
+    "test/scout/**/*"
   ],
   "kbn_references": [
     "@kbn/core",
@@ -15,6 +16,7 @@
     "@kbn/i18n",
     "@kbn/metrics",
     "@kbn/metrics-config",
+    "@kbn/scout",
   ],
   "exclude": [
     "target/**/*",

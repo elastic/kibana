@@ -108,7 +108,7 @@ export default function ({ getService }: FtrProviderContext) {
           expect(status).toBe(400);
           expect(body).toEqual({
             error: 'Bad Request',
-            message: '[request body]: expected a plain object value, but found [null] instead.',
+            message: expect.stringContaining('Invalid input: expected object, received null'),
             statusCode: 400,
           });
         });

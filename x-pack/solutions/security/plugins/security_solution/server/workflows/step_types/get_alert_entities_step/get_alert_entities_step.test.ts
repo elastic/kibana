@@ -41,19 +41,8 @@ describe('getAlertEntitiesStepDefinition', () => {
 
   it('returns the entities of the alerts', async () => {
     const search = jest.fn().mockResolvedValue({
-      aggregations: {
-        host_count: { value: 1 },
-        host_entities: {
-          buckets: [
-            {
-              doc_count: 3,
-              key: 'host:a',
-              latest: { hits: { hits: [{ fields: { 'host.name': ['A'] } }] } },
-            },
-          ],
-        },
-        user_count: { value: 0 },
-        user_entities: { buckets: [] },
+      hits: {
+        hits: [{ _source: { host: { id: 'a', name: 'A' } }, fields: { 'host.name': ['A'] } }],
       },
     });
     const context = createMockContext(
@@ -84,26 +73,15 @@ describe('getAlertEntitiesStepDefinition', () => {
 
   // The engine renders templates but does not validate the input.
   it('applies the defaults and coerces a templated cap itself', async () => {
-    const buckets = Array.from({ length: 10 }, (_, i) => ({
-      doc_count: 10 - i,
-      key: `host:${i}`,
-      latest: { hits: { hits: [] } },
+    const hits = Array.from({ length: 10 }, (_, i) => ({
+      _source: { host: { id: `${i}` } },
+      fields: {},
     }));
-    const search = jest.fn().mockResolvedValue({
-      aggregations: {
-        host_count: { value: 10 },
-        host_entities: { buckets },
-        user_count: { value: 0 },
-        user_entities: { buckets: [] },
-      },
-    });
+    const search = jest.fn().mockResolvedValue({ hits: { hits } });
     const context = createMockContext({ alert_ids: ['x'], max_entities: '7' }, search);
 
     const result = await getAlertEntitiesStepDefinition.handler(context as never);
 
-    const request = search.mock.calls[0][0];
-
-    expect(Object.keys(request.runtime_mappings)).toEqual(['entity_host', 'entity_user']);
     expect(result).toEqual({
       output: expect.objectContaining({ total: 10, truncated: true }),
     });

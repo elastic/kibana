@@ -17,7 +17,7 @@ import type { PromQLFunctionParamType } from '../../../../types';
 import { getPromqlFunctionParamTypes } from '../../../promql';
 import { suggestOperators } from './operators';
 
-export interface SuggestGroupingInput {
+interface SuggestGroupingInput {
   columns: ICommandContext['columns'] | undefined;
   shouldWrap: boolean;
   preGroupedAgg?: string;

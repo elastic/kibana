@@ -72,6 +72,7 @@ export const validateAttackDiscoveries = async ({
   const alertDocuments = transformToAlertDocuments({
     authenticatedUser,
     generationSource,
+    index: attackDiscoveryAlertsIndex,
     now,
     spaceId,
     validateRequestBody,

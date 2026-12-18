@@ -7,7 +7,8 @@
 
 import { performance } from 'perf_hooks';
 import type { ElasticsearchClient } from '@kbn/core/server';
-import { getKbnServerError } from '@kbn/kibana-utils-plugin/server';
+import { getKbnServerError } from '@kbn/kibana-utils-server';
+import { isMaximumResponseSizeExceededError } from '@kbn/es-errors';
 import type {
   QueryDslQueryContainer,
   EsqlEsqlShardFailure,
@@ -125,6 +126,10 @@ export const performEsqlRequest = async ({
       ruleExecutionLogger?.debug(`Query is still running for query ID: ${queryId}`);
     }
   } catch (error) {
+    if (isMaximumResponseSizeExceededError(error)) {
+      ruleExecutionLogger?.debug(`ES|QL search response is too large: ${error.message}`);
+      throw error;
+    }
     ruleExecutionLogger?.error(`Error while performing ES|QL search: ${error?.message}`);
     throw getKbnServerError(error);
   } finally {

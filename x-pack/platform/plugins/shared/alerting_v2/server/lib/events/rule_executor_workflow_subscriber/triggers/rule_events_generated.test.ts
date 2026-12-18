@@ -20,6 +20,7 @@ const baseEvent: RuleExecutionSucceededEvent = {
     rule: {
       ruleId: 'rule-1',
       spaceId: 'default',
+      version: 3,
       kind: 'signal',
       tags: ['security', 'siem'],
     },
@@ -40,6 +41,7 @@ describe('ruleEventsGeneratedTrigger', () => {
         rule: {
           id: 'rule-1',
           spaceId: 'default',
+          version: 3,
           kind: 'signal',
           tags: ['security', 'siem'],
         },

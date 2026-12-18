@@ -5,24 +5,19 @@
  * 2.0.
  */
 
+import { GENERATE_DASHBOARD_TOOL_ID } from '@kbn/agent-builder-dashboards-common';
+
 /**
  * Namespace for dashboard-related tools
  */
 export const DASHBOARD_NAMESPACE = 'platform.dashboard';
 
 /**
- * Helper function to create tool IDs in the dashboard namespace
- */
-const dashboardTool = (toolName: string) => {
-  return `${DASHBOARD_NAMESPACE}.${toolName}`;
-};
-
-/**
  * Ids of built-in dashboard tools.
  * These tools are registered by the agent_builder_dashboards plugin.
  */
 export const dashboardTools = {
-  generateDashboard: dashboardTool('generate_dashboard'),
+  generateDashboard: GENERATE_DASHBOARD_TOOL_ID,
 } as const;
 
 /**

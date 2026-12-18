@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import type { Logger, ElasticsearchClient } from '@kbn/core/server';
 import type { SavedObjectsClientContract } from '@kbn/core-saved-objects-api-server';
 
@@ -44,6 +45,7 @@ import { isIamRoleArn } from '../../common/services/cloud_connectors';
 import {
   CloudConnectorCreateError,
   CloudConnectorGetListError,
+  CloudConnectorNotFoundError,
   CloudConnectorInvalidVarsError,
   CloudConnectorDeleteError,
   rethrowIfInstanceOrWrap,
@@ -87,10 +89,16 @@ export const iacAttributesFromConfirm = (
   return attrs;
 };
 
+export interface CreateCloudConnectorOptions {
+  /** Id for the saved object. Lets a caller retry a create without producing a second connector. */
+  id?: string;
+}
+
 export interface CloudConnectorServiceInterface {
   create(
     soClient: SavedObjectsClientContract,
-    cloudConnector: CreateCloudConnectorRequest
+    cloudConnector: CreateCloudConnectorRequest,
+    options?: CreateCloudConnectorOptions
   ): Promise<CloudConnector>;
   getList(
     soClient: SavedObjectsClientContract,
@@ -253,7 +261,8 @@ export class CloudConnectorService implements CloudConnectorServiceInterface {
 
   async create(
     soClient: SavedObjectsClientContract,
-    cloudConnector: CreateCloudConnectorRequest
+    cloudConnector: CreateCloudConnectorRequest,
+    options?: CreateCloudConnectorOptions
   ): Promise<CloudConnector> {
     const logger = this.getLogger('create');
 
@@ -294,10 +303,16 @@ export class CloudConnectorService implements CloudConnectorServiceInterface {
         ...iacAttributesFromConfirm(cloudConnector),
       };
 
-      const savedObject = await soClient.create<CloudConnectorSOAttributes>(
-        CLOUD_CONNECTOR_SAVED_OBJECT_TYPE,
-        cloudConnectorAttributes
-      );
+      const savedObject = options?.id
+        ? await soClient.create<CloudConnectorSOAttributes>(
+            CLOUD_CONNECTOR_SAVED_OBJECT_TYPE,
+            cloudConnectorAttributes,
+            { id: options.id }
+          )
+        : await soClient.create<CloudConnectorSOAttributes>(
+            CLOUD_CONNECTOR_SAVED_OBJECT_TYPE,
+            cloudConnectorAttributes
+          );
 
       logger.info('Successfully created cloud connector');
 
@@ -403,6 +418,11 @@ export class CloudConnectorService implements CloudConnectorServiceInterface {
         packagePolicyCount,
       };
     } catch (error) {
+      // A deleted identity is an expected answer: the edit page reads a saved identity by id.
+      if (SavedObjectsErrorHelpers.isNotFoundError(error)) {
+        logger.debug(`Cloud connector ${cloudConnectorId} not found`);
+        throw new CloudConnectorNotFoundError(cloudConnectorId);
+      }
       logger.error('Failed to get cloud connector', error.message);
       throw new CloudConnectorGetListError(
         `Failed to get cloud connector: ${error.message}\n${error.stack}`

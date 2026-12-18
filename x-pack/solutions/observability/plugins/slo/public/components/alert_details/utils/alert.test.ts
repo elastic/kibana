@@ -15,7 +15,8 @@ import {
 } from '../../../../common/constants';
 import type { BurnRateAlert } from '../types';
 import type { WindowSchema } from '../../../typings';
-import { getActionGroupFromReason, getActionGroupWindow } from './alert';
+import { getActionGroupFromReason } from '../../../../common/burn_rate_rule/get_action_group_from_reason';
+import { getActionGroupWindow } from './alert';
 
 const mockWindows: WindowSchema[] = [
   {
@@ -67,7 +68,7 @@ const buildAlert = (
       [ALERT_ACTION_GROUP]: actionGroup,
       [ALERT_RULE_PARAMETERS]: { sloId: 'test-slo', ...(windows !== null && { windows }) },
     },
-  } as unknown as BurnRateAlert);
+  }) as unknown as BurnRateAlert;
 
 const CRITICAL_REASON =
   'CRITICAL: The burn rate for the past 1h is 89.88 and for the past 5m is 88. Alert when above 14.4 for both windows';

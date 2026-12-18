@@ -32,3 +32,6 @@
  * so the value would have to be a hard-coded magic number either way.
  */
 export const WIDE_VIEWPORT_NAME_BREAKPOINT_PX = 2560;
+
+/** Width shared by the Name header and body cells at the wide viewport breakpoint. */
+export const WIDE_VIEWPORT_NAME_WIDTH_VAR = '--content-list-wide-name-width';

@@ -78,8 +78,30 @@ describe('listWorkflowExecutionsTool', () => {
         page: 1,
         size: 10,
         omitStepRuns: true,
+        excludeManagedExecutions: false,
         request: mockContext.request,
       },
+      'default'
+    );
+  });
+
+  it('should leave out managed executions when the caller lacks managed:readExecution', async () => {
+    const wm = createWorkflowsManagement();
+    const security = createSecurity();
+    security.authz.checkPrivilegesWithRequest.mockReturnValue({
+      atSpace: jest.fn(async (_spaceId: string, { kibana }: { kibana: string[] }) => ({
+        hasAllRequested: !kibana.includes('api:workflowsManagement:managed:readExecution'),
+      })),
+    });
+    const tool = listWorkflowExecutionsTool({
+      workflowsManagement: wm as any,
+      getSecurity: () => security as any,
+    });
+
+    await tool.handler({}, mockContext as any);
+
+    expect(wm.management.getWorkflowExecutions).toHaveBeenCalledWith(
+      expect.objectContaining({ excludeManagedExecutions: true }),
       'default'
     );
   });

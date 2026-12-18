@@ -12,6 +12,7 @@ import type { OpenApiDocument } from '../openapi';
 import { InvalidOverlayError } from './invalid_overlay_error';
 import type { JsonPathNode } from './json_path';
 import { queryJsonPath } from './json_path';
+import { isRecord } from '../openapi/schema_walk';
 
 /** One correction: a JSONPath `target` and how to change what it selects. */
 export interface OverlayAction {
@@ -50,9 +51,6 @@ export interface OverlayResult {
 
 type Container = Record<string, unknown> | unknown[];
 
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
 const isContainer = (value: unknown): value is Container =>
   typeof value === 'object' && value !== null;
 
@@ -74,7 +72,7 @@ const merge = (target: Record<string, unknown>, source: Record<string, unknown>)
   let changed = false;
   for (const [key, value] of Object.entries(source)) {
     const current = target[key];
-    if (isObject(current) && isObject(value)) {
+    if (isRecord(current) && isRecord(value)) {
       changed = merge(current, value) || changed;
     } else if (Array.isArray(current) && Array.isArray(value)) {
       changed = append(current, value) || changed;
@@ -87,8 +85,8 @@ const merge = (target: Record<string, unknown>, source: Record<string, unknown>)
 };
 
 const updateNode = ({ value, parent, key }: JsonPathNode, source: unknown, at: string): boolean => {
-  if (isObject(value)) {
-    if (!isObject(source)) {
+  if (isRecord(value)) {
+    if (!isRecord(source)) {
       throw new InvalidOverlayError(`${at}: an object target needs an object to merge`);
     }
     return merge(value, source);

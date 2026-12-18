@@ -5,6 +5,7 @@
  * 2.0.
  */
 import type { Logger } from '@kbn/core/server';
+import type { SSLSettings } from '@kbn/actions-utils';
 import type { ActionsConfigurationUtilities } from '../actions_config';
 import type { OAuthTokenResponse } from './request_oauth_token';
 import { requestOAuthToken } from './request_oauth_token';
@@ -19,6 +20,7 @@ export interface PasswordOAuthRequestParams {
   usernameField?: 'username' | 'email';
   requestBodyFormat?: 'form' | 'json';
   tokenType?: string;
+  sslOverrides?: SSLSettings;
 }
 
 export async function requestOAuthPasswordToken(
@@ -35,6 +37,7 @@ export async function requestOAuthPasswordToken(
     usernameField = 'username',
     requestBodyFormat,
     tokenType,
+    sslOverrides,
   } = params;
   return await requestOAuthToken<Record<string, string>>(
     tokenUrl,
@@ -48,6 +51,6 @@ export async function requestOAuthPasswordToken(
       ...(scope ? { scope } : {}),
     },
     false,
-    { bodyFormat: requestBodyFormat, tokenType }
+    { bodyFormat: requestBodyFormat, tokenType, sslOverrides }
   );
 }

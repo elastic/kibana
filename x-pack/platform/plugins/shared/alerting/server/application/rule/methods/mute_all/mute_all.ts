@@ -94,6 +94,7 @@ async function muteAllWithOCC(context: RulesClientContext, params: MuteAllRulePa
     await context.alertsService?.muteAllAlerts({
       ruleId: id,
       indices,
+      spaceId: context.spaceId,
       logger: context.logger,
     });
   }

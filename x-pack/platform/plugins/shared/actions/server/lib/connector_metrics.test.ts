@@ -12,6 +12,7 @@ import {
   connectorCreateCounter,
   connectorExecuteCounter,
   connectorExecuteDuration,
+  connectorRedirectCounter,
   getConnectorAuthInitiateErrorType,
   getConnectorAuthType,
   getConnectorCreateErrorType,
@@ -19,6 +20,7 @@ import {
   recordConnectorAuth,
   recordConnectorCreate,
   recordConnectorExecute,
+  recordConnectorRedirect,
 } from './connector_metrics';
 
 describe('connector metrics', () => {
@@ -27,6 +29,7 @@ describe('connector metrics', () => {
     jest.spyOn(connectorExecuteCounter, 'add').mockImplementation(() => {});
     jest.spyOn(connectorExecuteDuration, 'record').mockImplementation(() => {});
     jest.spyOn(connectorAuthCounter, 'add').mockImplementation(() => {});
+    jest.spyOn(connectorRedirectCounter, 'add').mockImplementation(() => {});
   });
 
   afterEach(() => {
@@ -54,6 +57,7 @@ describe('connector metrics', () => {
       [ActionExecutionSourceType.NOTIFICATION, 'notification'],
       [ActionExecutionSourceType.BACKGROUND_TASK, 'background_task'],
       [ActionExecutionSourceType.AGENT_BUILDER, 'agent_builder'],
+      [ActionExecutionSourceType.WORKFLOW, 'workflow'],
       [undefined, 'none'],
     ])('maps %s to %s', (sourceType, expected) => {
       expect(getConnectorExecuteOrigin(sourceType)).toBe(expected);
@@ -167,6 +171,160 @@ describe('connector metrics', () => {
       });
     });
 
+    it('records the failure class on the counter, not on the duration', () => {
+      recordConnectorExecute({
+        connectorType: '.sharepoint',
+        specBased: true,
+        origin: 'agent_builder',
+        subAction: 'search',
+        errorType: 'other',
+        errorSource: 'user',
+        failureClass: 'vendor_4xx',
+        durationMs: 8,
+      });
+
+      expect(connectorExecuteCounter.add).toHaveBeenCalledWith(1, {
+        'connector.type': '.sharepoint',
+        'connector.spec_based': true,
+        'connector.origin': 'agent_builder',
+        'connector.sub_action': 'search',
+        success: false,
+        'error.type': 'other',
+        'error.source': 'user',
+        'error.failure_class': 'vendor_4xx',
+      });
+      expect(connectorExecuteDuration.record).toHaveBeenCalledWith(8, {
+        'connector.type': '.sharepoint',
+        'connector.spec_based': true,
+        'connector.origin': 'agent_builder',
+        'connector.sub_action': 'search',
+        success: false,
+        'error.type': 'other',
+      });
+    });
+
+    it('reports a known vendor status code as itself', () => {
+      recordConnectorExecute({
+        connectorType: '.slack',
+        specBased: true,
+        origin: 'saved_object',
+        errorType: 'other',
+        errorSource: 'user',
+        failureClass: 'vendor_4xx',
+        statusCode: 429,
+      });
+
+      expect(connectorExecuteCounter.add).toHaveBeenCalledWith(
+        1,
+        expect.objectContaining({ 'error.status_code': '429', 'error.failure_class': 'vendor_4xx' })
+      );
+    });
+
+    it('reports a status code outside the allowlist as unknown, keeping the label bounded', () => {
+      recordConnectorExecute({
+        connectorType: '.slack',
+        specBased: true,
+        origin: 'saved_object',
+        errorType: 'other',
+        errorSource: 'user',
+        failureClass: 'vendor_4xx',
+        statusCode: 418,
+      });
+
+      expect(connectorExecuteCounter.add).toHaveBeenCalledWith(
+        1,
+        expect.objectContaining({ 'error.status_code': 'unknown' })
+      );
+    });
+
+    it('leaves out the status code when the execution succeeded', () => {
+      recordConnectorExecute({
+        connectorType: '.slack',
+        specBased: true,
+        origin: 'saved_object',
+        statusCode: 429,
+      });
+
+      expect(connectorExecuteCounter.add).toHaveBeenCalledWith(
+        1,
+        expect.not.objectContaining({ 'error.status_code': expect.anything() })
+      );
+    });
+
+    it('reports a known error name as itself', () => {
+      recordConnectorExecute({
+        connectorType: '.slack',
+        specBased: true,
+        origin: 'saved_object',
+        errorType: 'other',
+        errorSource: 'user',
+        failureClass: 'handler',
+        errorName: 'TypeError',
+      });
+
+      expect(connectorExecuteCounter.add).toHaveBeenCalledWith(
+        1,
+        expect.objectContaining({ 'error.name': 'TypeError', 'error.failure_class': 'handler' })
+      );
+    });
+
+    it.each(['vendor_4xx', 'vendor_5xx', 'network', 'denied'] as const)(
+      'leaves the error name off a %s failure',
+      (failureClass) => {
+        recordConnectorExecute({
+          connectorType: '.slack',
+          specBased: true,
+          origin: 'saved_object',
+          errorType: 'other',
+          errorSource: 'user',
+          failureClass,
+          errorName: 'AxiosError',
+        });
+
+        expect(connectorExecuteCounter.add).toHaveBeenCalledWith(
+          1,
+          expect.objectContaining({ 'error.failure_class': failureClass })
+        );
+        expect(connectorExecuteCounter.add).toHaveBeenCalledWith(
+          1,
+          expect.not.objectContaining({ 'error.name': expect.anything() })
+        );
+      }
+    );
+
+    it('reports an error name outside the allowlist as unknown', () => {
+      recordConnectorExecute({
+        connectorType: '.slack',
+        specBased: true,
+        origin: 'saved_object',
+        errorType: 'other',
+        errorSource: 'user',
+        failureClass: 'handler',
+        errorName: 'SomeVendorSdkError',
+      });
+
+      expect(connectorExecuteCounter.add).toHaveBeenCalledWith(
+        1,
+        expect.objectContaining({ 'error.name': 'unknown' })
+      );
+    });
+
+    it('leaves out the failure class when the execution succeeded', () => {
+      recordConnectorExecute({
+        connectorType: '.sharepoint',
+        specBased: true,
+        origin: 'saved_object',
+        failureClass: 'handler',
+      });
+
+      expect(connectorExecuteCounter.add).toHaveBeenCalledWith(1, {
+        'connector.type': '.sharepoint',
+        'connector.spec_based': true,
+        'connector.origin': 'saved_object',
+        success: true,
+      });
+    });
+
     it('omits the sub-action and the duration when they are not known', () => {
       recordConnectorExecute({
         connectorType: '.sharepoint',
@@ -213,6 +371,35 @@ describe('connector metrics', () => {
         'connector.type': '.google_drive',
         success: false,
         'error.type': 'authorization_failed',
+      });
+    });
+  });
+
+  describe('recordConnectorRedirect', () => {
+    it('records a cross-origin redirect that removed headers', () => {
+      recordConnectorRedirect({
+        connectorType: '.webhook',
+        statusCode: 307,
+        crossOrigin: true,
+        headersRemoved: true,
+      });
+
+      expect(connectorRedirectCounter.add).toHaveBeenCalledWith(1, {
+        'connector.type': '.webhook',
+        'http.response.status_code': 307,
+        'redirect.cross_origin': true,
+        'redirect.headers_removed': true,
+      });
+    });
+
+    it('reports an unknown connector type when it is not known', () => {
+      recordConnectorRedirect({ statusCode: 301, crossOrigin: false, headersRemoved: false });
+
+      expect(connectorRedirectCounter.add).toHaveBeenCalledWith(1, {
+        'connector.type': 'unknown',
+        'http.response.status_code': 301,
+        'redirect.cross_origin': false,
+        'redirect.headers_removed': false,
       });
     });
   });

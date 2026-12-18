@@ -126,7 +126,7 @@ export interface GetKiOptions {
 export const getKi = async (
   esClient: ElasticsearchClient,
   { aiIndexId, dest, index, kiId, lifecycleStatuses }: GetKiOptions
-): Promise<GetKiResponse> => {
+): Promise<Pick<GetKiResponse, 'id' | 'document'>> => {
   const { hits, resolveNewestRevision } = await findKiHits<KiDocument>({
     esClient,
     dest,

@@ -18,6 +18,23 @@ import { z, lazySchema } from '@kbn/zod/v4';
 
 import { Model, BuildkiteMetadata } from '../common_attributes.gen';
 
+export const IngestScoresRequestQuery = lazySchema(() =>
+  z.object({
+    /**
+     * Whether the response waits for the next index refresh, which makes the scores searchable when it returns. Pass `false` for writes that are not read back straight away.
+     */
+    refresh: z
+      .enum(['wait_for', 'false'])
+      .optional()
+      .default('wait_for')
+      .describe(
+        'Whether the response waits for the next index refresh, which makes the scores searchable when it returns. Pass `false` for writes that are not read back straight away.'
+      ),
+  })
+);
+export type IngestScoresRequestQuery = z.infer<typeof IngestScoresRequestQuery>;
+export type IngestScoresRequestQueryInput = z.input<typeof IngestScoresRequestQuery>;
+
 export const IngestScoresRequestBody = lazySchema(() =>
   z.object({
     experiment_id: z.string().max(1024),

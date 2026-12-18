@@ -23,7 +23,7 @@ const mockEvent = (overrides: Partial<SignificantEvent> = {}): SignificantEvent 
     severity: 'low',
     confidence: 0.9,
     ...overrides,
-  } as SignificantEvent);
+  }) as SignificantEvent;
 
 jest.mock('../../hooks/use_kibana', () => ({
   useKibana: () => ({
@@ -39,6 +39,7 @@ let capturedQueryFn: ((args: { signal?: AbortSignal }) => Promise<unknown>) | un
 let capturedEnabled: boolean | undefined;
 
 jest.mock('@kbn/react-query', () => ({
+  useQueryClient: () => ({ getQueryData: () => undefined }),
   useQuery: (params: {
     queryKey: readonly unknown[];
     enabled: boolean;

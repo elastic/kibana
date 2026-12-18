@@ -1,0 +1,12 @@
+{
+  "deleteUser": {
+    "responseChecks": {
+      "errors": {
+        "reason": "A user that does not exist returns deleted false and notFound true instead of throwing, as the action description says (see deleteUser in onelogin.ts).",
+        "statuses": [
+          404
+        ]
+      }
+    }
+  }
+}

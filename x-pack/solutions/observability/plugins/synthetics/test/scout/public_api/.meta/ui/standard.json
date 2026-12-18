@@ -1,5 +1,5 @@
 {
-  "sha1": "e2330521d2c3db9bc816c42bbf18d9b7da08de82",
+  "sha1": "5fc4c35c18ed6f150009cc9147e5fac672e31adc",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -7,7 +7,7 @@
     {
       "id": "1a09a0195a286e4-7ada0e77e30fad0",
       "title": "GlobalParameters creates, edits, searches, and deletes global parameters",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -16,7 +16,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/ui/tests/global_parameters.spec.ts",
-        "line": 20,
+        "line": 21,
         "column": 28
       }
     }

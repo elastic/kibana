@@ -31,7 +31,6 @@
       "licensing"
     ],
     "requiredBundles": [
-      "kibanaUtils",
       "inspector"
     ],
     "extraPublicDirs": [

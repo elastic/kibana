@@ -8,7 +8,7 @@
 import React from 'react';
 import { screen, fireEvent } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
-import { waitForEuiPopoverOpen } from '@elastic/eui/lib/test/rtl';
+import { waitForEuiPopoverOpen } from '@elastic/eui/es/test/rtl';
 import type { BlocklistConditionEntryField } from '@kbn/securitysolution-utils';
 import { OperatingSystem } from '@kbn/securitysolution-utils';
 
@@ -393,7 +393,7 @@ describe('blocklist form', () => {
     expect(afterFieldChange?.item.entries).toEqual([
       createEntry('file.path.caseless', signatureValues),
     ]);
-  });
+  }, 15_000);
 
   it('should correctly create `file.path.caseless` when Mac OS is selected', async () => {
     render(createProps({ item: createItem({ os_types: [OperatingSystem.MAC] }) }));

@@ -25,7 +25,7 @@ const mockTask = (overrides: Partial<ConcreteTaskInstance> = {}): ConcreteTaskIn
     scheduledAt: new Date('2026-07-13T10:00:00.000Z'),
     attempts: 1,
     ...overrides,
-  } as ConcreteTaskInstance);
+  }) as ConcreteTaskInstance;
 
 describe('resetInFlightTasksOwnedByThisNode', () => {
   const logger = mockLogger();
@@ -73,7 +73,9 @@ describe('resetInFlightTasksOwnedByThisNode', () => {
     await resetInFlightTasksOwnedByThisNode({ logger, taskStore: store });
 
     expect(store.bulkPartialUpdate).not.toHaveBeenCalled();
-    expect(logger.debug).toHaveBeenCalledWith('No in-flight tasks from a previous run to reset');
+    expect(logger.debug).toHaveBeenCalledWith('No in-flight tasks from a previous run to reset', {
+      tags: ['resetInFlightTasks'],
+    });
   });
 
   test('resets in-flight tasks to idle, clearing ownership fields but not attempts', async () => {
@@ -117,13 +119,16 @@ describe('resetInFlightTasksOwnedByThisNode', () => {
     expect(updates[0]).not.toHaveProperty('attempts');
 
     expect(logger.info).toHaveBeenCalledWith(
-      'Reset in-flight task "task-1" of type "sampleTask" from status "running" to "idle" following an unclean shutdown'
+      'Reset in-flight task "task-1" of type "sampleTask" from status "running" to "idle" following an unclean shutdown',
+      { tags: ['resetInFlightTasks', 'id:task-1', 'type:sampleTask'] }
     );
     expect(logger.info).toHaveBeenCalledWith(
-      'Reset in-flight task "task-2" of type "otherTask" from status "claiming" to "idle" following an unclean shutdown'
+      'Reset in-flight task "task-2" of type "otherTask" from status "claiming" to "idle" following an unclean shutdown',
+      { tags: ['resetInFlightTasks', 'id:task-2', 'type:otherTask'] }
     );
     expect(logger.info).toHaveBeenCalledWith(
-      'Reset 2 in-flight task(s) owned by this node following an unclean shutdown (otherTask: 1, sampleTask: 1); skipped 0 task(s) claimed by another node; failed to reset 0 task(s)'
+      'Reset 2 in-flight task(s) owned by this node following an unclean shutdown (otherTask: 1, sampleTask: 1); skipped 0 task(s) claimed by another node; failed to reset 0 task(s)',
+      { tags: ['resetInFlightTasks'] }
     );
   });
 
@@ -170,10 +175,12 @@ describe('resetInFlightTasksOwnedByThisNode', () => {
 
     expect(logger.error).toHaveBeenCalledTimes(1);
     expect(logger.error).toHaveBeenCalledWith(
-      'Error resetting in-flight task "task-3" following an unclean shutdown: {"type":"server_error","reason":"boom"}'
+      'Error resetting in-flight task "task-3" following an unclean shutdown: {"type":"server_error","reason":"boom"}',
+      { tags: ['resetInFlightTasks', 'id:task-3', 'type:sampleTask'] }
     );
     expect(logger.info).toHaveBeenCalledWith(
-      'Reset 1 in-flight task(s) owned by this node following an unclean shutdown (sampleTask: 1); skipped 1 task(s) claimed by another node; failed to reset 1 task(s)'
+      'Reset 1 in-flight task(s) owned by this node following an unclean shutdown (sampleTask: 1); skipped 1 task(s) claimed by another node; failed to reset 1 task(s)',
+      { tags: ['resetInFlightTasks'] }
     );
   });
 
@@ -186,7 +193,8 @@ describe('resetInFlightTasksOwnedByThisNode', () => {
     await resetInFlightTasksOwnedByThisNode({ logger, taskStore: store });
 
     expect(logger.warn).toHaveBeenCalledWith(
-      `Found at least ${MAX_TASKS_TO_RESET} in-flight tasks from a previous run; only the first ${MAX_TASKS_TO_RESET} will be reset, the rest will be picked up once their retry timeout expires`
+      `Found at least ${MAX_TASKS_TO_RESET} in-flight tasks from a previous run; only the first ${MAX_TASKS_TO_RESET} will be reset, the rest will be picked up once their retry timeout expires`,
+      { tags: ['resetInFlightTasks'] }
     );
     expect(store.bulkPartialUpdate).toHaveBeenCalledTimes(MAX_TASKS_TO_RESET / 100);
   });
@@ -199,7 +207,8 @@ describe('resetInFlightTasksOwnedByThisNode', () => {
     ).resolves.toBeUndefined();
 
     expect(logger.error).toHaveBeenCalledWith(
-      'Failed to reset in-flight tasks owned by this node following an unclean shutdown: search failed'
+      'Failed to reset in-flight tasks owned by this node following an unclean shutdown: search failed',
+      { tags: ['resetInFlightTasks'] }
     );
     expect(store.bulkPartialUpdate).not.toHaveBeenCalled();
   });
@@ -216,7 +225,8 @@ describe('resetInFlightTasksOwnedByThisNode', () => {
     ).resolves.toBeUndefined();
 
     expect(logger.error).toHaveBeenCalledWith(
-      'Failed to reset in-flight tasks owned by this node following an unclean shutdown: bulk failed'
+      'Failed to reset in-flight tasks owned by this node following an unclean shutdown: bulk failed',
+      { tags: ['resetInFlightTasks'] }
     );
   });
 });

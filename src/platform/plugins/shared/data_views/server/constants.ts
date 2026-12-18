@@ -184,7 +184,7 @@ export const SWAP_REFERENCES_DESCRIPTION =
   'Use this endpoint to update dashboards, visualizations, and other saved objects ' +
   'that reference a data view. ' +
   'WARNING: Misuse can break large numbers of saved objects! ' +
-  'Use the [`_preview`](https://www.elastic.co/docs/api/doc/kibana/operation/operation-previewswapdataviewsdefault) endpoint ' +
+  'Use the [`_preview`](https://www.elastic.co/docs/api/kibana/operation/operation-previewswapdataviewsdefault) endpoint ' +
   'to see which saved objects would be affected before making changes.';
 
 export const PREVIEW_SWAP_REFERENCES_DESCRIPTION =

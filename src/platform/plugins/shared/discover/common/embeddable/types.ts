@@ -14,9 +14,15 @@ import type {
   SavedSearchByValueAttributes,
 } from '@kbn/saved-search-plugin/common';
 import type {
+  DiscoverSessionApiClassicTabBase,
   DiscoverSessionApiEmbeddableByReferenceConfig,
   DiscoverSessionApiEmbeddableByValueConfig,
+  DiscoverSessionApiEmbeddableTab,
+  DiscoverSessionApiEsqlTabBase,
 } from '@kbn/as-code-discover-schema';
+import type { StoredAsCodeDataView } from '@kbn/as-code-data-views-transforms';
+import type { StoredAsCodeFilter } from '@kbn/as-code-filters-transforms';
+import type { Assign } from '@kbn/utility-types';
 import type { EDITABLE_SAVED_SEARCH_KEYS } from './constants';
 
 // These are options that are not persisted in the saved object, but can be used by solutions
@@ -87,6 +93,25 @@ export type DiscoverSessionEmbeddableState =
 
 export type SearchEmbeddablePanelApiState = DiscoverSessionEmbeddableState | SearchEmbeddableState;
 
+type ClassicTab = Extract<DiscoverSessionApiEmbeddableTab, DiscoverSessionApiClassicTabBase>;
+type EsqlTab = Extract<DiscoverSessionApiEmbeddableTab, DiscoverSessionApiEsqlTabBase>;
+
+export type StoredClassicTab = Assign<
+  ClassicTab,
+  {
+    data_source: StoredAsCodeDataView;
+    filters: StoredAsCodeFilter[];
+  }
+>;
+
+type StoredDeclarativeByValuePanel = DiscoverSessionEmbeddablePanelState & {
+  tabs: [StoredClassicTab | EsqlTab];
+};
+
+export type StoredDeclarativeByReferencePanel =
+  | Omit<DiscoverSessionEmbeddableByReferenceState, 'ref_id'>
+  | (DiscoverSessionEmbeddablePanelState & { selected_tab_id: string; overrides?: never });
+
 export type StoredSearchEmbeddableByValueState = SearchEmbeddableByValueState;
 
 export type StoredSearchEmbeddableByReferenceState = Omit<
@@ -95,5 +120,10 @@ export type StoredSearchEmbeddableByReferenceState = Omit<
 >;
 
 export type StoredSearchEmbeddableState =
+  | StoredDeclarativeByValuePanel
+  | StoredDeclarativeByReferencePanel
   | StoredSearchEmbeddableByValueState
   | StoredSearchEmbeddableByReferenceState;
+
+// Shared URLs can contain legacy or declarative panels with already resolved IDs.
+export type TransformOutInput = StoredSearchEmbeddableState | SearchEmbeddablePanelApiState;

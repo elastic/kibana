@@ -85,7 +85,6 @@ export default async function ({ readConfigFile, log }: FtrConfigProviderContext
         `--xpack.fleet.developer.disableBundledPackagesCache=true`,
         `--xpack.fleet.productVersionsApiTimeoutMs=2000`,
         '--xpack.cloudSecurityPosture.enabled=true',
-        `--xpack.fleet.developer.maxAgentPoliciesWithInactivityTimeout=10`,
         `--xpack.fleet.packageVerification.gpgKeyPath=${getFullPath(
           './apis/fixtures/package_verification/signatures/fleet_test_key_public.asc'
         )}`,
@@ -94,7 +93,6 @@ export default async function ({ readConfigFile, log }: FtrConfigProviderContext
           enablePackageRollback: true,
           enableAgentPrivilegeLevelChange: true,
           enableAgentRollback: true,
-          enableFleetPolicyRevisionsCleanupTask: false,
           enableSloTemplates: true,
           enableVersionSpecificPolicies: true,
           enableOpAMP: true,
@@ -103,6 +101,8 @@ export default async function ({ readConfigFile, log }: FtrConfigProviderContext
           // config.agentless_legacy_disabled.ts overrides this to true for the rejection tests.
           disableAgentlessLegacyAPI: false,
         })}`,
+        // Deploy every agent policy as `<id>#sentinel` too, so the version specific policy code paths run in all suites
+        `--feature_flags.overrides.fleet.enableSentinelPolicyVersion=true`,
         `--xpack.fleet.agentless.enabled=true`,
         `--xpack.fleet.agentless.api.url=http://localhost:8089/agentless-api`,
         `--xpack.fleet.agentless.api.tls.certificate=${KBN_CERT_PATH}`,
@@ -125,6 +125,7 @@ export default async function ({ readConfigFile, log }: FtrConfigProviderContext
         `--xpack.task_manager.unsafe.exclude_task_types=${JSON.stringify([
           'fleet:agent-status-change-task',
           'fleet:version-specific-policy-assignment-task',
+          'fleet:policy-revisions-cleanup-task',
         ])} `,
       ],
     },

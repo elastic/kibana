@@ -229,7 +229,8 @@ export const reportRoundTelemetry = ({
             stored.execution_id !== undefined &&
             parseExecutionId(stored.execution_id)?.roundId === roundId
         ),
-      ...(event.data.attachment_events ?? []),
+      // the round's events carry its skill loads too, which are not attachment changes
+      ...(event.data.notice_events ?? []).filter(isAttachmentEvent),
     ];
 
     // Billing is per turn, so exactly one record per round, emitted when the turn answers and

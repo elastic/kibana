@@ -14,7 +14,6 @@ import type {
 } from '@kbn/core/server';
 
 import { ReplaySubject, type Subject } from 'rxjs';
-import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import type {
   EcsDataQualityDashboardPluginSetup,
   EcsDataQualityDashboardPluginStart,
@@ -30,9 +29,10 @@ import {
 } from './routes';
 import { ResultsDataStream } from './lib/data_stream/results_data_stream';
 
-export class EcsDataQualityDashboardPlugin
-  implements Plugin<EcsDataQualityDashboardPluginSetup, EcsDataQualityDashboardPluginStart>
-{
+export class EcsDataQualityDashboardPlugin implements Plugin<
+  EcsDataQualityDashboardPluginSetup,
+  EcsDataQualityDashboardPluginStart
+> {
   private readonly logger: Logger;
   private readonly resultsDataStream: ResultsDataStream;
   private pluginStop$: Subject<void>;
@@ -62,7 +62,7 @@ export class EcsDataQualityDashboardPlugin
       DataQualityDashboardRequestHandlerContext,
       'dataQualityDashboard'
     >('dataQualityDashboard', (_context, request) => {
-      const spaceId = plugins.spaces?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID;
+      const spaceId = request.spaceId;
       return {
         spaceId,
         getResultsIndexName: async () => this.resultsDataStream.installSpace(spaceId),

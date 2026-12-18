@@ -22,6 +22,28 @@ echo "--- baking pnpm cache into $PNPM_CACHE_DIR (pnpm $(pnpm --version))"
 # Install dependencies. Bootstrap does not build shared frontend bundles.
 CI=true pnpm kbn bootstrap
 
+echo "--- warming Moon toolchain plugins"
+# Moon fetches its toolchain WASM plugins from ghcr.io into ~/.moon/plugins on first use.
+# Baking them into the agent's home avoids that fetch, and its auth failures, in CI jobs.
+node_modules/.bin/moon query projects > /dev/null ||
+  echo "Moon plugin warmup failed; CI jobs will download plugins on demand"
+du -sh "$HOME/.moon/plugins" 2>/dev/null || true
+
+echo "--- warming the Selenium Manager driver cache"
+# Selenium Manager resolves chromedriver on the first FTR browser session and caches it under
+# ~/.cache/selenium. Baking it into the agent's home keeps that download out of every CI job.
+if [[ "$(uname -m)" == "aarch64" ]]; then
+  selenium_manager=node_modules/selenium-webdriver/bin/linux-arm64/selenium-manager
+else
+  selenium_manager=node_modules/selenium-webdriver/bin/linux-x86_64/selenium-manager
+fi
+# env.sh exports the mirror for FTR, but the promotion to SE_DRIVER_MIRROR_URL happens in
+# webdriver.ts, which does not run here, so pass it through to keep this fetch on the cache.
+SE_DRIVER_MIRROR_URL="${TEST_CHROMEDRIVER_MIRROR_URL:-}" \
+  "$selenium_manager" --browser chrome --avoid-browser-download --output json > /dev/null ||
+  echo "Selenium Manager warmup failed; CI jobs will download the driver on demand"
+du -sh "$HOME/.cache/selenium" 2>/dev/null || true
+
 tar -cf - node_modules | zstd -T0 -o node_modules.tar.zst
 
 echo "--- ES snapshots and endpoint agents"

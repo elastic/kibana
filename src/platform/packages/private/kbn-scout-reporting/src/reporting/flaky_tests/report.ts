@@ -11,13 +11,26 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Client as ESClient } from '@elastic/elasticsearch';
 import type { ToolingLog } from '@kbn/tooling-log';
+import {
+  branchCountsWithout,
+  describeBreakage,
+  findBreakages,
+  unrecoveredDaysByScope,
+  type BranchCounts,
+  type Breakage,
+  type SetupBuilds,
+} from './breakages';
 import { ESQL_ROW_LIMIT } from './esql';
+import { describeScope, scopeKey, type JudgedScope } from './judged_scope';
+import { describeFix, lastFailures, looksFixed } from './recently_fixed';
 import {
   fetchBranchCounts,
   fetchBranchStats,
   fetchFailingFiles,
   fetchFilePipelineStats,
+  fetchInfraFailureBuilds,
   fetchSampleFailures,
+  fetchSetupBuilds,
   fetchTargetStats,
   fetchTestErrors,
   fetchTestMetadata,
@@ -78,24 +91,232 @@ export const mayQualify = (
   stats.builds >= thresholds.minBuilds && stats.failedBuilds >= thresholds.minFailedBuilds;
 
 /**
- * The branch that qualifies the test: among the branches clearing every threshold on their
- * own, the one with the highest build failure rate (ties broken by failed builds). Thresholds
- * apply per branch so that a test flaky on one branch is not hidden by clean runs on another.
+ * The branches clearing every threshold on their own, highest build failure rate first. A branch
+ * of a pipeline judged on its own is checked apart from the same branch of the others.
  */
-export const flakiestQualifyingBranch = (
-  byBranch: ReadonlyArray<Pick<BranchCountsRow, 'branch' | 'builds' | 'failedBuilds'>>,
+export const qualifyingBranches = (
+  byBranch: ReadonlyArray<Pick<BranchCountsRow, 'branch' | 'pipeline' | 'builds' | 'failedBuilds'>>,
   thresholds: BuildThresholds
-): FlakyTestFlakiestBranch | undefined =>
+): FlakyTestFlakiestBranch[] =>
   byBranch
     .filter((row) => mayQualify(row, thresholds))
     .map((row) => ({
       branch: row.branch,
+      ...(row.pipeline ? { pipeline: row.pipeline } : {}),
       builds: row.builds,
       failedBuilds: row.failedBuilds,
       buildFailRate: row.failedBuilds / row.builds,
     }))
     .filter((row) => row.buildFailRate >= thresholds.minFailRate)
-    .sort((a, b) => b.buildFailRate - a.buildFailRate || b.failedBuilds - a.failedBuilds)[0];
+    .sort((a, b) => b.buildFailRate - a.buildFailRate || b.failedBuilds - a.failedBuilds);
+
+/**
+ * The branch that qualifies the test: among the branches clearing every threshold on their
+ * own, the one with the highest build failure rate (ties broken by failed builds). Thresholds
+ * apply per branch so that a test flaky on one branch is not hidden by clean runs on another.
+ */
+export const flakiestQualifyingBranch = (
+  byBranch: ReadonlyArray<Pick<BranchCountsRow, 'branch' | 'pipeline' | 'builds' | 'failedBuilds'>>,
+  thresholds: BuildThresholds
+): FlakyTestFlakiestBranch | undefined => qualifyingBranches(byBranch, thresholds)[0];
+
+/** Why a flaky test is dropped from the report. */
+export type DropCause = 'broken' | 'breakages' | 'infra' | 'fixed';
+
+/**
+ * What the history of a flaky test means for it: dropped, kept without its breakages and infra
+ * failures, or nothing.
+ */
+export type FlakyTestCheck =
+  | { outcome: 'none' }
+  | { outcome: 'dropped'; cause: DropCause; reason: string }
+  | {
+      outcome: 'kept';
+      /** Builds in its breakages, to take off its counts. */
+      breakageBuilds: number;
+      /** Builds it failed in on infrastructure only, to take off its failed builds. */
+      infraFailures: readonly InfraFailure[];
+      /** The branch it qualifies on without them. */
+      flakiestBranch: FlakyTestFlakiestBranch;
+    };
+
+const breakagesReason = (breakages: readonly Breakage[]): string => {
+  if (breakages.length === 1) {
+    return `below the thresholds without its breakage, ${describeBreakage(breakages[0])}`;
+  }
+  const longest = breakages.reduce((a, b) => (b.builds.length > a.builds.length ? b : a));
+  return (
+    `below the thresholds without its ${breakages.length} breakages, ` +
+    `the longest ${describeBreakage(longest)}`
+  );
+};
+
+/** A build the test failed in on infrastructure only, with the branch it ran on. */
+export interface InfraFailure extends JudgedScope {
+  buildNumber: number;
+}
+
+/**
+ * The builds the test failed in on infrastructure only, each once however many setups it failed
+ * in. The builds of a breakage are left out: those are taken off the counts altogether.
+ */
+const findInfraFailures = (
+  setups: readonly SetupBuilds[],
+  infraBuildIds: ReadonlySet<string>,
+  breakageBuildIds: ReadonlySet<string>
+): InfraFailure[] => {
+  const failures = new Map<string, InfraFailure>();
+  for (const { branch, pipeline, builds } of setups) {
+    for (const { buildId, buildNumber, outcome } of builds) {
+      if (outcome !== 'passed' && infraBuildIds.has(buildId) && !breakageBuildIds.has(buildId)) {
+        failures.set(buildId, { branch, ...(pipeline ? { pipeline } : {}), buildNumber });
+      }
+    }
+  }
+  return [...failures.values()];
+};
+
+/**
+ * The setups with the builds the test failed in on infrastructure only as clean builds, as the
+ * counts have them: the test ran there without failing itself. The builds of a breakage are left
+ * as they are, like in `findInfraFailures`.
+ */
+const withInfraFailuresAsClean = (
+  setups: readonly SetupBuilds[],
+  infraBuildIds: ReadonlySet<string>,
+  breakageBuildIds: ReadonlySet<string>
+): SetupBuilds[] =>
+  setups.map((setup) => ({
+    ...setup,
+    builds: setup.builds.map((build) => {
+      if (!infraBuildIds.has(build.buildId) || breakageBuildIds.has(build.buildId)) {
+        return build;
+      }
+      const { failedAt, failedDaysAgo, ...clean } = build;
+      return clean;
+    }),
+  }));
+
+/**
+ * The per-branch counts without the infra failures: each is a build that no longer counts as
+ * failed. It still counts as a build of its branch, or of its pipeline when judged on its own.
+ */
+export const branchCountsWithoutInfraFailures = <T extends BranchCounts>(
+  counts: readonly T[],
+  infraFailures: readonly InfraFailure[]
+): T[] => {
+  const failuresByScope = new Map<string, number>();
+  for (const failure of infraFailures) {
+    const key = scopeKey(failure);
+    failuresByScope.set(key, (failuresByScope.get(key) ?? 0) + 1);
+  }
+  return counts.map((row) => ({
+    ...row,
+    failedBuilds: row.failedBuilds - (failuresByScope.get(scopeKey(row)) ?? 0),
+  }));
+};
+
+/**
+ * The per-branch stats of a test without its infra failures, the way it was judged, so the issue
+ * shows what it was reported for. The builds of its breakages stay in, as documented on the schema.
+ */
+export const branchStatsWithoutInfraFailures = (
+  stats: readonly FlakyTestBranchStats[],
+  infraFailures: readonly InfraFailure[]
+): FlakyTestBranchStats[] =>
+  infraFailures.length === 0
+    ? [...stats]
+    : branchCountsWithoutInfraFailures(stats, infraFailures).map((row) => ({
+        ...row,
+        buildFailRate: row.builds > 0 ? row.failedBuilds / row.builds : 0,
+      }));
+
+const infraFailuresReason = (infraFailures: readonly InfraFailure[]): string => {
+  const builds = infraFailures
+    .map(({ buildNumber }) => buildNumber)
+    .sort((a, b) => a - b)
+    .map((number) => `#${number}`)
+    .join(', ');
+  return infraFailures.length === 1
+    ? `below the thresholds without its infra failure (build ${builds})`
+    : `below the thresholds without its ${infraFailures.length} infra failures (builds ${builds})`;
+};
+
+/**
+ * Checks the history of a flaky test, its builds in every setup where it failed, for what the
+ * build counts miss. A breakage, builds in a row failing every attempt too many to be chance, has
+ * one cause rather than being flakiness: a test in one up to its latest build is broken right now,
+ * and one that clears the thresholds only with its past breakages is not flaky. Neither is one that
+ * clears them only with its infra failures, the builds where every failure matches an infra
+ * failure rule (`infraBuildIds`): those don't count as failed builds. A test that stopped failing
+ * on every branch it qualifies on, for long enough to tell, is fixed. All four are dropped; any
+ * other test with breakages or infra failures is kept, counted without them.
+ */
+export const checkFlakyTest = (
+  setups: readonly SetupBuilds[],
+  branchCounts: readonly BranchCountsRow[],
+  thresholds: BuildThresholds,
+  now: Date,
+  infraBuildIds: ReadonlySet<string> = new Set()
+): FlakyTestCheck => {
+  const breakages = setups.flatMap(findBreakages);
+  const ongoing = breakages.find((breakage) => breakage.ongoing);
+  if (ongoing) {
+    return {
+      outcome: 'dropped',
+      cause: 'broken',
+      reason: `broken right now, ${describeBreakage(ongoing)}`,
+    };
+  }
+  const breakageBuildIds = new Set(
+    breakages.flatMap(({ builds }) => builds.map(({ buildId }) => buildId))
+  );
+  const infraFailures = findInfraFailures(setups, infraBuildIds, breakageBuildIds);
+  const withoutBreakages = branchCountsWithout(branchCounts, breakages);
+  const qualifying = qualifyingBranches(
+    branchCountsWithoutInfraFailures(withoutBreakages, infraFailures),
+    thresholds
+  );
+  if (qualifying.length === 0) {
+    // Flaky without its breakages alone: the infra failures are what it clears the thresholds with
+    if (infraFailures.length > 0 && qualifyingBranches(withoutBreakages, thresholds).length > 0) {
+      return { outcome: 'dropped', cause: 'infra', reason: infraFailuresReason(infraFailures) };
+    }
+    return breakages.length === 0
+      ? { outcome: 'none' }
+      : { outcome: 'dropped', cause: 'breakages', reason: breakagesReason(breakages) };
+  }
+
+  const lastFailureByScope = new Map(
+    lastFailures(withInfraFailuresAsClean(setups, infraBuildIds, breakageBuildIds)).map(
+      (lastFailure) => [scopeKey(lastFailure), lastFailure]
+    )
+  );
+  const fixes = qualifying.map((branch) => {
+    const lastFailure = lastFailureByScope.get(scopeKey(branch));
+    const { buildFailRate } = branch;
+    return lastFailure && looksFixed(lastFailure, buildFailRate, now)
+      ? { lastFailure, missedFailures: lastFailure.cleanBuilds * buildFailRate }
+      : undefined;
+  });
+  if (fixes.every((fix) => fix !== undefined)) {
+    const leastFixed = fixes.reduce((a, b) => (b.missedFailures < a.missedFailures ? b : a));
+    return {
+      outcome: 'dropped',
+      cause: 'fixed',
+      reason: `fixed, ${describeFix(leastFixed.lastFailure)}`,
+    };
+  }
+
+  return breakages.length === 0 && infraFailures.length === 0
+    ? { outcome: 'none' }
+    : {
+        outcome: 'kept',
+        breakageBuilds: breakageBuildIds.size,
+        infraFailures,
+        flakiestBranch: qualifying[0],
+      };
+};
 
 /**
  * A qualifying test is flaky when it had at least one clean pass or recovered on an in-run
@@ -160,14 +381,15 @@ const toEntry = (
   lastFailedAt: stats.lastFailedAt,
 });
 
-/** Number of tests per branch they qualified on, largest count first. */
+/** Number of tests per branch they qualified on (`describeScope`), largest count first. */
 export const countByFlakiestBranch = (
-  entries: ReadonlyArray<{ flakiestBranch?: Pick<FlakyTestFlakiestBranch, 'branch'> }>
+  entries: ReadonlyArray<{ flakiestBranch?: Pick<FlakyTestFlakiestBranch, 'branch' | 'pipeline'> }>
 ): Record<string, number> => {
   const counts = new Map<string, number>();
   for (const { flakiestBranch } of entries) {
     if (!flakiestBranch) continue;
-    counts.set(flakiestBranch.branch, (counts.get(flakiestBranch.branch) ?? 0) + 1);
+    const label = describeScope(flakiestBranch);
+    counts.set(label, (counts.get(label) ?? 0) + 1);
   }
   return Object.fromEntries([...counts].sort(([, a], [, b]) => b - a));
 };
@@ -220,6 +442,7 @@ const buildReport = async (
     from,
     to,
     pipelines: options.pipelines,
+    judgedTogether: options.judgedTogether,
     branches: options.branches,
   };
 
@@ -261,9 +484,10 @@ const buildReport = async (
   // The thresholds proper apply per branch, before ranking, so the caps are filled with tests
   // that are flaky on at least one branch rather than only in the diluted total
   const qualified: Array<{ row: TestStatsRow; flakiestBranch: FlakyTestFlakiestBranch }> = [];
+  let branchCounts = new Map<string, BranchCountsRow[]>();
   if (candidates.length > 0) {
     startedAt = performance.now();
-    const branchCounts = await fetchBranchCounts(es, scope, candidates, thresholds);
+    branchCounts = await fetchBranchCounts(es, scope, candidates, thresholds);
     let belowThresholds = 0;
     for (const row of candidates) {
       const flakiestBranch = flakiestQualifyingBranch(
@@ -292,10 +516,93 @@ const buildReport = async (
     log.info(`Fetched metadata for ${metadata.size} failing tests in ${elapsed(startedAt)}`);
   }
 
+  // Checked before ranking, like the thresholds, so the caps are filled with flaky tests
+  const flakyRows = qualified.map(({ row }) => row).filter((row) => classifyTest(row) === 'flaky');
+  const leftOut = new Set<string>();
+  const dropped: Record<DropCause, number> = { broken: 0, breakages: 0, infra: 0, fixed: 0 };
+  const keptWithBreakages = new Map<string, Extract<FlakyTestCheck, { outcome: 'kept' }>>();
+  // Per test checked for breakages, the days no retry rescued, by `scopeKey`
+  const unrecoveredDays = new Map<string, Map<string, number[]>>();
+  if (flakyRows.length > 0) {
+    startedAt = performance.now();
+    const [{ byTest, truncated }, infraBuilds] = await Promise.all([
+      fetchSetupBuilds(es, scope, flakyRows),
+      fetchInfraFailureBuilds(es, scope, flakyRows),
+    ]);
+    warnIfTruncated('Infra failure builds query', infraBuilds.size);
+    const unchecked = new Set(truncated);
+    for (const row of flakyRows) {
+      if (!unchecked.has(row.testId)) {
+        unrecoveredDays.set(row.testId, unrecoveredDaysByScope(byTest.get(row.testId) ?? []));
+      }
+    }
+    if (truncated.length > 0) {
+      log.warning(
+        `Setup builds query hit the ${ESQL_ROW_LIMIT} row limit; ` +
+          `kept ${truncated.length} tests without checking them for breakages or fixes`
+      );
+    }
+    for (const row of flakyRows) {
+      const check = checkFlakyTest(
+        byTest.get(row.testId) ?? [],
+        branchCounts.get(row.testId) ?? [],
+        thresholds,
+        scope.to,
+        infraBuilds.get(row.testId)
+      );
+      const { filePath, title } = metadata.get(row.testId) ?? {};
+      const name = `${filePath ?? row.testId} › ${title ?? '(unknown)'}`;
+      if (check.outcome === 'dropped') {
+        leftOut.add(row.testId);
+        dropped[check.cause] += 1;
+        log.info(`Dropped ${name} from the report: ${check.reason}`);
+      } else if (check.outcome === 'kept') {
+        keptWithBreakages.set(row.testId, check);
+        const { breakageBuilds } = check;
+        const infraFailures = check.infraFailures.length;
+        const takenOff = [
+          breakageBuilds > 0 && `the ${breakageBuilds} builds of its breakages off its counts`,
+          infraFailures > 0 &&
+            `${infraFailures} infra ${infraFailures === 1 ? 'failure' : 'failures'} ` +
+              `off its failed builds`,
+        ].filter(Boolean);
+        log.info(
+          `Kept ${name}, flaky even without its breakages and infra failures; ` +
+            `took ${takenOff.join(' and ')}`
+        );
+      }
+    }
+    const unchanged = flakyRows.length - leftOut.size - keptWithBreakages.size;
+    log.info(
+      `Checked ${flakyRows.length} flaky tests for breakages (builds in a row failing every ` +
+        `attempt, too many to be chance), infra failures (builds where every failure matches ` +
+        `an infra failure rule) and fixes in ${elapsed(startedAt)}: ` +
+        `dropped ${leftOut.size} from the report (${dropped.broken} broken right now, ` +
+        `${dropped.breakages} flaky only because of their breakages, ` +
+        `${dropped.infra} flaky only because of their infra failures, ` +
+        `${dropped.fixed} fixed: no failures in enough builds since their last one); ` +
+        `kept ${keptWithBreakages.size} that are flaky even without their breakages and infra ` +
+        `failures, counted without them; ` +
+        `${unchanged} unchanged`
+    );
+  }
+
   const flaky: AggregatedEntry[] = [];
   const consistentlyFailing: AggregatedEntry[] = [];
   for (const { row, flakiestBranch } of qualified) {
-    const entry = toEntry(row, flakiestBranch, metadata.get(row.testId));
+    if (leftOut.has(row.testId)) continue;
+    const kept = keptWithBreakages.get(row.testId);
+    const entry = kept
+      ? toEntry(
+          {
+            ...row,
+            builds: row.builds - kept.breakageBuilds,
+            failedBuilds: row.failedBuilds - kept.breakageBuilds - kept.infraFailures.length,
+          },
+          kept.flakiestBranch,
+          metadata.get(row.testId)
+        )
+      : toEntry(row, flakiestBranch, metadata.get(row.testId));
     (classifyTest(row) === 'flaky' ? flaky : consistentlyFailing).push(entry);
   }
 
@@ -335,10 +642,21 @@ const buildReport = async (
     ]);
   }
 
+  const withUnrecoveredDays = (testId: string): FlakyTestBranchStats[] => {
+    const rows = branchStatsWithoutInfraFailures(
+      branchStats.get(testId) ?? [],
+      keptWithBreakages.get(testId)?.infraFailures ?? []
+    );
+    const days = unrecoveredDays.get(testId);
+    return days
+      ? rows.map((row) => ({ ...row, unrecoveredDaysAgo: days.get(scopeKey(row)) ?? [] }))
+      : rows;
+  };
+
   const decorate = (entry: AggregatedEntry): FlakyTestEntry => ({
     ...entry,
     latestRun: latestRunAcrossBranches(branchStats.get(entry.testId)),
-    byBranch: branchStats.get(entry.testId) ?? [],
+    byBranch: withUnrecoveredDays(entry.testId),
     byTarget: targetStats.get(entry.testId) ?? [],
     sampleFailures: samples.get(entry.testId) ?? [],
     errors: errors.get(entry.testId) ?? [],
@@ -369,6 +687,7 @@ const buildReport = async (
     window: { lookbackDays: options.lookbackDays, from, to },
     scope: {
       pipelines: options.pipelines,
+      ...(options.judgedTogether ? { judgedTogether: options.judgedTogether } : {}),
       branches: options.branches,
       frameworks,
       classifications: options.classifications,

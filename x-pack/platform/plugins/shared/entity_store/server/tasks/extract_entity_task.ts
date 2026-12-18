@@ -41,6 +41,13 @@ import { NonPriorityExtractionDisabledError } from '../domain/errors';
 import { shouldDeleteOrphanedEntityStoreTask } from './should_delete_orphaned_task';
 import { getMergedConfig } from '../domain/config';
 import { buildEaExecutionContext, EA_EXECUTION_CONTEXT_NAMES } from './execution_context';
+import {
+  LIFECYCLE_ACTION,
+  SYSTEM_EVENT_REASON,
+  SystemEventsWriter,
+  toExtractionRunEvent,
+  type RunEventInput,
+} from '../domain/system_events';
 
 /** The priority and single processes share one task; non-priority has its own so the two can run
  * on independent schedules and be started, stopped and monitored separately. */
@@ -69,6 +76,18 @@ export function getExtractEntityTaskId(
   extractionMode: ExtractionMode = EXTRACTION_MODE.single
 ): string {
   return `${getTaskType(entityType, extractionMode)}:${namespace}`;
+}
+
+/** The non-priority task scans a different set of documents from the shared single/priority task
+ * for the same entity type, so it gets its own execution-context name. */
+function getExecutionContextVariant(
+  entityType: EntityType,
+  extractionMode: ExtractionMode
+): string {
+  if (extractionMode === EXTRACTION_MODE.nonPriority) {
+    return `${entityType}:non_priority`;
+  }
+  return entityType;
 }
 
 export const getNewSchedule = (
@@ -106,6 +125,8 @@ async function bootstrapNonPriorityTask({
   dualProcessEnabled: boolean;
   logger: Logger;
 }): Promise<void> {
+  // Set while the non-priority process is not bootstrapped yet, so a failed bootstrap is recorded.
+  let recordBootstrapFailure: ((error: unknown) => Promise<void>) | undefined;
   try {
     const [coreStart, pluginsStart] = await core.getStartServices();
 
@@ -139,6 +160,23 @@ async function bootstrapNonPriorityTask({
       return;
     }
 
+    const writer = new SystemEventsWriter({
+      esClient: coreStart.elasticsearch.client.asInternalUser,
+      logger,
+      namespace,
+    });
+    const bootstrapEvent = {
+      action: LIFECYCLE_ACTION.nonPriorityToggled,
+      trigger: 'system',
+      reason: SYSTEM_EVENT_REASON.initialized,
+      entityType,
+      mode: EXTRACTION_MODE.nonPriority,
+    } as const;
+    if (descriptor.nonPriorityStatus === null || descriptor.nonPriorityStatus === undefined) {
+      recordBootstrapFailure = (error) =>
+        writer.writeLifecycle({ ...bootstrapEvent, outcome: 'failure', error });
+    }
+
     const { frequency } = getMergedConfig(
       entityType,
       globalOverrides,
@@ -162,6 +200,7 @@ async function bootstrapNonPriorityTask({
       await engineDescriptorClient.update(entityType, {
         nonPriorityStatus: dualProcessEnabled ? ENGINE_STATUS.STARTED : ENGINE_STATUS.STOPPED,
       });
+      await writer.writeLifecycle({ ...bootstrapEvent, outcome: 'success' });
     }
   } catch (err) {
     logger.warn(
@@ -169,6 +208,7 @@ async function bootstrapNonPriorityTask({
         (err as Error).message
       }`
     );
+    await recordBootstrapFailure?.(err);
   }
 }
 
@@ -176,6 +216,7 @@ async function runTask({
   taskInstance,
   fakeRequest,
   signal,
+  executionUuid,
   entityType,
   logger: taskLogger,
   core,
@@ -257,6 +298,20 @@ async function runTask({
     buildExtractionAttributes(entityType, namespace, extractionMode, remote);
 
   const extractionStart = Date.now();
+  const systemEventsWriter = new SystemEventsWriter({
+    esClient: coreStart.elasticsearch.client.asInternalUser,
+    logger,
+    namespace,
+  });
+  const runEventBase = {
+    startedAt: extractionStart,
+    trigger: 'task',
+    taskType: getTaskType(entityType, registeredExtractionMode),
+    executionUuid,
+    entityType,
+    mode: extractionMode,
+  } as const;
+  let runEvent: RunEventInput | undefined;
 
   try {
     const { logsExtractionClient } = await createLogsExtractionClient({
@@ -274,6 +329,7 @@ async function runTask({
     const extractionDuration = moment().diff(extractionStart, 'milliseconds');
 
     remote = extractionResult.isRemote;
+    runEvent = toExtractionRunEvent(runEventBase, { summary: extractionResult }, signal);
 
     if (extractionResult.success) {
       logger.info(
@@ -318,6 +374,7 @@ async function runTask({
     };
   } catch (e) {
     logger.error(`Error running extract entity task, received ${e.message}`);
+    runEvent = toExtractionRunEvent(runEventBase, { error: e }, signal);
 
     entityStoreMetrics.extractionTaskError.add(1, {
       ...metricAttributes(),
@@ -338,6 +395,9 @@ async function runTask({
       moment().diff(extractionStart, 'milliseconds'),
       metricAttributes()
     );
+    if (runEvent) {
+      await systemEventsWriter.writeRun(runEvent);
+    }
   }
 }
 
@@ -411,7 +471,8 @@ function registerOne({
           return coreStart.executionContext.withContext(
             buildEaExecutionContext(
               EA_EXECUTION_CONTEXT_NAMES.ENTITY_STORE_EXTRACT_TASK,
-              taskInstance.id
+              taskInstance.id,
+              getExecutionContextVariant(type, extractionMode)
             ),
             () =>
               wrapTaskRun({

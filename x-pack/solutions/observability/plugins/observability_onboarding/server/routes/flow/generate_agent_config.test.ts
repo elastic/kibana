@@ -6,9 +6,6 @@
  */
 
 import * as tar from 'tar';
-import * as fs from 'fs';
-import * as os from 'os';
-import * as path from 'path';
 import { parse as parseYaml } from 'yaml';
 import type { Output } from '@kbn/fleet-plugin/common/types';
 import { generateAgentConfigTar } from './generate_agent_config';
@@ -23,16 +20,6 @@ jest.mock('@kbn/fleet-plugin/server/services/output_client', () => ({
 }));
 
 describe('generateAgentConfigTar', () => {
-  let tempDir: string;
-
-  beforeEach(() => {
-    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'generate-agent-config-test-'));
-  });
-
-  afterEach(() => {
-    fs.rmSync(tempDir, { recursive: true, force: true });
-  });
-
   const mockOutput: Output = {
     id: 'default',
     name: 'default',
@@ -65,21 +52,12 @@ describe('generateAgentConfigTar', () => {
 
   function extractTarContents(tarBuffer: Buffer): Map<string, string> {
     const contents = new Map<string, string>();
-    tar
-      .extract({
-        sync: true,
-        cwd: tempDir,
-        onReadEntry: (readEntry) => {
-          let data = '';
-          readEntry.on('data', (buffer) => {
-            data += buffer.toString();
-          });
-          readEntry.on('end', () => {
-            contents.set(readEntry.path, data);
-          });
-        },
-      })
-      .write(tarBuffer);
+    tar.listSync({
+      input: tarBuffer,
+      onEntry: (readEntry) => {
+        contents.set(readEntry.path, readEntry.text());
+      },
+    });
     return contents;
   }
 

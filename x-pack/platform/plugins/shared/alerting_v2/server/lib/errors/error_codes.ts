@@ -8,6 +8,7 @@
 import {
   ALERT_ACTION_NO_OP_CODE,
   INVALID_ALERT_STATE_TRANSITION_CODE,
+  RULE_NOT_FOUND_CODE,
 } from '@kbn/alerting-v2-schemas';
 
 /**
@@ -29,7 +30,7 @@ import {
 export const ALERTING_ERROR_CODES = {
   // ────────────────────────── Rules ──────────────────────────
   /** A rule with the given identifier does not exist. */
-  RULE_NOT_FOUND: 'RULE_NOT_FOUND',
+  RULE_NOT_FOUND: RULE_NOT_FOUND_CODE,
   /** A rule with the given identifier already exists. */
   RULE_ALREADY_EXISTS: 'RULE_ALREADY_EXISTS',
   /** A rule was modified by another writer since it was loaded. */
@@ -50,6 +51,8 @@ export const ALERTING_ERROR_CODES = {
    * compose with its `query`.
    */
   INVALID_RULE_QUERY_CONFIG: 'INVALID_RULE_QUERY_CONFIG',
+  /** A rule's `reason.template` is not a valid template. */
+  INVALID_REASON_TEMPLATE: 'INVALID_REASON_TEMPLATE',
   /**
    * A by-query bulk operation was submitted with `force: true` and the filter
    * matched more resources than a single request may process. Rejected before
@@ -63,6 +66,8 @@ export const ALERTING_ERROR_CODES = {
    * `metadata.builder`. The transition to ES|QL mode must be explicit.
    */
   BUILDER_TYPE_NOT_CLEARED: 'BUILDER_TYPE_NOT_CLEARED',
+  /** `metadata.builder.type` is not a registered builder. */
+  BUILDER_TYPE_UNKNOWN: 'BUILDER_TYPE_UNKNOWN',
   /** PUT body changed a field flagged as immutable. */
   IMMUTABLE_FIELDS_CHANGED: 'IMMUTABLE_FIELDS_CHANGED',
   /** Filter expression is not valid KQL. */
@@ -136,6 +141,18 @@ export const ALERTING_ERROR_CODES = {
    * dispatcher, so create / update / upsert / API key rotation are rejected.
    */
   ACTION_POLICY_CLOUD_API_KEY_NOT_SUPPORTED: 'ACTION_POLICY_CLOUD_API_KEY_NOT_SUPPORTED',
+  /** A test notification targeted workflows that are not destinations of the action policy. */
+  ACTION_POLICY_TEST_INVALID_DESTINATIONS: 'ACTION_POLICY_TEST_INVALID_DESTINATIONS',
+
+  // ─────────────────────── External sources ────────────────────
+  /** An external source with the given identifier does not exist. */
+  EXTERNAL_SOURCE_NOT_FOUND: 'EXTERNAL_SOURCE_NOT_FOUND',
+  /** An external source with the given identifier already exists. */
+  EXTERNAL_SOURCE_ALREADY_EXISTS: 'EXTERNAL_SOURCE_ALREADY_EXISTS',
+  /** An external source was modified by another writer since it was loaded. */
+  EXTERNAL_SOURCE_VERSION_CONFLICT: 'EXTERNAL_SOURCE_VERSION_CONFLICT',
+  /** The submitted external source body failed schema validation. */
+  INVALID_EXTERNAL_SOURCE_DATA: 'INVALID_EXTERNAL_SOURCE_DATA',
 
   // ──────────────────────── Alert actions ────────────────────
   /**
@@ -193,6 +210,12 @@ export const ALERTING_ERROR_CODES = {
    * with status 503 before any route-specific work runs.
    */
   ALERTING_DISABLED: 'ALERTING_DISABLED',
+  /**
+   * An Elasticsearch resource the request needs (e.g. a data stream) is not
+   * initialized yet, typically while Kibana is starting. Emitted with status
+   * 503; the request can be retried.
+   */
+  ALERTING_NOT_READY: 'ALERTING_NOT_READY',
 
   // ──────────────────────────── Generic ──────────────────────
   /** Catch-all 5xx code when no domain-specific code applies. */
@@ -211,9 +234,10 @@ export type AlertingV2ErrorCode = (typeof ALERTING_ERROR_CODES)[keyof typeof ALE
  * Naming convention: `<DOMAIN>_<WHAT_HAPPENED>`.
  *
  * The domain matches the subsystem that owns the failure, so an operator can
- * filter a whole area with a prefix: `RULE_*` (rule executor / rules client),
- * `DIRECTOR_*`, `DISPATCH_*`, `POLICY_*`, `EXECUTION_HISTORY_*`, `EVENTS_*`,
- * `STORAGE_*`, `QUERY_*`, `RESOURCES_*`, `MAINTENANCE_WINDOW_*`,
+ * filter a whole area with a prefix: `ROUTES_*`, `RULE_*` (rule executor /
+ * rules client), `DIRECTOR_*`, `DISPATCH_*`, `POLICY_*` / `ACTION_POLICY_*`,
+ * `EXTERNAL_SOURCE_*`, `EXECUTION_HISTORY_*`, `EVENTS_*`, `STORAGE_*`,
+ * `QUERY_*`, `RESOURCES_*`, `RETRY_*`, `MAINTENANCE_WINDOW_*`,
  * `SAVED_OBJECTS_*`, `AGENT_BUILDER_*`, `TASKS_*`, `TELEMETRY_*`.
  *
  * The suffix encodes the outcome, from a closed vocabulary:
@@ -230,6 +254,19 @@ export const ALERTING_LOG_CODES = {
    */
   HYDRATE_ALERT_DATA_STEP_MISSING_RULE_EVENTS_ROW:
     'HYDRATE_ALERT_DATA_STEP_MISSING_RULE_EVENTS_ROW',
+  /**
+   * Hydrate alert data step: a single alert's `data` exceeded the hydration
+   * response size cap on its own, so it cannot be split further. The alert is
+   * dispatched without `data`; matchers and payloads that read it see nothing.
+   */
+  HYDRATE_ALERT_DATA_STEP_OVERSIZED_DATA_SKIPPED: 'HYDRATE_ALERT_DATA_STEP_OVERSIZED_DATA_SKIPPED',
+  /**
+   * Hydrate alert data step: the tick's `data` budget was reached, so the
+   * remaining series were deferred to the next tick and the watermark stops
+   * before them. Sustained occurrences mean alert data is too wide for the
+   * dispatcher to drain at the rate it is written.
+   */
+  HYDRATE_ALERT_DATA_STEP_TICK_BUDGET_REACHED: 'HYDRATE_ALERT_DATA_STEP_TICK_BUDGET_REACHED',
   /**
    * Fetch suppressions step: a suppressions query chunk returned the ES|QL row
    * limit, so rows past it were dropped. Alerts whose ack, snooze or
@@ -504,6 +541,13 @@ export const ALERTING_LOG_CODES = {
    * Logged once per Kibana start; remove the override after the incident.
    */
   DISPATCHER_PAUSED: 'DISPATCHER_PAUSED',
+  /**
+   * The alert scan returned `xpack.alerting_v2.dispatcher.run.alerts.max` rows,
+   * so a tail of alerts was deferred to the next tick and the watermark advances
+   * only to the truncation edge. Logged on every truncated tick; a sustained rate
+   * means the dispatcher is falling behind.
+   */
+  DISPATCHER_ALERT_SCAN_TRUNCATED: 'DISPATCHER_ALERT_SCAN_TRUNCATED',
 
   // ────────────────────────────── Director ───────────────────────────
   /**
@@ -537,6 +581,28 @@ export const ALERTING_LOG_CODES = {
    * valid until an operator revokes it.
    */
   POLICY_API_KEY_LOOKUP_FAILED: 'POLICY_API_KEY_LOOKUP_FAILED',
+  /**
+   * A workflow test run of a test notification could not be started. The error is returned to the
+   * caller for that destination; the other destinations still run.
+   */
+  ACTION_POLICY_TEST_RUN_FAILED: 'ACTION_POLICY_TEST_RUN_FAILED',
+
+  // ─────────────────────────── External sources ────────────────────────
+  /**
+   * A stored external source has no `connector` saved object reference. Reads
+   * fall back to the `connector_id` attribute, which can point at the wrong
+   * connector after a saved object import or copy to space. The next update
+   * of the external source writes the reference again. Operator should check how the
+   * external source was written, since the external source client always writes it.
+   */
+  EXTERNAL_SOURCE_CONNECTOR_REFERENCE_NOT_FOUND: 'EXTERNAL_SOURCE_CONNECTOR_REFERENCE_NOT_FOUND',
+  /**
+   * The connector created for an external source could not be deleted after the
+   * external source failed to save. The request still returns its own error, so
+   * the connector is left behind. Operator should delete the connector named in
+   * `connector_id` from the connectors page.
+   */
+  EXTERNAL_SOURCE_CONNECTOR_DELETE_FAILED: 'EXTERNAL_SOURCE_CONNECTOR_DELETE_FAILED',
 
   // ─────────────────────────── Rule executor ─────────────────────────
   /**
@@ -631,6 +697,15 @@ export const ALERTING_LOG_CODES = {
    */
   RESOURCES_BOOTSTRAP_FAILED: 'RESOURCES_BOOTSTRAP_FAILED',
 
+  // ──────────────────────────────── Retries ──────────────────────────
+  /**
+   * An Elasticsearch call failed with a transient error (connection, timeout,
+   * retryable status, unacknowledged mutation, concurrent modification) and is
+   * about to be retried. Emitted under the calling subsystem's `log.logger`;
+   * the final failure, if any, is logged by the caller with its own code.
+   */
+  RETRY_ATTEMPT_FAILED: 'RETRY_ATTEMPT_FAILED',
+
   // ─────────────────────────── Saved objects ─────────────────────────
   /**
    * A saved object (or encrypted saved object) type failed to register at
@@ -693,10 +768,13 @@ export const ALERTING_LOG_CODES = {
   AGENT_BUILDER_ATTACH_RULE_FAILED: 'AGENT_BUILDER_ATTACH_RULE_FAILED',
   /** `attach_action_policy` tool failed; returns an error result. */
   AGENT_BUILDER_ATTACH_ACTION_POLICY_FAILED: 'AGENT_BUILDER_ATTACH_ACTION_POLICY_FAILED',
-  /** `find_action_policies` tool failed; returns an error result. */
-  AGENT_BUILDER_FIND_ACTION_POLICIES_FAILED: 'AGENT_BUILDER_FIND_ACTION_POLICIES_FAILED',
   /** `manage_action_policy` tool failed; returns an error result. */
   AGENT_BUILDER_MANAGE_ACTION_POLICY_FAILED: 'AGENT_BUILDER_MANAGE_ACTION_POLICY_FAILED',
+  /** `link_rule_and_action_policy` tool failed; returns an error result. */
+  AGENT_BUILDER_LINK_RULE_AND_ACTION_POLICY_FAILED:
+    'AGENT_BUILDER_LINK_RULE_AND_ACTION_POLICY_FAILED',
+  /** `link_rule_and_action_policy` could not restore the rule attachment after the policy update failed; the rule keeps the new routing tag. */
+  AGENT_BUILDER_LINK_ROLLBACK_FAILED: 'AGENT_BUILDER_LINK_ROLLBACK_FAILED',
   /** Workflow validation service call failed while checking a destination workflow; diagnostics for that destination are skipped. */
   AGENT_BUILDER_ACTION_POLICY_WORKFLOW_VALIDATION_FAILED:
     'AGENT_BUILDER_ACTION_POLICY_WORKFLOW_VALIDATION_FAILED',
@@ -726,6 +804,26 @@ export const ALERTING_LOG_CODES = {
    * for invalidation remain until the next scheduled run.
    */
   TASKS_API_KEY_INVALIDATION_RUN_FAILED: 'TASKS_API_KEY_INVALIDATION_RUN_FAILED',
+  /**
+   * An alert deletion cleanup failed. Alerts deleted before the failure stay
+   * deleted; the rest remain until the next cleanup.
+   */
+  TASKS_ALERT_DELETION_FAILED: 'TASKS_ALERT_DELETION_FAILED',
+  /**
+   * The Elasticsearch delete-by-query task behind an alert deletion cleanup
+   * could not be cancelled.
+   */
+  TASKS_ALERT_DELETION_ES_TASK_CLEANUP_FAILED: 'TASKS_ALERT_DELETION_ES_TASK_CLEANUP_FAILED',
+  /**
+   * A step of an alert deletion cleanup failed with a transient Elasticsearch
+   * error. The cleanup keeps its progress and resumes in a minute.
+   */
+  TASKS_ALERT_DELETION_STEP_FAILED: 'TASKS_ALERT_DELETION_STEP_FAILED',
+  /**
+   * The Elasticsearch delete-by-query task of a page no longer exists, for example
+   * because its node restarted. The page's delete is started again.
+   */
+  TASKS_ALERT_DELETION_ES_TASK_NOT_FOUND: 'TASKS_ALERT_DELETION_ES_TASK_NOT_FOUND',
 
   // ─────────────────────────────── Routes ──────────────────────────────
   /** An alerting v2 HTTP route handler failed with an unexpected 5xx error. */

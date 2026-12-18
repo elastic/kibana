@@ -6,7 +6,7 @@
  */
 
 import type { AuthenticatedUser } from '@kbn/core/server';
-import { ALERT_RISK_SCORE, ALERT_UUID } from '@kbn/rule-data-utils';
+import { ALERT_RISK_SCORE, ALERT_URL, ALERT_UUID } from '@kbn/rule-data-utils';
 import type { PostValidateRequestBody } from '@kbn/discoveries-schemas';
 import {
   generateAttackDiscoveryAlertHash,
@@ -23,6 +23,8 @@ import {
  * This only exercises the opt-in mechanism.
  */
 const TEST_GENERATION_SOURCE = 'test-producer';
+
+const TEST_INDEX = '.adhoc.alerts-security.attack.discovery.alerts-default';
 
 describe('transformToAlertDocuments', () => {
   it('returns the risk score of only the anonymized alert matching the discovery alert_ids', () => {
@@ -57,6 +59,7 @@ describe('transformToAlertDocuments', () => {
 
     const [doc] = transformToAlertDocuments({
       authenticatedUser,
+      index: TEST_INDEX,
       now: new Date('2025-12-15T18:39:20.762Z'),
       validateRequestBody,
       spaceId: 'default',
@@ -98,6 +101,7 @@ describe('transformToAlertDocuments', () => {
 
     const [doc] = transformToAlertDocuments({
       authenticatedUser,
+      index: TEST_INDEX,
       now: new Date('2025-12-15T18:39:20.762Z'),
       validateRequestBody,
       spaceId: 'default',
@@ -135,6 +139,7 @@ describe('transformToAlertDocuments', () => {
 
     const [doc] = transformToAlertDocuments({
       authenticatedUser,
+      index: TEST_INDEX,
       now: new Date('2025-12-15T18:39:20.762Z'),
       validateRequestBody,
       spaceId: 'default',
@@ -172,6 +177,7 @@ describe('transformToAlertDocuments', () => {
 
     const [doc] = transformToAlertDocuments({
       authenticatedUser,
+      index: TEST_INDEX,
       now: new Date('2025-12-15T18:39:20.762Z'),
       validateRequestBody,
       spaceId: 'default',
@@ -210,6 +216,7 @@ describe('transformToAlertDocuments', () => {
 
     const [doc] = transformToAlertDocuments({
       authenticatedUser,
+      index: TEST_INDEX,
       now: new Date('2025-12-15T18:39:20.762Z'),
       validateRequestBody,
       spaceId: 'default',
@@ -248,6 +255,7 @@ describe('transformToAlertDocuments', () => {
 
     const [doc] = transformToAlertDocuments({
       authenticatedUser,
+      index: TEST_INDEX,
       now: new Date('2025-12-15T18:39:20.762Z'),
       validateRequestBody,
       spaceId: 'default',
@@ -285,6 +293,7 @@ describe('transformToAlertDocuments', () => {
 
     const [doc] = transformToAlertDocuments({
       authenticatedUser,
+      index: TEST_INDEX,
       now: new Date('2025-12-15T18:39:20.762Z'),
       validateRequestBody,
       spaceId: 'default',
@@ -321,6 +330,7 @@ describe('transformToAlertDocuments', () => {
 
     const [doc] = transformToAlertDocuments({
       authenticatedUser,
+      index: TEST_INDEX,
       now: new Date('2025-12-15T18:39:20.762Z'),
       validateRequestBody,
       spaceId: 'default',
@@ -369,6 +379,7 @@ describe('transformToAlertDocuments', () => {
       transformToAlertDocuments({
         authenticatedUser,
         generationSource,
+        index: TEST_INDEX,
         now: new Date('2025-12-15T18:39:20.762Z'),
         validateRequestBody,
         spaceId: 'default',
@@ -413,5 +424,67 @@ describe('transformToAlertDocuments', () => {
     it('gives different producers different document ids', () => {
       expect(transform('producer-a')[ALERT_UUID]).not.toBe(transform('producer-b')[ALERT_UUID]);
     });
+  });
+});
+
+describe(`transformToAlertDocuments ${ALERT_URL}`, () => {
+  const authenticatedUser = {
+    profile_uid: 'profile-1',
+    username: 'user-1',
+  } as unknown as AuthenticatedUser;
+
+  const validateRequestBody: PostValidateRequestBody = {
+    alerts_context_count: 1,
+    anonymized_alerts: [{ metadata: {}, page_content: '_id,a1\nkibana.alert.risk_score,10' }],
+    api_config: { action_type_id: '.gen', connector_id: 'connector-1' },
+    attack_discoveries: [
+      {
+        alert_ids: ['a1'],
+        details_markdown: 'details',
+        entity_summary_markdown: 'entity',
+        mitre_attack_tactics: ['Execution'],
+        summary_markdown: 'summary',
+        timestamp: '2025-12-15T18:39:20.762Z',
+        title: 'title',
+      },
+    ],
+    connector_name: 'Connector 1',
+    enable_field_rendering: true,
+    generation_uuid: 'generation-1',
+    with_replacements: false,
+  };
+
+  const transform = (spaceId = 'default') =>
+    transformToAlertDocuments({
+      authenticatedUser,
+      index: `.adhoc.alerts-security.attack.discovery.alerts-${spaceId}`,
+      now: new Date('2025-12-15T18:39:20.762Z'),
+      spaceId,
+      validateRequestBody,
+    })[0];
+
+  it('points to the attack details redirect route, which is served by the Security app', () => {
+    const doc = transform();
+
+    expect(doc[ALERT_URL]).toBe(
+      `/s/default/app/security/attacks/redirect/${doc[ALERT_UUID]}?index=${encodeURIComponent(
+        '.adhoc.alerts-security.attack.discovery.alerts-default'
+      )}&timestamp=${encodeURIComponent('2025-12-15T18:39:20.762Z')}`
+    );
+  });
+
+  it('does not point to a per-attack path directly under the Attacks page, which is not routed', () => {
+    const doc = transform();
+
+    expect(doc[ALERT_URL]).not.toBe(`/s/default/app/security/attacks/${doc[ALERT_UUID]}`);
+  });
+
+  it('targets the space and the index of the attack', () => {
+    const url = transform('my-space')[ALERT_URL] as string;
+
+    expect(url).toContain('/s/my-space/app/security/attacks/redirect/');
+    expect(url).toContain(
+      `index=${encodeURIComponent('.adhoc.alerts-security.attack.discovery.alerts-my-space')}`
+    );
   });
 });

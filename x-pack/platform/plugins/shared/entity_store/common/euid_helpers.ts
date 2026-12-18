@@ -60,7 +60,8 @@ export const euid = {
    */
   getEuidFromTimelineNonEcsData: euidModule.getEuidFromTimelineNonEcsData,
   /**
-   * Returns which source fields are read for EUID for an entity definition (`requiresOneOf`, full `identitySourceFields` list).
+   * Returns which source fields are read for EUID for an entity definition: `identitySourceFields` (and `requiresOneOf`)
+   * compose the id, `evaluationSourceFields` are the other fields its evaluation reads (conditions, gates, namespace).
    * Exposed so UIs and CRUD can request minimal `_source` or validate partial documents.
    */
   getEuidSourceFields: euidModule.getEuidSourceFields,

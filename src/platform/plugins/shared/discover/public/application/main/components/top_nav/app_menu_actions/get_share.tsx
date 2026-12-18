@@ -10,7 +10,7 @@
 import React from 'react';
 import { AppMenuActionId, type DiscoverAppMenuItemType } from '@kbn/discover-utils';
 import type { AppHeaderShareAction } from '@kbn/app-header';
-import { setStateToKbnUrl } from '@kbn/kibana-utils-plugin/public';
+import { setStateToKbnUrl } from '@kbn/kibana-utils-browser';
 import { i18n } from '@kbn/i18n';
 import { isOfAggregateQueryType, type TimeRange } from '@kbn/es-query';
 import { KbnInfoCallout } from '@kbn/ui-callout';
@@ -253,7 +253,13 @@ export const buildShareOptions = async ({
                   ? { esqlVariables: currentTab.esqlVariables }
                   : {}),
               }
-            : params,
+            : {
+                ...params,
+                // The locator omits `columns` when none are selected. CSV v2 reads a missing `columns` as
+                // "use the columns of the saved tab", so an explicit empty array keeps the current state
+                // (no selected columns) from being replaced by the ones of a saved tab.
+                columns: (params.columns as string[] | undefined) ?? [],
+              },
         },
       ],
       ...searchSourceSharingData,
@@ -264,7 +270,7 @@ export const buildShareOptions = async ({
           defaultMessage: 'Untitled Discover session',
         }),
       totalHits: totalHitsState.result || 0,
-      absoluteTimeRange: isEsqlMode ? absoluteTimeRange : undefined, // used by ES|QL immediate export via toAbsoluteTimeRange
+      absoluteTimeRange, // used by the immediate CSV export via toAbsoluteTimeRange
     },
     isDirty: !persistedDiscoverSession?.id || hasUnsavedChanges,
   };

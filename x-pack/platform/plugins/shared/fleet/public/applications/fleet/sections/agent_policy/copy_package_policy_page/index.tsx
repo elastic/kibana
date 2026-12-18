@@ -16,7 +16,7 @@ import styled from '@emotion/styled';
 import { EXCLUDED_FROM_PACKAGE_POLICY_COPY_PACKAGES } from '../../../../../../common/constants';
 
 import { Loading, Error as ErrorComponent } from '../../../components';
-import type { EditPackagePolicyFrom } from '../create_package_policy_page/types';
+import { parseReturnTarget } from '../../../../../services/package_policy_return_target';
 
 import { CreatePackagePolicySinglePage } from '../create_package_policy_page/single_page_layout';
 import { useBreadcrumbs, useGetOneAgentPolicy, useIsAgentlessQueryParam } from '../../../hooks';
@@ -83,19 +83,11 @@ export const CopyPackagePolicyPage = memo(() => {
     }
   }, [sourcePolicy]);
 
-  // Determine navigation after save from the 'from' query parameter
-  const from = useMemo(() => {
-    const qs = new URLSearchParams(search);
-    const qsFrom = (qs.get('from') as EditPackagePolicyFrom | null) ?? 'fleet-policy-list';
-
-    if (qsFrom === 'fleet-policy-list') {
-      return 'copy-from-fleet-policy-list';
-    } else if (qsFrom === 'installed-integrations') {
-      return 'copy-from-installed-integrations';
-    } else {
-      return 'copy-from-integrations-policy-list';
-    }
-  }, [search]);
+  // The Fleet route has an agent policy to return to. The Integrations route doesn't.
+  const returnTarget = useMemo(
+    () => parseReturnTarget(search, policyId ? 'agent-policy' : 'integration-policies'),
+    [search, policyId]
+  );
 
   // Without this, a failed source-policy read leaves `isLoading` false and `sourcePolicy`
   // undefined, which would otherwise render the loading spinner forever with no recovery path.
@@ -131,9 +123,9 @@ export const CopyPackagePolicyPage = memo(() => {
   }
 
   const breadcrumb =
-    from === 'copy-from-fleet-policy-list' && policyId ? (
+    returnTarget === 'agent-policy' && policyId ? (
       <PoliciesBreadcrumb policyName={agentPolicy.data?.item?.name || ''} policyId={policyId} />
-    ) : from === 'copy-from-installed-integrations' ? (
+    ) : returnTarget === 'installed-integrations' ? (
       <InstalledIntegrationsBreadcrumb policyName={sourcePolicy.name || ''} />
     ) : (
       <IntegrationsBreadcrumb
@@ -167,7 +159,8 @@ export const CopyPackagePolicyPage = memo(() => {
     <>
       {breadcrumb}
       <CreatePackagePolicySinglePage
-        from={from}
+        mode="copy"
+        returnTarget={returnTarget}
         pkgName={sourcePolicy.package!.name}
         pkgVersion={sourcePolicy.package!.version}
         defaultPolicyData={packagePolicyData}

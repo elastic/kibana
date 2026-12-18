@@ -25,6 +25,7 @@ describe('transformMcpFormData', () => {
     description: 'An MCP tool for testing.',
     connectorId: 'connector-123',
     mcpToolName: 'my_mcp_tool_name',
+    includeMetadata: false,
     confirmation_ask_user: 'never',
     labels: ['test', 'mcp'],
     type: ToolType.mcp,
@@ -38,6 +39,7 @@ describe('transformMcpFormData', () => {
     configuration: {
       connector_id: 'connector-123',
       tool_name: 'my_mcp_tool_name',
+      include_metadata: false,
     },
     confirmation: { askUser: 'never' },
     type: ToolType.mcp,
@@ -73,6 +75,21 @@ describe('transformMcpFormData', () => {
 
       const result = transformMcpToolToFormData(toolWithConfirmation);
       expect(result.confirmation_ask_user).toBe('once');
+    });
+
+    it('maps configuration.include_metadata to includeMetadata, default false', () => {
+      expect(
+        transformMcpToolToFormData({
+          ...defaultMcpTool,
+          configuration: omit(defaultMcpTool.configuration, 'include_metadata'),
+        }).includeMetadata
+      ).toBe(false);
+      expect(
+        transformMcpToolToFormData({
+          ...defaultMcpTool,
+          configuration: { ...defaultMcpTool.configuration, include_metadata: true },
+        }).includeMetadata
+      ).toBe(true);
     });
   });
 
@@ -147,6 +164,15 @@ describe('transformMcpFormData', () => {
         confirmation_ask_user: 'never',
       });
       expect(result.confirmation).toEqual({ askUser: 'never' });
+    });
+
+    it('sends include_metadata in the update payload', () => {
+      const result = transformMcpFormDataForUpdate({ ...formData, includeMetadata: true });
+      expect(result.configuration).toEqual({
+        connector_id: 'connector-123',
+        tool_name: 'my_mcp_tool_name',
+        include_metadata: true,
+      });
     });
   });
 });

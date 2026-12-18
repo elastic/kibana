@@ -11,24 +11,21 @@ import {
   HIGHLIGHTED_FIELDS_AGENT_STATUS_CELL_TEST_ID,
   HIGHLIGHTED_FIELDS_BASIC_CELL_TEST_ID,
   HIGHLIGHTED_FIELDS_CELL_TEST_ID,
-  HIGHLIGHTED_FIELDS_LINKED_CELL_TEST_ID,
 } from './test_ids';
 import { HighlightedFieldsCell } from './highlighted_fields_cell';
 import { TestProviders } from '../../../../common/mock';
 import { useGetAgentStatus } from '../../../../management/hooks/agents/use_get_agent_status';
-import { mockFlyoutApi } from '../../../../flyout/document_details/shared/mocks/mock_flyout_context';
-import { useExpandableFlyoutApi } from '@kbn/expandable-flyout';
-import { HostPreviewPanelKey } from '../../../../flyout/entity_details/host_right';
-import { HOST_PREVIEW_BANNER } from './host_entity_overview';
-import { UserPreviewPanelKey } from '../../../../flyout/entity_details/user_right';
-import { USER_PREVIEW_BANNER } from './user_entity_overview';
 import { createTelemetryServiceMock } from '../../../../common/lib/telemetry/telemetry_service.mock';
 import { OpenFlyoutLink } from '../../../shared/components/open_flyout_link';
+import type { DataTableRecord } from '@kbn/discover-utils';
+import type { DataView } from '@kbn/data-views-plugin/public';
+import {
+  FLYOUT_FORMATTED_LINK_TEST_ID,
+  FLYOUT_FORMATTED_VALUE_TEST_ID,
+} from '../../../shared/components/flyout_formatted_value';
 
 jest.mock('../../../../management/hooks');
 jest.mock('../../../../management/hooks/agents/use_get_agent_status');
-
-jest.mock('@kbn/expandable-flyout');
 
 const mockedTelemetry = createTelemetryServiceMock();
 const mockOpenSystemFlyout = jest.fn();
@@ -53,92 +50,22 @@ jest.mock('../../../../common/lib/kibana', () => {
 
 const useGetAgentStatusMock = useGetAgentStatus as jest.Mock;
 
-const SCOPE_ID = 'scopeId';
-
-const renderHighlightedFieldsCell = (values: string[], field: string, showPreview = false) =>
+const renderHighlightedFieldsCell = (values: string[], field: string) =>
   render(
     <TestProviders>
-      <HighlightedFieldsCell
-        values={values}
-        field={field}
-        scopeId={SCOPE_ID}
-        showPreview={showPreview}
-      />
+      <HighlightedFieldsCell values={values} field={field} />
     </TestProviders>
   );
 
 describe('<HighlightedFieldsCell />', () => {
-  beforeAll(() => {
-    jest.mocked(useExpandableFlyoutApi).mockReturnValue(mockFlyoutApi);
-  });
-
   beforeEach(() => {
     jest.clearAllMocks();
   });
 
   it('should render a basic cell', () => {
-    const { getByTestId } = renderHighlightedFieldsCell(['value'], 'field', true);
+    const { getByTestId } = renderHighlightedFieldsCell(['value'], 'field');
 
     expect(getByTestId(HIGHLIGHTED_FIELDS_BASIC_CELL_TEST_ID)).toBeInTheDocument();
-  });
-
-  it('should open host preview when click on host', () => {
-    const { getByTestId } = renderHighlightedFieldsCell(['test host'], 'host.name', true);
-    expect(getByTestId(HIGHLIGHTED_FIELDS_LINKED_CELL_TEST_ID)).toBeInTheDocument();
-
-    getByTestId(HIGHLIGHTED_FIELDS_LINKED_CELL_TEST_ID).click();
-    expect(mockFlyoutApi.openPreviewPanel).toHaveBeenCalledWith({
-      id: HostPreviewPanelKey,
-      params: {
-        contextID: SCOPE_ID,
-        hostName: 'test host',
-        scopeId: SCOPE_ID,
-        banner: HOST_PREVIEW_BANNER,
-        entityId: undefined,
-      },
-    });
-  });
-
-  it('should pass entityId to host preview when provided (document identity / entity resolution)', () => {
-    const { getByTestId } = render(
-      <TestProviders>
-        <HighlightedFieldsCell
-          values={['test host']}
-          field="host.name"
-          scopeId={SCOPE_ID}
-          showPreview
-          entityId="euid-from-highlighted-fields"
-        />
-      </TestProviders>
-    );
-    getByTestId(HIGHLIGHTED_FIELDS_LINKED_CELL_TEST_ID).click();
-    expect(mockFlyoutApi.openPreviewPanel).toHaveBeenCalledWith({
-      id: HostPreviewPanelKey,
-      params: {
-        contextID: SCOPE_ID,
-        hostName: 'test host',
-        scopeId: SCOPE_ID,
-        banner: HOST_PREVIEW_BANNER,
-        entityId: 'euid-from-highlighted-fields',
-      },
-    });
-  });
-
-  it('should open user preview when click on user', () => {
-    const { getByTestId } = renderHighlightedFieldsCell(['test user'], 'user.name', true);
-    expect(getByTestId(HIGHLIGHTED_FIELDS_LINKED_CELL_TEST_ID)).toBeInTheDocument();
-
-    getByTestId(HIGHLIGHTED_FIELDS_LINKED_CELL_TEST_ID).click();
-    expect(mockFlyoutApi.openPreviewPanel).toHaveBeenCalledWith({
-      id: UserPreviewPanelKey,
-      params: {
-        contextID: SCOPE_ID,
-        userName: 'test user',
-        scopeId: SCOPE_ID,
-        banner: USER_PREVIEW_BANNER,
-        entityId: undefined,
-      },
-    });
   });
 
   it('should open network details flyout when click on ip with renderFlyoutLink', () => {
@@ -147,7 +74,6 @@ describe('<HighlightedFieldsCell />', () => {
         <HighlightedFieldsCell
           values={['100:XXX:XXX']}
           field="source.ip"
-          scopeId={SCOPE_ID}
           renderFlyoutLink={OpenFlyoutLink}
         />
       </TestProviders>
@@ -164,7 +90,7 @@ describe('<HighlightedFieldsCell />', () => {
     });
     const { getByTestId } = render(
       <TestProviders>
-        <HighlightedFieldsCell values={['value']} field={'agent.status'} scopeId={SCOPE_ID} />
+        <HighlightedFieldsCell values={['value']} field={'agent.status'} />
       </TestProviders>
     );
 
@@ -183,7 +109,6 @@ describe('<HighlightedFieldsCell />', () => {
           values={['value']}
           field={'agent.status'}
           originalField="observer.serial_number"
-          scopeId={SCOPE_ID}
         />
       </TestProviders>
     );
@@ -203,7 +128,6 @@ describe('<HighlightedFieldsCell />', () => {
           values={['value']}
           field={'agent.status'}
           originalField="crowdstrike.event.DeviceId"
-          scopeId={SCOPE_ID}
         />
       </TestProviders>
     );
@@ -214,7 +138,7 @@ describe('<HighlightedFieldsCell />', () => {
   it('should not render if values is null', () => {
     const { container } = render(
       <TestProviders>
-        <HighlightedFieldsCell values={null} field={'field'} scopeId={SCOPE_ID} />
+        <HighlightedFieldsCell values={null} field={'field'} />
       </TestProviders>
     );
 
@@ -225,7 +149,7 @@ describe('<HighlightedFieldsCell />', () => {
     const values = new Array(5).fill(null).map((_, i) => i.toString());
     const { container } = render(
       <TestProviders>
-        <HighlightedFieldsCell values={values} field={'field'} scopeId={SCOPE_ID} />
+        <HighlightedFieldsCell values={values} field={'field'} />
       </TestProviders>
     );
 
@@ -250,5 +174,143 @@ describe('<HighlightedFieldsCell />', () => {
     //  Click the toggle button again and check that the rest of the elements has been hidden
     fireEvent.click(getToggleButton()!);
     expect(getDisplayedValues().length).toBe(2);
+  });
+
+  describe('field formatters', () => {
+    const hit = {
+      id: '1',
+      raw: {},
+      flattened: { 'network.bytes': [1024, 2048], 'event.url': 'https://example.com/incident/1' },
+    } as unknown as DataTableRecord;
+
+    it('should render the data view formatter output with the raw values', () => {
+      const convertToReact = jest.fn((value: number) => `${value / 1024}KB`);
+      const formatDataView = {
+        getFormatterForFieldNoDefault: () => ({ type: { id: 'bytes' }, convertToReact }),
+        fields: { getByName: () => undefined },
+      } as unknown as DataView;
+
+      const { getAllByTestId } = render(
+        <TestProviders>
+          <HighlightedFieldsCell
+            values={['1024', '2048']}
+            field="network.bytes"
+            hit={hit}
+            formatDataView={formatDataView}
+          />
+        </TestProviders>
+      );
+
+      const formatted = getAllByTestId(FLYOUT_FORMATTED_VALUE_TEST_ID);
+      expect(formatted[0]).toHaveTextContent('1KB');
+      expect(formatted[1]).toHaveTextContent('2KB');
+    });
+
+    it('should render event.url as a link with a url formatter of link type', () => {
+      const formatDataView = {
+        getFormatterForFieldNoDefault: () => ({
+          type: { id: 'url' },
+          param: (name: string) => (name === 'type' ? 'a' : undefined),
+        }),
+      } as unknown as DataView;
+
+      const { getByTestId } = render(
+        <TestProviders>
+          <HighlightedFieldsCell
+            values={['https://example.com/incident/1']}
+            field="event.url"
+            hit={hit}
+            formatDataView={formatDataView}
+          />
+        </TestProviders>
+      );
+
+      expect(getByTestId(FLYOUT_FORMATTED_LINK_TEST_ID)).toHaveAttribute(
+        'href',
+        'https://example.com/incident/1'
+      );
+    });
+
+    it('should render event.url as plain text without a formatter', () => {
+      const { queryByTestId, getByText } = render(
+        <TestProviders>
+          <HighlightedFieldsCell
+            values={['https://example.com/incident/1']}
+            field="event.url"
+            hit={hit}
+          />
+        </TestProviders>
+      );
+
+      expect(queryByTestId(FLYOUT_FORMATTED_LINK_TEST_ID)).not.toBeInTheDocument();
+      expect(getByText('https://example.com/incident/1')).toBeInTheDocument();
+    });
+
+    it('should apply a text formatter to a field that opens a flyout', () => {
+      const formatDataView = {
+        getFormatterForFieldNoDefault: () => ({
+          type: { id: 'string' },
+          param: () => 'lower',
+          convertToReact: () => 'alice',
+        }),
+        fields: { getByName: () => undefined },
+      } as unknown as DataView;
+
+      const { getByTestId } = render(
+        <TestProviders>
+          <HighlightedFieldsCell
+            values={['Alice']}
+            field="user.name"
+            hit={hit}
+            formatDataView={formatDataView}
+          />
+        </TestProviders>
+      );
+
+      expect(getByTestId(FLYOUT_FORMATTED_VALUE_TEST_ID)).toHaveTextContent('alice');
+    });
+
+    it('should ignore a url formatter on a field that opens a flyout', () => {
+      const formatDataView = {
+        getFormatterForFieldNoDefault: () => ({
+          type: { id: 'url' },
+          param: (name: string) => (name === 'type' ? 'a' : undefined),
+        }),
+      } as unknown as DataView;
+
+      const { getByTestId, queryByTestId } = render(
+        <TestProviders>
+          <HighlightedFieldsCell
+            values={['Alice']}
+            field="user.name"
+            hit={hit}
+            formatDataView={formatDataView}
+          />
+        </TestProviders>
+      );
+
+      expect(queryByTestId(FLYOUT_FORMATTED_VALUE_TEST_ID)).not.toBeInTheDocument();
+      expect(getByTestId(HIGHLIGHTED_FIELDS_BASIC_CELL_TEST_ID)).toHaveTextContent('Alice');
+    });
+
+    it('should render a basic cell when the formatter is blocked', () => {
+      const formatDataView = {
+        getFormatterForFieldNoDefault: () => ({ type: { id: 'custom' } }),
+      } as unknown as DataView;
+
+      const { getByTestId, queryByTestId } = render(
+        <TestProviders>
+          <HighlightedFieldsCell
+            values={['1024']}
+            field="network.bytes"
+            hit={hit}
+            formatDataView={formatDataView}
+          />
+        </TestProviders>
+      );
+
+      expect(queryByTestId(FLYOUT_FORMATTED_VALUE_TEST_ID)).not.toBeInTheDocument();
+      expect(getByTestId(HIGHLIGHTED_FIELDS_BASIC_CELL_TEST_ID)).toHaveTextContent('1024');
+    });
   });
 });

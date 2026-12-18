@@ -14,6 +14,7 @@ import type { ReportApiJSON, ReportSource } from '@kbn/reporting-common/types';
 import { REPORTING_DATA_STREAM_WILDCARD_WITH_LEGACY } from '@kbn/reporting-server';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import type { ReportingCore } from '../../..';
+import { buildReportOwnedByQuery, getReportingUserIdentity } from '../../../lib';
 import { Report } from '../../../lib/store';
 import { runtimeFieldKeys, runtimeFields } from '../../../lib/store/runtime_fields';
 import type { ReportingUser } from '../../../types';
@@ -21,7 +22,6 @@ import type { Payload } from './get_document_payload';
 import { getDocumentPayloadFactory } from './get_document_payload';
 
 const defaultSize = 10;
-const getUsername = (user: ReportingUser) => (user ? user.username : false);
 
 function getSearchBody(body: estypes.SearchRequest): estypes.SearchRequest {
   return {
@@ -48,8 +48,8 @@ export interface JobsQueryFactory {
     size: number,
     jobIds: string[] | null
   ): Promise<ReportApiJSON[]>;
-  count(user: ReportingUser): Promise<number>;
-  get(user: ReportingUser, id: string): Promise<ReportApiJSON | void>;
+  count(req: KibanaRequest, user: ReportingUser): Promise<number>;
+  get(req: KibanaRequest, user: ReportingUser, id: string): Promise<ReportApiJSON | void>;
   getError(id: string): Promise<string>;
   getDocumentPayload(doc: ReportApiJSON): Promise<Payload>;
   delete(deleteIndex: string, id: string): Promise<TransportResult<estypes.DeleteResponse>>;
@@ -60,7 +60,7 @@ export function jobsQueryFactory(
   { isInternal }: { isInternal: boolean }
 ): JobsQueryFactory {
   async function execQuery<
-    T extends (client: ElasticsearchClient) => Promise<Awaited<ReturnType<T>> | undefined>
+    T extends (client: ElasticsearchClient) => Promise<Awaited<ReturnType<T>> | undefined>,
   >(callback: T): Promise<Awaited<ReturnType<T>> | undefined> {
     try {
       const { asInternalUser: client } = await reportingCore.getEsClient();
@@ -75,9 +75,19 @@ export function jobsQueryFactory(
     }
   }
 
+  async function getOwnedByQuery(req: KibanaRequest, user: ReportingUser) {
+    const identity = await getReportingUserIdentity({
+      user,
+      request: req,
+      esClient: await reportingCore.getEsClient(),
+      resolveApiKeyOwner: false,
+    });
+    return buildReportOwnedByQuery(user, identity);
+  }
+
   return {
     async list(req, user, page = 0, size = defaultSize, jobIds) {
-      const username = getUsername(user);
+      const ownedBy = await getOwnedByQuery(req, user);
       const spaceId = reportingCore.getSpaceId(req) || DEFAULT_SPACE_ID;
       const body = getSearchBody({
         size,
@@ -87,7 +97,7 @@ export function jobsQueryFactory(
             filter: {
               bool: {
                 must: [
-                  { term: { created_by: username } },
+                  ownedBy,
                   ...(jobIds ? [{ ids: { values: jobIds } }] : []),
                   {
                     bool: {
@@ -123,14 +133,14 @@ export function jobsQueryFactory(
       );
     },
 
-    async count(user) {
-      const username = getUsername(user);
+    async count(req, user) {
+      const ownedBy = await getOwnedByQuery(req, user);
       const body = {
         query: {
           constant_score: {
             filter: {
               bool: {
-                must: [{ term: { created_by: username } }],
+                must: [ownedBy],
               },
             },
           },
@@ -144,21 +154,21 @@ export function jobsQueryFactory(
       return response?.count ?? 0;
     },
 
-    async get(user, id) {
+    async get(req, user, id) {
       const { logger } = reportingCore.getPluginSetupDeps();
       if (!id) {
         logger.warn(`No ID provided for GET`);
         return;
       }
 
-      const username = getUsername(user);
+      const ownedBy = await getOwnedByQuery(req, user);
 
       const body = getSearchBody({
         query: {
           constant_score: {
             filter: {
               bool: {
-                must: [{ term: { _id: id } }, { term: { created_by: username } }],
+                must: [{ term: { _id: id } }, ownedBy],
               },
             },
           },

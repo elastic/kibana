@@ -1,4 +1,4 @@
-version: "1"
+version: '1'
 name: Hunt Watch - hunt
 description: >
   Runs the two-tier hunt for one report against the environment: searches for
@@ -78,10 +78,18 @@ outputs:
         additionalProperties: true
     tier2_invoked:
       type: boolean
+    # Why a `retired_incomplete` run could not search part of the report: the coordinator's, Tier 1's
+    # and Tier 2's gaps, at most 100, led by `hunt_unfinished` when the run did not finish. Empty,
+    # never absent, when the run reported none.
+    coverage_gaps:
+      type: array
+      items:
+        type: object
+        additionalProperties: true
 consts:
   # Temporary: service accounts have no display name, so the chat would show the raw account
   # id. Remove once they carry one (elastic/security-team#20422).
-  author_name: "Continuous Threat Hunt worker"
+  author_name: 'Continuous Threat Hunt worker'
 
 steps:
   # Start + poll: POST returns `{ run_id, state: running, result_attachment_id }`
@@ -96,20 +104,20 @@ steps:
     # failed) means there is nothing useful this hunt can produce: skip the
     # real coordinator call (and its Tier 2 spend) rather than hunt for a
     # report that can never get a usable conclusion.
-    if: "${{ inputs.investigationConversationId != nil and inputs.investigationConversationId != empty }}"
+    if: '${{ inputs.investigationConversationId != nil and inputs.investigationConversationId != empty }}'
     with:
       method: POST
-      path: "/s/{{ workflow.spaceId }}/internal/alertzero/hunt/hunt_coordinator"
+      path: '/s/{{ workflow.spaceId }}/internal/alertzero/hunt/hunt_coordinator'
       headers:
-        kbn-xsrf: "true"
-        elastic-api-version: "1"
+        kbn-xsrf: 'true'
+        elastic-api-version: '1'
         Content-Type: application/json
       body:
-        report_id: "{{ inputs.reportId }}"
-        run_id: "{{ inputs.runId }}"
-        trigger: "{{ inputs.trigger }}"
-        tier2_when: "{{ inputs.tier2_when }}"
-        conversation_id: "{{ inputs.investigationConversationId }}"
+        report_id: '{{ inputs.reportId }}'
+        run_id: '{{ inputs.runId }}'
+        trigger: '{{ inputs.trigger }}'
+        tier2_when: '{{ inputs.tier2_when }}'
+        conversation_id: '{{ inputs.investigationConversationId }}'
     on-failure:
       fallback:
         - name: emit_coordinator_failed
@@ -118,20 +126,22 @@ steps:
           with:
             status: failed
             stage: hunt_coordinator
-            reason: "{{ steps.run_hunt_coordinator.error.message }}"
+            reason: '{{ steps.run_hunt_coordinator.error.message }}'
 
-  # Do-while poll: 60 reads 10s apart, so `on-limit: continue` is the exit that
-  # runs; the 12m timeout only backstops slow reads. Never fails the child: Worker
-  # packaging needs `completed`. Prefer `on-limit: continue` over `fail` (engine
-  # skips the condition on the last iteration). Read by the start response id, not list.
+  # Do-while poll: 108 reads 10s apart. A read plus the wait took 11s to 15s per
+  # iteration in live runs, so the child waits 20 to 27 minutes and
+  # `on-limit: continue` is the exit that runs. The 30m timeout only backstops
+  # slower reads. Never fails the child: Worker packaging needs `completed`.
+  # Prefer `on-limit: continue` over `fail` (engine skips the condition on the
+  # last iteration). Read by the start response id, not list.
   - name: poll_hunt_coordinator
     type: while
-    if: "${{ steps.run_hunt_coordinator.output.result_attachment_id != nil }}"
+    if: '${{ steps.run_hunt_coordinator.output.result_attachment_id != nil }}'
     condition: "${{ steps.read_hunt_result.output.data.state != 'completed' and steps.read_hunt_result.output.data.state != 'failed' }}"
     max-iterations:
-      limit: 60
+      limit: 108
       on-limit: continue
-    timeout: 12m
+    timeout: 30m
     on-failure:
       continue: true
     steps:
@@ -144,8 +154,8 @@ steps:
             delay: 5s
           continue: true
         with:
-          conversation_id: "{{ inputs.investigationConversationId }}"
-          attachment_id: "{{ steps.run_hunt_coordinator.output.result_attachment_id }}"
+          conversation_id: '{{ inputs.investigationConversationId }}'
+          attachment_id: '{{ steps.run_hunt_coordinator.output.result_attachment_id }}'
       - name: wait_if_running
         type: if
         condition: "${{ steps.read_hunt_result.output.data.state != 'completed' and steps.read_hunt_result.output.data.state != 'failed' }}"
@@ -162,16 +172,16 @@ steps:
   # what the coordinator returned.
   - name: attach_sse
     type: foreach
-    if: "${{ steps.read_hunt_result.output.data.result.sse != null }}"
-    foreach: "${{ steps.read_hunt_result.output.data.result.sse }}"
+    if: '${{ steps.read_hunt_result.output.data.result.sse != null }}'
+    foreach: '${{ steps.read_hunt_result.output.data.result.sse }}'
     steps:
       - name: add_sse_attachment
         type: ai.attachment.add
         with:
-          conversation_id: "{{ inputs.investigationConversationId }}"
-          id: "{{ foreach.item.attachment_id }}"
+          conversation_id: '{{ inputs.investigationConversationId }}'
+          id: '{{ foreach.item.attachment_id }}'
           type: security.significant_security_event
-          data: "${{ foreach.item.data }}"
+          data: '${{ foreach.item.data }}'
           description: Hunt Watch significant security event
           render_inline: true
         # Add-then-update, because `buildSseAttachmentId` is subject-stable by
@@ -207,9 +217,9 @@ steps:
             - name: update_sse_attachment
               type: ai.attachment.update
               with:
-                conversation_id: "{{ inputs.investigationConversationId }}"
-                attachment_id: "{{ foreach.item.attachment_id }}"
-                data: "${{ foreach.item.data }}"
+                conversation_id: '{{ inputs.investigationConversationId }}'
+                attachment_id: '{{ foreach.item.attachment_id }}'
+                data: '${{ foreach.item.data }}'
                 render_inline: true
               on-failure:
                 continue: true
@@ -231,17 +241,17 @@ steps:
   # whether impact was recorded, or why not.
   - name: attach_impact
     type: kibana.request
-    if: "${{ steps.read_hunt_result.output.data.result.impacted_entities != nil and steps.read_hunt_result.output.data.result.impacted_entities != empty }}"
+    if: '${{ steps.read_hunt_result.output.data.result.impacted_entities != nil and steps.read_hunt_result.output.data.result.impacted_entities != empty }}'
     with:
       method: POST
-      path: "/s/{{ workflow.spaceId }}/internal/investigations/impact"
+      path: '/s/{{ workflow.spaceId }}/internal/investigations/impact'
       headers:
-        kbn-xsrf: "true"
-        elastic-api-version: "1"
+        kbn-xsrf: 'true'
+        elastic-api-version: '1'
         Content-Type: application/json
       body:
-        conversationId: "{{ inputs.investigationConversationId }}"
-        entities: "${{ steps.read_hunt_result.output.data.result.impacted_entities }}"
+        conversationId: '{{ inputs.investigationConversationId }}'
+        entities: '${{ steps.read_hunt_result.output.data.result.impacted_entities }}'
     on-failure:
       continue: true
 
@@ -270,8 +280,8 @@ steps:
       workflow-id: system-alertzero-journal-note
       run-as-mode: inherit
       inputs:
-        author_name: "{{ consts.author_name }}"
-        conversation_id: "{{ inputs.investigationConversationId }}"
+        author_name: '{{ consts.author_name }}'
+        conversation_id: '{{ inputs.investigationConversationId }}'
         message: |-
           {% assign coordinator = steps.read_hunt_result.output.data.result -%}
           {{ coordinator.narrative }}
@@ -291,9 +301,9 @@ steps:
 
   # `.kibana-threat-reports` is plugin-owned and hidden, so this runs as an internal route
   # (asInternalUser) rather than a plain `elasticsearch.update`, which would run as whichever
-  # identity enabled the workflow and 403 for every non-superuser. Kept after a successful
-  # poll (not inside the detached coordinator job): a child that gives up must not leave a
-  # background write on a run it reports as failed.
+  # identity enabled the workflow and 403 for every non-superuser. Kept in the child after the
+  # poll rather than in the detached coordinator job, so only what the child read is written: a
+  # result the coordinator finishes after the child stopped polling never lands.
   #
   # Runs for every finished coordinator result, not only `completed_successfully`: the route
   # decides what the run settles. A confirmed hit is stamped whatever the completeness, and the
@@ -304,44 +314,98 @@ steps:
     if: "${{ steps.read_hunt_result.output.data.state == 'completed' }}"
     with:
       method: POST
-      path: "/s/{{ workflow.spaceId }}/internal/alertzero/hunt/write_hunt_evidence"
+      path: '/s/{{ workflow.spaceId }}/internal/alertzero/hunt/write_hunt_evidence'
       headers:
-        kbn-xsrf: "true"
-        elastic-api-version: "1"
+        kbn-xsrf: 'true'
+        elastic-api-version: '1'
         Content-Type: application/json
       body:
-        reportId: "{{ inputs.reportId }}"
-        runId: "{{ inputs.runId }}"
-        hasConfirmedHit: "${{ steps.read_hunt_result.output.data.result.has_confirmed_hit }}"
-        completeness: "{{ steps.read_hunt_result.output.data.result.completeness }}"
-        totalHits: "${{ steps.read_hunt_result.output.data.result.tier1.counts.total_hits }}"
+        reportId: '{{ inputs.reportId }}'
+        runId: '{{ inputs.runId }}'
+        hasConfirmedHit: '${{ steps.read_hunt_result.output.data.result.has_confirmed_hit }}'
+        completeness: '{{ steps.read_hunt_result.output.data.result.completeness }}'
+        totalHits: '${{ steps.read_hunt_result.output.data.result.tier1.counts.total_hits }}'
         # `compact` turns a nil (Tier 2 never ran) into `[]`, which the route treats as no ledger update.
-        searchedTechniqueIds: "${{ steps.read_hunt_result.output.data.result.searched_technique_ids | compact }}"
+        searchedTechniqueIds: '${{ steps.read_hunt_result.output.data.result.searched_technique_ids | compact }}'
         # Deliberately not `compact`: a missing field renders as undefined, so the key is dropped from
         # the body and the report keeps its recorded pending list. `[]` says Tier 2 ran and left none.
-        pendingTechniqueIds: "${{ steps.read_hunt_result.output.data.result.pending_technique_ids }}"
-        replayedWholeReport: "${{ steps.read_hunt_result.output.data.result.replayed_whole_report }}"
+        pendingTechniqueIds: '${{ steps.read_hunt_result.output.data.result.pending_technique_ids }}'
+        replayedWholeReport: '${{ steps.read_hunt_result.output.data.result.replayed_whole_report }}'
+        # The coordinator's own classification: a reason can be final in this run's context, so the
+        # route must not reclassify the raw gaps by name.
+        retryableReasons: '${{ steps.read_hunt_result.output.data.result.retryable_reasons }}'
     on-failure:
       continue: true
+
+  # A poll that gave up while its last read still showed the coordinator running has no result to
+  # record, but the attempt counts toward the route's retry bound. Without this a report whose hunt
+  # never finishes in time is never stamped and is hunted again on every sweep. A `failed` envelope
+  # or a poll whose reads all failed writes nothing and does not count: either can be an outage
+  # rather than the report. A late result still lands nowhere: the attachment it would write to is
+  # deleted below.
+  - name: write_evidence_gave_up
+    type: kibana.request
+    if: "${{ steps.read_hunt_result.output != nil and steps.read_hunt_result.output.data.state == 'running' }}"
+    with:
+      method: POST
+      path: '/s/{{ workflow.spaceId }}/internal/alertzero/hunt/write_hunt_evidence'
+      headers:
+        kbn-xsrf: 'true'
+        elastic-api-version: '1'
+        Content-Type: application/json
+      body:
+        reportId: '{{ inputs.reportId }}'
+        runId: '{{ inputs.runId }}'
+        hasConfirmedHit: false
+        completeness: incomplete_retryable
+        totalHits: 0
+        gaveUp: true
+    on-failure:
+      continue: true
+
+  # A run that did not finish has no gaps of its own, and packaging would read an empty list as a run
+  # that searched and found nothing. This gap says this attempt recorded no result. Whether the
+  # report has a hit is for packaging to say: it may keep one an earlier run recorded.
+  - name: resolve_unfinished_gap
+    type: data.set
+    if: "${{ steps.read_hunt_result.output != nil and steps.read_hunt_result.output.data.state == 'running' }}"
+    with:
+      gaps:
+        - reason: hunt_unfinished
+          detail: The hunt did not finish, so this attempt recorded no result.
 
   # `data.set` first, since `workflow.output`'s `with:` values are read, not
   # templated with `{% if %}` blocks directly.
   - name: resolve_result_status
     type: data.set
     with:
-      # `success` is reserved for `completeness == complete`: the run covered
-      # what it was asked to. Both incomplete kinds report `partial`, because
-      # packaging reads this field to decide whether the absence of a finding is
-      # a verdict about the environment, and neither kind supports that claim --
-      # `incomplete_retryable` left a transient gap and did not mark the report hunted,
-      # `incomplete_final` left a gap that reproduces, so the report retires
-      # having never been fully searched. Gating on `completed_successfully`
-      # instead would call that second case a success, which is the same
-      # conflation this file avoids when stamping `last_hunt_status`.
-      # `failed`: start failed/skipped, failed envelope, or poll gave up.
+      # Three statuses besides `failed`, because packaging reads this field to decide what the
+      # absence of a finding means:
+      # - `success` is reserved for `completeness == complete`: the run covered what it was asked to.
+      # - `retired_incomplete`: `incomplete_final` with a successful evidence write (hit or not), or
+      #   an `incomplete_retryable` run with no confirmed hit that the write settled because the
+      #   coverage ledger is full (`settledByCap`). The write stamps the hunt-once gate, so no later
+      #   sweep selects this report. A hit still packages through the SSE path; a no-hit run closes
+      #   the Investigation and names what was never searched. Neither `success` (it would claim an
+      #   environment never fully searched is clean) nor `partial` (it would leave the Investigation
+      #   open for a retry that never comes). A run that did not finish is `retired_incomplete` too
+      #   when its attempt reached the retry bound (`write_evidence_gave_up` returned
+      #   `settledByCap`): the write stamped the report, so it closes the same way, unless the report
+      #   keeps a hit an earlier run recorded (`keptHit`), which `result_hit` then reports.
+      # - `partial`: every other completed run that is not complete. `incomplete_retryable` with a
+      #   pending ledger did not retire the report, so a later sweep hunts it again. An
+      #   `incomplete_final` run whose evidence write failed stays `partial` too: the gate was not
+      #   stamped, the report will be hunted again, and its Investigation must stay open.
+      # `failed`: start failed/skipped, a failed envelope, a poll whose reads all failed, or a poll
+      # give-up under the retry bound or on a report an earlier run already settled (`recorded:
+      # false`, nothing written).
       result_status: |-
         {%- if steps.read_hunt_result.output.data.result.completeness == "complete" -%}
         success
+        {%- elsif steps.read_hunt_result.output.data.state == 'completed' and steps.write_evidence.error == nil and (steps.read_hunt_result.output.data.result.completeness == "incomplete_final" or (steps.read_hunt_result.output.data.result.has_confirmed_hit != true and steps.read_hunt_result.output.data.result.completeness == "incomplete_retryable" and steps.write_evidence.output.settledByCap == true)) -%}
+        retired_incomplete
+        {%- elsif steps.write_evidence_gave_up.output.settledByCap == true -%}
+        retired_incomplete
         {%- elsif steps.read_hunt_result.output.data.state == 'completed' -%}
         partial
         {%- else -%}
@@ -355,7 +419,22 @@ steps:
       # can grow, and a fourth value must not render `result_status: partial`
       # with no reason beside it, which is the silent-gap shape this file is
       # otherwise careful to avoid.
+      #
+      # A run that did not finish leads with what its attempt did to the report, then the cause. The
+      # bound is the route's MAX_HUNT_RETRY_ATTEMPTS; the alertzero contract test pins the number.
       result_reason: |-
+        {%- capture gave_up_note -%}
+        {%- assign kept_hit = steps.write_evidence_gave_up.output.keptHit -%}
+        {%- if steps.write_evidence_gave_up.output.settledByCap == true -%}
+        {% if kept_hit == true %}This attempt did not finish and recorded no new result. The report is retired and keeps the confirmed hit an earlier run recorded{% else %}This report is retired as incomplete{% endif %}: 3 attempts in a row ended unfinished or incomplete, so no later sweep selects it, and a manual run targeting it replays it.
+        {%- elsif steps.write_evidence_gave_up.output.recorded == false -%}
+        This attempt did not finish and nothing was recorded: the report was already settled by an earlier run, so it is unchanged{% if kept_hit == true %} and keeps the confirmed hit an earlier run recorded{% endif %}. No later sweep selects it, and a manual run targeting it replays it.
+        {%- elsif steps.write_evidence_gave_up.output != nil -%}
+        This attempt did not finish {% if kept_hit == true %}and recorded no new result, and the report keeps the confirmed hit an earlier run recorded. The attempt counts{% else %}and counts{% endif %} toward retiring the report: it stays eligible for a later sweep and is retired{% if kept_hit == true %}, keeping that hit,{% else %} as incomplete{% endif %} after 3 attempts in a row end unfinished or incomplete.
+        {%- elsif steps.write_evidence_gave_up.error != nil -%}
+        This attempt did not finish and could not be recorded on the report ({{ steps.write_evidence_gave_up.error.message }}), so the report stays eligible for a later sweep.
+        {%- endif -%}
+        {%- endcapture -%}
         {%- if inputs.investigationConversationId == nil or inputs.investigationConversationId == empty -%}
         no Investigation available (find_or_create failed upstream; hunt coordinator was not called)
         {%- elsif steps.run_hunt_coordinator.output == nil -%}
@@ -363,31 +442,41 @@ steps:
         {%- elsif steps.read_hunt_result.output.data.state == 'failed' -%}
         {{ steps.read_hunt_result.output.data.error.message }}
         {%- elsif steps.read_hunt_result.output.data.state != 'completed' -%}
-        Hunt coordinator did not finish before the hunt child stopped polling (60 reads, 10s apart); see hunt execution {{ execution.id }}.
+        {% if gave_up_note != empty %}{{ gave_up_note }} {% endif %}Hunt coordinator did not finish before the hunt child stopped polling after 108 reads, 10s apart (20 to 27 minutes); see hunt execution {{ execution.id }}.
         {%- elsif steps.read_hunt_result.output.data.result.completeness == "complete" -%}
         {%- elsif steps.read_hunt_result.output.data.result.completeness == "incomplete_retryable" and steps.read_hunt_result.output.data.result.has_confirmed_hit == true -%}
         The confirmed hit {% if steps.write_evidence.error == nil %}was recorded on the report{% else %}could not be recorded on the report ({{ steps.write_evidence.error.message }}){% endif %}, but part of the hunt did not run ({{ steps.read_hunt_result.output.data.result.message }}), so this run is not a statement about everything the report describes.
+        {%- elsif steps.read_hunt_result.output.data.result.completeness == "incomplete_retryable" and steps.write_evidence.error == nil and steps.write_evidence.output.settledByCap == true -%}
+        The hunt was incomplete ({{ steps.read_hunt_result.output.data.result.message }}) and the report's coverage ledger is full, so the report is retired without having been fully searched; its executed searches are recorded and its evidence is marked incomplete rather than clean.
         {%- elsif steps.read_hunt_result.output.data.result.completeness == "incomplete_retryable" -%}
         The hunt was incomplete but retryable ({{ steps.read_hunt_result.output.data.result.message }}), so the report is not marked as hunted and stays eligible for a later sweep.
+        {%- elsif steps.read_hunt_result.output.data.result.completeness == "incomplete_final" and steps.write_evidence.error != nil -%}
+        The hunt left a gap a later run could not close ({{ steps.read_hunt_result.output.data.result.message }}), but its result could not be recorded on the report ({{ steps.write_evidence.error.message }}), so the report is not marked as hunted and stays eligible for a later sweep.
+        {%- elsif steps.read_hunt_result.output.data.result.completeness == "incomplete_final" and steps.read_hunt_result.output.data.result.has_confirmed_hit == true -%}
+        The confirmed hit was recorded on the report, but the hunt left a gap a later run could not close ({{ steps.read_hunt_result.output.data.result.message }}), so the report is retired without having been fully searched; its executed searches are recorded.
         {%- elsif steps.read_hunt_result.output.data.result.completeness == "incomplete_final" -%}
-        The hunt left a gap a later run could not close ({{ steps.read_hunt_result.output.data.result.message }}), so the report is retired without having been fully searched and its evidence is recorded as incomplete rather than clean.
+        The hunt left a gap a later run could not close ({{ steps.read_hunt_result.output.data.result.message }}), so the report is retired without having been fully searched; its executed searches are recorded and its evidence is marked incomplete rather than clean.
         {%- else -%}
         The hunt reported a completeness this workflow does not recognise ({{ steps.read_hunt_result.output.data.result.completeness }}: {{ steps.read_hunt_result.output.data.result.message }}), so its result is not recorded as a clean verdict.
         {%- endif -%}
       result_headline: |-
         {%- if steps.read_hunt_result.output.data.result.headline != nil -%}
         {{ steps.read_hunt_result.output.data.result.headline }}
+        {%- elsif steps.run_hunt_coordinator.output.result_attachment_id != nil and steps.read_hunt_result.output.data.state != 'completed' -%}
+        hunt did not finish
         {%- else -%}
         hunt did not run
         {%- endif -%}
-      result_hit: "${{ steps.read_hunt_result.output.data.result.has_confirmed_hit == true }}"
+      # A give-up keeps the hit an earlier run recorded on the report, whether or not it retires it,
+      # so packaging must not overwrite that hit's coverage KI or close its Investigation as unknown.
+      result_hit: '${{ steps.read_hunt_result.output.data.result.has_confirmed_hit == true or steps.write_evidence_gave_up.output.keptHit == true }}'
       # `size` of a nil `sse` is 0 in this engine, and the `${{ }}` form keeps the
       # native number; a `{% if %}` text block would render it as a string and
       # fail the `sse_count: number` output validation.
-      result_sse_count: "${{ steps.read_hunt_result.output.data.result.sse | size }}"
+      result_sse_count: '${{ steps.read_hunt_result.output.data.result.sse | size }}'
       # `compact` turns a nil (coordinator skipped, or Tier 2 never ran) into `[]` and leaves a
       # real array as is, so the declared array outputs never see a null.
-      result_report_intent_targets: "${{ steps.read_hunt_result.output.data.result.report_intent_targets | compact }}"
+      result_report_intent_targets: '${{ steps.read_hunt_result.output.data.result.report_intent_targets | compact }}'
       # Only behaviors that executed carry a query worth packaging, and Tier 2 executes at most 20
       # (it can validate more than it generates a query for). Filtering before the cap keeps an
       # executed behavior from being dropped behind an unexecuted one, and keeps the array inside
@@ -395,15 +484,23 @@ steps:
       result_behaviors: "${{ steps.read_hunt_result.output.data.result.tier2.behaviors | compact | where: 'execution.executed', true | slice: 0, 20 }}"
       # A Tier 2 that threw still called the model: the coordinator returns `tier1_only` with
       # `tier2_skipped_reason: tier2_failed`.
+      # What the run could not search, for packaging to name in the coverage KI and the Investigation
+      # summary. A run that did not finish and the coordinator's own gaps come first so a whole-search
+      # gap is never sliced off behind technique gaps. `compact` the base so a nil list is `[]`
+      # (liquidjs `concat` takes an array), and again after the concats so a nil list cannot leave a
+      # null. The bound mirrors MAX_HUNT_TECHNIQUE_IDS (alertzero `common/hunt_technique_limit.ts`) and
+      # the packaging step's `coverageGaps` max; packaging dedupes, since the narrative dedupes by
+      # reason and detail.
+      result_coverage_gaps: '${{ steps.resolve_unfinished_gap.output.gaps | compact | concat: steps.read_hunt_result.output.data.result.incomplete | concat: steps.read_hunt_result.output.data.result.tier1.incomplete | concat: steps.read_hunt_result.output.data.result.tier2.incomplete | compact | slice: 0, 100 }}'
       result_tier2_invoked: "${{ steps.read_hunt_result.output.data.result.status == 'tier1_and_tier2' or steps.read_hunt_result.output.data.result.tier2_skipped_reason == 'tier2_failed' }}"
 
   # Permanent delete after outputs are set; continue on failure.
   - name: delete_hunt_result
     type: ai.attachment.delete
-    if: "${{ steps.run_hunt_coordinator.output.result_attachment_id != nil }}"
+    if: '${{ steps.run_hunt_coordinator.output.result_attachment_id != nil }}'
     with:
-      conversation_id: "{{ inputs.investigationConversationId }}"
-      attachment_id: "{{ steps.run_hunt_coordinator.output.result_attachment_id }}"
+      conversation_id: '{{ inputs.investigationConversationId }}'
+      attachment_id: '{{ steps.run_hunt_coordinator.output.result_attachment_id }}'
       permanent: true
     on-failure:
       continue: true
@@ -412,12 +509,13 @@ steps:
     type: workflow.output
     status: completed
     with:
-      status: "{{ variables.result_status }}"
+      status: '{{ variables.result_status }}'
       stage: hunt
-      reason: "{{ variables.result_reason }}"
-      headline: "{{ variables.result_headline }}"
-      hit: "${{ variables.result_hit }}"
-      sse_count: "${{ variables.result_sse_count }}"
-      report_intent_targets: "${{ variables.result_report_intent_targets }}"
-      behaviors: "${{ variables.result_behaviors }}"
-      tier2_invoked: "${{ variables.result_tier2_invoked }}"
+      reason: '{{ variables.result_reason }}'
+      headline: '{{ variables.result_headline }}'
+      hit: '${{ variables.result_hit }}'
+      sse_count: '${{ variables.result_sse_count }}'
+      report_intent_targets: '${{ variables.result_report_intent_targets }}'
+      behaviors: '${{ variables.result_behaviors }}'
+      tier2_invoked: '${{ variables.result_tier2_invoked }}'
+      coverage_gaps: '${{ variables.result_coverage_gaps }}'

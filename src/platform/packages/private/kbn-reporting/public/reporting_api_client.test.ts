@@ -55,6 +55,12 @@ describe('ReportingAPIClient', () => {
 
       expect(httpClient.delete).toHaveBeenCalledWith(expect.stringContaining('/delete/123'));
     });
+
+    it('should encode the job id', async () => {
+      await apiClient.deleteReport('../123');
+
+      expect(httpClient.delete).toHaveBeenCalledWith('/internal/reporting/jobs/delete/..%2F123');
+    });
   });
 
   describe('list', () => {
@@ -113,6 +119,12 @@ describe('ReportingAPIClient', () => {
       await apiClient.getInfo('123');
 
       expect(httpClient.get).toHaveBeenCalledWith(expect.stringContaining('/info/123'));
+    });
+
+    it('should encode the job id', async () => {
+      await apiClient.getInfo('../123');
+
+      expect(httpClient.get).toHaveBeenCalledWith('/internal/reporting/jobs/info/..%2F123');
     });
 
     it('should return a job instance', async () => {
@@ -233,6 +245,20 @@ describe('ReportingAPIClient', () => {
         expect.objectContaining({
           body: '{"jobParams":"(browserTimezone:UTC,objectType:something,title:\'some title\',version:\'some version\')"}',
         })
+      );
+    });
+
+    it('should encode the export type', async () => {
+      await apiClient.createReportingJob('../pdf', {
+        browserTimezone: 'UTC',
+        objectType: 'something',
+        title: 'some title',
+        version: 'some version',
+      });
+
+      expect(httpClient.post).toHaveBeenCalledWith(
+        '/internal/reporting/generate/..%2Fpdf',
+        expect.anything()
       );
     });
 

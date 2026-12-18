@@ -52,6 +52,19 @@ export const ConfigureStandaloneAgentStep = ({
   const canReadSettings = useAuthz().fleet.readSettings;
   const { docLinks } = core;
 
+  const standaloneAccessGuideLink = (
+    <EuiLink external href={docLinks.links.fleet.grantESAccessToStandaloneAgents} target="_blank">
+      <FormattedMessage
+        id="xpack.fleet.fleet.agentEnrollment.standaloneAgentAccessLinkText"
+        defaultMessage="Grant standalone Elastic Agents access to Elasticsearch"
+      />
+    </EuiLink>
+  );
+
+  // Only in the YAML for policies with OTel integrations, until an API key is generated in
+  // the flyout.
+  const hasEncodedApiKeyPlaceholder = yaml?.includes('${ENCODED_API_KEY}');
+
   const policyMsg =
     isK8s === 'IS_KUBERNETES' ? (
       <FormattedMessage
@@ -74,6 +87,19 @@ export const ConfigureStandaloneAgentStep = ({
           ),
         }}
       />
+    ) : hasEncodedApiKeyPlaceholder ? (
+      <FormattedMessage
+        id="xpack.fleet.agentEnrollment.stepConfigureAgentDescriptionWithEncodedApiKey"
+        defaultMessage="Copy this policy to the {fileName} on the host where the Elastic Agent is installed. Either use an existing API key and modify {apiKeyVariable} in the {outputSection} section and {encodedApiKeyVariable} in the {exportersSection} section of {fileName}, or click the button below to generate a new one. {encodedApiKeyVariable} takes the base64 encoded form of the key. Refer to {guideLink} for details."
+        values={{
+          fileName: <EuiCode>elastic-agent.yml</EuiCode>,
+          apiKeyVariable: <EuiCode>API_KEY</EuiCode>,
+          outputSection: <EuiCode>outputs</EuiCode>,
+          encodedApiKeyVariable: <EuiCode>ENCODED_API_KEY</EuiCode>,
+          exportersSection: <EuiCode>exporters</EuiCode>,
+          guideLink: standaloneAccessGuideLink,
+        }}
+      />
     ) : (
       <FormattedMessage
         id="xpack.fleet.agentEnrollment.stepConfigureAgentDescription"
@@ -82,18 +108,7 @@ export const ConfigureStandaloneAgentStep = ({
           fileName: <EuiCode>elastic-agent.yml</EuiCode>,
           apiKeyVariable: <EuiCode>API_KEY</EuiCode>,
           outputSection: <EuiCode>outputs</EuiCode>,
-          guideLink: (
-            <EuiLink
-              external
-              href={docLinks.links.fleet.grantESAccessToStandaloneAgents}
-              target="_blank"
-            >
-              <FormattedMessage
-                id="xpack.fleet.fleet.agentEnrollment.standaloneAgentAccessLinkText"
-                defaultMessage="Grant standalone Elastic Agents access to Elasticsearch"
-              />
-            </EuiLink>
-          ),
+          guideLink: standaloneAccessGuideLink,
         }}
       />
     );

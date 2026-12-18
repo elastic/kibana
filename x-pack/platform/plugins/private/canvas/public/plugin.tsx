@@ -27,7 +27,6 @@ import type { EmbeddableStart } from '@kbn/embeddable-plugin/public';
 import type { UsageCollectionSetup } from '@kbn/usage-collection-plugin/public';
 import type { Start as InspectorStart } from '@kbn/inspector-plugin/public';
 import type { DataViewsPublicPluginStart } from '@kbn/data-views-plugin/public';
-import type { ContentManagementPublicStart } from '@kbn/content-management-plugin/public';
 import { CanvasAppLocatorDefinition } from '../common/locator';
 import { SESSIONSTORAGE_LASTPATH, CANVAS_APP } from '../common/lib/constants';
 import { getSessionStorage } from './lib/storage';
@@ -65,7 +64,6 @@ export interface CanvasStartDeps {
   data: DataPublicPluginStart;
   dataViews: DataViewsPublicPluginStart;
   spaces?: SpacesPluginStart;
-  contentManagement: ContentManagementPublicStart;
 }
 
 /**
@@ -79,9 +77,12 @@ export type CanvasSetup = CanvasApi;
 export type CanvasStart = void;
 
 /** @internal */
-export class CanvasPlugin
-  implements Plugin<CanvasSetup, CanvasStart, CanvasSetupDeps, CanvasStartDeps>
-{
+export class CanvasPlugin implements Plugin<
+  CanvasSetup,
+  CanvasStart,
+  CanvasSetupDeps,
+  CanvasStartDeps
+> {
   private appUpdater = new BehaviorSubject<AppUpdater>(() => ({}));
   private initContext: PluginInitializerContext;
 

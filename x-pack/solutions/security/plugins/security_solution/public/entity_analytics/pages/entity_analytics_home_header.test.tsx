@@ -33,7 +33,7 @@ const Wrapper = ({ children }: { children: React.ReactNode }) => (
 
 describe('EntityAnalyticsHomeHeader', () => {
   it('renders the shared page title and management menu item', async () => {
-    render(<EntityAnalyticsHomeHeader />, { wrapper: Wrapper });
+    render(<EntityAnalyticsHomeHeader title="Entity analytics" />, { wrapper: Wrapper });
 
     expect(screen.getByTestId(APP_HEADER_TEST_SUBJECTS.title)).toHaveTextContent(
       'Entity analytics'
@@ -57,7 +57,7 @@ describe('EntityAnalyticsHomeHeader', () => {
   });
 
   it('does not render the product tour menu item without onStartTour', async () => {
-    render(<EntityAnalyticsHomeHeader />, { wrapper: Wrapper });
+    render(<EntityAnalyticsHomeHeader title="Entity analytics" />, { wrapper: Wrapper });
 
     await openAppMenuOverflow();
 
@@ -68,7 +68,9 @@ describe('EntityAnalyticsHomeHeader', () => {
 
   it('starts the product tour from the menu', async () => {
     const onStartTour = jest.fn();
-    render(<EntityAnalyticsHomeHeader onStartTour={onStartTour} />, { wrapper: Wrapper });
+    render(<EntityAnalyticsHomeHeader title="Entity analytics" onStartTour={onStartTour} />, {
+      wrapper: Wrapper,
+    });
 
     await openAppMenuOverflow();
     fireEvent.click(screen.getByTestId(ENTITY_ANALYTICS_HOME_PRODUCT_TOUR_MENU_ITEM_TEST_ID));

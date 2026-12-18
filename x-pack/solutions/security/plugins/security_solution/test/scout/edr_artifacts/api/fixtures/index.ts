@@ -6,3 +6,4 @@
  */
 
 export { apiTest, tags } from '@kbn/scout-security';
+export { ensureArtifactListsExist, ensureCreatedBody, INTERNAL_HEADERS } from './ensure_created';

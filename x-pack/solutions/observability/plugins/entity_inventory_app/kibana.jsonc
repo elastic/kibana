@@ -10,7 +10,14 @@
     "browser": true,
     "server": true,
     "configPath": ["xpack", "entityInventoryApp"],
-    "requiredPlugins": ["observabilityShared", "share"],
+    "requiredPlugins": [
+      "charts",
+      "dataViews",
+      "entityInventory",
+      "observabilityShared",
+      "share",
+      "unifiedSearch"
+    ],
     "optionalPlugins": [],
     "requiredBundles": ["kibanaReact"]
   }

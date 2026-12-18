@@ -1,0 +1,3877 @@
+{
+  "components": {
+    "schemas": {
+      "Export_Vulnerabilities_ErrorResponse": {
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "statusCode": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "Export_Vulnerabilities_cvss3_temporal_vector": {
+        "properties": {
+          "exploitability": {
+            "type": "string"
+          },
+          "raw": {
+            "type": "string"
+          },
+          "remediation_level": {
+            "type": "string"
+          },
+          "report_confidence": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Export_Vulnerabilities_cvss3_vector": {
+        "properties": {
+          "access_complexity": {
+            "type": "string"
+          },
+          "access_vector": {
+            "type": "string"
+          },
+          "authentication": {
+            "type": "string"
+          },
+          "availability_impact": {
+            "type": "string"
+          },
+          "confidentiality_impact": {
+            "type": "string"
+          },
+          "integrity_impact": {
+            "type": "string"
+          },
+          "raw": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Export_Vulnerabilities_cvss4_filter": {
+        "properties": {
+          "eq": {
+            "items": {
+              "format": "float",
+              "maximum": 10,
+              "minimum": 0,
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "gt": {
+            "format": "float",
+            "maximum": 10,
+            "minimum": 0,
+            "type": "number"
+          },
+          "gte": {
+            "format": "float",
+            "maximum": 10,
+            "minimum": 0,
+            "type": "number"
+          },
+          "lt": {
+            "format": "float",
+            "maximum": 10,
+            "minimum": 0,
+            "type": "number"
+          },
+          "lte": {
+            "format": "float",
+            "maximum": 10,
+            "minimum": 0,
+            "type": "number"
+          },
+          "neq": {
+            "items": {
+              "format": "float",
+              "maximum": 10,
+              "minimum": 0,
+              "type": "number"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "Export_Vulnerabilities_cvss4_threat_vector": {
+        "properties": {
+          "exploit_maturity": {
+            "enum": [
+              "Not Defined",
+              "Attacked",
+              "Proof-of-Concept",
+              "Unreported"
+            ],
+            "type": "string"
+          },
+          "raw": {
+            "type": "string"
+          },
+          "threat_score": {
+            "format": "float",
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
+      "Export_Vulnerabilities_cvss4_vector": {
+        "properties": {
+          "attack_complexity": {
+            "enum": [
+              "Low",
+              "High"
+            ],
+            "type": "string"
+          },
+          "attack_requirements": {
+            "enum": [
+              "None",
+              "Present"
+            ],
+            "type": "string"
+          },
+          "attack_vector": {
+            "enum": [
+              "Network",
+              "Adjacent",
+              "Local",
+              "Physical"
+            ],
+            "type": "string"
+          },
+          "privileges_required": {
+            "enum": [
+              "None",
+              "Low",
+              "High"
+            ],
+            "type": "string"
+          },
+          "raw": {
+            "type": "string"
+          },
+          "subsequent_system_availability": {
+            "enum": [
+              "High",
+              "Low",
+              "None"
+            ],
+            "type": "string"
+          },
+          "subsequent_system_confidentiality": {
+            "enum": [
+              "High",
+              "Low",
+              "None"
+            ],
+            "type": "string"
+          },
+          "subsequent_system_integrity": {
+            "enum": [
+              "High",
+              "Low",
+              "None"
+            ],
+            "type": "string"
+          },
+          "user_interaction": {
+            "enum": [
+              "None",
+              "Passive",
+              "Active"
+            ],
+            "type": "string"
+          },
+          "vulnerable_system_availability": {
+            "enum": [
+              "High",
+              "Low",
+              "None"
+            ],
+            "type": "string"
+          },
+          "vulnerable_system_confidentiality": {
+            "enum": [
+              "High",
+              "Low",
+              "None"
+            ],
+            "type": "string"
+          },
+          "vulnerable_system_integrity": {
+            "enum": [
+              "High",
+              "Low",
+              "None"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Export_Vulnerabilities_cvss_temporal_vector": {
+        "properties": {
+          "exploitability": {
+            "type": "string"
+          },
+          "raw": {
+            "type": "string"
+          },
+          "remediation_level": {
+            "type": "string"
+          },
+          "report_confidence": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Export_Vulnerabilities_cvss_vector": {
+        "properties": {
+          "access_complexity": {
+            "type": "string"
+          },
+          "access_vector": {
+            "type": "string"
+          },
+          "authentication": {
+            "type": "string"
+          },
+          "availability_impact": {
+            "type": "string"
+          },
+          "confidentiality_impact": {
+            "type": "string"
+          },
+          "integrity_impact": {
+            "type": "string"
+          },
+          "raw": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Export_Vulnerabilities_epss_filter": {
+        "properties": {
+          "eq": {
+            "items": {
+              "format": "float",
+              "maximum": 100,
+              "minimum": 0,
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "gt": {
+            "format": "float",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "number"
+          },
+          "gte": {
+            "format": "float",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "number"
+          },
+          "lt": {
+            "format": "float",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "number"
+          },
+          "lte": {
+            "format": "float",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "number"
+          },
+          "neq": {
+            "items": {
+              "format": "float",
+              "maximum": 100,
+              "minimum": 0,
+              "type": "number"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "Export_Vulnerabilities_plugin": {
+        "properties": {
+          "bid": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "canvas_package": {
+            "type": "string"
+          },
+          "checks_for_default_account": {
+            "type": "boolean"
+          },
+          "checks_for_malware": {
+            "type": "boolean"
+          },
+          "cpe": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "cve": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "cvss3_base_score": {
+            "format": "float",
+            "maximum": 10,
+            "minimum": 0,
+            "type": "number"
+          },
+          "cvss3_temporal_score": {
+            "format": "float",
+            "type": "number"
+          },
+          "cvss3_temporal_vector": {
+            "$ref": "#/components/schemas/Export_Vulnerabilities_cvss3_temporal_vector"
+          },
+          "cvss3_vector": {
+            "$ref": "#/components/schemas/Export_Vulnerabilities_cvss3_vector"
+          },
+          "cvss4_base_score": {
+            "format": "float",
+            "maximum": 10,
+            "minimum": 0,
+            "type": "number"
+          },
+          "cvss4_threat_vector": {
+            "$ref": "#/components/schemas/Export_Vulnerabilities_cvss4_threat_vector"
+          },
+          "cvss4_vector": {
+            "$ref": "#/components/schemas/Export_Vulnerabilities_cvss4_vector"
+          },
+          "cvss_base_score": {
+            "format": "float",
+            "maximum": 10,
+            "minimum": 0,
+            "type": "number"
+          },
+          "cvss_temporal_score": {
+            "format": "float",
+            "type": "number"
+          },
+          "cvss_temporal_vector": {
+            "$ref": "#/components/schemas/Export_Vulnerabilities_cvss_temporal_vector"
+          },
+          "cvss_vector": {
+            "$ref": "#/components/schemas/Export_Vulnerabilities_cvss_vector"
+          },
+          "d2_elliot_name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "epss_score": {
+            "format": "float",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "number"
+          },
+          "exploit_available": {
+            "type": "boolean"
+          },
+          "exploit_framework_canvas": {
+            "type": "boolean"
+          },
+          "exploit_framework_core": {
+            "type": "boolean"
+          },
+          "exploit_framework_d2_elliot": {
+            "type": "boolean"
+          },
+          "exploit_framework_exploithub": {
+            "type": "boolean"
+          },
+          "exploit_framework_metasploit": {
+            "type": "boolean"
+          },
+          "exploitability_ease": {
+            "type": "string"
+          },
+          "exploited_by_malware": {
+            "type": "boolean"
+          },
+          "exploited_by_nessus": {
+            "type": "boolean"
+          },
+          "exploithub_sku": {
+            "type": "string"
+          },
+          "family": {
+            "type": "string"
+          },
+          "family_id": {
+            "type": "integer"
+          },
+          "has_patch": {
+            "type": "boolean"
+          },
+          "has_workaround": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "in_the_news": {
+            "type": "boolean"
+          },
+          "metasploit_name": {
+            "type": "string"
+          },
+          "modification_date": {
+            "type": "string"
+          },
+          "ms_bulletin": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "patch_publication_date": {
+            "type": "string"
+          },
+          "publication_date": {
+            "type": "string"
+          },
+          "risk_factor": {
+            "type": "string"
+          },
+          "see_also": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "solution": {
+            "type": "string"
+          },
+          "stig_severity": {
+            "type": "string"
+          },
+          "synopsis": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "unsupported_by_vendor": {
+            "type": "boolean"
+          },
+          "usn": {
+            "type": "string"
+          },
+          "vendor_severity": {
+            "type": "string"
+          },
+          "vendor_unpatched": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "string"
+          },
+          "vpr": {
+            "properties": {
+              "cve_id": {
+                "type": "string"
+              },
+              "drivers": {
+                "properties": {
+                  "age_of_vuln": {
+                    "properties": {
+                      "lower_bound": {
+                        "type": "integer"
+                      },
+                      "upper_bound": {
+                        "type": "integer"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "cvss3_impact_score": {
+                    "format": "float",
+                    "type": "number"
+                  },
+                  "cvss_impact_score_predicted": {
+                    "type": "boolean"
+                  },
+                  "exploit_code_maturity": {
+                    "type": "string"
+                  },
+                  "product_coverage": {
+                    "type": "string"
+                  },
+                  "threat_intensity_last28": {
+                    "type": "string"
+                  },
+                  "threat_recency": {
+                    "properties": {
+                      "lower_bound": {
+                        "type": "integer"
+                      },
+                      "upper_bound": {
+                        "type": "integer"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "threat_sources_last28": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              },
+              "exploit_chain": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "exploit_code_maturity": {
+                "type": "string"
+              },
+              "exploit_probability": {
+                "format": "float",
+                "type": "number"
+              },
+              "in_the_news_intensity_last_30": {
+                "enum": [
+                  "VERY_HIGH",
+                  "HIGH",
+                  "MEDIUM",
+                  "LOW",
+                  "VERY_LOW"
+                ],
+                "type": "string"
+              },
+              "in_the_news_recency": {
+                "enum": [
+                  "0_7_DAYS",
+                  "7_14_DAYS",
+                  "14_30_DAYS",
+                  "30_60_DAYS",
+                  "60_180_DAYS",
+                  "NO_RECORDED_EVENTS"
+                ],
+                "type": "string"
+              },
+              "in_the_news_sources_last_30": {
+                "items": {
+                  "enum": [
+                    "Academic & Research Institutions",
+                    "Blogs & Individual Researchers",
+                    "Code Repositories",
+                    "Cyber News & Media",
+                    "Cybersecurity Vendors",
+                    "Forums & Community Platforms",
+                    "Government & Regulatory",
+                    "Mainstream News & Media",
+                    "Other",
+                    "Security Research",
+                    "Technology Companies",
+                    "Tools & Resources"
+                  ],
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "malware_observations_intensity_last_30": {
+                "enum": [
+                  "VERY_HIGH",
+                  "HIGH",
+                  "MEDIUM",
+                  "LOW",
+                  "VERY_LOW"
+                ],
+                "type": "string"
+              },
+              "malware_observations_recency": {
+                "enum": [
+                  "0_7_DAYS",
+                  "7_14_DAYS",
+                  "14_30_DAYS",
+                  "30_60_DAYS",
+                  "60_180_DAYS",
+                  "NO_RECORDED_EVENTS"
+                ],
+                "type": "string"
+              },
+              "on_cisa_kev": {
+                "type": "boolean"
+              },
+              "remediation": {
+                "type": "object"
+              },
+              "score": {
+                "format": "float",
+                "type": "number"
+              },
+              "targeted_industries": {
+                "items": {
+                  "enum": [
+                    "Agriculture",
+                    "Apparel",
+                    "Banking",
+                    "Biotechnology",
+                    "Business Services",
+                    "Chemicals",
+                    "Communications",
+                    "Construction",
+                    "Consulting",
+                    "Education",
+                    "Electronics",
+                    "Energy",
+                    "Engineering",
+                    "Entertainment",
+                    "Environmental",
+                    "Finance",
+                    "Food & Beverage",
+                    "Government - Federal",
+                    "Government - State/Local",
+                    "Government",
+                    "Healthcare",
+                    "Hospitality",
+                    "Insurance",
+                    "Legal Services",
+                    "Machinery",
+                    "Manufacturing",
+                    "Media",
+                    "Not For Profit",
+                    "Other",
+                    "Recreation",
+                    "Retail",
+                    "Shipping",
+                    "Software & Internet",
+                    "Technology",
+                    "Telecommunications",
+                    "Transportation",
+                    "Utilities"
+                  ],
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "targeted_regions": {
+                "items": {
+                  "enum": [
+                    "Africa",
+                    "Asia",
+                    "Asia-Pacific",
+                    "Australia",
+                    "Belarus",
+                    "Brazil",
+                    "Canada",
+                    "Caribbean",
+                    "Central America",
+                    "Central Asia",
+                    "China",
+                    "East Asia",
+                    "Eastern Europe",
+                    "Europe",
+                    "France",
+                    "Germany",
+                    "Hong Kong",
+                    "India",
+                    "Iran",
+                    "Israel",
+                    "Italy",
+                    "Japan",
+                    "Latin America",
+                    "Middle East",
+                    "Netherlands",
+                    "Nigeria",
+                    "North America",
+                    "Northern Europe",
+                    "Russia",
+                    "Singapore",
+                    "South America",
+                    "South Asia",
+                    "South Korea",
+                    "Southeast Asia",
+                    "Southern Europe",
+                    "Spain",
+                    "Sweden",
+                    "Taiwan",
+                    "Ukraine",
+                    "United Arab Emirates",
+                    "United Kingdom",
+                    "United States",
+                    "Western Europe"
+                  ],
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "threat_summary": {
+                "type": "object"
+              },
+              "updated": {
+                "type": "string"
+              },
+              "vpr_percentile": {
+                "format": "float",
+                "type": "number"
+              },
+              "vpr_severity": {
+                "enum": [
+                  "CRITICAL",
+                  "MEDIUM",
+                  "HIGH",
+                  "LOW",
+                  "NONE"
+                ],
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "vuln_publication_date": {
+            "type": "string"
+          },
+          "workaround": {
+            "type": "string"
+          },
+          "workaround_published": {
+            "type": "string"
+          },
+          "workaround_type": {
+            "enum": [
+              "Configuration Change",
+              "Disable Service"
+            ],
+            "type": "string"
+          },
+          "xrefs": {
+            "items": {
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "Export_Vulnerabilities_port": {
+        "properties": {
+          "port": {
+            "type": "integer"
+          },
+          "protocol": {
+            "type": "string"
+          },
+          "service": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Export_Vulnerabilities_response-vulns-chunk": {
+        "properties": {
+          "asset": {
+            "$ref": "#/components/schemas/Export_Vulnerabilities_response-vulns-export-chunk-asset"
+          },
+          "finding_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "first_found": {
+            "type": "string"
+          },
+          "indexed": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "last_fixed": {
+            "type": "string"
+          },
+          "last_found": {
+            "type": "string"
+          },
+          "output": {
+            "type": "string"
+          },
+          "plugin": {
+            "$ref": "#/components/schemas/Export_Vulnerabilities_plugin"
+          },
+          "port": {
+            "$ref": "#/components/schemas/Export_Vulnerabilities_port"
+          },
+          "recast_reason": {
+            "type": "string"
+          },
+          "recast_rule_uuid": {
+            "type": "string"
+          },
+          "resurfaced_date": {
+            "type": "string"
+          },
+          "scan": {
+            "$ref": "#/components/schemas/Export_Vulnerabilities_scan-information"
+          },
+          "severity": {
+            "type": "string"
+          },
+          "severity_default_id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "severity_id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "severity_modification_type": {
+            "type": "string"
+          },
+          "software_vulns": {
+            "items": {
+              "$ref": "#/components/schemas/Export_Vulnerabilities_software-vuln-item"
+            },
+            "type": "array"
+          },
+          "source": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "time_taken_to_fix": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "Export_Vulnerabilities_response-vulns-export-chunk-asset": {
+        "properties": {
+          "agent_uuid": {
+            "type": "string"
+          },
+          "bios_uuid": {
+            "type": "string"
+          },
+          "device_type": {
+            "type": "string"
+          },
+          "fqdn": {
+            "type": "string"
+          },
+          "hostname": {
+            "type": "string"
+          },
+          "ipv4": {
+            "type": "string"
+          },
+          "ipv6": {
+            "type": "string"
+          },
+          "last_authenticated_results": {
+            "type": "string"
+          },
+          "last_unauthenticated_results": {
+            "type": "string"
+          },
+          "mac_address": {
+            "type": "string"
+          },
+          "netbios_name": {
+            "type": "string"
+          },
+          "netbios_workgroup": {
+            "type": "string"
+          },
+          "network_id": {
+            "type": "string"
+          },
+          "operating_system": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "serial_number": {
+            "type": "string"
+          },
+          "tracked": {
+            "type": "boolean"
+          },
+          "uuid": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Export_Vulnerabilities_response-vulns-export-status": {
+        "properties": {
+          "chunks_available": {
+            "items": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "chunks_available_count": {
+            "type": "integer"
+          },
+          "chunks_cancelled": {
+            "items": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "chunks_failed": {
+            "items": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "created": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "empty_chunks_count": {
+            "type": "integer"
+          },
+          "filters": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "finished_chunks": {
+            "type": "integer"
+          },
+          "num_assets_per_chunk": {
+            "type": "integer"
+          },
+          "properties": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "total_chunks": {
+            "type": "integer"
+          },
+          "uuid": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Export_Vulnerabilities_scan-information": {
+        "properties": {
+          "last_scan_target": {
+            "type": "string"
+          },
+          "schedule_uuid": {
+            "type": "string"
+          },
+          "started_at": {
+            "type": "string"
+          },
+          "uuid": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Export_Vulnerabilities_software-vuln-fix": {
+        "properties": {
+          "fix_type": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Export_Vulnerabilities_software-vuln-item": {
+        "properties": {
+          "categories": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "fix_available": {
+            "type": "boolean"
+          },
+          "fixes": {
+            "items": {
+              "$ref": "#/components/schemas/Export_Vulnerabilities_software-vuln-fix"
+            },
+            "type": "array"
+          },
+          "identifier": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "potential": {
+            "type": "boolean"
+          },
+          "potential_reasons": {
+            "items": {
+              "enum": [
+                "Managed",
+                "Component",
+                "Config Required",
+                "Low Fidelity",
+                "Incomplete Version",
+                "Backported"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "product": {
+            "type": "string"
+          },
+          "product_type": {
+            "type": "string"
+          },
+          "vendor": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "vulnerabilities": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "Export_Vulnerabilities_time_taken_to_fix_filter": {
+        "properties": {
+          "gte": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "lte": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "Export_Vulnerabilities_vpr_filter": {
+        "properties": {
+          "eq": {
+            "items": {
+              "format": "float",
+              "maximum": 10,
+              "minimum": 0.1,
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "gt": {
+            "format": "float",
+            "maximum": 10,
+            "minimum": 0.1,
+            "type": "number"
+          },
+          "gte": {
+            "format": "float",
+            "maximum": 10,
+            "minimum": 0.1,
+            "type": "number"
+          },
+          "lt": {
+            "format": "float",
+            "maximum": 10,
+            "minimum": 0.1,
+            "type": "number"
+          },
+          "lte": {
+            "format": "float",
+            "maximum": 10,
+            "minimum": 0.1,
+            "type": "number"
+          },
+          "neq": {
+            "items": {
+              "format": "float",
+              "maximum": 10,
+              "minimum": 0.1,
+              "type": "number"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "Scan_Control_ErrorResponse": {
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "statusCode": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "Scan_Exports_ErrorResponse": {
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "statusCode": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "Scan_History_ErrorResponse": {
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "statusCode": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "Scan_History_PaginationResponse": {
+        "properties": {
+          "limit": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "offset": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "sort": {
+            "items": {
+              "$ref": "#/components/schemas/Scan_History_PaginationResponseSortObject"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "Scan_History_PaginationResponseSortObject": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "order": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Scan_History_history_list": {
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "incomplete_targets": {
+            "type": "integer"
+          },
+          "is_archived": {
+            "type": "boolean"
+          },
+          "reindexing": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "reporting_mode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scan_uuid": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "targets": {
+            "$ref": "#/components/schemas/Scan_History_targets-history-response-object"
+          },
+          "time_end": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "time_start": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "visibility": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Scan_History_history_list_response": {
+        "properties": {
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/Scan_History_history_list"
+            },
+            "type": "array"
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/Scan_History_PaginationResponse"
+          }
+        },
+        "type": "object"
+      },
+      "Scan_History_targets-history-response-object": {
+        "properties": {
+          "custom": {
+            "type": "boolean"
+          },
+          "default": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "Scan_Status_ErrorResponse": {
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "statusCode": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "plugins_ErrorResponse": {
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "statusCode": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "plugins_attributes_short": {
+        "properties": {
+          "attribute_name": {
+            "type": "string"
+          },
+          "attribute_value": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "plugins_plugin": {
+        "properties": {
+          "attributes": {
+            "items": {
+              "$ref": "#/components/schemas/plugins_attributes_short"
+            },
+            "type": "array"
+          },
+          "family_name": {
+            "type": "string"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "vpr": {
+            "properties": {
+              "drivers": {
+                "properties": {},
+                "type": "object"
+              },
+              "score": {
+                "format": "float",
+                "type": "number"
+              },
+              "updated": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "scans_ErrorResponse": {
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "statusCode": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "scans_filter": {
+        "properties": {
+          "control": {
+            "properties": {
+              "list": {
+                "items": {
+                  "anyOf": [
+                    {
+                      "title": "Value only",
+                      "type": "string"
+                    },
+                    {
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "value": {
+                          "type": "string"
+                        }
+                      },
+                      "title": "Name and value",
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "id": {
+                          "type": "integer"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      },
+                      "title": "Name and ID",
+                      "type": "object"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              "maxlength": {
+                "type": "integer"
+              },
+              "options": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "readable_regex": {
+                "type": "string"
+              },
+              "regex": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "group_name": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "operators": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "readable_name": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scans_history-in-scan-details-response": {
+        "properties": {
+          "alt_targets_used": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "creation_date": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "history_id": {
+            "type": "integer"
+          },
+          "is_archived": {
+            "type": "boolean"
+          },
+          "last_modification_date": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "owner_id": {
+            "type": "integer"
+          },
+          "reporting_mode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scheduler": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string"
+          },
+          "type": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "uuid": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scans_host": {
+        "properties": {
+          "asset_id": {
+            "type": "integer"
+          },
+          "critical": {
+            "type": "integer"
+          },
+          "high": {
+            "type": "integer"
+          },
+          "host_id": {
+            "type": "integer"
+          },
+          "host_index": {
+            "type": "integer"
+          },
+          "hostname": {
+            "type": "string"
+          },
+          "info": {
+            "type": "integer"
+          },
+          "low": {
+            "type": "integer"
+          },
+          "medium": {
+            "type": "integer"
+          },
+          "numchecksconsidered": {
+            "type": "integer"
+          },
+          "progress": {
+            "type": "string"
+          },
+          "scanprogresscurrent": {
+            "type": "integer"
+          },
+          "scanprogresstotal": {
+            "type": "integer"
+          },
+          "score": {
+            "type": "integer"
+          },
+          "severity": {
+            "type": "integer"
+          },
+          "severitycount": {
+            "properties": {
+              "item": {
+                "items": {
+                  "properties": {
+                    "count": {
+                      "type": "integer"
+                    },
+                    "severitylevel": {
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          },
+          "totalchecksconsidered": {
+            "type": "integer"
+          },
+          "uuid": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scans_note": {
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scans_scan-compliance-result": {
+        "properties": {
+          "count": {
+            "type": "integer"
+          },
+          "host_id": {
+            "type": "integer"
+          },
+          "hostname": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "plugin_family": {
+            "type": "string"
+          },
+          "plugin_id": {
+            "type": "string"
+          },
+          "plugin_name": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "integer"
+          },
+          "severity_index": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "scans_scan-info-response-object": {
+        "properties": {
+          "acls": {
+            "items": {
+              "$ref": "#/components/schemas/scans_settings-acls"
+            },
+            "type": "array"
+          },
+          "alt_targets_used": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "control": {
+            "type": "boolean"
+          },
+          "edit_allowed": {
+            "type": "boolean"
+          },
+          "folder_id": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "hasaudittrail": {
+            "type": "boolean"
+          },
+          "haskb": {
+            "type": "boolean"
+          },
+          "hostcount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "is_archived": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "no_target": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "object_id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "pci-can-upload": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "policy": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reindexing": {
+            "type": "boolean"
+          },
+          "scan_end": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "scan_start": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "scan_type": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scanner_end": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scanner_id": {
+            "type": "string"
+          },
+          "scanner_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scanner_start": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "schedule_uuid": {
+            "type": "string"
+          },
+          "shared": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "tag_targets": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "targets": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "timestamp": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "user_permissions": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "uuid": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scans_scan-object-list": {
+        "properties": {
+          "agent_scan_launch_type": {
+            "type": "string"
+          },
+          "control": {
+            "type": "boolean"
+          },
+          "creation_date": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "has_triggers": {
+            "type": "boolean"
+          },
+          "id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "last_modification_date": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "legacy": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "permissions": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "policy_id": {
+            "type": "integer"
+          },
+          "progress": {
+            "type": "integer"
+          },
+          "read": {
+            "type": "boolean"
+          },
+          "rrules": {
+            "$ref": "#/components/schemas/scans_settings-rrules"
+          },
+          "schedule_uuid": {
+            "type": "string"
+          },
+          "shared": {
+            "type": "boolean"
+          },
+          "starttime": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "status_times": {
+            "properties": {
+              "initializing": {
+                "type": "integer"
+              },
+              "pending": {
+                "type": "integer"
+              },
+              "processing": {
+                "type": "integer"
+              },
+              "publishing": {
+                "type": "integer"
+              },
+              "running": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "template_uuid": {
+            "type": "string"
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "total_targets": {
+            "type": "integer"
+          },
+          "type": {
+            "type": "string"
+          },
+          "user_permissions": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "uuid": {
+            "type": "string"
+          },
+          "wizard_uuid": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scans_settings-acls": {
+        "properties": {
+          "display_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "owner": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "permissions": {
+            "type": "integer"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scans_settings-rrules": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "scans_vulnerability": {
+        "properties": {
+          "count": {
+            "type": "integer"
+          },
+          "plugin_family": {
+            "type": "string"
+          },
+          "plugin_id": {
+            "type": "integer"
+          },
+          "plugin_name": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "integer"
+          },
+          "severity_index": {
+            "type": "integer"
+          },
+          "vuln_index": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "workbenches_AcrDriversObject": {
+        "properties": {
+          "driver_name": {
+            "enum": [
+              "device_type",
+              "device_capability",
+              "internet_exposure"
+            ],
+            "type": "string"
+          },
+          "driver_value": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "workbenches_AcrScanFrequencyObject": {
+        "properties": {
+          "frequency": {
+            "type": "integer"
+          },
+          "interval": {
+            "type": "integer"
+          },
+          "licensed": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "workbenches_ErrorResponse": {
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "statusCode": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "workbenches_workbenches-asset": {
+        "properties": {
+          "acr_drivers": {
+            "items": {
+              "$ref": "#/components/schemas/workbenches_AcrDriversObject"
+            },
+            "type": "array"
+          },
+          "acr_score": {
+            "type": "integer"
+          },
+          "agent_name": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "aws_ec2_name": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "bigfix_asset_id": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "exposure_score": {
+            "type": "integer"
+          },
+          "fqdn": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "has_agent": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "ipv4": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "ipv6": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "last_scan_target": {
+            "type": "string"
+          },
+          "last_seen": {
+            "type": "string"
+          },
+          "mac_address": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "netbios_name": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "operating_system": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "scan_frequency": {
+            "items": {
+              "$ref": "#/components/schemas/workbenches_AcrScanFrequencyObject"
+            },
+            "type": "array"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/workbenches_workbenches-source-object"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "workbenches_workbenches-assets": {
+        "items": {
+          "$ref": "#/components/schemas/workbenches_workbenches-asset"
+        },
+        "type": "array"
+      },
+      "workbenches_workbenches-assets-with-vulns": {
+        "properties": {
+          "assets": {
+            "items": {
+              "properties": {
+                "agent_name": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "fqdn": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "ipv4": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "ipv6": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "last_seen": {
+                  "type": "string"
+                },
+                "netbios_name": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "severities": {
+                  "items": {
+                    "$ref": "#/components/schemas/workbenches_workbenches-severity-object"
+                  },
+                  "type": "array"
+                },
+                "total": {
+                  "type": "integer"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "total_asset_count": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "workbenches_workbenches-severity-object": {
+        "properties": {
+          "count": {
+            "type": "integer"
+          },
+          "level": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "workbenches_workbenches-source-object": {
+        "properties": {
+          "first_seen": {
+            "type": "string"
+          },
+          "last_seen": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "workbenches_workbenches-vulnerability": {
+        "properties": {
+          "accepted_count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "count": {
+            "type": "integer"
+          },
+          "counts by severity": {
+            "items": {
+              "properties": {
+                "count": {
+                  "format": "int32",
+                  "type": "integer"
+                },
+                "value": {
+                  "type": "integer"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "counts_by_severity": {
+            "items": {
+              "properties": {
+                "count": {
+                  "type": "integer"
+                },
+                "value": {
+                  "type": "integer"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "cvss3_base_score": {
+            "format": "float",
+            "type": "number"
+          },
+          "cvss_base_score": {
+            "format": "float",
+            "type": "number"
+          },
+          "plugin_family": {
+            "type": "string"
+          },
+          "plugin_id": {
+            "type": "integer"
+          },
+          "plugin_name": {
+            "type": "string"
+          },
+          "recasted_count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "severity": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "vpr_score": {
+            "format": "float",
+            "type": "number"
+          },
+          "vulnerability_state": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "cloud": {
+        "in": "header",
+        "name": "X-ApiKeys",
+        "type": "apiKey"
+      }
+    }
+  },
+  "info": {
+    "title": "Vulnerability Management"
+  },
+  "openapi": "3.1.2",
+  "paths": {
+    "/plugins/plugin/{id}": {
+      "get": {
+        "operationId": "io-plugins-details",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/plugins_plugin"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/plugins_ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {}
+          },
+          "429": {
+            "content": {
+              "text/html": {}
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/plugins_ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cloud": []
+          }
+        ]
+      }
+    },
+    "/scans": {
+      "get": {
+        "operationId": "scans-list",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "folder_id",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "last_modification_date",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "started_from",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "started_to",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "folders": {
+                      "items": {},
+                      "type": "array"
+                    },
+                    "scans": {
+                      "items": {
+                        "$ref": "#/components/schemas/scans_scan-object-list"
+                      },
+                      "type": "array"
+                    },
+                    "timestamp": {
+                      "format": "int64",
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/scans_ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "text/html": {}
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/scans_ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cloud": []
+          }
+        ]
+      }
+    },
+    "/scans/{scan_id}": {
+      "get": {
+        "operationId": "scans-details",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "scan_id",
+            "required": true,
+            "schema": {
+              "oneOf": [
+                {
+                  "title": "String Value for UUID",
+                  "type": "string"
+                },
+                {
+                  "title": "Integer Value for ID",
+                  "type": "integer"
+                }
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "history_id",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "comphosts": {
+                      "items": {
+                        "$ref": "#/components/schemas/scans_host"
+                      },
+                      "type": "array"
+                    },
+                    "compliance": {
+                      "items": {
+                        "$ref": "#/components/schemas/scans_scan-compliance-result"
+                      },
+                      "type": "array"
+                    },
+                    "filters": {
+                      "items": {
+                        "$ref": "#/components/schemas/scans_filter"
+                      },
+                      "type": "array"
+                    },
+                    "history": {
+                      "items": {
+                        "$ref": "#/components/schemas/scans_history-in-scan-details-response"
+                      },
+                      "type": "array"
+                    },
+                    "hosts": {
+                      "items": {
+                        "$ref": "#/components/schemas/scans_host"
+                      },
+                      "type": "array"
+                    },
+                    "info": {
+                      "$ref": "#/components/schemas/scans_scan-info-response-object"
+                    },
+                    "notes": {
+                      "items": {
+                        "$ref": "#/components/schemas/scans_note"
+                      },
+                      "type": "array"
+                    },
+                    "progress": {
+                      "type": "integer"
+                    },
+                    "remediations": {
+                      "type": "object"
+                    },
+                    "vulnerabilities": {
+                      "items": {
+                        "$ref": "#/components/schemas/scans_vulnerability"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/scans_ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "text/html": {}
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/scans_ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cloud": []
+          }
+        ]
+      }
+    },
+    "/scans/{scan_id}/export": {
+      "post": {
+        "operationId": "scans-export-request",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "scan_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "history_id",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "asset_id": {
+                    "type": "string"
+                  },
+                  "chapters": {
+                    "type": "string"
+                  },
+                  "filter.0.filter": {
+                    "type": "string"
+                  },
+                  "filter.0.quality": {
+                    "type": "string"
+                  },
+                  "filter.0.value": {
+                    "type": "string"
+                  },
+                  "filter.search_type": {
+                    "enum": [
+                      "and",
+                      "or"
+                    ],
+                    "type": "string"
+                  },
+                  "format": {
+                    "enum": [
+                      "nessus",
+                      "html",
+                      "pdf",
+                      "csv",
+                      "db"
+                    ],
+                    "type": "string"
+                  },
+                  "password": {
+                    "format": "password",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "format"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "file": {
+                      "type": "string"
+                    },
+                    "temp_token": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {},
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Scan_Exports_ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {},
+          "404": {},
+          "429": {
+            "content": {
+              "text/html": {}
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Scan_Exports_ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cloud": []
+          }
+        ]
+      }
+    },
+    "/scans/{scan_id}/export/{file_id}/download": {
+      "get": {
+        "operationId": "scans-export-download",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "scan_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "file_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {}
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Scan_Exports_ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {},
+          "429": {
+            "content": {
+              "text/html": {}
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Scan_Exports_ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cloud": []
+          }
+        ]
+      }
+    },
+    "/scans/{scan_id}/export/{file_id}/status": {
+      "get": {
+        "operationId": "scans-export-status",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "scan_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "file_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "status": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Scan_Exports_ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {},
+          "404": {},
+          "429": {
+            "content": {
+              "text/html": {}
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Scan_Exports_ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cloud": []
+          }
+        ]
+      }
+    },
+    "/scans/{scan_id}/history": {
+      "get": {
+        "operationId": "scans-history",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "scan_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "exclude_rollover",
+            "required": true,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Scan_History_history_list_response"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Scan_History_ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {},
+          "404": {},
+          "429": {
+            "content": {
+              "text/html": {}
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Scan_History_ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cloud": []
+          }
+        ]
+      }
+    },
+    "/scans/{scan_id}/latest-status": {
+      "get": {
+        "operationId": "scans-get-latest-status",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "scan_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "status": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Scan_Status_ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "text/html": {}
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Scan_Status_ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cloud": []
+          }
+        ]
+      }
+    },
+    "/scans/{scan_id}/launch": {
+      "post": {
+        "operationId": "scans-launch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "scan_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "alt_targets": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "rollover": {
+                    "type": "boolean"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "scan_uuid": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Scan_Control_ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {},
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "text/html": {}
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Scan_Control_ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cloud": []
+          }
+        ]
+      }
+    },
+    "/scans/{scan_id}/stop": {
+      "post": {
+        "operationId": "scans-stop",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "scan_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Scan_Control_ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {},
+          "409": {},
+          "429": {
+            "content": {
+              "text/html": {}
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Scan_Control_ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cloud": []
+          }
+        ]
+      }
+    },
+    "/vulns/export": {
+      "post": {
+        "operationId": "exports-vulns-request-export",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "filters": {
+                    "properties": {
+                      "cidr_range": {
+                        "type": "string"
+                      },
+                      "cve_category": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "cve_id": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "maxItems": 200,
+                        "type": "array"
+                      },
+                      "cvss4_base_score": {
+                        "$ref": "#/components/schemas/Export_Vulnerabilities_cvss4_filter"
+                      },
+                      "epss_score": {
+                        "$ref": "#/components/schemas/Export_Vulnerabilities_epss_filter"
+                      },
+                      "exploit_maturity": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "first_found": {
+                        "format": "int64",
+                        "type": "integer"
+                      },
+                      "first_seen": {
+                        "format": "int64",
+                        "type": "integer"
+                      },
+                      "indexed_at": {
+                        "format": "int64",
+                        "type": "integer"
+                      },
+                      "initiative_id": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "last_fixed": {
+                        "format": "int64",
+                        "type": "integer"
+                      },
+                      "last_found": {
+                        "format": "int64",
+                        "type": "integer"
+                      },
+                      "last_seen": {
+                        "format": "int64",
+                        "type": "integer"
+                      },
+                      "network_id": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "plugin_family": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "plugin_id": {
+                        "items": {
+                          "type": "integer"
+                        },
+                        "type": "array"
+                      },
+                      "plugin_type": {
+                        "type": "string"
+                      },
+                      "resurfaced_date": {
+                        "format": "int64",
+                        "type": "integer"
+                      },
+                      "scan_uuid": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "severity": {
+                        "items": {
+                          "enum": [
+                            "info",
+                            "low",
+                            "medium",
+                            "high",
+                            "critical"
+                          ],
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "severity_modification_type": {
+                        "items": {
+                          "enum": [
+                            "NONE",
+                            "RECASTED",
+                            "ACCEPTED"
+                          ],
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "since": {
+                        "format": "int64",
+                        "type": "integer"
+                      },
+                      "software_vulns_potential": {
+                        "type": "boolean"
+                      },
+                      "software_vulns_potential_reasons": {
+                        "items": {
+                          "enum": [
+                            "Managed",
+                            "Component",
+                            "Config Required",
+                            "Low Fidelity",
+                            "Incomplete Version",
+                            "Backported"
+                          ],
+                          "type": "string"
+                        },
+                        "minItems": 1,
+                        "type": "array"
+                      },
+                      "source": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "state": {
+                        "items": {
+                          "enum": [
+                            "OPEN",
+                            "REOPENED",
+                            "FIXED"
+                          ],
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "tag.<category>": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "time_taken_to_fix": {
+                        "$ref": "#/components/schemas/Export_Vulnerabilities_time_taken_to_fix_filter"
+                      },
+                      "vpr_score": {
+                        "$ref": "#/components/schemas/Export_Vulnerabilities_vpr_filter"
+                      },
+                      "vpr_threat_intensity": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "weaponization": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "zero_day": {
+                        "type": "boolean"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "include_plugin_output": {
+                    "default": true,
+                    "type": "boolean"
+                  },
+                  "include_software_vulns": {
+                    "default": false,
+                    "type": "boolean"
+                  },
+                  "include_unlicensed": {
+                    "default": false,
+                    "type": "boolean"
+                  },
+                  "num_assets": {
+                    "default": 50,
+                    "format": "int32",
+                    "maximum": 5000,
+                    "minimum": 50,
+                    "type": "integer"
+                  },
+                  "properties": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "export_uuid": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {},
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Export_Vulnerabilities_ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {},
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "active_job_id": {
+                      "type": "string"
+                    },
+                    "failure_reason": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "text/html": {}
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Export_Vulnerabilities_ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cloud": []
+          }
+        ]
+      }
+    },
+    "/vulns/export/{export_uuid}/chunks/{chunk_id}": {
+      "get": {
+        "operationId": "exports-vulns-download-chunk",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "export_uuid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "chunk_id",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Export_Vulnerabilities_response-vulns-chunk"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          },
+          "400": {},
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Export_Vulnerabilities_ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {},
+          "404": {},
+          "429": {
+            "content": {
+              "text/html": {}
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Export_Vulnerabilities_ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cloud": []
+          }
+        ]
+      }
+    },
+    "/vulns/export/{export_uuid}/status": {
+      "get": {
+        "operationId": "exports-vulns-export-status",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "export_uuid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Export_Vulnerabilities_response-vulns-export-status"
+                }
+              }
+            }
+          },
+          "400": {},
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Export_Vulnerabilities_ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {},
+          "404": {},
+          "429": {
+            "content": {
+              "text/html": {}
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Export_Vulnerabilities_ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cloud": []
+          }
+        ]
+      }
+    },
+    "/workbenches/assets": {
+      "get": {
+        "operationId": "workbenches-assets",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "date_range",
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "filter.0.filter",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "filter.0.quality",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "filter.0.value",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "filter.search_type",
+            "required": false,
+            "schema": {
+              "enum": [
+                "",
+                "and",
+                "or"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "all_fields",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "assets": {
+                      "$ref": "#/components/schemas/workbenches_workbenches-assets"
+                    },
+                    "total": {
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/workbenches_ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "text/html": {}
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/workbenches_ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cloud": []
+          }
+        ]
+      }
+    },
+    "/workbenches/assets/vulnerabilities": {
+      "get": {
+        "operationId": "workbenches-assets-vulnerabilities",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "date_range",
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "filter.0.filter",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "filter.0.quality",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "filter.0.value",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "filter.search_type",
+            "required": false,
+            "schema": {
+              "enum": [
+                "",
+                "and",
+                "or"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/workbenches_workbenches-assets-with-vulns"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/workbenches_ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {},
+          "429": {
+            "content": {
+              "text/html": {}
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/workbenches_ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cloud": []
+          }
+        ]
+      }
+    },
+    "/workbenches/assets/{asset_id}/vulnerabilities": {
+      "get": {
+        "operationId": "workbenches-asset-vulnerabilities",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_range",
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "filter.0.filter",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "filter.0.quality",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "filter.0.value",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "filter.search_type",
+            "required": false,
+            "schema": {
+              "enum": [
+                "",
+                "and",
+                "or"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "total_asset_count": {
+                      "type": "integer"
+                    },
+                    "total_vulnerability_count": {
+                      "type": "integer"
+                    },
+                    "vulnerabilities": {
+                      "items": {
+                        "$ref": "#/components/schemas/workbenches_workbenches-vulnerability"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/workbenches_ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {},
+          "429": {
+            "content": {
+              "text/html": {}
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/workbenches_ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cloud": []
+          }
+        ]
+      }
+    }
+  },
+  "servers": [
+    {
+      "url": "https://cloud.tenable.com"
+    }
+  ]
+}

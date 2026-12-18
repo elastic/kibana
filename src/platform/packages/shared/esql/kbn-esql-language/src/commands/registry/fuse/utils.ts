@@ -17,8 +17,8 @@ import type {
 import { isOptionNode } from '@elastic/esql';
 import type { ESQLMessage } from '../../definitions/types';
 
-export const FUSE_OPTIONS = ['score by', 'key by', 'group by', 'with'] as const;
-export type FuseOption = (typeof FUSE_OPTIONS)[number];
+const FUSE_OPTIONS = ['score by', 'key by', 'group by', 'with'] as const;
+type FuseOption = (typeof FUSE_OPTIONS)[number];
 
 export function extractFuseArgs(command: ESQLAstFuseCommand): Partial<{
   fuseType: ESQLIdentifier;

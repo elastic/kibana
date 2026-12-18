@@ -41,6 +41,7 @@ import { toEndpoint } from '../graphql/graphql_protocol';
 import { validateValue } from '../openapi/schema_violations';
 import type { ContractSpec, JsonSchema } from '../openapi/types';
 import { createExchangeTransport } from './exchange_transport';
+import { isRecord } from '../openapi/schema_walk';
 
 /** A tool as an MCP server's `tools/list` describes it. */
 export interface McpTool {
@@ -66,9 +67,6 @@ export const isMcpSpec = (spec: unknown): spec is McpSpec =>
   Array.isArray((spec as Partial<McpSpec>).tools);
 
 const JSON_HEADERS = { 'content-type': 'application/json' };
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const toolCallName = (message: JSONRPCMessage): string => {
   const params = 'params' in message ? message.params : undefined;
@@ -114,7 +112,7 @@ const notAllowed = (method: string): ProtocolExchange => ({
   requestViolations: [],
 });
 
-interface TransportError {
+export interface TransportError {
   readonly statusCode: number;
   /** The JSON-RPC error code. */
   readonly code: number;
@@ -128,17 +126,24 @@ const transportError = (
   message: string
 ): TransportError => ({ statusCode, code, violation: { path, code: 'transport', message } });
 
-const rejected = ({ statusCode, code, violation: { message } }: TransportError) => ({
+/** The JSON-RPC error response to a POST that `readMessages` turns down. */
+export const transportErrorResponse = ({
+  statusCode,
+  code,
+  violation: { message },
+}: TransportError): ContractResponse => ({
   statusCode,
   headers: JSON_HEADERS,
   body: { jsonrpc: '2.0', error: { code, message }, id: null },
 });
 
-// The checks a Streamable HTTP server makes before it reads a POST's JSON-RPC messages.
-const readMessages = ({
+/** The checks a Streamable HTTP server makes before it reads a POST's JSON-RPC messages. */
+export const readMessages = ({
   headers,
   body,
-}: ContractRequest): { messages: JSONRPCMessage[]; batch: boolean } | TransportError => {
+}: Pick<ContractRequest, 'headers' | 'body'>):
+  | { messages: JSONRPCMessage[]; batch: boolean }
+  | TransportError => {
   const accepted = headers.accept ?? '';
   if (!accepted.includes('application/json') || !accepted.includes('text/event-stream')) {
     const message = 'The Accept header must name both application/json and text/event-stream';
@@ -362,9 +367,19 @@ export const createMcpProtocol = (
     }
   };
 
+  const at = source === undefined ? {} : { source };
   return {
     endpoints: spec.endpoints.map((endpoint) => toEndpoint(new URL(endpoint))),
-    operations: operationNames,
+    operations: [
+      { name: 'tools/list', ...at, readOnly: true },
+      ...[...tools.values()].map(({ name, annotations }) => ({
+        name: `${TOOL_CALL}${name}`,
+        ...at,
+        readOnly: annotations?.readOnlyHint === true,
+      })),
+    ],
+    // `tools/list` answers from the spec's tools, never from a stored response.
+    answerable: operationNames,
     rejectedResponses,
     handle: async (request) => {
       if (request.method !== 'post') {
@@ -372,7 +387,11 @@ export const createMcpProtocol = (
       }
       const read = readMessages(request);
       if ('statusCode' in read) {
-        return { response: rejected(read), operations: [], requestViolations: [read.violation] };
+        return {
+          response: transportErrorResponse(read),
+          operations: [],
+          requestViolations: [read.violation],
+        };
       }
       const { messages, batch } = read;
       const violations = new Map<RequestId, Violation[]>();
@@ -390,10 +409,10 @@ export const createMcpProtocol = (
           : [];
       };
       const requestViolations = messages.flatMap((message) =>
-        isJSONRPCRequest(message) ? violations.get(message.id) ?? rejectedBySdk(message) : []
+        isJSONRPCRequest(message) ? (violations.get(message.id) ?? rejectedBySdk(message)) : []
       );
       const responseViolations = messages.flatMap((message) =>
-        isJSONRPCRequest(message) ? resultViolations.get(message.id) ?? [] : []
+        isJSONRPCRequest(message) ? (resultViolations.get(message.id) ?? []) : []
       );
       const response: ContractResponse =
         replies.length === 0

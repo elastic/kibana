@@ -104,6 +104,7 @@ export const useBulkImportMcpToolFormValidationSchema = () => {
           }
         }),
       labels: z.array(z.string()),
+      includeMetadata: z.boolean(),
     })
     .superRefine(async (data, ctx) => {
       if (data.namespace.length > 0 && data.connectorId.length > 0) {

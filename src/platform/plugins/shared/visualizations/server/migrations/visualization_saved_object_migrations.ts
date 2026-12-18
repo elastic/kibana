@@ -10,7 +10,7 @@
 import { cloneDeep, get, omit, has, flow, forOwn, mapValues } from 'lodash';
 import type { SavedObjectMigrationFn, SavedObjectMigrationMap } from '@kbn/core/server';
 import { mergeSavedObjectMigrationMaps } from '@kbn/core/server';
-import type { MigrateFunctionsObject, MigrateFunction } from '@kbn/kibana-utils-plugin/common';
+import type { MigrateFunctionsObject, MigrateFunction } from '@kbn/kibana-utils-common';
 
 import type { SerializedSearchSourceFields } from '@kbn/data-plugin/common';
 import { DEFAULT_QUERY_LANGUAGE, isSerializedSearchSource } from '@kbn/data-plugin/common';

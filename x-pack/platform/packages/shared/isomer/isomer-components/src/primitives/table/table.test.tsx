@@ -9,8 +9,9 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createIsomerRuntime } from '@elastic/isomer-runtime';
 import { buildJsxShim } from '@elastic/isomer-sdk/author';
-import type { SlackBlock, SlackTableBlock } from '@elastic/isomer-sdk/slack';
+import type { SlackBlock } from '@elastic/isomer-sdk/slack';
 import { SLACK_LIMITS } from '@elastic/isomer-sdk/slack';
+import type { SlackTableBlock } from '../../lib';
 import { componentsPack, componentsPrimitives } from '../../pack';
 import type { TableNode } from '.';
 import { MAX_TABLE_CELLS } from './table';
@@ -96,7 +97,7 @@ describe('table', () => {
         rows: [['host-10'], ['host-9'], [null], ['host-1']],
         sort: { column: 0 },
       }).cells.map(([host]) => host)
-    ).toEqual(['Host', 'host-1', 'host-9', 'host-10', '']);
+    ).toEqual(['Host', 'host-1', 'host-9', 'host-10', '—']);
   });
 
   it('renders a native Slack table, numbers aligned right', () => {
@@ -114,7 +115,7 @@ describe('table', () => {
           ],
           [
             { type: 'raw_text', text: 'search' },
-            { type: 'raw_text', text: '' },
+            { type: 'raw_text', text: '—' },
           ],
           [
             { type: 'raw_text', text: 'checkout' },
@@ -184,15 +185,28 @@ describe('table', () => {
     expect(surfaces.text.renderNode(manyRows(1000)).split('\n')).toHaveLength(1002);
   });
 
-  it('cuts rows before its cells pass Slack’s character budget, and stays a table', () => {
-    const { blocks, table, cells } = slackTable(manyRows(60, () => 'x'.repeat(400)));
-    const used = cells.flat().reduce((total, cell) => total + cell.length, 0);
+  it.each<[string, TableNode]>([
+    ['full cells', manyRows(60, () => 'x'.repeat(400))],
+    [
+      'an empty cell, counted as the dash Slack shows in it',
+      {
+        type: 'table',
+        columns: [{ label: 'Name' }, { label: 'Note' }],
+        rows: Array.from({ length: 60 }, () => ['x'.repeat(399), null]),
+      },
+    ],
+  ])(
+    'cuts rows before its cells pass Slack’s character budget, and stays a table: %s',
+    (_name, node) => {
+      const { blocks, table, cells } = slackTable(node);
+      const used = cells.flat().reduce((total, cell) => total + cell.length, 0);
 
-    expect(table).toBeDefined();
-    expect(used).toBeLessThanOrEqual(SLACK_LIMITS.tableCellCharsPerMessage);
-    expect(cells).toHaveLength(25);
-    expect(blocks[1]).toMatchObject({ elements: [{ text: 'Showing 24 of 60 rows' }] });
-  });
+      expect(table).toBeDefined();
+      expect(used).toBeLessThanOrEqual(SLACK_LIMITS.tableCellCharsPerMessage);
+      expect(cells).toHaveLength(25);
+      expect(blocks[1]).toMatchObject({ elements: [{ text: 'Showing 24 of 60 rows' }] });
+    }
+  );
 
   it('prints its headings and "No rows" when empty', () => {
     const empty: TableNode = { ...services, rows: [] };

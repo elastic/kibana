@@ -8,6 +8,7 @@
 import { z } from '@kbn/zod/v4';
 import { transformConnectorsForExport } from './transform_connectors_for_export';
 import { actionTypeRegistryMock } from '../action_type_registry.mock';
+import { SpecVersionUnavailableError } from '../lib/errors';
 import type { ActionTypeRegistryContract } from '../types';
 import { getConnectorType } from '../fixtures';
 
@@ -298,5 +299,46 @@ describe('transform connector for export', () => {
     expect(
       transformConnectorsForExport([connector], actionTypeRegistry)[0].attributes
     ).not.toHaveProperty('uiamApiKeyExternal');
+  });
+
+  it('exports connectors with unavailable spec versions as missing secrets without failing', () => {
+    actionTypeRegistry.get.mockImplementation((id, version) => {
+      if (version === '1.4') {
+        throw new SpecVersionUnavailableError({
+          reason: 'not_loaded',
+          actionTypeId: id,
+          specVersion: version,
+        });
+      }
+      return connectorType;
+    });
+
+    const connectors = [
+      {
+        id: 'pinned-unloaded',
+        type: 'action',
+        attributes: {
+          actionTypeId: '.catalog-connector',
+          name: 'unloaded pin',
+          specVersion: '1.4',
+          isMissingSecrets: false,
+          config: {},
+          secrets: 'encrypted',
+        },
+        references: [],
+      },
+      connectorsWithNoSecrets[0],
+    ];
+
+    const exported = transformConnectorsForExport(connectors, actionTypeRegistry);
+
+    expect(exported).toHaveLength(2);
+    expect(exported[0].attributes).toMatchObject({
+      actionTypeId: '.catalog-connector',
+      specVersion: '1.4',
+      isMissingSecrets: true,
+      secrets: {},
+    });
+    expect(exported[1].attributes.isMissingSecrets).toBe(false);
   });
 });

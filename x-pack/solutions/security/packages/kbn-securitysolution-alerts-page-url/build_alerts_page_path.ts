@@ -17,6 +17,7 @@ const URL_PARAM_KEY = {
   filters: 'filters',
   timerange: 'timerange',
   pageFilter: 'pageFilters',
+  showBuildingBlockAlerts: 'showBuildingBlockAlerts',
 } as const;
 
 /** The tags analysts and workflows give an alert, as opposed to the rule's tags. */
@@ -94,11 +95,27 @@ const buildTagFilter = (tag: string): Filter => ({
   $state: { store: FilterStateStore.APP_STATE },
 });
 
-const buildPagePath = (filter: Filter, createdAt: string, keepOpenForMs?: number): string =>
+interface PagePathOptions {
+  /**
+   * Ask the page to show building-block alerts, which it hides by default, while the link is open.
+   * Set it when the link may select some, or a selected alert is missing from the page.
+   */
+  showBuildingBlockAlerts?: boolean;
+}
+
+const buildPagePath = (
+  filter: Filter,
+  createdAt: string,
+  {
+    keepOpenForMs,
+    showBuildingBlockAlerts = false,
+  }: { keepOpenForMs?: number } & PagePathOptions = {}
+): string =>
   [
     [URL_PARAM_KEY.filters, encode([filter])],
     [URL_PARAM_KEY.timerange, buildPageTimerange(createdAt, keepOpenForMs)],
     [URL_PARAM_KEY.pageFilter, ALL_STATUSES_PAGE_FILTER],
+    ...(showBuildingBlockAlerts ? [[URL_PARAM_KEY.showBuildingBlockAlerts, encode(true)]] : []),
   ]
     .map(([key, value], index) => `${index === 0 ? '?' : '&'}${key}=${encodePageParam(value)}`)
     .join('');
@@ -111,8 +128,15 @@ const buildPagePath = (filter: Filter, createdAt: string, keepOpenForMs?: number
 export const buildAlertsPagePath = (
   alertIds: readonly string[],
   createdAt: string,
-  { tags = [], dataViewId }: { tags?: readonly string[]; dataViewId?: string } = {}
-): string => buildPagePath(buildSelectionFilter({ alertIds, tags }, dataViewId), createdAt);
+  {
+    tags = [],
+    dataViewId,
+    showBuildingBlockAlerts,
+  }: { tags?: readonly string[]; dataViewId?: string } & PagePathOptions = {}
+): string =>
+  buildPagePath(buildSelectionFilter({ alertIds, tags }, dataViewId), createdAt, {
+    showBuildingBlockAlerts,
+  });
 
 /**
  * Same page as `buildAlertsPagePath`, filtered on one alert tag, so the link is the same size for any
@@ -121,5 +145,6 @@ export const buildAlertsPagePath = (
 export const buildAlertsPageTagPath = (
   tag: string,
   createdAt: string,
-  keepOpenForMs?: number
-): string => buildPagePath(buildTagFilter(tag), createdAt, keepOpenForMs);
+  { keepOpenForMs, showBuildingBlockAlerts }: { keepOpenForMs?: number } & PagePathOptions = {}
+): string =>
+  buildPagePath(buildTagFilter(tag), createdAt, { keepOpenForMs, showBuildingBlockAlerts });

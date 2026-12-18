@@ -46,6 +46,8 @@ export async function performEsql(
   }
 
   const types = castArray(type).filter((t) => allowedTypes.includes(t));
+  // A raw query skips the OLS read filters, so OLS cannot protect it.
+  helpers.ols.rejectUnsupported(types, 'esql');
   if (types.length === 0) {
     return EMPTY_ESQL_RESPONSE;
   }

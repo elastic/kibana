@@ -20,6 +20,7 @@ import {
   enableFilter,
   disableFilter,
   toggleFilterNegated,
+  isEsqlFilter,
   pinFilter,
   unpinFilter,
   COMPARE_ALL_OPTIONS,
@@ -318,7 +319,10 @@ export function useQueryBarMenuPanels({
 
   const onPinAll = () => {
     reportUiCounter?.(METRIC_TYPE.CLICK, `filter:pin_all`);
-    const pinnedFilters = filters?.map(pinFilter);
+    // The other apps, like Discover, don't apply an ES|QL filter, so it is not pinned
+    const pinnedFilters = filters?.map((filter) =>
+      isEsqlFilter(filter) ? filter : pinFilter(filter)
+    );
     if (pinnedFilters) {
       onFiltersUpdated?.(pinnedFilters);
     }

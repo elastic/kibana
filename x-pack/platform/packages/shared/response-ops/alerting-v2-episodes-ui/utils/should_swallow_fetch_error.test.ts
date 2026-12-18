@@ -5,7 +5,11 @@
  * 2.0.
  */
 
-import { isPrivilegeFetchError, shouldSwallowFetchError } from './should_swallow_fetch_error';
+import {
+  hasFetchError,
+  isPrivilegeFetchError,
+  shouldSwallowFetchError,
+} from './should_swallow_fetch_error';
 
 const httpError = (status: number, extras: Record<string, unknown> = {}) => ({
   name: 'Error',
@@ -114,5 +118,25 @@ describe('isPrivilegeFetchError', () => {
     expect(isPrivilegeFetchError(httpError(503))).toBe(false);
     expect(isPrivilegeFetchError(httpError(500))).toBe(false);
     expect(isPrivilegeFetchError(abortError)).toBe(false);
+  });
+});
+
+describe('hasFetchError', () => {
+  it('is true when the whole query failed', () => {
+    expect(hasFetchError(new Error('failed'), [])).toBe(true);
+  });
+
+  it('is true when a source failed with an error that is not swallowed', () => {
+    expect(hasFetchError(null, [{ error: httpError(500) }])).toBe(true);
+  });
+
+  it('is false when every source error is swallowed', () => {
+    expect(hasFetchError(undefined, [{ error: httpError(403) }, { error: httpError(503) }])).toBe(
+      false
+    );
+  });
+
+  it('is false without errors', () => {
+    expect(hasFetchError(null, [])).toBe(false);
   });
 });

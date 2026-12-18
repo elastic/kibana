@@ -6,6 +6,7 @@
  */
 
 import { executeWorkflow } from '@kbn/agent-builder-tools-base/workflows';
+import type { PluginStartContract as ActionsPluginStart } from '@kbn/actions-plugin/server';
 import type { ToolHandlerStandardReturn } from '@kbn/agent-builder-server/tools';
 import { ExecutionStatus } from '@kbn/workflows';
 import { WORKFLOW_YAML_ATTACHMENT_TYPE } from '@kbn/workflows/common/constants';
@@ -14,7 +15,10 @@ import { ConfirmationStatus } from '@kbn/agent-builder-common/agents/prompts';
 import type { ToolHandlerContext } from '@kbn/agent-builder-server';
 
 type ToolCallSource = ToolHandlerContext['callContext']['callSource'];
-import { executeWorkflowTool } from './execute_workflow';
+import { loggerMock } from '@kbn/logging-mocks';
+import { executeWorkflowTool as createExecuteWorkflowTool } from './execute_workflow';
+
+const getActions = () => ({}) as ActionsPluginStart;
 
 jest.mock('@kbn/agent-builder-tools-base/workflows', () => {
   const actual = jest.requireActual('@kbn/agent-builder-tools-base/workflows');
@@ -23,6 +27,11 @@ jest.mock('@kbn/agent-builder-tools-base/workflows', () => {
     executeWorkflow: jest.fn(),
   };
 });
+
+const logger = loggerMock.create();
+const executeWorkflowTool = (
+  deps: Omit<Parameters<typeof createExecuteWorkflowTool>[0], 'logger'>
+) => createExecuteWorkflowTool({ ...deps, logger });
 
 const executeWorkflowMock = executeWorkflow as jest.MockedFunction<typeof executeWorkflow>;
 
@@ -79,7 +88,7 @@ describe('executeWorkflowTool', () => {
           prompt: { type: 'confirmation', ...definition },
         })),
       },
-    } as any);
+    }) as any;
 
   beforeEach(() => {
     executeWorkflowMock.mockReset();
@@ -87,7 +96,7 @@ describe('executeWorkflowTool', () => {
 
   it('executes a saved workflow when only `workflowId` is provided', async () => {
     executeWorkflowMock.mockResolvedValueOnce({ success: true, execution: successExecution });
-    const tool = executeWorkflowTool({ workflowsManagement, getSecurity });
+    const tool = executeWorkflowTool({ workflowsManagement, getSecurity, getActions });
 
     const result = await invokeHandler(
       tool,
@@ -110,6 +119,67 @@ describe('executeWorkflowTool', () => {
     });
   });
 
+  describe('availability', () => {
+    const securityWith = (atSpace: jest.Mock) => () =>
+      ({
+        authz: {
+          actions: { api: { get: (a: string) => `api:${a}` } },
+          checkPrivilegesWithRequest: () => ({ atSpace }),
+        },
+      }) as any;
+    const getAvailabilityWith = (
+      isWorkflowsAvailable: boolean,
+      securityGetter: Parameters<typeof executeWorkflowTool>[0]['getSecurity']
+    ) =>
+      executeWorkflowTool({
+        workflowsManagement: { management: { isWorkflowsAvailable } } as any,
+        getSecurity: securityGetter,
+        getActions,
+      }).availability!.handler({ request: {} as any, uiSettings: {} as any, spaceId: 'default' });
+    const getAvailability = (isWorkflowsAvailable: boolean, atSpace: jest.Mock) =>
+      getAvailabilityWith(isWorkflowsAvailable, securityWith(atSpace));
+
+    it('caches the result per space and principal', () => {
+      const tool = executeWorkflowTool({ workflowsManagement, getSecurity, getActions });
+
+      expect(tool.availability?.cacheMode).toBe('space-user');
+    });
+
+    it('is available when Workflows is available and the caller can execute workflows', async () => {
+      const atSpace = jest.fn().mockResolvedValue({ hasAllRequested: true });
+
+      await expect(getAvailability(true, atSpace)).resolves.toEqual({ status: 'available' });
+    });
+
+    it('is available when the Security plugin is disabled', async () => {
+      await expect(getAvailabilityWith(true, () => undefined)).resolves.toEqual({
+        status: 'available',
+      });
+    });
+
+    it('logs a warning when the privilege check fails', async () => {
+      const atSpace = jest.fn().mockRejectedValue(new Error('es down'));
+
+      await getAvailability(true, atSpace);
+
+      expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('es down'));
+    });
+
+    it.each([
+      ['Workflows is not available', false, jest.fn().mockResolvedValue({ hasAllRequested: true })],
+      [
+        'the caller lacks the privilege',
+        true,
+        jest.fn().mockResolvedValue({ hasAllRequested: false }),
+      ],
+      ['the privilege check fails', true, jest.fn().mockRejectedValue(new Error('es down'))],
+    ])('is unavailable when %s', async (_case, isWorkflowsAvailable, atSpace) => {
+      await expect(getAvailability(isWorkflowsAvailable, atSpace)).resolves.toMatchObject({
+        status: 'unavailable',
+      });
+    });
+  });
+
   it.each([{ workflowId: 'wf-1' }, { yaml: 'name: Inline workflow' }, { attachmentId: 'att-1' }])(
     'does not execute %j when the caller lacks execute privilege',
     async (input) => {
@@ -120,8 +190,12 @@ describe('executeWorkflowTool', () => {
             actions: { api: { get: (a: string) => `api:${a}` } },
             checkPrivilegesWithRequest: () => ({ atSpace }),
           },
-        } as any);
-      const tool = executeWorkflowTool({ workflowsManagement, getSecurity: denyingSecurity });
+        }) as any;
+      const tool = executeWorkflowTool({
+        workflowsManagement,
+        getSecurity: denyingSecurity,
+        getActions,
+      });
 
       const result = await invokeHandler(
         tool,
@@ -144,7 +218,7 @@ describe('executeWorkflowTool', () => {
 
   it('executes an inline yaml workflow when only `yaml` is provided', async () => {
     executeWorkflowMock.mockResolvedValueOnce({ success: true, execution: successExecution });
-    const tool = executeWorkflowTool({ workflowsManagement, getSecurity });
+    const tool = executeWorkflowTool({ workflowsManagement, getSecurity, getActions });
 
     await invokeHandler(
       tool,
@@ -177,7 +251,7 @@ describe('executeWorkflowTool', () => {
         },
       },
     });
-    const tool = executeWorkflowTool({ workflowsManagement, getSecurity });
+    const tool = executeWorkflowTool({ workflowsManagement, getSecurity, getActions });
 
     await invokeHandler(tool, { attachmentId: 'att-1', inputs: { b: 2 } }, buildContext({ get }));
 
@@ -194,7 +268,7 @@ describe('executeWorkflowTool', () => {
 
   it('forwards `waitForCompletion: false`', async () => {
     executeWorkflowMock.mockResolvedValueOnce({ success: true, execution: successExecution });
-    const tool = executeWorkflowTool({ workflowsManagement, getSecurity });
+    const tool = executeWorkflowTool({ workflowsManagement, getSecurity, getActions });
 
     await invokeHandler(tool, { workflowId: 'wf-1', waitForCompletion: false }, buildContext());
 
@@ -204,7 +278,7 @@ describe('executeWorkflowTool', () => {
   });
 
   it('returns an error result when zero modes are provided', async () => {
-    const tool = executeWorkflowTool({ workflowsManagement, getSecurity });
+    const tool = executeWorkflowTool({ workflowsManagement, getSecurity, getActions });
     const result = await invokeHandler(tool, {}, buildContext());
     expect(executeWorkflowMock).not.toHaveBeenCalled();
     expect(result.results[0].type).toBe('error');
@@ -212,7 +286,7 @@ describe('executeWorkflowTool', () => {
   });
 
   it('returns an error result when two modes are provided', async () => {
-    const tool = executeWorkflowTool({ workflowsManagement, getSecurity });
+    const tool = executeWorkflowTool({ workflowsManagement, getSecurity, getActions });
     const result = await invokeHandler(
       tool,
       {
@@ -226,7 +300,7 @@ describe('executeWorkflowTool', () => {
   });
 
   it('returns an error result when all three modes are provided', async () => {
-    const tool = executeWorkflowTool({ workflowsManagement, getSecurity });
+    const tool = executeWorkflowTool({ workflowsManagement, getSecurity, getActions });
     const result = await invokeHandler(
       tool,
       {
@@ -241,7 +315,7 @@ describe('executeWorkflowTool', () => {
   });
 
   it('returns an error result when the attachment is missing', async () => {
-    const tool = executeWorkflowTool({ workflowsManagement, getSecurity });
+    const tool = executeWorkflowTool({ workflowsManagement, getSecurity, getActions });
     const result = await invokeHandler(
       tool,
       { attachmentId: 'missing' },
@@ -253,7 +327,7 @@ describe('executeWorkflowTool', () => {
   });
 
   it('returns an error result when the attachment is not a workflow yaml attachment', async () => {
-    const tool = executeWorkflowTool({ workflowsManagement, getSecurity });
+    const tool = executeWorkflowTool({ workflowsManagement, getSecurity, getActions });
     const result = await invokeHandler(
       tool,
       { attachmentId: 'att-wrong' },
@@ -273,7 +347,7 @@ describe('executeWorkflowTool', () => {
 
   it('returns an error result when the helper reports failure', async () => {
     executeWorkflowMock.mockResolvedValueOnce({ success: false, error: 'boom' });
-    const tool = executeWorkflowTool({ workflowsManagement, getSecurity });
+    const tool = executeWorkflowTool({ workflowsManagement, getSecurity, getActions });
     const result = await invokeHandler(tool, { workflowId: 'wf-1' }, buildContext());
     expect(result.results[0].type).toBe('error');
     expect(JSON.stringify(result.results[0])).toContain('boom');
@@ -308,7 +382,7 @@ steps:
 `;
 
     it('asks before running inline YAML with an unsafe step', async () => {
-      const tool = executeWorkflowTool({ workflowsManagement, getSecurity });
+      const tool = executeWorkflowTool({ workflowsManagement, getSecurity, getActions });
       const context = buildContext({ interactive: true });
 
       const result = (await tool.handler({ yaml: UNSAFE_YAML } as never, context)) as any;
@@ -321,7 +395,7 @@ steps:
 
     it('runs without asking when every step is safe', async () => {
       executeWorkflowMock.mockResolvedValueOnce({ success: true, execution: successExecution });
-      const tool = executeWorkflowTool({ workflowsManagement, getSecurity });
+      const tool = executeWorkflowTool({ workflowsManagement, getSecurity, getActions });
       const context = buildContext({ interactive: true });
 
       await tool.handler({ yaml: SAFE_YAML } as never, context);
@@ -335,6 +409,7 @@ steps:
       const tool = executeWorkflowTool({
         workflowsManagement: { management: { getWorkflow } } as any,
         getSecurity,
+        getActions,
       });
       const context = buildContext({ interactive: true });
 
@@ -357,10 +432,11 @@ steps:
             actions: { api: { get: (a: string) => `api:${a}` } },
             checkPrivilegesWithRequest: () => ({ atSpace }),
           },
-        } as any);
+        }) as any;
       const tool = executeWorkflowTool({
         workflowsManagement: { management: { getWorkflow } } as any,
         getSecurity: executeOnlySecurity,
+        getActions,
       });
       const context = buildContext({ interactive: true });
 
@@ -374,7 +450,7 @@ steps:
 
     it('runs after the user accepts', async () => {
       executeWorkflowMock.mockResolvedValueOnce({ success: true, execution: successExecution });
-      const tool = executeWorkflowTool({ workflowsManagement, getSecurity });
+      const tool = executeWorkflowTool({ workflowsManagement, getSecurity, getActions });
       const context = buildContext({
         interactive: true,
         promptStatus: ConfirmationStatus.accepted,
@@ -386,7 +462,7 @@ steps:
     });
 
     it('does not run after the user declines', async () => {
-      const tool = executeWorkflowTool({ workflowsManagement, getSecurity });
+      const tool = executeWorkflowTool({ workflowsManagement, getSecurity, getActions });
       const context = buildContext({
         interactive: true,
         promptStatus: ConfirmationStatus.rejected,
@@ -399,7 +475,7 @@ steps:
     });
 
     it('refuses an agent run with unsafe steps when no user is present', async () => {
-      const tool = executeWorkflowTool({ workflowsManagement, getSecurity });
+      const tool = executeWorkflowTool({ workflowsManagement, getSecurity, getActions });
       const context = buildContext({ interactive: false, callSource: 'agent' });
 
       const result = await invokeHandler(tool, { yaml: UNSAFE_YAML }, context);
@@ -411,7 +487,7 @@ steps:
 
     it('runs an agent run with only safe steps when no user is present', async () => {
       executeWorkflowMock.mockResolvedValueOnce({ success: true, execution: successExecution });
-      const tool = executeWorkflowTool({ workflowsManagement, getSecurity });
+      const tool = executeWorkflowTool({ workflowsManagement, getSecurity, getActions });
 
       await tool.handler(
         { yaml: SAFE_YAML } as never,
@@ -423,7 +499,7 @@ steps:
 
     it('runs an agent run with unsafe steps that pre-approved workflows.*', async () => {
       executeWorkflowMock.mockResolvedValueOnce({ success: true, execution: successExecution });
-      const tool = executeWorkflowTool({ workflowsManagement, getSecurity });
+      const tool = executeWorkflowTool({ workflowsManagement, getSecurity, getActions });
 
       await tool.handler(
         { yaml: UNSAFE_YAML } as never,
@@ -439,7 +515,7 @@ steps:
 
     it('keeps running a call from an MCP client without a prompt', async () => {
       executeWorkflowMock.mockResolvedValueOnce({ success: true, execution: successExecution });
-      const tool = executeWorkflowTool({ workflowsManagement, getSecurity });
+      const tool = executeWorkflowTool({ workflowsManagement, getSecurity, getActions });
       const context = buildContext({ interactive: false, callSource: 'mcp' });
 
       await tool.handler({ yaml: UNSAFE_YAML } as never, context);
@@ -449,7 +525,7 @@ steps:
     });
 
     it('shows the step parameters and the run inputs', async () => {
-      const tool = executeWorkflowTool({ workflowsManagement, getSecurity });
+      const tool = executeWorkflowTool({ workflowsManagement, getSecurity, getActions });
       const context = buildContext({ interactive: true });
 
       const result = (await tool.handler(
@@ -473,13 +549,14 @@ steps:
         }));
       const tool = executeWorkflowTool({
         workflowsManagement: { management: { getWorkflow } } as any,
+        getActions,
         getSecurity: () =>
           ({
             authz: {
               actions: { api: { get: (a: string) => `api:${a}` } },
               checkPrivilegesWithRequest: () => ({ atSpace }),
             },
-          } as any),
+          }) as any,
       });
 
       const result = (await tool.handler(
@@ -496,6 +573,7 @@ steps:
       const tool = executeWorkflowTool({
         workflowsManagement: { management: { getWorkflow } } as any,
         getSecurity,
+        getActions,
       });
       const first = buildContext({ interactive: true });
       await tool.handler({ workflowId: 'wf-1' } as never, first);
@@ -521,6 +599,7 @@ steps:
       const tool = executeWorkflowTool({
         workflowsManagement: { management: { getWorkflow } } as any,
         getSecurity,
+        getActions,
       });
       const first = buildContext({ interactive: true });
       await tool.handler({ workflowId: 'wf-1' } as never, first);
@@ -536,7 +615,7 @@ steps:
     });
 
     it('asks when the steps cannot be read because of a recursive alias', async () => {
-      const tool = executeWorkflowTool({ workflowsManagement, getSecurity });
+      const tool = executeWorkflowTool({ workflowsManagement, getSecurity, getActions });
 
       const result = (await tool.handler(
         { yaml: 'name: &a\n  b: *a\nsteps:\n  - name: log\n    type: console\n' } as never,
@@ -549,7 +628,7 @@ steps:
 
     it('skips the prompt when the run pre-approved the execute_api selector', async () => {
       executeWorkflowMock.mockResolvedValueOnce({ success: true, execution: successExecution });
-      const tool = executeWorkflowTool({ workflowsManagement, getSecurity });
+      const tool = executeWorkflowTool({ workflowsManagement, getSecurity, getActions });
       const context = buildContext({
         interactive: true,
         autoApprovedApis: [{ target: 'kibana', api: 'workflows.post-workflows-test' }],

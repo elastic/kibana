@@ -5,7 +5,13 @@
  * 2.0.
  */
 
-import type { CoreSetup, CoreStart, Plugin, PluginInitializerContext } from '@kbn/core/server';
+import type {
+  CoreSetup,
+  CoreStart,
+  Logger,
+  Plugin,
+  PluginInitializerContext,
+} from '@kbn/core/server';
 import type {
   ContextEngineAgentBuilderPluginSetup,
   ContextEngineAgentBuilderPluginStart,
@@ -15,16 +21,17 @@ import type {
 import { registerContextEngineAgentBuilderIntegration } from './register_agent_builder_integration';
 import { registerContextEngineInferenceFeatures } from './register_inference_features';
 
-export class ContextEngineAgentBuilderPlugin
-  implements
-    Plugin<
-      ContextEngineAgentBuilderPluginSetup,
-      ContextEngineAgentBuilderPluginStart,
-      ContextEngineAgentBuilderSetupDependencies,
-      ContextEngineAgentBuilderStartDependencies
-    >
-{
-  constructor(_initializerContext: PluginInitializerContext) {}
+export class ContextEngineAgentBuilderPlugin implements Plugin<
+  ContextEngineAgentBuilderPluginSetup,
+  ContextEngineAgentBuilderPluginStart,
+  ContextEngineAgentBuilderSetupDependencies,
+  ContextEngineAgentBuilderStartDependencies
+> {
+  private readonly logger: Logger;
+
+  constructor(initializerContext: PluginInitializerContext) {
+    this.logger = initializerContext.logger.get();
+  }
 
   setup(
     coreSetup: CoreSetup<
@@ -37,6 +44,7 @@ export class ContextEngineAgentBuilderPlugin
       coreSetup,
       agentBuilder: setupDeps.agentBuilder,
       workflowsManagement: setupDeps.workflowsManagement.management,
+      logger: this.logger,
     });
 
     if (setupDeps.searchInferenceEndpoints) {

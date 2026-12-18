@@ -92,7 +92,7 @@ describe('Workday', () => {
       const result = await Workday.actions.whoAmI.handler(mockContext, {});
 
       expect(mockClient.get).toHaveBeenCalledWith(
-        'https://mycompany.workday.com/ccx/api/common/v1/mycompany/workers/me',
+        'https://mycompany.workday.com/api/common/v1/mycompany/workers/me',
         {}
       );
       expect(result).toEqual(mockResponse.data);
@@ -110,8 +110,16 @@ describe('Workday', () => {
       const mockResponse = {
         data: {
           data: [
-            { id: 'wid-001', descriptor: 'Jane Smith', businessTitle: 'Software Engineer' },
-            { id: 'wid-002', descriptor: 'John Doe', businessTitle: 'Product Manager' },
+            {
+              id: '3aa5550b7fe348b98d7b5741afc65534',
+              descriptor: 'Jane Smith',
+              businessTitle: 'Software Engineer',
+            },
+            {
+              id: '8bb6661c80f459c09e8c6852b0d76645',
+              descriptor: 'John Doe',
+              businessTitle: 'Product Manager',
+            },
           ],
           total: 2,
         },
@@ -123,7 +131,7 @@ describe('Workday', () => {
       })) as WorkdayListResponse;
 
       expect(mockClient.get).toHaveBeenCalledWith(
-        'https://mycompany.workday.com/ccx/api/common/v1/mycompany/workers',
+        'https://mycompany.workday.com/api/common/v1/mycompany/workers',
         { params: { limit: 20 } }
       );
       expect(result).toEqual(mockResponse.data);
@@ -132,7 +140,13 @@ describe('Workday', () => {
     it('should search workers by name', async () => {
       const mockResponse = {
         data: {
-          data: [{ id: 'wid-001', descriptor: 'Jane Smith', businessTitle: 'Software Engineer' }],
+          data: [
+            {
+              id: '3aa5550b7fe348b98d7b5741afc65534',
+              descriptor: 'Jane Smith',
+              businessTitle: 'Software Engineer',
+            },
+          ],
           total: 1,
         },
       };
@@ -145,7 +159,7 @@ describe('Workday', () => {
       });
 
       expect(mockClient.get).toHaveBeenCalledWith(
-        'https://mycompany.workday.com/ccx/api/common/v1/mycompany/workers',
+        'https://mycompany.workday.com/api/common/v1/mycompany/workers',
         { params: { limit: 10, offset: 0, search: 'Jane' } }
       );
     });
@@ -160,7 +174,7 @@ describe('Workday', () => {
       await Workday.actions.searchWorkers.handler(ctxWithTrailingSlash, { limit: 20 });
 
       expect(mockClient.get).toHaveBeenCalledWith(
-        'https://mycompany.workday.com/ccx/api/common/v1/mycompany/workers',
+        'https://mycompany.workday.com/api/common/v1/mycompany/workers',
         { params: { limit: 20 } }
       );
     });
@@ -178,7 +192,7 @@ describe('Workday', () => {
     it('should retrieve a worker by WID', async () => {
       const mockResponse = {
         data: {
-          id: 'wid-001',
+          id: '3aa5550b7fe348b98d7b5741afc65534',
           descriptor: 'Jane Smith',
           businessTitle: 'Software Engineer',
           primarySupervisoryOrganization: { id: 'org-001', descriptor: 'Engineering' },
@@ -188,23 +202,23 @@ describe('Workday', () => {
       mockClient.get.mockResolvedValue(mockResponse);
 
       const result = (await Workday.actions.getWorker.handler(mockContext, {
-        workerId: 'wid-001',
+        workerId: '3aa5550b7fe348b98d7b5741afc65534',
       })) as WorkdayItemResponse;
 
       expect(mockClient.get).toHaveBeenCalledWith(
-        'https://mycompany.workday.com/ccx/api/common/v1/mycompany/workers/wid-001',
+        'https://mycompany.workday.com/api/common/v1/mycompany/workers/3aa5550b7fe348b98d7b5741afc65534',
         {}
       );
       expect(result).toEqual(mockResponse.data);
     });
 
     it('should URL-encode the workerId', async () => {
-      mockClient.get.mockResolvedValue({ data: { id: 'wid special' } });
+      mockClient.get.mockResolvedValue({ data: { id: 'Employee_ID=21/001' } });
 
-      await Workday.actions.getWorker.handler(mockContext, { workerId: 'wid special/path' });
+      await Workday.actions.getWorker.handler(mockContext, { workerId: 'Employee_ID=21/001' });
 
       expect(mockClient.get).toHaveBeenCalledWith(
-        'https://mycompany.workday.com/ccx/api/common/v1/mycompany/workers/wid%20special%2Fpath',
+        'https://mycompany.workday.com/api/common/v1/mycompany/workers/Employee_ID%3D21%2F001',
         {}
       );
     });
@@ -236,24 +250,23 @@ describe('Workday', () => {
       })) as WorkdayListResponse;
 
       expect(mockClient.get).toHaveBeenCalledWith(
-        'https://mycompany.workday.com/ccx/api/common/v1/mycompany/organizations',
+        'https://mycompany.workday.com/api/common/v1/mycompany/organizations',
         { params: { limit: 20 } }
       );
       expect(result).toEqual(mockResponse.data);
     });
 
-    it('should filter organizations by type', async () => {
+    it('should page organizations with limit and offset', async () => {
       mockClient.get.mockResolvedValue({ data: { data: [], total: 0 } });
 
       await Workday.actions.listOrganizations.handler(mockContext, {
-        type: 'supervisory',
         limit: 50,
         offset: 10,
       });
 
       expect(mockClient.get).toHaveBeenCalledWith(
-        'https://mycompany.workday.com/ccx/api/common/v1/mycompany/organizations',
-        { params: { limit: 50, offset: 10, type: 'supervisory' } }
+        'https://mycompany.workday.com/api/common/v1/mycompany/organizations',
+        { params: { limit: 50, offset: 10 } }
       );
     });
 
@@ -283,7 +296,7 @@ describe('Workday', () => {
       })) as WorkdayItemResponse;
 
       expect(mockClient.get).toHaveBeenCalledWith(
-        'https://mycompany.workday.com/ccx/api/common/v1/mycompany/organizations/org-001',
+        'https://mycompany.workday.com/api/common/v1/mycompany/organizations/org-001',
         {}
       );
       expect(result).toEqual(mockResponse.data);
@@ -304,7 +317,7 @@ describe('Workday', () => {
         data: {
           data: [
             {
-              id: 'job-001',
+              id: 'c7d0b3e1a2f94e5d8b6a1f2e3d4c5b6a',
               descriptor: 'Senior Software Engineer',
               status: 'open',
               location: 'San Francisco, CA',
@@ -320,24 +333,23 @@ describe('Workday', () => {
       })) as WorkdayListResponse;
 
       expect(mockClient.get).toHaveBeenCalledWith(
-        'https://mycompany.workday.com/ccx/api/recruiting/v4/mycompany/jobPostings',
+        'https://mycompany.workday.com/api/recruiting/v4/mycompany/jobPostings',
         { params: { limit: 20 } }
       );
       expect(result).toEqual(mockResponse.data);
     });
 
-    it('should filter job postings by status', async () => {
+    it('should page job postings with limit and offset', async () => {
       mockClient.get.mockResolvedValue({ data: { data: [], total: 0 } });
 
       await Workday.actions.listJobPostings.handler(mockContext, {
-        status: 'open',
         limit: 10,
         offset: 5,
       });
 
       expect(mockClient.get).toHaveBeenCalledWith(
-        'https://mycompany.workday.com/ccx/api/recruiting/v4/mycompany/jobPostings',
-        { params: { limit: 10, offset: 5, status: 'open' } }
+        'https://mycompany.workday.com/api/recruiting/v4/mycompany/jobPostings',
+        { params: { limit: 10, offset: 5 } }
       );
     });
 
@@ -354,7 +366,7 @@ describe('Workday', () => {
     it('should retrieve a job posting by WID', async () => {
       const mockResponse = {
         data: {
-          id: 'job-001',
+          id: 'c7d0b3e1a2f94e5d8b6a1f2e3d4c5b6a',
           descriptor: 'Senior Software Engineer',
           jobDescription: 'Full description of the role...',
           location: 'San Francisco, CA',
@@ -365,11 +377,11 @@ describe('Workday', () => {
       mockClient.get.mockResolvedValue(mockResponse);
 
       const result = (await Workday.actions.getJobPosting.handler(mockContext, {
-        jobPostingId: 'job-001',
+        jobPostingId: 'c7d0b3e1a2f94e5d8b6a1f2e3d4c5b6a',
       })) as WorkdayItemResponse;
 
       expect(mockClient.get).toHaveBeenCalledWith(
-        'https://mycompany.workday.com/ccx/api/recruiting/v4/mycompany/jobPostings/job-001',
+        'https://mycompany.workday.com/api/recruiting/v4/mycompany/jobPostings/c7d0b3e1a2f94e5d8b6a1f2e3d4c5b6a',
         {}
       );
       expect(result).toEqual(mockResponse.data);
@@ -386,12 +398,14 @@ describe('Workday', () => {
 
   describe('test handler', () => {
     it('should return success when API is accessible', async () => {
-      mockClient.get.mockResolvedValue({ data: { data: [{ id: 'wid-001' }], total: 1 } });
+      mockClient.get.mockResolvedValue({
+        data: { data: [{ id: '3aa5550b7fe348b98d7b5741afc65534' }], total: 1 },
+      });
 
       const result = await Workday.test.handler(mockContext);
 
       expect(mockClient.get).toHaveBeenCalledWith(
-        'https://mycompany.workday.com/ccx/api/common/v1/mycompany/workers',
+        'https://mycompany.workday.com/api/common/v1/mycompany/workers',
         { params: { limit: 1 } }
       );
       expect(result.message).toBe('Successfully connected to Workday');
@@ -430,12 +444,12 @@ describe('Workday', () => {
       mockClient.get.mockResolvedValue(mockResponse);
 
       const result = (await Workday.actions.getDirectReports.handler(mockContext, {
-        workerId: 'wid-001',
+        workerId: '3aa5550b7fe348b98d7b5741afc65534',
         limit: 20,
       })) as WorkdayListResponse;
 
       expect(mockClient.get).toHaveBeenCalledWith(
-        'https://mycompany.workday.com/ccx/api/common/v1/mycompany/workers/wid-001/directReports',
+        'https://mycompany.workday.com/api/common/v1/mycompany/workers/3aa5550b7fe348b98d7b5741afc65534/directReports',
         { params: { limit: 20 } }
       );
       expect(result).toEqual(mockResponse.data);
@@ -466,13 +480,13 @@ describe('Workday', () => {
       mockClient.get.mockResolvedValue(mockResponse);
 
       const result = (await Workday.actions.getTimeOffBalance.handler(mockContext, {
-        workerId: 'wid-001',
+        workerId: '3aa5550b7fe348b98d7b5741afc65534',
         limit: 20,
       })) as WorkdayListResponse;
 
       expect(mockClient.get).toHaveBeenCalledWith(
-        'https://mycompany.workday.com/ccx/api/absenceManagement/v5/mycompany/balances',
-        { params: { limit: 20, worker: 'wid-001' } }
+        'https://mycompany.workday.com/api/absenceManagement/v5/mycompany/balances',
+        { params: { limit: 20, worker: '3aa5550b7fe348b98d7b5741afc65534' } }
       );
       expect(result).toEqual(mockResponse.data);
     });
@@ -483,7 +497,7 @@ describe('Workday', () => {
       await Workday.actions.getTimeOffBalance.handler(mockContext, { limit: 20 });
 
       expect(mockClient.get).toHaveBeenCalledWith(
-        'https://mycompany.workday.com/ccx/api/absenceManagement/v5/mycompany/balances',
+        'https://mycompany.workday.com/api/absenceManagement/v5/mycompany/balances',
         { params: { limit: 20, worker: 'me' } }
       );
     });
@@ -492,7 +506,9 @@ describe('Workday', () => {
       mockClient.get.mockRejectedValue(new Error('Forbidden'));
 
       await expect(
-        Workday.actions.getTimeOffBalance.handler(mockContext, { workerId: 'wid-001' })
+        Workday.actions.getTimeOffBalance.handler(mockContext, {
+          workerId: '3aa5550b7fe348b98d7b5741afc65534',
+        })
       ).rejects.toThrow('Forbidden');
     });
   });
@@ -515,14 +531,14 @@ describe('Workday', () => {
       mockClient.get.mockResolvedValue(mockResponse);
 
       const result = (await Workday.actions.listTimeOffEntries.handler(mockContext, {
-        workerId: 'wid-001',
+        workerId: '3aa5550b7fe348b98d7b5741afc65534',
         fromDate: '2025-01-01',
         toDate: '2025-12-31',
         limit: 20,
       })) as WorkdayListResponse;
 
       expect(mockClient.get).toHaveBeenCalledWith(
-        'https://mycompany.workday.com/ccx/api/absenceManagement/v5/mycompany/workers/wid-001/timeOffDetails',
+        'https://mycompany.workday.com/api/absenceManagement/v5/mycompany/workers/3aa5550b7fe348b98d7b5741afc65534/timeOffDetails',
         { params: { limit: 20, fromDate: '2025-01-01', toDate: '2025-12-31' } }
       );
       expect(result).toEqual(mockResponse.data);
@@ -535,7 +551,7 @@ describe('Workday', () => {
       await Workday.actions.listTimeOffEntries.handler(mockContext, { limit: 20 });
 
       expect(mockClient.get).toHaveBeenCalledWith(
-        'https://mycompany.workday.com/ccx/api/absenceManagement/v5/mycompany/workers/me/timeOffDetails',
+        'https://mycompany.workday.com/api/absenceManagement/v5/mycompany/workers/me/timeOffDetails',
         { params: { limit: 20 } }
       );
     });
@@ -544,7 +560,9 @@ describe('Workday', () => {
       mockClient.get.mockRejectedValue(new Error('Forbidden'));
 
       await expect(
-        Workday.actions.listTimeOffEntries.handler(mockContext, { workerId: 'wid-001' })
+        Workday.actions.listTimeOffEntries.handler(mockContext, {
+          workerId: '3aa5550b7fe348b98d7b5741afc65534',
+        })
       ).rejects.toThrow('Forbidden');
     });
   });
@@ -567,7 +585,7 @@ describe('Workday', () => {
       })) as WorkdayListResponse;
 
       expect(mockClient.get).toHaveBeenCalledWith(
-        'https://mycompany.workday.com/ccx/api/absenceManagement/v5/mycompany/workers/me/eligibleAbsenceTypes',
+        'https://mycompany.workday.com/api/absenceManagement/v5/mycompany/workers/me/eligibleAbsenceTypes',
         { params: { limit: 20 } }
       );
       expect(result).toEqual(mockResponse.data);
@@ -605,7 +623,7 @@ describe('Workday', () => {
       })) as WorkdayListResponse;
 
       expect(mockClient.get).toHaveBeenCalledWith(
-        'https://mycompany.workday.com/ccx/api/common/v1/mycompany/workers/me/inboxTasks',
+        'https://mycompany.workday.com/api/common/v1/mycompany/workers/me/inboxTasks',
         { params: { limit: 100 } }
       );
       expect(result).toEqual(mockResponse.data);
@@ -617,7 +635,7 @@ describe('Workday', () => {
       await Workday.actions.listInboxTasks.handler(mockContext, { limit: 75 });
 
       expect(mockClient.get).toHaveBeenCalledWith(
-        'https://mycompany.workday.com/ccx/api/common/v1/mycompany/workers/me/inboxTasks',
+        'https://mycompany.workday.com/api/common/v1/mycompany/workers/me/inboxTasks',
         { params: { limit: 75 } }
       );
     });
@@ -628,7 +646,7 @@ describe('Workday', () => {
       await Workday.actions.listInboxTasks.handler(mockContext, { limit: 50, offset: 50 });
 
       expect(mockClient.get).toHaveBeenCalledWith(
-        'https://mycompany.workday.com/ccx/api/common/v1/mycompany/workers/me/inboxTasks',
+        'https://mycompany.workday.com/api/common/v1/mycompany/workers/me/inboxTasks',
         { params: { limit: 50, offset: 50 } }
       );
     });
@@ -687,7 +705,7 @@ describe('Workday', () => {
       })) as WorkdayListResponse;
 
       expect(mockClient.get).toHaveBeenCalledWith(
-        'https://mycompany.workday.com/ccx/api/recruiting/v4/mycompany/candidates',
+        'https://mycompany.workday.com/api/recruiting/v4/mycompany/candidates',
         { params: { limit: 20 } }
       );
       expect(result).toEqual(mockResponse.data);
@@ -704,7 +722,7 @@ describe('Workday', () => {
       });
 
       expect(mockClient.get).toHaveBeenCalledWith(
-        'https://mycompany.workday.com/ccx/api/recruiting/v4/mycompany/candidates',
+        'https://mycompany.workday.com/api/recruiting/v4/mycompany/candidates',
         { params: { limit: 10, offset: 0, jobRequisitionId: 'req-001', status: 'Active' } }
       );
     });
@@ -733,14 +751,14 @@ describe('Workday', () => {
       mockClient.get.mockResolvedValue(mockResponse);
 
       const result = (await Workday.actions.listHolidays.handler(mockContext, {
-        workerIds: ['wid-001'],
+        workerIds: ['3aa5550b7fe348b98d7b5741afc65534'],
         fromDate: '2025-01-01',
         toDate: '2025-12-31',
         limit: 20,
       })) as WorkdayListResponse;
 
       expect(mockClient.get).toHaveBeenCalledWith(
-        'https://mycompany.workday.com/ccx/api/holiday/v1/mycompany/holidayEvents',
+        'https://mycompany.workday.com/api/holiday/v1/mycompany/holidayEvents',
         { params: expect.any(URLSearchParams) }
       );
       expect(result).toEqual(mockResponse.data);
@@ -750,7 +768,7 @@ describe('Workday', () => {
       mockClient.get.mockResolvedValue({ data: { data: [], total: 0 } });
 
       await Workday.actions.listHolidays.handler(mockContext, {
-        workerIds: ['wid-001', 'wid-002'],
+        workerIds: ['3aa5550b7fe348b98d7b5741afc65534', '8bb6661c80f459c09e8c6852b0d76645'],
         fromDate: '2025-01-01',
         toDate: '2025-06-30',
         limit: 20,
@@ -758,7 +776,10 @@ describe('Workday', () => {
 
       const call = mockClient.get.mock.calls[0];
       const params: URLSearchParams = call[1].params;
-      expect(params.getAll('worker')).toEqual(['wid-001', 'wid-002']);
+      expect(params.getAll('worker')).toEqual([
+        '3aa5550b7fe348b98d7b5741afc65534',
+        '8bb6661c80f459c09e8c6852b0d76645',
+      ]);
       expect(params.get('fromDate')).toBe('2025-01-01');
       expect(params.get('toDate')).toBe('2025-06-30');
     });
@@ -768,7 +789,7 @@ describe('Workday', () => {
 
       await expect(
         Workday.actions.listHolidays.handler(mockContext, {
-          workerIds: ['wid-001'],
+          workerIds: ['3aa5550b7fe348b98d7b5741afc65534'],
           fromDate: '2025-01-01',
           toDate: '2025-12-31',
           limit: 20,

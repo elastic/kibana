@@ -14,19 +14,22 @@ import type {
   SavedObjectsCollectMultiNamespaceReferencesResponse,
   SavedObjectReferenceWithContext,
 } from '@kbn/core-saved-objects-api-server';
-import type { WithAuditName } from '@kbn/core-saved-objects-server';
+import { ACL_FIELD } from '@kbn/ols';
+import type { SavedObjectsRawDocSource, WithAuditName } from '@kbn/core-saved-objects-server';
 import {
   type ISavedObjectsSecurityExtension,
   type ISavedObjectTypeRegistry,
   type SavedObject,
   type ISavedObjectsSerializer,
   SavedObjectsErrorHelpers,
+  getOlsObjectKey,
 } from '@kbn/core-saved-objects-server';
 import { SavedObjectsUtils } from '@kbn/core-saved-objects-utils-server';
 import { getObjectKey, parseObjectKey } from '@kbn/core-saved-objects-base-server-internal';
 import { findLegacyUrlAliases } from './find_legacy_url_aliases';
 import { getRootFields } from '../../utils';
 import type { CreatePointInTimeFinderFn } from '../../point_in_time_finder';
+import type { IOlsHelper, RepositoryAuditScope } from '../helpers';
 import type { RepositoryEsClient } from '../../repository_es_client';
 import {
   findSharedOriginObjects,
@@ -61,6 +64,9 @@ export interface CollectMultiNamespaceReferencesParams {
   getIndexForType: (type: string) => string;
   createPointInTimeFinder: CreatePointInTimeFinderFn;
   securityExtension: ISavedObjectsSecurityExtension | undefined;
+  olsHelper: IOlsHelper;
+  /** The audit scope of the call, which holds the extensions' events. */
+  auditScope: RepositoryAuditScope;
   objects: SavedObjectsCollectMultiNamespaceReferencesObject[];
   options?: SavedObjectsCollectMultiNamespaceReferencesOptions;
 }
@@ -74,12 +80,20 @@ export interface CollectMultiNamespaceReferencesParams {
 export async function collectMultiNamespaceReferences(
   params: CollectMultiNamespaceReferencesParams
 ): Promise<SavedObjectsCollectMultiNamespaceReferencesResponse> {
-  const { createPointInTimeFinder, objects, securityExtension, options, registry } = params;
+  const {
+    createPointInTimeFinder,
+    objects,
+    securityExtension,
+    olsHelper,
+    auditScope,
+    options,
+    registry,
+  } = params;
   if (!objects.length) {
     return { objects: [] };
   }
 
-  const { objectMap, inboundReferencesMap } = await getObjectsAndReferences(params);
+  const { objectMap, inboundReferencesMap, olsSources } = await getObjectsAndReferences(params);
   const objectsWithContext = Array.from(inboundReferencesMap.entries()).map<
     WithAuditName<SavedObjectReferenceWithContext>
   >(([referenceKey, referenceVal]) => {
@@ -138,20 +152,131 @@ export async function collectMultiNamespaceReferences(
     };
   });
 
-  if (!securityExtension) {
-    return { objects: results };
-  }
-
   // Now that we have *all* information for the object graph, if the Security extension is enabled, we can: check/enforce authorization,
   // write audit events, filter the object graph, and redact spaces from the objects.
-  const filteredAndRedactedResults =
-    await securityExtension.authorizeAndRedactMultiNamespaceReferences({
-      namespace: SavedObjectsUtils.namespaceIdToString(options?.namespace),
-      objects: results,
-      options: { purpose: options?.purpose },
-    });
+  const filteredAndRedactedResults = securityExtension
+    ? await securityExtension.authorizeAndRedactMultiNamespaceReferences({
+        namespace: SavedObjectsUtils.namespaceIdToString(options?.namespace),
+        objects: results,
+        options: { purpose: options?.purpose },
+        auditScope,
+      })
+    : results;
+
+  // RBAC decided above, in one privilege request that also primes OLS recovery. OLS then decides
+  // for the objects that are still in the graph.
+  //
+  // Known limit: the walk has already followed the references of objects that OLS hides, and RBAC
+  // checks every type in the graph. If a hidden object references a type that the caller has no
+  // privilege for, the whole call fails with 403, which shows that the hidden object references
+  // that type. Today only a call with the default purpose can hit this: with `updateObjectsSpaces`,
+  // the graph keeps only shareable types, and a type with an access policy is never shareable. Fix
+  // this before a call with the default purpose reaches a type with an access policy that stores
+  // references, or before a shareable type gets an access policy
+  // (https://github.com/elastic/kibana/issues/309732).
+  const olsObjects = filteredAndRedactedResults.flatMap(({ type, id, isMissing }) => {
+    const source = olsSources.get(getObjectKey({ type, id }));
+    return source && !isMissing ? [{ type, id, source }] : [];
+  });
+  const olsDecisions = await olsHelper.authorize(
+    'view',
+    options?.namespace,
+    olsObjects,
+    auditScope
+  );
+  if (olsDecisions.size === 0) {
+    return { objects: filteredAndRedactedResults };
+  }
+
+  const { objects: visibleResults, omitted } = hideFromReferenceGraph(
+    filteredAndRedactedResults,
+    new Set(objects.map((object) => getObjectKey(object))),
+    (type, id) => !!olsHelper.getError(olsDecisions, { type, id })
+  );
+  for (const key of omitted) {
+    auditScope.recordOmitted(key);
+  }
+  return { objects: visibleResults };
+}
+
+/**
+ * Hides the objects that OLS denies from a reference graph, the same way the security extension
+ * hides an object the caller cannot access in the current space:
+ *
+ * - A hidden object is reported as missing, with no spaces, origin, aliases, or copies.
+ * - The graph keeps the requested objects, and the objects they reach through visible objects.
+ *   Everything else is removed, so the result never shows what a hidden object references.
+ * - Only references from a visible object that the graph keeps remain. A hidden object keeps no
+ *   reference to itself, so it looks like an object that does not exist.
+ *
+ * @param objects The graph that RBAC filtered and redacted.
+ * @param requested The keys of the requested objects, which are always kept.
+ * @param isHidden Whether OLS hides an object.
+ * @returns The filtered graph, and the keys of the objects removed from it. A removed object that
+ *   OLS hides is not listed, because its own denial is audited.
+ */
+export function hideFromReferenceGraph(
+  objects: SavedObjectReferenceWithContext[],
+  requested: ReadonlySet<string>,
+  isHidden: (type: string, id: string) => boolean
+): { objects: SavedObjectReferenceWithContext[]; omitted: Set<string> } {
+  const graph = new Map(objects.map((object) => [getObjectKey(object), object]));
+  // An object RBAC already reports as missing is not visible either.
+  const isVisible = (key: string) => {
+    const object = graph.get(key);
+    return !!object && !object.isMissing && !isHidden(object.type, object.id);
+  };
+
+  const outboundReferences = new Map<string, string[]>();
+  for (const object of objects) {
+    for (const source of object.inboundReferences) {
+      const sourceKey = getObjectKey(source);
+      outboundReferences.set(sourceKey, [
+        ...(outboundReferences.get(sourceKey) ?? []),
+        getObjectKey(object),
+      ]);
+    }
+  }
+
+  // Walk out from the requested objects, through visible objects only.
+  const kept = new Set([...requested].filter((key) => graph.has(key)));
+  const queue = [...kept];
+  while (queue.length > 0) {
+    const key = queue.shift()!;
+    if (!isVisible(key)) {
+      continue;
+    }
+    for (const target of outboundReferences.get(key) ?? []) {
+      if (!kept.has(target)) {
+        kept.add(target);
+        queue.push(target);
+      }
+    }
+  }
+
+  const isKeptSource = (reference: { type: string; id: string }) => {
+    const key = getObjectKey(reference);
+    return kept.has(key) && isVisible(key);
+  };
+
+  const omitted = new Set<string>();
+  for (const { type, id } of objects) {
+    if (!kept.has(getObjectKey({ type, id })) && !isHidden(type, id)) {
+      omitted.add(getOlsObjectKey(type, id));
+    }
+  }
   return {
-    objects: filteredAndRedactedResults,
+    objects: objects.flatMap((object) => {
+      const { type, id } = object;
+      if (!kept.has(getObjectKey(object))) {
+        return [];
+      }
+      const inboundReferences = object.inboundReferences.filter(isKeptSource);
+      return isHidden(type, id)
+        ? [{ type, id, spaces: [], inboundReferences, isMissing: true }]
+        : [{ ...object, inboundReferences }];
+    }),
+    omitted,
   };
 }
 
@@ -164,6 +289,7 @@ async function getObjectsAndReferences({
   client,
   serializer,
   getIndexForType,
+  olsHelper,
   objects,
   options = {},
 }: CollectMultiNamespaceReferencesParams) {
@@ -174,13 +300,17 @@ async function getObjectsAndReferences({
     new Map<string, Map<string, string>>()
   );
   const objectMap = new Map<string, SavedObject | null>();
+  // The sources of found objects of enforced types, which OLS decides from.
+  const olsSources = new Map<string, SavedObjectsRawDocSource>();
 
   const rootFields = getRootFields();
   const makeBulkGetDocs = (objectsToGet: SavedObjectsCollectMultiNamespaceReferencesObject[]) =>
     objectsToGet.map(({ type, id }) => ({
       _id: serializer.generateRawId(undefined, type, id),
       _index: getIndexForType(type),
-      _source: rootFields, // Optimized to only retrieve root fields (ignoring type-specific fields)
+      // Optimized to only retrieve root fields (ignoring type-specific fields), and the stored ACL
+      // for a type that enforces OLS
+      _source: olsHelper.isEnforced(type) ? [...rootFields, ACL_FIELD] : rootFields,
     }));
   const validObjectTypesFilter = ({ type }: SavedObjectsCollectMultiNamespaceReferencesObject) =>
     allowedTypes.includes(type) &&
@@ -223,6 +353,10 @@ async function getObjectsAndReferences({
       // @ts-expect-error MultiGetHit._source is optional
       const object = getSavedObjectFromSource(registry, type, id, doc);
       objectMap.set(objectKey, object);
+      if (olsHelper.isEnforced(type)) {
+        // @ts-expect-error MultiGetHit._source is optional
+        olsSources.set(objectKey, doc._source);
+      }
       for (const reference of object.references) {
         if (!validObjectTypesFilter(reference)) {
           continue;
@@ -241,5 +375,5 @@ async function getObjectsAndReferences({
     count++;
   }
 
-  return { objectMap, inboundReferencesMap };
+  return { objectMap, inboundReferencesMap, olsSources };
 }

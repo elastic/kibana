@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { createGetterSetter } from '@kbn/kibana-utils-plugin/public';
+import { createGetterSetter } from '@kbn/kibana-utils-browser';
 import type { DatatableUtilitiesService } from '@kbn/data-plugin/common';
 
 export const [getDatatableUtilities, setDatatableUtilities] =

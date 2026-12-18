@@ -7,6 +7,7 @@
 
 import type { ElasticsearchClientMock } from '@kbn/core/server/mocks';
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
+import { ALL_VALUE } from '@kbn/slo-schema';
 import moment from 'moment';
 import { SLI_DESTINATION_INDEX_PATTERN } from '../../common/constants';
 import { Duration, DurationUnit } from '../domain/models';
@@ -272,6 +273,24 @@ describe('SummaryClient', () => {
           },
         });
       });
+    });
+
+    it('passes the signal to the summary search and to the burn rates', async () => {
+      const slo = createSLO({ timeWindow: weeklyCalendarAligned() });
+      esClientMock.search.mockResolvedValueOnce(createEsResponse());
+      const summaryClient = new DefaultSummaryClient(esClientMock, burnRatesClientMock);
+      const { signal } = new AbortController();
+
+      await summaryClient.computeSummary({ slo }, { signal });
+
+      expect(esClientMock.search.mock.calls[0][1]).toEqual({ signal });
+      expect(burnRatesClientMock.calculate).toHaveBeenCalledWith(
+        slo,
+        ALL_VALUE,
+        expect.anything(),
+        undefined,
+        { signal }
+      );
     });
 
     describe('with calendar aligned and occurrences SLO', () => {

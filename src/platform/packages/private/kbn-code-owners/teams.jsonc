@@ -112,6 +112,16 @@
     }
   },
   {
+    "id": "siem-beacon",
+    "name": "SIEM Beacon",
+    "areas": [
+      "security"
+    ],
+    "github": {
+      "team": "elastic/siem-beacon"
+    }
+  },
+  {
     "id": "security-core-analysis",
     "name": "Core Analysis",
     "areas": [
@@ -130,6 +140,13 @@
     ],
     "github": {
       "team": "elastic/docs"
+    }
+  },
+  {
+    "id": "docs-engineering",
+    "name": "Docs Engineering",
+    "github": {
+      "team": "elastic/docs-engineering"
     }
   },
   {
@@ -186,21 +203,6 @@
       "team": "elastic/kibana-accessibility",
       "label": "Project:Accessibility"
     }
-  },
-  {
-    "id": "cases",
-    "name": "Cases",
-    "areas": [
-      "security"
-    ],
-    "github": {
-      "team": "elastic/kibana-cases",
-      "label": "Team:Cases"
-    },
-    "responsibilities": [
-      "Security Solution specific connectors",
-      "Security Solution Cases"
-    ]
   },
   {
     "id": "kibana-cloud-security-posture",
@@ -379,30 +381,22 @@
       "label": "Team:Dashboards"
     },
     "responsibilities": [
-      "Dashboards app",
-      "Visualizations (Lens, Timelion, TSVB, Vega, Maps, Graph)",
-      "Markdown embeddable",
-      "Links embeddable",
-      "Embeddable framework",
-      "Unified Search",
-      "Input Controls",
-      "Canvas application"
-    ]
-  },
-  {
-    "id": "presentation",
-    "name": "Presentation",
-    "areas": [
-      "platform"
-    ],
-    "github": {
-      "team": "elastic/kibana-presentation",
-      "label": "Team:Presentation"
-    },
-    "responsibilities": [
+      "Dashboards app and Dashboards API",
+      "Lens",
+      "Visualize app and legacy visualizations (aggregation-based, Timelion, TSVB, Vega)",
+      "Maps",
+      "Graph",
       "Canvas application",
-      "Dashboards (incl. Dashboard only mode)",
-      "Input Controls"
+      "Embeddable framework",
+      "Dashboard panels (Markdown, Links, Image, Custom content)",
+      "Controls (incl. legacy Input Controls)",
+      "Unified Search and KQL",
+      "Expressions and chart expressions",
+      "Charts, coloring and palettes",
+      "Event annotations",
+      "Inspector",
+      "URL drilldown",
+      "Agent Builder dashboard and visualization tools"
     ]
   },
   {
@@ -462,28 +456,6 @@
     "github": {
       "team": "elastic/kibana-visualization"
     }
-  },
-  {
-    "id": "visualizations",
-    "name": "AnalystXP Visualization Team",
-    "areas": [
-      "platform"
-    ],
-    "github": {
-      "team": "elastic/kibana-visualizations",
-      "label": "Team:Visualizations"
-    },
-    "responsibilities": [
-      "Visualize (overall app & individual editors)",
-      "Visualizations (incl. Timelion, TSVB, Vega, ...; excl. map visualization)",
-      "Lens",
-      "Advanced Settings UI  ",
-      "Lens/Saved Search embeddable implementation",
-      "Visualize embeddable implementation",
-      "AppState (legacy)",
-      "Vislib",
-      "Embedding via iFrame"
-    ]
   },
   {
     "id": "logstash",
@@ -900,16 +872,6 @@
     "name": "Security Ml",
     "github": {
       "team": "elastic/security-ml"
-    }
-  },
-  {
-    "id": "security-pds-deployment",
-    "name": "Security Pds Deployment",
-    "areas": [
-      "security"
-    ],
-    "github": {
-      "team": "elastic/security-pds-deployment"
     }
   },
   {

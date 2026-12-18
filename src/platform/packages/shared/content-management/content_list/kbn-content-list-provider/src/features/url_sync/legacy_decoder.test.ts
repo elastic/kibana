@@ -8,15 +8,20 @@
  */
 
 import { decodeLegacyParams } from './legacy_decoder';
-import type { SortDirectionsByField } from '../sorting';
+import { isAllowedSort, type SortDirectionsByField, type SortState } from '../sorting';
+import { NO_CREATOR_USER_FILTER } from '../../item';
+
+const allow = (map: SortDirectionsByField) => (sort: SortState) => isAllowedSort(map, sort);
 
 describe('legacy_decoder', () => {
   const bothDirections = new Set<'asc' | 'desc'>(['asc', 'desc']);
-  const validSortFields: SortDirectionsByField = new Map([
-    ['title', bothDirections],
-    ['updatedAt', bothDirections],
-    ['accessedAt', new Set<'asc' | 'desc'>(['desc'])],
-  ]);
+  const validSortFields = allow(
+    new Map([
+      ['title', bothDirections],
+      ['updatedAt', bothDirections],
+      ['accessedAt', new Set<'asc' | 'desc'>(['desc'])],
+    ])
+  );
 
   it('returns null when no legacy params are present', () => {
     expect(decodeLegacyParams({ q: 'dashboard' }, validSortFields)).toBeNull();
@@ -73,6 +78,14 @@ describe('legacy_decoder', () => {
     ).toBe('createdBy:"jane@example.com" createdBy:"Jane Doe"');
   });
 
+  it('maps the legacy no-creator sentinel so old bookmarks keep matching', () => {
+    const queryText = decodeLegacyParams({ created_by: 'no-user' }, validSortFields)?.state
+      .queryText;
+
+    expect(queryText).toContain(NO_CREATOR_USER_FILTER);
+    expect(queryText).not.toContain('no-user');
+  });
+
   it('decodes favorites=true as is:starred', () => {
     expect(decodeLegacyParams({ favorites: 'true' }, validSortFields)).toEqual({
       state: { queryText: 'is:starred' },
@@ -110,8 +123,8 @@ describe('legacy_decoder', () => {
 
   it('maps legacy title sort to attributes.title when that is the registered field', () => {
     expect(
-      decodeLegacyParams({ sort: 'title' }, new Map([['attributes.title', bothDirections]]))?.state
-        .sort
+      decodeLegacyParams({ sort: 'title' }, allow(new Map([['attributes.title', bothDirections]])))
+        ?.state.sort
     ).toEqual({
       field: 'attributes.title',
       direction: 'asc',

@@ -8,11 +8,12 @@
  */
 
 import { commandStep } from '../../helpers.ts';
-import { retry, spotAgent, spotZones } from '../../presets.ts';
+import { mainTargetBranchOnly, pdBalanced, retry, spotAgent, spotZones } from '../../presets.ts';
 import type { Step } from '../../types.ts';
 
 const edrRealFleetAgents = {
-  ...spotAgent('n2-highmem-4', spotZones.centralFCA),
+  ...spotAgent('n2-highmem-4', spotZones.n2),
+  ...pdBalanced,
   enableNestedVirtualization: true,
 };
 
@@ -31,6 +32,7 @@ export const scoutEdrRealFleetSteps = (): readonly Step[] => [
     command: '.buildkite/scripts/steps/test/scout_edr_real_fleet.sh serverless',
     label: 'Scout EDR Real Fleet - Serverless',
     key: 'scout-edr-real-fleet-serverless',
+    if: mainTargetBranchOnly,
     agents: edrRealFleetAgents,
     depends_on: ['build'],
     // UI stack, then API stack. ECH is a separate step.

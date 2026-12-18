@@ -1,0 +1,105 @@
+overlay: 1.0.0
+info:
+  title: OneLogin API corrections
+  version: 1.0.0
+actions:
+  - target: $.servers
+    description: >-
+      The spec names one placeholder server, https://your-api-subdomain.onelogin.com, but every
+      OneLogin account has its own host,
+      https://<subdomain>.onelogin.com (https://developers.onelogin.com/api-docs/2/getting-started/dev-overview),
+      and the connector builds it from the configured subdomain. Without a fixed server, requests
+      to any account host match.
+    remove: true
+  - target: $.paths
+    description: >-
+      The spec only has the version 1 events list (GET /api/1/events). OneLogin documents the
+      version 2 list at https://developers.onelogin.com/api-docs/2/events/list-events, with the
+      user_id, event_type_id (comma-separated IDs), since, until, limit (at most 100) and
+      after_cursor query parameters, and a body with data and pagination.
+    update:
+      /api/2/events:
+        get:
+          operationId: listEventsV2
+          parameters:
+            - in: query
+              name: user_id
+              required: false
+              schema:
+                type: integer
+            - in: query
+              name: event_type_id
+              required: false
+              schema:
+                type: string
+            - in: query
+              name: since
+              required: false
+              schema:
+                type: string
+                format: date-time
+            - in: query
+              name: until
+              required: false
+              schema:
+                type: string
+                format: date-time
+            - in: query
+              name: limit
+              required: false
+              schema:
+                type: integer
+                maximum: 100
+            - in: query
+              name: after_cursor
+              required: false
+              schema:
+                type: string
+          responses:
+            '200':
+              description: One page of events
+              content:
+                application/json:
+                  schema:
+                    type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          type: object
+                      pagination:
+                        type: object
+  - target: $.paths
+    description: >-
+      The spec has no unlock call. OneLogin documents it at
+      https://developers.onelogin.com/api-docs/2/users/unlock-user: POST with no body, answered by
+      200 with a message, or 422 when the user cannot be unlocked.
+    update:
+      /api/2/users/{user_id}/unlock:
+        post:
+          operationId: unlockUserV2
+          parameters:
+            - in: path
+              name: user_id
+              required: true
+              schema:
+                type: integer
+          responses:
+            '200':
+              description: The user is unlocked
+              content:
+                application/json:
+                  schema:
+                    type: object
+                    properties:
+                      message:
+                        type: string
+            '422':
+              description: The user cannot be unlocked
+              content:
+                application/json:
+                  schema:
+                    type: object
+                    properties:
+                      message:
+                        type: string

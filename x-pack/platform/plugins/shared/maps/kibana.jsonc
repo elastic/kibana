@@ -32,8 +32,7 @@
       "visualizations",
       "embeddable",
       "mapsEms",
-      "share",
-      "contentManagement"
+      "share"
     ],
     "optionalPlugins": [
       "cloud",
@@ -50,7 +49,6 @@
     ],
     "requiredBundles": [
       "kibanaReact",
-      "kibanaUtils",
       "usageCollection",
       "unifiedSearch",
       "fieldFormats",

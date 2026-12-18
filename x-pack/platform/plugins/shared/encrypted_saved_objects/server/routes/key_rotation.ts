@@ -46,6 +46,7 @@ export function defineKeyRotationRoutes({
         },
       },
       options: {
+        spaceIsolated: false,
         access: buildFlavor === 'serverless' ? 'internal' : 'public',
         tags: ['oas-tag:saved objects'],
         summary: `Rotate a key for encrypted saved objects`,

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable @kbn/compat/typescript-naming-convention */
 import { fromKueryExpression, toElasticsearchQuery } from '@kbn/es-query';
 import type { DataViewBase } from '@kbn/es-query';
 import { Aggregators } from '../../../../../common/custom_threshold_rule/types';
@@ -231,7 +231,7 @@ describe('createCustomMetricsAggregations', () => {
         '@timestamp'
       ) as Record<string, any>;
 
-      expect(aggregations._aggregatedValue_A.filter.bool.must).toEqual([
+      expect(aggregations._aggregatedValue_A.filters.filters.matched.bool.must).toEqual([
         { exists: { field: 'metric' } },
         filterQuery,
       ]);

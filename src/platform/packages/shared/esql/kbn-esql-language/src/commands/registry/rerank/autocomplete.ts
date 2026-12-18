@@ -27,7 +27,7 @@ import { getCommandMapExpressionSuggestions } from '../../definitions/utils/auto
 import { newLineAndPipeCompleteItems, withCompleteItem } from '../complete_items';
 import { suggestFieldsList } from '../../definitions/utils/autocomplete/fields_list';
 
-export const QUERY_TEXT = 'Your search query' as const;
+const QUERY_TEXT = 'Your search query' as const;
 export const QUERY_TEXT_SNIPPET = `"$\{0:${QUERY_TEXT}}"`;
 
 export async function autocomplete(

@@ -98,6 +98,7 @@ export const createPrebuiltRuleObjectsClient = (
         const filterKQL = convertRulesFilterToKQL({
           showElasticRules: true,
           filter: filter?.name,
+          enabled: filter?.enabled,
           tags: filter?.tags,
           customizationStatus: filter?.customization_status,
         });

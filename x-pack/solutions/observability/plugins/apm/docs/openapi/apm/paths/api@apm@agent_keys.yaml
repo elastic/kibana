@@ -1,4 +1,5 @@
 post:
+  x-space-isolated: false
   summary: Create an APM agent key
   description: >
     Create a new agent key for APM.

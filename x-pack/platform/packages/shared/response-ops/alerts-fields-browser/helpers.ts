@@ -23,6 +23,31 @@ export const categoryHasFields = (category: Partial<BrowserField>): boolean =>
 export const getFieldCount = (category: Partial<BrowserField> | undefined): number =>
   category != null && category.fields != null ? Object.keys(category.fields).length : 0;
 
+/**
+ * Returns a new collection without the `_source` meta field (like Discover does), since its value
+ * can't be fetched through the ES `fields` API and a column for it could never show values.
+ * Categories left without fields are dropped.
+ */
+export const excludeSourceField = (browserFields: BrowserFields): BrowserFields => {
+  const result: Record<string, Partial<BrowserField>> = {};
+
+  for (const [categoryName, categoryDescriptor] of Object.entries(browserFields)) {
+    if (!categoryDescriptor.fields) {
+      result[categoryName] = categoryDescriptor;
+      continue;
+    }
+
+    const fields = Object.fromEntries(
+      Object.entries(categoryDescriptor.fields).filter(([, field]) => field.type !== '_source')
+    );
+
+    if (Object.keys(fields).length > 0) {
+      result[categoryName] = { ...categoryDescriptor, fields };
+    }
+  }
+  return result;
+};
+
 const matchesSystemField = (field: string, searchTerm: string): boolean => {
   const termsToMatch = [
     CASES.toLocaleLowerCase(),

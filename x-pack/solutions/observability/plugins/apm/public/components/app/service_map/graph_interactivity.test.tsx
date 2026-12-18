@@ -6,9 +6,10 @@
  */
 
 import React from 'react';
-import { render } from '@testing-library/react';
+import { act, render } from '@testing-library/react';
 import { ReactFlowProvider } from '@xyflow/react';
 import { ServiceMapGraph } from './graph';
+import { useIsServiceMapCallHovered } from '../../shared/service_map/service_map_hover_context';
 import type { ServiceMapNode } from '../../../../common/service_map';
 import { MOCK_EUI_THEME, MOCK_EUI_THEME_FOR_USE_THEME } from './constants';
 
@@ -33,13 +34,21 @@ jest.mock('./use_service_map_alerts_tab_href', () =>
 
 const mockReactFlow = jest.fn<void, [Record<string, unknown>]>();
 
+// Rendered inside the mocked ReactFlow, so it is under the graph's own hover provider.
+let mockReactFlowProbe: React.ReactNode = null;
+
 jest.mock('@xyflow/react', () => {
   const original = jest.requireActual('@xyflow/react');
   return {
     ...original,
     ReactFlow: (props: Record<string, unknown>) => {
       mockReactFlow(props);
-      return <div data-test-subj="react-flow">{props.children as React.ReactNode}</div>;
+      return (
+        <div data-test-subj="react-flow">
+          {mockReactFlowProbe}
+          {props.children as React.ReactNode}
+        </div>
+      );
     },
     Background: () => <div data-test-subj="react-flow-background" />,
     Panel: ({ children }: { children?: React.ReactNode }) => (
@@ -153,6 +162,8 @@ describe('ServiceMapGraph interactivity', () => {
     expect(typeof lastProps?.onNodesChange).toBe('function');
     expect(typeof lastProps?.onEdgesChange).toBe('function');
     expect(typeof lastProps?.onNodeClick).toBe('function');
+    expect(typeof lastProps?.onNodeMouseEnter).toBe('function');
+    expect(typeof lastProps?.onNodeMouseLeave).toBe('function');
     expect(typeof lastProps?.onEdgeClick).toBe('function');
     expect(typeof lastProps?.onPaneClick).toBe('function');
     expect(typeof lastProps?.onMoveStart).toBe('function');
@@ -172,11 +183,87 @@ describe('ServiceMapGraph interactivity', () => {
     expect(lastProps?.onNodesChange).toBeUndefined();
     expect(lastProps?.onEdgesChange).toBeUndefined();
     expect(lastProps?.onNodeClick).toBeUndefined();
+    expect(lastProps?.onNodeMouseEnter).toBeUndefined();
+    expect(lastProps?.onNodeMouseLeave).toBeUndefined();
     expect(lastProps?.onEdgeClick).toBeUndefined();
     expect(lastProps?.onPaneClick).toBeUndefined();
     expect(lastProps?.onMoveStart).toBeUndefined();
     expect(lastProps?.onNodeDragStart).toBeUndefined();
     expect(lastProps?.nodesDraggable).toBe(false);
     expect(lastProps?.nodesFocusable).toBe(false);
+  });
+
+  describe('hover of the calls inside an open group', () => {
+    const serviceOne = createMockNode('service-1', 'Service One');
+    const serviceTwo = createMockNode('service-2', 'Service Two');
+
+    const HoverProbe = () => {
+      const isHovered = useIsServiceMapCallHovered('service-1', 'service-2');
+      return <span data-test-subj="hoverProbe">{String(isHovered)}</span>;
+    };
+
+    const renderGraph = ({
+      nodes,
+      isInteractive = true,
+    }: {
+      nodes: ServiceMapNode[];
+      isInteractive?: boolean;
+    }) => (
+      <ReactFlowProvider>
+        <ServiceMapGraph {...defaultProps} nodes={nodes} isInteractive={isInteractive} />
+      </ReactFlowProvider>
+    );
+
+    const hoverServiceOne = () => {
+      const { onNodeMouseEnter } = mockReactFlow.mock.calls.at(-1)?.[0] ?? {};
+      act(() => {
+        (onNodeMouseEnter as (event: unknown, node: ServiceMapNode) => void)({}, serviceOne);
+      });
+    };
+
+    beforeEach(() => {
+      mockReactFlowProbe = <HoverProbe />;
+    });
+
+    afterEach(() => {
+      mockReactFlowProbe = null;
+    });
+
+    it('follows the pointer entering and leaving a service', () => {
+      const { getByTestId } = render(renderGraph({ nodes: [serviceOne, serviceTwo] }));
+      expect(getByTestId('hoverProbe')).toHaveTextContent('false');
+
+      hoverServiceOne();
+      expect(getByTestId('hoverProbe')).toHaveTextContent('true');
+
+      const { onNodeMouseLeave } = mockReactFlow.mock.calls.at(-1)?.[0] ?? {};
+      act(() => {
+        (onNodeMouseLeave as () => void)();
+      });
+      expect(getByTestId('hoverProbe')).toHaveTextContent('false');
+    });
+
+    it('clears the hover when the hovered service goes away, and does not bring it back', () => {
+      const { getByTestId, rerender } = render(renderGraph({ nodes: [serviceOne, serviceTwo] }));
+      hoverServiceOne();
+      expect(getByTestId('hoverProbe')).toHaveTextContent('true');
+
+      // For example, its group closes under the pointer: no mouse leave comes.
+      rerender(renderGraph({ nodes: [serviceTwo] }));
+      expect(getByTestId('hoverProbe')).toHaveTextContent('false');
+
+      rerender(renderGraph({ nodes: [serviceOne, serviceTwo] }));
+      expect(getByTestId('hoverProbe')).toHaveTextContent('false');
+    });
+
+    it('clears the hover when the map stops being interactive', () => {
+      const { getByTestId, rerender } = render(renderGraph({ nodes: [serviceOne, serviceTwo] }));
+      hoverServiceOne();
+      expect(getByTestId('hoverProbe')).toHaveTextContent('true');
+
+      rerender(renderGraph({ nodes: [serviceOne, serviceTwo], isInteractive: false }));
+
+      expect(getByTestId('hoverProbe')).toHaveTextContent('false');
+    });
   });
 });

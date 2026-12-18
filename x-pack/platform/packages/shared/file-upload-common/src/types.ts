@@ -20,6 +20,10 @@ export interface FileUploadResults {
   inferenceId?: string;
   files: Array<{ fileName: string; docCount: number; fileFormat: string; documentType: string }>;
   timeFieldName?: string;
+  /** The mappings the data was imported with. */
+  mappings?: MappingTypeMapping;
+  /** The ingest pipelines the data was imported with. */
+  pipelines?: IngestPipeline[];
 }
 
 export interface OpenFileUploadLiteContext {
@@ -37,6 +41,8 @@ export interface FlyoutContent {
   title?: string | ReactNode;
   description?: string | ReactNode;
   showFileContentPreview?: boolean;
+  /** Limits the rows in each file's Preview tab. All sample documents are shown when unset. */
+  maxPreviewDocs?: number;
 }
 
 export interface InputOverrides {

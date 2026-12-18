@@ -36,8 +36,24 @@ describe('resolveDisplayName', () => {
     expect(resolveDisplayName(ALICE_ACTOR, profiles)).toBe('Alice Example');
   });
 
-  it('falls back to the username when the profile has no full name', () => {
-    const profiles = profileMapWith(makeProfile(ALICE_UID, { username: 'alice', email: 'a@b.c' }));
+  it('falls back to the email when the profile has no full name', () => {
+    const profiles = profileMapWith(
+      makeProfile(ALICE_UID, { username: '3939329098', email: 'alice@example.com' })
+    );
+
+    expect(resolveDisplayName(ALICE_ACTOR, profiles)).toBe('alice@example.com');
+  });
+
+  it('falls back to the email when the full name is empty', () => {
+    const profiles = profileMapWith(
+      makeProfile(ALICE_UID, { username: '3939329098', full_name: '', email: 'alice@example.com' })
+    );
+
+    expect(resolveDisplayName(ALICE_ACTOR, profiles)).toBe('alice@example.com');
+  });
+
+  it('falls back to the username when the profile has no full name or email', () => {
+    const profiles = profileMapWith(makeProfile(ALICE_UID, { username: 'alice' }));
 
     expect(resolveDisplayName(ALICE_ACTOR, profiles)).toBe('alice');
   });

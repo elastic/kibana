@@ -33,6 +33,9 @@ export const MAX_INDEX_PATTERNS = 1000;
 export const MAX_ERROR_MESSAGE_LENGTH = 2048;
 export const MAX_TIMESTAMP_STRING_LENGTH = 64;
 
+export const truncateErrorMessage = (message: string): string =>
+  message.substring(0, MAX_ERROR_MESSAGE_LENGTH);
+
 const durationString = lazySchema(() =>
   z
     .string()

@@ -12,15 +12,17 @@ import type { AlertingMountConfig } from './alerting_mount_config';
 /**
  * Drives the Action Policies list page. Exposes the write affordances gated by
  * the `actionPolicies` write capability (create button, row edit/actions,
- * details-flyout Take action button) so specs can assert they are visible for
+ * details-flyout Take action menu items) so specs can assert they are visible for
  * editors and hidden for read-only users.
  */
 export class ActionPoliciesListPage {
   /** Header "Create policy" button; hidden for read-only users. */
   public readonly createButton: Locator;
+  public readonly createMoreOptionsButton: Locator;
+  public readonly createWithAgentButton: Locator;
   /** Details flyout container; a privilege-independent anchor that it opened. */
   public readonly detailsFlyout: Locator;
-  /** "Take action" button inside the details flyout footer; hidden for read-only users. */
+  /** "Take action" button inside the details flyout footer. */
   public readonly detailsFlyoutTakeActionButton: Locator;
   /** Content list toolbar search box. */
   private readonly searchBox: Locator;
@@ -35,8 +37,15 @@ export class ActionPoliciesListPage {
   /** Close button of the "Affected rules" flyout, which closes the whole flyout history. */
   public readonly affectedRulesCloseButton: Locator;
 
-  constructor(private readonly page: ScoutPage, private readonly mountConfig: AlertingMountConfig) {
+  constructor(
+    private readonly page: ScoutPage,
+    private readonly mountConfig: AlertingMountConfig
+  ) {
     this.createButton = this.page.testSubj.locator('createActionPolicyButton');
+    this.createMoreOptionsButton = this.page.testSubj.locator(
+      'createActionPolicyButton-secondary-button'
+    );
+    this.createWithAgentButton = this.page.testSubj.locator('createActionPolicyWithAgentButton');
     this.detailsFlyout = this.page.testSubj.locator('actionPolicyDetailsFlyout');
     this.detailsFlyoutTakeActionButton = this.page.testSubj.locator(
       'detailsFlyoutTakeActionButton'

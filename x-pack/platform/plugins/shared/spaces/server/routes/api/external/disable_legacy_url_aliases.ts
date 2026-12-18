@@ -26,6 +26,7 @@ export function initDisableLegacyUrlAliasesApi(deps: ExternalRouteDeps) {
         },
       },
       options: {
+        spaceIsolated: false,
         access: isServerless ? 'internal' : 'public',
         summary: 'Disable legacy URL aliases',
         description:

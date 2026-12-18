@@ -9,9 +9,8 @@
 
 import React from 'react';
 import { ContentClientProvider, type ContentClient } from '@kbn/content-management-plugin/public';
-import { TableListViewKibanaProvider } from '@kbn/content-management-table-list-view-table';
 import type { CoreStart } from '@kbn/core/public';
-import { FormattedRelative, I18nProvider } from '@kbn/i18n-react';
+import { I18nProvider } from '@kbn/i18n-react';
 import type { SavedObjectTaggingOssPluginStart } from '@kbn/saved-objects-tagging-oss-plugin/public';
 import { MSearchTable } from './msearch_table';
 
@@ -23,13 +22,7 @@ export const MSearchApp = (props: {
   return (
     <ContentClientProvider contentClient={props.contentClient}>
       <I18nProvider>
-        <TableListViewKibanaProvider
-          core={props.core}
-          FormattedRelative={FormattedRelative}
-          savedObjectsTagging={props.savedObjectsTagging.getTaggingApi()}
-        >
-          <MSearchTable />
-        </TableListViewKibanaProvider>
+        <MSearchTable core={props.core} taggingApi={props.savedObjectsTagging.getTaggingApi()} />
       </I18nProvider>
     </ContentClientProvider>
   );

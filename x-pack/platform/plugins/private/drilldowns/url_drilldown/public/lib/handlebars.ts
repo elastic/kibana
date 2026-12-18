@@ -11,7 +11,7 @@ import dateMath from '@kbn/datemath';
 import type { Moment } from 'moment';
 import moment from 'moment';
 import numeral from '@elastic/numeral';
-import { url } from '@kbn/kibana-utils-plugin/public';
+import { url } from '@kbn/kibana-utils-browser';
 
 const handlebars = Handlebars.create();
 

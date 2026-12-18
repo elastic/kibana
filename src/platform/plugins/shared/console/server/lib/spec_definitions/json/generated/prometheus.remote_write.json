@@ -1,0 +1,32 @@
+{
+  "prometheus.remote_write": {
+    "url_params": {
+      "error_trace": "__flag__",
+      "filter_path": [],
+      "human": "__flag__",
+      "pretty": "__flag__"
+    },
+    "url_components": {
+      "dataset": [
+        "generic"
+      ],
+      "namespace": [
+        "default"
+      ]
+    },
+    "methods": [
+      "POST"
+    ],
+    "patterns": [
+      "_prometheus/api/v1/write",
+      "_prometheus/metrics/{dataset}/api/v1/write",
+      "_prometheus/metrics/{dataset}/{namespace}/api/v1/write"
+    ],
+    "documentation": "https://www.elastic.co/docs/api/elasticsearch/operation/operation-prometheus-remote-write",
+    "documentation_serverless": "https://www.elastic.co/docs/api/elasticsearch-serverless/operation/operation-prometheus-remote-write",
+    "availability": {
+      "stack": true,
+      "serverless": true
+    }
+  }
+}

@@ -7,15 +7,17 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { isObject } from 'lodash';
+import { isObject, mapValues } from 'lodash';
 import { v4 as uuid } from 'uuid';
-import type { ControlPanelsState } from '@kbn/control-group-renderer';
+import type { ControlPanelState, ControlPanelsState } from '@kbn/control-group-renderer';
 import { ESQL_CONTROL } from '@kbn/controls-constants';
+import { toAsCodeEsqlControl, transformControlType } from '@kbn/controls-transforms';
+import { convertCamelCasedKeysToSnakeCase } from '@kbn/presentation-publishing';
 import type { DataViewListItem, SerializedSearchSourceFields } from '@kbn/data-plugin/public';
 import type { DataView } from '@kbn/data-views-plugin/common';
 import type { ESQLControlVariable, ESQLVariableType } from '@kbn/esql-types';
 import { i18n } from '@kbn/i18n';
-import { SavedObjectNotFound } from '@kbn/kibana-utils-plugin/common';
+import { SavedObjectNotFound } from '@kbn/kibana-utils-common';
 import { getNextTabNumber, type TabItem } from '@kbn/unified-tabs';
 import { createAsyncThunk, miniSerializeError } from '@reduxjs/toolkit';
 import type { OptionsListESQLControlState } from '@kbn/controls-schemas';
@@ -25,6 +27,7 @@ import type {
   TabActionPayload,
 } from './internal_state';
 import type { DiscoverInternalState, TabState } from './types';
+import type { RuntimeStateManager } from './runtime_state';
 
 // For some reason if this is not explicitly typed, TypeScript fails with the following error:
 // TS7056: The inferred type of this node exceeds the maximum length the compiler will serialize. An explicit type annotation is needed.
@@ -44,7 +47,7 @@ export const createInternalStateAsyncThunk: CreateInternalStateAsyncThunk = ((
     serializeError: (error) => {
       return error instanceof SavedObjectNotFound
         ? error
-        : options?.serializeError?.(error) ?? miniSerializeError(error);
+        : (options?.serializeError?.(error) ?? miniSerializeError(error));
     },
   });
 }) as CreateInternalStateAsyncThunk;
@@ -131,18 +134,31 @@ export const parseControlGroupJson = (
       return {};
     }
 
-    for (const panel of Object.values(controlGroup)) {
-      // Migrate legacy control type if necessary
-      if (panel.type === 'esqlControl') {
-        panel.type = ESQL_CONTROL;
-      }
-    }
-
-    return controlGroup;
+    return normalizeControlPanels(controlGroup);
   } catch (e) {
     return {};
   }
 };
+
+const normalizeControlPanel = (
+  panel: ControlPanelState<OptionsListESQLControlState>
+): ControlPanelState<OptionsListESQLControlState> => {
+  const type = transformControlType(panel.type);
+
+  if (type !== ESQL_CONTROL) {
+    return panel;
+  }
+
+  // snake casing the whole panel keeps layout as is and drops the old camelCase keys
+  const storedPanel = convertCamelCasedKeysToSnakeCase(panel);
+  return { ...storedPanel, type, ...toAsCodeEsqlControl(storedPanel) };
+};
+
+/** Converts control panels from local storage, URLs or saved sessions to the current shape. */
+export const normalizeControlPanels = (
+  controlGroup: ControlPanelsState<OptionsListESQLControlState>
+): ControlPanelsState<OptionsListESQLControlState> =>
+  mapValues(controlGroup, normalizeControlPanel);
 
 /**
  * @param panels - The control panels state, which may be null.
@@ -166,11 +182,29 @@ export const extractEsqlVariables = (
       acc.push({
         key: panel.variable_name,
         type: panel.variable_type as ESQLVariableType,
-        value: isSingleSelect ? selectedValues[0] ?? '' : selectedValues,
+        value: isSingleSelect ? (selectedValues[0] ?? '') : selectedValues,
       });
     }
     return acc;
   }, []);
 
   return variables;
+};
+
+/** Starts a request once per Discover instance and returns the same promise to later callers. */
+export const getMemoizedRequest = <T>(
+  requests: WeakMap<RuntimeStateManager, Promise<T>>,
+  runtimeStateManager: RuntimeStateManager,
+  startRequest: () => Promise<T>
+): Promise<T> => {
+  const existingRequest = requests.get(runtimeStateManager);
+
+  if (existingRequest) {
+    return existingRequest;
+  }
+
+  const request = startRequest();
+  requests.set(runtimeStateManager, request);
+
+  return request;
 };

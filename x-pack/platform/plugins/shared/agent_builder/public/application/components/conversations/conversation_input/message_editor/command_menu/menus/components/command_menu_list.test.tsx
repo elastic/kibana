@@ -32,6 +32,31 @@ describe('CommandMenuList', () => {
     expect(screen.getByText('Gamma')).toBeInTheDocument();
   });
 
+  describe('enter hint', () => {
+    const getHintCount = (container: HTMLElement) =>
+      container.querySelectorAll('[data-euiicon-type="return"]').length;
+
+    it('is shown on the highlighted row only, and follows the highlight', () => {
+      const ref = createRef<CommandMenuHandle>();
+      const { container } = renderWithProvider(
+        <CommandMenuList ref={ref} options={mockOptions} isLoading={false} onSelect={jest.fn()} />
+      );
+      const getHintedRowText = () =>
+        container.querySelector('[data-euiicon-type="return"]')?.closest('[role="option"]')
+          ?.textContent;
+
+      expect(getHintCount(container)).toBe(1);
+      expect(getHintedRowText()).toContain('Alpha');
+
+      act(() => {
+        ref.current!.handleKeyDown({ key: 'ArrowDown' } as React.KeyboardEvent);
+      });
+
+      expect(getHintCount(container)).toBe(1);
+      expect(getHintedRowText()).toContain('Beta');
+    });
+  });
+
   it('shows empty message when no options', () => {
     renderWithProvider(<CommandMenuList options={[]} isLoading={false} onSelect={jest.fn()} />);
 
@@ -60,6 +85,34 @@ describe('CommandMenuList', () => {
     );
 
     expect(screen.getByTestId('richLabel')).toHaveTextContent('Rich label with highlight');
+  });
+
+  it('renders an icon before the label of options that have one', () => {
+    const { container } = renderWithProvider(
+      <CommandMenuList
+        options={[
+          { key: '1', label: 'With icon', iconType: 'comment' },
+          {
+            key: '2',
+            label: 'Rich with icon',
+            iconType: 'document',
+            renderLabel: <span data-test-subj="richIconLabel">Rich with icon</span>,
+          },
+          { key: '3', label: 'Without icon' },
+        ]}
+        isLoading={false}
+        onSelect={jest.fn()}
+      />
+    );
+
+    const rows = screen.getAllByRole('option');
+    expect(rows[0].querySelector('[data-euiicon-type="comment"]')).toBeInTheDocument();
+    expect(rows[1].querySelector('[data-euiicon-type="document"]')).toBeInTheDocument();
+    expect(screen.getByTestId('richIconLabel')).toBeInTheDocument();
+    expect(
+      rows[2].querySelectorAll('[data-euiicon-type]:not([data-euiicon-type="return"])')
+    ).toHaveLength(0);
+    expect(container.querySelectorAll('[data-euiicon-type="return"]')).toHaveLength(1);
   });
 
   it('renders a composite renderLabel (e.g. primary text plus trailing description)', () => {
@@ -271,6 +324,18 @@ describe('CommandMenuList', () => {
       expect(ref.current!.isKeyDownEventHandled({ key: 'Tab' } as React.KeyboardEvent)).toBe(true);
     });
 
+    it('does not claim Enter or Tab when there are no options', () => {
+      const ref = createRef<CommandMenuHandle>();
+      renderWithProvider(
+        <CommandMenuList ref={ref} options={[]} isLoading={false} onSelect={jest.fn()} />
+      );
+
+      expect(ref.current!.isKeyDownEventHandled({ key: 'Enter' } as React.KeyboardEvent)).toBe(
+        false
+      );
+      expect(ref.current!.isKeyDownEventHandled({ key: 'Tab' } as React.KeyboardEvent)).toBe(false);
+    });
+
     it('returns false for unhandled keys', () => {
       const ref = createRef<CommandMenuHandle>();
       renderWithProvider(
@@ -358,5 +423,25 @@ describe('CommandMenuList', () => {
         expect(onSelect).not.toHaveBeenCalled();
       });
     });
+  });
+
+  it('does not select the option when the menu handled Tab', () => {
+    const ref = createRef<CommandMenuHandle>();
+    const onSelect = jest.fn();
+    renderWithProvider(
+      <CommandMenuList
+        ref={ref}
+        options={mockOptions}
+        isLoading={false}
+        onSelect={onSelect}
+        onTab={() => true}
+      />
+    );
+
+    act(() => {
+      ref.current!.handleKeyDown({ key: 'Tab' } as React.KeyboardEvent);
+    });
+
+    expect(onSelect).not.toHaveBeenCalled();
   });
 });

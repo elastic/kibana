@@ -23,6 +23,10 @@ export const detectionsMappings = {
     p_value: { type: 'double' as const },
     severity_score: mappings.integer(),
     processed_by: mappings.keyword(),
+    // The type a scan marker's scan observed. Mapped so the Detection workflow's write gate can
+    // find typed markers with `exists`; kept apart from change_point_type, which makes a document
+    // a detection to discovery.
+    observed_change_point_type: mappings.keyword(),
     // Mapped so an event's skipped detections can be found by the event they rest on.
     skip: mappings.object({ properties: { event_id: mappings.keyword() } }),
   },
@@ -31,6 +35,7 @@ export const detectionsMappings = {
 /** `_source`-only fields the Detection and Discovery workflows also persist (mappings are `dynamic: false`). */
 interface UnmappedDetectionFields {
   source_id?: string;
+  change_point_at?: string;
   alert_index?: string;
   workflow_execution_id?: string;
   scanned_by?: string;
@@ -46,7 +51,7 @@ export const detectionsDataStream: DataStreamDefinition<
   StoredDetection
 > = {
   name: DETECTIONS_DATA_STREAM,
-  version: 9,
+  version: 10,
   hidden: true,
   template: {
     priority: 500,

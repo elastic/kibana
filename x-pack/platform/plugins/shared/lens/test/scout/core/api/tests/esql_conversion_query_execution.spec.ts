@@ -288,6 +288,7 @@ apiTest.describe(
           // the converter output that it sends to Elasticsearch.
           const { conversionCase, expectedEsql, expectedLastRow, columnNamesMatcher } = queryCase;
           const { timeField } = conversionCase.dataset;
+          const { fromDate, toDate } = conversionCase.dateRange ?? ESQL_CONVERSION_DATE_RANGE;
           const esql = generateQueryForCase(conversionCase);
           expect(esql).toBe(expectedEsql);
 
@@ -304,8 +305,8 @@ apiTest.describe(
                       filter: {
                         range: {
                           [timeField]: {
-                            gte: ESQL_CONVERSION_DATE_RANGE.fromDate,
-                            lte: ESQL_CONVERSION_DATE_RANGE.toDate,
+                            gte: fromDate,
+                            lte: toDate,
                           },
                         },
                       },
@@ -313,10 +314,7 @@ apiTest.describe(
                   : {}),
                 ...(esql.includes('?_tstart')
                   ? {
-                      params: [
-                        { _tstart: ESQL_CONVERSION_DATE_RANGE.fromDate },
-                        { _tend: ESQL_CONVERSION_DATE_RANGE.toDate },
-                      ],
+                      params: [{ _tstart: fromDate }, { _tend: toDate }],
                     }
                   : {}),
               },

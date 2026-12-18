@@ -1,5 +1,5 @@
 {
-  "sha1": "72eff71e65e0e61ce11dfd54310532d63b5a9c21",
+  "sha1": "4d92b2ef0a15213de3cbe586f99ae7c922c65d49",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -16,6 +16,34 @@
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/ui/tests/conversation_history.spec.ts",
         "line": 35,
         "column": 51
+      }
+    },
+    {
+      "id": "901a3f6678617c9-a34ac43ae4436bd",
+      "title": "Agent Builder — re-attach to a running execution a reload mid-run replays text, shows Stop, continues streaming, and settles when it ends",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/ui/tests/conversation_reattach.spec.ts",
+        "line": 25,
+        "column": 48
+      }
+    },
+    {
+      "id": "d6bc73379e6e6da-abb5009eaaf8c3f",
+      "title": "Agent Builder — threads starts a thread from an agent response and links back to the parent",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/ui/tests/conversation_threads.spec.ts",
+        "line": 29,
+        "column": 23
       }
     },
     {

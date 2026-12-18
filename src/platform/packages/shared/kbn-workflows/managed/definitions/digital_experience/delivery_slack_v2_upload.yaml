@@ -1,0 +1,9 @@
+  - name: send_slack_pdf
+    type: slack2.uploadFile
+    if: "${{ steps.scorecard.output.should_send == true and steps.scorecard_pdf.output.detail != 'omitted' }}"
+    connector-id: __SLACK_CONNECTOR_ID__
+    with:
+      channel: __SLACK_CHANNEL__
+      filename: ${{ steps.scorecard_pdf.output.attachments[0].filename }}
+      content: ${{ steps.scorecard_pdf.output.attachments[0].content }}
+      encoding: base64

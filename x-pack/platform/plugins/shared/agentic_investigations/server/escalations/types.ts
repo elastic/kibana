@@ -15,7 +15,7 @@ export interface EscalationRouteDependencies {
   logger: Logger;
   getEscalationsService: () => EscalationsService;
   getAssignmentsService: () => AssignmentsService;
-  /** Returns the current space id; falls back to `'default'` when the spaces plugin is absent. */
+  /** Returns the space id of the request. */
   getSpaceId: (request: KibanaRequest) => string;
   /** Resolves the security plugin start contract; undefined when security is absent. */
   getSecurity: () => Promise<SecurityPluginStart | undefined>;

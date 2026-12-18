@@ -11,6 +11,9 @@ import type { ScopedModel } from '@kbn/agent-builder-server';
 import { isContextLengthExceededError } from '@kbn/inference-common';
 import { z, lazySchema } from '@kbn/zod/v4';
 import {
+  ENRICH_REPORT_CORE_MAX_ARTIFACTS,
+  ENRICH_REPORT_CORE_MAX_BEHAVIORS,
+  TECHNOLOGY_KINDS,
   THREAT_CATEGORIES,
   THREAT_REGIONS,
   type SeverityLevel,
@@ -36,12 +39,18 @@ import {
   type ArticleContext,
 } from './article_context';
 import { requireParsedStructuredOutput } from './structured_output';
+import { extractTechnologies, technologySchema, type StoredTechnologies } from './technologies';
 
 const closedSet = <T extends string>(allowed: readonly T[], max: number) =>
   z
     .array(z.string())
     .transform((values) => values.filter((value): value is T => allowed.includes(value as T)))
     .transform((values) => [...new Set(values)].slice(0, max));
+
+// No `.max()` on model-output arrays: as `maxItems` it makes Gemini on Vertex AI answer 400 to
+// this schema (as in #297860). `enrichReportCore` caps behaviors/artifacts at the response
+// schema's limits, and its `approvedIds` sets keep only ids from the batch that call reviewed,
+// so repeats and out-of-batch ids are dropped.
 
 const ATTACK_TECHNIQUE_ID_PATTERN = /^T\d{4}(?:\.\d{3})?$/;
 
@@ -109,17 +118,27 @@ export const reportCoreModelOutputSchema = lazySchema(() =>
         .transform((value) => value.slice(0, 2_000))
         .optional(),
     }),
-    approved_ioc_candidate_ids: z.array(z.number().int().min(0).max(4_999)).max(300),
-    behaviors: z.array(behaviorSchema).max(100),
-    artifacts: z.array(artifactSchema).max(200),
+    approved_ioc_candidate_ids: z.array(z.number().int().min(0).max(4_999)),
+    behaviors: z.array(behaviorSchema),
+    artifacts: z.array(artifactSchema),
+    // Nullish so a model that leaves it out or returns null reads as not assessed, not as a failed parse.
+    technologies: z.array(technologySchema).nullish(),
   })
 );
 
-const iocAdjudicationOnlySchema = lazySchema(() =>
+export const iocAdjudicationOnlySchema = lazySchema(() =>
   z.object({
-    approved_ioc_candidate_ids: z.array(z.number().int().min(0).max(4_999)).max(300),
+    approved_ioc_candidate_ids: z.array(z.number().int().min(0).max(4_999)),
   })
 );
+
+const capWithWarning = <T>(values: T[], max: number, field: string, logger: Logger): T[] => {
+  if (values.length <= max) {
+    return values;
+  }
+  logger.warn(`enrich_report_core returned ${values.length} ${field}; keeping the first ${max}`);
+  return values.slice(0, max);
+};
 
 export type ReportCoreModelOutput = z.infer<typeof reportCoreModelOutputSchema>;
 
@@ -140,7 +159,11 @@ export interface ReportBehavior extends z.infer<typeof behaviorSchema> {
 }
 
 export interface EnrichReportCoreResult
-  extends Omit<ReportCoreModelOutput, 'approved_ioc_candidate_ids' | 'severity' | 'behaviors'>,
+  extends
+    Omit<
+      ReportCoreModelOutput,
+      'approved_ioc_candidate_ids' | 'severity' | 'behaviors' | 'technologies'
+    >,
     AdjudicateIocsResult {
   severity: {
     level: SeverityLevel;
@@ -148,6 +171,7 @@ export interface EnrichReportCoreResult
     rationale?: string;
   };
   behaviors: ReportBehavior[];
+  technologies: StoredTechnologies | null;
   context: Omit<ArticleContext, 'text'>;
   model_id: string;
 }
@@ -164,12 +188,17 @@ const candidatePayload = (candidates: IocAdjudicationCandidate[]) =>
   }));
 
 const iocCandidateInstructions = `IOC candidates were extracted deterministically from the complete source. Return IDs only for
-URLs, domains, or file hashes the source explicitly attributes to attacker-controlled
-infrastructure, a malware sample, or attacker tooling. Never approve citations,
+URLs, domains, file hashes, or email addresses the source explicitly attributes to
+attacker-controlled infrastructure, a malware sample, or attacker tooling. Approve an email
+address only when the source says the attacker used or controls it, for example a phishing or
+spoofed sender (including one shown in a quoted message header), a ransom or extortion contact,
+a registrant, or an attacker-created account. Never approve citations,
 vendor/documentation links, researcher PoCs, navigation, shared-platform roots, examples,
 same-origin article links, git commit or object SHAs, certificate or key fingerprints,
-package or patch checksums, or hashes of legitimate or vendor-signed binaries. Candidate IDs
-preserve exact values; do not rewrite an IOC.`;
+package or patch checksums, or hashes of legitimate or vendor-signed binaries. Never approve
+contact, reporting, support, or press addresses of the publisher, a vendor, or an agency;
+researcher addresses; victim or recipient addresses; or addresses used only to illustrate a
+format or a proof of concept. Candidate IDs preserve exact values; do not rewrite an IOC.`;
 
 const buildPrompt = (
   params: EnrichReportCoreParams,
@@ -178,7 +207,7 @@ const buildPrompt = (
 ): string => `You are a precision-first threat-intelligence extraction engine.
 
 Return one strict structured result covering taxonomy, intrinsic severity, attacker behaviors,
-forensic artifacts, Diamond suitability, and IOC verdicts. Use only facts explicitly present in
+forensic artifacts, affected technologies, Diamond suitability, and IOC verdicts. Use only facts explicitly present in
 the source. Do not invent attribution, indicators, urgency, or ATT&CK mappings.
 
 Taxonomy:
@@ -205,6 +234,28 @@ Behaviors:
 
 Artifacts are literal host or campaign evidence that is not already an IOC. Supported artifact
 types: ${JSON.stringify(ARTIFACT_TYPES)}.
+
+Technologies are the products the source says are attacked, exploited, abused, or affected.
+One item per vendor and product pair, at most the products the source names:
+- vendor and product are the names exactly as the source gives them; do not infer a vendor
+  the source does not state, and do not list products only mentioned as context, examples,
+  or unrelated mitigations;
+- kind is one of ${JSON.stringify(TECHNOLOGY_KINDS)}:
+  - os: an operating system;
+  - host_software: an application, agent, server, or management software that installs and
+    runs on a host an endpoint agent could monitor, including OT engineering and
+    management software that runs on Windows or Linux;
+  - network_appliance: a firewall, router, VPN gateway, load balancer, or similar device
+    with no endpoint agent;
+  - ot_ics_device: a PLC, RTU, HMI panel, drive, gateway, or other industrial or IoT device
+    that runs its own firmware;
+  - cloud_service: an infrastructure or platform service run by a cloud provider;
+  - saas: a hosted application the victim uses as a customer;
+  - library: a package or framework linked into other software;
+- if unsure between a device and host software, choose host_software;
+- platforms are operating systems or environments the source names for that product, else [];
+- evidence_quote is a short verbatim quote from the source that names the product.
+Return an empty list when the source names no affected product. Do not guess one.
 
 ${iocCandidateInstructions}
 
@@ -457,6 +508,13 @@ export const enrichReportCore = async (
   });
   const { text: _text, ...contextMetadata } = coreCall.context;
   const parsed = coreCall.result.parsed;
+  // Null (not assessed) is written explicitly: the workflow persists with a merge-patch.
+  const technologies = extractTechnologies(
+    parsed.technologies,
+    params,
+    contextMetadata.mode,
+    logger
+  );
 
   return {
     categories: parsed.categories,
@@ -468,12 +526,23 @@ export const enrichReportCore = async (
       score: severityScore(parsed.severity.level),
       ...(parsed.severity.rationale ? { rationale: parsed.severity.rationale } : {}),
     },
-    behaviors: parsed.behaviors.map((behavior) => ({
+    behaviors: capWithWarning(
+      parsed.behaviors,
+      ENRICH_REPORT_CORE_MAX_BEHAVIORS,
+      'behaviors',
+      logger
+    ).map((behavior) => ({
       ...behavior,
       id: behaviorId(behavior),
       llm_confidence: behavior.confidence,
     })),
-    artifacts: parsed.artifacts,
+    artifacts: capWithWarning(
+      parsed.artifacts,
+      ENRICH_REPORT_CORE_MAX_ARTIFACTS,
+      'artifacts',
+      logger
+    ),
+    technologies,
     ...adjudicated,
     context: contextMetadata,
     model_id: model.connector.connectorId,

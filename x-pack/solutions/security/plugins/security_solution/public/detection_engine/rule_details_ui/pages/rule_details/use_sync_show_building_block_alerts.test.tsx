@@ -6,6 +6,8 @@
  */
 
 import React from 'react';
+import { Router } from '@kbn/shared-ux-router';
+import { createMemoryHistory } from 'history';
 import { act, renderHook } from '@testing-library/react';
 import { dataTableActions, TableId } from '@kbn/securitysolution-data-table';
 import { createMockStore, mockGlobalState, TestProviders } from '../../../../common/mock';
@@ -45,10 +47,16 @@ const renderUseSyncShowBuildingBlockAlerts = (
   store = createMockStore()
 ) => {
   const dispatchSpy = jest.spyOn(store, 'dispatch');
+  const history = createMemoryHistory();
 
   const view = renderHook((value: boolean) => useSyncShowBuildingBlockAlerts(value), {
     initialProps: isBuildingBlockRule,
-    wrapper: ({ children }) => <TestProviders store={store}>{children}</TestProviders>,
+    // The hook reads the URL, so it needs a router.
+    wrapper: ({ children }) => (
+      <TestProviders store={store}>
+        <Router history={history}>{children}</Router>
+      </TestProviders>
+    ),
   });
 
   return { dispatchSpy, store, ...view };

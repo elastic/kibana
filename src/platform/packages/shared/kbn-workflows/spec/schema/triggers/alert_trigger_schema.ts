@@ -7,12 +7,13 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { z } from '@kbn/zod/v4';
+import { lazySchema, z } from '@kbn/zod/v4';
 
-export const AlertRuleTriggerSchema = z.object({
-  type: z.literal('alert'),
-});
-export type AlertRuleTrigger = z.infer<typeof AlertRuleTriggerSchema>;
+export const AlertRuleTriggerSchema = lazySchema(() =>
+  z.object({
+    type: z.literal('alert'),
+  })
+);
 
 // Note: AlertSchema from '@kbn/alerts-as-data-utils' uses io-ts runtime types, not Zod.
 // Once a Zod-compatible version is available, we should import and use it instead.
@@ -45,6 +46,3 @@ export const AlertEventSchema = z.object({
   spaceId: z.string().describe('The space where the event was emitted.'),
 });
 export type AlertEvent = z.infer<typeof AlertEventSchema>;
-
-export const isAlertTrigger = (trigger: { type?: string }): trigger is AlertRuleTrigger =>
-  trigger.type === 'alert';

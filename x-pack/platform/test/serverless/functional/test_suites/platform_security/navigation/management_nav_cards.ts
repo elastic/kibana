@@ -60,6 +60,13 @@ export default ({ getPageObjects, getService }: FtrProviderContext) => {
         // Cannot test cloud link on MKI (will redirect to login)
         this.tags(['skipMKI']);
 
+        // The Members card shows only to users UIAM allows to invite organization members.
+        before(async () => {
+          await pageObjects.svlCommonPage.loginWithRole('admin', {
+            organizationRoles: ['organization-admin'],
+          });
+        });
+
         it('displays the Organization members management card, and will navigate to the cloud organization URL', async () => {
           await pageObjects.svlManagementPage.assertOrgMembersManagementCardExists();
           await pageObjects.svlManagementPage.clickOrgMembersManagementCard();

@@ -104,7 +104,8 @@ export const ACTIONS_FEATURE: KibanaFeatureConfig = {
       description: i18n.translate(
         'xpack.actions.featureRegistry.endpointSecuritySubFeatureDescription',
         {
-          defaultMessage: 'Includes: Sentinel One, CrowdStrike, Microsoft Defender for Endpoint',
+          defaultMessage:
+            'Includes: SentinelOne - Response Console, CrowdStrike - Response Console, Microsoft Defender for Endpoint - Response Console',
         }
       ),
       privilegeGroups: [

@@ -87,7 +87,7 @@ export function AgentInstructionsAccordion({
   secretToken,
 }: Props) {
   const docLinks = useKibana().services.docLinks;
-  const steps = createAgentInstructions(apmServerUrl, secretToken);
+  const steps = createAgentInstructions(apmServerUrl, secretToken, docLinks);
   const stepsElements = steps.map(
     ({ title: stepTitle, textPre, textPost, customComponentName, commands }, index) => {
       const commandBlock = commands

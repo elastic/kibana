@@ -9,7 +9,9 @@ import { tags } from '@kbn/evals';
 import { evaluate } from '../../src/evaluate';
 import { assessRelevanceDataset } from '../../src/datasets/assess_relevance_dataset';
 import {
+  createGateDecisionEvaluator,
   createIsIntelligenceEvaluator,
+  createQualityClassEvaluator,
   createRelevanceShapeEvaluator,
 } from '../../src/evaluators/assess_relevance_evaluators';
 
@@ -24,7 +26,7 @@ evaluate.describe(
             {
               name: 'threat_intel: assess_relevance',
               description:
-                'BlackHat demo packs (intelligence) plus authored marketing/opinion distractors (not intelligence).',
+                'BlackHat demo packs (intelligence), authored marketing/opinion distractors, and Elastic Security Labs product-announcement posts (marketing) with research controls (intel).',
               examples: assessRelevanceDataset,
             },
           ],
@@ -33,7 +35,12 @@ evaluate.describe(
             return threatIntelClient.assessRelevance(input);
           },
         },
-        [createIsIntelligenceEvaluator(), createRelevanceShapeEvaluator()]
+        [
+          createIsIntelligenceEvaluator(),
+          createGateDecisionEvaluator(),
+          createQualityClassEvaluator(),
+          createRelevanceShapeEvaluator(),
+        ]
       );
     });
   }

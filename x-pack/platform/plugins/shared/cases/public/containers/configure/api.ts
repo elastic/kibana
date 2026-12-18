@@ -125,6 +125,7 @@ const convertConfigureResponseToCasesConfigure = (
     connector,
     owner,
     observableTypes,
+    observableTypeSettings,
     extractObservables,
     workflowTags,
   } = configuration;
@@ -139,6 +140,7 @@ const convertConfigureResponseToCasesConfigure = (
     connector,
     owner,
     observableTypes,
+    observableTypeSettings,
     extractObservables,
     workflowTags,
   };

@@ -16,6 +16,13 @@ import type { Logger } from '@kbn/logging';
 import { retryEs } from '../retry_es';
 import type { AnyDataStreamDefinition } from '../types';
 
+class MissingTemplateMappingsError extends Error {
+  constructor(dataStreamName: string) {
+    super(`Template simulation for data stream [${dataStreamName}] did not include mappings`);
+    this.name = 'MissingTemplateMappingsError';
+  }
+}
+
 function normalizeLifecycle(
   lifecycle: api.IndicesDataStreamLifecycleWithRollover | undefined
 ): api.IndicesDataStreamLifecycle | undefined {
@@ -150,11 +157,22 @@ export async function initializeDataStream({
       // data stream has no write index yet, cannot apply mappings or settings.
       return { uptoDate: false };
     } else {
-      const {
-        template: { mappings },
-      } = await retryEs(
-        () => elasticsearchClient.indices.simulateIndexTemplate({ name: dataStream.name }),
-        { logger, dataStreamName: dataStream.name }
+      const mappings = await retryEs(
+        async () => {
+          const response = await elasticsearchClient.indices.simulateIndexTemplate({
+            name: dataStream.name,
+          });
+          const simulatedMappings = response.template?.mappings;
+          if (!simulatedMappings) {
+            throw new MissingTemplateMappingsError(dataStream.name);
+          }
+          return simulatedMappings;
+        },
+        {
+          logger,
+          dataStreamName: dataStream.name,
+          retryOnError: (error) => error instanceof MissingTemplateMappingsError,
+        }
       );
 
       logger.debug(`Applying mappings to write index: ${writeIndex.index_name}`);

@@ -37,19 +37,6 @@ describe('FiltersSections', () => {
   });
 
   it('clears SuggestionsSelect value when EuiSelect value changes', async () => {
-    jest.mock('../../../../shared/suggestions_select', () => ({
-      SuggestionsSelect: (props: {
-        defaultValue: string | undefined;
-        onChange: (arg0: string | undefined) => void;
-      }) => (
-        <input
-          data-testid="comboBoxSearchInput"
-          value={props.defaultValue}
-          onChange={(e) => props.onChange(e.target.value)}
-        />
-      ),
-    }));
-
     const initialFilters: Filter[] = [{ key: 'service.name', value: 'foo', id: '123' }];
     const setFilters = jest.fn();
 

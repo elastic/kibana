@@ -32,6 +32,7 @@
     "@kbn/i18n",
     "@kbn/upgrade-assistant-pkg-common",
     "@kbn/std",
+    "@kbn/core-test-helpers-kbn-server",
   ],
   "exclude": [
     "target/**/*",

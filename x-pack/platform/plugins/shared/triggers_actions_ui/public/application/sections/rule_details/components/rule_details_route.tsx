@@ -26,6 +26,7 @@ import { withActionOperations } from '../../common/components/with_actions_api_o
 import { useKibana } from '../../../../common/lib/kibana';
 import { CenterJustifiedSpinner } from '../../../components/center_justified_spinner';
 import { getRulesBreadcrumbWithHref } from '../../../lib/breadcrumb';
+import { RuleDetailsLoadError, getErrorStatusCode } from './rule_details_load_error';
 
 type RuleDetailsRouteProps = RouteComponentProps<{
   ruleId: string;
@@ -59,6 +60,7 @@ export const RuleDetailsRoute: React.FunctionComponent<RuleDetailsRouteProps> = 
   const [rule, setRule] = useState<ResolvedRule | null>(null);
   const [ruleType, setRuleType] = useState<RuleType | null>(null);
   const [actionTypes, setActionTypes] = useState<ActionType[] | null>(null);
+  const [loadError, setLoadError] = useState<Error | null>(null);
   const [refreshToken, setRefreshToken] = useState<{
     resolve: () => void;
     reject: () => void;
@@ -84,7 +86,8 @@ export const RuleDetailsRoute: React.FunctionComponent<RuleDetailsRouteProps> = 
         setRule,
         setRuleType,
         setActionTypes,
-        toasts
+        toasts,
+        setLoadError
       );
 
       refreshToken?.resolve();
@@ -155,6 +158,10 @@ export const RuleDetailsRoute: React.FunctionComponent<RuleDetailsRouteProps> = 
     );
   }
 
+  if (loadError) {
+    return <RuleDetailsLoadError error={loadError} />;
+  }
+
   return <CenterJustifiedSpinner />;
 };
 
@@ -170,7 +177,8 @@ export async function getRuleData(
   setRule: React.Dispatch<React.SetStateAction<ResolvedRule | null>>,
   setRuleType: React.Dispatch<React.SetStateAction<RuleType | null>>,
   setActionTypes: React.Dispatch<React.SetStateAction<ActionType[] | null>>,
-  toasts: Pick<ToastsApi, 'addDanger'>
+  toasts: Pick<ToastsApi, 'addDanger'>,
+  setLoadError?: React.Dispatch<React.SetStateAction<Error | null>>
 ) {
   try {
     const loadedRule: ResolvedRule = await resolveRule(ruleId);
@@ -191,7 +199,14 @@ export async function getRuleData(
 
     setRuleType(loadedRuleType);
     setActionTypes(loadedActionTypes);
+    setLoadError?.(null);
   } catch (e) {
+    setLoadError?.(e);
+    // Permission and not found errors are explained by the page prompt, no need for a toast
+    const statusCode = getErrorStatusCode(e);
+    if (statusCode === 403 || statusCode === 404) {
+      return;
+    }
     toasts.addDanger({
       title: i18n.translate(
         'xpack.triggersActionsUI.sections.ruleDetails.unableToLoadRuleMessage',

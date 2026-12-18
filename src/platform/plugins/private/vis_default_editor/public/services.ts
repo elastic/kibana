@@ -8,7 +8,7 @@
  */
 
 import type { AnalyticsServiceStart, CoreStart, ThemeServiceStart } from '@kbn/core/public';
-import { createGetterSetter } from '@kbn/kibana-utils-plugin/common';
+import { createGetterSetter } from '@kbn/kibana-utils-common';
 
 export const [getAnalytics, setAnalytics] =
   createGetterSetter<AnalyticsServiceStart>('AnalyticsService');

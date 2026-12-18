@@ -16,9 +16,9 @@
 
 import { z, lazySchema } from '@kbn/zod/v4';
 
-import { SetAlertAssigneesBody } from '../../model/set_alert_assignees_body.gen';
+import { SetAlertAssigneesByIds } from '../../model/set_alert_assignees_body.gen';
 
-export const SetUnifiedAlertsAssigneesRequestBody = lazySchema(() => SetAlertAssigneesBody);
+export const SetUnifiedAlertsAssigneesRequestBody = lazySchema(() => SetAlertAssigneesByIds);
 export type SetUnifiedAlertsAssigneesRequestBody = z.infer<
   typeof SetUnifiedAlertsAssigneesRequestBody
 >;

@@ -6,6 +6,7 @@
  */
 
 export * from './common_attributes.gen';
+export * from './multi_turn/multi_turn_attributes.gen';
 
 export * from './experiments/get_experiments_route.gen';
 export * from './experiments/get_experiment_route.gen';
@@ -34,6 +35,9 @@ export * from './tracing/get_tracing_projects_route.gen';
 export * from './tracing/get_project_traces_route.gen';
 export * from './examples/get_example_scores_route.gen';
 export * from './scores/ingest_scores_route.gen';
+export * from './baselines/pin_baseline_route.gen';
+export * from './baselines/get_latest_pinned_baseline_route.gen';
+export * from './baselines/get_pinned_baseline_scores_route.gen';
 export * from './online_scores/ingest_online_scores_route.gen';
 export * from './online_scores/list_online_scores_route.gen';
 export * from './evaluators/list_evaluators_route.gen';

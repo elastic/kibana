@@ -37,12 +37,18 @@ export const ALERTING_V2_INTERNAL_CHANGE_HISTORY_RULES_API_PATH =
 export const ALERTING_V2_INTERNAL_SERIES_API_PATH = '/internal/alerting/v2/series' as const;
 export const ALERTING_V2_EPISODES_API_PATH = '/api/alerting/v2/alerts' as const;
 export const ALERTING_V2_ACTION_POLICY_API_PATH = '/api/alerting/v2/action_policies' as const;
+export const ALERTING_V2_INTERNAL_EXTERNAL_SOURCE_API_PATH =
+  '/internal/alerting/v2/external_sources' as const;
 export const ALERTING_V2_INTERNAL_ACTION_POLICY_API_PATH =
   '/internal/alerting/v2/action_policies' as const;
 export const ALERTING_V2_INTERNAL_ACTION_POLICY_MATCH_API_PATH =
   `${ALERTING_V2_INTERNAL_ACTION_POLICY_API_PATH}/_match` as const;
 export const ALERTING_V2_INTERNAL_ACTION_POLICY_ROUTING_TAGS_API_PATH =
   `${ALERTING_V2_INTERNAL_ACTION_POLICY_API_PATH}/routing_tags` as const;
+export const ALERTING_V2_INTERNAL_ACTION_POLICY_TEST_API_PATH =
+  `${ALERTING_V2_INTERNAL_ACTION_POLICY_API_PATH}/{id}/_test` as const;
+export const ALERTING_V2_INTERNAL_ACTION_POLICY_TEST_PREVIEW_API_PATH =
+  `${ALERTING_V2_INTERNAL_ACTION_POLICY_TEST_API_PATH}/preview` as const;
 export const ALERTING_V2_ACTION_POLICY_EXECUTION_HISTORY_API_PATH =
   '/api/alerting/v2/execution_history/action_policies' as const;
 export const ALERTING_V2_EXECUTION_HISTORY_RULES_API_PATH =

@@ -1,0 +1,11 @@
+steps:
+  - command: .buildkite/scripts/steps/code_quality/architecture_review.sh
+    label: 'Search & ML UX Architecture Review'
+    agents:
+      image: family/kibana-ubuntu-2404
+      imageProject: elastic-images-prod
+      provider: gcp
+      machineType: n2-standard-2
+      preemptible: false
+    key: architecture_review
+    timeout_in_minutes: 180

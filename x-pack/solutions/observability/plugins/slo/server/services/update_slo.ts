@@ -40,15 +40,15 @@ import { ROLLBACK_DEADLINE_MS, runRollback } from '../utils/run_rollback';
 import { REQUEST_DEADLINE_MS, withDeadline, withTimeoutSignal } from '../utils/with_deadline';
 import type { SLODefinitionRepository } from './slo_definition_repository';
 import { createTempSummaryDocument } from './summary_transform_generator/helpers/create_temp_summary';
-import type { TransformManager } from './transform_manager';
+import type { ITransformManager } from './transform_manager';
 import { assertExpectedIndicatorSourceIndexPrivileges } from './utils/assert_expected_indicator_source_index_privileges';
 import { getSloApmLabels } from './utils';
 
 export class UpdateSLO {
   constructor(
     private repository: SLODefinitionRepository,
-    private transformManager: TransformManager,
-    private summaryTransformManager: TransformManager,
+    private transformManager: ITransformManager,
+    private summaryTransformManager: ITransformManager,
     private scopedClusterClient: IScopedClusterClient,
     private logger: Logger,
     private spaceId: string,

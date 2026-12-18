@@ -1,0 +1,59 @@
+{
+  "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "path": "/shodan/host/{ip}",
+        "source": "rest"
+      }
+    ],
+    "countResults": [
+      {
+        "method": "get",
+        "path": "/shodan/host/count",
+        "source": "rest"
+      }
+    ],
+    "getHostInfo": [
+      {
+        "method": "get",
+        "path": "/shodan/host/{ip}",
+        "source": "rest"
+      }
+    ],
+    "getServices": [
+      {
+        "method": "get",
+        "path": "/shodan/services",
+        "source": "rest"
+      }
+    ],
+    "searchHosts": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 100,
+          "request": {
+            "firstPage": 1,
+            "pageParam": "page"
+          },
+          "response": {
+            "itemsPath": "matches",
+            "totalPath": "total"
+          },
+          "style": "page"
+        },
+        "path": "/shodan/host/search",
+        "source": "rest"
+      }
+    ]
+  },
+  "sources": {
+    "rest": {
+      "apiVersion": "1.0.0",
+      "fetchedAt": "2026-10-20T18:11:28.875Z",
+      "format": "openapi",
+      "url": "https://developer.shodan.io/api/openapi.json"
+    }
+  }
+}

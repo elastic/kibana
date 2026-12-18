@@ -15,7 +15,8 @@ import type {
   RequestHandlerContext,
 } from '@kbn/core/server';
 import type { IntervalSchedule, RruleSchedule } from '@kbn/response-ops-scheduling-types';
-import type { InstanceTaskCost, TaskManagerStartContract } from '@kbn/task-manager-plugin/server';
+import type { TaskManagerStartContract } from '@kbn/task-manager-plugin/server';
+import { TaskCost } from '@kbn/task-manager-plugin/server';
 
 export const taskToScheduleSchema = schema.object({
   taskType: schema.string({ minLength: 1, maxLength: 200 }),
@@ -53,7 +54,9 @@ export const taskToScheduleSchema = schema.object({
   ),
   timeoutOverride: schema.maybe(schema.string({ maxLength: 50 })),
   cost: schema.maybe(
-    schema.oneOf([schema.literal('tiny'), schema.literal('normal'), schema.literal('extralarge')])
+    schema.number({
+      validate: (value) => (value in TaskCost ? undefined : `Invalid cost "${value}"`),
+    })
   ),
 });
 
@@ -66,7 +69,7 @@ export interface TaskToSchedule {
   scope?: string[];
   schedule?: IntervalSchedule | RruleSchedule;
   timeoutOverride?: string;
-  cost?: InstanceTaskCost;
+  cost?: TaskCost;
 }
 
 const scheduleBodySchema = schema.object({
@@ -96,6 +99,11 @@ const scheduleBodySchema = schema.object({
    * that already exists. Requires `task.id`. FTR/Scout only (`ftrApis`).
    */
   ensureScheduled: schema.maybe(schema.boolean()),
+  /**
+   * When true, a request authenticated with an API key is copied into a key Task Manager owns,
+   * instead of being persisted as the caller's own. FTR/Scout only (`ftrApis`).
+   */
+  cloneApiKey: schema.maybe(schema.boolean()),
 });
 
 export const registerTaskManagerScheduleRoute = (
@@ -123,12 +131,14 @@ export const registerTaskManagerScheduleRoute = (
         });
       }
 
-      const { task, skipRequestForScheduling, onEsKey, ensureScheduled } = req.body as {
-        task: TaskToSchedule & { runAt?: string };
-        skipRequestForScheduling?: boolean;
-        onEsKey?: boolean;
-        ensureScheduled?: boolean;
-      };
+      const { task, skipRequestForScheduling, onEsKey, ensureScheduled, cloneApiKey } =
+        req.body as {
+          task: TaskToSchedule & { runAt?: string };
+          skipRequestForScheduling?: boolean;
+          onEsKey?: boolean;
+          ensureScheduled?: boolean;
+          cloneApiKey?: boolean;
+        };
 
       const { runAt, ...taskFields } = task;
       const taskInstance = {
@@ -139,6 +149,7 @@ export const registerTaskManagerScheduleRoute = (
       const options = {
         ...(skipRequestForScheduling === true ? {} : { request: req }),
         ...(onEsKey === true ? { onEsKey: true } : {}),
+        ...(cloneApiKey === true ? { cloneApiKey: true } : {}),
       };
 
       if (ensureScheduled === true) {

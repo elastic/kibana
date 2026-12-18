@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-export { getESQLSources } from './sources';
+export { getESQLSources, getESQLSourcesByName } from './sources';
 export { getEsqlColumns, getEsqlSourceColumns } from './columns';
 export { getEsqlPolicies } from './policies';
 export { getJoinIndices } from './lookup_indices';

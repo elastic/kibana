@@ -7,4 +7,4 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-export { CdnConfig, type Input } from './cdn_config';
+export { CdnConfig, CDN_ENABLED_FEATURE_FLAG, type Input } from './cdn_config';

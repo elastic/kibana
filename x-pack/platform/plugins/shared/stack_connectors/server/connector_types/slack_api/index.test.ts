@@ -300,6 +300,27 @@ describe('execute', () => {
     );
   });
 
+  test('should fail if subAction is getAllowedChannels, which has no implementation', async () => {
+    await expect(
+      connectorType.executor({
+        actionId: CONNECTOR_ID,
+        services,
+        config: {},
+        secrets: { token: 'some token' },
+        params: {
+          // @ts-expect-error
+          subAction: 'getAllowedChannels',
+          subActionParams: {},
+        },
+        configurationUtilities,
+        logger: mockedLogger,
+      })
+    ).rejects.toThrowErrorMatchingInlineSnapshot(
+      `"[Action][ExternalService] -> [Slack API] Unsupported subAction type getAllowedChannels."`
+    );
+    expect(requestMock).not.toHaveBeenCalled();
+  });
+
   test('renders parameter templates as expected for postMessage', async () => {
     expect(connectorType.renderParameterTemplates).toBeTruthy();
     const paramsWithTemplates = {

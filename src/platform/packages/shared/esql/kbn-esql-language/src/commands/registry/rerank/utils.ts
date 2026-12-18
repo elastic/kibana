@@ -9,14 +9,9 @@
 import type {
   ESQLAstRerankCommand,
   ESQLMap,
-  ESQLSingleAstItem,
   ESQLAstAllCommands,
   ESQLCommandOption,
 } from '@elastic/esql/types';
-
-export interface PositionContext {
-  expressionRoot?: ESQLSingleAstItem;
-}
 
 export enum CaretPosition {
   RERANK_KEYWORD, // After RERANK: can be target field assignment or query
@@ -74,7 +69,7 @@ export function getPosition(query: string, command: ESQLAstAllCommands): CaretPo
   return CaretPosition.RERANK_KEYWORD;
 }
 
-export function isAfterPotentialTargetFieldWithSpace(innerText: string): boolean {
+function isAfterPotentialTargetFieldWithSpace(innerText: string): boolean {
   // Pattern: must have at least one non-quote word followed by space
   // !commandText.includes('"') is covered by 'withinQuotes' function in autocomplete.ts
   // However, we keep this extra safety check if it will be accidentally removed

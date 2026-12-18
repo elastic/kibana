@@ -454,6 +454,526 @@ paths:
         - Security Detections API
         - Attacks API
       x-state: added in 9.5.0
+  /api/detection_engine/gap_auto_fill_scheduler:
+    delete:
+      description: >
+        Delete the gap auto fill scheduler of the current Kibana space and the
+        backfills it scheduled.
+
+
+        Requires an Enterprise license on Elastic Cloud Hosted and self-managed
+        deployments, or the
+
+        Security Complete tier on Elastic Cloud Serverless. On deployments that
+        do not meet this
+
+        requirement every operation returns `403`.
+      operationId: DeleteGapAutoFillScheduler
+      responses:
+        '200':
+          content:
+            application/json:
+              examples:
+                default:
+                  value:
+                    created_at: '2026-01-01T00:00:00.000Z'
+                    created_by: elastic
+                    enabled: true
+                    excluded_reasons:
+                      - rule_disabled
+                    gap_fill_range: now-90d
+                    id: security-solution-gap-auto-fill-scheduler-default
+                    max_backfills: 100
+                    name: Security Solution Gap Auto Fill Scheduler
+                    num_retries: 3
+                    rule_types:
+                      - consumer: siem
+                        type: siem.esqlRule
+                      - consumer: siem
+                        type: siem.eqlRule
+                      - consumer: siem
+                        type: siem.indicatorRule
+                      - consumer: siem
+                        type: siem.mlRule
+                      - consumer: siem
+                        type: siem.queryRule
+                      - consumer: siem
+                        type: siem.savedQueryRule
+                      - consumer: siem
+                        type: siem.thresholdRule
+                      - consumer: siem
+                        type: siem.newTermsRule
+                    schedule:
+                      interval: 2m
+                    scope:
+                      - security_solution
+                    updated_at: '2026-01-01T00:00:00.000Z'
+                    updated_by: elastic
+              schema:
+                $ref: '#/components/schemas/GapAutoFillScheduler'
+          description: Indicates a successful call.
+        '403':
+          description: The deployment does not meet the license or product tier
+            requirement, or the user lacks the required privilege.
+        '404':
+          description: The current Kibana space has no gap auto fill scheduler.
+      summary: Delete the gap auto fill scheduler
+      tags:
+        - Security Detections API
+        - Gap Auto Fill Scheduler API
+      x-state: Technical Preview; added in 9.7.0
+    get:
+      description: >
+        Retrieve the gap auto fill scheduler of the current Kibana space.
+
+
+        There is at most one gap auto fill scheduler per Kibana space. It
+        periodically schedules
+
+        backfills for execution gaps detected on Security Solution detection
+        rules.
+
+
+        Requires an Enterprise license on Elastic Cloud Hosted and self-managed
+        deployments, or the
+
+        Security Complete tier on Elastic Cloud Serverless. On deployments that
+        do not meet this
+
+        requirement every operation returns `403`.
+      operationId: GetGapAutoFillScheduler
+      responses:
+        '200':
+          content:
+            application/json:
+              examples:
+                default:
+                  value:
+                    created_at: '2026-01-01T00:00:00.000Z'
+                    created_by: elastic
+                    enabled: true
+                    excluded_reasons:
+                      - rule_disabled
+                    gap_fill_range: now-90d
+                    id: security-solution-gap-auto-fill-scheduler-default
+                    max_backfills: 100
+                    name: Security Solution Gap Auto Fill Scheduler
+                    num_retries: 3
+                    rule_types:
+                      - consumer: siem
+                        type: siem.esqlRule
+                      - consumer: siem
+                        type: siem.eqlRule
+                      - consumer: siem
+                        type: siem.indicatorRule
+                      - consumer: siem
+                        type: siem.mlRule
+                      - consumer: siem
+                        type: siem.queryRule
+                      - consumer: siem
+                        type: siem.savedQueryRule
+                      - consumer: siem
+                        type: siem.thresholdRule
+                      - consumer: siem
+                        type: siem.newTermsRule
+                    schedule:
+                      interval: 2m
+                    scope:
+                      - security_solution
+                    updated_at: '2026-01-01T00:00:00.000Z'
+                    updated_by: elastic
+              schema:
+                $ref: '#/components/schemas/GapAutoFillScheduler'
+          description: Indicates a successful call.
+        '403':
+          description: The deployment does not meet the license or product tier
+            requirement, or the user lacks the required privilege.
+        '404':
+          description: The current Kibana space has no gap auto fill scheduler.
+      summary: Retrieve the gap auto fill scheduler
+      tags:
+        - Security Detections API
+        - Gap Auto Fill Scheduler API
+      x-state: Technical Preview; added in 9.7.0
+    patch:
+      description: >
+        Update the settings sent in the request body and keep every other
+        setting of the gap auto
+
+        fill scheduler of the current Kibana space as it is. So `{ "enabled":
+        false }` disables a
+
+        customized scheduler without resetting it, and a request that sets one
+        parameter changes
+
+        only that parameter. At least one parameter must be sent. The scheduler
+        must already
+
+        exist: create it with `PUT`.
+
+
+        An enabled scheduler schedules backfills for every Security Solution
+        detection rule with
+
+        execution gaps in the gap fill range. Writing the scheduler requires the
+        `Manage rule
+
+        settings` privilege, under `Rule management settings` of the Security
+        `Rules and Exceptions`
+
+        feature; the `Trigger manual rule runs` privilege is not required.
+
+
+        Only `enabled`, `schedule`, `gap_fill_range` and `excluded_reasons` can
+        be sent. The
+
+        scheduler's id, name, scope, rule types, maximum number of outstanding
+        backfills and number
+
+        of retries are managed by the Security Solution and are written back to
+        their Security
+
+        Solution values on every request; sending them, or any other property,
+        including the
+
+        read-only fields of a `GET` response, is rejected with `400`.
+
+
+        A request whose write is overtaken by a concurrent request returns `409`
+        instead of the other
+
+        request's state; retrieve the scheduler and retry.
+
+
+        Requires an Enterprise license on Elastic Cloud Hosted and self-managed
+        deployments, or the
+
+        Security Complete tier on Elastic Cloud Serverless. On deployments that
+        do not meet this
+
+        requirement every operation returns `403`.
+      operationId: PatchGapAutoFillScheduler
+      requestBody:
+        content:
+          application/json:
+            examples:
+              change_one_setting:
+                description: Only the schedule interval changes; whether the scheduler is
+                  enabled and every other setting stay as they are.
+                summary: Change one setting
+                value:
+                  schedule:
+                    interval: 30m
+              disable:
+                summary: Disable and keep every other setting
+                value:
+                  enabled: false
+            schema:
+              additionalProperties: false
+              type: object
+              properties:
+                enabled:
+                  description: Whether the scheduler automatically fills execution gaps.
+                  type: boolean
+                excluded_reasons:
+                  description: Gaps detected for these reasons are not filled automatically. Up to
+                    10 entries; duplicates are removed.
+                  items:
+                    $ref: '#/components/schemas/GapReason'
+                  maxItems: 10
+                  type: array
+                gap_fill_range:
+                  description: Date math expression for how far back gaps are filled, relative to
+                    now. Must be in the past and cannot look back more than 90
+                    days.
+                  maxLength: 100
+                  type: string
+                schedule:
+                  additionalProperties: false
+                  description: How often the scheduler looks for gaps to fill.
+                  type: object
+                  properties:
+                    interval:
+                      description: Interval between scheduler runs, for example `2m` or `1h`. Must be
+                        at least one minute and at most 90 days.
+                      maxLength: 100
+                      type: string
+                  required:
+                    - interval
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              examples:
+                default:
+                  value:
+                    created_at: '2026-01-01T00:00:00.000Z'
+                    created_by: elastic
+                    enabled: true
+                    excluded_reasons:
+                      - rule_disabled
+                    gap_fill_range: now-90d
+                    id: security-solution-gap-auto-fill-scheduler-default
+                    max_backfills: 100
+                    name: Security Solution Gap Auto Fill Scheduler
+                    num_retries: 3
+                    rule_types:
+                      - consumer: siem
+                        type: siem.esqlRule
+                      - consumer: siem
+                        type: siem.eqlRule
+                      - consumer: siem
+                        type: siem.indicatorRule
+                      - consumer: siem
+                        type: siem.mlRule
+                      - consumer: siem
+                        type: siem.queryRule
+                      - consumer: siem
+                        type: siem.savedQueryRule
+                      - consumer: siem
+                        type: siem.thresholdRule
+                      - consumer: siem
+                        type: siem.newTermsRule
+                    schedule:
+                      interval: 2m
+                    scope:
+                      - security_solution
+                    updated_at: '2026-01-01T00:00:00.000Z'
+                    updated_by: elastic
+              schema:
+                $ref: '#/components/schemas/GapAutoFillScheduler'
+          description: Indicates a successful call.
+        '400':
+          description: The request body is invalid, for example it sets no parameter or an
+            unknown property, a schedule interval under one minute or over 90
+            days, or a gap fill range that is not in the past or looks back
+            further than 90 days.
+        '403':
+          description: The deployment does not meet the license or product tier
+            requirement, or the user lacks the required privilege.
+        '404':
+          description: The current Kibana space has no gap auto fill scheduler. Create it
+            with `PUT`.
+        '409':
+          description: >
+            The scheduler could not be written. The message says which case
+            applies:
+
+
+            - The scheduler's task id is owned by a scheduler created with the
+            same id in another space through the internal alerting API. This
+            blocks enabling the scheduler; disabling it or changing its other
+            settings is never blocked this way. Disable or delete that other
+            scheduler, then retry.
+
+            - A concurrent request modified the scheduler. Retrieve it and
+            retry.
+      summary: Patch the gap auto fill scheduler
+      tags:
+        - Security Detections API
+        - Gap Auto Fill Scheduler API
+      x-state: Technical Preview; added in 9.7.0
+    put:
+      description: >
+        Create the gap auto fill scheduler of the current Kibana space, or
+        replace it if it already exists.
+
+
+        The request body is the scheduler's complete configuration: every
+        omitted parameter takes its
+
+        Security Solution default, whether the scheduler is being created or
+        already exists, so
+
+        `{ "enabled": false }` disables the scheduler and resets its other
+        settings to the defaults.
+
+        To change some settings of an existing scheduler and keep the rest, use
+        `PATCH`. Only
+
+        `enabled` is required.
+
+
+        An enabled scheduler schedules backfills for every Security Solution
+        detection rule with
+
+        execution gaps in the gap fill range. Writing the scheduler requires the
+        `Manage rule
+
+        settings` privilege, under `Rule management settings` of the Security
+        `Rules and Exceptions`
+
+        feature; the `Trigger manual rule runs` privilege is not required.
+
+
+        Only `enabled`, `schedule`, `gap_fill_range` and `excluded_reasons` can
+        be sent. The
+
+        scheduler's id, name, scope, rule types, maximum number of outstanding
+        backfills and number
+
+        of retries are managed by the Security Solution and are written to their
+        Security Solution
+
+        values on every request; sending them, or any other property, including
+        the read-only
+
+        fields of a `GET` response, is rejected with `400`.
+
+
+        A request whose write is overtaken by a concurrent request returns `409`
+        instead of the other
+
+        request's state; retrieve the scheduler and retry.
+
+
+        Requires an Enterprise license on Elastic Cloud Hosted and self-managed
+        deployments, or the
+
+        Security Complete tier on Elastic Cloud Serverless. On deployments that
+        do not meet this
+
+        requirement every operation returns `403`.
+      operationId: UpsertGapAutoFillScheduler
+      requestBody:
+        content:
+          application/json:
+            examples:
+              customize:
+                summary: Enable with a custom schedule
+                value:
+                  enabled: true
+                  excluded_reasons: []
+                  gap_fill_range: now-7d
+                  schedule:
+                    interval: 10m
+              disable_and_reset:
+                description: Every omitted parameter takes its default, so a customized
+                  schedule, gap fill range and excluded reasons are reset. To
+                  disable and keep them, use `PATCH`.
+                summary: Disable and reset to the Security defaults
+                value:
+                  enabled: false
+              enable:
+                summary: Enable with Security defaults
+                value:
+                  enabled: true
+            schema:
+              additionalProperties: false
+              type: object
+              properties:
+                enabled:
+                  description: Whether the scheduler automatically fills execution gaps.
+                  type: boolean
+                excluded_reasons:
+                  description: Gaps detected for these reasons are not filled automatically. Up to
+                    10 entries; duplicates are removed. `[rule_disabled]` when
+                    omitted.
+                  items:
+                    $ref: '#/components/schemas/GapReason'
+                  maxItems: 10
+                  type: array
+                gap_fill_range:
+                  description: Date math expression for how far back gaps are filled, relative to
+                    now. Must be in the past and cannot look back more than 90
+                    days. `now-90d` when omitted.
+                  maxLength: 100
+                  type: string
+                schedule:
+                  additionalProperties: false
+                  description: How often the scheduler looks for gaps to fill. `2m` when omitted.
+                  type: object
+                  properties:
+                    interval:
+                      description: Interval between scheduler runs, for example `2m` or `1h`. Must be
+                        at least one minute and at most 90 days.
+                      maxLength: 100
+                      type: string
+                  required:
+                    - interval
+              required:
+                - enabled
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              examples:
+                default:
+                  value:
+                    created_at: '2026-01-01T00:00:00.000Z'
+                    created_by: elastic
+                    enabled: true
+                    excluded_reasons:
+                      - rule_disabled
+                    gap_fill_range: now-90d
+                    id: security-solution-gap-auto-fill-scheduler-default
+                    max_backfills: 100
+                    name: Security Solution Gap Auto Fill Scheduler
+                    num_retries: 3
+                    rule_types:
+                      - consumer: siem
+                        type: siem.esqlRule
+                      - consumer: siem
+                        type: siem.eqlRule
+                      - consumer: siem
+                        type: siem.indicatorRule
+                      - consumer: siem
+                        type: siem.mlRule
+                      - consumer: siem
+                        type: siem.queryRule
+                      - consumer: siem
+                        type: siem.savedQueryRule
+                      - consumer: siem
+                        type: siem.thresholdRule
+                      - consumer: siem
+                        type: siem.newTermsRule
+                    schedule:
+                      interval: 2m
+                    scope:
+                      - security_solution
+                    updated_at: '2026-01-01T00:00:00.000Z'
+                    updated_by: elastic
+              schema:
+                $ref: '#/components/schemas/GapAutoFillScheduler'
+          description: Indicates a successful call.
+        '400':
+          description: The request body is invalid, for example an unknown property, a
+            schedule interval under one minute or over 90 days, or a gap fill
+            range that is not in the past or looks back further than 90 days.
+        '403':
+          description: The deployment does not meet the license or product tier
+            requirement, or the user lacks the required privilege.
+        '409':
+          description: >
+            The scheduler could not be written. The message says which case
+            applies:
+
+
+            - Another gap auto fill scheduler in the current space, created
+            through the internal alerting API, already covers Security Solution
+            rule types. There is at most one scheduler per rule type and space,
+            and that scheduler cannot be managed through this API. Delete it
+            through the API that created it, or remove the Security Solution
+            rule types from it, then retry. This applies to creating the
+            scheduler whether `enabled` is true or false; once the Security
+            Solution scheduler exists it is never blocked this way.
+
+            - The scheduler's task id is owned by a scheduler created with the
+            same id in another space through the internal alerting API. This
+            blocks creating the scheduler, with `enabled` true or false, and
+            enabling it; once the scheduler exists, disabling it is never
+            blocked this way. Disable or delete that other scheduler, then
+            retry.
+
+            - A concurrent request modified the scheduler. Retrieve it and
+            retry.
+      summary: Create or update the gap auto fill scheduler
+      tags:
+        - Security Detections API
+        - Gap Auto Fill Scheduler API
+      x-state: Technical Preview; added in 9.7.0
   /api/detection_engine/index:
     delete:
       description: >
@@ -1180,7 +1700,7 @@ paths:
         ...
         ```
 
-        Additionally, you can set up notifications for when rules create alerts. The notifications use the [Alerting and Actions framework](https://www.elastic.co/docs/explore-analyze/alerting). Each action type requires a connector. Connectors store the information required to send notifications via external systems. The following connector types are supported for rule notifications:
+        Additionally, you can set up notifications for when rules create alerts. The notifications use [Kibana Classic Alerting](https://www.elastic.co/docs/explore-analyze/alerting/alerts). Each action type requires a connector. Connectors store the information required to send notifications via external systems. The following connector types are supported for rule notifications:
 
         * Slack
         * Email
@@ -1193,13 +1713,13 @@ paths:
         > info
         > For more information on PagerDuty fields, see [Send a v2 Event](https://developer.pagerduty.com/docs/events-api-v2/trigger-events/).
 
-        To retrieve connector IDs, which are required to configure rule notifications, call the [Find objects API](https://www.elastic.co/docs/api/doc/kibana/operation/operation-findsavedobjects) with `"type": "action"` in the request payload.
+        To retrieve connector IDs, which are required to configure rule notifications, call the [Find objects API](https://www.elastic.co/docs/api/kibana/operation/operation-get-saved-objects-find) with `"type": "action"` in the request payload.
 
         For detailed information on Kibana actions and alerting, and additional API calls, see:
 
-        * [Alerting API](https://www.elastic.co/docs/api/doc/kibana/group/endpoint-alerting)
-        * [Alerting and Actions framework](https://www.elastic.co/docs/explore-analyze/alerting)
-        * [Connectors API](https://www.elastic.co/docs/api/doc/kibana/group/endpoint-connectors)
+        * [Kibana Classic Alerting API](https://www.elastic.co/docs/api/kibana/group/endpoint-alerting)
+        * [Kibana Classic Alerting](https://www.elastic.co/docs/explore-analyze/alerting/alerts)
+        * [Connectors API](https://www.elastic.co/docs/api/kibana/group/endpoint-connectors)
       operationId: CreateRule
       requestBody:
         content:
@@ -2552,6 +3072,17 @@ paths:
                     end_date: '2025-03-10T23:59:59.999Z'
                     start_date: '2025-03-01T00:00:00.000Z'
             schema:
+              discriminator:
+                mapping:
+                  delete: '#/components/schemas/BulkDeleteRules'
+                  disable: '#/components/schemas/BulkDisableRules'
+                  duplicate: '#/components/schemas/BulkDuplicateRules'
+                  edit: '#/components/schemas/BulkEditRules'
+                  enable: '#/components/schemas/BulkEnableRules'
+                  export: '#/components/schemas/BulkExportRules'
+                  fill_gaps: '#/components/schemas/BulkManualRuleFillGaps'
+                  run: '#/components/schemas/BulkManualRuleRun'
+                propertyName: action
               oneOf:
                 - $ref: '#/components/schemas/BulkDeleteRules'
                 - $ref: '#/components/schemas/BulkDisableRules'
@@ -4055,10 +4586,16 @@ paths:
         - Rule preview API
   /api/detection_engine/signals/assignees:
     post:
-      description: |
+      description: >
         Assign users to detection alerts, and unassign them from alerts.
+
         > info
+
         > You cannot add and remove the same assignee in the same request.
+
+
+        Select the alerts with `ids` or with a `query`. Send exactly one of the
+        two.
       operationId: SetAlertAssignees
       requestBody:
         content:
@@ -4066,11 +4603,14 @@ paths:
             examples:
               add:
                 $ref: '#/components/examples/SetAlertAssigneesBodyAdd'
+              byQuery:
+                $ref: '#/components/examples/SetAlertAssigneesBodyQuery'
               remove:
                 $ref: '#/components/examples/SetAlertAssigneesBodyRemove'
             schema:
               $ref: '#/components/schemas/SetAlertAssigneesBody'
-        description: User profile IDs to add or remove on each listed alert document ID.
+        description: User profile IDs to add or remove on alerts. Select the alerts by
+          document ID or by query.
         required: true
       responses:
         '200':
@@ -5000,6 +5540,17 @@ components:
           remove: []
         ids:
           - 681c2a707335aa7df5f349b70013d87254746191712ecf0ced9b3e2d538503a6
+    SetAlertAssigneesBodyQuery:
+      value:
+        assignees:
+          add:
+            - u_MxY0jbrft7EcfC6iNZSUGeI_n6iYrSwZj5mWF5EqmSU_0
+          remove: []
+        query:
+          bool:
+            filter:
+              - match_phrase:
+                  kibana.alert.workflow_status: open
     SetAlertAssigneesBodyRemove:
       value:
         assignees:
@@ -5219,12 +5770,28 @@ components:
         - $ref: '#/components/schemas/BulkActionEditPayloadTimeline'
         - $ref: '#/components/schemas/BulkActionEditPayloadRuleActions'
         - $ref: '#/components/schemas/BulkActionEditPayloadSchedule'
-        - $ref: '#/components/schemas/BulkActionEditPayloadAlertSuppression'
-    BulkActionEditPayloadAlertSuppression:
-      anyOf:
         - $ref: '#/components/schemas/BulkActionEditPayloadSetAlertSuppression'
         - $ref: '#/components/schemas/BulkActionEditPayloadSetAlertSuppressionForThreshold'
         - $ref: '#/components/schemas/BulkActionEditPayloadDeleteAlertSuppression'
+      discriminator:
+        mapping:
+          add_index_patterns: '#/components/schemas/BulkActionEditPayloadIndexPatterns'
+          add_investigation_fields: '#/components/schemas/BulkActionEditPayloadInvestigationFields'
+          add_rule_actions: '#/components/schemas/BulkActionEditPayloadRuleActions'
+          add_tags: '#/components/schemas/BulkActionEditPayloadTags'
+          delete_alert_suppression: '#/components/schemas/BulkActionEditPayloadDeleteAlertSuppression'
+          delete_index_patterns: '#/components/schemas/BulkActionEditPayloadIndexPatterns'
+          delete_investigation_fields: '#/components/schemas/BulkActionEditPayloadInvestigationFields'
+          delete_tags: '#/components/schemas/BulkActionEditPayloadTags'
+          set_alert_suppression: '#/components/schemas/BulkActionEditPayloadSetAlertSuppression'
+          set_alert_suppression_for_threshold: '#/components/schemas/BulkActionEditPayloadSetAlertSuppressionForThreshold'
+          set_index_patterns: '#/components/schemas/BulkActionEditPayloadIndexPatterns'
+          set_investigation_fields: '#/components/schemas/BulkActionEditPayloadInvestigationFields'
+          set_rule_actions: '#/components/schemas/BulkActionEditPayloadRuleActions'
+          set_schedule: '#/components/schemas/BulkActionEditPayloadSchedule'
+          set_tags: '#/components/schemas/BulkActionEditPayloadTags'
+          set_timeline: '#/components/schemas/BulkActionEditPayloadTimeline'
+        propertyName: type
     BulkActionEditPayloadDeleteAlertSuppression:
       type: object
       properties:
@@ -7180,12 +7747,115 @@ components:
         - updated_at
         - updatedAt
       type: string
+    GapAutoFillScheduler:
+      type: object
+      properties:
+        created_at:
+          description: When the scheduler was created.
+          format: date-time
+          type: string
+        created_by:
+          description: User who created the scheduler.
+          nullable: true
+          type: string
+        enabled:
+          description: Whether the scheduler automatically fills execution gaps.
+          type: boolean
+        excluded_reasons:
+          description: Gaps detected for these reasons are not filled automatically.
+          items:
+            $ref: '#/components/schemas/GapReason'
+          type: array
+        gap_fill_range:
+          description: Date math expression for how far back gaps are filled, relative to
+            now.
+          type: string
+        id:
+          description: Scheduler id, derived from the Kibana space.
+          type: string
+        max_backfills:
+          description: Maximum number of backfills the scheduler can have outstanding at a
+            time, as stored. Every `PUT` or `PATCH` sets it back to the Security
+            Solution value of `100`. Unfinished backfills from earlier runs
+            count against this limit, so a run may schedule fewer backfills or
+            skip scheduling entirely until they complete.
+          type: integer
+        name:
+          description: Scheduler name, set by the Security Solution.
+          type: string
+        num_retries:
+          description: How many times a gap is retried before it is skipped, as stored.
+            Every `PUT` or `PATCH` sets it back to the Security Solution value
+            of `3`.
+          type: integer
+        rule_types:
+          description: Rule types whose gaps the scheduler fills, set by the Security
+            Solution.
+          items:
+            type: object
+            properties:
+              consumer:
+                description: Consumer of the rule type, for example `siem`.
+                type: string
+              type:
+                description: Rule type id, for example `siem.queryRule`.
+                type: string
+            required:
+              - type
+              - consumer
+          type: array
+        schedule:
+          description: How often the scheduler looks for gaps to fill.
+          type: object
+          properties:
+            interval:
+              description: Interval between scheduler runs, for example `2m` or `1h`.
+              type: string
+          required:
+            - interval
+        scope:
+          description: Scope of the scheduler, set by the Security Solution, for example
+            `security_solution`.
+          items:
+            type: string
+          type: array
+        updated_at:
+          description: When the scheduler was last updated.
+          format: date-time
+          type: string
+        updated_by:
+          description: User who last updated the scheduler.
+          nullable: true
+          type: string
+      required:
+        - id
+        - name
+        - enabled
+        - schedule
+        - gap_fill_range
+        - max_backfills
+        - num_retries
+        - rule_types
+        - scope
+        - excluded_reasons
+        - created_by
+        - updated_by
+        - created_at
+        - updated_at
     GapFillStatus:
       enum:
         - unfilled
         - in_progress
         - filled
         - error
+      type: string
+    GapReason:
+      description: Why an execution gap was detected. `rule_disabled` means the rule
+        was disabled and enabled again. `rule_did_not_run` means the cause is
+        unknown, or the rule failed to run for another reason.
+      enum:
+        - rule_disabled
+        - rule_did_not_run
       type: string
     HistoryWindowStart:
       description: Start date to use when checking if a term has been seen before.
@@ -9991,10 +10661,9 @@ components:
       required:
         - command
     RuntimeFieldMapping:
-      description: A runtime field included in the status-update query so the query
-        can match fields that are not in the alerts index mapping, for example
-        scripted fields on a data view. Elasticsearch evaluates the field at
-        query time.
+      description: A runtime field included in the update query so the query can match
+        fields that are not in the alerts index mapping, for example scripted
+        fields on a data view. Elasticsearch evaluates the field at query time.
       type: object
       properties:
         format:
@@ -10571,6 +11240,12 @@ components:
             - severity
         - $ref: '#/components/schemas/SavedQueryRuleCreateFields'
     SetAlertAssigneesBody:
+      description: Select the alerts either by explicit `ids` or by a `query`. A
+        request must contain exactly one of the two.
+      oneOf:
+        - $ref: '#/components/schemas/SetAlertAssigneesByIds'
+        - $ref: '#/components/schemas/SetAlertAssigneesByQuery'
+    SetAlertAssigneesByIds:
       type: object
       properties:
         assignees:
@@ -10581,6 +11256,51 @@ components:
       required:
         - assignees
         - ids
+    SetAlertAssigneesByQuery:
+      type: object
+      properties:
+        assignees:
+          $ref: '#/components/schemas/AlertAssignees'
+          description: Details about the assignees to assign and unassign. A request can
+            add or remove at most 100 assignees.
+        conflicts:
+          default: proceed
+          description: How to handle version conflicts. `abort` stops at the first
+            conflict. `proceed` counts the conflict and continues. Unlike `POST
+            /api/detection_engine/signals/status`, which defaults to `abort`,
+            this endpoint defaults to `proceed`.
+          enum:
+            - abort
+            - proceed
+          type: string
+        query:
+          additionalProperties: true
+          description: An Elasticsearch query DSL object. Kibana assigns and unassigns the
+            users on all alerts that match it.
+          type: object
+        runtime_mappings:
+          additionalProperties:
+            $ref: '#/components/schemas/RuntimeFieldMapping'
+          description: >-
+            Use this when the query references fields that are not in the alerts
+            index mapping, for example data view runtime fields with a Painless
+            script.
+
+            Kibana sends `type`, `script.source`, and `format` to Elasticsearch
+            as `runtime_mappings` on the update query. Elasticsearch runs the
+            script at query time.
+
+            When a script is present, Kibana sets `on_script_error` to
+            `continue`. If the script fails on one alert, the field has no value
+            for that alert and the update continues.
+
+            A request can include at most 100 entries. Larger maps are rejected
+            with a 400.
+          maxProperties: 100
+          type: object
+      required:
+        - assignees
+        - query
     SetAlertsStatusByIds:
       discriminator:
         mapping:

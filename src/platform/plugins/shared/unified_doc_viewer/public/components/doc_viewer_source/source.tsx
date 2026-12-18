@@ -37,7 +37,6 @@ interface SourceViewerProps {
   esqlHit?: DataTableRecord;
   width?: number;
   decreaseAvailableHeightBy?: number;
-  onRefresh: () => void;
 }
 
 interface SourceViewerRestorableState {
@@ -60,14 +59,13 @@ const InternalDocViewerSource = ({
   esqlHit,
   width,
   decreaseAvailableHeightBy,
-  onRefresh,
 }: SourceViewerProps) => {
   const styles = useMemoCss(componentStyles);
 
   const [editor, setEditor] = useState<monaco.editor.IStandaloneCodeEditor>();
   const [editorHeight, setEditorHeight] = useState<number>();
   const [jsonValue, setJsonValue] = useRestorableState('jsonValue', '');
-  const [requestState, hit] = useEsDocSearch({
+  const [requestState, hit, refresh] = useEsDocSearch({
     id,
     index,
     dataView,
@@ -158,7 +156,7 @@ const InternalDocViewerSource = ({
         defaultMessage: 'Could not fetch data at this time. Refresh the tab to try again.',
       })}
       <EuiSpacer size="s" />
-      <EuiButton iconType="refresh" onClick={onRefresh}>
+      <EuiButton iconType="refresh" onClick={refresh}>
         {i18n.translate('unifiedDocViewer.sourceViewer.refresh', {
           defaultMessage: 'Refresh',
         })}

@@ -7,13 +7,13 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import type { Socket } from 'net';
 import { URL } from 'url';
 import { v4 as uuidv4 } from 'uuid';
 import { inspect } from 'util';
 import type { Request, RouteOptions } from '@hapi/hapi';
 import { fromEvent, NEVER } from 'rxjs';
 import { shareReplay, first, filter } from 'rxjs';
-import { isNil, omitBy } from 'lodash';
 import type { RecursiveReadonly } from '@kbn/utility-types';
 import { deepFreeze } from '@kbn/std';
 import type {
@@ -56,6 +56,47 @@ patchRequest();
 
 const requestSymbol = Symbol('request');
 
+interface RequestCache {
+  id?: string;
+  uuid?: string;
+  hasRawSocket?: boolean;
+  rawSocket?: Socket;
+  serverTiming?: RequestTiming;
+  headers?: Headers;
+  headerCount?: number;
+  hapiRoute?: RawRequest['route'];
+  routePath?: string;
+  routeMethod?: string;
+  socketTimeout?: number;
+  routeSecurity?: RecursiveReadonly<RouteSecurity>;
+  route?: RecursiveReadonly<KibanaRequestRoute<RouteMethod>>;
+  events?: KibanaRequestEvents;
+}
+
+const requestCache = new WeakMap<Request, RequestCache>();
+
+const areHeadersUnchanged = (
+  cached: Headers,
+  cachedCount: number,
+  raw: Record<string, unknown> | undefined
+): boolean => {
+  if (!raw) {
+    return false;
+  }
+  const keys = Object.keys(raw);
+  if (keys.length !== cachedCount) {
+    return false;
+  }
+  for (const key of keys) {
+    const value = raw[key];
+    // An `undefined` value can't prove the key exists in the cached copy, so treat it as a change.
+    if (value === undefined || (cached as Record<string, unknown>)[key] !== value) {
+      return false;
+    }
+  }
+  return true;
+};
+
 const isRouteSecurityGetter = (
   security?: RouteSecurityGetter | RecursiveReadonly<RouteSecurity>
 ): security is RouteSecurityGetter => {
@@ -72,9 +113,39 @@ export class CoreKibanaRequest<
   Params = unknown,
   Query = unknown,
   Body = unknown,
-  Method extends RouteMethod = any
-> implements KibanaRequest<Params, Query, Body, Method>
-{
+  Method extends RouteMethod = any,
+> implements KibanaRequest<Params, Query, Body, Method> {
+  /**
+   * Creates a fresh request facade backed by a per-request cache for stable/expensive
+   * fields (socket, serverTiming, frozen headers, frozen route, and shared event streams).
+   * Non-real requests fall back to the uncached {@link CoreKibanaRequest.from} path.
+   * @internal
+   */
+  public static fromCached<P = unknown, Q = unknown, B = unknown>(
+    req: Request,
+    routeSchemas?: RouteValidator<P, Q, B> | RouteValidatorFullConfigRequest<P, Q, B>
+  ): CoreKibanaRequest<P, Q, B> {
+    if (!isRealRawRequest(req)) {
+      return CoreKibanaRequest.from(req, routeSchemas);
+    }
+
+    const requestParts = CoreKibanaRequest.resolveRequestParts(req, routeSchemas);
+    let cache = requestCache.get(req);
+    if (cache === undefined) {
+      cache = {};
+      requestCache.set(req, cache);
+    }
+
+    return new CoreKibanaRequest<P, Q, B>(
+      req,
+      requestParts.params,
+      requestParts.query,
+      requestParts.body,
+      true,
+      cache
+    );
+  }
+
   /**
    * Factory for creating requests. Validates the request before creating an
    * instance of a KibanaRequest.
@@ -88,14 +159,7 @@ export class CoreKibanaRequest<
       | undefined = undefined,
     withoutSecretHeaders: boolean = true
   ) {
-    let requestParts: { params: P; query: Q; body: B };
-    if (routeSchemas === undefined || isFakeRawRequest(req)) {
-      requestParts = { query: {} as Q, params: {} as P, body: {} as B };
-    } else {
-      const routeValidator = RouteValidator.from<P, Q, B>(routeSchemas);
-      const rawParts = sanitizeRequest(req);
-      requestParts = CoreKibanaRequest.validate(rawParts, routeValidator);
-    }
+    const requestParts = CoreKibanaRequest.resolveRequestParts(req, routeSchemas);
     return new CoreKibanaRequest(
       req,
       requestParts.params,
@@ -103,6 +167,18 @@ export class CoreKibanaRequest<
       requestParts.body,
       withoutSecretHeaders
     );
+  }
+
+  private static resolveRequestParts<P, Q, B>(
+    req: RawRequest,
+    routeSchemas?: RouteValidator<P, Q, B> | RouteValidatorFullConfigRequest<P, Q, B>
+  ): { params: P; query: Q; body: B } {
+    if (routeSchemas === undefined || isFakeRawRequest(req)) {
+      return { query: {} as Q, params: {} as P, body: {} as B };
+    }
+    const routeValidator = RouteValidator.from<P, Q, B>(routeSchemas);
+    const rawParts = sanitizeRequest(req);
+    return CoreKibanaRequest.validate(rawParts, routeValidator);
   }
 
   /**
@@ -183,7 +259,9 @@ export class CoreKibanaRequest<
     public readonly body: Body,
     // @ts-expect-error we will use this flag as soon as http request proxy is supported in the core
     // until that time we have to expose all the headers
-    private readonly withoutSecretHeaders: boolean
+    private readonly withoutSecretHeaders: boolean,
+    // Ephemeral empty object for uncached `from()` calls; WeakMap-backed for `fromCached()`.
+    cache: RequestCache = {}
   ) {
     // The `requestId` and `requestUuid` properties will not be populated for requests that are 'faked' by internal systems that leverage
     // KibanaRequest in conjunction with scoped Elasticsearch and SavedObjectsClient in order to pass credentials.
@@ -196,21 +274,30 @@ export class CoreKibanaRequest<
       appState.timingState = { events: [] };
     }
 
-    this.id = appState?.requestId ?? uuidv4();
-    this.uuid = appState?.requestUuid ?? uuidv4();
+    if (appState?.requestId !== undefined) {
+      this.id = appState.requestId;
+    } else {
+      cache.id ??= uuidv4();
+      this.id = cache.id;
+    }
+    if (appState?.requestUuid !== undefined) {
+      this.uuid = appState.requestUuid;
+    } else {
+      cache.uuid ??= uuidv4();
+      this.uuid = cache.uuid;
+    }
     // Real Hapi requests carry spaceId on app state (set by Core's onRequest handler).
     // FakeRawRequests carry it as a top-level field.
     this.spaceId = (request as FakeRawRequest).spaceId ?? appState?.spaceId ?? DEFAULT_SPACE_ID;
     this.basePath = appState?.basePath ?? '';
     this.rewrittenUrl = appState?.rewrittenUrl;
     this.authzResult = appState?.authzResult;
-    this.serverTiming = new RequestTimingImpl(appState?.timingState ?? { events: [] });
+    cache.serverTiming ??= new RequestTimingImpl(appState?.timingState ?? { events: [] });
+    this.serverTiming = cache.serverTiming;
     this.injectHostInfo(request);
 
     this.url = request.url ?? new URL('https://fake-request/url');
-    this.headers = isRealReq
-      ? (deepFreeze({ ...request.headers }) as unknown as Headers)
-      : (request.headers as unknown as Headers);
+    this.headers = this.resolveHeaders(request, isRealReq, cache);
     this.isSystemRequest = this.headers['kbn-system-request'] === 'true';
     this.isFakeRequest = !isRealReq;
     // set to false if elasticInternalOrigin is explicitly set to false
@@ -231,11 +318,22 @@ export class CoreKibanaRequest<
     this.apiVersion = undefined;
     this.protocol = getProtocolFromHttpVersion(this.httpVersion);
 
-    this.route = deepFreeze(this.getRouteInfo(request));
-    this.socket = isRealReq
-      ? new KibanaSocket(resolveRawSocket(request.raw.req))
-      : KibanaSocket.getFakeSocket();
-    this.events = this.getEvents(request);
+    this.route = this.resolveRoute(request, isRealReq, cache);
+    if (isRealReq) {
+      if (!cache.hasRawSocket) {
+        cache.rawSocket = resolveRawSocket(request.raw.req);
+        cache.hasRawSocket = true;
+      }
+      this.socket = new KibanaSocket(cache.rawSocket);
+    } else {
+      this.socket = KibanaSocket.getFakeSocket();
+    }
+
+    cache.events ??= this.getEvents(request, isRealReq);
+    this.events = {
+      aborted$: cache.events.aborted$,
+      completed$: cache.events.completed$,
+    };
 
     this.auth = {
       // missing in fakeRequests, so we cast to false
@@ -294,25 +392,86 @@ export class CoreKibanaRequest<
     return this.toJSON();
   }
 
-  private getEvents(request: RawRequest): KibanaRequestEvents {
-    if (isFakeRawRequest(request)) {
+  private resolveHeaders(request: RawRequest, isRealReq: boolean, cache: RequestCache): Headers {
+    if (!isRealReq) {
+      return request.headers as unknown as Headers;
+    }
+
+    // Note: `withoutSecretHeaders` is currently unused; if implemented later, cache per visibility.
+    const rawHeaders = request.headers as Record<string, unknown> | undefined;
+    if (
+      cache.headers !== undefined &&
+      cache.headerCount !== undefined &&
+      areHeadersUnchanged(cache.headers, cache.headerCount, rawHeaders)
+    ) {
+      return cache.headers;
+    }
+
+    const frozenHeaders = deepFreeze({ ...request.headers }) as unknown as Headers;
+    cache.headers = frozenHeaders;
+    cache.headerCount = Object.keys(frozenHeaders).length;
+    return frozenHeaders;
+  }
+
+  private resolveRoute(
+    request: RawRequest,
+    isRealReq: boolean,
+    cache: RequestCache
+  ): RecursiveReadonly<KibanaRequestRoute<Method>> {
+    const securityConfig = ((request.route?.settings as RouteOptions)?.app as KibanaRouteOptions)
+      ?.security;
+    const currentSecurity = isRouteSecurityGetter(securityConfig)
+      ? securityConfig(request)
+      : securityConfig;
+    const socketTimeout = isRealReq ? (request as Request).raw.req.socket?.timeout : undefined;
+
+    if (
+      cache.route !== undefined &&
+      cache.hapiRoute === request.route &&
+      cache.routePath === request.path &&
+      cache.routeMethod === request.method &&
+      cache.socketTimeout === socketTimeout &&
+      cache.routeSecurity === currentSecurity
+    ) {
+      return cache.route as RecursiveReadonly<KibanaRequestRoute<Method>>;
+    }
+
+    const route = deepFreeze(this.getRouteInfo(request, isRealReq, socketTimeout, currentSecurity));
+    cache.hapiRoute = request.route;
+    cache.routePath = request.path;
+    cache.routeMethod = request.method;
+    cache.socketTimeout = socketTimeout;
+    cache.routeSecurity = currentSecurity;
+    cache.route = route;
+    return route;
+  }
+
+  private getEvents(request: RawRequest, isRealReq: boolean): KibanaRequestEvents {
+    if (!isRealReq) {
       return {
         aborted$: NEVER,
         completed$: NEVER,
       };
     }
 
-    const completed$ = fromEvent<void>(request.raw.res, 'close').pipe(shareReplay(1), first());
+    const realReq = request as Request;
+    const completed$ = fromEvent<void>(realReq.raw.res, 'close').pipe(shareReplay(1), first());
     // the response's underlying connection was terminated prematurely
-    const aborted$ = completed$.pipe(filter(() => !isCompleted(request)));
+    const aborted$ = completed$.pipe(filter(() => !isCompleted(realReq)));
 
+    // Every facade of this request exposes these instances, so freeze them like the shared headers and route.
     return {
-      aborted$,
-      completed$,
-    } as const;
+      aborted$: Object.freeze(aborted$),
+      completed$: Object.freeze(completed$),
+    };
   }
 
-  private getRouteInfo(request: RawRequest): KibanaRequestRoute<Method> {
+  private getRouteInfo(
+    request: RawRequest,
+    isRealReq: boolean,
+    socketTimeout: number | undefined,
+    resolvedSecurity: RouteSecurity | RecursiveReadonly<RouteSecurity> | undefined
+  ): KibanaRequestRoute<Method> {
     const method = (request.method as Method) ?? 'get';
     const {
       parse,
@@ -323,22 +482,13 @@ export class CoreKibanaRequest<
     } = request.route?.settings?.payload || {};
 
     // the socket is undefined when using @hapi/shot, or when a "fake request" is used
-    let socketTimeout: undefined | number;
-    let routePath: undefined | string;
+    const routePath = isRealReq ? (request as Request).route.path : undefined;
 
-    if (isRealRawRequest(request)) {
-      socketTimeout = request.raw.req.socket?.timeout;
-      routePath = request.route.path;
-    }
-
+    const excludeFromRateLimiter = this.isExcludedFromRateLimiter(request);
+    const httpResponseLogLevel = this.getHttpResponseLogLevel(request);
     const options = {
-      ...omitBy(
-        {
-          excludeFromRateLimiter: this.isExcludedFromRateLimiter(request),
-          httpResponseLogLevel: this.getHttpResponseLogLevel(request),
-        },
-        isNil
-      ),
+      ...(excludeFromRateLimiter != null ? { excludeFromRateLimiter } : undefined),
+      ...(httpResponseLogLevel != null ? { httpResponseLogLevel } : undefined),
       authRequired: this.getAuthRequired(request),
       // TypeScript note: Casting to `RouterOptions` to fix the following error:
       //
@@ -355,7 +505,7 @@ export class CoreKibanaRequest<
         ?.deprecated,
       access: this.getAccess(request),
       tags: request.route?.settings?.tags || [],
-      security: this.getSecurity(request),
+      security: resolvedSecurity,
       timeout: {
         payload: payloadTimeout,
         idleSocket: socketTimeout === 0 ? undefined : socketTimeout,
@@ -376,13 +526,6 @@ export class CoreKibanaRequest<
       method,
       options,
     };
-  }
-
-  private getSecurity(request: RawRequest): RouteSecurity | undefined {
-    const securityConfig = ((request.route?.settings as RouteOptions)?.app as KibanaRouteOptions)
-      ?.security;
-
-    return isRouteSecurityGetter(securityConfig) ? securityConfig(request) : securityConfig;
   }
 
   /** set route access to internal if not declared */

@@ -15,4 +15,5 @@ export interface BulkImportMcpToolsFormData {
   tools: McpToolField[];
   namespace: string;
   labels: string[];
+  includeMetadata: boolean;
 }

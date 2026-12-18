@@ -47,7 +47,7 @@ export const useStyles = ({ height = 500 }: StylesDeps) => {
     };
 
     const fakeDisabled: CSSObject = {
-      color: euiTheme.colors.backgroundBaseDisabled,
+      color: euiTheme.colors.textDisabled,
     };
 
     return {

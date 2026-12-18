@@ -1,0 +1,81 @@
+{
+  "smithy": "2.0",
+  "shapes": {
+    "example.metrics#Metrics_20240101": {
+      "type": "service",
+      "version": "2024-01-01",
+      "operations": [
+        {
+          "target": "example.metrics#ListMetrics"
+        }
+      ],
+      "traits": {
+        "aws.api#service": {
+          "sdkId": "Metrics",
+          "endpointPrefix": "metrics"
+        },
+        "aws.auth#sigv4": {
+          "name": "metrics"
+        },
+        "aws.protocols#awsJson1_0": {}
+      }
+    },
+    "example.metrics#ListMetrics": {
+      "type": "operation",
+      "input": {
+        "target": "example.metrics#ListMetricsInput"
+      },
+      "output": {
+        "target": "example.metrics#ListMetricsOutput"
+      }
+    },
+    "example.metrics#PagingMixin": {
+      "type": "structure",
+      "members": {
+        "NextToken": {
+          "target": "smithy.api#String",
+          "traits": {
+            "smithy.api#required": {}
+          }
+        },
+        "Limit": {
+          "target": "smithy.api#Integer"
+        }
+      },
+      "traits": {
+        "smithy.api#mixin": {}
+      }
+    },
+    "example.metrics#ListMetricsInput": {
+      "type": "structure",
+      "mixins": [
+        {
+          "target": "example.metrics#PagingMixin"
+        }
+      ],
+      "members": {
+        "Filter": {
+          "target": "smithy.api#String"
+        },
+        "Limit": {
+          "target": "smithy.api#Long"
+        },
+        "NextToken": {
+          "target": "smithy.api#String",
+          "traits": {
+            "smithy.api#documentation": "Where the last page ended."
+          }
+        }
+      }
+    },
+    "example.metrics#ListMetricsOutput": {
+      "type": "structure",
+      "mixins": [
+        {
+          "target": "example.metrics#PagingMixin"
+        }
+      ],
+      "members": {}
+    }
+  }
+}

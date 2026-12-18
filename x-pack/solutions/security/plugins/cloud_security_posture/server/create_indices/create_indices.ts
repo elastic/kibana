@@ -14,7 +14,7 @@ import {
   BENCHMARK_SCORE_INDEX_TEMPLATE_NAME,
   CLOUD_SECURITY_POSTURE_PACKAGE_NAME,
 } from '../../common/constants';
-import { createPipelineIfNotExists } from './create_processor';
+import { upsertPipeline } from './create_processor';
 import { benchmarkScoreMapping } from './benchmark_score_mapping';
 import { latestFindingsPipelineIngestConfig, scorePipelineIngestConfig } from './ingest_pipelines';
 import { latestIndexConfigs } from './latest_indices';
@@ -41,8 +41,8 @@ export const initializeCspIndices = async (
   logger: Logger
 ) => {
   await Promise.allSettled([
-    createPipelineIfNotExists(esClient, scorePipelineIngestConfig, logger),
-    createPipelineIfNotExists(esClient, latestFindingsPipelineIngestConfig, logger),
+    upsertPipeline(esClient, scorePipelineIngestConfig, logger),
+    upsertPipeline(esClient, latestFindingsPipelineIngestConfig, logger),
   ]);
   const [createVulnerabilitiesLatestIndexPromise, createBenchmarkScoreIndexPromise] =
     await Promise.allSettled([

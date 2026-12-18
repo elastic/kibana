@@ -47,7 +47,6 @@ const rerunBlock = {
     {
       id: 'seed-1',
       title: 'JDBC connection failure',
-      type: 'match',
       description: 'Seeded JDBC detection',
       esql: 'FROM logs | WHERE message LIKE "%SQLState: 08001%"',
     },

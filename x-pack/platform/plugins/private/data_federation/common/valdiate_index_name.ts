@@ -19,7 +19,10 @@ export interface DataSourceNameValidationResult {
   message: string;
 }
 
-const getByteLength = (value: string): number => new TextEncoder().encode(value).length;
+export const MAX_INDEX_NAME_BYTES = 255;
+
+/** UTF-8 byte length of a string, which is how Elasticsearch measures name length. */
+export const getByteLength = (value: string): number => new TextEncoder().encode(value).length;
 
 // Matches any disallowed character anywhere in the name.
 // Disallowed: \ / * ? " < > | whitespace , # : and lone surrogate \uD800
@@ -79,7 +82,7 @@ export const validateIndexNameRules = (name: string): DataSourceNameValidationRe
     return { error, message: getInvalidNameErrorMessage(error) };
   }
 
-  if (getByteLength(name) > 255) {
+  if (getByteLength(name) > MAX_INDEX_NAME_BYTES) {
     const error: DataSourceNameValidationError = 'too_long';
     return { error, message: getInvalidNameErrorMessage(error) };
   }

@@ -54,9 +54,11 @@ const INDEX_TIME_RANGE = {
   documentsBaseTime: '2025-01-01T00:30:00.000Z',
 } as const;
 
+// One day around the test documents. Elasticsearch reads only the most recent day of a wider
+// range for METRICS_INFO, so a wider range would miss the documents and leave the grid empty.
 export const DEFAULT_TIME_RANGE = {
   from: '2025-01-01T00:00:00.000Z',
-  to: '2025-12-31T23:59:59.000Z',
+  to: '2025-01-01T23:59:59.000Z',
 } as const;
 
 export const DEFAULT_CONFIG: MetricsIndexConfig = {

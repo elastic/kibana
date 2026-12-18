@@ -8,7 +8,7 @@
  */
 
 import assert from 'assert';
-import { createGetterSetter } from '@kbn/kibana-utils-plugin/common';
+import { createGetterSetter } from '@kbn/kibana-utils-common';
 import type { FileKindBase } from '@kbn/shared-ux-file-types';
 import type { FileKind } from '../types';
 
@@ -32,9 +32,9 @@ export interface FileKindsRegistry<FK extends FileKindBase = FileKind> {
 /**
  * @internal
  */
-export class FileKindsRegistryImpl<FK extends FileKindBase = FileKind>
-  implements FileKindsRegistry<FK>
-{
+export class FileKindsRegistryImpl<
+  FK extends FileKindBase = FileKind,
+> implements FileKindsRegistry<FK> {
   constructor(private readonly onRegister?: (fileKind: FK) => void) {}
 
   private readonly fileKinds = new Map<string, FK>();

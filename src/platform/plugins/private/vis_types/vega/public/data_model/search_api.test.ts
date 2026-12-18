@@ -267,5 +267,24 @@ describe('SearchAPI', () => {
         done();
       });
     });
+
+    test('should pass cache metadata to the inspector', (done) => {
+      mockSearch.mockReturnValue(of({ rawResponse: { values: [] }, isCached: true }));
+      const ok = jest.fn();
+      const inspectorAdapters = {
+        requests: {
+          start: jest.fn().mockReturnValue({
+            json: jest.fn(),
+            stats: jest.fn().mockReturnThis(),
+            ok,
+          }),
+        },
+      };
+      const searchAPI = new SearchAPI(mockDependencies, undefined, inspectorAdapters as any);
+      searchAPI.searchEsql([esqlRequest]).subscribe(() => {
+        expect(ok).toHaveBeenCalledWith({ json: { values: [] }, isCached: true });
+        done();
+      });
+    });
   });
 });

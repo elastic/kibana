@@ -26,5 +26,6 @@
     "@kbn/test-jest-helpers",
     "@kbn/std",
     "@kbn/doc-links",
+    "@kbn/usage-collection-plugin",
   ]
 }

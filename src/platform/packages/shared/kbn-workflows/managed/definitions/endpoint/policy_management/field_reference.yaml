@@ -1,0 +1,43 @@
+version: '1'
+name: 'Elastic Defend: policy management field reference'
+description: >-
+  Look up Elastic Defend policy settings. Internal: reached only by id through execute_workflow.
+enabled: true
+triggers:
+  - type: manual
+    inputs:
+      properties:
+        selector:
+          description: Look up a setting path or search by keywords.
+          oneOf:
+            - type: object
+              properties:
+                path:
+                  description: Specific policy setting path.
+                  type: string
+                  minLength: 1
+              required: [path]
+              additionalProperties: false
+            - type: object
+              properties:
+                keywords:
+                  description: Single-word keywords naming the setting, not its desired value.
+                  type: array
+                  minItems: 1
+                  maxItems: 5
+                  items:
+                    type: string
+                    minLength: 1
+                os:
+                  description: Operating system to search.
+                  type: string
+                  enum: [windows, mac, linux]
+              required: [keywords]
+              additionalProperties: false
+      required: [selector]
+      additionalProperties: false
+steps:
+  - name: field_reference
+    type: security.getEndpointPolicyFieldReference
+    with:
+      selector: "${{ inputs.selector }}"

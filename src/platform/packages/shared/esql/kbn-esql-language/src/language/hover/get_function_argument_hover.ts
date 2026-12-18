@@ -9,7 +9,7 @@
 import { i18n } from '@kbn/i18n';
 import { within, isESQLNamedParamLiteral } from '@elastic/esql';
 import type { ESQLAstItem, ESQLFunction } from '@elastic/esql/types';
-import { TIME_SYSTEM_PARAMS } from '../../commands';
+import { GEO_PRECISION_SYSTEM_PARAM_DESCRIPTIONS, TIME_SYSTEM_PARAMS } from '../../commands';
 import { getFunctionDefinition } from '../../commands/definitions/utils';
 import { fromCache, setToCache } from './hover_cache';
 
@@ -23,10 +23,7 @@ const TIME_SYSTEM_DESCRIPTIONS = {
 };
 
 // Find the argument that contains the cursor offset
-export const findArgumentAtOffset = (
-  args: ESQLAstItem[],
-  targetOffset: number
-): ESQLAstItem | null => {
+const findArgumentAtOffset = (args: ESQLAstItem[], targetOffset: number): ESQLAstItem | null => {
   for (const arg of args) {
     if (Array.isArray(arg)) {
       const found = findArgumentAtOffset(arg, targetOffset);
@@ -61,6 +58,12 @@ export async function getFunctionArgumentHover(
   }
 
   const contents: { value: string }[] = [];
+  if (isESQLNamedParamLiteral(argumentAtOffset)) {
+    const geoPrecisionDescription = GEO_PRECISION_SYSTEM_PARAM_DESCRIPTIONS[argumentAtOffset.text];
+    if (geoPrecisionDescription) {
+      contents.push({ value: `**${argumentAtOffset.text}**: ${geoPrecisionDescription}` });
+    }
+  }
   if (argumentAtOffset && isESQLNamedParamLiteral(argumentAtOffset)) {
     const bestMatch = TIME_SYSTEM_PARAMS.find((p) => p.startsWith(argumentAtOffset.text));
     // We only know if it's start or end after first 3 characters (?t_s or ?t_e)

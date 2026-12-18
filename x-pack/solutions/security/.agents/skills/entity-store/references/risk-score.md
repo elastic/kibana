@@ -22,6 +22,10 @@ const createMissingEntitiesEnabled =
 - **Entity Store** (`entity.risk.*`, `entity.relationships.resolution.risk.*`) — for score badges, score values, risk levels. Primary source.
 - **Risk score index** (`risk-score.risk-score-default`) — for detailed breakdowns (category scores, inputs, modifiers, Lens visualizations). Query with `useRiskScore()` hook + `score_type` filter.
 
+## Resolution Groups
+
+Phase 0 no longer builds the lookup index. The maintainer README lists the lookup code that stays unused.
+
 ## Create-If-Missing Path
 
 Base scoring discovers EUIDs from alerts (composite agg + ES|QL), which can include identifiers with no canonical entity store record — `host.id` variations, synthetic identifiers, alerts naming an entity the store never saw. Each missing EUID is re-evaluated against a real alert document and created when it passes the policy below. When `createMissingEntitiesEnabled` is disabled, these scores are **dropped** as the v1 maintainer did.

@@ -23,6 +23,7 @@ import {
   ALERTZERO_ATTACK_DISCOVERY_WORKER_WORKFLOW_ID,
   ALERTZERO_COVERAGE_REVIEW_WORKFLOW_ID,
   ALERTZERO_COVERAGE_WORKER_WORKFLOW_ID,
+  ALERTZERO_CREATE_PROPOSAL_WORKFLOW_ID,
   ALERTZERO_FLOOR_ALERT_TRIAGE_REVIEW_WORKFLOW_ID,
   ALERTZERO_FORENSICS_RUN_ENDPOINT_ANALYSIS_WORKFLOW_ID,
   ALERTZERO_RULE_CREATION_WORKFLOW_ID,
@@ -56,7 +57,7 @@ const execution = (
     triggeredBy: extras?.triggeredBy,
     finishedAt: FINISHED_AT,
     context: extras?.parentId ? { parentWorkflowExecutionId: extras.parentId } : undefined,
-  } as FailedExecutionPage['results'][number]);
+  }) as FailedExecutionPage['results'][number];
 
 const page = (ids: Array<string | null>, total: number): FailedExecutionPage => ({
   results: ids.map((id) => execution(id)),
@@ -116,6 +117,40 @@ describe('ScanFailuresService', () => {
       workers: [],
       unknown: false,
       lastFailedAt: FINISHED_AT,
+    });
+  });
+
+  // An aborted proposal cancels its gate, which fails the proposal workflow and the review
+  // waiting on it with the same error.
+  describe('a gate cancelled by an abort', () => {
+    const cancelled = { type: 'Error', message: 'Sub-workflow execution cancelled: by user' };
+    const broken = { type: 'Error', message: "Sub-workflow execution failed at step 'gate'" };
+    const failedUnderTuning = (definitionId: string, error: typeof cancelled) => {
+      const { failedPage, lookup } = childStartedByWorker(
+        definitionId,
+        ALERTZERO_WORKER_DETECTION_RULE_TUNING_WORKFLOW_ID
+      );
+      const failed = { ...failedPage.results[0], error };
+      return createService(async () => ({ results: [failed], total: 1 }), lookup).service;
+    };
+
+    it.each([ALERTZERO_CREATE_PROPOSAL_WORKFLOW_ID, ALERTZERO_COVERAGE_REVIEW_WORKFLOW_ID])(
+      'is not a failed scan: %s',
+      async (definitionId) => {
+        const body = await failedUnderTuning(definitionId, cancelled).list(request, 'default');
+
+        expect(body.workers).toEqual([]);
+      }
+    );
+
+    it('still reports a proposal workflow that failed for another reason', async () => {
+      const service = failedUnderTuning(ALERTZERO_CREATE_PROPOSAL_WORKFLOW_ID, broken);
+
+      const body = await service.list(request, 'default');
+
+      expect(body.workers).toEqual([
+        expect.objectContaining({ workerId: SYSTEM_SECURITY_WORKER_DETECTION_RULE_TUNING_ID }),
+      ]);
     });
   });
 
@@ -197,7 +232,7 @@ describe('ScanFailuresService', () => {
       total: 1,
     } satisfies FailedExecutionPage;
     const latestWith = (status: ExecutionStatus) => async () =>
-      ({ status } as FailedExecutionPage['results'][number]);
+      ({ status }) as FailedExecutionPage['results'][number];
 
     it('drops a Worker whose failed workflow has since completed', async () => {
       const latest = jest.fn(latestWith(ExecutionStatus.COMPLETED));
@@ -273,7 +308,7 @@ describe('ScanFailuresService', () => {
             }),
           ],
           total: 1,
-        } satisfies FailedExecutionPage)
+        }) satisfies FailedExecutionPage
     );
     const { service } = createService(search);
 
@@ -391,9 +426,10 @@ describe('ScanFailuresService', () => {
       id: parentId,
       triggeredBy: 'scheduled',
     });
-    const search = jest.fn(
-      async (): Promise<FailedExecutionPage> => ({ results: [child], total: 1 })
-    );
+    const search = jest.fn(async (): Promise<FailedExecutionPage> => ({
+      results: [child],
+      total: 1,
+    }));
     const { service } = createService(
       search,
       new Map([
@@ -434,9 +470,10 @@ describe('ScanFailuresService', () => {
       id: rootId,
       triggeredBy: 'scheduled',
     });
-    const search = jest.fn(
-      async (): Promise<FailedExecutionPage> => ({ results: [review], total: 1 })
-    );
+    const search = jest.fn(async (): Promise<FailedExecutionPage> => ({
+      results: [review],
+      total: 1,
+    }));
     const { service } = createService(
       search,
       new Map([
@@ -538,7 +575,7 @@ describe('ScanFailuresService', () => {
             }),
           ],
           total: 3,
-        } satisfies FailedExecutionPage)
+        }) satisfies FailedExecutionPage
     );
     const { service } = createService(search);
 

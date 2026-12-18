@@ -12,22 +12,29 @@ export type InvestigationSeverityLevel = 'low' | 'medium' | 'high' | 'critical';
 
 /** Labels of the investigation template's `severity` values. */
 export const SEVERITY_LABELS: Readonly<Record<InvestigationSeverityLevel, string>> = Object.freeze({
-  low: i18n.translate('xpack.alertzero.detailsFlyout.severity.low', { defaultMessage: 'Low' }),
-  medium: i18n.translate('xpack.alertzero.detailsFlyout.severity.medium', {
+  low: i18n.translate('xpack.agenticInvestigations.detailsFlyout.severity.low', {
+    defaultMessage: 'Low',
+  }),
+  medium: i18n.translate('xpack.agenticInvestigations.detailsFlyout.severity.medium', {
     defaultMessage: 'Medium',
   }),
-  high: i18n.translate('xpack.alertzero.detailsFlyout.severity.high', { defaultMessage: 'High' }),
-  critical: i18n.translate('xpack.alertzero.detailsFlyout.severity.critical', {
+  high: i18n.translate('xpack.agenticInvestigations.detailsFlyout.severity.high', {
+    defaultMessage: 'High',
+  }),
+  critical: i18n.translate('xpack.agenticInvestigations.detailsFlyout.severity.critical', {
     defaultMessage: 'Critical',
   }),
 });
 
-/** EUI colors of the investigation template's `severity` values. */
+/**
+ * EUI colors of the investigation template's `severity` values, per the EUI severity pattern
+ * (https://eui.elastic.co/docs/patterns/severity/), alerting/priority use case.
+ */
 export const SEVERITY_COLORS: Readonly<
-  Record<InvestigationSeverityLevel, 'danger' | 'warning' | 'primary' | 'success'>
+  Record<InvestigationSeverityLevel, 'neutral' | 'warning' | 'risk' | 'danger'>
 > = Object.freeze({
-  low: 'success',
-  medium: 'primary',
-  high: 'warning',
+  low: 'neutral',
+  medium: 'warning',
+  high: 'risk',
   critical: 'danger',
 });

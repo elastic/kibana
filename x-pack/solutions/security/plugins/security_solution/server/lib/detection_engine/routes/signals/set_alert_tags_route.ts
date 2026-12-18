@@ -28,7 +28,7 @@ import {
   MAX_TAG_LENGTH,
   MAX_TAGS_PER_OPERATION,
 } from '../../../../../common/workflows/triggers';
-import { prefetchChangedListFieldIds } from '../common/operations/prefetch_previous_statuses';
+import { prefetchChangedListFieldIds } from '../common/operations/prefetch_changed_list_fields';
 
 export const setAlertTagsRoute = (
   router: SecuritySolutionPluginRouter,

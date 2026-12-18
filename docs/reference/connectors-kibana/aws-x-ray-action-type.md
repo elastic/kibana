@@ -11,9 +11,7 @@ applies_to:
 
 The AWS X-Ray connector connects directly to the [AWS X-Ray API](https://docs.aws.amazon.com/xray/latest/api/welcome.html). It lets an agent react to a distributed-tracing anomaly without opening the X-Ray console: pull an open insight, read what broke, snapshot the service graph, search the traces behind it, and drill into full trace detail.
 
-::::{note}
-This connector is currently available in **Agent Builder** only. Workflow support is planned for a future release.
-::::
+You can use this connector in **Agent Builder** and **Workflows**.
 
 ## Overview
 

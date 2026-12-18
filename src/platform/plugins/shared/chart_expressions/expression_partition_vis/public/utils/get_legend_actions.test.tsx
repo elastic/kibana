@@ -105,8 +105,7 @@ const esqlVisDataWithRenamedComputedColumn: Datatable = {
 };
 
 /**
- * ES|QL vis data where col-0-2 is a non-filterable computed date column. The warning text is
- * suppressed for dates (product decision), but the actions must still be disabled and inert.
+ * ES|QL vis data where col-0-2 is a computed date column.
  */
 const esqlVisDataWithComputedDateColumn: Datatable = {
   ...visData,
@@ -174,60 +173,41 @@ describe('getLegendActions', () => {
   });
 
   describe('ES|QL computed column', () => {
-    it('renders the action button when the column is computed', () => {
-      const Component = getLegendActions(
-        undefined,
-        makeGetFilterEventData(esqlVisDataWithComputedColumn),
+    const getComputedColumnLegendActions = (data: Datatable) =>
+      getLegendActions(
+        jest.fn().mockResolvedValue(true),
+        makeGetFilterEventData(data),
         jest.fn(),
         [],
         visParams,
-        esqlVisDataWithComputedColumn,
+        data,
         fieldFormatsMock as unknown as FieldFormatsStart
       );
+
+    it('renders the action button when the column is computed', () => {
+      const Component = getComputedColumnLegendActions(esqlVisDataWithComputedColumn);
       renderWithKibanaRenderContext(<Component {...seriesProps} />);
       expect(screen.getByRole('button', { name: /legend actions/i })).toBeInTheDocument();
     });
 
-    it('shows disabled Filter for and Filter out actions when the column is computed and cannot be filtered', async () => {
-      const Component = getLegendActions(
-        undefined,
-        makeGetFilterEventData(esqlVisDataWithComputedColumn),
-        jest.fn(),
-        [],
-        visParams,
-        esqlVisDataWithComputedColumn,
-        fieldFormatsMock as unknown as FieldFormatsStart
-      );
+    it('enables Filter for and Filter out when the column is computed, as it is filtered with an ES|QL filter', async () => {
+      const Component = getComputedColumnLegendActions(esqlVisDataWithComputedColumn);
       await renderAndOpen(Component);
       await waitFor(() => {
-        expect(screen.getByRole('menuitem', { name: 'Filter for' })).toBeDisabled();
-        expect(screen.getByRole('menuitem', { name: 'Filter out' })).toBeDisabled();
+        expect(screen.getByRole('menuitem', { name: 'Filter for' })).toBeEnabled();
+        expect(screen.getByRole('menuitem', { name: 'Filter out' })).toBeEnabled();
       });
     });
 
-    it('shows a warning message when the column is computed and cannot be filtered', async () => {
-      const Component = getLegendActions(
-        undefined,
-        makeGetFilterEventData(esqlVisDataWithComputedColumn),
-        jest.fn(),
-        [],
-        visParams,
-        esqlVisDataWithComputedColumn,
-        fieldFormatsMock as unknown as FieldFormatsStart
-      );
+    it('does not show a message about the column, as there is nothing that cannot be done', async () => {
+      const Component = getComputedColumnLegendActions(esqlVisDataWithComputedColumn);
       await renderAndOpen(Component);
-      const warning = await screen.findByTestId('legendFilterFooterMessage');
-      expect(warning).toHaveTextContent(
-        `You can't apply a filter or drill down from this value because it relies on a field created at query time.`
-      );
+      await screen.findByRole('menuitem', { name: 'Filter for' });
     });
 
-    it('does not render an action button for a non-filterable computed date column with no other actions', () => {
-      // There's no warning message to show for a suppressed date column, and no other cell
-      // actions here, so showing disabled Filter for/out buttons with nothing to explain them
-      // would be confusing — omit the button entirely instead.
+    it('enables the filter actions for a computed date column, as for the other computed columns', async () => {
       const Component = getLegendActions(
-        undefined,
+        jest.fn().mockResolvedValue(true),
         makeGetFilterEventData(esqlVisDataWithComputedDateColumn),
         jest.fn(),
         [],
@@ -235,8 +215,10 @@ describe('getLegendActions', () => {
         esqlVisDataWithComputedDateColumn,
         fieldFormatsMock as unknown as FieldFormatsStart
       );
-      renderWithKibanaRenderContext(<Component {...seriesProps} />);
-      expect(screen.queryByRole('button', { name: /legend actions/i })).not.toBeInTheDocument();
+      await renderAndOpen(Component);
+      await waitFor(() => {
+        expect(screen.getByRole('menuitem', { name: 'Filter for' })).toBeEnabled();
+      });
     });
 
     it('does not disable filter actions or show a warning for a renamed computed column', async () => {
@@ -256,7 +238,6 @@ describe('getLegendActions', () => {
         expect(screen.getByRole('menuitem', { name: 'Filter for' })).toBeEnabled();
         expect(screen.getByRole('menuitem', { name: 'Filter out' })).toBeEnabled();
       });
-      expect(screen.queryByTestId('legendFilterFooterMessage')).not.toBeInTheDocument();
     });
   });
 
@@ -272,7 +253,6 @@ describe('getLegendActions', () => {
         fieldFormatsMock as unknown as FieldFormatsStart
       );
       await renderAndOpen(Component);
-      expect(screen.queryByTestId('legendFilterFooterMessage')).not.toBeInTheDocument();
     });
   });
 
@@ -294,7 +274,6 @@ describe('getLegendActions', () => {
         fieldFormatsMock as unknown as FieldFormatsStart
       );
       await renderAndOpen(Component);
-      expect(screen.queryByTestId('legendFilterFooterMessage')).not.toBeInTheDocument();
     });
   });
 });

@@ -11,10 +11,11 @@ import { setupDashboardJourney } from '../utils/dashboard_journey';
 export const journey = setupDashboardJourney({
   // call the journey constructor in this file so the name is set correctly
   journey: new Journey({
+    // Failing: See https://github.com/elastic/kibana/issues/308809
+    skipped: true,
     esArchives: ['x-pack/performance/es_archives/sample_data_ecommerce_large'],
     kbnArchives: ['x-pack/performance/kbn_archives/ecommerce_many_series_dashboard.json'],
   }),
-  dashboardName: 'Many series',
-  dashboardLinkSubj: 'dashboardListingTitleLink-Many-series',
+  dashboardTitle: 'Many series',
   visualizationCount: 1,
 });

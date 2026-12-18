@@ -7,7 +7,6 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { contentManagementMock } from '@kbn/content-management-plugin/public/mocks';
 import { coreMock } from '@kbn/core/public/mocks';
 import { type Query } from '@kbn/es-query';
 import { inspectorPluginMock } from '@kbn/inspector-plugin/public/mocks';
@@ -101,8 +100,6 @@ const createInstance = (setupPlugins: Partial<EmbeddableSetupDependencies> = {})
       savedObjectsManagement:
         savedObjectsManagementMock as unknown as SavedObjectsManagementPluginStart,
       usageCollection: { reportUiCounter: jest.fn() },
-      contentManagement:
-        startPlugins.contentManagement || contentManagementMock.createStartContract(),
     });
   return {
     plugin,
@@ -126,7 +123,6 @@ export const setStubKibanaServices = () => {
     inspector: inspectorPluginMock.createStartContract(),
     savedObjectsManagement: savedObjectsManagementPluginMock.createStartContract(),
     usageCollection: { reportUiCounter: jest.fn() },
-    contentManagement: contentManagementMock.createStartContract(),
   });
 };
 

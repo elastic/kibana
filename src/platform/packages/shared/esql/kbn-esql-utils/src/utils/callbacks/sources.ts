@@ -8,7 +8,12 @@
  */
 
 import type { CoreStart } from '@kbn/core/public';
-import { type ESQLSourceResult, SOURCES_AUTOCOMPLETE_ROUTE, SOURCES_TYPES } from '@kbn/esql-types';
+import {
+  type ESQLSourceResult,
+  SOURCES_AUTOCOMPLETE_PATHS,
+  SOURCES_BY_NAME_ROUTE,
+  SOURCES_TYPES,
+} from '@kbn/esql-types';
 import type { ILicense } from '@kbn/licensing-types';
 
 const INTEGRATIONS_API = '/api/fleet/epm/packages/installed';
@@ -42,7 +47,7 @@ export const getIndicesList = async (
 ): Promise<ESQLSourceResult[]> => {
   const scope = areRemoteIndicesAvailable ? 'all' : 'local';
   const response = await core.http
-    .get(`${SOURCES_AUTOCOMPLETE_ROUTE}${scope}`, {
+    .get<ESQLSourceResult[]>(SOURCES_AUTOCOMPLETE_PATHS[scope], {
       signal,
       query: projectRouting ? { projectRouting } : undefined,
     })
@@ -53,7 +58,7 @@ export const getIndicesList = async (
       return [];
     });
 
-  return response as ESQLSourceResult[];
+  return response;
 };
 
 /**
@@ -131,4 +136,33 @@ export const getESQLSources = async (
   }
 
   return sources;
+};
+
+interface GetESQLSourcesByNameParams {
+  core: Pick<CoreStart, 'http'>;
+  names: string[];
+  getLicense?: () => Promise<ILicense | undefined>;
+  signal?: AbortSignal;
+  projectRouting?: string;
+}
+
+/** Fetches the indices, aliases, and data streams that exist among the given names. */
+export const getESQLSourcesByName = async ({
+  core,
+  names,
+  getLicense,
+  signal,
+  projectRouting,
+}: GetESQLSourcesByNameParams): Promise<ESQLSourceResult[]> => {
+  const license = await getLicense?.();
+  const areRemoteIndicesAvailable = license?.getFeature('ccr')?.isAvailable ?? false;
+
+  return core.http.post<ESQLSourceResult[]>(SOURCES_BY_NAME_ROUTE, {
+    body: JSON.stringify({
+      names,
+      scope: areRemoteIndicesAvailable ? 'all' : 'local',
+      projectRouting,
+    }),
+    signal,
+  });
 };

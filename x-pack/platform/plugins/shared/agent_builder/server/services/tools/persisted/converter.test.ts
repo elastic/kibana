@@ -40,7 +40,7 @@ describe('convertPersistedDefinition', () => {
     convertFromPersistence: jest.fn(() => convertedConfig as any),
     getDynamicProps: jest.fn(() => {
       return {
-        getSchema: jest.fn(async () => ({} as any)),
+        getSchema: jest.fn(async () => ({}) as any),
         getHandler: jest.fn(async () => (async () => ({ results: [] })) as any),
       };
     }),
@@ -95,6 +95,26 @@ describe('convertPersistedDefinition', () => {
       request: mockedContext.request,
       spaceId: mockedContext.spaceId,
     });
+  });
+
+  it('builds the dynamic props once across getSchema, getHandler and getLlmDescription', async () => {
+    const getDynamicProps = jest.fn(() => ({
+      getSchema: jest.fn(async () => ({}) as any),
+      getHandler: jest.fn(async () => (async () => ({ results: [] })) as any),
+    }));
+
+    const internal = convertPersistedDefinition({
+      tool: mockedTool,
+      definition: { ...mockedDefinition, getDynamicProps },
+      context: mockedContext,
+    });
+
+    await internal.getSchema();
+    await internal.getSchema();
+    await internal.getHandler();
+    await internal.getLlmDescription?.({} as any);
+
+    expect(getDynamicProps).toHaveBeenCalledTimes(1);
   });
 
   it('defaults confirmation to never when not set on the persisted tool', () => {

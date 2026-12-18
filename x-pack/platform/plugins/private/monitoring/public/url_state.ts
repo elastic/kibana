@@ -15,13 +15,13 @@ import type {
   INullableBaseStateContainer,
   IKbnUrlStateStorage,
   ISyncStateRef,
-} from '@kbn/kibana-utils-plugin/public';
+} from '@kbn/kibana-utils-browser';
 import {
   createStateContainer,
   createKbnUrlStateStorage,
   syncState,
   withNotifyOnErrors,
-} from '@kbn/kibana-utils-plugin/public';
+} from '@kbn/kibana-utils-browser';
 import type { MonitoringStartPluginDependencies, MonitoringStartServices } from './types';
 import { Legacy } from './legacy_shims';
 

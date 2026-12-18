@@ -39,7 +39,8 @@ export function getConnectorType(): ConnectorTypeModel<
     selectMessage: i18n.translate(
       'xpack.stackConnectors.security.sentinelone.config.selectMessageText',
       {
-        defaultMessage: 'Execute SentinelOne scripts',
+        defaultMessage:
+          'Execute actions on SentinelOne managed endpoints via Elastic Response Console. Not compatible with Workflows or Agent Builder.',
       }
     ),
     validateParams: async (

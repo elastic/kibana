@@ -1,0 +1,243 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Metrics_20240101",
+    "version": "2024-01-01"
+  },
+  "servers": [
+    {
+      "url": "https://metrics.{region}.amazonaws.com",
+      "variables": {
+        "region": {
+          "default": "us-east-1"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/GetMetricData": {
+      "post": {
+        "operationId": "GetMetricData",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GetMetricDataRequestContent"
+              }
+            },
+            "application/x-amz-json-1.0": {
+              "schema": {
+                "$ref": "#/components/schemas/GetMetricDataRequestContent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "GetMetricData 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetMetricDataResponseContent"
+                }
+              },
+              "application/x-amz-json-1.0": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetMetricDataResponseContent"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "400 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/InvalidNextTokenResponseContent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/LimitExceededResponseContent"
+                    }
+                  ]
+                }
+              },
+              "application/x-amz-json-1.0": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/InvalidNextTokenResponseContent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/LimitExceededResponseContent"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/GetWidget": {
+      "post": {
+        "operationId": "GetWidget",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GetWidgetRequestContent"
+              }
+            },
+            "application/x-amz-json-1.0": {
+              "schema": {
+                "$ref": "#/components/schemas/GetWidgetRequestContent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "GetWidget 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetWidgetResponseContent"
+                }
+              },
+              "application/x-amz-json-1.0": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetWidgetResponseContent"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "GetMetricDataRequestContent": {
+        "type": "object",
+        "required": [
+          "MetricName"
+        ],
+        "properties": {
+          "MetricName": {
+            "type": "string"
+          },
+          "Period": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1
+          },
+          "Threshold": {
+            "anyOf": [
+              {
+                "type": "number",
+                "format": "double"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "NaN",
+                  "Infinity",
+                  "-Infinity"
+                ]
+              }
+            ]
+          },
+          "NextToken": {
+            "type": "string"
+          }
+        }
+      },
+      "InvalidNextTokenResponseContent": {
+        "type": "object",
+        "properties": {
+          "Message": {
+            "type": "string"
+          },
+          "__type": {
+            "type": "string"
+          }
+        }
+      },
+      "LimitExceededResponseContent": {
+        "type": "object",
+        "properties": {
+          "Message": {
+            "type": "string"
+          },
+          "__type": {
+            "type": "string"
+          }
+        }
+      },
+      "GetMetricDataResponseContent": {
+        "type": "object",
+        "properties": {
+          "Values": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "format": "double"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "NaN",
+                    "Infinity",
+                    "-Infinity"
+                  ]
+                }
+              ]
+            }
+          },
+          "Timestamp": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "GetWidgetRequestContent": {
+        "type": "object",
+        "properties": {}
+      },
+      "GetWidgetResponseContent": {
+        "type": "object",
+        "properties": {
+          "Image": {
+            "type": "string",
+            "format": "byte"
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "aws.auth.sigv4": {
+        "type": "apiKey",
+        "description": "AWS Signature Version 4 authentication",
+        "name": "Authorization",
+        "in": "header",
+        "x-amazon-apigateway-authtype": "awsSigv4"
+      }
+    }
+  },
+  "security": [
+    {
+      "aws.auth.sigv4": []
+    }
+  ],
+  "x-amz-json": {
+    "version": "1.0",
+    "targetPrefix": "Metrics_20240101",
+    "endpointPrefix": "metrics"
+  }
+}

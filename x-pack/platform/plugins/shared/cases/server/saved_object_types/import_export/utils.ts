@@ -21,6 +21,7 @@ import {
   CASE_ATTACHMENT_SAVED_OBJECT,
   CASE_COMMENT_SAVED_OBJECT,
   CASE_FIELD_DEFINITION_SAVED_OBJECT,
+  CASE_OBSERVABLE_SAVED_OBJECT,
   CASE_SAVED_OBJECT,
   CASE_TEMPLATE_SAVED_OBJECT,
   CASE_USER_ACTION_SAVED_OBJECT,
@@ -30,20 +31,28 @@ import {
 import { defaultSortField } from '../../common/utils';
 import { stripLegacyKeyForExport } from '../../common/utils/field_definitions';
 import type { CasePersistedAttributes } from '../../common/types/case';
+import type { ObservablePersistedAttributes } from '../../common/types/observable';
 
+/**
+ * Gathers every attachment, user action and `cases-observables` object of the exported cases.
+ * Import remaps their case references, so they follow a case whose id changes.
+ */
 export async function getAttachmentsAndUserActionsForCases(
   savedObjectsClient: SavedObjectsClientContract,
   caseIds: string[]
 ): Promise<
   Array<
     SavedObject<
-      AttachmentAttributesWithoutRefs | AttachmentAttributesV2 | CaseUserActionWithoutReferenceIds
+      | AttachmentAttributesWithoutRefs
+      | AttachmentAttributesV2
+      | CaseUserActionWithoutReferenceIds
+      | ObservablePersistedAttributes
     >
   >
 > {
   const attachmentTypes = [CASE_COMMENT_SAVED_OBJECT, CASE_ATTACHMENT_SAVED_OBJECT];
 
-  const [attachments, userActions] = await Promise.all([
+  const [attachments, userActions, observables] = await Promise.all([
     getAssociatedObjects<AttachmentAttributesWithoutRefs | AttachmentAttributesV2>({
       savedObjectsClient,
       caseIds,
@@ -56,9 +65,15 @@ export async function getAttachmentsAndUserActionsForCases(
       sortField: defaultSortField,
       type: CASE_USER_ACTION_SAVED_OBJECT,
     }),
+    getAssociatedObjects<ObservablePersistedAttributes>({
+      savedObjectsClient,
+      caseIds,
+      sortField: defaultSortField,
+      type: CASE_OBSERVABLE_SAVED_OBJECT,
+    }),
   ]);
 
-  return [...attachments, ...userActions];
+  return [...attachments, ...userActions, ...observables];
 }
 
 async function getAssociatedObjects<T>({

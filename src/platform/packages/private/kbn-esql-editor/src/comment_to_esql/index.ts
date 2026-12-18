@@ -12,3 +12,5 @@ export { useGhostLineHint } from './use_ghost_line_hint';
 export { useVisorNlToEsql } from './use_visor_nl_to_esql';
 export { useReplaceReview } from './use_replace_review';
 export type { ReviewState } from './use_replace_review';
+export { useReviewHost } from './use_review_host';
+export type { PendingReviewActions, ReviewHost } from './use_review_host';

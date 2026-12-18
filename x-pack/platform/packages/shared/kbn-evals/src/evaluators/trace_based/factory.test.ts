@@ -127,6 +127,86 @@ describe('createTraceBasedEvaluator', () => {
     expect(mockEsClient.esql.query as jest.Mock).toHaveBeenCalledTimes(2);
   });
 
+  it('passes every reported trace to buildQuery, the main trace last', async () => {
+    const buildQuery = jest.fn(() => 'FROM traces-*');
+    const evaluator = createTraceBasedEvaluator({
+      traceEsClient: mockEsClient,
+      log: mockLog,
+      config: { ...mockConfig, buildQuery },
+    });
+    (mockEsClient.esql.query as jest.Mock).mockResolvedValue({
+      columns: [{ name: 'result', type: 'number' }],
+      values: [[1]],
+    });
+    const firstRound = 'abcdef1234567890abcdef1234567890';
+
+    await evaluator.evaluate({
+      input: {},
+      output: { traceId: VALID_TRACE_ID, traceIds: [firstRound, VALID_TRACE_ID] },
+      expected: {},
+      metadata: {},
+    });
+
+    expect(buildQuery).toHaveBeenCalledWith(VALID_TRACE_ID, [firstRound, VALID_TRACE_ID]);
+  });
+
+  it('leaves out invalid extra trace ids with a warning, keeping the main trace', async () => {
+    const buildQuery = jest.fn(() => 'FROM traces-*');
+    const evaluator = createTraceBasedEvaluator({
+      traceEsClient: mockEsClient,
+      log: mockLog,
+      config: { ...mockConfig, buildQuery },
+    });
+    (mockEsClient.esql.query as jest.Mock).mockResolvedValue({
+      columns: [{ name: 'result', type: 'number' }],
+      values: [[1]],
+    });
+
+    const result = await evaluator.evaluate({
+      input: {},
+      output: { traceId: VALID_TRACE_ID, traceIds: ['not-a-trace', VALID_TRACE_ID] },
+      expected: {},
+      metadata: {},
+    });
+
+    expect(result.score).toBe(1);
+    expect(buildQuery).toHaveBeenCalledWith(VALID_TRACE_ID, [VALID_TRACE_ID]);
+    expect(mockLog.warning).toHaveBeenCalledWith(expect.stringContaining('not-a-trace'));
+  });
+
+  it('rejects the run when the main trace id is invalid, whatever the extra ids', async () => {
+    const evaluator = createTraceBasedEvaluator({
+      traceEsClient: mockEsClient,
+      log: mockLog,
+      config: mockConfig,
+    });
+
+    const result = await evaluator.evaluate({
+      input: {},
+      output: { traceId: 'not-a-trace', traceIds: [VALID_TRACE_ID] },
+      expected: {},
+      metadata: {},
+    });
+
+    expect(result.label).toBe('error');
+    expect(mockEsClient.esql.query as jest.Mock).not.toHaveBeenCalled();
+  });
+
+  it('gives isResultValid the response and the requested trace ids', async () => {
+    const response = { columns: [{ name: 'result', type: 'number' }], values: [[3]] };
+    (mockEsClient.esql.query as jest.Mock).mockResolvedValue(response);
+    const isResultValid = jest.fn(() => true);
+    const evaluator = createTraceBasedEvaluator({
+      traceEsClient: mockEsClient,
+      log: mockLog,
+      config: { ...mockConfig, isResultValid },
+    });
+
+    await evaluateWith(evaluator, VALID_TRACE_ID);
+
+    expect(isResultValid).toHaveBeenCalledWith(3, { response, traceIds: [VALID_TRACE_ID] });
+  });
+
   it('should return error for invalid trace ID', async () => {
     const evaluator = createTraceBasedEvaluator({
       traceEsClient: mockEsClient,

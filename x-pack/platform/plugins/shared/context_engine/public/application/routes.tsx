@@ -9,25 +9,30 @@ import { Route, Routes } from '@kbn/shared-ux-router';
 import React from 'react';
 import { ContextLandingPage } from './context_landing_page';
 import { AiIndexDetailPage } from './pages/ai_index_detail_page';
-import { KiPage } from './pages/ki_page';
+import { DreamingTemplateRedirect } from './pages/dreaming_template_redirect';
+import { AiIndexUnknownPathRedirect, UnknownPathRedirect } from './pages/unknown_path_redirect';
 import { CONTEXT_ENGINE_PATHS } from './paths';
 
 export const ContextEngineRoutes = () => (
   <Routes>
     <Route
-      path={[CONTEXT_ENGINE_PATHS.viewKi, CONTEXT_ENGINE_PATHS.viewKiDocument]}
+      path={CONTEXT_ENGINE_PATHS.dreamingTemplate}
       exact
-      component={KiPage}
+      component={DreamingTemplateRedirect}
     />
     <Route
       path={[
         CONTEXT_ENGINE_PATHS.detail,
         CONTEXT_ENGINE_PATHS.detailSources,
-        CONTEXT_ENGINE_PATHS.detailKnowledgeIndicators,
+        CONTEXT_ENGINE_PATHS.detailKnowledgeDocuments,
+        CONTEXT_ENGINE_PATHS.detailKnowledgeDocument,
+        CONTEXT_ENGINE_PATHS.detailSettings,
       ]}
       exact
       component={AiIndexDetailPage}
     />
     <Route path={CONTEXT_ENGINE_PATHS.landing} exact component={ContextLandingPage} />
+    <Route path={CONTEXT_ENGINE_PATHS.detail} component={AiIndexUnknownPathRedirect} />
+    <Route component={UnknownPathRedirect} />
   </Routes>
 );

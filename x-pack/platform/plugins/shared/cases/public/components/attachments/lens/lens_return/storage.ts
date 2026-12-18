@@ -6,7 +6,7 @@
  */
 
 import { isPlainObject } from 'lodash';
-import type { IStorageWrapper } from '@kbn/kibana-utils-plugin/public';
+import type { IStorageWrapper } from '@kbn/kibana-utils-browser';
 import { PENDING_LENS_ATTACH_STORAGE_ID } from './constants';
 
 // Persisted across the navigation to Lens and back. Scoped to a single

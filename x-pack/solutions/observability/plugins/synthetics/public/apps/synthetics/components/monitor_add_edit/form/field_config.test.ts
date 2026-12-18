@@ -5,25 +5,27 @@
  * 2.0.
  */
 
-import { ConfigKey } from '../types';
-import { FIELD } from './field_config';
+import { ConfigKey, HttpAuthMethod, MonitorTypeEnum } from '../types';
+import { FIELD, KERBEROS_NTLM_PRIVATE_LOCATIONS_ONLY } from './field_config';
 
 jest.mock('../../../../../utils/kibana_service', () => ({
   kibanaService: { coreStart: { docLinks: { links: {} } } },
 }));
 
 describe('FIELD params validation', () => {
-  const getValidParams = (): ((value: string) => unknown) => {
+  const getValidator = (name: string): ((value: string) => unknown) => {
     const validate = FIELD()[ConfigKey.PARAMS]?.validation?.({} as never)?.validate;
-    if (!validate || typeof validate === 'function' || !validate.validParams) {
-      throw new Error('Expected a validParams validator on the params field');
+    if (!validate || typeof validate === 'function' || !validate[name]) {
+      throw new Error(`Expected a ${name} validator on the params field`);
     }
-    return (value) => validate.validParams(value, {} as never);
+    return (value) => validate[name](value, {} as never);
   };
-  const validParams = getValidParams();
+  const validParams = getValidator('validParams');
+  const validParamNames = getValidator('validParamNames');
 
   it.each(['', '{}', '{"username":"elastic"}'])('accepts empty or object params: %s', (value) => {
     expect(validParams(value)).toBe(true);
+    expect(validParamNames(value)).toBe(true);
   });
 
   it.each(['[]', '["secret"]'])('reports that params must be a JSON object: %s', (value) => {
@@ -32,5 +34,77 @@ describe('FIELD params validation', () => {
 
   it('reports malformed JSON as invalid', () => {
     expect(validParams('{invalid')).toBe('Invalid JSON format');
+  });
+
+  it.each(['{"":"orphan"}', '{"token":"a","token":"b"}'])(
+    'reports missing or duplicate parameter names: %s',
+    (value) => {
+      expect(validParamNames(value)).toBe('Parameter names must be unique and cannot be empty');
+    }
+  );
+});
+
+describe('FIELD locations validation for Kerberos and NTLM', () => {
+  const managedLocation = { id: 'eu-west-1', label: 'EU West', isServiceManaged: true };
+  const privateLocation = { id: 'private-1', label: 'Private', isServiceManaged: false };
+
+  const validate = (authType: HttpAuthMethod, locations: unknown[], isEnabled = true) => {
+    const rules = FIELD()[ConfigKey.LOCATIONS]?.validation?.([
+      MonitorTypeEnum.HTTP,
+      authType,
+      isEnabled,
+    ])?.validate;
+    if (!rules || typeof rules === 'function' || !rules.privateLocationsForHttpAuth) {
+      throw new Error('Expected a privateLocationsForHttpAuth validator on the locations field');
+    }
+    return rules.privateLocationsForHttpAuth(locations, {} as never);
+  };
+
+  it.each([HttpAuthMethod.KERBEROS, HttpAuthMethod.NTLM])(
+    'rejects an Elastic managed location with %s auth',
+    (authType) => {
+      expect(validate(authType, [privateLocation, managedLocation])).toBe(
+        KERBEROS_NTLM_PRIVATE_LOCATIONS_ONLY
+      );
+    }
+  );
+
+  it.each([HttpAuthMethod.KERBEROS, HttpAuthMethod.NTLM])(
+    'accepts private locations with %s auth',
+    (authType) => {
+      expect(validate(authType, [privateLocation])).toBe(true);
+    }
+  );
+
+  it.each([HttpAuthMethod.NONE, HttpAuthMethod.BASIC])(
+    'accepts Elastic managed locations with %s auth',
+    (authType) => {
+      expect(validate(authType, [managedLocation])).toBe(true);
+    }
+  );
+
+  // A disabled monitor never runs, so existing ones on managed locations can still be saved.
+  it.each([HttpAuthMethod.KERBEROS, HttpAuthMethod.NTLM])(
+    'accepts an Elastic managed location with %s auth when the monitor is disabled',
+    (authType) => {
+      expect(validate(authType, [managedLocation], false)).toBe(true);
+    }
+  );
+});
+
+describe('FIELD Kerberos realm', () => {
+  // Uncontrolled fields only show their error text through `errors[fieldKey]`, which does not
+  // resolve a nested key such as `kerberos.realm`, so the field must be controlled.
+  it('is required and controlled so its error message renders', () => {
+    expect(FIELD()['kerberos.realm']).toMatchObject({ required: true, controlled: true });
+  });
+
+  it.each([
+    [true, true],
+    [undefined, true],
+    [false, false],
+  ])('with the monitor enabled=%s, required rule is %s', (isEnabled, required) => {
+    const rules = FIELD()['kerberos.realm']?.validation?.([HttpAuthMethod.KERBEROS, isEnabled]);
+    expect(rules).toMatchObject({ required });
   });
 });

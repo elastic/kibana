@@ -5,21 +5,17 @@
  * 2.0.
  */
 
-import React, { createContext, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { isEqual } from 'lodash';
 import type { ChromeBreadcrumb } from '@kbn/core/public';
 import type { Route, RouteMatch } from '@kbn/typed-react-router-config';
 import { useMatchRoutes } from '@kbn/typed-react-router-config';
 import { useBreadcrumbs } from '@kbn/observability-shared-plugin/public';
+import type { RouteBreadcrumb, RouteBreadcrumbsApi } from './route_breadcrumbs_context_value';
+import { RouteBreadcrumbsContext } from './route_breadcrumbs_context_value';
 
-export type RouteBreadcrumb = Pick<ChromeBreadcrumb, 'text' | 'href'>;
-
-interface RouteBreadcrumbsApi {
-  set(route: Route, breadcrumbs: RouteBreadcrumb[]): void;
-  unset(route: Route): void;
-}
-
-export const RouteBreadcrumbsContext = createContext<RouteBreadcrumbsApi | undefined>(undefined);
+export type { RouteBreadcrumb } from './route_breadcrumbs_context_value';
+export { RouteBreadcrumbsContext } from './route_breadcrumbs_context_value';
 
 /** Joins each matched route's crumbs, leaving the current page (the last crumb) unlinked. */
 const toChromeBreadcrumbs = (

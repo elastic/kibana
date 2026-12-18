@@ -16,9 +16,9 @@ import {
   EuiTableRow,
   EuiTableRowCell,
 } from '@elastic/eui';
-import type { MutableRefObject } from 'react';
+import type { MouseEvent, MutableRefObject } from 'react';
 import React from 'react';
-import type { Components } from 'react-markdown';
+import type { Components, ExtraProps } from 'react-markdown';
 
 import styled from 'styled-components';
 
@@ -52,6 +52,57 @@ const StyledH6 = styled.h5`
   scroll-margin-top: 105px;
 `;
 
+interface MarkdownNode {
+  type: string;
+  value?: string;
+  children?: MarkdownNode[];
+}
+
+const getNodeText = (node: MarkdownNode | undefined): string => {
+  if (!node) return '';
+  if (node.type === 'text') return node.value ?? '';
+  return (node.children ?? []).map(getNodeText).join('');
+};
+
+/** Builds the anchor GitHub gives a heading, so in-page links such as `#logs-reference` resolve. */
+const getGithubHeadingSlug = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(/[^\p{L}\p{M}\p{N}\p{Pc} -]/gu, '')
+    .replace(/ /g, '-');
+
+const HEADING_SLUG_PREFIX = '#';
+
+/*
+  Registers a heading under its GitHub-style slug. Repeated headings get `-1`, `-2`, ... in document
+  order, as on GitHub. Slots held by headings that are no longer in the document are reused.
+*/
+const registerHeadingSlug = (
+  refs: MutableRefObject<Map<string, HTMLDivElement | null>>,
+  node: ExtraProps['node'],
+  element: HTMLElement | null
+) => {
+  if (!element) return;
+  const slug = getGithubHeadingSlug(getNodeText(node));
+  if (!slug) return;
+  let key = `${HEADING_SLUG_PREFIX}${slug}`;
+  for (let i = 1; ; i++) {
+    const existing = refs.current.get(key);
+    if (existing === element) return;
+    if (!existing?.isConnected) break;
+    key = `${HEADING_SLUG_PREFIX}${slug}-${i}`;
+  }
+  refs.current.set(key, element as HTMLDivElement);
+};
+
+const decodeFragment = (fragment: string) => {
+  try {
+    return decodeURIComponent(fragment);
+  } catch {
+    return fragment;
+  }
+};
+
 /*
   Refs passed from the parent component are needed to handle scrolling on selected header in the overviewPage
 */
@@ -59,6 +110,11 @@ export const markdownRenderers = (
   refs: MutableRefObject<Map<string, HTMLDivElement | null>>,
   transformImageUri?: (uri: string) => string
 ): Components => {
+  const headingRef = (id: string, node: ExtraProps['node']) => (element: HTMLDivElement | null) => {
+    refs.current.set(id, element);
+    registerHeadingSlug(refs, node, element);
+  };
+
   return {
     table: ({ children }) => <EuiTable>{children}</EuiTable>,
     tr: ({ children }) => <EuiTableRow>{children}</EuiTableRow>,
@@ -70,40 +126,59 @@ export const markdownRenderers = (
         React.Children.toArray(children)[0]?.toString(),
         node?.position?.start.line
       );
-      return <StyledH3 ref={(element) => refs.current.set(`${id}`, element)}>{children}</StyledH3>;
+      return <StyledH3 ref={headingRef(id, node)}>{children}</StyledH3>;
     },
     h2: ({ children, node }) => {
       const id = getAnchorId(
         React.Children.toArray(children)[0]?.toString(),
         node?.position?.start.line
       );
-      return <StyledH4 ref={(element) => refs.current.set(`${id}`, element)}>{children}</StyledH4>;
+      return <StyledH4 ref={headingRef(id, node)}>{children}</StyledH4>;
     },
     h3: ({ children, node }) => {
       const id = getAnchorId(
         React.Children.toArray(children)[0]?.toString(),
         node?.position?.start.line
       );
-      return <StyledH5 ref={(element) => refs.current.set(`${id}`, element)}>{children}</StyledH5>;
+      return <StyledH5 ref={headingRef(id, node)}>{children}</StyledH5>;
     },
     h4: ({ children, node }) => {
       const id = getAnchorId(
         React.Children.toArray(children)[0]?.toString(),
         node?.position?.start.line
       );
-      return <StyledH6 ref={(element) => refs.current.set(`${id}`, element)}>{children}</StyledH6>;
+      return <StyledH6 ref={headingRef(id, node)}>{children}</StyledH6>;
     },
-    h5: ({ children }) => <h6>{children}</h6>,
-    h6: ({ children }) => <h6>{children}</h6>,
-    a: ({ children, href }) => (
-      <EuiLink
-        href={href}
-        target="_blank"
-        rel={`${REL_NOOPENER} ${REL_NOFOLLOW} ${REL_NOREFERRER}`}
-      >
-        {children}
-      </EuiLink>
+    h5: ({ children, node }) => (
+      <h6 ref={(element) => registerHeadingSlug(refs, node, element)}>{children}</h6>
     ),
+    h6: ({ children, node }) => (
+      <h6 ref={(element) => registerHeadingSlug(refs, node, element)}>{children}</h6>
+    ),
+    a: ({ children, href }) => {
+      // In-page links scroll to the heading instead of opening the current page in a new tab
+      if (href?.startsWith('#')) {
+        const onClick = (event: MouseEvent) => {
+          event.preventDefault();
+          const key = `${HEADING_SLUG_PREFIX}${decodeFragment(href.slice(1))}`;
+          refs.current.get(key)?.scrollIntoView({ behavior: 'smooth' });
+        };
+        return (
+          <EuiLink href={href} onClick={onClick}>
+            {children}
+          </EuiLink>
+        );
+      }
+      return (
+        <EuiLink
+          href={href}
+          target="_blank"
+          rel={`${REL_NOOPENER} ${REL_NOFOLLOW} ${REL_NOREFERRER}`}
+        >
+          {children}
+        </EuiLink>
+      );
+    },
     code: ({ className, children }) => {
       const langMatch = /language-(\w+)/.exec(className || '');
 

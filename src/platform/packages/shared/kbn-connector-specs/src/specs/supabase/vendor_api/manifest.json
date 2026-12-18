@@ -1,0 +1,100 @@
+{
+  "operations": {
+    "_test": [
+      {
+        "name": "tools/list",
+        "source": "mcp"
+      }
+    ],
+    "callTool": [
+      {
+        "name": "tools/call list_migrations",
+        "source": "mcp"
+      }
+    ],
+    "executeSql": [
+      {
+        "name": "tools/call execute_sql",
+        "source": "mcp"
+      }
+    ],
+    "getEdgeFunction": [
+      {
+        "name": "tools/call get_edge_function",
+        "source": "mcp"
+      }
+    ],
+    "getIssues": [
+      {
+        "name": "tools/call get_issues",
+        "source": "mcp"
+      }
+    ],
+    "getProject": [
+      {
+        "name": "tools/call get_project",
+        "source": "mcp"
+      }
+    ],
+    "listEdgeFunctions": [
+      {
+        "name": "tools/call list_edge_functions",
+        "source": "mcp"
+      }
+    ],
+    "listMigrations": [
+      {
+        "name": "tools/call list_migrations",
+        "source": "mcp"
+      }
+    ],
+    "listOrganizations": [
+      {
+        "name": "tools/call list_organizations",
+        "source": "mcp"
+      }
+    ],
+    "listProjects": [
+      {
+        "name": "tools/call list_projects",
+        "source": "mcp"
+      }
+    ],
+    "listTables": [
+      {
+        "name": "tools/call list_tables",
+        "source": "mcp"
+      }
+    ],
+    "listTools": [
+      {
+        "name": "tools/list",
+        "source": "mcp"
+      }
+    ],
+    "queryLogs": [
+      {
+        "name": "tools/call query_logs",
+        "source": "mcp"
+      }
+    ],
+    "searchDocs": [
+      {
+        "name": "tools/call search_docs",
+        "source": "mcp"
+      }
+    ]
+  },
+  "sources": {
+    "mcp": {
+      "captured": true,
+      "endpoints": [
+        "https://mcp.supabase.com/mcp"
+      ],
+      "fetchedAt": "2026-12-12T03:42:45.681Z",
+      "format": "mcp",
+      "note": "tools/list of mcp.supabase.com/mcp?read_only=true, called through the connector's listTools action with a Supabase personal access token",
+      "url": "https://mcp.supabase.com/mcp"
+    }
+  }
+}

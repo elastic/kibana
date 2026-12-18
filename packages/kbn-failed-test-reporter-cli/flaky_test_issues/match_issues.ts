@@ -103,8 +103,8 @@ export const describeIssue = (issue: GithubIssue): IssueDetails => {
     filePath: location
       ? undot(location)
       : SOURCE_FILE.test(classLocation)
-      ? classLocation
-      : undefined,
+        ? classLocation
+        : undefined,
     jestDirectory: className.startsWith(JEST_CLASS_PREFIX) ? classLocation : undefined,
     testName: metadataString(issue.body, 'test.name'),
     testFramework: testType === undefined ? undefined : TEST_TYPE_FRAMEWORKS[testType],
@@ -191,7 +191,13 @@ export const candidateIssues = (suite: MatchableSuite, index: IssueIndex): Issue
 const namesTest = (testName: string, suite: MatchableSuite): boolean =>
   suite.tests.some(({ title }) => {
     const full = suite.suiteTitle ? `${suite.suiteTitle} ${title}` : title;
-    return testName === full || testName.endsWith(` ${full}`) || testName === title;
+    return (
+      testName === full ||
+      testName.endsWith(` ${full}`) ||
+      testName === title ||
+      // Cypress JUnit names end in the test title twice
+      (suite.framework === 'cypress' && testName === `${full} ${title}`)
+    );
   });
 
 /** Suite issues first, then strongest match, open before closed, newest first. */

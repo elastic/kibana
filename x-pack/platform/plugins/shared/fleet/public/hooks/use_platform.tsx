@@ -57,30 +57,42 @@ export const PLATFORM_WITH_INSTALL_SERVERS = [
 export const VISIBLE_PLATFORM_OPTIONS: PLATFORM_OPTION[] = [
   {
     id: 'linux_aarch64',
-    label: i18n.translate('xpack.fleet.enrollmentInstructions.platformButtons.linux', {
-      defaultMessage: 'Linux aarch64',
-    }),
+    label: i18n.translate(
+      'xpack.fleet.enrollmentInstructions.platformButtons.linuxAarch64ButtonLabel',
+      {
+        defaultMessage: 'Linux aarch64',
+      }
+    ),
     'data-test-subj': 'platformTypeLinux',
   },
   {
     id: 'mac_aarch64',
-    label: i18n.translate('xpack.fleet.enrollmentInstructions.platformButtons.mac', {
-      defaultMessage: 'MacOS aarch64',
-    }),
+    label: i18n.translate(
+      'xpack.fleet.enrollmentInstructions.platformButtons.macAarch64ButtonLabel',
+      {
+        defaultMessage: 'MacOS aarch64',
+      }
+    ),
     'data-test-subj': 'platformTypeMac',
   },
   {
     id: 'deb_aarch64',
-    label: i18n.translate('xpack.fleet.enrollmentInstructions.platformButtons.linux.deb', {
-      defaultMessage: 'DEB aarch64',
-    }),
+    label: i18n.translate(
+      'xpack.fleet.enrollmentInstructions.platformButtons.linux.debAarch64ButtonLabel',
+      {
+        defaultMessage: 'DEB aarch64',
+      }
+    ),
     'data-test-subj': 'platformTypeLinuxDeb',
   },
   {
     id: 'rpm_aarch64',
-    label: i18n.translate('xpack.fleet.enrollmentInstructions.platformButtons.linux.rpm', {
-      defaultMessage: 'RPM aarch64',
-    }),
+    label: i18n.translate(
+      'xpack.fleet.enrollmentInstructions.platformButtons.linux.rpmAarch64ButtonLabel',
+      {
+        defaultMessage: 'RPM aarch64',
+      }
+    ),
     'data-test-subj': 'platformTypeLinuxRpm',
   },
 ];

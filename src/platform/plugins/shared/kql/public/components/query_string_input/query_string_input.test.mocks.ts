@@ -30,10 +30,8 @@ jest.mock('./fetch_index_patterns', () => ({
   fetchIndexPatterns: mockFetchIndexPatterns,
 }));
 
-import _ from 'lodash';
-// Using doMock to avoid hoisting so that I can override only the debounce method in lodash
-jest.doMock('lodash', () => ({
-  ..._,
+jest.mock('lodash', () => ({
+  ...jest.requireActual('lodash'),
   debounce: (func: any) => {
     const debounced: any = func;
     debounced.flush = jest.fn();

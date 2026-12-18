@@ -1,0 +1,146 @@
+{
+  "components": {
+    "schemas": {
+      "OrionAlertActiveAcknowledgeRequest": {
+        "properties": {
+          "alertObjectIds": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "notes": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "alertObjectIds",
+          "notes"
+        ],
+        "type": "object"
+      },
+      "QueryRequest": {
+        "properties": {
+          "parameters": {
+            "type": "object"
+          },
+          "query": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "type": "object"
+      },
+      "QueryResponse": {
+        "properties": {
+          "results": {
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "totalRows": {
+            "type": "number"
+          }
+        },
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "title": "SolarWinds Information Service"
+  },
+  "openapi": "3.0.3",
+  "paths": {
+    "/Invoke/Orion.AlertActive/Acknowledge": {
+      "post": {
+        "operationId": "OrionAlertActiveAcknowledge",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrionAlertActiveAcknowledgeRequest"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/Query": {
+      "post": {
+        "operationId": "QueryWithParameters",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QueryRequest"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueryResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/{uri}": {
+      "get": {
+        "operationId": "Read",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "uri",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "security": [
+    {}
+  ],
+  "servers": [
+    {
+      "url": "https://localhost:17774/SolarWinds/InformationService/v3/Json"
+    }
+  ]
+}

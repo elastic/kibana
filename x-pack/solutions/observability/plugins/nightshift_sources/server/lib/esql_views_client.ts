@@ -9,6 +9,11 @@ import { errors, type estypes } from '@elastic/elasticsearch';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { isRetryableEsClientError } from '@kbn/core-elasticsearch-server-utils';
 import { toBoom } from './es_errors';
+import {
+  getViewDeleteFailedMessage,
+  getViewReadFailedMessage,
+  getViewWriteFailedMessage,
+} from './error_messages';
 
 // Parallel `PUT /_query/view` can hit ConcurrentModificationException; a short retry is enough.
 const RETRYABLE_STATUS_CODES = [409, 429, 503];
@@ -66,7 +71,7 @@ export class EsqlViewsClient {
         this.retryBaseDelayMs
       );
     } catch (error) {
-      throw toBoom(error, `Failed to write ES|QL view "${name}"`);
+      throw toBoom(error, (reason) => getViewWriteFailedMessage(name, reason));
     }
   }
 
@@ -79,7 +84,7 @@ export class EsqlViewsClient {
       const { views } = await this.userEsClient.esql.getView({ name }, { ignore: [404] });
       return Array.isArray(views) ? views.find((view) => view.name === name) : undefined;
     } catch (error) {
-      throw toBoom(error, `Failed to read ES|QL view "${name}"`);
+      throw toBoom(error, (reason) => getViewReadFailedMessage(name, reason));
     }
   }
 
@@ -90,7 +95,7 @@ export class EsqlViewsClient {
         this.retryBaseDelayMs
       );
     } catch (error) {
-      throw toBoom(error, `Failed to delete ES|QL view "${name}"`);
+      throw toBoom(error, (reason) => getViewDeleteFailedMessage(name, reason));
     }
   }
 }

@@ -32,10 +32,6 @@ export type StateComparators<StateType> = {
     | ComparatorFunction<StateType, KeyType>;
 };
 
-export type CustomComparators<StateType> = {
-  [KeyType in keyof StateType]?: ComparatorFunction<StateType, KeyType>;
-};
-
 export type SubjectsOf<T extends object> = {
   [KeyType in keyof Required<T> as `${SnakeToCamelCase<string & KeyType>}$`]: PublishingSubject<
     T[KeyType]

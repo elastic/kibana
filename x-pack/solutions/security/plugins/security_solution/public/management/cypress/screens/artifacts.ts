@@ -36,12 +36,6 @@ export const visitEndpointArtifactPage = (page: EndpointArtifactPageId): Cypress
   return cy.visit(pagesById[page].url);
 };
 
-export const getArtifactListEmptyStateAddButton = (
-  artifactType: keyof typeof artifactPageTopTestSubjPrefix
-): Cypress.Chainable => {
-  return cy.getByTestSubj(`${artifactPageTopTestSubjPrefix[artifactType]}-emptyState-addButton`);
-};
-
 export const isArtifactPageShowingEmptyState = (
   pageId?: EndpointArtifactPageId
 ): Cypress.Chainable<boolean> => {

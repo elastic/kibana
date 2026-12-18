@@ -45,7 +45,7 @@ import {
 } from '../../../common/runtime_types';
 import { stringifyString } from '../formatters/private_formatters/formatting_utils';
 import type { PrivateLocationAttributes } from '../../runtime_types/private_locations';
-import { PackagePolicyService } from './package_policy_service';
+import { bumpAgentPolicyRevision, PackagePolicyService } from './package_policy_service';
 import { rebalanceByCost } from './assign_shards';
 import {
   EMPTY_REBALANCE_RESULT,
@@ -102,7 +102,10 @@ export class SyntheticsPrivateLocation {
   }
 
   async buildNewPolicy(spaceId: string): Promise<NewPackagePolicy> {
-    const newPolicy = await this.packagePolicyService.buildPackagePolicyFromPackage({ spaceId });
+    const newPolicy = await this.packagePolicyService.buildPackagePolicyFromPackage({
+      spaceId,
+      installMissingPackage: true,
+    });
 
     if (!newPolicy) {
       throw new Error(`Unable to create Synthetics package policy template for private location`);
@@ -259,7 +262,7 @@ export class SyntheticsPrivateLocation {
         const isBrowser = config.type === MonitorTypeEnum.BROWSER;
         // An omitted condition runs the monitor on every agent. Browser monitors
         // only run on elastic-agent-complete, so they must not use that fallback.
-        const eligibleAgentIds = isBrowser ? conditionHosts?.completeAgentIds ?? [] : agentIds;
+        const eligibleAgentIds = isBrowser ? (conditionHosts?.completeAgentIds ?? []) : agentIds;
         const existingAgentId = agentIdFromCondition(existingCondition);
 
         if (existingAgentId && eligibleAgentIds.includes(existingAgentId)) {
@@ -559,15 +562,22 @@ export class SyntheticsPrivateLocation {
     if (!privateConfig) {
       return null;
     }
-    const newPolicyTemplate = await this.buildNewPolicy(spaceId);
-
     const { config, globalParams } = privateConfig;
+    const privateLocation = config.locations.find((loc) => !loc.isServiceManaged);
+    const location = allPrivateLocations.find((loc) => loc.id === privateLocation?.id);
+    if (!location) {
+      return null;
+    }
+
+    const newPolicyTemplate = await this.packagePolicyService.buildPackagePolicyFromPackage({
+      spaceId,
+      installMissingPackage: false,
+    });
+    if (!newPolicyTemplate) {
+      return null;
+    }
+
     try {
-      const { locations } = config;
-
-      const privateLocation = locations.find((loc) => !loc.isServiceManaged);
-
-      const location = allPrivateLocations?.find((loc) => loc.id === privateLocation?.id)!;
       const shardingMode = await getAgentShardingMode(this.server);
       const conditionHosts =
         shardingMode === 'active'
@@ -967,9 +977,13 @@ export class SyntheticsPrivateLocation {
       browserAgentIds,
     });
     const updatesBySpace = toConditionUpdates(pkgPolicies, assignment, location.id);
+    const unpinnedIds = new Set(
+      pkgPolicies.filter(({ condition }) => typeof condition !== 'string').map(({ id }) => id)
+    );
 
     let moved = 0;
     let failedMoves = 0;
+    let newlyPinned = 0;
     for (const [spaceId, policiesToUpdate] of updatesBySpace) {
       signal.throwIfAborted();
       // Update in the policy's own recorded space (grouped in toConditionUpdates),
@@ -981,6 +995,13 @@ export class SyntheticsPrivateLocation {
       // Count only successful moves (a failed bulkUpdate leaves the old pin).
       moved += policiesToUpdate.length - failed.length;
       failedMoves += failed.length;
+      const failedIds = new Set(failed.map(({ update }) => update.id));
+      newlyPinned += policiesToUpdate.filter(
+        ({ update: { id, attributes } }) =>
+          unpinnedIds.has(id) &&
+          !failedIds.has(id) &&
+          agentIdFromCondition(attributes.condition) !== undefined
+      ).length;
       if (failed.length > 0) {
         // Not terminal: the rebalance is idempotent and retried every cycle, so
         // the next run re-attempts these same moves. warn (not error) — no
@@ -997,8 +1018,22 @@ export class SyntheticsPrivateLocation {
       total: pkgPolicies.length,
       moved,
       failed: failedMoves,
+      newlyPinned,
       ...summarizeRebalance({ monitors, assignment, healthyAgentIds }),
     };
+  }
+
+  async getAgentPolicyRevision(agentPolicyId: string): Promise<number | undefined> {
+    const [agentPolicy] = await this.server.fleet.agentPolicyService.getByIds(
+      this.server.coreStart.savedObjects.createInternalRepository(),
+      [{ id: agentPolicyId, spaceId: ALL_SPACES_ID }],
+      { ignoreMissing: true, fields: ['revision'] }
+    );
+    return agentPolicy?.revision;
+  }
+
+  async bumpAgentPolicyRevision(agentPolicyId: string): Promise<void> {
+    await bumpAgentPolicyRevision(this.server, agentPolicyId);
   }
 
   /**

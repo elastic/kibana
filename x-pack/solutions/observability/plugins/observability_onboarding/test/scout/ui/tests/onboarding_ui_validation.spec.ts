@@ -8,6 +8,7 @@
 import { tags } from '@kbn/scout-oblt';
 import { expect } from '@kbn/scout-oblt/ui';
 import { test } from '../fixtures';
+import { mockPackageInstalls } from '../fixtures/mocks';
 
 const V2_FF_ID = 'observability.addDataPageV2Enabled';
 
@@ -18,7 +19,8 @@ test.describe('Onboarding UI Validation', () => {
     });
   });
 
-  test.beforeEach(async ({ pageObjects, browserAuth }) => {
+  test.beforeEach(async ({ pageObjects, browserAuth, page }) => {
+    await mockPackageInstalls(page);
     await browserAuth.loginAsAdmin();
     await pageObjects.onboarding.goto();
   });

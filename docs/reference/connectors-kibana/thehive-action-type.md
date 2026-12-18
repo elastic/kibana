@@ -44,7 +44,7 @@ API key
 
 ## Test connectors [thehive-action-configuration]
 
-You can test connectors for creating a case or an alert with the [run connector API](https://www.elastic.co/docs/api/doc/kibana/v8/group/endpoint-connectors) or as you're creating or editing the connector in {{kib}}. For example:
+You can test connectors for creating a case or an alert with the [run connector API](https://www.elastic.co/docs/api/kibana/v8/group/endpoint-connectors) or as you're creating or editing the connector in {{kib}}. For example:
 
 :::{image} ../images/thehive-params-case-test.png
 :alt: {{hive}} case params test

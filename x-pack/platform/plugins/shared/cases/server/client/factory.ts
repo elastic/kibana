@@ -33,7 +33,6 @@ import type {
 } from '@kbn/rule-registry-plugin/server';
 
 import type { PublicMethodsOf } from '@kbn/utility-types';
-import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import { spaceIdToNamespace } from '@kbn/spaces-plugin/server/lib/utils/namespace';
 import { DEFAULT_NAMESPACE_STRING } from '@kbn/core-saved-objects-utils-server';
 import type { FilesStart } from '@kbn/files-plugin/server';
@@ -49,6 +48,7 @@ import {
   AlertService,
   TemplatesService,
   FieldDefinitionsService,
+  ObservableService,
 } from '../services';
 
 import { AuthorizationAuditLogger } from '../authorization';
@@ -208,8 +208,7 @@ export class CasesClientFactory {
 
     const userInfo = await this.getUserInfo(request);
 
-    const spaceId =
-      this.options.spacesPluginStart?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID;
+    const spaceId = request.spaceId;
     const fileService = this.options.filesPluginStart.fileServiceFactory.asScoped(request);
     const { closeReasonValidator } = this.options;
     const boundCloseReasonValidator = closeReasonValidator
@@ -285,13 +284,15 @@ export class CasesClientFactory {
 
   private createCaseService(
     unsecuredSavedObjectsClient: SavedObjectsClientContract,
-    attachmentService: AttachmentService
+    attachmentService: AttachmentService,
+    observableService: ObservableService
   ): CasesService {
     this.validateInitialization();
     return new CasesService({
       log: this.logger,
       unsecuredSavedObjectsClient,
       attachmentService,
+      observableService,
       analyticsV2Writer: this.options.analyticsV2Writer,
       analyticsV2ActivityWriter: this.options.analyticsV2ActivityWriter,
       analyticsV2AttachmentsWriter: this.options.analyticsV2AttachmentsWriter,
@@ -321,8 +322,7 @@ export class CasesClientFactory {
 
     const attachmentService = this.createAttachmentService(unsecuredSavedObjectsClient);
 
-    const spaceId =
-      this.options.spacesPluginStart?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID;
+    const spaceId = request.spaceId;
     const namespace = spaceIdToNamespace(spaceId) ?? DEFAULT_NAMESPACE_STRING;
 
     // Bound, parameterless callback handed to the templates service. The v2
@@ -353,7 +353,18 @@ export class CasesClientFactory {
           .then(({ fieldDefinitions }) => fieldDefinitions),
     });
 
-    const caseService = this.createCaseService(unsecuredSavedObjectsClient, attachmentService);
+    const observableService = new ObservableService({
+      log: this.logger,
+      unsecuredSavedObjectsClient,
+      savedObjectsSerializer,
+      namespace,
+    });
+
+    const caseService = this.createCaseService(
+      unsecuredSavedObjectsClient,
+      attachmentService,
+      observableService
+    );
 
     const licensingService = new LicensingService(
       this.options.licensingPluginStart.license$,
@@ -370,8 +381,7 @@ export class CasesClientFactory {
       notifications: this.options.notifications,
       security: this.options.securityPluginStart,
       publicBaseUrl: this.options.publicBaseUrl,
-      spaceId:
-        this.options.spacesPluginStart?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID,
+      spaceId: request.spaceId,
     });
 
     return {
@@ -398,6 +408,7 @@ export class CasesClientFactory {
       attachmentService,
       licensingService,
       notificationService,
+      observableService,
     };
   }
 

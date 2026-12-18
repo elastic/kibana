@@ -295,7 +295,8 @@ async function loadFromSavedObject(
     {
       visualizationState: docVisualizationState,
       datasourceStates: docDatasourceStates,
-      references: [...doc.references, ...(doc.state.internalReferences || [])],
+      references: doc.references,
+      internalReferences: doc.state.internalReferences,
       adHocDataViews: doc.state.adHocDataViews,
       ...loaderSharedArgs,
       projectRouting,
@@ -316,8 +317,8 @@ async function loadFromSavedObject(
         !savedObjectId && currentSessionId
           ? currentSessionId
           : !inlineEditing
-          ? data.search.session.start()
-          : undefined,
+            ? data.search.session.start()
+            : undefined,
       persistedDoc: {
         ...doc,
         state: {

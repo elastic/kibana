@@ -22,6 +22,7 @@ test.describe('Feature Settings', { tag: [...INFERENCE_LOCAL_TAGS] }, () => {
     await mockConnectors(page);
     await browserAuth.loginAsPrivilegedUser();
     await pageObjects.featureSettings.goto();
+    await pageObjects.featureSettings.expandFeatureSection('Test Inference');
   });
 
   test.afterEach(async ({ page }) => {
@@ -163,6 +164,7 @@ test.describe('Feature Settings', { tag: [...INFERENCE_LOCAL_TAGS] }, () => {
     const { featureSettings } = pageObjects;
     await mockInferenceEndpoints(page, mockEndpointsData);
     await featureSettings.goto();
+    await featureSettings.expandFeatureSection('Test Inference');
 
     const toggle = featureSettings.useRecommendedDefaultsToggle('test_feature_alpha');
 
@@ -199,6 +201,7 @@ test.describe('Feature Settings', { tag: [...INFERENCE_LOCAL_TAGS] }, () => {
     const { featureSettings } = pageObjects;
     await mockInferenceEndpoints(page, mockEndpointsData);
     await featureSettings.goto();
+    await featureSettings.expandFeatureSection('Test Inference');
 
     await featureSettings.disableRecommendedDefaults('test_feature_alpha');
 
@@ -223,6 +226,7 @@ test.describe('Feature Settings', { tag: [...INFERENCE_LOCAL_TAGS] }, () => {
     const { featureSettings } = pageObjects;
     await mockInferenceEndpoints(page, mockEndpointsData);
     await featureSettings.goto();
+    await featureSettings.expandFeatureSection('Test Inference');
 
     // Pick a global model first so the form is valid; otherwise Save stays disabled regardless
     // of per-feature changes.
@@ -254,6 +258,7 @@ test.describe('Feature Settings', { tag: [...INFERENCE_LOCAL_TAGS] }, () => {
     const { featureSettings } = pageObjects;
     await mockInferenceEndpoints(page, mockEndpointsData);
     await featureSettings.goto();
+    await featureSettings.expandFeatureSection('Test Inference');
 
     await featureSettings.selectGlobalModel('Mock Connector');
     await featureSettings.disableRecommendedDefaults('test_feature_alpha');

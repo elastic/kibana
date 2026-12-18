@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { fireEvent } from '@testing-library/react';
+import { act, fireEvent, waitFor } from '@testing-library/react';
 
 import { createFleetTestRendererMock } from '../../../../../../mock';
 import type { Agent, AgentPolicy } from '../../../../types';
@@ -28,7 +28,15 @@ const mockedUseAuthz = jest.mocked(useAuthz);
 const mockedUseAgentVersion = jest.mocked(useAgentVersion);
 const mockedUseLicense = useLicense as jest.MockedFunction<typeof useLicense>;
 
-function renderActions({ agent, agentPolicy }: { agent: Agent; agentPolicy?: AgentPolicy }) {
+function renderActions({
+  agent,
+  agentPolicy,
+  onAddRemoveTagsClick = jest.fn(),
+}: {
+  agent: Agent;
+  agentPolicy?: AgentPolicy;
+  onAddRemoveTagsClick?: jest.Mock;
+}) {
   const renderer = createFleetTestRendererMock();
 
   const utils = renderer.render(
@@ -37,7 +45,7 @@ function renderActions({ agent, agentPolicy }: { agent: Agent; agentPolicy?: Age
       agentPolicy={agentPolicy}
       assignFlyoutOpenByDefault={false}
       onCancelReassign={jest.fn()}
-      onAddRemoveTagsClick={jest.fn()}
+      onAddRemoveTagsClick={onAddRemoveTagsClick}
     />
   );
 
@@ -116,6 +124,32 @@ describe('AgentDetailsActionMenu', () => {
       });
 
       expect(utils.queryByText('View agent')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('Add / remove tags action', () => {
+    it('should keep the menu open and pass a callback that closes it', async () => {
+      const onAddRemoveTagsClick = jest.fn();
+      const { utils } = renderActions({
+        agent: { active: true, status: 'online' } as any,
+        agentPolicy: { is_managed: false } as AgentPolicy,
+        onAddRemoveTagsClick,
+      });
+
+      fireEvent.click(utils.getByText('Add / remove tags'));
+
+      expect(onAddRemoveTagsClick).toHaveBeenCalledWith(
+        expect.any(HTMLElement),
+        expect.any(Function)
+      );
+      expect(utils.getByText('Assign to new policy')).toBeInTheDocument();
+
+      const [[, closeMenu]] = onAddRemoveTagsClick.mock.calls;
+      act(() => closeMenu());
+
+      await waitFor(() =>
+        expect(utils.queryByText('Assign to new policy')).not.toBeInTheDocument()
+      );
     });
   });
 

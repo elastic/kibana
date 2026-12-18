@@ -84,6 +84,12 @@ export const userActivityActions = {
     groupName: 'Discover',
     versionAddedAt: '9.6',
   },
+  discover_session_restore: {
+    description: 'User restored a Discover session to a previous version.',
+    ownerTeam: '@elastic/kibana-discover',
+    groupName: 'Discover',
+    versionAddedAt: '9.7',
+  },
   discover_session_delete: {
     description: 'User deleted a Discover session.',
     ownerTeam: '@elastic/kibana-discover',

@@ -16,6 +16,7 @@ import { ConfigKey } from '../../../common/runtime_types';
 import { SYNTHETICS_API_URLS } from '../../../common/constants';
 import { validateMonitor } from '../monitor_cruds/monitor_validation';
 import { isSecretConnectionsEnabled } from '../../config';
+import { validatePermissions } from '../monitor_cruds/edit_monitor';
 
 export const runOnceSyntheticsMonitorRoute: SyntheticsRestApiRouteFactory = () => ({
   method: 'POST',
@@ -26,22 +27,20 @@ export const runOnceSyntheticsMonitorRoute: SyntheticsRestApiRouteFactory = () =
       monitorId: routeId,
     }),
   },
-  handler: async ({
-    request,
-    response,
-    server,
-    syntheticsMonitorClient,
-    savedObjectsClient,
-    spaceId,
-  }): Promise<any> => {
+  handler: async (routeContext): Promise<any> => {
+    const { request, response, server, syntheticsMonitorClient, savedObjectsClient, spaceId } =
+      routeContext;
     const monitor = request.body as MonitorFields;
     const { monitorId } = request.params;
     if (isEmpty(monitor)) {
       return response.badRequest({ body: { message: 'Monitor data is empty.' } });
     }
 
+    // A manual run executes the monitor even when it is disabled in the form (`testNowConfigs`
+    // forces it enabled), so validate it as an enabled monitor to keep the checks that
+    // `validateMonitor` skips for disabled ones.
     const validationResult = validateMonitor(
-      monitor,
+      { ...monitor, [ConfigKey.ENABLED]: true },
       spaceId,
       server.cloud?.isServerlessEnabled,
       isSecretConnectionsEnabled(server.config)
@@ -51,6 +50,11 @@ export const runOnceSyntheticsMonitorRoute: SyntheticsRestApiRouteFactory = () =
     if (!validationResult.valid || !decodedMonitor) {
       const { reason: message, details, payload } = validationResult;
       return response.badRequest({ body: { message, attributes: { details, ...payload } } });
+    }
+
+    const permissionError = await validatePermissions(routeContext, decodedMonitor.locations);
+    if (permissionError) {
+      return response.forbidden({ body: { message: permissionError } });
     }
 
     const privateLocations: PrivateLocationAttributes[] = await getPrivateLocationsForMonitor(

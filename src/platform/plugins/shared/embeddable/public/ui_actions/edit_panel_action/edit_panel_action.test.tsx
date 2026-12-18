@@ -61,6 +61,10 @@ describe('Edit panel action', () => {
     expect(context.embeddable.onEdit).toHaveBeenCalledWith({ returnFocus });
   });
 
+  it('includes the panel type in the display name', () => {
+    expect(action.getDisplayName(context)).toBe('Edit A very fun panel type');
+  });
+
   it('returns an href if one is available', async () => {
     const href = '#/very-fun-panel-type/edit';
     context.embeddable.getEditHref = jest.fn().mockReturnValue(href);

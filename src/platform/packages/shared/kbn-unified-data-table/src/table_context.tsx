@@ -31,7 +31,6 @@ export interface DataTableContext {
   dataView: DataView;
   selectedDocsState: UseSelectedDocsState;
   valueToStringConverter: ValueToStringConverter;
-  componentsTourSteps?: Record<string, string>;
   dataSource?: DataSource;
   documentsDisplayMode?: DocumentsDisplayMode;
   pageIndex: number | undefined; // undefined when the pagination is disabled

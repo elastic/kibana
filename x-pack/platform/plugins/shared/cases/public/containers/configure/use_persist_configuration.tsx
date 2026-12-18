@@ -36,6 +36,7 @@ export const usePersistConfiguration = () => {
       templates,
       connector,
       observableTypes,
+      observableTypeSettings,
       extractObservables,
       workflowTags,
     }: Request) => {
@@ -47,6 +48,7 @@ export const usePersistConfiguration = () => {
           templates: templates ?? [],
           owner: owner[0],
           observableTypes,
+          observableTypeSettings,
           extractObservables,
           workflowTags,
         });
@@ -59,6 +61,7 @@ export const usePersistConfiguration = () => {
         customFields: customFields ?? [],
         templates: templates ?? [],
         observableTypes,
+        observableTypeSettings,
         extractObservables,
         workflowTags,
       });

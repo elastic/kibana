@@ -106,7 +106,7 @@ spaceTest.describe(
 
       await datePicker.setAbsoluteRange({
         from: 'Jan 1, 2025 @ 00:00:00.000',
-        to: 'Jun 30, 2025 @ 23:59:59.000',
+        to: 'Jan 1, 2025 @ 12:00:00.000',
       });
 
       await expect(metricsExperience.grid).toBeVisible();

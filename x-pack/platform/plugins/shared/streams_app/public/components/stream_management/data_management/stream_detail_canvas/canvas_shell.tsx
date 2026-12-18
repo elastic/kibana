@@ -202,6 +202,8 @@ interface CanvasShellProps<NodeType extends Node, EdgeType extends Edge> {
   edgesReconnectable?: boolean;
   onNodeClick?: NodeMouseHandler<NodeType>;
   onNodeContextMenu?: NodeMouseHandler<NodeType>;
+  onNodeMouseEnter?: NodeMouseHandler<NodeType>;
+  onNodeMouseLeave?: NodeMouseHandler<NodeType>;
   onNodeDragStart?: OnNodeDrag<NodeType>;
   onPaneContextMenu?: (event: MouseEvent | React.MouseEvent) => void;
   /**
@@ -216,6 +218,8 @@ interface CanvasShellProps<NodeType extends Node, EdgeType extends Edge> {
   nodesFocusable?: boolean;
   /** Whether edges are keyboard-focusable (Tab). Defaults to `false` (edges are non-actionable). */
   edgesFocusable?: boolean;
+  /** Disables the zoom and fit-to-screen buttons, e.g. while the canvas saves. */
+  zoomControlsDisabled?: boolean;
   /** Accessible name for the interactive canvas region. */
   ariaLabel?: string;
   /** Id of an element describing the canvas keyboard controls. */
@@ -253,6 +257,8 @@ export function CanvasShell<NodeType extends Node = Node, EdgeType extends Edge 
   edgesReconnectable = false,
   onNodeClick,
   onNodeContextMenu,
+  onNodeMouseEnter,
+  onNodeMouseLeave,
   onNodeDragStart,
   onPaneContextMenu,
   onSelectionContextMenu,
@@ -261,6 +267,7 @@ export function CanvasShell<NodeType extends Node = Node, EdgeType extends Edge 
   elementsSelectable,
   nodesFocusable = true,
   edgesFocusable = false,
+  zoomControlsDisabled = false,
   ariaLabel,
   ariaDescribedById,
   children,
@@ -269,20 +276,20 @@ export function CanvasShell<NodeType extends Node = Node, EdgeType extends Edge 
 
   const translateExtent = useMemo(() => getTranslateExtent(nodes), [nodes]);
 
-  // Tabbing focuses a node's DOM wrapper. Mirror that focus into React Flow's
-  // selection so the focused node shows the standard selection styling without an
-  // extra Enter press. Selection flows through `onNodesChange` (the same channel
+  // Tabbing focuses a node's DOM wrapper, or a focusable element inside a node
+  // such as a tooltip anchor. Mirror that focus into React Flow's selection so the
+  // focused node shows the standard selection styling without an extra Enter press,
+  // and Enter acts on the node that holds the focus. Selection flows through `onNodesChange` (the same channel
   // React Flow uses) so it works while nodes are controlled by the parent.
   const handleFocus = useCallback(
     (event: React.FocusEvent<HTMLDivElement>) => {
       if (!onNodesChange) {
         return;
       }
-      const nodeElement = (event.target as HTMLElement).closest('.react-flow__node');
-      const focusedNodeId = nodeElement?.getAttribute('data-id');
-      const nodeFocusVisible = nodeElement ? nodeElement.matches(':focus-visible') : false;
+      const focusedElement = event.target as HTMLElement;
+      const focusedNodeId = focusedElement.closest('.react-flow__node')?.getAttribute('data-id');
 
-      if (!focusedNodeId || !nodeFocusVisible) {
+      if (!focusedNodeId || !focusedElement.matches(':focus-visible')) {
         return;
       }
 
@@ -335,9 +342,12 @@ export function CanvasShell<NodeType extends Node = Node, EdgeType extends Edge 
           connectionRadius={connectionRadius}
           reconnectRadius={reconnectRadius}
           edgesReconnectable={edgesReconnectable}
+          connectOnClick={false}
           onEdgeClick={noop}
           onNodeClick={onNodeClick}
           onNodeContextMenu={onNodeContextMenu}
+          onNodeMouseEnter={onNodeMouseEnter}
+          onNodeMouseLeave={onNodeMouseLeave}
           onNodeDragStart={onNodeDragStart}
           onPaneContextMenu={onPaneContextMenu}
           onSelectionContextMenu={onSelectionContextMenu}
@@ -363,7 +373,7 @@ export function CanvasShell<NodeType extends Node = Node, EdgeType extends Edge 
           proOptions={{ hideAttribution: true }}
         >
           <Background gap={GRID_SIZE} color={euiTheme.colors.borderBasePlain} />
-          <CanvasZoomControls />
+          <CanvasZoomControls isDisabled={zoomControlsDisabled} />
           <CanvasMinimap />
         </ReactFlow>
         {children}

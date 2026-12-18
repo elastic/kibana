@@ -20,10 +20,7 @@ import { hasOperationType } from '../helpers';
 // Just handle two levels for now
 type OperationParams = Record<string, string | number | Record<string, string | number>>;
 
-export function getSafeFieldName({
-  sourceField: fieldName,
-  operationType,
-}: FieldBasedIndexPatternColumn) {
+function getSafeFieldName({ sourceField: fieldName, operationType }: FieldBasedIndexPatternColumn) {
   // return empty for the records field
   if (!fieldName || (operationType === 'count' && fieldName === DOCUMENT_FIELD_NAME)) {
     return '';

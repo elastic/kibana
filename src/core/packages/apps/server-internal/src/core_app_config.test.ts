@@ -7,7 +7,27 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { applyDeprecations, configDeprecationFactory } from '@kbn/config';
+import { configDeprecationsMock } from '@kbn/config-mocks';
 import { config, CoreAppConfig } from './core_app_config';
+
+const applyCoreAppDeprecations = (settings: Record<string, unknown> = {}) => {
+  const deprecations = config.deprecations!(configDeprecationFactory);
+  const messages: string[] = [];
+  const { config: migrated } = applyDeprecations(
+    settings,
+    deprecations.map((deprecation) => ({
+      deprecation,
+      path: config.path,
+      context: configDeprecationsMock.createContext(),
+    })),
+    () =>
+      ({ message }) => {
+        messages.push(message);
+      }
+  );
+  return { messages, migrated };
+};
 
 describe('CoreApp Config', () => {
   test('set correct defaults', () => {
@@ -15,8 +35,28 @@ describe('CoreApp Config', () => {
     expect(configValue).toMatchInlineSnapshot(`
       CoreAppConfig {
         "allowDynamicConfigOverrides": false,
-        "skipBundleRoutesIfCdnEnabled": true,
       }
     `);
+  });
+
+  describe('deprecations', () => {
+    it.each([true, false])('drops `skipBundleRoutesIfCdnEnabled: %s` and warns once', (value) => {
+      const { messages, migrated } = applyCoreAppDeprecations({
+        coreApp: { skipBundleRoutesIfCdnEnabled: value, allowDynamicConfigOverrides: true },
+      });
+
+      expect(migrated).toEqual({ coreApp: { allowDynamicConfigOverrides: true } });
+      expect(messages).toHaveLength(1);
+      expect(messages[0]).toContain('coreApp.skipBundleRoutesIfCdnEnabled');
+    });
+
+    it('does not warn when `skipBundleRoutesIfCdnEnabled` is not set', () => {
+      const { messages, migrated } = applyCoreAppDeprecations({
+        coreApp: { allowDynamicConfigOverrides: true },
+      });
+
+      expect(migrated).toEqual({ coreApp: { allowDynamicConfigOverrides: true } });
+      expect(messages).toEqual([]);
+    });
   });
 });

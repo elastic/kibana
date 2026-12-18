@@ -71,7 +71,7 @@ import type { UnifiedSearchPublicPluginStart } from '@kbn/unified-search-plugin/
 import type { KqlPluginStart } from '@kbn/kql/public';
 import type { UsageCollectionSetup } from '@kbn/usage-collection-plugin/public';
 import type { StreamsPluginStart, StreamsPluginSetup } from '@kbn/streams-plugin/public';
-import type { IngestHubStart } from '@kbn/ingest-hub-plugin/public';
+import type { FleetStart } from '@kbn/fleet-plugin/public';
 import type { FieldsMetadataPublicStart } from '@kbn/fields-metadata-plugin/public';
 import type { Start as InspectorPluginStart } from '@kbn/inspector-plugin/public';
 import type { LogsDataAccessPluginStart } from '@kbn/logs-data-access-plugin/public';
@@ -86,6 +86,7 @@ import type { ExpressionsStart } from '@kbn/expressions-plugin/public';
 import type { NightshiftInvestigationsPublicStart } from '@kbn/nightshift-investigations-plugin/public';
 import type { EntityInventoryAppPublicStart } from '@kbn/entity-inventory-app-plugin/public';
 import { isAlertingV2Enabled, shouldShowV1ObservabilityAlertsTable } from '@kbn/alerting-v2-utils';
+import type { AlertingV2PublicStart } from '@kbn/alerting-v2-plugin/public';
 import { observabilityAppId, observabilityFeatureId } from '../common';
 import { getObservabilityAlertType } from './cases/attachments/alert';
 import {
@@ -152,6 +153,7 @@ export interface ObservabilityPublicPluginsSetup {
 }
 export interface ObservabilityPublicPluginsStart {
   actionTypeRegistry: ActionTypeRegistryContract;
+  alertingVTwo?: AlertingV2PublicStart;
   cases?: CasesPublicStart;
   charts: ChartsPluginStart;
   contentManagement: ContentManagementPublicStart;
@@ -195,21 +197,18 @@ export interface ObservabilityPublicPluginsStart {
   agentBuilder?: AgentBuilderPluginStart;
   observabilityAgentBuilder?: ObservabilityAgentBuilderPluginPublicStart;
   cps?: CPSPluginStart;
-  ingestHub?: IngestHubStart;
+  fleet?: FleetStart;
   nightshiftInvestigations?: NightshiftInvestigationsPublicStart;
   entityInventoryApp?: EntityInventoryAppPublicStart;
 }
 export type ObservabilityPublicStart = ReturnType<Plugin['start']>;
 
-export class Plugin
-  implements
-    PluginClass<
-      ObservabilityPublicSetup,
-      ObservabilityPublicStart,
-      ObservabilityPublicPluginsSetup,
-      ObservabilityPublicPluginsStart
-    >
-{
+export class Plugin implements PluginClass<
+  ObservabilityPublicSetup,
+  ObservabilityPublicStart,
+  ObservabilityPublicPluginsSetup,
+  ObservabilityPublicPluginsStart
+> {
   private readonly appUpdater$ = new BehaviorSubject<AppUpdater>(() => ({}));
   private observabilityRuleTypeRegistry: ObservabilityRuleTypeRegistry =
     {} as ObservabilityRuleTypeRegistry;

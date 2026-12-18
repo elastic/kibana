@@ -37,6 +37,7 @@ import {
   SubjectClaimsService,
 } from './subjects/services/subject_claims_service';
 import { createSubjectsClient } from './subjects/services/subjects_client';
+import { createFindingsWriter } from './findings/findings_writer';
 import { createThreadConversationResolver } from './subjects/services/thread_conversation_resolver';
 import { hypothesesAttachment, registerHypothesesAttachment } from './hypotheses/attachments';
 import { HypothesesService } from './hypotheses/services/hypotheses_service';
@@ -64,15 +65,12 @@ import type {
   AgenticInvestigationsStartDependencies,
 } from './types';
 
-export class AgenticInvestigationsPlugin
-  implements
-    Plugin<
-      AgenticInvestigationsPluginSetup,
-      AgenticInvestigationsPluginStart,
-      AgenticInvestigationsSetupDependencies,
-      AgenticInvestigationsStartDependencies
-    >
-{
+export class AgenticInvestigationsPlugin implements Plugin<
+  AgenticInvestigationsPluginSetup,
+  AgenticInvestigationsPluginStart,
+  AgenticInvestigationsSetupDependencies,
+  AgenticInvestigationsStartDependencies
+> {
   private readonly logger: Logger;
   private readonly escalationsEnabled: boolean;
   private impactService?: ImpactService;
@@ -83,7 +81,6 @@ export class AgenticInvestigationsPlugin
   private assignmentsService?: AssignmentsService;
   private investigationStatusService?: InvestigationStatusService;
   private investigationsQueryService?: InvestigationsQueryService;
-  private spaces?: AgenticInvestigationsStartDependencies['spaces'];
   private resolveUser?: ResolveUser;
   private agentBuilder?: AgenticInvestigationsStartDependencies['agentBuilder'];
   private workflowsManagement?: WorkflowsServerPluginSetup['management'];
@@ -227,7 +224,6 @@ export class AgenticInvestigationsPlugin
     coreStart: CoreStart,
     plugins: AgenticInvestigationsStartDependencies
   ): AgenticInvestigationsPluginStart {
-    this.spaces = plugins.spaces;
     this.agentBuilder = plugins.agentBuilder;
     this.resolveUser = createUserResolver({
       userProfile: coreStart.userProfile,
@@ -272,7 +268,6 @@ export class AgenticInvestigationsPlugin
       getProposals: () => plugins.proposals,
       inProgress: new InProgressResolver({
         getWorkflowsManagement: () => this.workflowsManagement,
-        getProposals: () => plugins.proposals,
         logger: this.logger,
       }),
       logger: this.logger,
@@ -346,6 +341,16 @@ export class AgenticInvestigationsPlugin
       getAttachmentClient: (request) => this.getAttachmentClient(request),
     });
 
+    const getFindingsWriter = createFindingsWriter({
+      getHypothesesService: () => this.requireHypothesesService(),
+      getImpactService: () => this.requireImpactService(),
+      getSpaceId: (request) => this.getSpaceId(request),
+      privileges: startPrivileges,
+      resolveUser: (request) => this.requireUserResolver()(request),
+      getConversationClient: (request) => this.getConversationClient(request),
+      getAttachmentClient: (request) => this.getAttachmentClient(request),
+    });
+
     const getInvestigationsClient = createInvestigationsClient({
       getQueryService: () => this.requireInvestigationsQueryService(),
       getSpaceId: (request) => this.getSpaceId(request),
@@ -377,6 +382,7 @@ export class AgenticInvestigationsPlugin
         });
       },
       getEscalationsService: () => this.requireEscalationsService(),
+      getFindingsWriter,
     };
   }
 
@@ -458,7 +464,7 @@ export class AgenticInvestigationsPlugin
   }
 
   private getSpaceId(request: KibanaRequest): string {
-    return this.spaces?.spacesService.getSpaceId(request) ?? 'default';
+    return request.spaceId;
   }
 
   /**

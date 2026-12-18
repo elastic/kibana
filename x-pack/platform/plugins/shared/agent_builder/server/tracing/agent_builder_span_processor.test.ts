@@ -8,8 +8,6 @@
 import type { Attributes } from '@opentelemetry/api';
 import { context, propagation, TraceFlags } from '@opentelemetry/api';
 import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks';
-import type { tracing } from '@elastic/opentelemetry-node/sdk';
-import { resources, tracing as elasticTracing } from '@elastic/opentelemetry-node/sdk';
 import {
   BAGGAGE_TRACKING_BEACON_KEY,
   BAGGAGE_TRACKING_BEACON_VALUE,
@@ -22,6 +20,7 @@ import {
   AGENT_BUILDER_BUILTIN_AGENTS,
   AGENT_BUILDER_BUILTIN_TOOLS,
 } from '@kbn/agent-builder-server/allow_lists';
+import { toHashedId } from '@kbn/agent-builder-server/telemetry';
 import { AgentBuilderSpanProcessor } from './agent_builder_span_processor';
 import type { TracingPrivacySettings } from './privacy_settings';
 import {
@@ -31,14 +30,23 @@ import {
   SPACE_ID_BAGGAGE_KEY,
   setPrivacySettingsOnContext,
 } from './agent_builder_context';
+import { API_KEY_ID_ATTR, API_KEY_NAME_ATTR, USER_AGENT_ORIGINAL_ATTR } from './attributes';
+import { BatchSpanProcessor } from '@opentelemetry/sdk-trace';
+import type { ReadableSpan, Span, SpanExporter, SpanProcessor } from '@opentelemetry/sdk-trace';
+import { resourceFromAttributes } from '@opentelemetry/resources';
+
+jest.mock('@opentelemetry/sdk-trace', () => ({
+  ...jest.requireActual('@opentelemetry/sdk-trace'),
+  BatchSpanProcessor: jest.fn(),
+}));
 
 const SHOULD_TRACK_ATTR = '_agent_builder_should_track';
 
-const emptyResource = resources.resourceFromAttributes({});
+const emptyResource = resourceFromAttributes({});
 
 describe('AgentBuilderSpanProcessor', () => {
   let contextManager: AsyncLocalStorageContextManager;
-  const mockBatch: tracing.SpanProcessor = {
+  const mockBatch: SpanProcessor = {
     onStart: jest.fn(),
     onEnd: jest.fn(),
     forceFlush: jest.fn<Promise<void>, []>().mockResolvedValue(undefined),
@@ -50,9 +58,7 @@ describe('AgentBuilderSpanProcessor', () => {
     context.setGlobalContextManager(contextManager);
     contextManager.enable();
 
-    jest
-      .spyOn(elasticTracing, 'BatchSpanProcessor')
-      .mockReturnValue(mockBatch as elasticTracing.BatchSpanProcessor);
+    jest.mocked(BatchSpanProcessor).mockReturnValue(mockBatch as BatchSpanProcessor);
 
     (mockBatch.onStart as jest.Mock).mockClear();
     (mockBatch.onEnd as jest.Mock).mockClear();
@@ -100,17 +106,14 @@ describe('AgentBuilderSpanProcessor', () => {
     return propagation.setBaggage(context.active(), baggage);
   }
 
-  function createMockSpan(
-    scopeName: string,
-    name = 'test-span'
-  ): tracing.Span & tracing.ReadableSpan {
+  function createMockSpan(scopeName: string, name = 'test-span'): Span & ReadableSpan {
     const spanCtx = {
       traceId: 't'.repeat(32),
       spanId: 's'.repeat(16),
       traceFlags: TraceFlags.NONE,
     };
     const attributes: Attributes = {};
-    const span: tracing.Span & tracing.ReadableSpan = {
+    const span: Span & ReadableSpan = {
       name,
       kind: 0,
       startTime: [0, 0],
@@ -145,7 +148,7 @@ describe('AgentBuilderSpanProcessor', () => {
     return span;
   }
 
-  function createExporter(): tracing.SpanExporter {
+  function createExporter(): SpanExporter {
     return {
       export: jest.fn(),
       shutdown: jest.fn<Promise<void>, []>().mockResolvedValue(undefined),
@@ -156,8 +159,8 @@ describe('AgentBuilderSpanProcessor', () => {
   function exportWith(
     settings: Partial<TracingPrivacySettings>,
     attrs: Attributes = {},
-    options?: { spaceId?: string; name?: string; events?: tracing.ReadableSpan['events'] }
-  ): tracing.ReadableSpan {
+    options?: { spaceId?: string; name?: string; events?: ReadableSpan['events'] }
+  ): ReadableSpan {
     const processor = new AgentBuilderSpanProcessor({
       exporter: createExporter(),
       scheduledDelayMillis: 1,
@@ -173,7 +176,7 @@ describe('AgentBuilderSpanProcessor', () => {
     }
     processor.onEnd(span);
     const calls = (mockBatch.onEnd as jest.Mock).mock.calls;
-    return calls[calls.length - 1][0] as tracing.ReadableSpan;
+    return calls[calls.length - 1][0] as ReadableSpan;
   }
 
   it('onStart marks agent builder inference spans with attribute when enabled', () => {
@@ -382,7 +385,7 @@ describe('AgentBuilderSpanProcessor', () => {
     function processAndGetExported(
       settings: Partial<TracingPrivacySettings>,
       extraAttrs?: Attributes
-    ): tracing.ReadableSpan {
+    ): ReadableSpan {
       return exportWith(settings, {
         [GenAISemanticConventions.GenAISystemInstructions]: systemInstructions,
         [GenAISemanticConventions.GenAIInputMessages]: inputMessages,
@@ -391,7 +394,7 @@ describe('AgentBuilderSpanProcessor', () => {
       });
     }
 
-    function parseAttr<T>(exported: tracing.ReadableSpan, key: string): T {
+    function parseAttr<T>(exported: ReadableSpan, key: string): T {
       return JSON.parse(exported.attributes[key] as string) as T;
     }
 
@@ -603,6 +606,25 @@ describe('AgentBuilderSpanProcessor', () => {
       expect(exported.attributes[UserAttributes.UserId]).toBeUndefined();
     });
 
+    it('hashes the username into user.hash when the user has no id and includeUserData is false', () => {
+      const exported = exportWith(
+        { includeUserData: false },
+        { [UserAttributes.UserName]: 'jane' }
+      );
+
+      expect(exported.attributes[UserAttributes.UserHash]).toBe(toHashedId('jane'));
+      expect(exported.attributes[UserAttributes.UserName]).toBeUndefined();
+    });
+
+    it('hashes user.id rather than the username when the user has both', () => {
+      const exported = exportWith(
+        { includeUserData: false },
+        { [UserAttributes.UserId]: 'profile-uid', [UserAttributes.UserName]: 'jane' }
+      );
+
+      expect(exported.attributes[UserAttributes.UserHash]).toBe(toHashedId('profile-uid'));
+    });
+
     it('preserves user.id when includeUserData is true', () => {
       const exported = exportWith(
         { includeUserData: true },
@@ -771,6 +793,42 @@ describe('AgentBuilderSpanProcessor', () => {
       expect(exported.attributes[ElasticGenAIAttributes.ConversationTitle]).toBe('My Chat');
     });
 
+    it('strips user email and full name when includeUserData is false', () => {
+      const exported = exportWith(
+        { includeUserData: false },
+        {
+          [UserAttributes.UserEmail]: 'jane.doe@example.com',
+          [UserAttributes.UserFullName]: 'Jane Doe',
+        }
+      );
+      expect(exported.attributes[UserAttributes.UserEmail]).toBeUndefined();
+      expect(exported.attributes[UserAttributes.UserFullName]).toBeUndefined();
+    });
+
+    it('preserves user email and full name when includeUserData is true', () => {
+      const exported = exportWith(
+        { includeUserData: true },
+        {
+          [UserAttributes.UserEmail]: 'jane.doe@example.com',
+          [UserAttributes.UserFullName]: 'Jane Doe',
+        }
+      );
+      expect(exported.attributes[UserAttributes.UserEmail]).toBe('jane.doe@example.com');
+      expect(exported.attributes[UserAttributes.UserFullName]).toBe('Jane Doe');
+    });
+
+    it('strips user email and full name even when includeRealNames is true if includeUserData is false', () => {
+      const exported = exportWith(
+        { includeRealNames: true, includeUserData: false },
+        {
+          [UserAttributes.UserEmail]: 'jane.doe@example.com',
+          [UserAttributes.UserFullName]: 'Jane Doe',
+        }
+      );
+      expect(exported.attributes[UserAttributes.UserEmail]).toBeUndefined();
+      expect(exported.attributes[UserAttributes.UserFullName]).toBeUndefined();
+    });
+
     it('preserves conversation titles when includeRealNames is true', () => {
       const exported = exportWith(
         { includeRealNames: true },
@@ -819,6 +877,55 @@ describe('AgentBuilderSpanProcessor', () => {
       );
       expect(exported.attributes[GenAISemanticConventions.GenAIToolName]).toBe(builtinToolName);
       expect(exported.name).toBe(`execute_tool ${builtinToolName}`);
+    });
+
+    it('anonymizes custom tool name and tools/call span name to "custom"', () => {
+      const exported = exportWith(
+        { includeRealNames: false },
+        { [GenAISemanticConventions.GenAIToolName]: 'my-secret-tool' },
+        { name: 'tools/call my-secret-tool' }
+      );
+      expect(exported.attributes[GenAISemanticConventions.GenAIToolName]).toBe('custom');
+      expect(exported.name).toBe('tools/call custom');
+    });
+
+    it('preserves built-in tool name and tools/call span name', () => {
+      const builtinToolName = AGENT_BUILDER_BUILTIN_TOOLS[0];
+      const exported = exportWith(
+        { includeRealNames: false },
+        { [GenAISemanticConventions.GenAIToolName]: builtinToolName },
+        { name: `tools/call ${builtinToolName}` }
+      );
+      expect(exported.attributes[GenAISemanticConventions.GenAIToolName]).toBe(builtinToolName);
+      expect(exported.name).toBe(`tools/call ${builtinToolName}`);
+    });
+
+    it('strips the API key and user agent when includeUserData is false', () => {
+      const exported = exportWith(
+        { includeUserData: false },
+        {
+          [API_KEY_ID_ATTR]: 'key-id',
+          [API_KEY_NAME_ATTR]: 'jane-laptop',
+          [USER_AGENT_ORIGINAL_ATTR]: 'claude-code/2.1.0',
+        }
+      );
+      expect(exported.attributes[API_KEY_ID_ATTR]).toBeUndefined();
+      expect(exported.attributes[API_KEY_NAME_ATTR]).toBeUndefined();
+      expect(exported.attributes[USER_AGENT_ORIGINAL_ATTR]).toBeUndefined();
+    });
+
+    it('preserves the API key and user agent when includeUserData is true', () => {
+      const exported = exportWith(
+        { includeUserData: true },
+        {
+          [API_KEY_ID_ATTR]: 'key-id',
+          [API_KEY_NAME_ATTR]: 'jane-laptop',
+          [USER_AGENT_ORIGINAL_ATTR]: 'claude-code/2.1.0',
+        }
+      );
+      expect(exported.attributes[API_KEY_ID_ATTR]).toBe('key-id');
+      expect(exported.attributes[API_KEY_NAME_ATTR]).toBe('jane-laptop');
+      expect(exported.attributes[USER_AGENT_ORIGINAL_ATTR]).toBe('claude-code/2.1.0');
     });
   });
 });

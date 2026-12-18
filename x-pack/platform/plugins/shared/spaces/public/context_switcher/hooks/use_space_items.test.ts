@@ -37,13 +37,7 @@ describe('useSpaceItems', () => {
       createSpace({ id: 'beta', name: 'Beta' }),
     ];
 
-    const { result } = renderHook(() =>
-      useSpaceItems({
-        spaces,
-        activeSpace: spaces[1],
-        allowSolutionVisibility: false,
-      })
-    );
+    const { result } = renderHook(() => useSpaceItems({ spaces, activeSpace: spaces[1] }));
 
     expect(result.current.spaceItems).toHaveLength(2);
     expect(result.current.spaceItems[0]).toMatchObject({ id: 'alpha', name: 'Alpha' });
@@ -51,65 +45,114 @@ describe('useSpaceItems', () => {
     expect(result.current.activeSpaceItem).toMatchObject({ id: 'beta', name: 'Beta' });
   });
 
-  it('includes solution label when allowSolutionVisibility is true', () => {
+  it('has no active space item when activeSpace is null', () => {
+    const spaces = [createSpace({ id: 'alpha' })];
+
+    const { result } = renderHook(() => useSpaceItems({ spaces, activeSpace: null }));
+    expect(result.current.activeSpaceItem).toBeUndefined();
+  });
+
+  it('falls back to activeSpace while spaces are not loaded', () => {
+    const activeSpace = createSpace({ id: 'alpha', name: 'Alpha', solution: 'security' });
+    const { result } = renderHook(() => useSpaceItems({ activeSpace }));
+
+    expect(result.current.spaceItems).toEqual([]);
+    expect(result.current.activeSpaceItem).toMatchObject({
+      id: 'alpha',
+      name: 'Alpha',
+      solution: 'Security',
+      solutionIcon: 'logoSecurity',
+    });
+  });
+
+  it('derives the solution label and icon from the space solution', () => {
     const spaces = [createSpace({ id: 'sec', name: 'Security', solution: 'security' })];
 
-    const { result } = renderHook(() =>
-      useSpaceItems({
-        spaces,
-        activeSpace: spaces[0],
-        allowSolutionVisibility: true,
-      })
-    );
+    const { result } = renderHook(() => useSpaceItems({ spaces, activeSpace: spaces[0] }));
 
     expect(result.current.spaceItems[0].solution).toBe('Security');
     expect(result.current.spaceItems[0].solutionIcon).toBe('logoSecurity');
+    expect(result.current.activeSpaceItem).toMatchObject({
+      solution: 'Security',
+      solutionIcon: 'logoSecurity',
+    });
   });
 
-  it('omits solution info when allowSolutionVisibility is false', () => {
-    const spaces = [createSpace({ id: 'sec', name: 'Security', solution: 'security' })];
+  it('falls back to the classic solution when the space has none', () => {
+    const spaces = [createSpace({ id: 'plain', name: 'Plain' })];
 
-    const { result } = renderHook(() =>
-      useSpaceItems({
-        spaces,
-        activeSpace: spaces[0],
-        allowSolutionVisibility: false,
-      })
-    );
+    const { result } = renderHook(() => useSpaceItems({ spaces, activeSpace: spaces[0] }));
 
-    expect(result.current.spaceItems[0].solution).toBeUndefined();
-    expect(result.current.spaceItems[0].solutionIcon).toBeUndefined();
+    expect(result.current.spaceItems[0].solution).toBe('Classic');
+    expect(result.current.spaceItems[0].solutionIcon).toBe('logoElasticStack');
   });
 
-  it('does not show solution info on serverless even when allowSolutionVisibility is true', () => {
-    const spaces = [createSpace({ id: 'a', name: 'A', solution: 'security' })];
+  it('always provides a badge; showing it is up to the context switcher', () => {
+    const spaces = [createSpace({ id: 'sec', solution: 'security' })];
 
-    const { result } = renderHook(() =>
-      useSpaceItems({
-        spaces,
-        activeSpace: spaces[0],
-        isServerless: true,
-        allowSolutionVisibility: true,
-      })
-    );
+    const { result } = renderHook(() => useSpaceItems({ spaces, activeSpace: spaces[0] }));
 
-    expect(result.current.spaceItems[0].solution).toBeUndefined();
+    expect(result.current.spaceItems[0].badge).toBeDefined();
   });
 
-  it('uses serverlessProjectType solution info for activeSpaceItem in serverless', () => {
-    const spaces = [createSpace({ id: 'proj', name: 'My Project' })];
+  it('uses the serverless project type solution for every space on serverless', () => {
+    const spaces = [
+      createSpace({ id: 'a', name: 'A', solution: 'oblt' }),
+      createSpace({ id: 'b', name: 'B' }),
+    ];
 
     const { result } = renderHook(() =>
       useSpaceItems({
         spaces,
         activeSpace: spaces[0],
         isServerless: true,
-        allowSolutionVisibility: true,
         serverlessProjectType: 'security',
       })
     );
 
+    result.current.spaceItems.forEach((item) => {
+      expect(item.solution).toBe('Security');
+      expect(item.solutionIcon).toBe('logoSecurity');
+    });
     expect(result.current.activeSpaceItem?.solution).toBe('Security');
-    expect(result.current.activeSpaceItem?.solutionIcon).toBe('logoSecurity');
+  });
+
+  it('uses the space solution on serverless until the project type is known', () => {
+    const spaces = [createSpace({ id: 'a', name: 'A', solution: 'oblt' })];
+
+    const { result } = renderHook(() =>
+      useSpaceItems({ spaces, activeSpace: spaces[0], isServerless: true })
+    );
+
+    expect(result.current.spaceItems[0].solution).toBe('Observability');
+  });
+
+  it('ignores the serverless project type when not running on serverless', () => {
+    const spaces = [createSpace({ id: 'a', name: 'A', solution: 'oblt' })];
+
+    const { result } = renderHook(() =>
+      useSpaceItems({ spaces, activeSpace: spaces[0], serverlessProjectType: 'security' })
+    );
+
+    expect(result.current.spaceItems[0].solution).toBe('Observability');
+  });
+
+  it('recomputes the items when the serverless project type changes', () => {
+    const spaces = [createSpace({ id: 'a', name: 'A' })];
+
+    const { result, rerender } = renderHook(
+      (props: { serverlessProjectType: 'security' | 'observability' }) =>
+        useSpaceItems({
+          spaces,
+          activeSpace: spaces[0],
+          isServerless: true,
+          serverlessProjectType: props.serverlessProjectType,
+        }),
+      { initialProps: { serverlessProjectType: 'security' } }
+    );
+    expect(result.current.activeSpaceItem?.solution).toBe('Security');
+
+    rerender({ serverlessProjectType: 'observability' });
+    expect(result.current.activeSpaceItem?.solution).toBe('Observability');
   });
 });

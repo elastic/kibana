@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { waitForEuiPopoverOpen, screen } from '@elastic/eui/lib/test/rtl';
+import { waitForEuiPopoverOpen, screen } from '@elastic/eui/es/test/rtl';
 import { waitFor, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { render } from '../../utils/testing/rtl_helpers';
@@ -17,7 +17,7 @@ jest.mock('./hooks/use_synthetics_rules', () => ({
   useSyntheticsRules: jest.fn(),
 }));
 
-// eslint-disable-next-line @typescript-eslint/no-var-requires
+// eslint-disable-next-line @kbn/compat/typescript-no-var-requires
 const useSyntheticsRulesModule = require('./hooks/use_synthetics_rules');
 const mockUseSyntheticsRules = useSyntheticsRulesModule.useSyntheticsRules as jest.MockedFunction<
   typeof useSyntheticsRulesModule.useSyntheticsRules

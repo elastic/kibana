@@ -11,17 +11,8 @@ import {
   INTERNAL_ALERTING_GAPS_FILL_BY_ID_API_PATH,
   INTERNAL_ALERTING_GAPS_AUTO_FILL_SCHEDULER_API_PATH,
 } from '@kbn/alerting-plugin/common';
-import type { GapAutoFillSchedulerResponseBodyV1 } from '@kbn/alerting-plugin/common/routes/gaps/apis/gap_auto_fill_scheduler';
-import { SECURITY_SOLUTION_RULE_TYPE_IDS } from '@kbn/securitysolution-rules';
-import { SERVER_APP_ID } from '@kbn/security-solution-plugin/common/constants';
-import {
-  DEFAULT_GAP_AUTO_FILL_SCHEDULER_GAP_FILL_RANGE,
-  DEFAULT_GAP_AUTO_FILL_SCHEDULER_ID_PREFIX,
-  DEFAULT_GAP_AUTO_FILL_SCHEDULER_INTERVAL,
-  DEFAULT_GAP_AUTO_FILL_SCHEDULER_MAX_BACKFILLS,
-  DEFAULT_GAP_AUTO_FILL_SCHEDULER_NUM_RETRIES,
-  DEFAULT_GAP_AUTO_FILL_SCHEDULER_SCOPE,
-} from '@kbn/security-solution-plugin/public/detection_engine/rule_gaps/constants';
+import { DETECTION_ENGINE_GAP_AUTO_FILL_SCHEDULER_URL } from '@kbn/security-solution-plugin/common/constants';
+import type { GapAutoFillScheduler } from '@kbn/security-solution-plugin/common/api/detection_engine/rule_gaps';
 import { rootRequest } from './common';
 import { getSpaceUrl } from '../space';
 
@@ -225,14 +216,8 @@ export const interceptBulkFillRulesGaps = ({
   ).as('bulkFillRulesGaps');
 };
 
-const getSchedulerId = (spaceId = 'default') =>
-  `${DEFAULT_GAP_AUTO_FILL_SCHEDULER_ID_PREFIX}-${spaceId}`;
-
 const getSchedulerUrl = (spaceId = 'default') =>
-  getSpaceUrl(
-    spaceId,
-    `${INTERNAL_ALERTING_GAPS_AUTO_FILL_SCHEDULER_API_PATH}/${getSchedulerId(spaceId)}`
-  );
+  getSpaceUrl(spaceId, DETECTION_ENGINE_GAP_AUTO_FILL_SCHEDULER_URL);
 
 export const deleteGapAutoFillScheduler = () =>
   cy.currentSpace().then((spaceId) =>
@@ -246,32 +231,20 @@ export const deleteGapAutoFillScheduler = () =>
 /**
  * Creates the Security Solution gap auto fill scheduler in the enabled state,
  * mirroring the payload the Rule Settings modal sends when a user enables it.
+ * The server fills in the Security Solution defaults for every other field.
  */
 export const enableGapAutoFillScheduler = () =>
   cy.currentSpace().then((spaceId) =>
-    rootRequest<GapAutoFillSchedulerResponseBodyV1>({
-      method: 'POST',
-      url: getSpaceUrl(spaceId, INTERNAL_ALERTING_GAPS_AUTO_FILL_SCHEDULER_API_PATH),
-      body: {
-        id: getSchedulerId(spaceId),
-        name: '',
-        enabled: true,
-        gap_fill_range: DEFAULT_GAP_AUTO_FILL_SCHEDULER_GAP_FILL_RANGE,
-        rule_types: SECURITY_SOLUTION_RULE_TYPE_IDS.map((type) => ({
-          type,
-          consumer: SERVER_APP_ID,
-        })),
-        schedule: { interval: DEFAULT_GAP_AUTO_FILL_SCHEDULER_INTERVAL },
-        max_backfills: DEFAULT_GAP_AUTO_FILL_SCHEDULER_MAX_BACKFILLS,
-        num_retries: DEFAULT_GAP_AUTO_FILL_SCHEDULER_NUM_RETRIES,
-        scope: DEFAULT_GAP_AUTO_FILL_SCHEDULER_SCOPE,
-      },
+    rootRequest<GapAutoFillScheduler>({
+      method: 'PUT',
+      url: getSchedulerUrl(spaceId),
+      body: { enabled: true },
     })
   );
 
 export const getGapAutoFillSchedulerApi = () =>
   cy.currentSpace().then((spaceId) =>
-    rootRequest<GapAutoFillSchedulerResponseBodyV1>({
+    rootRequest<GapAutoFillScheduler>({
       method: 'GET',
       url: getSchedulerUrl(spaceId),
       failOnStatusCode: false,
@@ -305,7 +278,7 @@ export const interceptGapAutoFillSchedulerLogsWithErrors = ({
 };
 
 export const interceptGapAutoFillScheduler = ({ enabled }: { enabled: boolean }) => {
-  cy.intercept('GET', `${INTERNAL_ALERTING_GAPS_AUTO_FILL_SCHEDULER_API_PATH}/*`, {
+  cy.intercept('GET', `${DETECTION_ENGINE_GAP_AUTO_FILL_SCHEDULER_URL}`, {
     statusCode: 200,
     body: {
       id: 'gap-auto-fill-scheduler-default',
@@ -317,8 +290,9 @@ export const interceptGapAutoFillScheduler = ({ enabled }: { enabled: boolean })
       schedule: {
         interval: '1h',
       },
-      scope: 'all',
+      scope: ['security_solution'],
       rule_types: [],
+      excluded_reasons: ['rule_disabled'],
       created_by: 'elastic',
       updated_by: 'elastic',
       created_at: new Date().toISOString(),

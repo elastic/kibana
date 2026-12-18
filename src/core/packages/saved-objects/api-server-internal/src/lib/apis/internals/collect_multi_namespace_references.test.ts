@@ -25,7 +25,10 @@ import {
   ALIAS_OR_SHARED_ORIGIN_SEARCH_PER_PAGE,
   type CollectMultiNamespaceReferencesParams,
 } from './collect_multi_namespace_references';
-import { collectMultiNamespaceReferences } from './collect_multi_namespace_references';
+import {
+  collectMultiNamespaceReferences,
+  hideFromReferenceGraph,
+} from './collect_multi_namespace_references';
 import type { CreatePointInTimeFinderFn } from '../../point_in_time_finder';
 import {
   enforceError,
@@ -38,6 +41,7 @@ import {
   type ISavedObjectsSecurityExtension,
   SavedObjectsErrorHelpers,
 } from '@kbn/core-saved-objects-server';
+import { OlsHelper, RepositoryAuditScope } from '../helpers';
 
 const SPACES = ['default', 'another-space'];
 const VERSION_PROPS = { _seq_no: 1, _primary_term: 1 };
@@ -92,6 +96,8 @@ describe('collectMultiNamespaceReferences', () => {
       getIndexForType: (type: string) => `index-for-${type}`,
       createPointInTimeFinder: jest.fn() as CreatePointInTimeFinderFn,
       securityExtension,
+      olsHelper: new OlsHelper({ registry }),
+      auditScope: new RepositoryAuditScope(),
       objects,
       options,
     };
@@ -661,5 +667,117 @@ describe('collectMultiNamespaceReferences', () => {
         expect(mockSecurityExt.authorizeAndRedactMultiNamespaceReferences).not.toHaveBeenCalled();
       });
     });
+  });
+});
+
+describe('hideFromReferenceGraph', () => {
+  const node = (
+    id: string,
+    inbound: string[] = [],
+    extra: Partial<SavedObjectReferenceWithContext> = {}
+  ): SavedObjectReferenceWithContext => ({
+    type: 'type',
+    id,
+    spaces: ['default'],
+    inboundReferences: inbound.map((source) => ({ type: 'type', id: source, name: `ref-${id}` })),
+    ...extra,
+  });
+  const hide =
+    (...ids: string[]) =>
+    (type: string, id: string) =>
+      ids.includes(id);
+  const summarize = (objects: SavedObjectReferenceWithContext[]) =>
+    objects.map(({ id, isMissing, inboundReferences }) => [
+      id,
+      !!isMissing,
+      inboundReferences.map((reference) => reference.id),
+    ]);
+
+  it('reports a hidden object as missing and removes what only it references', () => {
+    const { objects, omitted } = hideFromReferenceGraph(
+      [node('root'), node('hidden', ['root']), node('secret', ['hidden']), node('shown', ['root'])],
+      new Set(['type:root']),
+      hide('hidden')
+    );
+
+    expect(summarize(objects)).toEqual([
+      ['root', false, []],
+      ['hidden', true, ['root']],
+      ['shown', false, ['root']],
+    ]);
+    expect(objects[1]).toEqual({
+      type: 'type',
+      id: 'hidden',
+      spaces: [],
+      inboundReferences: [{ type: 'type', id: 'root', name: 'ref-hidden' }],
+      isMissing: true,
+    });
+    expect(omitted.size).toBe(1);
+  });
+
+  it('removes objects that only a hidden object reaches, even when they reference each other', () => {
+    const { objects, omitted } = hideFromReferenceGraph(
+      [
+        node('root'),
+        node('hidden', ['root']),
+        node('a', ['hidden', 'b']),
+        node('b', ['hidden', 'a']),
+        node('loop', ['hidden', 'loop']),
+      ],
+      new Set(['type:root']),
+      hide('hidden')
+    );
+
+    expect(summarize(objects)).toEqual([
+      ['root', false, []],
+      ['hidden', true, ['root']],
+    ]);
+    expect(omitted.size).toBe(3);
+  });
+
+  it('keeps an object that a visible object also reaches', () => {
+    const { objects } = hideFromReferenceGraph(
+      [node('root'), node('hidden', ['root']), node('shared', ['hidden', 'root'])],
+      new Set(['type:root']),
+      hide('hidden')
+    );
+
+    expect(summarize(objects)).toEqual([
+      ['root', false, []],
+      ['hidden', true, ['root']],
+      ['shared', false, ['root']],
+    ]);
+  });
+
+  it('drops the reference a hidden object has to itself', () => {
+    const { objects } = hideFromReferenceGraph(
+      [node('hidden', ['hidden']), node('visible', ['visible'])],
+      new Set(['type:hidden', 'type:visible']),
+      hide('hidden')
+    );
+
+    expect(summarize(objects)).toEqual([
+      ['hidden', true, []],
+      ['visible', false, ['visible']],
+    ]);
+  });
+
+  it('does not walk through an object that RBAC already reports as missing', () => {
+    const { objects } = hideFromReferenceGraph(
+      [
+        node('root'),
+        node('denied', ['root'], { spaces: [], isMissing: true }),
+        node('behind', ['denied']),
+        node('hidden', ['root']),
+      ],
+      new Set(['type:root']),
+      hide('hidden')
+    );
+
+    expect(summarize(objects)).toEqual([
+      ['root', false, []],
+      ['denied', true, ['root']],
+      ['hidden', true, ['root']],
+    ]);
   });
 });

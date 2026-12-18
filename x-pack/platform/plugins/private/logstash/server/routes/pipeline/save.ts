@@ -26,6 +26,7 @@ export function registerPipelineSaveRoute(router: LogstashPluginRouter) {
         },
       },
       options: {
+        spaceIsolated: false,
         access: 'public',
         summary: `Create a managed Logstash pipeline`,
       },

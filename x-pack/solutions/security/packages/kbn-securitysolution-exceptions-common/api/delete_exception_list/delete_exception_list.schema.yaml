@@ -5,6 +5,7 @@ info:
 paths:
   /api/exception_lists:
     delete:
+      x-space-isolated: false
       x-labels: [serverless, ess]
       operationId: DeleteExceptionList
       x-codegen-enabled: true

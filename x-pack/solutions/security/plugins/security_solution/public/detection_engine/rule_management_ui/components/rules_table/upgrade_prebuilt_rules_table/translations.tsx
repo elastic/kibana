@@ -10,6 +10,21 @@ import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import type { ReactNode } from 'react';
 
+export const COLUMN_STATE = i18n.translate(
+  'xpack.securitySolution.detectionEngine.rules.upgradeRules.stateColumnLabel',
+  { defaultMessage: 'State' }
+);
+
+export const ENABLED_STATUS = i18n.translate(
+  'xpack.securitySolution.detectionEngine.rules.upgradeRules.enabledStatusLabel',
+  { defaultMessage: 'Enabled' }
+);
+
+export const DISABLED_STATUS = i18n.translate(
+  'xpack.securitySolution.detectionEngine.rules.upgradeRules.disabledStatusLabel',
+  { defaultMessage: 'Disabled' }
+);
+
 export const UPDATE_ALL = i18n.translate(
   'xpack.securitySolution.detectionEngine.rules.upgradeRules.upgradeAll',
   {

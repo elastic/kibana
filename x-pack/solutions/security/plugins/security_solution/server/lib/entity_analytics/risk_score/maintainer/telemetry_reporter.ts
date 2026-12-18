@@ -11,8 +11,10 @@ import {
   RISK_SCORE_MAINTAINER_RUN_SUMMARY_EVENT,
   RISK_SCORE_MAINTAINER_STAGE_SUMMARY_EVENT,
   type RiskScoreMaintainerStageSummaryEvent,
+  type RiskScoreRunSummaryEvent,
 } from '../../../telemetry/event_based/events';
 import type { RiskScoreBandDistribution } from './risk_score_distribution';
+import type { ResolutionCounts } from './steps/pipeline_types';
 
 const toLowercaseDistribution = ({
   Critical,
@@ -39,8 +41,17 @@ const toTelemetryDistributionField = (
 
 const ERROR_MESSAGE_MAX_LENGTH = 500;
 
+const EMPTY_RUN_COUNTERS = {
+  scoresWrittenTotal: 0,
+  scoresWrittenBase: 0,
+  scoresWrittenResolution: 0,
+  scoresWrittenResetToZero: 0,
+  pagesProcessed: 0,
+  lookupPrunedDocs: 0,
+} as const;
+
 type GlobalSkipReason = 'feature_disabled' | 'license_insufficient';
-type StageSkipReason = 'reset_to_zero_disabled' | 'lookup_empty' | 'resolution_disabled';
+type StageSkipReason = 'reset_to_zero_disabled' | 'no_alias_groups' | 'resolution_disabled';
 export type MaintainerErrorKind =
   | 'esql_query_failed'
   | 'bulk_write_failed'
@@ -49,6 +60,7 @@ export type MaintainerErrorKind =
   | 'unexpected';
 
 export interface MaintainerRunContext {
+  calculationRunId: string;
   namespace: string;
   entityType: string;
   idBasedRiskScoringEnabled: boolean;
@@ -60,7 +72,7 @@ interface GlobalSkipInput {
   idBasedRiskScoringEnabled: boolean;
 }
 
-type StageContextFields = 'namespace' | 'entityType' | 'idBasedRiskScoringEnabled';
+type StageContextFields = keyof MaintainerRunContext;
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 
@@ -76,6 +88,13 @@ type RunStageSummaryEvent = LocalStageSummaryEvent<
 
 type Phase0StageSummaryEvent = LocalStageSummaryEvent<'phase0_lookup_build'>;
 
+type RunSummaryFields = Omit<
+  RiskScoreRunSummaryEvent,
+  keyof MaintainerRunContext | 'durationMs' | 'totalWallTimeMs' | keyof ResolutionCounts
+> & {
+  resolutionCounts?: ResolutionCounts;
+};
+
 export const createRiskScoreMaintainerTelemetryReporter = ({
   telemetry,
 }: {
@@ -85,18 +104,44 @@ export const createRiskScoreMaintainerTelemetryReporter = ({
     telemetry?.reportEvent?.(eventType, properties);
   };
 
+  const reportRunSummary = (event: RiskScoreRunSummaryEvent) => {
+    reportEvent(
+      RISK_SCORE_MAINTAINER_RUN_SUMMARY_EVENT.eventType,
+      event as unknown as Record<string, unknown>
+    );
+  };
+
   let lastGlobalSkipReason: GlobalSkipReason | undefined;
 
-  const forRun = (runContext: MaintainerRunContext) => {
+  const forRun = (
+    runContext: MaintainerRunContext & {
+      maintainerRunStartedAtMs: number;
+    }
+  ) => {
     const runStartedAtMs = Date.now();
     const getRunDurationMs = () => Date.now() - runStartedAtMs;
+    const getTotalWallTimeMs = () => Date.now() - runContext.maintainerRunStartedAtMs;
 
     const reportRunStageSummary = (input: RunStageSummaryEvent) => {
       reportEvent(RISK_SCORE_MAINTAINER_STAGE_SUMMARY_EVENT.eventType, {
+        calculationRunId: runContext.calculationRunId,
         namespace: runContext.namespace,
         entityType: runContext.entityType,
         idBasedRiskScoringEnabled: runContext.idBasedRiskScoringEnabled,
         ...input,
+      });
+    };
+
+    const reportSummary = ({ resolutionCounts, ...fields }: RunSummaryFields) => {
+      reportRunSummary({
+        calculationRunId: runContext.calculationRunId,
+        namespace: runContext.namespace,
+        entityType: runContext.entityType,
+        idBasedRiskScoringEnabled: runContext.idBasedRiskScoringEnabled,
+        durationMs: getRunDurationMs(),
+        totalWallTimeMs: getTotalWallTimeMs(),
+        ...fields,
+        ...resolutionCounts,
       });
     };
 
@@ -193,19 +238,10 @@ export const createRiskScoreMaintainerTelemetryReporter = ({
       startResolutionStage,
       startResetStage,
       errorSummary: (input: { errorKind: MaintainerErrorKind }) => {
-        reportEvent(RISK_SCORE_MAINTAINER_RUN_SUMMARY_EVENT.eventType, {
-          namespace: runContext.namespace,
-          entityType: runContext.entityType,
+        reportSummary({
           status: 'error',
           errorKind: input.errorKind,
-          durationMs: getRunDurationMs(),
-          scoresWrittenTotal: 0,
-          scoresWrittenBase: 0,
-          scoresWrittenResolution: 0,
-          scoresWrittenResetToZero: 0,
-          pagesProcessed: 0,
-          lookupPrunedDocs: 0,
-          idBasedRiskScoringEnabled: runContext.idBasedRiskScoringEnabled,
+          ...EMPTY_RUN_COUNTERS,
         });
       },
       completionSummary: (input: {
@@ -216,15 +252,13 @@ export const createRiskScoreMaintainerTelemetryReporter = ({
         scoresWrittenResetToZero: number;
         pagesProcessed: number;
         lookupPrunedDocs: number;
+        resolutionCounts?: ResolutionCounts;
         baseScoreDistribution?: RiskScoreBandDistribution;
         resolutionScoreDistribution?: RiskScoreBandDistribution;
       }) => {
-        reportEvent(RISK_SCORE_MAINTAINER_RUN_SUMMARY_EVENT.eventType, {
-          namespace: runContext.namespace,
-          entityType: runContext.entityType,
+        reportSummary({
           status: input.runStatus,
           errorKind: input.runErrorKind,
-          durationMs: getRunDurationMs(),
           scoresWrittenTotal:
             input.scoresWrittenBase +
             input.scoresWrittenResolution +
@@ -234,7 +268,7 @@ export const createRiskScoreMaintainerTelemetryReporter = ({
           scoresWrittenResetToZero: input.scoresWrittenResetToZero,
           pagesProcessed: input.pagesProcessed,
           lookupPrunedDocs: input.lookupPrunedDocs,
-          idBasedRiskScoringEnabled: runContext.idBasedRiskScoringEnabled,
+          resolutionCounts: input.resolutionCounts,
           ...toTelemetryDistributionField('baseScoreDistribution', input.baseScoreDistribution),
           ...toTelemetryDistributionField(
             'resolutionScoreDistribution',
@@ -299,18 +333,13 @@ export const createRiskScoreMaintainerTelemetryReporter = ({
         return;
       }
 
-      reportEvent(RISK_SCORE_MAINTAINER_RUN_SUMMARY_EVENT.eventType, {
+      reportRunSummary({
         namespace,
         entityType: 'all',
         status: 'skipped',
         skipReason,
         durationMs: 0,
-        scoresWrittenTotal: 0,
-        scoresWrittenBase: 0,
-        scoresWrittenResolution: 0,
-        scoresWrittenResetToZero: 0,
-        pagesProcessed: 0,
-        lookupPrunedDocs: 0,
+        ...EMPTY_RUN_COUNTERS,
         idBasedRiskScoringEnabled,
       });
       lastGlobalSkipReason = skipReason;

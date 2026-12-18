@@ -148,6 +148,14 @@ describe('loadRule', () => {
 
     expect(http.get).toHaveBeenCalledWith(`/internal/alerting/rule/${apiRule.id}`);
   });
+
+  test('should encode the rule id in the request path', async () => {
+    http.get.mockResolvedValueOnce(getApiRule());
+
+    await loadRule({ http, ruleId: 'rule/../1' });
+
+    expect(http.get).toHaveBeenLastCalledWith('/internal/alerting/rule/rule%2F..%2F1');
+  });
 });
 
 function getApiRuleType() {

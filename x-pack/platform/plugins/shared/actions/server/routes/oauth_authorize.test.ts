@@ -487,7 +487,7 @@ describe('oauthAuthorizeRoute', () => {
     });
 
     expect(mockLogger.info).toHaveBeenCalledWith(
-      'EARS authorize success: connectorId=connector-ears provider=google profileUid=test-profile-uid spaceId=default state=ears-state',
+      'EARS authorize success: connectorId=connector-ears provider=google profileUid=test-profile-uid spaceId=default',
       { tags: ['ears', 'authorize', 'success'] }
     );
   });

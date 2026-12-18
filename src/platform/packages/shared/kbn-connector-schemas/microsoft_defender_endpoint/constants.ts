@@ -10,7 +10,7 @@ import { i18n } from '@kbn/i18n';
 
 export const CONNECTOR_ID = '.microsoft_defender_endpoint';
 export const CONNECTOR_NAME = i18n.translate('connectors.msDefenderEndpoint.title', {
-  defaultMessage: 'Microsoft Defender for Endpoint',
+  defaultMessage: 'Microsoft Defender for Endpoint - Response Console',
 });
 
 export enum SUB_ACTION {

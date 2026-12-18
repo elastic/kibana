@@ -14,6 +14,7 @@ import {
 } from '../../../services/unit_graph';
 import type { ProcessingDiagnostic } from '../../../services/unit_diagnostics';
 import type { UnitSignal } from '../../../services/unit_pipeline';
+import { toDraftProcessor } from '../../../services/unit_processing';
 import type { DraftProcessor, UnitProcessor } from '../../../services/unit_processing';
 
 /** Where a processor created in the flyout joins the slot's list. */
@@ -22,7 +23,7 @@ export type ProcessingStepPosition = SlotPosition;
 export type ProcessingStepStatus = 'saved' | 'new' | 'updated';
 
 export interface ProcessingStep {
-  /** Stable list key; processor ids are only allocated when the unit is saved. */
+  /** Stable list key. Processor ids are allocated when the draft is applied to the map. */
   key: string;
   processor: DraftProcessor;
   status: ProcessingStepStatus;
@@ -32,6 +33,7 @@ export interface ProcessingFlyoutInput {
   slot: ProcessingNodeRef;
   telemetry: UnitSignal[];
   processors: UnitProcessor[];
+  diagnostics?: ProcessingDiagnostic[];
   editable: boolean;
   /** Opens the editor for a new processor straight away, e.g. from a line's "Add processing". */
   initialCreate?: { position: ProcessingStepPosition };
@@ -43,6 +45,8 @@ export interface ProcessingFlyoutContext {
   telemetry: UnitSignal[];
   editable: boolean;
   steps: ProcessingStep[];
+  /** A processor was committed unchecked because the configuration service could not be reached. */
+  validationSkipped: boolean;
   /** Key of the step open in the editor; `undefined` while creating a new one. */
   editingKey?: string;
   /** Where the processor being created will be inserted. */
@@ -50,6 +54,8 @@ export interface ProcessingFlyoutContext {
   /** Set until the machine has acted on `initialCreate`. */
   initialCreate?: { position: ProcessingStepPosition };
   hasChanges: boolean;
+  /** The processor open in the editor was changed, and the change is not committed yet. */
+  hasEditorChanges: boolean;
   diagnostics: ProcessingDiagnostic[];
   saveError?: string;
   nextKey: number;
@@ -60,7 +66,13 @@ export type ProcessingFlyoutEvent =
   | { type: 'step.create'; position?: ProcessingStepPosition }
   | { type: 'step.edit'; key: string }
   | { type: 'step.cancel' }
-  | { type: 'step.commit'; processor: DraftProcessor }
+  | { type: 'step.change' }
+  | {
+      type: 'step.commit';
+      processor: DraftProcessor;
+      /** The editor could not check the processor. Saving the map validates the whole unit. */
+      unchecked?: boolean;
+    }
   | { type: 'step.delete'; key: string }
   | { type: 'step.deleteAll' }
   | { type: 'step.duplicate'; key: string }
@@ -69,28 +81,12 @@ export type ProcessingFlyoutEvent =
   | { type: 'save.succeeded' }
   | { type: 'save.failed'; message: string; diagnostics: ProcessingDiagnostic[] };
 
-/** Sent to the canvas machine, which applies the draft to the unit and persists it. */
+/** Sent to the canvas machine to stage processing for Map Save. */
 export interface ProcessingSaveRequest {
   type: 'processing.save';
   slot: ProcessingNodeRef;
   processors: DraftProcessor[];
 }
-
-const toDraft = ({
-  id,
-  type,
-  name,
-  description,
-  supported_telemetry: telemetry,
-  config,
-}: UnitProcessor): DraftProcessor => ({
-  id,
-  type,
-  ...(name ? { name } : {}),
-  ...(description ? { description } : {}),
-  supported_telemetry: [...telemetry],
-  config: [...(config ?? [])],
-});
 
 export const processingFlyoutMachine = setup({
   types: {
@@ -99,17 +95,24 @@ export const processingFlyoutMachine = setup({
     events: {} as ProcessingFlyoutEvent,
   },
   actions: {
-    openEditor: assign((_, params: { key?: string }) => ({ editingKey: params.key })),
+    openEditor: assign((_, params: { key?: string }) => ({
+      editingKey: params.key,
+      hasEditorChanges: false,
+    })),
     openCreator: assign((_, params: { position?: ProcessingStepPosition }) => ({
       editingKey: undefined,
       createPosition: params.position ?? SLOT_POSITION.end,
       initialCreate: undefined,
+      hasEditorChanges: false,
     })),
     closeEditor: assign({ editingKey: undefined }),
+    markEditorChanges: assign({ hasEditorChanges: true }),
+    clearEditorChanges: assign({ hasEditorChanges: false }),
     commitStep: assign(({ context, event }) => {
       if (event.type !== 'step.commit') {
         return {};
       }
+      const validationSkipped = context.validationSkipped || event.unchecked === true;
       const { editingKey } = context;
       const existing = context.steps.find(({ key }) => key === editingKey);
       if (!existing) {
@@ -126,6 +129,7 @@ export const processingFlyoutMachine = setup({
           nextKey: context.nextKey + 1,
           editingKey: undefined,
           hasChanges: true,
+          validationSkipped,
         };
       }
       return {
@@ -140,6 +144,7 @@ export const processingFlyoutMachine = setup({
         ),
         editingKey: undefined,
         hasChanges: true,
+        validationSkipped,
       };
     }),
     deleteStep: assign(({ context, event }) =>
@@ -181,7 +186,7 @@ export const processingFlyoutMachine = setup({
       steps.splice(event.to, 0, moved);
       return { steps, hasChanges: true };
     }),
-    clearSaveFeedback: assign({ diagnostics: [], saveError: undefined }),
+    clearSaveFeedback: assign({ diagnostics: [], saveError: undefined, validationSkipped: false }),
     storeSaveFailure: assign(({ event }) =>
       event.type === 'save.failed'
         ? { saveError: event.message, diagnostics: event.diagnostics }
@@ -209,16 +214,18 @@ export const processingFlyoutMachine = setup({
     slot: input.slot,
     telemetry: input.telemetry,
     editable: input.editable,
+    validationSkipped: false,
     steps: input.processors.map((processor, index) => ({
       key: `step-${index}`,
-      processor: toDraft(processor),
+      processor: toDraftProcessor(processor),
       status: 'saved' as const,
     })),
     editingKey: undefined,
     createPosition: SLOT_POSITION.end,
     initialCreate: input.initialCreate,
     hasChanges: false,
-    diagnostics: [],
+    hasEditorChanges: false,
+    diagnostics: input.diagnostics ?? [],
     saveError: undefined,
     nextKey: input.processors.length,
     parentRef: input.parentRef,
@@ -267,7 +274,9 @@ export const processingFlyoutMachine = setup({
       },
     },
     editing: {
+      exit: 'clearEditorChanges',
       on: {
+        'step.change': { actions: 'markEditorChanges' },
         'step.commit': { target: 'idle', actions: 'commitStep' },
         'step.cancel': { target: 'idle', actions: 'closeEditor' },
         'step.delete': [

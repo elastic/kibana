@@ -20,7 +20,6 @@ const makeQuery = (
   overrides: Partial<StreamQuery> & { id?: string; severity_score?: number } = {}
 ): StreamQuery => ({
   id: overrides.id ?? 'q1',
-  type: 'match',
   title: overrides.title ?? 'Test query',
   description: 'desc',
   esql: { query: overrides.esql?.query ?? 'FROM logs | WHERE body.text:"error"' },
@@ -403,28 +402,7 @@ describe('QueryRuleOrchestrator', () => {
 
       const result = await orchestrator.promoteQueries(SOURCE, ['bad-match']);
 
-      // Counted apart from STATS: the user's remedy is to rewrite the query.
-      expect(result).toEqual({ promoted: 0, skipped_stats: 0, skipped_ineligible: 1 });
-      expect(rulesManagementClient.bulkCreateRules).not.toHaveBeenCalled();
-    });
-
-    it('counts skipped STATS queries under their own reason', async () => {
-      const stats = makeLink({
-        id: 'stats-ki',
-        type: 'stats',
-        ruleBacked: false,
-        esql: {
-          query:
-            'FROM logs | STATS metric_value = COUNT(*) BY bucket = BUCKET(@timestamp, 1 minute)',
-        },
-      });
-      const { orchestrator, rulesManagementClient } = createOrchestrator({
-        currentLinks: [stats],
-      });
-
-      const result = await orchestrator.promoteQueries(SOURCE, ['stats-ki']);
-
-      expect(result).toEqual({ promoted: 0, skipped_stats: 1, skipped_ineligible: 0 });
+      expect(result).toEqual({ promoted: 0, skipped_ineligible: 1 });
       expect(rulesManagementClient.bulkCreateRules).not.toHaveBeenCalled();
     });
   });
@@ -506,8 +484,7 @@ describe('QueryRuleOrchestrator', () => {
           id: 'q-1',
           title: 'Error query',
           description: 'desc',
-          type: 'match',
-          esql: { query: 'FROM logs-*' },
+          esql: { query: 'FROM logs-* | WHERE level == "error"' },
           features: [{ id: 'feat-1' }],
         },
         ...overrides,
@@ -551,6 +528,7 @@ describe('QueryRuleOrchestrator', () => {
         findOwnedRuleIds: jest.fn().mockResolvedValue([]),
         findSourceIdsWithOwnedRules: jest.fn().mockResolvedValue([]),
         findRuleIdsByTagPrefix: jest.fn().mockResolvedValue([]),
+        findSourceIdsWithRulesInState: jest.fn().mockResolvedValue([]),
       };
     }
 
@@ -605,6 +583,41 @@ describe('QueryRuleOrchestrator', () => {
         expect.arrayContaining([{ delete: { type: 'query', id: 'q-1' } }])
       );
       expect(summary.tombstoned).toBe(1);
+    });
+
+    describe('queries that are not filter-only', () => {
+      const withEsql = (esql: string, overrides: Partial<QueryLink> = {}) => {
+        const base = makeReconcileLink({
+          expires_at: '2099-01-01T00:00:00.000Z',
+          rule_backed: false,
+          ...overrides,
+        });
+        return { ...base, query: { ...base.query, esql: { query: esql } } };
+      };
+      const reconcile = async (link: QueryLink) => {
+        const rulesClient = makeReconcileRulesClient();
+        rulesClient.findOwnedRuleIds.mockResolvedValue(['rule-1']);
+        const writer = {
+          bulk: jest.fn().mockResolvedValue({ applied: 1, skipped: 0 }),
+        } as unknown as jest.Mocked<IndicatorWriter>;
+        const reader = makeReconcileReader({ links: [link], features: [makeFeature('feat-1')] });
+        await makeReconcileOrchestrator({ rulesClient, writer, reader }).reconcileSource(SOURCE);
+        return writer;
+      };
+
+      it('tombstones a rule-backed durable one', async () => {
+        const link = withEsql('FROM logs-*', { rule_backed: true, expires_at: undefined });
+        expect((await reconcile(link)).bulk).toHaveBeenCalledWith(SOURCE, [
+          { delete: { type: 'query', id: 'q-1' } },
+        ]);
+      });
+
+      it.each([
+        ['a filter-only query', withEsql('FROM logs-* | WHERE level == "error"')],
+        ['an unparseable query', withEsql('FROM logs-* | WHERE (')],
+      ])('keeps %s', async (_name, link) => {
+        expect((await reconcile(link)).bulk).not.toHaveBeenCalled();
+      });
     });
 
     it('leaves grounded rule-backed queries untouched', async () => {

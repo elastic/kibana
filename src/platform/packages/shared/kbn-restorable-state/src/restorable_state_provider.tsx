@@ -23,7 +23,7 @@ import useLatest from 'react-use/lib/useLatest';
 import useUnmount from 'react-use/lib/useUnmount';
 import useMount from 'react-use/lib/useMount';
 import { BehaviorSubject, Subject, map } from 'rxjs';
-import { Storage } from '@kbn/kibana-utils-plugin/public';
+import { Storage } from '@kbn/kibana-utils-browser';
 
 const storage = new Storage(localStorage);
 
@@ -119,7 +119,7 @@ export const createRestorableStateProvider = <TState extends object>() => {
           ({
             ...(componentRef.current || {}),
             ...(restorableStateProviderRef.current || {}),
-          } as TRef & RestorableStateProviderApi)
+          }) as TRef & RestorableStateProviderApi
       );
 
       // Function components cannot forward refs and show a warning if you try to do so.

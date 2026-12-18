@@ -18,6 +18,7 @@ project:
   sourceRoot: x-pack/platform/packages/shared/custom-content/custom-content-common
 dependsOn:
   - '@kbn/zod'
+  - '@kbn/liquid-engine'
 tags:
   - shared-common
   - package

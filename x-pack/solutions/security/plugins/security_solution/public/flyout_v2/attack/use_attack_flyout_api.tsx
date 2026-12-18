@@ -115,13 +115,9 @@ export interface AttackFlyoutApi {
 
 /**
  * Developer-facing API to open the new (EUI-based) attack flyout and its tool flyouts, in the same
- * mindset as `useExpandableFlyoutApi`, `useDocumentFlyoutApi`, etc. It encapsulates the provider
+ * mindset as `useDocumentFlyoutApi`, `useEntityFlyoutApi`, etc. It encapsulates the provider
  * wiring (`flyoutProviders` + `overlays.openSystemFlyout`, via `useOpenFlyout`) and the per-flyout
  * properties so call sites don't repeat them. `useOpenFlyout` also reports open/close telemetry.
- *
- * This API only ever opens the NEW flyout. It does not know about the legacy expandable flyout:
- * callers remain responsible for gating on `useIsNewFlyoutEnabled()` and falling back to the
- * legacy flyout when it is off.
  *
  * Must be used within the Security Solution app shell (Redux store + router + Kibana services).
  */

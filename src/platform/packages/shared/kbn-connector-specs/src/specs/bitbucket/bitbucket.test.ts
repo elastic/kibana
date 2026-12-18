@@ -70,7 +70,7 @@ describe('Bitbucket', () => {
     expect(Bitbucket.metadata.id).toBe('.bitbucket');
     expect(Bitbucket.metadata.displayName).toBe('Bitbucket');
     expect(Bitbucket.metadata.minimumLicense).toBe('enterprise');
-    expect(Bitbucket.metadata.supportedFeatureIds).toEqual(['agentBuilder']);
+    expect(Bitbucket.metadata.supportedFeatureIds).toEqual(['workflows', 'agentBuilder']);
   });
 
   it('supports basic and bearer auth', () => {

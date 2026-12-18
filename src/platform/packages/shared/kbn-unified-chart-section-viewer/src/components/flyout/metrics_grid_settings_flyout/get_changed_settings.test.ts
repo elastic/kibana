@@ -15,6 +15,7 @@ const applied: MetricsGridSettings = {
   gaugeAggregation: 'avg',
   histogramPercentile: 'p95',
   histogramVisualization: 'lnsXY',
+  showExemplars: false,
   dimensions: ['host.name'],
   searchTerm: '',
 };
@@ -36,6 +37,7 @@ describe('getChangedSettings', () => {
       gaugeAggregation: 'min',
       histogramPercentile: 'p90',
       histogramVisualization: 'lnsXY',
+      showExemplars: false,
       dimensions: ['host.name'],
       searchTerm: '',
     };

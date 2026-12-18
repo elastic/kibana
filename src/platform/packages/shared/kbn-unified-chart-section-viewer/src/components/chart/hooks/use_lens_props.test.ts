@@ -107,7 +107,7 @@ describe('useLensProps', () => {
         attributes: {},
         state: {},
         visualizationType: 'lnsXY',
-      } as unknown as LensAttributes);
+      }) as unknown as LensAttributes;
     LensConfigBuilderMock.prototype.build.mockImplementation(() =>
       Promise.resolve(createMockLensAttributes())
     );
@@ -116,6 +116,41 @@ describe('useLensProps', () => {
   afterEach(() => {
     // Complete the Subject to prevent memory leaks
     discoverFetch$.complete();
+  });
+
+  it('disconnects the intersection observer when the chart unmounts', () => {
+    const disconnect = jest.fn();
+    window.IntersectionObserver = jest.fn().mockImplementation(() => ({
+      observe: jest.fn(),
+      disconnect,
+      unobserve: jest.fn(),
+      takeRecords: jest.fn(() => []),
+      root: null,
+      rootMargin: '0px',
+      thresholds: [0],
+    })) as unknown as typeof IntersectionObserver;
+
+    const chartRef = {
+      current: document.createElement('div'),
+    } as React.MutableRefObject<HTMLDivElement | null>;
+
+    const { unmount } = renderHook(() =>
+      useLensProps({
+        chartId: 'testChartId',
+        lensConfig: defaultXyConfig,
+        services: servicesMock as UnifiedHistogramServices,
+        fetchParams,
+        discoverFetch$,
+        chartRef,
+        profileId: 'testProfileId',
+      })
+    );
+
+    expect(disconnect).not.toHaveBeenCalled();
+
+    unmount();
+
+    expect(disconnect).toHaveBeenCalledTimes(1);
   });
 
   it('returns undefined initially before Lens attributes are built', async () => {
@@ -326,7 +361,7 @@ describe('useLensProps', () => {
               metric_type: 'lnsXY',
             },
           },
-          id: 'metricsExperienceLensComponent',
+          id: 'metricsExperienceLensComponent-testChartId',
           noPadding: true,
           searchSessionId: fetchParams.searchSessionId,
           timeRange: fetchParams.relativeTimeRange,
@@ -335,6 +370,31 @@ describe('useLensProps', () => {
       );
     });
     expect(result.current?.lastReloadRequestTime).toBeGreaterThan(0);
+  });
+
+  it('builds the Lens id from embeddableId and keeps chartId for telemetry', async () => {
+    const chartRef = createMockChartRef();
+    const { result } = renderHook(() =>
+      useLensProps({
+        chartId: 'testChartId',
+        embeddableId: 'testChartId-index-a',
+        lensConfig: defaultXyConfig,
+        services: servicesMock as UnifiedHistogramServices,
+        fetchParams,
+        discoverFetch$,
+        chartRef,
+        profileId: 'testProfileId',
+      })
+    );
+
+    act(() => {
+      discoverFetch$.next({ fetchParams, lensVisServiceState: undefined });
+    });
+
+    await waitFor(() => {
+      expect(result.current?.id).toBe('metricsExperienceLensComponent-testChartId-index-a');
+    });
+    expect(result.current?.executionContext?.meta?.metric_id).toBe('testChartId');
   });
 
   it('updates isApproximate when Fast mode changes', async () => {

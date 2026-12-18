@@ -161,6 +161,28 @@ describe('AgentConnectors', () => {
     expect(screen.queryByTestId('agentBuilderAddConnectorButton')).not.toBeInTheDocument();
   });
 
+  it('finds a connector by the type display name its spec serves', async () => {
+    const user = userEvent.setup();
+    useAgentConnectors.mockReturnValue({
+      assignedConnectors: [
+        { id: 'c1', name: 'Connector 1', actionTypeId: '.catalog-only', typeDisplayName: 'Zebra' },
+        { id: 'c2', name: 'Connector 2', actionTypeId: '.other' },
+      ],
+      allConnectors: [],
+      activeConnectorIdSet: new Set(['c1', 'c2']),
+      isLoading: false,
+      assign: jest.fn(),
+      unassign: jest.fn(),
+    });
+
+    renderComponent();
+    expect(screen.getAllByTestId('activeConnectorRow')).toHaveLength(2);
+
+    await user.type(screen.getByRole('searchbox'), 'zebra');
+
+    expect(screen.getAllByTestId('activeConnectorRow')).toHaveLength(1);
+  });
+
   it('shows detail panel when a connector is selected', () => {
     useQueryState.mockReturnValue(['c1', jest.fn()]);
 

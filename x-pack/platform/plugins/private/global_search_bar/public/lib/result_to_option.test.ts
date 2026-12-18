@@ -61,8 +61,8 @@ describe('resultToOption', () => {
     );
   });
 
-  it('uses icon for `connector` type', () => {
-    const input = createSearchResult({ type: 'connector', icon: 'connector-icon' });
+  it('uses icon for `content crawler` type', () => {
+    const input = createSearchResult({ type: 'Content crawler', icon: 'connector-icon' });
     expect(resultToOption(input, [])).toEqual(
       expect.objectContaining({
         icon: { type: 'connector-icon' },
@@ -72,6 +72,15 @@ describe('resultToOption', () => {
 
   it('does not use icon for other types', () => {
     const input = createSearchResult({ type: 'dashboard', icon: 'dash-icon' });
+    expect(resultToOption(input, [])).toEqual(
+      expect.objectContaining({
+        icon: { type: 'empty' },
+      })
+    );
+  });
+
+  it('does not use icon for `search` type', () => {
+    const input = createSearchResult({ type: 'search', icon: 'productDiscover' });
     expect(resultToOption(input, [])).toEqual(
       expect.objectContaining({
         icon: { type: 'empty' },

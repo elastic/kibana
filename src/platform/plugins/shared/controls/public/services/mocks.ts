@@ -10,6 +10,7 @@
 import { coreMock } from '@kbn/core/public/mocks';
 import { dataPluginMock } from '@kbn/data-plugin/public/mocks';
 import { dataViewPluginMocks } from '@kbn/data-views-plugin/public/mocks';
+import { fieldFormatsServiceMock } from '@kbn/field-formats-plugin/public/mocks';
 import { uiActionsPluginMock } from '@kbn/ui-actions-plugin/public/mocks';
 
 import { setKibanaServices } from './kibana_services';
@@ -18,6 +19,7 @@ export const setStubKibanaServices = () => {
   setKibanaServices(coreMock.createStart(), {
     data: dataPluginMock.createStartContract(),
     dataViews: dataViewPluginMocks.createStartContract(),
+    fieldFormats: fieldFormatsServiceMock.createStartContract(),
     uiActions: uiActionsPluginMock.createStartContract(),
   });
 };

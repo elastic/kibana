@@ -31,11 +31,11 @@ dependsOn:
   - '@kbn/alerting-plugin'
   - '@kbn/ml-date-picker'
   - '@kbn/ml-trained-models-utils'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/ml-local-storage'
   - '@kbn/rule-data-utils'
   - '@kbn/core-http-browser'
   - '@kbn/ml-server-schemas'
+  - '@kbn/kibana-utils-browser'
 tags:
   - shared-common
   - package

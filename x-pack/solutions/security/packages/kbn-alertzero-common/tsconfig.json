@@ -18,5 +18,7 @@
     "@kbn/zod",
     "@kbn/deeplinks-security",
     "@kbn/workflows",
+    "@kbn/proposals-common",
+    "@kbn/eval-kql",
   ]
 }

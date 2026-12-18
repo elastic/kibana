@@ -104,6 +104,24 @@ const dslFilter: AsCodeDSLFilter = {
 };
 ```
 
+### 4. ES|QL Condition Filters
+
+A condition on a column that an ES|QL query creates, such as `EVAL size_class = ...`. It can't be a DSL query,
+so it is applied as a `WHERE` clause to the ES|QL queries that output the column, and it is ignored by the
+other queries. It supports the `is`, `is_one_of` (with at least one value) and `exists` operators, and not `range`.
+
+```typescript
+import {
+  asCodeEsqlConditionFilterSchema,
+  type AsCodeEsqlConditionFilter,
+} from '@kbn/as-code-filters-schema';
+
+const esqlFilter: AsCodeEsqlConditionFilter = {
+  type: 'esql_condition',
+  condition: { field: 'size_class', operator: 'is', value: 'big' },
+};
+```
+
 ## Common Properties
 
 All filters support these optional metadata properties:
@@ -149,6 +167,7 @@ router.post(
 
 - `asCodeFilterSchema` - Main discriminated union schema
 - `asCodeConditionFilterSchema` - Condition filter schema
+- `asCodeEsqlConditionFilterSchema` - ES|QL condition filter schema
 - `asCodeGroupFilterSchema` - Group filter schema
 - `asCodeDSLFilterSchema` - DSL filter schema
 
@@ -156,5 +175,6 @@ router.post(
 
 - `AsCodeFilter` - Main discriminated union type
 - `AsCodeConditionFilter` - Condition filter type
+- `AsCodeEsqlConditionFilter` - ES|QL condition filter type
 - `AsCodeGroupFilter` - Group filter type
 - `AsCodeDSLFilter` - DSL filter type

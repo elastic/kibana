@@ -67,6 +67,7 @@ export const AWSCloudConnectorForm: React.FC<CloudConnectorFormProps> = ({
     packageName: packageInfo?.name,
     policyTemplates: enabledPolicyTemplates,
     templateSha,
+    connectorName: credentials?.name,
   });
 
   useEffect(() => {

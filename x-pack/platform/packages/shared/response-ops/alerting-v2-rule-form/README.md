@@ -62,6 +62,36 @@ function CreateRulePage({ services, onSuccess, onCancel }) {
 }
 ```
 
+## Rule Builders
+
+A rule builder lets users describe a rule through guided steps instead of writing ES|QL by hand. Register one from your plugin's `setup`:
+
+```ts
+plugins.alertingVTwo.registerRuleBuilder<MyState>({
+  type: 'my-builder',
+  stepTitle: 'My conditions',
+  createOption: {
+    title: 'My rule',
+    description: 'Shown on the create rule card',
+    iconType: 'bell',
+    order: 10,
+    flyoutTitle: 'Create my rule',
+    dataTestSubj: 'createMyRuleCard',
+  },
+  createDefaultState: () => ({ threshold: 1 }),
+  renderStep: ({ builderState, setBuilderState }) => <MyStep ... />,
+  renderRecoveryStep: ({ builderState, setBuilderState }) => <MyRecoveryStep ... />,
+  parseState: ({ query, recoveryQuery, timeField }) => parseMyQuery(query),
+});
+```
+
+Registering a definition only renders the card and its steps. A builder cannot save a rule until all four of these hold:
+
+1. **The step writes the query.** The rule is always saved as ES|QL, so `renderStep` must translate its state into the form's `query` field via `setValue('query', { base, breach: { segment } })`. Until it does, the Create rule action stays disabled.
+2. **`parseState` round-trips.** Editing an existing rule re-parses the stored ES|QL back into builder state. Return `null` when the query is not recognised and the flyout falls back to ES|QL mode — which is why a builder with `parseState: () => null` can be created but never reopened in builder mode.
+3. **The server knows the type.** Call `alertingVTwo.registerBuilderType({ type })` from your server plugin's `setup`, using the same string. The rules API rejects an unregistered `metadata.builder.type` with `BUILDER_TYPE_UNKNOWN`.
+4. **State stays your own shape.** `BuilderState` is `unknown`, so state may be an object, an array, or a primitive, and nothing outside the builder rewrites it. Implement the optional `seedFromQuery` to turn the Discover query the flyout was opened from into starting state, returning `null` to ignore it, and the optional `clearRecovery` to drop the builder's own recovery data when the user picks a non-condition recovery strategy.
+
 ## Architecture
 
 The package uses a composable architecture with multiple layers:

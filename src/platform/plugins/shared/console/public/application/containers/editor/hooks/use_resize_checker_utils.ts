@@ -8,7 +8,7 @@
  */
 
 import { useRef } from 'react';
-import { ResizeChecker } from '@kbn/kibana-utils-plugin/public';
+import { ResizeChecker } from '@kbn/kibana-utils-browser';
 import type { monaco } from '@kbn/monaco';
 
 /**

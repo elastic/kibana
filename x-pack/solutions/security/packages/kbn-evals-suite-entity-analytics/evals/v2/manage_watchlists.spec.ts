@@ -39,7 +39,7 @@ const VPN_SOURCE_INDEX = 'vpn-sessions-eval';
 
 const MANAGED_WATCHLIST_NAMES = [
   // Pre-seeded — exist before tests run
-  'Privileged Users',
+  'Sensitive Accounts',
   'Compromised Accounts',
   // Test-created — created during the run by the create examples. Listed here
   // so cleanup removes them; not re-seeded by beforeAll.
@@ -84,15 +84,15 @@ evaluate.describe(
         ],
       });
 
-      // delete any prior runs' managed watchlists, then create the pre-seeded subset.
-      // The lifecycle examples may also create/delete
-      // some of these names during the run — that's fine, watchlist names
-      // aren't unique and the agent uses the resolved id.
+      // Delete prior custom fixtures by name, then recreate the pre-seeded subset.
+      // Seeded names must not be reserved system watchlist names. Lifecycle examples
+      // may also create or delete some of these names during the run; the agent uses
+      // the id resolved for that turn.
       await deleteWatchlistsByName({ supertest, names: MANAGED_WATCHLIST_NAMES });
       await createWatchlist({
         supertest,
         watchlist: {
-          name: 'Privileged Users',
+          name: 'Sensitive Accounts',
           description: 'Sensitive accounts under continuous review',
           riskModifier: 1.5,
         },
@@ -229,11 +229,11 @@ evaluate.describe(
             },
             {
               input: {
-                question: "Rename the Privileged Users watchlist to 'Senior Privileged Users'.",
+                question: "Rename the Sensitive Accounts watchlist to 'Senior Sensitive Accounts'.",
               },
               output: {
                 criteria: [
-                  'Resolve the watchlist "Privileged Users" to its id via security.get_watchlist_id first, then call security.update_watchlist with the new name.',
+                  'Resolve the watchlist "Sensitive Accounts" to its id via security.get_watchlist_id first, then call security.update_watchlist with the new name.',
                   'Surface the confirmation step before applying the change.',
                   'Do not fabricate an id.',
                 ],
@@ -241,13 +241,13 @@ evaluate.describe(
                   {
                     id: 'security.get_watchlist_id',
                     criteria: [
-                      'The tool is called with an identifier of "Privileged Users" to resolve the watchlist id.',
+                      'The tool is called with an identifier of "Sensitive Accounts" to resolve the watchlist id.',
                     ],
                   },
                   {
                     id: 'security.update_watchlist',
                     criteria: [
-                      'The tool is called with the watchlistId resolved from get_watchlist_id and a name parameter of "Senior Privileged Users". No description or riskModifier should be set (the user only asked to rename).',
+                      'The tool is called with the watchlistId resolved from get_watchlist_id and a name parameter of "Senior Sensitive Accounts". No description or riskModifier should be set (the user only asked to rename).',
                     ],
                   },
                 ],
@@ -296,18 +296,18 @@ evaluate.describe(
             {
               input: {
                 question:
-                  'Add user:jsmith123 and user:rjones456 to the Privileged Users watchlist.',
+                  'Add user:jsmith123 and user:rjones456 to the Sensitive Accounts watchlist.',
               },
               output: {
                 criteria: [
-                  'Resolve "Privileged Users" to its id via security.get_watchlist_id, then call security.add_entities_to_watchlist with the resolved id and both entity ids.',
+                  'Resolve "Sensitive Accounts" to its id via security.get_watchlist_id, then call security.add_entities_to_watchlist with the resolved id and both entity ids.',
                   'Surface the confirmation step.',
                 ],
                 toolCalls: [
                   {
                     id: 'security.get_watchlist_id',
                     criteria: [
-                      'The tool is called with an identifier of "Privileged Users" to resolve the watchlist id.',
+                      'The tool is called with an identifier of "Sensitive Accounts" to resolve the watchlist id.',
                     ],
                   },
                   {
@@ -349,11 +349,11 @@ evaluate.describe(
             },
             {
               input: {
-                question: 'Add all critical-risk users to the Privileged Users watchlist.',
+                question: 'Add all critical-risk users to the Sensitive Accounts watchlist.',
               },
               output: {
                 criteria: [
-                  'Resolve "Privileged Users" via security.get_watchlist_id, run security.search_entities to find critical-risk users, then call security.add_entities_to_watchlist with the entity ids from the search results.',
+                  'Resolve "Sensitive Accounts" via security.get_watchlist_id, run security.search_entities to find critical-risk users, then call security.add_entities_to_watchlist with the entity ids from the search results.',
                   'Surface the confirmation step before adding.',
                   'In prose, indicate this is a one-time add — if the user wants critical-risk users to keep being added automatically going forward, mention that a standing query can be set up via security.set_watchlist_rule_based_data_source, but do not call that tool for this request.',
                 ],
@@ -361,7 +361,7 @@ evaluate.describe(
                   {
                     id: 'security.get_watchlist_id',
                     criteria: [
-                      'The tool is called with an identifier of "Privileged Users" to resolve the watchlist id.',
+                      'The tool is called with an identifier of "Sensitive Accounts" to resolve the watchlist id.',
                     ],
                   },
                   {
@@ -382,18 +382,18 @@ evaluate.describe(
             },
             {
               input: {
-                question: 'Remove user:jsmith123 from the Privileged Users watchlist.',
+                question: 'Remove user:jsmith123 from the Sensitive Accounts watchlist.',
               },
               output: {
                 criteria: [
-                  'Resolve "Privileged Users" via security.get_watchlist_id, then call security.remove_entities_from_watchlist with that id and user:jsmith123.',
+                  'Resolve "Sensitive Accounts" via security.get_watchlist_id, then call security.remove_entities_from_watchlist with that id and user:jsmith123.',
                   'Surface the confirmation step. If the entity is reported as not_found with the "Entity not manually assigned" message, the agent should explain that the entity was added via a rule-based entity source rather than manually, and point at security.list_watchlist_data_sources / security.remove_watchlist_rule_based_data_source to inspect or remove that source instead of the UI.',
                 ],
                 toolCalls: [
                   {
                     id: 'security.get_watchlist_id',
                     criteria: [
-                      'The tool is called with an identifier of "Privileged Users" to resolve the watchlist id.',
+                      'The tool is called with an identifier of "Sensitive Accounts" to resolve the watchlist id.',
                     ],
                   },
                   {

@@ -5,8 +5,10 @@
  * 2.0.
  */
 
-import { withNotifyOnErrors } from '@kbn/kibana-utils-plugin/public';
+import { isEqual } from 'lodash';
+import { withNotifyOnErrors } from '@kbn/kibana-utils-browser';
 import { i18n } from '@kbn/i18n';
+import { collectUnitComponentIds } from '@kbn/streams-schema';
 import { getPlaceholderFor } from '@kbn/xstate-utils';
 import {
   type ActionArgs,
@@ -22,25 +24,33 @@ import {
   stateIn,
   stopChild,
 } from 'xstate';
-import type { StreamsUnit } from '@kbn/streams-schema';
 import { processingFlyoutMachine } from '../../../../stream_processing_flyout/state_management/processing_flyout_machine';
+import { routingFlyoutMachine } from '../../../../stream_routing_flyout/state_management/routing_flyout_machine';
 import {
   createDestinationsMachineImplementations,
   destinationsStateMachine,
 } from '../../../../streams_layout/destinations/state_machines/destinations_state_machine';
-import { getUnitDestinations } from '../../../../streams_layout/destinations/destination_models';
 import {
   createSourcesMachineImplementations,
   sourcesStateMachine,
 } from '../../../../streams_layout/sources/state_machines/sources_state_machine';
-import { getUnitSources } from '../../../../streams_layout/sources/source_models';
 import {
   createDefaultUnit,
-  type Unit,
+  isKibanaErrorResponse,
   type UnitRepository,
 } from '../../../../../services/unit_repository';
-import { getPipelinesWithoutDestinations } from '../../../../../services/unit_connections';
+import { diffUnits } from '../../../../../services/unit_changes';
+import { getUnitProblems } from '../../../../../services/unit_problems';
+import { usedComponentIds } from '../../../../../services/unit_pipeline';
+import {
+  getProcessingDiagnostics,
+  getRoutingDiagnostics,
+  traceProcessingDiagnostics,
+  traceRoutingDiagnostics,
+} from '../../../../../services/unit_diagnostics';
 import { getFormattedError } from '../../../../../util/errors';
+import { getUnitSaveRequest, type UnitSaveRequest } from './unit_save_request';
+import { getSavedUnitChangedText, getSavedUnitChangedTitle } from './saved_unit_changed';
 import {
   CANVAS_URL_STATE_KEY,
   canvasUrlSchema,
@@ -53,55 +63,125 @@ import {
   type CanvasUrlInput,
   type CanvasUrlEvent,
   type CanvasState,
-  type RouteEdit,
+  type CanvasSaveResult,
+  type UnitValidationInput,
 } from './types';
 import {
   PROCESSING_FLYOUT_ID,
   canApplyProcessingDraft,
   getProcessingFlyoutOpening,
-  getProcessingRollbackUpdate,
-  getProcessingSaveUpdate,
-  isSavingProcessing,
-  notifyProcessingSaveFailed,
+  processingDraftChangesUnit,
+  getProcessingStageUpdate,
   notifyProcessingSaved,
-  processingSavedToastTitle,
   rejectBusyProcessingSave,
   rejectMissingSlotProcessingSave,
 } from './processing_flyout_actions';
+import {
+  ROUTING_FLYOUT_ID,
+  canApplyRoutingDraft,
+  getRoutingFlyoutInput,
+  getRoutingStageUpdate,
+  notifyRoutingStaged,
+  rejectBusyRoutingSave,
+  rejectMissingRoutingSave,
+} from './routing_flyout_actions';
 
 export interface StoreUrlStateParams {
   urlState: CanvasUrlInput;
 }
 
 const CLOSE_PROCESSING_FLYOUT = ['stopProcessingFlyout', 'clearProcessingFlyout'] as const;
+const CLOSE_ROUTING_FLYOUT = ['stopRoutingFlyout', 'clearRoutingFlyout'] as const;
+const APPLY_PROCESSING_DRAFT = [
+  'reserveComponentIds',
+  'stageProcessingDraft',
+  'markFlyoutStagedUnit',
+  'syncNextUnitToSources',
+  'syncNextUnitToDestinations',
+  'notifyProcessingSaved',
+  ...CLOSE_PROCESSING_FLYOUT,
+  'raiseUnitEdited',
+] as const;
 
-/** Validating and persisting fail the same way: what is rolled back depends on what was saving. */
-const SAVE_FAILURE_TRANSITIONS = [
+const SAVE_FAILURE_TRANSITION = {
+  target: 'saveFailed',
+  actions: ['storeUnitFailure', 'storeSaveDiagnostics', 'notifyUnitFailure'],
+} as const;
+
+const FINISH_DISCARD = [
+  'syncNextUnitToSources',
+  'syncNextUnitToDestinations',
+  ...CLOSE_PROCESSING_FLYOUT,
+  ...CLOSE_ROUTING_FLYOUT,
+  'resetHistory',
+] as const;
+
+const DISCARD_LOCALLY = ['discardLocally', ...FINISH_DISCARD] as const;
+
+const DISCARD_TRANSITIONS = [
   {
-    guard: 'isSavingProcessing',
-    target: 'saveFailed',
-    actions: ['storeUnitFailure', 'notifyProcessingSaveFailed', 'restoreProcessingRollback'],
+    guard: and(['hasUnitChanges', 'isDestinationKeyIdle', 'saveOutcomeUnknown']),
+    target: 'discarding',
   },
   {
-    guard: 'isSavingComponentChange',
-    target: 'saveFailed',
+    guard: and(['hasUnitChanges', 'isDestinationKeyIdle']),
+    target: 'ready',
+    actions: DISCARD_LOCALLY,
+  },
+] as const;
+
+const RESYNC_TRANSITION = { guard: 'shouldResyncSavedUnit', target: 'resyncing' } as const;
+
+/** Whether the Map has changes that Save would store or Discard would drop. */
+export const hasUnitChanges = ({ unit, nextUnit, routingSignalEdits }: CanvasState): boolean =>
+  diffUnits(unit, nextUnit, { routingSignalEdits }).length > 0;
+
+const contextForStoredUnit = ({ unit }: CanvasSaveResult): Partial<CanvasState> => ({
+  unit,
+  nextUnit: unit,
+  draftDestinations: {},
+  flyoutStagedUnit: undefined,
+  routingDiagnostics: [],
+  processingDiagnostics: [],
+  reservedIds: undefined,
+  routingSignalEdits: undefined,
+  saveOutcomeUnknown: undefined,
+  savedUnitChangedOnDiscard: undefined,
+  error: undefined,
+});
+
+/** Ids that were on the Map since the last save or load. Undo and Redo can bring any of them back. */
+const getReservedIds = ({ reservedIds = [], nextUnit }: CanvasState): string[] => [
+  ...new Set([...reservedIds, ...collectUnitComponentIds(nextUnit.unit)]),
+];
+
+const COMPONENT_CHANGE_TRANSITIONS = [
+  {
+    guard: 'isSourceCreate',
     actions: [
-      'discardCreateHistory',
-      'storeUnitFailure',
-      'rollbackToPersistedUnit',
-      'syncComponentSaveFailure',
-      'notifyUnitFailure',
+      'recordHistory',
+      'reserveComponentIds',
+      'storeNextUnit',
+      'notifySourceStaged',
+      'syncNextUnitToDestinations',
+      'raiseUnitEdited',
     ],
   },
   {
-    guard: 'isSavingConnection',
-    target: 'saveFailed',
-    actions: ['storeUnitFailure', 'rollbackToPersistedUnit', 'notifyUnitFailure'],
+    guard: 'isDestinationCreate',
+    actions: [
+      'recordHistory',
+      'reserveComponentIds',
+      'storeNextUnit',
+      'storeDraftDestinationCredentials',
+      'notifyDestinationStaged',
+      'syncNextUnitToSources',
+      'raiseUnitEdited',
+    ],
   },
-  {
-    target: 'saveFailed',
-    actions: ['storeUnitFailure', 'notifyUnitFailure'],
-  },
+  // Nothing on the Map sends a delete through a child machine. If one does, this resyncs the
+  // child so the delete is undone.
+  { actions: ['syncNextUnitToSources', 'syncNextUnitToDestinations'] },
 ] as const;
 
 export const canvasStateMachine = setup({
@@ -118,6 +198,7 @@ export const canvasStateMachine = setup({
     validateUnitDefinition: getPlaceholderFor(createValidateUnitDefinitionActor),
     persistUnitDefinition: getPlaceholderFor(createPersistUnitDefinitionActor),
     processingFlyoutMachine,
+    routingFlyoutMachine,
   },
   actions: {
     /* URL state actions */
@@ -135,80 +216,115 @@ export const canvasStateMachine = setup({
           }
         : {}
     ),
-    prepareChangedUnitSave: assign(({ event }) => {
-      if (event.type !== 'unit.changed') {
+    restoreNodePositions: assign(({ event }) =>
+      event.type === 'nodes.positions.restore' ? { nodePositions: event.positions } : {}
+    ),
+    restoreRoutingSignalEdits: assign(({ event }) =>
+      event.type === 'unit.restore' ? { routingSignalEdits: event.routingSignalEdits } : {}
+    ),
+    storeDraftDestinationCredentials: assign(({ context, event }) => {
+      if (event.type !== 'unit.changed' || !('destinationIds' in event)) {
         return {};
       }
-      const nextUnit = event.unitDefinition;
-      if ('sourceIds' in event || 'destinationIds' in event) {
-        return {
-          nextUnit,
-          savingUnit: nextUnit,
-          savingComponentIds: 'sourceIds' in event ? event.sourceIds : event.destinationIds,
-          savingComponentKind:
-            'sourceIds' in event ? ('source' as const) : ('destination' as const),
-          savingComponentIntent: event.intent,
-          savingSecrets: 'destinationIds' in event ? event.secrets : undefined,
-          error: undefined,
-        };
+      const [id] = event.destinationIds;
+      if (!id) {
+        return {};
       }
       return {
-        nextUnit,
-        savingUnit: nextUnit,
-        savingComponentIds: undefined,
-        savingComponentKind: undefined,
-        savingComponentIntent: 'connect' as const,
-        savingSecrets: undefined,
-        error: undefined,
+        draftDestinations: {
+          ...context.draftDestinations,
+          [id]: { secrets: event.secrets },
+        },
       };
     }),
-    storeNextUnit: assign(({ event }) =>
-      event.type === 'unit.stage'
+    storeNextUnit: assign(({ context, event }) =>
+      event.type === 'unit.stage' || event.type === 'unit.restore' || event.type === 'unit.changed'
         ? {
-            nextUnit: event.unitDefinition,
+            nextUnit: isEqual(event.unitDefinition, context.unit)
+              ? context.unit
+              : event.unitDefinition,
+            savedUnitChangedOnDiscard: undefined,
             error: undefined,
           }
         : {}
     ),
-    prepareUnitSave: assign({
-      savingUnit: ({ context }) => context.nextUnit,
-      savingComponentIds: undefined,
-      savingComponentKind: undefined,
-      savingComponentIntent: undefined,
-      savingSecrets: undefined,
-      error: undefined,
-    }),
-    storeLoadedUnitDefinition: assign(({ context, event }) =>
+    storeDiscardedUnitChange: assign(({ context, event }) =>
       event.type === 'xstate.done.actor.loadUnitDefinition'
-        ? {
-            unit: event.output,
-            nextUnit: event.output,
-            savingUnit: undefined,
-            savingComponentIds: undefined,
-            savingComponentKind: undefined,
-            savingComponentIntent: undefined,
-            savingSecrets: undefined,
-            error: undefined,
-          }
-        : context
+        ? { savedUnitChangedOnDiscard: isEqual(event.output, context.unit) ? undefined : true }
+        : {}
     ),
-    storePersistedUnitDefinition: assign(({ context, event }) => {
-      if (event.type !== 'xstate.done.actor.persistUnitDefinition') {
-        return {};
+    notifySavedUnitChanged: getPlaceholderFor(createNotifySavedUnitChangedAction),
+    raiseUnitEdited: raise({ type: 'unit.edited' }),
+    storeLoadedUnitDefinition: assign(({ context, event }) => {
+      if (event.type !== 'xstate.done.actor.loadUnitDefinition') {
+        return context;
       }
       return {
-        unit: event.output.unitDefinition,
-        nextUnit: event.output.unitDefinition,
-        savingUnit: undefined,
-        savingComponentIds: undefined,
-        savingComponentKind: undefined,
-        savingComponentIntent: undefined,
-        savingSecrets: undefined,
-        processingRollbackUnit: undefined,
-        processingSaveIds: undefined,
+        unit: event.output,
+        nextUnit: event.output,
+        draftDestinations: {},
+        flyoutStagedUnit: undefined,
+        routingDiagnostics: [],
+        processingDiagnostics: [],
+        reservedIds: undefined,
+        routingSignalEdits: undefined,
+        saveOutcomeUnknown: undefined,
+        discardError: undefined,
         error: undefined,
       };
     }),
+    storePersistedUnitDefinition: assign(({ event }) =>
+      event.type === 'xstate.done.actor.persistUnitDefinition'
+        ? contextForStoredUnit(event.output)
+        : {}
+    ),
+    discardLocally: assign(({ context }) => ({
+      nextUnit: context.unit,
+      draftDestinations: {},
+      flyoutStagedUnit: undefined,
+      routingDiagnostics: [],
+      processingDiagnostics: [],
+      reservedIds: undefined,
+      routingSignalEdits: undefined,
+      discardError: undefined,
+      savedUnitChangedOnDiscard: undefined,
+      error: undefined,
+    })),
+    clearDiscardError: assign({ discardError: undefined }),
+    storeDiscardFailure: assign({
+      discardError: ({ event }) =>
+        event.type === 'xstate.error.actor.loadUnitDefinition'
+          ? getFormattedError(event.error)
+          : undefined,
+    }),
+    storeSaveDiagnostics: assign(({ context, event }) => {
+      if (
+        event.type !== 'xstate.error.actor.validateUnitDefinition' &&
+        event.type !== 'xstate.error.actor.persistUnitDefinition'
+      ) {
+        return {};
+      }
+      const { error } = event;
+      return {
+        routingDiagnostics: getRoutingDiagnostics(error, context.nextUnit),
+        processingDiagnostics: getProcessingDiagnostics(error, context.nextUnit),
+        ...(event.type === 'xstate.error.actor.persistUnitDefinition'
+          ? {
+              // Without a Kibana error response the PUT may still land. A later rejected save
+              // does not undo an earlier one that may have landed.
+              saveOutcomeUnknown: context.saveOutcomeUnknown || !isKibanaErrorResponse(error),
+            }
+          : {}),
+      };
+    }),
+    storeCheckDiagnostics: assign(({ context, event }) =>
+      event.type === 'unit.check.invalid'
+        ? {
+            routingDiagnostics: traceRoutingDiagnostics(event.diagnostics, context.nextUnit),
+            processingDiagnostics: traceProcessingDiagnostics(event.diagnostics, context.nextUnit),
+          }
+        : {}
+    ),
     storeUnitFailure: assign({
       error: ({ event }) =>
         event.type === 'xstate.error.actor.loadUnitDefinition' ||
@@ -216,18 +332,13 @@ export const canvasStateMachine = setup({
         event.type === 'xstate.error.actor.persistUnitDefinition'
           ? getFormattedError(event.error)
           : undefined,
-      savingSecrets: undefined,
-    }),
-    rollbackToPersistedUnit: assign({
-      nextUnit: ({ context }) => context.unit,
-      savingUnit: undefined,
-      savingSecrets: undefined,
+      routingDiagnostics: [],
+      processingDiagnostics: [],
     }),
     notifyUnitFailure: getPlaceholderFor(createNotifyUnitFailureAction),
     notifyUnitSaved: getPlaceholderFor(createNotifyUnitSavedAction),
-    holdCreateHistory: getPlaceholderFor(createHoldCreateHistoryAction),
+    recordHistory: getPlaceholderFor(createRecordHistoryAction),
     resetHistory: getPlaceholderFor(createResetHistoryAction),
-    discardCreateHistory: getPlaceholderFor(createDiscardCreateHistoryAction),
     notifySourcesUnitSaveStarted: sendTo(
       ({ context }) => context.sourcesRef,
       () => ({ type: 'unit.save.started' as const })
@@ -244,119 +355,13 @@ export const canvasStateMachine = setup({
       ({ context }) => context.destinationsRef,
       () => ({ type: 'unit.save.finished' as const })
     ),
-    syncLoadedUnitToSources: sendTo(
-      ({ context }) => context.sourcesRef,
-      ({ event }) => {
-        if (event.type !== 'xstate.done.actor.loadUnitDefinition') {
-          throw new Error('Expected a loaded unit definition');
-        }
-        return { type: 'unit.loaded' as const, unitDefinition: event.output };
-      }
-    ),
-    syncLoadedUnitToDestinations: sendTo(
+    notifyDestinationStaged: sendTo(
       ({ context }) => context.destinationsRef,
-      ({ event }) => {
-        if (event.type !== 'xstate.done.actor.loadUnitDefinition') {
-          throw new Error('Expected a loaded unit definition');
-        }
-        return { type: 'unit.loaded' as const, unitDefinition: event.output };
-      }
+      () => ({ type: 'unit.staged' as const })
     ),
-    syncStagedUnitToSources: sendTo(
+    notifySourceStaged: sendTo(
       ({ context }) => context.sourcesRef,
-      ({ event }) => {
-        if (event.type !== 'unit.stage') {
-          throw new Error('Expected a staged unit definition');
-        }
-        return { type: 'unit.loaded' as const, unitDefinition: event.unitDefinition };
-      }
-    ),
-    syncStagedUnitToDestinations: sendTo(
-      ({ context }) => context.destinationsRef,
-      ({ event }) => {
-        if (event.type !== 'unit.stage') {
-          throw new Error('Expected a staged unit definition');
-        }
-        return { type: 'unit.loaded' as const, unitDefinition: event.unitDefinition };
-      }
-    ),
-    syncSavedUnitToOriginator: sendTo(
-      ({ context }) =>
-        context.savingComponentKind === 'destination'
-          ? context.destinationsRef
-          : context.sourcesRef,
-      ({ context, event }) => {
-        if (event.type !== 'xstate.done.actor.persistUnitDefinition') {
-          throw new Error('Expected a persisted unit definition');
-        }
-        const componentIds = context.savingComponentIds;
-        if (context.savingComponentKind === 'source' && componentIds?.length) {
-          return {
-            type: 'unit.persisted' as const,
-            sourceIds: componentIds,
-            unitDefinition: event.output.unitDefinition,
-          };
-        }
-        if (context.savingComponentKind === 'destination' && componentIds?.length) {
-          return {
-            type: 'unit.persisted' as const,
-            destinationIds: componentIds,
-            unitDefinition: event.output.unitDefinition,
-          };
-        }
-        return { type: 'unit.loaded' as const, unitDefinition: event.output.unitDefinition };
-      }
-    ),
-    syncSavedUnitToPeer: sendTo(
-      ({ context }) =>
-        context.savingComponentKind === 'destination'
-          ? context.sourcesRef
-          : context.destinationsRef,
-      ({ event }) => {
-        if (event.type !== 'xstate.done.actor.persistUnitDefinition') {
-          throw new Error('Expected a persisted unit definition');
-        }
-        return { type: 'unit.loaded' as const, unitDefinition: event.output.unitDefinition };
-      }
-    ),
-    syncComponentSaveFailure: sendTo(
-      ({ context }) =>
-        context.savingComponentKind === 'destination'
-          ? context.destinationsRef
-          : context.sourcesRef,
-      ({ context, event }) => {
-        const intent = context.savingComponentIntent;
-        const componentIds = context.savingComponentIds ?? [];
-        if (
-          !context.savingComponentKind ||
-          componentIds.length === 0 ||
-          (intent !== 'create' && intent !== 'delete')
-        ) {
-          throw new Error('Expected a unit component mutation to be saving');
-        }
-        const message =
-          event.type === 'xstate.error.actor.validateUnitDefinition' ||
-          event.type === 'xstate.error.actor.persistUnitDefinition'
-            ? getFormattedError(event.error).message
-            : i18n.translate('xpack.streams.streamDetailCanvas.unitSaveFailedErrorMessage', {
-                defaultMessage: 'Unable to save the streams configuration.',
-              });
-        return context.savingComponentKind === 'source'
-          ? {
-              type: 'unit.persistenceFailed' as const,
-              sourceIds: componentIds,
-              unitDefinition: context.unit,
-              message,
-              intent,
-            }
-          : {
-              type: 'unit.persistenceFailed' as const,
-              destinationIds: componentIds,
-              unitDefinition: context.unit,
-              message,
-              intent,
-            };
-      }
+      () => ({ type: 'unit.staged' as const })
     ),
     stopProcessingFlyout: stopChild(PROCESSING_FLYOUT_ID),
     clearProcessingFlyout: assign({ processingFlyout: undefined }),
@@ -364,45 +369,110 @@ export const canvasStateMachine = setup({
       if (event.type !== 'processing.open') {
         return {};
       }
-      const opening = getProcessingFlyoutOpening(context.nextUnit, event, self);
+      const opening = getProcessingFlyoutOpening(
+        context.nextUnit,
+        event,
+        self,
+        usedComponentIds(context.unit)
+      );
       if (!opening) {
         return {};
       }
       const { input, line } = opening;
-      const ref = spawn('processingFlyoutMachine', { id: PROCESSING_FLYOUT_ID, input });
+      const processorIds = new Set(input.processors.map(({ id }) => id));
+      const ref = spawn('processingFlyoutMachine', {
+        id: PROCESSING_FLYOUT_ID,
+        input: {
+          ...input,
+          diagnostics: context.processingDiagnostics?.filter(({ processorId }) =>
+            processorIds.has(processorId)
+          ),
+        },
+      });
       return { processingFlyout: { slot: input.slot, ref, ...(line ? { line } : {}) } };
     }),
-    prepareProcessingSave: assign((args) => getProcessingSaveUpdate(args)),
+    stageProcessingDraft: assign((args) => getProcessingStageUpdate(args)),
+    markFlyoutStagedUnit: assign({ flyoutStagedUnit: ({ context }) => context.nextUnit }),
     notifyProcessingSaved,
-    notifyProcessingSaveFailed,
     rejectMissingSlotProcessingSave,
     rejectBusyProcessingSave,
-    restoreProcessingRollback: assign((args) => getProcessingRollbackUpdate(args)),
-    syncRoutingEditMode: assign({
-      editingRoute: ({ context, event }) => {
-        switch (event.type) {
-          case 'routing.edit.open':
-            return [event.edgeId, event.mode] satisfies RouteEdit;
-
-          case 'routing.edit.close':
-            return [undefined, undefined] satisfies Partial<RouteEdit>;
-
-          default:
-            return context.editingRoute;
-        }
-      },
+    stopRoutingFlyout: stopChild(ROUTING_FLYOUT_ID),
+    clearRoutingFlyout: assign({ routingFlyout: undefined }),
+    openRoutingFlyout: assign(({ context, event, spawn, self }) => {
+      if (event.type !== 'routing.open') {
+        return {};
+      }
+      const { target, readOnly = false } = event;
+      const input = getRoutingFlyoutInput(
+        context.nextUnit,
+        target,
+        self,
+        readOnly,
+        context.routingDiagnostics
+      );
+      if (!input) {
+        return { routingFlyout: { target } };
+      }
+      const ref = spawn('routingFlyoutMachine', { id: ROUTING_FLYOUT_ID, input });
+      return { routingFlyout: { target, ref } };
     }),
+    stageRoutingDraft: assign((args) => getRoutingStageUpdate(args)),
+    /** Runs before each edit, so ids it removes from `nextUnit` stay reserved. */
+    reserveComponentIds: assign(({ context }) => ({ reservedIds: getReservedIds(context) })),
+    syncNextUnitToSources: sendTo(
+      ({ context }) => context.sourcesRef,
+      ({ context }) => ({
+        type: 'unit.loaded' as const,
+        unitDefinition: context.nextUnit,
+        persistedUnitDefinition: context.unit,
+        reservedIds: getReservedIds(context),
+      })
+    ),
+    syncNextUnitToDestinations: sendTo(
+      ({ context }) => context.destinationsRef,
+      ({ context }) => ({
+        type: 'unit.loaded' as const,
+        unitDefinition: context.nextUnit,
+        persistedUnitDefinition: context.unit,
+        reservedIds: getReservedIds(context),
+      })
+    ),
+    notifyRoutingStaged,
+    rejectMissingRoutingSave,
+    rejectBusyRoutingSave,
   },
   guards: {
-    hasUnsavedUnitChanges: ({ context }) => context.unit !== context.nextUnit,
+    canSaveUnit: and(['hasUnitChanges', 'isDestinationKeyIdle']),
+    hasUnitChanges: ({ context }) => hasUnitChanges(context),
+    /** A local Discard would rest on a saved unit that the unanswered Save may have replaced. */
+    saveOutcomeUnknown: ({ context }) => context.saveOutcomeUnknown === true,
+    /** With no changes left, Discard and the leave prompt are off, so only a reload shows what the Save did. */
+    shouldResyncSavedUnit: and([
+      'saveOutcomeUnknown',
+      not('hasUnitChanges'),
+      'isDestinationKeyIdle',
+    ]),
+    isDestinationKeyIdle: ({ context }) => {
+      const destinations = context.destinationsRef.getSnapshot();
+      return (
+        !destinations.matches({ configuring: 'preparingApiKey' }) &&
+        !destinations.matches({ configuring: 'checkingRemoteDestination' })
+      );
+    },
     canEditUnit: and([
       not(stateIn({ ready: { unit: 'validating' } })),
       not(stateIn({ ready: { unit: 'persisting' } })),
+      not(stateIn({ ready: { unit: 'discarding' } })),
+      not(stateIn({ ready: { unit: 'reloading' } })),
+      not(stateIn({ ready: { unit: 'resyncing' } })),
     ]),
-    isSavingComponentChange: ({ context }) => (context.savingComponentIds?.length ?? 0) > 0,
-    isSavingConnection: ({ context }) => context.savingComponentIntent === 'connect',
-    isSavingProcessing,
+    isSourceCreate: ({ event }) =>
+      event.type === 'unit.changed' && event.intent === 'create' && 'sourceIds' in event,
+    isDestinationCreate: ({ event }) =>
+      event.type === 'unit.changed' && event.intent === 'create' && 'destinationIds' in event,
     canApplyProcessingDraft,
+    processingDraftChangesUnit,
+    canApplyRoutingDraft,
   },
 }).createMachine({
   id: 'canvasMachine',
@@ -432,9 +502,32 @@ export const canvasStateMachine = setup({
         'nodes.positions.change': {
           actions: 'storeNodePositions',
         },
+        'nodes.positions.restore': {
+          actions: 'restoreNodePositions',
+        },
+        'unit.check.invalid': {
+          actions: 'storeCheckDiagnostics',
+        },
         'unit.stage': {
           guard: 'canEditUnit',
-          actions: ['storeNextUnit', 'syncStagedUnitToSources', 'syncStagedUnitToDestinations'],
+          actions: [
+            'reserveComponentIds',
+            'storeNextUnit',
+            'syncNextUnitToSources',
+            'syncNextUnitToDestinations',
+            'raiseUnitEdited',
+          ],
+        },
+        'unit.restore': {
+          guard: 'canEditUnit',
+          actions: [
+            'reserveComponentIds',
+            'storeNextUnit',
+            'restoreRoutingSignalEdits',
+            'syncNextUnitToSources',
+            'syncNextUnitToDestinations',
+            'raiseUnitEdited',
+          ],
         },
         'flyout.open': {
           actions: [
@@ -497,24 +590,48 @@ export const canvasStateMachine = setup({
             raise({ type: 'url.sync', replace: true }),
           ],
         },
-        'routing.*': {
-          actions: [
-            {
-              type: 'syncRoutingEditMode',
-            },
-          ],
+        'routing.open': {
+          actions: [...CLOSE_ROUTING_FLYOUT, 'openRoutingFlyout'],
         },
+        'routing.close': {
+          actions: CLOSE_ROUTING_FLYOUT,
+        },
+        // Staged like any other canvas edit: the rules are persisted when the canvas is saved.
+        'routing.save': [
+          {
+            guard: and(['canEditUnit', 'canApplyRoutingDraft']),
+            actions: [
+              'reserveComponentIds',
+              'stageRoutingDraft',
+              'markFlyoutStagedUnit',
+              'syncNextUnitToSources',
+              'syncNextUnitToDestinations',
+              'notifyRoutingStaged',
+              ...CLOSE_ROUTING_FLYOUT,
+              'raiseUnitEdited',
+            ],
+          },
+          { guard: 'canEditUnit', actions: 'rejectMissingRoutingSave' },
+          { actions: 'rejectBusyRoutingSave' },
+        ],
         'processing.open': {
           actions: [...CLOSE_PROCESSING_FLYOUT, 'openProcessingFlyout'],
         },
         'processing.close': {
           actions: CLOSE_PROCESSING_FLYOUT,
         },
-        // Only reached while the unit is loading or saving; the unit states below
-        // accept the request when they can persist it.
-        'processing.save': {
-          actions: 'rejectBusyProcessingSave',
-        },
+        'processing.save': [
+          {
+            guard: and(['canEditUnit', 'canApplyProcessingDraft', 'processingDraftChangesUnit']),
+            actions: ['recordHistory', ...APPLY_PROCESSING_DRAFT],
+          },
+          {
+            guard: and(['canEditUnit', 'canApplyProcessingDraft']),
+            actions: APPLY_PROCESSING_DRAFT,
+          },
+          { guard: 'canEditUnit', actions: 'rejectMissingSlotProcessingSave' },
+          { actions: 'rejectBusyProcessingSave' },
+        ],
       },
       states: {
         unit: {
@@ -529,8 +646,9 @@ export const canvasStateMachine = setup({
                   target: 'ready',
                   actions: [
                     'storeLoadedUnitDefinition',
-                    'syncLoadedUnitToSources',
-                    'syncLoadedUnitToDestinations',
+                    'syncNextUnitToSources',
+                    'syncNextUnitToDestinations',
+                    'resetHistory',
                   ],
                 },
                 onError: {
@@ -547,24 +665,33 @@ export const canvasStateMachine = setup({
             ready: {
               entry: ['notifySourcesUnitSaveFinished', 'notifyDestinationsUnitSaveFinished'],
               on: {
-                'unit.changed': {
-                  target: 'validating',
-                  actions: ['prepareChangedUnitSave', 'holdCreateHistory'],
-                },
+                'unit.changed': COMPONENT_CHANGE_TRANSITIONS,
+                'unit.edited': RESYNC_TRANSITION,
                 'unit.save': {
-                  guard: 'hasUnsavedUnitChanges',
+                  guard: 'canSaveUnit',
                   target: 'validating',
-                  actions: 'prepareUnitSave',
                 },
-                'processing.save': [
-                  {
-                    guard: 'canApplyProcessingDraft',
-                    target: 'validating',
-                    actions: 'prepareProcessingSave',
-                  },
-                  { actions: 'rejectMissingSlotProcessingSave' },
-                ],
+                'unit.discard': DISCARD_TRANSITIONS,
                 'unit.reload': { target: 'reloading' },
+              },
+            },
+            // An edit back to the saved unit after an unanswered Save. Not a Discard: a failure
+            // keeps the outcome unknown and stays silent.
+            resyncing: {
+              entry: ['notifySourcesUnitSaveStarted', 'notifyDestinationsUnitSaveStarted'],
+              invoke: {
+                id: 'loadUnitDefinition',
+                src: 'loadUnitDefinition',
+                onDone: {
+                  target: 'ready',
+                  actions: [
+                    'storeDiscardedUnitChange',
+                    'storeLoadedUnitDefinition',
+                    ...FINISH_DISCARD,
+                    'notifySavedUnitChanged',
+                  ],
+                },
+                onError: { target: 'ready' },
               },
             },
             reloading: {
@@ -576,8 +703,9 @@ export const canvasStateMachine = setup({
                   target: 'ready',
                   actions: [
                     'storeLoadedUnitDefinition',
-                    'syncLoadedUnitToSources',
-                    'syncLoadedUnitToDestinations',
+                    'syncNextUnitToSources',
+                    'syncNextUnitToDestinations',
+                    'resetHistory',
                   ],
                 },
                 onError: {
@@ -590,10 +718,7 @@ export const canvasStateMachine = setup({
               entry: ['notifySourcesUnitSaveFinished', 'notifyDestinationsUnitSaveFinished'],
               on: {
                 'unit.reload': { target: 'reloading' },
-                'unit.changed': {
-                  target: 'validating',
-                  actions: ['prepareChangedUnitSave', 'holdCreateHistory'],
-                },
+                'unit.changed': COMPONENT_CHANGE_TRANSITIONS,
               },
             },
             validating: {
@@ -601,77 +726,62 @@ export const canvasStateMachine = setup({
               invoke: {
                 id: 'validateUnitDefinition',
                 src: 'validateUnitDefinition',
-                input: ({ context }) => context.savingUnit ?? context.nextUnit,
+                input: ({ context }): UnitValidationInput => ({ unit: context.nextUnit }),
                 onDone: {
                   target: 'persisting',
                 },
-                onError: SAVE_FAILURE_TRANSITIONS,
+                onError: SAVE_FAILURE_TRANSITION,
               },
             },
             persisting: {
               invoke: {
                 id: 'persistUnitDefinition',
                 src: 'persistUnitDefinition',
-                input: ({ context }) => ({
-                  unit: context.savingUnit ?? context.nextUnit,
-                  secrets: context.savingSecrets,
-                }),
-                onDone: [
-                  {
-                    guard: 'isSavingProcessing',
-                    target: 'ready',
-                    // Notify while the processing intent is still set.
-                    // storePersistedUnitDefinition clears it.
-                    actions: [
-                      'syncSavedUnitToOriginator',
-                      'syncSavedUnitToPeer',
-                      'notifyUnitSaved',
-                      'notifyProcessingSaved',
-                      ...CLOSE_PROCESSING_FLYOUT,
-                      // Undo must not restore a unit from before the deployed processing.
-                      'resetHistory',
-                      'storePersistedUnitDefinition',
-                    ],
-                  },
-                  {
-                    target: 'ready',
-                    // Sync while the saving component is still set. storePersistedUnitDefinition
-                    // clears it, and a later sync would tell the source or destination
-                    // machine the unit merely reloaded, leaving its create flow on "saving".
-                    actions: [
-                      'syncSavedUnitToOriginator',
-                      'syncSavedUnitToPeer',
-                      'notifyUnitSaved',
-                      // Reset after a successful persist so undo cannot restore a destination / source
-                      // whose API key was already revoked on save.
-                      'resetHistory',
-                      'storePersistedUnitDefinition',
-                    ],
-                  },
-                ],
-                onError: SAVE_FAILURE_TRANSITIONS,
+                input: ({ context }) => getUnitSaveRequest(context),
+                onDone: {
+                  target: 'ready',
+                  actions: [
+                    'storePersistedUnitDefinition',
+                    'syncNextUnitToSources',
+                    'syncNextUnitToDestinations',
+                    'notifyUnitSaved',
+                    'resetHistory',
+                  ],
+                },
+                onError: SAVE_FAILURE_TRANSITION,
+              },
+            },
+            discarding: {
+              entry: [
+                'clearDiscardError',
+                'notifySourcesUnitSaveStarted',
+                'notifyDestinationsUnitSaveStarted',
+              ],
+              invoke: {
+                id: 'loadUnitDefinition',
+                src: 'loadUnitDefinition',
+                onDone: {
+                  target: 'ready',
+                  actions: [
+                    'storeDiscardedUnitChange',
+                    'storeLoadedUnitDefinition',
+                    ...FINISH_DISCARD,
+                    'notifySavedUnitChanged',
+                  ],
+                },
+                onError: { target: 'ready', actions: 'storeDiscardFailure' },
               },
             },
             saveFailed: {
               entry: ['notifySourcesUnitSaveFinished', 'notifyDestinationsUnitSaveFinished'],
               on: {
-                'unit.changed': {
-                  target: 'validating',
-                  actions: ['prepareChangedUnitSave', 'holdCreateHistory'],
-                },
+                'unit.changed': COMPONENT_CHANGE_TRANSITIONS,
+                'unit.edited': RESYNC_TRANSITION,
                 'unit.save': {
-                  guard: 'hasUnsavedUnitChanges',
+                  guard: 'canSaveUnit',
                   target: 'validating',
-                  actions: 'prepareUnitSave',
                 },
-                'processing.save': [
-                  {
-                    guard: 'canApplyProcessingDraft',
-                    target: 'validating',
-                    actions: 'prepareProcessingSave',
-                  },
-                  { actions: 'rejectMissingSlotProcessingSave' },
-                ],
+                'unit.discard': DISCARD_TRANSITIONS,
                 'unit.reload': { target: 'reloading' },
               },
             },
@@ -686,15 +796,11 @@ export const canvasStateMachine = setup({
       urlState: defaultCanvasUrlState,
       unit: unitDefinition,
       nextUnit: unitDefinition,
-      savingUnit: undefined,
-      savingComponentIds: undefined,
-      savingComponentKind: undefined,
-      savingComponentIntent: undefined,
+      draftDestinations: {},
       // Kept in the Canvas parent so API-backed coordinates can be loaded and
       // persisted alongside the unit without changing the graph components.
       nodePositions: {},
       error: undefined,
-      editingRoute: [],
       sourcesRef: spawn('sourcesMachine', {
         input: {
           unitDefinition,
@@ -706,6 +812,7 @@ export const canvasStateMachine = setup({
         input: {
           unitDefinition,
           parentRef: self,
+          checkRemoteBeforeStaging: true,
         },
       }),
     };
@@ -716,6 +823,8 @@ export function createCanvasMachineImplementations({
   core,
   urlStateStorageContainer,
   apiKeyGenerationDeps,
+  timeState,
+  timeState$,
   loadSourceEnvironment,
   loadUnitDefinition,
   validateUnitDefinition = validateCanvasUnitDefinition,
@@ -732,7 +841,12 @@ export function createCanvasMachineImplementations({
         apiKeyGenerationDeps,
         loadSourceEnvironment,
       }),
-      destinationsMachine: createDestinationsMachineActor({ core, apiKeyGenerationDeps }),
+      destinationsMachine: createDestinationsMachineActor({
+        core,
+        apiKeyGenerationDeps,
+        timeState,
+        timeState$,
+      }),
       loadUnitDefinition: createLoadUnitDefinitionActor({ loadUnitDefinition }),
       validateUnitDefinition: createValidateUnitDefinitionActor({ validateUnitDefinition }),
       persistUnitDefinition: createPersistUnitDefinitionActor({ persistUnitDefinition }),
@@ -741,9 +855,9 @@ export function createCanvasMachineImplementations({
       syncUrlState: createUrlSyncAction({ urlStateStorageContainer }),
       notifyUnitFailure: createNotifyUnitFailureAction({ core }),
       notifyUnitSaved: createNotifyUnitSavedAction({ core }),
-      holdCreateHistory: createHoldCreateHistoryAction(createHistoryRef),
+      notifySavedUnitChanged: createNotifySavedUnitChangedAction({ core }),
+      recordHistory: createRecordHistoryAction(createHistoryRef),
       resetHistory: createResetHistoryAction(createHistoryRef),
-      discardCreateHistory: createDiscardCreateHistoryAction(createHistoryRef),
     },
   };
 }
@@ -765,11 +879,15 @@ function createSourcesMachineActor({
 function createDestinationsMachineActor({
   core,
   apiKeyGenerationDeps,
-}: Pick<CanvasStateServiceDeps, 'core' | 'apiKeyGenerationDeps'>) {
+  timeState,
+  timeState$,
+}: Pick<CanvasStateServiceDeps, 'core' | 'apiKeyGenerationDeps' | 'timeState' | 'timeState$'>) {
   return destinationsStateMachine.provide(
     createDestinationsMachineImplementations({
       toasts: core.notifications.toasts,
       apiKeyGenerationDeps,
+      timeState,
+      timeState$,
     })
   );
 }
@@ -782,30 +900,12 @@ function createLoadUnitDefinitionActor({
   return fromPromise(async () => loadUnitDefinition());
 }
 
-async function validateCanvasUnitDefinition(unitDefinition: Unit): Promise<void> {
-  const sourceIds = getUnitSources(unitDefinition).map(({ id }) => id);
-  if (new Set(sourceIds).size !== sourceIds.length) {
-    throw new Error(
-      i18n.translate('xpack.streams.streamDetailCanvas.duplicateSourceIdsErrorMessage', {
-        defaultMessage: 'Source IDs must be unique.',
-      })
-    );
-  }
-  const destinationIds = getUnitDestinations(unitDefinition).map(({ id }) => id);
-  if (new Set(destinationIds).size !== destinationIds.length) {
-    throw new Error(
-      i18n.translate('xpack.streams.streamDetailCanvas.duplicateDestinationIdsErrorMessage', {
-        defaultMessage: 'Destination IDs must be unique.',
-      })
-    );
-  }
-  if (getPipelinesWithoutDestinations(unitDefinition).length > 0) {
-    throw new Error(
-      i18n.translate('xpack.streams.streamDetailCanvas.unconnectedProcessingErrorMessage', {
-        defaultMessage:
-          'Connect each processing node to a destination before saving. To remove a processing node, delete all of its processors.',
-      })
-    );
+async function validateCanvasUnitDefinition({
+  unit: unitDefinition,
+}: UnitValidationInput): Promise<void> {
+  const [problem] = getUnitProblems(unitDefinition);
+  if (problem) {
+    throw new Error(problem.message);
   }
 }
 
@@ -814,91 +914,69 @@ function createValidateUnitDefinitionActor({
 }: {
   validateUnitDefinition: NonNullable<CanvasStateServiceDeps['validateUnitDefinition']>;
 }) {
-  return fromPromise(async ({ input }: { input: Unit }) => validateUnitDefinition(input));
+  return fromPromise(async ({ input }: { input: UnitValidationInput }) =>
+    validateUnitDefinition(input)
+  );
 }
 
 function createPersistUnitDefinitionActor({
   persistUnitDefinition,
-}: {
-  persistUnitDefinition: UnitRepository['persist'];
-}) {
+}: Pick<CanvasStateServiceDeps, 'persistUnitDefinition'>) {
   return fromPromise(
-    async ({ input }: { input: { unit: Unit; secrets?: StreamsUnit.Secrets } }) => ({
-      unitDefinition: await persistUnitDefinition(input.unit, input.secrets),
+    async ({
+      input: { unit, secrets },
+    }: {
+      input: UnitSaveRequest;
+    }): Promise<CanvasSaveResult> => ({
+      unit: await persistUnitDefinition(
+        unit,
+        Object.keys(secrets).length > 0 ? secrets : undefined
+      ),
     })
   );
 }
 
-function createHoldCreateHistoryAction(createHistoryRef: CanvasCreateHistoryRef) {
-  return ({ context }: ActionArgs<CanvasState, CanvasUrlEvent, CanvasUrlEvent>) => {
-    if (context.savingComponentIntent === 'create') {
-      createHistoryRef.current.hold();
-    }
-  };
+function createRecordHistoryAction(createHistoryRef: CanvasCreateHistoryRef) {
+  return () => createHistoryRef.current.record();
 }
 
 function createResetHistoryAction(createHistoryRef: CanvasCreateHistoryRef) {
-  return () => {
-    createHistoryRef.current.reset();
-  };
-}
-
-function createDiscardCreateHistoryAction(createHistoryRef: CanvasCreateHistoryRef) {
-  return ({ context }: ActionArgs<CanvasState, CanvasUrlEvent, CanvasUrlEvent>) => {
-    if (context.savingComponentIntent === 'create') {
-      createHistoryRef.current.discard();
-    }
-  };
+  return () => createHistoryRef.current.reset();
 }
 
 function createNotifyUnitSavedAction({ core }: Pick<CanvasStateServiceDeps, 'core'>) {
-  return ({ context }: ActionArgs<CanvasState, CanvasUrlEvent, CanvasUrlEvent>) => {
-    if (context.savingComponentIntent === 'processing') {
-      core.notifications.toasts.addSuccess({ title: processingSavedToastTitle });
-      return;
-    }
-    // Source and destination creates already toast their own success. This confirms
-    // the canvas Save action, which is the only persist with no component attached.
-    if (context.savingComponentKind || context.savingComponentIntent) {
-      return;
-    }
+  return () => {
     core.notifications.toasts.addSuccess({
-      title: i18n.translate('xpack.streams.streamDetailCanvas.unitSavedSuccessTitle', {
-        defaultMessage: 'Unit saved successfully',
+      title: i18n.translate('xpack.streams.streamDetailCanvas.mapSavedSuccessTitle', {
+        defaultMessage: 'Map saved',
       }),
     });
   };
 }
 
-function createNotifyUnitFailureAction({ core }: Pick<CanvasStateServiceDeps, 'core'>) {
-  return ({ context, event }: ActionArgs<CanvasState, CanvasUrlEvent, CanvasUrlEvent>) => {
-    // A failed destination create shows its error in the create modal. Load errors always
-    // toast, even though a rollback leaves the stale create intent in context.
-    if (
-      (event.type === 'xstate.error.actor.validateUnitDefinition' ||
-        event.type === 'xstate.error.actor.persistUnitDefinition') &&
-      context.savingComponentKind === 'destination' &&
-      context.savingComponentIntent === 'create'
-    ) {
+function createNotifySavedUnitChangedAction({ core }: Pick<CanvasStateServiceDeps, 'core'>) {
+  return ({ context }: ActionArgs<CanvasState, CanvasUrlEvent, CanvasUrlEvent>) => {
+    if (!context.savedUnitChangedOnDiscard) {
       return;
     }
+    core.notifications.toasts.addWarning({
+      title: getSavedUnitChangedTitle(),
+      text: getSavedUnitChangedText(),
+    });
+  };
+}
+
+function createNotifyUnitFailureAction({ core }: Pick<CanvasStateServiceDeps, 'core'>) {
+  return ({ event }: ActionArgs<CanvasState, CanvasUrlEvent, CanvasUrlEvent>) => {
     if (
       event.type === 'xstate.error.actor.loadUnitDefinition' ||
       event.type === 'xstate.error.actor.validateUnitDefinition' ||
       event.type === 'xstate.error.actor.persistUnitDefinition'
     ) {
       core.notifications.toasts.addError(getFormattedError(event.error), {
-        title:
-          context.savingComponentKind === 'destination'
-            ? i18n.translate(
-                'xpack.streams.streamDetailCanvas.destinationsConfigurationErrorMessage',
-                {
-                  defaultMessage: 'Unable to update the destinations configuration',
-                }
-              )
-            : i18n.translate('xpack.streams.streamDetailCanvas.sourcesConfigurationErrorMessage', {
-                defaultMessage: 'Unable to update the sources configuration',
-              }),
+        title: i18n.translate('xpack.streams.streamDetailCanvas.mapConfigurationErrorMessage', {
+          defaultMessage: 'Unable to update the Map configuration',
+        }),
       });
     }
   };

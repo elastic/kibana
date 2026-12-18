@@ -8,6 +8,8 @@
 import type { CoreStart, Logger, SavedObjectsClientContract } from '@kbn/core/server';
 import type { WorkflowsExtensionsServerPluginStart } from '@kbn/workflows-extensions/server';
 import { installSecurityAlertAnalysisWorkflow } from './alert_analysis_workflow/install';
+import type { EndpointWorkflowConsumerFlags } from './endpoint/install';
+import { syncEndpointWorkflows } from './endpoint/install';
 import {
   initSecurityManagedWorkflowsClient,
   type SecurityManagedWorkflowsClient,
@@ -29,6 +31,7 @@ export const installSecurityManagedWorkflowsAndMarkReady = async ({
   workflowsExtensions,
   logger,
   threatIntelSupplyEnabled,
+  experimentalFeatures,
   bootstrapReady,
   core,
 }: {
@@ -40,6 +43,7 @@ export const installSecurityManagedWorkflowsAndMarkReady = async ({
    * managed workflows are uninstalled.
    */
   threatIntelSupplyEnabled: boolean;
+  experimentalFeatures: EndpointWorkflowConsumerFlags;
   /**
    * Resolves after TI bootstrap (templates, migrations, seed). Only awaited when
    * supply is enabled; ignored otherwise.
@@ -61,6 +65,7 @@ export const installSecurityManagedWorkflowsAndMarkReady = async ({
     logger.warn('Failed to install the alert analysis workflow', { error });
   }
 
+  let threatIntelStepFailed = false;
   try {
     if (threatIntelSupplyEnabled) {
       await bootstrapReady;
@@ -78,9 +83,32 @@ export const installSecurityManagedWorkflowsAndMarkReady = async ({
       });
     }
   } catch (error) {
+    threatIntelStepFailed = true;
     logger.warn('Failed to install or uninstall threat intelligence managed workflows', {
       error,
     });
+  }
+
+  try {
+    await syncEndpointWorkflows({
+      managedWorkflowsClient,
+      experimentalFeatures,
+      logger,
+    });
+  } catch (error) {
+    logger.warn('Failed to install or uninstall the endpoint managed workflows', { error });
+  }
+
+  // ready() deletes stored static workflows that were not installed this boot. A failed TI step
+  // (e.g. bootstrap on cold shards) fails before install() runs, so ready() would delete the live TI
+  // workflows as orphans. Alert analysis and endpoint failures happen inside install(), which tracks
+  // the workflow before any Elasticsearch call, so they can't create orphans. All securitySolution
+  // workflows are static, so skipping ready() delays no upgrades; the next boot reconciles.
+  if (threatIntelStepFailed) {
+    logger.warn(
+      'Skipping securitySolution managed workflows ready() because the threat intelligence step failed; orphan cleanup runs on the next boot'
+    );
+    return;
   }
 
   try {

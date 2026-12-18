@@ -44,7 +44,7 @@ apiTest.describe(
         ...INTERNAL_HEADERS,
       };
       await clearInstalledEntityStoreDocuments(esClient);
-      await esClient.indices.delete({ index: ENTRA_SOURCE_INDEX, ignore_unavailable: true });
+      await esClient.indices.deleteDataStream({ name: ENTRA_SOURCE_INDEX }, { ignore: [404] });
     });
 
     apiTest.beforeEach(async ({ apiClient, esClient }) => {
@@ -54,7 +54,7 @@ apiTest.describe(
         query: { match_all: {} },
         ignore_unavailable: true,
       });
-      await esClient.indices.delete({ index: ENTRA_SOURCE_INDEX, ignore_unavailable: true });
+      await esClient.indices.deleteDataStream({ name: ENTRA_SOURCE_INDEX }, { ignore: [404] });
 
       const enable = await apiClient.put(
         ENTITY_STORE_ROUTES.public.RESOLUTION_RULES_ENABLE(
@@ -80,7 +80,7 @@ apiTest.describe(
       );
       expect(disable.statusCode).toBe(200);
 
-      await esClient.indices.delete({ index: ENTRA_SOURCE_INDEX, ignore_unavailable: true });
+      await esClient.indices.deleteDataStream({ name: ENTRA_SOURCE_INDEX }, { ignore: [404] });
     });
 
     apiTest(

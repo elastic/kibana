@@ -1,5 +1,5 @@
 {
-  "sha1": "717f8d7cf7fec1d276c5705c16a01da17a77db94",
+  "sha1": "54815067ed67e2c493b552e60109996369f9c74d",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -10,13 +10,11 @@
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
-        "@cloud-stateful-classic",
-        "@local-serverless-search",
-        "@cloud-serverless-search"
+        "@cloud-stateful-classic"
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/triggers_actions_ui/test/scout/rules/ui/tests/global.setup.ts",
-        "line": 6,
+        "line": 13,
         "column": 1
       }
     },
@@ -373,6 +371,34 @@
       }
     },
     {
+      "id": "11d35ca862c393a-12de01ca3161351",
+      "title": "Legacy Rules redirects redirects /app/rules to the Stack Management rules list",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/triggers_actions_ui/test/scout/rules/ui/tests/rules_legacy_redirect.spec.ts",
+        "line": 20,
+        "column": 27
+      }
+    },
+    {
+      "id": "11d35ca862c393a-189f67c1000c5ba",
+      "title": "Legacy Rules redirects preserves the rule details path when redirecting from /app/rules",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/triggers_actions_ui/test/scout/rules/ui/tests/rules_legacy_redirect.spec.ts",
+        "line": 24,
+        "column": 5
+      }
+    },
+    {
       "id": "bd9490acf6f74e1-9d28720e02e6524",
       "title": "Rules page Logs visibility hides the classic Logs tab when the user lacks rule-type read access",
       "expectedStatus": "passed",
@@ -487,14 +513,12 @@
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
-        "@cloud-stateful-classic",
-        "@local-serverless-search",
-        "@cloud-serverless-search"
+        "@cloud-stateful-classic"
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/triggers_actions_ui/test/scout/rules/ui/tests/global.teardown.ts",
-        "line": 5,
-        "column": 1
+        "line": 11,
+        "column": 31
       }
     }
   ]

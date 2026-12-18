@@ -18,4 +18,6 @@ export interface SavedObjectsDeleteOptions extends SavedObjectsBaseOptions {
   refresh?: MutatingOperationRefreshSetting;
   /** Force deletion of an object that exists in multiple namespaces */
   force?: boolean;
+  /** Delete only if the object still has this version */
+  version?: string;
 }

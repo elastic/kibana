@@ -16,6 +16,7 @@ import {
   ESQL_CLASSIC_SOLUTION_ID,
 } from '@kbn/esql-types';
 import type { ESQLExtensionsRegistry } from '../extensions_registry';
+import { routeSecurity } from './route_security';
 
 const VALID_REGISTRY_SOLUTION_IDS: readonly string[] = [
   ...VALID_SOLUTION_IDS,
@@ -47,12 +48,7 @@ export const registerESQLExtensionsRoute = (
   router.get(
     {
       path: `${REGISTRY_EXTENSIONS_ROUTE}{solutionId}/{query}`,
-      security: {
-        authz: {
-          enabled: false,
-          reason: 'This route delegates authorization to the scoped ES client',
-        },
-      },
+      security: routeSecurity,
       validate: {
         params: schema.object({
           solutionId: schema.oneOf(

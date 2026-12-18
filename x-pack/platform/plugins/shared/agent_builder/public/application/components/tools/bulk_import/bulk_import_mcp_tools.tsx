@@ -7,7 +7,6 @@
 
 import React, { useCallback, useState } from 'react';
 import {
-  EuiBetaBadge,
   EuiButton,
   EuiButtonEmpty,
   EuiFlexGroup,
@@ -16,7 +15,6 @@ import {
   useGeneratedHtmlId,
 } from '@elastic/eui';
 import type { EuiButtonProps, UseEuiTheme } from '@elastic/eui';
-import { i18n } from '@kbn/i18n';
 import { css } from '@emotion/react';
 import { AGENT_BUILDER_UI_EBT } from '@kbn/agent-builder-common';
 import { getEbtProps } from '@kbn/ebt-click';
@@ -41,19 +39,6 @@ const headerStyles = ({ euiTheme }: UseEuiTheme) => css`
   border-block-end: none;
 `;
 
-const TECH_PREVIEW_LABEL = i18n.translate(
-  'xpack.agentBuilder.tools.bulkImportMcp.techPreviewBadgeLabel',
-  { defaultMessage: 'Technical preview' }
-);
-
-const TECH_PREVIEW_DESCRIPTION = i18n.translate(
-  'xpack.agentBuilder.tools.bulkImportMcp.techPreviewBadgeDescription',
-  {
-    defaultMessage:
-      'This functionality is in technical preview and may be changed or removed completely in a future release. Elastic will work to fix any issues, but features in technical preview are not subject to the support SLA of official GA features.',
-  }
-);
-
 const bottomBarStyles = ({ euiTheme }: UseEuiTheme) => css`
   z-index: ${euiTheme.levels.header};
 `;
@@ -63,6 +48,7 @@ const defaultFormValues: BulkImportMcpToolsFormData = {
   tools: [],
   namespace: '',
   labels: [],
+  includeMetadata: false,
 };
 
 export const BulkImportMcpTools: React.FC = () => {
@@ -119,7 +105,7 @@ export const BulkImportMcpTools: React.FC = () => {
 
   const handleImport = useCallback(
     async (data: BulkImportMcpToolsFormData) => {
-      const { connectorId, tools, namespace, labels: tags } = data;
+      const { connectorId, tools, namespace, labels: tags, includeMetadata } = data;
       try {
         const result = await bulkImportTools({
           connectorId,
@@ -127,6 +113,7 @@ export const BulkImportMcpTools: React.FC = () => {
           namespace,
           tags,
           skipExisting: true,
+          includeMetadata,
         });
 
         addSuccessToast({
@@ -172,18 +159,7 @@ export const BulkImportMcpTools: React.FC = () => {
     <FormProvider {...form}>
       <KibanaPageTemplate data-test-subj="agentBuilderBulkImportMcpToolsPage">
         <KibanaPageTemplate.Header
-          pageTitle={
-            <EuiFlexGroup alignItems="center" gutterSize="m" responsive={false}>
-              <EuiFlexItem grow={false}>{labels.tools.bulkImportMcp.title}</EuiFlexItem>
-              <EuiFlexItem grow={false}>
-                <EuiBetaBadge
-                  label={TECH_PREVIEW_LABEL}
-                  tooltipContent={TECH_PREVIEW_DESCRIPTION}
-                  size="m"
-                />
-              </EuiFlexItem>
-            </EuiFlexGroup>
-          }
+          pageTitle={labels.tools.bulkImportMcp.title}
           description={labels.tools.bulkImportMcp.description}
           rightSideItems={[
             renderImportToolsButton({ size: 'm', testSubj: 'bulkImportMcpToolsImportButton' }),

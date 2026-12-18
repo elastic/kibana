@@ -322,6 +322,182 @@ apiTest.describe('Saved queries API', { tag: tags.deploymentAgnostic }, () => {
     }
   );
 
+  // https://github.com/elastic/kibana/issues/309038
+  // Each case seeds the target titles plus decoys that must never match, so a search that is
+  // silently dropped (returning every query) fails on `total` as well as on the titles.
+  const nonAsciiSearchCases: Array<{
+    name: string;
+    search: string;
+    titles: string[];
+    expected: string[];
+  }> = [
+    {
+      name: 'Han only',
+      search: '通信障害',
+      titles: ['通信障害', '通信障害 outage', 'ネットワーク障害', 'unrelated'],
+      expected: ['通信障害', '通信障害 outage'],
+    },
+    {
+      name: 'Han substring',
+      search: '信障',
+      titles: ['通信障害', 'ネットワーク障害', 'unrelated'],
+      expected: ['通信障害'],
+    },
+    {
+      name: 'Han mixed with an uppercase ASCII word',
+      search: '通信障害 OUT',
+      titles: ['通信障害 outage', '通信障害', 'ネットワーク outage', 'unrelated'],
+      expected: ['通信障害 outage'],
+    },
+    {
+      name: 'Hiragana',
+      search: 'ひらがな',
+      titles: ['ひらがなの名前', 'カタカナ', 'unrelated'],
+      expected: ['ひらがなの名前'],
+    },
+    {
+      name: 'Katakana',
+      search: 'テスト',
+      titles: ['テスト', 'テストクエリ', 'クエリ', 'unrelated'],
+      expected: ['テスト', 'テストクエリ'],
+    },
+    {
+      name: 'Katakana substring',
+      search: 'スト',
+      titles: ['テストクエリ', 'クエリ', 'unrelated'],
+      expected: ['テストクエリ'],
+    },
+    {
+      name: 'Hangul',
+      search: '쿼리',
+      titles: ['내 쿼리', '다른 이름', 'unrelated'],
+      expected: ['내 쿼리'],
+    },
+    {
+      name: 'Cyrillic',
+      search: 'Привет',
+      titles: ['Привет мир', 'Прощай мир', 'unrelated'],
+      expected: ['Привет мир'],
+    },
+    {
+      name: 'Cyrillic with different case',
+      search: 'привет',
+      titles: ['Привет мир', 'Прощай мир', 'unrelated'],
+      expected: ['Привет мир'],
+    },
+    {
+      name: 'Cyrillic substring',
+      search: 'ривет',
+      titles: ['Привет мир', 'Прощай мир', 'unrelated'],
+      expected: ['Привет мир'],
+    },
+    {
+      name: 'accented Latin',
+      search: 'café',
+      titles: ['café noir', 'cafe noir', 'unrelated'],
+      expected: ['café noir'],
+    },
+    {
+      name: 'accented Latin typed with combining marks',
+      search: 'cafe\u0301',
+      titles: ['caf\u00e9 noir', 'cafe noir', 'unrelated'],
+      expected: ['caf\u00e9 noir'],
+    },
+    {
+      name: 'Thai substring',
+      search: 'ภาษา',
+      titles: ['ภาษาไทย', 'ชื่ออื่น', 'unrelated'],
+      expected: ['ภาษาไทย'],
+    },
+    {
+      name: 'partial middle word',
+      search: 'my itl 2',
+      titles: ['my title 2', 'my title 3', 'unrelated'],
+      expected: ['my title 2'],
+    },
+    {
+      name: 'a standalone and word',
+      search: 'foo and bar',
+      titles: ['foo and bar', 'foo bar', 'unrelated'],
+      expected: ['foo and bar'],
+    },
+    {
+      name: 'a standalone or word',
+      search: 'foo or bar',
+      titles: ['foo or bar', 'foo bar', 'unrelated'],
+      expected: ['foo or bar'],
+    },
+    {
+      name: 'a standalone not word',
+      search: 'not foo',
+      titles: ['not foo', 'foo', 'unrelated'],
+      expected: ['not foo'],
+    },
+    {
+      name: 'not inside a word',
+      search: 'cannot x',
+      titles: ['cannot x', 'can x', 'unrelated'],
+      expected: ['cannot x'],
+    },
+    {
+      name: 'accented Latin stored with combining marks',
+      search: 'caf\u00e9',
+      titles: ['cafe\u0301 noir', 'cafe noir', 'unrelated'],
+      expected: ['cafe\u0301 noir'],
+    },
+    {
+      name: 'accented Latin typed and stored with combining marks',
+      search: 'cafe\u0301',
+      titles: ['cafe\u0301 noir', 'cafe noir', 'unrelated'],
+      expected: ['cafe\u0301 noir'],
+    },
+    {
+      name: 'Arabic',
+      search: 'استعلام',
+      titles: ['استعلام محفوظ', 'اسم آخر', 'unrelated'],
+      expected: ['استعلام محفوظ'],
+    },
+  ];
+
+  for (const { name, search, titles, expected } of nonAsciiSearchCases) {
+    apiTest(`find: should match non-ASCII titles for ${name} search`, async ({ apiClient }) => {
+      for (const title of titles) {
+        expect(await createQuery(apiClient, { ...mockSavedQuery, title })).toHaveStatusCode(200);
+      }
+
+      const response = await findQueries(apiClient, { search });
+      expect(response).toHaveStatusCode(200);
+      expect(titlesOf(response.body.savedQueries).sort()).toStrictEqual([...expected].sort());
+      expect(response.body.total).toBe(expected.length);
+    });
+  }
+
+  apiTest(
+    'find: should still return every query when the search has no searchable characters',
+    async ({ apiClient }) => {
+      for (const title of ['my title', '通信障害']) {
+        expect(await createQuery(apiClient, { ...mockSavedQuery, title })).toHaveStatusCode(200);
+      }
+
+      const response = await findQueries(apiClient, { search: '<> !?' });
+      expect(response).toHaveStatusCode(200);
+      expect(response.body.total).toBe(2);
+    }
+  );
+
+  apiTest(
+    'find: should keep matching ASCII words of a mixed-script title',
+    async ({ apiClient }) => {
+      for (const title of ['通信障害 outage', 'other']) {
+        expect(await createQuery(apiClient, { ...mockSavedQuery, title })).toHaveStatusCode(200);
+      }
+
+      const response = await findQueries(apiClient, { search: 'outage' });
+      expect(response).toHaveStatusCode(200);
+      expect(titlesOf(response.body.savedQueries)).toStrictEqual(['通信障害 outage']);
+    }
+  );
+
   apiTest('count: should return 200 for saved query count', async ({ apiClient }) => {
     expect(await countQueries(apiClient)).toHaveStatusCode(200);
   });

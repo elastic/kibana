@@ -8,11 +8,13 @@
 import { z } from '@kbn/zod/v4';
 import { platformCoreTools, ToolType } from '@kbn/agent-builder-common';
 import type { BuiltinToolDefinition, ToolHandlerContext } from '@kbn/agent-builder-server';
+import type { Logger } from '@kbn/logging';
 import { i18n } from '@kbn/i18n';
 import { cleanPrompt } from '@kbn/agent-builder-genai-utils/prompts';
 import { errorResult, otherResult } from '@kbn/agent-builder-genai-utils/tools/utils/results';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
 import type { SecurityPluginStart } from '@kbn/security-plugin-types-server';
+import type { PluginStartContract as ActionsPluginStart } from '@kbn/actions-plugin/server';
 import { workflowIdSchema } from '@kbn/workflows-management-plugin/common/lib/workflow_id_schema';
 import { WORKFLOW_YAML_ATTACHMENT_TYPE } from '@kbn/workflows/common/constants';
 import {
@@ -23,6 +25,7 @@ import {
 import { stringify } from 'yaml';
 import { confirmToolCall, hashDefinition } from './utils/confirm_tool_call';
 import { formatCodeBlock } from './utils/code_block';
+import { getSpecProvider } from './utils/get_spec_provider';
 import { findUnsafeSteps, getWorkflowSteps, type UnsafeStep } from './utils/step_risk';
 
 /** `execute_api` selectors for the same operations, so one auto-approval covers both tools. */
@@ -109,6 +112,7 @@ const confirmRun = ({
   toolContext,
   workflowApi,
   getSecurity,
+  getActions,
   yaml,
   workflowId,
   name,
@@ -117,6 +121,7 @@ const confirmRun = ({
   toolContext: ToolHandlerContext;
   workflowApi: WorkflowsServerPluginSetup['management'];
   getSecurity: () => SecurityPluginStart | undefined;
+  getActions: () => ActionsPluginStart | undefined;
   yaml?: string;
   workflowId?: string;
   name?: string;
@@ -154,7 +159,10 @@ const confirmRun = ({
       }
       const parsed = getWorkflowSteps(workflowYaml);
       // Steps that cannot be read are not known to be safe, so ask.
-      const unsafeSteps = 'error' in parsed ? [] : findUnsafeSteps(parsed.steps, interactivity);
+      const unsafeSteps =
+        'error' in parsed
+          ? []
+          : findUnsafeSteps(parsed.steps, interactivity, getSpecProvider(getActions));
       if ('steps' in parsed && unsafeSteps.length === 0) {
         return undefined;
       }
@@ -200,9 +208,13 @@ const confirmRun = ({
 export const executeWorkflowTool = ({
   workflowsManagement,
   getSecurity,
+  getActions,
+  logger,
 }: {
   workflowsManagement: WorkflowsServerPluginSetup;
   getSecurity: () => SecurityPluginStart | undefined;
+  getActions: () => ActionsPluginStart | undefined;
+  logger: Logger;
 }): BuiltinToolDefinition<typeof executeWorkflowSchema> => {
   const { management: workflowApi } = workflowsManagement;
 
@@ -245,6 +257,34 @@ If set to false, or if the workflow does not complete within the timeout, the to
 - Workflows API: https://www.elastic.co/docs/api/doc/kibana/group/endpoint-workflows
 `),
     schema: executeWorkflowSchema,
+    // Hides the tool when Workflows is unavailable or the caller could not run a workflow anyway.
+    // The privilege is per user, so the result is cached per principal. It is a hint only: the
+    // handler checks the privilege again when the tool runs.
+    availability: {
+      cacheMode: 'space-user',
+      handler: async ({ request, spaceId }) => {
+        if (!workflowApi.isWorkflowsAvailable) {
+          return { status: 'unavailable', reason: 'Workflows is not available.' };
+        }
+        try {
+          const canExecute = await hasWorkflowExecutePrivilege({
+            security: getSecurity(),
+            request,
+            spaceId,
+          });
+          return canExecute
+            ? { status: 'available' }
+            : { status: 'unavailable', reason: 'The workflows execute privilege is missing.' };
+        } catch (error) {
+          // A failed lookup must hide only this tool, not break discovery of every tool. The
+          // handler still checks the privilege when the tool runs.
+          logger.warn(
+            `Could not check the workflows execute privilege: ${(error as Error).message}`
+          );
+          return { status: 'unavailable', reason: 'The workflows execute privilege check failed.' };
+        }
+      },
+    },
     annotations: {
       title: 'Execute Workflow',
       readOnlyHint: false,
@@ -318,6 +358,7 @@ If set to false, or if the workflow does not complete within the timeout, the to
         toolContext,
         workflowApi,
         getSecurity,
+        getActions,
         yaml: resolvedYaml,
         workflowId: resolvedWorkflowId,
         name: resolvedName,

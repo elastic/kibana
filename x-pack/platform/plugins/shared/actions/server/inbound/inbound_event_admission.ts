@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { InboundAdmission } from '@kbn/inbound-rate-limiter';
 import type { InboundEventAdmissionConfig } from '../actions_config';
 
 export type InboundEventAdmissionDecision =
@@ -13,47 +14,22 @@ export type InboundEventAdmissionDecision =
 
 /** In-flight slot counts for the inbound hub. One instance per Kibana process. */
 export class InboundEventAdmission {
-  private inFlight = 0;
-  private readonly connectorInFlight = new Map<string, number>();
+  private readonly admission: InboundAdmission;
 
-  constructor(private readonly config: InboundEventAdmissionConfig) {}
+  constructor({ enabled, maxInFlight, maxInFlightPerConnector }: InboundEventAdmissionConfig) {
+    this.admission = new InboundAdmission({
+      enabled,
+      maxInFlight,
+      maxInFlightPerKey: maxInFlightPerConnector,
+    });
+  }
 
-  /**
-   * Reserves a slot when both caps have room. `release` drops both counts once.
-   * Synchronous. Does not allocate per denied key.
-   */
+  /** Reserves a slot when both caps have room. `release` drops both counts once. */
   tryAdmit(connectorKey: string): InboundEventAdmissionDecision {
-    if (!this.config.enabled) {
-      return { allowed: true, release: () => undefined };
+    const decision = this.admission.tryAdmit(connectorKey);
+    if (decision.allowed) {
+      return decision;
     }
-
-    if (this.inFlight >= this.config.maxInFlight) {
-      return { allowed: false, retryAfterSeconds: 1, scope: 'process' };
-    }
-
-    const connectorCount = this.connectorInFlight.get(connectorKey) ?? 0;
-    if (connectorCount >= this.config.maxInFlightPerConnector) {
-      return { allowed: false, retryAfterSeconds: 1, scope: 'connector' };
-    }
-
-    this.inFlight += 1;
-    this.connectorInFlight.set(connectorKey, connectorCount + 1);
-
-    let released = false;
-    const release = () => {
-      if (released) {
-        return;
-      }
-      released = true;
-      this.inFlight = Math.max(0, this.inFlight - 1);
-      const nextCount = (this.connectorInFlight.get(connectorKey) ?? 1) - 1;
-      if (nextCount <= 0) {
-        this.connectorInFlight.delete(connectorKey);
-        return;
-      }
-      this.connectorInFlight.set(connectorKey, nextCount);
-    };
-
-    return { allowed: true, release };
+    return { ...decision, scope: decision.scope === 'key' ? 'connector' : 'process' };
   }
 }

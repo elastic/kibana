@@ -6,9 +6,12 @@
  */
 
 import type { EncryptedSavedObjectsClient } from '@kbn/encrypted-saved-objects-plugin/server';
+import Boom from '@hapi/boom';
+import { isConnectorOutboundActionsEnabled } from '@kbn/connector-specs';
 import type { AuthMode } from '@kbn/connector-specs';
 import type { ActionsClient } from '../actions_client';
 import { BASE_ACTION_API_PATH } from '../../common';
+import { OUTBOUND_ACTIONS_DISABLED_MESSAGE } from './outbound_actions_enabled';
 
 /**
  * OAuth connector secrets stored in encrypted saved objects
@@ -85,7 +88,8 @@ interface BuildEarsAuthorizationUrlParams {
 interface ConnectorWithOAuth {
   actionTypeId: string;
   name: string;
-  config: OAuthConnectorConfig;
+  // The index signature lets the outbound check read the reserved config key.
+  config: OAuthConnectorConfig & Record<string, unknown>;
   secrets: OAuthConnectorSecrets;
 }
 
@@ -155,6 +159,11 @@ export class OAuthAuthorizationService {
     const connector = await this.actionsClient.get({ id: connectorId });
     const config = connector.config as OAuthConnectorConfig;
 
+    // A connector with outbound off does not start an OAuth flow, even when secrets are stored.
+    if (!isConnectorOutboundActionsEnabled(connector)) {
+      throw Boom.badRequest(OUTBOUND_ACTIONS_DISABLED_MESSAGE);
+    }
+
     // Fetch connector with decrypted secrets
     const rawAction =
       await this.encryptedSavedObjectsClient.getDecryptedAsInternalUser<ConnectorWithOAuth>(
@@ -163,6 +172,17 @@ export class OAuthAuthorizationService {
         { namespace }
       );
     const secrets = rawAction.attributes.secrets;
+
+    // The connector was read twice. Check the copy whose secrets are used too, in case outbound
+    // was turned off between the reads.
+    if (
+      !isConnectorOutboundActionsEnabled({
+        actionTypeId: rawAction.attributes.actionTypeId,
+        config: rawAction.attributes.config,
+      })
+    ) {
+      throw Boom.badRequest(OUTBOUND_ACTIONS_DISABLED_MESSAGE);
+    }
 
     // Validate this is an OAuth connector and get the resolved auth type
     const authTypeId = this.validateOAuthConnector(config, secrets, connector.authMode);

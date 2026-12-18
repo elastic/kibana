@@ -74,6 +74,38 @@ describe('ensurePackageKibanaAssetsInstalled', () => {
     expect(toasts.addSuccess).toHaveBeenCalled();
   });
 
+  it('does not show a success toast when "*" installed nothing', async () => {
+    jest.mocked(sendGetPackageInfoByKeyForRq).mockResolvedValue({
+      item: {
+        installationInfo: {
+          name: 'nginx',
+          version: '1.25.1',
+          installed_kibana_space_id: 'default',
+        },
+      },
+    } as any);
+    jest
+      .mocked(sendInstallKibanaAssetsForRq)
+      .mockResolvedValue({ success: true, installed_space_ids: [] });
+
+    const toasts = toastsServiceMock.createStartContract();
+
+    await ensurePackageKibanaAssetsInstalled({
+      spaceIds: ['*'],
+      pkgName: 'nginx',
+      pkgVersion: '1.25.1',
+      toasts,
+    });
+
+    expect(sendInstallKibanaAssetsForRq).toHaveBeenCalledWith({
+      pkgName: 'nginx',
+      pkgVersion: '1.25.1',
+      spaceIds: ['*'],
+    });
+    expect(toasts.addSuccess).not.toHaveBeenCalled();
+    expect(toasts.addError).not.toHaveBeenCalled();
+  });
+
   it('does nothing if assets are already installed', async () => {
     jest.mocked(sendGetPackageInfoByKeyForRq).mockResolvedValue({
       item: {

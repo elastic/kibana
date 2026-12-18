@@ -18,7 +18,11 @@ import type { AgentSOAttributes, Agent, ListWithKuery } from '../../types';
 import { appContextService, agentPolicyService } from '..';
 import { getAgentPolicySavedObjectType } from '../agent_policy';
 import type { AgentStatus, FleetServerAgent } from '../../../common/types';
-import { ALL_SPACES_ID, SO_SEARCH_LIMIT } from '../../../common/constants';
+import {
+  AGENTLESS_UNENROLLED_REASON,
+  ALL_SPACES_ID,
+  SO_SEARCH_LIMIT,
+} from '../../../common/constants';
 import { getSortConfig } from '../../../common';
 import { isAgentUpgradeAvailable } from '../../../common/services';
 import {
@@ -31,7 +35,9 @@ import {
   isESClientError,
   AgentNotFoundError,
   FleetUnauthorizedError,
+  AgentRequestInvalidError,
 } from '../../errors';
+import { validateAgentField, validateAgentKueryFields } from '../../routes/utils/filter_utils';
 import { auditLoggingService } from '../audit_logging';
 import { getCurrentNamespace } from '../spaces/get_current_namespace';
 import { isSpaceAwarenessEnabled } from '../spaces/helpers';
@@ -45,6 +51,7 @@ import { buildAgentStatusRuntimeField } from './build_status_runtime_field';
 import { PIPELINE_CONFIG_RUNTIME_FIELD } from './build_pipeline_config_runtime_field';
 import { SIGNALS_RUNTIME_FIELD } from './build_signals_runtime_field';
 import { getLatestAvailableAgentVersion } from './versions';
+import { restrictAgentFreeTextSearch } from './free_text_kuery';
 
 const INACTIVE_AGENT_CONDITION = `status:inactive`;
 
@@ -71,6 +78,22 @@ function kueryReferencesStatusField(kuery?: string): boolean {
     return referencesStatus(fromKueryExpression(removeSOAttributes(kuery)));
   } catch (error) {
     return kuery.toLowerCase().includes('status:');
+  }
+}
+
+/**
+ * Rejects a sort field or kuery field that is not in `AGENT_QUERYABLE_MAPPINGS`. The kuery is checked
+ * after `removeSOAttributes`, as it is searched, so prefixed fields such as `fleet-agents.<field>`
+ * are validated too. Runs for every caller of {@link getAgentsByKuery}, including those that do not
+ * validate the kuery at the route (e.g. the Osquery fleet wrapper).
+ */
+export function assertAgentFieldsAreMapped(sortField?: string, kuery?: string): void {
+  if (sortField && validateAgentField(sortField)) {
+    throw new AgentRequestInvalidError(`Sorting by '${sortField}' is not supported`);
+  }
+  const kueryError = validateAgentKueryFields(kuery ? removeSOAttributes(kuery) : undefined);
+  if (kueryError) {
+    throw new AgentRequestInvalidError(`Kuery is not supported: ${kueryError}`);
   }
 }
 
@@ -106,6 +129,16 @@ export function _joinFilters(
   } catch (err) {
     throw new FleetError(`Kuery is malformed: ${err.message}`);
   }
+}
+
+/**
+ * Joins agent kuery filters like {@link _joinFilters}, with free text terms restricted to agent fields.
+ */
+export function _joinAgentFilters(
+  filters: Array<string | undefined | KueryNode>
+): KueryNode | undefined {
+  const kueryNode = _joinFilters(filters);
+  return kueryNode ? restrictAgentFreeTextSearch(kueryNode) : undefined;
 }
 
 export function removeSOAttributes(kuery: string) {
@@ -203,7 +236,7 @@ export async function getAgentTags(
     filters.push(ENROLLED_AGENT_CONDITION);
   }
 
-  const kueryNode = _joinFilters(filters);
+  const kueryNode = _joinAgentFilters(filters);
   const query = kueryNode ? { query: toElasticsearchQuery(kueryNode) } : {};
   const runtimeFields = {
     ...(await buildAgentStatusRuntimeField(soClient)),
@@ -291,6 +324,9 @@ export async function getAgentsByKuery(
     spaceId,
     includeStatusRuntimeField = true,
   } = options;
+
+  assertAgentFieldsAreMapped(sortField, kuery);
+
   const filters = await getSpaceAwarenessFilterForAgents(spaceId);
 
   if (kuery && kuery !== '') {
@@ -379,7 +415,7 @@ export async function getAgentsByKuery(
     filters.push('active:true');
   }
 
-  const kueryNode = _joinFilters(filters);
+  const kueryNode = _joinAgentFilters(filters);
   const runtimeFields = {
     ...(shouldIncludeStatusRuntimeField ? await buildAgentStatusRuntimeField(soClient) : {}),
     ...SIGNALS_RUNTIME_FIELD,
@@ -447,11 +483,15 @@ export async function getAgentsByKuery(
       sort,
       query: (() => {
         const baseQuery = kueryNode ? toElasticsearchQuery(kueryNode) : undefined;
-        if (!agentlessExcludeFilter) return baseQuery;
+        if (showAgentless !== false) return baseQuery;
+        // Agents of already deleted agentless policies are not matched by the policy id filter.
         return {
           bool: {
             ...(baseQuery ? { filter: [baseQuery] } : {}),
-            must_not: [agentlessExcludeFilter],
+            must_not: [
+              ...(agentlessExcludeFilter ? [agentlessExcludeFilter] : []),
+              { term: { unenrolled_reason: AGENTLESS_UNENROLLED_REASON } },
+            ],
           },
         };
       })(),
@@ -612,7 +652,7 @@ export async function fetchAllAgentsByKuery(
   if (showInactive === false) {
     filters.push(shouldIncludeStatusRuntimeField ? ACTIVE_AGENT_CONDITION : 'active:true');
   }
-  const kueryNode = _joinFilters(filters);
+  const kueryNode = _joinAgentFilters(filters);
   const query = kueryNode ? { query: toElasticsearchQuery(kueryNode) } : {};
   const runtimeFields = {
     ...(shouldIncludeStatusRuntimeField ? await buildAgentStatusRuntimeField(soClient) : {}),

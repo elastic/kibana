@@ -256,7 +256,13 @@ describe('filterByAgent', () => {
 
     it('opentelemetry/python/elastic', () => {
       expect(getSettingKeysForAgent('opentelemetry/python/elastic')).toEqual(
-        expect.arrayContaining(['deactivate_instrumentations', 'logging_level', 'sampling_rate'])
+        expect.arrayContaining([
+          'deactivate_instrumentations',
+          'entry_span_name_groups',
+          'logging_level',
+          'sampling_rate',
+          'use_path_as_entry_span_name',
+        ])
       );
     });
 

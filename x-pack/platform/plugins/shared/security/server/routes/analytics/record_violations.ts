@@ -5,8 +5,7 @@
  * 2.0.
  */
 
-import type { TypeOf } from '@kbn/config-schema';
-import { schema } from '@kbn/config-schema';
+import { z } from '@kbn/zod';
 
 import type { RouteDefinitionParams } from '..';
 
@@ -55,100 +54,96 @@ const MAX_SAMPLE_LENGTH = 1024;
  *
  * https://www.w3.org/TR/CSP3/#reporting
  */
-const cspViolationReportSchema = schema.object(
-  {
-    type: schema.literal('csp-violation'),
-    age: schema.maybe(schema.nullable(schema.number())),
-    url: schema.string({ maxLength: MAX_URL_LENGTH }),
-    user_agent: schema.maybe(schema.nullable(schema.string({ maxLength: MAX_USER_AGENT_LENGTH }))),
-    body: schema.object(
-      {
-        documentURL: schema.string({ maxLength: MAX_URL_LENGTH }),
-        referrer: schema.maybe(schema.nullable(schema.string({ maxLength: MAX_URL_LENGTH }))),
-        blockedURL: schema.maybe(schema.nullable(schema.string({ maxLength: MAX_URL_LENGTH }))),
-        effectiveDirective: schema.string({ maxLength: MAX_DIRECTIVE_LENGTH }),
-        originalPolicy: schema.string({ maxLength: MAX_POLICY_LENGTH }),
-        sourceFile: schema.maybe(schema.nullable(schema.string({ maxLength: MAX_URL_LENGTH }))),
-        sample: schema.maybe(schema.nullable(schema.string({ maxLength: MAX_SAMPLE_LENGTH }))),
-        disposition: schema.oneOf([schema.literal('enforce'), schema.literal('report')]),
-        statusCode: schema.number(),
-        lineNumber: schema.maybe(schema.nullable(schema.number())),
-        columnNumber: schema.maybe(schema.nullable(schema.number())),
-      },
-      { unknowns: 'ignore' }
-    ),
-  },
-  { unknowns: 'ignore' }
+const cspViolationReportSchema = z.lazy(() =>
+  z
+    .object({
+      type: z.literal('csp-violation'),
+      age: z.number().nullable().optional(),
+      url: z.string().max(MAX_URL_LENGTH),
+      user_agent: z.string().max(MAX_USER_AGENT_LENGTH).nullable().optional(),
+      body: z
+        .object({
+          documentURL: z.string().max(MAX_URL_LENGTH),
+          referrer: z.string().max(MAX_URL_LENGTH).nullable().optional(),
+          blockedURL: z.string().max(MAX_URL_LENGTH).nullable().optional(),
+          effectiveDirective: z.string().max(MAX_DIRECTIVE_LENGTH),
+          originalPolicy: z.string().max(MAX_POLICY_LENGTH),
+          sourceFile: z.string().max(MAX_URL_LENGTH).nullable().optional(),
+          sample: z.string().max(MAX_SAMPLE_LENGTH).nullable().optional(),
+          disposition: z.enum(['enforce', 'report']),
+          statusCode: z.number(),
+          lineNumber: z.number().nullable().optional(),
+          columnNumber: z.number().nullable().optional(),
+        })
+        .strip(),
+    })
+    .strip()
 );
 
 /**
  * Interface that represents a CSP violation report according to W3C spec.
  */
-export type CSPViolationReport = TypeOf<typeof cspViolationReportSchema>;
+export type CSPViolationReport = z.infer<typeof cspViolationReportSchema>;
 
 /**
  * Schema that validates permissions policy violation reports according to W3C spec.
  *
  * https://w3c.github.io/webappsec-permissions-policy/#reporting
  */
-export const permissionsPolicyViolationReportSchema = schema.object(
-  {
-    type: schema.literal('permissions-policy-violation'),
-    age: schema.maybe(schema.nullable(schema.number())),
-    url: schema.string({ maxLength: MAX_URL_LENGTH }),
-    user_agent: schema.maybe(schema.nullable(schema.string({ maxLength: MAX_USER_AGENT_LENGTH }))),
-    body: schema.object(
-      {
-        /**
-         * The string identifying the policy-controlled feature whose policy has been violated. This string can be used for grouping and counting related reports.
-         * Spec mentions featureId, however the report that is sent from Chrome has policyId. This is to handle both cases.
-         */
-        policyId: schema.maybe(schema.nullable(schema.string({ maxLength: MAX_DIRECTIVE_LENGTH }))),
-        /**
-         * The string identifying the policy-controlled feature whose policy has been violated. This string can be used for grouping and counting related reports.
-         */
-        featureId: schema.maybe(
-          schema.nullable(schema.string({ maxLength: MAX_DIRECTIVE_LENGTH }))
-        ),
-        /**
-         * If known, the file where the violation occured, or null otherwise.
-         */
-        sourceFile: schema.maybe(schema.nullable(schema.string({ maxLength: MAX_URL_LENGTH }))),
-        /**
-         * If known, the line number in sourceFile where the violation occured, or null otherwise.
-         */
-        lineNumber: schema.maybe(schema.nullable(schema.number())),
-        /**
-         * If known, the column number in sourceFile where the violation occured, or null otherwise.
-         */
-        columnNumber: schema.maybe(schema.nullable(schema.number())),
-        /**
-         * A string indicating whether the violated permissions policy was enforced in this case. disposition will be set to "enforce" if the policy was enforced, or "report" if the violation resulted only in this report being generated (with no further action taken by the user agent in response to the violation).
-         */
-        disposition: schema.oneOf([schema.literal('enforce'), schema.literal('report')]),
-        /**
-         * For reports attributable to a specific `iframe` element, the value of that element's
-         * `allow` attribute, or null otherwise.
-         */
-        allowAttribute: schema.maybe(
-          schema.nullable(schema.string({ maxLength: MAX_POLICY_LENGTH }))
-        ),
-        /**
-         * For reports attributable to a specific `iframe` element, the value of that element's
-         * `src` attribute, or null otherwise.
-         */
-        srcAttribute: schema.maybe(schema.nullable(schema.string({ maxLength: MAX_URL_LENGTH }))),
-      },
-      { unknowns: 'ignore' }
-    ),
-  },
-  { unknowns: 'ignore' }
+export const permissionsPolicyViolationReportSchema = z.lazy(() =>
+  z
+    .object({
+      type: z.literal('permissions-policy-violation'),
+      age: z.number().nullable().optional(),
+      url: z.string().max(MAX_URL_LENGTH),
+      user_agent: z.string().max(MAX_USER_AGENT_LENGTH).nullable().optional(),
+      body: z
+        .object({
+          /**
+           * The string identifying the policy-controlled feature whose policy has been violated. This string can be used for grouping and counting related reports.
+           * Spec mentions featureId, however the report that is sent from Chrome has policyId. This is to handle both cases.
+           */
+          policyId: z.string().max(MAX_DIRECTIVE_LENGTH).nullable().optional(),
+          /**
+           * The string identifying the policy-controlled feature whose policy has been violated. This string can be used for grouping and counting related reports.
+           */
+          featureId: z.string().max(MAX_DIRECTIVE_LENGTH).nullable().optional(),
+          /**
+           * If known, the file where the violation occured, or null otherwise.
+           */
+          sourceFile: z.string().max(MAX_URL_LENGTH).nullable().optional(),
+          /**
+           * If known, the line number in sourceFile where the violation occured, or null otherwise.
+           */
+          lineNumber: z.number().nullable().optional(),
+          /**
+           * If known, the column number in sourceFile where the violation occured, or null otherwise.
+           */
+          columnNumber: z.number().nullable().optional(),
+          /**
+           * A string indicating whether the violated permissions policy was enforced in this case. disposition will be set to "enforce" if the policy was enforced, or "report" if the violation resulted only in this report being generated (with no further action taken by the user agent in response to the violation).
+           */
+          disposition: z.enum(['enforce', 'report']),
+          /**
+           * For reports attributable to a specific `iframe` element, the value of that element's
+           * `allow` attribute, or null otherwise.
+           */
+          allowAttribute: z.string().max(MAX_POLICY_LENGTH).nullable().optional(),
+          /**
+           * For reports attributable to a specific `iframe` element, the value of that element's
+           * `src` attribute, or null otherwise.
+           */
+          srcAttribute: z.string().max(MAX_URL_LENGTH).nullable().optional(),
+        })
+        .strip(),
+    })
+    .strip()
 );
 
 /**
  * Interface that represents a permissions policy violation report according to W3C spec.
  */
-export type PermissionsPolicyViolationReport = TypeOf<
+export type PermissionsPolicyViolationReport = z.infer<
   typeof permissionsPolicyViolationReportSchema
 >;
 
@@ -184,9 +179,12 @@ export function defineRecordViolations({ router, analyticsService }: RouteDefini
          * Chrome supports CSP3 spec and sends an array of reports. Safari only sends a single
          * report so catering for both here.
          */
-        body: schema.oneOf([
-          schema.arrayOf(
-            schema.oneOf([cspViolationReportSchema, permissionsPolicyViolationReportSchema])
+        body: z.union([
+          z.array(
+            z.discriminatedUnion('type', [
+              cspViolationReportSchema,
+              permissionsPolicyViolationReportSchema,
+            ])
           ),
           cspViolationReportSchema,
           permissionsPolicyViolationReportSchema,

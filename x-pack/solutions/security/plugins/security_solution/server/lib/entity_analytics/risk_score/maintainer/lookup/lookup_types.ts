@@ -18,7 +18,7 @@ export const RESOLUTION_RELATIONSHIP_TYPE = 'entity.relationships.resolution.res
 export const SELF_RELATIONSHIP_TYPE = 'self';
 
 /**
- * Subset of entity-store `_source` fields that Phase 0 needs to build lookup
+ * Subset of entity-store fields that Phase 0 needs to build lookup
  * rows. `entity.id` and `resolved_to` are kept as `string | undefined` rather
  * than `unknown` because Phase 0 only consumes them after explicit type guards;
  * unlike modifier enrichment, no looser shape is observed in practice.

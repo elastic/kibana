@@ -95,7 +95,6 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
       const queries = [
         {
           id: v4(),
-          type: 'match' as const,
           title: 'OutOfMemoryError',
           description: '',
           esql: {
@@ -104,7 +103,6 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
         },
         {
           id: v4(),
-          type: 'match' as const,
           title: 'cluster_block_exception',
           description: '',
           esql: {
@@ -168,7 +166,6 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
       it('inserts a query when inexistant', async () => {
         const query = {
           id: v4(),
-          type: 'match' as const,
           title: 'initial title',
           description: '',
           esql: {
@@ -209,7 +206,6 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
       it('updates the query and recreates its rule when updating an existing query ES|QL', async () => {
         const query = {
           id: 'first',
-          type: 'match' as const,
           title: 'initial title',
           description: '',
           esql: {
@@ -230,7 +226,6 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
         expect(getQueriesResponse.queries).to.eql([
           {
             id: query.id,
-            type: 'match',
             title: query.title,
             description: '',
             esql: { query: updatedEsql },
@@ -249,7 +244,6 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
       it('updates the query and the rule when updating an existing query title', async () => {
         const query = {
           id: 'first',
-          type: 'match' as const,
           title: 'initial title',
           description: '',
           esql: {
@@ -269,7 +263,6 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
         expect(getQueriesResponse.queries).to.eql([
           {
             id: query.id,
-            type: 'match',
             title: 'updated title',
             description: '',
             esql: { query: query.esql.query },
@@ -343,7 +336,6 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
     it('bulks insert and remove queries', async () => {
       const firstQuery = {
         id: 'first',
-        type: 'match' as const,
         title: 'first query',
         description: '',
         esql: {
@@ -352,7 +344,6 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
       };
       const secondQuery = {
         id: 'second',
-        type: 'match' as const,
         title: 'second query',
         description: '',
         esql: {
@@ -361,7 +352,6 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
       };
       const thirdQuery = {
         id: 'third',
-        type: 'match' as const,
         title: 'third query',
         description: '',
         esql: {
@@ -401,11 +391,7 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
       expect(bulkResponse).to.have.property('acknowledged', true);
 
       const getQueriesResponse = await getQueries(apiClient, STREAM_NAME);
-      const expectedQueries = [
-        firstQuery,
-        { ...updateThirdQuery, type: 'match' },
-        { ...newQuery, type: 'match' },
-      ];
+      const expectedQueries = [firstQuery, updateThirdQuery, newQuery];
       expect(sortBy(getQueriesResponse.queries, 'id')).to.eql(sortBy(expectedQueries, 'id'));
 
       const updatedRules = await alertingApi.searchRulesV2(roleAuthc);
@@ -430,7 +416,6 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
     it('returns 400 and does not apply changes when upserting an invalid ES|QL query', async () => {
       const firstQuery = {
         id: 'first',
-        type: 'match' as const,
         title: 'first query',
         description: '',
         esql: {
@@ -603,9 +588,7 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
           .then((res) => res.body);
         expect(response).to.eql({ succeeded: 1, failed: 0, skipped: 0 });
 
-        expect((await getQueries(apiClient, STREAM_NAME)).queries).to.eql([
-          { ...survivor, type: 'match' },
-        ]);
+        expect((await getQueries(apiClient, STREAM_NAME)).queries).to.eql([survivor]);
 
         const rulesAfter = await alertingApi.searchRulesV2(roleAuthc);
         const survivorRuleAfter = rulesAfter.body.items.find(
@@ -634,7 +617,6 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
               body: {
                 queries: [
                   {
-                    type: 'match',
                     title,
                     description: '',
                     esql: {

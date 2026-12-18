@@ -36,7 +36,6 @@ interface RiskSummaryMiniProps {
   resolutionRiskScore?: number;
   resolutionRiskLevel?: RiskSeverity;
   resolutionRiskStats?: RiskStats;
-  privmonModifierEnabled: boolean;
   watchlistEnabled: boolean;
 }
 
@@ -87,18 +86,13 @@ const ScoreBlock: React.FC<{
 const ContributionsTable: React.FC<{
   displayName: string;
   riskStats?: RiskStats;
-  privmonModifierEnabled: boolean;
   watchlistEnabled: boolean;
   testSubj: string;
-}> = ({ displayName, riskStats, privmonModifierEnabled, watchlistEnabled, testSubj }) => {
+}> = ({ displayName, riskStats, watchlistEnabled, testSubj }) => {
   const items = useMemo(
     () =>
-      getItems(
-        riskStats ? { name: displayName, risk: riskStats } : undefined,
-        privmonModifierEnabled,
-        watchlistEnabled
-      ),
-    [displayName, riskStats, privmonModifierEnabled, watchlistEnabled]
+      getItems(riskStats ? { name: displayName, risk: riskStats } : undefined, watchlistEnabled),
+    [displayName, riskStats, watchlistEnabled]
   );
 
   return (
@@ -133,7 +127,6 @@ export const RiskSummaryMini: React.FC<RiskSummaryMiniProps> = ({
   resolutionRiskScore,
   resolutionRiskLevel,
   resolutionRiskStats,
-  privmonModifierEnabled,
   watchlistEnabled,
 }) => {
   if (!riskStats && riskScore == null) {
@@ -167,7 +160,6 @@ export const RiskSummaryMini: React.FC<RiskSummaryMiniProps> = ({
           <ContributionsTable
             displayName={displayName}
             riskStats={riskStats}
-            privmonModifierEnabled={privmonModifierEnabled}
             watchlistEnabled={watchlistEnabled}
             testSubj="entityAttachmentRiskContributionsTable"
           />
@@ -189,7 +181,6 @@ export const RiskSummaryMini: React.FC<RiskSummaryMiniProps> = ({
               <ContributionsTable
                 displayName={displayName}
                 riskStats={resolutionRiskStats}
-                privmonModifierEnabled={privmonModifierEnabled}
                 watchlistEnabled={watchlistEnabled}
                 testSubj="entityAttachmentResolutionContributionsTable"
               />

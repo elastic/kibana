@@ -18,7 +18,7 @@ import { AlertsSearchBar } from '.';
 import type { HttpStart } from '@kbn/core-http-browser';
 
 const mockDataPlugin = dataPluginMock.createStartContract();
-jest.mock('@kbn/kibana-utils-plugin/public');
+jest.mock('@kbn/kibana-utils-browser');
 jest.mock('../common/hooks');
 
 const mockUseAlertsDataView = jest.mocked(useAlertsDataView);

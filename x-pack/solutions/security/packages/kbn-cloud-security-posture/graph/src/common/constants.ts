@@ -20,5 +20,7 @@ export const TOGGLE_SEARCH_BAR_STORAGE_KEY =
   'securitySolution.graphInvestigation:toggleSearchBarState' as const;
 export const GRAPH_DISPLAY_OPTIONS_STORAGE_KEY =
   'securitySolution.graphInvestigation:displayOptions' as const;
+export const DISMISSED_GRAPH_CALLOUTS_STORAGE_KEY =
+  'securitySolution.graphInvestigation:dismissedCallouts' as const;
 
 export const GRAPH_NODES_LIMIT = 300;

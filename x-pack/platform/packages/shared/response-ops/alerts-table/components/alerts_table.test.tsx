@@ -36,6 +36,7 @@ import type {
 import { AlertsField } from '../types';
 import { AlertsTable } from './alerts_table';
 import { AlertsDataGrid } from './alerts_data_grid';
+import { alertsTableQueryClient } from '../query_client';
 import { __IntlProvider as IntlProvider } from '@kbn/i18n-react';
 import { createCasesServiceMock, getCasesMock } from '../mocks/cases.mock';
 import { getMaintenanceWindowsMock } from '../mocks/maintenance_windows.mock';
@@ -470,7 +471,7 @@ describe('AlertsTable', () => {
       render(
         <AlertsTable
           {...casesTableProps}
-          casesConfiguration={{ featureId: 'test-feature-id', owner: ['cases'] }}
+          casesConfiguration={{ owner: ['cases'] }}
           columns={[
             {
               id: AlertsField.name,
@@ -490,12 +491,7 @@ describe('AlertsTable', () => {
     });
 
     it('calls canUseCases with the case owner if defined', async () => {
-      render(
-        <AlertsTable
-          {...casesTableProps}
-          casesConfiguration={{ featureId: 'test-feature-id', owner: ['cases'] }}
-        />
-      );
+      render(<AlertsTable {...casesTableProps} casesConfiguration={{ owner: ['cases'] }} />);
       expect(mockCaseService.helpers.canUseCases).toHaveBeenCalledWith(['cases']);
     });
 
@@ -503,12 +499,7 @@ describe('AlertsTable', () => {
       const CasesContextMock = jest.fn().mockReturnValue(null);
       mockCaseService.ui.getCasesContext = jest.fn().mockReturnValue(CasesContextMock);
 
-      render(
-        <AlertsTable
-          {...casesTableProps}
-          casesConfiguration={{ featureId: 'test-feature-id', owner: ['cases'] }}
-        />
-      );
+      render(<AlertsTable {...casesTableProps} casesConfiguration={{ owner: ['cases'] }} />);
 
       expect(CasesContextMock).toHaveBeenCalledWith(
         {
@@ -1006,6 +997,36 @@ describe('AlertsTable', () => {
         refresh();
       });
       expect(mockSearchAlerts).toHaveBeenLastCalledWith(expect.objectContaining({ pageIndex: 0 }));
+    });
+
+    it('refetches the alerts index fields on refresh, so a newly mapped field becomes sortable', async () => {
+      // The query client is shared by all tables, so start from an empty cache
+      alertsTableQueryClient.clear();
+      const { http } = tableProps.services;
+      jest.mocked(http.get).mockResolvedValue({ fields: [{ name: AlertsField.name }] });
+      const fieldsRequests = () =>
+        jest.mocked(http.get).mock.calls.filter(([path]) => String(path).endsWith('/fields'))
+          .length;
+
+      render(
+        <AlertsTable
+          {...tableProps}
+          browserFields={{
+            kibana: {
+              fields: {
+                [AlertsField.name]: { category: 'kibana', name: AlertsField.name },
+              },
+            },
+          }}
+        />
+      );
+      await waitFor(() => expect(fieldsRequests()).toBe(1));
+
+      act(() => {
+        refresh();
+      });
+
+      await waitFor(() => expect(fieldsRequests()).toBe(2));
     });
 
     it('should fetch a new page if the expanded alert index is in the next page', async () => {

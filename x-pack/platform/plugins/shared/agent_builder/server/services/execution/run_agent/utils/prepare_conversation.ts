@@ -6,14 +6,25 @@
  */
 
 import type {
+  NoticeTimelineEvent,
   ConversationEvent,
   ConversationRoundAuthor,
+  EventActor,
   ConverseInput,
+  DynamicToolDefinition,
   MetadataFieldValue,
   SubagentEntry,
   UserMessageEventData,
 } from '@kbn/agent-builder-common';
-import { isAttachmentEvent, isTimelineEvent, isUserMessageEvent } from '@kbn/agent-builder-common';
+import {
+  EventActorType,
+  isAttachmentEvent,
+  isSteerMessageEvent,
+  isThreadEvent,
+  isTimelineEvent,
+  isMessageEvent,
+} from '@kbn/agent-builder-common';
+import type { CompactionSummary } from '@kbn/agent-builder-common/chat';
 import type { AttachmentInput } from '@kbn/agent-builder-common/attachments';
 import { ATTACHMENT_REF_ACTOR } from '@kbn/agent-builder-common/attachments';
 import type { ProcessedAttachmentType, ProcessedRoundInput } from '@kbn/agent-builder-server';
@@ -27,7 +38,8 @@ import type { AgentHandlerContext } from '@kbn/agent-builder-server/agents';
 import { mergeAttachmentInputs } from '../../../attachments/merge_attachment_inputs';
 import { authorAndOrigin } from '../../../conversation/client/events_to_rounds';
 import { formatAttachmentEvent } from './attachment_event_presentation';
-import type { ResumeAnchors } from './attachment_placement';
+import { formatThreadEvent } from './thread_event_presentation';
+import type { ResumeAnchors } from './notice_placement';
 import { formatAttachmentsMetadata } from './attachment_presentation';
 import type {
   ContextTimelineEvent,
@@ -39,6 +51,7 @@ import {
   groupTimelineRounds,
   groupTimelineEntries,
   isTimelineStandaloneEvent,
+  isTimelineStandaloneUserMessage,
   isTimelineRound,
   linkedInputEvents,
 } from './context_timeline';
@@ -53,6 +66,26 @@ export interface ProcessedConversation {
   attachmentTypes: ProcessedAttachmentType[];
   /** Description of an attachment type, resolved when rendering (types can appear mid-run). */
   describeAttachmentType?: (type: string) => string | undefined;
+  /**
+   * The definitions of the tools an attachment event or a skill load makes available through
+   * `execute_dynamic_tool`, resolved before rendering (see `AttachmentDynamicTools` and
+   * `SkillDynamicTools`). Set by the chat agent run; absent on the paths that do not render
+   * these events.
+   */
+  boundToolDefinitions?: (event: NoticeTimelineEvent) => DynamicToolDefinition[] | undefined;
+  /**
+   * The definitions of the tools bound to active attachments no event announces, so no event
+   * renders them: the attachments of a conversation stored before attachment events existed.
+   * Rendered in a notice ahead of the history, and resolved when the prompt is built so that an
+   * attachment a tool updated or deleted during the run is reflected.
+   */
+  unannouncedBoundToolDefinitions?: () => Promise<DynamicToolDefinition[]>;
+  /**
+   * The definitions of a compaction summary's snapshot that the notice ahead of the history
+   * carries: the snapshot but the tools no longer registered (a deleted attachment's). Set by the
+   * chat agent run, which decides it once per summary; without it the snapshot renders whole.
+   */
+  summaryDynamicToolDefinitions?: (summary: CompactionSummary) => DynamicToolDefinition[];
   /** Where each resume's input attachments render: `prompt_response` id → the items its pause waited on. */
   resumeAnchors?: ResumeAnchors;
   attachmentStateManager: AttachmentStateManager;
@@ -77,19 +110,25 @@ export const prepareConversation = async ({
   timeline,
   nextInput,
   nextInputAuthor,
+  nextInputActor,
   context,
   metadata,
   templateId,
   resumeAnchors,
+  unreadSteerIds,
 }: {
   /** The conversation's normalized context timeline (see `eventsForContext`). */
   timeline: ContextTimelineEvent[];
   nextInput: ConverseInput;
   nextInputAuthor?: ConversationRoundAuthor;
+  /** The agent that posted the next input, when it is a sub-agent's report rather than a user's message. */
+  nextInputActor?: EventActor;
   context: AgentHandlerContext;
   metadata?: Record<string, MetadataFieldValue>;
   templateId?: string;
   resumeAnchors?: ResumeAnchors;
+  /** Steers settled without being read (see `unreadSettledSteerIds`): kept as history. Absent without stored events. */
+  unreadSteerIds?: ReadonlySet<string>;
 }): Promise<ProcessedConversation> => {
   const { attachments: attachmentsService, attachmentStateManager } = context;
   const resolveContext: AttachmentResolveContext = {
@@ -110,14 +149,17 @@ export const prepareConversation = async ({
   const processedTimeline: ProcessedTimelineEvent[] = [];
   const includedRounds = new Set(effectiveRounds.map((round) => round.id));
   for (const round of groupTimelineEntries(timeline)) {
+    // A read steer enters the model context through its delivery step; a pending one through the
+    // drain. Only a steer its run never read is history.
+    const standaloneMessage = isTimelineStandaloneUserMessage(round)
+      ? round.userMessage
+      : undefined;
+    const isSteer = standaloneMessage !== undefined && isSteerMessageEvent(standaloneMessage);
+    if (isSteer && !unreadSteerIds?.has(standaloneMessage.id)) {
+      continue;
+    }
     if (isTimelineStandaloneEvent(round)) {
-      // Rendered unescaped, so never taken from the stored event.
-      const processedEvent = isAttachmentEvent(round.event)
-        ? {
-            ...round.event,
-            representation: { type: 'text' as const, value: formatAttachmentEvent(round.event) },
-          }
-        : await processCustomEvent({ event: round.event, context });
+      const processedEvent = await processStandaloneEvent({ event: round.event, context });
       if (processedEvent) {
         processedTimeline.push(processedEvent);
       }
@@ -125,10 +167,12 @@ export const prepareConversation = async ({
     }
     if (isTimelineRound(round) && !includedRounds.has(round.id)) continue;
     const input = round.userMessage.data;
-    if (input.attachments && input.attachments.length > 0) {
+    // Only a user's message carries inline attachments; an agent's message is text.
+    const attachmentsInMessage = 'attachments' in input ? input.attachments : undefined;
+    if (attachmentsInMessage && attachmentsInMessage.length > 0) {
       await mergeAttachmentInputs({
         stateManager: attachmentStateManager,
-        inputs: input.attachments,
+        inputs: attachmentsInMessage,
         actor: ATTACHMENT_REF_ACTOR.user,
         resolveContext,
         validateContext,
@@ -137,6 +181,7 @@ export const prepareConversation = async ({
     const processedInput = prepareRoundInput({
       input: { ...input, attachments: [] },
       author: authorAndOrigin(round.userMessage).author,
+      actor: round.userMessage.actor,
       attachmentStateManager,
     });
     processedInputs.push(processedInput);
@@ -148,6 +193,7 @@ export const prepareConversation = async ({
         inputEvents.length > 0
           ? { ...processedInput, attachment_events: inputEvents }
           : processedInput,
+      ...(isSteer ? { unread_steer: true } : {}),
     };
     // A round carries its user message and its run; a standalone message itself and its inputs.
     const events = isTimelineRound(round) ? round.events : [round.userMessage, ...round.events];
@@ -155,7 +201,7 @@ export const prepareConversation = async ({
     for (const event of events) {
       if (event.id === round.userMessage.id) {
         processedTimeline.push(processedUserMessage);
-      } else if (isTimelineEvent(event) && !isUserMessageEvent(event)) {
+      } else if (isTimelineEvent(event) && !isMessageEvent(event)) {
         processedTimeline.push(event);
       }
     }
@@ -176,6 +222,7 @@ export const prepareConversation = async ({
   const processedNextInput = prepareRoundInput({
     input: { message: effectiveNextInput.message ?? '' },
     author: nextInputAuthor,
+    actor: nextInputActor,
     attachmentStateManager,
   });
 
@@ -213,6 +260,28 @@ export const prepareConversation = async ({
     ...(metadata !== undefined ? { metadata } : {}),
     ...(templateId !== undefined ? { template_id: templateId } : {}),
   };
+};
+
+/**
+ * A standalone event with the text the model sees. Built-in events are rendered unescaped from
+ * their data, never from the stored event; custom events resolve it through their type.
+ */
+const processStandaloneEvent = async ({
+  event,
+  context,
+}: {
+  event: ConversationEvent;
+  context: AgentHandlerContext;
+}): Promise<ProcessedStandaloneEvent | undefined> => {
+  if (isAttachmentEvent(event)) {
+    return { ...event, representation: { type: 'text', value: formatAttachmentEvent(event) } };
+  }
+
+  if (isThreadEvent(event)) {
+    return { ...event, representation: { type: 'text', value: formatThreadEvent(event) } };
+  }
+
+  return processCustomEvent({ event, context });
 };
 
 /**
@@ -256,12 +325,16 @@ const processCustomEvent = async ({
 const prepareRoundInput = ({
   input,
   author,
+  actor,
   attachmentStateManager,
 }: {
   input: UserMessageEventData;
   author?: ConversationRoundAuthor;
+  actor?: EventActor;
   attachmentStateManager: AttachmentStateManager;
 }): ProcessedRoundInput => {
+  // An agent's input is attributed to the agent, never to a user author.
+  const agentActor = actor?.type === EventActorType.agent ? actor : undefined;
   const inputAttachments: Partial<ProcessedRoundInput> = {};
   if (input.attachment_refs) {
     inputAttachments.attachment_refs = input.attachment_refs.map((ref) => ({
@@ -283,7 +356,8 @@ const prepareRoundInput = ({
     // attachments are always stripped before this function. this is here to satisfy the type
     // for legacy compatibility
     attachments: [],
-    ...(author !== undefined ? { author } : {}),
+    ...(author !== undefined && agentActor === undefined ? { author } : {}),
+    ...(agentActor ? { actor: agentActor } : {}),
     ...inputAttachments,
   };
 };

@@ -11,7 +11,7 @@ import type { Subscription } from 'rxjs';
 import { filter, map } from 'rxjs';
 import _ from 'lodash';
 import { COMPARE_ALL_OPTIONS, compareFilters, FilterStateStore } from '@kbn/es-query';
-import type { BaseStateContainer } from '@kbn/kibana-utils-plugin/public';
+import type { BaseStateContainer } from '@kbn/kibana-utils-browser';
 import type { QuerySetup, QueryStart } from '../query_service';
 import type { QueryState } from '../query_state';
 import type { QueryStateChange } from './types';

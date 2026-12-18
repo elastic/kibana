@@ -11,7 +11,7 @@ import type {
   ExpressionFunctionDefinition,
   ExpressionAstFunction,
 } from '@kbn/expressions-plugin/common';
-import type { MigrateFunction, MigrateFunctionsObject } from '@kbn/kibana-utils-plugin/common';
+import type { MigrateFunction, MigrateFunctionsObject } from '@kbn/kibana-utils-common';
 import type { SavedObjectReference } from '@kbn/core/types';
 import type { SerializedTimeRange } from '@kbn/presentation-publishing';
 import { DEFAULT_TIME_RANGE } from '../../../common/lib';
@@ -93,8 +93,8 @@ export function embeddableFunctionFactory({
           input: {
             ...baseEmbeddableInput,
             ...embeddableInput,
-            filters: getQueryFilters(filters),
           },
+          filters: getQueryFilters(filters),
           generatedAt: Date.now(),
           embeddableType: args.type,
         };

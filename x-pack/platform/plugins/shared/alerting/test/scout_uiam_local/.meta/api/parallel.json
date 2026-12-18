@@ -1,5 +1,5 @@
 {
-  "sha1": "60cbcd5605358f34dd4eb2d6ba8847b40d87e996",
+  "sha1": "e8563ee46b985387343b027d49773e170b5138df",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -54,6 +54,34 @@
         "file": "x-pack/platform/plugins/shared/alerting/test/scout_uiam_local/api/parallel_tests/org_level_uiam_api_key.spec.ts",
         "line": 56,
         "column": 16
+      }
+    },
+    {
+      "id": "bdc63ffaaec3f95-504a60beae76b3d",
+      "title": "[NON-MKI] Profile ID of rule actions the action of a rule created from a session resolves the session profile ID",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/alerting/test/scout_uiam_local/api/parallel_tests/rule_action_profile_id.spec.ts",
+        "line": 139,
+        "column": 21
+      }
+    },
+    {
+      "id": "bdc63ffaaec3f95-e4d54f90f08cd51",
+      "title": "[NON-MKI] Profile ID of rule actions the action of a rule created with a copy of an internal key resolves the key creator profile ID",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/alerting/test/scout_uiam_local/api/parallel_tests/rule_action_profile_id.spec.ts",
+        "line": 142,
+        "column": 59
       }
     },
     {

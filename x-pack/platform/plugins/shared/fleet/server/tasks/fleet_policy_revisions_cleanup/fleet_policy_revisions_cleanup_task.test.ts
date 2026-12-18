@@ -80,7 +80,6 @@ describe('FleetPolicyRevisionsCleanupTask', () => {
 
     // Setup app context service mocks
     mockAppContextService.getExperimentalFeatures.mockReturnValue({
-      enableFleetPolicyRevisionsCleanupTask: true,
       enableFleetOrphanedPolicySweep: true,
     } as any);
 
@@ -187,19 +186,6 @@ describe('FleetPolicyRevisionsCleanupTask', () => {
   describe('runTask', () => {
     beforeEach(async () => {
       await mockTask.start({ taskManager: mockTaskManagerStart });
-    });
-
-    it('should skip execution when feature flag is disabled', async () => {
-      mockAppContextService.getExperimentalFeatures.mockReturnValue({
-        enableFleetPolicyRevisionsCleanupTask: false,
-      } as any);
-
-      await mockTask.runTask(taskInstance, mockCore, signal);
-
-      expect(logger.debug).toHaveBeenCalledWith(
-        '[FleetPolicyRevisionsCleanupTask] Aborting runTask: fleet policy revision cleanup task feature is disabled'
-      );
-      expect(mockCore.getStartServices).not.toHaveBeenCalled();
     });
 
     it('should log errors if one is thrown', async () => {
@@ -565,7 +551,6 @@ describe('FleetPolicyRevisionsCleanupTask', () => {
 
     it('should skip the orphan sweep when enableFleetOrphanedPolicySweep is disabled', async () => {
       mockAppContextService.getExperimentalFeatures.mockReturnValue({
-        enableFleetPolicyRevisionsCleanupTask: true,
         enableFleetOrphanedPolicySweep: false,
       } as any);
 

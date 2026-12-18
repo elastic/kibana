@@ -6,7 +6,7 @@
  */
 
 import DateMath from '@kbn/datemath';
-import { createKbnUrlStateStorage } from '@kbn/kibana-utils-plugin/public';
+import { createKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
 import type { SLODefinitionResponse, SLOWithSummaryResponse } from '@kbn/slo-schema';
 import type { RecursivePartial } from '@kbn/utility-types';
 import deepmerge from 'deepmerge';

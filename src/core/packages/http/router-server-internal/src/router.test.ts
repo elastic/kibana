@@ -65,6 +65,7 @@ describe('Router', () => {
               severity: 'warning',
             },
             discontinued: 'post test discontinued',
+            spaceIsolated: false,
             summary: 'post test summary',
             description: 'post test description',
             availability: {
@@ -91,6 +92,7 @@ describe('Router', () => {
             severity: 'warning',
           },
           discontinued: 'post test discontinued',
+          spaceIsolated: false,
           summary: 'post test summary',
           description: 'post test description',
           availability: {

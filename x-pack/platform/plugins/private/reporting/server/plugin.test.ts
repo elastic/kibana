@@ -236,7 +236,6 @@ describe('Reporting Plugin', () => {
   });
 
   describe('config and export types registration', () => {
-    jest.mock('@kbn/reporting-server/export_types_registry');
     ExportTypesRegistry.prototype.getAll = jest.fn(() => []); // code breaks if getAll returns undefined
     let registerSpy: jest.SpyInstance;
 

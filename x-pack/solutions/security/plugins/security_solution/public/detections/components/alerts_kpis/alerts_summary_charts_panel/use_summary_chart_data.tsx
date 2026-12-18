@@ -16,7 +16,7 @@ import type { ESBoolQuery } from '../../../../../common/typed_json';
 import { useGlobalTime } from '../../../../common/containers/use_global_time';
 import { useQueryAlerts } from '../../../containers/detection_engine/alerts/use_query';
 import { ALERTS_QUERY_NAMES } from '../../../containers/detection_engine/alerts/constants';
-import { useInspectButton } from '../common/hooks';
+import { useInspectButton, usePageDataView } from '../common/hooks';
 import { parseData } from './helpers';
 
 export interface EntityFilter {
@@ -93,12 +93,18 @@ export const useSummaryChartData: UseAlerts = ({
   const [items, setItems] = useState<SummaryChartsData[]>([]);
 
   const { uiSettings } = useKibana().services;
+  const { dataView, status: dataViewStatus } = usePageDataView();
+  // The data view starts as an empty placeholder, so a query sent before it loads is aborted and sent again.
+  // A data view that failed to load still queries, without the nested field mappings, rather than never loading.
+  const isDataViewLoading = dataViewStatus === 'pristine' || dataViewStatus === 'loading';
+  const skipQuery = skip || isDataViewLoading;
   const additionalFilters = useMemo(() => {
     try {
       const config = getEsQueryConfig(uiSettings);
       return [
         buildEsQuery(
-          undefined,
+          // filters on nested fields only match once wrapped in a nested query, which needs the field mappings
+          dataView,
           query != null ? [query] : [],
           filters?.filter((f) => f.meta.disabled === false) ?? [],
           config
@@ -107,7 +113,7 @@ export const useSummaryChartData: UseAlerts = ({
     } catch (e) {
       return [];
     }
-  }, [query, filters, uiSettings]);
+  }, [dataView, query, filters, uiSettings]);
 
   const {
     data,
@@ -126,7 +132,7 @@ export const useSummaryChartData: UseAlerts = ({
       aggregations,
     }),
     indexName: signalIndexName,
-    skip,
+    skip: skipQuery,
     queryName: ALERTS_QUERY_NAMES.COUNT,
   });
 
@@ -153,10 +159,10 @@ export const useSummaryChartData: UseAlerts = ({
   }, [data]);
 
   const refetch = useCallback(() => {
-    if (!skip && refetchQuery) {
+    if (!skipQuery && refetchQuery) {
       refetchQuery();
     }
-  }, [skip, refetchQuery]);
+  }, [skipQuery, refetchQuery]);
 
   useInspectButton({
     deleteQuery,

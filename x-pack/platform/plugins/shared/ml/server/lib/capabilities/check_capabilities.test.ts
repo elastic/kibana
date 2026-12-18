@@ -52,7 +52,7 @@ describe('check_capabilities', () => {
       );
       const { capabilities } = await getCapabilities();
       const count = Object.keys(capabilities).length;
-      expect(count).toBe(44);
+      expect(count).toBe(45);
     });
   });
 
@@ -109,6 +109,7 @@ describe('check_capabilities', () => {
       expect(capabilities.canViewMlNodes).toBe(false);
       expect(capabilities.canCreateTrainedModels).toBe(false);
       expect(capabilities.canCreateInferenceEndpoint).toBe(false);
+      expect(capabilities.canManageKibanaSavedObjects).toBe(false);
       expect(capabilities.canTestTrainedModels).toBe(false);
       expect(capabilities.canDeleteTrainedModels).toBe(false);
       expect(capabilities.canStartStopTrainedModels).toBe(false);
@@ -171,6 +172,7 @@ describe('check_capabilities', () => {
       expect(capabilities.canCreateTrainedModels).toBe(true);
       expect(capabilities.canTestTrainedModels).toBe(true);
       expect(capabilities.canCreateInferenceEndpoint).toBe(true);
+      expect(capabilities.canManageKibanaSavedObjects).toBe(true);
       expect(capabilities.canDeleteTrainedModels).toBe(true);
       expect(capabilities.canStartStopTrainedModels).toBe(true);
 

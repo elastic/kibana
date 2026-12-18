@@ -50,7 +50,6 @@ dependsOn:
   - '@kbn/security-plugin'
   - '@kbn/spaces-plugin'
   - '@kbn/core-spaces-common'
-  - '@kbn/timelines-plugin'
   - '@kbn/es-query'
   - '@kbn/es-errors'
   - '@kbn/as-code-shared-transforms'
@@ -64,6 +63,7 @@ dependsOn:
   - '@kbn/rule-data-utils'
   - '@kbn/securitysolution-t-grid'
   - '@kbn/securitysolution-timeline-common'
+  - '@kbn/securitysolution-timeline-components'
   - '@kbn/rule-registry-plugin'
   - '@kbn/securitysolution-utils'
   - '@kbn/securitysolution-list-constants'
@@ -75,7 +75,6 @@ dependsOn:
   - '@kbn/core-capabilities-common'
   - '@kbn/es-ui-shared-plugin'
   - '@kbn/i18n'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/lens-plugin'
   - '@kbn/dashboard-plugin'
   - '@kbn/saved-objects-tagging-oss-plugin'
@@ -146,7 +145,6 @@ dependsOn:
   - '@kbn/charts-plugin'
   - '@kbn/alerts-as-data-utils'
   - '@kbn/cloud-defend-plugin'
-  - '@kbn/expandable-flyout'
   - '@kbn/grouping'
   - '@kbn/securitysolution-data-table'
   - '@kbn/core-analytics-server'
@@ -275,6 +273,7 @@ dependsOn:
   - '@kbn/core-ui-settings-server-mocks'
   - '@kbn/agent-builder-browser'
   - '@kbn/agentic-investigations-common'
+  - '@kbn/agentic-investigations-impact'
   - '@kbn/agentic-investigations-plugin'
   - '@kbn/mitre-attack-plugin'
   - '@kbn/security-mitre-attack-common'
@@ -293,6 +292,7 @@ dependsOn:
   - '@kbn/esql-language'
   - '@kbn/workflows-ui'
   - '@kbn/workflows'
+  - '@kbn/workflows-execution-engine'
   - '@kbn/controls-constants'
   - '@kbn/anonymization-plugin'
   - '@kbn/anonymization-common'
@@ -324,11 +324,17 @@ dependsOn:
   - '@kbn/css-utils'
   - '@kbn/custom-content-common'
   - '@kbn/custom-content-renderer'
+  - '@kbn/securitysolution-timeline-search-strategy'
+  - '@kbn/kibana-utils-browser'
+  - '@kbn/kibana-utils-common'
+  - '@kbn/kibana-utils-server'
 tags:
   - plugin
   - prod
   - group-security
   - private
+  - actions-registry-publisher
+  - workflows-extensions-registry-publisher
   - jest-unit-tests
   - jest-integration-tests
   - scout-tests

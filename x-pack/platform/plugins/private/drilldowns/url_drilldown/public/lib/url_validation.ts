@@ -6,7 +6,7 @@
  */
 
 import { i18n } from '@kbn/i18n';
-import { url as urlUtils } from '@kbn/kibana-utils-plugin/public';
+import { url as urlUtils } from '@kbn/kibana-utils-browser';
 import type { UrlDrilldownScope } from './types';
 import { compile } from './url_template';
 

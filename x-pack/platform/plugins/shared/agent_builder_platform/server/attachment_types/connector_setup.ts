@@ -7,9 +7,11 @@
 
 import type { Logger } from '@kbn/logging';
 import type { AgentsStart } from '@kbn/agent-builder-server';
+import { createConnectorSpecProvider } from '@kbn/agent-builder-server';
 import type { PluginStartContract as ActionsPluginStart } from '@kbn/actions-plugin/server';
 import type { AttachmentTypeDefinition } from '@kbn/agent-builder-server/attachments';
-import { getConnectorSpec } from '@kbn/connector-specs';
+import { i18n } from '@kbn/i18n';
+import { AGENT_BUILDER_APP_ID } from '@kbn/deeplinks-agent-builder';
 import {
   CONNECTOR_SETUP_ATTACHMENT_TYPE,
   connectorSetupAttachmentDataSchema,
@@ -22,6 +24,15 @@ interface ConnectorSetupAttachmentTypeDeps {
   getActionsStart: () => Promise<ActionsPluginStart>;
   logger: Logger;
 }
+
+const resolveDisplayName = (
+  actionsStart: ActionsPluginStart,
+  connectorType: string,
+  connectorTypeName: string | undefined
+): string =>
+  connectorTypeName ??
+  createConnectorSpecProvider({ actionsStart }).getSpec(connectorType)?.displayName ??
+  connectorType;
 
 /**
  * Server-side definition for the `connector_setup` attachment type.
@@ -50,7 +61,10 @@ export const createConnectorSetupAttachmentType = ({
     // use its real type. The agent can't call types without a spec (they only work in Workflows).
     const actionsClient = await (await getActionsStart()).getActionsClientWithRequest(request);
     const { actionTypeId } = await actionsClient.get({ id: connectorId });
-    if (!isChatCallableConnectorType(actionTypeId)) {
+    const specProvider = createConnectorSpecProvider({
+      actionsStart: await getActionsStart(),
+    });
+    if (!isChatCallableConnectorType(actionTypeId, specProvider)) {
       return;
     }
     const agentsStart = await getAgentsStart();
@@ -79,11 +93,14 @@ export const createConnectorSetupAttachmentType = ({
   },
   format: (attachment) => {
     return {
-      getRepresentation: () => {
+      getRepresentation: async () => {
         const { connector_type: connectorType, connector_type_name: connectorTypeName } =
           attachment.data;
-        const spec = getConnectorSpec(connectorType);
-        const displayName = connectorTypeName ?? spec?.metadata.displayName ?? connectorType;
+        const displayName = resolveDisplayName(
+          await getActionsStart(),
+          connectorType,
+          connectorTypeName
+        );
         const value = [
           `Connector setup card shown to the user for: ${displayName} (${connectorType}).`,
           'The user enters configuration and secrets in the connector form; those never appear in chat.',
@@ -92,6 +109,59 @@ export const createConnectorSetupAttachmentType = ({
         ].join('\n');
         return { type: 'text', value };
       },
+    };
+  },
+  toSurfaceComposition: async (
+    {
+      data: { connector_type: connectorType, connector_type_name: connectorTypeName, reason },
+      origin,
+    },
+    { agentId }
+  ) => {
+    const displayName = resolveDisplayName(
+      await getActionsStart(),
+      connectorType,
+      connectorTypeName
+    );
+
+    const text =
+      reason ||
+      i18n.translate('xpack.agentBuilderPlatform.attachments.connectorSetup.surface.reason', {
+        defaultMessage: 'Configure the {displayName} connector so the agent can use it here.',
+        values: { displayName },
+      });
+
+    return {
+      type: 'view',
+      title: displayName,
+      subtitle: origin
+        ? i18n.translate(
+            'xpack.agentBuilderPlatform.attachments.connectorSetup.surface.connected',
+            {
+              defaultMessage: 'Connected',
+            }
+          )
+        : i18n.translate('xpack.agentBuilderPlatform.attachments.connectorSetup.surface.setup', {
+            defaultMessage: 'Setup',
+          }),
+      body: [
+        { type: 'markdown', text },
+        {
+          type: 'actions',
+          buttons: [
+            {
+              label: i18n.translate(
+                'xpack.agentBuilderPlatform.attachments.connectorSetup.surface.configureInKibana',
+                { defaultMessage: 'Configure in Kibana' }
+              ),
+              app: AGENT_BUILDER_APP_ID,
+              // The agent's connectors page assigns the connectors created there to the agent.
+              path: `/agents/${encodeURIComponent(agentId)}/connectors`,
+              ...(origin ? {} : { primary: true }),
+            },
+          ],
+        },
+      ],
     };
   },
   getAgentDescription: () => {

@@ -27,6 +27,12 @@ import {
   buildCleanInvestigationSummary,
   buildInvestigationSummary,
 } from './build_investigation_summary';
+import {
+  dedupeCoverageGaps,
+  describeGaps,
+  gapCountPhrase,
+  isHuntUnfinished,
+} from './dedupe_coverage_gaps';
 import { deriveCleanCoverageSubjects } from './derive_clean_coverage_subjects';
 import { deriveCoverageSubjects } from './derive_coverage_subjects';
 import type { EsReportContextClient } from './load_report_hunt_context';
@@ -39,6 +45,9 @@ import type {
   CoverageWriteResult,
   UnresolvedMintPayload,
 } from './types';
+
+/** Keeps the Investigation's summary short; the report-scoped KI carries the full list. */
+const MAX_CLOSURE_GAP_CHARS = 500;
 
 export class PackageReportIdentityError extends Error {
   constructor(message: string) {
@@ -111,11 +120,71 @@ const resolveDismissHold = async (
 };
 
 /**
+ * The closing line for a run that cleared no hit. A retired run never says "nothing matched":
+ * part of the report was not searched, so the claim would be false. With no gap list (a Worker that
+ * does not forward one) it drops the count rather than falling back to the clean wording. A hunt
+ * that did not finish recorded no result, so it claims nothing about hits at all.
+ */
+const buildNoHitClosureSummary = ({
+  reportId,
+  dismissHold,
+  retired,
+  unfinished,
+  nothingSearched,
+  gapPhrase,
+  gapDescription,
+}: {
+  reportId: string;
+  dismissHold: DismissHold;
+  retired: boolean;
+  unfinished: boolean;
+  /** The run recorded that no search ran at all, whatever else it also could not search. */
+  nothingSearched: boolean;
+  gapPhrase?: string;
+  /** What was not searched, bounded; this closure summary is the Investigation's own summary. */
+  gapDescription?: string;
+}): string => {
+  const found = unfinished
+    ? `Hunt for report ${reportId} did not finish, so it is unknown whether the environment has a hit`
+    : `Hunt for report ${reportId} found no confirmed hits`;
+  if (dismissHold !== 'none') {
+    const held =
+      dismissHold === 'open_proposal'
+        ? 'it still has a pending or executing Proposal from an earlier run.'
+        : 'could not verify whether it has an open Proposal.';
+    const unsearchedClause = unfinished
+      ? ''
+      : nothingSearched
+        ? ', but no search ran'
+        : retired
+          ? ', but part of the report could not be searched'
+          : '';
+    return `${found}${unsearchedClause}. Leaving the Investigation open: ${held}`;
+  }
+  if (!retired) {
+    return `${found}. Closing: nothing in this environment matched the report at the confirming-index bar.`;
+  }
+  if (unfinished) {
+    return `${found}. Closing: the report is retired without a finished hunt.`;
+  }
+  if (nothingSearched) {
+    return 'Hunt Watch searched nothing for this report. This is not a statement that the environment is clean.';
+  }
+  const unsearched = gapPhrase
+    ? `${gapPhrase} left part of the report unsearched`
+    : 'part of the report could not be searched';
+  const named = gapDescription ? ` Not searched: ${gapDescription}.` : '';
+  return `${found}, but ${unsearched}.${named} Closing: the report is retired without a full search.`;
+};
+
+/**
  * Orchestrates packaging for one Investigation run. Throws
  * {@link PackageReportIdentityError} when the conversation id does not match the report
  * binding; returns typed `run_incomplete` when the run claimed a hit whose current-run SSE
  * state cannot be read, when fewer current-run SSEs were found than the hunt prepared (a
- * partial `attach_sse` foreach), and when a hunt that did not complete left nothing to package.
+ * partial `attach_sse` foreach), and when a hunt that did not complete and will be retried left
+ * nothing to package. A no-hit hunt that settled packages as a dismissal: `success` as a clean
+ * one, `retired_incomplete` as one that names what was never searched.
  */
 export const runPackageReport = async ({
   spaceId,
@@ -143,8 +212,8 @@ export const runPackageReport = async ({
    * if the run were complete, silently dropping whichever finding failed to attach.
    *
    * Undefined skips the check below rather than failing closed: an already-installed Worker
-   * that has not yet picked up the call site supplying this field (its `yamlTemplate` hash does
-   * not cover the imported YAML it renders, so it only updates when its own `version` bumps)
+   * that has not yet picked up the call site supplying this field (it keeps its previous YAML
+   * until it is re-rendered)
    * must not have every packaging call start erroring just because this step's own schema
    * changed out from under it -- that would turn a staleness gap into an outage.
    */
@@ -181,12 +250,40 @@ export const runPackageReport = async ({
     // (a rerun colliding on the attachment id, or a failed attach), which stays
     // `run_incomplete` so the Worker reports the sweep as partial.
     //
-    // Only a hunt that completed may close, though. The hunt-once gate keys on
-    // `evidence.last_hunted_at`, which the hunt writes only for a run it considers
-    // recorded, so a retryable-incomplete or failed run leaves its report eligible and a
-    // later sweep hunts it again. Closing here would have that sweep write its findings --
-    // a real hit included -- into an Investigation this run had already closed.
-    if (!hasConfirmedHit && huntStatus === 'success') {
+    // Only a settled hunt may close, though. The hunt-once gate keys on `evidence.last_hunted_at`,
+    // which the hunt writes only for a run it considers recorded. Three cases:
+    //  - `success`: settled and clean; nothing matched at the confirming-index bar.
+    //  - `retired_incomplete`: settled but not clean. The gate is stamped because a rerun cannot
+    //    close the gap, so no later sweep comes back to this report; the dismissal says part of it
+    //    was never searched rather than claiming nothing matched.
+    //  - `partial` / `failed`: not settled. The report stays eligible and a later sweep hunts it
+    //    again, so closing here would have that sweep write its findings -- a real hit included --
+    //    into an Investigation this run had already closed.
+    const retired = huntStatus === 'retired_incomplete';
+    // A hunt that did not finish attaches nothing, so a hit here is one an earlier run recorded,
+    // which the report kept, whether or not this attempt retired it. That run's coverage KI,
+    // Proposals and open Investigation stand: overwriting the KI or closing as unknown would
+    // downgrade the hit.
+    if (
+      hasConfirmedHit &&
+      coordinator.coverageGaps?.some(({ reason }) => reason === 'hunt_unfinished')
+    ) {
+      return {
+        status: 'packaged',
+        coverage: { written: [], skipped: [] },
+        proposals: [],
+        converged: [],
+        alreadyOpenCount: 0,
+        proposalBullets: [],
+        omittedProposalCount: 0,
+        dismiss: false,
+        dismissHold: 'none',
+        closureSummary: `Hunt for report ${reportId} did not finish, and the report keeps the confirmed hit an earlier run recorded, so this run changed nothing on the Investigation.`,
+        expectedProposalCount: 0,
+        mintSuppression: 'none',
+      };
+    }
+    if (!hasConfirmedHit && (huntStatus === 'success' || retired)) {
       // No SSE exists here, so the coordinator result the hunt child passed along is the only
       // source for the executed Tier 2 queries and the dataset hint. The report supplies the
       // threat story; a failed or missing load degrades to what the inputs alone can say
@@ -203,6 +300,8 @@ export const runPackageReport = async ({
         deps.hasOpenProposal,
         investigationConversationId
       );
+      const unsearched = retired ? dedupeCoverageGaps(coordinator.coverageGaps) : undefined;
+      const hasGaps = unsearched !== undefined && unsearched.gaps.length > 0;
       const subjects = deriveCleanCoverageSubjects({
         spaceId,
         reportId,
@@ -213,8 +312,11 @@ export const runPackageReport = async ({
           inputs: coordinator,
           reportContext,
           dismissHold,
+          retired,
+          unsearched,
         }),
         investigationConversationId,
+        unsearched,
       });
       const coverage = await deps.writeCoverageKis(subjects);
       return {
@@ -227,14 +329,16 @@ export const runPackageReport = async ({
         omittedProposalCount: 0,
         dismiss: dismissHold === 'none',
         dismissHold,
-        closureSummary:
-          dismissHold === 'none'
-            ? `Hunt for report ${reportId} found no confirmed hits. Closing: nothing in this environment matched the report at the confirming-index bar.`
-            : `Hunt for report ${reportId} found no confirmed hits. Leaving the Investigation open: ${
-                dismissHold === 'open_proposal'
-                  ? 'it still has a pending or executing Proposal from an earlier run.'
-                  : 'could not verify whether it has an open Proposal.'
-              }`,
+        closureSummary: buildNoHitClosureSummary({
+          reportId,
+          dismissHold,
+          retired,
+          unfinished: isHuntUnfinished(unsearched),
+          nothingSearched:
+            unsearched?.gaps.some(({ reason }) => reason === 'nothing_searched') ?? false,
+          gapPhrase: hasGaps ? gapCountPhrase(unsearched) : undefined,
+          gapDescription: hasGaps ? describeGaps(unsearched, MAX_CLOSURE_GAP_CHARS) : undefined,
+        }),
         expectedProposalCount: 0,
         mintSuppression: 'none',
       };
@@ -243,7 +347,9 @@ export const runPackageReport = async ({
       status: 'run_incomplete',
       reason: hasConfirmedHit
         ? `No current-run SSE attachment for runId=${runId}`
-        : `Hunt did not complete (status=${huntStatus}), so there is no verdict to record for runId=${runId}`,
+        : `Hunt did not complete (status=${huntStatus}), so there is no verdict to record for runId=${runId}${
+            huntStatus === 'partial' ? '; the report stays eligible for a later sweep' : ''
+          }`,
     };
   }
 
@@ -303,6 +409,12 @@ export const runPackageReport = async ({
       });
   const { proposals, converged, alreadyOpenCount, mintSuppression } = resolved;
 
+  // A confirmed hit still reaches here when the hunt retired the report
+  // (`incomplete_final` stamped the gate). Name the gaps on the report-scoped subject and in
+  // the Investigation summary so the SSE path does not look like a clean full search.
+  const unsearched =
+    huntStatus === 'retired_incomplete' ? dedupeCoverageGaps(coordinator.coverageGaps) : undefined;
+
   const subjects = deriveCoverageSubjects({
     spaceId,
     state: {
@@ -315,9 +427,11 @@ export const runPackageReport = async ({
         dismissHold,
         converged,
         alreadyOpen: alreadyOpenCount,
+        unsearched,
       }),
       coordinator,
       reportContext,
+      unsearched,
     },
     investigationConversationId,
   });
@@ -350,7 +464,17 @@ export const runPackageReport = async ({
     // pointer to the Proposal, is a decision left for a follow-up.
     dismiss: decided.dismiss && dismissHold === 'none',
     dismissHold,
-    closureSummary: decided.closureSummary,
+    // The Investigation's own summary once its Proposals settle. A retired run says so here
+    // too, the way the no-hit closure does, or the closed Investigation reads as a full search.
+    closureSummary:
+      unsearched && unsearched.gaps.length > 0
+        ? `${decided.closureSummary} ${gapCountPhrase(
+            unsearched
+          )} left part of the report unsearched, so the report is retired without a full search. Not searched: ${describeGaps(
+            unsearched,
+            MAX_CLOSURE_GAP_CHARS
+          )}.`
+        : decided.closureSummary,
     expectedProposalCount,
     mintSuppression,
   };

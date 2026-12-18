@@ -25,7 +25,6 @@ import { TagManagementPageObject } from './tag_management_page';
 import { ApiKeysPageProvider } from './api_keys_page';
 import { IndexManagementPageProvider } from './index_management_page';
 import { ShareSavedObjectsToSpacePageProvider } from './share_saved_objects_to_space_page';
-import { StatusPageObject } from './status_page';
 import { GeoFileUploadPageObject } from './geo_file_upload';
 import { LogstashPageObject } from './logstash_page';
 // just like services, PageObjects are defined as a map of
@@ -51,7 +50,6 @@ export const pageObjects = {
   apiKeys: ApiKeysPageProvider,
   indexManagement: IndexManagementPageProvider,
   shareSavedObjectsToSpace: ShareSavedObjectsToSpacePageProvider,
-  statusPage: StatusPageObject,
   geoFileUpload: GeoFileUploadPageObject,
   logstash: LogstashPageObject,
 };

@@ -197,12 +197,55 @@ describe('parseControlGroupJson', () => {
     ).toEqual({
       panel1: {
         type: ESQL_CONTROL,
+        control_type: EsqlControlType.VALUES_FROM_QUERY,
+        esql_query: '',
+        selected_options: [],
+        single_select: true,
         variable_name: 'legacyVar',
       },
       panel2: {
         type: 'options_list_control',
       },
     });
+  });
+
+  it('should convert a pre 9.4 camelCase control and keep its layout', () => {
+    const panels = parseControlGroupJson(
+      JSON.stringify({
+        'service-control': {
+          order: 2,
+          type: 'esqlControl',
+          width: 'small',
+          grow: true,
+          controlType: EsqlControlType.STATIC_VALUES,
+          availableOptions: ['api', 'web'],
+          selectedOptions: ['api'],
+          singleSelect: true,
+          variableName: 'service',
+          variableType: ESQLVariableType.VALUES,
+          title: 'Service',
+        },
+      })
+    );
+
+    expect(panels).toEqual({
+      'service-control': {
+        order: 2,
+        type: ESQL_CONTROL,
+        width: 'small',
+        grow: true,
+        control_type: EsqlControlType.STATIC_VALUES,
+        available_options: ['api', 'web'],
+        selected_options: ['api'],
+        single_select: true,
+        variable_name: 'service',
+        variable_type: ESQLVariableType.VALUES,
+        title: 'Service',
+      },
+    });
+    expect(extractEsqlVariables(panels)).toEqual([
+      { key: 'service', type: ESQLVariableType.VALUES, value: 'api' },
+    ]);
   });
 
   it('should return an empty object for invalid JSON', () => {

@@ -8,7 +8,7 @@
  */
 
 import type { SerializableRecord } from '@kbn/utility-types';
-import type { PersistableState } from '@kbn/kibana-utils-plugin/common';
+import type { PersistableState } from '@kbn/kibana-utils-common';
 import { baseEmbeddableMigrations } from './migrate_base_input';
 import type { EmbeddableStateWithType } from './types';
 

@@ -8,7 +8,7 @@
  */
 
 import type { ZodObjectType } from '@kbn/zod';
-import type { Reference } from '@kbn/content-management-utils';
+import type { SavedObjectReference } from '@kbn/core/types';
 import type { getDrilldownRegistry } from './registry';
 
 export type DrilldownState = { label: string; trigger: string; type: string };
@@ -19,7 +19,7 @@ export type SerializedDrilldowns = {
 
 export type DrilldownSetup<
   StoredState extends DrilldownState = DrilldownState,
-  State extends DrilldownState = DrilldownState
+  State extends DrilldownState = DrilldownState,
 > = {
   /**
    * Schema defining distinct state for the drilldown type
@@ -35,13 +35,13 @@ export type DrilldownSetup<
   /**
    * Called on REST read routes to inject references and convert Stored State into API State
    */
-  transformOut?: (storedState: StoredState, references?: Reference[]) => State;
+  transformOut?: (storedState: StoredState, references?: SavedObjectReference[]) => State;
   /**
    * Called on REST write routes to convert API State into Stored State and extracts references
    */
   transformIn?: (state: State) => {
     state: StoredState;
-    references?: Reference[];
+    references?: SavedObjectReference[];
   };
 };
 

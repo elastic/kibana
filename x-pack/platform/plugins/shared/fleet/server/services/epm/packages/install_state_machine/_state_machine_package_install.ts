@@ -32,6 +32,13 @@ import type {
 import { appContextService } from '../../..';
 
 import {
+  getEsAssetRefKey,
+  resolveAssetVerificationMode,
+  verifyEsAssetsExist,
+} from '../verify_es_assets';
+import { withPackageSpan } from '../utils';
+
+import {
   stepCreateRestartInstallation,
   stepInstallKibanaAssets,
   stepInstallILMPolicies,
@@ -59,6 +66,7 @@ import {
   stepInstallPrecheck,
   stepVerifyAssets,
 } from './steps';
+import { isInstallationInProgress } from './steps/step_create_restart_installation';
 import type { StateMachineDefinition, StateMachineStates } from './state_machine';
 import { handleState } from './state_machine';
 import { stepCreateAlertingAssets } from './steps/step_create_alerting_assets';
@@ -89,6 +97,17 @@ export interface InstallContext extends StateContext<StateNames> {
   esReferences?: EsAssetReference[];
   kibanaAssetPromise?: Promise<KibanaAssetReference[]>;
   skipDependencyCheck?: boolean;
+  // Downgrades the post-install asset verification to warn-only for this install.
+  skipAssetVerification?: boolean;
+  // Keys (`type:id`) of the installed_es refs that were already missing from ES before this install
+  // started. Undefined when no pre-install check ran (resume at verify_assets, or the check failed).
+  preInstallMissingEsRefs?: Set<string>;
+  // install_started_at written by this installation (set by stepCreateRestartInstallation).
+  installStartedAt?: string;
+  // Set when this installation (with force) restarted an installation that was still running.
+  restartedRunningInstall?: boolean;
+  // Error thrown by the latest executed step (set by handleState), read by its post transition.
+  latestExecutionError?: Error;
   // When set (upload path only), caps multispace propagation to the Spaces authorized
   // by preflight, preventing gated assets from reaching Spaces added after preflight ran.
   authorizedSpaces?: string[];
@@ -267,9 +286,11 @@ export async function _stateMachineInstallPackage(
     await cleanupLatestExecutedState(context);
   }
 
+  const preInstallMissingEsRefs = await getPreInstallMissingEsRefs(context, initialState);
+
   const installStates: StateMachineDefinition<StateNames> = {
     // inject initial state inside context
-    context: { ...context, initialState },
+    context: { ...context, initialState, preInstallMissingEsRefs },
     states: statesDefinition,
   };
 
@@ -299,6 +320,62 @@ export async function _stateMachineInstallPackage(
     } else {
       throw err;
     }
+  }
+}
+
+/**
+ * Checks once (no retries) which ES assets recorded in installed_es are already missing before the
+ * install starts, so stepVerifyAssets can tell assets that went missing during this install from
+ * stale references left by earlier versions.
+ */
+async function getPreInstallMissingEsRefs(
+  context: InstallContext,
+  initialState: INSTALL_STATES
+): Promise<Set<string> | undefined> {
+  const { installedPkg, esClient, logger, installType, skipAssetVerification, force } = context;
+
+  // Resuming at verify_assets reinstalls nothing, so there is no baseline to compare against.
+  if (initialState === INSTALL_STATES.VERIFY_ASSETS) {
+    return undefined;
+  }
+  // stepCreateRestartInstallation will reject this install as concurrent, don't check the assets.
+  if (
+    initialState === INSTALL_STATES.CREATE_RESTART_INSTALLATION &&
+    !force &&
+    installedPkg &&
+    isInstallationInProgress(installedPkg)
+  ) {
+    return undefined;
+  }
+  if (resolveAssetVerificationMode({ skipAssetVerification, installType }) === 'off') {
+    return undefined;
+  }
+
+  const installedEsRefs = installedPkg?.attributes.installed_es ?? [];
+  if (installedEsRefs.length === 0) {
+    return new Set();
+  }
+
+  try {
+    const alreadyMissing = await withPackageSpan('Check ES assets before install', () =>
+      verifyEsAssetsExist(esClient, installedEsRefs, logger, {
+        maxAttempts: 1,
+        treatErrorsAsMissing: true,
+      })
+    );
+    if (alreadyMissing.length > 0) {
+      logger.warn(
+        `${alreadyMissing.length} ES asset(s) referenced by the installed package are already missing before the install: ${alreadyMissing
+          .map((a) => `${a.type}/${a.id}`)
+          .join(', ')}`
+      );
+    }
+    return new Set(alreadyMissing.map(getEsAssetRefKey));
+  } catch (err) {
+    logger.warn(
+      `Failed to check ES assets before the install, asset verification will only warn: ${err.message}`
+    );
+    return undefined;
   }
 }
 

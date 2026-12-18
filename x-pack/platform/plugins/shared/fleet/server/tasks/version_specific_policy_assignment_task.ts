@@ -954,8 +954,10 @@ export class VersionSpecificPolicyAssignmentTask {
           this.logger.debug(
             `[VersionSpecificPolicyAssignmentTask] Compiling version-specific inputs for package policy ${packagePolicy.id}`
           );
+          // `soClient` is scoped to the default space: read and update the package policy with a
+          // client scoped to its own space. https://github.com/elastic/kibana/issues/307864
           await packagePolicyService.compilePackagePolicyForVersions(
-            soClient,
+            appContextService.getInternalUserSOClientForSpaceId(packagePolicy.spaceIds?.[0]),
             pkgInfo,
             assetsMap,
             packagePolicy,
@@ -966,20 +968,37 @@ export class VersionSpecificPolicyAssignmentTask {
 
       // Deploy the agent policy with specific versions
       // This will create the version-specific policies in .fleet-policies index
-      await agentPolicyService.deployPolicies(soClient, [parentPolicyId], undefined, {
-        agentVersions: versionsToCreate,
-        spaceId: '*',
-      });
+      const writtenPolicyIds = new Set(
+        await agentPolicyService.deployPolicies(soClient, [parentPolicyId], undefined, {
+          agentVersions: versionsToCreate,
+          spaceId: '*',
+        })
+      );
+      // Only reassign agents to variants that were written: a variant that failed to build or
+      // index does not exist in `.fleet-policies`, and agents moved to it would be stranded.
+      const deployedVersionGroups = agentVersionGroups.filter(({ minorVersion }) =>
+        writtenPolicyIds.has(`${parentPolicyId}${AGENT_POLICY_VERSION_SEPARATOR}${minorVersion}`)
+      );
+      const skippedVersions = versionsToCreate.filter(
+        (version) => !deployedVersionGroups.some(({ minorVersion }) => minorVersion === version)
+      );
+      if (skippedVersions.length > 0) {
+        this.logger.warn(
+          `[VersionSpecificPolicyAssignmentTask] Version-specific policies [${skippedVersions.join(
+            ', '
+          )}] of ${parentPolicyId} were not deployed, their agents will not be reassigned`
+        );
+      }
       // Record every variant deployed this run so Phase 2 does not delete them: Phase 1 skips
       // agents already on the correct variant, so a wrongly-deleted variant is never recreated
       // and the agent stays stranded on a missing policy permanently.
-      for (const version of versionsToCreate) {
-        deployedThisRun.add(`${parentPolicyId}${AGENT_POLICY_VERSION_SEPARATOR}${version}`);
+      for (const { minorVersion } of deployedVersionGroups) {
+        deployedThisRun.add(`${parentPolicyId}${AGENT_POLICY_VERSION_SEPARATOR}${minorVersion}`);
       }
 
       // Reassign agents to their version-specific policies
       await pMap(
-        agentVersionGroups,
+        deployedVersionGroups,
         async (versionGroup) => {
           throwIfAborted(signal);
           await this.reassignAgentsToVersionedPolicy(esClient, soClient, versionGroup, signal);

@@ -11,6 +11,9 @@ export const benchmarkScoreMapping: MappingTypeMapping = {
     '@timestamp': {
       type: 'date',
     },
+    'event.ingested': {
+      type: 'date',
+    },
     score: {
       type: 'float',
     },

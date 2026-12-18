@@ -1,0 +1,89 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import React from 'react';
+import {
+  EuiButton,
+  EuiButtonEmpty,
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiText,
+  EuiToolTip,
+} from '@elastic/eui';
+import { i18n } from '@kbn/i18n';
+
+interface CanvasSaveAreaProps {
+  changeCount: number;
+  isBusy: boolean;
+  isSaving: boolean;
+  onDiscard: () => void;
+  onSave: () => void;
+}
+
+export function CanvasSaveArea({
+  changeCount,
+  isBusy,
+  isSaving,
+  onDiscard,
+  onSave,
+}: CanvasSaveAreaProps) {
+  const hasChanges = changeCount > 0;
+  const saveTooltip = !hasChanges
+    ? i18n.translate('xpack.streams.canvas.saveArea.noChanges', {
+        defaultMessage: 'No unsaved changes',
+      })
+    : undefined;
+  return (
+    <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
+      <EuiFlexItem grow={false}>
+        <EuiText
+          size="s"
+          color="subdued"
+          aria-live="polite"
+          data-test-subj="streamsCanvasUnsavedCount"
+        >
+          {hasChanges
+            ? i18n.translate('xpack.streams.canvas.saveArea.unsavedCount', {
+                defaultMessage: '{count, plural, one {# unsaved change} other {# unsaved changes}}',
+                values: { count: changeCount },
+              })
+            : null}
+        </EuiText>
+      </EuiFlexItem>
+      <EuiFlexItem grow={false}>
+        <EuiButtonEmpty
+          size="s"
+          onClick={onDiscard}
+          isDisabled={!hasChanges || isBusy}
+          data-test-subj="streamsCanvasDiscardChanges"
+        >
+          {i18n.translate('xpack.streams.canvas.saveArea.discard', {
+            defaultMessage: 'Discard',
+          })}
+        </EuiButtonEmpty>
+      </EuiFlexItem>
+      <EuiFlexItem grow={false}>
+        <EuiToolTip content={saveTooltip}>
+          <EuiButton
+            size="s"
+            fill
+            onClick={onSave}
+            isDisabled={!hasChanges || isBusy}
+            // Keeps the button focusable, so the tooltip is reachable by keyboard.
+            hasAriaDisabled={saveTooltip !== undefined}
+            isLoading={isSaving}
+            data-test-subj="streamsCanvasSaveChanges"
+          >
+            {i18n.translate('xpack.streams.canvas.saveChangesButtonLabel', {
+              defaultMessage: 'Save changes',
+            })}
+          </EuiButton>
+        </EuiToolTip>
+      </EuiFlexItem>
+    </EuiFlexGroup>
+  );
+}

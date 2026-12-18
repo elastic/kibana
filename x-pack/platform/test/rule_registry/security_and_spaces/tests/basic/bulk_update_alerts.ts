@@ -31,6 +31,13 @@ import {
 import type { User } from '../../../common/lib/authentication/types';
 import type { FtrProviderContext } from '../../../common/ftr_provider_context';
 import { getSpaceUrlPrefix } from '../../../common/lib/authentication/spaces';
+import {
+  FOO_BAR_ALERT_IDS,
+  RULE_NAME_ALERTS_INDEX,
+  createRuleNameAlerts,
+  deleteRuleNameAlerts,
+  findRuleNameAlertIds,
+} from '../../../common/lib/helpers/rule_name_alerts';
 
 interface TestCase {
   /** The space where the alert exists */
@@ -49,6 +56,7 @@ interface TestCase {
 export default ({ getService }: FtrProviderContext) => {
   const supertestWithoutAuth = getService('supertestWithoutAuth');
   const esArchiver = getService('esArchiver');
+  const esClient = getService('es');
 
   const TEST_URL = '/internal/rac/alerts';
   const ALERTS_INDEX_URL = `${TEST_URL}/index`;
@@ -255,6 +263,34 @@ export default ({ getService }: FtrProviderContext) => {
         index: APM_ALERT_INDEX,
         authorizedUsers: [...authorizedInAllSpaces, ...authorizedOnlyInSpace2],
         unauthorizedUsers: [...authorizedOnlyInSpace1, ...unauthorized],
+      });
+    });
+
+    describe('KQL query with a wildcard value that contains spaces', () => {
+      before(async () => {
+        await createRuleNameAlerts(esClient);
+      });
+
+      after(async () => {
+        await deleteRuleNameAlerts(esClient);
+      });
+
+      it('should only update the alerts that the whole value matches', async () => {
+        const response = await supertestWithoutAuth
+          .post(`${TEST_URL}/bulk_update`)
+          .auth(superUser.username, superUser.password)
+          .set('kbn-xsrf', 'true')
+          .send({
+            status: 'closed',
+            query: 'kibana.alert.rule.name: foo bar*',
+            index: RULE_NAME_ALERTS_INDEX,
+          })
+          .expect(200);
+
+        expect(response.body.updated).to.eql(FOO_BAR_ALERT_IDS.length);
+        expect(await findRuleNameAlertIds(esClient, ALERT_WORKFLOW_STATUS, 'closed')).to.eql(
+          FOO_BAR_ALERT_IDS
+        );
       });
     });
   });

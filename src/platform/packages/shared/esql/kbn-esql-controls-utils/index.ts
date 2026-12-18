@@ -8,4 +8,5 @@
  */
 
 export { getEsqlControls, getAllEsqlControls } from './src/get_esql_controls';
+export { getEsqlDiscoverParams } from './src/get_esql_discover_params';
 export { getVariableNamePrefix } from './src/get_variable_name_prefix';

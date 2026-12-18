@@ -31,7 +31,10 @@ export interface Props {
   keepChanges: () => void;
   settings: MapSettings;
   customIcons: CustomIcon[];
-  updateMapSetting: (settingKey: string, settingValue: string | number | boolean | object) => void;
+  updateMapSetting: (
+    settingKey: keyof MapSettings,
+    settingValue: string | number | boolean | object
+  ) => void;
   updateCustomIcons: (customIcons: CustomIcon[]) => void;
   deleteCustomIcon: (symbolId: string) => void;
   zoom: number;

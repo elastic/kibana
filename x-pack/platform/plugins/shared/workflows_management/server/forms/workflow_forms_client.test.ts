@@ -1,0 +1,412 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import type { KibanaRequest } from '@kbn/core/server';
+import { httpServerMock, loggingSystemMock } from '@kbn/core/server/mocks';
+import {
+  createFakeStore,
+  createFormAuditMock,
+  formDefinition,
+  formRef,
+  getStoredForm,
+  verifyForm,
+  WORKFLOW_CREATED_AT,
+} from './fake_form_store.mock';
+import { getWorkflowFormSavedObjectId, WORKFLOW_FORM_SAVED_OBJECT_TYPE } from './form_saved_object';
+import type { WorkflowFormKey, WorkflowFormOperation } from './types';
+import { WorkflowFormNotFoundError } from './workflow_form_not_found_error';
+import { WorkflowFormPrivilegesError } from './workflow_form_privileges_error';
+import type { WorkflowFormsClient } from './workflow_forms_client';
+import { WorkflowFormsClientImpl } from './workflow_forms_client';
+import { WorkflowFormsSystemClientImpl } from './workflow_forms_system_client';
+import { WorkflowFormsUnavailableError } from './workflow_forms_unavailable_error';
+
+const ref = formRef;
+const key: WorkflowFormKey = { workflowId: ref.workflowId, formId: ref.formId };
+
+const setup = async ({
+  canEncrypt = true,
+  deniedScoped = false,
+  privileges = { readForm: true, manageForm: true } as Record<WorkflowFormOperation, boolean>,
+  withForm = true,
+  spaceId = formRef.spaceId,
+} = {}) => {
+  const spaceRef = { ...formRef, spaceId };
+  const store = createFakeStore();
+  const internalClient = store.createClient();
+  const scopedClient = store.createClient('profile-alice', deniedScoped, spaceId);
+  const audit = createFormAuditMock();
+  const systemClient = new WorkflowFormsSystemClientImpl({
+    logger: loggingSystemMock.createLogger(),
+    canEncrypt: true,
+    savedObjectsClient: internalClient,
+    audit,
+  });
+  if (withForm) {
+    await systemClient.syncWorkflowForms({
+      workflowId: spaceRef.workflowId,
+      workflowCreatedAt: WORKFLOW_CREATED_AT,
+      spaceId: spaceRef.spaceId,
+      definition: formDefinition(),
+      valid: true,
+    });
+  }
+
+  const assertWorkflowAccess = jest.fn(async () => {});
+  const assertCanPublish = jest.fn(async () => {});
+  const request: KibanaRequest = httpServerMock.createKibanaRequest();
+  const client = new WorkflowFormsClientImpl({
+    request,
+    spaceId,
+    privileges,
+    canEncrypt,
+    internalClient,
+    scopedClient,
+    encryptedClient: store.encryptedClient,
+    assertWorkflowAccess,
+    assertCanPublish,
+    audit,
+  });
+  return {
+    ref: spaceRef,
+    client,
+    systemClient,
+    store,
+    scopedClient,
+    audit,
+    request,
+    assertWorkflowAccess,
+    assertCanPublish,
+    storedForm: () => getStoredForm(store, spaceRef),
+  };
+};
+
+describe('WorkflowFormsClient', () => {
+  describe('operations', () => {
+    it('returns a new form as offline, without an access level', async () => {
+      const { client } = await setup();
+      await expect(client.get(key)).resolves.toEqual(
+        expect.objectContaining({ access: null, enabled: true, online: false })
+      );
+    });
+
+    it('never exposes the secret or its hash in the form DTO', async () => {
+      const { client } = await setup();
+      const form = await client.get(key);
+      expect(form).not.toHaveProperty('secret');
+      expect(form).not.toHaveProperty('secretHash');
+    });
+
+    it('decrypts the link after the checks, and audits it', async () => {
+      const { client, store, audit, request, storedForm, assertWorkflowAccess } = await setup();
+
+      const secret = await client.getSecret(key);
+
+      expect(secret).toBe(storedForm()?.attributes.secret);
+      expect(assertWorkflowAccess.mock.invocationCallOrder[0]).toBeLessThan(
+        store.encryptedClient.getDecryptedAsInternalUser.mock.invocationCallOrder[0]
+      );
+      expect(audit.logFormLinkRead).toHaveBeenCalledWith(request, ref);
+    });
+
+    it('rotates with every AAD attribute and the read version', async () => {
+      const { client, scopedClient } = await setup();
+
+      await client.rotateSecret(key);
+
+      expect(scopedClient.update).toHaveBeenCalledWith(
+        WORKFLOW_FORM_SAVED_OBJECT_TYPE,
+        getWorkflowFormSavedObjectId(ref),
+        expect.objectContaining({
+          workflowId: ref.workflowId,
+          formId: ref.formId,
+          secret: expect.any(String),
+          secretHash: expect.any(String),
+        }),
+        expect.objectContaining({ version: expect.any(String) })
+      );
+    });
+
+    it('makes the old link fail right after a rotation', async () => {
+      const { client, systemClient } = await setup();
+      await client.setAccess(key, { level: 'secret_link' });
+      const secret = await client.getSecret(key);
+
+      const rotated = await client.rotateSecret(key);
+
+      expect(rotated).not.toBe(secret);
+      await expect(verifyForm(systemClient, ref, secret)).resolves.toHaveProperty('reason');
+      await expect(verifyForm(systemClient, ref, rotated)).resolves.toEqual({
+        ref,
+        workflowCreatedAt: WORKFLOW_CREATED_AT,
+      });
+      await expect(client.getSecret(key)).resolves.toBe(rotated);
+    });
+
+    it('cannot decrypt a secret written without the AAD attributes', async () => {
+      const { client, scopedClient } = await setup();
+
+      await scopedClient.update(
+        WORKFLOW_FORM_SAVED_OBJECT_TYPE,
+        getWorkflowFormSavedObjectId(ref),
+        {
+          secret: 'partial',
+        }
+      );
+
+      await expect(client.getSecret(key)).rejects.toThrow('Unable to decrypt');
+      await client.rotateSecret(key);
+      await expect(client.getSecret(key)).resolves.toEqual(expect.any(String));
+    });
+
+    it('serves the same link after an invalid save, a fix, and a new publish', async () => {
+      const { client, systemClient } = await setup();
+      await client.setAccess(key, { level: 'secret_link' });
+      const secret = await client.getSecret(key);
+
+      // The invalid save unpublishes the form, and the fixed save keeps its trigger.
+      await systemClient.unpublishWorkflowForms(ref);
+      await expect(verifyForm(systemClient, ref, secret)).resolves.toEqual({
+        reason: 'form_offline',
+        ref,
+      });
+      await systemClient.retireRemovedForms({ ...ref, definition: formDefinition() });
+
+      await client.setAccess(key, { level: 'secret_link' });
+      await expect(verifyForm(systemClient, ref, secret)).resolves.toEqual({
+        ref,
+        workflowCreatedAt: WORKFLOW_CREATED_AT,
+      });
+    });
+
+    it('disables a form and enables it again', async () => {
+      const { client, systemClient } = await setup();
+      await client.setAccess(key, { level: 'secret_link' });
+      const secret = await client.getSecret(key);
+
+      await client.setEnabled(key, false);
+      await expect(verifyForm(systemClient, ref, secret)).resolves.toHaveProperty('reason');
+
+      await client.setEnabled(key, true);
+      await expect(verifyForm(systemClient, ref, secret)).resolves.toEqual({
+        ref,
+        workflowCreatedAt: WORKFLOW_CREATED_AT,
+      });
+    });
+
+    it('reads the form once and builds the result from the update', async () => {
+      const { client, scopedClient } = await setup();
+      await client.setAccess(key, { level: 'secret_link' });
+      scopedClient.get.mockClear();
+
+      await expect(client.setEnabled(key, false)).resolves.toEqual(
+        expect.objectContaining({
+          access: { level: 'secret_link' },
+          enabled: false,
+          online: false,
+          updatedBy: 'profile-alice',
+        })
+      );
+      expect(scopedClient.get).toHaveBeenCalledTimes(1);
+    });
+
+    it('takes a form offline when the access level is removed', async () => {
+      const { client } = await setup();
+      await client.setAccess(key, { level: 'secret_link' });
+
+      await expect(client.setAccess(key, null)).resolves.toEqual(
+        expect.objectContaining({ access: null, online: false })
+      );
+    });
+
+    it('records the acting user and audits rotation, access, and enabled changes', async () => {
+      const { client, audit, request, storedForm } = await setup();
+
+      await client.rotateSecret(key);
+      const form = await client.setAccess(key, { level: 'secret_link' });
+      await client.setEnabled(key, false);
+
+      expect(form).toEqual(
+        expect.objectContaining({ access: { level: 'secret_link' }, online: true })
+      );
+      expect(storedForm()?.updated_by).toBe('profile-alice');
+      expect(audit.logFormSecretRotated).toHaveBeenCalledWith(request, ref);
+      expect(audit.logFormAccessChanged).toHaveBeenCalledWith(request, {
+        ...ref,
+        access: { level: 'secret_link' },
+        error: undefined,
+      });
+      expect(audit.logFormEnabledChanged).toHaveBeenCalledWith(request, {
+        ...ref,
+        enabled: false,
+        error: undefined,
+      });
+    });
+
+    it('does not create a form through an update', async () => {
+      const { client, scopedClient } = await setup({ withForm: false });
+
+      await expect(client.setEnabled(key, false)).rejects.toBeInstanceOf(WorkflowFormNotFoundError);
+      expect(scopedClient.update).not.toHaveBeenCalled();
+    });
+
+    it('reports a missing form as not found', async () => {
+      const { client } = await setup({ withForm: false });
+      await expect(client.get(key)).rejects.toBeInstanceOf(WorkflowFormNotFoundError);
+      await expect(client.getSecret(key)).rejects.toBeInstanceOf(WorkflowFormNotFoundError);
+    });
+
+    it('fails writes and audits the failure when saved object privileges deny the caller', async () => {
+      const { client, audit, request } = await setup({ deniedScoped: true });
+
+      await expect(client.setEnabled(key, false)).rejects.toThrow('forbidden');
+      await expect(client.rotateSecret(key)).rejects.toThrow('forbidden');
+
+      expect(audit.logFormEnabledChanged).toHaveBeenCalledWith(
+        request,
+        expect.objectContaining({ error: expect.any(Error) })
+      );
+      expect(audit.logFormSecretRotated).toHaveBeenCalledWith(
+        request,
+        expect.objectContaining({ error: expect.any(Error) })
+      );
+    });
+
+    it('refuses link and rotation without an encryption key', async () => {
+      const { client } = await setup({ canEncrypt: false });
+      await expect(client.getSecret(key)).rejects.toBeInstanceOf(WorkflowFormsUnavailableError);
+      await expect(client.rotateSecret(key)).rejects.toBeInstanceOf(WorkflowFormsUnavailableError);
+    });
+
+    it('explains a form missing because there is no encryption key', async () => {
+      const { client } = await setup({ canEncrypt: false, withForm: false });
+      await expect(client.get(key)).rejects.toBeInstanceOf(WorkflowFormsUnavailableError);
+    });
+
+    it('reports a form as offline without an encryption key, even with an access level', async () => {
+      const { client } = await setup({ canEncrypt: false });
+      await client.setAccess(key, { level: 'secret_link' });
+      await expect(client.get(key)).resolves.toEqual(
+        expect.objectContaining({ access: { level: 'secret_link' }, online: false })
+      );
+    });
+  });
+
+  describe('in a non-default space', () => {
+    it('reads, rotates, and updates the form through the scoped client', async () => {
+      const { client, systemClient, ref: teamRef } = await setup({ spaceId: 'team-a' });
+
+      await client.setAccess(key, { level: 'secret_link' });
+      const rotated = await client.rotateSecret(key);
+      await client.setEnabled(key, false);
+      await client.setEnabled(key, true);
+
+      await expect(client.get(key)).resolves.toEqual(
+        expect.objectContaining({ online: true, enabled: true })
+      );
+      await expect(client.getSecret(key)).resolves.toBe(rotated);
+      await expect(verifyForm(systemClient, teamRef, rotated)).resolves.toEqual({
+        ref: teamRef,
+        workflowCreatedAt: WORKFLOW_CREATED_AT,
+      });
+    });
+  });
+
+  describe('authorization', () => {
+    const operations: Array<
+      [string, WorkflowFormOperation, (client: WorkflowFormsClient) => Promise<unknown>]
+    > = [
+      ['get', 'readForm', (c) => c.get(key)],
+      ['getSecret', 'readForm', (c) => c.getSecret(key)],
+      ['rotateSecret', 'manageForm', (c) => c.rotateSecret(key)],
+      ['setAccess', 'manageForm', (c) => c.setAccess(key, { level: 'secret_link' })],
+      ['setEnabled', 'manageForm', (c) => c.setEnabled(key, false)],
+    ];
+
+    it.each(operations)('%s fails without %s and touches no form', async (_, operation, run) => {
+      const { client, store, scopedClient, assertWorkflowAccess } = await setup({
+        privileges: { readForm: true, manageForm: true, [operation]: false },
+      });
+
+      await expect(run(client)).rejects.toBeInstanceOf(WorkflowFormPrivilegesError);
+      expect(assertWorkflowAccess).not.toHaveBeenCalled();
+      expect(store.encryptedClient.getDecryptedAsInternalUser).not.toHaveBeenCalled();
+      expect(scopedClient.update).not.toHaveBeenCalled();
+    });
+
+    it.each(operations)('%s needs only %s', async (_, operation, run) => {
+      const { client } = await setup({
+        privileges: { readForm: false, manageForm: false, [operation]: true },
+      });
+      await expect(run(client)).resolves.toBeDefined();
+    });
+
+    it.each(operations)('%s checks the workflow ACL for execute', async (_, __, run) => {
+      const { client, request, assertWorkflowAccess } = await setup();
+
+      await run(client);
+
+      expect(assertWorkflowAccess).toHaveBeenCalledWith(
+        { workflowId: ref.workflowId, spaceId: ref.spaceId },
+        'execute',
+        request
+      );
+    });
+
+    it.each(operations)('%s fails when the workflow ACL denies the caller', async (_, __, run) => {
+      const { client, store, scopedClient, assertWorkflowAccess } = await setup();
+      assertWorkflowAccess.mockRejectedValue(new Error('acl denied'));
+
+      await expect(run(client)).rejects.toThrow('acl denied');
+      expect(store.encryptedClient.getDecryptedAsInternalUser).not.toHaveBeenCalled();
+      expect(scopedClient.update).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['a level', { level: 'secret_link' as const }],
+      ['null', null],
+    ])(
+      'setAccess to %s fails without the publish rights and touches no form',
+      async (_, access) => {
+        const { client, scopedClient, audit, assertCanPublish } = await setup();
+        assertCanPublish.mockRejectedValue(new Error('no bind rights'));
+
+        await expect(client.setAccess(key, access)).rejects.toThrow('no bind rights');
+        expect(scopedClient.update).not.toHaveBeenCalled();
+        expect(audit.logFormAccessChanged).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.objectContaining({ error: expect.any(Error) })
+        );
+      }
+    );
+
+    it('checks the publish rights only for setAccess', async () => {
+      const { client, assertCanPublish } = await setup();
+
+      await client.get(key);
+      await client.getSecret(key);
+      await client.rotateSecret(key);
+      await client.setEnabled(key, false);
+      expect(assertCanPublish).not.toHaveBeenCalled();
+
+      await client.setAccess(key, null);
+      expect(assertCanPublish).toHaveBeenCalledTimes(1);
+    });
+
+    it('audits a denied rotation', async () => {
+      const { client, request, audit } = await setup({
+        privileges: { readForm: true, manageForm: false },
+      });
+
+      await expect(client.rotateSecret(key)).rejects.toThrow();
+      expect(audit.logFormSecretRotated).toHaveBeenCalledWith(
+        request,
+        expect.objectContaining({ error: expect.any(WorkflowFormPrivilegesError) })
+      );
+    });
+  });
+});

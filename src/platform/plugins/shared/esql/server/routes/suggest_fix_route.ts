@@ -10,9 +10,14 @@
 import { schema } from '@kbn/config-schema';
 import type { CoreSetup, IRouter, PluginInitializerContext } from '@kbn/core/server';
 import { SUGGEST_FIX_ROUTE } from '@kbn/esql-types';
-import { generateEsql } from '@kbn/agent-builder-genai-utils';
 import type { EsqlServerPluginStart } from '../types';
 import { createScopedModel, resolveConnectorId } from './helpers';
+import {
+  failureResponse,
+  inferenceUnavailableResponse,
+  noConnectorResponse,
+} from './ai_route_utils';
+import { routeSecurity } from './route_security';
 
 const buildSuggestFixContext = (queryString: string, errorMessage: string): string =>
   [
@@ -44,12 +49,7 @@ export const registerSuggestFixRoute = (
           errorCode: schema.maybe(schema.nullable(schema.string({ maxLength: 1000 }))),
         }),
       },
-      security: {
-        authz: {
-          enabled: false,
-          reason: 'This route delegates authorization to the scoped ES client',
-        },
-      },
+      security: routeSecurity,
     },
     async (requestHandlerContext, request, response) => {
       const logger = context.logger.get();
@@ -59,6 +59,14 @@ export const registerSuggestFixRoute = (
         const client = core.elasticsearch.client.asCurrentUser;
         const [, { inference, searchInferenceEndpoints }] = await getStartServices();
 
+        if (!inference) {
+          return inferenceUnavailableResponse(response);
+        }
+
+        // Load after the inference guard: @kbn/agent-builder-genai-utils pulls in
+        // inference-plugin code and must not run when that package is omitted.
+        const { generateEsql } = await import('@kbn/agent-builder-genai-utils');
+
         const connectorId = await resolveConnectorId({
           inference,
           request,
@@ -66,11 +74,7 @@ export const registerSuggestFixRoute = (
         });
 
         if (!connectorId) {
-          return response.badRequest({
-            body: {
-              message: 'No AI connector available.',
-            },
-          });
+          return noConnectorResponse(response);
         }
 
         const model = await createScopedModel({ inference, request, connectorId });
@@ -91,22 +95,7 @@ export const registerSuggestFixRoute = (
           body: { content: result.query },
         });
       } catch (error) {
-        const errorMessage = error instanceof Error ? error.message : String(error);
-        logger.error(`ES|QL suggest fix failed: ${errorMessage}`);
-        if (
-          error instanceof Error &&
-          'reason' in error &&
-          typeof (error as { reason: string }).reason === 'string' &&
-          (error as { reason: string }).reason.startsWith('license_')
-        ) {
-          return response.forbidden({
-            body: { message: errorMessage },
-          });
-        }
-        return response.customError({
-          statusCode: 500,
-          body: { message: errorMessage },
-        });
+        return failureResponse({ error, action: 'suggest fix', logger, response });
       }
     }
   );

@@ -35,7 +35,7 @@ export const useLoadNodes = () => {
 
 export const useLoadNodeDetails = (selectedNodeAttrs: string) => {
   return useRequest({
-    path: `nodes/${selectedNodeAttrs}/details`,
+    path: `nodes/${encodeURIComponent(selectedNodeAttrs)}/details`,
     method: 'get',
   });
 };

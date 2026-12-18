@@ -1374,7 +1374,7 @@ export function updateColumnParam({
   };
 }
 
-export function adjustColumnReferences(layer: FormBasedLayer) {
+function adjustColumnReferences(layer: FormBasedLayer) {
   const newColumns = { ...layer.columns };
   Object.keys(newColumns).forEach((currentColumnId) => {
     const currentColumn = newColumns[currentColumnId];
@@ -1504,7 +1504,7 @@ export function getExistingColumnGroups(layer: FormBasedLayer): [string[], strin
 /**
  * Returns true if the given column can be applied to the given index pattern
  */
-export function isColumnTransferable(
+function isColumnTransferable(
   column: GenericIndexPatternColumn,
   newIndexPattern: IndexPattern,
   layer: FormBasedLayer

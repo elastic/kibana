@@ -25,6 +25,7 @@ export const METRICS_STATE_DEF: ProfileStateDefinition<MetricsState> = {
     gaugeAggregation: { type: ProfileStateType.Url },
     histogramPercentile: { type: ProfileStateType.Url },
     histogramVisualization: { type: ProfileStateType.Url },
+    showExemplars: { type: ProfileStateType.Url },
     sortField: { type: ProfileStateType.Url },
     sortDirection: { type: ProfileStateType.Url },
     dimensions: { type: ProfileStateType.Url },

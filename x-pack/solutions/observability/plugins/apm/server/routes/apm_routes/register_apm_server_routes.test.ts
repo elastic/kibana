@@ -222,6 +222,26 @@ describe('createApi', () => {
     });
   });
 
+  it('forwards spaceIsolated to versioned routes', () => {
+    const { mocks, dependencies } = getRegisterRouteDependencies();
+    const versionedPost = jest.fn().mockReturnValue({ addVersion: jest.fn() });
+    mocks.createRouter.mockReturnValue({ versioned: { post: versionedPost } });
+
+    const repository: ServerRouteRepository = {
+      'POST /api/apm/foo 2023-10-31': {
+        endpoint: 'POST /api/apm/foo 2023-10-31',
+        options: { spaceIsolated: false },
+        security: { authz: { requiredPrivileges: ['apm'] } },
+        handler: async () => ({}),
+      },
+    };
+    registerRoutes({ ...dependencies, repository });
+
+    expect(versionedPost.mock.calls[0][0]).toEqual(
+      expect.objectContaining({ path: '/api/apm/foo', spaceIsolated: false })
+    );
+  });
+
   describe('when using zod', () => {
     it('validates via Core, merging `_inspect` into the declared query schema', () => {
       const {

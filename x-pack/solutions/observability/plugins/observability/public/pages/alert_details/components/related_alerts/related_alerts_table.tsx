@@ -22,7 +22,6 @@ import { observabilityFeatureId } from '../../../..';
 import { usePluginContext } from '../../../../hooks/use_plugin_context';
 import { useKibana } from '../../../../utils/kibana_react';
 import { AlertsTableCellValue } from '../../../../components/alerts_table/common/cell_value';
-import { casesFeatureIdV2 } from '../../../../../common';
 import { useFilterProximalParam } from '../../hooks/use_filter_proximal_param';
 import { RelatedAlertsTableFilter } from './related_alerts_table_filter';
 import { AlertsTableExpandedAlertView } from '../../../../components/alerts_flyout/alerts_table_expanded_alert_view';
@@ -51,7 +50,6 @@ const initialSort: AlertsTableSortCombinations[] = [
 ];
 
 const caseConfiguration: GetObservabilityAlertsTableProp<'casesConfiguration'> = {
-  featureId: casesFeatureIdV2,
   owner: [observabilityFeatureId],
 };
 

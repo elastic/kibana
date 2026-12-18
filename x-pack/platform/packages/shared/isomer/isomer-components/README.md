@@ -22,7 +22,8 @@ Kibana's [Isomer](https://github.com/elastic/isomer) pack of content and layout 
   - To title it, put it in a `section`.
 - `actions`: up to 5 link buttons, such as "View Full Investigation".
   - `{ type: 'actions', buttons: [{ label, url, primary? }] }`. Slack gets an `actions` block of URL buttons, with labels clamped to 75 characters; other surfaces render links.
-  - `url` follows the navigation policy, so a relative path works in React and HTML. Slack can't open one, so it drops that button, and the block when no button is left. Hosts resolve Kibana paths to absolute URLs before building the node.
+  - A button takes a Kibana `app` and `path` instead of a `url`, resolved like a `link`'s: Slack joins it onto the render's `baseUrl` and React calls `resolveKibanaPath`. Where it doesn't resolve, Slack drops the button, React shows its label as text, and Text and Markdown leave it out.
+  - `url` follows the navigation policy, so a relative path works in React and HTML. Slack can't open one, so it drops that button, and the block when no button is left. For a page in Kibana, give `app` and `path` instead.
 - `link`: one link, to a page in Kibana or on the web, such as "Open in Discover".
   - `{ type: 'link', label, app, path? }` for a Kibana app path, where `app` is the app's route after `/app/` (such as `security`), not its id (`securitySolutionUI`), or `{ type: 'link', label, url }` for an absolute URL. Slack gets an inline `mrkdwn` link in a `section`, or a `rich_text` link when the escaped URL won't fit one.
   - Each host resolves an app path. React calls `resolveKibanaPath('/app/{app}{path}')` from the render context (`ComponentsRenderContext`), such as `http.basePath.prepend` in the browser. Slack joins `/app/{app}{path}` onto the render's `baseUrl` (`runtime.surfaces.slack.render(composition, { baseUrl })`), keeping its base path and space, so pass the space-aware Kibana URL. Text and Markdown have no host input, so only `url` links render there.
@@ -40,7 +41,7 @@ Kibana's [Isomer](https://github.com/elastic/isomer) pack of content and layout 
 
 There's no list primitive. For a list built from data, such as a graph's nodes, build Markdown with the SDK's `md.list` and `serializeMarkdown` (`@elastic/isomer-sdk/markdown`), which escape each item, and put it in a `markdown` node.
 
-React and HTML are styled with [`@kbn/isomer-theme`](../isomer-theme): each primitive has a style module on Borealis tokens, and the pack's `styleAdapter` emits the CSS a render uses under the `.isomer` root, in light and dark. Rendered through `createKibanaIsomerRuntime`, React output is styled with no further setup.
+React and HTML are styled with [`@kbn/isomer-theme`](../isomer-theme): each primitive has a style module on Borealis tokens, and the pack's `distillery` emits the CSS a render uses under the `.isomer` root, in light and dark. Rendered through `createKibanaIsomerRuntime`, React output is styled with no further setup.
 
 Each primitive is a folder under `src/primitives/`, registered in `src/pack.ts`. `src/pack.test.ts` checks that registration and runs conformance for every example on every surface.
 

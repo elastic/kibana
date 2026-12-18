@@ -8,7 +8,7 @@
  */
 
 import type { ContentClient } from '@kbn/content-management-plugin/public';
-import { SavedObjectNotFound } from '@kbn/kibana-utils-plugin/common';
+import { SavedObjectNotFound } from '@kbn/kibana-utils-common';
 import { DataViewSavedObjectConflictError } from '../common/errors';
 import type {
   DataViewAttributes,

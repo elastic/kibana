@@ -95,8 +95,8 @@ export const attributedTechniqueIds = (selector: ProcessSelector): string[] =>
   selector.techniqueIds?.length
     ? selector.techniqueIds
     : selector.techniqueId
-    ? [selector.techniqueId]
-    : [];
+      ? [selector.techniqueId]
+      : [];
 
 /**
  * The first of `techniqueIds` that is in `techniques` and confirmed by Tier 2, comparing roots on
@@ -232,7 +232,7 @@ export const selectProcessActions = ({
     return {
       rule: 'critical_ioc_match',
       actions: ['kill'],
-      why: `Rule: critical IOC match; severity is critical and ${process} was the Tier 1 IOC match, so it is killed rather than suspended`,
+      why: `Rule: critical IOC match; severity is critical and ${process} was the IOC Hunt match, so it is killed rather than suspended`,
     };
   }
 

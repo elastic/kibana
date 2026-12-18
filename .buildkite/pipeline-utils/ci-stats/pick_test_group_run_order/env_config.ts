@@ -61,6 +61,7 @@ export function loadRunOrderConfig() {
     limitConfigType: parseLimitConfigType(),
     limitSolutions: parseLimitSolutions(),
     ftrConfigPatterns: parseCsvEnv('FTR_CONFIG_PATTERNS'),
+    statefulTestsOnly: Boolean(process.env.STATEFUL_TESTS_ONLY),
     ftrTestChannels: new Set(
       parseCsvEnv('FTR_TEST_CHANNELS')?.map(ftrTestChannel.fromString) || ftrTestChannels.default
     ),

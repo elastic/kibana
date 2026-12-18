@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { HttpSetup } from '@kbn/core-http-browser';
+import { buildPath, type HttpSetup } from '@kbn/core-http-browser';
 import { INTERNAL_ROUTES } from '@kbn/reporting-common';
 import type { RruleSchedule } from '@kbn/task-manager-plugin/server';
 import type { RawNotification } from '../../../server/saved_objects/scheduled_report/schemas/latest';
@@ -26,7 +26,7 @@ export const scheduleReport = ({
   params: ScheduleReportRequestParams;
 }) => {
   return http.post<ScheduledReportingJobResponse>(
-    `${INTERNAL_ROUTES.SCHEDULE_PREFIX}/${reportTypeId}`,
+    buildPath(`${INTERNAL_ROUTES.SCHEDULE_PREFIX}/{reportTypeId}`, { reportTypeId }),
     {
       body: JSON.stringify(params),
     }

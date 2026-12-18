@@ -189,7 +189,7 @@ describe('Replace custom field', () => {
         casesClient
       )
     ).rejects.toThrowErrorMatchingInlineSnapshot(
-      `"Failed to replace customField, id: first_key of case: mock-id-1 version:WzAsMV0= : Error: Invalid input: expected boolean, received undefined, Invalid input: expected null, received undefined, Invalid input: expected string, received undefined, Invalid input: expected number, received undefined"`
+      `"Failed to replace customField, id: first_key of case: mock-id-1 version:WzAsMV0= : Error: value: Invalid input: expected boolean, received undefined, value: Invalid input: expected null, received undefined, value: Invalid input: expected string, received undefined, value: Invalid input: expected number, received undefined"`
     );
   });
 
@@ -266,7 +266,7 @@ describe('Replace custom field', () => {
         casesClient
       )
     ).rejects.toThrowErrorMatchingInlineSnapshot(
-      `"Failed to replace customField, id: first_key of case: mock-id-1 version:WzAsMV0= : Error: Invalid input: expected boolean, received undefined, Invalid input: expected null, received undefined, Invalid input: expected string, received undefined, Invalid input: expected number, received undefined"`
+      `"Failed to replace customField, id: first_key of case: mock-id-1 version:WzAsMV0= : Error: value: Invalid input: expected boolean, received undefined, value: Invalid input: expected null, received undefined, value: Invalid input: expected string, received undefined, value: Invalid input: expected number, received undefined"`
     );
   });
 
@@ -306,7 +306,7 @@ describe('Replace custom field', () => {
         casesClient
       )
     ).rejects.toThrowErrorMatchingInlineSnapshot(
-      `"Failed to replace customField, id: second_key of case: mock-id-1 version:WzAsMV0= : Error: type: Invalid input: expected \\"text\\", value: Invalid input: expected boolean, received string, type: Invalid input: expected \\"number\\", Invalid input: expected number, received string, Invalid input: expected null, received string"`
+      `"Failed to replace customField, id: second_key of case: mock-id-1 version:WzAsMV0= : Error: 0.type: Invalid input: expected \\"text\\", 0.value: Invalid input: expected boolean, received string, 0.type: Invalid input: expected \\"number\\", 0.value: Invalid input: expected number, received string, 0.value: Invalid input: expected null, received string"`
     );
   });
 

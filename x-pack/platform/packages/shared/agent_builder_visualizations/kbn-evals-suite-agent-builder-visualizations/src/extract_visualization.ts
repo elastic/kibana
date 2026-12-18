@@ -97,14 +97,6 @@ export function extractVisualizations(output: ConverseLikeOutput): ExtractedVisu
 }
 
 /**
- * Extract the ES|QL strings backing every generated visualization. Returns an
- * empty array when the agent produced no renderable visualization.
- */
-export function extractVisualizationEsql(output: ConverseLikeOutput): string[] {
-  return extractVisualizations(output).map((visualization) => visualization.esql);
-}
-
-/**
  * Ordered list of tool ids invoked across the converse turn. Feeds the
  * trajectory evaluator's golden-tool-path comparison.
  */

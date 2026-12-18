@@ -12,11 +12,20 @@ import {
   connectorAttachmentDataSchema,
 } from '@kbn/agent-builder-common/attachments';
 import type { AttachmentTypeDefinition } from '@kbn/agent-builder-server/attachments';
-import { formatSchemaForLlm } from '@kbn/agent-builder-server';
+import type { KibanaRequest } from '@kbn/core-http-server';
+import type { SavedObjectsClientContract } from '@kbn/core-saved-objects-api-server';
+import type { ComponentsNode } from '@kbn/isomer-components';
+import { i18n } from '@kbn/i18n';
 import {
-  filterActionsBySelection,
+  createConnectorSpecProvider,
+  filterSpecActionsBySelection,
+  formatSchemaForLlm,
+} from '@kbn/agent-builder-server';
+import type { PluginStartContract as ActionsPluginStart } from '@kbn/actions-plugin/server';
+import {
   formatConnectorActionLine,
-  getConnectorSpec,
+  isSpecificActionsSelection,
+  type SelectedActions,
 } from '@kbn/connector-specs';
 
 /**
@@ -28,15 +37,48 @@ import {
  * are listed so the agent knows how to call them via
  * `platform.core.execute_connector_sub_action` using the
  * `connectorId` + `subAction` + `params` JSON shape in the attachment text.
+ *
+ * `resolve` attaches a connector by reference, reading it as the requesting user.
  */
-export const createConnectorAttachmentType = (): AttachmentTypeDefinition<
-  AttachmentType.connector,
-  ConnectorAttachmentData
-> => {
+export const createConnectorAttachmentType = ({
+  getActionSavedObjectsClient,
+  getActionsStart,
+}: {
+  getActionSavedObjectsClient: (request: KibanaRequest) => Promise<SavedObjectsClientContract>;
+  getActionsStart: () => Promise<ActionsPluginStart>;
+}): AttachmentTypeDefinition<AttachmentType.connector, ConnectorAttachmentData> => {
+  const createSpecProvider = (actionsStart: ActionsPluginStart, request: KibanaRequest) =>
+    createConnectorSpecProvider({
+      actionsStart,
+      // Created only if the actions-backed provider asks for detail; the package path never does.
+      actionsClient: {
+        getConnectorSpec: async (options) =>
+          (await actionsStart.getActionsClientWithRequest(request)).getConnectorSpec(options),
+      },
+    });
+
   return {
     id: AttachmentType.connector,
 
     isReadonly: true,
+
+    resolve: async (origin, { request }) => {
+      const soClient = await getActionSavedObjectsClient(request);
+      const { attributes } = await soClient.get<{
+        name?: string;
+        actionTypeId: string;
+        config?: Record<string, unknown>;
+      }>('action', origin);
+      const selectedActions = attributes.config?.selectedActions as SelectedActions;
+      return {
+        connector_id: origin,
+        connector_name: attributes.name ?? origin,
+        connector_type: attributes.actionTypeId,
+        ...(isSpecificActionsSelection(selectedActions)
+          ? { selected_actions: selectedActions }
+          : {}),
+      };
+    },
 
     validate: (input) => {
       const parseResult = connectorAttachmentDataSchema.safeParse(input);
@@ -46,7 +88,7 @@ export const createConnectorAttachmentType = (): AttachmentTypeDefinition<
       return { valid: false, error: parseResult.error.message };
     },
 
-    format: (attachment) => {
+    format: (attachment, { request }) => {
       const {
         connector_id: connectorId,
         connector_name: connectorName,
@@ -54,12 +96,15 @@ export const createConnectorAttachmentType = (): AttachmentTypeDefinition<
         selected_actions: selectedActions,
       } = attachment.data;
 
-      const spec = getConnectorSpec(connectorType);
-      const subActionEntries = spec ? filterActionsBySelection(spec.actions, selectedActions) : [];
-
       return {
-        getRepresentation: () => {
-          const description = spec?.metadata.description ?? connectorType;
+        getRepresentation: async () => {
+          // Looked up here, not in format(), which tool selection calls for every attachment each turn.
+          const specProvider = createSpecProvider(await getActionsStart(), request);
+          const spec = await specProvider.getSpecDetail(connectorType);
+          const subActionEntries = spec
+            ? filterSpecActionsBySelection(spec.actions, selectedActions)
+            : [];
+          const description = spec?.description ?? connectorType;
           const toolId = platformCoreTools.executeConnectorSubAction;
 
           const parts: string[] = [
@@ -80,11 +125,9 @@ export const createConnectorAttachmentType = (): AttachmentTypeDefinition<
             if (Array.isArray(selectedActions)) {
               parts.push('Note: only selected sub-actions are enabled; do not call others.');
             }
-            for (const [actionName, action] of subActionEntries) {
-              const paramsSummary = action.input
-                ? formatSchemaForLlm(action.input)
-                : 'No parameters';
-              parts.push(`  - ${formatConnectorActionLine(actionName, action)}`);
+            for (const action of subActionEntries) {
+              const paramsSummary = formatSchemaForLlm(action.inputSchema);
+              parts.push(`  - ${formatConnectorActionLine(action.name, action)}`);
               parts.push(`    Parameters: ${paramsSummary}`);
             }
 
@@ -105,6 +148,55 @@ export const createConnectorAttachmentType = (): AttachmentTypeDefinition<
         },
 
         getBoundedTools: () => [],
+      };
+    },
+
+    toSurfaceComposition: async ({
+      data: {
+        connector_name: connectorName,
+        connector_type: connectorType,
+        selected_actions: selectedActions,
+      },
+    }) => {
+      const spec = createConnectorSpecProvider({ actionsStart: await getActionsStart() }).getSpec(
+        connectorType
+      );
+      const actionNames = spec
+        ? filterSpecActionsBySelection(spec.actions, selectedActions).map(({ name }) => name)
+        : [];
+      const typeName = spec?.displayName ?? connectorType;
+      const description = spec?.description;
+
+      const fields: ComponentsNode = {
+        type: 'fields',
+        items: [
+          {
+            label: i18n.translate('xpack.agentBuilderPlatform.attachments.connector.surface.type', {
+              defaultMessage: 'Type',
+            }),
+            value: typeName,
+          },
+          ...(actionNames.length > 0
+            ? [
+                {
+                  label: i18n.translate(
+                    'xpack.agentBuilderPlatform.attachments.connector.surface.actions',
+                    { defaultMessage: 'Actions' }
+                  ),
+                  value: actionNames.join(', '),
+                },
+              ]
+            : []),
+        ],
+      };
+
+      return {
+        type: 'view',
+        title: connectorName,
+        body: [
+          ...(description ? [{ type: 'markdown' as const, text: description }] : []),
+          ...(typeName ? [fields] : []),
+        ],
       };
     },
 

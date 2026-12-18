@@ -19,7 +19,7 @@ const firstPayload: AlertStatusChangedTriggerPayload = {
     previousStatus: 'pending',
     severity: 'high',
   },
-  rule: { id: 'rule-1', name: 'Rule 1', tags: ['k8s'] },
+  rule: { id: 'rule-1', name: 'Rule 1', version: 3, tags: ['k8s'] },
   execution: { executionId: 'execution-uuid', scheduledAt: '2025-01-01T00:00:00.000Z' },
 };
 
@@ -62,6 +62,32 @@ describe('AlertStatusChangedEventPublisher', () => {
     await publisher.publishAlertStatusChanges([firstPayload]);
 
     expect(isEnabled).toHaveBeenCalledWith(request);
+  });
+
+  it('notifies each enabled opt-in without duplicating event bus publication', async () => {
+    const { publisher, eventBus, optIns } = createAlertStatusChangedEventPublisher();
+    const firstCallback = jest.fn().mockResolvedValue(undefined);
+    const secondCallback = jest.fn().mockResolvedValue(undefined);
+    const disabledCallback = jest.fn().mockResolvedValue(undefined);
+    optIns.register({
+      isEnabled: jest.fn().mockResolvedValue(true),
+      onStatusChanges: firstCallback,
+    });
+    optIns.register({
+      isEnabled: jest.fn().mockResolvedValue(false),
+      onStatusChanges: disabledCallback,
+    });
+    optIns.register({
+      isEnabled: jest.fn().mockResolvedValue(true),
+      onStatusChanges: secondCallback,
+    });
+
+    await publisher.publishAlertStatusChanges([firstPayload]);
+
+    expect(eventBus.publish).toHaveBeenCalledTimes(1);
+    expect(firstCallback).toHaveBeenCalledWith([firstPayload]);
+    expect(secondCallback).toHaveBeenCalledWith([firstPayload]);
+    expect(disabledCallback).not.toHaveBeenCalled();
   });
 
   it('publishes nothing when nobody has opted in', async () => {

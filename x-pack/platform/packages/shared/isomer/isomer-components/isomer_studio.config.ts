@@ -5,15 +5,14 @@
  * 2.0.
  */
 
+import type { StudioConfig } from '@elastic/isomer-sdk';
 import { createKibanaIsomerRuntime } from '@kbn/isomer';
-import { createIsomerStyleContext } from '@kbn/isomer-theme';
 
 import { componentsPack } from './src/pack';
 
-// Not `defineStudioConfig`: the Studio runs through `npx`, so `@elastic/isomer-studio` is not installed to import.
-export default {
+// React previews take the runtime's live context, which the pack's `distillery` provides.
+export const studioConfig = {
   title: '@kbn/isomer-components',
   runtime: createKibanaIsomerRuntime({ packs: [componentsPack] }),
-  createReactContext: (root: ShadowRoot) => createIsomerStyleContext({ root }),
   imageFonts: './isomer_studio_fonts.ts',
-};
+} satisfies StudioConfig;

@@ -15,7 +15,7 @@ import {
   useEuiTheme,
 } from '@elastic/eui';
 import { css } from '@emotion/react';
-import { defaultAgentToolIds } from '@kbn/agent-builder-common';
+import { agentBuilderDefaultAgentId, defaultAgentToolIds } from '@kbn/agent-builder-common';
 import { useAgentBuilderAgentById } from '../../../hooks/agents/use_agent_by_id';
 import { useCanUpdateAgent } from '../../../hooks/agents/use_can_update_agent';
 import { useSkillsService } from '../../../hooks/skills/use_skills';
@@ -29,8 +29,9 @@ import { appPaths } from '../../../utils/app_paths';
 import { isWorkflowsUiEnabled } from '../../../utils/is_workflows_ui_enabled';
 import { AgentHeader } from './agent_header';
 import { CapabilitiesSection } from './capabilities_section';
+import { ContextSection } from './context_section';
+import { CustomizationsSection } from './customizations_section';
 import { EditDetailsFlyout } from './edit_details_flyout';
-import { SettingsSection } from './settings_section';
 import { PageWrapper } from '../common/page_wrapper';
 import { AccessFlyout } from '../access/access_flyout';
 import { AccessSummaryCard } from '../access/access_summary_card';
@@ -45,7 +46,7 @@ export const AgentOverview: React.FC = () => {
   const { agentId } = useParams<{ agentId: string }>();
   const { euiTheme } = useEuiTheme();
   const { docLinksService } = useAgentBuilderServices();
-  const { navigateToAgentBuilderUrl, createAgentBuilderUrl } = useNavigation();
+  const { navigateToAgentBuilderUrl } = useNavigation();
 
   const isExperimentalFeaturesEnabled = useExperimentalFeatures();
   const {
@@ -64,6 +65,7 @@ export const AgentOverview: React.FC = () => {
   const canChangeAccessControlMode = canUpdateAgentAccess;
 
   const showWorkflowSection = isWorkflowsUiEnabled(uiSettings);
+  const isDefaultAgent = agent?.id === agentBuilderDefaultAgentId;
 
   const enableElasticCapabilities = agent?.configuration?.enable_elastic_capabilities ?? false;
 
@@ -127,12 +129,22 @@ export const AgentOverview: React.FC = () => {
           onManageAccess={() => setIsAccessFlyoutOpen(true)}
         />
 
-        <EuiSpacer size="l" />
+        <EuiSpacer size="xl" />
         <EuiHorizontalRule margin="none" />
-        <EuiSpacer size="l" />
+        <EuiSpacer size="xxl" />
 
-        <AccessSummaryCard agent={agent} onManage={() => setIsAccessFlyoutOpen(true)} />
-        <EuiSpacer size="l" />
+        {!isDefaultAgent && (
+          <>
+            <AccessSummaryCard agent={agent} onManage={() => setIsAccessFlyoutOpen(true)} />
+            <EuiSpacer size="xl" />
+          </>
+        )}
+
+        <ContextSection
+          agentId={agent.id}
+          canEditAgent={canEditAgent}
+          onOpenEditFlyout={() => setIsEditFlyoutOpen(true)}
+        />
 
         <CapabilitiesSection
           skillsCount={skillsCount}
@@ -144,10 +156,8 @@ export const AgentOverview: React.FC = () => {
           toolsCountLoading={toolsLoading}
           enableElasticCapabilities={enableElasticCapabilities}
           isExperimentalFeaturesEnabled={isExperimentalFeaturesEnabled}
-          skillsHref={createAgentBuilderUrl(appPaths.agent.skills({ agentId: agentId! }))}
-          pluginsHref={createAgentBuilderUrl(appPaths.agent.plugins({ agentId: agentId! }))}
-          connectorsHref={createAgentBuilderUrl(appPaths.agent.connectors({ agentId: agentId! }))}
-          toolsHref={createAgentBuilderUrl(appPaths.agent.tools({ agentId: agentId! }))}
+          canEditAgent={canEditAgent}
+          onOpenEditFlyout={() => setIsEditFlyoutOpen(true)}
           onNavigateToSkills={() =>
             navigateToAgentBuilderUrl(appPaths.agent.skills({ agentId: agentId! }))
           }
@@ -164,15 +174,13 @@ export const AgentOverview: React.FC = () => {
 
         <EuiSpacer size="xl" />
 
-        <SettingsSection
-          enableElasticCapabilities={enableElasticCapabilities}
+        <CustomizationsSection
           currentInstructions={agent.configuration?.instructions ?? ''}
           showWorkflowSection={showWorkflowSection}
           workflowIds={agent.configuration?.workflow_ids ?? []}
           postExecutionWorkflowIds={agent.configuration?.post_execution_workflow_ids ?? []}
           canEditAgent={canEditAgent}
           onOpenEditFlyout={() => setIsEditFlyoutOpen(true)}
-          agentId={agent.id}
         />
 
         {isEditFlyoutOpen && agent && (

@@ -39,7 +39,7 @@ export const HIGHLIGHT_PREFIX_KEYWORD = 'prefix';
 export const HIGHLIGHT_DEFAULT_PREFIX = 'highlight_';
 
 /** The keyword introducing the mandatory field list. */
-export const HIGHLIGHT_ON_KEYWORD = 'on';
+const HIGHLIGHT_ON_KEYWORD = 'on';
 
 /** Matches the leading `HIGHLIGHT` keyword, so it can be stripped from the command text. */
 const COMMAND_KEYWORD_REGEX = /^\s*highlight\b/i;
@@ -175,7 +175,7 @@ export const canSuggestPrefix = (
 };
 
 /** The prefix applied to the generated columns, falling back to the Elasticsearch default. */
-export const getHighlightPrefix = (command: ESQLAstHighlightCommand): string =>
+const getHighlightPrefix = (command: ESQLAstHighlightCommand): string =>
   command.prefix?.valueUnquoted ?? HIGHLIGHT_DEFAULT_PREFIX;
 
 /** Functions whose first argument is the field the query targets. */

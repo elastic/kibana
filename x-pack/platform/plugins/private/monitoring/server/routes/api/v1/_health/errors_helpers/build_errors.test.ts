@@ -8,7 +8,7 @@
 import { buildErrors } from './build_errors';
 import assert from 'assert';
 
-describe(__filename, () => {
+describe('build_errors', () => {
   describe('buildErrors', () => {
     test('Metricbeat: it should build an object containing dedup error messages per event.dataset', () => {
       const metricbeatErrors = [

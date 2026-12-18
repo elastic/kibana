@@ -195,6 +195,7 @@ describe('useChartLayers', () => {
       gaugeAggregation: 'avg' as const,
       histogramPercentile: 'p95' as const,
       histogramVisualization: 'lnsXY' as const,
+      showExemplars: false,
       dimensions: [],
       searchTerm: '',
     };

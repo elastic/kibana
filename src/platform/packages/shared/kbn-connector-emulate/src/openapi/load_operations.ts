@@ -7,7 +7,6 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { convertSwagger2 } from './convert_swagger2';
 import { appendPointer, resolveObject } from './json_pointer';
 import { isRecord } from './schema_walk';
 import type {
@@ -34,6 +33,14 @@ const DEFAULT_STYLES: Readonly<Record<ParameterLocation, string>> = {
   header: 'simple',
   cookie: 'form',
 };
+
+/**
+ * Keeps the Swagger 2.0 `collectionFormat` of a path or header parameter that OpenAPI 3 can't
+ * express, such as `pipes`, so its array is read with that delimiter.
+ */
+export const COLLECTION_FORMAT_EXTENSION = 'x-collection-format';
+
+const COLLECTION_DELIMITERS: Readonly<Record<string, string>> = { ssv: ' ', tsv: '\t', pipes: '|' };
 
 const isParameterLocation = (value: unknown): value is ParameterLocation =>
   typeof value === 'string' && value in DEFAULT_STYLES;
@@ -145,7 +152,13 @@ const toFixedQuery = (
   return fixed.length > 0 ? fixed : undefined;
 };
 
-const getDialect = ({ openapi }: OpenApiDocument): ContractSpec['dialect'] => {
+const getDialect = ({ openapi, swagger, smithy }: OpenApiDocument): ContractSpec['dialect'] => {
+  if (swagger === '2.0' || typeof smithy === 'string') {
+    throw new Error(
+      `${smithy ? 'Smithy models' : 'Swagger 2.0 documents'} must be converted to OpenAPI 3.x ` +
+        'before they are loaded'
+    );
+  }
   const version = typeof openapi === 'string' ? openapi : '';
   if (version.startsWith('3.0.')) {
     return 'openapi-3.0';
@@ -153,19 +166,17 @@ const getDialect = ({ openapi }: OpenApiDocument): ContractSpec['dialect'] => {
   if (/^3\.[1-9]\d*\./.test(version)) {
     return 'draft-2020-12';
   }
-  throw new Error(
-    `Unsupported spec version ${version || 'unknown'}; expected Swagger 2.0 or OpenAPI 3.x`
-  );
+  throw new Error(`Unsupported spec version ${version || 'unknown'}; expected OpenAPI 3.x`);
 };
 
 /**
- * Indexes the operations of an OpenAPI 3.x document, converting Swagger 2.0 documents first.
+ * Indexes the operations of an OpenAPI 3.x document.
  * Parameter, request body, response and header refs are resolved, while schemas stay in place
  * in a copy of the document, so their refs keep resolving against it and large specs such as
  * Microsoft Graph load quickly.
  */
 export const loadOperations = (input: OpenApiDocument, source?: string): ContractOperation[] => {
-  const openApi = input.swagger === '2.0' ? convertSwagger2(input) : structuredClone(input);
+  const openApi = structuredClone(input);
   const spec: ContractSpec = {
     document: openApi,
     dialect: getDialect(openApi),
@@ -214,6 +225,10 @@ export const loadOperations = (input: OpenApiDocument, source?: string): Contrac
       const explode = typeof value.explode === 'boolean' ? value.explode : style === 'form';
       const required = value.in === 'path' || value.required === true;
       const [content] = toContents(value, resolved, resolve);
+      const delimiter =
+        value.in === 'path' || value.in === 'header'
+          ? COLLECTION_DELIMITERS[String(value[COLLECTION_FORMAT_EXTENSION])]
+          : undefined;
       return [
         {
           name: String(value.name),
@@ -226,6 +241,7 @@ export const loadOperations = (input: OpenApiDocument, source?: string): Contrac
           ...(value.in === 'path' && value['x-ms-skip-url-encoding'] === true
             ? { multiSegment: true as const }
             : {}),
+          ...(delimiter === undefined ? {} : { delimiter }),
         },
       ];
     });

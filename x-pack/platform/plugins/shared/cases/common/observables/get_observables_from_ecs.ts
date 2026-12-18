@@ -6,47 +6,32 @@
  */
 import { i18n } from '@kbn/i18n';
 import { castArray } from 'lodash';
+import type { RE2JS } from 're2js';
 import type { ObservablePost } from '../types/api';
-import {
-  AUTO_EXTRACT_OBSERVABLE_DESCRIPTION,
-  OBSERVABLE_TYPE_DOMAIN,
-  OBSERVABLE_TYPE_FILE_HASH,
-  OBSERVABLE_TYPE_FILE_PATH,
-  OBSERVABLE_TYPE_IPV4,
-  OBSERVABLE_TYPE_IPV6,
-  OBSERVABLE_TYPE_HOSTNAME,
-  OBSERVABLE_TYPE_AGENT_ID,
-} from '../constants/observables';
-
-export const getIPType = (ip: string): 'IPV4' | 'IPV6' => {
-  if (ip.includes(':')) {
-    return 'IPV6';
-  }
-  return 'IPV4';
-};
-
-// https://www.elastic.co/docs/reference/ecs/ecs-hash
-const HASH_FIELDS = [
-  'cdhash',
-  'md5',
-  'sha1',
-  'sha256',
-  'sha384',
-  'sha512',
-  'ssdeep',
-  'tlsh',
-] as const;
-
-// https://www.elastic.co/docs/reference/ecs/ecs-hash
-const HASH_PARENTS = ['dll', 'file', 'process'] as const;
+import { AUTO_EXTRACT_OBSERVABLE_DESCRIPTION } from '../constants/observables';
+import type { DefaultObservableType } from './default_observable_types';
+import { DEFAULT_OBSERVABLE_TYPES } from './default_observable_types';
+import { getObservableDedupeKey } from './get_observable_dedupe_key';
+import { getValidatorForObservableType } from './validators';
+import type { SharedValidationFunction } from './validators';
+import { compileValuePattern } from './value_pattern';
 
 export type Maybe<T> = T | null;
 export interface FlattedEcsData {
   field: string;
   value?: Maybe<string[]>;
 }
-export const getHashFields = (): string[] =>
-  HASH_PARENTS.map((parent) => HASH_FIELDS.map((field) => `${parent}.hash.${field}`)).flat();
+
+interface ExtractionRule {
+  typeKey: string;
+  valuePattern?: RE2JS;
+  /** Set for a custom type: the manual validator of the type, so a value that cannot be edited is not extracted. */
+  validateValue?: SharedValidationFunction;
+  excludedValues: ReadonlySet<string>;
+}
+
+// A value pattern is a regular expression of a user. It never runs on a longer value.
+export const MAX_VALUE_LENGTH_FOR_PATTERN = 1024;
 
 export const processObservable = (
   observablesMap: Map<string, ObservablePost>,
@@ -54,7 +39,7 @@ export const processObservable = (
   typeKey: string,
   description: string
 ) => {
-  const key = `${typeKey}-${value}`;
+  const key = getObservableDedupeKey(typeKey, value);
   if (observablesMap.has(key)) {
     return;
   }
@@ -65,81 +50,72 @@ export const processObservable = (
   });
 };
 
+const getRulesByPath = (
+  observableTypes: Readonly<Record<string, DefaultObservableType>>
+): Map<string, ExtractionRule[]> => {
+  const rulesByPath = new Map<string, ExtractionRule[]>();
+
+  for (const { key, paths, valuePattern } of Object.values(observableTypes)) {
+    const enabledPaths = paths.filter(({ enabled }) => enabled);
+    const isCustomType = !Object.hasOwn(DEFAULT_OBSERVABLE_TYPES, key);
+
+    // A type without an enabled path reads no field, so its pattern is not compiled.
+    const compiledPattern =
+      enabledPaths.length === 0 || valuePattern === undefined
+        ? undefined
+        : compileValuePattern(valuePattern);
+
+    // A pattern that RE2 does not compile skips its type.
+    if (compiledPattern !== null) {
+      for (const { path, excludedValues = [] } of enabledPaths) {
+        const rule: ExtractionRule = {
+          typeKey: key,
+          validateValue: isCustomType ? getValidatorForObservableType(key) : undefined,
+          valuePattern: compiledPattern,
+          excludedValues: new Set(excludedValues),
+        };
+        rulesByPath.set(path, [...(rulesByPath.get(path) ?? []), rule]);
+      }
+    }
+  }
+
+  return rulesByPath;
+};
+
+const matchesPattern = (valuePattern: RE2JS | undefined, value: string): boolean =>
+  !valuePattern ||
+  (value.length <= MAX_VALUE_LENGTH_FOR_PATTERN && valuePattern.matcher(value).find());
+
 // helper function to get observables from array of flattened ECS data
-export const getObservablesFromEcs = (ecsDataArray: FlattedEcsData[][]): ObservablePost[] => {
+export const getObservablesFromEcs = (
+  ecsDataArray: FlattedEcsData[][],
+  observableTypes: Readonly<Record<string, DefaultObservableType>> = DEFAULT_OBSERVABLE_TYPES
+): ObservablePost[] => {
   const observablesMap = new Map<string, ObservablePost>();
 
   const description = i18n.translate('xpack.cases.caseView.observables.autoExtract.description', {
     defaultMessage: AUTO_EXTRACT_OBSERVABLE_DESCRIPTION,
   });
-  const hashFields = getHashFields();
+  const rulesByPath = getRulesByPath(observableTypes);
+
   for (const ecsData of ecsDataArray) {
-    for (const datum of ecsData) {
-      if (datum.value) {
-        // Source IP
-        if (datum.field === 'source.ip') {
-          const ips = castArray(datum.value);
-          ips.forEach((ip) => {
-            const ipType = getIPType(ip);
-            processObservable(
-              observablesMap,
-              ip,
-              ipType === 'IPV4' ? OBSERVABLE_TYPE_IPV4.key : OBSERVABLE_TYPE_IPV6.key,
-              description
-            );
-          });
-        }
+    // Most alert fields have no rule. Select the fields with a rule before their values are copied.
+    const fieldsWithRules = ecsData.filter(({ field }) => rulesByPath.has(field));
 
-        // Destination IP
-        if (datum.field === 'destination.ip') {
-          const ips = castArray(datum.value);
-          ips.forEach((ip) => {
-            const ipType = getIPType(ip);
-            processObservable(
-              observablesMap,
-              ip,
-              ipType === 'IPV4' ? OBSERVABLE_TYPE_IPV4.key : OBSERVABLE_TYPE_IPV6.key,
-              description
-            );
-          });
-        }
-        // Host name
-        if (datum.field === 'host.name') {
-          const hostnames = castArray(datum.value);
-          hostnames.forEach((name) => {
-            if (name) {
-              processObservable(observablesMap, name, OBSERVABLE_TYPE_HOSTNAME.key, description);
-            }
-          });
-        }
+    for (const { field, value } of fieldsWithRules) {
+      const rules = rulesByPath.get(field) ?? [];
+      const items = value ? castArray(value).filter(Boolean) : [];
 
-        // File hash
-        if (hashFields.includes(datum.field)) {
-          const hashValues = castArray(datum.value);
-          hashValues.forEach((hash) => {
-            processObservable(observablesMap, hash, OBSERVABLE_TYPE_FILE_HASH.key, description);
-          });
-        }
-        // File path
-        if (datum.field === 'file.path') {
-          const paths = castArray(datum.value);
-          paths.forEach((path) => {
-            processObservable(observablesMap, path, OBSERVABLE_TYPE_FILE_PATH.key, description);
-          });
-        }
-        // Domain
-        if (datum.field === 'dns.question.name') {
-          const names = castArray(datum.value);
-          names.forEach((name) => {
-            processObservable(observablesMap, name, OBSERVABLE_TYPE_DOMAIN.key, description);
-          });
-        }
-        // Agent ID
-        if (datum.field === 'agent.id') {
-          const agentIds = castArray(datum.value);
-          agentIds.forEach((agentId) => {
-            processObservable(observablesMap, agentId, OBSERVABLE_TYPE_AGENT_ID.key, description);
-          });
+      for (const item of items) {
+        for (const { typeKey, valuePattern, excludedValues, validateValue } of rules) {
+          // The length check of a pattern runs before the validator, so that a huge value is not scanned.
+          if (
+            !excludedValues.has(item) &&
+            matchesPattern(valuePattern, item) &&
+            (!validateValue || validateValue(item) === undefined)
+          ) {
+            processObservable(observablesMap, item, typeKey, description);
+          }
         }
       }
     }

@@ -8,6 +8,7 @@
  */
 
 export { runCheckJestConfigsCli } from './src/run_check_jest_configs_cli';
+export { runJestImportReportCli } from './src/import_report/run_jest_import_report_cli';
 
 export { runJest } from './src/run';
 export {
@@ -32,3 +33,6 @@ export {
   JEST_CONFIG_NAMES,
 } from './src/run_jest_via_moon';
 export type { MoonJestResult, MoonJestTaskResult, JestFailedTest } from './src/run_jest_via_moon';
+
+export { escapeCdata, XmlElement } from './src/xml';
+export { getJunitReportPath, getUniqueJunitReportPath } from './src/report_path';

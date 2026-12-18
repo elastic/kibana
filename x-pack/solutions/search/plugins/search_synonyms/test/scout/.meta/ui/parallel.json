@@ -1,0 +1,22 @@
+{
+  "sha1": "e10acf5b2aa006ff342f91a11b9f49a0aefe1794",
+  "testChannels": [
+    "ci-on-commit"
+  ],
+  "tests": [
+    {
+      "id": "22d209246813dc6-994263845bc6006",
+      "title": "Search synonyms accessibility synonyms empty prompt has no a11y violations",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/search/plugins/search_synonyms/test/scout/ui/parallel_tests/synonyms_a11y.spec.ts",
+        "line": 12,
+        "column": 51
+      }
+    }
+  ]
+}

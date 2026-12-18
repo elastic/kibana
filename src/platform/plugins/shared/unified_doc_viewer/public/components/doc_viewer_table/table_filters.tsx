@@ -10,7 +10,7 @@
 import React, { useCallback, useState, useMemo } from 'react';
 import { EuiFieldSearch } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import type { Storage } from '@kbn/kibana-utils-plugin/public';
+import type { Storage } from '@kbn/kibana-utils-browser';
 import { debounce } from 'lodash';
 import { fieldNameWildcardMatcher, type FieldTypeKnown } from '@kbn/field-utils';
 import type { FieldListItem } from '@kbn/unified-field-list';

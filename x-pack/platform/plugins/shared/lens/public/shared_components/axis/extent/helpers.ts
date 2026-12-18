@@ -34,7 +34,7 @@ export function validateZeroInclusivityExtent(extent?: {
  * @param extent
  * @returns boolean
  */
-export function validateLogarithmicExtent(extent?: { lowerBound?: number; upperBound?: number }) {
+function validateLogarithmicExtent(extent?: { lowerBound?: number; upperBound?: number }) {
   return (
     extent &&
     extent.lowerBound != null &&

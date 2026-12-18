@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 import { mockContext } from '../../../__tests__/commands/context_fixtures';
-import { validate } from './validate';
+import { validateCommandArguments } from '../../definitions/utils/validation';
 import { expectErrors } from '../../../__tests__/commands/validation';
 import { getNoValidCallSignatureError } from '../../definitions/utils/validation/utils';
 
@@ -17,7 +17,7 @@ const NESTED_DEPTHS = Array(NESTING_LEVELS)
   .map((_, i) => i + 1);
 
 const whereExpectErrors = (query: string, expectedErrors: string[], context = mockContext) => {
-  return expectErrors(query, expectedErrors, context, 'where', validate);
+  return expectErrors(query, expectedErrors, context, 'where', validateCommandArguments);
 };
 
 describe('WHERE Validation', () => {

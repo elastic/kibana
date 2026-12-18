@@ -57,15 +57,23 @@ Object {
       },
     },
     Object {
-      "date_index_name": Object {
-        "date_formats": Array [
-          "UNIX_MS",
-          "ISO8601",
-          "yyyy-MM-dd'T'HH:mm:ss.SSSXX",
-        ],
-        "date_rounding": "d",
-        "field": "@timestamp",
-        "index_name_prefix": ".slo-observability.sli-v3.6.",
+      "set": Object {
+        "description": "Dated SLI index prefix of the SLO resources version",
+        "field": "_slo_routing.prefix",
+        "value": ".slo-observability.sli-v3.6.",
+      },
+    },
+    Object {
+      "set": Object {
+        "description": "Rounding of the SLO resources version before the rounding schedule",
+        "field": "_slo_routing.legacy_rounding",
+        "value": "d",
+      },
+    },
+    Object {
+      "pipeline": Object {
+        "description": "Route to the dated SLI index",
+        "name": ".slo-observability.sli.routing-v3",
       },
     },
     Object {
@@ -159,15 +167,23 @@ Object {
       },
     },
     Object {
-      "date_index_name": Object {
-        "date_formats": Array [
-          "UNIX_MS",
-          "ISO8601",
-          "yyyy-MM-dd'T'HH:mm:ss.SSSXX",
-        ],
-        "date_rounding": "d",
-        "field": "@timestamp",
-        "index_name_prefix": ".slo-observability.sli-v3.6.",
+      "set": Object {
+        "description": "Dated SLI index prefix of the SLO resources version",
+        "field": "_slo_routing.prefix",
+        "value": ".slo-observability.sli-v3.6.",
+      },
+    },
+    Object {
+      "set": Object {
+        "description": "Rounding of the SLO resources version before the rounding schedule",
+        "field": "_slo_routing.legacy_rounding",
+        "value": "d",
+      },
+    },
+    Object {
+      "pipeline": Object {
+        "description": "Route to the dated SLI index",
+        "name": ".slo-observability.sli.routing-v3",
       },
     },
     Object {

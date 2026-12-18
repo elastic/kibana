@@ -44,7 +44,7 @@ export const buildResourceBrowserCommandArgs = ({
   return Object.keys(commandArgs).length ? commandArgs : undefined;
 };
 
-export interface PreloadedFieldItem {
+interface PreloadedFieldItem {
   name: string;
   type?: string;
 }

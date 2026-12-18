@@ -8,8 +8,8 @@
  */
 
 import { uniqBy } from 'lodash';
-import type { Defer } from '@kbn/kibana-utils-plugin/public';
-import { defer as createDefer } from '@kbn/kibana-utils-plugin/public';
+import type { Defer } from '@kbn/kibana-utils-browser';
+import { defer as createDefer } from '@kbn/kibana-utils-browser';
 import type { Trigger } from '../types';
 import type { Action } from '../actions';
 import { buildContextMenuForActions, openContextMenu } from '../context_menu';

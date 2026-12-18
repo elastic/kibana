@@ -7,8 +7,8 @@
 
 import type { FC, PropsWithChildren } from 'react';
 import React from 'react';
-import type { IStorage } from '@kbn/kibana-utils-plugin/public';
-import { Storage } from '@kbn/kibana-utils-plugin/public';
+import type { IStorage } from '@kbn/kibana-utils-browser';
+import { Storage } from '@kbn/kibana-utils-browser';
 import { RequestAdapter } from '@kbn/inspector-plugin/common';
 import { MemoryRouter } from 'react-router-dom';
 import type { ISearchStart } from '@kbn/data-plugin/public';

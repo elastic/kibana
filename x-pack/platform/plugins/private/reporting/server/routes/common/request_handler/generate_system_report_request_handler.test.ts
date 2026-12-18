@@ -40,7 +40,7 @@ const getMockContext = () =>
   ({
     core: coreMock.createRequestHandlerContext(),
     reporting: Promise.resolve({} as ReportingSetup),
-  } as unknown as ReportingRequestHandlerContext);
+  }) as unknown as ReportingRequestHandlerContext;
 
 const mockLogger = loggingSystemMock.createLogger();
 
@@ -129,6 +129,8 @@ describe('GenerateSystemReportRequestHandler', () => {
           "attempts": 0,
           "completed_at": undefined,
           "created_by": "system_user",
+          "created_by_api_key_id": undefined,
+          "created_by_id": undefined,
           "error": undefined,
           "execution_time_ms": undefined,
           "jobtype": "csv_searchsource",

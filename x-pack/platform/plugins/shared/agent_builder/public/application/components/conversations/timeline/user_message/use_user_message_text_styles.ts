@@ -7,7 +7,7 @@
 
 import { useMemo } from 'react';
 import { css, type SerializedStyles } from '@emotion/react';
-import { euiTextTruncate, useEuiTheme } from '@elastic/eui';
+import { euiTextTruncate, useEuiFontSize, useEuiTheme } from '@elastic/eui';
 import { COMMAND_BADGE_MAX_WIDTH_CH } from '../../conversation_input/message_editor/command_badge/constants';
 import { MARKDOWN_BLOCK_SPACER_CLASS_NAME } from '../response/markdown_plugins';
 import { useMarkdownContainerStyles } from '../response/use_markdown_container_styles';
@@ -17,12 +17,13 @@ export interface UserMessageTextStyles {
   badge: SerializedStyles;
   commandBadgeWrapper: SerializedStyles;
   commandBadgeInner: SerializedStyles;
-  imageBadgeWrapper: SerializedStyles;
-  imageBadgeInner: SerializedStyles;
+  attachmentBadgeWrapper: SerializedStyles;
+  attachmentBadgeInner: SerializedStyles;
 }
 
 export const useUserMessageTextStyles = (): UserMessageTextStyles => {
   const { euiTheme } = useEuiTheme();
+  const { fontSize: badgeFontSize } = useEuiFontSize('s');
   const markdownContainerStyles = useMarkdownContainerStyles();
 
   return useMemo(
@@ -68,13 +69,13 @@ export const useUserMessageTextStyles = (): UserMessageTextStyles => {
         min-width: 0;
         ${euiTextTruncate('100%')}
       `,
-      imageBadgeWrapper: css`
+      attachmentBadgeWrapper: css`
         display: inline-flex;
         align-items: center;
         gap: ${euiTheme.size.xs};
         min-width: 0;
         max-width: 24ch;
-        font-size: ${euiTheme.size.base};
+        font-size: ${badgeFontSize};
         height: 20px;
         background: ${euiTheme.colors.backgroundFilledPrimary};
         color: ${euiTheme.colors.textInverse};
@@ -84,11 +85,11 @@ export const useUserMessageTextStyles = (): UserMessageTextStyles => {
           background: ${euiTheme.colors.textPrimary};
         }
       `,
-      imageBadgeInner: css`
+      attachmentBadgeInner: css`
         min-width: 0;
         ${euiTextTruncate('100%')}
       `,
     }),
-    [euiTheme, markdownContainerStyles]
+    [euiTheme, badgeFontSize, markdownContainerStyles]
   );
 };

@@ -9,20 +9,27 @@ import type { CoreStart, KibanaRequest, Logger } from '@kbn/core/server';
 import type { AgentBuilderPluginStart, ScopedModel } from '@kbn/agent-builder-server';
 import type { ConnectorTelemetryMetadata } from '@kbn/inference-common';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
-import { resolveNightshiftModelForRequest } from '@kbn/nightshift-ai';
+import {
+  resolveNightshiftModelForRequest,
+  type NightshiftInferenceFeatureEndpoints,
+} from '@kbn/nightshift-ai';
 import { NightshiftModelBlockedError } from '@kbn/significant-events-schema';
 import {
-  NIGHTSHIFT_INVESTIGATION_MEMORY_USAGE_ID,
   NIGHTSHIFT_USAGE_PARENT_ID,
   NIGHTSHIFT_USAGE_PRODUCT_FEATURE,
   NIGHTSHIFT_USAGE_PRODUCT_SOLUTION,
 } from '@kbn/nightshift-shared';
+import type { ModelUsageCollector } from './model_usage_collector';
 
-/** Attributes Cortex and Semantic Memory optimize LLM calls to Nightshift investigation memory spend. */
-export const createInvestigationMemoryTelemetry = (
+/**
+ * Attributes a background job's LLM calls (memory optimize, Wiki optimize, decision trees) to its
+ * own Nightshift use case, all within the investigation cost group.
+ */
+export const createInvestigationBackgroundTelemetry = (
+  usageId: string,
   interactionId: string
 ): ConnectorTelemetryMetadata => ({
-  pluginId: NIGHTSHIFT_INVESTIGATION_MEMORY_USAGE_ID,
+  pluginId: usageId,
   aggregateBy: NIGHTSHIFT_USAGE_PARENT_ID,
   productSolution: NIGHTSHIFT_USAGE_PRODUCT_SOLUTION,
   productFeature: NIGHTSHIFT_USAGE_PRODUCT_FEATURE,
@@ -31,7 +38,7 @@ export const createInvestigationMemoryTelemetry = (
 
 /**
  * Picks the optimize model with the Nightshift resolver (strict override, then the round's
- * model, then the Nightshift default), then loads it through Agent Builder's model provider.
+ * model, then the model configured for the investigation step), then loads it through Agent Builder's model provider.
  * Model problems throw so the optimize step fails visibly; only missing plugins skip.
  */
 export const createOptimizeModel = async ({
@@ -40,9 +47,11 @@ export const createOptimizeModel = async ({
   roundConnectorId,
   agentBuilder,
   inference,
+  searchInferenceEndpoints,
   savedObjects,
   uiSettings,
   telemetryMetadata,
+  modelUsage,
   logger,
 }: {
   request: KibanaRequest;
@@ -50,9 +59,12 @@ export const createOptimizeModel = async ({
   roundConnectorId?: string;
   agentBuilder: AgentBuilderPluginStart | undefined;
   inference: InferenceServerStart | undefined;
+  searchInferenceEndpoints?: NightshiftInferenceFeatureEndpoints;
   savedObjects: CoreStart['savedObjects'] | undefined;
   uiSettings: CoreStart['uiSettings'] | undefined;
   telemetryMetadata?: ConnectorTelemetryMetadata;
+  /** Collects the LLM usage of the returned model, for the background activity event. */
+  modelUsage?: ModelUsageCollector;
   logger: Logger;
 }): Promise<ScopedModel | undefined> => {
   if (!agentBuilder || !inference || !savedObjects || !uiSettings) {
@@ -65,13 +77,16 @@ export const createOptimizeModel = async ({
     connectorId = await resolveNightshiftModelForRequest({
       request,
       inference,
+      searchInferenceEndpoints,
       savedObjects,
       uiSettings,
       step: 'investigation',
       requestedId: requestedConnectorId,
       roundConnectorId,
       onFallback: (reason) =>
-        logger.warn(`Optimize round model is unavailable, using the default: ${reason.message}`),
+        logger.warn(
+          `Optimize round model is unavailable, using the configured model: ${reason.message}`
+        ),
     });
   } catch (error) {
     if (error instanceof NightshiftModelBlockedError) {
@@ -85,6 +100,7 @@ export const createOptimizeModel = async ({
     defaultConnectorId: connectorId,
     ...(telemetryMetadata ? { telemetryMetadata } : {}),
   });
+  modelUsage?.addModelProvider(modelProvider.getUsageStats);
 
   try {
     const model = await modelProvider.getDefaultModel();

@@ -1,0 +1,13 @@
+{
+  "description": "How turn values combine into the example score. A null value is a turn without a score.",
+  "cases": [
+    { "description": "mean", "method": "mean", "values": [1, 0.5, 0], "expected": 0.5 },
+    { "description": "mean skips missing turns", "method": "mean", "values": [1, null, 0], "expected": 0.5 },
+    { "description": "mean of no scores", "method": "mean", "values": [null], "expected": null },
+    { "description": "min", "method": "min", "values": [1, 0.25, 0.5], "expected": 0.25 },
+    { "description": "min skips missing turns", "method": "min", "values": [null, 0.75], "expected": 0.75 },
+    { "description": "sum", "method": "sum", "values": [120, 80, 300], "expected": 500 },
+    { "description": "sum with a missing turn", "method": "sum", "values": [120, null], "expected": null },
+    { "description": "sum of no turns", "method": "sum", "values": [], "expected": null }
+  ]
+}

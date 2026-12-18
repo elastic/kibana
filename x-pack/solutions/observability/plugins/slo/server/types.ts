@@ -27,6 +27,7 @@ import type {
 import type { UsageCollectionSetup } from '@kbn/usage-collection-plugin/server';
 import type { EmbeddableSetup } from '@kbn/embeddable-plugin/server';
 import type { ObservabilityAgentBuilderPluginSetup } from '@kbn/observability-agent-builder-plugin/server';
+import type { NightshiftInvestigationsServerSetup } from '@kbn/nightshift-investigations-plugin/server';
 import type { SloClient } from './client';
 
 export type { SLOConfig } from '../common/config';
@@ -54,6 +55,7 @@ export interface SLOPluginSetupDependencies {
   sloShared: SloSharedPluginSetup;
   embeddable: EmbeddableSetup;
   observabilityAgentBuilder?: ObservabilityAgentBuilderPluginSetup;
+  nightshiftInvestigations?: NightshiftInvestigationsServerSetup;
 }
 
 export interface SLOPluginStartDependencies {

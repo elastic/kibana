@@ -11,6 +11,7 @@ import { stringify } from 'querystring';
 import type { Env, IConfigService } from '@kbn/config';
 import { schema, ValidationError } from '@kbn/config-schema';
 import { fromRoot } from '@kbn/repo-info';
+import Boom from '@hapi/boom';
 import type { Logger } from '@kbn/logging';
 import type { CoreContext } from '@kbn/core-base-server-internal';
 import type {
@@ -58,7 +59,6 @@ interface CommonRoutesParams {
     req: KibanaRequest,
     res: HttpResourcesServiceToolkit & KibanaResponseFactory
   ) => Promise<IKibanaResponse>;
-  skipBundleRegistration: boolean;
 }
 
 const DYNAMIC_CONFIG_OVERRIDES_SO_TYPE = 'dynamic-config-overrides';
@@ -88,12 +88,7 @@ export class CoreAppsService {
 
     // We register app-serving routes only if there are `preboot` plugins that may need them.
     if (uiPlugins.public.size > 0) {
-      const config = await firstValueFrom(this.config$);
-      this.registerPrebootDefaultRoutes(
-        corePreboot,
-        uiPlugins,
-        config.skipBundleRoutesIfCdnEnabled && corePreboot.http.staticAssets.isUsingCdn()
-      );
+      this.registerPrebootDefaultRoutes(corePreboot, uiPlugins);
       this.registerStaticDirs(corePreboot, uiPlugins);
     }
   }
@@ -101,11 +96,7 @@ export class CoreAppsService {
   async setup(coreSetup: InternalCoreSetup, uiPlugins: UiPlugins) {
     this.logger.debug('Setting up core app.');
     const config = await firstValueFrom(this.config$);
-    this.registerDefaultRoutes(
-      coreSetup,
-      uiPlugins,
-      config.skipBundleRoutesIfCdnEnabled && coreSetup.http.staticAssets.isUsingCdn()
-    );
+    this.registerDefaultRoutes(coreSetup, uiPlugins);
     this.registerStaticDirs(coreSetup, uiPlugins);
     this.maybeRegisterDynamicConfigurationFeature({
       config,
@@ -122,11 +113,7 @@ export class CoreAppsService {
     this.stop$.next();
   }
 
-  private registerPrebootDefaultRoutes(
-    corePreboot: InternalCorePreboot,
-    uiPlugins: UiPlugins,
-    skipBundleRegistration: boolean
-  ) {
+  private registerPrebootDefaultRoutes(corePreboot: InternalCorePreboot, uiPlugins: UiPlugins) {
     corePreboot.http.registerRoutes('', (router) => {
       this.registerCommonDefaultRoutes({
         basePath: corePreboot.http.basePath,
@@ -148,16 +135,11 @@ export class CoreAppsService {
                 bypassErrorFormat: true,
               })
             : res.renderCoreApp(),
-        skipBundleRegistration,
       });
     });
   }
 
-  private registerDefaultRoutes(
-    coreSetup: InternalCoreSetup,
-    uiPlugins: UiPlugins,
-    skipBundleRegistration: boolean
-  ) {
+  private registerDefaultRoutes(coreSetup: InternalCoreSetup, uiPlugins: UiPlugins) {
     const httpSetup = coreSetup.http;
     const router = httpSetup.createRouter<InternalCoreAppsServiceRequestHandlerContext>('');
     const resources = coreSetup.httpResources.createRegistrar(router);
@@ -198,7 +180,6 @@ export class CoreAppsService {
       router,
       uiPlugins,
       onResourceNotFound: async (req, res) => res.notFound(),
-      skipBundleRegistration,
     });
 
     resources.register(
@@ -385,7 +366,6 @@ export class CoreAppsService {
     uiPlugins,
     onResourceNotFound,
     httpResources,
-    skipBundleRegistration,
   }: CommonRoutesParams) {
     // catch-all route
     httpResources.register(
@@ -445,14 +425,13 @@ export class CoreAppsService {
       async (context, req, res) => res.ok({ body: { version: '0.0.1' } })
     );
 
-    if (!skipBundleRegistration) {
-      registerBundleRoutes({
-        router,
-        uiPlugins,
-        staticAssets,
-        packageInfo: this.env.packageInfo,
-      });
-    }
+    // Bundle routes are always registered because the CDN can be disabled at runtime via feature flag.
+    registerBundleRoutes({
+      router,
+      uiPlugins,
+      staticAssets,
+      packageInfo: this.env.packageInfo,
+    });
   }
 
   // After the package is built and bootstrap extracts files to target/build,
@@ -481,17 +460,22 @@ export class CoreAppsService {
       );
     });
 
+    const pluginAssets = new Map<string, string>();
     for (const [pluginName, pluginInfo] of uiPlugins.internal) {
-      if (!pluginInfo.publicAssetsDir) continue;
-      /**
-       * Serve UI from sha-scoped and not-sha-scoped paths to allow time for plugin code to migrate
-       * Eventually we only want to serve from the sha scoped path
-       */
+      if (pluginInfo.publicAssetsDir) {
+        pluginAssets.set(pluginName, pluginInfo.publicAssetsDir);
+      }
+    }
+
+    if (pluginAssets.size > 0) {
+      /** Serve both sha-scoped and legacy URLs until plugin code has migrated. */
       [
-        core.http.staticAssets.getPluginServerPath(pluginName, '{path*}'),
-        `/plugins/${pluginName}/assets/{path*}`,
+        core.http.staticAssets.prependServerPath('/plugins/{pluginName}/assets/{path*}'),
+        '/plugins/{pluginName}/assets/{path*}',
       ].forEach((path) => {
-        core.http.registerStaticDir(path, pluginInfo.publicAssetsDir);
+        core.http.registerStaticDir(path, (request) => {
+          return pluginAssets.get(request.params.pluginName) ?? Boom.notFound();
+        });
       });
     }
   }

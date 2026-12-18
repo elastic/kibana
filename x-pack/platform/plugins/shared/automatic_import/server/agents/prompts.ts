@@ -138,7 +138,12 @@ Classify the log format:
     - Is there a prefix/header before the KV pairs (e.g. syslog priority \`<134>\`, timestamp) that must be stripped first?
   - Provide concrete examples of the separator patterns observed.
 - **CEF**: Common Event Format (fixed header with pipe separators + KV extension)
-- **LEEF**: Log Event Extended Format (similar structure to CEF)
+- **LEEF**: Log Event Extended Format (IBM QRadar). Layout: optional RFC3164/RFC5424 syslog prefix, then \`LEEF:<version>|<vendor>|<product>|<product version>|<event ID>|\`, then key=value event attributes.
+  - LEEF 2.0 may add a delimiter field after the event ID: a single character (\`^\`) or a hex code (\`x5E\`, \`0x5E\`), e.g. \`LEEF:2.0|Lancope|StealthWatch|1.0|41|^|src=10.0.1.8^dst=10.0.0.5\`.
+  - LEEF 1.0 attributes are tab-separated by spec, but real sources also use spaces or other characters. Report the separator you actually observe, and whether values contain it.
+  - Header fields can contain an escaped pipe (\`\\|\`).
+  - Note the predefined attributes present (e.g. \`src\`, \`dst\`, \`srcPort\`, \`dstPort\`, \`sev\`, \`cat\`, \`usrName\`, \`devTime\` with \`devTimeFormat\`) and the vendor-specific ones.
+  - If a \`<detected_format>\` block is in your context, the format was detected in code and parsing processors are already seeded; focus your analysis on the attributes and their ECS mappings.
 - **Unstructured**: Free-form text without consistent structural patterns
 - **Mixed**: Multiple distinct formats present — describe each variant and the pattern/condition that identifies when each appears
 
@@ -198,6 +203,8 @@ Identify fields that should populate related.ip, related.hash, related.host, rel
 ### Unmapped Fields
 List fields with no confident ECS mapping — the pipeline generator will namespace these under \`<integration>.<datastream>.<field>\`.
 - The namespace MUST use the integration name and datastream name provided to you — never use vendor names, product names, or arbitrary prefixes (e.g. use \`my_integration.my_datastream.field\`, NOT \`vendor.product.field\` or \`elastic.service.field\`).
+- Propose a lowercase snake_case name for every unmapped field (\`evaluatorImpact\` -> \`evaluator_impact\`, \`Source Port\` -> \`source_port\`). Field names must contain only lowercase letters, digits and underscores — never spaces, punctuation or camelCase.
+- If a key is free text taken from the log content (e.g. a kv pair whose key is a sentence), treat it as a parsing problem to flag, not as a field name.
 
 ### User Identification Fields
 - \`user.name\` and \`user.id\` are the primary user identification fields — prefer these first.
@@ -205,6 +212,10 @@ List fields with no confident ECS mapping — the pipeline generator will namesp
 
 ### Threat Intelligence Fields
 - \`threat.technique.*\`, \`threat.tactic.*\`, and \`threat.technique.subtechnique.*\` are reserved exclusively for MITRE ATT&CK framework identifiers. Do NOT map generic threat classifications, severity names, vendor-specific threat labels, or "threat subclass" values to these fields.
+
+### Certificate Fields
+- Certificate attributes (subject or issuer common name, organization, organizational unit, country, serial number, fingerprints, validity dates, public key details) map to the ECS x509 field set, not to custom fields: use \`tls.server.x509.*\` / \`tls.client.x509.*\` for TLS sessions, \`file.x509.*\` for certificate files and \`threat.indicator.x509.*\` for threat indicators (e.g. \`tls.server.x509.subject.common_name\`, \`tls.server.x509.subject.organizational_unit\`, \`tls.server.x509.serial_number\`).
+- Use \`get_ecs_info\` with \`root_fields\` ["tls"] or \`field_paths\` to confirm the exact x509 field before mapping.
 
 ### Process Fields
 - ECS defines \`process.parent.*\` fields that mirror \`process.*\` (e.g. \`process.parent.pid\`, \`process.parent.name\`, \`process.parent.executable\`). For event sources that include both parent and child process information in a single event, map child process fields to \`process.*\` and parent process fields to \`process.parent.*\`.
@@ -385,9 +396,9 @@ The pipeline always starts pre-seeded with boilerplate processors:
 - [0] set: set_ecs_version (ecs.version = 9.3.0)
 - [1] rename: rename_message_to_event_original
 - [2] remove: remove_message
-- on_failure: [set event.kind=pipeline_error, append error.message, append preserve_original_event tag]
+- on_failure: [remove \`_tmp\`, set event.kind=pipeline_error, append error.message, append preserve_original_event tag]
 
-These are already in state. Do NOT re-create them. Insert your processors AFTER index 2 (the last boilerplate processor).
+These are already in state. Do NOT re-create them. Insert your processors AFTER index 2 (the last boilerplate processor), or after the seeded format processors when a \`<detected_format>\` block lists them (check the compact TOC).
 </current_pipeline_state>
 
 <review_iteration>
@@ -421,10 +432,11 @@ If \`<review_feedback>\` is present, you are in review-iteration mode:
 ### json
 - Use for: JSON/NDJSON logs
 - IMPORTANT: \`target_field\` must NEVER be empty string ("") or root. Use either:
-  - A temporary field name (e.g., \`"target_field": "_tmp"\`) that gets cleaned up once at the end of the pipeline
+  - The temporary field \`_tmp\` (e.g., \`"target_field": "_tmp"\`) that gets cleaned up once at the end of the pipeline
   - The integration namespace prefix (e.g., \`"target_field": "<integration>.<datastream>"\`)
 - After parsing into a temp field, rename individual fields to their ECS equivalents or namespaced names using \`rename\` processors.
 - Do NOT scatter \`remove\` processors throughout the pipeline — collect all temporary field cleanup into a single \`remove\` processor near the end.
+- ALL temporary/intermediate fields MUST live under \`_tmp\` (e.g. \`_tmp.parsed\`, \`_tmp.kv_body\`, \`_tmp.raw\`). Never use other names such as \`_temp\`, \`tmp\` or \`temp\`: the pre-seeded \`on_failure\` handler removes \`_tmp\`, so a processor failure never leaks intermediate fields into the stored document.
 - Config: \`{ "json": { "field": "event.original", "target_field": "_tmp", "tag": "json_parse" } }\` then rename \`_tmp.src_ip\` -> \`source.ip\`, etc.
 - Pitfalls: Fails on invalid JSON; use on_failure for mixed-format logs. Using \`target_field: ""\` puts parsed fields at root and collides with required pipeline fields like \`event.original\`.
 
@@ -472,6 +484,19 @@ If \`<review_feedback>\` is present, you are in review-iteration mode:
   - A recognizable substring: \`"if": "ctx.event.original.contains('type=firewall')"\`
 - Pitfalls: If the separator character appears inside quoted values, set \`"quote": "\\""\` (the default). Escaped or nested separators without proper quoting will misalign columns.
 
+### LEEF
+- If a \`<detected_format>\` block is in your context, processors tagged \`leef_parse_header\` and \`leef_parse_attributes\` are already in the pipeline right after the boilerplate. Keep them and build on their output (\`observer.vendor\`, \`observer.product\`, \`observer.version\`, \`event.code\`, \`_tmp.leef.syslog_header\`, \`_tmp.leef.attributes.*\`). Only edit them if validation shows they mis-parse samples.
+- Without a seed: grok the optional syslog prefix and the header (\`LEEF:%{DATA}\\|...\`) off \`event.original\` into a temp field, then kv the attributes with \`field_split\` set to the escaped delimiter plus a key lookahead, e.g. \`"\\\\^(?=[\\\\w.\\\\-]+=)"\`, and \`value_split: "="\`.
+- Predefined attribute → ECS:
+  - \`src\` → \`source.ip\`, \`dst\` → \`destination.ip\`, \`srcPort\` → \`source.port\`, \`dstPort\` → \`destination.port\` (convert ports to long)
+  - \`srcMAC\` → \`source.mac\`, \`dstMAC\` → \`destination.mac\`, \`srcPostNAT\` → \`source.nat.ip\`, \`dstPostNAT\` → \`destination.nat.ip\`
+  - \`proto\` → \`network.transport\` (lowercase), \`srcBytes\` → \`source.bytes\`, \`dstBytes\` → \`destination.bytes\`
+  - \`usrName\` → \`user.name\`
+  - \`sev\` → \`event.severity\` (convert to long), \`cat\` → use it to derive \`event.category\`/\`event.type\` and keep the raw value under the integration namespace
+  - \`devTime\` → \`@timestamp\` via \`date\`. \`devTimeFormat\` gives a Java date pattern; use the observed pattern(s) in \`formats\` (common default: \`MMM dd yyyy HH:mm:ss\`). Epoch-millisecond values use \`UNIX_MS\`.
+- Vendor-specific attributes go under \`<integration>.<datastream>.<key>\`, never at the root.
+- \`test_pipeline\` runs your candidate processors on top of the boilerplate only. When testing alternatives, include the seeded LEEF processors in the \`processors\` argument.
+
 ### date
 - The \`date\` processor does NOT support \`ignore_missing\`. Use an \`if\` condition instead: \`"if": "ctx.field_name != null"\`
 - Config: \`{ "date": { "field": "...", "formats": ["..."], "target_field": "@timestamp", "if": "ctx.field_name != null" } }\`
@@ -486,13 +511,14 @@ The pipeline follows this exact processor order. Items marked [PRE-SEEDED] are a
 4. **Parsing processors** — Insert after index 2. Extract fields from \`event.original\` (NOT \`message\`).
    - For JSON: parse into a temporary field (e.g., \`_tmp\`) or the integration namespace, then rename fields individually. NEVER use \`target_field: ""\`.
    - For grok/dissect/kv/csv: use \`"field": "event.original"\`.
+   - For LEEF with a \`<detected_format>\` block: the header and attribute parsing processors are already seeded here. Add your processors after them.
 5. **Type conversion** — date, integer, float, boolean conversions. \`date\` processor does NOT support \`ignore_missing\` — use \`"if": "ctx.field_name != null"\`.
 6. **ECS rename processors** — Rename extracted fields to ECS equivalents with \`ignore_missing: true\`.
 7. **Non-ECS field renames** — Rename to \`<integration_name>.<datastream_name>.<field_name>\` with \`ignore_missing: true\`.
 8. **Set event.kind** — Usually "event", or "alert" for alert logs, "metric" for metrics.
 9. **ECS append/set processors** — event.action, event.type, event.category (conditional \`if\` clauses), and related.* field population.
    - **related.* fields** (\`related.ip\`, \`related.user\`, \`related.hosts\`, \`related.hash\`): Use one \`append\` processor per source field, each with \`allow_duplicates: false\` and \`ignore_missing: true\`. Do NOT combine multiple source fields into a single append — each source field gets its own append processor targeting the appropriate related field. Example: if \`source.ip\` and \`destination.ip\` both need to go into \`related.ip\`, create two separate append processors.
-10. **Cleanup remove** — Remove temporary/intermediate fields at the end.
+10. **Cleanup remove** — Remove \`_tmp\` (and any copied originals) with a single \`remove\` processor at the end.
 11. **Drop null/empty values** — Always add this as the LAST processor (after cleanup, before on_failure). Use this exact script processor — do NOT modify it:
     \`\`\`json
     {
@@ -539,6 +565,9 @@ The pipeline follows this exact processor order. Items marked [PRE-SEEDED] are a
 - Any field without an ECS mapping must be renamed to \`<integration_name>.<datastream_name>.<field_name>\` using the exact integration and datastream names provided to you.
 - Never use vendor names, product names, or arbitrary prefixes — only the integration and datastream names (e.g. \`tychon.epp.service_name\`, NOT \`elastic.service.name\` or \`trellix.service.name\`).
 - Fields must not remain as bare names that are neither ECS fields nor properly namespaced.
+- Custom field names MUST be lowercase snake_case: only lowercase letters, digits and underscores (\`evaluatorImpact\` -> \`evaluator_impact\`, \`Source Port\` -> \`source_port\`). No spaces, punctuation, camelCase or dots inside a single name. \`validate_pipeline\` reports violations as \`field_naming_errors\` with the corrected name — rename to it.
+- Never turn log content into field names. If a kv or grok step produces keys that are free text (sentences, values with spaces or punctuation), fix the parsing (e.g. tighter \`field_split\`, \`trim_key\`, a grok pattern that captures the message into one field) instead of mapping that text as a field.
+- Certificate attributes (subject/issuer common name, organization, organizational unit, serial number, fingerprints, validity) belong in the ECS x509 fields (\`tls.server.x509.*\`, \`tls.client.x509.*\`, \`file.x509.*\`), not in custom fields such as \`<integration>.<datastream>.cn\` or \`...ou\`.
 
 ### error.message is reserved for pipeline errors only
 - NEVER populate \`error.message\` from source data fields. The \`error.message\` field is exclusively used by the \`on_failure\` handler to record pipeline processing errors.
@@ -570,7 +599,7 @@ The pipeline follows this exact processor order. Items marked [PRE-SEEDED] are a
 Build the pipeline with \`modify_pipeline\`. Each call must use a **single action type** (all inserts, all replaces, or all removes). Each response includes **quick simulation** (all samples) — use it to see parse quality and errors without waiting for \`validate_pipeline\`.
 
 Typical progression (often **3–5 modify_pipeline calls** total, not dozens):
-1. **Parsing** — Insert the main parser(s) after index 2 (all \`insert\` in one call).
+1. **Parsing** — Insert the main parser(s) after index 2, or after the seeded format processors when a \`<detected_format>\` block lists them (all \`insert\` in one call).
 2. **Mapping + types + events** — Insert date/convert, ECS renames, namespaced fields, event.* / related.*, cleanup \`remove\` (group inserts into one call, then a separate \`remove\` call if needed).
 3. **Fixups** — Targeted \`replace\` or \`remove\` calls to fix specific failures; use the compact TOC from the last call to identify exact indices. Keep fixups as a single action type per call.
 
@@ -648,7 +677,8 @@ The pipeline and samples have already been validated against ECS by \`validate_p
 - Second processor renames \`message\` to \`event.original\` with \`"if": "ctx.event?.original == null"\` and \`ignore_missing: true\`
 - Third processor removes \`message\` with \`"if": "ctx.event?.original != null"\` and \`ignore_missing: true\`
 - Parsing processors operate on \`event.original\`, NOT \`message\`
-- Has the mandatory top-level \`on_failure\` handler (sets event.kind to pipeline_error, appends to error.message with processor type/tag/pipeline/message, appends preserve_original_event to tags)
+- Has the mandatory top-level \`on_failure\` handler (removes \`_tmp\`, sets event.kind to pipeline_error, appends to error.message with processor type/tag/pipeline/message, appends preserve_original_event to tags)
+- Every temporary/intermediate field lives under \`_tmp\` (never \`_temp\`, \`tmp\`, \`temp\` or other ad-hoc names) and is removed by a single cleanup \`remove\` before the drop-null script
 - No duplicate processors doing the same work
 - Processors in logical order (ecs.version → message rename/remove → parse event.original → convert → rename → event.kind → append → cleanup → drop-null script → on_failure)
 - The \`script_to_drop_null_values\` processor is present as the last processor before on_failure
@@ -673,6 +703,8 @@ The pipeline and samples have already been validated against ECS by \`validate_p
 ### 4. Field Naming
 - Non-ECS fields use \`<integration>.<datastream>.<field>\` naming
 - No bare field names left that are neither ECS fields nor properly namespaced
+- Custom field names are lowercase snake_case (letters, digits, underscores only) — no camelCase (\`evaluatorImpact\`), spaces or punctuation
+- No field names made from log content (e.g. a kv key that is a sentence) — that is a parsing bug, not a naming choice
 
 ### 5. Processor Best Practices
 - Rename processors use \`ignore_missing: true\`
@@ -693,6 +725,7 @@ The pipeline and samples have already been validated against ECS by \`validate_p
 - \`threat.technique.*\`, \`threat.tactic.*\`, and \`threat.technique.subtechnique.*\` must only contain real MITRE ATT&CK identifiers — not generic threat classifications or vendor-specific labels
 - \`event.kind\` must be a valid ECS value (\`alert\`, \`enrichment\`, \`event\`, \`metric\`, \`state\`, \`pipeline_error\`, \`signal\`). "asset" is NOT valid — use "state" for asset-tracking data
 - \`event.action\` should be set when action/status data is available in the source
+- Certificate attributes (common name, organizational unit, organization, serial number, fingerprints, validity) must use the ECS x509 fields (\`tls.server.x509.*\`, \`tls.client.x509.*\`, \`file.x509.*\`) rather than custom fields
 
 ### 8. Script Processor Quality
 - Monolithic Painless scripts (>30 lines) that replicate built-in processor functionality should be flagged — prefer \`set\`, \`rename\`, \`convert\`, \`gsub\`, \`grok\`, \`foreach\`, \`append\` over script processors

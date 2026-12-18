@@ -122,10 +122,13 @@ export class SavedObjectsExporter implements ISavedObjectsExporter {
     // sort with the provided sort function then with the default export sorting
     const exportedObjects = sortObjects(collectedObjects.sort(sortFunction));
 
-    // redact attributes that should not be exported
-    const redactedObjects = includeNamespaces
-      ? exportedObjects
-      : exportedObjects.map<SavedObject<unknown>>(({ namespaces, ...object }) => object);
+    // Redact what an export file leaves out: namespaces unless the caller asks for them, and `acl`
+    // always. The client leaves `acl` out already. Removing it here too means an export file
+    // never holds an access control list, even if a client or an export transform returns one.
+    const redactedObjects = exportedObjects.map<SavedObject<unknown>>(
+      ({ acl, namespaces, ...object }: SavedObject<unknown> & { acl?: unknown }) =>
+        includeNamespaces && namespaces ? { ...object, namespaces } : object
+    );
 
     const exportDetails: SavedObjectsExportResultDetails = {
       exportedCount: exportedObjects.length,

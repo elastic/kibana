@@ -21,7 +21,7 @@ import type { SloTelemetryReporter } from '../lib/telemetry';
 import { SLO_DELETED_EBT_EVENT_TYPE, toSloDefinitionEbtData } from '../lib/telemetry';
 import { retryTransientEsErrors } from '../utils/retry';
 import type { SLODefinitionRepository } from './slo_definition_repository';
-import type { TransformManager } from './transform_manager';
+import type { ITransformManager } from './transform_manager';
 import { getSloApmLabels } from './utils';
 
 interface Options {
@@ -33,8 +33,8 @@ interface Options {
 export class DeleteSLO {
   constructor(
     private repository: SLODefinitionRepository,
-    private transformManager: TransformManager,
-    private summaryTransformManager: TransformManager,
+    private transformManager: ITransformManager,
+    private summaryTransformManager: ITransformManager,
     private scopedClusterClient: IScopedClusterClient,
     private rulesClient: RulesClientApi,
     private logger: Logger,

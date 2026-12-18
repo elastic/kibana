@@ -9,7 +9,6 @@
 
 import { storageMock } from './storage.mock';
 import { driverMock } from './driver.mock';
-import { NeverFetchNewsfeedApiDriver } from './never_fetch_driver';
 
 export const storageInstanceMock = storageMock.create();
 jest.doMock('./storage', () => ({
@@ -21,6 +20,9 @@ jest.doMock('./driver', () => ({
   NewsfeedApiDriver: jest.fn().mockImplementation(() => driverInstanceMock),
 }));
 
-jest.doMock('./never_fetch_driver', () => ({
-  NeverFetchNewsfeedApiDriver: jest.fn(() => new NeverFetchNewsfeedApiDriver()),
-}));
+jest.doMock('./never_fetch_driver', () => {
+  const { NeverFetchNewsfeedApiDriver } = jest.requireActual('./never_fetch_driver');
+  return {
+    NeverFetchNewsfeedApiDriver: jest.fn(() => new NeverFetchNewsfeedApiDriver()),
+  };
+});

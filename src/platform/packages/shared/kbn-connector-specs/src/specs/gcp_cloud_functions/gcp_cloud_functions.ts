@@ -64,8 +64,8 @@ function throwGcpError(error: unknown): never {
     typeof err.response?.data === 'string'
       ? err.response.data
       : err.response?.data
-      ? JSON.stringify(err.response.data)
-      : '';
+        ? JSON.stringify(err.response.data)
+        : '';
   const detail = rawBody ? ` — ${rawBody}` : '';
 
   if (err.response?.status === 401) {
@@ -211,7 +211,7 @@ export const GcpCloudFunctionsConnector: ConnectorSpec = {
           sa.client_email,
           sa.private_key,
           serviceUrl,
-          ctx.fetchTestOnly
+          ctx.client
         );
 
         const invokeResponse = await callGcpApi(ctx, 'POST', serviceUrl, {}, body, {

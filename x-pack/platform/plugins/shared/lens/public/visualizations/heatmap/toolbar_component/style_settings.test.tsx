@@ -24,6 +24,7 @@ const defaultProps: Props = {
     layerType: 'data',
     shape: CHART_SHAPES.HEATMAP,
     xAccessor: 'x',
+    yAccessor: 'y',
     legend: {
       isVisible: true,
       position: Position.Right,
@@ -130,5 +131,27 @@ describe('heatmap style settings', () => {
 
     const updatedOrientationGroup = screen.queryByRole('group', { name: 'Orientation' });
     expect(updatedOrientationGroup).not.toBeInTheDocument();
+  });
+
+  describe('vertical axis section', () => {
+    it('should enable the vertical axis section when a vertical axis field is set', () => {
+      renderComponent();
+
+      const accordion = screen.getByTestId('lnsHeatmapVerticalAxisAccordion');
+      expect(within(accordion).getByRole('button', { name: /vertical axis/i })).toBeEnabled();
+      expect(screen.getByTestId('lnsHeatmapYAxisSortOrder')).toBeVisible();
+    });
+
+    it('should disable and collapse the vertical axis section without a vertical axis field', () => {
+      renderComponent({ state: { ...defaultProps.state, yAccessor: undefined } });
+
+      const accordion = screen.getByTestId('lnsHeatmapVerticalAxisAccordion');
+      const button = within(accordion).getByRole('button', { name: /vertical axis/i });
+      expect(button).toBeDisabled();
+      expect(button).toHaveAttribute('aria-expanded', 'false');
+      expect(screen.getByTestId('lnsHeatmapYAxisSortOrder')).not.toBeVisible();
+      // the horizontal axis section stays usable
+      expect(screen.getByTestId('lnsHeatmapXAxisSortOrder')).toBeEnabled();
+    });
   });
 });

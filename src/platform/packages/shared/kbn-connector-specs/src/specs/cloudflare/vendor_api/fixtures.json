@@ -1,0 +1,188 @@
+{
+  "createDnsRecord": {
+    "input": {
+      "type": "A",
+      "name": "www.example.com",
+      "content": "198.51.100.4"
+    },
+    "looseInputs": {
+      "reason": "The dns_records body is an anyOf of two schemas, each a oneOf over the record-type variants (21 in total), so every branch pins type to one value and gives content the format of that one record type. This action supports nine record types (A, AAAA, CNAME, TXT, MX, NS, SRV, CAA, PTR), so its input is necessarily wider than any single branch; content holds an IPv4 address for A, an IPv6 address for AAAA, free text for TXT and a hostname for CNAME, which no one format describes.",
+      "inputs": [
+        "content",
+        "type"
+      ]
+    }
+  },
+  "createFirewallRule": {
+    "input": [
+      {
+        "zoneId": "023e105f4ecef8ad9ca31a8372d0c353",
+        "action": "block",
+        "expression": "(ip.src eq 198.51.100.4)",
+        "description": "Block 198.51.100.4",
+        "rulesetId": "2f2feab2026849078ba485f918791bdc"
+      },
+      {
+        "zoneId": "023e105f4ecef8ad9ca31a8372d0c353",
+        "action": "block",
+        "expression": "(ip.src eq 198.51.100.4)",
+        "description": "Block 198.51.100.4"
+      }
+    ],
+    "looseInputs": {
+      "reason": "The ruleset rule body is a oneOf over 21 branches, one per ruleset action across every phase (block, challenge, execute, rewrite, redirect, transform_response_html and so on), each pinning action to a single value. This input's enum is the six actions Cloudflare allows in the http_request_firewall_custom phase (block, challenge, js_challenge, managed_challenge, log, skip), all of which appear among those branches, so the input is a subset of the vendor's actions, not a superset.",
+      "inputs": [
+        "action"
+      ]
+    }
+  },
+  "deleteFirewallRule": {
+    "input": {
+      "zoneId": "023e105f4ecef8ad9ca31a8372d0c353",
+      "ruleId": "3a03d665bac047339bb530ecb439a90d",
+      "rulesetId": "2f2feab2026849078ba485f918791bdc"
+    }
+  },
+  "getFirewallEvents": {
+    "input": {
+      "zoneId": "023e105f4ecef8ad9ca31a8372d0c353",
+      "datetimeStart": "2026-12-01T10:00:00Z",
+      "datetimeEnd": "2026-12-01T11:00:00Z"
+    },
+    "queries": [
+      {
+        "method": "POST",
+        "path": "/client/v4/graphql"
+      }
+    ]
+  },
+  "listFirewallRules": {
+    "input": {
+      "zoneId": "023e105f4ecef8ad9ca31a8372d0c353"
+    }
+  },
+  "purgeCache": {
+    "input": [
+      {
+        "files": [
+          "https://www.example.com/app.css"
+        ],
+        "zoneId": "023e105f4ecef8ad9ca31a8372d0c353"
+      },
+      {
+        "tags": [
+          "product-page"
+        ],
+        "zoneId": "023e105f4ecef8ad9ca31a8372d0c353"
+      },
+      {
+        "hosts": [
+          "www.example.com"
+        ],
+        "zoneId": "023e105f4ecef8ad9ca31a8372d0c353"
+      },
+      {
+        "prefixes": [
+          "www.example.com/blog/"
+        ],
+        "zoneId": "023e105f4ecef8ad9ca31a8372d0c353"
+      },
+      {
+        "purgeEverything": true,
+        "zoneId": "023e105f4ecef8ad9ca31a8372d0c353"
+      }
+    ]
+  },
+  "updateDnsRecord": {
+    "input": {
+      "type": "A",
+      "content": "198.51.100.4"
+    },
+    "looseInputs": {
+      "reason": "The dns_records body is an anyOf of two schemas, each a oneOf over the record-type variants (21 in total), so every branch pins type to one value and gives content the format of that one record type. This action supports nine record types (A, AAAA, CNAME, TXT, MX, NS, SRV, CAA, PTR), so its input is necessarily wider than any single branch; content holds an IPv4 address for A, an IPv6 address for AAAA, free text for TXT and a hostname for CNAME, which no one format describes.",
+      "inputs": [
+        "content",
+        "type"
+      ]
+    }
+  },
+  "updateFirewallRule": {
+    "input": {
+      "zoneId": "023e105f4ecef8ad9ca31a8372d0c353",
+      "ruleId": "3a03d665bac047339bb530ecb439a90d",
+      "action": "block",
+      "expression": "(ip.src eq 198.51.100.4)",
+      "description": "Block 198.51.100.4"
+    },
+    "responses": [
+      {
+        "source": "cloudflare",
+        "method": "GET",
+        "path": "/zones/{zone_id}/rulesets/phases/{ruleset_phase}/entrypoint",
+        "status": 200,
+        "body": {
+          "success": true,
+          "errors": [],
+          "messages": [],
+          "result": {
+            "id": "2f2feab2026849078ba485f918791bdc",
+            "name": "default",
+            "description": "",
+            "kind": "zone",
+            "phase": "http_request_firewall_custom",
+            "version": "2",
+            "last_updated": "2024-01-01T05:20:00.12345Z",
+            "rules": [
+              {
+                "id": "3a03d665bac047339bb530ecb439a90d",
+                "version": "1",
+                "action": "log",
+                "expression": "(ip.src eq 198.51.100.5)",
+                "description": "Log 198.51.100.5",
+                "enabled": true,
+                "ref": "3a03d665bac047339bb530ecb439a90d",
+                "last_updated": "2024-01-01T05:20:00.12345Z"
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "looseInputs": {
+      "reason": "The ruleset rule body is a oneOf over 21 branches, one per ruleset action across every phase (block, challenge, execute, rewrite, redirect, transform_response_html and so on), each pinning action to a single value. This input's enum is the six actions Cloudflare allows in the http_request_firewall_custom phase (block, challenge, js_challenge, managed_challenge, log, skip), all of which appear among those branches, so the input is a subset of the vendor's actions, not a superset.",
+      "inputs": [
+        "action"
+      ]
+    }
+  },
+  "blockIp": {
+    "looseInputs": {
+      "reason": "Cloudflare types configuration as a oneOf with one branch per target kind (ip, ip6, ip_range, asn, country), each pinning configuration.target to a single value. This input named target is the VALUE to block (an IP, CIDR, ASN or two-letter country code) and is sent as configuration.value; the vendor's configuration.target is the KIND, which the handler takes from targetType or derives from the value. The recorder matches by field name, so it compares two different fields.",
+      "inputs": [
+        "target"
+      ]
+    }
+  },
+  "challengeIp": {
+    "looseInputs": {
+      "reason": "Cloudflare types configuration as a oneOf with one branch per target kind (ip, ip6, ip_range, asn, country), each pinning configuration.target to a single value. This input named target is the VALUE to block (an IP, CIDR, ASN or two-letter country code) and is sent as configuration.value; the vendor's configuration.target is the KIND, which the handler takes from targetType or derives from the value. The recorder matches by field name, so it compares two different fields.",
+      "inputs": [
+        "target"
+      ]
+    }
+  },
+  "deleteIpAccessRule": {
+    "input": [
+      {
+        "scope": "zone",
+        "zoneId": "00000000000000000000000000000000",
+        "ruleId": "11111111111111111111111111111111"
+      },
+      {
+        "scope": "account",
+        "accountId": "22222222222222222222222222222222",
+        "ruleId": "11111111111111111111111111111111"
+      }
+    ]
+  }
+}

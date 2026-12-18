@@ -35,6 +35,7 @@ import {
 import { MaintenanceWindowsLink } from '../fields/maintenance_windows/create_maintenance_windows_btn';
 import type { MaintenanceWindowsFieldProps } from '../fields/maintenance_windows/maintenance_windows';
 import type { MonitorSpacesProps } from '../fields/monitor_spaces';
+import { hasInvalidParamNames } from '../fields/parameter_values';
 import { kibanaService } from '../../../../../utils/kibana_service';
 import type { ThrottlingConfigFieldProps } from '../fields/throttling/throttling_config_field';
 import { PROFILE_OPTIONS } from '../fields/throttling/throttling_config_field';
@@ -65,6 +66,7 @@ import {
   RequestBodyField,
   ResponseBodyIndexField,
   KeyValuePairsField,
+  ParameterValuesEditor,
   TextArea,
   ThrottlingWrapper,
   MaintenanceWindowsFieldWrapper,
@@ -114,6 +116,22 @@ export const API_PRIVATE_LOCATIONS_ONLY = i18n.translate(
   'xpack.synthetics.monitorConfig.locations.apiPrivateOnlyErrorMessage',
   {
     defaultMessage: 'API Journey monitors can only run on private locations.',
+  }
+);
+
+const URL_REQUIRED_ERROR = i18n.translate('xpack.synthetics.monitorConfig.urls.requiredError', {
+  defaultMessage: 'URL is required',
+});
+
+const HOST_REQUIRED_ERROR = i18n.translate('xpack.synthetics.monitorConfig.hosts.requiredError', {
+  defaultMessage: 'Host is required',
+});
+
+export const KERBEROS_NTLM_PRIVATE_LOCATIONS_ONLY = i18n.translate(
+  'xpack.synthetics.monitorConfig.locations.kerberosNtlmPrivateOnlyErrorMessage',
+  {
+    defaultMessage:
+      'Kerberos and NTLM authentication are only supported on private locations. Remove the Elastic managed locations or choose a different authentication method.',
   }
 );
 
@@ -327,6 +345,7 @@ export const FIELD = (readOnly?: boolean): FieldMap => ({
   [`urls__single`]: {
     fieldKey: ConfigKey.URLS,
     required: true,
+    error: URL_REQUIRED_ERROR,
     component: FieldText,
     label: i18n.translate('xpack.synthetics.monitorConfig.urlsSingle.label', {
       defaultMessage: 'Website URL',
@@ -355,6 +374,7 @@ export const FIELD = (readOnly?: boolean): FieldMap => ({
   [`urls__http`]: {
     fieldKey: ConfigKey.URLS,
     required: true,
+    error: URL_REQUIRED_ERROR,
     component: FieldText,
     label: i18n.translate('xpack.synthetics.monitorConfig.urls.label', {
       defaultMessage: 'URL',
@@ -383,6 +403,7 @@ export const FIELD = (readOnly?: boolean): FieldMap => ({
   [`hosts__tcp`]: {
     fieldKey: ConfigKey.HOSTS,
     required: true,
+    error: HOST_REQUIRED_ERROR,
     component: FieldText,
     label: i18n.translate('xpack.synthetics.monitorConfig.hostsTCP.label', {
       defaultMessage: 'Host:Port',
@@ -406,6 +427,7 @@ export const FIELD = (readOnly?: boolean): FieldMap => ({
   [`hosts__icmp`]: {
     fieldKey: ConfigKey.HOSTS,
     required: true,
+    error: HOST_REQUIRED_ERROR,
     component: FieldText,
     label: i18n.translate('xpack.synthetics.monitorConfig.hostsICMP.label', {
       defaultMessage: 'Host',
@@ -484,6 +506,9 @@ export const FIELD = (readOnly?: boolean): FieldMap => ({
   [ConfigKey.LOCATIONS]: {
     fieldKey: ConfigKey.LOCATIONS,
     required: true,
+    error: i18n.translate('xpack.synthetics.monitorConfig.locations.requiredError', {
+      defaultMessage: 'At least one location is required',
+    }),
     controlled: true,
     component: LocationsComboBox,
     label: i18n.translate('xpack.synthetics.monitorConfig.locations.label', {
@@ -493,8 +518,8 @@ export const FIELD = (readOnly?: boolean): FieldMap => ({
       defaultMessage:
         'Where do you want to run this test from? Additional locations will increase your total cost.',
     }),
-    dependencies: [ConfigKey.MONITOR_TYPE],
-    validation: ([monitorType]) => ({
+    dependencies: [ConfigKey.MONITOR_TYPE, 'authType', ConfigKey.ENABLED],
+    validation: ([monitorType, authType, isEnabled]) => ({
       validate: {
         privateLocationsOnly: (value: FormLocation[]) => {
           if (!monitorTypeRequiresPrivateLocations(monitorType as string)) {
@@ -502,6 +527,18 @@ export const FIELD = (readOnly?: boolean): FieldMap => ({
           }
           return value?.some((location) => location.isServiceManaged)
             ? API_PRIVATE_LOCATIONS_ONLY
+            : true;
+        },
+        privateLocationsForHttpAuth: (value: FormLocation[]) => {
+          // A disabled monitor never runs, so it can still be saved (matches the server check).
+          if (isEnabled === false) {
+            return true;
+          }
+          if (authType !== HttpAuthMethod.KERBEROS && authType !== HttpAuthMethod.NTLM) {
+            return true;
+          }
+          return value?.some((location) => location.isServiceManaged)
+            ? KERBEROS_NTLM_PRIVATE_LOCATIONS_ONLY
             : true;
         },
       },
@@ -528,8 +565,8 @@ export const FIELD = (readOnly?: boolean): FieldMap => ({
             (isPrivateLocationsOnly && location.isServiceManaged)
               ? 'danger'
               : location.isServiceManaged
-              ? 'default'
-              : 'primary',
+                ? 'default'
+                : 'primary',
           label:
             (location.label || locations?.find((loc) => location.id === loc.id)?.label) ??
             location.id,
@@ -561,8 +598,8 @@ export const FIELD = (readOnly?: boolean): FieldMap => ({
                         'The attached agent policy for this location has been deleted.',
                     })
                   : disabledForApi
-                  ? API_PRIVATE_LOCATIONS_ONLY
-                  : ''
+                    ? API_PRIVATE_LOCATIONS_ONLY
+                    : ''
               }
             >
               <EuiFlexGroup gutterSize="s" alignItems="center">
@@ -982,9 +1019,14 @@ export const FIELD = (readOnly?: boolean): FieldMap => ({
   },
   ['kerberos.realm']: {
     fieldKey: 'kerberos.realm',
+    required: true,
+    controlled: true,
     component: FieldText,
     label: i18n.translate('xpack.synthetics.monitorConfig.kerberosRealm.label', {
       defaultMessage: 'Realm',
+    }),
+    error: i18n.translate('xpack.synthetics.monitorConfig.kerberosRealm.error', {
+      defaultMessage: 'Realm is required',
     }),
     helpText: i18n.translate('xpack.synthetics.monitorConfig.kerberosRealm.helpText', {
       defaultMessage: 'The Kerberos realm, e.g. CORP.LOCAL.',
@@ -993,7 +1035,9 @@ export const FIELD = (readOnly?: boolean): FieldMap => ({
       const [authType] = dependencies;
       return authType !== HttpAuthMethod.KERBEROS;
     },
-    dependencies: ['authType'],
+    dependencies: ['authType', ConfigKey.ENABLED],
+    // A disabled monitor never runs, so it can still be saved without a realm (matches the server check).
+    validation: ([, isEnabled]) => ({ required: isEnabled !== false }),
     props: (): EuiFieldTextProps => ({
       'data-test-subj': 'syntheticsMonitorConfigKerberosRealm',
       readOnly,
@@ -1523,19 +1567,14 @@ export const FIELD = (readOnly?: boolean): FieldMap => ({
       defaultMessage: 'Parameters',
     }),
     controlled: true,
-    component: JSONEditor,
-    props: (): JSONCodeEditorProps => ({
-      id: 'syntheticsMonitorConfigParams',
-      height: '100px',
-      ariaLabel: i18n.translate('xpack.synthetics.monitorConfig.paramsAria.label', {
-        defaultMessage: 'Monitor params code editor',
-      }),
+    component: ParameterValuesEditor,
+    props: () => ({
       readOnly,
     }),
     helpText: (
       <FormattedMessage
-        id="xpack.synthetics.monitorConfig.params.helpText"
-        defaultMessage="Use JSON to define parameters that can be referenced in your script with {paramsValue}"
+        id="xpack.synthetics.monitorConfig.params.keyValueHelpText"
+        defaultMessage="Add key-value parameters that can be referenced in your script with {paramsValue}"
         values={{
           paramsValue: <EuiCode>{'params.value'}</EuiCode>,
         }}
@@ -1557,6 +1596,12 @@ export const FIELD = (readOnly?: boolean): FieldMap => ({
 
           return true;
         },
+        validParamNames: (value) =>
+          hasInvalidParamNames(value)
+            ? i18n.translate('xpack.synthetics.monitorConfig.params.nameError', {
+                defaultMessage: 'Parameter names must be unique and cannot be empty',
+              })
+            : true,
       },
     }),
   },

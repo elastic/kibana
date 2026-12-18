@@ -8,6 +8,7 @@
   "exclude": ["target/**/*"],
   "kbn_references": [
     "@kbn/dev-cli-runner",
+    "@kbn/eis-model-pricing",
     "@kbn/inference-common",
     "@kbn/inference-plugin",
     "@kbn/scout",
@@ -30,6 +31,7 @@
     "@kbn/es-errors",
     "@kbn/es",
     "@kbn/dot-text",
-    "@kbn/dev-utils"
+    "@kbn/dev-utils",
+    "@kbn/std"
   ]
 }

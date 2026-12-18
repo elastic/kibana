@@ -167,6 +167,7 @@ export class StatsQuery extends BaseResolverQuery {
       await esClient.search({
         body: this.query(nodes),
         index: this.indexPatterns,
+        ignore_unavailable: true,
       }),
       alertsClient
         ? await alertsClient.find(this.alertStatsQuery(nodes, alertIndex, includeHits))

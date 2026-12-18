@@ -23,6 +23,8 @@ import {
   rawRuleSchemaV14,
   rawRuleSchemaV15,
   rawRuleSchemaV16,
+  rawRuleSchemaV17,
+  rawRuleSchemaV18,
 } from '../schemas/raw_rule';
 
 export const ruleModelVersions: SavedObjectsModelVersionMap = {
@@ -207,6 +209,30 @@ export const ruleModelVersions: SavedObjectsModelVersionMap = {
     schemas: {
       forwardCompatibility: rawRuleSchemaV16.extends({}, { unknowns: 'ignore' }),
       create: rawRuleSchemaV16,
+    },
+  },
+  /**
+   * Stores `executionStatus.error.reason` and `lastRun.warning` as plain strings so new
+   * reasons can be added without an intermediate release, and declares the already
+   * mapped `executionStatus.numberOfTriggeredActions`. Attributes are unchanged, so no
+   * backfill is needed.
+   */
+  '17': {
+    changes: [],
+    schemas: {
+      forwardCompatibility: rawRuleSchemaV17.extends({}, { unknowns: 'ignore' }),
+      create: rawRuleSchemaV17,
+    },
+  },
+  // Lets Kibana read rules with schedule.rrule. The alert mappings are dynamic: false, which ES
+  // inherits into schedule, so the rrule fields are stored in _source without a mappings change.
+  // create still accepts interval schedules only: rrule rules can be created (or imported)
+  // only once the schedule limit counts them, in a later model version.
+  '18': {
+    changes: [],
+    schemas: {
+      forwardCompatibility: rawRuleSchemaV18.extends({}, { unknowns: 'ignore' }),
+      create: rawRuleSchemaV17,
     },
   },
 };

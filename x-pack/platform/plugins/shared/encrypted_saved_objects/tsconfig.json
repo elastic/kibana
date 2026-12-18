@@ -23,6 +23,8 @@
     "@kbn/core-test-helpers-kbn-server",
     "@kbn/core-test-helpers-so-type-serializer",
     "@kbn/std",
+    "@kbn/ols",
+    "@kbn/test",
   ],
   "exclude": [
     "target/**/*",

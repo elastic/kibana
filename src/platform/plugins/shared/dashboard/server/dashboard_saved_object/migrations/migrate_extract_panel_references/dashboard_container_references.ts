@@ -22,10 +22,6 @@ export const getReferencesForPanelId = (id: string, references: Reference[]): Re
   return filteredReferences;
 };
 
-export const getReferencesForControls = (references: Reference[]): Reference[] => {
-  return references.filter((reference) => reference.name.startsWith(controlGroupReferencePrefix));
-};
-
 export const prefixReferencesFromPanel = (id: string, references: Reference[]): Reference[] => {
   const prefix = `${id}:`;
   return references
@@ -35,8 +31,6 @@ export const prefixReferencesFromPanel = (id: string, references: Reference[]): 
       name: `${prefix}${reference.name}`,
     }));
 };
-
-const controlGroupReferencePrefix = 'controlGroup_';
 
 export const createInject = (
   persistableStateService: EmbeddablePersistableStateService

@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { schema } from '@kbn/config-schema';
+import { urlString, z } from '@kbn/zod';
 
 import type { RouteDefinitionParams } from '.';
 import { ERROR_OUTSIDE_PREBOOT_STAGE, ERROR_PING_FAILURE } from '../../common';
@@ -30,9 +30,14 @@ export function definePingRoute({ router, logger, elasticsearch, preboot }: Rout
         },
       },
       validate: {
-        body: schema.object({
-          host: schema.uri({ scheme: ['http', 'https'] }),
-        }),
+        body: z
+          .object({
+            host: urlString
+              .warn({ label: 'interactive_setup.ping.host' })
+              .url()
+              .regex(/^https?:/i),
+          })
+          .strict(),
       },
     },
     async (context, request, response) => {

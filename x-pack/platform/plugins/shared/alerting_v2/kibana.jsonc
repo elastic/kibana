@@ -10,6 +10,7 @@
     "server": true,
     "configPath": ["xpack", "alerting_v2"],
     "requiredPlugins": [
+      "actions",
       "taskManager",
       "features",
       "spaces",
@@ -27,7 +28,6 @@
       "fieldFormats",
       "charts",
       "management",
-      "kibanaUtils",
       "share",
       "unifiedDocViewer",
       "maintenanceWindows",
@@ -43,7 +43,7 @@
       "cps",
       "cloud"
     ],
-    "requiredBundles": ["alerting", "kibanaReact", "agentBuilder", "esql"],
+    "requiredBundles": ["kibanaReact", "agentBuilder", "esql"],
     "extraPublicDirs": []
   }
 }

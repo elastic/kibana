@@ -36,6 +36,7 @@ const baseToolbarOptions: ToolbarOption[] = [
     toolTipContent: i18n.translate('xpack.lens.flyoutToolbar.legend.tooltip', {
       defaultMessage: 'Legend',
     }),
+    toolTipProps: { disableScreenReaderOutput: true },
   },
   {
     id: 'style',
@@ -46,6 +47,7 @@ const baseToolbarOptions: ToolbarOption[] = [
     toolTipContent: i18n.translate('xpack.lens.flyoutToolbar.style.tooltip', {
       defaultMessage: 'Style',
     }),
+    toolTipProps: { disableScreenReaderOutput: true },
   },
   // {
   //   id: 'filters',

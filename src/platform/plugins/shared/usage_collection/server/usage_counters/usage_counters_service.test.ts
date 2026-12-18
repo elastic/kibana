@@ -246,6 +246,68 @@ describe('UsageCountersService', () => {
     10 * 1000
   );
 
+  describe('incrementCounter', () => {
+    const setupAndStart = () => {
+      const usageCountersService = new UsageCountersService({
+        logger,
+        retryCount,
+        bufferDurationMs,
+      });
+      const mockRepository = coreStart.savedObjects.createInternalRepository();
+      const mockIncrementCounter = jest.fn().mockResolvedValue('success');
+      mockRepository.incrementCounter = mockIncrementCounter;
+      coreStart.savedObjects.createInternalRepository.mockReturnValue(mockRepository);
+      const setup = usageCountersService.setup(coreSetup);
+      jest.useFakeTimers();
+      usageCountersService.start(coreStart);
+      return { setup, mockIncrementCounter };
+    };
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it('stores the counter without registering its domain', () => {
+      const { setup, mockIncrementCounter } = setupAndStart();
+
+      setup.incrementCounter('unregistered', { counterName: 'counterA', source: 'ui' });
+      jest.advanceTimersByTime(bufferDurationMs);
+
+      expect(mockIncrementCounter).toHaveBeenCalledTimes(1);
+      expect(mockIncrementCounter).toHaveBeenCalledWith(
+        'usage-counter',
+        'unregistered:counterA:count:ui:20210409',
+        [{ fieldName: 'count', incrementBy: 1 }],
+        expect.any(Object)
+      );
+      expect(setup.getUsageCounterByDomainId('unregistered')).toBeUndefined();
+      expect(() => setup.createUsageCounter('unregistered')).not.toThrow();
+    });
+
+    it('merges the increments with those of a registered counter for the same counter', () => {
+      const { setup, mockIncrementCounter } = setupAndStart();
+
+      setup.createUsageCounter('registered').incrementCounter({
+        counterName: 'counterA',
+        source: 'ui',
+      });
+      setup.incrementCounter('registered', {
+        counterName: 'counterA',
+        source: 'ui',
+        incrementBy: 2,
+      });
+      jest.advanceTimersByTime(bufferDurationMs);
+
+      expect(mockIncrementCounter).toHaveBeenCalledTimes(1);
+      expect(mockIncrementCounter).toHaveBeenCalledWith(
+        'usage-counter',
+        'registered:counterA:count:ui:20210409',
+        [{ fieldName: 'count', incrementBy: 3 }],
+        expect.any(Object)
+      );
+    });
+  });
+
   it('buffers counters within `bufferDurationMs` time', async () => {
     const usageCountersService = new UsageCountersService({
       logger,

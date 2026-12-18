@@ -12,7 +12,3 @@ export const visitFleetAgentList = (): Cypress.Chainable => {
   // a `4xx` error along with an HTML page to display.
   return cy.visit(FLEET_BASE_PATH, { failOnStatusCode: false });
 };
-
-export const getFleetAgentListTable = (): Cypress.Chainable => {
-  return cy.getByTestSubj('fleetAgentListTable');
-};

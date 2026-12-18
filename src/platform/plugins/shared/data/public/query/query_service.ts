@@ -9,8 +9,8 @@
 
 import { share } from 'rxjs';
 import type { HttpStart, IUiSettingsClient } from '@kbn/core/public';
-import type { PersistableStateService, VersionedState } from '@kbn/kibana-utils-plugin/common';
-import type { IStorageWrapper } from '@kbn/kibana-utils-plugin/public';
+import type { PersistableStateService, VersionedState } from '@kbn/kibana-utils-common';
+import type { IStorageWrapper } from '@kbn/kibana-utils-browser';
 import type { TimeRange } from '@kbn/es-query';
 import { buildEsQuery } from '@kbn/es-query';
 import type { DataView } from '@kbn/data-views-plugin/common';

@@ -323,7 +323,7 @@ export const migrations = {
       attributes: Object.keys(doc.attributes).reduce(
         (acc, key) =>
           [
-            // owner: Team:Visualizations
+            // owner: Team:Dashboards
             'visualize:enableLabs',
           ].includes(key)
             ? {

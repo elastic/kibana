@@ -50,7 +50,7 @@ export function convertToRawColorMappingsFn(attributes: LensAttributes): LensAtt
   };
 }
 
-export function getUpdatedVisualizationState(
+function getUpdatedVisualizationState(
   visualizationType: LensAttributes['visualizationType'],
   state: LensAttributes['state'] & {
     visualization?: unknown;

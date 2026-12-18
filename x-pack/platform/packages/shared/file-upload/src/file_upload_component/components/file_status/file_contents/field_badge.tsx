@@ -10,7 +10,7 @@ import React from 'react';
 import { useEuiTheme, EuiBadge, EuiFlexGroup, EuiFlexItem, EuiToolTip } from '@elastic/eui';
 import { FieldIcon } from '@kbn/react-field';
 import { i18n } from '@kbn/i18n';
-import { getSupportedFieldType } from './get_field_names';
+import { getSupportedFieldType } from '@kbn/file-upload-common';
 
 interface Props {
   type: string | undefined;

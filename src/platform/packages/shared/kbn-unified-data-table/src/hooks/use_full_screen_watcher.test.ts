@@ -61,6 +61,20 @@ describe('useFullScreenWatcher', () => {
     expect(document.body).not.toHaveClass(UNIFIED_DATA_TABLE_FULL_SCREEN_CLASS);
   });
 
+  it(`should add ${UNIFIED_DATA_TABLE_FULL_SCREEN_CLASS} class to the body when the wrapper is set around a data grid already in full screen`, () => {
+    const { result } = renderHook(() => useFullScreenWatcher());
+    const dataGridWrapper = document.createElement('div');
+    const dataGrid = document.createElement('div');
+    dataGrid.id = result.current.dataGridId;
+    dataGrid.classList.add(EUI_DATA_GRID_FULL_SCREEN_CLASS);
+    dataGridWrapper.appendChild(dataGrid);
+    document.body.appendChild(dataGridWrapper);
+    act(() => {
+      result.current.setDataGridWrapper(dataGridWrapper);
+    });
+    expect(document.body).toHaveClass(UNIFIED_DATA_TABLE_FULL_SCREEN_CLASS);
+  });
+
   it(`should remove ${UNIFIED_DATA_TABLE_FULL_SCREEN_CLASS} class from the body when unmounted while in full screen`, async () => {
     const { mountDataGrid, unmount } = renderFullScreenWatcher();
     mountDataGrid().classList.add(EUI_DATA_GRID_FULL_SCREEN_CLASS);

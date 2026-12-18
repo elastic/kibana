@@ -5,64 +5,53 @@
  * 2.0.
  */
 
-import type { ExecutableTool } from '@kbn/agent-builder-server';
-import type {
-  DynamicToolDefinition,
-  ExecutableToolWithOrigin,
-} from '@kbn/agent-builder-server/runner/tool_manager';
-import { zodToolInputToJsonSchema } from '@kbn/agent-builder-genai-utils/tools/utils/json_schema';
+import type { DynamicTool } from '@kbn/agent-builder-server/runner/tool_manager';
 
 /**
  * Tools the model reaches through the `execute_dynamic_tool` meta-tool rather than through the
  * native tool list. Their definitions live in the transcript as text, so adding or removing one
  * leaves the bound tool list, and with it the prompt cache prefix, untouched.
  *
- * Not to be confused with the `dynamic` option of `ToolManager.addTools`, which binds a tool
- * natively but makes it subject to LRU eviction. That option is retired once every dynamic
- * tool goes through this registry.
+ * An id may be provided by several sources (`tool.source`): its tool is the one of the source
+ * that replaced its tools last, and the tool of another source takes its place once that source
+ * no longer provides it.
  */
 export class DynamicToolRegistry {
-  private readonly tools = new Map<string, ExecutableToolWithOrigin>();
+  /** Every tool, in registration order: an id appears once per source providing it. */
+  private entries: DynamicTool[] = [];
+  /** The tool of each id, the last registered one. Rebuilt on every write, so reads are lookups. */
+  private readonly resolved = new Map<string, DynamicTool>();
 
-  /** Registers tools by id; registering an id again replaces the previous entry. */
-  public register(tools: ExecutableToolWithOrigin[]): void {
-    for (const tool of tools) {
-      this.tools.set(tool.id, tool);
-    }
+  /** Makes the tools of a source the given ones, removing the ones it registered before. */
+  public replace(source: DynamicTool['source'], tools: DynamicTool[]): void {
+    const entriesOfOtherSources = this.entries.filter((entry) => entry.source !== source);
+
+    this.setEntries([...entriesOfOtherSources, ...tools]);
   }
 
-  public get(toolId: string): ExecutableToolWithOrigin | undefined {
-    return this.tools.get(toolId);
+  public get(toolId: string): DynamicTool | undefined {
+    return this.resolved.get(toolId);
   }
 
   public has(toolId: string): boolean {
-    return this.tools.has(toolId);
+    return this.resolved.has(toolId);
   }
 
-  public list(): ExecutableToolWithOrigin[] {
-    return [...this.tools.values()];
+  /** One tool per id. */
+  public list(): DynamicTool[] {
+    return this.resolved.values().toArray();
   }
 
   public ids(): string[] {
-    return [...this.tools.keys()];
+    return this.resolved.keys().toArray();
+  }
+
+  private setEntries(entries: DynamicTool[]): void {
+    this.entries = entries;
+    this.resolved.clear();
+    for (const tool of entries) {
+      // a later entry replaces an earlier one of the same id
+      this.resolved.set(tool.id, tool);
+    }
   }
 }
-
-/**
- * Renders the definition the model sees for a dynamic tool: the description it would have as a
- * native tool and its input schema, serialized the same way the inference adapter serializes
- * natively bound tools.
- */
-export const renderDynamicToolDefinition = async (
-  tool: ExecutableTool
-): Promise<DynamicToolDefinition> => {
-  const description = tool.getLlmDescription
-    ? await tool.getLlmDescription({ description: tool.description, config: tool.configuration })
-    : tool.description;
-  const schema = await tool.getSchema();
-  return {
-    tool_id: tool.id,
-    description,
-    parameters: zodToolInputToJsonSchema(schema),
-  };
-};

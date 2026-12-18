@@ -19,6 +19,9 @@
     "@kbn/std",
     "@kbn/logging-mocks",
     "@kbn/safer-lodash-set",
+    "@kbn/config",
+    "@kbn/config-mocks",
+    "@kbn/ols",
   ],
   "exclude": [
     "target/**/*",

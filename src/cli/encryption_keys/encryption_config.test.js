@@ -12,10 +12,18 @@ import crypto from 'crypto';
 import fs from 'fs';
 
 describe('encryption key configuration', () => {
+  const { readFileSync } = fs;
   let encryptionConfig = null;
 
   beforeEach(() => {
-    jest.spyOn(fs, 'readFileSync').mockReturnValueOnce('xpack.security.encryptionKey: foo');
+    // Only stub kibana.yml: modules loaded while the config is read (e.g. `yaml`) use the real fs.
+    jest
+      .spyOn(fs, 'readFileSync')
+      .mockImplementation((path, ...rest) =>
+        String(path).endsWith('kibana.yml')
+          ? 'xpack.security.encryptionKey: foo'
+          : readFileSync(path, ...rest)
+      );
     jest.spyOn(crypto, 'randomBytes').mockReturnValue('random-key');
     encryptionConfig = new EncryptionConfig();
   });

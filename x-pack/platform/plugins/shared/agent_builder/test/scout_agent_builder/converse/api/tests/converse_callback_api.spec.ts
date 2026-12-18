@@ -15,6 +15,7 @@ import {
   ConversationOriginType,
   isConversationCreatedEvent,
   isConversationUpdatedEvent,
+  isExecutionTerminatedEvent,
   isRoundCompleteEvent,
 } from '@kbn/agent-builder-common';
 import { createLlmProxy, type LlmProxy } from '@kbn/ftr-llm-proxy';
@@ -78,11 +79,12 @@ apiTest.describe(
     });
 
     apiTest.afterAll(async ({ asAdmin, kbnClient }) => {
-      for (const conversationId of conversationIds) {
-        await asAdmin.delete(
-          `${API_AGENT_BUILDER}/conversations/${encodeURIComponent(conversationId)}`
-        );
-      }
+      // Concurrent deletes share a single index refresh cycle; serially they add up to ~5s each.
+      await Promise.all(
+        [...conversationIds].map((conversationId) =>
+          asAdmin.delete(`${API_AGENT_BUILDER}/conversations/${encodeURIComponent(conversationId)}`)
+        )
+      );
 
       await callbackServer.stop();
       llmProxy.close();
@@ -121,16 +123,16 @@ apiTest.describe(
       return requests;
     };
 
-    const isRoundCompleteEventPayload = (payload: ChatCallbackResponse): boolean =>
-      isEventPayload(payload) && isRoundCompleteEvent(payload.event);
+    const isExecutionTerminatedEventPayload = (payload: ChatCallbackResponse): boolean =>
+      isEventPayload(payload) && isExecutionTerminatedEvent(payload.event);
 
     /**
-     * Consumes streamed callback requests through the terminal round_complete event that ends a
-     * round. round_complete is delivered last, after the conversation event, so this captures the
-     * whole round including the conversation_created/updated payload.
+     * Consumes streamed callback requests through the terminal execution_terminated event that ends
+     * an execution. execution_terminated is delivered last, after the conversation event, so this
+     * captures the whole execution including the conversation_created/updated payload.
      */
-    const collectCompletedRoundRequests = () =>
-      collectCallbackRequestsUntil(isRoundCompleteEventPayload);
+    const collectCompletedExecutionRequests = () =>
+      collectCallbackRequestsUntil(isExecutionTerminatedEventPayload);
 
     /** Waits for the terminal failure payload, skipping streamed event payloads. */
     const waitForFailurePayload = async (): Promise<ChatCallbackFailureResponse> => {
@@ -154,12 +156,21 @@ apiTest.describe(
       return (conversationEvent.data as { conversation_id: string }).conversation_id;
     };
 
-    const getRoundCompleteEvent = (requests: CallbackTestServerRequest[]) => {
-      const roundComplete = getEvents(requests).find(isRoundCompleteEvent);
-      if (!roundComplete) {
-        throw new Error('No round_complete event was delivered to the callback');
+    const getExecutionTerminatedEvent = (requests: CallbackTestServerRequest[]) => {
+      for (const event of getEvents(requests)) {
+        if (isExecutionTerminatedEvent(event)) {
+          return event;
+        }
       }
-      return roundComplete;
+      throw new Error('No execution_terminated event was delivered to the callback');
+    };
+
+    const getResponseMessage = (requests: CallbackTestServerRequest[]): string => {
+      const { outcome } = getExecutionTerminatedEvent(requests).data;
+      if (outcome.type !== 'responded') {
+        throw new Error(`The execution ended with a ${outcome.type} outcome, not a response`);
+      }
+      return outcome.response.message;
     };
 
     const getExecutionId = (requests: CallbackTestServerRequest[]): string =>
@@ -198,11 +209,11 @@ apiTest.describe(
       expect(typeof accepted.execution_id).toBe('string');
       expect(accepted.execution_id.length).toBeGreaterThan(0);
 
-      const callbackRequests = await collectCompletedRoundRequests();
+      const callbackRequests = await collectCompletedExecutionRequests();
       await llmProxy.waitForAllInterceptorsToHaveBeenCalled();
 
       // Events stream incrementally: progress and conversation events are delivered before the
-      // terminal round_complete.
+      // terminal execution_terminated.
       expect(callbackRequests.length).toBeGreaterThan(1);
 
       for (const callbackRequest of callbackRequests) {
@@ -214,18 +225,21 @@ apiTest.describe(
         expect(payload.execution_id).toBe(accepted.execution_id);
         expect(payload.event).toBeDefined();
 
-        // Only the retried round_complete event carries an idempotency key.
-        const expectedIdempotencyKey = isRoundCompleteEvent(payload.event)
+        // Only the retried terminal event carries an idempotency key.
+        const expectedIdempotencyKey = isExecutionTerminatedEvent(payload.event)
           ? accepted.execution_id
           : undefined;
         expect(payload.idempotency_key).toBe(expectedIdempotencyKey);
       }
 
-      const roundComplete = getRoundCompleteEvent(callbackRequests);
-      expect(roundComplete.data.round.response.message).toBe(mockedLlmResponse);
+      // round_complete is not delivered: execution_terminated is the only terminal event.
+      expect(getEvents(callbackRequests).some(isRoundCompleteEvent)).toBe(false);
 
-      // Slack rounds carry the response message rendered as Block Kit.
-      const surfacePayload = roundComplete.surface_payload;
+      const terminated = getExecutionTerminatedEvent(callbackRequests);
+      expect(getResponseMessage(callbackRequests)).toBe(mockedLlmResponse);
+
+      // Slack executions carry the response message rendered as Block Kit.
+      const surfacePayload = terminated.surface_payload;
       expect(surfacePayload?.text).toBe(mockedLlmResponse);
       expect(surfacePayload?.blocks).toStrictEqual([
         {
@@ -236,10 +250,69 @@ apiTest.describe(
         },
       ]);
 
+      // A direct answer makes no tool calls.
+      expect(terminated.tool_calls).toStrictEqual([]);
+
       const conversationId = getConversationId(callbackRequests);
       expect(conversationId.length).toBeGreaterThan(0);
       expect(accepted.conversation_id).toBe(conversationId);
     });
+
+    apiTest(
+      'retries execution_terminated after the Retry-After delay when the receiver answers 429',
+      async ({ apiClient }) => {
+        await setupAgentDirectAnswer({
+          proxy: llmProxy,
+          title: 'Retry-After Conversation Title',
+          response: 'Retry-After LLM response',
+        });
+
+        callbackServer.respondOnceWith(
+          ({ url, body }) =>
+            url === '/callback?token=retry-after' &&
+            isExecutionTerminatedEventPayload(body as ChatCallbackResponse),
+          { status: 429, headers: { 'Retry-After': '1' } }
+        );
+
+        const response = await apiClient.post(`${INTERNAL_AGENT_BUILDER}/converse/callback`, {
+          headers: internalHeaders(),
+          body: {
+            input: 'Hello Retry-After',
+            connector_id: connectorId,
+            execution_idempotency_key: `Ev-callback-retry-after-${testRunId}`,
+            origin: {
+              type: ConversationOriginType.Slack,
+              external_conversation_id: 'team:T123/channel:C123/thread:callback-retry-after',
+            },
+            callback: {
+              url: `${callbackServerUrl}/callback?token=retry-after`,
+            },
+          },
+          responseType: 'json',
+        });
+
+        expect(response).toHaveStatusCode(202);
+
+        const accepted = response.body as ChatCallbackAcceptedResponse;
+        conversationIds.add(accepted.conversation_id);
+
+        const throttledRequests = await collectCompletedExecutionRequests();
+        const retriedRequests = await collectCompletedExecutionRequests();
+        await llmProxy.waitForAllInterceptorsToHaveBeenCalled();
+
+        // The retried execution_terminated is the only request after the throttled one.
+        expect(retriedRequests).toHaveLength(1);
+
+        const throttled = throttledRequests[throttledRequests.length - 1];
+        const [retried] = retriedRequests;
+        const throttledPayload = throttled.body as ChatCallbackEventResponse;
+        const retriedPayload = retried.body as ChatCallbackEventResponse;
+
+        expect(retriedPayload.idempotency_key).toBe(accepted.execution_id);
+        expect(throttledPayload.idempotency_key).toBe(accepted.execution_id);
+        expect(retried.receivedAtMs - throttled.receivedAtMs).toBeGreaterThanOrEqual(1000);
+      }
+    );
 
     apiTest(
       'renders the Slack surface payload with attachments in place',
@@ -276,13 +349,15 @@ apiTest.describe(
         expect(response).toHaveStatusCode(202);
         conversationIds.add((response.body as ChatCallbackAcceptedResponse).conversation_id);
 
-        const callbackRequests = await collectCompletedRoundRequests();
+        const callbackRequests = await collectCompletedExecutionRequests();
         await llmProxy.waitForAllInterceptorsToHaveBeenCalled();
 
-        const roundComplete = getRoundCompleteEvent(callbackRequests);
-        expect(roundComplete.data.round.response.message).toBe(mockedLlmResponse);
+        expect(getResponseMessage(callbackRequests)).toBe(mockedLlmResponse);
 
-        const blocks = JSON.stringify(roundComplete.surface_payload?.blocks);
+        // The payload is rendered from the stored conversation.
+        const blocks = JSON.stringify(
+          getExecutionTerminatedEvent(callbackRequests).surface_payload?.blocks
+        );
         expect(blocks).toContain('Here is the note:');
         expect(blocks).toContain(attachmentContent);
         expect(blocks).toContain('Anything else?');
@@ -332,13 +407,12 @@ apiTest.describe(
         const accepted = response.body as ChatCallbackAcceptedResponse;
         conversationIds.add(accepted.conversation_id);
 
-        const callbackRequests = await collectCompletedRoundRequests();
+        const callbackRequests = await collectCompletedExecutionRequests();
 
         await llmProxy.waitForAllInterceptorsToHaveBeenCalled();
 
         expect(getExecutionId(callbackRequests)).toBe(accepted.execution_id);
-        const roundComplete = getRoundCompleteEvent(callbackRequests);
-        expect(roundComplete.data.round.response.message).toBe('Callback authorship response');
+        expect(getResponseMessage(callbackRequests)).toBe('Callback authorship response');
 
         const conversationId = getConversationId(callbackRequests);
         expect(conversationId).toBe(accepted.conversation_id);
@@ -510,13 +584,13 @@ apiTest.describe(
           conversationIds.add(conversationId);
           expect(executionId).toMatch(/^[a-f0-9]{64}$/);
 
-          const firstRequests = await collectCompletedRoundRequests();
+          const firstRequests = await collectCompletedExecutionRequests();
 
           await llmProxy.waitForAllInterceptorsToHaveBeenCalled();
 
           expect(getExecutionId(firstRequests)).toBe(executionId);
-          // Rounds without an origin get no surface payload.
-          expect(getRoundCompleteEvent(firstRequests).surface_payload).toBeUndefined();
+          // Executions without an origin get no surface payload.
+          expect(getExecutionTerminatedEvent(firstRequests).surface_payload).toBeUndefined();
           expect(getConversationId(firstRequests)).toBe(conversationId);
         });
 
@@ -593,12 +667,12 @@ apiTest.describe(
         expect(firstAccepted.execution_id).toBe(secondAccepted.execution_id);
         expect(secondAccepted.conversation_id).toBe(firstAccepted.conversation_id);
 
-        const callbackRequests = await collectCompletedRoundRequests();
+        const callbackRequests = await collectCompletedExecutionRequests();
 
         await llmProxy.waitForAllInterceptorsToHaveBeenCalled();
 
         expect(getExecutionId(callbackRequests)).toBe(firstAccepted.execution_id);
-        expect(getRoundCompleteEvent(callbackRequests)).toBeDefined();
+        expect(getExecutionTerminatedEvent(callbackRequests)).toBeDefined();
 
         const conversationId = getConversationId(callbackRequests);
         expect(conversationId).toBe(firstAccepted.conversation_id);
@@ -648,12 +722,12 @@ apiTest.describe(
           conversationIds.add(accepted.conversation_id);
           executionIds.push(accepted.execution_id);
 
-          const callbackRequests = await collectCompletedRoundRequests();
+          const callbackRequests = await collectCompletedExecutionRequests();
 
           await llmProxy.waitForAllInterceptorsToHaveBeenCalled();
 
           expect(getExecutionId(callbackRequests)).toBe(accepted.execution_id);
-          expect(getRoundCompleteEvent(callbackRequests)).toBeDefined();
+          expect(getExecutionTerminatedEvent(callbackRequests)).toBeDefined();
           expect(getConversationId(callbackRequests)).toBe(accepted.conversation_id);
         }
 
@@ -697,7 +771,7 @@ apiTest.describe(
         conversationIds.add(accepted.conversation_id);
         expect(accepted.execution_id).toBe(executionId);
 
-        const callbackRequests = await collectCompletedRoundRequests();
+        const callbackRequests = await collectCompletedExecutionRequests();
 
         await llmProxy.waitForAllInterceptorsToHaveBeenCalled();
 
@@ -739,12 +813,12 @@ apiTest.describe(
         const firstAccepted = first.body as ChatCallbackAcceptedResponse;
         conversationId = firstAccepted.conversation_id;
         conversationIds.add(conversationId);
-        const firstRequests = await collectCompletedRoundRequests();
+        const firstRequests = await collectCompletedExecutionRequests();
 
         await llmProxy.waitForAllInterceptorsToHaveBeenCalled();
 
         expect(getExecutionId(firstRequests)).toBe(firstAccepted.execution_id);
-        expect(getRoundCompleteEvent(firstRequests)).toBeDefined();
+        expect(getExecutionTerminatedEvent(firstRequests)).toBeDefined();
         expect(getConversationId(firstRequests)).toBe(conversationId);
       });
 
@@ -773,15 +847,13 @@ apiTest.describe(
 
         const secondAccepted = second.body as ChatCallbackAcceptedResponse;
         expect(secondAccepted.conversation_id).toBe(conversationId);
-        const secondRequests = await collectCompletedRoundRequests();
+        const secondRequests = await collectCompletedExecutionRequests();
 
         await llmProxy.waitForAllInterceptorsToHaveBeenCalled();
 
         expect(getExecutionId(secondRequests)).toBe(secondAccepted.execution_id);
         expect(getConversationId(secondRequests)).toBe(conversationId);
-        expect(getRoundCompleteEvent(secondRequests).data.round.response.message).toBe(
-          'Second callback response'
-        );
+        expect(getResponseMessage(secondRequests)).toBe('Second callback response');
 
         const conversation = await getConversation(
           apiClient,

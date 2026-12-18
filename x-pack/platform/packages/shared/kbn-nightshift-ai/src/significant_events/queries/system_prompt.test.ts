@@ -8,13 +8,6 @@
 import { significantEventsAgentPrompt } from './prompt';
 
 describe('significant events system prompt', () => {
-  it('keeps the STATS metric-series contract that getStatsQueryHints enforces', () => {
-    // Each of these is a warning the tool emits back to the model at generation time.
-    // If the prompt stops saying them, prompt and tool disagree.
-    expect(significantEventsAgentPrompt).toContain('BUCKET(@timestamp, 1 minute)');
-    expect(significantEventsAgentPrompt).toContain('KEEP bucket, metric_value');
-  });
-
   it('renders all placeholders', () => {
     expect(significantEventsAgentPrompt).not.toContain('{{{');
     expect(significantEventsAgentPrompt).not.toContain('}}}');

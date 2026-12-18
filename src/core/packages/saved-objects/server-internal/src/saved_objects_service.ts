@@ -17,6 +17,7 @@ import type { CoreContext, CoreService } from '@kbn/core-base-server-internal';
 import type { DocLinksServiceSetup, DocLinksServiceStart } from '@kbn/core-doc-links-server';
 import type { KibanaRequest, RequestTiming } from '@kbn/core-http-server';
 import type { InternalHttpServiceSetup } from '@kbn/core-http-server-internal';
+import { CoreKibanaRequest } from '@kbn/core-http-router-server-internal';
 import type {
   ElasticsearchClient,
   ElasticsearchCapabilities,
@@ -35,6 +36,7 @@ import type {
   SavedObjectsEncryptionExtensionFactory,
   SavedObjectsSecurityExtensionFactory,
   SavedObjectsSpacesExtensionFactory,
+  SavedObjectsOlsExtensionFactory,
   SavedObjectsExtensions,
   SavedObjectsExtensionFactory,
 } from '@kbn/core-saved-objects-server';
@@ -114,9 +116,10 @@ export interface SavedObjectsStartDeps {
   node: NodeInfo;
 }
 
-export class SavedObjectsService
-  implements CoreService<InternalSavedObjectsServiceSetup, InternalSavedObjectsServiceStart>
-{
+export class SavedObjectsService implements CoreService<
+  InternalSavedObjectsServiceSetup,
+  InternalSavedObjectsServiceStart
+> {
   private logger: Logger;
   private readonly kibanaVersion: string;
 
@@ -126,6 +129,7 @@ export class SavedObjectsService
   private encryptionExtensionFactory?: SavedObjectsEncryptionExtensionFactory;
   private securityExtensionFactory?: SavedObjectsSecurityExtensionFactory;
   private spacesExtensionFactory?: SavedObjectsSpacesExtensionFactory;
+  private olsExtensionFactory?: SavedObjectsOlsExtensionFactory;
   private accessControlTransforms?: SavedObjectsAccessControlTransforms;
 
   private migrator$ = new Subject<IKibanaMigrator>();
@@ -154,8 +158,6 @@ export class SavedObjectsService
       this.coreContext.configService.atPath<SavedObjectsMigrationConfigType>('migrations')
     );
     this.config = new SavedObjectConfig(savedObjectsConfig, savedObjectsMigrationConfig);
-    const accessControlEnabled = this.config.enableAccessControl;
-    this.typeRegistry.setAccessControlEnabled(accessControlEnabled);
 
     deprecations.getRegistry('savedObjects').registerDeprecations(
       getSavedObjectsDeprecationsProvider({
@@ -225,6 +227,15 @@ export class SavedObjectsService
         }
         this.spacesExtensionFactory = factory;
       },
+      setOlsExtension: (factory) => {
+        if (this.started) {
+          throw new Error('cannot call `setOlsExtension` after service startup.');
+        }
+        if (this.olsExtensionFactory) {
+          throw new Error('OLS extension is already set, and can only be set once');
+        }
+        this.olsExtensionFactory = factory;
+      },
       setAccessControlTransforms: (transforms) => {
         if (this.started) {
           throw new Error('cannot call `setAccessControlTransforms` after service startup.');
@@ -244,7 +255,6 @@ export class SavedObjectsService
       },
       getTypeRegistry: () => this.typeRegistry,
       getDefaultIndex: () => MAIN_SAVED_OBJECT_INDEX,
-      isAccessControlEnabled: () => accessControlEnabled,
     };
   }
 
@@ -384,6 +394,7 @@ export class SavedObjectsService
       encryptionExtensionFactory: this.encryptionExtensionFactory,
       securityExtensionFactory: this.securityExtensionFactory,
       spacesExtensionFactory: this.spacesExtensionFactory,
+      olsExtensionFactory: this.olsExtensionFactory,
     });
 
     if (this.clientFactoryProvider) {
@@ -457,17 +468,8 @@ export class SavedObjectsService
         return undefined;
       }
 
-      // Create a minimal request-like object for extensions that need it
-      // but don't require actual user context (like encryption/spaces)
-      // Using 'unknown' cast is intentional here as we're creating a minimal fake request
-      const internalRequest = {
-        headers: {},
-        getBasePath: () => '',
-        path: '/',
-        route: { settings: {} },
-        url: { href: '/' },
-        raw: { req: { url: '/' } },
-      } as unknown as KibanaRequest;
+      // Fake request for extensions that need one but don't require user context (like encryption/spaces)
+      const internalRequest = CoreKibanaRequest.from({ headers: {}, path: '/' });
 
       return extensionFactory({
         typeRegistry: this.typeRegistry,
@@ -479,6 +481,7 @@ export class SavedObjectsService
       encryptionExtension: createExt(ENCRYPTION_EXTENSION_ID, this.encryptionExtensionFactory),
       securityExtension: undefined, // Always undefined for internal clients
       spacesExtension: createExt(SPACES_EXTENSION_ID, this.spacesExtensionFactory),
+      olsExtension: undefined, // Always undefined for internal clients, which are system paths
     };
   }
 

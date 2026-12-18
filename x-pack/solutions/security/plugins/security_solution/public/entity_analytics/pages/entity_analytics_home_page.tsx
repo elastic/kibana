@@ -69,10 +69,7 @@ import { useAnomalyPrivileges } from '../api/hooks/use_anomaly_privileges';
 import { NoPrivileges } from '../../common/components/no_privileges';
 import { useEntityStoreStatus } from '../components/entity_store/hooks/use_entity_store';
 import { EntityStoreDisabledEmptyPrompt } from './entity_store_disabled_empty_prompt';
-
-const PAGE_TITLE = i18n.translate('xpack.securitySolution.entityAnalytics.homePage.pageTitle', {
-  defaultMessage: 'Entity analytics',
-});
+import { HOME_PAGE_TITLE } from './translations';
 
 const getDefaultQuery = ({ query, filters }: EntitiesBaseURLQuery): URLQuery => ({
   query,
@@ -119,7 +116,7 @@ export const EntityAnalyticsHomePage = () => {
       <SecuritySolutionPageWrapper data-test-subj="entityAnalyticsHomePage">
         {noPrivileges ? (
           <NoPrivileges
-            pageName={PAGE_TITLE.toLowerCase()}
+            pageName={HOME_PAGE_TITLE.toLowerCase()}
             docLinkSelector={(docLinks) =>
               docLinks.securitySolution.entityAnalytics.riskScorePrerequisites
             }
@@ -259,7 +256,7 @@ const EntityAnalyticsHomePageContent = () => {
   }
 
   if (entityStoreDisabled) {
-    return <EntityStoreDisabledEmptyPrompt />;
+    return <EntityStoreDisabledEmptyPrompt title={HOME_PAGE_TITLE} />;
   }
 
   if (entityStoreInstalling) {
@@ -273,7 +270,7 @@ const EntityAnalyticsHomePageContent = () => {
       </FiltersGlobal>
 
       <HeaderPage
-        title={PAGE_TITLE}
+        title={HOME_PAGE_TITLE}
         rightSideItems={[
           <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
             <EuiFlexItem grow={false}>

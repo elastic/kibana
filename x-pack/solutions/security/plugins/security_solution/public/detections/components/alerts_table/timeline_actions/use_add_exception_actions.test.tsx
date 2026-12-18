@@ -11,6 +11,7 @@ import { useAlertExceptionActions } from './use_add_exception_actions';
 import { useUserPrivileges } from '../../../../common/components/user_privileges';
 import { useEndpointExceptionsCapability } from '../../../../exceptions/hooks/use_endpoint_exceptions_capability';
 import { useAlertsPrivileges } from '../../../containers/detection_engine/alerts/use_alerts_privileges';
+import { useRule } from '../../../../detection_engine/rule_management/logic/use_rule';
 
 jest.mock('../../../../common/components/user_privileges');
 const mockUseUserPrivileges = useUserPrivileges as jest.Mock;
@@ -21,9 +22,13 @@ const mockUseEndpointExceptionsCapability = useEndpointExceptionsCapability as j
 jest.mock('../../../containers/detection_engine/alerts/use_alerts_privileges');
 const mockUseAlertsPrivileges = useAlertsPrivileges as jest.Mock;
 
+jest.mock('../../../../detection_engine/rule_management/logic/use_rule');
+const mockUseRule = useRule as jest.Mock;
+
 describe('useAlertExceptionActions', () => {
   beforeEach(() => {
     mockUseAlertsPrivileges.mockReturnValue({ hasIndexWrite: true });
+    mockUseRule.mockReturnValue({ error: null });
   });
 
   afterEach(() => {
@@ -146,5 +151,57 @@ describe('useAlertExceptionActions', () => {
     );
 
     expect(result.current.exceptionActionItems.length).toEqual(0);
+  });
+
+  describe('when the alert rule was deleted', () => {
+    // A deleted rule has no saved object id, so adding an exception to it would POST to
+    // /rules/undefined/exceptions and fail with "Invalid uuid (400)".
+    it('should disable adding rule exceptions but keep endpoint exceptions available', () => {
+      mockUseUserPrivileges.mockReturnValue({ rulesPrivileges: { exceptions: { edit: true } } });
+      mockUseEndpointExceptionsCapability.mockReturnValue(true);
+      mockUseRule.mockReturnValue({
+        error: { body: { status_code: 404, message: 'Not found' }, message: 'Not found' },
+      });
+
+      const { result } = renderHook(
+        () =>
+          useAlertExceptionActions({
+            isEndpointAlert: true,
+            ruleId: 'deleted-rule-uuid',
+            onAddExceptionTypeClick: jest.fn(),
+          }),
+        { wrapper: TestProviders }
+      );
+
+      expect(
+        result.current.exceptionActionItems.map(({ key, disabled }) => [key, disabled])
+      ).toEqual([
+        ['add-endpoint-exception-menu-item', false],
+        ['add-exception-menu-item', true],
+      ]);
+    });
+
+    it('should keep adding rule exceptions enabled when the rule still exists', () => {
+      mockUseUserPrivileges.mockReturnValue({ rulesPrivileges: { exceptions: { edit: true } } });
+      mockUseEndpointExceptionsCapability.mockReturnValue(true);
+      mockUseRule.mockReturnValue({ error: null, data: { id: 'rule-id' } });
+
+      const { result } = renderHook(
+        () =>
+          useAlertExceptionActions({
+            isEndpointAlert: true,
+            ruleId: 'existing-rule-uuid',
+            onAddExceptionTypeClick: jest.fn(),
+          }),
+        { wrapper: TestProviders }
+      );
+
+      expect(
+        result.current.exceptionActionItems.map(({ key, disabled }) => [key, disabled])
+      ).toEqual([
+        ['add-endpoint-exception-menu-item', false],
+        ['add-exception-menu-item', false],
+      ]);
+    });
   });
 });

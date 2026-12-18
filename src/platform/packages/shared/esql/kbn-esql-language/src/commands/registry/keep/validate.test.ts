@@ -7,11 +7,11 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 import { mockContext } from '../../../__tests__/commands/context_fixtures';
-import { validate } from './validate';
+import { validateCommandArguments } from '../../definitions/utils/validation';
 import { expectErrors } from '../../../__tests__/commands/validation';
 
 const keepExpectErrors = (query: string, expectedErrors: string[], context = mockContext) => {
-  return expectErrors(query, expectedErrors, context, 'keep', validate);
+  return expectErrors(query, expectedErrors, context, 'keep', validateCommandArguments);
 };
 
 describe('KEEP Validation', () => {

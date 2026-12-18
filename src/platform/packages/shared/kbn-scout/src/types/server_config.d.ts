@@ -42,8 +42,13 @@ export interface ScoutServerConfig {
   esServerlessOptions?: {
     uiam: boolean;
     uiamOAuth?: boolean;
-    /** ISO-8601 lifetime of UIAM ephemeral tokens, from PT1M to PT5M (UIAM defaults to PT5M). */
+    /**
+     * ISO-8601 lifetime of UIAM ephemeral tokens, from PT1M to PT72H (UIAM defaults to 3 days).
+     * UIAM still rejects a token that local ES presents 5 minutes after issue.
+     */
     uiamEphemeralTokenExpiration?: string;
+    /** ISO-8601 lifetime of UIAM session access tokens, at least PT1M (UIAM defaults to PT1H). */
+    uiamAccessTokenExpiration?: string;
     cps?: boolean;
     /**
      * Extra host IP to publish the serverless ES port on. Docker otherwise

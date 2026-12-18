@@ -24,6 +24,10 @@ import {
   EuiAccordion,
   EuiIconTip,
   EuiButtonGroup,
+  EuiBetaBadge,
+  EuiSwitch,
+  EuiHorizontalRule,
+  EuiText,
   useEuiTheme,
   useGeneratedHtmlId,
 } from '@elastic/eui';
@@ -96,9 +100,36 @@ export const GridSettingsFlyout = ({
     }
   );
 
+  const showExemplarsLabel = i18n.translate(
+    'metricsExperience.gridSettingsFlyout.showExemplarsLabel',
+    { defaultMessage: 'Show on charts' }
+  );
+  const exemplarsGroupDescription = i18n.translate(
+    'metricsExperience.gridSettingsFlyout.exemplarsGroupDescription',
+    {
+      defaultMessage:
+        'Sample measurements drawn on the charts, linking to their trace when one was recorded. Applies to every metric in this Discover tab.',
+    }
+  );
+  const technicalPreviewLabel = i18n.translate(
+    'metricsExperience.gridSettingsFlyout.technicalPreviewLabel',
+    { defaultMessage: 'Technical preview' }
+  );
+  const technicalPreviewDescription = i18n.translate(
+    'metricsExperience.gridSettingsFlyout.technicalPreviewTooltip',
+    {
+      defaultMessage:
+        'This functionality is in technical preview and may be changed or removed completely in a future release.',
+    }
+  );
+
   const isHeatmapsEnabled = useFeatureFlag(
     FEATURE_FLAGS.IS_HEATMAPS_ENABLED,
     FEATURE_FLAG_DEFAULTS[FEATURE_FLAGS.IS_HEATMAPS_ENABLED]
+  );
+  const isExemplarsEnabled = useFeatureFlag(
+    FEATURE_FLAGS.IS_EXEMPLARS_ENABLED,
+    FEATURE_FLAG_DEFAULTS[FEATURE_FLAGS.IS_EXEMPLARS_ENABLED]
   );
   const [draftSettings, setDraftSettings] = useState<MetricsGridSettings>(gridSettings);
   const histogramLabel = isHeatmapsEnabled
@@ -255,6 +286,29 @@ export const GridSettingsFlyout = ({
     </EuiFlexGroup>
   );
 
+  const exemplarsHeading = (
+    <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>
+      <EuiFlexItem grow={false}>
+        <EuiTitle size="xs">
+          <h3>
+            {i18n.translate('metricsExperience.gridSettingsFlyout.exemplarsGroupTitle', {
+              defaultMessage: 'Exemplars',
+            })}
+          </h3>
+        </EuiTitle>
+      </EuiFlexItem>
+      <EuiFlexItem grow={false}>
+        <EuiBetaBadge
+          size="s"
+          iconType="flask"
+          label={technicalPreviewLabel}
+          aria-label={technicalPreviewDescription}
+          tooltipContent={technicalPreviewDescription}
+        />
+      </EuiFlexItem>
+    </EuiFlexGroup>
+  );
+
   return (
     <EuiFlyout
       onClose={onClose}
@@ -322,6 +376,23 @@ export const GridSettingsFlyout = ({
             {histogramFields}
           </EuiAccordion>
         )}
+        {isExemplarsEnabled ? (
+          <>
+            <EuiHorizontalRule margin="l" />
+            {exemplarsHeading}
+            <EuiSpacer size="s" />
+            <EuiText size="xs" color="subdued">
+              <p>{exemplarsGroupDescription}</p>
+            </EuiText>
+            <EuiSpacer size="m" />
+            <EuiSwitch
+              data-test-subj="metricsExperienceGridSettingsExemplarsSwitch"
+              label={showExemplarsLabel}
+              checked={draftSettings.showExemplars}
+              onChange={(event) => onSettingChange('showExemplars', event.target.checked)}
+            />
+          </>
+        ) : null}
       </EuiFlyoutBody>
       <EuiFlyoutFooter>
         <EuiFlexGroup justifyContent="spaceBetween">

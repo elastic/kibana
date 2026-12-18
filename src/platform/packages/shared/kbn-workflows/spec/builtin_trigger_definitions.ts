@@ -8,8 +8,10 @@
  */
 
 import type { z } from '@kbn/zod/v4';
+import type { TriggerSchemaOptions } from './schema/triggers';
 import {
   AlertRuleTriggerSchema,
+  FormTriggerSchema,
   ManualTriggerSchema,
   ScheduledTriggerSchema,
 } from './schema/triggers';
@@ -27,7 +29,7 @@ export interface BaseTriggerDefinition {
   documentation: TriggerDocumentation;
 }
 
-export const builtInTriggerDefinitions: BaseTriggerDefinition[] = [
+const baseTriggerDefinitions: BaseTriggerDefinition[] = [
   {
     id: 'manual',
     label: 'Manual',
@@ -113,7 +115,47 @@ steps:
   },
 ];
 
-const builtInTriggerDefinitionsMap = new Map(builtInTriggerDefinitions.map((t) => [t.id, t]));
+const formTriggerDefinition: BaseTriggerDefinition = {
+  id: 'form',
+  label: 'Form',
+  description: 'Run a workflow from a hosted form built from the trigger inputs',
+  schema: FormTriggerSchema,
+  documentation: {
+    details:
+      'Declare the form fields under the trigger using JSON Schema ' +
+      '(`inputs.properties` + `inputs.required`). Reference the submitted values in steps with ' +
+      '`{{ form.inputs.<name> }}`, not `{{ inputs.<name> }}`. A workflow can have at most one ' +
+      'form trigger. The form URL and access level are managed outside the workflow definition.',
+    examples: [
+      `triggers:
+  - type: form
+    title: Report an incident
+    inputs:
+      properties:
+        summary:
+          type: string
+          description: What happened
+      required:
+        - summary
+steps:
+  - name: log_report
+    type: console
+    with:
+      message: "Incident: {{ form.inputs.summary }}"`,
+    ],
+  },
+};
+
+/** Built-in trigger types that a workflow author can use, with the same options as `getTriggerSchema`. */
+export const getBuiltInTriggerDefinitions = ({
+  includeFormTrigger = false,
+}: TriggerSchemaOptions = {}): BaseTriggerDefinition[] =>
+  includeFormTrigger ? [...baseTriggerDefinitions, formTriggerDefinition] : baseTriggerDefinitions;
+
+/** Includes the form trigger, so labels and docs resolve for workflows saved with forms enabled. */
+const builtInTriggerDefinitionsMap = new Map(
+  getBuiltInTriggerDefinitions({ includeFormTrigger: true }).map((t) => [t.id, t])
+);
 
 export function getBuiltInTriggerDefinition(id: string): BaseTriggerDefinition | undefined {
   return builtInTriggerDefinitionsMap.get(id);

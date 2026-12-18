@@ -11,7 +11,13 @@ import { chmod, readFile, writeFile } from 'fs/promises';
 import execa from 'execa';
 import { resolveEvalSuites, type EvalSuiteDefinition } from '../../src/cli/suites';
 import { runScoutHook } from '../../src/cli/scout_hook';
-import { resolveVaultTarget, retrieveConfigFromVault, uploadConfigToVault } from './manage_secrets';
+import {
+  readVaultSecret,
+  resolveVaultTarget,
+  retrieveConfigFromVault,
+  uploadConfigToVault,
+  validateKbnEvalsConfig,
+} from './manage_secrets';
 
 jest.mock('execa');
 jest.mock('fs/promises', () => ({
@@ -40,10 +46,37 @@ const SUITE = {
 const SUITE_CONFIG = { sandbox: { apiKey: 'sandbox-key', url: 'https://sandbox.example' } };
 
 const CONFIG = {
-  openrouter: { baseUrl: 'https://openrouter.example', apiKey: 'or-secret-key' },
+  llmGateway: { baseUrl: 'https://llm-gateway.example' },
   evaluationConnectorId: 'judge',
   evaluationsEs: { url: 'https://es.example', apiKey: 'es-secret-key' },
 };
+
+describe('validateKbnEvalsConfig', () => {
+  const withGateway = (llmGateway: unknown) => ({ ...CONFIG, llmGateway });
+
+  it('accepts a gateway config with only a base URL', () => {
+    expect(() => validateKbnEvalsConfig(CONFIG)).not.toThrow();
+  });
+
+  it('requires the gateway base URL', () => {
+    expect(() => validateKbnEvalsConfig(withGateway({}))).toThrow();
+  });
+
+  describe('supported models', () => {
+    const baseUrl = 'https://llm-gateway.example';
+
+    it('accepts a list of model ids', () => {
+      expect(() =>
+        validateKbnEvalsConfig(withGateway({ baseUrl, models: ['gemini-3.7-flash'] }))
+      ).not.toThrow();
+    });
+
+    it('rejects an empty list and an empty model id', () => {
+      expect(() => validateKbnEvalsConfig(withGateway({ baseUrl, models: [] }))).toThrow();
+      expect(() => validateKbnEvalsConfig(withGateway({ baseUrl, models: [''] }))).toThrow();
+    });
+  });
+});
 
 describe('uploadConfigToVault', () => {
   const originalEnv = process.env;
@@ -72,7 +105,7 @@ describe('uploadConfigToVault', () => {
     const [command, args, options] = mockedExeca.mock.calls[0] as unknown as [
       string,
       string[],
-      execa.Options
+      execa.Options,
     ];
     expect(command).toBe('vault');
     expect(args).toEqual(['kv', 'put', 'kv/ci-shared/kbn-evals/golden', 'config=-']);
@@ -137,7 +170,7 @@ describe('retrieveConfigFromVault', () => {
     const [, args, options] = mockedExeca.mock.calls[0] as unknown as [
       string,
       string[],
-      execa.Options
+      execa.Options,
     ];
     expect(args).toEqual([
       'kv',
@@ -171,6 +204,22 @@ describe('retrieveConfigFromVault', () => {
 
     await expect(retrieveConfigFromVault(resolveVaultTarget('ci-prod'), 2)).rejects.toThrow();
     expect(mockedWriteFile).not.toHaveBeenCalled();
+  });
+});
+
+describe('readVaultSecret', () => {
+  beforeEach(() => {
+    mockedExeca.mockReset();
+  });
+
+  it('reports a secret that is not JSON without quoting it', async () => {
+    mockedExeca.mockResolvedValue({
+      stdout: Buffer.from('{"apiKey": "leaked-secret"').toString('base64'),
+    } as never);
+
+    const error = await readVaultSecret('dev', 'secret/some/path').catch((e: Error) => e);
+    expect(String(error)).toContain('secret/some/path in the dev vault is not base64-encoded JSON');
+    expect(String(error)).not.toContain('leaked-secret');
   });
 });
 

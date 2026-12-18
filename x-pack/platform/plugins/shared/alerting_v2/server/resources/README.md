@@ -20,6 +20,15 @@ If you change stored document shape, retention behavior, or ES|QL views, this fo
 
 `register_resources.ts` registers datastreams and ES|QL views, then asks `ResourceManager` to start initialization during plugin start.
 
+Initialization runs in the background and retries transient Elasticsearch errors with `STARTUP_RETRY_POLICY` (`lib/services/retry_service/retry_policies.ts`): full jitter backoff from 1s, capped at 30s, for 12 retries. That is about 2 minutes on average and 4 at most, enough to survive the Elasticsearch unavailability seen during rollouts. Permanent errors (e.g. an invalid mapping) fail the resource at once. While a resource initializes:
+
+- the rule executor and the dispatcher wait for it, and stop waiting when Task Manager cancels the run or the dispatcher tick deadline passes;
+- the alert action and alert event clients do not wait: they fail at once with a retryable 503 `ALERTING_NOT_READY`. The alert event client waits only when the caller passes an abort signal, as the Create Alert and Create Signal workflow steps do, so the caller can stop the wait.
+
+A resource that failed does not answer with `ALERTING_NOT_READY`: the clients and the wait fail with the error it failed with.
+
+Writes require a data stream (`require_data_stream`), so a write that arrives before the index template exists is rejected instead of creating a plain index.
+
 ## Design principles
 
 | Topic | Behavior |
@@ -55,10 +64,14 @@ This stream is the durable history of rule evaluation.
 | `alert.status_count` | `long` | Consecutive count within the current alert status. |
 | `episode.id`, `episode.status`, `episode.status_count` | `alias` | Aliases of the `alert.*` fields, so queries on the pre-v8 names keep working. Aliases are not stored in `_source` and cannot be written. |
 | `severity` | `keyword` | Optional. Best-effort severity extracted from the ES\|QL `severity` column on breached events. One of `info`, `low`, `medium`, `high`, `critical`. |
+| `routing.tags` | `keyword` | Optional, `ignore_above: 128`. Action-policy routing tags, nested under `routing`. Top-level so events with no `rule` object can set it. Mapped in v11. `createAlertEvent` writes them when the caller sends `routing.tags`. The rule executor copies `metadata.routing_tags` onto new alert-kind events when the rule has routing tags. The dispatcher still matches tags from the rule. |
+| `reason` | `keyword` | Optional, `ignore_above: 1024`. The rule's `reason` template rendered against the query row. Only set on `breached` events built from a query row, at most 1,024 characters (`MAX_REASON_TEMPLATE_LENGTH`), so every reason is indexed and ES\|QL reads it in full. The `ignore_above` only guards against a longer value making Elasticsearch reject the whole event. |
+| `reason.text` | `text` | Sub-field of `reason` for full-text search by words (`match`, or `MATCH(reason.text, "...")` in ES\|QL). Mapped in v12. |
 
 Writers:
 
 - `lib/rule_executor/steps/store_alert_events.ts`
+- `lib/alert_events_client/alert_events_client.ts` (`createAlertEvent`)
 
 Readers:
 
@@ -146,7 +159,7 @@ That distinction is why `.alert-actions` stores both series-scoped and action-gr
 
 ## ES|QL views
 
-ES|QL views are registered as `optional: true`, which lets Kibana start even on clusters without ES|QL view support.
+The views below are defined in `esql_views/` but not registered: `getEsqlViewDefinitions()` in `esql_views/register.ts` returns an empty list, so Kibana does not create them. Once registered, a failed view does not block Kibana startup or alerting tasks: the rule executor and the dispatcher wait only for the resources they name (`ResourceManager.waitForResources()`), and neither depends on a view. This lets Kibana run on clusters without ES|QL view support.
 
 | Key | View name | Summary |
 | --- | --- | --- |
@@ -184,12 +197,6 @@ Disallowed changes:
 4. Update writers and readers that need to understand the new field.
 5. Update the relevant README if the field changes the architecture or contributor mental model.
 
-### Mapping changes that cannot be applied in place
-
-Elasticsearch cannot apply some mapping changes to existing backing indices, for example turning a concrete field into an `alias`. For those, set `forceReset: { version }` on the resource definition, where `version` is the last datastream version with the old mapping. On startup, `DatastreamInitializer` installs the current template, then deletes a data stream created from that version or below and recreates it. Installing the template first means that a write from a node still running the previous version recreates the data stream with the current mapping. All of its documents are lost. A field renamed without an alias uses the same reset, so that no document keeps the old name.
-
-`.rule-events` uses `forceReset: { version: 7 }` for the `episode.*` to `alert.*` rename in v8. `.alert-actions` uses `forceReset: { version: 7 }` for the `episode_id` / `episode_status` to `alert_id` / `alert_status` rename in v8, which also covers the `actor` keyword to object change in v7. Keep `forceReset.version` unchanged when bumping the datastream versions later.
-
 ## Example: adding a new optional alert event field
 
 If you add a new optional field to `.rule-events`, the minimum change set is usually:
@@ -209,10 +216,12 @@ Both streams use data stream lifecycle (DSL), not ILM. Rollover follows the Elas
 
 | Setting | Default | Notes |
 | --- | --- | --- |
-| `xpack.alerting_v2.retention.ruleEvents.enabled` | `false` | `config/serverless.oblt.yml` turns it on for Observability Serverless. |
+| `xpack.alerting_v2.retention.ruleEvents.enabled` | `false` | |
 | `xpack.alerting_v2.retention.ruleEvents.dataRetention` | `90d` | Units `d`, `h`, `m`, `s` or `ms` (no `w`). Minimum `30d`. |
 
 `DatastreamInitializer` applies the `.rule-events` lifecycle with `PUT _data_stream/.rule-events/_lifecycle` on every startup (`manageLifecycle: true`), because `@kbn/data-streams` only updates it on a template version bump. Changes take effect on restart, disabling retention removes `data_retention`, and any retention set by hand on `.rule-events` is overwritten. `.alert-actions` is left untouched. A failed update fails the stream's initialization, so a previous, retention is never silently kept.
+
+The lifecycle and the `index.final_pipeline` and `index.auto_expand_replicas` settings of existing backing indices are only written when the deployed index template version (`_meta.version`) is not newer than the Kibana's own. During a rolling upgrade or after a rollback, an older Kibana leaves them as a newer Kibana set them, and its own retention config is not applied until it runs the same or a newer version. Bump the data stream version whenever a code change affects the lifecycle or these settings.
 
 Caveats:
 
@@ -230,6 +239,19 @@ The `alerting_v2:alert_actions_cleanup` task runs daily and deletes the dispatch
 | `xpack.alerting_v2.retention.alertActions.dispatcher.dataRetention` | `90d` | Minimum `1d`. |
 
 Deleted docs only free disk space once their segments merge.
+
+### Alert deletion
+
+The `alerting_v2:alert_deletion` task deletes whole alerts in one space: every `.rule-events` doc with the alert's `alert.id` and every `.alert-actions` doc with its `alert_id`. An alert is selected by its latest `alert.status` (`internal` source only):
+
+- `pending`, `active` or `recovering`, with its first event older than the active threshold
+- `inactive`, with its last event older than the inactive threshold
+
+The task pages through alerts in the space 500 at a time, then runs a delete-by-query throttled to 1,000 docs/s for each page: `.alert-actions` first, then `.rule-events`. It waits for each delete-by-query before moving on. Each run works for about a minute, then saves its place in task state and runs again, so a large cleanup spans several runs. Only one cleanup runs per space at a time.
+
+Each run sets `kibana.task.data.alert_deletion` (`space_id`, `mode`, `status`, `alerts_deleted`, `started_at`) on its event log doc. `status` is `in_progress`, `completed` or `failed`. A finished or failed cleanup writes one audit event (`alerting_v2_alert_delete`). Transient Elasticsearch errors don't fail a cleanup: it keeps its progress and resumes a minute later, and a delete-by-query task that disappears (for example after a node restart) is started again. A cleanup that hasn't finished after a day fails. On failure the delete-by-query is cancelled, alerts already deleted stay deleted, and `alerts_deleted` counts only completed pages.
+
+`.alert-actions` docs without an `alert_id` (series-level actions) are not deleted.
 
 ## Related server code
 

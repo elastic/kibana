@@ -1,0 +1,146 @@
+overlay: 1.0.0
+info:
+  title: Cisco Secure Access API corrections
+  version: 1.0.0
+actions:
+  - target: $.servers[?@.url != 'https://api.sse.cisco.com']
+    description: >-
+      The spec lists two report servers next to the API host: https://api.sse.cisco.com/reports.{region}/v2
+      (region us or eu, the organization's reporting data region) and https://api.sse.cisco.com/{basePath}
+      with a free basePath. The free basePath matches the first segment of every API path (for example
+      /policies), so they are moved to the report paths below as the regional report servers
+      /reports.us/v2 and /reports.eu/v2 of each API host. The live API answers /reports/v2 with a 302 to
+      another host (api.umbrella.com), on which the client drops the token; /reports.us/v2 answers
+      directly (checked on the global API host, 2026-12-08).
+    remove: true
+  - target: $.servers
+    description: >-
+      The Australia API host https://api.au.sse.cisco.com, documented in
+      https://developer.cisco.com/docs/cloud-security/secure-access-api-getting-started/ and in Cisco's
+      SecureAccess-Australia Postman environment (github.com/CiscoDevNet/cloud-security), serves the same
+      API with its own token URL https://api.au.sse.cisco.com/auth/v2/token.
+    update:
+      - url: https://api.au.sse.cisco.com
+  - target: $.paths['/activity/dns']
+    description: The report operations are served under /reports.us/v2 or /reports.eu/v2 of the region's API host (see above).
+    update:
+      servers:
+        - url: https://api.sse.cisco.com/reports.us/v2
+        - url: https://api.sse.cisco.com/reports.eu/v2
+        - url: https://api.au.sse.cisco.com/reports.us/v2
+        - url: https://api.au.sse.cisco.com/reports.eu/v2
+  - target: $.paths['/activity/proxy']
+    description: The report operations are served under /reports.us/v2 or /reports.eu/v2 of the region's API host (see above).
+    update:
+      servers:
+        - url: https://api.sse.cisco.com/reports.us/v2
+        - url: https://api.sse.cisco.com/reports.eu/v2
+        - url: https://api.au.sse.cisco.com/reports.us/v2
+        - url: https://api.au.sse.cisco.com/reports.eu/v2
+  - target: $.paths['/activity/firewall']
+    description: The report operations are served under /reports.us/v2 or /reports.eu/v2 of the region's API host (see above).
+    update:
+      servers:
+        - url: https://api.sse.cisco.com/reports.us/v2
+        - url: https://api.sse.cisco.com/reports.eu/v2
+        - url: https://api.au.sse.cisco.com/reports.us/v2
+        - url: https://api.au.sse.cisco.com/reports.eu/v2
+  - target: $.paths['/top-threats']
+    description: The report operations are served under /reports.us/v2 or /reports.eu/v2 of the region's API host (see above).
+    update:
+      servers:
+        - url: https://api.sse.cisco.com/reports.us/v2
+        - url: https://api.sse.cisco.com/reports.eu/v2
+        - url: https://api.au.sse.cisco.com/reports.us/v2
+        - url: https://api.au.sse.cisco.com/reports.eu/v2
+  - target: $.paths['/top-destinations']
+    description: The report operations are served under /reports.us/v2 or /reports.eu/v2 of the region's API host (see above).
+    update:
+      servers:
+        - url: https://api.sse.cisco.com/reports.us/v2
+        - url: https://api.sse.cisco.com/reports.eu/v2
+        - url: https://api.au.sse.cisco.com/reports.us/v2
+        - url: https://api.au.sse.cisco.com/reports.eu/v2
+  - target: $.paths['/top-identities']
+    description: The report operations are served under /reports.us/v2 or /reports.eu/v2 of the region's API host (see above).
+    update:
+      servers:
+        - url: https://api.sse.cisco.com/reports.us/v2
+        - url: https://api.sse.cisco.com/reports.eu/v2
+        - url: https://api.au.sse.cisco.com/reports.us/v2
+        - url: https://api.au.sse.cisco.com/reports.eu/v2
+  - target: $.paths['/top-categories']
+    description: The report operations are served under /reports.us/v2 or /reports.eu/v2 of the region's API host (see above).
+    update:
+      servers:
+        - url: https://api.sse.cisco.com/reports.us/v2
+        - url: https://api.sse.cisco.com/reports.eu/v2
+        - url: https://api.au.sse.cisco.com/reports.us/v2
+        - url: https://api.au.sse.cisco.com/reports.eu/v2
+  - target: $.paths['/summary']
+    description: The report operations are served under /reports.us/v2 or /reports.eu/v2 of the region's API host (see above).
+    update:
+      servers:
+        - url: https://api.sse.cisco.com/reports.us/v2
+        - url: https://api.sse.cisco.com/reports.eu/v2
+        - url: https://api.au.sse.cisco.com/reports.us/v2
+        - url: https://api.au.sse.cisco.com/reports.eu/v2
+  - target: $.paths['/identities']
+    description: The report operations are served under /reports.us/v2 or /reports.eu/v2 of the region's API host (see above).
+    update:
+      servers:
+        - url: https://api.sse.cisco.com/reports.us/v2
+        - url: https://api.sse.cisco.com/reports.eu/v2
+        - url: https://api.au.sse.cisco.com/reports.us/v2
+        - url: https://api.au.sse.cisco.com/reports.eu/v2
+  - target: $.paths['/investigate/v2/pdns/ip/{ip}'].get.responses['200'].content['application/json'].schema
+    description: >-
+      The live API answers the passive DNS records of an IP address with an object that holds the records
+      in records, next to pageInfo (hasMoreRecords, offset, limit, totalNumRecords) and recordInfo, not
+      with a bare array of records (checked on the global API host, 2026-12-08).
+    remove: true
+  - target: $.paths['/investigate/v2/pdns/ip/{ip}'].get.responses['200'].content['application/json']
+    description: The passive DNS answer of an IP address as the live API returns it (see above).
+    update:
+      schema:
+        type: object
+        properties:
+          records:
+            $ref: '#/components/schemas/Records'
+          pageInfo:
+            type: object
+          recordInfo:
+            type: object
+  - target: $.components.schemas.policyRulesRules.properties.result
+    description: >-
+      The live API returns the rules of GET /policies/v2/rules in results, next to count and meta
+      (totalRules, totalRulesFiltered, limit, offset, totalNonDefaultRules), not in result (checked on the
+      global API host, 2026-12-08).
+    remove: true
+  - target: $.components.schemas.policyRulesRules.properties
+    description: The rule list fields as the live API returns them (see above).
+    update:
+      results:
+        $ref: '#/components/schemas/RulesResponse'
+      meta:
+        type: object
+  - target: $.paths['/policies/v2/destinationlists/{destinationListId}']
+    description: >-
+      The spec documents only DELETE on this path. The live API also answers GET with the one list, in
+      the same status and data shape as the create answer (checked on the global API host, 2026-12-09).
+    update:
+      get:
+        operationId: getDestinationList
+        summary: Get a destination list
+        parameters:
+          - $ref: '#/components/parameters/destinationListId'
+        security:
+          - oauthFlow:
+              - policies.destinationLists:read
+        responses:
+          '200':
+            description: OK
+            content:
+              application/json:
+                schema:
+                  $ref: '#/components/schemas/DestinationListCreateResponse'

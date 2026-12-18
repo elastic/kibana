@@ -5,8 +5,8 @@
  * 2.0.
  */
 
-import { createKbnUrlStateStorage } from '@kbn/kibana-utils-plugin/public';
-import type { IKbnUrlStateStorage, Storage } from '@kbn/kibana-utils-plugin/public';
+import { createKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
+import type { IKbnUrlStateStorage, Storage } from '@kbn/kibana-utils-browser';
 import { createMemoryHistory } from 'history';
 import { DEFAULT_ACTIVITY_TIME_RANGE } from './time_range';
 import {
@@ -28,7 +28,7 @@ const createMockStorage = (initialValue: unknown = null): Storage =>
     set: jest.fn(),
     remove: jest.fn(),
     clear: jest.fn(),
-  } as unknown as Storage);
+  }) as unknown as Storage;
 
 const createKbnTestUrlStorage = async (
   activityTimeRangePayload?: unknown,

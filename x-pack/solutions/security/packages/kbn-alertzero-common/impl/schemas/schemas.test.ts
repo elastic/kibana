@@ -15,7 +15,6 @@ import {
   HuntBehaviorRequestBody,
   HuntCoordinatorResult,
   ListWatchesResponse,
-  RuleTuningWorkerExtras,
   UpdateWorkerRequestBody,
   Worker,
   WorkerSettings,
@@ -71,6 +70,7 @@ describe('AlertZero schema smoke tests', () => {
       },
       settingsRevision: null,
       workflowId: null,
+      workflowOutdated: false,
       blockingReasons: [],
     };
     const worker = Worker.parse(workerBody);
@@ -109,50 +109,6 @@ describe('AlertZero schema smoke tests', () => {
       }).success
     ).toBe(true);
     expect(WorkerSettingsWrite.safeParse({ extras: { anything: true } }).success).toBe(true);
-  });
-
-  it('closes the Detection-owned Rule Tuning extras', () => {
-    expect(RuleTuningWorkerExtras.safeParse({}).success).toBe(false);
-    expect(
-      RuleTuningWorkerExtras.safeParse({ ...RULE_TUNING_DEFAULT_EXTRAS, extra: 1 }).success
-    ).toBe(false);
-    expect(RuleTuningWorkerExtras.safeParse(RULE_TUNING_DEFAULT_EXTRAS).success).toBe(true);
-  });
-
-  it.each(['analysisWindowDays', 'fpCountThreshold', 'fpRateThresholdPct'] as const)(
-    'rejects Rule Tuning extras missing %s',
-    (missing) => {
-      const incomplete: Record<string, number> = { ...RULE_TUNING_DEFAULT_EXTRAS };
-      delete incomplete[missing];
-
-      expect(RuleTuningWorkerExtras.safeParse(incomplete).success).toBe(false);
-    }
-  );
-
-  // Each field: a non-integer, one below its floor, one above its ceiling.
-  it.each([
-    ['analysisWindowDays', [7.5, 0, 31]],
-    ['fpCountThreshold', [1.5, 1, 101]],
-    ['fpRateThresholdPct', [50.5, -1, 101]],
-  ] as const)('rejects out-of-range %s', (field, values) => {
-    for (const value of values) {
-      expect(
-        RuleTuningWorkerExtras.safeParse({ ...RULE_TUNING_DEFAULT_EXTRAS, [field]: value }).success
-      ).toBe(false);
-    }
-  });
-
-  it.each([
-    [2, 100],
-    [100, 0],
-  ])('accepts fpCountThreshold %s and fpRateThresholdPct %s at the bounds', (count, rate) => {
-    expect(
-      RuleTuningWorkerExtras.safeParse({
-        ...RULE_TUNING_DEFAULT_EXTRAS,
-        fpCountThreshold: count,
-        fpRateThresholdPct: rate,
-      }).success
-    ).toBe(true);
   });
 
   it('rejects leftover top-level settings fields on the update body', () => {
@@ -226,5 +182,44 @@ describe('HuntCoordinatorResult excluded_report_iocs', () => {
         excluded_report_iocs: { count: 7 },
       }).excluded_report_iocs
     ).toEqual({ count: 7 });
+  });
+
+  // The result is validated whole when it is stored, so a bound on a gap string would turn one
+  // long gap into a failed hunt. Gap text is truncated where it is rendered instead.
+  it('accepts a gap whose technique_id is a long string the model emitted', () => {
+    const techniqueId =
+      'T1059.001 - COMMAND AND SCRIPTING INTERPRETER: POWERSHELL (ENCODED COMMAND)';
+    expect(techniqueId.length).toBeGreaterThan(64);
+    expect(
+      HuntCoordinatorResult.safeParse({
+        ...baseResult,
+        completeness: 'incomplete_final',
+        incomplete: [
+          {
+            reason: 'unknown_technique_id',
+            technique_id: techniqueId,
+            detail: `${techniqueId} is not in the ATT&CK catalog, so it was never searched for.`,
+          },
+        ],
+      }).success
+    ).toBe(true);
+  });
+
+  it('accepts a gap whose detail embeds a long report artifact', () => {
+    expect(
+      HuntCoordinatorResult.safeParse({
+        ...baseResult,
+        completeness: 'incomplete_final',
+        incomplete: [
+          {
+            reason: 'collapsed',
+            technique_id: 'T1105',
+            detail: `its report artifacts (https://example.test/${'a'.repeat(
+              2048
+            )}) were searched by the query for T1071`,
+          },
+        ],
+      }).success
+    ).toBe(true);
   });
 });

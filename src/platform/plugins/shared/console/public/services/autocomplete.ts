@@ -8,7 +8,7 @@
  */
 
 import { BehaviorSubject } from 'rxjs';
-import { createGetterSetter } from '@kbn/kibana-utils-plugin/public';
+import { createGetterSetter } from '@kbn/kibana-utils-browser';
 import type { HttpSetup } from '@kbn/core/public';
 import type { AutoCompleteEntitiesApiResponse, Field } from '../lib/autocomplete_entities/types';
 import { API_BASE_PATH } from '../../common/constants';

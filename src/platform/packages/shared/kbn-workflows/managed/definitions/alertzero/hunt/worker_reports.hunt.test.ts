@@ -26,7 +26,7 @@ import {
 
 /**
  * The Continuous Threat Hunt Worker's reports (`alertzero.reportWorkerOutcome`), rendered the way
- * the engine renders them. The plugin's `shipped_yaml_contract.hunt.test.ts` validates the same
+ * the engine renders them. The plugin's `server/workers/continuous_threat_hunt/shipped_yaml_contract.test.ts` validates the same
  * `with` blocks against the step's real input schema; these tests pin the values each scenario
  * renders.
  */
@@ -35,7 +35,7 @@ describe('Continuous Threat Hunt close reports', () => {
   describeCloseReports({
     closeReports: [
       {
-        closeReason: 'benign',
+        closeReason: '{{ steps.dismiss_investigation_if_clean.output.metadata.close_reason }}',
         closeStep: 'dismiss_investigation_if_clean',
         definition: ALERTZERO_HUNT_PACKAGE_REPORT_WORKFLOW,
         reportStep: 'report_investigation_closed_benign',
@@ -566,20 +566,5 @@ describe('Continuous Threat Hunt outcome reports', () => {
         /reportId|closureSummary|proposalBullets|package_summary|package_reason|title|comment/
       );
     });
-  });
-});
-
-describe('Continuous Threat Hunt managed versions', () => {
-  it.each([
-    [
-      ALERTZERO_WORKER_HUNT_CONTINUOUS_THREAT_HUNT_WORKFLOW.id,
-      ALERTZERO_WORKER_HUNT_CONTINUOUS_THREAT_HUNT_WORKFLOW.version,
-      7,
-    ],
-    [ALERTZERO_HUNT_WORKFLOW.id, ALERTZERO_HUNT_WORKFLOW.version, 4],
-    [ALERTZERO_HUNT_PACKAGE_REPORT_WORKFLOW.id, ALERTZERO_HUNT_PACKAGE_REPORT_WORKFLOW.version, 3],
-    [ALERTZERO_HUNT_PROPOSAL_GATE_WORKFLOW.id, ALERTZERO_HUNT_PROPOSAL_GATE_WORKFLOW.version, 3],
-  ])('bumps %s to the version that carries its reports', (_id, version, expected) => {
-    expect(version).toBe(expected);
   });
 });

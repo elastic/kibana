@@ -24,6 +24,7 @@ describe('RuleExecutorEventPublisher', () => {
       rule: {
         ruleId: 'rule-1',
         spaceId: 'space-1',
+        version: 3,
         kind: 'signal',
         tags: ['security', 'siem'],
       },
@@ -42,7 +43,7 @@ describe('RuleExecutorEventPublisher', () => {
     const { publisher, eventBus, request } = createRuleExecutorEventPublisher();
 
     const payload: RuleExecutionFailedPayload = {
-      rule: { id: 'rule-1', spaceId: 'space-1' },
+      rule: { id: 'rule-1', spaceId: 'space-1', version: 3 },
       error: 'Something went wrong',
     };
 

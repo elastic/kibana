@@ -15,7 +15,7 @@ export interface SecretElasticDoc {
 // this replaces a var value with a reference to a secret
 export type VarSecretReference = {
   isSecretRef: true;
-} & ({ id: string } | { ids: string[] });
+} & ({ id: string } | { ids: string[]; yaml?: string });
 
 export interface SecretPath {
   path: string[];

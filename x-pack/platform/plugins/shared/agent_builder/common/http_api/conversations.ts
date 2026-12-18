@@ -6,6 +6,7 @@
  */
 
 import type {
+  UserMessageEvent,
   ConversationAccessControl,
   ConversationAccessControlEntryInput,
   ConversationAccessControlMode,
@@ -13,6 +14,7 @@ import type {
   ConversationEvent,
   ConversationWithPermissions,
   ConversationWithoutRoundsWithPermissions,
+  Thread,
 } from '@kbn/agent-builder-common';
 
 export type {
@@ -57,6 +59,19 @@ export interface MarkPinnedConversationResponse {
 
 export type CreateConversationResponse = ConversationWithPermissions;
 
+export interface SteerConversationRequestBody {
+  message: string;
+  /** Client-generated idempotency key. */
+  event_id: string;
+}
+
+/** Returns the canonical stored event. */
+export interface SteerConversationResponse {
+  event: UserMessageEvent;
+  /** Present and true when an earlier request already stored this `event_id`. */
+  already_stored?: boolean;
+}
+
 export interface UpdateConversationAccessControlRequestBody {
   access_mode: ConversationAccessControlMode;
   entries: ConversationAccessControlEntryInput[];
@@ -70,4 +85,16 @@ export interface AddConversationEventsRequestBody {
 
 export interface AddConversationEventsResponse {
   events: ConversationEvent[];
+}
+
+export interface CreateThreadRequest {
+  conversation_id?: string;
+  cut_event_id?: string;
+  title?: string;
+}
+
+export type CreateThreadResponse = ConversationWithPermissions;
+
+export interface ListThreadsResponse {
+  results: Thread[];
 }

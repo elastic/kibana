@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { i18n } from '@kbn/i18n';
 import { badRequest } from '@hapi/boom';
 import { MAX_AUTOMATION_INSTRUCTIONS_LENGTH } from '../../../common/automation_limits';
 import { parsePresetSchedule } from '../../../common/automation_schedule';
@@ -16,7 +17,12 @@ export const validateScheduledAutomation = (
 ): void => {
   const schedules = automation.trigger.rows.filter((row) => row.kind === 'schedule');
   if (!schedules.length) return;
-  if (schedules.length > 1) throw badRequest('Only one schedule row is supported per automation.');
+  if (schedules.length > 1)
+    throw badRequest(
+      i18n.translate('xpack.nightshiftInvestigations.automations.singleScheduleOnly', {
+        defaultMessage: 'Only one schedule row is supported per automation.',
+      })
+    );
   for (const row of schedules) {
     const schedule = parsePresetSchedule(row);
     if (!schedule.success) throw badRequest(schedule.error);
@@ -24,7 +30,10 @@ export const validateScheduledAutomation = (
   const instructions = automation.execution.promptTemplate;
   if (!instructions?.trim() || instructions.length > MAX_AUTOMATION_INSTRUCTIONS_LENGTH) {
     throw badRequest(
-      `Scheduled automations require instructions of 1 to ${MAX_AUTOMATION_INSTRUCTIONS_LENGTH} characters.`
+      i18n.translate('xpack.nightshiftInvestigations.automations.scheduledInstructionsLength', {
+        defaultMessage: 'Scheduled automations require instructions of 1 to {max} characters.',
+        values: { max: MAX_AUTOMATION_INSTRUCTIONS_LENGTH },
+      })
     );
   }
 };

@@ -38,22 +38,40 @@ export const agentPolicyFormValidation = (
     errors.namespace = [namespaceValidation.error];
   }
 
-  if (agentPolicy.unenroll_timeout && agentPolicy.unenroll_timeout < 0) {
-    errors.unenroll_timeout = [
-      <FormattedMessage
-        id="xpack.fleet.agentPolicyForm.unenrollTimeoutMinValueErrorMessage"
-        defaultMessage="Unenroll timeout must be greater than zero."
-      />,
-    ];
+  if (agentPolicy.unenroll_timeout !== undefined && agentPolicy.unenroll_timeout !== null) {
+    if (!Number.isInteger(agentPolicy.unenroll_timeout)) {
+      errors.unenroll_timeout = [
+        <FormattedMessage
+          id="xpack.fleet.agentPolicyForm.unenrollTimeoutIntegerErrorMessage"
+          defaultMessage="Unenroll timeout must be a whole number."
+        />,
+      ];
+    } else if (agentPolicy.unenroll_timeout < 0) {
+      errors.unenroll_timeout = [
+        <FormattedMessage
+          id="xpack.fleet.agentPolicyForm.unenrollTimeoutMinValueErrorMessage"
+          defaultMessage="Unenroll timeout must be greater than zero."
+        />,
+      ];
+    }
   }
 
-  if (agentPolicy.inactivity_timeout && agentPolicy.inactivity_timeout < 0) {
-    errors.inactivity_timeout = [
-      <FormattedMessage
-        id="xpack.fleet.agentPolicyForm.inactivityTimeoutMinValueErrorMessage"
-        defaultMessage="Inactivity timeout must be greater than zero."
-      />,
-    ];
+  if (agentPolicy.inactivity_timeout !== undefined && agentPolicy.inactivity_timeout !== null) {
+    if (!Number.isInteger(agentPolicy.inactivity_timeout)) {
+      errors.inactivity_timeout = [
+        <FormattedMessage
+          id="xpack.fleet.agentPolicyForm.inactivityTimeoutIntegerErrorMessage"
+          defaultMessage="Inactivity timeout must be a whole number."
+        />,
+      ];
+    } else if (agentPolicy.inactivity_timeout < 0) {
+      errors.inactivity_timeout = [
+        <FormattedMessage
+          id="xpack.fleet.agentPolicyForm.inactivityTimeoutMinValueErrorMessage"
+          defaultMessage="Inactivity timeout must be greater than zero."
+        />,
+      ];
+    }
   }
 
   if (agentPolicy.monitoring_http?.enabled) {

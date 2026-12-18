@@ -13,12 +13,17 @@ import { EuiFlexGrid, EuiFlexItem, useEuiTheme } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { css } from '@emotion/react';
 import type { EmbeddableComponentProps } from '@kbn/lens-plugin/public';
-import { ACTION_INSPECT_PANEL, type QuickActionIds } from '@kbn/embeddable-plugin/public';
+import {
+  ACTION_INSPECT_PANEL,
+  ADD_TO_CHAT_ACTION_ID,
+  type QuickActionIds,
+} from '@kbn/embeddable-plugin/public';
 import {
   DiscoverFlyouts,
   dismissAllFlyoutsExceptFor,
   type MetricsGridSettings,
 } from '@kbn/discover-utils';
+import { EXEMPLARS_OVERLAY_PROVIDER_ID } from '@kbn/metrics-exemplars-common';
 import { getFieldSearchMatchingHighlight } from '@kbn/field-utils';
 import { stableStringify } from '@kbn/std';
 import type { Dimension, UnifiedMetricsGridProps, ParsedMetricItem } from '../../../types';
@@ -45,7 +50,6 @@ import {
 } from '../../../common/constants';
 import { useChartLayers } from '../../chart/hooks/use_chart_layers';
 import { useMetricsExperienceState } from './context/metrics_experience_state_provider';
-import { useFetchExemplars } from './hooks/use_fetch_exemplars';
 
 const EMPTY_APPLICABLE_DIMENSIONS: Dimension[] = [];
 
@@ -79,6 +83,7 @@ const METRICS_QUICK_ACTION_IDS: QuickActionIds = [
   ACTION_INSPECT_PANEL,
   ACTION_VIEW_DETAILS,
   ACTION_COPY_TO_DASHBOARD,
+  ADD_TO_CHAT_ACTION_ID,
 ];
 
 export type MetricsGridProps = Pick<
@@ -91,6 +96,7 @@ export type MetricsGridProps = Pick<
   discoverFetch$: UnifiedMetricsGridProps['fetch$'];
   metricItems: ParsedMetricItem[];
   whereStatements?: string[];
+  metadataFields?: string[];
   userSource?: string;
   getUserMessages?: (metricItem: ParsedMetricItem) => EmbeddableComponentProps['userMessages'];
   getDescription?: (metricItem: ParsedMetricItem) => EmbeddableComponentProps['description'];
@@ -106,11 +112,6 @@ export type MetricsGridProps = Pick<
    *
    */
   isTabSelected: boolean;
-  /**
-   * `ChartsGrid` hides an inactive grid with CSS rather than unmounting it, so per-chart
-   * fetches that should pause while hidden (exemplars) need this flag explicitly.
-   */
-  isComponentVisible: boolean;
   /** Min/max fetched for the visible histogram charts. Empty until the heatmaps flag is on. */
   histogramBounds?: HistogramBoundsByMetricKey;
   histogramBoundsLoading?: boolean;
@@ -129,6 +130,7 @@ export const MetricsGrid = ({
   actions,
   dimensions,
   whereStatements,
+  metadataFields,
   userSource,
   services,
   columns,
@@ -138,7 +140,6 @@ export const MetricsGrid = ({
   getUserMessages,
   getDescription,
   isTabSelected,
-  isComponentVisible,
   histogramBounds = EMPTY_HISTOGRAM_BOUNDS,
   histogramBoundsLoading = false,
 }: MetricsGridProps) => {
@@ -283,13 +284,13 @@ export const MetricsGrid = ({
                   onViewDetails={handleViewDetails}
                   searchTerm={searchTerm}
                   whereStatements={whereStatements}
+                  metadataFields={metadataFields}
                   userSource={userSource}
                   description={getDescription?.(metricItem)}
                   userMessages={getUserMessages ? getUserMessages(metricItem) : undefined}
                   profileId={profileId}
                   gridSettings={gridSettings}
                   onMetricExplored={onMetricExplored}
-                  isComponentVisible={isComponentVisible}
                   histogramBounds={histogramBounds}
                   histogramBoundsLoading={histogramBoundsLoading}
                 />
@@ -309,11 +310,10 @@ export const MetricsGrid = ({
   );
 };
 
-interface ChartItemProps
-  extends Pick<
-    UnifiedMetricsGridProps,
-    'services' | 'onBrushEnd' | 'onFilter' | 'fetchParams' | 'actions'
-  > {
+interface ChartItemProps extends Pick<
+  UnifiedMetricsGridProps,
+  'services' | 'onBrushEnd' | 'onFilter' | 'fetchParams' | 'actions'
+> {
   id: string;
   metricItem: ParsedMetricItem;
   index: number;
@@ -329,12 +329,12 @@ interface ChartItemProps
   onViewDetails: (index: number, esqlQuery: string, metricItem: ParsedMetricItem) => void;
   description?: string;
   whereStatements?: string[];
+  metadataFields?: string[];
   userSource?: string;
   userMessages?: EmbeddableComponentProps['userMessages'];
   profileId: string;
   gridSettings: MetricsGridSettings;
   onMetricExplored?: (metricUniqueKey: string) => void;
-  isComponentVisible: boolean;
   histogramBounds: HistogramBoundsByMetricKey;
   histogramBoundsLoading: boolean;
 }
@@ -358,6 +358,7 @@ const ChartItem = React.memo(
     isSelected,
     searchTerm,
     whereStatements,
+    metadataFields,
     userSource,
     description,
     onFocusCell,
@@ -366,7 +367,6 @@ const ChartItem = React.memo(
     profileId,
     gridSettings,
     onMetricExplored,
-    isComponentVisible,
     histogramBounds,
     histogramBoundsLoading,
   }: ChartItemProps) => {
@@ -376,6 +376,11 @@ const ChartItem = React.memo(
       [euiTheme.colors.vis]
     );
     const color = useMemo(() => colorPalette[index % colorPalette.length], [index, colorPalette]);
+    // `true` doesn't force exemplars on, it leaves the decision to the provider's own rules.
+    const xyOverlayProviders = useMemo(
+      () => ({ [EXEMPLARS_OVERLAY_PROVIDER_ID]: gridSettings.showExemplars }),
+      [gridSettings.showExemplars]
+    );
 
     const recordExploredMetric = useCallback<React.MouseEventHandler<HTMLDivElement>>(
       (event) => {
@@ -397,18 +402,6 @@ const ChartItem = React.memo(
       metricItem.dimensionFields
     );
 
-    const exemplars = useFetchExemplars({
-      fetchParams,
-      services,
-      metricItem,
-      whereStatements,
-      originalSource: userSource,
-      profileId,
-      isComponentVisible,
-    });
-    // TODO(kibana#289722): feed `exemplars` into useChartLayers as a points layer.
-    void exemplars;
-
     const { shouldRenderHistogram, boundsError, distributionQuery, heatmapConfig } =
       useHistogramHeatmap({
         metricItem,
@@ -416,6 +409,7 @@ const ChartItem = React.memo(
         histogramBounds,
         histogramBoundsLoading,
         whereStatements,
+        metadataFields,
         originalSource: userSource,
         histogramVisualization: gridSettings.histogramVisualization,
         description,
@@ -434,6 +428,7 @@ const ChartItem = React.memo(
             metricItem,
             splitAccessors: applicableDimensions.map((dim) => dim.name),
             whereStatements,
+            metadataFields,
             originalSource: userSource,
             gridSettings,
           })
@@ -444,6 +439,7 @@ const ChartItem = React.memo(
       metricItem,
       applicableDimensions,
       whereStatements,
+      metadataFields,
       userSource,
       gridSettings,
     ]);
@@ -518,6 +514,7 @@ const ChartItem = React.memo(
       >
         <Chart
           id={metricItem.metricName}
+          embeddableId={`${metricItem.metricName}-${metricItem.indexName}`}
           isSelected={isSelected}
           lensConfig={lensConfig}
           // Chart does not know which configs are heatmaps. Click-to-filter is
@@ -540,6 +537,7 @@ const ChartItem = React.memo(
           quickActionIds={METRICS_QUICK_ACTION_IDS}
           userMessages={userMessages}
           profileId={profileId}
+          xyOverlayProviders={xyOverlayProviders}
         />
       </A11yGridCell>
     );
@@ -632,10 +630,12 @@ const A11yGridCell = React.forwardRef(
         css={css`
           outline: none;
           cursor: pointer;
-          ${isFocused && {
-            boxShadow: `0 0 ${euiTheme.focus.width} ${euiTheme.colors.primary}`,
-            borderRadius: euiTheme.border.radius.medium,
-          }}
+          ${
+            isFocused && {
+              boxShadow: `0 0 ${euiTheme.focus.width} ${euiTheme.colors.primary}`,
+              borderRadius: euiTheme.border.radius.medium,
+            }
+          }
         `}
       >
         {children}

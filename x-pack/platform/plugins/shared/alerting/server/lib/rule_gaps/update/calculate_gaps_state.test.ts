@@ -65,6 +65,30 @@ describe('calculateGapStateFromAllBackfills', () => {
     });
   });
 
+  it('should look up the backfills in the namespace of the rule', async () => {
+    const testGap = new Gap({
+      ruleId: 'test-rule-id',
+      range: {
+        gte: '2024-01-01T00:00:00.000Z',
+        lte: '2024-01-01T01:00:00.000Z',
+      },
+    });
+
+    await calculateGapStateFromAllBackfills({
+      gap: testGap,
+      savedObjectsRepository: mockSavedObjectsRepository,
+      ruleId: 'test-rule-id',
+      namespace: 'space-a',
+      backfillClient: mockBackfillClient,
+      actionsClient,
+      logger: mockedLogger,
+    });
+
+    expect(mockBackfillClient.findOverlappingBackfills).toHaveBeenCalledWith(
+      expect.objectContaining({ ruleId: 'test-rule-id', namespace: 'space-a' })
+    );
+  });
+
   it('should reset in-progress intervals before processing backfills', async () => {
     const testGap = new Gap({
       ruleId: 'test-rule-id',

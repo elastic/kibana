@@ -9,3 +9,6 @@
  * Attachment type identifier for dashboard state
  */
 export const DASHBOARD_ATTACHMENT_TYPE = 'platform.dashboard.dashboard_state';
+
+/** Id of the tool that creates and edits dashboards. */
+export const GENERATE_DASHBOARD_TOOL_ID = 'platform.dashboard.generate_dashboard';

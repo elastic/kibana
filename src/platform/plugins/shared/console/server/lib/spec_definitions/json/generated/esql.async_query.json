@@ -92,7 +92,42 @@
             false
           ]
         },
-        "column_metadata": ""
+        "column_metadata": "",
+        "unmapped_fields": {
+          "__one_of": [
+            "DEFAULT",
+            "NULLIFY",
+            "LOAD",
+            "LOAD_ALL"
+          ]
+        },
+        "wildcards_match_views": {
+          "__one_of": [
+            true,
+            false
+          ]
+        },
+        "wildcards_match_datasets": {
+          "__one_of": [
+            true,
+            false
+          ]
+        },
+        "exemplars": {
+          "__one_of": [
+            {
+              "limit": "",
+              "include_timeseries": {
+                "__one_of": [
+                  true,
+                  false
+                ]
+              }
+            },
+            true,
+            false
+          ]
+        }
       }
     },
     "methods": [
@@ -104,7 +139,7 @@
     "documentation": "https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-esql-async-query",
     "availability": {
       "stack": true,
-      "serverless": false
+      "serverless": true
     }
   }
 }

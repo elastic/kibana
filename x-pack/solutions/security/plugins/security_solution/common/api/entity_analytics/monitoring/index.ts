@@ -6,7 +6,6 @@
  */
 
 export * from './monitoring_entity_source/monitoring_entity_source.gen';
-export * from './privileged_access_detection';
 export * from './engine';
 export * from './users';
 export * from './common.gen';

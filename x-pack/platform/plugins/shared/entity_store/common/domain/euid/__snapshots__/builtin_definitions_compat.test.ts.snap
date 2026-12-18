@@ -135,6 +135,7 @@ exports[`built-in definitions EUID compiler output (backward compatibility) gene
 
 exports[`built-in definitions EUID compiler output (backward compatibility) generic identity source fields 1`] = `
 Object {
+  "evaluationSourceFields": Array [],
   "identitySourceFields": Array [
     "entity.id",
   ],
@@ -528,6 +529,7 @@ exports[`built-in definitions EUID compiler output (backward compatibility) host
 
 exports[`built-in definitions EUID compiler output (backward compatibility) host identity source fields 1`] = `
 Object {
+  "evaluationSourceFields": Array [],
   "identitySourceFields": Array [
     "host.id",
     "host.name",
@@ -702,6 +704,7 @@ exports[`built-in definitions EUID compiler output (backward compatibility) serv
 
 exports[`built-in definitions EUID compiler output (backward compatibility) service identity source fields 1`] = `
 Object {
+  "evaluationSourceFields": Array [],
   "identitySourceFields": Array [
     "service.name",
   ],
@@ -1893,6 +1896,15 @@ Array [
 
 exports[`built-in definitions EUID compiler output (backward compatibility) user identity source fields 1`] = `
 Object {
+  "evaluationSourceFields": Array [
+    "cloud.provider",
+    "event.module",
+    "data_stream.dataset",
+    "event.kind",
+    "event.outcome",
+    "entity.id",
+    "host.name",
+  ],
   "identitySourceFields": Array [
     "user.name",
     "host.id",

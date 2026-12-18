@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { buildPath } from '@kbn/core-http-browser';
 import type { HttpSetup } from '@kbn/core/public';
 import type { IExecutionKPIResult } from '@kbn/alerting-plugin/common';
 import { INTERNAL_BASE_ALERTING_API_PATH } from '../../constants';
@@ -31,7 +32,7 @@ export const loadExecutionKPIAggregations = ({
   const filter = getFilter({ outcomeFilter, message, ruleTypeIds });
 
   return http.get<IExecutionKPIResult>(
-    `${INTERNAL_BASE_ALERTING_API_PATH}/rule/${id}/_execution_kpi`,
+    buildPath(`${INTERNAL_BASE_ALERTING_API_PATH}/rule/{id}/_execution_kpi`, { id }),
     {
       query: {
         filter: filter.length ? filter.join(' and ') : undefined,

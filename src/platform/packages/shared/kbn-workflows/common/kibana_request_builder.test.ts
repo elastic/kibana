@@ -248,6 +248,12 @@ describe('buildKibanaRequest', () => {
       }).toThrow('No connector definition found');
     });
 
+    it('should point an unknown type at the flat kibana.request form with the space prefix', () => {
+      expect(() => {
+        buildKibanaRequest('unknown.action.type', {}, 'some-space');
+      }).toThrow(/'kibana\.request' step.*\/s\/\{\{ workflow\.spaceId \}\}\/api\/endpoint/);
+    });
+
     it('should support backward-compatible type aliases', () => {
       // Old type name should still work and resolve to the new connector
       const result = buildKibanaRequest(

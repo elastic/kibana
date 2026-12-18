@@ -20,11 +20,11 @@ import {
   EA_EXECUTION_CONTEXT_NAMES,
 } from '../../../../../common/utils/execution_context';
 import { useUiSetting } from '../../../../../common/lib/kibana';
-import type { EntityStoreRecord } from '../../../../../flyout/entity_details/shared/hooks/use_entity_from_store';
+import type { EntityStoreRecord } from '../../../../../flyout_v2/shared/hooks/use_entity_from_store';
 import {
   combineEntityGroupFilters,
   getEntityGroupRecords,
-} from '../../../../../flyout/entity_details/shared/entity_store_group_utils';
+} from '../../../../../flyout_v2/entity/shared/utils/entity_store_group_utils';
 
 const OBSERVED_USER_CONTEXT = buildExecutionContext(
   EA_EXECUTION_CONTEXT_NAMES.EXPLORE_USERS_PAGE,

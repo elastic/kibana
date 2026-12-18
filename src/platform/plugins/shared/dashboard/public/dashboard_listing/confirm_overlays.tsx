@@ -27,8 +27,6 @@ import type { ViewMode } from '@kbn/presentation-publishing';
 import { coreServices } from '../services/kibana_services';
 import { createConfirmStrings, resetConfirmStrings } from './_dashboard_listing_strings';
 
-export type DiscardOrKeepSelection = 'cancel' | 'discard' | 'keep';
-
 export const confirmDiscardUnsavedChanges = (
   discardCallback: () => void,
   viewMode: ViewMode = 'edit' // we want to show the danger modal on the listing page

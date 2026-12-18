@@ -4,42 +4,29 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
-import { transformError } from '@kbn/securitysolution-es-utils';
-import type { ElasticsearchClient, Logger } from '@kbn/core/server';
+
 import type { IngestPutPipelineRequest } from '@elastic/elasticsearch/lib/api/types';
+import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 
 /**
- * @param logger - logger
- * @param pipelineConf - ingest pipeline configuration
- * @param esClient - the elasticsearch client
- * @return true if the pipeline exits or created, false otherwise.
+ * Creates or updates an ingest pipeline owned by this plugin.
+ *
+ * The pipeline is always written so that changes shipped with a new Kibana
+ * version (for example a new processor) reach deployments where the pipeline
+ * already exists. The request is idempotent.
  */
-export const createPipelineIfNotExists = async (
+export const upsertPipeline = async (
   esClient: ElasticsearchClient,
   pipelineConf: IngestPutPipelineRequest,
   logger: Logger
 ) => {
   const pipelineId = pipelineConf.id;
   try {
-    await esClient.ingest.getPipeline({ id: pipelineId });
-    logger.trace(`pipeline: ${pipelineId} already exists`);
+    await esClient.ingest.putPipeline(pipelineConf);
+    logger.trace(`pipeline: ${pipelineId} was created or updated`);
     return true;
-  } catch (exitErr) {
-    const exitError = transformError(exitErr);
-    if (exitError.statusCode === 404) {
-      try {
-        await esClient.ingest.putPipeline(pipelineConf);
-        logger.trace(`pipeline: ${pipelineId} was created`);
-        return true;
-      } catch (existError) {
-        logger.error(`Failed to create CSP pipeline ${pipelineId}. error: ${existError.message}`);
-        return false;
-      }
-    } else {
-      logger.error(
-        `Failed to check if CSP pipeline ${pipelineId} exists. error: ${exitError.message}`
-      );
-    }
+  } catch (error) {
+    logger.error(`Failed to create or update CSP pipeline ${pipelineId}. error: ${error.message}`);
+    return false;
   }
-  return false;
 };

@@ -28,10 +28,10 @@ import {
   EuiTextArea,
   useGeneratedHtmlId,
 } from '@elastic/eui';
-import { i18n } from '@kbn/i18n';
+import { css } from '@emotion/react';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import { validateQuery } from '@kbn/esql-language';
-import { KbnDangerCallout } from '@kbn/ui-callout';
+import { KbnDangerCallout, KbnWarningCallout } from '@kbn/ui-callout';
 import {
   createEsqlViewsManagementClient,
   ESQL_VIEW_ALREADY_EXISTS_ERROR_TYPE,
@@ -43,109 +43,40 @@ import {
 } from '@kbn/esql-utils';
 import type { ESQLEditorDeps } from '../types';
 import { ESQLEditorTelemetryService, type ViewCreatedSource } from '../telemetry/telemetry_service';
+import {
+  applyViewErrorTitle,
+  cancelButtonLabel,
+  closeButtonLabel,
+  createButtonLabel,
+  createErrorTitle,
+  createSuccessTitle,
+  createViewLabel,
+  createWarningTitle,
+  descriptionDescription,
+  descriptionLabel,
+  descriptionPlaceholder,
+  descriptionTooLongErrorMessage,
+  errorDetailsAriaLabel,
+  nameConflictErrorMessage,
+  nameDescription,
+  nameInvalidFormatErrorMessage,
+  nameLabel,
+  namePlaceholder,
+  nameRequiredErrorMessage,
+  nameTooLongErrorMessage,
+  queryLabel,
+  querySyntaxErrorMessage,
+  queryTooLongErrorMessage,
+  viewAlreadyExistsErrorMessage,
+} from './create_view_i18n';
 
-export const createViewLabel = i18n.translate('esqlEditor.createView.openModalTooltip', {
-  defaultMessage: 'Create view',
+// A long warning must not set the modal's shrink-to-fit width. Zero intrinsic size
+// plus min-inline-size 100% makes it wrap to the width the form already establishes.
+const validationWarningStyles = css({
+  inlineSize: 0,
+  minInlineSize: '100%',
+  overflowWrap: 'anywhere',
 });
-
-const nameLabel = i18n.translate('esqlEditor.saveAsView.nameLabel', {
-  defaultMessage: 'Name',
-});
-
-const namePlaceholder = i18n.translate('esqlEditor.saveAsView.namePlaceholder', {
-  defaultMessage: 'e.g. my-view',
-});
-
-const nameDescription = i18n.translate('esqlEditor.saveAsView.nameDescription', {
-  defaultMessage:
-    'Must not match an existing index, data stream, alias, external dataset, or view.',
-});
-
-const descriptionLabel = i18n.translate('esqlEditor.saveAsView.descriptionLabel', {
-  defaultMessage: 'Description (optional)',
-});
-
-const descriptionPlaceholder = i18n.translate('esqlEditor.saveAsView.descriptionPlaceholder', {
-  defaultMessage: 'Describe this view',
-});
-
-const descriptionDescription = i18n.translate('esqlEditor.saveAsView.descriptionDescription', {
-  defaultMessage: 'Add a brief description to help identify this view.',
-});
-
-const queryLabel = i18n.translate('esqlEditor.saveAsView.queryLabel', {
-  defaultMessage: 'Query',
-});
-
-const cancelButtonLabel = i18n.translate('esqlEditor.saveAsView.cancelButtonLabel', {
-  defaultMessage: 'Cancel',
-});
-
-const createButtonLabel = i18n.translate('esqlEditor.createView.createButtonLabel', {
-  defaultMessage: 'Create',
-});
-
-const nameRequiredErrorMessage = i18n.translate('esqlEditor.saveAsView.nameRequiredErrorMessage', {
-  defaultMessage: 'Enter a name.',
-});
-
-const nameInvalidFormatErrorMessage = i18n.translate(
-  'esqlEditor.saveAsView.nameInvalidFormatErrorMessage',
-  {
-    defaultMessage:
-      'Use lowercase characters. Names can\'t start with -, _, or +, be . or .., or contain spaces, commas, \\, /, *, ?, ", <, >, |, #, or :.',
-  }
-);
-
-const nameTooLongErrorMessage = i18n.translate('esqlEditor.saveAsView.nameTooLongErrorMessage', {
-  defaultMessage: 'Name cannot be longer than 255 bytes.',
-});
-
-const descriptionTooLongErrorMessage = i18n.translate(
-  'esqlEditor.saveAsView.descriptionTooLongErrorMessage',
-  {
-    defaultMessage: 'Description cannot be longer than 1,000 characters.',
-  }
-);
-
-const viewAlreadyExistsErrorMessage = i18n.translate(
-  'esqlEditor.saveAsView.viewAlreadyExistsErrorMessage',
-  {
-    defaultMessage: 'A view with this name already exists.',
-  }
-);
-
-const nameConflictErrorMessage = i18n.translate('esqlEditor.saveAsView.nameConflictErrorMessage', {
-  defaultMessage: 'This name is already used by another Elasticsearch resource.',
-});
-
-const errorDetailsAriaLabel = i18n.translate('esqlEditor.saveAsView.errorDetailsAriaLabel', {
-  defaultMessage: 'Show Elasticsearch error details',
-});
-
-const createErrorTitle = i18n.translate('esqlEditor.createView.createErrorTitle', {
-  defaultMessage: 'Unable to create ES|QL view',
-});
-
-const queryTooLongErrorMessage = i18n.translate('esqlEditor.saveAsView.queryTooLongErrorMessage', {
-  defaultMessage: 'Query cannot be longer than 100,000 characters.',
-});
-
-const querySyntaxErrorMessage = (details: string) =>
-  i18n.translate('esqlEditor.saveAsView.querySyntaxErrorMessage', {
-    defaultMessage: 'Fix the ES|QL syntax: {details}',
-    values: { details },
-  });
-
-const applyViewErrorTitle = i18n.translate('esqlEditor.createView.applyViewErrorTitle', {
-  defaultMessage: 'The view was created, but the query could not be updated to use it',
-});
-
-const createSuccessTitle = (name: string) =>
-  i18n.translate('esqlEditor.createView.createSuccessTitle', {
-    defaultMessage: 'View "{name}" was created.',
-    values: { name },
-  });
 
 const getNameValidationMessage = (
   validationError: EsqlViewNameValidationError | undefined
@@ -164,7 +95,7 @@ const getNameValidationMessage = (
 
 type NameConflict = { type: 'existingView' } | { type: 'otherResource'; details: string };
 
-export interface CreateViewModalProps {
+interface CreateViewModalProps {
   query: string;
   onClose: () => void;
   onSaved?: (viewName: string) => void | Promise<void>;
@@ -195,6 +126,7 @@ export const CreateViewModal: FunctionComponent<CreateViewModalProps> = ({
   const [nameConflict, setNameConflict] = useState<NameConflict>();
   const [saveError, setSaveError] = useState<string>();
   const [queryError, setQueryError] = useState<string>();
+  const [validationWarnings, setValidationWarnings] = useState<string[]>([]);
   const [isSaving, setIsSaving] = useState(false);
 
   const handleClose = () => {
@@ -256,17 +188,20 @@ export const CreateViewModal: FunctionComponent<CreateViewModalProps> = ({
 
     setIsSaving(true);
     const hasDescription = description.trim().length > 0;
+    let warnings: string[] = [];
     try {
-      await client.createView({
+      const result = await client.createView({
         name,
         query,
         description: hasDescription ? description : undefined,
+        validate: true,
       });
       telemetryService.trackViewCreated({
         source,
         hasDescription,
         queryLength: query.length,
       });
+      warnings = result.warnings ?? [];
     } catch (error) {
       if (error instanceof EsqlViewsClientError) {
         if (error.errorType === ESQL_VIEW_ALREADY_EXISTS_ERROR_TYPE) {
@@ -283,7 +218,12 @@ export const CreateViewModal: FunctionComponent<CreateViewModalProps> = ({
       return;
     }
 
-    core.notifications.toasts.addSuccess({ title: createSuccessTitle(name) });
+    if (warnings.length > 0) {
+      setValidationWarnings(warnings);
+      setIsSaving(false);
+    } else {
+      core.notifications.toasts.addSuccess({ title: createSuccessTitle(name) });
+    }
     try {
       await onSaved?.(name);
     } catch (error) {
@@ -293,6 +233,9 @@ export const CreateViewModal: FunctionComponent<CreateViewModalProps> = ({
           title: applyViewErrorTitle,
         }
       );
+    }
+    if (warnings.length > 0) {
+      return;
     }
     setIsSaving(false);
     onClose();
@@ -305,6 +248,22 @@ export const CreateViewModal: FunctionComponent<CreateViewModalProps> = ({
       </EuiModalHeader>
 
       <EuiModalBody>
+        {validationWarnings.length > 0 && (
+          <>
+            <div css={validationWarningStyles}>
+              <KbnWarningCallout
+                announceOnMount
+                data-test-subj="saveAsViewValidationWarning"
+                size="s"
+                text={validationWarnings.map((warning) => (
+                  <p key={warning}>{warning}</p>
+                ))}
+                title={createWarningTitle(name)}
+              />
+            </div>
+            <EuiSpacer size="l" />
+          </>
+        )}
         {saveError && (
           <>
             <KbnDangerCallout
@@ -327,7 +286,7 @@ export const CreateViewModal: FunctionComponent<CreateViewModalProps> = ({
           >
             <EuiFieldText
               data-test-subj="saveAsViewNameInput"
-              disabled={isSaving}
+              disabled={isSaving || validationWarnings.length > 0}
               fullWidth
               isInvalid={Boolean(nameError)}
               onChange={({ target }) => {
@@ -350,7 +309,7 @@ export const CreateViewModal: FunctionComponent<CreateViewModalProps> = ({
           >
             <EuiTextArea
               data-test-subj="saveAsViewDescriptionInput"
-              disabled={isSaving}
+              disabled={isSaving || validationWarnings.length > 0}
               fullWidth
               isInvalid={Boolean(descriptionError)}
               onChange={({ target }) => {
@@ -383,28 +342,38 @@ export const CreateViewModal: FunctionComponent<CreateViewModalProps> = ({
       </EuiModalBody>
 
       <EuiModalFooter>
-        <EuiFlexGroup gutterSize="m" justifyContent="flexEnd">
-          <EuiFlexItem grow={false}>
-            <EuiButtonEmpty
-              data-test-subj="saveAsViewCancelButton"
-              isDisabled={isSaving}
-              onClick={handleClose}
-            >
-              {cancelButtonLabel}
-            </EuiButtonEmpty>
-          </EuiFlexItem>
-          <EuiFlexItem grow={false}>
-            <EuiButton
-              data-test-subj="saveAsViewSubmitButton"
-              fill
-              form={formId}
-              isLoading={isSaving}
-              type="submit"
-            >
-              {createButtonLabel}
-            </EuiButton>
-          </EuiFlexItem>
-        </EuiFlexGroup>
+        {validationWarnings.length > 0 ? (
+          <EuiFlexGroup gutterSize="m" justifyContent="flexEnd">
+            <EuiFlexItem grow={false}>
+              <EuiButton data-test-subj="saveAsViewCloseButton" fill onClick={handleClose}>
+                {closeButtonLabel}
+              </EuiButton>
+            </EuiFlexItem>
+          </EuiFlexGroup>
+        ) : (
+          <EuiFlexGroup gutterSize="m" justifyContent="flexEnd">
+            <EuiFlexItem grow={false}>
+              <EuiButtonEmpty
+                data-test-subj="saveAsViewCancelButton"
+                isDisabled={isSaving}
+                onClick={handleClose}
+              >
+                {cancelButtonLabel}
+              </EuiButtonEmpty>
+            </EuiFlexItem>
+            <EuiFlexItem grow={false}>
+              <EuiButton
+                data-test-subj="saveAsViewSubmitButton"
+                fill
+                form={formId}
+                isLoading={isSaving}
+                type="submit"
+              >
+                {createButtonLabel}
+              </EuiButton>
+            </EuiFlexItem>
+          </EuiFlexGroup>
+        )}
       </EuiModalFooter>
     </EuiModal>
   );

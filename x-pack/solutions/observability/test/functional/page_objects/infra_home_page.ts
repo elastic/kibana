@@ -91,8 +91,7 @@ export function InfraHomePageProvider({ getService, getPageObjects }: FtrProvide
     },
 
     async getFirstNode() {
-      const nodes = await testSubjects.findAll('nodeContainer');
-      return nodes[0];
+      return testSubjects.find('nodeContainer');
     },
 
     async clickOnFirstNode() {
@@ -361,7 +360,7 @@ export function InfraHomePageProvider({ getService, getPageObjects }: FtrProvide
       if (await pageObjects.timePicker.isNewDateRangePicker()) {
         // New DateRangePicker: open custom range panel and set the start date,
         // leaving the existing end date untouched.
-        await testSubjects.click('dateRangePickerControlButton');
+        await pageObjects.timePicker.openNewPickerMainPanel();
         await testSubjects.click('dateRangePickerCustomRangeNavItem');
         await testSubjects.existOrFail('dateRangePickerCustomRangePanel', { timeout: 5000 });
         await testSubjects.click('dateRangePickerStartAbsoluteTab');

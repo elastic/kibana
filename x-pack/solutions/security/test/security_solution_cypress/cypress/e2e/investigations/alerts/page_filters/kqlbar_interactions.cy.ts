@@ -52,7 +52,8 @@ describe(`Alerts page filters - kqlbar`, { tags: ['@ess', '@serverless'] }, () =
     refreshPage();
     waitForPageFilters();
     togglePageFilterPopover(0);
-    cy.get(CONTROL_POPOVER(0)).should('contain.text', 'No options found');
+    cy.get(OPTION_SELECTABLE(0, 'open')).should('be.visible');
+    cy.get(CONTROL_POPOVER(0)).find(OPTION_SELECTABLE_COUNT).should('not.exist');
     cy.get(EMPTY_ALERT_TABLE).should('be.visible');
   });
 
@@ -64,7 +65,8 @@ describe(`Alerts page filters - kqlbar`, { tags: ['@ess', '@serverless'] }, () =
     refreshPage();
     waitForPageFilters();
     togglePageFilterPopover(0);
-    cy.get(CONTROL_POPOVER(0)).should('contain.text', 'No options found');
+    cy.get(OPTION_SELECTABLE(0, 'open')).should('be.visible');
+    cy.get(CONTROL_POPOVER(0)).find(OPTION_SELECTABLE_COUNT).should('not.exist');
     cy.get(EMPTY_ALERT_TABLE).should('be.visible');
   });
 });

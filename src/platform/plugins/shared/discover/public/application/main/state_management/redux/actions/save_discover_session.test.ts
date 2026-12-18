@@ -245,17 +245,15 @@ describe('saveDiscoverSession', () => {
         'resetOnSavedSearchChange'
       );
       const apiClient: jest.Mocked<DiscoverSessionClient> = {
+        search: jest.fn(),
         get: jest.fn(),
         create: jest.fn(),
         upsert: jest.fn(),
+        delete: jest.fn(),
       };
       const saveError = new Error('Save failed');
       apiClient[method].mockRejectedValueOnce(saveError);
-      const discoverSessionService = createDiscoverSessionService({
-        apiClient,
-        legacyClient: services.savedSearch,
-        useHttpApi: true,
-      });
+      const discoverSessionService = createDiscoverSessionService({ apiClient });
       saveDiscoverSessionSpy.mockImplementation(discoverSessionService.save);
 
       toolkit.internalState.dispatch(

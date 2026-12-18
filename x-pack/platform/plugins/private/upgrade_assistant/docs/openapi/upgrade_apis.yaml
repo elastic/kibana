@@ -20,6 +20,7 @@ servers:
 paths:
   /api/upgrade_assistant/status:
     get:
+      x-space-isolated: false
       summary: Get the upgrade readiness status
       description: Check the status of your cluster.
       x-state: Technical Preview

@@ -49,13 +49,13 @@
       "serverless",
       "spaces",
       "agentBuilder",
-      "observabilityAgentBuilder"
+      "observabilityAgentBuilder",
+      "nightshiftInvestigations"
     ],
     "requiredBundles": [
       "embeddable",
       "ingestPipelines",
       "kibanaReact",
-      "kibanaUtils",
       "unifiedSearch",
       "observabilityAgentBuilder",
       "presentationUtil"

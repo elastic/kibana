@@ -45,22 +45,21 @@ describe('makeTar', () => {
     ]);
 
     const extracted: Entry[] = [];
-    tar
-      .extract({
-        sync: true,
-        cwd: tempDir,
-        onReadEntry: (readEntry) => {
-          const entry: Entry = readEntry;
-          readEntry.on('data', (buffer) => {
-            if (!entry.data) {
-              entry.data = '';
-            }
-            entry.data += buffer.toString();
-          });
-          extracted.push(entry);
-        },
-      })
-      .write(archive);
+    tar.listSync({
+      input: archive,
+      onEntry: (readEntry) => {
+        extracted.push({
+          type: readEntry.type,
+          path: readEntry.path,
+          mode: readEntry.mode,
+          data: readEntry.text(),
+        });
+      },
+    });
+    tar.extractSync({ input: archive, cwd: tempDir });
+    expect(fs.readFileSync(path.join(tempDir, 'inputs.d/system.yml'), 'utf8')).toBe(
+      's'.repeat(512)
+    );
 
     expect(extracted).toEqual([
       expect.objectContaining({

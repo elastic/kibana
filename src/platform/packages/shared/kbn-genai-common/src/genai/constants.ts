@@ -8,6 +8,10 @@
  */
 
 // GenAI OTel semantic conventions (EDOT/OTel-native ingest: attributes.* prefix)
+export const ATTRIBUTE_GEN_AI_AGENT_NAME = 'attributes.gen_ai.agent.name';
+export const ATTRIBUTE_GEN_AI_AGENT_ID = 'attributes.gen_ai.agent.id';
+export const ATTRIBUTE_GEN_AI_AGENT_VERSION = 'attributes.gen_ai.agent.version';
+export const ATTRIBUTE_GEN_AI_AGENT_DESCRIPTION = 'attributes.gen_ai.agent.description';
 export const ATTRIBUTE_GEN_AI_OPERATION_NAME = 'attributes.gen_ai.operation.name';
 export const ATTRIBUTE_GEN_AI_PROVIDER_NAME = 'attributes.gen_ai.provider.name';
 export const ATTRIBUTE_GEN_AI_SYSTEM = 'attributes.gen_ai.system';
@@ -19,6 +23,8 @@ export const ATTRIBUTE_GEN_AI_REQUEST_MAX_TOKENS = 'attributes.gen_ai.request.ma
 export const ATTRIBUTE_GEN_AI_REQUEST_SEED = 'attributes.gen_ai.request.seed';
 export const ATTRIBUTE_GEN_AI_USAGE_INPUT_TOKENS = 'attributes.gen_ai.usage.input_tokens';
 export const ATTRIBUTE_GEN_AI_USAGE_OUTPUT_TOKENS = 'attributes.gen_ai.usage.output_tokens';
+export const ATTRIBUTE_GEN_AI_USAGE_REASONING_OUTPUT_TOKENS =
+  'attributes.gen_ai.usage.reasoning.output_tokens';
 export const ATTRIBUTE_GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS =
   'attributes.gen_ai.usage.cache_read.input_tokens';
 export const ATTRIBUTE_GEN_AI_USAGE_CACHE_WRITE_INPUT_TOKENS =

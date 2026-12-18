@@ -45,6 +45,46 @@ describe('initializeESQLControlManager', () => {
   const dashboardApi = {};
 
   describe('values from query', () => {
+    test('uses the fetch context time range and fetches again on Refresh', async () => {
+      const resolvedTimeRange = {
+        from: '2026-11-01T11:00:00.000Z',
+        to: '2026-11-01T12:00:00.000Z',
+      };
+      mockFetch$.next({
+        timeRange: resolvedTimeRange,
+        searchSessionId: 'cached-session',
+      });
+      getMock().mockClear();
+      const manager = initializeESQLControlManager(
+        uuid,
+        dashboardApi,
+        {
+          ...DEFAULT_ESQL_OPTIONS_LIST_STATE,
+          control_type: EsqlControlType.VALUES_FROM_QUERY,
+          variable_name: 'variable1',
+          variable_type: ESQLVariableType.VALUES,
+          esql_query: 'FROM foo | WHERE @timestamp >= ?_tstart | KEEP field',
+        },
+        jest.fn()
+      );
+
+      await waitFor(() => expect(getMock()).toHaveBeenCalledTimes(1));
+      expect(getMock()).toHaveBeenLastCalledWith(
+        expect.objectContaining({ sessionId: 'cached-session', timeRange: resolvedTimeRange })
+      );
+      mockFetch$.next({
+        timeRange: resolvedTimeRange,
+        searchSessionId: 'refreshed-session',
+        isReload: true,
+      });
+      await waitFor(() => expect(getMock()).toHaveBeenCalledTimes(2));
+      expect(getMock()).toHaveBeenLastCalledWith(
+        expect.objectContaining({ sessionId: 'refreshed-session' })
+      );
+      manager.cleanup();
+      mockFetch$.next({});
+    });
+
     test('should load availableOptions but not serialize them', async () => {
       const initialState = {
         ...DEFAULT_ESQL_OPTIONS_LIST_STATE,

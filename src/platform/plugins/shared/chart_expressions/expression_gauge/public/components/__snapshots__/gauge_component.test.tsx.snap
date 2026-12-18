@@ -65,7 +65,7 @@ exports[`GaugeComponent renders the chart 1`] = `
           "point": Object {
             "dimmed": Object {
               "fill": "#FFFFFF",
-              "stroke": "rgba(202, 211, 226, 0.15)",
+              "stroke": "rgba(202, 211, 226, 0.5)",
             },
             "fill": "#FFFFFF",
             "focused": Object {
@@ -241,10 +241,10 @@ exports[`GaugeComponent renders the chart 1`] = `
           "top": 0,
         },
         "colors": Object {
-          "defaultVizColor": "#16C5C0",
+          "defaultVizColor": "#00BDA0",
           "vizColors": Array [
-            "#16C5C0",
-            "#A6EDEA",
+            "#00BDA0",
+            "#93F0D9",
             "#61A2FF",
             "#BFDBFF",
             "#EE72A6",
@@ -482,7 +482,7 @@ exports[`GaugeComponent renders the chart 1`] = `
           "point": Object {
             "dimmed": Object {
               "fill": "#FFFFFF",
-              "stroke": "rgba(202, 211, 226, 0.15)",
+              "stroke": "rgba(202, 211, 226, 0.35)",
             },
             "fill": "#FFFFFF",
             "focused": Object {

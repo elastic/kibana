@@ -7,6 +7,7 @@
 
 import expect from '@kbn/expect';
 import moment from 'moment';
+import { INTERNAL_ALERTING_GAPS_AUTO_FILL_SCHEDULER_API_PATH } from '@kbn/alerting-plugin/common';
 import {
   UserAtSpaceScenarios,
   ManageRuleSettingsOnlyUserAtSpace1,
@@ -704,6 +705,52 @@ export default function createGapAutoFillSchedulerTests({ getService }: FtrProvi
             rule_types: [{ type: 'test.always-firing', consumer: 'alertsFixture' }],
           });
         expect(diffType.statusCode).to.eql(200);
+      });
+
+      it('returns 409 when the id is used by an enabled scheduler in another space', async () => {
+        const id = `cross-space-scheduler-${Date.now()}`;
+        const body = {
+          id,
+          name: `it-scheduler-cross-space-${Date.now()}`,
+          enabled: true,
+          schedule: { interval: '1m' },
+          gap_fill_range: 'now-30d',
+          max_backfills: 10,
+          num_retries: 1,
+          scope: ['test-scope'],
+          rule_types: [{ type: 'test.patternFiringAutoRecoverFalse', consumer: 'alertsFixture' }],
+        };
+
+        const first = await supertestWithoutAuth
+          .post(
+            `${getUrlPrefix(
+              apiOptions.spaceId
+            )}${INTERNAL_ALERTING_GAPS_AUTO_FILL_SCHEDULER_API_PATH}`
+          )
+          .set('kbn-xsrf', 'foo')
+          .auth(apiOptions.username, apiOptions.password)
+          .send(body);
+        expect(first.statusCode).to.eql(200);
+
+        // Task ids are global while scheduler saved objects are space-scoped, so the same id in
+        // another space must conflict instead of taking over the first space's task
+        const otherSpace = await supertestWithoutAuth
+          .post(`${getUrlPrefix('default')}${INTERNAL_ALERTING_GAPS_AUTO_FILL_SCHEDULER_API_PATH}`)
+          .set('kbn-xsrf', 'foo')
+          .auth(apiOptions.username, apiOptions.password)
+          .send(body);
+        expect(otherSpace.statusCode).to.eql(409);
+
+        // The scheduler in the first space is untouched
+        const getResp = await supertestWithoutAuth
+          .get(
+            `${getUrlPrefix(
+              apiOptions.spaceId
+            )}${INTERNAL_ALERTING_GAPS_AUTO_FILL_SCHEDULER_API_PATH}/${id}`
+          )
+          .auth(apiOptions.username, apiOptions.password);
+        expect(getResp.statusCode).to.eql(200);
+        expect(getResp.body.enabled).to.eql(true);
       });
     });
 
