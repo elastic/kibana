@@ -75,7 +75,7 @@ const countUniqueAttachmentIds: AttachmentCounter = (comments) =>
     )
   ).size;
 
-const COUNTERS_BY_TYPE: Readonly<Record<string, AttachmentCounter>> = {
+const COUNTERS_BY_TYPE: Readonly<Partial<Record<string, AttachmentCounter>>> = {
   [SECURITY_TIMELINE_ATTACHMENT_TYPE]: countUniqueAttachmentIds,
 };
 

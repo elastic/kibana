@@ -34,8 +34,8 @@ import type {
   GetAttachedUnifiedOnlyIdsArgs,
 } from './types';
 
-import { CASE_ATTACHMENT_SAVED_OBJECT, CASE_SAVED_OBJECT } from '../../../common/constants';
-import { getAttachmentAuthorizationFilter, getOwnersFilter } from '../../authorization/utils';
+import { CASE_SAVED_OBJECT } from '../../../common/constants';
+import { getAttachmentAuthorizationFilter } from '../../authorization/utils';
 import { decodeOrThrowZod, decodeWithExcessOrThrowZod } from '../../common/runtime_types';
 import {
   defaultSortField,
@@ -77,7 +77,7 @@ export const getAttachedUnifiedOnlyIds = async (
   { caseId, type, attachmentIds }: GetAttachedUnifiedOnlyIdsArgs,
   clientArgs: CasesClientArgs,
   casesClient: CasesClient
-): Promise<string[]> => {
+): Promise<Set<string>> => {
   const {
     authorization,
     services: { attachmentService },
@@ -90,22 +90,17 @@ export const getAttachedUnifiedOnlyIds = async (
 
     // The aggregation returns ids, not saved objects, so the owner filter is the only authorization
     // check. It queries only cases-attachments, so the cases-comments half of the filter can't be used.
-    const { authorizedOwners } = await authorization.getAuthorizationFilter(
+    const { attachmentFilter } = await getAttachmentAuthorizationFilter(
+      authorization,
       Operations.findComments
     );
-    const filter =
-      authorizedOwners && authorizedOwners.length > 0
-        ? getOwnersFilter(CASE_ATTACHMENT_SAVED_OBJECT, authorizedOwners)
-        : undefined;
 
-    const attachedIds = await attachmentService.getter.getAttachedUnifiedOnlyIds({
+    return await attachmentService.getter.getAttachedUnifiedOnlyIds({
       caseId: theCase.id,
       type,
       attachmentIds,
-      filter,
+      filter: attachmentFilter,
     });
-
-    return [...attachedIds];
   } catch (error) {
     throw createCaseError({
       message: `Failed to get attached ${type} ids for case id: ${caseId}: ${error}`,

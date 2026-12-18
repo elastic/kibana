@@ -74,13 +74,6 @@ export const findCasesContainingAllDocumentsRoute = createCasesRoute({
   },
 });
 
-export const isStringOrArray = (value: unknown): value is string | string[] => {
-  return (
-    typeof value === 'string' ||
-    (Array.isArray(value) && value.every((item) => typeof item === 'string'))
-  );
-};
-
 export const processCase = async (
   casesClient: CasesClient,
   caseId: string,
@@ -137,12 +130,10 @@ export const processCase = async (
   }
 
   // Timelines have no index, so the id/index pairing above drops them; match them by id instead.
-  const attachedTimelineIds = new Set(
-    await casesClient.attachments.getAttachedUnifiedOnlyIds({
-      caseId,
-      type: SECURITY_TIMELINE_ATTACHMENT_TYPE,
-      attachmentIds: missingIds,
-    })
-  );
+  const attachedTimelineIds = await casesClient.attachments.getAttachedUnifiedOnlyIds({
+    caseId,
+    type: SECURITY_TIMELINE_ATTACHMENT_TYPE,
+    attachmentIds: missingIds,
+  });
   return missingIds.every((id) => attachedTimelineIds.has(id)) ? caseId : null;
 };

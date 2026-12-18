@@ -6,6 +6,7 @@
  */
 
 import { omit } from 'lodash';
+import { nodeBuilder } from '@kbn/es-query';
 import { mockCaseUnifiedAttachments } from '../../mocks';
 import { SECURITY_TIMELINE_ATTACHMENT_TYPE } from '../../../common';
 import { createCasesClientMock, createCasesClientMockArgs } from '../mocks';
@@ -183,12 +184,12 @@ describe('get', () => {
       const res = await getAttachedUnifiedOnlyIds(args, clientArgs, casesClient);
 
       expect(casesClient.cases.get).toHaveBeenCalledWith({ id: 'case-id', includeComments: false });
-      expect(res).toEqual(['timeline-1']);
+      expect(res).toEqual(new Set(['timeline-1']));
     });
 
     it('limits the lookup to cases-attachments the user owns', async () => {
       clientArgs.authorization.getAuthorizationFilter.mockResolvedValue({
-        filter: undefined,
+        filter: nodeBuilder.is('cases-comments.attributes.owner', 'securitySolution'),
         ensureSavedObjectsAreAuthorized: () => {},
         authorizedOwners: ['securitySolution'],
       });

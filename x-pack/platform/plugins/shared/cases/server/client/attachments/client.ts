@@ -88,7 +88,7 @@ export interface AttachmentsSubClient {
   /**
    * Returns the subset of the given ids already attached to a case as unified-only attachments of the given type.
    */
-  getAttachedUnifiedOnlyIds(params: GetAttachedUnifiedOnlyIdsArgs): Promise<string[]>;
+  getAttachedUnifiedOnlyIds(params: GetAttachedUnifiedOnlyIdsArgs): Promise<Set<string>>;
   /**
    * Gets all attachments for a single case.
    */

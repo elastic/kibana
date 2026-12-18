@@ -822,7 +822,7 @@ export class AttachmentGetter {
 
   /**
    * Returns the subset of `attachmentIds` already attached to a case as unified attachments of `type`.
-   * Types in legacy (alert, event etc.) should query both cases-comments and cases-attachments.
+   * For types with a legacy form (alert, event), query both cases-comments and cases-attachments instead.
    */
   public async getAttachedUnifiedOnlyIds({
     caseId,

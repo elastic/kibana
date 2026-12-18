@@ -22,8 +22,9 @@ describe('findCasesContainingAllDocuments', () => {
           getAllDocumentsAttachedToCase: jest.fn().mockResolvedValue(overrides.documents ?? []),
           getAttachedUnifiedOnlyIds: jest
             .fn()
-            .mockImplementation(async ({ attachmentIds }: { attachmentIds: string[] }) =>
-              attachmentIds.filter((id) => timelineIds.has(id))
+            .mockImplementation(
+              async ({ attachmentIds }: { attachmentIds: string[] }) =>
+                new Set(attachmentIds.filter((id) => timelineIds.has(id)))
             ),
         },
       } as unknown as CasesClient;
