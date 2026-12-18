@@ -10,6 +10,7 @@ import type { ScopedFilesClient } from '@kbn/files-plugin/public';
 import type { AgentBuilderAccessChecker } from './access/access';
 import type { AgentBuilderStartDependencies, OpenConversationSidebarReturn } from '../types';
 import type { OpenSidebarInternalOptions } from '../sidebar/types';
+import type { EmbeddableConversationCallbacks } from '../embeddable/types';
 import type { AgentService } from './agents';
 import type { AttachmentsService } from './attachments';
 import type { RenderersService } from './renderers';
@@ -53,4 +54,8 @@ export interface AgentBuilderInternalService {
   isEarsExperimentalEnabled: boolean;
   isServerless: boolean;
   openSidebarConversation: (options?: OpenSidebarInternalOptions) => OpenConversationSidebarReturn;
+  /** Lets the full-page chat receive `addAttachment` / `removeAttachment` calls while it is mounted. */
+  registerFullPageAttachmentCallbacks: (
+    callbacks: Pick<EmbeddableConversationCallbacks, 'addAttachment' | 'removeAttachmentById'>
+  ) => () => void;
 }

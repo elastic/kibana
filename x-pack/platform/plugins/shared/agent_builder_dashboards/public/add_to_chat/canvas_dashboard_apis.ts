@@ -5,5 +5,10 @@
  * 2.0.
  */
 
-/** Dashboards shown in the full-page agent canvas, whose panels are already in the conversation. */
-export const canvasDashboardApis = new WeakSet<object>();
+import type { DashboardApi } from '@kbn/dashboard-plugin/public';
+
+/** Dashboards shown in the agent canvas, by API, with the dashboard attachment each one shows. */
+export const canvasDashboards = new WeakMap<
+  object,
+  { dashboardApi: DashboardApi; attachmentId: string }
+>();

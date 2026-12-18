@@ -56,7 +56,7 @@ import {
 } from '@kbn/presentation-publishing';
 import type { UiActionsActionDefinition as ActionDefinition } from '@kbn/ui-actions-plugin/public';
 import type { LinkedDashboard } from '../attachment_types/dashboard_integration/dashboard_app_integration';
-import { canvasDashboardApis } from './canvas_dashboard_apis';
+import { canvasDashboards } from './canvas_dashboard_apis';
 
 export const PANEL_ADD_TO_CHAT_PATHWAY = 'panel';
 
@@ -213,8 +213,9 @@ const buildPanelCopy = (
 };
 
 /**
- * Sends a copy of any panel to the chat. A copy of a panel of the open dashboard links to the
- * dashboard attachment the chat has of it, so the agent edits the panel there.
+ * Sends a copy of any panel to the chat. A copy of a panel of the open dashboard, or of a dashboard
+ * in the agent canvas, links to the dashboard attachment the chat has of it, so the agent edits the
+ * panel there.
  */
 export const createAddToChatAction = ({
   agentBuilder,
@@ -248,12 +249,24 @@ export const createAddToChatAction = ({
     if (!isCopyablePanel(embeddable)) return false;
     // custom content panels are edited through their own "Refine with chat" flow
     if (embeddable.type === CUSTOM_CONTENT_EMBEDDABLE_TYPE) return false;
-    const parent = apiHasParentApi(embeddable) ? embeddable.parentApi : undefined;
-    if (parent && canvasDashboardApis.has(parent)) {
-      return false;
-    }
     const { hasRequiredLicense, hasLlmConnector } = await agentBuilder.getAgentBuilderAccess();
     return hasRequiredLicense && hasLlmConnector;
+  };
+
+  /** The dashboard context of a panel of a canvas dashboard, else of the open dashboard. */
+  const getPanelDashboardContext = async (embeddable: CopyablePanel) => {
+    const parent = apiHasParentApi(embeddable) ? embeddable.parentApi : undefined;
+    const canvasDashboard = parent ? canvasDashboards.get(parent) : undefined;
+    if (canvasDashboard) {
+      return getDashboardContext(
+        embeddable,
+        canvasDashboard.dashboardApi,
+        canvasDashboard.attachmentId
+      );
+    }
+    const dashboardApi = dashboardAppApi$.getValue();
+    if (dashboardApi === undefined || parent !== dashboardApi) return undefined;
+    return getDashboardContext(embeddable, dashboardApi, await attachDashboard(dashboardApi));
   };
 
   return {
@@ -270,14 +283,7 @@ export const createAddToChatAction = ({
       if (!isCopyablePanel(embeddable) || !(await canAddToChat(embeddable))) {
         return;
       }
-      const dashboardApi = dashboardAppApi$.getValue();
-      const isOpenDashboardPanel =
-        dashboardApi !== undefined &&
-        apiHasParentApi(embeddable) &&
-        embeddable.parentApi === dashboardApi;
-      const dashboardContext = isOpenDashboardPanel
-        ? getDashboardContext(embeddable, dashboardApi, await attachDashboard(dashboardApi))
-        : undefined;
+      const dashboardContext = await getPanelDashboardContext(embeddable);
       await addAttachmentToChat(agentBuilder, buildPanelCopy(embeddable, dashboardContext));
       try {
         analytics.reportEvent(AGENT_BUILDER_EVENT_TYPES.AddToChatClicked, {

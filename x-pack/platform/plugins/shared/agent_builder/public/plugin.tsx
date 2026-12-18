@@ -69,7 +69,10 @@ import type {
   ConversationSidebarRef,
   OpenConversationDetailsOptions,
 } from './types';
-import type { EmbeddableConversationProps } from './embeddable/types';
+import type {
+  EmbeddableConversationCallbacks,
+  EmbeddableConversationProps,
+} from './embeddable/types';
 import type {
   PublicEmbeddableConversationProps,
   PublicEmbeddableConversationInputProps,
@@ -129,6 +132,10 @@ export class AgentBuilderPlugin implements Plugin<
     addAttachment: (attachment: AttachmentInput) => void;
     removeAttachmentById: (attachmentId: string) => void;
   } | null = null;
+  private fullPageAttachmentCallbacks: Pick<
+    EmbeddableConversationCallbacks,
+    'addAttachment' | 'removeAttachmentById'
+  > | null = null;
   private appUpdater$ = new BehaviorSubject<AppUpdater>(() => ({}));
   private isEarsEnabled = true;
   private isEarsExperimentalEnabled = false;
@@ -327,6 +334,14 @@ export class AgentBuilderPlugin implements Plugin<
       openSidebarConversation: (options?: OpenSidebarInternalOptions) => {
         return openSidebarInternal(options);
       },
+      registerFullPageAttachmentCallbacks: (callbacks) => {
+        this.fullPageAttachmentCallbacks = callbacks;
+        return () => {
+          if (this.fullPageAttachmentCallbacks === callbacks) {
+            this.fullPageAttachmentCallbacks = null;
+          }
+        };
+      },
     };
 
     this.internalServices = internalServices;
@@ -424,14 +439,12 @@ export class AgentBuilderPlugin implements Plugin<
         application: core.application,
       }),
       addAttachment: (attachment: AttachmentInput) => {
-        if (this.sidebarCallbacks) {
-          this.sidebarCallbacks.addAttachment(attachment);
-        }
+        (this.sidebarCallbacks ?? this.fullPageAttachmentCallbacks)?.addAttachment(attachment);
       },
       removeAttachment: (attachmentId: string) => {
-        if (this.sidebarCallbacks) {
-          this.sidebarCallbacks.removeAttachmentById(attachmentId);
-        }
+        (this.sidebarCallbacks ?? this.fullPageAttachmentCallbacks)?.removeAttachmentById(
+          attachmentId
+        );
       },
       setChatConfig: (config: EmbeddableConversationProps) => {
         // Set config until sidebar is next opened

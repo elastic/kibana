@@ -238,6 +238,7 @@ const defaultServices: AgentBuilderInternalService = {
   isEarsExperimentalEnabled: false,
   isServerless: false,
   openSidebarConversation: () => ({}) as never,
+  registerFullPageAttachmentCallbacks: () => () => {},
 };
 
 export const createStorybookAgentBuilderServices = (

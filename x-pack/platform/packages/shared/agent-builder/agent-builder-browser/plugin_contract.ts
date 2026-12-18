@@ -290,15 +290,15 @@ export interface AgentBuilderPluginStart {
   setChatConfig: (config: EmbeddableConversationProps) => void;
   clearChatConfig: () => void;
   /**
-   * Adds an attachment to the active conversation sidebar.
-   * If no sidebar is open, the attachment is ignored.
+   * Adds an attachment to the input of the active chat: the sidebar when it is open, else the
+   * full-page chat. If neither is open, the attachment is ignored.
    *
    * @param attachment - The attachment to add
    */
   addAttachment: (attachment: AttachmentInput) => void;
   /**
-   * Removes a staged attachment from the active conversation sidebar by its id.
-   * If no sidebar is open or the id is not found, the call is a no-op.
+   * Removes a staged attachment from the input of the active chat (the sidebar when it is open,
+   * else the full-page chat) by its id. If neither is open or the id is not found, the call is a no-op.
    *
    * @param attachmentId - The id of the attachment to remove
    */
