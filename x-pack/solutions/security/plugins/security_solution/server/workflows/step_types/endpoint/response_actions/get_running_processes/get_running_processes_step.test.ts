@@ -178,7 +178,7 @@ describe('kill process step', () => {
       method === 'POST' ? reply({ id: 'action-1', agents: ['a', 'b'] }) : reply({})
     );
     const started = await start({ endpoint_ids: ['a', 'b'] });
-    if (!started?.state) throw new Error('Missing state');
+    if (!started || !('state' in started) || !started.state) throw new Error('Missing state');
     callKibanaApi.mockResolvedValueOnce(
       reply({
         agents: ['a', 'b'],
