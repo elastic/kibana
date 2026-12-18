@@ -142,12 +142,12 @@ describe('NOVELTY_PACK labels and the managed-address field', () => {
     }
   );
 
-  it('gives every rule one attack, one stealth attack and three hard twins of two records each', () => {
+  it('gives every rule one attack, one stealth attack and three hard twins of four records each', () => {
     for (const rule of NOVELTY_RULES) {
       const own = NOVELTY_PACK.filter((s) => s.rule.ruleId === noveltyRuleId(rule));
       expect(own.filter((s) => s.truth === 'attack')).toHaveLength(2);
       expect(own.filter((s) => s.truth === 'benign' && s.twinClass === 'hard')).toHaveLength(3);
-      expect(own.every((s) => s.variants.length === 2)).toBe(true);
+      expect(own.every((s) => s.variants.length === 4)).toBe(true);
     }
   });
 });
@@ -258,5 +258,13 @@ describe('renderPack with custom rules', () => {
       new Set(['custom'])
     );
     expect(result.notFired).toEqual([]);
+  });
+});
+
+describe('NOVELTY_PACK declared indicators', () => {
+  it('name the alert field, not the event field, for the managed-address stand-in', () => {
+    const declared = NOVELTY_PACK.flatMap((scenario) => scenario.changedIndicators);
+    expect(declared).toContain('kibana.alert.context.source_ip.managed');
+    expect(declared.some((field) => field.startsWith('network_enrichment'))).toBe(false);
   });
 });

@@ -8,13 +8,14 @@
 import type { Burst, BurstLimits, Fields, PackScenario, RulePin, SourceBuilder } from '../pack';
 import { actor, changedAcross, CHROME, OKTA_CLIENT, TWINS } from './cloud_pack';
 import type { ProfileName } from './cloud_pack';
+import { alertKeyOf } from '../render';
 
 export interface ThinProfile {
   hour: number;
   fields: Fields;
-  variants: [Fields, Fields];
+  variants: Fields[];
   burst?: Burst;
-  history?: [Fields, Fields];
+  history?: Fields[];
 }
 
 export interface ThinSpec {
@@ -43,7 +44,7 @@ const indicatorsOf = (spec: ThinSpec, base: ThinProfile, edited: ThinProfile): s
   const mapped = changedAcross(viewsOf(spec, base), viewsOf(spec, edited)).map((key) =>
     key === COUNT_FIELD ? spec.countKey : spec.alertKeys ? spec.alertKeys[key] : key
   );
-  return [...new Set(mapped.filter((key): key is string => Boolean(key)))].sort();
+  return [...new Set(mapped.filter((key): key is string => Boolean(key)).map(alertKeyOf))].sort();
 };
 
 export const thinScenariosOf = (spec: ThinSpec): PackScenario[] => {

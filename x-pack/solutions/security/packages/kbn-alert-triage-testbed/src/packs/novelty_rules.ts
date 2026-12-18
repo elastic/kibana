@@ -41,7 +41,7 @@ interface Story {
   history: Fields;
 }
 
-type Stories = Record<ProfileName, [Story, Story]>;
+type Stories = Record<ProfileName, Story[]>;
 
 export interface NoveltyRule {
   slug: string;
@@ -75,13 +75,13 @@ const ADDRESS_PREFIX: Record<Range, string> = {
 };
 
 const addressOf = (range: Range, ruleNumber: number, profile: ProfileName, at: number): string =>
-  `${ADDRESS_PREFIX[range]}.${ruleNumber}.${PROFILE_ORDER.indexOf(profile) * 2 + at + 10}`;
+  `${ADDRESS_PREFIX[range]}.${ruleNumber}.${PROFILE_ORDER.indexOf(profile) * 4 + at + 10}`;
 
 const storiesOf = (
   ruleNumber: number,
-  tables: Record<ProfileName, [Fields, Fields]>,
+  tables: Record<ProfileName, Fields[]>,
   history: (profile: ProfileName, at: number, own: Fields) => Fields,
-  managedBy: Record<ProfileName, [boolean, boolean]>
+  managedBy: Record<ProfileName, boolean[]>
 ): Stories => {
   const entries = PROFILE_ORDER.map((profile) => {
     const pair = tables[profile].map((own, at): Story => {
@@ -95,18 +95,81 @@ const storiesOf = (
   return Object.fromEntries(entries) as unknown as Stories;
 };
 
-const MANAGED_BY: Record<ProfileName, [boolean, boolean]> = {
-  attack: [false, false],
-  stealth: [true, false],
-  lookalike: [false, true],
-  routine_admin: [true, true],
-  benign_but_alarming: [false, false],
+const MANAGED_BY: Record<ProfileName, boolean[]> = {
+  attack: [false, false, false, false],
+  stealth: [true, false, true, false],
+  lookalike: [false, true, false, true],
+  routine_admin: [true, true, true, true],
+  benign_but_alarming: [false, false, false, false],
 };
+
+const INITIALS = ['a', 'b', 'c', 'd', 'e'];
+const SURNAMES = [
+  'ahmed',
+  'bergstrom',
+  'castillo',
+  'dvorak',
+  'eriksen',
+  'fontaine',
+  'gallo',
+  'hoang',
+  'ivanova',
+  'jansen',
+  'kowalski',
+  'lindqvist',
+];
+
+const widenRows = <T>(
+  rows: Record<ProfileName, [T, T]>,
+  ruleNumber: number,
+  nameOf: (row: T) => string,
+  retarget: (row: T, name: string, donor: T) => T
+): Record<ProfileName, T[]> =>
+  Object.fromEntries(
+    PROFILE_ORDER.map((profile, at) => {
+      const [first, second] = rows[profile];
+      const named = (row: T, extra: number): string => {
+        const index = (ruleNumber - 1) * 10 + at * 2 + extra;
+        return nameOf(row).includes('.')
+          ? `${INITIALS[index % INITIALS.length]}.${SURNAMES[index % SURNAMES.length]}`
+          : `${nameOf(row)}-${extra + 3}`;
+      };
+      return [
+        profile,
+        [
+          first,
+          second,
+          retarget(first, named(first, 0), second),
+          retarget(second, named(second, 1), first),
+        ],
+      ];
+    })
+  ) as Record<ProfileName, T[]>;
+
+const displayOf = (name: string): string => {
+  const [initial, surname] = name.split('.');
+  return `${initial.toUpperCase()}. ${surname.charAt(0).toUpperCase()}${surname.slice(1)}`;
+};
+
+const REPOS = [
+  'payments-core',
+  'billing-service',
+  'search-api',
+  'web-frontend',
+  'infra-config',
+  'platform-tools',
+  'mobile-app',
+  'data-pipelines',
+];
+const CLIENTS = [PYTHON, GIT];
+const CLOUD_CLIENTS = [PYTHON, GCLOUD];
+
+const pickFor = <T>(options: T[], user: string, part: string): T =>
+  options[parseInt(sha256(`${part}:${user}`).slice(0, 8), 16) % options.length];
 
 interface PatRow {
   user: string;
   country: string;
-  ua: string;
   action: string;
   repo: string;
 }
@@ -117,55 +180,61 @@ const patFields = (ruleNumber: number, profile: ProfileName, at: number, own: Pa
   'json.token_id': `ghp_${ruleNumber}${PROFILE_ORDER.indexOf(profile)}${at}${sha256(own.user).slice(0, 6)}`,
   'client.geo.country_iso_code': own.country,
   'github.actor': own.user,
-  'github.user_agent': own.ua,
-  'user_agent.original': own.ua,
+  'github.user_agent': pickFor(CLIENTS, own.user, 'ua'),
+  'user_agent.original': pickFor(CLIENTS, own.user, 'ua'),
   'event.action': own.action,
   'github.action': own.action,
-  'github.repo': `corp-example/${own.repo}`,
+  'github.repo': `corp-example/${pickFor(REPOS, own.user, 'repo')}`,
 });
 
 type PatTable = Record<ProfileName, [PatRow, PatRow]>;
 
-const patTable = (ruleNumber: number, rows: PatTable): Record<ProfileName, [Fields, Fields]> =>
+const widenPat = (rows: PatTable, ruleNumber: number): Record<ProfileName, PatRow[]> =>
+  widenRows(
+    rows,
+    ruleNumber,
+    (row) => row.user,
+    (row, user, donor) => ({ ...row, user, country: donor.country, repo: donor.repo })
+  );
+
+const patTable = (ruleNumber: number, rows: PatTable): Record<ProfileName, Fields[]> =>
   Object.fromEntries(
     PROFILE_ORDER.map((profile) => [
       profile,
-      rows[profile].map((row, at) => patFields(ruleNumber, profile, at, row)),
+      widenPat(rows, ruleNumber)[profile].map((row, at) => patFields(ruleNumber, profile, at, row)),
     ])
-  ) as unknown as Record<ProfileName, [Fields, Fields]>;
+  ) as unknown as Record<ProfileName, Fields[]>;
 
 const PAT_NEW_ACTION_ROWS: PatTable = {
   attack: [
-    { user: 'd.novak', country: 'RO', ua: PYTHON, action: 'git.clone', repo: 'payments-core' },
-    { user: 'l.marek', country: 'MD', ua: PYTHON, action: 'git.clone', repo: 'billing-service' },
+    { user: 'd.novak', country: 'RO', action: 'git.clone', repo: 'payments-core' },
+    { user: 'l.marek', country: 'MD', action: 'git.clone', repo: 'billing-service' },
   ],
   stealth: [
-    { user: 'release-bot-2', country: 'US', ua: GIT, action: 'git.push', repo: 'payments-core' },
-    { user: 'deploy-agent', country: 'US', ua: GIT, action: 'git.push', repo: 'infra-config' },
+    { user: 'release-bot-2', country: 'US', action: 'git.push', repo: 'payments-core' },
+    { user: 'deploy-agent', country: 'US', action: 'git.push', repo: 'infra-config' },
   ],
   lookalike: [
-    { user: 'k.sorensen', country: 'US', ua: GIT, action: 'git.clone', repo: 'search-api' },
-    { user: 'p.iyer', country: 'US', ua: GIT, action: 'git.clone', repo: 'web-frontend' },
+    { user: 'k.sorensen', country: 'US', action: 'git.clone', repo: 'search-api' },
+    { user: 'p.iyer', country: 'US', action: 'git.clone', repo: 'web-frontend' },
   ],
   routine_admin: [
     {
       user: 't.okafor',
       country: 'US',
-      ua: CHROME,
       action: 'workflows.approve_workflow_job',
       repo: 'platform-tools',
     },
     {
       user: 's.berg',
       country: 'US',
-      ua: CHROME,
       action: 'workflows.rerun_workflow_run',
       repo: 'platform-tools',
     },
   ],
   benign_but_alarming: [
-    { user: 'm.haddad', country: 'DE', ua: GIT, action: 'git.clone', repo: 'mobile-app' },
-    { user: 'j.park', country: 'PL', ua: GIT, action: 'git.clone', repo: 'data-pipelines' },
+    { user: 'm.haddad', country: 'DE', action: 'git.clone', repo: 'mobile-app' },
+    { user: 'j.park', country: 'PL', action: 'git.clone', repo: 'data-pipelines' },
   ],
 };
 
@@ -179,30 +248,29 @@ const PRIOR_ACTIONS: Record<ProfileName, string> = {
 
 const PAT_NEW_COUNTRY_ROWS: PatTable = {
   attack: [
-    { user: 'a.volkov', country: 'RO', ua: PYTHON, action: 'git.clone', repo: 'payments-core' },
-    { user: 'r.dumitru', country: 'MD', ua: PYTHON, action: 'git.clone', repo: 'billing-service' },
+    { user: 'a.volkov', country: 'RO', action: 'git.clone', repo: 'payments-core' },
+    { user: 'r.dumitru', country: 'MD', action: 'git.clone', repo: 'billing-service' },
   ],
   stealth: [
-    { user: 'pipeline-deployer', country: 'NL', ua: GIT, action: 'git.push', repo: 'infra-config' },
-    { user: 'artifact-sync', country: 'NL', ua: GIT, action: 'git.fetch', repo: 'infra-config' },
+    { user: 'pipeline-deployer', country: 'NL', action: 'git.push', repo: 'infra-config' },
+    { user: 'artifact-sync', country: 'NL', action: 'git.fetch', repo: 'infra-config' },
   ],
   lookalike: [
-    { user: 'h.lindgren', country: 'CA', ua: GIT, action: 'git.clone', repo: 'search-api' },
-    { user: 'n.rossi', country: 'GB', ua: GIT, action: 'git.fetch', repo: 'web-frontend' },
+    { user: 'h.lindgren', country: 'CA', action: 'git.clone', repo: 'search-api' },
+    { user: 'n.rossi', country: 'GB', action: 'git.fetch', repo: 'web-frontend' },
   ],
   routine_admin: [
-    { user: 'e.wojcik', country: 'PL', ua: CHROME, action: 'git.fetch', repo: 'platform-tools' },
+    { user: 'e.wojcik', country: 'PL', action: 'git.fetch', repo: 'platform-tools' },
     {
       user: 'c.alvarez',
       country: 'ES',
-      ua: CHROME,
       action: 'pull_request.create',
       repo: 'platform-tools',
     },
   ],
   benign_but_alarming: [
-    { user: 'f.tanaka', country: 'JP', ua: GIT, action: 'git.clone', repo: 'mobile-app' },
-    { user: 'o.mensah', country: 'KE', ua: GIT, action: 'git.clone', repo: 'data-pipelines' },
+    { user: 'f.tanaka', country: 'JP', action: 'git.clone', repo: 'mobile-app' },
+    { user: 'o.mensah', country: 'KE', action: 'git.clone', repo: 'data-pipelines' },
   ],
 };
 
@@ -210,109 +278,110 @@ const GROUPS = ['Everyone', 'Engineering'];
 
 const PRIVATE_REPO_ROWS: Record<ProfileName, [PatRow, PatRow]> = {
   attack: [
-    { user: 'b.kovac', country: 'RO', ua: PYTHON, action: 'git.clone', repo: 'payments-core' },
-    { user: 'y.stanescu', country: 'MD', ua: PYTHON, action: 'git.clone', repo: 'billing-service' },
+    { user: 'b.kovac', country: 'RO', action: 'git.clone', repo: 'payments-core' },
+    { user: 'y.stanescu', country: 'MD', action: 'git.clone', repo: 'billing-service' },
   ],
   stealth: [
-    { user: 'q.hamid', country: 'US', ua: GIT, action: 'git.clone', repo: 'payments-core' },
-    { user: 'u.reyes', country: 'US', ua: GIT, action: 'git.clone', repo: 'billing-service' },
+    { user: 'q.hamid', country: 'US', action: 'git.clone', repo: 'payments-core' },
+    { user: 'u.reyes', country: 'US', action: 'git.clone', repo: 'billing-service' },
   ],
   lookalike: [
-    { user: 'g.ferrari', country: 'US', ua: GIT, action: 'git.push', repo: 'search-api' },
-    { user: 'z.nilsson', country: 'SE', ua: GIT, action: 'git.clone', repo: 'web-frontend' },
+    { user: 'g.ferrari', country: 'US', action: 'git.push', repo: 'search-api' },
+    { user: 'z.nilsson', country: 'SE', action: 'git.clone', repo: 'web-frontend' },
   ],
   routine_admin: [
-    { user: 'i.kaur', country: 'US', ua: GIT, action: 'git.clone', repo: 'platform-tools' },
-    { user: 'v.cohen', country: 'US', ua: GIT, action: 'git.push', repo: 'platform-tools' },
+    { user: 'i.kaur', country: 'US', action: 'git.clone', repo: 'platform-tools' },
+    { user: 'v.cohen', country: 'US', action: 'git.push', repo: 'platform-tools' },
   ],
   benign_but_alarming: [
-    { user: 'x.lopez', country: 'MX', ua: GIT, action: 'git.clone', repo: 'mobile-app' },
-    { user: 'w.bauer', country: 'AT', ua: GIT, action: 'git.clone', repo: 'data-pipelines' },
+    { user: 'x.lopez', country: 'MX', action: 'git.clone', repo: 'mobile-app' },
+    { user: 'w.bauer', country: 'AT', action: 'git.clone', repo: 'data-pipelines' },
   ],
 };
 
-const privateRepoTable = (): Record<ProfileName, [Fields, Fields]> =>
+const privateRepoTable = (): Record<ProfileName, Fields[]> =>
   Object.fromEntries(
     PROFILE_ORDER.map((profile) => [
       profile,
-      PRIVATE_REPO_ROWS[profile].map((row) => ({
+      widenPat(PRIVATE_REPO_ROWS, 4)[profile].map((row) => ({
         'user.name': row.user,
         'user.email': `${row.user}@corp.example.cloud`,
         'client.geo.country_iso_code': row.country,
         'github.actor': row.user,
-        'github.user_agent': row.ua,
-        'user_agent.original': row.ua,
+        'github.user_agent': pickFor(CLIENTS, row.user, 'ua'),
+        'user_agent.original': pickFor(CLIENTS, row.user, 'ua'),
         'event.action': row.action,
         'github.action': row.action,
-        'github.repo': `corp-example/${row.repo}`,
+        'github.repo': `corp-example/${pickFor(REPOS, row.user, 'repo')}`,
         'json.repository_public': false,
         'user.group.name': GROUPS,
       })),
     ])
-  ) as unknown as Record<ProfileName, [Fields, Fields]>;
+  ) as unknown as Record<ProfileName, Fields[]>;
 
 interface GcpRow {
   account: string;
   project: string;
   action: string;
-  ua: string;
 }
 
 const GCP_ROWS: Record<ProfileName, [GcpRow, GcpRow]> = {
   attack: [
-    { account: 'etl-runner', project: 'data-3', action: 'storage.objects.list', ua: PYTHON },
-    { account: 'backup-writer', project: 'prod-7', action: 'storage.buckets.list', ua: PYTHON },
+    { account: 'etl-runner', project: 'data-3', action: 'storage.objects.list' },
+    { account: 'backup-writer', project: 'prod-7', action: 'storage.buckets.list' },
   ],
   stealth: [
-    { account: 'build-pipeline', project: 'build-2', action: 'compute.instances.list', ua: GCLOUD },
+    { account: 'build-pipeline', project: 'build-2', action: 'compute.instances.list' },
     {
       account: 'terraform-apply',
       project: 'infra-1',
       action: 'iam.serviceAccounts.list',
-      ua: GCLOUD,
     },
   ],
   lookalike: [
-    { account: 'dev-sandbox', project: 'dev-4', action: 'storage.objects.get', ua: GCLOUD },
-    { account: 'ml-notebook', project: 'dev-9', action: 'bigquery.jobs.create', ua: GCLOUD },
+    { account: 'dev-sandbox', project: 'dev-4', action: 'storage.objects.get' },
+    { account: 'ml-notebook', project: 'dev-9', action: 'bigquery.jobs.create' },
   ],
   routine_admin: [
     {
       account: 'release-publisher',
       project: 'build-2',
       action: 'storage.objects.create',
-      ua: GCLOUD,
     },
     {
       account: 'image-builder',
       project: 'build-5',
       action: 'artifactregistry.repositories.uploadArtifacts',
-      ua: GCLOUD,
     },
   ],
   benign_but_alarming: [
-    { account: 'billing-export', project: 'fin-1', action: 'bigquery.tables.getData', ua: GCLOUD },
-    { account: 'cdn-logs', project: 'edge-2', action: 'storage.objects.list', ua: GCLOUD },
+    { account: 'billing-export', project: 'fin-1', action: 'bigquery.tables.getData' },
+    { account: 'cdn-logs', project: 'edge-2', action: 'storage.objects.list' },
   ],
 };
 
-const gcpTable = (): Record<ProfileName, [Fields, Fields]> =>
+const gcpTable = (): Record<ProfileName, Fields[]> =>
   Object.fromEntries(
     PROFILE_ORDER.map((profile) => [
       profile,
-      GCP_ROWS[profile].map((row) => {
+      widenRows(
+        GCP_ROWS,
+        1,
+        (row) => row.account,
+        (row, account, donor) => ({ ...row, account, project: donor.project, action: donor.action })
+      )[profile].map((row) => {
         const email = `${row.account}@corp-${row.project}.iam.gserviceaccount.com`;
         return {
           'user.email': email,
           'user.name': row.account,
           'cloud.project.id': `corp-${row.project}`,
           'event.action': row.action,
-          'user_agent.original': row.ua,
+          'user_agent.original': pickFor(CLOUD_CLIENTS, row.account, 'ua'),
           'gcp.audit.authentication_info.service_account_key_name': `projects/corp-${row.project}/serviceAccounts/${email}/keys/${sha256(email).slice(0, 40)}`,
         };
       }),
     ])
-  ) as unknown as Record<ProfileName, [Fields, Fields]>;
+  ) as unknown as Record<ProfileName, Fields[]>;
 
 interface DockerRow {
   user: string;
@@ -343,18 +412,23 @@ const DOCKER_ROWS: Record<ProfileName, [DockerRow, DockerRow]> = {
   ],
 };
 
-const dockerTable = (): Record<ProfileName, [Fields, Fields]> =>
+const dockerTable = (): Record<ProfileName, Fields[]> =>
   Object.fromEntries(
     PROFILE_ORDER.map((profile) => [
       profile,
-      DOCKER_ROWS[profile].map((row) => ({
+      widenRows(
+        DOCKER_ROWS,
+        5,
+        (row) => row.user,
+        (row, user, donor) => ({ ...row, user, image: donor.image, tag: donor.tag })
+      )[profile].map((row) => ({
         'user.name': row.user,
         'container.image.name': row.image,
         'container.image.tag': [row.tag],
         'user_agent.original': DOCKER,
       })),
     ])
-  ) as unknown as Record<ProfileName, [Fields, Fields]>;
+  ) as unknown as Record<ProfileName, Fields[]>;
 
 interface OktaRow {
   user: string;
@@ -386,18 +460,29 @@ const OKTA_ROWS: Record<ProfileName, [OktaRow, OktaRow]> = {
   ],
 };
 
-const oktaTable = (): Record<ProfileName, [Fields, Fields]> =>
+const oktaTable = (): Record<ProfileName, Fields[]> =>
   Object.fromEntries(
     PROFILE_ORDER.map((profile) => [
       profile,
-      OKTA_ROWS[profile].map((row) => ({
+      widenRows(
+        OKTA_ROWS,
+        6,
+        (row) => row.user,
+        (row, user, donor) => ({
+          ...row,
+          user,
+          display: displayOf(user),
+          country: donor.country,
+          region: donor.region,
+        })
+      )[profile].map((row) => ({
         ...actor(`${row.user}@corp.example.cloud`, row.display),
         'client.geo.country_name': row.country,
         'client.geo.region_name': row.region,
         'user_agent.original': CHROME,
       })),
     ])
-  ) as unknown as Record<ProfileName, [Fields, Fields]>;
+  ) as unknown as Record<ProfileName, Fields[]>;
 
 const flagged = (fields: Fields, key: string): boolean => fields[key] != null && fields[key] !== '';
 
@@ -626,12 +711,12 @@ const pinOf = (rule: NoveltyRule): RulePin => ({
 });
 
 const profileOf = (rule: NoveltyRule, name: ProfileName): ThinProfile => {
-  const [first, second] = rule.stories[name];
+  const stories = rule.stories[name];
   return {
     hour: HOURS[name],
     fields: {},
-    variants: [first.fields, second.fields],
-    history: [first.history, second.history],
+    variants: stories.map((story) => story.fields),
+    history: stories.map((story) => story.history),
   };
 };
 

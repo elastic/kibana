@@ -44,7 +44,7 @@ const USAGE = `usage:
   testbed review-sample <corpus dir> <out dir> [--leaks <file of record ids, one per line>]
   testbed render-replay <corpus dir> [--es <url>] [--kibana <url>] [--user <user>] [--password <password>] [--seed <seed>]
   testbed merge <out dir> <corpus dir> <corpus dir> [...] [--seed <seed>]
-  testbed render-pack <corpus dir> [--es <url>] [--kibana <url>] [--user <user>] [--password <password>] [--seed <seed>] [--reset-streams] [--pack novelty]`;
+  testbed render-pack <corpus dir> [--es <url>] [--kibana <url>] [--user <user>] [--password <password>] [--seed <seed>] [--reset-streams] [--pack novelty] [--enrich]`;
 
 const DEFAULT_SEED = 'alert-triage-testbed-v1';
 
@@ -175,6 +175,7 @@ const renderCloudPack = async (corpusDir: string, args: string[]): Promise<numbe
     (message) => process.stdout.write(`${message}\n`),
     {
       resetStreams: args.includes('--reset-streams'),
+      enrichment: args.includes('--enrich'),
       ...(novelty ? { customRules: noveltyRuleBodies() } : {}),
     }
   );
