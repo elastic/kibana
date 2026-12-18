@@ -183,8 +183,10 @@ const IntegrationRow = ({ state, isHighlighted }: IntegrationRowProps): React.Re
 
 export const ConnectionsPanel = ({
   highlight = [],
+  direction = 'column',
 }: {
   highlight?: readonly AutomationRequirement[];
+  direction?: 'column' | 'row';
 }): React.ReactElement | null => {
   const connections = useAutomationConnections();
   const states = [connections.slack, connections.github];
@@ -211,9 +213,9 @@ export const ConnectionsPanel = ({
         })}
       </EuiText>
       <EuiSpacer size="m" />
-      <EuiFlexGroup direction="column" gutterSize="m">
+      <EuiFlexGroup direction={direction} gutterSize="m">
         {states.map((state) => (
-          <EuiFlexItem key={state.id} grow={false}>
+          <EuiFlexItem key={state.id} grow={direction === 'row'}>
             <IntegrationRow state={state} isHighlighted={highlight.includes(state.id)} />
           </EuiFlexItem>
         ))}

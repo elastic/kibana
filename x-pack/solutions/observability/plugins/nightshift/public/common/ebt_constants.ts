@@ -220,6 +220,7 @@ export const NIGHTSHIFT_EBT_ELEMENTS = {
   EVENT_FLYOUT_DETECTIONS: 'nightshiftEventFlyoutDetections',
   EVENT_FLYOUT_INVESTIGATION: 'nightshiftEventFlyoutInvestigation',
   PAGE_HEADER: 'nightshiftPageHeader',
+  HOMEPAGE_V2: 'nightshiftHomepageV2',
   UNSUPPORTED_SPACE_PROMPT: 'nightshiftUnsupportedSpacePrompt',
   RECOMMENDED_SOURCES_TABLE: 'nightshiftRecommendedSourcesTable',
   SETTINGS: 'nightshiftSettings',
