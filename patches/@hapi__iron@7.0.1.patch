@@ -1,0 +1,83 @@
+diff --git a/lib/index.d.ts b/lib/index.d.ts
+index 5decba5..75651e2 100755
+--- a/lib/index.d.ts
++++ b/lib/index.d.ts
+@@ -18,6 +18,12 @@ export interface Algorithms {
+ }
+ 
+ 
++/**
++Digest algorithms supported for deriving a key from a password string.
++*/
++export type DigestAlgorithm = 'sha1' | 'sha256' | 'sha384' | 'sha512';
++
++
+ /**
+ seal() method options.
+ */
+@@ -38,6 +44,11 @@ export interface SealOptionsSub {
+     */
+     iterations: number;
+ 
++    /**
++    The digest used by pbkdf2 to derive a key from a password string. Defaults to 'sha1'.
++    */
++    digestAlgorithm?: DigestAlgorithm;
++
+     /**
+     Minimum password size. Defaults to 32.
+     */
+@@ -48,7 +59,7 @@ export interface SealOptionsSub {
+ /**
+ generateKey() method options.
+ */
+-export interface GenerateKeyOptions extends Pick<SealOptionsSub, 'algorithm' | 'iterations' | 'minPasswordlength'> {
++export interface GenerateKeyOptions extends Pick<SealOptionsSub, 'algorithm' | 'iterations' | 'minPasswordlength' | 'digestAlgorithm'> {
+ 
+     saltBits?: number;
+     salt?: string;
+diff --git a/lib/index.js b/lib/index.js
+index 328888d..87b7010 100755
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -42,6 +42,11 @@ exports.algorithms = {
+ };
+ 
+ 
++// Digests supported for pbkdf2 key derivation from a password string
++
++internals.digestAlgorithms = ['sha1', 'sha256', 'sha384', 'sha512'];
++
++
+ // MAC normalization format version
+ 
+ exports.macFormatVersion = '2';                         // Prevent comparison of mac values generated with different normalized string formats
+@@ -57,6 +62,7 @@ exports.macPrefix = 'Fe26.' + exports.macFormatVersion;
+         salt: '4d8nr9q384nr9q384nr93q8nruq9348run',
+         algorithm: 'aes-128-ctr',
+         iterations: 10000,
++        digestAlgorithm: 'sha256',                      // Optional, defaults to 'sha1'
+         iv: 'sdfsdfsdfsdfscdrgercgesrcgsercg',          // Optional
+         minPasswordlength: 32
+     };
+@@ -79,6 +85,11 @@ exports.generateKey = async function (password, options) {
+         throw new Boom.Boom('Unknown algorithm: ' + options.algorithm);
+     }
+ 
++    const digestAlgorithm = options.digestAlgorithm ?? 'sha1';
++    if (!internals.digestAlgorithms.includes(digestAlgorithm)) {
++        throw new Boom.Boom('Unknown digest algorithm: ' + digestAlgorithm);
++    }
++
+     const result = {};
+ 
+     if (Buffer.isBuffer(password)) {
+@@ -104,7 +115,7 @@ exports.generateKey = async function (password, options) {
+             salt = randomSalt.toString('hex');
+         }
+ 
+-        const derivedKey = await internals.pbkdf2(password, salt, options.iterations, algorithm.keyBits / 8, 'sha1');
++        const derivedKey = await internals.pbkdf2(password, salt, options.iterations, algorithm.keyBits / 8, digestAlgorithm);
+ 
+         result.key = derivedKey;
+         result.salt = salt;
