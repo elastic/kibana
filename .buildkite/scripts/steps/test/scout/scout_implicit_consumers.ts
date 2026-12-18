@@ -51,6 +51,14 @@ const IMPLICIT_REGISTRY_CONSUMERS: readonly ImplicitConsumerRule[] = [
       '@kbn/lens-plugin',
     ],
   },
+  {
+    reason:
+      'Saved object types are registered into core at runtime. Changes to their mappings would not select the saved objects field count capture in the core Scout API tests by default.',
+    // Mappings often live in their own files next to the type definition, without naming the
+    // saved objects API.
+    patterns: ['**/server/**/*saved_object*/**/*.ts', '**/server/**/*saved_object*.ts'],
+    consumers: ['@kbn/core'],
+  },
 ];
 
 /**

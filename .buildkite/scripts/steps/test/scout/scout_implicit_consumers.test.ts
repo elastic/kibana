@@ -13,6 +13,29 @@ import { expandWithImplicitConsumers } from './scout_implicit_consumers.ts';
 const createMockLog = (): ToolingLog =>
   ({ info: jest.fn(), warning: jest.fn() }) as unknown as ToolingLog;
 
+describe('expandWithImplicitConsumers — saved object types', () => {
+  const CORE_MODULE = '@kbn/core';
+
+  it.each([
+    'src/platform/plugins/shared/dashboard/server/dashboard_saved_object/dashboard_saved_object.ts',
+    'x-pack/platform/plugins/shared/cases/server/saved_object_types/cases/mappings.ts',
+    'x-pack/platform/plugins/shared/fleet/server/saved_objects/index.ts',
+  ])('adds core when a change touches %s', (file) => {
+    const expanded = expandWithImplicitConsumers(new Set(), [file], createMockLog());
+
+    expect(expanded.has(CORE_MODULE)).toBe(true);
+  });
+
+  it.each([
+    'x-pack/platform/plugins/shared/alerting/server/routes/create_rule.ts',
+    'src/platform/plugins/shared/saved_objects_management/public/lib/fetch_export_objects.ts',
+  ])('does not add core when a change touches %s', (file) => {
+    const expanded = expandWithImplicitConsumers(new Set(), [file], createMockLog());
+
+    expect(expanded.has(CORE_MODULE)).toBe(false);
+  });
+});
+
 describe('expandWithImplicitConsumers — ignored files', () => {
   it('adds no consumers for a Jest-only change under an embeddables path', () => {
     const expanded = expandWithImplicitConsumers(
