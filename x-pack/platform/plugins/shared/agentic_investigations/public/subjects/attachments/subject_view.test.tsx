@@ -550,12 +550,32 @@ describe('SubjectList', () => {
       });
 
       fireEvent.click(screen.getByTestId('investigationSubjectMore'));
-      fireEvent.click(await screen.findByTestId('investigationSubjectViewAutomation'));
+      await waitFor(() =>
+        expect(screen.getByTestId('investigationSubjectViewAutomation')).toHaveAttribute('href')
+      );
+      fireEvent.click(screen.getByTestId('investigationSubjectViewAutomation'));
 
       expect(screen.getByTestId('viaFlyoutStub')).toHaveTextContent(JSON.stringify(locator.params));
       expect(navigate).not.toHaveBeenCalled();
 
       fireEvent.click(screen.getByTestId('viaFlyoutStub'));
+      expect(screen.queryByTestId('viaFlyoutStub')).not.toBeInTheDocument();
+    });
+
+    it('leaves a Ctrl-click on "View automation" to the browser instead of opening the flyout', async () => {
+      const { services } = createShare();
+      const ViaFlyout = () => <div data-test-subj="viaFlyoutStub" />;
+      renderList([withVia(alertSubject('a-1'))], {
+        ...services,
+        getViaFlyout: () => ViaFlyout,
+      });
+
+      fireEvent.click(screen.getByTestId('investigationSubjectMore'));
+      await waitFor(() =>
+        expect(screen.getByTestId('investigationSubjectViewAutomation')).toHaveAttribute('href')
+      );
+      fireEvent.click(screen.getByTestId('investigationSubjectViewAutomation'), { ctrlKey: true });
+
       expect(screen.queryByTestId('viaFlyoutStub')).not.toBeInTheDocument();
     });
 

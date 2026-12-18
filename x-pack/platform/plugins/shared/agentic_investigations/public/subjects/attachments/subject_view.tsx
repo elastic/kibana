@@ -32,7 +32,7 @@ import type {
 } from '../../../common/subjects/subject';
 import type { InvestigationAttachmentContentProps } from '../../investigation_attachments';
 import { getSubjectDisplayType, getSubjectTitle, type SubjectRowData } from './subject_title';
-import { useAlertsListLink, useSubjectLink, useViaLink } from './subject_link';
+import { isModifiedClick, useAlertsListLink, useSubjectLink, useViaLink } from './subject_link';
 import type { SubjectServices } from './subject_services';
 import { useSubjectFlyout } from './use_subject_flyout';
 import {
@@ -158,7 +158,8 @@ const SubjectOverflowMenu: React.FC<{
       }
       onClick={(event) => {
         close();
-        if (ViaFlyout) {
+        if (ViaFlyout && !isModifiedClick(event)) {
+          event.preventDefault();
           setIsViaFlyoutOpen(true);
           return;
         }
@@ -166,7 +167,7 @@ const SubjectOverflowMenu: React.FC<{
           onAutomationClick(event);
         }
       }}
-      href={ViaFlyout ? undefined : automationHref}
+      href={automationHref}
       data-test-subj="investigationSubjectViewAutomation"
     >
       <span
@@ -225,38 +226,40 @@ const SubjectOverflowMenu: React.FC<{
   );
 
   return (
-    <span
-      onClick={(event) => {
-        // stopPropagation only — preventDefault here would cancel Ctrl/Cmd-click on
-        // “View automation” after the menu item's own navigation.
-        event.stopPropagation();
-      }}
-      onKeyDown={(event) => {
-        // Let Escape bubble so EuiPopover can close; stop other keys from the parent row.
-        if (event.key !== 'Escape') {
+    <>
+      <span
+        onClick={(event) => {
+          // stopPropagation only — preventDefault here would cancel Ctrl/Cmd-click on
+          // “View automation” after the menu item's own navigation.
           event.stopPropagation();
-        }
-      }}
-      css={css`
-        display: inline-flex;
-      `}
-    >
-      <EuiPopover
-        button={menuButton}
-        isOpen={isOpen}
-        closePopover={close}
-        panelPaddingSize="none"
-        anchorPosition="downRight"
-        ownFocus
-        aria-label={MORE_OPTIONS}
-        panelStyle={{ minWidth: 220 }}
+        }}
+        onKeyDown={(event) => {
+          // Let Escape bubble so EuiPopover can close; stop other keys from the parent row.
+          if (event.key !== 'Escape') {
+            event.stopPropagation();
+          }
+        }}
+        css={css`
+          display: inline-flex;
+        `}
       >
-        <EuiContextMenuPanel items={items} />
-      </EuiPopover>
+        <EuiPopover
+          button={menuButton}
+          isOpen={isOpen}
+          closePopover={close}
+          panelPaddingSize="none"
+          anchorPosition="downRight"
+          ownFocus
+          aria-label={MORE_OPTIONS}
+          panelStyle={{ minWidth: 220 }}
+        >
+          <EuiContextMenuPanel items={items} />
+        </EuiPopover>
+      </span>
       {ViaFlyout && via.locator && isViaFlyoutOpen && (
         <ViaFlyout params={via.locator.params} onClose={closeViaFlyout} />
       )}
-    </span>
+    </>
   );
 };
 
