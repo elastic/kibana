@@ -43,6 +43,9 @@ export interface IdIndexPairWithSource {
 export const resolveIndex = (index: string | string[]): string =>
   Array.isArray(index) ? index.join(',') : index;
 
+export const getTotalHitsCount = (total: estypes.SearchHitsMetadata['total']): number =>
+  typeof total === 'number' ? total : (total?.value ?? 0);
+
 // The same _id can exist in every index a pattern resolves to — Elasticsearch only
 // guarantees _id uniqueness within a single index — and `_update_by_query` mutates all
 // of them. Reserve one hit per index family so the result window never drops a document
@@ -304,9 +307,7 @@ export const prefetchPreviousStatusesByQuery = async (
       ? { runtime_mappings: runtimeMappings }
       : {}),
   });
-  const totalHits = searchResponse.hits.total;
-  const totalCount = typeof totalHits === 'number' ? totalHits : (totalHits?.value ?? 0);
-  const truncated = totalCount > MAX_ALERTS_PER_TRIGGER;
+  const truncated = getTotalHitsCount(searchResponse.hits.total) > MAX_ALERTS_PER_TRIGGER;
   const ids: string[] = [];
   const previousStatuses: PreviousStatus[] = [];
   const idToIndex = new Map<string, string>();

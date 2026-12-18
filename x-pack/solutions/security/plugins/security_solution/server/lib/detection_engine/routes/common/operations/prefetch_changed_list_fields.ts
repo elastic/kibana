@@ -13,10 +13,12 @@ import { MAX_ALERTS_PER_TRIGGER } from '../../../../../../common/workflows/trigg
 import {
   computeActualDelta,
   fetchAllAlertIdIndexWithSource,
+  getTotalHitsCount,
   resolveIndex,
   wouldChange,
 } from './prefetch_previous_statuses';
 import type { IdIndexPairWithSource } from './prefetch_previous_statuses';
+import { buildAlertsQuerySelection, type AlertsQuerySelection } from './alerts_query_selection';
 
 const summarizeListFieldChanges = (
   hits: IdIndexPairWithSource[],
@@ -56,16 +58,15 @@ export const prefetchChangedListFieldIds = async (
   return summarizeListFieldChanges(hits, field, rawToAdd, rawToRemove, validToAdd, validToRemove);
 };
 
-// Matches only the documents the update would change, so a window of no-ops cannot hide a change
+// Narrows a selection to the documents the update would change, so a window of no-ops cannot hide a change
 // made past the cap. Same predicate as `wouldChange`, where `must_not term` also matches an alert
 // with no value for the field. One clause for each addition, since "missing at least one" has no
 // single-clause form; one `terms` for all removals. Returns nothing if there is nothing to change.
-const buildChangedOnlyQuery = (
-  query: estypes.QueryDslQueryContainer,
+const buildChangedOnlyClauses = (
   field: string,
   toAdd: string[],
   toRemove: string[]
-): estypes.QueryDslQueryContainer | undefined => {
+): Pick<estypes.QueryDslBoolQuery, 'should' | 'minimum_should_match'> | undefined => {
   const should: estypes.QueryDslQueryContainer[] = toAdd.map((item) => ({
     bool: { must_not: [{ term: { [field]: item } }] },
   }));
@@ -75,7 +76,7 @@ const buildChangedOnlyQuery = (
   if (!should.length) {
     return undefined;
   }
-  return { bool: { filter: query, should, minimum_should_match: 1 } };
+  return { should, minimum_should_match: 1 };
 };
 
 // Reads at most MAX_ALERTS_PER_TRIGGER alerts that the update would change; `truncated` reports
@@ -83,10 +84,7 @@ const buildChangedOnlyQuery = (
 export const prefetchChangedListFieldIdsByQuery = async (
   esClient: ElasticsearchClient,
   index: string | string[],
-  {
-    query,
-    runtimeMappings,
-  }: { query: estypes.QueryDslQueryContainer; runtimeMappings?: estypes.MappingRuntimeFields },
+  selection: AlertsQuerySelection,
   field: string,
   rawToAdd: string[],
   rawToRemove: string[],
@@ -100,31 +98,28 @@ export const prefetchChangedListFieldIdsByQuery = async (
 }> => {
   // The update script de-dupes the lists. The query must do the same, or a repeated
   // assignee costs a clause and does nothing.
-  const changedOnlyQuery = buildChangedOnlyQuery(
-    query,
+  const changedOnlyClauses = buildChangedOnlyClauses(
     field,
     [...new Set(rawToAdd)],
     [...new Set(rawToRemove)]
   );
-  if (!changedOnlyQuery) {
+  if (!changedOnlyClauses) {
     return { changedIds: [], actualAdded: [], actualRemoved: [], truncated: false };
   }
   // The search must read the same fields as the update. If the fields are different, the
   // two requests match different alerts. The event then reports an alert that did not change.
   const searchResponse = await esClient.search({
     index: resolveIndex(index),
-    query: changedOnlyQuery,
     _source_includes: [field],
     size: MAX_ALERTS_PER_TRIGGER,
     track_total_hits: MAX_ALERTS_PER_TRIGGER + 1,
     ignore_unavailable: true,
-    ...(runtimeMappings ? { runtime_mappings: runtimeMappings } : {}),
+    ...buildAlertsQuerySelection(selection, changedOnlyClauses),
   });
   if (searchResponse.timed_out || (searchResponse._shards.failed ?? 0) > 0) {
     throw new Error('Incomplete prefetch response; suppressing event to avoid an incomplete delta');
   }
-  const totalHits = searchResponse.hits.total;
-  const totalCount = typeof totalHits === 'number' ? totalHits : (totalHits?.value ?? 0);
+  const totalCount = getTotalHitsCount(searchResponse.hits.total);
   const hits = searchResponse.hits.hits.flatMap((hit) =>
     hit._id != null && hit._index != null
       ? [
