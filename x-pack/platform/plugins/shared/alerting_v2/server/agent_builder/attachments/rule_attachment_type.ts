@@ -15,20 +15,24 @@ import {
   ruleAttachmentDataSchema,
   type RuleAttachmentData,
 } from '@kbn/alerting-v2-schemas';
+import type { ChangeHistoryInsightsPluginStart } from '@kbn/change-history-insights-plugin/server';
 import Boom from '@hapi/boom';
 import { ALERTING_LOG_CODES } from '../../lib/errors/error_codes';
 import type { LoggerServiceContract } from '../../lib/services/logger_service/logger_service';
 import type { RulesClient } from '../../lib/rules_client';
+import { getRuleChangeHistoryInsightsTool } from '../tools/get_rule_change_history_insights';
 
 interface CreateRuleAttachmentTypeOptions {
   logger: LoggerServiceContract;
   getRulesClient: (context: AttachmentResolveContext) => RulesClient;
+  changeHistoryInsights?: ChangeHistoryInsightsPluginStart;
 }
 
 const formatRuleAttachmentDescription = (
   attachmentId: string,
   data: RuleAttachmentData,
-  savedObjectId?: string
+  savedObjectId?: string,
+  insightsToolId?: string
 ): string => {
   const isPersisted = Boolean(savedObjectId);
   const status = isPersisted ? (data.enabled ? 'enabled' : 'disabled') : 'proposed (not yet saved)';
@@ -42,12 +46,18 @@ const formatRuleAttachmentDescription = (
     `Schedule: ${schedule}`,
     ...(data.metadata.description ? [`Description: ${data.metadata.description}`] : []),
     ...(data.metadata.tags?.length ? [`Tags: ${data.metadata.tags.join(', ')}`] : []),
+    ...(insightsToolId
+      ? [
+          `Use the ${insightsToolId} tool to inspect how recent rule edits affected alert volume (per-version counts, daily rates, and comparison verdicts).`,
+        ]
+      : []),
   ].join('\n');
 };
 
 export const createRuleAttachmentType = ({
   logger,
   getRulesClient,
+  changeHistoryInsights,
 }: CreateRuleAttachmentTypeOptions): AttachmentTypeDefinition<
   typeof RULE_ATTACHMENT_TYPE,
   RuleAttachmentData
@@ -114,12 +124,21 @@ export const createRuleAttachmentType = ({
     }
   },
 
-  format: (attachment) => ({
-    getRepresentation: () => ({
-      type: 'text',
-      value: formatRuleAttachmentDescription(attachment.id, attachment.data, attachment.origin),
-    }),
-  }),
+  format: (attachment) => {
+    const { id: attachmentId, data, origin: ruleId } = attachment;
+    const insightsTool =
+      ruleId && changeHistoryInsights
+        ? getRuleChangeHistoryInsightsTool({ attachmentId, ruleId, logger, changeHistoryInsights })
+        : undefined;
+
+    return {
+      getRepresentation: () => ({
+        type: 'text',
+        value: formatRuleAttachmentDescription(attachmentId, data, ruleId, insightsTool?.id),
+      }),
+      ...(insightsTool ? { getBoundedTools: () => [insightsTool] } : {}),
+    };
+  },
 
   getAgentDescription: () =>
     `A rule attachment represents a Universal Rule — either a proposed rule (not yet saved) or a saved rule linked via its ID. To create, explain, or modify rules, load the rule-authoring skill.`,

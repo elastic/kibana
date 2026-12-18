@@ -18,6 +18,7 @@ import {
   type AlertAttachmentData,
 } from '@kbn/alerting-v2-schemas';
 import { alertEpisodeToAlertAttachment } from '@kbn/alerting-v2-utils';
+import type { ChangeHistoryInsightsPluginStart } from '@kbn/change-history-insights-plugin/server';
 import { ALERTING_LOG_CODES } from '../../lib/errors/error_codes';
 import type { LoggerServiceContract } from '../../lib/services/logger_service/logger_service';
 import type { EpisodesClient } from '../../lib/episodes_client';
@@ -25,6 +26,7 @@ import type { RulesClient } from '../../lib/rules_client';
 import { loadRuleMetadata } from '../common/load_rule_metadata';
 import type { PrivilegeChecker } from '../../lib/services/privilege_checker/privilege_checker';
 import { getRuleTool, getRuleToolId } from '../tools/get_rule';
+import { getRuleChangeHistoryInsightsTool } from '../tools/get_rule_change_history_insights';
 import { getRuleEventsTool, getRuleEventsToolId } from '../tools/get_rule_events';
 import { refreshAlertTool, refreshAlertToolId } from '../tools/refresh_alert';
 
@@ -35,6 +37,7 @@ interface CreateAlertAttachmentTypeOptions {
   getPrivilegeChecker: (context: {
     request: AttachmentResolveContext['request'];
   }) => PrivilegeChecker;
+  changeHistoryInsights?: ChangeHistoryInsightsPluginStart;
 }
 
 const parseAlertAttachmentData = (input: unknown) => alertAttachmentDataSchema.safeParse(input);
@@ -45,12 +48,14 @@ const formatAlertDescription = ({
   refreshToolId,
   getRuleToolId: ruleToolId,
   ruleEventsToolId,
+  insightsToolId,
 }: {
   attachmentId: string;
   data: AlertAttachmentData;
   refreshToolId: string;
   getRuleToolId: string;
   ruleEventsToolId: string;
+  insightsToolId?: string;
 }): string => {
   const lines = [
     'This is a platform alert, not a Security/SIEM detection alert.',
@@ -101,6 +106,11 @@ const formatAlertDescription = ({
   lines.push(
     `Use the ${ruleEventsToolId} tool to fetch this alert's rule events from .rule-events, including timestamp, episode.status, severity, source, group_hash, and event data. Call it with no arguments; pass start/end only to narrow the window. It returns at most 100 rows (oldest first). If truncated is true, call again with start set to the last event's @timestamp and the same end; skip the overlapping first row. Do not retry the same window. If truncated is still true for a very small window, stop and use the rows you have.`
   );
+  if (insightsToolId) {
+    lines.push(
+      `Use the ${insightsToolId} tool to inspect how recent edits to this alert's rule affected alert volume (per-version counts, daily rates, and comparison verdicts).`
+    );
+  }
 
   return lines.join('\n');
 };
@@ -110,6 +120,7 @@ export const createAlertAttachmentType = ({
   getEpisodesClient,
   getRulesClient,
   getPrivilegeChecker,
+  changeHistoryInsights,
 }: CreateAlertAttachmentTypeOptions): AttachmentTypeDefinition<
   typeof ALERT_ATTACHMENT_TYPE,
   AlertAttachmentData
@@ -203,6 +214,14 @@ export const createAlertAttachmentType = ({
       const refreshToolId = refreshAlertToolId(attachment.id);
       const ruleToolId = getRuleToolId(attachment.id);
       const ruleEventsToolId = getRuleEventsToolId(attachment.id);
+      const insightsTool = changeHistoryInsights
+        ? getRuleChangeHistoryInsightsTool({
+            attachmentId: attachment.id,
+            ruleId,
+            logger: attachmentLogger,
+            changeHistoryInsights,
+          })
+        : undefined;
 
       return {
         getRepresentation: () => ({
@@ -213,6 +232,7 @@ export const createAlertAttachmentType = ({
             refreshToolId,
             getRuleToolId: ruleToolId,
             ruleEventsToolId,
+            insightsToolId: insightsTool?.id,
           }),
         }),
         getBoundedTools: () => [
@@ -239,6 +259,7 @@ export const createAlertAttachmentType = ({
             getEpisodesClient,
             getPrivilegeChecker,
           }),
+          ...(insightsTool ? [insightsTool] : []),
         ],
       };
     },
