@@ -10,7 +10,6 @@ import React, { useCallback, useMemo, useState } from 'react';
 
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import type { DataSetWithName, DataSource } from '../../common';
-import { ConfirmDeleteDataSetModal } from './confirm_delete_data_set_modal';
 import { ConfirmDeleteDataSetsModal } from './confirm_delete_data_sets_modal';
 import { DatasetsTable, type DataSetListRow } from './datasets_table';
 import { getFlyoutSaveErrorMessage } from '../get_flyout_save_error_message';
@@ -34,9 +33,6 @@ export const DatasetsTabContent: FunctionComponent<DatasetsTabContentProps> = ({
   } = useKibana<DataFederationKibanaServices>();
 
   const [selectedDataSets, setSelectedDataSets] = useState<DataSetListRow[]>([]);
-  const [pendingDeleteDataSet, setPendingDeleteDataSet] = useState<DataSetListRow | null>(null);
-  const [isDeletingDataSet, setIsDeletingDataSet] = useState(false);
-  const [deleteDataSetError, setDeleteDataSetError] = useState<string | null>(null);
   const [pendingDeleteDataSets, setPendingDeleteDataSets] = useState<
     readonly DataSetListRow[] | null
   >(null);
@@ -64,23 +60,15 @@ export const DatasetsTabContent: FunctionComponent<DatasetsTabContentProps> = ({
     }
   }, [loadDataSets, toasts]);
 
-  const handleDeleteDataSet = useCallback((item: DataSetListRow) => {
-    setPendingDeleteDataSet(item);
-    setDeleteDataSetError(null);
-  }, []);
-
-  const handleDeleteSelectedDataSets = useCallback((nextItems: readonly DataSetListRow[]) => {
+  const handleDeleteDataSets = useCallback((nextItems: readonly DataSetListRow[]) => {
     setPendingDeleteDataSets(nextItems);
     setDeleteDataSetsError(null);
   }, []);
 
-  const cancelDeleteDataSet = useCallback(() => {
-    if (isDeletingDataSet) {
-      return;
-    }
-    setPendingDeleteDataSet(null);
-    setDeleteDataSetError(null);
-  }, [isDeletingDataSet]);
+  const handleDeleteDataSet = useCallback(
+    (item: DataSetListRow) => handleDeleteDataSets([item]),
+    [handleDeleteDataSets]
+  );
 
   const cancelDeleteDataSets = useCallback(() => {
     if (isDeletingDataSets) {
@@ -89,30 +77,6 @@ export const DatasetsTabContent: FunctionComponent<DatasetsTabContentProps> = ({
     setPendingDeleteDataSets(null);
     setDeleteDataSetsError(null);
   }, [isDeletingDataSets]);
-
-  const confirmDeleteDataSet = useCallback(async () => {
-    if (!pendingDeleteDataSet) {
-      return;
-    }
-    setIsDeletingDataSet(true);
-    setDeleteDataSetError(null);
-    try {
-      await datasetsClient.delete(pendingDeleteDataSet.name);
-      reportUiCounter?.(UI_COUNTER_EVENTS.datasetDelete);
-      setSelectedDataSets([]);
-      setPendingDeleteDataSet(null);
-      void refreshDataSets();
-    } catch (e) {
-      const message = getFlyoutSaveErrorMessage(e);
-      setDeleteDataSetError(message);
-      toasts.addDanger({
-        title: mainTranslations.confirmDeleteDataSet.errorTitle,
-        text: message,
-      });
-    } finally {
-      setIsDeletingDataSet(false);
-    }
-  }, [datasetsClient, pendingDeleteDataSet, refreshDataSets, reportUiCounter, toasts]);
 
   const confirmDeleteDataSets = useCallback(async () => {
     if (!pendingDeleteDataSets || pendingDeleteDataSets.length === 0) {
@@ -147,17 +111,8 @@ export const DatasetsTabContent: FunctionComponent<DatasetsTabContentProps> = ({
         dataSourceNames={dataSourceNames}
         onSelectionChange={setSelectedDataSets}
         onDelete={handleDeleteDataSet}
-        onDeleteSelected={handleDeleteSelectedDataSets}
+        onDeleteSelected={handleDeleteDataSets}
       />
-      {pendingDeleteDataSet ? (
-        <ConfirmDeleteDataSetModal
-          dataSetName={pendingDeleteDataSet.name}
-          isDeleting={isDeletingDataSet}
-          error={deleteDataSetError}
-          onConfirm={() => void confirmDeleteDataSet()}
-          onCancel={cancelDeleteDataSet}
-        />
-      ) : null}
       {pendingDeleteDataSets ? (
         <ConfirmDeleteDataSetsModal
           dataSetNames={pendingDeleteDataSets.map((ds) => ds.name)}

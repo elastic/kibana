@@ -12,7 +12,6 @@ import { useKibana } from '@kbn/kibana-react-plugin/public';
 import type { DataSetWithName, DataSourceWithSecrets, DataSource } from '../../common';
 import { CreateDataSourceFlyout } from '../create_data_source_flyout';
 import { dataSourceFromListItem } from '../create_data_source_flyout/data_source_flyout_initial_values';
-import { ConfirmDeleteDataSourceModal } from './confirm_delete_data_source_modal';
 import { ConfirmDeleteDataSourcesModal } from './confirm_delete_data_sources_modal';
 import { DataSourcesTable } from './data_sources_table';
 import { getFlyoutSaveErrorMessage } from '../get_flyout_save_error_message';
@@ -37,9 +36,6 @@ export const DataSourcesTabContent: FunctionComponent<DataSourcesTabContentProps
   loadDataSources,
 }) => {
   const [flyout, setFlyout] = useState<DataSourceFlyoutState>({ mode: 'closed' });
-  const [pendingDeleteDataSource, setPendingDeleteDataSource] = useState<DataSource | null>(null);
-  const [isDeletingDataSource, setIsDeletingDataSource] = useState(false);
-  const [deleteDataSourceError, setDeleteDataSourceError] = useState<string | null>(null);
   const [pendingDeleteDataSources, setPendingDeleteDataSources] = useState<
     readonly DataSource[] | null
   >(null);
@@ -91,23 +87,15 @@ export const DataSourcesTabContent: FunctionComponent<DataSourcesTabContentProps
     [refreshDataSources]
   );
 
-  const handleDeleteDataSource = useCallback((item: DataSource) => {
-    setPendingDeleteDataSource(item);
-    setDeleteDataSourceError(null);
-  }, []);
-
-  const handleDeleteSelectedDataSources = useCallback((nextItems: readonly DataSource[]) => {
+  const handleDeleteDataSources = useCallback((nextItems: readonly DataSource[]) => {
     setPendingDeleteDataSources(nextItems);
     setDeleteDataSourcesError(null);
   }, []);
 
-  const cancelDeleteDataSource = useCallback(() => {
-    if (isDeletingDataSource) {
-      return;
-    }
-    setPendingDeleteDataSource(null);
-    setDeleteDataSourceError(null);
-  }, [isDeletingDataSource]);
+  const handleDeleteDataSource = useCallback(
+    (item: DataSource) => handleDeleteDataSources([item]),
+    [handleDeleteDataSources]
+  );
 
   const cancelDeleteDataSources = useCallback(() => {
     if (isDeletingDataSources) {
@@ -116,30 +104,6 @@ export const DataSourcesTabContent: FunctionComponent<DataSourcesTabContentProps
     setPendingDeleteDataSources(null);
     setDeleteDataSourcesError(null);
   }, [isDeletingDataSources]);
-
-  const confirmDeleteDataSource = useCallback(async () => {
-    if (!pendingDeleteDataSource) {
-      return;
-    }
-    setIsDeletingDataSource(true);
-    setDeleteDataSourceError(null);
-    try {
-      await dataSourcesClient.delete(pendingDeleteDataSource.name);
-      reportUiCounter?.(UI_COUNTER_EVENTS.datasourceDelete);
-      setSelectedDataSources([]);
-      setPendingDeleteDataSource(null);
-      void refreshDataSources();
-    } catch (e) {
-      const message = getFlyoutSaveErrorMessage(e);
-      setDeleteDataSourceError(message);
-      toasts.addDanger({
-        title: mainTranslations.confirmDeleteDataSource.errorTitle,
-        text: message,
-      });
-    } finally {
-      setIsDeletingDataSource(false);
-    }
-  }, [dataSourcesClient, pendingDeleteDataSource, refreshDataSources, reportUiCounter, toasts]);
 
   const confirmDeleteDataSources = useCallback(async () => {
     if (!pendingDeleteDataSources || pendingDeleteDataSources.length === 0) {
@@ -217,7 +181,7 @@ export const DataSourcesTabContent: FunctionComponent<DataSourcesTabContentProps
           })
         }
         onDelete={handleDeleteDataSource}
-        onDeleteSelected={handleDeleteSelectedDataSources}
+        onDeleteSelected={handleDeleteDataSources}
       />
       {flyout.mode !== 'closed' ? (
         <CreateDataSourceFlyout
@@ -225,15 +189,6 @@ export const DataSourcesTabContent: FunctionComponent<DataSourcesTabContentProps
           existingDataSourceNames={existingDataSourceNames}
           onClose={onClose}
           onSave={onSave}
-        />
-      ) : null}
-      {pendingDeleteDataSource ? (
-        <ConfirmDeleteDataSourceModal
-          dataSourceName={pendingDeleteDataSource.name}
-          isDeleting={isDeletingDataSource}
-          error={deleteDataSourceError}
-          onConfirm={() => void confirmDeleteDataSource()}
-          onCancel={cancelDeleteDataSource}
         />
       ) : null}
       {pendingDeleteDataSources ? (

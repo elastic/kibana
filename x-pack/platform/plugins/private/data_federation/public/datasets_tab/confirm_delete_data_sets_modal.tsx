@@ -25,6 +25,7 @@ export interface ConfirmDeleteDataSetsModalProps {
   onConfirm: () => void;
 }
 
+/** Asks to confirm deleting one or more datasets, naming each. */
 export const ConfirmDeleteDataSetsModal = ({
   dataSetNames,
   isDeleting,
@@ -38,7 +39,7 @@ export const ConfirmDeleteDataSetsModal = ({
   return (
     <EuiOverlayMask>
       <EuiConfirmModal
-        title={mainTranslations.confirmDeleteDataSets.title}
+        title={mainTranslations.confirmDeleteDataSets.title(count)}
         titleProps={{ id: titleId }}
         aria-labelledby={titleId}
         buttonColor="danger"
@@ -51,13 +52,19 @@ export const ConfirmDeleteDataSetsModal = ({
       >
         <EuiText size="s">
           <p>{mainTranslations.confirmDeleteDataSets.prompt(count)}</p>
-          <ul>
-            {dataSetNames.map((name) => (
-              <li key={name}>
-                <strong>{name}</strong>
-              </li>
-            ))}
-          </ul>
+          {count === 1 ? (
+            <p>
+              <strong>{dataSetNames[0]}</strong>
+            </p>
+          ) : (
+            <ul>
+              {dataSetNames.map((name) => (
+                <li key={name}>
+                  <strong>{name}</strong>
+                </li>
+              ))}
+            </ul>
+          )}
           <p>{mainTranslations.confirmDeleteDataSets.warning}</p>
         </EuiText>
         {error ? (

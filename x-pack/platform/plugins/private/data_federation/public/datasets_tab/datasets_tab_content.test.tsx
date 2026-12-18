@@ -48,22 +48,6 @@ jest.mock('./datasets_table', () => ({
   },
 }));
 
-jest.mock('./confirm_delete_data_set_modal', () => ({
-  ConfirmDeleteDataSetModal: (props: {
-    dataSetName: string;
-    error?: string | null;
-    onConfirm: () => void;
-    onCancel: () => void;
-  }) => (
-    <div data-test-subj="mockConfirmDeleteDataSetModal">
-      <div data-test-subj="mockDeleteName">{props.dataSetName}</div>
-      {props.error ? <div data-test-subj="mockDeleteError">{props.error}</div> : null}
-      <button data-test-subj="mockConfirmDelete" onClick={props.onConfirm} />
-      <button data-test-subj="mockCancelDelete" onClick={props.onCancel} />
-    </div>
-  ),
-}));
-
 jest.mock('./confirm_delete_data_sets_modal', () => ({
   ConfirmDeleteDataSetsModal: (props: {
     dataSetNames: string[];
@@ -160,14 +144,12 @@ describe('DatasetsTabContent', () => {
     });
 
     fireEvent.click(document.querySelector('[data-test-subj="mockDeleteFirst"]') as Element);
-    expect(
-      document.querySelector('[data-test-subj="mockConfirmDeleteDataSetModal"]')
-    ).not.toBeNull();
+    expect(document.querySelector('[data-test-subj="mockDeleteNames"]')?.textContent).toBe('set1');
 
-    fireEvent.click(document.querySelector('[data-test-subj="mockConfirmDelete"]') as Element);
+    fireEvent.click(document.querySelector('[data-test-subj="mockConfirmDeleteMany"]') as Element);
 
     await waitFor(() => {
-      expect(deleteMock).toHaveBeenCalledWith('set1');
+      expect(deleteMock).toHaveBeenCalledWith(['set1']);
       expect(loadDataSets).toHaveBeenCalledTimes(1);
     });
   });
@@ -186,7 +168,7 @@ describe('DatasetsTabContent', () => {
     });
 
     fireEvent.click(document.querySelector('[data-test-subj="mockDeleteFirst"]') as Element);
-    fireEvent.click(document.querySelector('[data-test-subj="mockConfirmDelete"]') as Element);
+    fireEvent.click(document.querySelector('[data-test-subj="mockConfirmDeleteMany"]') as Element);
 
     await waitFor(() => {
       expect(addDanger).toHaveBeenCalledWith({
@@ -194,8 +176,8 @@ describe('DatasetsTabContent', () => {
         text: 'list unavailable',
       });
     });
-    expect(deleteMock).toHaveBeenCalledWith('set1');
-    expect(document.querySelector('[data-test-subj="mockDeleteError"]')).toBeNull();
+    expect(deleteMock).toHaveBeenCalledWith(['set1']);
+    expect(document.querySelector('[data-test-subj="mockDeleteManyError"]')).toBeNull();
   });
 
   describe('ui counters', () => {
@@ -210,10 +192,12 @@ describe('DatasetsTabContent', () => {
       });
 
       fireEvent.click(document.querySelector('[data-test-subj="mockDeleteFirst"]') as Element);
-      fireEvent.click(document.querySelector('[data-test-subj="mockConfirmDelete"]') as Element);
+      fireEvent.click(
+        document.querySelector('[data-test-subj="mockConfirmDeleteMany"]') as Element
+      );
 
       await waitFor(() => {
-        expect(reportUiCounter).toHaveBeenCalledWith(UI_COUNTER_EVENTS.datasetDelete);
+        expect(reportUiCounter).toHaveBeenCalledWith(UI_COUNTER_EVENTS.datasetDelete, 1);
       });
     });
 
@@ -251,10 +235,12 @@ describe('DatasetsTabContent', () => {
       });
 
       fireEvent.click(document.querySelector('[data-test-subj="mockDeleteFirst"]') as Element);
-      fireEvent.click(document.querySelector('[data-test-subj="mockConfirmDelete"]') as Element);
+      fireEvent.click(
+        document.querySelector('[data-test-subj="mockConfirmDeleteMany"]') as Element
+      );
 
       await waitFor(() => {
-        expect(document.querySelector('[data-test-subj="mockDeleteError"]')).not.toBeNull();
+        expect(document.querySelector('[data-test-subj="mockDeleteManyError"]')).not.toBeNull();
       });
       expect(reportUiCounter).not.toHaveBeenCalled();
     });

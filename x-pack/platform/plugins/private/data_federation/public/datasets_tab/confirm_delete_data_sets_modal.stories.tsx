@@ -8,13 +8,13 @@
 import type { Meta, StoryObj } from '@storybook/react';
 import { action } from '@storybook/addon-actions';
 
-import { ConfirmDeleteDataSetModal } from './confirm_delete_data_set_modal';
+import { ConfirmDeleteDataSetsModal } from './confirm_delete_data_sets_modal';
 
-const meta: Meta<typeof ConfirmDeleteDataSetModal> = {
-  component: ConfirmDeleteDataSetModal,
+const meta: Meta<typeof ConfirmDeleteDataSetsModal> = {
+  component: ConfirmDeleteDataSetsModal,
   title: 'Data Federation/Confirm delete dataset modal',
   args: {
-    dataSetName: 'access_logs',
+    dataSetNames: ['access_logs'],
     isDeleting: false,
     error: null,
     onCancel: action('onCancel'),
@@ -24,9 +24,15 @@ const meta: Meta<typeof ConfirmDeleteDataSetModal> = {
 
 export default meta;
 
-type Story = StoryObj<typeof ConfirmDeleteDataSetModal>;
+type Story = StoryObj<typeof ConfirmDeleteDataSetsModal>;
 
 export const Default: Story = {};
+
+export const Multiple: Story = {
+  args: {
+    dataSetNames: ['access_logs', 'error_logs', 'audit_logs'],
+  },
+};
 
 export const Deleting: Story = {
   args: {

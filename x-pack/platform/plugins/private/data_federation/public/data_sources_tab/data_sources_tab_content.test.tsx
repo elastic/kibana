@@ -76,22 +76,6 @@ jest.mock('../create_data_source_flyout', () => ({
   ),
 }));
 
-jest.mock('./confirm_delete_data_source_modal', () => ({
-  ConfirmDeleteDataSourceModal: (props: {
-    dataSourceName: string;
-    error?: string | null;
-    onConfirm: () => void;
-    onCancel: () => void;
-  }) => (
-    <div data-test-subj="mockConfirmDeleteDataSourceModal">
-      <div data-test-subj="mockDeleteName">{props.dataSourceName}</div>
-      {props.error ? <div data-test-subj="mockDeleteError">{props.error}</div> : null}
-      <button data-test-subj="mockConfirmDelete" onClick={props.onConfirm} />
-      <button data-test-subj="mockCancelDelete" onClick={props.onCancel} />
-    </div>
-  ),
-}));
-
 jest.mock('./confirm_delete_data_sources_modal', () => ({
   ConfirmDeleteDataSourcesModal: (props: {
     dataSourceNames: string[];
@@ -194,14 +178,12 @@ describe('DataSourcesTabContent', () => {
     });
 
     fireEvent.click(document.querySelector('[data-test-subj="mockDeleteFirst"]') as Element);
-    expect(
-      document.querySelector('[data-test-subj="mockConfirmDeleteDataSourceModal"]')
-    ).not.toBeNull();
+    expect(document.querySelector('[data-test-subj="mockDeleteNames"]')?.textContent).toBe('ds1');
 
-    fireEvent.click(document.querySelector('[data-test-subj="mockConfirmDelete"]') as Element);
+    fireEvent.click(document.querySelector('[data-test-subj="mockConfirmDeleteMany"]') as Element);
 
     await waitFor(() => {
-      expect(deleteMock).toHaveBeenCalledWith('ds1');
+      expect(deleteMock).toHaveBeenCalledWith(['ds1']);
       expect(loadDataSources).toHaveBeenCalledTimes(1);
     });
   });
@@ -305,10 +287,12 @@ describe('DataSourcesTabContent', () => {
       });
 
       fireEvent.click(document.querySelector('[data-test-subj="mockDeleteFirst"]') as Element);
-      fireEvent.click(document.querySelector('[data-test-subj="mockConfirmDelete"]') as Element);
+      fireEvent.click(
+        document.querySelector('[data-test-subj="mockConfirmDeleteMany"]') as Element
+      );
 
       await waitFor(() => {
-        expect(reportUiCounter).toHaveBeenCalledWith(UI_COUNTER_EVENTS.datasourceDelete);
+        expect(reportUiCounter).toHaveBeenCalledWith(UI_COUNTER_EVENTS.datasourceDelete, 1);
       });
     });
 
@@ -344,10 +328,12 @@ describe('DataSourcesTabContent', () => {
       });
 
       fireEvent.click(document.querySelector('[data-test-subj="mockDeleteFirst"]') as Element);
-      fireEvent.click(document.querySelector('[data-test-subj="mockConfirmDelete"]') as Element);
+      fireEvent.click(
+        document.querySelector('[data-test-subj="mockConfirmDeleteMany"]') as Element
+      );
 
       await waitFor(() => {
-        expect(document.querySelector('[data-test-subj="mockDeleteError"]')).not.toBeNull();
+        expect(document.querySelector('[data-test-subj="mockDeleteManyError"]')).not.toBeNull();
       });
       expect(reportUiCounter).not.toHaveBeenCalled();
     });

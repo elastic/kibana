@@ -25,6 +25,7 @@ export interface ConfirmDeleteDataSourcesModalProps {
   onConfirm: () => void;
 }
 
+/** Asks to confirm deleting one or more data sources, naming each. */
 export const ConfirmDeleteDataSourcesModal = ({
   dataSourceNames,
   isDeleting,
@@ -38,7 +39,7 @@ export const ConfirmDeleteDataSourcesModal = ({
   return (
     <EuiOverlayMask>
       <EuiConfirmModal
-        title={mainTranslations.confirmDeleteDataSources.title}
+        title={mainTranslations.confirmDeleteDataSources.title(count)}
         titleProps={{ id: titleId }}
         aria-labelledby={titleId}
         buttonColor="danger"
@@ -51,13 +52,19 @@ export const ConfirmDeleteDataSourcesModal = ({
       >
         <EuiText size="s">
           <p>{mainTranslations.confirmDeleteDataSources.prompt(count)}</p>
-          <ul>
-            {dataSourceNames.map((name) => (
-              <li key={name}>
-                <strong>{name}</strong>
-              </li>
-            ))}
-          </ul>
+          {count === 1 ? (
+            <p>
+              <strong>{dataSourceNames[0]}</strong>
+            </p>
+          ) : (
+            <ul>
+              {dataSourceNames.map((name) => (
+                <li key={name}>
+                  <strong>{name}</strong>
+                </li>
+              ))}
+            </ul>
+          )}
           <p>{mainTranslations.confirmDeleteDataSources.warning}</p>
         </EuiText>
         {error ? (
