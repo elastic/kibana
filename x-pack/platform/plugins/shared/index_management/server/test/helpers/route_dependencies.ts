@@ -5,11 +5,13 @@
  * 2.0.
  */
 
+import { loggingSystemMock } from '@kbn/core/server/mocks';
 import { handleEsError } from '../../shared_imports';
 import { IndexDataEnricher } from '../../services';
 import type { RouteDependencies } from '../../types';
 
 export const routeDependencies: Omit<RouteDependencies, 'router'> = {
+  logger: loggingSystemMock.createLogger(),
   config: {
     isSecurityEnabled: jest.fn().mockReturnValue(true),
     isLegacyTemplatesEnabled: true,

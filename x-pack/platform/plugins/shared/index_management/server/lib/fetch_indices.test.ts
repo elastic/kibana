@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { errors } from '@elastic/elasticsearch';
 import type { RequestMock } from '../test/helpers';
 import { routeDependencies, RouterMock } from '../test/helpers';
 import { addBasePath } from '../routes/api';
@@ -219,6 +220,54 @@ describe('[Index management API Routes] fetch indices lib function', () => {
             primary_size: 0,
           }),
         ],
+      });
+    });
+
+    describe('when the indices stats call fails', () => {
+      const createResponseError = (statusCode: number, type: string) =>
+        new errors.ResponseError({
+          statusCode,
+          body: { error: { type, reason: 'test error' }, status: statusCode },
+          headers: {},
+          warnings: [],
+          meta: {} as any,
+        });
+
+      beforeEach(() => {
+        getIndices.mockResolvedValue({
+          regular_index: createTestIndexState(),
+        });
+      });
+
+      test('returns the indices without stats if the user lacks the privileges (403)', async () => {
+        getIndicesStats.mockRejectedValue(createResponseError(403, 'security_exception'));
+
+        await expect(router.runRequest(mockRequest)).resolves.toEqual({
+          body: [
+            {
+              name: 'regular_index',
+              primary: 1,
+              replica: 1,
+              isFrozen: false,
+              aliases: 'none',
+              hidden: false,
+              data_stream: undefined,
+              mode: undefined,
+              ilmPolicyName: undefined,
+            },
+          ],
+        });
+        expect(routeDependencies.logger.debug).toHaveBeenCalledWith(
+          expect.stringContaining('Unable to fetch index stats')
+        );
+      });
+
+      test('still fails for other errors', async () => {
+        getIndicesStats.mockRejectedValue(createResponseError(500, 'exception'));
+
+        const response = await router.runRequest(mockRequest);
+
+        expect(response.statusCode).toBe(500);
       });
     });
   });
