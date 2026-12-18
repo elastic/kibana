@@ -83,9 +83,10 @@ export const getRunningProcessesStepCommonDefinition: BaseStepDefinition<
     alert_ids: ["{{ event.alerts[0]._id }}"]
     max_processes: 100
     wait_timeout: 30m
+# processes is missing unless the host succeeded: compact turns a missing list into an empty one.
 - name: each_process
   type: foreach
-  foreach: '{{ steps.ps.output.results[0].processes }}'
+  foreach: '\${{ steps.ps.output.results[0].processes | compact }}'
   steps:
     - name: process_evidence
       type: console

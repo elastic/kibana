@@ -130,7 +130,7 @@ describe('get_running_processes_step_common', () => {
     const yaml = /```yaml\n([\s\S]*?)```/.exec(examples?.[0] ?? '')?.[1] ?? '';
     expect(parse(yaml)).toMatchObject([
       { name: 'ps', type: GetRunningProcessesStepId },
-      { type: 'foreach', foreach: '{{ steps.ps.output.results[0].processes }}' },
+      { type: 'foreach', foreach: '${{ steps.ps.output.results[0].processes | compact }}' },
     ]);
   });
 });
