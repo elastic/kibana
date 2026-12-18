@@ -20,6 +20,13 @@ import type {
 } from '@kbn/expressions-plugin/common';
 import { screen } from '@testing-library/react';
 import { renderWithKibanaRenderContext } from '@kbn/test-jest-helpers';
+import {
+  setupResizeObserverMock,
+  cleanResizeObserverMock,
+  setupCanvasMock,
+  cleanCanvasMock,
+  renderChart,
+} from '@kbn/chart-test-jest-helpers';
 import type { GaugeRenderProps, GaugeArguments } from '../../common';
 import { GaugeLabelMajorModes, GaugeTicksPositions, GaugeColorModes } from '../../common';
 import GaugeComponent from './gauge_component';
@@ -42,6 +49,12 @@ jest.mock('@elastic/charts', () => {
 
 const getLastProps = <Props,>(component: React.ComponentType<Props>) =>
   jest.mocked(component).mock.lastCall?.[0];
+
+// Bullet row as computed by Elastic Charts, read from the chart debug state.
+const renderBulletRow = async (props: GaugeRenderProps) => {
+  const { debugState } = await renderChart(props, GaugeComponent, true);
+  return debugState?.bullet?.rows[0]?.[0];
+};
 
 const numberColumn = (id = 'metric-accessor'): DatatableColumn => ({
   id,
@@ -106,18 +119,30 @@ describe('GaugeComponent', function () {
       renderComplete: jest.fn(),
       setChartSize: jest.fn(),
     };
+    setupCanvasMock();
+    setupResizeObserverMock();
+    jest.useFakeTimers();
+  });
+
+  afterAll(() => {
+    cleanCanvasMock();
+    cleanResizeObserverMock();
+    jest.useRealTimers();
   });
 
   beforeEach(() => {
     jest.clearAllMocks();
   });
 
-  it('renders the chart', () => {
-    renderWithKibanaRenderContext(<GaugeComponent {...wrapperProps} />);
-    const bullet = getLastProps(Bullet);
-    expect(bullet?.subtype).toEqual('vertical');
-    expect(bullet?.data[0]?.[0]).toEqual(
-      expect.objectContaining({ title: 'Count of records', value: 3, domain: [0, 4] })
+  it('renders the chart', async () => {
+    const bulletRow = await renderBulletRow(wrapperProps);
+    expect(bulletRow).toEqual(
+      expect.objectContaining({
+        subtype: 'vertical',
+        title: 'Count of records',
+        value: 3,
+        domain: [0, 4],
+      })
     );
     expect(getLastProps(Settings)?.theme).toEqual([{ background: { color: 'transparent' } }]);
   });
@@ -165,7 +190,7 @@ describe('GaugeComponent', function () {
     renderWithKibanaRenderContext(<GaugeComponent {...customProps} />);
     expect(screen.getByTestId('emptyPlaceholder')).toBeInTheDocument();
   });
-  it('when metric value is bigger than max, it takes maximum value', () => {
+  it('when metric value is bigger than max, it takes maximum value', async () => {
     const customProps: GaugeRenderProps = {
       ...wrapperProps,
       args: {
@@ -177,14 +202,12 @@ describe('GaugeComponent', function () {
       },
       data: createData({ 'metric-accessor': 12, 'min-accessor': 0, 'max-accessor': 10 }),
     } as GaugeRenderProps;
-    renderWithKibanaRenderContext(<GaugeComponent {...customProps} />);
-    const bullet = getLastProps(Bullet);
-    const datum = bullet?.data[0]?.[0];
-    expect(datum?.value).toEqual(12);
+    const bulletRow = await renderBulletRow(customProps);
+    expect(bulletRow?.value).toEqual(12);
   });
 
   describe('labelMajor and labelMinor settings', () => {
-    it('displays no labelMajor and no labelMinor when no passed', () => {
+    it('displays no labelMajor and no labelMinor when no passed', async () => {
       const customProps: GaugeRenderProps = {
         ...wrapperProps,
         args: {
@@ -193,13 +216,11 @@ describe('GaugeComponent', function () {
           labelMinor: '',
         },
       };
-      renderWithKibanaRenderContext(<GaugeComponent {...customProps} />);
-      const bullet = getLastProps(Bullet);
-      const datum = bullet?.data[0]?.[0];
-      expect(datum?.title).toEqual('');
-      expect(datum?.subtitle).toEqual('');
+      const bulletRow = await renderBulletRow(customProps);
+      expect(bulletRow?.title).toEqual('');
+      expect(bulletRow?.subtitle).toEqual('');
     });
-    it('displays custom labelMajor and labelMinor when passed', () => {
+    it('displays custom labelMajor and labelMinor when passed', async () => {
       const customProps: GaugeRenderProps = {
         ...wrapperProps,
         args: {
@@ -209,13 +230,11 @@ describe('GaugeComponent', function () {
           labelMinor: 'custom labelMinor',
         },
       };
-      renderWithKibanaRenderContext(<GaugeComponent {...customProps} />);
-      const bullet = getLastProps(Bullet);
-      const datum = bullet?.data[0]?.[0];
-      expect(datum?.title).toEqual('custom labelMajor');
-      expect(datum?.subtitle).toEqual('custom labelMinor');
+      const bulletRow = await renderBulletRow(customProps);
+      expect(bulletRow?.title).toEqual('custom labelMajor');
+      expect(bulletRow?.subtitle).toEqual('custom labelMinor');
     });
-    it('displays auto labelMajor', () => {
+    it('displays auto labelMajor', async () => {
       const customProps: GaugeRenderProps = {
         ...wrapperProps,
         args: {
@@ -224,10 +243,8 @@ describe('GaugeComponent', function () {
           labelMajor: '',
         },
       };
-      renderWithKibanaRenderContext(<GaugeComponent {...customProps} />);
-      const bullet = getLastProps(Bullet);
-      const datum = bullet?.data[0]?.[0];
-      expect(datum?.title).toEqual('Count of records');
+      const bulletRow = await renderBulletRow(customProps);
+      expect(bulletRow?.title).toEqual('Count of records');
     });
   });
 
