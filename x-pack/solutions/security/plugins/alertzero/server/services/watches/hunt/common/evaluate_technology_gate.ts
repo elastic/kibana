@@ -5,23 +5,37 @@
  * 2.0.
  */
 
+import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import type { HuntIncompleteReason } from '@kbn/alertzero-common';
+import { huntForThreat } from '../tier1/hunt_for_threat';
+import { isTier1SearchableIoc } from '../tier1/attribute_hits';
 import type { HuntForThreatServiceResult } from '../tier1/types';
+import type { HuntModels } from '../types';
 import {
   countTechnologyDatasetMatches,
   curatedNetworkDatasets,
   curatedOtDatasets,
+  decideTechnologyApplicability,
+  decideTechnologyApplicabilityPreSearch,
   isGenericDataset,
 } from './decide_technology_applicability';
 import type {
   DatasetMatchAnswer,
+  TechnologyApplicability,
   TechnologyApplicabilityInput,
   TechnologyApplicabilityPreSearchInput,
 } from './decide_technology_applicability';
+import type { HuntScopeReportContext } from './match_hunt_datasets';
+import { loadReportHuntContext } from './load_report_context';
 import type { ReportHuntContext } from './load_report_context';
+import { resolveHuntScope } from './resolve_index_scope';
 import type { ResolvedHuntScope } from './resolve_index_scope';
+import { resolveTier2Targets } from './resolve_tier2_targets';
 import type { Tier2Targets } from './resolve_tier2_targets';
+import { selectHuntCallModel } from './select_hunt_call_model';
 import { tier1SearchedEnvironment } from './searched_environment';
+import { clampHuntReportText, decideTier2Skip } from './tier2_gating';
+import { unsearchedGaps } from './unsearched_patterns';
 
 export interface PreSearchGateParams {
   reportContext: Pick<
@@ -96,4 +110,168 @@ export const datasetMatchAnswerOf = ({
   if (match === undefined) return 'not_called';
   if (match.status === 'failed' || match.status === 'matched') return match.status;
   return emptyAnswer ?? 'unclear';
+};
+
+/** Whether the report's loader dropped any search term or text, which the coordinator reports as an `input_truncated` gap. */
+export const lostReportInput = (truncated: ReportHuntContext['truncated']): boolean =>
+  Boolean(
+    (truncated?.iocs && (truncated.iocs.dropped > 0 || truncated.iocs.oversized)) ||
+    (truncated?.techniques && truncated.techniques.dropped > 0) ||
+    (truncated?.text && truncated.text.dropped > 0)
+  );
+
+export interface TechnologyGateDeps {
+  /** Runs as the calling user, like the coordinator's, so unreadable indices read as gaps. */
+  esClient: ElasticsearchClient;
+  /** The internal user, for the hidden reports index. */
+  reportsEsClient: ElasticsearchClient;
+  models: HuntModels;
+  logger: Logger;
+  spaceId: string;
+  indexPatterns: string[];
+  policySkippedPatterns?: string[];
+  crossProjectSearch: boolean;
+}
+
+export interface TechnologyGateParams {
+  reportId: string;
+  trigger: 'manual' | 'scheduled';
+  tier2When: 'on_hits' | 'always' | 'never';
+}
+
+const unknown = (why: string): TechnologyApplicability => ({ outcome: 'unknown', why });
+
+/** Thrown to unwind the pipeline when the caller's deadline passes. */
+const stopIfAborted = (signal: AbortSignal): void => {
+  if (signal.aborted) throw new Error('the technology gate deadline passed');
+};
+
+/**
+ * Decides whether the environment holds data for the technology a report is about, with the same
+ * inputs the hunt coordinator reads for a plain report run. Only a positive `no_data` skips. Every
+ * failure, a missing input and a passed deadline is `unknown`, so the report is hunted as today.
+ * The cheap conditions come first: a report that names no device-only technology, a manual run
+ * and an environment that is not fully visible settle it before any search or model call.
+ */
+export const evaluateTechnologyGate = async (
+  deps: TechnologyGateDeps,
+  { reportId, trigger, tier2When }: TechnologyGateParams,
+  { signal }: { signal: AbortSignal }
+): Promise<TechnologyApplicability> => {
+  const { esClient, reportsEsClient, models, logger, spaceId, indexPatterns, crossProjectSearch } =
+    deps;
+  if (trigger === 'manual') return unknown('manual run');
+  try {
+    const reportContext = await loadReportHuntContext({
+      esClient: reportsEsClient,
+      spaceId,
+      reportId,
+    });
+    stopIfAborted(signal);
+    if (reportContext === null) return unknown('the report was not found in this space');
+    if (reportContext.extraction_pending) return unknown('the report has not been enriched yet');
+    if (reportContext.technologies.status !== 'named') {
+      return unknown('the report names no specific technology');
+    }
+
+    const { iocs, techniques, truncated } = reportContext;
+    const text = clampHuntReportText(reportContext.text);
+    const scopeReport: HuntScopeReportContext = {
+      vendor: reportContext.vendor,
+      product: reportContext.product,
+      text,
+      iocs: iocs.filter(isTier1SearchableIoc),
+      techniques,
+    };
+    const scope = await resolveHuntScope({
+      esClient,
+      spaceId,
+      indexPatterns,
+      policySkippedPatterns: deps.policySkippedPatterns,
+      crossProjectSearch,
+      report: scopeReport,
+      logger,
+    });
+    stopIfAborted(signal);
+    if (scope.status === 'blocked') return unknown('the index scope was blocked');
+
+    const scopeGaps = unsearchedGaps(scope, indexPatterns);
+    const preSearchInput = buildPreSearchGateInput({
+      reportContext,
+      techniques,
+      trigger,
+      callerSuppliedInputs: false,
+      crossProjectSearch,
+      scope,
+      scopeGapCount: scopeGaps.length,
+    });
+    const preSearch = decideTechnologyApplicabilityPreSearch(preSearchInput);
+    if (preSearch.outcome !== 'search_needed') return preSearch;
+
+    const tier1 = await huntForThreat(esClient, {
+      scope: {
+        search_patterns: scope.index_patterns,
+        window: scope.window,
+        row_limit: scope.row_limit,
+      },
+      iocs,
+      techniques,
+      signal,
+    });
+    stopIfAborted(signal);
+
+    const hasTier2Input = Boolean(text || reportContext.vendor || reportContext.product);
+    const gatedSkipReason = decideTier2Skip({ tier2When, tier1, hasTier2Input });
+    const extractionModel = selectHuntCallModel({
+      tierModel: models.frontier,
+      cyberModel: models.cyber,
+    });
+    const esqlModel = selectHuntCallModel({
+      tierModel: models.frontier,
+      cyberModel: models.cyber,
+      messagesOnly: true,
+    });
+    const tier2Reachable =
+      gatedSkipReason === null &&
+      extractionModel !== undefined &&
+      esqlModel !== undefined &&
+      Boolean(text);
+    const datasetMatchModel = tier2Reachable
+      ? selectHuntCallModel({ tierModel: models.efficient, cyberModel: models.cyber })
+      : undefined;
+    const targets = await resolveTier2Targets({
+      scope,
+      tier1,
+      report: scopeReport,
+      model: datasetMatchModel,
+      messagesFallback: models.efficient,
+      crossProjectSearch,
+      logger,
+      signal,
+    });
+    stopIfAborted(signal);
+
+    const inputGapReasons: HuntIncompleteReason[] = lostReportInput(truncated)
+      ? ['input_truncated']
+      : [];
+    const decision = decideTechnologyApplicability({
+      ...preSearchInput,
+      ioc: buildIocGateInput(tier1, inputGapReasons),
+      datasetMatch: datasetMatchAnswerOf(targets),
+    });
+    if (decision.outcome !== 'no_data') return decision;
+
+    return {
+      ...decision,
+      checked: [
+        ...decision.checked,
+        `${scope.index_patterns.length} index pattern(s) over ${scope.window.from} to ${scope.window.to}, ${
+          iocs.filter(isTier1SearchableIoc).length
+        } searchable indicator(s)`,
+      ],
+    };
+  } catch (err) {
+    logger.debug(`technology gate: could not decide, hunting as usual: ${(err as Error).message}`);
+    return unknown('the decision could not be completed');
+  }
 };

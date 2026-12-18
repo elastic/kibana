@@ -1,0 +1,93 @@
+openapi: 3.0.0
+info:
+  title: AlertZero technology gate route
+  version: '1'
+paths:
+  /internal/alertzero/hunt/technology_gate:
+    post:
+      x-codegen-enabled: true
+      x-labels: [ess, serverless]
+      operationId: TechnologyGate
+      description: >-
+        Decides, before a Hunt Watch Investigation is opened, whether this
+        environment holds any data for the technology a threat report is
+        about. Only a positive "no data" ends the hunt: the route then stamps
+        the report as not applicable in the request space and returns
+        `no_data`. Everything else, including every error, a deadline, a
+        manual trigger, a report that already has an Investigation and a
+        disabled gate setting, returns `unknown` and the report is hunted as
+        before. A report that is not visible in the request space is refused
+        with a 404.
+      summary: Decide whether a report's technology has data in this environment
+      tags:
+        - AlertZero API
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [report_id, trigger]
+              additionalProperties: false
+              properties:
+                report_id:
+                  type: string
+                  minLength: 1
+                  maxLength: 256
+                  description: Threat report to decide for.
+                trigger:
+                  type: string
+                  enum: [manual, scheduled]
+                  description: A manual run always hunts, so the route returns `unknown` without searching.
+                tier2_when:
+                  type: string
+                  enum: [on_hits, always, never]
+                  description: >-
+                    The Tier 2 gate of the hunt this decision stands in for. It decides
+                    whether the dataset-match model would run.
+            examples:
+              TechnologyGateRequestExample:
+                summary: Decide for a report on a scheduled sweep.
+                value:
+                  report_id: report-2f9e1c
+                  trigger: scheduled
+                  tier2_when: always
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [outcome]
+                properties:
+                  outcome:
+                    type: string
+                    enum: [unknown, applicable, no_data]
+                    description: Only `no_data` skips the hunt.
+                  technology:
+                    type: string
+                    maxLength: 200
+                    description: The technology label, present with `no_data`.
+                  checked:
+                    type: array
+                    maxItems: 20
+                    description: What the decision checked, present with `no_data`.
+                    items:
+                      type: string
+                      maxLength: 500
+                  why:
+                    type: string
+                    maxLength: 500
+                    description: Why the decision was not `no_data`.
+              examples:
+                TechnologyGateNoDataExample:
+                  summary: The environment has no data for the technology.
+                  value:
+                    outcome: no_data
+                    technology: Siemens RUGGEDCOM APE1808
+                    checked:
+                      - IOC Hunt found no match in any index
+                      - the dataset-match model named no dataset
+        '404':
+          description: The report is not visible in this space.

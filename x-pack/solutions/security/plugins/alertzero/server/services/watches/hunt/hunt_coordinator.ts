@@ -41,12 +41,13 @@ import { blockedScopeGuidance } from './common/blocked_scope_guidance';
 import { isBlockedByPolicyOnly } from './common/partition_hunt_universe';
 import type { HuntNarrativeContext } from './common/build_hunt_narrative';
 import { isTier1SearchableIoc } from './tier1/attribute_hits';
-import { loadReportHuntContext, MAX_HUNT_REPORT_TEXT_CHARS } from './common/load_report_context';
+import { loadReportHuntContext } from './common/load_report_context';
 import type { ResolvedHuntScope } from './common/resolve_index_scope';
 import type { HuntScopeReportContext } from './common/match_hunt_datasets';
 import { SUMMARIZE_HIT_SOURCE_FIELDS, summarizeHit } from './common/summarize_hit';
 import { huntForThreat, emptyHuntForThreatResult } from './tier1/hunt_for_threat';
 import { tier1SearchedEnvironment } from './common/searched_environment';
+import { clampHuntReportText, decideTier2Skip } from './common/tier2_gating';
 import type { HuntBehaviorModels, HuntModels, HuntModelTier } from './types';
 import {
   TIER2_MODEL_TIERS,
@@ -108,6 +109,11 @@ export interface HuntCoordinatorParams {
   policySkippedPatterns?: string[];
   /** Cross-project search is on: unqualified patterns in the universe reach linked projects. */
   crossProjectSearch?: boolean;
+  /**
+   * The per-space technology gate setting. False turns the coordinator's own no-data decision off,
+   * so a run hunts as it did before the gate. Absent means on.
+   */
+  technologyGateEnabled?: boolean;
   text?: string;
   iocs?: HuntIoc[];
   techniques?: string[];
@@ -284,13 +290,6 @@ export interface HuntCoordinatorClients {
   mitreDataClient?: MitreAttackDataClient;
 }
 
-const clampHuntReportText = (value: string | undefined): string | undefined => {
-  if (value === undefined || value.length === 0) return undefined;
-  return value.length > MAX_HUNT_REPORT_TEXT_CHARS
-    ? value.slice(0, MAX_HUNT_REPORT_TEXT_CHARS)
-    : value;
-};
-
 /**
  * When Tier 1 finds nothing, Tier 2 still needs index patterns and sample field
  * names so the LLM can emit grounded ES|QL (independent-hit path). Pull a small
@@ -395,46 +394,6 @@ const buildArticleContext = (
   }
   if (tier1.time_range) context.time_range = tier1.time_range;
   return Object.keys(context).length === 0 ? undefined : context;
-};
-
-/**
- * Whether Tier 2 sits this run out before any target is chosen, and why. Checked in order:
- *
- * 1. `never` always wins: `configured_never`.
- * 2. Tier 1 searched no indicator and matched nothing (a technique-id lookup on alert fields
- *    does not count, see `tier1SearchedEnvironment`): `always` runs Tier 2;
- *    `on_hits` runs it too when the run has Tier 2 input (report text, or a vendor or
- *    product from the report), because `on_hits` means "skip Tier 2 when Tier 1 ran
- *    clean" and Tier 1 never ran, so there is nothing to gate on. A real KEV report
- *    carries no IOCs and no techniques, only a vulnerability and text; without this rule
- *    it retired after a run that issued no query. Only a run with nothing for Tier 2
- *    either returns `no_searchable_input`.
- * 3. `on_hits` with no confirmed hit: `no_environment_hits`.
- *
- * `no_tier2_targets` is decided later, once the targets exist: it needs Tier 1's hits and,
- * as a fallback, the model, and neither belongs in a run that is skipped here.
- */
-const decideTier2Skip = ({
-  tier2When,
-  tier1,
-  hasTier2Input,
-}: {
-  tier2When: 'on_hits' | 'always' | 'never';
-  tier1: HuntForThreatResult;
-  /** True when the run has report text, or a vendor or product from the report context. */
-  hasTier2Input: boolean;
-}): HuntCoordinatorTier2SkipReason | null => {
-  if (tier2When === 'never') return 'configured_never';
-  if (!tier1SearchedEnvironment(tier1)) {
-    if (tier2When === 'always' || hasTier2Input) return null;
-    return 'no_searchable_input';
-  }
-  // Gate on the confirmed hit bar, not merely `environment_hits_found`: a match outside
-  // the window never sets it and must not burn a Tier 2 run.
-  if (tier2When === 'on_hits' && !tier1.has_confirmed_hit) {
-    return 'no_environment_hits';
-  }
-  return null;
 };
 
 /**
@@ -592,6 +551,7 @@ const huntCoordinatorCore = async (
     indexPatterns,
     policySkippedPatterns,
     crossProjectSearch = false,
+    technologyGateEnabled = true,
     trigger,
   } = params;
 
@@ -1016,23 +976,25 @@ const huntCoordinatorCore = async (
   // already computed, and a report that gets no Behavior Hunt saves its model spend. Only a
   // positive "no data" skips; anything unclear hunts as today.
   const technologies = reportContext?.technologies ?? { status: 'not_assessed' as const };
-  const applicability = decideTechnologyApplicability({
-    ...buildPreSearchGateInput({
-      reportContext,
-      techniques,
-      trigger,
-      callerSuppliedInputs:
-        callerText !== undefined || callerIocs !== undefined || callerTechniques !== undefined,
-      crossProjectSearch,
-      scope,
-      scopeGapCount: scopeGaps.length,
-    }),
-    ioc: buildIocGateInput(
-      tier1Raw,
-      inputGaps(true).map(({ reason }) => reason)
-    ),
-    datasetMatch: datasetMatchAnswerOf(targets),
-  });
+  const applicability = !technologyGateEnabled
+    ? ({ outcome: 'unknown', why: 'the technology gate is turned off' } as const)
+    : decideTechnologyApplicability({
+        ...buildPreSearchGateInput({
+          reportContext,
+          techniques,
+          trigger,
+          callerSuppliedInputs:
+            callerText !== undefined || callerIocs !== undefined || callerTechniques !== undefined,
+          crossProjectSearch,
+          scope,
+          scopeGapCount: scopeGaps.length,
+        }),
+        ioc: buildIocGateInput(
+          tier1Raw,
+          inputGaps(true).map(({ reason }) => reason)
+        ),
+        datasetMatch: datasetMatchAnswerOf(targets),
+      });
   if (reportId !== undefined && technologies.status === 'named') {
     logger.info(
       `hunt_coordinator: technology applicability for report ${reportId} (${technologies.label}): ${

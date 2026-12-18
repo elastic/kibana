@@ -54,6 +54,8 @@ export {
   HUNT_COORDINATOR_URL,
   FIND_OR_CREATE_INVESTIGATION_URL,
   WRITE_HUNT_EVIDENCE_URL,
+  TECHNOLOGY_GATE_URL,
+  ALERTZERO_HUNT_TECHNOLOGY_GATE_SETTING_ID,
   HUNT_THREAT_INTEL_SUPPLY_URL,
   HUNT_THREAT_INTEL_SUPPLY_RESTORE_URL,
   SYSTEM_SECURITY_HUNT_PACKAGE_REPORT_ID,
@@ -210,6 +212,8 @@ export {
   FindOrCreateWorkerInvestigationRequestBody,
   FindOrCreateWorkerInvestigationResponse,
   WriteHuntEvidenceRequestBody,
+  TechnologyGateRequestBody,
+  TechnologyGateResponse,
   WriteHuntEvidenceResponse,
 } from './impl/schemas';
 export type { HuntEvidenceFieldKey, HuntResult } from './impl/schemas';

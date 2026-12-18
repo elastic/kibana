@@ -208,6 +208,7 @@ export const resolveTier2Targets = async ({
   messagesFallback,
   crossProjectSearch = false,
   logger,
+  signal,
 }: {
   scope: Pick<
     ResolvedHuntScope,
@@ -221,6 +222,8 @@ export const resolveTier2Targets = async ({
   /** Cross-project search is on: an unqualified universe entry also covers linked projects. */
   crossProjectSearch?: boolean;
   logger?: Logger;
+  /** Stops the dataset-match model call when the caller's deadline passes. */
+  signal?: AbortSignal;
 }): Promise<Tier2Targets> => {
   const reportMatches = scope.report_matches;
   const universe = scopeGuardPatterns(scope.index_patterns, crossProjectSearch);
@@ -236,6 +239,7 @@ export const resolveTier2Targets = async ({
       datasets: scope.discovered,
       report,
       logger,
+      signal,
       onEmptyAnswer: (answer) => {
         emptyAnswer = answer;
       },

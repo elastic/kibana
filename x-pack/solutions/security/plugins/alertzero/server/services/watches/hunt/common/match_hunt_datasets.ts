@@ -287,6 +287,7 @@ export const matchDatasetsWithModel = async ({
   report,
   logger,
   onEmptyAnswer,
+  signal,
 }: {
   model: ScopedModel;
   /** Tier model used when the gateway rejects the pinned template. */
@@ -296,6 +297,8 @@ export const matchDatasetsWithModel = async ({
   logger?: Logger;
   /** Called with what an `empty` result meant, just before it is returned. */
   onEmptyAnswer?: (answer: EmptyDatasetAnswer) => void;
+  /** Stops the model call when the caller's deadline passes. */
+  signal?: AbortSignal;
 }): Promise<MatchDatasetsWithModelResult> => {
   if (datasets.length === 0) {
     onEmptyAnswer?.('no_datasets');
@@ -319,6 +322,7 @@ export const matchDatasetsWithModel = async ({
       schema: datasetMatchSchema,
       prompt: buildPrompt(options, report),
       logger,
+      signal,
       template: {
         id: HUNT_DATASET_MATCH_TEMPLATE_ID,
         version: HUNT_PROMPT_TEMPLATE_VERSION,

@@ -11,6 +11,7 @@ import { isAttachmentNotFoundError } from '@kbn/agent-builder-common';
 import type { HuntCoordinatorResponse, HuntCoordinatorResult } from '@kbn/alertzero-common';
 import {
   ALERTZERO_HUNT_SWEEP_TELEMETRY_PLUGIN_ID,
+  ALERTZERO_HUNT_TECHNOLOGY_GATE_SETTING_ID,
   API_VERSIONS,
   HuntCoordinatorRequestBody,
   INTERNAL_API_ACCESS,
@@ -237,6 +238,19 @@ export const registerHuntCoordinatorRoute = ({
           const esClient = huntEsClient({ getClusterClient, request });
           const reportsEsClient = core.elasticsearch.client.asInternalUser;
           const { getInference, getSearchInferenceEndpoints, mitreDataClient } = getHuntServices();
+          // The coordinator's own no-data decision follows the same per-space switch as the gate
+          // route. A setting that cannot be read counts as off, so a run hunts as before.
+          let technologyGateEnabled = false;
+          try {
+            technologyGateEnabled =
+              (await core.uiSettings.client.get<boolean>(
+                ALERTZERO_HUNT_TECHNOLOGY_GATE_SETTING_ID
+              )) === true;
+          } catch (err) {
+            logger.warn(
+              `hunt_coordinator: could not read the technology check setting: ${messageOf(err)}`
+            );
+          }
 
           const { patterns: indexPatterns, policySkipped } = await resolveHuntUniverse(
             context,
@@ -324,6 +338,7 @@ export const registerHuntCoordinatorRoute = ({
               indexPatterns,
               policySkippedPatterns: policySkipped,
               crossProjectSearch: isCpsEnabled(),
+              technologyGateEnabled,
               run_id: runId,
             },
             attachmentsClient,

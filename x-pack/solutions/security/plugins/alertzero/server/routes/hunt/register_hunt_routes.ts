@@ -14,6 +14,7 @@ import { registerCandidatesRoute } from './candidates';
 import { registerHuntCoordinatorRoute } from './hunt_coordinator';
 import { registerFindOrCreateInvestigationRoute } from './find_or_create_investigation';
 import { registerWriteHuntEvidenceRoute } from './write_hunt_evidence';
+import { registerTechnologyGateRoute } from './technology_gate';
 import { registerHuntThreatIntelSupplyRoutes } from './threat_intel_supply';
 
 /** Registers the hunt routes (index_scope, worker coverage, Tier 1, Tier 2, coordinator, candidates, find-or-create, write-evidence, TI supply). */
@@ -26,5 +27,6 @@ export const registerHuntRoutes = (deps: RouteDependencies): void => {
   registerHuntCoordinatorRoute(deps);
   registerFindOrCreateInvestigationRoute(deps);
   registerWriteHuntEvidenceRoute(deps);
+  registerTechnologyGateRoute(deps);
   registerHuntThreatIntelSupplyRoutes(deps);
 };
