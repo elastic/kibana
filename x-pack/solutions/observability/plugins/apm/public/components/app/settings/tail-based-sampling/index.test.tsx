@@ -1,0 +1,279 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import React from 'react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { TailSamplingResponse } from '@kbn/apm-api-shared';
+import * as fetcherHooks from '../../../../hooks/use_fetcher';
+import { FETCH_STATUS } from '../../../../hooks/use_fetcher';
+import { callApmApi } from '../../../../services/rest/create_call_apm_api';
+import { TailBasedSamplingSettings } from '.';
+
+jest.mock('../../../../services/rest/create_call_apm_api', () => ({
+  callApmApi: jest.fn(),
+}));
+
+let mockFlagEnabled = true;
+let mockCanSave = true;
+const mockToasts = {
+  addSuccess: jest.fn(),
+  addWarning: jest.fn(),
+  addDanger: jest.fn(),
+};
+
+jest.mock('../../../../context/apm_plugin/use_apm_plugin_context', () => ({
+  useApmPluginContext: () => ({
+    core: {
+      featureFlags: {
+        useBooleanValue: (key: string, fallback: boolean) =>
+          key === 'apm.managedTailSamplingEnabled' ? mockFlagEnabled : fallback,
+      },
+      notifications: { toasts: mockToasts },
+      application: { capabilities: { apm: { 'settings:save': mockCanSave } } },
+    },
+  }),
+}));
+
+const mockCallApmApi = callApmApi as jest.MockedFunction<typeof callApmApi>;
+const refetch = jest.fn();
+
+const notSaved: TailSamplingResponse = {
+  saved: false,
+  enabled: false,
+  processor: 'tail_sampling',
+  config: { policies: [] },
+  hash: null,
+};
+
+const savedAndEnabled: TailSamplingResponse = {
+  saved: true,
+  enabled: true,
+  processor: 'tail_sampling',
+  config: {
+    policies: [
+      { name: 'keep-errors', type: 'status_code', status_code: { status_codes: ['ERROR'] } },
+      { name: 'keep-slow', type: 'latency', latency: { threshold_ms: 2000 } },
+      {
+        name: 'sample-the-rest',
+        type: 'probabilistic',
+        probabilistic: { sampling_percentage: 10 },
+      },
+    ],
+  },
+  hash: 'abc',
+  policyState: 'synced',
+  version: 'WzEsMV0=',
+  updatedBy: 'elastic',
+  updatedAt: '2026-12-16T19:50:06.974Z',
+};
+
+function mockFetch(status: FETCH_STATUS, data?: TailSamplingResponse) {
+  jest
+    .spyOn(fetcherHooks, 'useFetcher')
+    .mockReturnValue({ status, data, refetch } as unknown as ReturnType<
+      typeof fetcherHooks.useFetcher
+    >);
+}
+
+const getSwitch = () => screen.getByRole('switch');
+
+describe('TailBasedSamplingSettings', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockFlagEnabled = true;
+    mockCanSave = true;
+  });
+
+  it('renders nothing when apm.managedTailSamplingEnabled is off', () => {
+    mockFlagEnabled = false;
+    mockFetch(FETCH_STATUS.NOT_INITIATED);
+
+    const { container } = render(<TailBasedSamplingSettings />);
+
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it('shows a spinner while loading', () => {
+    mockFetch(FETCH_STATUS.LOADING);
+
+    render(<TailBasedSamplingSettings />);
+
+    expect(screen.getByTestId('apmTailBasedSamplingLoading')).toBeInTheDocument();
+  });
+
+  it('shows an error callout when loading fails', () => {
+    mockFetch(FETCH_STATUS.FAILURE);
+
+    render(<TailBasedSamplingSettings />);
+
+    expect(screen.getByTestId('apmTailBasedSamplingLoadError')).toBeInTheDocument();
+  });
+
+  describe('when nothing is saved', () => {
+    beforeEach(() => mockFetch(FETCH_STATUS.SUCCESS, notSaved));
+
+    it('shows the empty state', () => {
+      render(<TailBasedSamplingSettings />);
+
+      expect(screen.getByTestId('apmTailBasedSamplingEmptyState')).toBeInTheDocument();
+      expect(screen.getByTestId('apmTailBasedSamplingPoliciesTitle')).toHaveTextContent(
+        'Sampling policies (0)'
+      );
+      expect(screen.getByTestId('apmTailBasedSamplingStatusOff')).toBeInTheDocument();
+    });
+
+    it('disables the switch', () => {
+      render(<TailBasedSamplingSettings />);
+
+      expect(getSwitch()).toBeDisabled();
+    });
+
+    it('loads the recommended policies as unsaved changes', () => {
+      render(<TailBasedSamplingSettings />);
+
+      fireEvent.click(screen.getByTestId('apmTailBasedSamplingUseRecommendedButton'));
+
+      expect(screen.queryByTestId('apmTailBasedSamplingEmptyState')).not.toBeInTheDocument();
+      expect(screen.getAllByTestId('apmTailBasedSamplingPolicyRow')).toHaveLength(3);
+      expect(screen.getByTestId('apmTailBasedSamplingStatusEditing')).toBeInTheDocument();
+      expect(screen.getByTestId('apmTailBasedSamplingBottomBar')).toBeInTheDocument();
+    });
+
+    it('goes back to the empty state on Cancel', () => {
+      render(<TailBasedSamplingSettings />);
+
+      fireEvent.click(screen.getByTestId('apmTailBasedSamplingUseRecommendedButton'));
+      fireEvent.click(screen.getByTestId('apmTailBasedSamplingCancelButton'));
+
+      expect(screen.getByTestId('apmTailBasedSamplingEmptyState')).toBeInTheDocument();
+      expect(screen.queryByTestId('apmTailBasedSamplingBottomBar')).not.toBeInTheDocument();
+    });
+
+    it('saves the recommended policies on Apply changes', async () => {
+      mockCallApmApi.mockResolvedValueOnce({
+        ...savedAndEnabled,
+        updatedAt: '2026-12-18T10:00:00.000Z',
+      });
+      render(<TailBasedSamplingSettings />);
+
+      fireEvent.click(screen.getByTestId('apmTailBasedSamplingUseRecommendedButton'));
+      fireEvent.click(screen.getByTestId('apmTailBasedSamplingApplyButton'));
+
+      await waitFor(() =>
+        expect(screen.getByTestId('apmTailBasedSamplingStatusOn')).toBeInTheDocument()
+      );
+      expect(mockCallApmApi).toHaveBeenCalledWith(
+        'PUT /internal/tail_sampling',
+        expect.objectContaining({
+          params: {
+            body: expect.objectContaining({
+              processor: 'tail_sampling',
+              config: { policies: expect.any(Array) },
+            }),
+          },
+        })
+      );
+      // Nothing was saved before, so there is no version to send.
+      const [, options] = mockCallApmApi.mock.calls[0] as unknown as [
+        string,
+        { params: { body: Record<string, unknown> } }
+      ];
+      expect(options.params.body).not.toHaveProperty('version');
+      expect(screen.queryByTestId('apmTailBasedSamplingBottomBar')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('when a config is saved and enabled', () => {
+    beforeEach(() => mockFetch(FETCH_STATUS.SUCCESS, savedAndEnabled));
+
+    it('shows the saved policies and who saved them', () => {
+      render(<TailBasedSamplingSettings />);
+
+      expect(screen.getByTestId('apmTailBasedSamplingStatusOn')).toBeInTheDocument();
+      expect(screen.getAllByTestId('apmTailBasedSamplingPolicyRow')).toHaveLength(3);
+      expect(screen.getByTestId('apmTailBasedSamplingSavedStatus')).toHaveTextContent('Applied');
+      expect(screen.getByTestId('apmTailBasedSamplingSavedStatus')).toHaveTextContent(
+        'by elastic'
+      );
+      expect(getSwitch()).toBeChecked();
+      expect(screen.queryByTestId('apmTailBasedSamplingEmptyState')).not.toBeInTheDocument();
+    });
+
+    it('disables sampling and updates the page from the response', async () => {
+      mockCallApmApi.mockResolvedValueOnce({ ...savedAndEnabled, enabled: false });
+      render(<TailBasedSamplingSettings />);
+
+      fireEvent.click(getSwitch());
+
+      await waitFor(() =>
+        expect(screen.getByTestId('apmTailBasedSamplingStatusOff')).toBeInTheDocument()
+      );
+      expect(mockCallApmApi).toHaveBeenCalledWith('POST /internal/tail_sampling/_disable', {
+        signal: null,
+      });
+      expect(getSwitch()).not.toBeChecked();
+      expect(mockToasts.addSuccess).toHaveBeenCalled();
+      // The policies are kept.
+      expect(screen.getAllByTestId('apmTailBasedSamplingPolicyRow')).toHaveLength(3);
+    });
+
+    it('reloads the settings when disabling hits a conflict', async () => {
+      mockCallApmApi.mockRejectedValueOnce({ body: { statusCode: 409 } });
+      render(<TailBasedSamplingSettings />);
+
+      fireEvent.click(getSwitch());
+
+      await waitFor(() => expect(mockToasts.addWarning).toHaveBeenCalled());
+      expect(refetch).toHaveBeenCalled();
+      expect(screen.getByTestId('apmTailBasedSamplingStatusOn')).toBeInTheDocument();
+    });
+
+    it('shows an error toast when disabling fails', async () => {
+      mockCallApmApi.mockRejectedValueOnce({ body: { statusCode: 500, message: 'boom' } });
+      render(<TailBasedSamplingSettings />);
+
+      fireEvent.click(getSwitch());
+
+      await waitFor(() =>
+        expect(mockToasts.addDanger).toHaveBeenCalledWith(
+          expect.objectContaining({ text: 'boom' })
+        )
+      );
+      expect(refetch).not.toHaveBeenCalled();
+    });
+
+    it('disables the switch without permission to change APM settings', () => {
+      mockCanSave = false;
+      render(<TailBasedSamplingSettings />);
+
+      expect(getSwitch()).toBeDisabled();
+    });
+
+    it('sends the stored version when applying edits', async () => {
+      mockCallApmApi.mockResolvedValueOnce(savedAndEnabled);
+      render(<TailBasedSamplingSettings />);
+
+      fireEvent.click(screen.getAllByTestId('apmTailBasedSamplingDeletePolicyButton')[0]);
+      expect(screen.getAllByTestId('apmTailBasedSamplingPolicyRow')).toHaveLength(2);
+
+      fireEvent.click(screen.getByTestId('apmTailBasedSamplingApplyButton'));
+
+      await waitFor(() => expect(mockCallApmApi).toHaveBeenCalled());
+      expect(mockCallApmApi).toHaveBeenCalledWith(
+        'PUT /internal/tail_sampling',
+        expect.objectContaining({
+          params: {
+            body: expect.objectContaining({
+              version: savedAndEnabled.version,
+              config: { policies: savedAndEnabled.config.policies.slice(1) },
+            }),
+          },
+        })
+      );
+    });
+  });
+});

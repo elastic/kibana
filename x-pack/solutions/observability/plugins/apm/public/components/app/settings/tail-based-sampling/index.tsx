@@ -1,0 +1,244 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import React, { useEffect, useState } from 'react';
+import {
+  EuiBottomBar,
+  EuiButton,
+  EuiCallOut,
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiLoadingSpinner,
+  EuiSpacer,
+  EuiText,
+  EuiTitle,
+} from '@elastic/eui';
+import { i18n } from '@kbn/i18n';
+import type { TailSamplingPolicy, TailSamplingResponse } from '@kbn/apm-api-shared';
+import { APM_MANAGED_TAIL_SAMPLING_ENABLED_FEATURE_FLAG_KEY } from '../../../../../common/apm_feature_flags';
+import { useApmPluginContext } from '../../../../context/apm_plugin/use_apm_plugin_context';
+import { FETCH_STATUS, useFetcher } from '../../../../hooks/use_fetcher';
+import { callApmApi } from '../../../../services/rest/create_call_apm_api';
+import { TailBasedSamplingEmptyState } from './empty_state';
+import { PolicyList } from './policy_list';
+import { getRecommendedPolicies } from './recommended_policies';
+import { SamplingSwitch } from './sampling_switch';
+import { SavedStatus, StatusBadge } from './summary';
+
+export function TailBasedSamplingSettings() {
+  const { core } = useApmPluginContext();
+  const { toasts } = core.notifications;
+  const canSave = !!core.application.capabilities.apm?.['settings:save'];
+  const managedTailBasedSamplingEnabled = core.featureFlags.useBooleanValue(
+    APM_MANAGED_TAIL_SAMPLING_ENABLED_FEATURE_FLAG_KEY,
+    false
+  );
+
+  const { data, status, refetch } = useFetcher(
+    (callApmApi) => {
+      if (!managedTailBasedSamplingEnabled) {
+        return;
+      }
+      return callApmApi('GET /internal/tail_sampling');
+    },
+    [managedTailBasedSamplingEnabled],
+    { preservePreviousData: false }
+  );
+
+  // The latest known saved state: the fetched one, replaced by the response of a save or the switch.
+  const [current, setCurrent] = useState<TailSamplingResponse | undefined>();
+  useEffect(() => {
+    setCurrent(data);
+  }, [data]);
+
+  // Unsaved edits. Undefined while the page shows the saved policies.
+  const [draft, setDraft] = useState<TailSamplingPolicy[] | undefined>();
+  const [isApplying, setIsApplying] = useState(false);
+
+  if (!managedTailBasedSamplingEnabled) {
+    return null;
+  }
+
+  const savedPolicies = current?.saved ? current.config.policies : [];
+  const policies = draft ?? savedPolicies;
+  const hasUnsavedChanges = draft !== undefined;
+
+  const applyChanges = async () => {
+    if (!current || !draft) {
+      return;
+    }
+    setIsApplying(true);
+    try {
+      const response = await callApmApi('PUT /internal/tail_sampling', {
+        signal: null,
+        params: {
+          body: {
+            processor: current.processor,
+            config: { policies: draft },
+            ...(current.version ? { version: current.version } : {}),
+          },
+        },
+      });
+      setCurrent(response);
+      setDraft(undefined);
+      toasts.addSuccess(
+        i18n.translate('xpack.apm.tailBasedSampling.apply.succeeded', {
+          defaultMessage: 'Sampling policies saved.',
+        })
+      );
+    } catch (error) {
+      if (error.body?.statusCode === 409) {
+        // Keep the draft, so the user can apply it again on top of the newer save.
+        toasts.addWarning(
+          i18n.translate('xpack.apm.tailBasedSampling.apply.conflict', {
+            defaultMessage:
+              'The settings were changed by someone else. They have been reloaded. Your changes are kept, so check them and apply again.',
+          })
+        );
+        refetch();
+      } else {
+        toasts.addDanger({
+          title: i18n.translate('xpack.apm.tailBasedSampling.apply.failed', {
+            defaultMessage: 'Could not save the sampling policies',
+          }),
+          text: error.body?.message || error.message,
+        });
+      }
+    } finally {
+      setIsApplying(false);
+    }
+  };
+
+  return (
+    <>
+      <EuiSpacer size="m" />
+      <EuiFlexGroup alignItems="center" gutterSize="m" responsive={false}>
+        <EuiFlexItem grow={false}>
+          <EuiTitle size="m">
+            <h2>
+              {i18n.translate('xpack.apm.tailBasedSampling.pageTitle', {
+                defaultMessage: 'Tail-based sampling',
+              })}
+            </h2>
+          </EuiTitle>
+        </EuiFlexItem>
+        {current && (
+          <EuiFlexItem grow={false}>
+            <StatusBadge enabled={current.enabled} editing={hasUnsavedChanges} />
+          </EuiFlexItem>
+        )}
+      </EuiFlexGroup>
+
+      {status === FETCH_STATUS.FAILURE ? (
+        <>
+          <EuiSpacer size="l" />
+          <EuiCallOut
+            announceOnMount
+            data-test-subj="apmTailBasedSamplingLoadError"
+            color="danger"
+            iconType="error"
+            title={i18n.translate('xpack.apm.tailBasedSampling.loadErrorTitle', {
+              defaultMessage: 'Could not load the tail-based sampling settings',
+            })}
+          />
+        </>
+      ) : !current ? (
+        <>
+          <EuiSpacer size="l" />
+          <EuiLoadingSpinner size="l" data-test-subj="apmTailBasedSamplingLoading" />
+        </>
+      ) : (
+        <>
+          <EuiSpacer size="l" />
+          <SamplingSwitch
+            data={current}
+            hasUnsavedChanges={hasUnsavedChanges}
+            onChange={setCurrent}
+            onConflict={refetch}
+          />
+          {current.saved && (
+            <>
+              <EuiSpacer size="s" />
+              <SavedStatus data={current} />
+            </>
+          )}
+          <EuiSpacer size="l" />
+          <EuiTitle size="s">
+            <h3 data-test-subj="apmTailBasedSamplingPoliciesTitle">
+              {i18n.translate('xpack.apm.tailBasedSampling.policiesTitle', {
+                defaultMessage: 'Sampling policies ({count})',
+                values: { count: policies.length },
+              })}
+            </h3>
+          </EuiTitle>
+          <EuiSpacer size="m" />
+          {policies.length === 0 && !hasUnsavedChanges ? (
+            <TailBasedSamplingEmptyState
+              onUseRecommended={() => setDraft(getRecommendedPolicies())}
+              // TODO: open the policy flyout.
+              onAddCustomPolicy={() => {}}
+            />
+          ) : (
+            <PolicyList
+              policies={policies}
+              onDelete={(index) => setDraft(policies.filter((_, i) => i !== index))}
+              // TODO: open the policy flyout.
+              onAddCustomPolicy={() => {}}
+            />
+          )}
+        </>
+      )}
+
+      {hasUnsavedChanges && (
+        <EuiBottomBar paddingSize="s" data-test-subj="apmTailBasedSamplingBottomBar">
+          <EuiFlexGroup justifyContent="spaceBetween" alignItems="center" responsive={false}>
+            <EuiFlexItem grow={false}>
+              <EuiText size="s">
+                {policies.length === 0
+                  ? i18n.translate('xpack.apm.tailBasedSampling.bottomBar.noPolicies', {
+                      defaultMessage: 'Add at least one policy before you apply your changes.',
+                    })
+                  : i18n.translate('xpack.apm.tailBasedSampling.bottomBar.unsaved', {
+                      defaultMessage: 'You have unsaved changes.',
+                    })}
+              </EuiText>
+            </EuiFlexItem>
+            <EuiFlexItem grow={false}>
+              <EuiFlexGroup gutterSize="s" responsive={false}>
+                <EuiFlexItem grow={false}>
+                  <EuiButton
+                    data-test-subj="apmTailBasedSamplingCancelButton"
+                    color="text"
+                    isDisabled={isApplying}
+                    onClick={() => setDraft(undefined)}
+                  >
+                    {i18n.translate('xpack.apm.tailBasedSampling.bottomBar.cancel', {
+                      defaultMessage: 'Cancel',
+                    })}
+                  </EuiButton>
+                </EuiFlexItem>
+                <EuiFlexItem grow={false}>
+                  <EuiButton
+                    data-test-subj="apmTailBasedSamplingApplyButton"
+                    fill
+                    isLoading={isApplying}
+                    isDisabled={!canSave || policies.length === 0}
+                    onClick={applyChanges}
+                  >
+                    {i18n.translate('xpack.apm.tailBasedSampling.bottomBar.apply', {
+                      defaultMessage: 'Apply changes',
+                    })}
+                  </EuiButton>
+                </EuiFlexItem>
+              </EuiFlexGroup>
+            </EuiFlexItem>
+          </EuiFlexGroup>
+        </EuiBottomBar>
+      )}
+    </>
+  );
+}
