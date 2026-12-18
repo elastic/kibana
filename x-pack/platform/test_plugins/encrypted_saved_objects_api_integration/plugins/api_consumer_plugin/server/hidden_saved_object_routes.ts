@@ -243,7 +243,7 @@ export function registerHiddenSORoutes(
         }),
       },
     },
-    async (context, request, response) => {
+    router.handleLegacyErrors(async (context, request, response) => {
       const [{ savedObjects }] = await core.getStartServices();
       const { type, id } = request.params as any;
       const { attributes, version, references } = request.body as any;
@@ -253,7 +253,7 @@ export function registerHiddenSORoutes(
           .getScopedClient(request, { includedHiddenTypes: hiddenTypes })
           .update(type, id, attributes, options),
       });
-    }
+    })
   );
   router.post(
     {

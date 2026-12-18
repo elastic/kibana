@@ -54,6 +54,9 @@ export default function ({ getService }: FtrProviderContext) {
       });
     }
 
+    const getUndecryptableUpdateErrorMessage = (id: string) =>
+      `Unable to update saved object [${encryptedSavedObjectType}/${id}] because its stored encrypted attributes cannot be decrypted. Provide a value for each encrypted attribute, or set it to null to remove it: Bad Request`;
+
     let savedObjectOriginalAttributes: {
       publicProperty: string;
       publicPropertyStoredEncrypted: string;
@@ -566,33 +569,21 @@ export default function ({ getService }: FtrProviderContext) {
         });
     });
 
-    it('#update succeeds and keeps the stored encrypted attributes if they cannot be decrypted', async () => {
+    it('#update fails and writes nothing if the stored encrypted attributes cannot be decrypted', async () => {
       await corruptSavedObject(savedObject, randomness.string());
       const rawAttributesBeforeUpdate = await getRawSavedObjectAttributes(savedObject);
 
-      const updatedAttributes = { publicProperty: randomness.string() };
       await supertest
         .put(`${getURLAPIBaseURL()}${encryptedSavedObjectType}/${savedObject.id}`)
         .set('kbn-xsrf', 'xxx')
-        .send({ attributes: updatedAttributes })
-        .expect(200);
-
-      expect(await getRawSavedObjectAttributes(savedObject)).to.eql({
-        ...rawAttributesBeforeUpdate,
-        publicProperty: updatedAttributes.publicProperty,
-      });
-
-      await supertest
-        .get(
-          `${getURLAPIBaseURL()}get-decrypted-as-internal-user/${encryptedSavedObjectType}/${
-            savedObject.id
-          }`
-        )
+        .send({ attributes: { publicProperty: randomness.string() } })
         .expect(400, {
           statusCode: 400,
           error: 'Bad Request',
-          message: 'Failed to decrypt attributes',
+          message: getUndecryptableUpdateErrorMessage(savedObject.id),
         });
+
+      expect(await getRawSavedObjectAttributes(savedObject)).to.eql(rawAttributesBeforeUpdate);
     });
 
     it('#update makes an object decryptable again if all encrypted attributes are replaced', async () => {
@@ -621,6 +612,38 @@ export default function ({ getService }: FtrProviderContext) {
         ...savedObjectOriginalAttributes,
         ...updatedAttributes,
         publicProperty: corruptedPublicProperty,
+      });
+    });
+
+    it('#update removes the encrypted attributes that are set to `null` and makes the object decryptable again', async () => {
+      await corruptSavedObject(savedObject, randomness.string());
+
+      const updatedPublicProperty = randomness.string();
+      await supertest
+        .put(`${getURLAPIBaseURL()}${encryptedSavedObjectType}/${savedObject.id}`)
+        .set('kbn-xsrf', 'xxx')
+        .send({
+          attributes: {
+            publicProperty: updatedPublicProperty,
+            publicPropertyStoredEncrypted: null,
+            privateProperty: null,
+          },
+        })
+        .expect(200);
+
+      const { body: decryptedResponse } = await supertest
+        .get(
+          `${getURLAPIBaseURL()}get-decrypted-as-internal-user/${encryptedSavedObjectType}/${
+            savedObject.id
+          }`
+        )
+        .expect(200);
+
+      expect(decryptedResponse.attributes).to.eql({
+        publicProperty: updatedPublicProperty,
+        publicPropertyExcludedFromAAD: savedObjectOriginalAttributes.publicPropertyExcludedFromAAD,
+        publicPropertyStoredEncrypted: null,
+        privateProperty: null,
       });
     });
 
@@ -718,7 +741,13 @@ export default function ({ getService }: FtrProviderContext) {
       });
     });
 
-    it('#bulkUpdate succeeds and keeps the stored encrypted attributes if they cannot be decrypted', async () => {
+    it('#bulkUpdate returns an error for an object whose stored encrypted attributes cannot be decrypted and updates the other objects', async () => {
+      const { body: otherSavedObject } = await supertest
+        .post(`${getURLAPIBaseURL()}${encryptedSavedObjectType}`)
+        .set('kbn-xsrf', 'xxx')
+        .send({ attributes: savedObjectOriginalAttributes })
+        .expect(200);
+
       await corruptSavedObject(savedObject, randomness.string());
       const rawAttributesBeforeUpdate = await getRawSavedObjectAttributes(savedObject);
 
@@ -732,12 +761,32 @@ export default function ({ getService }: FtrProviderContext) {
             id: savedObject.id,
             attributes: { publicProperty: updatedPublicProperty },
           },
+          {
+            type: encryptedSavedObjectType,
+            id: otherSavedObject.id,
+            attributes: { publicProperty: updatedPublicProperty },
+          },
         ])
         .expect(200);
 
-      expect(bulkUpdateResponse.saved_objects[0].error).to.be(undefined);
-      expect(await getRawSavedObjectAttributes(savedObject)).to.eql({
-        ...rawAttributesBeforeUpdate,
+      expect(bulkUpdateResponse.saved_objects).to.have.length(2);
+      expect(bulkUpdateResponse.saved_objects[0].error).to.eql({
+        statusCode: 400,
+        error: 'Bad Request',
+        message: getUndecryptableUpdateErrorMessage(savedObject.id),
+      });
+      expect(await getRawSavedObjectAttributes(savedObject)).to.eql(rawAttributesBeforeUpdate);
+
+      expect(bulkUpdateResponse.saved_objects[1].error).to.be(undefined);
+      const { body: otherDecryptedResponse } = await supertest
+        .get(
+          `${getURLAPIBaseURL()}get-decrypted-as-internal-user/${encryptedSavedObjectType}/${
+            otherSavedObject.id
+          }`
+        )
+        .expect(200);
+      expect(otherDecryptedResponse.attributes).to.eql({
+        ...savedObjectOriginalAttributes,
         publicProperty: updatedPublicProperty,
       });
     });
