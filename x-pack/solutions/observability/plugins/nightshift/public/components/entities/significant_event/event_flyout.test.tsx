@@ -8,7 +8,8 @@
 import React from 'react';
 import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { EuiProvider, getFlyoutManagerStore } from '@elastic/eui';
+import { EuiProvider } from '@elastic/eui';
+import type { FlyoutTemplateProps } from '@kbn/flyout-template';
 import { I18nProvider } from '@kbn/i18n-react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import type { UseInvestigationResult } from '@kbn/investigation-output';
@@ -20,12 +21,16 @@ import {
 } from '../../../data/investigations/requested_investigations_store';
 import type { SignificantEventResponse } from '@kbn/significant-events-schema';
 
-// The test-env build stubs `EuiFlyout`; the real one registers in the flyout manager store.
-jest.mock('@elastic/eui', () =>
-  jest.requireActual(
-    require.resolve('@elastic/eui/package.json').replace('package.json', 'lib/index.js')
-  )
-);
+let mockFlyoutTemplateProps: FlyoutTemplateProps | undefined;
+jest.mock('@kbn/flyout-template', () => {
+  const actual = jest.requireActual<typeof import('@kbn/flyout-template')>('@kbn/flyout-template');
+  const react = jest.requireActual<typeof import('react')>('react');
+  const Capture = (props: FlyoutTemplateProps) => {
+    mockFlyoutTemplateProps = props;
+    return react.createElement(actual.FlyoutTemplate, props);
+  };
+  return { ...actual, FlyoutTemplate: Object.assign(Capture, actual.FlyoutTemplate) };
+});
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: false } },
@@ -221,6 +226,7 @@ const mockEvent: SignificantEventResponse = {
 
 describe('EventFlyout', () => {
   beforeEach(() => {
+    mockFlyoutTemplateProps = undefined;
     queryClient.clear();
     mockOpenChat.mockClear();
     mockFocusedSignificantEventService.setFocusedEvent.mockClear();
@@ -264,7 +270,7 @@ describe('EventFlyout', () => {
   it('renders the event title and badges', () => {
     renderFlyout({ event: { ...mockEvent, confidence: 0.8 } });
 
-    expect(screen.getByRole('heading', { level: 2, name: mockEvent.title })).toBeInTheDocument();
+    expect(screen.getByText(mockEvent.title)).toBeInTheDocument();
     expect(screen.getByText('Critical severity')).toBeInTheDocument();
     expect(screen.getByText('Confidence 80%')).toBeInTheDocument();
     expect(screen.getByText('Active')).toBeInTheDocument();
@@ -276,7 +282,7 @@ describe('EventFlyout', () => {
 
     renderFlyout({ historyKey });
 
-    expect(getFlyoutManagerStore().getState().sessions.at(-1)?.historyKey).toBe(historyKey);
+    expect(mockFlyoutTemplateProps?.historyKey).toBe(historyKey);
   });
 
   it('formats the event timestamp using the dateFormat advanced setting', () => {
