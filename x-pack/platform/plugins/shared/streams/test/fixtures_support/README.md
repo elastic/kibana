@@ -8,25 +8,25 @@ A test that calls the real stats route needs two things from the stack. It needs
 
 A recording is a folder in `test/fixtures/recordings/<name>/`.
 
-| File | What it is |
-| --- | --- |
-| `distributor.json` | What streams-config-distributor answered when Kibana validated and published the unit. |
-| `unit.json` | The unit that the recording replays. |
-| `metrics/data.json.gz` | The documents of `metrics-streams.otel-default` in `es_archiver` format. |
-| `metrics/mappings.json` | The mappings of that stream when it was recorded. |
-| `expected_stats.json` | The answer of the real stats route for the same metrics, for a request with no options. |
+| File                                | What it is                                                                                                                                                                                                                              |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `distributor.json`                  | What streams-config-distributor answered when Kibana validated and published the unit.                                                                                                                                                  |
+| `unit.json`                         | The unit that the recording replays.                                                                                                                                                                                                    |
+| `metrics/data.json.gz`              | The documents of `metrics-streams.otel-default` in `es_archiver` format.                                                                                                                                                                |
+| `metrics/mappings.json`             | The mappings of that stream when it was recorded.                                                                                                                                                                                       |
+| `expected_stats.json`               | The answer of the real stats route for the same metrics, for a request with no options.                                                                                                                                                 |
 | `expected_stats_with_includes.json` | The answer for the same window to a request that names every component and sets every `include` option (the delivery series of destinations and the requests series of sources). `componentsWithAllIncludes(unit)` builds that request. |
-| `manifest.json` | One sentence that says what state the recording holds, and where each part came from. |
+| `manifest.json`                     | One sentence that says what state the recording holds, and where each part came from.                                                                                                                                                   |
 
 ## The recordings
 
 Name a recording for the state it holds. One state, one recording, one Jest integration test file.
 
-| Recording | State | Recorded with |
-| --- | --- | --- |
-| `all_components_successful_traffic` | Every request succeeds, so every failure rate is 0. | `seed`, then valid traffic. |
-| `source_rejecting_malformed_requests` | The source answers HTTP 400 to about a quarter of the requests. The destinations stay healthy. | `seed`, then valid traffic mixed with bodies that are not valid OTLP JSON. |
-| `destinations_rejecting_authentication` | Both destinations deliver, then every item is rejected with 401. | `seed`, valid traffic, then the shared destination API key is invalidated, then more traffic. |
+| Recording                               | State                                                                                          | Recorded with                                                                                 |
+| --------------------------------------- | ---------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `all_components_successful_traffic`     | Every request succeeds, so every failure rate is 0.                                            | `seed`, then valid traffic.                                                                   |
+| `source_rejecting_malformed_requests`   | The source answers HTTP 400 to about a quarter of the requests. The destinations stay healthy. | `seed`, then valid traffic mixed with bodies that are not valid OTLP JSON.                    |
+| `destinations_rejecting_authentication` | Both destinations deliver, then every item is rejected with 401.                               | `seed`, valid traffic, then the shared destination API key is invalidated, then more traffic. |
 
 ## How replay works
 
@@ -39,27 +39,30 @@ The mock is strict. A request with no recorded answer fails with a message that 
 
 ## Where the code is
 
-| Path | Role |
-| --- | --- |
-| `distributor/recording.ts` | The recording format and the request matching. It has no I/O. |
-| `distributor/replay_handlers.ts` | Answers requests from a recording. |
-| `distributor/distributor_mock.ts` | Starts and stops the mock on port 9100. |
-| `distributor/recording_proxy.ts` | Records the real distributor. |
-| `metrics/rebase_recorded_metrics.ts` | Shifts timestamps and stamps the unit id. |
-| `metrics/read_archive.ts`, `load_recorded_metrics.ts` | Read an archive and load it into the data stream. |
-| `metrics/save_archive.ts` | Writes an archive from a running stack. |
-| `metrics/stats_paths.ts` | Flattens stats to one line per value, moves series buckets in time, and reads series for checks. |
-| `recordings.ts` | Reads the files of a recording. |
-| `replay_metrics.ts` | One call that loads a recording's metrics into Elasticsearch and returns the unit id and the window. |
-| `unit_secrets.ts` | Dummy secret values for the credential names of a recorded unit. |
-| `cli/` | The `streams_fixtures` command. |
+| Path                                                  | Role                                                                                                 |
+| ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `distributor/recording.ts`                            | The recording format and the request matching. It has no I/O.                                        |
+| `distributor/replay_handlers.ts`                      | Answers requests from a recording.                                                                   |
+| `distributor/distributor_mock.ts`                     | Starts and stops the mock on port 9100.                                                              |
+| `distributor/recording_proxy.ts`                      | Records the real distributor.                                                                        |
+| `metrics/rebase_recorded_metrics.ts`                  | Shifts timestamps and stamps the unit id.                                                            |
+| `metrics/read_archive.ts`, `load_recorded_metrics.ts` | Read an archive and load it into the data stream.                                                    |
+| `metrics/save_archive.ts`                             | Writes an archive from a running stack.                                                              |
+| `metrics/stats_paths.ts`                              | Flattens stats to one line per value, moves series buckets in time, and reads series for checks.     |
+| `recordings.ts`                                       | Reads the files of a recording.                                                                      |
+| `replay_metrics.ts`                                   | One call that loads a recording's metrics into Elasticsearch and returns the unit id and the window. |
+| `unit_secrets.ts`                                     | Dummy secret values for the credential names of a recorded unit.                                     |
+| `cli/`                                                | The `streams_fixtures` command.                                                                      |
 
 ## Use a recording in a test
 
 Every test type follows one pattern. The test loads a recording's metrics with `replayRecordedMetrics`, asks the real code for stats over the returned window, and compares the answer with `expectedStats`. It removes the metrics in `afterAll`.
 
 ```ts
-const replayed = await replayRecordedMetrics({ esClient, recording: 'all_components_successful_traffic' });
+const replayed = await replayRecordedMetrics({
+  esClient,
+  recording: "all_components_successful_traffic",
+});
 
 const stats = await statsClient.getStats({
   unitId: replayed.unitId,
@@ -110,6 +113,7 @@ node scripts/jest x-pack/platform/plugins/shared/streams/test/fixtures_support
 This runs the real `UnitStatsClient` against a real Elasticsearch that the test starts. It needs no Kibana and no Docker. Each state has one test file, named for the state: `unit_all_components_successful_traffic.test.ts`, `unit_source_rejecting_malformed_requests.test.ts` and `unit_destinations_rejecting_authentication.test.ts`. Each file checks its recording three ways (see above). The shared step and the rules for any recording are in `server/integration_tests/replay_unit_stats.ts`.
 
 To add a state:
+
 1. Record it.
 2. Copy the test file of the closest state.
 3. Replace the recording name and the hand-verified numbers.
@@ -120,7 +124,7 @@ node scripts/jest_integration --config x-pack/platform/plugins/shared/streams/je
 
 ### Scout
 
-There is no Scout API test on a recording. The FTR test covers the same route checks. Scout is for the UI, where a browser shows what an API test cannot: the numbers that a person sees on the Map.
+For Scout tests we leverage being able to load the UI with this data and unit state and test expected behaviors there.
 
 The node stats specs are in `streams_app/test/scout_streams_v2/ui/tests/`, one file per state:
 
@@ -138,9 +142,10 @@ A Scout run stops local dev Elasticsearch containers with the same names as FTR.
 
 ### FTR test
 
-FTR tests are organized by endpoint. `apis/streams/unit_stats.ts` tests `POST /internal/streams/unit/{id}/_stats`, and a later `unit_health.ts` would test `_health` with the same setup. It is written and not yet run. The recording is setup. `helpers/replayed_unit.ts` stores the recorded unit through the real `PUT` route and a mock distributor, and loads the metrics. It asserts nothing. The config `oblt.streams_unit.feature_flag.serverless.config.ts` sets the distributor URL and the mock encryption key, and it is registered in `.buildkite/ftr-manifests/ftr_base_serverless_configs.yml`.
+FTR tests are organized by endpoint. `apis/streams/unit_stats.ts` tests `POST /internal/streams/unit/{id}/_stats`, and a later `unit_health.ts` would test `_health` with the same setup. The recording is setup. `helpers/replayed_unit.ts` stores the recorded unit through the real `PUT` route and a mock distributor, and loads the metrics. It asserts nothing. The config `oblt.streams_unit.feature_flag.serverless.config.ts` sets the distributor URL and the mock encryption key, and it is registered in `.buildkite/ftr-manifests/ftr_base_serverless_configs.yml`.
 
 The tests check what only real data shows, through the whole route:
+
 - The answer equals the one the real stack gave, for a request with no options and for one with every `include` option.
 - A narrower window counts fewer items, and a window before the recording reports no data.
 
@@ -168,6 +173,7 @@ node scripts/streams_fixtures.js record all_components_successful_traffic \
 The `--run` command is yours. It can be `streams_full_dev.sh traffic --count 30`, or a publish and traffic command from the Streams dev CLI. It must publish the unit through Kibana, so the proxy sees the save. It must also exit when the traffic ends.
 
 `record` does these steps:
+
 - It starts capture on the proxy, and runs your command.
 - It waits for the last metrics to reach Elasticsearch (`--flush-seconds`, default 45).
 - It stops capture and writes `distributor.json`. It reads `unit.json` from the unit that the proxy saw.
@@ -183,6 +189,7 @@ Run `node scripts/streams_fixtures.js` to see every option.
 ### Record a failure state
 
 Make the failure in the `--run` command, after it publishes the unit.
+
 - **Source rejects requests.** Post a body that is not valid OTLP JSON (`not json`) to the source URL, for example `http://localhost:14318/sources/otlp/input/v1/logs`. The source answers 400. The local source does not check API keys, so a bad key gives no failure.
 - **Destinations reject authentication.** Send healthy traffic, then invalidate the shared destination key with `DELETE /_security/api_key` and the body `{"name":"streams-full-dev"}`, then send more traffic. The key stays invalid. Run `streams_full_dev.sh seed` afterwards to mint a new one and restore the local stack.
 
