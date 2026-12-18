@@ -15,7 +15,7 @@ import { ResponseSizeLimitError } from './errors';
 import type { BaseStep, RunStepResult } from './node_implementation';
 import { BaseAtomicNodeImplementation } from './node_implementation';
 import type { ConnectorExecutor } from '../connector_executor';
-import { findReferencedSecretNames } from '../secrets/find_referenced_secret_names';
+import { findReferencedSecrets } from '../secrets/referenced_secrets';
 import type { StepExecutionRuntime } from '../workflow_context_manager/step_execution_runtime';
 import type { WorkflowExecutionRuntimeManager } from '../workflow_context_manager/workflow_execution_runtime_manager';
 import type { IWorkflowEventLogger } from '../workflow_event_logger';
@@ -97,7 +97,7 @@ export class ConnectorStepImpl extends BaseAtomicNodeImplementation<ConnectorSte
     return (
       Boolean(workflowSecrets) &&
       canStepUseSecrets(this.step.type) &&
-      findReferencedSecretNames(this.step.with).length > 0
+      findReferencedSecrets(this.step.with).names.length > 0
     );
   }
 
@@ -108,7 +108,7 @@ export class ConnectorStepImpl extends BaseAtomicNodeImplementation<ConnectorSte
     if (!workflowSecrets || !canStepUseSecrets(this.step.type)) {
       return contextManager.renderObjectAccordingToContextAsync(template);
     }
-    const names = findReferencedSecretNames(this.step.with);
+    const { names } = findReferencedSecrets(this.step.with);
     if (names.length === 0) {
       return contextManager.renderObjectAccordingToContextAsync(template);
     }

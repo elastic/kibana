@@ -256,13 +256,25 @@ describe('loadWorkflowSecrets', () => {
     expect(secretsStart.getResolver).not.toHaveBeenCalled();
   });
 
-  it('fails before reading when the definition uses secrets that its YAML does not', async () => {
+  it('fails before reading when the definition uses secrets otherwise than its YAML', async () => {
     const secretsStart = startOf(resolverOf({}));
-    const yaml = stringify({ steps: [httpStep('https://x')] });
 
     await expect(
-      load({ steps: [httpStep('https://x/{{ secrets.token }}')], yaml, secretsStart })
+      load({
+        steps: [httpStep('https://x/{{ secrets.token }}')],
+        yaml: stringify({ steps: [httpStep('https://x')] }),
+        secretsStart,
+      })
     ).rejects.toThrow('The workflow of this run uses secrets that its YAML does not: "token".');
+    await expect(
+      load({
+        steps: [httpStep('https://x/{{ secrets.token | upcase }}')],
+        yaml: stringify({ steps: [httpStep('https://x/{{ secrets.token }}')] }),
+        secretsStart,
+      })
+    ).rejects.toThrow(
+      'The workflow of this run transforms secrets that its YAML uses as they are.'
+    );
     expect(secretsStart.getResolver).not.toHaveBeenCalled();
   });
 

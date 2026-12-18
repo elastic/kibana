@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { findReferencedSecretNames, usesSecrets } from './find_referenced_secret_names';
+import { findReferencedSecrets, usesSecrets } from './referenced_secrets';
 
 describe('usesSecrets', () => {
   it('finds a use of secrets at any depth', () => {
@@ -17,14 +17,23 @@ describe('usesSecrets', () => {
   });
 });
 
-describe('findReferencedSecretNames', () => {
+describe('findReferencedSecrets', () => {
   it('finds each name once, in every string at any depth', () => {
     expect(
-      findReferencedSecretNames({
+      findReferencedSecrets({
         url: 'https://x/{{ secrets.token }}',
         headers: [{ a: '{{ secrets.token }}', b: '{{ secrets.other_key }}' }],
         note: '{{ inputs.secrets.ignored }}',
       })
-    ).toEqual(['token', 'other_key']);
+    ).toEqual({ names: ['token', 'other_key'], transformsSecrets: false });
+  });
+
+  it('finds a transform in any string, even one that names no secret', () => {
+    expect(
+      findReferencedSecrets({
+        url: 'https://x/{{ secrets.token }}',
+        headers: [{ a: '{{ secrets[inputs.key] }}' }],
+      })
+    ).toEqual({ names: ['token'], transformsSecrets: true });
   });
 });

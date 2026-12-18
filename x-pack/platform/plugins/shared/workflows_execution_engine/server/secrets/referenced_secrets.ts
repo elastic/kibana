@@ -6,6 +6,7 @@
  */
 
 import { analyzeSecretsInText } from '@kbn/workflows-yaml';
+import type { SecretsInText } from '@kbn/workflows-yaml';
 
 const collectStrings = (value: unknown): string[] => {
   if (typeof value === 'string') {
@@ -25,9 +26,13 @@ export const usesSecrets = (value: unknown): boolean =>
   collectStrings(value).some((text) => analyzeSecretsInText(text) !== undefined);
 
 /**
- * Returns the names written as `secrets.<name>` in the templates of a value, as the rules of
- * `@kbn/workflows-yaml` read them.
+ * Returns how the templates of a value use secrets, as the rules of `@kbn/workflows-yaml` read
+ * them: each name once, and whether any template transforms a secret.
  */
-export const findReferencedSecretNames = (template: unknown): string[] => [
-  ...new Set(collectStrings(template).flatMap((text) => analyzeSecretsInText(text)?.names ?? [])),
-];
+export const findReferencedSecrets = (value: unknown): SecretsInText => {
+  const uses = collectStrings(value).flatMap((text) => analyzeSecretsInText(text) ?? []);
+  return {
+    names: [...new Set(uses.flatMap(({ names }) => names))],
+    transformsSecrets: uses.some(({ transformsSecrets }) => transformsSecrets),
+  };
+};
