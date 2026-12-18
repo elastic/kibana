@@ -299,10 +299,86 @@ describe('selfHttp', () => {
         selfHttp: { ssl: { certificateAuthorities: '/path/to/ca.pem' } },
       },
     },
+    {
+      name: 'HTTP self URL and HTTPS public base URL',
+      value: {
+        publicBaseUrl: 'https://kibana.example.com',
+        selfHttp: {
+          url: 'http://kibana.internal.example.com',
+          ssl: { certificateAuthorities: '/path/to/ca.pem' },
+        },
+      },
+    },
   ])('rejects outbound certificate authorities with $name', ({ value }) => {
     expect(() => config.schema.validate(value)).toThrow(
-      '[selfHttp.ssl.certificateAuthorities] can only be used when [selfHttp.target] is [auto] and [publicBaseUrl] uses HTTPS'
+      '[selfHttp.ssl.certificateAuthorities] can only be used when [selfHttp.target] is [auto] and [selfHttp.url] or [publicBaseUrl] uses HTTPS'
     );
+  });
+
+  test('accepts outbound certificate authorities for an HTTPS self URL', () => {
+    expect(
+      config.schema.validate({
+        selfHttp: {
+          url: 'https://kibana.internal.example.com',
+          ssl: { certificateAuthorities: ['/path/to/ca.pem'] },
+        },
+      }).selfHttp.ssl.certificateAuthorities
+    ).toEqual(['/path/to/ca.pem']);
+  });
+
+  describe('url', () => {
+    test('is not set by default', () => {
+      expect(config.schema.validate({}).selfHttp.url).toBeUndefined();
+    });
+
+    test.each([
+      { value: { selfHttp: { url: 'https://kibana.internal.example.com' } } },
+      { value: { selfHttp: { url: 'https://kibana.internal.example.com:9243/' } } },
+      { value: { selfHttp: { url: 'http://kibana.internal.example.com/foo' }, basePath: '/foo' } },
+      {
+        value: {
+          publicBaseUrl: 'https://kibana.example.com',
+          selfHttp: { url: 'https://kibana.internal.example.com' },
+        },
+      },
+    ])('accepts $value', ({ value }) => {
+      expect(config.schema.validate(value).selfHttp.url).toBe(value.selfHttp.url);
+    });
+
+    test.each(['kibana.internal.example.com', '//kibana.internal.example.com', 'ftp://host'])(
+      'rejects %s',
+      (selfUrl) => {
+        expect(() => config.schema.validate({ selfHttp: { url: selfUrl } })).toThrow(
+          '[selfHttp.url]: expected URI with scheme [http|https].'
+        );
+      }
+    );
+
+    test.each(['https://host/?a=b', 'https://host/#a', 'https://user:pass@host'])(
+      'rejects %s because it has more than a protocol, host, port, and pathname',
+      (selfUrl) => {
+        expect(() => config.schema.validate({ selfHttp: { url: selfUrl } })).toThrow(
+          '[selfHttp.url] may only contain a protocol, host, port, and pathname'
+        );
+      }
+    );
+
+    test('rejects a URL that does not contain the basePath', () => {
+      expect(() =>
+        config.schema.validate({
+          basePath: '/foo',
+          selfHttp: { url: 'https://kibana.internal.example.com/' },
+        })
+      ).toThrow('[selfHttp.url] must contain the [basePath]: / !== /foo');
+    });
+
+    test('rejects a URL with the local target', () => {
+      expect(() =>
+        config.schema.validate({
+          selfHttp: { url: 'https://kibana.internal.example.com', target: 'local' },
+        })
+      ).toThrow('[selfHttp.url] can only be used when [selfHttp.target] is [auto]');
+    });
   });
 
   test('rejects unsupported targets', () => {
