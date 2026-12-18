@@ -17,6 +17,7 @@ import {
 } from '@kbn/inference-tracing';
 import type { BaseLLM } from '@langchain/core/language_models/llms';
 import { FakeLLM } from '@langchain/core/utils/testing';
+import { ModelRefusalError } from '@kbn/langchain/server';
 
 import { getDefaultAttackDiscoveryGraph } from '.';
 import { getRawAttackDiscoveriesMock } from '../../../__mocks__/raw_attack_discoveries';
@@ -104,5 +105,79 @@ describe('default attack discovery graph with a real tracer', () => {
     expect(generateSpans[0].attributes['attack_discovery.hallucination_failures']).toBe(1);
     expect(refineSpans[0].attributes['attack_discovery.generation_attempts']).toBe(3);
     expect(refineSpans[0].attributes['attack_discovery.refinements_count']).toBe(1);
+  });
+
+  describe('when the model refuses', () => {
+    const refusal = () =>
+      new ModelRefusalError({
+        connectorId: 'mock-connector',
+        partialContentLength: 0,
+        refusal: 'The response was stopped by the provider content filter.',
+      });
+
+    const getGraph = (responses: Array<string | Error | (() => never)>) => {
+      const fake = new FakeLLM({ response: '' });
+      fake._call = async () => {
+        const next = responses.shift();
+        if (next instanceof Error) {
+          throw next;
+        }
+        return typeof next === 'function' ? next() : (next ?? '');
+      };
+
+      return getDefaultAttackDiscoveryGraph({
+        anonymizationFields: [],
+        esClient: {} as ElasticsearchClient,
+        llm: fake as unknown as BaseLLM,
+        prompts,
+        size: 10,
+      });
+    };
+
+    const invoke = (graph: ReturnType<typeof getGraph>, signal?: AbortSignal) =>
+      withActiveInferenceSpan('attack_discovery.graph', {}, () =>
+        graph.invoke(
+          { anonymizedDocuments: [{ metadata: {}, pageContent: 'alert 1' }] },
+          { signal }
+        )
+      );
+
+    it('in the refine call, ends with the unrefined results and marks the refine span', async () => {
+      const graph = getGraph([getRawAttackDiscoveriesMock(), refusal()]);
+
+      const result = await invoke(graph);
+
+      expect(result.insights).toHaveLength(
+        JSON.parse(getRawAttackDiscoveriesMock()).insights.length
+      );
+      expect(result.errors).toHaveLength(1);
+
+      const refineSpans = exporter
+        .getFinishedSpans()
+        .filter(({ name }) => name === 'attack_discovery.refine');
+      expect(refineSpans).toHaveLength(1);
+      expect(refineSpans[0].attributes['attack_discovery.refine_refusal_fallback']).toBe(true);
+    });
+
+    it('in the generate call, still fails the run', async () => {
+      const graph = getGraph([refusal()]);
+
+      await expect(invoke(graph)).rejects.toThrow('refused to complete the response');
+    });
+
+    it('aborts the run when the signal is aborted during the refine call', async () => {
+      const controller = new AbortController();
+      const abortError = new Error('This operation was aborted');
+      abortError.name = 'AbortError';
+      const graph = getGraph([
+        getRawAttackDiscoveriesMock(),
+        () => {
+          controller.abort();
+          throw abortError;
+        },
+      ]);
+
+      await expect(invoke(graph, controller.signal)).rejects.toThrow();
+    });
   });
 });

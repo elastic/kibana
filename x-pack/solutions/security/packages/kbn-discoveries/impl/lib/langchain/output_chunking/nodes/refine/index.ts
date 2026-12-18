@@ -7,7 +7,9 @@
 
 import type { BaseLLM } from '@langchain/core/language_models/llms';
 import type { Logger } from '@kbn/core/server';
+import { isModelRefusalError } from '@kbn/langchain/server';
 import type { ZodType } from '@kbn/zod/v4';
+import { trace } from '@opentelemetry/api';
 
 import type { BaseGraphState, GraphInsightTypes } from '../../../../types';
 import { discardPreviousRefinements } from './helpers/discard_previous_refinements';
@@ -27,15 +29,25 @@ import { getUseUnrefinedResults } from './helpers/get_use_unrefined_results';
 import { parseCombinedOrThrow } from '../helpers/parse_combined_or_throw';
 import { handleModelRefusal } from '../helpers/handle_model_refusal';
 
+/** Span attribute set on the active refine span when a refusal made the node return the unrefined results. */
+export const REFINE_REFUSAL_FALLBACK_ATTRIBUTE = 'attack_discovery.refine_refusal_fallback';
+
 export const getRefineNode = <T extends GraphInsightTypes>({
   llm,
   logger,
+  onRefusal = 'throw',
   responseIsHallucinated,
   generationSchema,
   completeWithTemplate,
 }: {
   llm: BaseLLM;
   logger?: Logger;
+  /**
+   * What to do when the model refuses (for example a `content_filter` finish) in the refine call:
+   * `throw` (default) ends the run with an error, `useUnrefined` returns the unrefined results of
+   * the generate call instead, when there are any. Other errors keep their own retry handling.
+   */
+  onRefusal?: 'throw' | 'useUnrefined';
   responseIsHallucinated: (response: string) => boolean;
   generationSchema: ZodType<{ insights: T[] }>;
   completeWithTemplate?: AttackDiscoveryTemplateCompletion;
@@ -153,6 +165,22 @@ export const getRefineNode = <T extends GraphInsightTypes>({
         refinements: [...refinements, partialResponse],
       };
     } catch (error) {
+      if (onRefusal === 'useUnrefined' && isModelRefusalError(error) && unrefinedResults != null) {
+        const fallbackMessage = `refine node received a model refusal on attempt ${generationAttempts} (connector: ${error.connectorId}); using the unrefined results from the generate call`;
+
+        // the provider's own refusal text is model output, so it's kept out of the message and logged at debug only:
+        logger?.debug(() => `refine node refusal text: ${error.refusal}`);
+        logger?.warn(fallbackMessage);
+        trace.getActiveSpan()?.setAttribute(REFINE_REFUSAL_FALLBACK_ATTRIBUTE, true);
+
+        return {
+          ...state,
+          insights: unrefinedResults,
+          errors: [...state.errors, fallbackMessage],
+          // generationAttempts is left as is: the run has its results, so this call must not count towards the retry limit
+        };
+      }
+
       handleModelRefusal({ error, logger, nodeName: 'refine', state });
 
       const parsingError = `refine node is unable to parse (${llm._llmType()}) response from attempt ${generationAttempts}; (this may be an incomplete response from the model): ${error}`;
