@@ -41,8 +41,6 @@ export interface KibanaEuiProviderProps extends Pick<EuiProviderProps<{}>, 'modi
    * resolves its nearest ancestor `EuiBreakpointContainer` synchronously on the first render.
    */
   mountElement?: HTMLElement | null;
-  /** Overrides the default `EuiFlyout` container selector (`#app-main-container`). */
-  flyoutContainer?: string;
 }
 
 const sharedCacheOptions = {
@@ -151,7 +149,6 @@ export const KibanaEuiProvider: FC<PropsWithChildren<KibanaEuiProviderProps>> = 
   colorMode: colorModeProp,
   modify,
   mountElement,
-  flyoutContainer,
   children,
 }) => {
   const { theme$ } = theme;
@@ -194,20 +191,6 @@ export const KibanaEuiProvider: FC<PropsWithChildren<KibanaEuiProviderProps>> = 
   // elsewhere.  Should be a passive addition to anyone using the older theme provider(s).
   const globalStyles = globalStylesProp === false ? false : undefined;
 
-  const resolvedComponentDefaults = useMemo(
-    () =>
-      flyoutContainer
-        ? {
-            ...componentDefaults,
-            EuiFlyout: {
-              ...componentDefaults.EuiFlyout,
-              container: flyoutContainer,
-            },
-          }
-        : componentDefaults,
-    [flyoutContainer]
-  );
-
   return (
     <EuiProvider
       {...{
@@ -218,7 +201,7 @@ export const KibanaEuiProvider: FC<PropsWithChildren<KibanaEuiProviderProps>> = 
         utilityClasses: globalStyles,
         highContrastMode,
         theme: _theme,
-        componentDefaults: resolvedComponentDefaults,
+        componentDefaults,
       }}
     >
       <EuiBreakpointScope element={resolvedElement}>

@@ -13,9 +13,12 @@ import React, { useEffect, useState } from 'react';
 import useUnmount from 'react-use/lib/useUnmount';
 
 /**
- * Matches EuiFlyout's `pushMinBreakpoint="xl"` check (viewport width when portalled without a
- * `container` prop) instead of container-scoped `useIsWithinMinBreakpoint`, so push-flyout a11y
- * props stay in sync with EuiFlyout's actual push vs. overlay mode.
+ * Uses viewport width instead of container-scoped `useIsWithinMinBreakpoint('xl')`, which
+ * flips to `false` as soon as a pushed flyout narrows `#app-main-container`'s content-box.
+ * Preserves pre-container-query viewport behavior until EUI exposes resolved push state directly
+ * (see https://github.com/elastic/eui/issues/10497; note that Kibana's default
+ * `EuiFlyout.container = '#app-main-container'` actually evaluates `pushMinBreakpoint="xl"`
+ * against `#app-main-container`'s border-box width).
  */
 const useIsViewportXl = () => {
   const {

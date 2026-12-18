@@ -140,31 +140,6 @@ describe('KibanaEuiProvider', () => {
     );
   });
 
-  it('allows overriding the EuiFlyout container default via flyoutContainer', () => {
-    const coreTheme: KibanaTheme = { darkMode: true, name: 'borealis' };
-
-    render(
-      <KibanaEuiProvider
-        theme={{ theme$: of(coreTheme) }}
-        userProfile={userProfile}
-        flyoutContainer="#app-secondary-container"
-      >
-        <div>test</div>
-      </KibanaEuiProvider>
-    );
-
-    expect(EuiProvider).toHaveBeenCalledWith(
-      expect.objectContaining({
-        componentDefaults: expect.objectContaining({
-          EuiFlyout: expect.objectContaining({
-            container: '#app-secondary-container',
-          }),
-        }),
-      }),
-      expect.anything()
-    );
-  });
-
   it('scopes nested roots mounted inside EuiBreakpointContainer without mountElement on first child render', async () => {
     const coreTheme: KibanaTheme = { darkMode: false, name: 'borealis' };
     const seenModes: Array<boolean | undefined> = [];
