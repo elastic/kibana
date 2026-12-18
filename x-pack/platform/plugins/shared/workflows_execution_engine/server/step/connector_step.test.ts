@@ -739,6 +739,37 @@ describe('ConnectorStepImpl', () => {
     );
   });
 
+  it.each([
+    'Bearer {{ secrets.api_key | base64_encode }}',
+    '{% if secrets.api_key %}yes{% endif %}',
+  ])('refuses to render secrets transformed in %s', async (authorization) => {
+    const { stepExecutionRuntime, connectorExecutor, workflowRuntime, workflowLogger } =
+      createMocks();
+    const { contextManager } = stepExecutionRuntime;
+    contextManager.getDependencies.mockReturnValue({
+      workflowSecrets: { values: new Map([['api_key', 'sup3r-s3cret']]) },
+    });
+    const step = {
+      name: 'http-step',
+      stepId: 'http-step',
+      type: 'http',
+      with: { url: 'https://example.com', headers: { Authorization: authorization } },
+    };
+
+    const impl = new ConnectorStepImpl(
+      step,
+      stepExecutionRuntime as any,
+      connectorExecutor as any,
+      workflowRuntime as any,
+      workflowLogger as any
+    );
+
+    await expect(impl.getInput()).rejects.toThrow(
+      'The step "http-step" transforms secrets, so it cannot get them.'
+    );
+    expect(contextManager.renderObjectAccordingToContextAsync).not.toHaveBeenCalled();
+  });
+
   it('re-renders secret inputs on re-entry instead of replaying masked recorded input', async () => {
     const { stepExecutionRuntime, connectorExecutor, workflowRuntime, workflowLogger } =
       createMocks();
