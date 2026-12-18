@@ -434,7 +434,7 @@ export const collectUnconfirmedMatches = ({
 
 /**
  * What packaging does with a run's matches:
- * - `as_today`: nothing new.
+ * - `as_today`: nothing new, including a confirmed hit whose review finding did not attach.
  * - `review_beside_hit`: confirmed packaging plus the review recommendation.
  * - `review_without_hit`: no dismissal; the review recommendation is the only Proposal.
  */
@@ -447,6 +447,8 @@ export interface MatchRunFacts {
   /** Fewer confirmed findings were read than the run prepared. */
   confirmedFindingsMissing: boolean;
   matchCount: number;
+  /** Fewer "Needs review" findings were read than the run prepared matches. */
+  reviewFindingsMissing: boolean;
 }
 
 /** Checked in order; the first row whose `when` holds decides, and a run no row names packages as today. */
@@ -456,6 +458,11 @@ const MATCH_HANDLING_ROWS: ReadonlyArray<{
 }> = [
   { when: ({ confirmedFindingsMissing }) => confirmedFindingsMissing, handling: 'as_today' },
   { when: ({ huntStatus }) => huntStatus === 'partial', handling: 'as_today' },
+  // Beside a hit, a missing review finding drops only the review recommendation.
+  {
+    when: ({ hasConfirmedHit, reviewFindingsMissing }) => hasConfirmedHit && reviewFindingsMissing,
+    handling: 'as_today',
+  },
   {
     when: ({ huntStatus, hasConfirmedHit, matchCount }) =>
       huntStatus === 'retired_incomplete' && hasConfirmedHit && matchCount > 0,

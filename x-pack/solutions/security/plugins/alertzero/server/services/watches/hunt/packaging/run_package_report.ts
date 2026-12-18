@@ -377,20 +377,21 @@ export const runPackageReport = async ({
     corroboratedTechniques: state?.corroboratedTechniques,
     findingHosts,
   });
+  // `attach_unconfirmed_sse` continues on failure, so a Needs review finding can be missing
+  // while the coordinator still lists its match.
+  const attachedUnconfirmedCount = Object.keys(findingHosts).length;
+  const reviewFindingsMissing = matches.length > attachedUnconfirmedCount;
   const matchHandling = decideMatchHandling({
     huntStatus,
     hasConfirmedHit,
     confirmedFindingsMissing: (hasConfirmedHit && state === undefined) || confirmedFindingsShort,
     matchCount: matches.length,
+    reviewFindingsMissing,
   });
-  // Same shortfall idea as `expectedSseCount` for confirmed findings: `attach_unconfirmed_sse`
-  // continues on failure, so packaging must not mint a review recommendation (or close a
-  // no-hit run as reviewed) when a Needs review finding never landed.
-  const attachedUnconfirmedCount = Object.keys(findingHosts).length;
-  const unconfirmedFindingsShort =
-    (matchHandling === 'review_without_hit' || matchHandling === 'review_beside_hit') &&
-    matches.length > attachedUnconfirmedCount;
-  if (unconfirmedFindingsShort) {
+  // Same shortfall idea as `expectedSseCount` for confirmed findings: a no-hit run must not close
+  // as reviewed when a Needs review finding never landed. Beside a hit the table above drops the
+  // review recommendation instead, so the confirmed Proposals still mint.
+  if (matchHandling === 'review_without_hit' && reviewFindingsMissing) {
     return {
       status: 'run_incomplete',
       reason: `Hunt prepared ${matches.length} Needs review finding(s) but only ${attachedUnconfirmedCount} were found for runId=${runId}; the remainder failed to attach`,

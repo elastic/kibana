@@ -1810,18 +1810,20 @@ describe('runPackageReport', () => {
       });
     });
 
-    it('stays incomplete when a Needs review finding did not attach, even though the coordinator still lists the match', async () => {
+    it('drops only the review recommendation when a Needs review finding did not attach beside a confirmed hit', async () => {
       const { confirmed } = findingsOf(CONFIRMED_PLUS_MATCH);
-
-      const result = await packageRun({
+      const noMatch = await packaged({
         result: CONFIRMED_PLUS_MATCH,
         attachments: confirmed,
+        behaviors: withoutMatches(behaviorsOf(CONFIRMED_PLUS_MATCH)),
       });
 
-      expect(result).toEqual({
-        status: 'run_incomplete',
-        reason: `Hunt prepared 1 Needs review finding(s) but only 0 were found for runId=${CONFIRMED_PLUS_MATCH.run_id}; the remainder failed to attach`,
-      });
+      const result = await packaged({ result: CONFIRMED_PLUS_MATCH, attachments: confirmed });
+
+      expect(noMatch.proposals.length).toBeGreaterThan(0);
+      expect(result).toEqual(noMatch);
+      expect(reviewProposals(result.proposals)).toEqual([]);
+      expect(result.unconfirmedMatches).toBe(0);
     });
 
     it('stays incomplete when a no-hit run prepared Needs review findings that did not attach', async () => {
