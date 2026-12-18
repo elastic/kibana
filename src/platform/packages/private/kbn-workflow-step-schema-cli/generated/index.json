@@ -2087,11 +2087,11 @@
   "variants": {
     "strict": {
       "path": "strict/schema.json",
-      "sha256": "531f9fa4d6303aa1576235e923cf0ab921f1fc2bee02d7369b31262fb0fa3237"
+      "sha256": "c59890a79d0579cfe13f0d6317db03671ec2e9d7f845ed30205f38db4d079548"
     },
     "template": {
       "path": "template/schema.json",
-      "sha256": "668f7c65e273692dba5d0b3c1b26b42e4a36e72e8f2b3a1efdc89abaef495927"
+      "sha256": "82878bd6003001bd95aea5d84759acaa5123d17bf9e7354f1d22d75ea3b717d6"
     }
   }
 }
