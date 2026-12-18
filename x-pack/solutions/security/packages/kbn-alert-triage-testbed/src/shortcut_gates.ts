@@ -105,6 +105,55 @@ export const corpusPresenceGiveaways = (records: CorpusRecord[]): KindGiveaway[]
     giveawaysOf(presenceOf(entries)).map((item) => ({ ...item, kind }))
   );
 
+export const RULE_PRESENCE_GAP = 0.5;
+
+export interface RulePresenceGap {
+  rule: string;
+  field: string;
+  label: string;
+  withLabel: number;
+  withoutLabel: number;
+}
+
+const presenceRate = (entries: Labelled[], field: string): number =>
+  entries.filter((entry) => field in entry.fields).length / entries.length;
+
+export const rulePresenceGaps = (records: CorpusRecord[]): RulePresenceGap[] => {
+  const groups = new Map<string, { name: string; entries: Labelled[] }>();
+  for (const record of labelledRecords(records)) {
+    const group = groups.get(record.rule.uuid) ?? { name: record.rule.name, entries: [] };
+    group.entries.push({ fields: record.alert, truth: record.truth });
+    groups.set(record.rule.uuid, group);
+  }
+  return [...groups.values()]
+    .filter(({ entries }) => hasBothLabels(entries))
+    .flatMap(({ name, entries }) => {
+      const attacks = entries.filter((entry) => entry.truth === 'attack');
+      const others = entries.filter((entry) => entry.truth !== 'attack');
+      if (!attacks.length || !others.length) return [];
+      const fields = new Set(
+        entries
+          .flatMap((entry) => Object.keys(entry.fields))
+          .filter((key) => !FIELDS_NOT_OFFERED.test(key))
+      );
+      return [...fields].flatMap((field) => {
+        const attackRate = presenceRate(attacks, field);
+        const otherRate = presenceRate(others, field);
+        if (Math.abs(attackRate - otherRate) < RULE_PRESENCE_GAP) return [];
+        const attackHeavy = attackRate > otherRate;
+        return [
+          {
+            rule: name,
+            field,
+            label: attackHeavy ? 'attack' : 'benign',
+            withLabel: Math.max(attackRate, otherRate),
+            withoutLabel: Math.min(attackRate, otherRate),
+          },
+        ];
+      });
+    });
+};
+
 export const familyRecords = (records: CorpusRecord[], variantKind: string): CorpusRecord[] => {
   const members = records.filter((record) => record.variant.kind === variantKind);
   const rules = new Set(members.map((record) => record.rule.uuid));

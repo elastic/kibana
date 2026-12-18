@@ -13,6 +13,7 @@ import {
   crudePairRanking,
   crudeScore,
   familyRecords,
+  rulePresenceGaps,
   ungatedKinds,
 } from './shortcut_gates';
 import { attackRecord, twinRecord } from './test_helpers';
@@ -154,5 +155,43 @@ describe('crude indicator score', () => {
     });
     const [ranking] = crudePairRanking([attack, twin, tied], 'test');
     expect(ranking).toEqual({ kind: 'okta', pairs: 2, accuracy: 0.75 });
+  });
+});
+
+describe('presence within a rule', () => {
+  const inRule = (record: CorpusRecord, uuid: string): CorpusRecord => ({
+    ...record,
+    rule: { ...record.rule, uuid },
+  });
+
+  it('does not flag a rule-specific field that every record of its rule carries, though other rules lack it', () => {
+    const corpus = [
+      ...many(4, (i) =>
+        inRule(withAlert(attackRecord(), i, { 'user.name': `u${i}`, 'rule.only': 1 }), 'rule-a')
+      ),
+      ...many(36, (i) =>
+        inRule(withAlert(twinRecord(), i, { 'user.name': `u${i}`, 'rule.only': 1 }), 'rule-a')
+      ),
+      ...many(20, (i) =>
+        inRule(withAlert(attackRecord(), 100 + i, { 'user.name': `u${i}` }), 'rule-b')
+      ),
+      ...many(20, (i) =>
+        inRule(withAlert(twinRecord(), 100 + i, { 'user.name': `u${i}` }), 'rule-b')
+      ),
+    ];
+    expect(corpusPresenceGiveaways(corpus).map((item) => item.field)).toContain('rule.only');
+    expect(rulePresenceGaps(corpus)).toEqual([]);
+    expect(checkShortcutGates(corpus).find((gate) => gate.id === 'G2r')?.pass).toBe(true);
+  });
+
+  it('flags a field that one label carries inside a single rule', () => {
+    const corpus = [
+      ...many(20, (i) =>
+        inRule(withAlert(attackRecord(), i, { 'user.name': `u${i}`, 'event.id': i }), 'rule-a')
+      ),
+      ...many(20, (i) => inRule(withAlert(twinRecord(), i, { 'user.name': `u${i}` }), 'rule-a')),
+    ];
+    expect(rulePresenceGaps(corpus).map((item) => item.field)).toContain('event.id');
+    expect(checkShortcutGates(corpus).find((gate) => gate.id === 'G2r')?.pass).toBe(false);
   });
 });
