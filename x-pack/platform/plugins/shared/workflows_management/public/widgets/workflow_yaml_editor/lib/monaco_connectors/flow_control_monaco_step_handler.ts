@@ -38,6 +38,7 @@ export class FlowControlMonacoStepHandler extends BaseMonacoConnectorHandler {
         ? [
             '- `message` _(optional)_ — Message displayed to the user when waiting for input',
             '- `schema` _(optional)_ — JSON Schema describing the expected input payload',
+            '- `ui` _(optional)_ — Layout hints for the form drawn from `schema` (field order, widgets, placeholders, help text, submit text)',
             '- `channels` _(optional)_ — External notification channels (`slack`, `slack_api`, `email`, `slack2`, `teams`, `servicenow`, `http`)',
           ]
         : connectorType === 'waitForApproval'

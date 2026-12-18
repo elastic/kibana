@@ -17,6 +17,7 @@ steps:
 - **`type`**: Must be `"waitForInput"`
 - **`with.message`**: Message displayed to the human reviewer (optional)
 - **`with.schema`**: JSON Schema describing the expected input payload (optional). When provided, the resume UI renders validation and autocomplete from the schema, and default values are pre-filled
+- **`with.ui`**: Layout hints for the form drawn from `schema` (optional): `ui:order`, per-field `ui:widget`, `ui:placeholder`, `ui:help` and `ui:submitButtonOptions`. Like `schema`, it is rendered as a template when the step starts
 
 ## Execution Flow
 

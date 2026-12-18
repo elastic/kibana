@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+export { definitionToForm, formToDefinition, isFormEditable } from './form_definition_model';
+export type { FormDefinition } from './form_definition_model';
 export { SchemaPropertyList } from './schema_property_list';
 export type { SchemaPropertyListProps } from './schema_property_list';
 export { SchemaListDragClone } from './schema_list_drag_clone';

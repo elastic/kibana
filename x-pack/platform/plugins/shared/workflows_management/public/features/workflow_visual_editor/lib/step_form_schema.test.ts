@@ -990,6 +990,28 @@ describe('step_form_schema', () => {
     });
   });
 
+  describe('waitForInput form', () => {
+    it('reads the schema as the questions of a form, in Configuration, and does not list the layout hints', () => {
+      const fields = getStepFormSchema('waitForInput', [])?.fields ?? [];
+
+      expect(fields.find((field) => field.key === 'schema')).toMatchObject({
+        kind: 'form',
+        path: ['with', 'schema'],
+        advanced: false,
+      });
+      expect(fields.some((field) => field.key === 'ui')).toBe(false);
+    });
+
+    it('takes a mapping, or nothing, as a value of the questions', () => {
+      const schemaField = getStepFormSchema('waitForInput', [])?.fields.find(
+        (field) => field.key === 'schema'
+      ) as StepFormField;
+
+      expect(isFieldValueRepresentable(schemaField, { type: 'object' })).toBe(true);
+      expect(isFieldValueRepresentable(schemaField, undefined)).toBe(true);
+    });
+  });
+
   describe('required fields of a choice of shapes', () => {
     const alerts = [SET_ALERTS_STATUS_CONTRACT as unknown as ConnectorContractUnion];
     const missing = (step: Record<string, unknown>, list = alerts) =>
@@ -1196,6 +1218,13 @@ describe('step_form_schema', () => {
       expect(isFieldValueRepresentable(text, 'x')).toBe(true);
       expect(isFieldValueRepresentable(text, { a: 1 })).toBe(false);
       expect(isFieldValueRepresentable({ ...text, kind: 'code' }, { a: 1 })).toBe(true);
+    });
+
+    it('takes a mapping in a form control, but not a list or a string', () => {
+      const form = { ...text, kind: 'form' as const };
+      expect(isFieldValueRepresentable(form, { type: 'object' })).toBe(true);
+      expect(isFieldValueRepresentable(form, [])).toBe(false);
+      expect(isFieldValueRepresentable(form, '{{ inputs.schema }}')).toBe(false);
     });
 
     it('takes a string or a list in a list control, but not a map or a number', () => {

@@ -4283,6 +4283,9 @@ importers:
       '@kbn/workflows-extensions-example':
         specifier: workspace:*
         version: link:examples/workflows_extensions_example
+      '@kbn/workflows-form-renderer':
+        specifier: workspace:*
+        version: link:src/platform/packages/shared/kbn-workflows-form-renderer
       '@kbn/workflows-forms-plugin':
         specifier: workspace:*
         version: link:x-pack/platform/plugins/shared/workflows_forms
@@ -8649,6 +8652,8 @@ importers:
   src/platform/packages/shared/kbn-visualizations-components: {}
 
   src/platform/packages/shared/kbn-workflows: {}
+
+  src/platform/packages/shared/kbn-workflows-form-renderer: {}
 
   src/platform/packages/shared/kbn-workflows-library: {}
 

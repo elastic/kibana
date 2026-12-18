@@ -31,6 +31,7 @@ export function StepConfigHeader({
   nameEditor,
   onClose,
   readOnly,
+  actions,
   children,
 }: {
   readonly stepType: string;
@@ -42,6 +43,8 @@ export function StepConfigHeader({
   readonly onClose: () => void;
   /** Shows the name as plain text: no rename button or pencil. */
   readonly readOnly?: boolean;
+  /** Buttons beside the close button, left of it. */
+  readonly actions?: React.ReactNode;
   readonly children?: React.ReactNode;
 }) {
   const { euiTheme } = useEuiTheme();
@@ -307,6 +310,7 @@ export function StepConfigHeader({
             </code>
           </div>
         </div>
+        {actions ? <div css={{ flex: '0 0 auto' }}>{actions}</div> : null}
       </div>
       <EuiToolTip content={closeLabel} disableScreenReaderOutput>
         <EuiButtonIcon

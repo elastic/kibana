@@ -1271,6 +1271,7 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
                 }
                 connectors={connectors}
                 workflowDefinition={workflow}
+                workflowYaml={editorYaml}
                 resolveStepScope={resolveStepScope}
                 registry={contextRegistry}
                 onClose={handleStepClose}

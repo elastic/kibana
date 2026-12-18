@@ -1,8 +1,10 @@
 /*
  * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
- * or more contributor license agreements. Licensed under the Elastic License
- * 2.0; you may not use this file except in compliance with the Elastic License
- * 2.0.
+ * or more contributor license agreements. Licensed under the "Elastic License
+ * 2.0", the "GNU Affero General Public License v3.0 only", and the "Server Side
+ * Public License v 1"; you may not use this file except in compliance with, at
+ * your election, the "Elastic License 2.0", the "GNU Affero General Public
+ * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
 import type { RJSFSchema } from '@rjsf/utils';
@@ -219,5 +221,35 @@ describe('toFormUiSchema', () => {
         'ui:submitButtonOptions'
       ]
     ).toEqual({ submitText: 'Send' });
+  });
+});
+
+describe('toFormSchema refs that fan out', () => {
+  it('does not do unbounded work for definitions that each hold two of the next', () => {
+    // 40 levels, two refs each: inlined in full this is 2^40 schemas.
+    const levels = 40;
+    const $defs = Object.fromEntries(
+      Array.from({ length: levels }, (_, level) => [
+        `level${level}`,
+        {
+          type: 'object',
+          properties:
+            level === levels - 1
+              ? { leaf: { type: 'string' } }
+              : {
+                  a: { $ref: `#/$defs/level${level + 1}` },
+                  b: { $ref: `#/$defs/level${level + 1}` },
+                },
+        },
+      ])
+    );
+
+    const schema = toFormSchema({
+      type: 'object',
+      $defs,
+      properties: { root: { $ref: '#/$defs/level0' } },
+    } as unknown as FormInputs);
+
+    expect(schema.properties?.root).toMatchObject({ type: 'object' });
   });
 });

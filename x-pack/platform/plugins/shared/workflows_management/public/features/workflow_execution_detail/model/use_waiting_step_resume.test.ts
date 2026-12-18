@@ -104,6 +104,47 @@ describe('useWaitingStepResume', () => {
     );
   });
 
+  describe('layout hints of the form', () => {
+    const waitingExecution = createMockWorkflowExecutionDto({
+      status: ExecutionStatus.WAITING_FOR_INPUT,
+      stepExecutions: [
+        createMockStepExecutionDto({
+          id: 'step-wait',
+          stepId: 'ask',
+          status: ExecutionStatus.WAITING_FOR_INPUT,
+        }),
+      ],
+    });
+    const withInput = (input: Record<string, unknown>) =>
+      mockUseStepExecution.mockReturnValue({
+        data: { id: 'step-wait', status: ExecutionStatus.WAITING_FOR_INPUT, input },
+        isLoading: false,
+      } as unknown as ReturnType<typeof useStepExecution>);
+
+    it('returns the ui of the waiting step next to its schema', () => {
+      withInput({
+        schema: { type: 'object', properties: { note: { type: 'string' } } },
+        ui: { note: { 'ui:widget': 'textarea' } },
+      });
+
+      const { result } = renderHook(() => useWaitingStepResume('exec-1', waitingExecution));
+
+      expect(result.current.resumeUi).toEqual({ note: { 'ui:widget': 'textarea' } });
+    });
+
+    it('has none when the step has none, or when what it has is not a valid ui', () => {
+      withInput({ schema: { type: 'object' } });
+      expect(
+        renderHook(() => useWaitingStepResume('exec-1', waitingExecution)).result.current.resumeUi
+      ).toBeUndefined();
+
+      withInput({ schema: { type: 'object' }, ui: { note: { 'ui:widget': 'colorPicker' } } });
+      expect(
+        renderHook(() => useWaitingStepResume('exec-1', waitingExecution)).result.current.resumeUi
+      ).toBeUndefined();
+    });
+  });
+
   it('invalidates step I/O queries when the execution leaves wait-for-input', () => {
     const waiting = createMockWorkflowExecutionDto({
       status: ExecutionStatus.WAITING_FOR_INPUT,
