@@ -26,6 +26,7 @@ import {
   EuiFlexItem,
   EuiText,
 } from '@elastic/eui';
+import { escapeKuery } from '@kbn/es-query';
 import type {
   GetPackagePoliciesRequest,
   GetPackagePoliciesResponse,
@@ -222,9 +223,20 @@ export const PolicySelector = memo<PolicySelectorProps>(
       () => {
         setPage(1);
 
-        if (userSearchValue) {
+        const searchTerms = userSearchValue.trim();
+
+        if (searchTerms) {
+          // Match each word separately (AND-ed) in every field: `description` is a `text` field
+          // whose tokens are matched one at a time, so a single `*a*b*` pattern would not match.
+          // Words are escaped individually so that `or`/`and`/`not` are not parsed as KQL operators.
+          const words = searchTerms.split(/\s+/).map(escapeKuery);
           const kueryWithSearchValue: string = searchFields
-            .map((field) => `(${PACKAGE_POLICY_SAVED_OBJECT_TYPE}.${field}:*${userSearchValue}*)`)
+            .map((field) => {
+              const wordClauses = words
+                .map((word) => `${PACKAGE_POLICY_SAVED_OBJECT_TYPE}.${field}:*${word}*`)
+                .join(' AND ');
+              return `(${wordClauses})`;
+            })
             .join(' OR ');
 
           if (kuery) {

@@ -175,6 +175,41 @@ describe('PolicySelector component', () => {
     });
   });
 
+  it.each([
+    // `{{` is how user-event types a literal `{`
+    ['Policy:Admin', ['Policy\\:Admin']],
+    ['Policy{{x}', ['Policy\\{x\\}']],
+    ['  Policy:Admin  ', ['Policy\\:Admin']],
+    ['my policy', ['my', 'policy']],
+    ['finance  laptops', ['finance', 'laptops']],
+    ['a or and b', ['a', 'or', 'and', 'b']],
+    ['foo OR bar', ['foo', 'OR', 'bar']],
+  ])('should build a KQL-safe search value from "%s"', async (typedValue, expectedWords) => {
+    const { getByTestId } = await render();
+    act(() => {
+      userEvent.type(getByTestId('test-searchbar'), typedValue);
+    });
+
+    // Each word is matched on its own (`description` is a `text` field, matched token by token)
+    const fieldClause = (field: string) =>
+      `(${expectedWords
+        .map((word) => `${PACKAGE_POLICY_SAVED_OBJECT_TYPE}.${field}:*${word}*`)
+        .join(' AND ')})`;
+
+    await waitFor(() => {
+      expect(mockedContext.coreStart.http.get).toHaveBeenCalledWith(
+        packagePolicyRouteService.getListPath(),
+        expect.objectContaining({
+          query: expect.objectContaining({
+            kuery: expect.stringContaining(
+              `${fieldClause('name')} OR ${fieldClause('description')}`
+            ),
+          }),
+        })
+      );
+    });
+  });
+
   it('should maintain consistent total count display when searching/filtering', async () => {
     props.selectedPolicyIds = [testPolicyId1, testPolicyId2];
     const { getByTestId } = await render();
