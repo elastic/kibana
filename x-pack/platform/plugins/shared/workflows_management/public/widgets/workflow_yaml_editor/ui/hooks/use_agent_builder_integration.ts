@@ -19,10 +19,12 @@ import type { YamlValidationResult } from '@kbn/workflows-yaml';
 import { setAiAssisted } from '../../../../entities/workflows/store/workflow_detail/slice';
 import {
   AttachmentBridge,
+  clearActiveEditorChat,
   consumeSidebarRestoreFor,
   findLinkedWorkflowAttachment,
   hasPersistedConversation,
   ProposalManager,
+  setActiveEditorChat,
   setActiveProposalManager,
   setLastCreateSessionId,
   setSidebarOpen,
@@ -628,6 +630,14 @@ export const useAgentBuilderIntegration = ({
       setSidebarOpen(false);
     };
   }, []);
+
+  // Lets other surfaces on this page, such as the failed-step "Diagnose with AI"
+  // action, open the chat in this editor's session.
+  useEffect(() => {
+    if (!workflowId || !agentBuilder || !isChatAccessible) return;
+    setActiveEditorChat({ workflowId, openChat: openAgentChat });
+    return () => clearActiveEditorChat(openAgentChat);
+  }, [workflowId, agentBuilder, isChatAccessible, openAgentChat]);
 
   return {
     openAgentChat,
