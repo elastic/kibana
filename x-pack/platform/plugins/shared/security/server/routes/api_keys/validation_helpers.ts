@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { z } from '@kbn/zod/v4';
+import { lazySchema, z } from '@kbn/zod/v4';
 
 export const parseJsonString = (value: unknown): unknown => {
   if (typeof value !== 'string') {
@@ -19,14 +19,18 @@ export const parseJsonString = (value: unknown): unknown => {
   }
 };
 
-export const safeNumberSchema = z
-  .union([z.number(), z.string().trim().min(1)])
-  .pipe(z.coerce.number().min(Number.MIN_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER));
+export const safeNumberSchema = lazySchema(() =>
+  z
+    .union([z.number(), z.string().trim().min(1)])
+    .pipe(z.coerce.number().min(Number.MIN_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER))
+);
 
-export const booleanFromStringSchema = z.preprocess(
-  (value) =>
-    typeof value === 'string' && /^(true|false)$/i.test(value)
-      ? value.toLowerCase() === 'true'
-      : value,
-  z.boolean()
+export const booleanFromStringSchema = lazySchema(() =>
+  z.preprocess(
+    (value) =>
+      typeof value === 'string' && /^(true|false)$/i.test(value)
+        ? value.toLowerCase() === 'true'
+        : value,
+    z.boolean()
+  )
 );
