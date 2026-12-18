@@ -14,7 +14,7 @@ import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import type { CreateDataSourceAuthenticationMode } from './create_data_source_flyout_authentication';
 import { CreateDataSourceFlyoutAuthenticationSelect } from './create_data_source_flyout_authentication_select';
 import { authenticationStrings } from './create_data_source_flyout_authentication_i18n';
-import { authOptionStrings } from '../service_definitions/auth_options_i18n';
+import { authOptionStrings } from '../data_source_service_definitions/auth_options_i18n';
 import { createServiceRegistry } from '../service_registry/create_service_registry';
 
 const docLinks = {

@@ -17,11 +17,11 @@ import type { UsageCollectionStart } from '@kbn/usage-collection-plugin/public';
 import { Main } from './main';
 import type { FederatedIdentityClusterInfo } from './create_data_source_flyout/federated_identity_cluster_info';
 import type { DataFederationKibanaServices, FederatedDataFeatureFlags } from './types';
-import { DataSourcesClient } from './data_sources_client';
-import { DatasetsClient } from './datasets_client';
+import { DataSourcesClient } from './clients/data_sources_client';
+import { DatasetsClient } from './clients/datasets_client';
 import { getDiscoverLocator } from './get_discover_locator';
 import { createServiceRegistry } from './service_registry';
-import { DatasetFieldsService } from './create_dataset_wizard/options_step/dataset_fields_service';
+import { DatasetFieldsService } from './datasets_tab/create_dataset_wizard/options_step/dataset_fields_service';
 import { createReportUiCounter } from './ui_counters';
 
 export const mountManagementSection = (

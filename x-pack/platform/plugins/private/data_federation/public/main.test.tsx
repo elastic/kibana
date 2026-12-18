@@ -20,15 +20,15 @@ import type { DataSetWithName, DataSource } from '../common';
 import { docLinksMock } from './doc_links_mock';
 import { getCloneDatasetPath, getEditDatasetPath } from './app_paths';
 
-jest.mock('./datasets_tab_content', () => ({
+jest.mock('./datasets_tab/datasets_tab_content', () => ({
   DatasetsTabContent: () => <div data-test-subj="datasetsTabContent" />,
 }));
 
-jest.mock('./data_sources_tab_content', () => ({
+jest.mock('./data_sources_tab/data_sources_tab_content', () => ({
   DataSourcesTabContent: () => <div data-test-subj="dataSourcesTabContent" />,
 }));
 
-jest.mock('./create_dataset_wizard', () => {
+jest.mock('./datasets_tab/create_dataset_wizard', () => {
   const { useState } = jest.requireActual<typeof import('react')>('react');
   return {
     CreateDatasetWizardPage: ({

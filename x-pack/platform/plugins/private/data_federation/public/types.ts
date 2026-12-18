@@ -13,11 +13,11 @@ import type { ToastsStart } from '@kbn/core/public';
 import type { DocLinksStart } from '@kbn/core-doc-links-browser';
 import type { UsageCollectionStart } from '@kbn/usage-collection-plugin/public';
 import type { FederatedIdentityClusterInfo } from './create_data_source_flyout/federated_identity_cluster_info';
-import type { DataSourcesClient } from './data_sources_client';
+import type { DataSourcesClient } from './clients/data_sources_client';
 import type { DiscoverEsqlLinkParams } from './get_discover_locator';
-import type { DatasetsClient } from './datasets_client';
+import type { DatasetsClient } from './clients/datasets_client';
 import type { ServiceRegistry } from './service_registry';
-import type { DatasetFieldsService } from './create_dataset_wizard/options_step/dataset_fields_service';
+import type { DatasetFieldsService } from './datasets_tab/create_dataset_wizard/options_step/dataset_fields_service';
 import type { ReportUiCounter } from './ui_counters';
 
 export interface SetupDependencies {
