@@ -69,7 +69,7 @@ import {
   ConfirmDeployAgentPolicyModal,
   IncompatibleAgentVersionCallout,
 } from '../../components';
-import { ExperimentalFeaturesService, pkgKeyFromPackageInfo } from '../../../../services';
+import { pkgKeyFromPackageInfo } from '../../../../services';
 
 import type { CreatePackagePolicyParams, SavedPolicyResult } from '../types';
 import type { CreatePackagePolicyResult } from '../services/create_package_policy';
@@ -604,7 +604,6 @@ export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
   }
   const { getAgentlessStatusForPackage } = useAgentless();
   const { isAgentless, isDefaultDeploymentMode } = getAgentlessStatusForPackage(packageInfo);
-  const { enableIntegrationTileClickToAdd } = ExperimentalFeaturesService.get();
 
   const useCheckableCardsForSetupTechnologySelector = useMemo(() => {
     return !replaceDefineStepView && isDefaultDeploymentMode;
@@ -852,7 +851,7 @@ export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
 
   const children = (
     <>
-      {enableIntegrationTileClickToAdd && packageInfo?.readme && (
+      {packageInfo?.readme && (
         <>
           <EuiPanel hasBorder paddingSize="m" data-test-subj="packageDocumentationCallout">
             <EuiFlexGroup alignItems="center" gutterSize="m" responsive={false}>

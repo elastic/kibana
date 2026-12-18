@@ -46,6 +46,7 @@ export function defineBulkCreateOrUpdateRolesRoutes({
   router.versioned
     .post({
       path: '/api/security/roles',
+      spaceIsolated: false,
       access: 'public',
       summary: 'Create or update roles',
       description: 'Create or update multiple Kibana roles in a single request.',

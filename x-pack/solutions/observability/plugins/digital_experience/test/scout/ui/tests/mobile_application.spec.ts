@@ -408,6 +408,30 @@ test.describe('Digital Experience mobile applications', { tag: DIGITAL_EXPERIENC
       await expect(path).toBeVisible();
       expect((await path.boundingBox())?.width ?? 0).toBeGreaterThan(0);
     });
+
+    await test.step('folds the failure classes into a breakdown on a phone, within the screen', async () => {
+      const { orders } = MOBILE_NETWORK_EXPECTED;
+      const card = digitalExperience.mobileNetworkEndpoints
+        .getByRole('row')
+        .filter({ hasText: orders.endpoint });
+
+      await expect(card.getByTestId('digitalExperienceMobileNetworkClientErrors')).toHaveCount(0);
+      const breakdown = card.getByTestId('digitalExperienceMobileNetworkFailureBreakdown');
+      const toggle = breakdown.getByRole('button', { name: 'Failure breakdown' });
+      await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+
+      await toggle.click();
+
+      await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+      const failed = orders.clientErrors + orders.serverErrors + orders.networkFailures;
+      await expect(breakdown).toContainText(
+        `${failed} of ${orders.withOutcome} requests with a known outcome failed`
+      );
+      // The sentence wraps, so the card doesn't widen past the screen.
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        390
+      );
+    });
   });
 
   test('filters every panel by OS version and network, kept on reload and Back, and clears them', async ({

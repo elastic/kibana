@@ -209,7 +209,8 @@ export const ConnectorDetailPanel: React.FC<ConnectorDetailPanelProps> = ({
     ? actionTypeRegistry.get(connector.actionTypeId)
     : null;
 
-  const typeName = actionType?.actionTypeTitle ?? connector.actionTypeId;
+  const typeName =
+    connector.typeDisplayName ?? actionType?.actionTypeTitle ?? connector.actionTypeId;
   const description = actionType?.selectMessage ?? null;
 
   return (
