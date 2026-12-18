@@ -63,6 +63,7 @@ const createDocLinksMock = (): DocLinksStart =>
         federatedIdentity: 'https://example.com/data-federation-federated-identity',
         querying: 'https://example.com/data-federation-querying',
         security: 'https://example.com/data-federation-security',
+        grantReadAccess: 'https://example.com/data-federation-grant-read-access',
       },
     },
   }) as unknown as DocLinksStart;
@@ -243,6 +244,45 @@ describe('CreateDataSourceFlyout', () => {
       expect(queryByTestId('createDataSourceFlyoutS3FederatedDeployPanel')).not.toBeInTheDocument();
       expect(getByTestId('createDataSourceFlyoutS3FederatedManualSteps')).toBeInTheDocument();
       expect(getByText(s3FederatedIdentitySetupStrings.roleArnHelp)).toBeInTheDocument();
+    });
+
+    it('shows the data permissions callout in the CloudFormation panel only', () => {
+      const { getByTestId, queryByTestId } = renderCreateFlyout({
+        jwtIssuer: 'https://issuer.example.com',
+        deploymentId: 'deployment:abc123',
+        isServerless: false,
+        awsCloudFormationTemplateUrl: 'https://cft.s3.amazonaws.com/aws/v1/datasource-cft.yml',
+      });
+
+      const accordion = within(
+        getByTestId('createDataSourceFlyoutS3FederatedDeployPanel')
+      ).getByTestId('createDataSourceFlyoutS3FederatedDeployCreates');
+      fireEvent.click(
+        within(accordion).getByRole('button', { name: /what the template creates/i })
+      );
+
+      const callout = within(accordion).getByTestId('createDataSourceFlyoutS3PermissionsCallout');
+
+      expect(callout).toHaveTextContent('Grant access to the data you plan to query');
+      expect(getByTestId('createDataSourceFlyoutS3PermissionsLearnMore')).toHaveAttribute(
+        'href',
+        'https://example.com/data-federation-grant-read-access'
+      );
+
+      // The manual steps already create the read policy, so the callout would be redundant.
+      fireEvent.click(
+        within(getByTestId('createDataSourceFlyoutS3FederatedSetupMethod-manual')).getByRole(
+          'radio'
+        )
+      );
+
+      expect(queryByTestId('createDataSourceFlyoutS3PermissionsCallout')).not.toBeInTheDocument();
+    });
+
+    it('does not show the data permissions callout without federated identity setup info', () => {
+      const { queryByTestId } = renderCreateFlyout();
+
+      expect(queryByTestId('createDataSourceFlyoutS3PermissionsCallout')).not.toBeInTheDocument();
     });
 
     describe('role ARN', () => {

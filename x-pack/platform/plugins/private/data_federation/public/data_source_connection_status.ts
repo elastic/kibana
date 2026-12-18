@@ -48,6 +48,26 @@ export const getMockDataSourceConnectionFailureReason = (
   return MOCK_CONNECTION_FAILURE_REASONS[sum % MOCK_CONNECTION_FAILURE_REASONS.length];
 };
 
+const MOCK_CONNECTION_CHECKED_MAX_MINUTES_AGO = 55;
+
+/**
+ * Temporary mock until the backend reports when a connection was last checked. Derived from the
+ * name so a data source keeps the same age (1 to 55 minutes ago) relative to `now`.
+ */
+export const getMockDataSourceConnectionCheckedAt = (
+  dataSourceName: string,
+  now: number = Date.now()
+): number => {
+  let hash = 7;
+
+  for (const char of dataSourceName) {
+    hash = (hash * 31 + char.charCodeAt(0)) % 1009;
+  }
+
+  const minutesAgo = 1 + (hash % MOCK_CONNECTION_CHECKED_MAX_MINUTES_AGO);
+  return now - minutesAgo * 60 * 1000;
+};
+
 export const getDataSourceConnectionStatusColor = (
   status: DataSourceConnectionStatus
 ): EuiHealthProps['color'] => (status === 'connected' ? 'success' : 'danger');

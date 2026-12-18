@@ -22,8 +22,10 @@ export interface BulkManageButtonProps {
   canOpen: boolean;
   /** Offered when at least one selected item is open. */
   canClose: boolean;
-  /** Offered only when every selected item can be deleted. */
+  /** Enabled only when every selected item can be deleted. */
   canDelete: boolean;
+  /** When delete isn't allowed, show it disabled with this tooltip instead of hiding it. */
+  deleteDisabledReason?: string;
   onOpen: () => void;
   onClose: () => void;
   onDelete: () => void;
@@ -37,6 +39,7 @@ export const BulkManageButton: FunctionComponent<BulkManageButtonProps> = ({
   canOpen,
   canClose,
   canDelete,
+  deleteDisabledReason,
   onOpen,
   onClose,
   onDelete,
@@ -95,12 +98,14 @@ export const BulkManageButton: FunctionComponent<BulkManageButtonProps> = ({
                 </EuiContextMenuItem>,
               ]
             : []),
-          ...(canDelete
+          ...(canDelete || deleteDisabledReason
             ? [
                 <EuiContextMenuItem
                   key="delete"
                   icon="trash"
                   color="danger"
+                  disabled={!canDelete}
+                  toolTipContent={canDelete ? undefined : deleteDisabledReason}
                   onClick={runAndClose(onDelete)}
                   data-test-subj={`${dataTestSubj}Delete`}
                   data-telemetry-id={deleteTelemetryId}

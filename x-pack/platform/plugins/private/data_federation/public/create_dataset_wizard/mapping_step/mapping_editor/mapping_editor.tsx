@@ -57,6 +57,18 @@ import {
   applyFieldTypeOverride,
 } from '../inferred_schema_preview';
 import type { InferredSchemaPreviewRow } from '../inferred_schema_preview';
+import {
+  fixedSizeStyles,
+  getMinScrollAreaStyles,
+  passThroughStyles,
+  scrollAreaStyles,
+} from '../../fill_height_styles';
+import { PrototypeErrorPrompt } from '../../prototype_error_prompt';
+import {
+  SIMULATED_ERROR_DELAY_MS,
+  isSimulatedError,
+  type SimulatedErrorControls,
+} from '../../prototype_error_states';
 
 export { validateMappingEditorValue };
 export { emptyMappingEditorValue };
@@ -106,6 +118,8 @@ export interface MappingEditorProps {
    * default wording and never flags the field definitions as required.
    */
   hasFixSchemaToggle?: boolean;
+  /** Prototype only: the mock load error picked from the app header menu. */
+  simulatedError?: SimulatedErrorControls;
 }
 
 export const buildDatasetMappings = (value: MappingEditorValue): DatasetMappings | undefined => {
@@ -141,11 +155,9 @@ export const buildDatasetMappings = (value: MappingEditorValue): DatasetMappings
 const generateFieldId = htmlIdGenerator('mapping-field');
 
 const INFER_LOADING_MS = 600;
+// A simulated failure takes at least as long as a successful import to show up.
+const INFER_FAILURE_MS = Math.max(INFER_LOADING_MS, SIMULATED_ERROR_DELAY_MS);
 
-// Keeps the combined mapped + inferred list at roughly 10 rows tall before it scrolls.
-const integratedListScrollStyles = css`
-  max-block-size: 560px;
-`;
 const MAPPED_FIELDS_DROPPABLE_ID = 'mapped-fields';
 // Two icon buttons and the gap between them, so column headers line up with the field rows.
 const MAPPING_ACTIONS_WIDTH_PX = 56;
@@ -157,6 +169,7 @@ export const MappingEditor: FC<MappingEditorProps> = ({
   datasetFormat,
   previewMode = 'inline',
   hasFixSchemaToggle = false,
+  simulatedError,
 }) => {
   const { euiTheme } = useEuiTheme();
   const isDefineSchemaSelected = !value.dynamic;
@@ -184,6 +197,12 @@ export const MappingEditor: FC<MappingEditorProps> = ({
   const [isPreviewLoading, setIsPreviewLoading] = useState(false);
   const [isAddMenuOpen, setIsAddMenuOpen] = useState(false);
   const previewLoadingTimeoutRef = useRef<number | undefined>();
+  // Prototype only: set when the last import ended in the simulated error.
+  const [hasInferFailed, setHasInferFailed] = useState(false);
+  const simulatedScenario = simulatedError?.scenario ?? 'none';
+  // Read by the import timer and the mapping handlers, which must see the scenario at call time.
+  const simulatedScenarioRef = useRef(simulatedScenario);
+  simulatedScenarioRef.current = simulatedScenario;
   const [isDragging, setIsDragging] = useState(false);
 
   const inferredFields = useMemo(() => getMockInferredFields(datasetFormat ?? ''), [datasetFormat]);
@@ -232,16 +251,33 @@ export const MappingEditor: FC<MappingEditorProps> = ({
   );
 
   const openPreview = useCallback(() => {
+    setHasInferFailed(false);
     setIsPreviewOpen(true);
     setIsPreviewLoading(true);
     if (previewLoadingTimeoutRef.current !== undefined) {
       window.clearTimeout(previewLoadingTimeoutRef.current);
     }
-    previewLoadingTimeoutRef.current = window.setTimeout(() => {
-      setIsPreviewLoading(false);
-      previewLoadingTimeoutRef.current = undefined;
-    }, INFER_LOADING_MS);
+    previewLoadingTimeoutRef.current = window.setTimeout(
+      () => {
+        previewLoadingTimeoutRef.current = undefined;
+        // The scenario can change while the import runs, so the outcome is read when it ends.
+        if (isSimulatedError(simulatedScenarioRef.current)) {
+          // Failing first keeps the "import when loaded" effect from seeing a loaded preview.
+          setHasInferFailed(true);
+          setIsPreviewOpen(false);
+          setIsPreviewLoading(false);
+          return;
+        }
+        setIsPreviewLoading(false);
+      },
+      isSimulatedError(simulatedScenarioRef.current) ? INFER_FAILURE_MS : INFER_LOADING_MS
+    );
   }, []);
+
+  // Choosing another scenario in the prototype menu starts over from a clean slate.
+  useEffect(() => {
+    setHasInferFailed(false);
+  }, [simulatedScenario]);
 
   const closePreview = useCallback(() => {
     setIsPreviewOpen(false);
@@ -256,6 +292,8 @@ export const MappingEditor: FC<MappingEditorProps> = ({
 
   const handleMapField = useCallback(
     (name: string, type: DatasetMappingFieldType) => {
+      // Nothing is imported while the inferred schema is failing to load.
+      if (isSimulatedError(simulatedScenarioRef.current)) return;
       onChange((prev) => {
         const existingNames = new Set(prev.fields.map((f) => f.name.trim().toLowerCase()));
         if (existingNames.has(name.trim().toLowerCase())) {
@@ -275,6 +313,7 @@ export const MappingEditor: FC<MappingEditorProps> = ({
   );
 
   const handleMapAllInferredFields = useCallback(() => {
+    if (isSimulatedError(simulatedScenarioRef.current)) return;
     onChange((prev) => {
       const existingNames = new Set(prev.fields.map((f) => f.name.trim().toLowerCase()));
       const newFields = previewItems
@@ -383,6 +422,7 @@ export const MappingEditor: FC<MappingEditorProps> = ({
 
   const submitInferredField = useCallback(
     (inferredName: string, nextDraft: FieldMappingFormValue) => {
+      if (isSimulatedError(simulatedScenarioRef.current)) return;
       const name = nextDraft.name.trim();
       // Renamed fields keep pointing at the source column they were inferred from.
       const path = nextDraft.path.trim() || (name !== inferredName ? inferredName : '');
@@ -497,6 +537,10 @@ export const MappingEditor: FC<MappingEditorProps> = ({
     }
   );
   const isMapOnImport = previewMode === 'integrated-import-mapped';
+  // The side by side and flyout previews (prototype modes) keep their natural height.
+  const isListLayout =
+    !isPreviewOpen ||
+    !(previewMode === 'inline' || previewMode === 'stacked' || previewMode === 'flyout');
   const isImportLabelVariant = previewMode === 'integrated-import' || isMapOnImport;
   // When importing maps every field right away, the inferred list only shows while it loads.
   const isIntegratedPreviewOpen =
@@ -506,7 +550,8 @@ export const MappingEditor: FC<MappingEditorProps> = ({
 
   useEffect(() => {
     if (!isMapOnImport || !isPreviewOpen || isPreviewLoading) return;
-    handleMapAllInferredFields();
+    // A failed import never applies the inferred fields, so the mapping stays as it was.
+    if (!isSimulatedError(simulatedScenarioRef.current)) handleMapAllInferredFields();
     closePreview();
   }, [isMapOnImport, isPreviewOpen, isPreviewLoading, handleMapAllInferredFields, closePreview]);
 
@@ -872,6 +917,20 @@ export const MappingEditor: FC<MappingEditorProps> = ({
     </EuiButtonEmpty>
   );
 
+  const inferErrorPanel =
+    hasInferFailed && isSimulatedError(simulatedScenario) ? (
+      <>
+        <PrototypeErrorPrompt
+          errorId={simulatedScenario}
+          format={datasetFormat}
+          onRetry={openPreview}
+          onNavigate={(stepId) => simulatedError?.onNavigate(stepId)}
+          testSubjPrefix="createDatasetWizardInferSchemaError"
+        />
+        <EuiSpacer size="m" />
+      </>
+    ) : null;
+
   const inferredFieldItems = (
     <>
       {hasIntegratedInferredRows && isPreviewLoading ? (
@@ -947,6 +1006,8 @@ export const MappingEditor: FC<MappingEditorProps> = ({
       hasShadow={false}
       color="transparent"
       data-test-subj="dataFederationMappingEditor"
+      // Leaves the field list as a flex item of the wizard content, which passes it the height left.
+      css={isListLayout ? passThroughStyles : undefined}
     >
       {isPreviewOpen && (previewMode === 'inline' || previewMode === 'stacked') ? (
         <EuiDragDropContext onDragStart={() => setIsDragging(true)} onDragEnd={handleDragEnd}>
@@ -995,12 +1056,14 @@ export const MappingEditor: FC<MappingEditorProps> = ({
         </EuiDragDropContext>
       ) : (
         <>
-          {titleAndDescription}
-          <EuiSpacer size="m" />
+          <div>
+            {titleAndDescription}
+            <EuiSpacer size="m" />
+          </div>
           {hasFields || hasIntegratedInferredRows ? (
             <>
               {isMapOnImport && hasFields ? (
-                <>
+                <div>
                   <EuiFlexGroup
                     alignItems="center"
                     gutterSize="s"
@@ -1094,12 +1157,20 @@ export const MappingEditor: FC<MappingEditorProps> = ({
                     </EuiFlexItem>
                     <EuiFlexItem grow={false} css={{ inlineSize: MAPPING_ACTIONS_WIDTH_PX }} />
                   </EuiFlexGroup>
-                </>
+                </div>
               ) : null}
               <div
                 className={isIntegratedPreviewOpen || isMapOnImport ? 'eui-yScroll' : undefined}
+                // The border sits on the scroll container itself, so it stays visible under the
+                // scrolling rows and shows where the list ends.
                 css={
-                  isIntegratedPreviewOpen || isMapOnImport ? integratedListScrollStyles : undefined
+                  isIntegratedPreviewOpen || isMapOnImport
+                    ? [
+                        scrollAreaStyles,
+                        getMinScrollAreaStyles(visibleFields.length),
+                        { borderBlockEnd: euiTheme.border.thin },
+                      ]
+                    : undefined
                 }
                 data-test-subj="dataFederationMappingEditorFieldList"
               >
@@ -1121,7 +1192,12 @@ export const MappingEditor: FC<MappingEditorProps> = ({
                       </EuiPanel>
                     </EuiFlexItem>
                   ) : null}
-                  {visibleFields.map((f) => {
+                  {visibleFields.map((f, fieldIndex) => {
+                    // The scroll container draws the closing line, so a last row would double it.
+                    const isLastRowInScrollList =
+                      (isIntegratedPreviewOpen || isMapOnImport) &&
+                      !hasIntegratedInferredRows &&
+                      fieldIndex === visibleFields.length - 1;
                     const typeLabel = f.type ? TYPE_LABEL_BY_VALUE[f.type] : undefined;
                     const isEditing = editingFieldId === f.id;
                     const rowErrors = validatedFieldIds.includes(f.id)
@@ -1136,7 +1212,7 @@ export const MappingEditor: FC<MappingEditorProps> = ({
                               ? euiTheme.colors.backgroundBaseSubdued
                               : euiTheme.colors.backgroundBasePlain,
                             padding: euiTheme.size.s,
-                            borderBottom: euiTheme.border.thin,
+                            borderBottom: isLastRowInScrollList ? undefined : euiTheme.border.thin,
                             borderRadius: 0,
                           }}
                         >
@@ -1367,16 +1443,20 @@ export const MappingEditor: FC<MappingEditorProps> = ({
                   ) : null}
                 </EuiFlexGroup>
               </div>
-              <EuiSpacer size="m" />
+              <EuiSpacer size="m" css={fixedSizeStyles} />
             </>
           ) : null}
-          {mappedFieldsActions}
+          <div>
+            {inferErrorPanel}
+            {mappedFieldsActions}
+          </div>
         </>
       )}
 
       {isBulkDeleteOpen ? (
         <BulkDeleteConfirmModal
           fieldNames={selectedFieldNames}
+          isFixedSchema={!value.dynamic}
           onCancel={() => setIsBulkDeleteOpen(false)}
           onConfirm={() => {
             removeFields(selectedIds);

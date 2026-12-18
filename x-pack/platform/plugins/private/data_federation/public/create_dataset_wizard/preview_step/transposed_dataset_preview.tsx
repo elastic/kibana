@@ -24,8 +24,13 @@ import {
 import { getFieldIconType } from '@kbn/field-utils';
 import { i18n } from '@kbn/i18n';
 
+import {
+  fixedSizeStyles,
+  getMinScrollAreaStyles,
+  passThroughStyles,
+  scrollAreaStyles,
+} from '../fill_height_styles';
 import { FieldTypeToken } from './field_type_token';
-import { useAvailableScrollHeight } from './use_available_scroll_height';
 import type { DatasetPreviewResult } from './use_dataset_preview';
 
 const MIN_FIELD_COLUMN_WIDTH = 120;
@@ -43,8 +48,6 @@ export interface TransposedDatasetPreviewProps {
   result: DatasetPreviewResult;
   /** Extra controls rendered above the table. */
   toolbarControls?: ReactNode;
-  /** Caps the table height; a shorter table takes the height of its rows. */
-  maxHeight: number;
 }
 
 /**
@@ -54,13 +57,10 @@ export interface TransposedDatasetPreviewProps {
 export const TransposedDatasetPreview = ({
   result: { columns, rows },
   toolbarControls,
-  maxHeight,
 }: TransposedDatasetPreviewProps) => {
   const { euiTheme } = useEuiTheme();
   const { fontSize } = useEuiFontSize('s');
   const scrollBarStyles = useEuiScrollBar();
-  const { ref: scrollContainerRef, height: availableHeight } =
-    useAvailableScrollHeight<HTMLDivElement>(maxHeight);
 
   const fieldColumnWidth = useMemo(
     () =>
@@ -76,42 +76,48 @@ export const TransposedDatasetPreview = ({
   );
 
   const styles = useMemo(() => {
-    const lineColor = euiTheme.border.color;
     const stickyCell = css`
       position: sticky;
       background-color: ${euiTheme.colors.backgroundBasePlain};
     `;
     return {
       scrollContainer: css`
-        max-block-size: ${availableHeight}px;
-        overflow: auto;
         font-size: ${fontSize};
         ${scrollBarStyles}
+        /* The border is not part of the scrolled content, so it always marks where the area ends. */
+        border-block-end: ${euiTheme.border.thin};
+        /* Keeps the sticky z-indexes local, so they only layer within this table. */
+        isolation: isolate;
       `,
-      // Sticky cells would lose a regular border while scrolling, so the lines are drawn as shadows.
+      // EuiTableRowCell already draws the row dividers; the scroll container draws the closing
+      // line, so the last row would double it.
+      lastRowCell: css`
+        border-block-end: none;
+      `,
+      // The header draws the line below itself (see headerLine), so the first row must not add its own.
+      firstRowCell: css`
+        border-block-start: none;
+      `,
+      // Collapsed table borders do not stick with the cell, so the line is drawn as a shadow.
+      headerLine: css`
+        box-shadow: inset 0 -${euiTheme.border.width.thin} 0 0 ${euiTheme.border.color};
+      `,
+      // Opaque and layered above the rows and the sticky field column, so scrolled content is covered.
       headerCell: css`
         ${stickyCell}
         inset-block-start: 0;
         z-index: 2;
-        box-shadow: inset 0 -1px 0 ${lineColor};
       `,
       cornerCell: css`
         ${stickyCell}
         inset-block-start: 0;
         inset-inline-start: 0;
         z-index: 3;
-        box-shadow: inset 0 -1px 0 ${lineColor};
       `,
       fieldCell: css`
         ${stickyCell}
         inset-inline-start: 0;
         z-index: 1;
-        box-shadow: inset 0 -1px 0 ${lineColor};
-        vertical-align: middle;
-      `,
-      cell: css`
-        box-shadow: inset 0 -1px 0 ${lineColor};
-        vertical-align: middle;
       `,
       fieldContent: css`
         min-inline-size: 0;
@@ -124,16 +130,21 @@ export const TransposedDatasetPreview = ({
         white-space: nowrap;
       `,
     };
-  }, [euiTheme, fontSize, availableHeight, scrollBarStyles]);
+  }, [euiTheme, fontSize, scrollBarStyles]);
 
   return (
-    <div data-test-subj="createDatasetWizardPreviewTransposedGrid">
+    <div data-test-subj="createDatasetWizardPreviewTransposedGrid" css={passThroughStyles}>
       {toolbarControls ? (
-        <EuiFlexGroup justifyContent="flexEnd" responsive={false} gutterSize="s">
+        <EuiFlexGroup
+          justifyContent="flexEnd"
+          responsive={false}
+          gutterSize="s"
+          css={fixedSizeStyles}
+        >
           <EuiFlexItem grow={false}>{toolbarControls}</EuiFlexItem>
         </EuiFlexGroup>
       ) : null}
-      <div ref={scrollContainerRef} css={styles.scrollContainer}>
+      <div css={[scrollAreaStyles, getMinScrollAreaStyles(columns.length), styles.scrollContainer]}>
         <EuiTable
           tableLayout="fixed"
           // Kibana defaults tables to inline scrolling; this table scrolls in its own container instead.
@@ -145,7 +156,10 @@ export const TransposedDatasetPreview = ({
           })}
         >
           <EuiTableHeader>
-            <EuiTableHeaderCell css={styles.cornerCell} width={fieldColumnWidth}>
+            <EuiTableHeaderCell
+              css={[styles.cornerCell, styles.headerLine]}
+              width={fieldColumnWidth}
+            >
               <EuiScreenReaderOnly>
                 <span>
                   {i18n.translate('xpack.dataFederation.transposedPreview.fieldColumn', {
@@ -155,7 +169,11 @@ export const TransposedDatasetPreview = ({
               </EuiScreenReaderOnly>
             </EuiTableHeaderCell>
             {documents.map(({ id, number }) => (
-              <EuiTableHeaderCell key={id} css={styles.headerCell} width={DOCUMENT_COLUMN_WIDTH}>
+              <EuiTableHeaderCell
+                key={id}
+                css={[styles.headerCell, styles.headerLine]}
+                width={DOCUMENT_COLUMN_WIDTH}
+              >
                 {i18n.translate('xpack.dataFederation.transposedPreview.documentColumn', {
                   defaultMessage: 'Document {number}',
                   values: { number },
@@ -170,9 +188,18 @@ export const TransposedDatasetPreview = ({
                 type: meta.type,
                 esTypes: meta.esType ? [meta.esType] : undefined,
               });
+              const isLastRow = fieldIndex === columns.length - 1;
+              const rowCellStyles = [
+                fieldIndex === 0 ? styles.firstRowCell : undefined,
+                isLastRow ? styles.lastRowCell : undefined,
+              ];
               return (
                 <EuiTableRow key={name}>
-                  <EuiTableRowCell css={styles.fieldCell} valign="middle" textOnly={false}>
+                  <EuiTableRowCell
+                    css={[styles.fieldCell, ...rowCellStyles]}
+                    valign="middle"
+                    textOnly={false}
+                  >
                     <EuiFlexGroup
                       css={styles.fieldContent}
                       alignItems="center"
@@ -192,7 +219,12 @@ export const TransposedDatasetPreview = ({
                   {documents.map(({ id, values }) => {
                     const value = formatValue(values[fieldIndex]);
                     return (
-                      <EuiTableRowCell key={id} css={styles.cell} valign="middle" textOnly={false}>
+                      <EuiTableRowCell
+                        key={id}
+                        css={rowCellStyles}
+                        valign="middle"
+                        textOnly={false}
+                      >
                         <span css={styles.truncatedText} title={value}>
                           {value}
                         </span>

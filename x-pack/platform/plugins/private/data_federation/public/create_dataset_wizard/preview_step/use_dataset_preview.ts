@@ -13,6 +13,13 @@ import type { ESQLRow } from '@kbn/es-types';
 import { formatESQLColumns, getESQLAdHocDataview } from '@kbn/esql-utils';
 
 import type { DataFederationKibanaServices } from '../../types';
+import { toError } from '../es_error_details';
+import {
+  SIMULATED_ERROR_DELAY_MS,
+  isSimulatedError,
+  type SimulatedErrorId,
+  type SimulatedErrorScenario,
+} from '../prototype_error_states';
 import { SAMPLE_PREVIEW_COLUMNS, SAMPLE_PREVIEW_ROWS } from './sample_preview_data';
 
 export interface DatasetPreviewResult {
@@ -25,11 +32,10 @@ export interface DatasetPreviewResult {
 export interface DatasetPreviewState {
   isLoading: boolean;
   error?: Error;
+  /** Prototype only: a mock failure picked from the app header menu. */
+  simulatedError?: SimulatedErrorId;
   result?: DatasetPreviewResult;
 }
-
-const toError = (error: unknown): Error =>
-  error instanceof Error ? error : new Error(String(error));
 
 export interface UseDatasetPreviewResult extends DatasetPreviewState {
   refresh: () => void;
@@ -41,7 +47,8 @@ export interface UseDatasetPreviewResult extends DatasetPreviewState {
  */
 export const useDatasetPreview = (
   esqlQuery: string,
-  isEnabled: boolean
+  isEnabled: boolean,
+  simulatedScenario: SimulatedErrorScenario = 'none'
 ): UseDatasetPreviewResult => {
   const {
     services: { data },
@@ -60,6 +67,13 @@ export const useDatasetPreview = (
 
     const runPreview = async () => {
       setState(({ result }) => ({ isLoading: true, result }));
+      if (isSimulatedError(simulatedScenario)) {
+        await new Promise((resolve) => setTimeout(resolve, SIMULATED_ERROR_DELAY_MS));
+        if (!signal.aborted) {
+          setState({ isLoading: false, simulatedError: simulatedScenario });
+        }
+        return;
+      }
       try {
         const dataView = await getESQLAdHocDataview({
           dataViewsService: data.dataViews,
@@ -88,7 +102,7 @@ export const useDatasetPreview = (
     runPreview();
 
     return () => abortController.abort();
-  }, [data, esqlQuery, isEnabled, refreshCount]);
+  }, [data, esqlQuery, isEnabled, refreshCount, simulatedScenario]);
 
   return useMemo(() => ({ ...state, refresh }), [state, refresh]);
 };

@@ -26,8 +26,13 @@ import {
 import { getFieldIconType } from '@kbn/field-utils';
 import { i18n } from '@kbn/i18n';
 
+import {
+  fixedSizeStyles,
+  getMinScrollAreaStyles,
+  passThroughStyles,
+  scrollAreaStyles,
+} from '../fill_height_styles';
 import { FieldTypeToken } from './field_type_token';
-import { useAvailableScrollHeight } from './use_available_scroll_height';
 import type { DatasetPreviewResult } from './use_dataset_preview';
 
 const FIELD_COLUMN_WIDTH_PERCENT = 35;
@@ -41,8 +46,6 @@ const formatValue = (value: unknown): string => {
 
 export interface DocumentDatasetPreviewProps {
   result: DatasetPreviewResult;
-  /** Caps the height of the document; a shorter document takes the height of its fields. */
-  maxHeight: number;
 }
 
 /**
@@ -51,13 +54,10 @@ export interface DocumentDatasetPreviewProps {
  */
 export const DocumentDatasetPreview = ({
   result: { columns, rows },
-  maxHeight,
 }: DocumentDatasetPreviewProps) => {
   const { euiTheme } = useEuiTheme();
   const { fontSize, lineHeight } = useEuiFontSize('s');
   const scrollBarStyles = useEuiScrollBar();
-  const { ref: scrollContainerRef, height: availableHeight } =
-    useAvailableScrollHeight<HTMLDivElement>(maxHeight);
   const [searchQuery, setSearchQuery] = useState('');
   const [requestedDocumentIndex, setRequestedDocumentIndex] = useState(0);
 
@@ -83,24 +83,33 @@ export const DocumentDatasetPreview = ({
   );
 
   const styles = useMemo(() => {
-    const lineColor = euiTheme.border.color;
     return {
       scrollContainer: css`
-        max-block-size: ${availableHeight}px;
-        overflow: auto;
         font-size: ${fontSize};
         ${scrollBarStyles}
+        /* The border is not part of the scrolled content, so it always marks where the area ends. */
+        border-block-end: ${euiTheme.border.thin};
+        /* Keeps the header's z-index local, so it only layers over the rows of this table. */
+        isolation: isolate;
       `,
-      // Sticky cells would lose a regular border while scrolling, so the line is drawn as a shadow.
+      // EuiTableRowCell already draws the row dividers; the scroll container draws the closing
+      // line, so the last row would double it.
+      lastRowCell: css`
+        border-block-end: none;
+      `,
+      // The header draws the line below itself (see headerCell), so the first row must not add its own.
+      firstRowCell: css`
+        border-block-start: none;
+      `,
+      // Opaque and layered above the rows (and positioned content in them, like the field icons),
+      // so rows scrolling underneath are covered.
       headerCell: css`
         position: sticky;
         inset-block-start: 0;
+        z-index: 1;
         background-color: ${euiTheme.colors.backgroundBasePlain};
-        box-shadow: inset 0 -1px 0 ${lineColor};
-      `,
-      cell: css`
-        box-shadow: inset 0 -1px 0 ${lineColor};
-        vertical-align: top;
+        /* Collapsed table borders do not stick with the cell, so the line is drawn as a shadow. */
+        box-shadow: inset 0 -${euiTheme.border.width.thin} 0 0 ${euiTheme.border.color};
       `,
       // The field and the value share one line height, so the icon and name sit on the value's first line.
       // Sizes are set explicitly rather than inherited, since table cells can restyle inherited text.
@@ -115,11 +124,11 @@ export const DocumentDatasetPreview = ({
         line-height: ${lineHeight};
       `,
     };
-  }, [euiTheme, fontSize, lineHeight, availableHeight, scrollBarStyles]);
+  }, [euiTheme, fontSize, lineHeight, scrollBarStyles]);
 
   return (
-    <div data-test-subj="createDatasetWizardPreviewDocument">
-      <EuiFlexGroup alignItems="center" responsive={false} gutterSize="m">
+    <div data-test-subj="createDatasetWizardPreviewDocument" css={passThroughStyles}>
+      <EuiFlexGroup alignItems="center" responsive={false} gutterSize="m" css={fixedSizeStyles}>
         <EuiFlexItem>
           <EuiFieldSearch
             fullWidth
@@ -148,34 +157,38 @@ export const DocumentDatasetPreview = ({
           />
         </EuiFlexItem>
       </EuiFlexGroup>
-      <EuiSpacer size="s" />
-      <div ref={scrollContainerRef}>
-        <div css={styles.scrollContainer}>
-          <EuiTable
-            tableLayout="fixed"
-            // Kibana defaults tables to inline scrolling; this table scrolls in its own container instead.
-            scrollableInline={false}
-            responsiveBreakpoint={false}
-            aria-label={i18n.translate('xpack.dataFederation.documentPreview.ariaLabel', {
-              defaultMessage: 'Fields and values of the selected document',
-            })}
-          >
-            <EuiTableHeader>
-              <EuiTableHeaderCell css={styles.headerCell} width={`${FIELD_COLUMN_WIDTH_PERCENT}%`}>
-                {i18n.translate('xpack.dataFederation.documentPreview.fieldColumn', {
-                  defaultMessage: 'Field',
-                })}
-              </EuiTableHeaderCell>
-              <EuiTableHeaderCell css={styles.headerCell}>
-                {i18n.translate('xpack.dataFederation.documentPreview.valueColumn', {
-                  defaultMessage: 'Value',
-                })}
-              </EuiTableHeaderCell>
-            </EuiTableHeader>
-            <EuiTableBody>
-              {fields.map(({ name, value, iconType }) => (
+      <EuiSpacer size="s" css={fixedSizeStyles} />
+      <div css={[scrollAreaStyles, getMinScrollAreaStyles(fields.length), styles.scrollContainer]}>
+        <EuiTable
+          tableLayout="fixed"
+          // Kibana defaults tables to inline scrolling; this table scrolls in its own container instead.
+          scrollableInline={false}
+          responsiveBreakpoint={false}
+          aria-label={i18n.translate('xpack.dataFederation.documentPreview.ariaLabel', {
+            defaultMessage: 'Fields and values of the selected document',
+          })}
+        >
+          <EuiTableHeader>
+            <EuiTableHeaderCell css={styles.headerCell} width={`${FIELD_COLUMN_WIDTH_PERCENT}%`}>
+              {i18n.translate('xpack.dataFederation.documentPreview.fieldColumn', {
+                defaultMessage: 'Field',
+              })}
+            </EuiTableHeaderCell>
+            <EuiTableHeaderCell css={styles.headerCell}>
+              {i18n.translate('xpack.dataFederation.documentPreview.valueColumn', {
+                defaultMessage: 'Value',
+              })}
+            </EuiTableHeaderCell>
+          </EuiTableHeader>
+          <EuiTableBody>
+            {fields.map(({ name, value, iconType }, fieldIndex) => {
+              const cellStyles = [
+                fieldIndex === 0 ? styles.firstRowCell : undefined,
+                fieldIndex === fields.length - 1 ? styles.lastRowCell : undefined,
+              ];
+              return (
                 <EuiTableRow key={name}>
-                  <EuiTableRowCell css={styles.cell} valign="top" textOnly={false}>
+                  <EuiTableRowCell css={cellStyles} valign="top" textOnly={false}>
                     <EuiFlexGroup
                       css={styles.fieldContent}
                       alignItems="center"
@@ -192,14 +205,14 @@ export const DocumentDatasetPreview = ({
                       </EuiFlexItem>
                     </EuiFlexGroup>
                   </EuiTableRowCell>
-                  <EuiTableRowCell css={styles.cell} valign="top" textOnly={false}>
+                  <EuiTableRowCell css={cellStyles} valign="top" textOnly={false}>
                     <span css={styles.value}>{formatValue(value)}</span>
                   </EuiTableRowCell>
                 </EuiTableRow>
-              ))}
-            </EuiTableBody>
-          </EuiTable>
-        </div>
+              );
+            })}
+          </EuiTableBody>
+        </EuiTable>
       </div>
     </div>
   );

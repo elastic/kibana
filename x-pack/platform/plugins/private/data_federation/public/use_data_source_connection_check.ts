@@ -14,6 +14,8 @@ import {
 
 export interface DataSourceConnectionCheck {
   connectionStatuses: ReadonlyMap<string, DataSourceConnectionStatus>;
+  /** When each completed check finished, as epoch milliseconds. */
+  connectionCheckedAt: ReadonlyMap<string, number>;
   checkingDataSourceNames: ReadonlySet<string>;
   startConnectionCheck: (name: string) => Promise<void>;
 }
@@ -26,6 +28,9 @@ export const useDataSourceConnectionCheck = (): DataSourceConnectionCheck => {
   const [connectionStatuses, setConnectionStatuses] = useState<
     ReadonlyMap<string, DataSourceConnectionStatus>
   >(new Map());
+  const [connectionCheckedAt, setConnectionCheckedAt] = useState<ReadonlyMap<string, number>>(
+    new Map()
+  );
   const [checkingDataSourceNames, setCheckingDataSourceNames] = useState<ReadonlySet<string>>(
     new Set()
   );
@@ -56,7 +61,9 @@ export const useDataSourceConnectionCheck = (): DataSourceConnectionCheck => {
       return;
     }
 
+    const checkedAt = Date.now();
     setConnectionStatuses((current) => new Map(current).set(name, status));
+    setConnectionCheckedAt((current) => new Map(current).set(name, checkedAt));
     setCheckingDataSourceNames((current) => {
       const next = new Set(current);
       next.delete(name);
@@ -64,5 +71,5 @@ export const useDataSourceConnectionCheck = (): DataSourceConnectionCheck => {
     });
   }, []);
 
-  return { connectionStatuses, checkingDataSourceNames, startConnectionCheck };
+  return { connectionStatuses, connectionCheckedAt, checkingDataSourceNames, startConnectionCheck };
 };

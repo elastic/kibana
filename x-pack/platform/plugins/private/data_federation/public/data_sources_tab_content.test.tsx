@@ -52,6 +52,11 @@ jest.mock('./data_sources_table', () => ({
           onClick={() => (props.onDeleteSelected as any)(dataSources)}
         />
         <div data-test-subj="mockSelectedCount">{String(selectedDataSources.length)}</div>
+        <div data-test-subj="mockCheckedAt">
+          {JSON.stringify(
+            Array.from((props.connectionCheckedAt as ReadonlyMap<string, number>) ?? [])
+          )}
+        </div>
       </div>
     );
   },
@@ -186,6 +191,31 @@ describe('DataSourcesTabContent', () => {
     await waitFor(() => {
       expect(loadDataSources).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it('passes the time of a completed connection check to the table', async () => {
+    await renderComponent({
+      dataSources: [createDataSource('ds1')],
+      dataSets: [],
+      dataSourcesClient: { add: jest.fn().mockResolvedValue(undefined) },
+      loadDataSources: jest.fn().mockResolvedValue(undefined),
+    });
+    const getCheckedAt = () =>
+      JSON.parse(
+        document.querySelector('[data-test-subj="mockCheckedAt"]')?.textContent ?? '[]'
+      ) as Array<[string, number]>;
+    expect(getCheckedAt()).toEqual([]);
+
+    const before = Date.now();
+    fireEvent.click(document.querySelector('[data-test-subj="mockCreate"]') as Element);
+    fireEvent.click(document.querySelector('[data-test-subj="mockFlyoutSave"]') as Element);
+
+    // The mock connection check takes a couple of seconds to complete.
+    await waitFor(() => expect(getCheckedAt()).toHaveLength(1), { timeout: 5000 });
+    const [[name, checkedAt]] = getCheckedAt();
+    expect(name).toBe('ds-new');
+    expect(checkedAt).toBeGreaterThanOrEqual(before);
+    expect(checkedAt).toBeLessThanOrEqual(Date.now());
   });
 
   it('confirms single delete via client and reloads', async () => {

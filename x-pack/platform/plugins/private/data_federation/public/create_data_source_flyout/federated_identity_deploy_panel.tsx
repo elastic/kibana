@@ -6,11 +6,13 @@
  */
 
 import React from 'react';
+import type { ReactNode } from 'react';
 import {
   EuiAccordion,
   EuiButton,
   EuiFlexGroup,
   EuiFlexItem,
+  EuiSpacer,
   EuiText,
   EuiTitle,
   useGeneratedHtmlId,
@@ -33,9 +35,12 @@ export interface FederatedIdentityDeployConfig {
 export function FederatedIdentityDeployPanel({
   config,
   testSubjPrefix,
+  accordionNotice,
 }: {
   config: FederatedIdentityDeployConfig;
   testSubjPrefix: string;
+  /** Optional content rendered inside the "what the template creates" accordion, below the list. */
+  accordionNotice?: ReactNode;
 }) {
   const createsAccordionId = useGeneratedHtmlId({ prefix: 'federatedIdentityDeployCreates' });
   const { title, description, launchUrl, launchButtonLabel, createsTitle, createsItems } = config;
@@ -85,6 +90,12 @@ export function FederatedIdentityDeployPanel({
               ))}
             </ol>
           </EuiText>
+          {accordionNotice ? (
+            <>
+              <EuiSpacer size="m" />
+              {accordionNotice}
+            </>
+          ) : null}
         </EuiAccordion>
       </EuiFlexItem>
     </EuiFlexGroup>

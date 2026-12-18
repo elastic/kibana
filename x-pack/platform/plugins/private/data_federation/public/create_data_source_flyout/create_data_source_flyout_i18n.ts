@@ -86,6 +86,17 @@ export const createDataSourceFlyoutStrings = {
       defaultMessage: 'Learn more',
     }),
 
+  s3PermissionsCalloutTitle: () =>
+    i18n.translate('xpack.dataFederation.createFlyout.s3.permissionsCalloutTitle', {
+      defaultMessage: 'Grant access to the data you plan to query',
+    }),
+
+  s3PermissionsCalloutDescription: () =>
+    i18n.translate('xpack.dataFederation.createFlyout.s3.permissionsCalloutDescription', {
+      defaultMessage:
+        "The template creates the role but doesn't give it access to your data. Add permissions for the buckets you plan to create datasets from, so Elasticsearch can read them.",
+    }),
+
   testConnectionButton: () =>
     i18n.translate('xpack.dataFederation.createFlyout.testConnectionButton', {
       defaultMessage: 'Test connection',

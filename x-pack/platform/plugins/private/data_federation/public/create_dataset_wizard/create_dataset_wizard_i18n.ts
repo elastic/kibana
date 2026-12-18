@@ -7,6 +7,8 @@
 
 import { i18n } from '@kbn/i18n';
 
+import { SAMPLE_PREVIEW_ROW_COUNT } from './preview_step/sample_preview_data';
+
 /** Localized strings for dataset create/edit wizard. */
 export const createDatasetWizardStrings = {
   pageTitle: i18n.translate('xpack.dataFederation.createDatasetWizard.pageTitle', {
@@ -110,7 +112,8 @@ export const createDatasetWizardStrings = {
     'xpack.dataFederation.createDatasetWizard.previewStepDescription',
     {
       defaultMessage:
-        'Shows the first 10 rows read from your dataset using the current configuration.',
+        'Shows the first {count} rows read from your dataset using the current configuration.',
+      values: { count: SAMPLE_PREVIEW_ROW_COUNT },
     }
   ),
   previewRunButton: i18n.translate('xpack.dataFederation.createDatasetWizard.previewRunButton', {
@@ -836,20 +839,6 @@ export const createDatasetWizardStrings = {
     }
   ),
 
-  settingsHeaderRowTrue: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsHeaderRowTrue',
-    {
-      defaultMessage: 'Yes',
-    }
-  ),
-
-  settingsHeaderRowFalse: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsHeaderRowFalse',
-    {
-      defaultMessage: 'No',
-    }
-  ),
-
   settingsSkipRowsLabel: i18n.translate(
     'xpack.dataFederation.createDatasetForm.settingsSkipRowsLabel',
     {
@@ -1126,12 +1115,6 @@ export const createDatasetWizardStrings = {
         'Pattern used to parse date and time values. If your datetime format is not available, create a custom one.',
     }
   ),
-  settingsDatetimeFormatNdjsonAdvancedDescription: i18n.translate(
-    'xpack.dataFederation.createDatasetWizard.additionalSettings.datetimeFormatNdjsonAdvanced.description',
-    {
-      defaultMessage: 'Controls how Elastic interprets date and time values.',
-    }
-  ),
 
   saveButton: i18n.translate('xpack.dataFederation.createDatasetForm.saveButton', {
     defaultMessage: 'Save',
@@ -1140,4 +1123,250 @@ export const createDatasetWizardStrings = {
   learnMore: i18n.translate('xpack.dataFederation.createDatasetForm.learnMore', {
     defaultMessage: 'Learn more',
   }),
+
+  confirmBulkRemovePrompt: (count: number): string =>
+    i18n.translate('xpack.dataFederation.mappingEditor.confirmBulkRemovePrompt', {
+      defaultMessage:
+        'Are you sure you want to delete the mappings for {count, plural, one {# field} other {# fields}}?',
+      values: { count },
+    }),
+  confirmBulkRemoveSingleFieldPrompt: (fieldName: string): string =>
+    i18n.translate('xpack.dataFederation.mappingEditor.confirmBulkRemoveSingleFieldPrompt', {
+      defaultMessage: 'Are you sure you want to delete the mapping for "{fieldName}"?',
+      values: { fieldName },
+    }),
+  confirmBulkRemoveNoteInferred: i18n.translate(
+    'xpack.dataFederation.mappingEditor.confirmBulkRemoveNote',
+    {
+      defaultMessage: 'Fields without a mapping are still inferred at query time.',
+    }
+  ),
+  confirmBulkRemoveNoteFixed: i18n.translate(
+    'xpack.dataFederation.mappingEditor.confirmBulkRemoveNoteFixed',
+    {
+      defaultMessage: 'Fields without a mapping will no longer be available in queries.',
+    }
+  ),
+};
+
+/** PROTOTYPE ONLY: strings of the simulated load errors, see `prototype_error_states.ts`. */
+export const simulatedErrorStrings = {
+  retryButton: i18n.translate(
+    'xpack.dataFederation.createDatasetWizard.simulatedError.retryButton',
+    {
+      defaultMessage: 'Retry',
+    }
+  ),
+  editDataSourceButton: i18n.translate(
+    'xpack.dataFederation.createDatasetWizard.simulatedError.editDataSourceButton',
+    { defaultMessage: 'Change data source' }
+  ),
+  checkDatasetPathButton: i18n.translate(
+    'xpack.dataFederation.createDatasetWizard.simulatedError.checkDatasetPathButton',
+    { defaultMessage: 'Check dataset path' }
+  ),
+  reviewFileSettingsButton: i18n.translate(
+    'xpack.dataFederation.createDatasetWizard.simulatedError.reviewFileSettingsButton',
+    { defaultMessage: 'Review file settings' }
+  ),
+  checkPermissionsLink: i18n.translate(
+    'xpack.dataFederation.createDatasetWizard.simulatedError.checkPermissionsLink',
+    { defaultMessage: 'Check data source permissions' }
+  ),
+  errorTypeLabel: (type: string): string =>
+    i18n.translate('xpack.dataFederation.createDatasetWizard.simulatedError.errorTypeLabel', {
+      defaultMessage: 'Elasticsearch error: {type}',
+      values: { type },
+    }),
+  errorTypeWithStatusLabel: (type: string, status: number): string =>
+    i18n.translate(
+      'xpack.dataFederation.createDatasetWizard.simulatedError.errorTypeWithStatusLabel',
+      {
+        defaultMessage: 'Elasticsearch error: {type} (status {status})',
+        values: { type, status },
+      }
+    ),
+  selectedFormat: i18n.translate(
+    'xpack.dataFederation.createDatasetWizard.simulatedError.selectedFormat',
+    { defaultMessage: 'the selected format' }
+  ),
+
+  noDataTitle: i18n.translate(
+    'xpack.dataFederation.createDatasetWizard.simulatedError.noDataTitle',
+    {
+      defaultMessage: 'No files found',
+    }
+  ),
+
+  accessDeniedTitle: i18n.translate(
+    'xpack.dataFederation.createDatasetWizard.simulatedError.accessDeniedTitle',
+    { defaultMessage: 'Access denied' }
+  ),
+
+  unreachableTitle: i18n.translate(
+    'xpack.dataFederation.createDatasetWizard.simulatedError.unreachableTitle',
+    { defaultMessage: "Can't reach the data source" }
+  ),
+
+  parseErrorTitle: (format: string): string =>
+    i18n.translate('xpack.dataFederation.createDatasetWizard.simulatedError.parseErrorTitle', {
+      defaultMessage: "Files couldn't be read as {format}",
+      values: { format },
+    }),
+
+  unknownTitle: i18n.translate(
+    'xpack.dataFederation.createDatasetWizard.simulatedError.unknownTitle',
+    { defaultMessage: 'Something went wrong' }
+  ),
+};
+
+/**
+ * PROTOTYPE ONLY: strings of the mocked "Explain with AI" help of the error prompts, see
+ * `prototype_error_explanations.ts`. The button and panel titles match Discover's.
+ */
+export const errorAiHelpStrings = {
+  explainButton: i18n.translate(
+    'xpack.dataFederation.createDatasetWizard.errorAiHelp.explainButton',
+    {
+      defaultMessage: 'Explain with AI',
+    }
+  ),
+  title: i18n.translate('xpack.dataFederation.createDatasetWizard.errorAiHelp.title', {
+    defaultMessage: 'AI explanation',
+  }),
+  explaining: i18n.translate('xpack.dataFederation.createDatasetWizard.errorAiHelp.explaining', {
+    defaultMessage: 'Reading the error.',
+  }),
+  suggestionsLabel: i18n.translate(
+    'xpack.dataFederation.createDatasetWizard.errorAiHelp.suggestionsLabel',
+    { defaultMessage: 'Suggested fixes' }
+  ),
+  disclaimer: i18n.translate('xpack.dataFederation.createDatasetWizard.errorAiHelp.disclaimer', {
+    defaultMessage: 'The AI can be wrong, so check its suggestions before you rely on them.',
+  }),
+  dismiss: i18n.translate('xpack.dataFederation.createDatasetWizard.errorAiHelp.dismiss', {
+    defaultMessage: 'Dismiss',
+  }),
+
+  noDataSummary: i18n.translate(
+    'xpack.dataFederation.createDatasetWizard.errorAiHelp.noDataSummary',
+    {
+      defaultMessage:
+        "Elasticsearch listed the dataset path but didn't find any files that match it, so there is nothing to read. The prefix may be misspelled, the files may be in a different folder, or their extension may not match the selected format.",
+    }
+  ),
+  noDataSuggestions: [
+    i18n.translate('xpack.dataFederation.createDatasetWizard.errorAiHelp.noDataSuggestion1', {
+      defaultMessage: 'Check the bucket name and the prefix in the dataset path for typos.',
+    }),
+    i18n.translate('xpack.dataFederation.createDatasetWizard.errorAiHelp.noDataSuggestion2', {
+      defaultMessage:
+        'Make sure the wildcard matches the file names and that the extension matches the format.',
+    }),
+    i18n.translate('xpack.dataFederation.createDatasetWizard.errorAiHelp.noDataSuggestion3', {
+      defaultMessage: 'Confirm that the files have been uploaded to the bucket.',
+    }),
+  ],
+
+  accessDeniedSummary: i18n.translate(
+    'xpack.dataFederation.createDatasetWizard.errorAiHelp.accessDeniedSummary',
+    {
+      defaultMessage:
+        "The data source's credentials were accepted, but S3 refused to list the objects under the dataset path (error code AccessDenied). The role or user behind the data source is missing read permissions on the bucket or its objects.",
+    }
+  ),
+  accessDeniedSuggestions: [
+    i18n.translate('xpack.dataFederation.createDatasetWizard.errorAiHelp.accessDeniedSuggestion1', {
+      defaultMessage: 'Grant the role s3:ListBucket on the bucket and s3:GetObject on its objects.',
+    }),
+    i18n.translate('xpack.dataFederation.createDatasetWizard.errorAiHelp.accessDeniedSuggestion2', {
+      defaultMessage: 'Check that no bucket policy or permissions boundary denies the access.',
+    }),
+    i18n.translate('xpack.dataFederation.createDatasetWizard.errorAiHelp.accessDeniedSuggestion3', {
+      defaultMessage: 'Edit the data source if it uses the wrong role or credentials.',
+    }),
+  ],
+
+  unreachableSummary: i18n.translate(
+    'xpack.dataFederation.createDatasetWizard.errorAiHelp.unreachableSummary',
+    {
+      defaultMessage:
+        "Elasticsearch couldn't open a connection to the data source's endpoint before the request timed out. This usually points to a wrong region or endpoint, or to a network rule that blocks outgoing traffic from the cluster.",
+    }
+  ),
+  unreachableSuggestions: [
+    i18n.translate('xpack.dataFederation.createDatasetWizard.errorAiHelp.unreachableSuggestion1', {
+      defaultMessage: "Check that the data source's region and endpoint are correct.",
+    }),
+    i18n.translate('xpack.dataFederation.createDatasetWizard.errorAiHelp.unreachableSuggestion2', {
+      defaultMessage:
+        'Make sure the cluster can reach the endpoint: check firewall rules, proxies and private link settings.',
+    }),
+    i18n.translate('xpack.dataFederation.createDatasetWizard.errorAiHelp.unreachableSuggestion3', {
+      defaultMessage: 'Retry in a few minutes in case the service is temporarily unavailable.',
+    }),
+  ],
+
+  parseErrorSummary: i18n.translate(
+    'xpack.dataFederation.createDatasetWizard.errorAiHelp.parseErrorSummary',
+    {
+      defaultMessage:
+        "At least one file matched by the dataset path doesn't follow the structure the file settings describe, so Elasticsearch stopped reading it. Typical causes are a different delimiter, a row with extra fields, a truncated file, or a file that isn't in the selected format at all.",
+    }
+  ),
+  parseErrorSuggestions: [
+    i18n.translate('xpack.dataFederation.createDatasetWizard.errorAiHelp.parseErrorSuggestion1', {
+      defaultMessage: 'Review the file settings, such as the delimiter, header row and quoting.',
+    }),
+    i18n.translate('xpack.dataFederation.createDatasetWizard.errorAiHelp.parseErrorSuggestion2', {
+      defaultMessage:
+        'Exclude the file named in the error from the dataset path, or fix it at the source.',
+    }),
+    i18n.translate('xpack.dataFederation.createDatasetWizard.errorAiHelp.parseErrorSuggestion3', {
+      defaultMessage:
+        'Raise the number of errors a file may have, or set the error mode to skip bad rows.',
+    }),
+  ],
+
+  unknownSummary: i18n.translate(
+    'xpack.dataFederation.createDatasetWizard.errorAiHelp.unknownSummary',
+    {
+      defaultMessage:
+        'Elasticsearch hit an internal error while reading the external source. The message does not point to a mistake in the dataset settings, so this is most likely a problem on the cluster side.',
+    }
+  ),
+  unknownSuggestions: [
+    i18n.translate('xpack.dataFederation.createDatasetWizard.errorAiHelp.unknownSuggestion1', {
+      defaultMessage: 'Retry, in case the problem was temporary.',
+    }),
+    i18n.translate('xpack.dataFederation.createDatasetWizard.errorAiHelp.unknownSuggestion2', {
+      defaultMessage:
+        'Check the Elasticsearch logs for a stack trace around the time of the error.',
+    }),
+    i18n.translate('xpack.dataFederation.createDatasetWizard.errorAiHelp.unknownSuggestion3', {
+      defaultMessage: 'If it keeps failing, contact support with the full error response.',
+    }),
+  ],
+
+  genericSummary: (errorType: string, reason: string): string =>
+    i18n.translate('xpack.dataFederation.createDatasetWizard.errorAiHelp.genericSummary', {
+      defaultMessage:
+        'Elasticsearch rejected the request with a {errorType}. In short, it reported: "{reason}". The dataset settings or the data source are the most likely cause.',
+      values: { errorType, reason },
+    }),
+  genericErrorType: i18n.translate(
+    'xpack.dataFederation.createDatasetWizard.errorAiHelp.genericErrorType',
+    { defaultMessage: 'general error' }
+  ),
+  genericSuggestions: [
+    i18n.translate('xpack.dataFederation.createDatasetWizard.errorAiHelp.genericSuggestion1', {
+      defaultMessage: 'Check the dataset path, format and file settings in the previous steps.',
+    }),
+    i18n.translate('xpack.dataFederation.createDatasetWizard.errorAiHelp.genericSuggestion2', {
+      defaultMessage: "Make sure the data source's credentials can read the files.",
+    }),
+    i18n.translate('xpack.dataFederation.createDatasetWizard.errorAiHelp.genericSuggestion3', {
+      defaultMessage: 'Retry, and check the Elasticsearch logs if the error persists.',
+    }),
+  ],
 };

@@ -54,7 +54,7 @@ export const DataSourcesTabContent: FunctionComponent<DataSourcesTabContentProps
     services: { dataSourcesClient, toasts, reportUiCounter },
   } = useKibana<DataFederationKibanaServices>();
   const [selectedDataSources, setSelectedDataSources] = useState<DataSource[]>([]);
-  const { connectionStatuses, checkingDataSourceNames, startConnectionCheck } =
+  const { connectionStatuses, connectionCheckedAt, checkingDataSourceNames, startConnectionCheck } =
     useDataSourceConnectionCheck();
 
   const existingDataSourceNames = useMemo(() => dataSources.map((ds) => ds.name), [dataSources]);
@@ -208,6 +208,7 @@ export const DataSourcesTabContent: FunctionComponent<DataSourcesTabContentProps
         onSelectionChange={setSelectedDataSources}
         dataSetsCountByDataSource={dataSetsCountByDataSource}
         connectionStatuses={connectionStatuses}
+        connectionCheckedAt={connectionCheckedAt}
         checkingDataSourceNames={checkingDataSourceNames}
         onRetryConnection={startConnectionCheck}
         onCreate={() => setFlyout({ mode: 'create' })}

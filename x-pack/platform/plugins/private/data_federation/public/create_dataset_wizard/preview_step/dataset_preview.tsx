@@ -6,16 +6,23 @@
  */
 
 import React, { Suspense, type ReactNode } from 'react';
-import { EuiEmptyPrompt, EuiLoadingSpinner } from '@elastic/eui';
+import { EuiEmptyPrompt, EuiIcon, EuiLoadingSpinner } from '@elastic/eui';
 import type { ESQLDataGridState } from '@kbn/esql-datagrid/public';
 
 import { createDatasetWizardStrings } from '../create_dataset_wizard_i18n';
+import {
+  getMinScrollAreaStyles,
+  passThroughStyles,
+  scrollAreaBorderStyles,
+  scrollAreaStyles,
+} from '../fill_height_styles';
 import type { PreviewView } from '../mapping_step/prototype_layout_menu';
+import { PreviewErrorPrompt } from '../preview_error_prompt';
+import { PrototypeErrorPrompt } from '../prototype_error_prompt';
+import type { DatasetWizardStepId } from '../types';
 import { DocumentDatasetPreview } from './document_dataset_preview';
 import { TransposedDatasetPreview } from './transposed_dataset_preview';
 import type { DatasetPreviewState } from './use_dataset_preview';
-
-const PREVIEW_MAX_HEIGHT = 500;
 
 const LazyEsqlDataGrid = React.lazy(async () => {
   const { ESQLDataGrid } = await import('@kbn/esql-datagrid/public');
@@ -25,9 +32,11 @@ const LazyEsqlDataGrid = React.lazy(async () => {
 const LoadingPrompt = ({ dataTestSubj }: { dataTestSubj: string }) => (
   <EuiEmptyPrompt
     data-test-subj={dataTestSubj}
+    color="transparent"
     icon={<EuiLoadingSpinner size="l" />}
-    title={<h4>{createDatasetWizardStrings.previewLoadingTitle}</h4>}
+    paddingSize="m"
     titleSize="xs"
+    title={<h2>{createDatasetWizardStrings.previewLoadingTitle}</h2>}
   />
 );
 
@@ -38,39 +47,49 @@ export interface DatasetPreviewProps {
   toolbarControls?: ReactNode;
   view?: PreviewView;
   onGridStateChange?: (state: ESQLDataGridState) => void;
+  /** Prototype only: dataset format named by the simulated parse error. */
+  format?: string;
+  /** Prototype only: lets a simulated error send the user to the step that fixes it. */
+  onNavigate?: (stepId: DatasetWizardStepId) => void;
 }
 
 export const DatasetPreview = ({
-  preview: { isLoading, error, result },
+  preview: { isLoading, error, simulatedError, result },
   gridState,
   toolbarControls,
   view = 'table',
   onGridStateChange,
+  format,
+  onNavigate,
 }: DatasetPreviewProps) => {
   if (isLoading && !result) {
     return <LoadingPrompt dataTestSubj="createDatasetWizardPreviewLoading" />;
   }
 
-  if (error) {
+  if (simulatedError) {
     return (
-      <EuiEmptyPrompt
-        color="danger"
-        data-test-subj="createDatasetWizardPreviewError"
-        iconType="error"
-        title={<h4>{createDatasetWizardStrings.previewErrorTitle}</h4>}
-        titleSize="xs"
-        body={<p>{error.message}</p>}
+      <PrototypeErrorPrompt
+        errorId={simulatedError}
+        format={format}
+        onNavigate={(stepId) => onNavigate?.(stepId)}
+        testSubjPrefix="createDatasetWizardPreviewSimulatedError"
       />
     );
+  }
+
+  if (error) {
+    return <PreviewErrorPrompt error={error} dataTestSubj="createDatasetWizardPreviewError" />;
   }
 
   if (!result || result.rows.length === 0) {
     return (
       <EuiEmptyPrompt
         data-test-subj="createDatasetWizardPreviewNoResults"
-        iconType="magnify"
-        title={<h4>{createDatasetWizardStrings.previewNoResultsTitle}</h4>}
+        color="transparent"
+        icon={<EuiIcon type="magnify" size="l" color="subdued" aria-hidden />}
+        paddingSize="m"
         titleSize="xs"
+        title={<h2>{createDatasetWizardStrings.previewNoResultsTitle}</h2>}
         body={<p>{createDatasetWizardStrings.previewNoResultsDescription}</p>}
       />
     );
@@ -78,26 +97,27 @@ export const DatasetPreview = ({
 
   if (view === 'document') {
     return (
-      <div data-test-subj="createDatasetWizardPreviewGrid">
-        <DocumentDatasetPreview result={result} maxHeight={PREVIEW_MAX_HEIGHT} />
+      <div data-test-subj="createDatasetWizardPreviewGrid" css={passThroughStyles}>
+        <DocumentDatasetPreview result={result} />
       </div>
     );
   }
 
   if (view === 'transposed') {
     return (
-      <div data-test-subj="createDatasetWizardPreviewGrid">
-        <TransposedDatasetPreview
-          result={result}
-          toolbarControls={toolbarControls}
-          maxHeight={PREVIEW_MAX_HEIGHT}
-        />
+      <div data-test-subj="createDatasetWizardPreviewGrid" css={passThroughStyles}>
+        <TransposedDatasetPreview result={result} toolbarControls={toolbarControls} />
       </div>
     );
   }
 
   return (
-    <div data-test-subj="createDatasetWizardPreviewGrid">
+    <div
+      data-test-subj="createDatasetWizardPreviewGrid"
+      // The grid scrolls inside this wrapper, which takes the height left in the wizard content;
+      // the border marks where the scrolling area ends.
+      css={[scrollAreaStyles, getMinScrollAreaStyles(result.rows.length), scrollAreaBorderStyles]}
+    >
       <Suspense fallback={<LoadingPrompt dataTestSubj="createDatasetWizardPreviewGridLoading" />}>
         <LazyEsqlDataGrid
           additionalToolbarControls={toolbarControls}
@@ -111,7 +131,6 @@ export const DatasetPreview = ({
           isColumnActionsEnabled={false}
           isPaginationEnabled={false}
           isTableView
-          maxHeight={PREVIEW_MAX_HEIGHT}
           onStateChange={onGridStateChange}
           query={result.query}
           rows={result.rows}

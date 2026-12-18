@@ -59,6 +59,11 @@ export const mainTranslations = {
       connectionStatusBroken: i18n.translate('xpack.dataFederation.table.connectionStatusBroken', {
         defaultMessage: 'Disconnected',
       }),
+      connectionLastUpdated: (time: string) =>
+        i18n.translate('xpack.dataFederation.table.connectionLastUpdated', {
+          defaultMessage: 'Last updated {time}',
+          values: { time },
+        }),
       connectionFailure: {
         title: i18n.translate('xpack.dataFederation.table.connectionFailureTitle', {
           defaultMessage: 'Connection failed',
@@ -119,6 +124,9 @@ export const mainTranslations = {
           defaultMessage: 'Checking connection…',
         }
       ),
+      connectionStatusClosed: i18n.translate('xpack.dataFederation.table.connectionStatusClosed', {
+        defaultMessage: 'Open the data source to check its connection',
+      }),
       description: i18n.translate('xpack.dataFederation.table.columnDescription', {
         defaultMessage: 'Description',
       }),
@@ -286,6 +294,13 @@ export const mainTranslations = {
           defaultMessage: 'Delete {count, plural, one {data source} other {data sources}}',
           values: { count },
         }),
+      deleteDisabledReason: i18n.translate(
+        'xpack.dataFederation.bulkActions.deleteDataSourcesDisabledReason',
+        {
+          defaultMessage:
+            "Data sources that have datasets can't be deleted. Delete their datasets first.",
+        }
+      ),
     },
     dataSets: {
       manage: (count: number) =>

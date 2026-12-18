@@ -7,24 +7,21 @@
 
 import React from 'react';
 import { EuiConfirmModal, EuiOverlayMask, EuiText, useGeneratedHtmlId } from '@elastic/eui';
-import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
+import { createDatasetWizardStrings } from '../../create_dataset_wizard_i18n';
 
 export interface BulkDeleteConfirmModalProps {
   fieldNames: readonly string[];
+  /** A fixed schema exposes only the mapped fields, so deleting a mapping removes the field from queries. */
+  isFixedSchema: boolean;
   onCancel: () => void;
   onConfirm: () => void;
 }
 
-// Long selections, such as after importing a whole schema, scroll instead of growing the modal.
-const fieldListStyles = css`
-  max-block-size: 200px;
-  overflow-y: auto;
-`;
-
-/** Confirms removing several mapped fields at once, like the delete confirmation of the tables. */
+/** Confirms removing mapped fields; names the field for a single one and only counts several. */
 export const BulkDeleteConfirmModal = ({
   fieldNames,
+  isFixedSchema,
   onCancel,
   onConfirm,
 }: BulkDeleteConfirmModalProps) => {
@@ -55,26 +52,15 @@ export const BulkDeleteConfirmModal = ({
         data-test-subj="dataFederationMappingEditorConfirmBulkRemoveModal"
       >
         <EuiText size="s">
-          <p>
-            {i18n.translate('xpack.dataFederation.mappingEditor.confirmBulkRemovePrompt', {
-              defaultMessage:
-                'Are you sure you want to delete the mappings for {count, plural, one {# field} other {# fields}}?',
-              values: { count },
-            })}
+          <p data-test-subj="dataFederationMappingEditorConfirmBulkRemovePrompt">
+            {count === 1
+              ? createDatasetWizardStrings.confirmBulkRemoveSingleFieldPrompt(fieldNames[0])
+              : createDatasetWizardStrings.confirmBulkRemovePrompt(count)}
           </p>
-          <div css={fieldListStyles}>
-            <ul>
-              {fieldNames.map((name) => (
-                <li key={name}>
-                  <strong>{name}</strong>
-                </li>
-              ))}
-            </ul>
-          </div>
-          <p>
-            {i18n.translate('xpack.dataFederation.mappingEditor.confirmBulkRemoveNote', {
-              defaultMessage: 'Fields without a mapping are still inferred at query time.',
-            })}
+          <p data-test-subj="dataFederationMappingEditorConfirmBulkRemoveNote">
+            {isFixedSchema
+              ? createDatasetWizardStrings.confirmBulkRemoveNoteFixed
+              : createDatasetWizardStrings.confirmBulkRemoveNoteInferred}
           </p>
         </EuiText>
       </EuiConfirmModal>

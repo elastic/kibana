@@ -6,10 +6,13 @@
  */
 
 import React, { Suspense } from 'react';
-import { EuiEmptyPrompt, EuiLoadingSpinner } from '@elastic/eui';
+import { EuiEmptyPrompt, EuiIcon, EuiLoadingSpinner } from '@elastic/eui';
 
 import { createDatasetWizardStrings } from '../create_dataset_wizard_i18n';
 import { SAMPLE_PREVIEW_QUERY } from '../preview_step/sample_preview_data';
+import { PreviewErrorPrompt } from '../preview_error_prompt';
+import { PrototypeErrorPrompt } from '../prototype_error_prompt';
+import type { SimulatedErrorControls } from '../prototype_error_states';
 import { useDatasetPreview } from './use_dataset_preview';
 
 const LazyEsqlDataGrid = React.lazy(async () => {
@@ -20,29 +23,47 @@ const LazyEsqlDataGrid = React.lazy(async () => {
 const LoadingPrompt = ({ dataTestSubj }: { dataTestSubj: string }) => (
   <EuiEmptyPrompt
     data-test-subj={dataTestSubj}
+    color="transparent"
     icon={<EuiLoadingSpinner size="l" />}
-    title={<h4>{createDatasetWizardStrings.previewLoadingTitle}</h4>}
+    paddingSize="m"
     titleSize="xs"
+    title={<h2>{createDatasetWizardStrings.previewLoadingTitle}</h2>}
   />
 );
 
-export const DatasetPreview = () => {
-  const { isLoading, error, result } = useDatasetPreview(SAMPLE_PREVIEW_QUERY);
+export interface DatasetPreviewProps {
+  /** Prototype only: the mock load error picked from the app header menu. */
+  simulatedError?: SimulatedErrorControls;
+  /** Prototype only: dataset format named by the simulated parse error. */
+  format?: string;
+}
+
+export const DatasetPreview = ({ simulatedError, format }: DatasetPreviewProps) => {
+  const {
+    isLoading,
+    error,
+    simulatedError: simulatedErrorId,
+    result,
+  } = useDatasetPreview(SAMPLE_PREVIEW_QUERY, simulatedError?.scenario);
 
   if (isLoading) {
     return <LoadingPrompt dataTestSubj="createDatasetWizardReviewPreviewLoading" />;
   }
 
+  if (simulatedErrorId) {
+    return (
+      <PrototypeErrorPrompt
+        errorId={simulatedErrorId}
+        format={format}
+        onNavigate={(stepId) => simulatedError?.onNavigate(stepId)}
+        testSubjPrefix="createDatasetWizardReviewPreviewSimulatedError"
+      />
+    );
+  }
+
   if (error) {
     return (
-      <EuiEmptyPrompt
-        color="danger"
-        data-test-subj="createDatasetWizardReviewPreviewError"
-        iconType="error"
-        title={<h4>{createDatasetWizardStrings.previewErrorTitle}</h4>}
-        titleSize="xs"
-        body={<p>{error.message}</p>}
-      />
+      <PreviewErrorPrompt error={error} dataTestSubj="createDatasetWizardReviewPreviewError" />
     );
   }
 
@@ -50,9 +71,11 @@ export const DatasetPreview = () => {
     return (
       <EuiEmptyPrompt
         data-test-subj="createDatasetWizardReviewPreviewNoResults"
-        iconType="magnify"
-        title={<h4>{createDatasetWizardStrings.previewNoResultsTitle}</h4>}
+        color="transparent"
+        icon={<EuiIcon type="magnify" size="l" color="subdued" aria-hidden />}
+        paddingSize="m"
         titleSize="xs"
+        title={<h2>{createDatasetWizardStrings.previewNoResultsTitle}</h2>}
         body={<p>{createDatasetWizardStrings.previewNoResultsDescription}</p>}
       />
     );

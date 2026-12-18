@@ -184,13 +184,14 @@ describe('DataSourcesTable', () => {
     expect(onDeleteSelected).toHaveBeenCalledWith(selectedDataSources);
   });
 
-  it('hides bulk delete when a selected data source has connected datasets', () => {
+  it('disables bulk delete with a reason when a selected data source has connected datasets', async () => {
     const selectedDataSources = [
       createDataSource('Source A', 's3'),
       createDataSource('Source B', 's3'),
     ];
 
-    const { getByTestId, queryByTestId } = render(
+    const onDeleteSelected = jest.fn();
+    const { getByTestId, findByText } = render(
       <EuiProvider>
         <Router history={createMemoryHistory()}>
           <KibanaContextProvider services={{ docLinks: docLinksMock }}>
@@ -202,7 +203,7 @@ describe('DataSourcesTable', () => {
               onCreate={jest.fn()}
               onEdit={jest.fn()}
               onDelete={jest.fn()}
-              onDeleteSelected={jest.fn()}
+              onDeleteSelected={onDeleteSelected}
             />
           </KibanaContextProvider>
         </Router>
@@ -211,7 +212,18 @@ describe('DataSourcesTable', () => {
 
     fireEvent.click(getByTestId('dataSetsManageButton'));
     expect(getByTestId('dataSetsManageButtonClose')).toBeInTheDocument();
-    expect(queryByTestId('dataSetsManageButtonDelete')).not.toBeInTheDocument();
+
+    const deleteItem = getByTestId('dataSetsManageButtonDelete');
+    expect(deleteItem).toBeDisabled();
+    fireEvent.click(deleteItem);
+    expect(onDeleteSelected).not.toHaveBeenCalled();
+
+    fireEvent.mouseOver(deleteItem);
+    expect(
+      await findByText(
+        "Data sources that have datasets can't be deleted. Delete their datasets first."
+      )
+    ).toBeInTheDocument();
   });
 
   describe('state filter', () => {
@@ -327,6 +339,217 @@ describe('DataSourcesTable', () => {
 
       expect(onDataSourceEnabledChange).toHaveBeenCalledWith('alpha', false);
       expect(onSelectionChange).toHaveBeenCalledWith([]);
+    });
+  });
+
+  describe('connection status of closed data sources', () => {
+    const dataSources = [
+      createDataSource('alpha', 's3'),
+      createDataSource('beta', 's3'),
+      createDataSource('gamma', 's3'),
+    ];
+
+    const renderTable = (props: Partial<React.ComponentProps<typeof DataSourcesTable>> = {}) => {
+      const buildTable = (extraProps: Partial<React.ComponentProps<typeof DataSourcesTable>>) => (
+        <EuiProvider>
+          <Router history={createMemoryHistory()}>
+            <KibanaContextProvider services={{ docLinks: docLinksMock }}>
+              <DataSourcesTable
+                dataSources={dataSources}
+                selectedDataSources={[]}
+                dataSetsCountByDataSource={new Map()}
+                connectionStatuses={
+                  new Map([
+                    ['alpha', 'connected'],
+                    ['beta', 'broken'],
+                    ['gamma', 'connected'],
+                  ])
+                }
+                onSelectionChange={jest.fn()}
+                onCreate={jest.fn()}
+                onEdit={jest.fn()}
+                onDelete={jest.fn()}
+                onDeleteSelected={jest.fn()}
+                {...extraProps}
+              />
+            </KibanaContextProvider>
+          </Router>
+        </EuiProvider>
+      );
+      const view = render(buildTable(props));
+      return {
+        ...view,
+        rerenderWith: (extraProps: Partial<React.ComponentProps<typeof DataSourcesTable>>) =>
+          view.rerender(buildTable({ ...props, ...extraProps })),
+      };
+    };
+
+    const getStatusCell = (view: ReturnType<typeof renderTable>, name: string) =>
+      (view.getByText(name).closest('tr') as HTMLElement).querySelector(
+        '[data-test-subj="dataSetsColStatus"]'
+      ) as HTMLElement;
+
+    const getRowNames = (view: ReturnType<typeof renderTable>) =>
+      view
+        .getAllByTestId('dataSetsColName')
+        .map((cell) => cell.textContent?.replace(/^Name/, '').trim());
+
+    it('shows a neutral placeholder instead of a connection status', () => {
+      const view = renderTable({ disabledDataSourceNames: new Set(['beta']) });
+
+      const betaCell = getStatusCell(view, 'beta');
+      expect(betaCell).toHaveTextContent('–');
+      expect(betaCell).not.toHaveTextContent('Disconnected');
+      expect(betaCell.querySelector('[data-test-subj="dataSourceConnectionStatus"]')).toBeNull();
+      expect(
+        betaCell.querySelector('[data-test-subj="dataSourceConnectionStatusClosed"]')
+      ).toHaveAttribute('aria-label', 'Open the data source to check its connection');
+
+      expect(getStatusCell(view, 'alpha')).toHaveTextContent('Connected');
+    });
+
+    it('explains the placeholder in a tooltip', async () => {
+      const view = renderTable({ disabledDataSourceNames: new Set(['beta']) });
+
+      fireEvent.mouseOver(view.getByTestId('dataSourceConnectionStatusClosed'));
+
+      expect(
+        await view.findByText('Open the data source to check its connection')
+      ).toBeInTheDocument();
+    });
+
+    it('does not show the spinner for a closed data source that is being checked', () => {
+      const view = renderTable({
+        disabledDataSourceNames: new Set(['beta']),
+        checkingDataSourceNames: new Set(['alpha', 'beta']),
+      });
+
+      expect(getStatusCell(view, 'beta')).not.toHaveTextContent('Checking connection…');
+      expect(getStatusCell(view, 'beta')).toHaveTextContent('–');
+      expect(getStatusCell(view, 'alpha')).toHaveTextContent('Checking connection…');
+      expect(view.getAllByTestId('dataSourceConnectionStatusChecking')).toHaveLength(1);
+    });
+
+    it('shows the previous result again when a closed data source is opened', () => {
+      const view = renderTable({ disabledDataSourceNames: new Set(['beta']) });
+      expect(getStatusCell(view, 'beta')).toHaveTextContent('–');
+
+      view.rerenderWith({ disabledDataSourceNames: new Set() });
+
+      expect(getStatusCell(view, 'beta')).toHaveTextContent('Disconnected');
+    });
+
+    it('falls back to the mock status when a reopened data source has no result', () => {
+      const view = renderTable({
+        disabledDataSourceNames: new Set(['alpha']),
+        connectionStatuses: new Map(),
+      });
+      expect(getStatusCell(view, 'alpha')).toHaveTextContent('–');
+
+      view.rerenderWith({ disabledDataSourceNames: new Set() });
+
+      // The mock status is derived from the name.
+      expect(getStatusCell(view, 'alpha')).toHaveTextContent(/^(Connected|Disconnected)$/);
+    });
+
+    describe('last checked tooltip', () => {
+      const MINUTE_MS = 60 * 1000;
+
+      it('shows when a connected data source was last checked', async () => {
+        const view = renderTable({
+          connectionCheckedAt: new Map([['alpha', Date.now() - 5 * MINUTE_MS]]),
+        });
+
+        const status = getStatusCell(view, 'alpha').querySelector(
+          '[data-test-subj="dataSourceConnectionStatus"]'
+        ) as HTMLElement;
+        expect(status).toHaveAttribute('tabindex', '0');
+        fireEvent.mouseOver(status);
+
+        expect(await view.findByText('Last updated 5 minutes ago')).toBeInTheDocument();
+        // Only the relative time, without an absolute timestamp.
+        expect(view.getByTestId('dataSourceConnectionStatusLastUpdated')).toHaveTextContent(
+          /^Last updated 5 minutes ago$/
+        );
+      });
+
+      it('shows when a disconnected data source was last checked', async () => {
+        const view = renderTable({
+          connectionCheckedAt: new Map([['beta', Date.now() - 20 * MINUTE_MS]]),
+        });
+
+        const status = getStatusCell(view, 'beta').querySelector(
+          '[data-test-subj="dataSourceConnectionStatus"]'
+        ) as HTMLElement;
+        fireEvent.mouseOver(status);
+
+        expect(await view.findByText('Last updated 20 minutes ago')).toBeInTheDocument();
+      });
+
+      it('falls back to a mock time between 1 and 55 minutes ago', async () => {
+        const view = renderTable({ connectionCheckedAt: new Map() });
+
+        const status = getStatusCell(view, 'alpha').querySelector(
+          '[data-test-subj="dataSourceConnectionStatus"]'
+        ) as HTMLElement;
+        fireEvent.mouseOver(status);
+
+        expect(
+          await view.findByText(/^Last updated (a minute|\d+ minutes) ago$/)
+        ).toBeInTheDocument();
+      });
+
+      it('keeps the warning popover of a disconnected data source working', async () => {
+        const view = renderTable({
+          connectionCheckedAt: new Map([['beta', Date.now() - 20 * MINUTE_MS]]),
+        });
+
+        const betaCell = getStatusCell(view, 'beta');
+        fireEvent.mouseOver(
+          betaCell.querySelector('[data-test-subj="dataSourceConnectionStatus"]') as HTMLElement
+        );
+        expect(await view.findByText('Last updated 20 minutes ago')).toBeInTheDocument();
+
+        await act(async () => {
+          fireEvent.click(
+            betaCell.querySelector(
+              '[data-test-subj="dataSourceConnectionStatusButton"]'
+            ) as HTMLElement
+          );
+        });
+
+        expect(await view.findByTestId('dataSourceConnectionStatusPopover')).toBeInTheDocument();
+      });
+
+      it('does not offer it for closed or checking data sources', () => {
+        const view = renderTable({
+          disabledDataSourceNames: new Set(['beta']),
+          checkingDataSourceNames: new Set(['alpha']),
+        });
+
+        fireEvent.mouseOver(view.getByTestId('dataSourceConnectionStatusClosed'));
+        fireEvent.mouseOver(view.getByTestId('dataSourceConnectionStatusChecking'));
+
+        expect(view.queryByText(/^Last updated/)).toBeNull();
+      });
+    });
+
+    it('sorts closed data sources after the connection statuses', async () => {
+      const view = renderTable({ disabledDataSourceNames: new Set(['alpha']) });
+      const statusHeaderButton = view
+        .getAllByRole('button', { name: /Status/ })
+        .find((button) => button.closest('th')) as HTMLElement;
+
+      await act(async () => {
+        fireEvent.click(statusHeaderButton);
+      });
+      // Connected, then disconnected, then closed.
+      expect(getRowNames(view)).toEqual(['gamma', 'beta', 'alpha']);
+
+      await act(async () => {
+        fireEvent.click(statusHeaderButton);
+      });
+      expect(getRowNames(view)).toEqual(['alpha', 'beta', 'gamma']);
     });
   });
 

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import type { DataView } from '@kbn/data-views-plugin/public';
 import type { AggregateQuery } from '@kbn/es-query';
@@ -13,10 +13,14 @@ import type { ESQLRow } from '@kbn/es-types';
 import { formatESQLColumns, getESQLAdHocDataview } from '@kbn/esql-utils';
 
 import type { DataFederationKibanaServices } from '../../types';
+import { toError } from '../es_error_details';
 import {
-  SAMPLE_PREVIEW_COLUMNS,
-  SAMPLE_PREVIEW_ROWS,
-} from '../preview_step/sample_preview_data';
+  SIMULATED_ERROR_DELAY_MS,
+  isSimulatedError,
+  type SimulatedErrorId,
+  type SimulatedErrorScenario,
+} from '../prototype_error_states';
+import { SAMPLE_PREVIEW_COLUMNS, SAMPLE_PREVIEW_ROWS } from '../preview_step/sample_preview_data';
 
 export interface DatasetPreviewResult {
   columns: ReturnType<typeof formatESQLColumns>;
@@ -28,21 +32,29 @@ export interface DatasetPreviewResult {
 export interface DatasetPreviewState {
   isLoading: boolean;
   error?: Error;
+  /** Prototype only: a mock failure picked from the app header menu. */
+  simulatedError?: SimulatedErrorId;
   result?: DatasetPreviewResult;
 }
 
-const toError = (error: unknown): Error =>
-  error instanceof Error ? error : new Error(String(error));
+export interface UseDatasetPreviewResult extends DatasetPreviewState {
+  refresh: () => void;
+}
 
 /**
  * Returns the bundled sample results of an ES|QL query in the shape the ES|QL data grid renders,
  * so the preview does not depend on an index in the cluster.
  */
-export const useDatasetPreview = (esqlQuery: string): DatasetPreviewState => {
+export const useDatasetPreview = (
+  esqlQuery: string,
+  simulatedScenario: SimulatedErrorScenario = 'none'
+): UseDatasetPreviewResult => {
   const {
     services: { data },
   } = useKibana<DataFederationKibanaServices>();
   const [state, setState] = useState<DatasetPreviewState>({ isLoading: true });
+  const [refreshCount, setRefreshCount] = useState(0);
+  const refresh = useCallback(() => setRefreshCount((count) => count + 1), []);
 
   useEffect(() => {
     const abortController = new AbortController();
@@ -50,6 +62,13 @@ export const useDatasetPreview = (esqlQuery: string): DatasetPreviewState => {
 
     const runPreview = async () => {
       setState({ isLoading: true });
+      if (isSimulatedError(simulatedScenario)) {
+        await new Promise((resolve) => setTimeout(resolve, SIMULATED_ERROR_DELAY_MS));
+        if (!signal.aborted) {
+          setState({ isLoading: false, simulatedError: simulatedScenario });
+        }
+        return;
+      }
       try {
         const dataView = await getESQLAdHocDataview({
           dataViewsService: data.dataViews,
@@ -78,7 +97,7 @@ export const useDatasetPreview = (esqlQuery: string): DatasetPreviewState => {
     runPreview();
 
     return () => abortController.abort();
-  }, [data, esqlQuery]);
+  }, [data, esqlQuery, refreshCount, simulatedScenario]);
 
-  return state;
+  return useMemo(() => ({ ...state, refresh }), [state, refresh]);
 };

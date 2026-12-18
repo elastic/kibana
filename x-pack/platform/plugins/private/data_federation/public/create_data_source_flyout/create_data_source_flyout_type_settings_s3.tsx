@@ -14,6 +14,7 @@ import type { CreateDataSourceFlyoutFormValues } from './types';
 import type { FederatedIdentityClusterInfo } from './federated_identity_cluster_info';
 import { FederatedIdentityDeployPanel } from './federated_identity_deploy_panel';
 import { FederatedIdentityManualSetup } from './federated_identity_manual_setup';
+import { S3PermissionsCallout } from './s3_permissions_callout';
 import type {
   FederatedIdentitySetupMethod,
   FederatedIdentitySetupMethodOption,
@@ -270,6 +271,7 @@ export function CreateDataSourceFlyoutTypeSettingsS3FederatedIdentity({
             <FederatedIdentityDeployPanel
               config={getS3FederatedIdentityDeployConfig(setupValues)}
               testSubjPrefix="createDataSourceFlyoutS3Federated"
+              accordionNotice={<S3PermissionsCallout />}
             />
           ) : (
             <FederatedIdentityManualSetup

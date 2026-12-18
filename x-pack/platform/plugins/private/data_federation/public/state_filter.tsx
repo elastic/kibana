@@ -69,7 +69,7 @@ export const StateFilter: FunctionComponent<StateFilterProps> = ({ query, onChan
         aria-label={mainTranslations.filters.state}
         singleSelection
         options={options}
-        listProps={{ isVirtualized: false, paddingSize: 's' }}
+        listProps={{ isVirtualized: false, paddingSize: 's', showIcons: false }}
         onChange={(_options, _event, changedOption) => {
           const value = changedOption.key as StateValue;
           const withoutState = query.removeSimpleFieldClauses(STATE_FIELD);

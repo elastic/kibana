@@ -7,6 +7,7 @@
 
 import type { FunctionComponent } from 'react';
 import React, { useState } from 'react';
+import moment from 'moment';
 import {
   EuiButton,
   EuiButtonEmpty,
@@ -23,6 +24,7 @@ import {
 
 import {
   getDataSourceConnectionStatusColor,
+  getMockDataSourceConnectionCheckedAt,
   getMockDataSourceConnectionFailureReason,
   getMockDataSourceConnectionStatus,
   type DataSourceConnectionStatus,
@@ -35,6 +37,8 @@ export interface DataSourceConnectionStatusHealthProps {
   dataSourceName: string;
   /** A checked result, which takes precedence over the name-derived mock status. */
   status?: DataSourceConnectionStatus;
+  /** When the connection was last checked (epoch ms); defaults to a mock derived from the name. */
+  checkedAt?: number;
   /** Opens the data source for editing, from the popover shown when it is disconnected. */
   onEdit?: () => void;
   /** Re-checks the connection, from the popover shown when it is disconnected. */
@@ -47,20 +51,38 @@ export const DataSourceConnectionStatusHealth: FunctionComponent<
 > = ({
   dataSourceName,
   status: checkedStatus,
+  checkedAt,
   onEdit,
   onRetry,
   'data-test-subj': dataTestSubj = 'dataSourceConnectionStatus',
 }) => {
   const [isPopoverOpen, setIsPopoverOpen] = useState(false);
   const status = checkedStatus ?? getMockDataSourceConnectionStatus(dataSourceName);
-  const { connectionFailure, connectionStatusBroken, connectionStatusConnected } =
-    mainTranslations.columns.dataSources;
+  const {
+    connectionFailure,
+    connectionLastUpdated,
+    connectionStatusBroken,
+    connectionStatusConnected,
+  } = mainTranslations.columns.dataSources;
+
+  const checkedAtMoment = moment(checkedAt ?? getMockDataSourceConnectionCheckedAt(dataSourceName));
+  const lastUpdatedTooltip = (
+    <span data-test-subj={`${dataTestSubj}LastUpdated`}>
+      {connectionLastUpdated(checkedAtMoment.fromNow())}
+    </span>
+  );
 
   if (status === 'connected') {
     return (
-      <EuiHealth color={getDataSourceConnectionStatusColor(status)} data-test-subj={dataTestSubj}>
-        {connectionStatusConnected}
-      </EuiHealth>
+      <EuiToolTip content={lastUpdatedTooltip}>
+        <EuiHealth
+          color={getDataSourceConnectionStatusColor(status)}
+          tabIndex={0}
+          data-test-subj={dataTestSubj}
+        >
+          {connectionStatusConnected}
+        </EuiHealth>
+      </EuiToolTip>
     );
   }
 
@@ -70,9 +92,15 @@ export const DataSourceConnectionStatusHealth: FunctionComponent<
   return (
     <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false} wrap={false}>
       <EuiFlexItem grow={false}>
-        <EuiHealth color={getDataSourceConnectionStatusColor(status)} data-test-subj={dataTestSubj}>
-          {connectionStatusBroken}
-        </EuiHealth>
+        <EuiToolTip content={lastUpdatedTooltip}>
+          <EuiHealth
+            color={getDataSourceConnectionStatusColor(status)}
+            tabIndex={0}
+            data-test-subj={dataTestSubj}
+          >
+            {connectionStatusBroken}
+          </EuiHealth>
+        </EuiToolTip>
       </EuiFlexItem>
       <EuiFlexItem grow={false}>
         <EuiPopover

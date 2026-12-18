@@ -17,6 +17,7 @@ import {
   EuiLoadingSpinner,
   EuiText,
   EuiTextBlockTruncate,
+  EuiToolTip,
   useEuiTheme,
 } from '@elastic/eui';
 import { useHistory } from 'react-router-dom';
@@ -41,11 +42,18 @@ import { mainTranslations } from './main_i18n';
 import { STATE_FIELD, StateFilter } from './state_filter';
 import type { DataFederationKibanaServices } from './types';
 
-/** Sorting by status groups the data sources still being checked first. */
-const CONNECTION_STATUS_SORT_ORDER: Record<DataSourceConnectionStatus | 'checking', number> = {
+/**
+ * Sorting by status groups the data sources still being checked first and the closed ones,
+ * which have no connection status, last.
+ */
+const CONNECTION_STATUS_SORT_ORDER: Record<
+  DataSourceConnectionStatus | 'checking' | 'closed',
+  number
+> = {
   checking: 0,
   connected: 1,
   broken: 2,
+  closed: 3,
 };
 
 /** Table row carrying the effective state so the State filter can match on it. */
@@ -53,6 +61,7 @@ type DataSourceTableRow = DataSource & { state: 'open' | 'closed' };
 
 const EMPTY_CHECKING_DATA_SOURCE_NAMES: ReadonlySet<string> = new Set();
 const EMPTY_CONNECTION_STATUSES: ReadonlyMap<string, DataSourceConnectionStatus> = new Map();
+const EMPTY_CONNECTION_CHECKED_AT: ReadonlyMap<string, number> = new Map();
 
 export interface DataSourcesTableProps {
   dataSources: DataSource[];
@@ -60,6 +69,8 @@ export interface DataSourcesTableProps {
   dataSetsCountByDataSource: ReadonlyMap<string, number>;
   /** Checked results, which replace the mock status derived from the name. */
   connectionStatuses?: ReadonlyMap<string, DataSourceConnectionStatus>;
+  /** When each result was checked (epoch ms); others show a mock time derived from the name. */
+  connectionCheckedAt?: ReadonlyMap<string, number>;
   /** Data sources whose connection check is still running. */
   checkingDataSourceNames?: ReadonlySet<string>;
   /** Re-checks a data source connection, offered when it is disconnected. */
@@ -78,6 +89,7 @@ export const DataSourcesTable: FunctionComponent<DataSourcesTableProps> = ({
   selectedDataSources,
   dataSetsCountByDataSource,
   connectionStatuses = EMPTY_CONNECTION_STATUSES,
+  connectionCheckedAt = EMPTY_CONNECTION_CHECKED_AT,
   checkingDataSourceNames = EMPTY_CHECKING_DATA_SOURCE_NAMES,
   onRetryConnection,
   onSelectionChange,
@@ -111,15 +123,19 @@ export const DataSourcesTable: FunctionComponent<DataSourcesTableProps> = ({
    * first page with its spinner in view. Sorting a column still takes precedence.
    */
   const orderedDataSources = useMemo(() => {
-    if (checkingDataSourceNames.size === 0) {
+    // A closed data source isn't being checked as far as the table shows.
+    const isChecking = (name: string) =>
+      checkingDataSourceNames.has(name) && !disabledDataSourceNames.has(name);
+
+    if (!dataSources.some(({ name }) => isChecking(name))) {
       return dataSources;
     }
 
     return [
-      ...dataSources.filter(({ name }) => checkingDataSourceNames.has(name)),
-      ...dataSources.filter(({ name }) => !checkingDataSourceNames.has(name)),
+      ...dataSources.filter(({ name }) => isChecking(name)),
+      ...dataSources.filter(({ name }) => !isChecking(name)),
     ];
-  }, [checkingDataSourceNames, dataSources]);
+  }, [checkingDataSourceNames, dataSources, disabledDataSourceNames]);
 
   const isStateFiltered = useRef(false);
   // Rows can leave the filtered view when toggled, so drop the now hidden selection.
@@ -160,13 +176,27 @@ export const DataSourcesTable: FunctionComponent<DataSourcesTableProps> = ({
         name: mainTranslations.columns.dataSources.status,
         sortable: (item: DataSource) =>
           CONNECTION_STATUS_SORT_ORDER[
-            checkingDataSourceNames.has(item.name)
-              ? 'checking'
-              : (connectionStatuses.get(item.name) ?? getMockDataSourceConnectionStatus(item.name))
+            disabledDataSourceNames.has(item.name)
+              ? 'closed'
+              : checkingDataSourceNames.has(item.name)
+                ? 'checking'
+                : (connectionStatuses.get(item.name) ??
+                  getMockDataSourceConnectionStatus(item.name))
           ],
         width: '14%',
         render: (item: DataSource) =>
-          checkingDataSourceNames.has(item.name) ? (
+          // A closed data source has no connection, so it wins over a pending check.
+          disabledDataSourceNames.has(item.name) ? (
+            <EuiToolTip content={mainTranslations.columns.dataSources.connectionStatusClosed}>
+              <span
+                tabIndex={0}
+                aria-label={mainTranslations.columns.dataSources.connectionStatusClosed}
+                data-test-subj="dataSourceConnectionStatusClosed"
+              >
+                –
+              </span>
+            </EuiToolTip>
+          ) : checkingDataSourceNames.has(item.name) ? (
             <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
               <EuiFlexItem grow={false}>
                 <EuiLoadingSpinner size="s" />
@@ -181,6 +211,7 @@ export const DataSourcesTable: FunctionComponent<DataSourcesTableProps> = ({
             <DataSourceConnectionStatusHealth
               dataSourceName={item.name}
               status={connectionStatuses.get(item.name)}
+              checkedAt={connectionCheckedAt.get(item.name)}
               onEdit={() => onEdit(item)}
               onRetry={onRetryConnection ? () => onRetryConnection(item.name) : undefined}
             />
@@ -257,6 +288,7 @@ export const DataSourcesTable: FunctionComponent<DataSourcesTableProps> = ({
     ],
     [
       checkingDataSourceNames,
+      connectionCheckedAt,
       connectionStatuses,
       dataSetsCountByDataSource,
       disabledDataSourceNames,
@@ -320,6 +352,7 @@ export const DataSourcesTable: FunctionComponent<DataSourcesTableProps> = ({
                 canDelete={selectedDataSources.every(
                   ({ name }) => (dataSetsCountByDataSource.get(name) ?? 0) === 0
                 )}
+                deleteDisabledReason={mainTranslations.bulkActions.dataSources.deleteDisabledReason}
                 onOpen={() => setSelectedDataSourcesOpen(true)}
                 onClose={() => setSelectedDataSourcesOpen(false)}
                 onDelete={() => onDeleteSelected(selectedDataSources)}
