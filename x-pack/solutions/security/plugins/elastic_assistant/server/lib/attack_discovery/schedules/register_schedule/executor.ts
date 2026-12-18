@@ -249,6 +249,7 @@ export const attackDiscoveryScheduleExecutor = async ({
           alertInstanceId,
           attackDiscovery,
           alertsParams,
+          index: getScheduledIndexPattern(spaceId),
           publicBaseUrl,
           spaceId,
           timestamp: startedAt.toISOString(),

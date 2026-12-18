@@ -8,7 +8,6 @@
 export {
   ATTACK_DISCOVERY_ALERTS_AAD_CONFIG,
   ATTACK_DISCOVERY_ALERTS_CONTEXT,
-  SECURITY_APP_PATH,
 } from './impl/constants';
 
 export {

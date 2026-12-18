@@ -106,6 +106,7 @@ export * from './impl/schedules/field_names';
 
 export {
   ATTACK_DETAILS_REDIRECT_PATH,
+  SECURITY_APP_PATH,
   buildAttackDetailPath,
   getAttackDetailsUrl,
 } from './impl/utils/attack_details_path';

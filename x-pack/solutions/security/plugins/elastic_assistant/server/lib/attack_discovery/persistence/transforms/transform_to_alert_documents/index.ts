@@ -71,11 +71,14 @@ export const generateAttackDiscoveryAlertHash = ({
 export const transformToAlertDocuments = ({
   authenticatedUser,
   createAttackDiscoveryAlertsParams,
+  index,
   now,
   spaceId,
 }: {
   authenticatedUser: AuthenticatedUser;
   createAttackDiscoveryAlertsParams: CreateAttackDiscoveryAlertsParams;
+  /** The index the alert documents are written to, used to build the attack details URL */
+  index: string;
   now: Date;
   spaceId: string;
 }): AttackDiscoveryAlertDocument[] => {
@@ -95,6 +98,7 @@ export const transformToAlertDocuments = ({
       alertInstanceId: alertHash,
       attackDiscovery,
       alertsParams: restParams,
+      index,
       spaceId,
       timestamp: now.toISOString(),
     });

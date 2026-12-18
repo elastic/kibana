@@ -454,29 +454,33 @@ describe(`transformToAlertDocuments ${ALERT_URL}`, () => {
     with_replacements: false,
   };
 
-  const transform = (spaceId = 'default') =>
+  const transform = (spaceId = 'default', publicBaseUrl?: string) =>
     transformToAlertDocuments({
       authenticatedUser,
       index: `.adhoc.alerts-security.attack.discovery.alerts-${spaceId}`,
       now: new Date('2025-12-15T18:39:20.762Z'),
+      publicBaseUrl,
       spaceId,
       validateRequestBody,
     })[0];
+
+  const getQuery = (spaceId: string) =>
+    `?index=${encodeURIComponent(
+      `.adhoc.alerts-security.attack.discovery.alerts-${spaceId}`
+    )}&timestamp=${encodeURIComponent('2025-12-15T18:39:20.762Z')}`;
 
   it('points to the attack details redirect route, which is served by the Security app', () => {
     const doc = transform();
 
     expect(doc[ALERT_URL]).toBe(
-      `/s/default/app/security/attacks/redirect/${doc[ALERT_UUID]}?index=${encodeURIComponent(
-        '.adhoc.alerts-security.attack.discovery.alerts-default'
-      )}&timestamp=${encodeURIComponent('2025-12-15T18:39:20.762Z')}`
+      `/app/security/attacks/redirect/${doc[ALERT_UUID]}${getQuery('default')}`
     );
   });
 
   it('does not point to a per-attack path directly under the Attacks page, which is not routed', () => {
     const doc = transform();
 
-    expect(doc[ALERT_URL]).not.toBe(`/s/default/app/security/attacks/${doc[ALERT_UUID]}`);
+    expect(doc[ALERT_URL]).not.toBe(`/app/security/attacks/${doc[ALERT_UUID]}`);
   });
 
   it('targets the space and the index of the attack', () => {
@@ -486,5 +490,37 @@ describe(`transformToAlertDocuments ${ALERT_URL}`, () => {
     expect(url).toContain(
       `index=${encodeURIComponent('.adhoc.alerts-security.attack.discovery.alerts-my-space')}`
     );
+  });
+
+  describe('with `publicBaseUrl`', () => {
+    it('is an absolute URL', () => {
+      const doc = transform('default', 'https://kibana.example.com');
+
+      expect(doc[ALERT_URL]).toBe(
+        `https://kibana.example.com/app/security/attacks/redirect/${doc[ALERT_UUID]}${getQuery(
+          'default'
+        )}`
+      );
+    });
+
+    it('is an absolute URL in a non-default space', () => {
+      const doc = transform('my-space', 'https://kibana.example.com');
+
+      expect(doc[ALERT_URL]).toBe(
+        `https://kibana.example.com/s/my-space/app/security/attacks/redirect/${
+          doc[ALERT_UUID]
+        }${getQuery('my-space')}`
+      );
+    });
+
+    it('keeps the server base path of the deployment', () => {
+      const doc = transform('my-space', 'https://example.com/kibana');
+
+      expect(doc[ALERT_URL]).toBe(
+        `https://example.com/kibana/s/my-space/app/security/attacks/redirect/${
+          doc[ALERT_UUID]
+        }${getQuery('my-space')}`
+      );
+    });
   });
 });

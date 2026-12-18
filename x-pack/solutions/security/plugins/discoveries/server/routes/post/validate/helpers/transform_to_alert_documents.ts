@@ -204,6 +204,7 @@ export const transformToAlertDocuments = ({
   generationSource,
   index,
   now,
+  publicBaseUrl,
   spaceId,
   validateRequestBody,
 }: {
@@ -212,6 +213,8 @@ export const transformToAlertDocuments = ({
   /** The index the alert documents are written to, used to build the attack details URL */
   index: string;
   now: Date;
+  /** `server.publicBaseUrl`: when set, the attack URL is absolute and keeps the server base path */
+  publicBaseUrl?: string;
   spaceId: string;
   validateRequestBody: PostValidateRequestBody;
 }): Array<Record<string, unknown>> => {
@@ -241,6 +244,7 @@ export const transformToAlertDocuments = ({
       [ALERT_URL]: getAttackDetailsUrl({
         attackId: alertHash,
         index,
+        publicBaseUrl,
         spaceId,
         timestamp: now.toISOString(),
       }),

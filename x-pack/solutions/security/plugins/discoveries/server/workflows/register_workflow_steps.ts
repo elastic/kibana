@@ -88,6 +88,7 @@ export const registerWorkflowSteps = (
     langSmithApiKey,
     langSmithProject,
     logger,
+    publicBaseUrl,
     workflowsManagementApi,
   }: {
     adhocAttackDiscoveryDataClient: IRuleDataClient;
@@ -102,6 +103,8 @@ export const registerWorkflowSteps = (
     langSmithApiKey?: string;
     langSmithProject?: string;
     logger: Logger;
+    /** `server.publicBaseUrl`, used to store absolute attack links (`kibana.alert.url`) */
+    publicBaseUrl?: string;
     workflowsManagementApi?: WorkflowsServerPluginSetup['management'];
   }
 ): StepRegistrationResult => {
@@ -147,6 +150,7 @@ export const registerWorkflowSteps = (
       adhocAttackDiscoveryDataClient,
       getStartServices,
       logger,
+      publicBaseUrl,
     }),
     getStartServices
   );

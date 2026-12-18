@@ -22,6 +22,7 @@ export const getPersistDiscoveriesStepDefinition = ({
   adhocAttackDiscoveryDataClient,
   getStartServices,
   logger,
+  publicBaseUrl,
 }: {
   adhocAttackDiscoveryDataClient: IRuleDataClient;
   getStartServices: () => Promise<{
@@ -29,6 +30,8 @@ export const getPersistDiscoveriesStepDefinition = ({
     pluginsStart: DiscoveriesPluginStartDeps;
   }>;
   logger: Logger;
+  /** `server.publicBaseUrl`, used to store absolute attack links (`kibana.alert.url`) */
+  publicBaseUrl?: string;
 }) =>
   createServerStepDefinition({
     ...PersistDiscoveriesStepCommonDefinition,
@@ -125,6 +128,7 @@ export const getPersistDiscoveriesStepDefinition = ({
           esClient,
           generationSource,
           logger: tracedLogger,
+          publicBaseUrl,
           spaceId,
           validateRequestBody: {
             alerts_context_count: alertsContextCount,
