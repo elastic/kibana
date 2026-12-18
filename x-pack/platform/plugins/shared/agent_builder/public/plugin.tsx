@@ -83,7 +83,6 @@ import {
 } from './sidebar';
 import { appPaths } from './application/utils/app_paths';
 import { searchParamNames } from './application/search_param_names';
-import { storageKeys } from './application/storage_keys';
 import { AGENTBUILDER_APP_ID } from '../common/features';
 
 const getConversationPath = ({
@@ -124,7 +123,7 @@ export class AgentBuilderPlugin implements Plugin<
   };
   private activeSidebarRef: ConversationSidebarRef | null = null;
   private sidebarCallbacks: {
-    updateProps: (props: EmbeddableConversationProps) => void;
+    updateProps: (props: OpenSidebarInternalOptions) => void;
     resetChatConfig: () => void;
     addAttachment: (attachment: AttachmentInput) => void;
     removeAttachmentById: (attachmentId: string) => void;
@@ -248,12 +247,16 @@ export class AgentBuilderPlugin implements Plugin<
 
     const openSidebarInternal = (options?: OpenSidebarInternalOptions) => {
       const { conversationId, ...openOptions } = options ?? {};
-      const config =
+      let config: OpenSidebarInternalOptions =
         Object.keys(openOptions).length > 0 ? openOptions : this.conversationActiveConfig;
 
       if (conversationId) {
-        const storageKey = storageKeys.getLastConversationKey(config.sessionTag, config.agentId);
-        window?.localStorage?.setItem(storageKey, JSON.stringify(conversationId));
+        const { sessionTag, agentId } = this.conversationActiveConfig;
+        config = {
+          conversationId,
+          onClose: openOptions.onClose,
+          conversationStorageScope: { sessionTag, agentId },
+        };
       }
 
       // If already open, update props instead of creating new

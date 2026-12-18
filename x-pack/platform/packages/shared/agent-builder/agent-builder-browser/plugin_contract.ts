@@ -179,7 +179,8 @@ export interface PublicEmbeddableConversationInputProps {
 export interface OpenConversationSidebarOptions extends EmbeddableConversationProps {
   onClose?: () => void;
   /**
-   * Conversation id to restore when the sidebar opens.
+   * Opens this conversation in the sidebar, including when it is already open. This open uses
+   * default chat settings and remembers the conversation for the page's registered session and agent.
    */
   conversationId?: string;
 }
