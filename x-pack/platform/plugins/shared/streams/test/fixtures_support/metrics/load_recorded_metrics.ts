@@ -12,7 +12,7 @@ import type { MetricsDocument } from './rebase_recorded_metrics';
 export const UNIT_METRICS_STREAM = 'metrics-streams.otel-default';
 
 /** The part of the Elasticsearch client that loading needs, so a test can pass a plain mock. */
-interface EsClient {
+export interface MetricsEsClient {
   bulk(request: { index: string; operations: object[]; refresh: 'wait_for' }): Promise<{
     errors: boolean;
     items: Array<{ create?: { error?: { type?: string | null; reason?: string | null } } }>;
@@ -36,7 +36,7 @@ export const loadRecordedMetrics = async ({
   documents,
   metricTemplates,
 }: {
-  esClient: EsClient;
+  esClient: MetricsEsClient;
   documents: readonly MetricsDocument[];
   metricTemplates: Record<string, string>;
 }): Promise<void> => {
@@ -64,7 +64,7 @@ export const deleteRecordedMetrics = async ({
   esClient,
   unitId,
 }: {
-  esClient: EsClient;
+  esClient: MetricsEsClient;
   unitId: string;
 }): Promise<void> => {
   await esClient

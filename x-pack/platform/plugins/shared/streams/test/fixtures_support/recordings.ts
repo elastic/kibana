@@ -7,6 +7,7 @@
 
 import { readFileSync } from 'fs';
 import { join } from 'path';
+import type { StreamsUnit } from '@kbn/streams-schema';
 import { resolveMetricTemplates } from './metrics/dynamic_templates';
 import type { MetricsDocument } from './metrics/rebase_recorded_metrics';
 import { readArchiveDocuments } from './metrics/read_archive';
@@ -18,7 +19,7 @@ interface RecordingManifest {
 
 /** The unit, the expected stats and the metrics a recording holds. */
 export interface RecordingFiles {
-  unit: Record<string, unknown>;
+  unit: StreamsUnit.Configuration;
   expectedStats: { components: Record<string, unknown> };
   manifest: RecordingManifest;
   documents: MetricsDocument[];

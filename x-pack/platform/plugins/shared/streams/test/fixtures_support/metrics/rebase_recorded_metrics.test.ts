@@ -64,6 +64,24 @@ describe('rebaseRecordedMetrics', () => {
     expect(RECORDED_METRICS[0].resource.attributes['unit.id']).toBe('default');
   });
 
+  it.each([
+    { roundShiftToMs: 10_000, newest: '2029-12-31T23:59:58.649Z' },
+    { roundShiftToMs: 60_000, newest: '2029-12-31T23:59:28.649Z' },
+  ])(
+    'rounding the shift to $roundShiftToMs ms keeps the position inside the bucket and lands before the anchor',
+    ({ roundShiftToMs, newest }) => {
+      const rebased = rebaseRecordedMetrics({
+        documents: [document('2026-12-18T15:20:28.649Z', undefined)],
+        anchor,
+        unitId: 'run-1',
+        roundShiftToMs,
+      });
+
+      expect(rebased.shiftMs % roundShiftToMs).toBe(0);
+      expect(rebased.documents[0]['@timestamp']).toBe(newest);
+    }
+  );
+
   it('accepts no documents', () => {
     expect(rebaseRecordedMetrics({ documents: [], anchor, unitId: 'run-1' })).toEqual({
       documents: [],

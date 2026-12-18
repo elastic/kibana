@@ -7,13 +7,7 @@
 
 import { join } from 'path';
 import type { DistributorRecording } from '../distributor/recording';
-import {
-  alignWindow,
-  resolveRecordOptions,
-  runRecord,
-  stripSeries,
-  unitFromRecording,
-} from './record_command';
+import { alignWindow, resolveRecordOptions, runRecord, unitFromRecording } from './record_command';
 import type { RecordDeps } from './record_command';
 
 const putExchange = (unitYaml: string) => ({
@@ -70,14 +64,6 @@ describe('resolveRecordOptions', () => {
     { flags: { name: 'ok', run: '  ' }, message: '--run' },
   ])('rejects $flags', ({ flags, message }) => {
     expect(() => resolveRecordOptions(flags)).toThrow(message);
-  });
-});
-
-describe('stripSeries', () => {
-  it('removes series at every depth and keeps the rest', () => {
-    expect(
-      stripSeries({ a: { series: [1], value: 2, b: [{ series: [3], value: 4 }] } })
-    ).toStrictEqual({ a: { value: 2, b: [{ value: 4 }] } });
   });
 });
 
@@ -145,7 +131,7 @@ describe('runRecord', () => {
       )
     );
     expect(written[join(directory, 'expected_stats.json')]).toStrictEqual({
-      components: { 'es-prod': { value: 2 } },
+      components: { 'es-prod': { series: [1], value: 2 } },
     });
   });
 
