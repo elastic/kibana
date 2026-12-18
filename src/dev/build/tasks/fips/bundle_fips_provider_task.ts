@@ -45,9 +45,10 @@ async function downloadPrebuiltProvider(
 ) {
   const artifact = `fips-provider-${dockerPlatform.replace('/', '-')}`;
   const downloadDir = join(temporaryDir, `prebuilt-${artifact}`);
+  let state: string | undefined;
   try {
     for (let attempt = 1; ; attempt++) {
-      const state = await getStepAttribute(step, 'state');
+      state = await getStepAttribute(step, 'state');
       if (state === 'finished') break;
       if (attempt >= PREBUILT_POLL_ATTEMPTS) {
         throw new Error(`the step is still ${state || 'not started'}`);
@@ -84,6 +85,12 @@ async function downloadPrebuiltProvider(
     log.warning(
       `Building the ${dockerPlatform} FIPS provider locally because step ${step} could not be used: ${error.message}`
     );
+    // The pipeline's wait still blocks on queued steps, even with soft_fail enabled.
+    if (state !== 'finished') {
+      await execa('buildkite-agent', ['step', 'cancel', '--step', step], { timeout: 30_000 }).catch(
+        (cancelError) => log.warning(`Could not cancel step ${step}: ${cancelError.message}`)
+      );
+    }
     await rm(providerDir, { recursive: true, force: true });
     return false;
   }

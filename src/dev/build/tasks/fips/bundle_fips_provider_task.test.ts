@@ -73,6 +73,7 @@ function mockPrebuiltStep({
   process.env.KBN_FIPS_PROVIDER_ARM64_STEP = prebuiltStep;
   jest.mocked(execa).mockImplementation((async (command: string, args: string[]) => {
     expect(command).toBe('buildkite-agent');
+    if (args[1] === 'cancel') return { stdout: '' };
     if (args[0] === 'step') {
       const state = states.length > 1 ? states.shift() : states[0];
       return { stdout: args[2] === 'state' ? state : outcome };
@@ -297,11 +298,14 @@ it('fails the release and removes the build context when a provider build fails'
 });
 
 describe('with a natively built arm64 provider step', () => {
+  const cancelArgs = ['step', 'cancel', '--step', prebuiltStep];
+
   it('waits for the step and bundles its provider instead of building arm64 locally', async () => {
     mockPrebuiltStep({ states: ['running', 'finished'] });
     await BundleFipsProvider.run(config, log, build);
 
     expect(sleep).toHaveBeenCalledTimes(1);
+    expect(execa).not.toHaveBeenCalledWith('buildkite-agent', cancelArgs, expect.anything());
     expect(execa).toHaveBeenCalledWith('buildkite-agent', [
       'artifact',
       'download',
@@ -329,7 +333,6 @@ describe('with a natively built arm64 provider step', () => {
 
   it.each([
     { reason: 'the step failed', step: { outcome: 'soft_failed' } },
-    { reason: 'the step is late', step: { states: ['running'] } },
     {
       reason: 'the step used different inputs',
       step: { inputs: prebuiltInputs.replace(OPENSSL_FIPS_VERSION, '3.0.9') },
@@ -338,6 +341,7 @@ describe('with a natively built arm64 provider step', () => {
     mockPrebuiltStep(step);
     await BundleFipsProvider.run(config, log, build);
 
+    expect(execa).not.toHaveBeenCalledWith('buildkite-agent', cancelArgs, expect.anything());
     expect(exec).toHaveBeenCalledTimes(2);
     expect(exec).toHaveBeenCalledWith(
       log,
@@ -348,6 +352,38 @@ describe('with a natively built arm64 provider step', () => {
     expect(await readFile(join(temporaryDir, 'linux-arm64/node/fips/LICENSE.txt'), 'utf8')).toBe(
       'upstream Apache license'
     );
+  });
+
+  it.each(['scheduled', 'running'])(
+    'cancels the still %s step when polling times out and builds arm64 locally',
+    async (state) => {
+      mockPrebuiltStep({ states: [state] });
+      await BundleFipsProvider.run(config, log, build);
+
+      expect(sleep).toHaveBeenCalledTimes(29);
+      expect(execa).toHaveBeenLastCalledWith('buildkite-agent', cancelArgs, {
+        timeout: expect.any(Number),
+      });
+      expect(exec).toHaveBeenCalledWith(
+        log,
+        'docker',
+        expect.arrayContaining(['--platform', 'linux/arm64']),
+        expect.anything()
+      );
+    }
+  );
+
+  it('still builds arm64 locally if the agent cannot check or cancel the step', async () => {
+    mockPrebuiltStep();
+    jest.mocked(execa).mockRejectedValue(new Error('agent unavailable'));
+    const warning = jest.spyOn(log, 'warning');
+    await BundleFipsProvider.run(config, log, build);
+
+    expect(execa).toHaveBeenLastCalledWith('buildkite-agent', cancelArgs, expect.anything());
+    expect(warning).toHaveBeenCalledWith(
+      `Could not cancel step ${prebuiltStep}: agent unavailable`
+    );
+    expect(exec).toHaveBeenCalledTimes(2);
   });
 
   it('still validates the natively built provider', async () => {
