@@ -5,8 +5,8 @@
  * 2.0.
  */
 
-import { createDatasetWizardStrings } from './create_dataset_wizard_i18n';
-import { validateDatasetName, validateResource } from './validators';
+import { createDatasetWizardStrings } from '../create_dataset_wizard_i18n';
+import { validateDatasetName } from './validate_dataset_name';
 
 describe('validateDatasetName', () => {
   const validate = (value: string, existingDataSetNames: readonly string[] = []) =>
@@ -28,20 +28,5 @@ describe('validateDatasetName', () => {
 
   it('accepts a unique valid name', () => {
     expect(validate('logs-dataset', ['other-dataset'])).toBe(true);
-  });
-});
-
-describe('validateResource', () => {
-  it('rejects an empty resource', () => {
-    expect(validateResource('')).toBe(createDatasetWizardStrings.resourceRequired);
-    expect(validateResource('   ')).toBe(createDatasetWizardStrings.resourceRequired);
-  });
-
-  it('rejects a string that is not a URI', () => {
-    expect(validateResource('bucket/*')).toBe(createDatasetWizardStrings.resourceInvalid);
-  });
-
-  it('accepts a string the URL constructor accepts', () => {
-    expect(validateResource('s3://logs-bucket/access/**/*.parquet')).toBe(true);
   });
 });

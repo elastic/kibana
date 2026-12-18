@@ -5,8 +5,8 @@
  * 2.0.
  */
 
-import { validateIndexNameRules } from '../../../common';
-import { createDatasetWizardStrings } from './create_dataset_wizard_i18n';
+import { validateIndexNameRules } from '../../../../common';
+import { createDatasetWizardStrings } from '../create_dataset_wizard_i18n';
 
 export const validateDatasetName =
   (existingDataSetNames: readonly string[]) =>
@@ -24,14 +24,3 @@ export const validateDatasetName =
       ? createDatasetWizardStrings.nameAlreadyExists
       : true;
   };
-
-export const validateResource = (value: string): true | string => {
-  try {
-    new URL(value);
-    return true;
-  } catch {
-    return value?.trim()
-      ? createDatasetWizardStrings.resourceInvalid
-      : createDatasetWizardStrings.resourceRequired;
-  }
-};

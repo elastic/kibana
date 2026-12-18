@@ -15,7 +15,8 @@ import type { DataSource } from '../../../../common';
 import type { CreateDatasetFormValues } from '../create_dataset_form_state';
 import { createDatasetWizardStrings } from '../create_dataset_wizard_i18n';
 import { DataSourceSelect } from './fields/data_source_select';
-import { validateDatasetName, validateResource } from '../validators';
+import { validateDatasetName } from './validate_dataset_name';
+import { validateResource } from './validate_resource';
 
 const trimRequired =
   (message: string) =>

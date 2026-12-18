@@ -24,6 +24,8 @@ import {
 } from './create_dataset_form_state';
 import type { FieldDefinition } from './types';
 
+//todo this has become a genreal utils file - try to locate these closer to the code that consumes them
+
 /** Unset settings, with an empty value for every field a definition configures. */
 export const emptyCreateDatasetSettingsFormValues = (
   allFieldDefinitions: readonly FieldDefinition[]
