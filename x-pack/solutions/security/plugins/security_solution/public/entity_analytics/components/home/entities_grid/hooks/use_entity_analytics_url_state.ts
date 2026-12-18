@@ -42,6 +42,7 @@ const PARAM = {
   WATCHLISTS: 'eaWatchlists',
   DATA_SOURCES: 'eaDataSources',
 } as const;
+export const ENTITY_ANALYTICS_URL_PARAMS = PARAM;
 
 /** URL param of each entity filter, in filter order. */
 const ENTITY_FILTER_PARAMS: ReadonlyArray<[keyof EntityFilters, string]> = [
