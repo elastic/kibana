@@ -9,7 +9,7 @@ import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import type { AiSummaryMetadataDoc, AiSummaryVariantMode } from '@kbn/entity-store/common';
 import { AI_SUMMARY_EVENT_ACTION, buildAiSummaryVariantFilter } from '@kbn/entity-store/common';
 import { AI_SUMMARY_TEXT_MAX_LENGTH } from '@kbn/cloud-security-posture-common/schema/graph/v1';
-import { fetchOriginAiSummary } from './fetch_origin_ai_summary';
+import { fetchEntityAiSummary } from './fetch_entity_ai_summary';
 
 const ENTITY_ID = 'user:alice@corp.example';
 const GENERATED_AT = 1_780_000_000_000;
@@ -29,13 +29,13 @@ const makeDoc = (highlights: Array<{ title: string; text: string }>): AiSummaryM
 
 const highlight = (text: string) => ({ title: 'title', text });
 
-describe('fetchOriginAiSummary', () => {
+describe('fetchEntityAiSummary', () => {
   const logger = loggingSystemMock.createLogger();
   const getLatestByEntityId = jest.fn();
   const metadataClient = { getLatestByEntityId };
 
   const run = (mode: AiSummaryVariantMode = 'single') =>
-    fetchOriginAiSummary({ metadataClient, logger, entityId: ENTITY_ID, mode });
+    fetchEntityAiSummary({ metadataClient, logger, entityId: ENTITY_ID, mode });
 
   beforeEach(() => {
     jest.clearAllMocks();

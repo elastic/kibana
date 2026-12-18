@@ -488,10 +488,12 @@ describe('fetchGraph', () => {
     const eventRow = ({
       actorEntityId,
       isOrigin,
+      isOriginAlert = false,
     }: {
       actorEntityId: string | string[];
       isOrigin: boolean;
-    }) => ({ actorEntityId, targetEntityId: targetId, isOrigin });
+      isOriginAlert?: boolean;
+    }) => ({ actorEntityId, targetEntityId: targetId, isOrigin, isOriginAlert });
 
     const mockEventRows = (rows: Array<ReturnType<typeof eventRow>>) =>
       mockedFetchEvents.mockResolvedValue({ columns: [], records: rows } as any);
@@ -552,6 +554,26 @@ describe('fetchGraph', () => {
       expect(aiSummaryReader).toHaveBeenCalledTimes(1);
       expect(aiSummaryReader).toHaveBeenCalledWith(actorId);
       expect(enrichmentMapPassedDownstream().get(nonOriginActorId)).not.toHaveProperty('aiSummary');
+    });
+
+    it('reads the summary of the actor of an origin alert', async () => {
+      // An alert is an origin event too: `isOriginAlert` is only set together with `isOrigin`.
+      mockEventRows([
+        eventRow({ actorEntityId: actorId, isOrigin: true, isOriginAlert: true }),
+        eventRow({ actorEntityId: nonOriginActorId, isOrigin: false }),
+      ]);
+      mockEnrichmentOf([actorId, nonOriginActorId, targetId]);
+      const aiSummaryReader = jest.fn().mockResolvedValue(aiSummary);
+
+      await fetchGraph({
+        ...baseParams,
+        originEventIds: [{ id: 'alert-1', isAlert: true }],
+        aiSummaryReader,
+      });
+
+      expect(aiSummaryReader).toHaveBeenCalledTimes(1);
+      expect(aiSummaryReader).toHaveBeenCalledWith(actorId);
+      expect(enrichmentMapPassedDownstream().get(actorId)?.aiSummary).toEqual(aiSummary);
     });
 
     it('never reads the target of an origin event', async () => {

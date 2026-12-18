@@ -24,14 +24,14 @@ const getMessage = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 
 /**
- * Reads the origin entity's latest persisted AI summary of the given variant (`single` entity or
- * `resolved` group, following the entity flyout the graph was opened from) and maps it to the compact
- * graph shape (the first highlight's text).
+ * Reads an entity's latest persisted AI summary of the given variant (`single` entity or `resolved`
+ * group) and maps it to the compact graph shape (the first highlight's text). The graph reads it for
+ * the origin entity and for the actors of the origin events.
  *
  * Resolves to `undefined` when there is nothing to show or the read fails, so a summary problem
- * never fails the graph. The entity id is never logged: origin ids may contain PII.
+ * never fails the graph. The entity id is never logged: entity ids may contain PII.
  */
-export const fetchOriginAiSummary = async ({
+export const fetchEntityAiSummary = async ({
   metadataClient,
   logger,
   entityId,

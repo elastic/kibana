@@ -193,6 +193,7 @@ export const fetchGraph = async ({
     .slice(0, MAX_AI_SUMMARY_ENTITIES);
 
   // A failing read (rejection or synchronous throw) only means no summary, never a failed graph.
+  // The reader already swallows its own errors; this guard also covers a reader that throws.
   // The entity id is deliberately not logged: entity ids may contain PII.
   const readAiSummary = async (
     reader: AiSummaryReader,

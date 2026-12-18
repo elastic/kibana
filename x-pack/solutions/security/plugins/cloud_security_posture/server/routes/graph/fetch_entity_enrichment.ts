@@ -31,7 +31,7 @@ export interface EntityEnrichmentFields {
   sources?: string[];
   sourceFields?: Record<string, string | string[]>;
   /**
-   * Persisted AI summary of the origin entity. Not read by `fetchEntityEnrichment` (it needs the
+   * Persisted AI summary of the origin entity or of an actor of an origin event. Not read by `fetchEntityEnrichment` (it needs the
    * user's own privileges); `fetchGraph` attaches it so `rebuildDocData` emits it.
    */
   aiSummary?: GraphAiSummary;

@@ -20,7 +20,7 @@ import {
 } from '../../../common/constants';
 import type { CspApiRequestHandlerContext, CspRequestHandlerContext, CspRouter } from '../../types';
 import { getGraph as getGraphV1 } from './v1';
-import { fetchOriginAiSummary } from './fetch_origin_ai_summary';
+import { fetchEntityAiSummary } from './fetch_entity_ai_summary';
 import type { AiSummaryReader } from './types';
 
 // Reading a persisted entity AI summary is an Entity Analytics capability: both API privileges
@@ -104,25 +104,14 @@ export const defineGraphRoute = (router: CspRouter) =>
         const hasOriginEntity = entityIds?.some(({ isOrigin }) => isOrigin) ?? false;
         const hasOriginEvents = (originEventIds?.length ?? 0) > 0;
         // Without an aiSummaryMode the caller did not ask for a summary: nothing is checked or read.
-        // A failing privilege check only means no summary: it must never fail the graph.
-        const canReadAiSummary =
+        // The privilege check starts here and is awaited only before the graph is fetched, so it runs
+        // alongside the ui settings reads. It never rejects: a failing check only means no summary.
+        const canReadAiSummaryPromise =
           aiSummaryMode != null &&
           (hasOriginEntity || hasOriginEvents) &&
-          license.hasAtLeast(AI_SUMMARY_MINIMUM_LICENSE) &&
-          (await hasEntityAnalyticsPrivilege(cspContext, request));
-        const aiSummaryReader: AiSummaryReader | undefined = canReadAiSummary
-          ? (entityId) =>
-              fetchOriginAiSummary({
-                // Read as the current user so their own metadata index privileges apply.
-                metadataClient: cspContext.entityStore.createEntityMetadataClient(
-                  cspContext.esClient.asCurrentUser,
-                  spaceId ?? DEFAULT_SPACE_ID
-                ),
-                logger: cspContext.logger,
-                entityId,
-                mode: aiSummaryMode,
-              })
-          : undefined;
+          license.hasAtLeast(AI_SUMMARY_MINIMUM_LICENSE)
+            ? hasEntityAnalyticsPrivilege(cspContext, request)
+            : Promise.resolve(false);
 
         const coreContext = await context.core;
         const integrationRuntimeEvalsEnabled = await coreContext.uiSettings.client.get<boolean>(
@@ -132,6 +121,25 @@ export const defineGraphRoute = (router: CspRouter) =>
           GRAPH_SHOW_UNKNOWN_TARGET_ENABLED_SETTING
         );
         const { nodesLimit, showUnknownTarget = showUnknownTargetSetting } = request.body;
+
+        const canReadAiSummary = await canReadAiSummaryPromise;
+        // Read as the current user so their own metadata index privileges apply.
+        const metadataClient = canReadAiSummary
+          ? cspContext.entityStore.createEntityMetadataClient(
+              cspContext.esClient.asCurrentUser,
+              spaceId ?? DEFAULT_SPACE_ID
+            )
+          : undefined;
+        const aiSummaryReader: AiSummaryReader | undefined =
+          metadataClient && aiSummaryMode != null
+            ? (entityId) =>
+                fetchEntityAiSummary({
+                  metadataClient,
+                  logger: cspContext.logger,
+                  entityId,
+                  mode: aiSummaryMode,
+                })
+            : undefined;
 
         try {
           const resp = await getGraphV1({
