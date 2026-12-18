@@ -21,10 +21,10 @@ import {
   EuiPopover,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import { useStorageKey, useTelemetryId } from '../context';
-import { DEFAULT_LANGUAGE, LANGUAGES } from '../code_examples/languages';
+import { useCodeLanguage } from '../code_language_context';
+import { useTelemetryId } from '../context';
+import { LANGUAGES } from '../code_examples/languages';
 import type { Language } from '../code_examples/languages';
-import { useLocalStorage } from '../hooks/use_local_storage';
 
 export type RequestView = 'api' | 'code';
 
@@ -37,8 +37,6 @@ interface RequestExampleProps {
   telemetryPrefix: string;
 }
 
-const LANGUAGE_STORAGE_KEY_SUFFIX = 'uploadFileSearch.language';
-
 export const RequestExample = ({
   apiExample,
   getCodeExample,
@@ -48,14 +46,10 @@ export const RequestExample = ({
   telemetryPrefix,
 }: RequestExampleProps): JSX.Element => {
   const getTelemetryId = useTelemetryId();
-  const getStorageKey = useStorageKey();
-  const [storedLanguage, setLanguage] = useLocalStorage<Language>(
-    getStorageKey(LANGUAGE_STORAGE_KEY_SUFFIX),
-    DEFAULT_LANGUAGE
-  );
+  const { language, setLanguage } = useCodeLanguage();
   const [isLanguagePopoverOpen, setIsLanguagePopoverOpen] = useState(false);
 
-  const selectedLanguage = LANGUAGES.find(({ id }) => id === storedLanguage) ?? LANGUAGES[0];
+  const selectedLanguage = LANGUAGES.find(({ id }) => id === language) ?? LANGUAGES[0];
   const isApiView = view === 'api';
   const example = isApiView ? apiExample : getCodeExample(selectedLanguage.id);
 
@@ -80,7 +74,7 @@ export const RequestExample = ({
         <EuiFlexGroup justifyContent="spaceBetween" alignItems="center" responsive={false}>
           <EuiFlexItem grow={false}>
             <EuiButtonGroup
-              legend={i18n.translate('xpack.elasticsearchHome.uploadFileSearch.requestViewLegend', {
+              legend={i18n.translate('xpack.elasticsearchHome.requestExample.requestViewLegend', {
                 defaultMessage: 'Request view',
               })}
               variant="selection"
@@ -88,12 +82,12 @@ export const RequestExample = ({
               onChange={(id) => onViewChange(id === 'code' ? 'code' : 'api')}
             >
               <EuiButton id="api" data-test-subj={`${testSubjPrefix}ApiViewButton`}>
-                {i18n.translate('xpack.elasticsearchHome.uploadFileSearch.apiLabel', {
+                {i18n.translate('xpack.elasticsearchHome.requestExample.apiLabel', {
                   defaultMessage: 'API',
                 })}
               </EuiButton>
               <EuiButton id="code" data-test-subj={`${testSubjPrefix}CodeViewButton`}>
-                {i18n.translate('xpack.elasticsearchHome.uploadFileSearch.codeLabel', {
+                {i18n.translate('xpack.elasticsearchHome.requestExample.codeLabel', {
                   defaultMessage: 'Code',
                 })}
               </EuiButton>
@@ -127,7 +121,7 @@ export const RequestExample = ({
                     panelPaddingSize="none"
                     anchorPosition="downRight"
                     aria-label={i18n.translate(
-                      'xpack.elasticsearchHome.uploadFileSearch.languagePickerLabel',
+                      'xpack.elasticsearchHome.requestExample.languagePickerLabel',
                       { defaultMessage: 'Select a programming language for the code example' }
                     )}
                   >
@@ -146,7 +140,7 @@ export const RequestExample = ({
                       data-test-subj={`${testSubjPrefix}CopyButton`}
                       data-telemetry-id={getTelemetryId(`${telemetryPrefix}-copyRequest`)}
                     >
-                      {i18n.translate('xpack.elasticsearchHome.uploadFileSearch.copyButtonLabel', {
+                      {i18n.translate('xpack.elasticsearchHome.requestExample.copyButtonLabel', {
                         defaultMessage: 'Copy',
                       })}
                     </EuiButton>

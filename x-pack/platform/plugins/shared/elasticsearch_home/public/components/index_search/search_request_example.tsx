@@ -24,6 +24,8 @@ interface SearchRequestExampleProps {
   requestBody: SearchRequestBody;
   view: RequestView;
   onViewChange: (view: RequestView) => void;
+  testSubjPrefix: string;
+  telemetryPrefix: string;
 }
 
 export const SearchRequestExample = ({
@@ -34,6 +36,8 @@ export const SearchRequestExample = ({
   requestBody,
   view,
   onViewChange,
+  testSubjPrefix,
+  telemetryPrefix,
 }: SearchRequestExampleProps): JSX.Element => {
   const { url } = useElasticsearchUrl();
 
@@ -51,8 +55,8 @@ export const SearchRequestExample = ({
       }
       view={view}
       onViewChange={onViewChange}
-      testSubjPrefix="elasticsearchHomeUploadFileSearch"
-      telemetryPrefix="uploadFile-search"
+      testSubjPrefix={testSubjPrefix}
+      telemetryPrefix={telemetryPrefix}
     />
   );
 };

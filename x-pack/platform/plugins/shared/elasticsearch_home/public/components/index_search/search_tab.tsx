@@ -18,10 +18,9 @@ import type { SearchOption } from './search_utils';
 import { getSearchRequestBody } from './search_utils';
 import { useIndexSearch } from '../../hooks/use_index_search';
 
-const SEARCH_ERROR_TITLE = i18n.translate(
-  'xpack.elasticsearchHome.uploadFileSearch.searchErrorTitle',
-  { defaultMessage: 'The search failed' }
-);
+const SEARCH_ERROR_TITLE = i18n.translate('xpack.elasticsearchHome.indexSearch.searchErrorTitle', {
+  defaultMessage: 'The search failed',
+});
 
 interface SearchTabProps {
   index: string;
@@ -32,6 +31,8 @@ interface SearchTabProps {
   onRequestViewChange: (view: RequestView) => void;
   documentCount: number;
   requestFooter?: ReactNode;
+  testSubjPrefix: string;
+  telemetryPrefix: string;
 }
 
 export const SearchTab = ({
@@ -43,6 +44,8 @@ export const SearchTab = ({
   onRequestViewChange,
   documentCount,
   requestFooter,
+  testSubjPrefix,
+  telemetryPrefix,
 }: SearchTabProps): JSX.Element => {
   const { fields } = option;
   const [field, setField] = useState(fields[0]);
@@ -60,6 +63,8 @@ export const SearchTab = ({
         onQueryTextChange={onQueryTextChange}
         isSearching={isSearching}
         onSearch={() => runSearch(requestBody, field)}
+        testSubjPrefix={testSubjPrefix}
+        telemetryPrefix={telemetryPrefix}
       />
       <EuiSpacer size="m" />
       <EuiPanel hasBorder hasShadow={false} paddingSize="none">
@@ -71,6 +76,8 @@ export const SearchTab = ({
           requestBody={requestBody}
           view={requestView}
           onViewChange={onRequestViewChange}
+          testSubjPrefix={testSubjPrefix}
+          telemetryPrefix={telemetryPrefix}
         />
         {requestFooter && (
           <>
@@ -87,7 +94,7 @@ export const SearchTab = ({
               size="s"
               title={SEARCH_ERROR_TITLE}
               text={error}
-              data-test-subj="elasticsearchHomeUploadFileSearchError"
+              data-test-subj={`${testSubjPrefix}Error`}
             />
           </EuiPanel>
         )}
@@ -97,6 +104,7 @@ export const SearchTab = ({
             field={searchedField}
             sourceField={option.sourceFields[searchedField]}
             documentCount={documentCount}
+            testSubjPrefix={testSubjPrefix}
           />
         )}
       </EuiPanel>

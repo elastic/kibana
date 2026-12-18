@@ -18,20 +18,18 @@ import {
 import { i18n } from '@kbn/i18n';
 import { useTelemetryId } from '../../context';
 
-const SEARCH_PLACEHOLDER = i18n.translate(
-  'xpack.elasticsearchHome.uploadFileSearch.searchPlaceholder',
-  { defaultMessage: 'Search your data' }
-);
+const SEARCH_PLACEHOLDER = i18n.translate('xpack.elasticsearchHome.indexSearch.searchPlaceholder', {
+  defaultMessage: 'Search your data',
+});
 
 const SEARCH_BUTTON_LABEL = i18n.translate(
-  'xpack.elasticsearchHome.uploadFileSearch.searchButtonLabel',
+  'xpack.elasticsearchHome.indexSearch.searchButtonLabel',
   { defaultMessage: 'Search' }
 );
 
-const FIELD_SELECT_LABEL = i18n.translate(
-  'xpack.elasticsearchHome.uploadFileSearch.fieldSelectLabel',
-  { defaultMessage: 'Field to search' }
-);
+const FIELD_SELECT_LABEL = i18n.translate('xpack.elasticsearchHome.indexSearch.fieldSelectLabel', {
+  defaultMessage: 'Field to search',
+});
 
 interface SearchFormProps {
   fields: string[];
@@ -41,6 +39,8 @@ interface SearchFormProps {
   onQueryTextChange: (queryText: string) => void;
   isSearching: boolean;
   onSearch: () => void;
+  testSubjPrefix: string;
+  telemetryPrefix: string;
 }
 
 export const SearchForm = ({
@@ -51,6 +51,8 @@ export const SearchForm = ({
   onQueryTextChange,
   isSearching,
   onSearch,
+  testSubjPrefix,
+  telemetryPrefix,
 }: SearchFormProps): JSX.Element => {
   const getTelemetryId = useTelemetryId();
   const isQueryEmpty = queryText.trim() === '';
@@ -73,7 +75,7 @@ export const SearchForm = ({
               options={fields.map((value) => ({ value, text: value }))}
               value={field}
               onChange={(event) => onFieldChange(event.target.value)}
-              data-test-subj="elasticsearchHomeUploadFileSearchField"
+              data-test-subj={`${testSubjPrefix}Field`}
             />
           </EuiFlexItem>
         )}
@@ -85,7 +87,7 @@ export const SearchForm = ({
             aria-label={SEARCH_PLACEHOLDER}
             value={queryText}
             onChange={(event) => onQueryTextChange(event.target.value)}
-            data-test-subj="elasticsearchHomeUploadFileSearchInput"
+            data-test-subj={`${testSubjPrefix}Input`}
           />
         </EuiFlexItem>
         <EuiFlexItem grow={false}>
@@ -95,8 +97,8 @@ export const SearchForm = ({
             iconType="magnify"
             isLoading={isSearching}
             isDisabled={isQueryEmpty}
-            data-test-subj="elasticsearchHomeUploadFileSearchButton"
-            data-telemetry-id={getTelemetryId('uploadFile-search')}
+            data-test-subj={`${testSubjPrefix}Button`}
+            data-telemetry-id={getTelemetryId(telemetryPrefix)}
           >
             {SEARCH_BUTTON_LABEL}
           </EuiButton>

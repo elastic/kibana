@@ -123,6 +123,8 @@ export const AddDataStep = ({
         code={selected.code}
         api={selected.api}
         elasticsearchUrl={elasticsearchUrl}
+        testSubjPrefix="elasticsearchHomeGuidedApiAddData"
+        telemetryPrefix="guidedApi-addData"
         footer={
           <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
             {method === 'generate' && (

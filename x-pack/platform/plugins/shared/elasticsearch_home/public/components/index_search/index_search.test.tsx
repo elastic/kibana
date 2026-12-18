@@ -11,6 +11,7 @@ import userEvent from '@testing-library/user-event';
 import type { estypes } from '@elastic/elasticsearch';
 import { dataPluginMock } from '@kbn/data-plugin/public/mocks';
 import type { FileUploadResults } from '@kbn/file-upload-common';
+import { CodeLanguageProvider } from '../../code_language_context';
 import { renderWithHomeContext } from '../../test_utils';
 import { IndexSearch } from './index_search';
 
@@ -68,12 +69,16 @@ const renderSearch = ({
   importedDocCount,
 }: FileUploadResults = uploadResults) =>
   renderWithHomeContext(
-    <IndexSearch
-      index={index}
-      mappings={mappings}
-      pipelines={pipelines}
-      documentCount={importedDocCount}
-    />,
+    <CodeLanguageProvider>
+      <IndexSearch
+        index={index}
+        mappings={mappings}
+        pipelines={pipelines}
+        documentCount={importedDocCount}
+        testSubjPrefix="elasticsearchHomeUploadFileSearch"
+        telemetryPrefix="uploadFile-search"
+      />
+    </CodeLanguageProvider>,
     { services: { data } }
   );
 

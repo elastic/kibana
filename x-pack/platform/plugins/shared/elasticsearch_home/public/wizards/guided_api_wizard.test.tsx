@@ -62,7 +62,7 @@ describe('GuidedApiWizard', () => {
     expect(screen.getByTestId('elasticsearchHomeGuidedApiInstallCommand')).toHaveTextContent(
       'python -m pip install elasticsearch'
     );
-    expect(screen.getByTestId('elasticsearchHomeGuidedApiApiExample')).toHaveTextContent(
+    expect(screen.getByTestId('elasticsearchHomeGuidedApiAddDataApiExample')).toHaveTextContent(
       'PUT my_semantic_vectors'
     );
     expect(screen.getByTestId('elasticsearchHomeGuidedApiSearchPlaceholder')).toHaveTextContent(
@@ -70,14 +70,54 @@ describe('GuidedApiWizard', () => {
     );
   });
 
-  it('links the API key and, once the example has run, the index', async () => {
-    http.post.mockResolvedValue({ indexName: 'my_semantic_vectors' });
+  it('keeps one language across the install tabs and both examples', async () => {
+    renderWizard();
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Install the Elasticsearch client library' })
+    );
+    await userEvent.click(screen.getByRole('tab', { name: 'Store embeddings' }));
+    await userEvent.click(screen.getByTestId('elasticsearchHomeGuidedApiAddDataCodeViewButton'));
+    await userEvent.click(screen.getByTestId('elasticsearchHomeGuidedApiSearchCodeViewButton'));
+
+    await userEvent.click(screen.getByTestId('elasticsearchHomeGuidedApiSearchLanguagePicker'));
+    await userEvent.click(
+      screen.getByTestId('elasticsearchHomeGuidedApiSearchLanguageOption-javascript')
+    );
+
+    expect(screen.getByTestId('elasticsearchHomeGuidedApiAddDataLanguagePicker')).toHaveTextContent(
+      'JavaScript'
+    );
+    expect(screen.getByTestId('elasticsearchHomeGuidedApiLanguageTab-javascript')).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+    expect(screen.getByTestId('elasticsearchHomeGuidedApiInstallCommand')).toHaveTextContent(
+      'npm install @elastic/elasticsearch'
+    );
+
+    await userEvent.click(screen.getByTestId('elasticsearchHomeGuidedApiLanguageTab-ruby'));
+
+    expect(screen.getByTestId('elasticsearchHomeGuidedApiAddDataLanguagePicker')).toHaveTextContent(
+      'Ruby'
+    );
+    expect(screen.getByTestId('elasticsearchHomeGuidedApiSearchLanguagePicker')).toHaveTextContent(
+      'Ruby'
+    );
+  });
+
+  it('opens the API keys tab of the connection details', async () => {
     renderWizard();
 
     await userEvent.click(screen.getByTestId('elasticsearchHomeGenerateApiKey'));
+
     expect(mockOpenConnectionDetails).toHaveBeenCalledWith({
       props: { options: { defaultTabId: 'apiKeys' } },
     });
+  });
+
+  it('links to the index once the example has run', async () => {
+    http.post.mockResolvedValue({ indexName: 'my_semantic_vectors' });
+    renderWizard();
 
     expect(screen.queryByRole('button', { name: 'View index' })).not.toBeInTheDocument();
     await userEvent.click(screen.getByTestId('elasticsearchHomeGuidedApiRunButton'));
@@ -101,12 +141,20 @@ describe('GuidedApiWizard', () => {
     expect(
       screen.queryByTestId('elasticsearchHomeGuidedApiSearchPlaceholder')
     ).not.toBeInTheDocument();
-    const [ingestSnippet, searchSnippet] = screen.getAllByTestId(
-      'elasticsearchHomeGuidedApiApiExample'
+    expect(screen.getByTestId('elasticsearchHomeGuidedApiAddDataApiExample')).toHaveTextContent(
+      'PUT my_dense_vectors'
     );
-    expect(ingestSnippet).toHaveTextContent('PUT my_dense_vectors');
+    const searchSnippet = screen.getByTestId('elasticsearchHomeGuidedApiSearchApiExample');
     expect(searchSnippet).toHaveTextContent('GET my_dense_vectors/_search');
     expect(searchSnippet).toHaveTextContent('"query_vector"');
+    expect(screen.getByTestId('elasticsearchHomeGuidedApiAddDataCopyButton')).toHaveAttribute(
+      'data-telemetry-id',
+      'testHost-home-guidedApi-addData-copyRequest'
+    );
+    expect(screen.getByTestId('elasticsearchHomeGuidedApiSearchCopyButton')).toHaveAttribute(
+      'data-telemetry-id',
+      'testHost-home-guidedApi-search-copyRequest'
+    );
   });
 
   it('runs the example and searches the example index', async () => {
@@ -116,12 +164,20 @@ describe('GuidedApiWizard', () => {
     await userEvent.click(screen.getByTestId('elasticsearchHomeGuidedApiRunButton'));
 
     expect(http.post).toHaveBeenCalledWith(GUIDED_API_INGEST_PATH);
-    expect(await screen.findByTestId('elasticsearchHomeUploadFileSearch')).toBeInTheDocument();
-    expect(screen.getByTestId('elasticsearchHomeUploadFileSearchTab-fullText')).toBeInTheDocument();
-    expect(screen.getByTestId('elasticsearchHomeUploadFileSearchTab-semantic')).toBeInTheDocument();
-    expect(screen.getByTestId('elasticsearchHomeUploadFileSearchTab-hybrid')).toBeInTheDocument();
-    expect(screen.getByTestId('elasticsearchHomeUploadFileSearchApiExample')).toHaveTextContent(
+    expect(await screen.findByTestId('elasticsearchHomeGuidedApiSearch')).toBeInTheDocument();
+    expect(screen.getByTestId('elasticsearchHomeGuidedApiSearchTab-fullText')).toBeInTheDocument();
+    expect(screen.getByTestId('elasticsearchHomeGuidedApiSearchTab-semantic')).toBeInTheDocument();
+    expect(screen.getByTestId('elasticsearchHomeGuidedApiSearchTab-hybrid')).toBeInTheDocument();
+    expect(screen.getByTestId('elasticsearchHomeGuidedApiSearchApiExample')).toHaveTextContent(
       'POST /my_semantic_vectors/_search'
+    );
+    expect(screen.getByTestId('elasticsearchHomeGuidedApiSearchButton')).toHaveAttribute(
+      'data-telemetry-id',
+      'testHost-home-guidedApi-search'
+    );
+    expect(screen.getByTestId('elasticsearchHomeGuidedApiSearchCopyButton')).toHaveAttribute(
+      'data-telemetry-id',
+      'testHost-home-guidedApi-search-copyRequest'
     );
     expect(
       screen.queryByTestId('elasticsearchHomeGuidedApiSearchPlaceholder')

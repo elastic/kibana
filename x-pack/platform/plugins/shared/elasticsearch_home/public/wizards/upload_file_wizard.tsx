@@ -75,6 +75,8 @@ export const UploadFileWizard = () => {
           pipelines={uploadedResults.pipelines}
           documentCount={uploadedResults.importedDocCount}
           requestFooter={<ApiKeySplitButton fill={false} />}
+          testSubjPrefix="elasticsearchHomeUploadFileSearch"
+          telemetryPrefix="uploadFile-search"
         />
       ) : (
         <EuiPanel

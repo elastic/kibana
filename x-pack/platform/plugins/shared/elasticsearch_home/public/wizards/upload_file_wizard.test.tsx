@@ -81,6 +81,10 @@ describe('UploadFileWizard', () => {
     expect(screen.getByTestId('elasticsearchHomeUploadFileSearchApiExample')).toHaveTextContent(
       'POST /places/_search'
     );
+    expect(screen.getByTestId('elasticsearchHomeUploadFileSearchButton')).toHaveAttribute(
+      'data-telemetry-id',
+      'testHost-home-uploadFile-search'
+    );
     expect(screen.getByTestId('elasticsearchHomeGenerateApiKey')).toBeInTheDocument();
   });
 

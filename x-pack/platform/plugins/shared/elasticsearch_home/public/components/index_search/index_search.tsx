@@ -22,28 +22,30 @@ interface IndexSearchProps {
   pipelines?: FileUploadResults['pipelines'];
   documentCount: number;
   requestFooter?: ReactNode;
+  testSubjPrefix: string;
+  telemetryPrefix: string;
 }
 
-const DESCRIPTION = i18n.translate('xpack.elasticsearchHome.uploadFileSearch.description', {
+const DESCRIPTION = i18n.translate('xpack.elasticsearchHome.indexSearch.description', {
   defaultMessage: 'Run a query against your index and check the ranked results.',
 });
 
 const NO_SEARCHABLE_FIELDS = i18n.translate(
-  'xpack.elasticsearchHome.uploadFileSearch.noSearchableFields',
+  'xpack.elasticsearchHome.indexSearch.noSearchableFields',
   { defaultMessage: 'This index has no fields to run a search against.' }
 );
 
 const SEARCH_TYPE_LABELS: Record<SearchType, string> = {
-  fullText: i18n.translate('xpack.elasticsearchHome.uploadFileSearch.fullTextTabLabel', {
+  fullText: i18n.translate('xpack.elasticsearchHome.indexSearch.fullTextTabLabel', {
     defaultMessage: 'Full text',
   }),
-  semantic: i18n.translate('xpack.elasticsearchHome.uploadFileSearch.semanticTabLabel', {
+  semantic: i18n.translate('xpack.elasticsearchHome.indexSearch.semanticTabLabel', {
     defaultMessage: 'Semantic',
   }),
-  hybrid: i18n.translate('xpack.elasticsearchHome.uploadFileSearch.hybridTabLabel', {
+  hybrid: i18n.translate('xpack.elasticsearchHome.indexSearch.hybridTabLabel', {
     defaultMessage: 'Hybrid',
   }),
-  exactMatch: i18n.translate('xpack.elasticsearchHome.uploadFileSearch.exactMatchTabLabel', {
+  exactMatch: i18n.translate('xpack.elasticsearchHome.indexSearch.exactMatchTabLabel', {
     defaultMessage: 'Exact match',
   }),
 };
@@ -54,6 +56,8 @@ export const IndexSearch = ({
   pipelines,
   documentCount,
   requestFooter,
+  testSubjPrefix,
+  telemetryPrefix,
 }: IndexSearchProps): JSX.Element => {
   const searchOptions = useMemo(() => getSearchOptions(mappings, pipelines), [mappings, pipelines]);
   const [selectedType, setSelectedType] = useState<SearchType | undefined>(searchOptions[0]?.type);
@@ -68,13 +72,13 @@ export const IndexSearch = ({
         announceOnMount={false}
         size="s"
         title={NO_SEARCHABLE_FIELDS}
-        data-test-subj="elasticsearchHomeUploadFileSearchNoFields"
+        data-test-subj={`${testSubjPrefix}NoFields`}
       />
     );
   }
 
   return (
-    <div data-test-subj="elasticsearchHomeUploadFileSearch">
+    <div data-test-subj={testSubjPrefix}>
       <EuiText size="s" color="subdued">
         <p>{DESCRIPTION}</p>
       </EuiText>
@@ -85,7 +89,7 @@ export const IndexSearch = ({
             key={type}
             isSelected={type === selectedType}
             onClick={() => setSelectedType(type)}
-            data-test-subj={`elasticsearchHomeUploadFileSearchTab-${type}`}
+            data-test-subj={`${testSubjPrefix}Tab-${type}`}
           >
             {SEARCH_TYPE_LABELS[type]}
           </EuiTab>
@@ -102,6 +106,8 @@ export const IndexSearch = ({
         onRequestViewChange={setRequestView}
         documentCount={documentCount}
         requestFooter={requestFooter}
+        testSubjPrefix={testSubjPrefix}
+        telemetryPrefix={telemetryPrefix}
       />
     </div>
   );

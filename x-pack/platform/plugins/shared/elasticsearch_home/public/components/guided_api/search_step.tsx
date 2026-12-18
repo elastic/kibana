@@ -37,6 +37,8 @@ export const SearchStep = ({ method, hasIngested, elasticsearchUrl }: SearchStep
         code={STORE_EMBEDDINGS_SEARCH_CODE}
         api={STORE_EMBEDDINGS_SEARCH_API}
         elasticsearchUrl={elasticsearchUrl}
+        testSubjPrefix="elasticsearchHomeGuidedApiSearch"
+        telemetryPrefix="guidedApi-search"
       />
     );
   }
@@ -54,5 +56,13 @@ export const SearchStep = ({ method, hasIngested, elasticsearchUrl }: SearchStep
   }
 
   const { indexName, mappings, documents } = GUIDED_API_SAMPLE_DATA.generate;
-  return <IndexSearch index={indexName} mappings={mappings} documentCount={documents.length} />;
+  return (
+    <IndexSearch
+      index={indexName}
+      mappings={mappings}
+      documentCount={documents.length}
+      testSubjPrefix="elasticsearchHomeGuidedApiSearch"
+      telemetryPrefix="guidedApi-search"
+    />
+  );
 };

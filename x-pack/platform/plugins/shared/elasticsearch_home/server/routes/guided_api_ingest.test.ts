@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import type { MappingTypeMapping } from '@elastic/elasticsearch/lib/api/types';
 import {
   coreMock,
   elasticsearchServiceMock,
@@ -34,26 +33,12 @@ describe('registerGuidedApiIngestRoute', () => {
   let logger: ReturnType<typeof loggingSystemMock.createLogger>;
   let esClient: ReturnType<typeof elasticsearchServiceMock.createScopedClusterClient>;
 
-  const mockDocumentCount = (count: number) =>
-    esClient.asCurrentUser.count.mockResolvedValue({
-      count,
-      _shards: { total: 1, successful: 1, failed: 0 },
-    });
-
-  const mockExistingIndex = (existingMappings: MappingTypeMapping = mappings) => {
-    esClient.asCurrentUser.indices.exists.mockResolvedValue(true);
-    esClient.asCurrentUser.indices.getMapping.mockResolvedValue({
-      [indexName]: { mappings: existingMappings },
-    });
-  };
-
   beforeEach(() => {
     jest.clearAllMocks();
     router = httpServiceMock.createRouter();
     logger = loggingSystemMock.createLogger();
     esClient = elasticsearchServiceMock.createScopedClusterClient();
     esClient.asCurrentUser.indices.exists.mockResolvedValue(false);
-    mockDocumentCount(0);
     esClient.asCurrentUser.bulk.mockResolvedValue({ errors: false, took: 1, items: [] });
 
     registerGuidedApiIngestRoute(router, logger);
@@ -80,20 +65,8 @@ describe('registerGuidedApiIngestRoute', () => {
     expect(response.ok).toHaveBeenCalledWith({ body: { indexName } });
   });
 
-  it('leaves an index that already holds the documents untouched', async () => {
-    mockExistingIndex();
-    mockDocumentCount(documents.length);
-
-    const response = await runHandler();
-
-    expect(esClient.asCurrentUser.indices.create).not.toHaveBeenCalled();
-    expect(esClient.asCurrentUser.bulk).not.toHaveBeenCalled();
-    expect(response.ok).toHaveBeenCalledWith({ body: { indexName } });
-  });
-
-  it('loads the example documents into an existing index that holds fewer', async () => {
-    mockExistingIndex();
-    mockDocumentCount(documents.length - 1);
+  it('replaces the example documents in an index that already exists', async () => {
+    esClient.asCurrentUser.indices.exists.mockResolvedValue(true);
 
     const response = await runHandler();
 
@@ -102,33 +75,7 @@ describe('registerGuidedApiIngestRoute', () => {
     expect(response.ok).toHaveBeenCalledWith({ body: { indexName } });
   });
 
-  it.each<[string, MappingTypeMapping]>([
-    ['has no semantic field', { properties: { content: { type: 'text' } } }],
-    [
-      'has a content field that is not text',
-      {
-        properties: {
-          content: { type: 'keyword' },
-          semantic_content: { type: 'semantic_text' },
-        },
-      },
-    ],
-  ])('rejects an existing index that %s', async (_description, existingMappings) => {
-    mockExistingIndex(existingMappings);
-    mockDocumentCount(documents.length);
-
-    const response = await runHandler();
-
-    expect(response.conflict).toHaveBeenCalledWith({
-      body: {
-        message: `An index named ${indexName} already exists with different mappings. Delete it, then run the example again.`,
-      },
-    });
-    expect(esClient.asCurrentUser.bulk).not.toHaveBeenCalled();
-    expect(response.ok).not.toHaveBeenCalled();
-  });
-
-  it('reports the document error when bulk indexing reports item errors', async () => {
+  it('reports a document error with its own status', async () => {
     esClient.asCurrentUser.bulk.mockResolvedValue({
       errors: true,
       took: 1,
@@ -136,8 +83,8 @@ describe('registerGuidedApiIngestRoute', () => {
         {
           index: {
             _index: indexName,
-            status: 400,
-            error: { type: 'illegal_argument_exception', reason: 'inference endpoint not found' },
+            status: 429,
+            error: { type: 'status_exception', reason: 'inference request failed' },
           },
         },
       ],
@@ -146,8 +93,8 @@ describe('registerGuidedApiIngestRoute', () => {
     const response = await runHandler();
 
     expect(response.customError).toHaveBeenCalledWith({
-      statusCode: 400,
-      body: { message: 'inference endpoint not found' },
+      statusCode: 429,
+      body: { message: 'inference request failed' },
     });
     expect(response.ok).not.toHaveBeenCalled();
   });
@@ -162,6 +109,19 @@ describe('registerGuidedApiIngestRoute', () => {
     expect(response.customError).toHaveBeenCalledWith({
       statusCode: 400,
       body: { message: 'no default inference endpoint' },
+    });
+  });
+
+  it('reports an Elasticsearch 401 as a server error, so the browser client does not treat it as a session expiry', async () => {
+    esClient.asCurrentUser.indices.create.mockRejectedValue(
+      Object.assign(new Error('unable to authenticate'), { statusCode: 401 })
+    );
+
+    const response = await runHandler();
+
+    expect(response.customError).toHaveBeenCalledWith({
+      statusCode: 500,
+      body: { message: 'unable to authenticate' },
     });
   });
 });

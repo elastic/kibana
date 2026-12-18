@@ -19,6 +19,8 @@ interface GuidedApiRequestExampleProps {
   api: string;
   elasticsearchUrl: string;
   footer?: ReactNode;
+  testSubjPrefix: string;
+  telemetryPrefix: string;
 }
 
 export const GuidedApiRequestExample = ({
@@ -27,6 +29,8 @@ export const GuidedApiRequestExample = ({
   api,
   elasticsearchUrl,
   footer,
+  testSubjPrefix,
+  telemetryPrefix,
 }: GuidedApiRequestExampleProps) => {
   const [view, setView] = useState<RequestView>('api');
 
@@ -42,8 +46,8 @@ export const GuidedApiRequestExample = ({
           getCodeExample={(language) => fillSnippet(code[language], elasticsearchUrl)}
           view={view}
           onViewChange={setView}
-          testSubjPrefix="elasticsearchHomeGuidedApi"
-          telemetryPrefix="guidedApi"
+          testSubjPrefix={testSubjPrefix}
+          telemetryPrefix={telemetryPrefix}
         />
         {footer && (
           <>

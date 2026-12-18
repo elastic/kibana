@@ -21,33 +21,32 @@ import { i18n } from '@kbn/i18n';
 import { SearchResultHit } from './search_result_hit';
 
 const RESULTS_VIEW_LEGEND = i18n.translate(
-  'xpack.elasticsearchHome.uploadFileSearch.resultsViewLegend',
+  'xpack.elasticsearchHome.indexSearch.resultsViewLegend',
   { defaultMessage: 'Results view' }
 );
 
 const RESULTS_VIEW_OPTIONS = [
   {
     id: 'results',
-    label: i18n.translate('xpack.elasticsearchHome.uploadFileSearch.resultsLabel', {
+    label: i18n.translate('xpack.elasticsearchHome.indexSearch.resultsLabel', {
       defaultMessage: 'Results',
     }),
-    'data-test-subj': 'elasticsearchHomeUploadFileSearchResultsViewButton',
+    testSubjSuffix: 'ResultsViewButton',
   },
   {
     id: 'json',
-    label: i18n.translate('xpack.elasticsearchHome.uploadFileSearch.jsonViewLabel', {
+    label: i18n.translate('xpack.elasticsearchHome.indexSearch.jsonViewLabel', {
       defaultMessage: 'JSON',
     }),
-    'data-test-subj': 'elasticsearchHomeUploadFileSearchJsonViewButton',
+    testSubjSuffix: 'JsonViewButton',
   },
 ];
 
-const DOCUMENT_COLUMN = i18n.translate(
-  'xpack.elasticsearchHome.uploadFileSearch.documentColumnLabel',
-  { defaultMessage: 'Document' }
-);
+const DOCUMENT_COLUMN = i18n.translate('xpack.elasticsearchHome.indexSearch.documentColumnLabel', {
+  defaultMessage: 'Document',
+});
 
-const NO_RESULTS = i18n.translate('xpack.elasticsearchHome.uploadFileSearch.noResults', {
+const NO_RESULTS = i18n.translate('xpack.elasticsearchHome.indexSearch.noResults', {
   defaultMessage: 'No documents matched your query.',
 });
 
@@ -56,6 +55,7 @@ interface SearchResultsProps {
   field: string;
   sourceField?: string;
   documentCount: number;
+  testSubjPrefix: string;
 }
 
 export const SearchResults = ({
@@ -63,12 +63,13 @@ export const SearchResults = ({
   field,
   sourceField,
   documentCount,
+  testSubjPrefix,
 }: SearchResultsProps): JSX.Element => {
   const [view, setView] = useState('results');
   const hits = response.hits.hits;
 
   return (
-    <div data-test-subj="elasticsearchHomeUploadFileSearchResults">
+    <div data-test-subj={`${testSubjPrefix}Results`}>
       <EuiPanel hasBorder={false} borderRadius="none" color="subdued" paddingSize="s">
         <EuiFlexGroup justifyContent="spaceBetween" alignItems="center" responsive={false}>
           <EuiFlexItem grow={false}>
@@ -78,8 +79,8 @@ export const SearchResults = ({
               idSelected={view}
               onChange={setView}
             >
-              {RESULTS_VIEW_OPTIONS.map(({ id, label, 'data-test-subj': dataTestSubj }) => (
-                <EuiButton key={id} id={id} data-test-subj={dataTestSubj}>
+              {RESULTS_VIEW_OPTIONS.map(({ id, label, testSubjSuffix }) => (
+                <EuiButton key={id} id={id} data-test-subj={`${testSubjPrefix}${testSubjSuffix}`}>
                   {label}
                 </EuiButton>
               ))}
@@ -87,7 +88,7 @@ export const SearchResults = ({
           </EuiFlexItem>
           <EuiFlexItem grow={false}>
             <EuiText size="xs" color="subdued">
-              {i18n.translate('xpack.elasticsearchHome.uploadFileSearch.resultsSummary', {
+              {i18n.translate('xpack.elasticsearchHome.indexSearch.resultsSummary', {
                 defaultMessage:
                   '{documentCount, plural, one {# document} other {# documents}} searched · Top {hitCount} by _score · {took} ms',
                 values: { documentCount, hitCount: hits.length, took: response.took },
@@ -103,7 +104,7 @@ export const SearchResults = ({
           transparentBackground
           paddingSize="m"
           overflowHeight={400}
-          data-test-subj="elasticsearchHomeUploadFileSearchJsonResponse"
+          data-test-subj={`${testSubjPrefix}JsonResponse`}
         >
           {JSON.stringify(response, null, 2)}
         </EuiCodeBlock>
@@ -141,6 +142,7 @@ export const SearchResults = ({
                   position={position}
                   field={field}
                   sourceField={sourceField}
+                  testSubjPrefix={testSubjPrefix}
                 />
               ))}
             </ol>
