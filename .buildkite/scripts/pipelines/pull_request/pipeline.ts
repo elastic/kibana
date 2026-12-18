@@ -652,7 +652,7 @@ const isStorybookBuildAffected = async (): Promise<boolean> => {
     }
 
     if (
-      // Scout suite: changes to its own Scout tests must still trigger it.
+      // Scout suite: changes to its own Scout tests, and to the default-root page objects they import, must still trigger it.
       (await doAnyChangesMatch([
         /^fleet_packages\.json/,
         /^x-pack\/solutions\/security\/plugins\/security_solution\/public\/management/,
@@ -667,6 +667,8 @@ const isStorybookBuildAffected = async (): Promise<boolean> => {
         /^x-pack\/solutions\/security\/plugins\/security_solution\/public\/flyout_v2\/document\/main\/components\/response_section/,
         /^x-pack\/solutions\/security\/plugins\/security_solution\/public\/common\/components\/response_actions/,
         /^x-pack\/solutions\/security\/plugins\/security_solution\/test\/scout_edr_real_fleet/,
+        /^x-pack\/solutions\/security\/plugins\/security_solution\/test\/scout\/edr_response_actions\/ui\/fixtures\/page_objects\/endpoint_list_page\.ts/,
+        /^x-pack\/solutions\/security\/plugins\/security_solution\/test\/scout\/edr_policy\/ui\/fixtures\/page_objects\/policy_settings\.ts/,
         /^src\/platform\/packages\/shared\/kbn-scout\/src\/servers\/configs\/config_sets\/edr_real_fleet/,
         /^\.buildkite\/pipeline-utils\/step-library\/steps\/security_solution\/scout_edr_real_fleet\.ts/,
         /^\.buildkite\/pipelines\/security_solution\/scout_edr_real_fleet\.yml/,

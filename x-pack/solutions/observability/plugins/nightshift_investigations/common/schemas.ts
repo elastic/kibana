@@ -27,6 +27,7 @@ export const MAX_ALERTS_PER_INVESTIGATION = 20;
 // array rather than a realistic rule.
 const MAX_EVALUATION_ENTRIES = 20;
 export const MAX_V2_ALERT_DATA_LENGTH = 32_000;
+export const MAX_RULE_TYPE_CONTEXT_LENGTH = 6_000;
 
 export const investigationSubjectTypeSchema = z.enum(INVESTIGATION_SUBJECT_TYPES);
 
@@ -121,54 +122,61 @@ export const alertSnapshotEvaluationSchema = z.object({
  * Field sources are `kibana.alert.*`. Everything optional here is optional because the source
  * field is not guaranteed, not merely for convenience — see the notes on each.
  */
-export const alertSnapshotSchema = z.object({
-  /** `kibana.alert.uuid` */
-  id: z.string().min(1).max(500),
-  /** `kibana.alert.rule.uuid` */
-  rule_id: z.string().min(1).max(500),
-  /** `kibana.alert.rule.name` */
-  rule_name: z.string().min(1).max(500),
-  /** `kibana.alert.rule.rule_type_id`, e.g. `apm.transaction_duration`. */
-  rule_type_id: z.string().min(1).max(500),
-  /** `kibana.alert.rule.category` — the rule type's display name, e.g. "Latency threshold". */
-  rule_category: z.string().min(1).max(500),
-  /** `kibana.alert.reason` — human-readable statement of why the alert fired. */
-  reason: z.string().min(1).max(5000).optional(),
-  /** `kibana.alert.status` */
-  status: z.string().min(1).max(100),
-  /** `kibana.alert.start` */
-  start: isoDateTime({ offset: true }).max(100),
-  timestamp: isoDateTime({ offset: true }).max(100).optional(),
-  /** `kibana.alert.flapping` — written by the alerting framework for every alert. */
-  flapping: z.boolean().optional(),
-  /**
-   * `kibana.alert.url`. Optional: the framework does not write this — individual rule types do,
-   * and many observability rule types never set it.
-   */
-  url: z.string().max(2000).optional(),
-  /** `kibana.alert.rule.tags` */
-  rule_tags: z.array(z.string().max(500)).max(50).optional(),
-  /**
-   * `kibana.alert.grouping` — nested entity grouping, e.g. `{ service: { name: 'checkout' } }`.
-   * Optional: lives in the legacy experimental field map, which rule types opt into.
-   */
-  grouping: z.record(z.string().max(128), z.unknown()).optional(),
-  /**
-   * `kibana.alert.group` — the same grouping in flat form. Optional for the same reason as
-   * `grouping`.
-   */
-  group: z.array(alertSnapshotGroupSchema).max(50).optional(),
-  /** The rule condition that fired. Optional for the same reason as `grouping`. */
-  evaluation: alertSnapshotEvaluationSchema.optional(),
-  /** `kibana.alert.rule.parameters` — raw, un-formatted rule params. */
-  rule_parameters: z.record(z.string().max(128), z.unknown()).optional(),
-  /**
-   * `kibana.alert.index_pattern` — a starting point for ES|QL queries. Optional and usually
-   * absent: only the infra metric-threshold, inventory-threshold and log-threshold rule types
-   * populate it. Deriving it per rule type from `rule_parameters` is separate work.
-   */
-  index_pattern: z.string().max(1000).optional(),
-});
+export const alertSnapshotSchema = lazySchema(() =>
+  z.object({
+    /** `kibana.alert.uuid` */
+    id: z.string().min(1).max(500),
+    /** `kibana.alert.rule.uuid` */
+    rule_id: z.string().min(1).max(500),
+    /** `kibana.alert.rule.name` */
+    rule_name: z.string().min(1).max(500),
+    /** `kibana.alert.rule.rule_type_id`, e.g. `apm.transaction_duration`. */
+    rule_type_id: z.string().min(1).max(500),
+    /** `kibana.alert.rule.category` — the rule type's display name, e.g. "Latency threshold". */
+    rule_category: z.string().min(1).max(500),
+    /** `kibana.alert.reason` — human-readable statement of why the alert fired. */
+    reason: z.string().min(1).max(5000).optional(),
+    /** `kibana.alert.status` */
+    status: z.string().min(1).max(100),
+    /** `kibana.alert.start` */
+    start: isoDateTime({ offset: true }).max(100),
+    timestamp: isoDateTime({ offset: true }).max(100).optional(),
+    /** `kibana.alert.flapping` — written by the alerting framework for every alert. */
+    flapping: z.boolean().optional(),
+    /**
+     * `kibana.alert.url`. Optional: the framework does not write this — individual rule types do,
+     * and many observability rule types never set it.
+     */
+    url: z.string().max(2000).optional(),
+    /** `kibana.alert.rule.tags` */
+    rule_tags: z.array(z.string().max(500)).max(50).optional(),
+    /**
+     * `kibana.alert.grouping` — nested entity grouping, e.g. `{ service: { name: 'checkout' } }`.
+     * Optional: lives in the legacy experimental field map, which rule types opt into.
+     */
+    grouping: z.record(z.string().max(128), z.unknown()).optional(),
+    /**
+     * `kibana.alert.group` — the same grouping in flat form. Optional for the same reason as
+     * `grouping`.
+     */
+    group: z.array(alertSnapshotGroupSchema).max(50).optional(),
+    /** The rule condition that fired. Optional for the same reason as `grouping`. */
+    evaluation: alertSnapshotEvaluationSchema.optional(),
+    /** `kibana.alert.rule.parameters` — raw, un-formatted rule params. */
+    rule_parameters: z.record(z.string().max(128), z.unknown()).optional(),
+    /**
+     * `kibana.alert.index_pattern` — a starting point for ES|QL queries. Optional and usually
+     * absent: only the infra metric-threshold, inventory-threshold and log-threshold rule types
+     * populate it. Deriving it per rule type from `rule_parameters` is separate work.
+     */
+    index_pattern: z.string().max(1000).optional(),
+    /**
+     * Rule-type specific context a plugin registered for this rule type computed when the
+     * investigation started, e.g. the SLO behind an SLO burn rate alert.
+     */
+    rule_type_context: z.string().min(1).max(MAX_RULE_TYPE_CONTEXT_LENGTH).optional(),
+  })
+);
 
 /**
  * A point-in-time copy of an alerting v2 episode, resolved server-side from its id. Unlike a

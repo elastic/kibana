@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { isHtmlFormat, isMarkdownFormat } from '../manifest';
+import { isHtmlFormat, isMarkdownFormat } from '../common/manifest';
 import type { LoadedVendorSpec, VendorSpecSource } from './load_vendor_spec';
 import { loadVendorSpec } from './load_vendor_spec';
 import type { LoadProtocolSpecOptions, ProtocolSpec } from './protocol_sources';
