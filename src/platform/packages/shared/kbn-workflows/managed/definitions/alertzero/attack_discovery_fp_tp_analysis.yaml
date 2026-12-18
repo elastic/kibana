@@ -625,13 +625,27 @@ steps:
           process.pid, agent.id, or source.ip. Include its `value` and the `_id`s of
           at least two cited alerts that share it.
 
-        Writing:
-        - summary_markdown: one paragraph. State the verdict in prose (no heading), the
-          strongest reason, the id it rests on, and any empty or unavailable source.
-          At most 8000 characters.
-        - rationale_markdown: one bullet per check (status, result, coverage, and cited
-          ids) and one per empty or unavailable source. Omit it if it would only repeat
-          the summary.
+        Writing: an analyst reads the summary beside the verdict badge, and the rationale
+        only after opening it.
+        - Use plain words in summary_markdown and rationale_markdown. Do not use check
+          names (alert_linkage, entity_role, process_parent, network_destination), status
+          or result words (completed, skipped, supports, contradicts, neutral), source
+          names (entity_store, raw_event), field names, query flags, or full ids. Name the
+          host, user, process, or destination instead. Claims are where ids go.
+        - summary_markdown: the reason for the verdict in at most three sentences, no
+          heading. Say which findings backed the attack, which could not be checked or
+          found nothing, and why that adds up to the verdict. Name any source that was
+          empty or unavailable in plain words: "host and user records" for the entity
+          store, "endpoint events" for the raw events. At most 8000 characters.
+        - When the verdict is inconclusive, end summary_markdown with one more line, in a
+          paragraph of its own (after a blank line), that says what would settle it, such
+          as more data from a named host or a closer look at a named process. Keep it to
+          one short sentence. Example: "A forensic run on HOST-1 would settle it."
+        - rationale_markdown: one bullet per thing you looked at, with the findings that
+          decided the verdict first. Each bullet says in plain words what was examined,
+          what it showed, and whether that backed the attack, pointed away from it, or
+          told you nothing. Add one bullet per empty or unavailable source, named the same plain way. Omit it if it
+          would only repeat the summary.
         - No JSON, no confidence scores, no restated instructions.
 
         Attack Discovery:
@@ -795,7 +809,7 @@ steps:
     with:
       downgraded: "${{ (steps.load_events.output.hits.total.value > 50 or steps.load_entities.output.hits.total.value > 50 or steps.count_alerts.output.keys_truncated == true or steps.source_status.output.events_degraded == true) and steps.analyze.output.structured_output.verdict == 'false_positive' }}"
       verdict: "{% if (steps.load_events.output.hits.total.value > 50 or steps.load_entities.output.hits.total.value > 50 or steps.count_alerts.output.keys_truncated == true or steps.source_status.output.events_degraded == true) and steps.analyze.output.structured_output.verdict == 'false_positive' %}inconclusive{% else %}{{ steps.analyze.output.structured_output.verdict }}{% endif %}"
-      summary_markdown: "{% if steps.analyze.output.structured_output.verdict == 'false_positive' and (steps.load_events.output.hits.total.value > 50 or steps.load_entities.output.hits.total.value > 50 or steps.count_alerts.output.keys_truncated == true) %}Evidence was truncated, so this cannot be cleared as a false positive.{% elsif steps.analyze.output.structured_output.verdict == 'false_positive' and steps.source_status.output.events_degraded == true %}Some endpoint events could not be read from every cluster, so this cannot be cleared as a false positive.{% else %}{{ steps.analyze.output.structured_output.summary_markdown }}{% endif %}"
+      summary_markdown: "{% if steps.analyze.output.structured_output.verdict == 'false_positive' and (steps.load_events.output.hits.total.value > 50 or steps.load_entities.output.hits.total.value > 50 or steps.count_alerts.output.keys_truncated == true) %}Only part of the related host, user, and event data could be reviewed, so this cannot be cleared as a false positive.{% elsif steps.analyze.output.structured_output.verdict == 'false_positive' and steps.source_status.output.events_degraded == true %}Some endpoint events could not be read, so this cannot be cleared as a false positive. Running the analysis again once the events can be read should settle it.{% else %}{{ steps.analyze.output.structured_output.summary_markdown }}{% endif %}"
 
   # A world claim may only cite an id from the hits. An entity-store claim may
   # cite `entity.id` or the hit `_id`; the prompt renders both. A raw-event claim
@@ -821,7 +835,7 @@ steps:
     type: data.set
     with:
       verdict: "{% if steps.check_claim_grounding.output.downgraded == 'true' %}inconclusive{% else %}{{ steps.block_truncated_clear.output.verdict }}{% endif %}"
-      summary_markdown: "{% if steps.check_claim_grounding.output.downgraded == 'true' %}A cited world-check id is not in the evidence, so this cannot be classified.{% else %}{{ steps.block_truncated_clear.output.summary_markdown }}{% endif %}"
+      summary_markdown: "{% if steps.check_claim_grounding.output.downgraded == 'true' %}The analysis pointed to evidence that was not among the data reviewed, so it cannot be classified. Running the analysis again may settle it.{% else %}{{ steps.block_truncated_clear.output.summary_markdown }}{% endif %}"
 
   # The model's rationale, checks, and claims still argue the old verdict after it
   # is rewritten. The review attaches the rationale, so a downgrade omits them.
