@@ -97,6 +97,7 @@ export type EmbeddableStart = PersistableStateService<EmbeddableStateWithType> &
         pinnedSchema?: ZodObjectType;
         throwOnUnmappedPanel?: EmbeddableServerDefinition['throwOnUnmappedPanel'];
         getReplacementPanel?: EmbeddableServerDefinition['getReplacementPanel'];
+        getPanelToStore?: EmbeddableServerDefinition['getPanelToStore'];
       })
     | undefined;
 };

@@ -16,7 +16,7 @@ import type { LegacyPanelReplacement } from './types';
  */
 export const getLegacyVisReplacementPanel =
   (getLegacyPanelReplacement: (visType: string) => LegacyPanelReplacement | undefined) =>
-  (config: VisualizeEmbeddableState) => {
+  async (config: VisualizeEmbeddableState) => {
     if ('savedObjectId' in config && config.savedObjectId) return;
     if (!('savedVis' in config) || !config.savedVis) return;
     const { savedVis, ...state } = config;

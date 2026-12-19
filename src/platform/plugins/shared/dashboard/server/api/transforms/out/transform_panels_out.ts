@@ -9,29 +9,36 @@
 
 import { flow } from 'lodash';
 
-import type { SavedObjectReference } from '@kbn/core/server';
-import { LENS_EMBEDDABLE_TYPE } from '@kbn/lens-common';
+import type { SavedObjectReference, SavedObjectsClientContract } from '@kbn/core/server';
 import { transformTimeRangeOut, transformTitlesOut } from '@kbn/presentation-publishing';
-import { ZodError } from '@kbn/zod';
-import { stringifyZodError } from '@kbn/zod-helpers/v4';
 import type {
   DashboardPanel,
   DashboardSection,
   DashboardState,
 } from '@kbn/as-code-dashboard-schema';
 import type { SavedDashboardPanel, SavedDashboardSection } from '../../../dashboard_saved_object';
-import { embeddableService, logger } from '../../../kibana_services';
+import { logger } from '../../../kibana_services';
 import type { Warnings } from '../../types';
 import { getPanelReferences } from './get_panel_references';
 import { panelBwc } from './panel_bwc';
+import { getErrorMessage, getPanelTransforms } from '../utils';
+import { getReplacementDashboardPanel } from './get_replacement_dashboard_panel';
 
-export function transformPanelsOut(
+export interface TransformPanelsOutOptions {
+  /** Return panels in the Dashboard app format. */
+  isDashboardAppRequest?: boolean;
+  /** Replace panels as a read does; omit to return panels as stored. */
+  replacePanels?: boolean;
+  /** The requesting user's saved objects client, passed to `getReplacementPanel` when panels are replaced. */
+  savedObjectsClient?: SavedObjectsClientContract;
+}
+
+export async function transformPanelsOut(
   panelsJSON: string = '[]',
   sections: SavedDashboardSection[] = [],
   containerReferences: SavedObjectReference[] = [],
-  isDashboardAppRequest: boolean = false,
-  migratePanelTypes: boolean = false
-): { panels: DashboardState['panels']; warnings: Warnings } {
+  options: TransformPanelsOutOptions = {}
+): Promise<{ panels: DashboardState['panels']; warnings: Warnings }> {
   const topLevelPanels: DashboardPanel[] = [];
   const warnings: Warnings = [];
   const sectionsMap: { [uuid: string]: DashboardSection } = {};
@@ -55,33 +62,31 @@ export function transformPanelsOut(
     return { panels: [], warnings };
   }
 
-  parsedPanels.forEach((storedPanel: SavedDashboardPanel) => {
-    const storedPanelReferences = getPanelReferences(containerReferences ?? [], storedPanel);
-    const { sectionId } = storedPanel.gridData;
-    const { panel, panelReferences } = panelBwc(storedPanel, storedPanelReferences ?? []);
-    let panelProperties: DashboardPanel;
-    try {
-      panelProperties = transformPanel(
-        panel,
-        panelReferences,
-        containerReferences,
-        isDashboardAppRequest,
-        migratePanelTypes
-      );
-    } catch (err) {
-      let message = err.message;
-      if (err instanceof ZodError) {
-        message = stringifyZodError(err);
-      }
+  // Panels are transformed concurrently, then collected in their stored order
+  const storedPanels = (parsedPanels as SavedDashboardPanel[]).map((storedPanel) => {
+    const storedPanelReferences = getPanelReferences(containerReferences, storedPanel);
+    return { storedPanel, ...panelBwc(storedPanel, storedPanelReferences ?? []) };
+  });
+  const results = await Promise.allSettled(
+    storedPanels.map(({ panel, panelReferences }) =>
+      transformPanel(panel, panelReferences, containerReferences, options)
+    )
+  );
+
+  storedPanels.forEach(({ storedPanel, panel, panelReferences }, index) => {
+    const result = results[index];
+    if (result.status === 'rejected') {
       warnings.push({
         type: 'dropped_panel',
         panel_type: panel.type,
         panel_config: panel.embeddableConfig,
         panel_references: panelReferences,
-        message: `Unable to transform panel config. Error: ${message}`,
+        message: `Unable to transform panel config. Error: ${getErrorMessage(result.reason)}`,
       });
       return;
     }
+    const panelProperties = result.value;
+    const { sectionId } = storedPanel.gridData;
 
     if (sectionId) {
       if (!sectionsMap[sectionId]) {
@@ -112,46 +117,44 @@ const defaultTransform = (
   return transformsFlow(config);
 };
 
-function transformPanel(
+async function transformPanel(
   panel: SavedDashboardPanel,
   panelReferences: SavedObjectReference[],
-  containerReferences: SavedObjectReference[] = [],
-  isDashboardAppRequest: boolean = false,
-  migratePanelTypes: boolean = false
-) {
+  containerReferences: SavedObjectReference[],
+  {
+    isDashboardAppRequest = false,
+    replacePanels = false,
+    savedObjectsClient,
+  }: TransformPanelsOutOptions
+): Promise<DashboardPanel> {
   const { embeddableConfig, gridData, panelIndex, type } = panel;
 
   const { sectionId, i, ...restOfGrid } = gridData;
 
-  // Temporary escape hatch for lens as code
-  // TODO remove when lens as code transforms are ready for production
-  const transformType =
-    type === LENS_EMBEDDABLE_TYPE && isDashboardAppRequest ? 'lens-dashboard-app' : type;
-
-  const transforms = embeddableService?.getTransforms(transformType);
-  let transformedPanelConfig =
-    transforms?.transformOut?.(embeddableConfig, panelReferences, containerReferences, undefined) ??
-    defaultTransform(embeddableConfig);
-
-  let panelType = type;
-  let schema = transforms?.schema;
-
-  const replacement = migratePanelTypes
-    ? transforms?.getReplacementPanel?.(transformedPanelConfig)
-    : undefined;
-  if (replacement) {
-    ({ type: panelType, config: transformedPanelConfig } = replacement);
-    schema = embeddableService?.getTransforms(panelType)?.schema;
-  }
-
-  if (schema) {
-    transformedPanelConfig = schema.parse(transformedPanelConfig);
-  }
-
-  return {
+  const transforms = getPanelTransforms(type, isDashboardAppRequest);
+  const transformedPanel: DashboardPanel = {
     grid: restOfGrid,
-    config: transformedPanelConfig,
+    config:
+      transforms?.transformOut?.(
+        embeddableConfig,
+        panelReferences,
+        containerReferences,
+        undefined
+      ) ?? defaultTransform(embeddableConfig),
     id: panelIndex,
-    type: panelType,
+    type,
   };
+
+  const replacement = replacePanels
+    ? await getReplacementDashboardPanel(transformedPanel, {
+        isDashboardAppRequest,
+        savedObjectsClient,
+      })
+    : undefined;
+  if (replacement) return replacement;
+
+  const { schema } = transforms ?? {};
+  return schema
+    ? { ...transformedPanel, config: schema.parse(transformedPanel.config) }
+    : transformedPanel;
 }
