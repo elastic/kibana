@@ -9,7 +9,9 @@
 
 import {
   LATENCY_MAP_INNER_ROWS,
+  LATENCY_MAP_ROWS,
   durationToRow,
+  getRowEdges,
   parseDurationStats,
   rowToDuration,
 } from './duration_rows';
@@ -37,6 +39,20 @@ describe('latency map rows', () => {
       expect(rowToDuration(durationToRow(duration, stats), stats)).toBeCloseTo(duration, 1);
     }
   );
+
+  it('gives a host the start of every row, the top row from the p99', () => {
+    const edges = getRowEdges(stats);
+    expect(edges).toHaveLength(LATENCY_MAP_ROWS);
+    expect(edges[0]).toBeCloseTo(100_000);
+    expect(edges[LATENCY_MAP_INNER_ROWS]).toBeCloseTo(10_000_000);
+    expect(edges.every((edge, row) => row === 0 || edge > edges[row - 1])).toBe(true);
+    // A duration is in the row its edges bracket: what a host bins is where the map draws it.
+    for (const duration of [100_000, 450_000, 9_999_000, 10_000_000, 500_000_000]) {
+      const row = Math.floor(durationToRow(duration, stats));
+      expect(edges[row]).toBeLessThanOrEqual(duration + 1e-6);
+      if (row + 1 < edges.length) expect(edges[row + 1]).toBeGreaterThan(duration);
+    }
+  });
 
   it('keeps a map whose max equals its p99 from collapsing the top row', () => {
     const flat = { ...stats, min: 500_000, p99: 500_000, max: 500_000 };
