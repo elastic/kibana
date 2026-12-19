@@ -501,11 +501,12 @@ export { isSavedObjectErrorResult } from '@kbn/core-saved-objects-server';
 export {
   SavedObjectsUtils,
   mergeSavedObjectMigrationMaps,
+  getCurrentVirtualVersion,
 } from '@kbn/core-saved-objects-utils-server';
 export { SavedObjectTypeRegistry } from '@kbn/core-saved-objects-base-server-internal';
 export type { SavedObjectsRepository } from '@kbn/core-saved-objects-api-server-internal';
 export { SavedObjectsClient } from '@kbn/core-saved-objects-api-server-internal';
-export type {
+export {
   SavedObjectsExportError,
   SavedObjectsImportError,
 } from '@kbn/core-saved-objects-import-export-server-internal';

@@ -69,6 +69,7 @@ import type { CPSPluginStart } from '@kbn/cps/public';
 import type { PublishingSubject } from '@kbn/presentation-publishing';
 import type { DashboardState } from '@kbn/as-code-dashboard-schema';
 import { DashboardAppLocatorDefinition } from '../common/locator/locator';
+import { EXPORT_REFERENCED_OBJECTS_ENABLED_FLAG } from '../common/constants';
 import type { DashboardMountContextProps } from './dashboard_app/types';
 import type { DashboardListingTab } from './dashboard_listing/types';
 import {
@@ -172,6 +173,8 @@ export class DashboardPlugin implements Plugin<
   }
 
   private appStateSubscription?: Subscription;
+  private exportReferencedObjectsSubscription?: Subscription;
+  private isExportReferencedObjectsEnabled = false;
   private appStateUpdater = new BehaviorSubject<AppUpdater>(() => ({}));
   private urlUpdater = new BehaviorSubject<AppUpdater>(() => ({}));
   private deepLinksUpdater = new BehaviorSubject<AppUpdater>(() => ({}));
@@ -225,8 +228,9 @@ export class DashboardPlugin implements Plugin<
         id: 'exportJson',
         groupId: 'exportDerivatives',
         getShareIntegrationConfig: async () => {
-          const { exportJsonConfig } = await import('./dashboard_renderer/dashboard_module');
-          return exportJsonConfig;
+          const { exportJsonConfig, exportJsonFilesConfig } =
+            await import('./dashboard_renderer/dashboard_module');
+          return this.isExportReferencedObjectsEnabled ? exportJsonFilesConfig : exportJsonConfig;
         },
       });
     }
@@ -373,6 +377,12 @@ export class DashboardPlugin implements Plugin<
   public start(core: CoreStart, plugins: DashboardStartDependencies): DashboardStart {
     setKibanaServices(core, plugins);
 
+    this.exportReferencedObjectsSubscription = core.featureFlags
+      .getBooleanValue$(EXPORT_REFERENCED_OBJECTS_ENABLED_FLAG, false)
+      .subscribe((enabled) => {
+        this.isExportReferencedObjectsEnabled = enabled;
+      });
+
     registerActions(plugins);
 
     plugins.navigation.registerNavigationLinks({
@@ -446,5 +456,6 @@ export class DashboardPlugin implements Plugin<
       this.stopUrlTracking();
     }
     this.appStateSubscription?.unsubscribe();
+    this.exportReferencedObjectsSubscription?.unsubscribe();
   }
 }

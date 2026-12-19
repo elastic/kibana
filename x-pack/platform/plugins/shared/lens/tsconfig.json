@@ -168,6 +168,7 @@
     "@kbn/palettes-components",
     "@kbn/kibana-utils-browser",
     "@kbn/kibana-utils-common",
+    "@kbn/saved-objects-management-plugin",
   ],
   "exclude": ["target/**/*"]
 }

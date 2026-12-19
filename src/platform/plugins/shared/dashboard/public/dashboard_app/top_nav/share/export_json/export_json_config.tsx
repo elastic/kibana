@@ -7,36 +7,34 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import React from 'react';
+import React, { useMemo } from 'react';
 
 import { EuiButtonEmpty } from '@elastic/eui';
-import {
-  ExportJsonFlyoutContent,
-  type ExportJsonSharingData,
-} from '@kbn/as-code-export-flyout-component';
+import type { ExportJsonSharingData } from '@kbn/as-code-export-flyout-component';
 import { i18n } from '@kbn/i18n';
 import type { ExportShareParameters } from '@kbn/share-plugin/public';
-import { downloadFileAs, useShareTypeContext } from '@kbn/share-plugin/public';
+import { useShareTypeContext } from '@kbn/share-plugin/public';
 
 import type { DashboardState } from '@kbn/as-code-dashboard-schema';
-import { DASHBOARD_API_PATH } from '../../../../../common';
-import { type DashboardSanitizeResponseBody } from '../../../../../server';
-import { coreServices, shareService } from '../../../../services/kibana_services';
-import { sanitizeDashboard } from './sanitize_dashboard';
+import { getExportJsonServices } from '../export_referenced_objects/export_referenced_objects_api';
+import { DashboardExportJsonFlyout } from './flyout/dashboard_export_json_flyout';
+import { DashboardStateExportJsonFlyout } from './flyout/dashboard_state_export_json_flyout';
+
+const ExportJsonLabel: ExportShareParameters['label'] = ({ openFlyout }) => (
+  <EuiButtonEmpty
+    size="s"
+    iconType="code"
+    onClick={openFlyout}
+    data-test-subj="exportMenuItem-JSON"
+  >
+    {i18n.translate('dashboard.exportJson.label', {
+      defaultMessage: 'JSON',
+    })}
+  </EuiButtonEmpty>
+);
 
 export const exportJsonConfig: ExportShareParameters = {
-  label: ({ openFlyout }) => (
-    <EuiButtonEmpty
-      size="s"
-      iconType="code"
-      onClick={openFlyout}
-      data-test-subj="exportMenuItem-JSON"
-    >
-      {i18n.translate('dashboard.exportJson.label', {
-        defaultMessage: 'JSON',
-      })}
-    </EuiButtonEmpty>
-  ),
+  label: ExportJsonLabel,
   shouldRender: () => true,
   flyoutSizing: {
     size: 'm',
@@ -50,25 +48,46 @@ const ExportDashboardJsonFlyout = ({ closeFlyout }: { closeFlyout: () => void })
     'integration',
     'exportDerivatives'
   );
-  const typedSharingData = sharingData as unknown as ExportJsonSharingData<DashboardState>;
-  const { title, getExportJson } = typedSharingData;
+  const { title, getExportJson } = sharingData as unknown as ExportJsonSharingData<DashboardState>;
+  const { downloadExportJson, canOpenInConsole, useConsoleUrl } = getExportJsonServices();
 
   return (
-    <ExportJsonFlyoutContent<DashboardState, DashboardSanitizeResponseBody['data']>
-      closeFlyout={closeFlyout}
-      dataTestSubjPrefix="dashboard"
-      downloadExportJson={(filename, content) =>
-        downloadFileAs(filename, { content, type: 'application/json' })
-      }
-      getExportJson={getExportJson}
-      objectType={objectTypeAlias ?? objectType.toLocaleLowerCase()}
-      openInConsole={{
-        canShow: Boolean(coreServices.application?.capabilities?.dev_tools?.show),
-        getRequest: (jsonValue) => `POST kbn:${DASHBOARD_API_PATH}\n${jsonValue}`,
-        useUrl: shareService?.url.locators.useUrl,
-      }}
-      prepareExportJson={sanitizeDashboard}
+    <DashboardStateExportJsonFlyout
       title={title}
+      objectType={objectTypeAlias ?? objectType.toLocaleLowerCase()}
+      getExportJson={getExportJson}
+      closeFlyout={closeFlyout}
+      downloadExportJson={downloadExportJson}
+      canOpenInConsole={canOpenInConsole}
+      useConsoleUrl={useConsoleUrl}
     />
   );
+};
+
+const ExportDashboardJsonFilesFlyout = ({ closeFlyout }: { closeFlyout: () => void }) => {
+  const { objectId, isDirty, sharingData } = useShareTypeContext(
+    'integration',
+    'exportDerivatives'
+  );
+  const { title, getExportJson } = sharingData as unknown as ExportJsonSharingData<DashboardState>;
+  const dashboardIds = useMemo(() => (objectId ? [objectId] : []), [objectId]);
+
+  return (
+    <DashboardExportJsonFlyout
+      {...getExportJsonServices()}
+      title={title}
+      dashboardIds={dashboardIds}
+      hasUnsavedChanges={isDirty}
+      neverSaved={objectId ? undefined : { getExportJson }}
+      closeFlyout={closeFlyout}
+    />
+  );
+};
+
+/** Export → JSON while referenced objects can be exported: every file of the export, at a wider size. */
+export const exportJsonFilesConfig: ExportShareParameters = {
+  label: ExportJsonLabel,
+  shouldRender: () => true,
+  flyoutSizing: { size: 'l' },
+  flyoutContent: ({ closeFlyout }) => <ExportDashboardJsonFilesFlyout closeFlyout={closeFlyout} />,
 };

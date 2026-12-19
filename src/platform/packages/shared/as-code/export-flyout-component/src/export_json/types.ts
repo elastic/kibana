@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { DependencyList } from 'react';
+import type { DependencyList, ReactNode } from 'react';
 
 export type ExportJsonStatus = 'loading' | 'success' | 'error';
 
@@ -45,3 +45,44 @@ export interface ExportJsonPreparationResult<PreparedState extends object> {
 export type PrepareExportJsonFunction<State extends object, PreparedState extends object> = (
   state: State
 ) => Promise<ExportJsonPreparationResult<PreparedState>>;
+
+/** A request that Open in Console sends for one file. */
+export interface ExportJsonConsoleRequest {
+  method: 'GET' | 'POST' | 'PUT' | 'DELETE';
+  path: string;
+  body?: object;
+}
+
+/** One file the flyout lists, previews and downloads on its own. */
+export interface ExportJsonFile {
+  /** Identifies the file in the list; defaults to `downloadName`, so set it when two files can share a download name. */
+  id?: string;
+  downloadName: string;
+  title: string;
+  typeLabel: string;
+  content: string;
+  consoleRequest?: ExportJsonConsoleRequest;
+  /** The group the file is listed under; files without one come before the groups. */
+  groupId?: string;
+  /** Whether the file is included in the export; a file with a value has an include checkbox. */
+  isIncluded?: boolean;
+  /** Shows a loading state in place of the preview and the download while the caller fetches the content. */
+  isLoading?: boolean;
+}
+
+/** A labelled group of files, shown under a header with the group's count. */
+export interface ExportJsonFileGroup {
+  id: string;
+  label: string;
+}
+
+/** The files built from the prepared state, the document the footer downloads, and an optional banner. */
+export interface ExportJsonFileList {
+  files: readonly ExportJsonFile[];
+  document: Pick<ExportJsonFile, 'downloadName' | 'content' | 'isLoading'>;
+  /** The groups, in the order they are listed after the ungrouped files. */
+  groups?: readonly ExportJsonFileGroup[];
+  /** Called with the files' IDs when the user includes or excludes them; the caller owns `isIncluded`. */
+  onIncludedChange?: (fileIds: readonly string[], isIncluded: boolean) => void;
+  renderBanner?: (props: { onDismiss: () => void }) => ReactNode;
+}

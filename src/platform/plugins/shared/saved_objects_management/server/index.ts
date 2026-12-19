@@ -15,8 +15,15 @@ export const plugin = async (context: PluginInitializerContext) => {
 };
 
 export type {
+  ApiBodyEntry,
+  ApiBodyWarning,
   SavedObjectsManagementPluginSetup,
   SavedObjectsManagementPluginStart,
   SavedObjectMetadata,
   SavedObjectWithMetadata,
 } from './types';
+export {
+  exportReferencedObjectsResponseSchema,
+  getImportReferencedObjectsRequestSchema,
+  importReferencedObjectsResponseSchema,
+} from '../common/referenced_objects_schemas';
