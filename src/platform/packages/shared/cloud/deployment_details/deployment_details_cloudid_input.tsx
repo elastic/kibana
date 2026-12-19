@@ -35,7 +35,12 @@ const Label: FC<{ learnMoreUrl: string }> = ({ learnMoreUrl }) => {
   const [isPopoverOpen, setIsPopoverOpen] = useState(false);
 
   return (
-    <EuiFlexGroup css={{ minWidth: 200, height: 16 }} alignItems="center" gutterSize="xs">
+    <EuiFlexGroup
+      css={{ minWidth: 200, height: 16 }}
+      alignItems="center"
+      gutterSize="xs"
+      responsive={false}
+    >
       <EuiFlexItem grow={false}>
         <EuiText size="xs" css={{ fontWeight: 600 }}>
           {i18n.translate('cloud.deploymentDetails.cloudIDLabel', {
@@ -91,7 +96,7 @@ export const DeploymentDetailsCloudIdInput: FC<{ cloudId: string; learnMoreUrl: 
 }) => {
   return (
     <EuiFormRow label={<Label learnMoreUrl={learnMoreUrl} />} fullWidth>
-      <EuiFlexGroup gutterSize="s">
+      <EuiFlexGroup gutterSize="s" responsive={false}>
         <EuiFlexItem>
           <EuiFieldText
             value={cloudId}
