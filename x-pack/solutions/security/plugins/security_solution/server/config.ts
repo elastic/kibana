@@ -195,6 +195,68 @@ export const configSchema = schema.object({
           Number.isInteger(value) ? undefined : 'Expected a whole number of pages',
       }),
     }),
+    /** The blast radius daily job. Each setting takes effect when Kibana restarts. */
+    blastRadius: schema.object({
+      /**
+       * Requests to Elasticsearch the daily job keeps open at once: searches while it reads relationships
+       * (only hops of over 65,536 entities use more than one), then bulk requests while it writes results.
+       */
+      requestsInFlight: schema.number({ defaultValue: 4, min: 1, max: 4 }),
+      /** A run that reads more relationships than this stops and writes nothing. */
+      maxRelationshipsRead: schema.number({
+        defaultValue: 100_000_000,
+        min: 1,
+        max: 2_000_000_000,
+      }),
+      /**
+       * Measurement only: writes a per-hop log and a run record under Kibana's data path. Setting the
+       * logger plugins.securitySolution.blastRadius.runRecord to debug logs the same instead.
+       */
+      runRecord: schema.boolean({ defaultValue: false }),
+    }),
+    /**
+     * The graph daily job: A2 to A8 on the space's whole graph. Each setting here takes effect when
+     * Kibana restarts. Whether the job leaves the graph in Elasticsearch or holds it in Kibana's
+     * memory is not here: it is an advanced setting of each space
+     * (`securitySolution:graphDailyJobMode`), read at the start of each run.
+     */
+    graphDailyJob: schema.object({
+      /**
+       * Requests to Elasticsearch the daily job keeps open at once: searches while it reads the graph
+       * (each read is cut into this many slices), then bulk requests while it writes results.
+       */
+      requestsInFlight: schema.number({ defaultValue: 4, min: 1, max: 4 }),
+      /** A space with more entities than this is not read: the run stops and writes nothing. */
+      maxEntities: schema.number({ defaultValue: 10_000_000, min: 1, max: 2_000_000_000 }),
+      /** A run that reads more relationships than this stops and writes nothing. */
+      maxRelationshipsRead: schema.number({
+        defaultValue: 100_000_000,
+        min: 1,
+        max: 2_000_000_000,
+      }),
+      /** Links A7 picks: the fixes that cut the most attack paths. */
+      fixes: schema.number({ defaultValue: 10, min: 1, max: 100 }),
+      /** The most passes of risk propagation (A4) and of clustering (A5). */
+      passes: schema.number({ defaultValue: 20, min: 1, max: 1000 }),
+      /**
+       * Risk propagation stops after the first pass that moves no entity's risk by more than this
+       * share of the largest risk, as clustering stops once no label changes. 0 runs every pass.
+       */
+      riskTolerance: schema.number({ defaultValue: 0.001, min: 0, max: 1 }),
+      /**
+       * In the bounded mode, the memory the job leaves free in Kibana's container: a run that would
+       * pass it stops with the outcome `memory_limit`, in place of the container being killed. 0,
+       * the default, never stops a run: the job only records what the container holds and has left.
+       */
+      memoryReserveMb: schema.number({ defaultValue: 0, min: 0, max: 65_536 }),
+      /**
+       * In the bounded mode, what the job is expected to hold per entity at its peak, recorded
+       * beside what the container has free. With a memoryReserveMb, a space whose entities would
+       * need more than is free is not read at all. Measured on the test graphs, of about 3
+       * relationships an entity; a denser graph holds more.
+       */
+      estimatedBytesPerEntity: schema.number({ defaultValue: 250, min: 0, max: 100_000 }),
+    }),
     assetCriticality: schema.object({
       csvUpload: schema.object({
         errorRetries: schema.number({ defaultValue: 1 }),

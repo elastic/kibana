@@ -1231,4 +1231,10 @@ export const nestedConfigOverrides: OxlintOverride[] = [
       chai: 'readonly',
     },
   },
+  {
+    // Graph algorithms over typed arrays, ported from the PleXus co-processor: hashes and bit sets
+    // are bitwise by nature, and each file keeps the classes of its source so the two stay comparable.
+    files: ['x-pack/platform/packages/shared/kbn-graph-algorithms/src/whole_graph/**/*.ts'],
+    rules: { 'no-bitwise': 'off', 'max-classes-per-file': 'off' },
+  },
 ];

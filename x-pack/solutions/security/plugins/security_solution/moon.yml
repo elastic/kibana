@@ -328,6 +328,8 @@ dependsOn:
   - '@kbn/kibana-utils-browser'
   - '@kbn/kibana-utils-common'
   - '@kbn/kibana-utils-server'
+  - '@kbn/graph-algorithms'
+  - '@kbn/fs'
 tags:
   - plugin
   - prod
