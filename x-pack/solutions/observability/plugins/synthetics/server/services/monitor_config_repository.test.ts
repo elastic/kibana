@@ -7,9 +7,13 @@
 
 import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-mocks';
 import { MonitorConfigRepository } from './monitor_config_repository';
-import type { SyntheticsMonitor } from '../../common/runtime_types';
+import type { MonitorFields, SyntheticsMonitor } from '../../common/runtime_types';
 import { ConfigKey } from '../../common/runtime_types';
-import { fullHttpMonitor } from '../../common/runtime_types/test_helpers/monitor_fixtures';
+import { SyntheticsMonitorWithSecretsCodec } from '../../common/runtime_types/schemas/monitor_types';
+import {
+  fullHttpMonitor,
+  privateLocationFixture,
+} from '../../common/runtime_types/test_helpers/monitor_fixtures';
 import { scheduleIntervalModelVersion } from '../saved_objects/synthetics_monitor/schedule_model_version';
 import * as utils from '../synthetics_service/utils';
 import { encryptedSavedObjectsMock } from '@kbn/encrypted-saved-objects-plugin/server/mocks';
@@ -422,6 +426,100 @@ describe('MonitorConfigRepository', () => {
           }),
         }),
       ]);
+    });
+  });
+
+  describe('cron activation on update', () => {
+    const created = '2026-01-01T00:00:00.000Z';
+    const changed = '2026-03-02T10:00:00.000Z';
+    const now = '2026-03-05T10:00:00.000Z';
+    const attributes = SyntheticsMonitorWithSecretsCodec.parse({
+      ...fullHttpMonitor(),
+      secrets: '{}',
+      locations: [{ ...privateLocationFixture, id: 'one' }],
+      schedule: { number: '1440', unit: 'm', cron: '0 9 * * *', timezone: 'UTC' },
+    });
+    const previous = {
+      id: 'm',
+      type: syntheticsMonitorSavedObjectType,
+      namespaces: ['default'],
+      references: [],
+      created_at: created,
+      attributes,
+    };
+
+    beforeEach(() => {
+      jest.useFakeTimers().setSystemTime(new Date(now));
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it.each([
+      ['switch from interval', { schedule: { number: '5', unit: attributes.schedule.unit } }],
+      ['cron edit', { schedule: { ...attributes.schedule, cron: '0 10 * * *' } }],
+      ['time zone change', { schedule: { ...attributes.schedule, timezone: 'Asia/Kolkata' } }],
+      ['re-enable', { enabled: false }],
+    ] as const)('starts a new wait on %s', async (_change, old) => {
+      await repository.update('m', attributes, {
+        ...previous,
+        attributes: { ...attributes, ...old },
+      });
+      expect(soClient.update.mock.calls[0][2]).toMatchObject({
+        schedule: { startedAtByLocation: { one: now } },
+      });
+    });
+
+    it('keeps the existing start on rename and starts only the added location', async () => {
+      const updated = {
+        ...attributes,
+        name: 'Renamed',
+        locations: [...attributes.locations, { ...privateLocationFixture, id: 'two' }],
+      };
+      await repository.update('m', updated, previous);
+      expect(soClient.update.mock.calls[0][2]).toMatchObject({
+        schedule: { startedAtByLocation: { one: created, two: now } },
+      });
+    });
+
+    it('starts a new wait when bulk editing a disabled monitor to enable it', async () => {
+      soClient.bulkUpdate.mockResolvedValue({ saved_objects: [] });
+      await repository.bulkUpdate({
+        monitors: [
+          {
+            id: 'm',
+            attributes: {
+              ...fullHttpMonitor(),
+              enabled: true,
+              locations: attributes.locations,
+              schedule: attributes.schedule,
+            } as MonitorFields,
+            previousMonitor: { ...previous, attributes: { ...attributes, enabled: false } },
+          },
+        ],
+      });
+      expect(soClient.bulkUpdate.mock.calls[0][0][0]).toMatchObject({
+        attributes: { schedule: { startedAtByLocation: { one: now } } },
+      });
+    });
+
+    it('retains the last activation through a later edit and drops removed locations', async () => {
+      const schedule = {
+        ...attributes.schedule,
+        startedAtByLocation: { one: changed, two: created },
+      };
+      await repository.update('m', attributes, {
+        ...previous,
+        attributes: {
+          ...attributes,
+          schedule,
+          locations: [...attributes.locations, { ...privateLocationFixture, id: 'two' }],
+        },
+      });
+      expect(soClient.update.mock.calls[0][2]).toHaveProperty('schedule.startedAtByLocation', {
+        one: changed,
+      });
     });
   });
 

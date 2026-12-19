@@ -146,6 +146,25 @@ describe('mergeSourceMonitor', () => {
     expect(result[ConfigKey.NTLM]).toBeNull();
   });
 
+  it.each([true, false])(
+    'keeps cron activation times internal to storage (internal=%s)',
+    (internal) => {
+      const schedule = { ...testMonitor.schedule, cron: '*/3 * * * *', timezone: 'UTC' };
+      const stored = { ...schedule, startedAtByLocation: { loc: '2026-03-01T09:00:00Z' } };
+      const result = mapSavedObjectToMonitor({
+        monitor: {
+          id: 'm',
+          type: 'synthetics-monitor',
+          references: [],
+          attributes: { ...testMonitor, schedule: stored },
+        },
+        internal,
+      });
+      expect(result.schedule).toEqual(schedule);
+      expect(stored.startedAtByLocation).toBeDefined();
+    }
+  );
+
   it('omits the derived schedule interval from the monitor response', () => {
     const result = mapSavedObjectToMonitor({
       monitor: {

@@ -27,8 +27,10 @@ import {
 } from './deploy_private_location_monitors';
 import type { HeartbeatConfig } from '../../common/runtime_types';
 import type { SyntheticsMonitorClient } from '../synthetics_service/synthetics_monitor/synthetics_monitor_client';
+import { haveUtcOffsetsChanged } from '../../common/lib/cron_schedule';
 import { getPrivateLocations } from '../synthetics_service/get_private_locations';
 import { bumpAgentPolicyRevision } from '../synthetics_service/private_location/package_policy_service';
+import type { PrivateLocationAttributes } from '../runtime_types/private_locations';
 import type { SyntheticsServerSetup } from '../types';
 
 const TASK_TYPE = 'Synthetics:Sync-Private-Location-Monitors';
@@ -61,6 +63,11 @@ export interface SyncTaskState extends Record<string, unknown> {
    * while a run-clock watermark moves past the edit, hiding it from every later run.
    */
   lastSyncedMwUpdatedAt?: string;
+  /**
+   * Start of the last run after which cron monitors matched the UTC offsets. A DST change after
+   * it makes the next run deploy them again, since their UTC cron expression moved.
+   */
+  cronSchedulesSyncedAt?: string;
 }
 
 /** Latest of two ISO timestamps, tolerating either being absent. */
@@ -97,7 +104,7 @@ export class SyncPrivateLocationMonitorsTask {
       [TASK_TYPE]: {
         title: 'Synthetics Sync Private Location Monitors Task',
         description:
-          'This task syncs private location monitor package policies, handling maintenance window changes.',
+          'This task syncs private location monitor package policies, handling maintenance window and DST changes.',
         timeout: '10m',
         maxAttempts: 2,
         createTaskRunner: ({ taskInstance }) => {
@@ -142,6 +149,7 @@ export class SyncPrivateLocationMonitorsTask {
     const syncedState: SyncTaskState = {
       ...taskState,
       lastSuccessfulSyncAt: taskState.lastStartedAt,
+      cronSchedulesSyncedAt: taskState.lastStartedAt,
     };
     const schedule = { interval: DEFAULT_TASK_SCHEDULE };
 
@@ -209,12 +217,22 @@ export class SyncPrivateLocationMonitorsTask {
         return { state: taskState, schedule };
       }
 
+      // Runs before the maintenance window sync, which it never holds up.
+      const cronSyncedState: SyncTaskState = {
+        ...syncedState,
+        cronSchedulesSyncedAt: await this.syncCronSchedules({
+          allPrivateLocations,
+          soClient,
+          taskState,
+        }),
+      };
+
       const monitorMwsIds = await this.fetchMonitorMwsIds(soClient);
       if (monitorMwsIds.length === 0) {
         this.debugLog(
           `No monitors with maintenance windows found, skipping sync of private location monitors`
         );
-        return { state: syncedState, schedule };
+        return { state: cronSyncedState, schedule };
       }
 
       const { hasMWsChanged, updatedMWs, missingMWIds, maintenanceWindows, latestMwUpdatedAt } =
@@ -226,7 +244,7 @@ export class SyncPrivateLocationMonitorsTask {
         });
       // Advances only to what this run read, so an edit it read too early stays visible.
       const mwSyncedState: SyncTaskState = {
-        ...syncedState,
+        ...cronSyncedState,
         lastSyncedMwUpdatedAt: latestIsoTimestamp(lastSyncedMwUpdatedAt, latestMwUpdatedAt),
       };
 
@@ -296,6 +314,47 @@ export class SyncPrivateLocationMonitorsTask {
     }
   }
 
+  /**
+   * Deploys again the cron monitors a UTC offset change moved, and returns the new
+   * `cronSchedulesSyncedAt`. A failure is logged and keeps the previous value, so the next run
+   * retries it.
+   */
+  async syncCronSchedules({
+    allPrivateLocations,
+    soClient,
+    taskState: { cronSchedulesSyncedAt, lastStartedAt },
+  }: {
+    allPrivateLocations: PrivateLocationAttributes[];
+    soClient: SavedObjectsClientContract;
+    taskState: SyncTaskState;
+  }): Promise<string> {
+    if (
+      !cronSchedulesSyncedAt ||
+      !haveUtcOffsetsChanged(Date.parse(cronSchedulesSyncedAt), Date.parse(lastStartedAt))
+    ) {
+      return lastStartedAt;
+    }
+    this.debugLog(`A UTC offset changed since ${cronSchedulesSyncedAt}, syncing cron monitors`);
+    const { logger } = this.serverSetup;
+    try {
+      const { allDeployed } = await this.deployPackagePolicies.syncCronMonitorsAfterOffsetChange({
+        allPrivateLocations,
+        soClient,
+        fromMs: Date.parse(cronSchedulesSyncedAt),
+        toMs: Date.parse(lastStartedAt),
+      });
+      if (allDeployed) {
+        return lastStartedAt;
+      }
+      logger.error(
+        `Some cron monitors were not deployed after a UTC offset change, the next run retries them`
+      );
+    } catch (error) {
+      logger.error(`Sync of cron monitors after a UTC offset change failed: ${error.message}`);
+    }
+    return cronSchedulesSyncedAt;
+  }
+
   getNewTaskState({ taskInstance }: { taskInstance: CustomTaskInstance }): SyncTaskState {
     const startedAt = taskInstance.startedAt || new Date();
 
@@ -304,6 +363,9 @@ export class SyncPrivateLocationMonitorsTask {
       disableAutoSync: taskInstance.state.disableAutoSync ?? false,
       lastSuccessfulSyncAt: taskInstance.state.lastSuccessfulSyncAt,
       lastSyncedMwUpdatedAt: taskInstance.state.lastSyncedMwUpdatedAt,
+      // Tasks upgrading from state without it start from their previous run.
+      cronSchedulesSyncedAt:
+        taskInstance.state.cronSchedulesSyncedAt ?? taskInstance.state.lastStartedAt,
     };
   }
 

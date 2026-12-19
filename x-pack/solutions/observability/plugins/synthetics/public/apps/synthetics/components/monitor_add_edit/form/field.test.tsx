@@ -12,7 +12,7 @@ import { render } from '../../../utils/testing/rtl_helpers';
 import { useFormWrapped } from '../../../../../hooks/use_form_wrapped';
 import { useMonitorName } from '../../../hooks/use_monitor_name';
 import type { FormConfig } from '../types';
-import { ConfigKey } from '../types';
+import { ConfigKey, ScheduleUnit } from '../types';
 import { FIELD } from './field_config';
 import { Field } from './field';
 
@@ -59,6 +59,23 @@ const RequiredField = ({
         <Field {...FIELD()[fieldConfigKey]} />
         <button type="submit">submit</button>
       </form>
+    </FormProvider>
+  );
+};
+
+const CronField = ({ trigger }: { trigger: jest.Mock }) => {
+  const methods = useFormWrapped<FormConfig>({
+    mode: 'onSubmit',
+    reValidateMode: 'onSubmit',
+    defaultValues: {
+      [ConfigKey.SCHEDULE]: { number: '10', unit: ScheduleUnit.MINUTES },
+    } as Partial<FormConfig>,
+    shouldFocusError: false,
+  });
+
+  return (
+    <FormProvider {...methods} trigger={trigger}>
+      <Field {...FIELD()['schedule.cron']} />
     </FormProvider>
   );
 };
@@ -117,4 +134,60 @@ describe('Field', () => {
       expect(getByText(error)).toBeInTheDocument();
     }
   );
+
+  it.each([
+    ['0 9 * *', 'UTC', /A cron expression has 5 fields/],
+    ['* 9 * * *', 'Asia/Kolkata', /cannot run in Asia\/Kolkata/],
+  ] as const)('shows a single form error for %s in %s', async (cron, timezone, error) => {
+    const { getByText } = render(
+      <RequiredField
+        fieldConfigKey="schedule.cron"
+        defaultValues={{
+          [ConfigKey.SCHEDULE]: { number: '10', unit: ScheduleUnit.MINUTES, cron, timezone },
+        }}
+      />
+    );
+    await act(async () => {
+      fireEvent.click(getByText('submit'));
+    });
+    expect(getByText(error)).toBeInTheDocument();
+  });
+
+  it('shows an error when only the time zone of a saved schedule changes', async () => {
+    const EditSchedule = () => {
+      const methods = useFormWrapped({
+        defaultValues: { schedule: { cron: '* 9 * * *', timezone: 'UTC' } },
+      });
+      return (
+        <FormProvider {...methods}>
+          <Field {...FIELD()['schedule.cron']} />
+          <button onClick={() => methods.setValue('schedule.timezone', 'Asia/Kolkata')}>
+            Change zone
+          </button>
+          <button onClick={() => methods.trigger()}>Validate</button>
+        </FormProvider>
+      );
+    };
+    const { getByText } = render(<EditSchedule />);
+    fireEvent.click(getByText('Change zone'));
+    await act(async () => {
+      fireEvent.click(getByText('Validate'));
+    });
+    expect(getByText(/cannot run in Asia\/Kolkata/)).toBeInTheDocument();
+  });
+
+  it('revalidates the whole form when the cron schedule changes', async () => {
+    // Fields such as the timeout are validated against the schedule, so they need validating again.
+    const trigger = jest.fn().mockResolvedValue(true);
+    const { getByTestId } = render(<CronField trigger={trigger} />);
+
+    await act(async () => {
+      fireEvent.click(getByTestId('syntheticsCronScheduleSwitch'));
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(1000);
+    });
+
+    expect(trigger).toHaveBeenCalled();
+  });
 });

@@ -21,6 +21,7 @@ import {
 import times from 'lodash/times';
 import { flatten } from 'lodash';
 import moment from 'moment';
+import { getLongestMonitorScheduleMs } from '../../queries/get_longest_monitor_schedule';
 const japanLoc = {
   id: 'asia_japan',
   label: 'Asia/Pacific - Japan',
@@ -32,6 +33,10 @@ const germanyLoc = {
 };
 
 const allLocations: any = [japanLoc, germanyLoc];
+jest.mock('../../queries/get_longest_monitor_schedule', () => ({
+  getLongestMonitorScheduleMs: jest.fn().mockResolvedValue(0),
+}));
+
 jest.spyOn(allLocationsFn, 'getAllLocations').mockResolvedValue({
   publicLocations: allLocations,
   privateLocations: [],
@@ -2518,6 +2523,49 @@ describe('current status route', () => {
             buildRouteContext({ dateRangeStart: 'now-15m' })
           );
           expectDefaultWindow(service.getStatusQueryRange());
+        });
+
+        it('looks back past the longest schedule when no range is provided', async () => {
+          const { esClient, syntheticsEsClient } = getUptimeESMockClient();
+          esClient.search.mockResponseOnce(getEsResponse({ buckets: [] }));
+          (getLongestMonitorScheduleMs as jest.Mock).mockResolvedValueOnce(4320 * 60 * 1000);
+          const service = new OverviewStatusService(buildRouteContext({}, syntheticsEsClient));
+          const getRange = jest.spyOn(service, 'getStatusQueryRange');
+
+          await service.getQueryResult();
+
+          // A Monday to Friday cron monitor goes 3 days between runs, plus the 20 minute margin.
+          expect(getRange).toHaveBeenCalledWith((4320 + 20) * 60 * 1000);
+        });
+
+        it('does not look up the longest schedule when a range is provided', async () => {
+          const { esClient, syntheticsEsClient } = getUptimeESMockClient();
+          esClient.search.mockResponseOnce(getEsResponse({ buckets: [] }));
+          (getLongestMonitorScheduleMs as jest.Mock).mockClear();
+          const service = new OverviewStatusService(
+            buildRouteContext(
+              { dateRangeStart: 'now-24h', dateRangeEnd: 'now' },
+              syntheticsEsClient
+            )
+          );
+
+          await service.getQueryResult();
+
+          expect(getLongestMonitorScheduleMs).not.toHaveBeenCalled();
+        });
+
+        it('returns the cron schedule of a monitor so the table can describe it', () => {
+          const service = new OverviewStatusService(buildRouteContext({}));
+          const meta = (schedule: Record<string, string>) =>
+            service.getMonitorMeta({
+              id: 'id1',
+              attributes: { name: 'cron monitor', config_id: 'id1', schedule, tags: [] },
+            } as unknown as Parameters<typeof service.getMonitorMeta>[0]);
+
+          expect(
+            meta({ number: '1440', unit: 'm', cron: '30 9 * * *', timezone: 'Asia/Kolkata' })
+          ).toMatchObject({ schedule: '1440', cron: '30 9 * * *', timezone: 'Asia/Kolkata' });
+          expect(meta({ number: '10', unit: 'm' })).not.toHaveProperty('cron');
         });
 
         it('falls back to the default window when datemath cannot parse the bounds', () => {

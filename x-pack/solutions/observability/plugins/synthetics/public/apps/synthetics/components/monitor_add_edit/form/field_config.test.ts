@@ -108,3 +108,25 @@ describe('FIELD Kerberos realm', () => {
     expect(rules).toMatchObject({ required });
   });
 });
+
+describe('FIELD timeout validation', () => {
+  const validTimeout = (schedule: Record<string, string>, value: number) => {
+    const validate = FIELD()[ConfigKey.TIMEOUT]?.validation?.([schedule])?.validate;
+    if (!validate || typeof validate === 'function' || !validate.validTimeout) {
+      throw new Error('Expected a validTimeout validator on the timeout field');
+    }
+    return validate.validTimeout(value, {} as never);
+  };
+
+  it('rejects a timeout longer than the frequency', () => {
+    expect(validTimeout({ number: '3', unit: 'm' }, 300)).toBe(
+      'Timeout must be less than the monitor frequency.'
+    );
+  });
+
+  it('does not compare against the fallback frequency of a cron schedule', () => {
+    expect(validTimeout({ number: '3', unit: 'm', cron: '0 9 * * *', timezone: 'UTC' }, 300)).toBe(
+      true
+    );
+  });
+});

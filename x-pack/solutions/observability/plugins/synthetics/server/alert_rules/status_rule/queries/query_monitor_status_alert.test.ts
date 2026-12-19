@@ -7,7 +7,7 @@
 
 import type { SavedObjectsFindResult } from '@kbn/core/server';
 import type { Logger } from '@kbn/core/server';
-import { queryMonitorStatusAlert } from './query_monitor_status_alert';
+import { getRangeGroups, queryMonitorStatusAlert } from './query_monitor_status_alert';
 import type { EncryptedSyntheticsMonitorAttributes } from '../../../../common/runtime_types';
 import type { SyntheticsEsClient } from '../../../lib';
 
@@ -33,29 +33,13 @@ describe('queryMonitorStatusAlert', () => {
   const esClient = createEsClientMock();
   const logger = createLoggerMock();
 
-  // Mock Date to return a fixed timestamp for 2025-05-27T14:25:00Z
-  const fixedDateString = '2025-05-27T14:25:00Z';
-  let originalDate: DateConstructor;
-
   beforeEach(() => {
-    originalDate = global.Date;
-    // @ts-ignore - We need to mock the Date constructor
-    global.Date = class extends originalDate {
-      constructor(date?: string | number | Date) {
-        if (date !== undefined) {
-          // If a date is provided, use the original Date behavior
-          super(date);
-        } else {
-          // If no date is provided, return our fixed date
-          super(fixedDateString);
-        }
-      }
-    } as DateConstructor;
+    jest.useFakeTimers().setSystemTime(new Date('2025-05-27T14:25:00Z'));
   });
 
   afterEach(() => {
     jest.clearAllMocks();
-    global.Date = originalDate;
+    jest.useRealTimers();
   });
 
   it('returns empty configs when no monitors are found', async () => {
@@ -73,7 +57,8 @@ describe('queryMonitorStatusAlert', () => {
     const result = await queryMonitorStatusAlert({
       esClient,
       monitorLocationIds: ['location1'],
-      range: { from: '2025-05-27T13:30:00Z', to: '2025-05-27T14:30:00Z' },
+      getRange: () => ({ from: '2025-05-27T13:30:00Z', to: '2025-05-27T14:30:00Z' }),
+      isRangeByPeriod: true,
       monitorQueryIds: ['monitor1'],
       numberOfChecks: 3,
       monitorsData: {
@@ -114,6 +99,7 @@ describe('queryMonitorStatusAlert', () => {
                   'monitor.id': ['monitor1'],
                 },
               },
+              { bool: { must_not: [{ terms: { _tier: ['data_frozen'] } }] } },
               {
                 terms: {
                   'observer.name': ['location1'],
@@ -263,7 +249,8 @@ describe('queryMonitorStatusAlert', () => {
     const result = await queryMonitorStatusAlert({
       esClient,
       monitorLocationIds: ['location1', 'location2', 'location3'],
-      range: { from: '2025-05-27T13:30:00Z', to: '2025-05-27T14:30:00Z' },
+      getRange: () => ({ from: '2025-05-27T13:30:00Z', to: '2025-05-27T14:30:00Z' }),
+      isRangeByPeriod: true,
       monitorQueryIds: ['monitor1'],
       numberOfChecks: 3,
       monitorsData: {
@@ -294,6 +281,259 @@ describe('queryMonitorStatusAlert', () => {
       up: 1,
       down: 1,
       pending: 1,
+    });
+  });
+
+  it.each([true, false])(
+    'excludes earlier checks only for the reactivated monitor and locations (latest checks=%s)',
+    async (isRangeByPeriod) => {
+      const startedAt = '2025-05-27T14:00:00Z';
+      const search = jest
+        .fn()
+        .mockResolvedValue({ body: { aggregations: { id: { buckets: [] } } } });
+      esClient.search = search;
+      const monitor = {
+        scheduleInMs: 300_000,
+        type: 'http',
+        locations: ['old', 'new', 'readded'],
+        cron: { cron: '*/5 * * * *', timezone: 'UTC' },
+      };
+      await queryMonitorStatusAlert({
+        esClient,
+        monitorLocationIds: monitor.locations,
+        monitorQueryIds: ['mon1', 'mon2'],
+        getRange: () => ({ from: '2025-05-27T13:30:00Z', to: 'now' }),
+        isRangeByPeriod,
+        numberOfChecks: 3,
+        monitorsData: {
+          mon1: {
+            ...monitor,
+            startedAtByLocation: {
+              old: '2025-05-26T14:00:00Z',
+              new: startedAt,
+              readded: startedAt,
+            },
+          },
+          mon2: monitor,
+        },
+        monitors: [],
+        logger,
+      });
+      // Filter before both top_hits and the down-check aggregation so old failures cannot satisfy either threshold.
+      expect(search.mock.calls[0][0].query.bool.filter).toContainEqual({
+        bool: {
+          must_not: [
+            {
+              bool: {
+                filter: [
+                  { term: { 'monitor.id': 'mon1' } },
+                  { terms: { 'observer.name': ['new', 'readded'] } },
+                  { range: { '@timestamp': { lt: startedAt } } },
+                ],
+              },
+            },
+          ],
+        },
+      });
+    }
+  );
+
+  it.each([
+    { monitorCount: 250, locationCount: 1 },
+    { monitorCount: 1, locationCount: 250 },
+  ])(
+    'bounds activation filters for $monitorCount monitors across $locationCount locations',
+    async ({ monitorCount, locationCount }) => {
+      const search = jest
+        .fn()
+        .mockResolvedValue({ body: { aggregations: { id: { buckets: [] } } } });
+      esClient.search = search;
+      const ids = Array.from({ length: monitorCount }, (_, index) => String(index));
+      const locations = Array.from({ length: locationCount }, (_, index) => String(index));
+      const monitor = {
+        scheduleInMs: 300_000,
+        type: 'http',
+        locations,
+        cron: { cron: '*/5 * * * *', timezone: 'UTC' },
+        startedAtByLocation: Object.fromEntries(
+          locations.map((location, index) => [
+            location,
+            new Date(Date.now() - index * 1000).toISOString(),
+          ])
+        ),
+      };
+      await queryMonitorStatusAlert({
+        esClient,
+        monitorLocationIds: locations,
+        monitorQueryIds: ids,
+        getRange: () => ({ from: '2025-05-27T13:30:00Z', to: 'now' }),
+        isRangeByPeriod: true,
+        numberOfChecks: 3,
+        monitorsData: Object.fromEntries(ids.map((id) => [id, monitor])),
+        monitors: [],
+        logger,
+      });
+      expect(search).toHaveBeenCalledTimes(2);
+      const filters = search.mock.calls.map(([params]) => params.query.bool.filter);
+      const field = monitorCount > 1 ? 'monitor.id' : 'observer.name';
+      const queried = filters.flatMap(
+        (page) =>
+          page.find((clause: { terms?: Record<string, string[]> }) => clause.terms?.[field]).terms[
+            field
+          ]
+      );
+      expect(queried).toEqual(monitorCount > 1 ? ids : locations);
+    }
+  );
+
+  describe('getRangeGroups', () => {
+    const minute = 60 * 1000;
+    const monitorsData = {
+      oneMinute: { scheduleInMs: minute, locations: ['location1'], type: 'http' },
+      fourHours: { scheduleInMs: 240 * minute, locations: ['location1'], type: 'http' },
+      weekdays: { scheduleInMs: 4320 * minute, locations: ['location1'], type: 'http' },
+      weekly: { scheduleInMs: 10080 * minute, locations: ['location1'], type: 'http' },
+      alsoWeekdays: { scheduleInMs: 4320 * minute, locations: ['location1'], type: 'http' },
+    };
+    const daily = (timezone: string) => ({
+      scheduleInMs: 1440 * minute,
+      locations: ['location1'],
+      type: 'http',
+      cron: { cron: '30 9 * * *', timezone },
+    });
+    const getRange = (periodMs: number) => ({ from: `now-${periodMs / minute}m`, to: 'now' });
+
+    it('keeps interval monitors on one range, and gives each longer cron period its own', () => {
+      expect(
+        getRangeGroups({
+          monitorQueryIds: Object.keys(monitorsData),
+          monitorsData,
+          getRange,
+          isRangeByPeriod: true,
+        })
+      ).toEqual([
+        { range: { from: 'now-240m', to: 'now' }, monitorQueryIds: ['oneMinute', 'fourHours'] },
+        { range: { from: 'now-4320m', to: 'now' }, monitorQueryIds: ['weekdays', 'alsoWeekdays'] },
+        { range: { from: 'now-10080m', to: 'now' }, monitorQueryIds: ['weekly'] },
+      ]);
+    });
+
+    it('uses one range for every monitor when the range does not depend on the period', () => {
+      const timeWindow = jest.fn(() => ({ from: 'now-10m', to: 'now' }));
+      expect(
+        getRangeGroups({
+          monitorQueryIds: Object.keys(monitorsData),
+          monitorsData,
+          getRange: timeWindow,
+          isRangeByPeriod: false,
+        })
+      ).toEqual([
+        { range: { from: 'now-10m', to: 'now' }, monitorQueryIds: Object.keys(monitorsData) },
+      ]);
+      expect(timeWindow).toHaveBeenCalledTimes(1);
+    });
+
+    it('adds an hour for cron monitors in a time zone other than UTC, for when clocks go back', () => {
+      expect(
+        getRangeGroups({
+          monitorQueryIds: ['utc', 'newYork'],
+          monitorsData: { utc: daily('UTC'), newYork: daily('America/New_York') },
+          getRange,
+          isRangeByPeriod: true,
+        })
+      ).toEqual([
+        { range: { from: 'now-1440m', to: 'now' }, monitorQueryIds: ['utc'] },
+        { range: { from: 'now-1500m', to: 'now' }, monitorQueryIds: ['newYork'] },
+      ]);
+    });
+
+    it('searches past a skipped spring-forward run through the next grace period', () => {
+      jest.setSystemTime(new Date('2026-03-09T06:30:30Z'));
+      const monitor = daily('America/New_York');
+      monitor.cron.cron = '30 2 * * *';
+      expect(
+        getRangeGroups({
+          monitorQueryIds: ['skipped'],
+          monitorsData: { skipped: monitor },
+          getRange,
+          isRangeByPeriod: true,
+        })
+      ).toEqual([{ range: { from: 'now-2940m', to: 'now' }, monitorQueryIds: ['skipped'] }]);
+    });
+
+    it('retains the first of two failed daily checks after a skipped 02:30 run', () => {
+      const monitor = daily('America/New_York');
+      monitor.cron.cron = '30 2 * * *';
+      const rangeStart = () =>
+        getRangeGroups({
+          monitorQueryIds: ['daily'],
+          monitorsData: { daily: monitor },
+          numberOfChecks: 2,
+          getRange: (period) => ({
+            from: new Date(Date.now() - 2 * period).toISOString(),
+            to: 'now',
+          }),
+          isRangeByPeriod: true,
+        })[0].range.from;
+
+      // The March 7 and 9 pings are still the last two checks until March 10.
+      jest.setSystemTime(new Date('2026-03-09T15:00:00Z'));
+      expect(Date.parse(rangeStart())).toBeLessThanOrEqual(Date.parse('2026-03-07T07:30:00Z'));
+      jest.setSystemTime(new Date('2026-03-10T15:00:00Z'));
+      expect(rangeStart()).toEqual('2026-03-08T13:00:00.000Z');
+    });
+
+    it('returns no group without monitors', () => {
+      expect(
+        getRangeGroups({ monitorQueryIds: [], monitorsData, getRange, isRangeByPeriod: false })
+      ).toEqual([]);
+    });
+
+    it.each([
+      {
+        name: 'queries each range separately',
+        monitorLocationIds: ['location1'],
+        monitorQueryIds: ['oneMinute', 'weekly'],
+        expected: [
+          { from: 'now-1m', ids: ['oneMinute'] },
+          { from: 'now-10080m', ids: ['weekly'] },
+        ],
+      },
+      {
+        name: 'paginates each range independently when only one monitor fits per page',
+        monitorLocationIds: Array.from({ length: 5001 }, (_, index) => String(index)),
+        monitorQueryIds: ['oneMinute', 'fourHours', 'weekly'],
+        expected: [
+          { from: 'now-240m', ids: ['oneMinute'] },
+          { from: 'now-240m', ids: ['fourHours'] },
+          { from: 'now-10080m', ids: ['weekly'] },
+        ],
+      },
+    ])('$name', async ({ monitorLocationIds, monitorQueryIds, expected }) => {
+      esClient.search = jest
+        .fn()
+        .mockResolvedValue({ body: { aggregations: { id: { buckets: [] } } } });
+
+      await queryMonitorStatusAlert({
+        esClient,
+        monitorLocationIds,
+        getRange,
+        isRangeByPeriod: true,
+        monitorQueryIds,
+        numberOfChecks: 1,
+        monitorsData,
+        monitors: [],
+        logger,
+      });
+
+      const searched = (esClient.search as jest.Mock).mock.calls.map(([params]) => {
+        const { filter } = params.query.bool;
+        return {
+          from: filter.find((f: any) => f.range?.['@timestamp']).range['@timestamp'].gte,
+          ids: filter.find((f: any) => f.terms?.['monitor.id']).terms['monitor.id'],
+        };
+      });
+      expect(searched).toEqual(expected);
     });
   });
 });

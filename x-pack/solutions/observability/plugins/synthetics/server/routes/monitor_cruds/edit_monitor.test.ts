@@ -5,6 +5,12 @@
  * 2.0.
  */
 
+import { merge } from 'lodash';
+import { coreMock } from '@kbn/core/server/mocks';
+import { typeRegistryMock } from '@kbn/core-saved-objects-base-server-mocks';
+import { plugin as encryptedSavedObjects } from '@kbn/encrypted-saved-objects-plugin/server';
+import { SYNTHETICS_MONITOR_ENCRYPTED_TYPE } from '../../saved_objects/synthetics_monitor/synthetics_monitor_config';
+import { formatSecrets } from '../../synthetics_service/utils';
 import { editSyntheticsMonitorRoute, syncEditedMonitor } from './edit_monitor';
 import type { SavedObject } from '@kbn/core/server';
 import { PACKAGE_POLICY_SAVED_OBJECT_TYPE } from '@kbn/fleet-plugin/common';
@@ -113,6 +119,82 @@ describe('syncEditedMonitor', () => {
       }),
       expect.any(Object)
     );
+  });
+
+  it.each(['rejects', 'reports a failed policy'])(
+    'can decrypt the original schedule and secrets after Fleet %s',
+    async (failure) => {
+      const eso = await encryptedSavedObjects(
+        coreMock.createPluginInitializerContext({
+          encryptionKey: 'x'.repeat(32),
+          keyRotation: { decryptionOnlyKeys: [] },
+        })
+      );
+      const setup = eso.setup(coreMock.createSetup());
+      setup.registerType(SYNTHETICS_MONITOR_ENCRYPTED_TYPE);
+      const encryption = setup.__testCreateDangerousExtension(typeRegistryMock.create());
+      const { routeContext: context } = getRouteContextMock();
+      const descriptor = { id: previousMonitor.id, type: SYNTHETICS_MONITOR_ENCRYPTED_TYPE.type };
+      const original = {
+        ...editedMonitor,
+        locations: [
+          { id: 'loc-1', label: 'Private', agentPolicyId: 'agent-1', isServiceManaged: false },
+        ],
+        schedule: { ...editedMonitor.schedule, cron: '*/3 * * * *', timezone: 'UTC' },
+        password: 'test-secret',
+      };
+      const attributes = formatSecrets(original);
+      const update = jest.fn().mockResolvedValue({ ...descriptor, version: 'edited' });
+      context.savedObjectsClient.update = update;
+      const error = new Error('Fleet failed');
+      context.syntheticsMonitorClient.editMonitors =
+        failure === 'rejects'
+          ? jest.fn().mockRejectedValue(error)
+          : jest.fn().mockResolvedValue({ failedPolicyUpdates: [{ error }] });
+
+      await expect(
+        syncEditedMonitor({
+          normalizedMonitor: {
+            ...original,
+            schedule: { ...original.schedule, cron: '*/5 * * * *', number: '5' },
+          },
+          decryptedPreviousMonitor: { ...descriptor, attributes, references: [] },
+          routeContext: context,
+          spaceId: 'default',
+        })
+      ).rejects.toThrow('Fleet failed');
+
+      const [[, , edited], [type, id, restored, options]] = update.mock.calls;
+      expect(edited.schedule.startedAtByLocation).toHaveProperty('loc-1');
+      // Core encrypts the submitted attributes before applying its default deep merge.
+      const encrypted = await encryption.encryptAttributes({ type, id }, restored);
+      expect(encrypted.secrets).not.toEqual(attributes.secrets);
+      const stored = options?.mergeAttributes === false ? encrypted : merge({}, edited, encrypted);
+      const result = await encryption.decryptOrStripResponseAttributes({
+        ...descriptor,
+        attributes: stored,
+        references: [],
+      });
+      expect(result.attributes.secrets).toEqual(attributes.secrets);
+      expect(result.attributes.schedule).toEqual(original.schedule);
+      expect(options).toMatchObject({ version: 'edited', references: [] });
+    }
+  );
+
+  it('does not overwrite a concurrent change when the saved object write fails', async () => {
+    const { routeContext: context } = getRouteContextMock();
+    const update = jest.fn().mockRejectedValue(new Error('version conflict'));
+    context.savedObjectsClient.update = update;
+    context.syntheticsMonitorClient.editMonitors = jest.fn().mockResolvedValue({});
+    await expect(
+      syncEditedMonitor({
+        normalizedMonitor: editedMonitor,
+        decryptedPreviousMonitor: { ...previousMonitor, attributes: formatSecrets(editedMonitor) },
+        routeContext: context,
+        spaceId: 'default',
+      })
+    ).rejects.toThrow('version conflict');
+    expect(update).toHaveBeenCalledTimes(1);
   });
 
   it('passes package policy references when monitor has private locations', async () => {

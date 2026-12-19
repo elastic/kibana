@@ -5,10 +5,7 @@
  * 2.0.
  */
 
-import type {
-  SavedObjectsClientContract,
-  SavedObjectsFindResult,
-} from '@kbn/core-saved-objects-api-server';
+import type { SavedObject, SavedObjectsClientContract } from '@kbn/core-saved-objects-api-server';
 import type { EncryptedSavedObjectsPluginStart } from '@kbn/encrypted-saved-objects-plugin/server';
 import { ALL_SPACES_ID } from '@kbn/spaces-plugin/common/constants';
 import type { MaintenanceWindow } from '@kbn/maintenance-windows-plugin/server/application/types';
@@ -25,6 +22,11 @@ import type {
   SyntheticsMonitorWithSecretsAttributes,
 } from '../../common/runtime_types';
 import { ConfigKey } from '../../common/runtime_types';
+import {
+  DEFAULT_CRON_TIMEZONE,
+  hasUtcCronChanged,
+  tryCronToUtcCron,
+} from '../../common/lib/cron_schedule';
 import { MonitorConfigRepository } from '../services/monitor_config_repository';
 import type { SyntheticsMonitorClient } from '../synthetics_service/synthetics_monitor/synthetics_monitor_client';
 import type { FailedPolicyUpdate } from '../synthetics_service/private_location/synthetics_private_location';
@@ -80,6 +82,9 @@ const formatFailedUpdates = (spaceId: string, failedUpdates: FailedPolicyUpdate[
       error: error?.message ?? error,
     }))
   )}`;
+
+// Monitors decrypted at once when a UTC offset change moves their cron expression.
+const CRON_DECRYPT_BATCH_SIZE = 50;
 
 export class DeployPrivateLocationMonitors {
   constructor(
@@ -157,6 +162,126 @@ export class DeployPrivateLocationMonitors {
         await this.removeMwsFromMonitorConfigs({ mwId, monitors, soClient });
       }
     });
+  }
+
+  /**
+   * Deploys again the cron monitors whose UTC cron expression changed between two instants.
+   * Resolves to whether every one of them was deployed.
+   */
+  async syncCronMonitorsAfterOffsetChange({
+    allPrivateLocations,
+    soClient,
+    fromMs,
+    toMs,
+  }: {
+    allPrivateLocations: PrivateLocationAttributes[];
+    soClient: SavedObjectsClientContract;
+    fromMs: number;
+    toMs: number;
+  }): Promise<{ allDeployed: boolean }> {
+    const moved = await this.findMovedCronMonitors({ soClient, fromMs, toMs });
+    if (moved.length === 0) {
+      return { allDeployed: true };
+    }
+    this.debugLog(`Deploying ${moved.length} cron monitors again after a UTC offset change`);
+
+    const encryptedClient = this.serverSetup.pluginsStart.encryptedSavedObjects.getClient();
+    const [paramsBySpace, maintenanceWindows] = await Promise.all([
+      this.syntheticsMonitorClient.getSyntheticsParams({ spaceId: ALL_SPACES_ID }),
+      this.syntheticsMonitorClient.getMaintenanceWindows(ALL_SPACES_ID),
+    ]);
+    let allDeployed = true;
+
+    return this.serverSetup.fleet.runWithCache(async () => {
+      const { privateLocationAPI } = this.syntheticsMonitorClient;
+      // Deferred like the maintenance window sync, so agent policies are bumped once.
+      const deferredBumps = new Set<string>();
+      try {
+        for (let i = 0; i < moved.length; i += CRON_DECRYPT_BATCH_SIZE) {
+          const decrypted = await Promise.all(
+            moved.slice(i, i + CRON_DECRYPT_BATCH_SIZE).map(({ type, id, namespace }) =>
+              encryptedClient
+                .getDecryptedAsInternalUser<SyntheticsMonitorWithSecretsAttributes>(type, id, {
+                  namespace,
+                })
+                .catch((error) => {
+                  allDeployed = false;
+                  this.serverSetup.logger.error(
+                    `[DeployPrivateLocationMonitors] Failed to read cron monitor ${id}: ${error.message}`
+                  );
+                })
+            )
+          );
+          const monitors = decrypted.filter(
+            (monitor): monitor is SavedObject<SyntheticsMonitorWithSecretsAttributes> =>
+              Boolean(monitor)
+          );
+
+          const { configsBySpaces, monitorSpaceIds } = this.mixParamsWithMonitors(
+            monitors,
+            paramsBySpace
+          );
+          const { failedCreatesBySpace, hasFailedUpdates } = await this.deployEditMonitors({
+            allPrivateLocations,
+            configsBySpaces,
+            monitorSpaceIds,
+            paramsBySpace,
+            maintenanceWindows: maintenanceWindows ?? [],
+            deferredBumps,
+          });
+          if (failedCreatesBySpace.length > 0 || hasFailedUpdates) {
+            allDeployed = false;
+          }
+        }
+      } finally {
+        await privateLocationAPI.scheduleRevisionBumps(deferredBumps);
+      }
+      return { allDeployed };
+    });
+  }
+
+  /**
+   * Cron monitors whose UTC cron expression changed between two instants. Reads only `schedule`,
+   * which is not encrypted, so nothing is decrypted to find them.
+   */
+  async findMovedCronMonitors({
+    soClient,
+    fromMs,
+    toMs,
+  }: {
+    soClient: SavedObjectsClientContract;
+    fromMs: number;
+    toMs: number;
+  }): Promise<Array<{ type: string; id: string; namespace?: string }>> {
+    const moved: Array<{ type: string; id: string; namespace?: string }> = [];
+    const finder = soClient.createPointInTimeFinder<Pick<MonitorFields, ConfigKey.SCHEDULE>>({
+      type: syntheticsMonitorSOTypes,
+      perPage: 1000,
+      namespaces: [ALL_SPACES_ID],
+      fields: [ConfigKey.SCHEDULE],
+    });
+    try {
+      for await (const result of finder.find()) {
+        for (const { type, id, namespaces, attributes } of result.saved_objects) {
+          // `schedule.cron` is not mapped, so the cron monitors are picked out here.
+          const { cron, timezone } = attributes[ConfigKey.SCHEDULE] ?? {};
+          if (
+            typeof cron === 'string' &&
+            hasUtcCronChanged({ cron, timezone: timezone ?? DEFAULT_CRON_TIMEZONE }, fromMs, toMs)
+          ) {
+            // A monitor shared to all spaces lists '*', which cannot be read from. Any space can read it.
+            moved.push({
+              type,
+              id,
+              namespace: namespaces?.find((namespace) => namespace !== ALL_SPACES_ID),
+            });
+          }
+        }
+      }
+    } finally {
+      finder.close().catch(() => {});
+    }
+    return moved;
   }
 
   async updateMonitorsForMw({
@@ -295,7 +420,7 @@ export class DeployPrivateLocationMonitors {
           ', '
         )}`
       );
-      const failedCreatesBySpace = await this.deployEditMonitors({
+      const { failedCreatesBySpace } = await this.deployEditMonitors({
         allPrivateLocations: allPrivateLocations.filter(
           (loc) => loc.id === privateLocationId || !privateLocationId
         ),
@@ -323,6 +448,7 @@ export class DeployPrivateLocationMonitors {
   }) {
     const { privateLocationAPI } = this.syntheticsMonitorClient;
     const failedCreatesBySpace: FailedCreatesBySpace[] = [];
+    let hasFailedUpdates = false;
 
     for (const spaceId of monitorSpaceIds) {
       const privateConfigs: Array<SyncConfig> = [];
@@ -358,6 +484,7 @@ export class DeployPrivateLocationMonitors {
 
         if (result?.failedUpdates && result.failedUpdates.length > 0) {
           this.serverSetup.logger.error(formatFailedUpdates(spaceId, result.failedUpdates));
+          hasFailedUpdates = true;
         }
       } else {
         this.debugLog(`No privateConfigs to sync for spaceId: ${spaceId}`);
@@ -372,7 +499,7 @@ export class DeployPrivateLocationMonitors {
       this.serverSetup.logger.error(formatFailedCreates(failedCreatesBySpace));
     }
 
-    return failedCreatesBySpace;
+    return { failedCreatesBySpace, hasFailedUpdates };
   }
 
   async getAllMonitorConfigs({
@@ -424,7 +551,7 @@ export class DeployPrivateLocationMonitors {
   }
 
   mixParamsWithMonitors(
-    monitors: Array<SavedObjectsFindResult<SyntheticsMonitorWithSecretsAttributes>>,
+    monitors: Array<SavedObject<SyntheticsMonitorWithSecretsAttributes>>,
     paramsBySpace: Record<string, Record<string, string>>,
     options: { modifiedParamKeys?: string[] } = {}
   ) {
@@ -440,6 +567,15 @@ export class DeployPrivateLocationMonitors {
       }
 
       const normalizedMonitor = normalizeSecrets(monitor).attributes as MonitorFields;
+      const { cron, timezone } = normalizedMonitor[ConfigKey.SCHEDULE] ?? {};
+      if (
+        typeof cron === 'string' &&
+        tryCronToUtcCron({ cron, timezone: timezone ?? DEFAULT_CRON_TIMEZONE }) === undefined
+      ) {
+        this.serverSetup.logger.warn(
+          `[DeployPrivateLocationMonitors] The cron schedule of monitor ${monitor.id} no longer converts to UTC, deploying it at its derived interval`
+        );
+      }
 
       if (modifiedParamKeys && !monitorUsesGlobalParams(normalizedMonitor, modifiedParamKeys)) {
         skippedMonitorsCount++;
