@@ -12,6 +12,7 @@ import { useEffect, useState } from 'react';
 import type { APMIndices } from '@kbn/apm-sources-access-plugin/common/config_schema';
 import type { ApmPluginStartDeps } from '../plugin';
 import { callApmApi } from '../services/rest/create_call_apm_api';
+import { FETCH_STATUS } from './use_fetcher';
 
 export async function getApmDataViewIndexPattern() {
   return callApmApi('GET /internal/apm/data_view/index_pattern', {
@@ -21,48 +22,55 @@ export async function getApmDataViewIndexPattern() {
 
 export function useAdHocApmDataView() {
   const { services } = useKibana<ApmPluginStartDeps>();
-  const [dataView, setDataView] = useState<DataView | undefined>();
-  const [apmIndices, setApmIndices] = useState<APMIndices | undefined>();
+  const [state, setState] = useState<{
+    dataView: DataView | undefined;
+    apmIndices: APMIndices | undefined;
+    status: FETCH_STATUS;
+  }>({ dataView: undefined, apmIndices: undefined, status: FETCH_STATUS.LOADING });
 
   useEffect(() => {
+    let cancelled = false;
+
     async function fetchDataView() {
-      const { apmDataViewIndexPattern, apmIndices: indices } = await getApmDataViewIndexPattern();
-
       try {
-        const displayError = false;
+        const { apmDataViewIndexPattern, apmIndices } = await getApmDataViewIndexPattern();
+        if (cancelled) {
+          return;
+        }
 
-        const adHocDataView = await services.dataViews.create(
+        const displayError = false;
+        const dataView = await services.dataViews.create(
           { title: apmDataViewIndexPattern, timeFieldName: '@timestamp' },
           undefined,
           displayError
         );
 
-        return { dataView: adHocDataView, apmIndices: indices };
-      } catch (e) {
-        const noDataScreen = e.message.includes('No matching indices found');
-        if (noDataScreen) {
+        if (!cancelled) {
+          setState({ dataView, apmIndices, status: FETCH_STATUS.SUCCESS });
+        }
+      } catch (error) {
+        if (cancelled) {
           return;
         }
 
-        services.notifications.toasts.addDanger({
-          title: i18n.translate('xpack.apm.data_view.creation_failed', {
-            defaultMessage: 'An error occurred while creating the data view',
-          }),
-          text: e.message,
-        });
-
-        throw e;
+        setState({ dataView: undefined, apmIndices: undefined, status: FETCH_STATUS.FAILURE });
+        const message = error instanceof Error ? error.message : String(error);
+        if (!message.includes('No matching indices found')) {
+          services.notifications.toasts.addDanger({
+            title: i18n.translate('xpack.apm.data_view.creation_failed', {
+              defaultMessage: 'An error occurred while creating the data view',
+            }),
+            text: message,
+          });
+        }
       }
     }
 
-    fetchDataView().then((result) => {
-      if (!result) {
-        return;
-      }
-      setDataView(result.dataView);
-      setApmIndices(result.apmIndices);
-    });
+    void fetchDataView();
+    return () => {
+      cancelled = true;
+    };
   }, [services.notifications.toasts, services.dataViews]);
 
-  return { dataView, apmIndices };
+  return state;
 }
