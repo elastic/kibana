@@ -2561,12 +2561,12 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
     };
   }
 
-  public stop() {
+  public async stop(): Promise<void> {
     this.storageSourceSubscription?.unsubscribe();
     this.storageSourceSubscription = undefined;
     setWorkflowExecutionFinishedPublisher(undefined);
     setConcurrencyGroupLock(undefined);
-    void this.dataClientBundle.stop();
+    await this.dataClientBundle.stop();
   }
 
   private getRunName(
