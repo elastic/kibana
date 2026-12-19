@@ -229,6 +229,10 @@ export const APPROVED_TRIGGER_DEFINITIONS: Array<{ id: string; schemaHash: strin
     schemaHash: '470ea2e42d9ea0a7adb6da3d62f7d181e6e9a95469055f319635bcaf6cdfbe91',
   },
   {
+    id: 'new_relic.alert',
+    schemaHash: '136ed6f15027aad42380ecdd2398a5d1d803053d6dc02ea41630399052aeb515',
+  },
+  {
     id: 'nightshift-investigations.completed',
     schemaHash: 'a6b68ad87d83616892d0932b99a4035aa3442ae2df9bc5ab2c05d2efe68fc049',
   },

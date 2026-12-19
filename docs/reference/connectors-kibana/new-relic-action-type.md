@@ -32,6 +32,63 @@ Account ID
 Region
 :   The data center hosting your New Relic account: `us` (default), `eu`, or `jp`. Determines which NerdGraph endpoint is used.
 
+## Receive New Relic webhook events [new-relic-inbound-events]
+
+The connector can start a workflow from a New Relic workflow notification. A saved connector does not receive events until **Receive events** is turned on for that connector. After you save a new connector, {{kib}} shows the **Webhook URL** and the ingest token once, so copy them then. For an existing connector, save it, then select **Rotate ingest token**. A new token stops the previous one from working. This toggle appears when `xpack.actions.inboundEvents.enabled` is `true`.
+
+In New Relic, you need permission to create a webhook destination and a workflow. New Relic must be able to reach a {{kib}} URL. New Relic cannot call `localhost`.
+
+In {{kib}}, you need an Enterprise license and `server.publicBaseUrl` set to the host that New Relic uses to reach {{kib}}. `xpack.actions.inboundEvents.enabled` defaults to `true`. Set it to `false` to turn receive events off.
+
+The connector supports one event. A workflow subscribes to it by using `new_relic.alert` as the trigger `type`. The webhook JSON is on `event.body`. A body without `id` or `state` does not start a workflow.
+
+| Workflow event | When it runs | Fields |
+| --- | --- | --- |
+| `new_relic.alert` | An issue notification includes `id` and `state` | The raw JSON payload on `event.body` |
+
+New Relic's default webhook payload is not guaranteed to use these keys. Replace the payload of the New Relic workflow notification with this JSON template:
+
+```json
+{
+  "id": {{ json issueId }},
+  "issueUrl": {{ json issuePageUrl }},
+  "title": {{ json issueTitle }},
+  "priority": {{ json priority }},
+  "impactedEntities": {{ json entitiesData.names }},
+  "totalIncidents": {{ json totalIncidents }},
+  "state": {{ json state }},
+  "trigger": {{ json triggerEvent }},
+  "isCorrelated": {{ json isCorrelated }},
+  "createdAt": {{ json createdAt }},
+  "updatedAt": {{ json updatedAt }},
+  "sources": {{ json accumulations.sources }},
+  "alertPolicyNames": {{ json accumulations.policyName }},
+  "alertConditionNames": {{ json accumulations.conditionName }},
+  "workflowName": {{ json workflowName }}
+}
+```
+
+The managed New Relic alert translation workflow creates Elastic alerts with source `new_relic`. It uses the issue `id` as the alert fingerprint. It sets status to `inactive` when `state` is `CLOSED`, and to `active` for other states. A New Relic issue sends several notifications over its life, for example when an incident is added or the priority changes. Each one adds an `active` alert event to the same alert. The workflow uses `updatedAt`, which New Relic sends as epoch milliseconds, as the time of each alert event, so notifications that arrive out of order keep their New Relic order. Without `updatedAt` it uses the time the notification is processed. The New Relic `priority` is kept in the alert data. It does not set the alert severity.
+
+### Webhook URL and authentication [new-relic-inbound-url]
+
+In New Relic, create a webhook destination with the **Webhook URL** as the endpoint URL. Set the authorization type to **Bearer token** and enter the ingest token. New Relic then sends `Authorization: Bearer <ingest-token>`.
+
+The URL has one of these shapes. The default space has no `/s/<space-id>` prefix.
+
+```text
+https://<kibana-host>/api/actions/events/.new_relic/<connector-id>
+https://<kibana-host>/s/<space-id>/api/actions/events/.new_relic/<connector-id>
+```
+
+The ingest token authenticates the webhook request. The workflow runs with the identity of the last user who saved the connector. The token is separate from the connector's User API key.
+
+Then, in a New Relic workflow, add a webhook notification that uses this destination and the payload template above. Send a test notification to confirm the setup.
+
+- **HTTP 404.** The ingest token does not match the connector, or **Receive events** was not saved before the token was rotated.
+- **HTTP 202 and no workflow run.** The body has no `id` or `state`, or no workflow is enabled and subscribed to `new_relic.alert`.
+- **HTTP 202 and a workflow run.** {{kib}} accepted the issue notification.
+
 ## Available actions [new-relic-available-actions]
 
 All actions below operate on the account ID configured on the connector.
