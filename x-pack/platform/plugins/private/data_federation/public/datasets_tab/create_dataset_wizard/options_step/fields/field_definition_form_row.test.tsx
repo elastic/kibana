@@ -11,13 +11,12 @@ import { render } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
 
 import { createDatasetWizardStrings } from '../../create_dataset_wizard_i18n';
-import { COLUMN_PREFIX_FIELD_ID } from '../csv_tsv/field_ids';
 import { FieldDefinitionFormRow } from './field_definition_form_row';
 import { DatasetFieldsService } from '../dataset_fields_service';
 
 const datasetFieldsService = new DatasetFieldsService();
 
-const definition = datasetFieldsService.getFileTypeFieldDefinition('csv', COLUMN_PREFIX_FIELD_ID);
+const definition = datasetFieldsService.getFileTypeFieldDefinition('csv', 'column_prefix');
 
 const renderRow = (defaultValue?: string) =>
   render(

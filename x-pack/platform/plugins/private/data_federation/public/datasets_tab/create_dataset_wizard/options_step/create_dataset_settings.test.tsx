@@ -20,13 +20,6 @@ import type { CreateDatasetFormValues, DatasetFormatFormValue } from '../create_
 import { emptyCreateDatasetSettingsFormValues } from '../dataset_form_initial_values';
 import { createDatasetWizardStrings } from '../create_dataset_wizard_i18n';
 import { docLinksMock } from '../../../doc_links_mock';
-import {
-  COLUMN_PREFIX_FIELD_ID,
-  DELIMITER_FIELD_ID,
-  ESCAPE_FIELD_ID,
-  QUOTE_FIELD_ID,
-  TRIM_SPACES_FIELD_ID,
-} from './csv_tsv/field_ids';
 import { getFieldOptionKey } from './dataset_field';
 import { DatasetFieldsService } from './dataset_fields_service';
 
@@ -34,7 +27,7 @@ const datasetFieldsService = new DatasetFieldsService();
 const allFieldDefinitions = datasetFieldsService.getAllFieldDefinitions();
 
 const getDelimiterOptionLabel = (optionKey: string): string => {
-  const definition = datasetFieldsService.getFileTypeFieldDefinition('csv', DELIMITER_FIELD_ID);
+  const definition = datasetFieldsService.getFileTypeFieldDefinition('csv', 'delimiter');
   const option = definition.options?.find(
     (candidate) => getFieldOptionKey(candidate) === optionKey
   );
@@ -414,16 +407,14 @@ describe('CreateDatasetAdditionalSettings', () => {
     // `Trim spaces` defaults to false, represented by an empty selection (placeholder shown).
     expect(
       within(trimSpacesField).getByPlaceholderText(
-        datasetFieldsService
-          .getFileTypeFieldDefinition('csv', TRIM_SPACES_FIELD_ID)
-          .getPlaceholder()
+        datasetFieldsService.getFileTypeFieldDefinition('csv', 'trim_spaces').getPlaceholder()
       )
     ).toBeInTheDocument();
     const quoteField = getByTestId('createDatasetSettingsQuote') as HTMLInputElement;
     expect(quoteField).toHaveValue('');
     expect(quoteField).toHaveAttribute(
       'placeholder',
-      datasetFieldsService.getFileTypeFieldDefinition('csv', QUOTE_FIELD_ID).getPlaceholder()
+      datasetFieldsService.getFileTypeFieldDefinition('csv', 'quote').getPlaceholder()
     );
     const quoteRow = quoteField.closest('.euiFormRow');
     expect(quoteRow).not.toBeNull();
@@ -433,9 +424,7 @@ describe('CreateDatasetAdditionalSettings', () => {
     expect(columnPrefixField).toHaveValue('');
     expect(columnPrefixField).toHaveAttribute(
       'placeholder',
-      datasetFieldsService
-        .getFileTypeFieldDefinition('csv', COLUMN_PREFIX_FIELD_ID)
-        .getPlaceholder()
+      datasetFieldsService.getFileTypeFieldDefinition('csv', 'column_prefix').getPlaceholder()
     );
     const columnPrefixRow = columnPrefixField.closest('.euiFormRow');
     expect(columnPrefixRow).not.toBeNull();
@@ -444,7 +433,7 @@ describe('CreateDatasetAdditionalSettings', () => {
     expect(escapeField).toHaveValue('');
     expect(escapeField).toHaveAttribute(
       'placeholder',
-      datasetFieldsService.getFileTypeFieldDefinition('csv', ESCAPE_FIELD_ID).getPlaceholder()
+      datasetFieldsService.getFileTypeFieldDefinition('csv', 'escape').getPlaceholder()
     );
     const escapeRow = escapeField.closest('.euiFormRow');
     expect(escapeRow).not.toBeNull();

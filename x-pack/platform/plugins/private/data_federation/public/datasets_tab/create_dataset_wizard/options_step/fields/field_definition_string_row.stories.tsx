@@ -11,7 +11,6 @@ import type { Meta, StoryObj } from '@storybook/react';
 import { DatasetFormStoryProvider } from '../../__stories__/dataset_form_story_provider';
 import { fieldStoryDecorator } from '../../__stories__/field_story_decorator';
 import type { FieldFormValues } from '../../create_dataset_form_state';
-import { COLUMN_PREFIX_FIELD_ID } from '../csv_tsv/field_ids';
 import { FieldDefinitionStringRow } from './field_definition_string_row';
 import { DatasetFieldsService } from '../dataset_fields_service';
 
@@ -21,7 +20,7 @@ type StoryArgs = Pick<FieldFormValues, 'column_prefix'>;
 
 const columnPrefixDefinition = datasetFieldsService.getFileTypeFieldDefinition(
   'csv',
-  COLUMN_PREFIX_FIELD_ID
+  'column_prefix'
 );
 
 const meta: Meta<StoryArgs> = {

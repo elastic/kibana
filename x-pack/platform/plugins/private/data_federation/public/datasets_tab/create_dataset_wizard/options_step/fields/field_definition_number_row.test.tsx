@@ -14,17 +14,13 @@ import { I18nProvider } from '@kbn/i18n-react';
 import type { CreateDatasetFormValues } from '../../create_dataset_form_state';
 import { emptyDatasetFormValues } from '../../dataset_form_initial_values';
 import { createDatasetWizardStrings } from '../../create_dataset_wizard_i18n';
-import { SKIP_ROWS_FIELD_ID } from '../csv_tsv/field_ids';
 import { FieldDefinitionNumberRow } from './field_definition_number_row';
 import { DatasetFieldsService } from '../dataset_fields_service';
 
 const datasetFieldsService = new DatasetFieldsService();
 const allFieldDefinitions = datasetFieldsService.getAllFieldDefinitions();
 
-const skipRowsDefinition = datasetFieldsService.getFileTypeFieldDefinition(
-  'csv',
-  SKIP_ROWS_FIELD_ID
-);
+const skipRowsDefinition = datasetFieldsService.getFileTypeFieldDefinition('csv', 'skip_rows');
 
 const renderField = () => {
   const Wrapper = () => {

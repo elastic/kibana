@@ -13,7 +13,6 @@ import { I18nProvider } from '@kbn/i18n-react';
 
 import type { CreateDatasetFormValues } from '../../create_dataset_form_state';
 import { emptyDatasetFormValues } from '../../dataset_form_initial_values';
-import { DELIMITER_FIELD_ID, ENCODING_FIELD_ID } from '../csv_tsv/field_ids';
 import type { DatasetField } from '../dataset_field';
 import { FieldDefinitionStringComboBoxRow } from './field_definition_string_combo_box_row';
 import { DatasetFieldsService } from '../dataset_fields_service';
@@ -21,14 +20,8 @@ import { DatasetFieldsService } from '../dataset_fields_service';
 const datasetFieldsService = new DatasetFieldsService();
 const allFieldDefinitions = datasetFieldsService.getAllFieldDefinitions();
 
-const encodingDefinition = datasetFieldsService.getFileTypeFieldDefinition(
-  'csv',
-  ENCODING_FIELD_ID
-);
-const delimiterDefinition = datasetFieldsService.getFileTypeFieldDefinition(
-  'csv',
-  DELIMITER_FIELD_ID
-);
+const encodingDefinition = datasetFieldsService.getFileTypeFieldDefinition('csv', 'encoding');
+const delimiterDefinition = datasetFieldsService.getFileTypeFieldDefinition('csv', 'delimiter');
 
 const renderComponent = (definition: DatasetField) => {
   const Wrapper = () => {
@@ -132,7 +125,7 @@ describe('FieldDefinitionStringComboBoxRow', () => {
   describe('WHEN the default value is an invisible character', () => {
     it('SHOULD show its escape sequence in the help text', () => {
       const { container } = renderComponent(
-        datasetFieldsService.getFileTypeFieldDefinition('tsv', DELIMITER_FIELD_ID)
+        datasetFieldsService.getFileTypeFieldDefinition('tsv', 'delimiter')
       );
       expect(container).toHaveTextContent('\\t by default');
     });

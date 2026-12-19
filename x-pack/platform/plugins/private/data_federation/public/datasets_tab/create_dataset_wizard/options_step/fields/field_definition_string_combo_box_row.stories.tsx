@@ -11,7 +11,6 @@ import type { Meta, StoryObj } from '@storybook/react';
 import { DatasetFormStoryProvider } from '../../__stories__/dataset_form_story_provider';
 import { fieldStoryDecorator } from '../../__stories__/field_story_decorator';
 import type { FieldFormValues } from '../../create_dataset_form_state';
-import { ENCODING_FIELD_ID } from '../csv_tsv/field_ids';
 import { FieldDefinitionStringComboBoxRow } from './field_definition_string_combo_box_row';
 import { DatasetFieldsService } from '../dataset_fields_service';
 
@@ -19,10 +18,7 @@ const datasetFieldsService = new DatasetFieldsService();
 
 type StoryArgs = Pick<FieldFormValues, 'encoding'>;
 
-const encodingDefinition = datasetFieldsService.getFileTypeFieldDefinition(
-  'csv',
-  ENCODING_FIELD_ID
-);
+const encodingDefinition = datasetFieldsService.getFileTypeFieldDefinition('csv', 'encoding');
 
 const meta: Meta<StoryArgs> = {
   title: 'data_federation/Fields/FieldDefinitionStringComboBoxRow',
