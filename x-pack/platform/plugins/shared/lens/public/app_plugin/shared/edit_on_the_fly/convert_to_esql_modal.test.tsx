@@ -12,6 +12,7 @@ import type { ConvertibleLayer } from './esql_conversion_types';
 import { ConvertToEsqlModal } from './convert_to_esql_modal';
 import userEvent from '@testing-library/user-event';
 import { IconChartBarAnnotations, IconChartBarReferenceLine } from '@kbn/chart-icons';
+import { I18nProvider } from '@kbn/i18n-react';
 import { layerTypes } from '../../..';
 
 const mockConversionData = {
@@ -81,12 +82,14 @@ const renderComponent = (
   propsOverrides?: Partial<React.ComponentProps<typeof ConvertToEsqlModal>>
 ) => {
   return render(
-    <ConvertToEsqlModal
-      layers={mockLayers}
-      onCancel={mockOnCancel}
-      onConfirm={mockOnConfirm}
-      {...propsOverrides}
-    />
+    <I18nProvider>
+      <ConvertToEsqlModal
+        layers={mockLayers}
+        onCancel={mockOnCancel}
+        onConfirm={mockOnConfirm}
+        {...propsOverrides}
+      />
+    </I18nProvider>
   );
 };
 
@@ -105,12 +108,86 @@ describe('ConvertToEsqlModal', () => {
       expect(screen.getByText(/FROM datacommerce/)).toBeInTheDocument();
     });
 
+    it('describes the conversion of a single layer', () => {
+      renderComponent({ layers: [mockLayers[0]] });
+
+      expect(screen.getByText(/will be converted to use an ES\|QL query/)).toBeInTheDocument();
+      expect(screen.queryByText(/All data layers/)).not.toBeInTheDocument();
+      expect(screen.getByText('ES|QL', { selector: 'a' })).toBeInTheDocument();
+    });
+
     it('calls onConfirm callback', () => {
       renderComponent({ layers: [mockLayers[0]] });
 
       fireEvent.click(screen.getByRole('button', { name: /convert to es\|ql/i }));
 
       expect(mockOnConfirm).toHaveBeenCalled();
+    });
+  });
+
+  describe('query choice', () => {
+    const layerWithChoice: ConvertibleLayer = {
+      ...mockLayers[0],
+      query: 'FROM datacommerce | STATS total = COUNT(*) BY customer_region | LIMIT 3',
+      optimizedQuery: 'FROM datacommerce | STATS total = COUNT(*) BY customer_region',
+    };
+
+    it('offers both queries with the optimized one selected by default', () => {
+      renderComponent({ layers: [layerWithChoice] });
+
+      expect(screen.getByRole('radio', { name: /optimized query/i })).toBeChecked();
+      expect(screen.getByRole('radio', { name: /exact query/i })).not.toBeChecked();
+      expect(screen.getByText('Recommended')).toBeInTheDocument();
+      expect(screen.queryByText('Slower')).not.toBeInTheDocument();
+      expect(screen.queryByText('Query preview')).not.toBeInTheDocument();
+    });
+
+    it('shows only the query of the selected option', async () => {
+      renderComponent({ layers: [layerWithChoice] });
+
+      expect(screen.getAllByText(/FROM datacommerce/)).toHaveLength(1);
+      expect(screen.queryByText(/LIMIT 3/)).not.toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('radio', { name: /exact query/i }));
+
+      expect(screen.getAllByText(/FROM datacommerce/)).toHaveLength(1);
+      expect(screen.getByText(/LIMIT 3/)).toBeInTheDocument();
+    });
+
+    it('shows the heading of the choice and the warning', () => {
+      renderComponent({ layers: [layerWithChoice] });
+
+      expect(screen.getByText('Choose the query to use')).toBeInTheDocument();
+      expect(screen.getByText(/it can't be converted back/)).toBeInTheDocument();
+    });
+
+    it('confirms with the optimized query by default', async () => {
+      renderComponent({ layers: [layerWithChoice] });
+
+      await userEvent.click(screen.getByRole('button', { name: /convert to es\|ql/i }));
+
+      expect(mockOnConfirm).toHaveBeenCalledWith({ '1': 'optimized' });
+    });
+
+    it('confirms with the exact query after switching', async () => {
+      renderComponent({ layers: [layerWithChoice] });
+
+      await userEvent.click(screen.getByRole('radio', { name: /exact query/i }));
+      expect(screen.getByRole('radio', { name: /exact query/i })).toBeChecked();
+
+      await userEvent.click(screen.getByRole('button', { name: /convert to es\|ql/i }));
+
+      expect(mockOnConfirm).toHaveBeenCalledWith({ '1': 'exact' });
+    });
+
+    it('confirms without a choice for layers that offer none', async () => {
+      renderComponent({ layers: [mockLayers[0]] });
+
+      expect(screen.queryByRole('radio')).not.toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('button', { name: /convert to es\|ql/i }));
+
+      expect(mockOnConfirm).toHaveBeenCalledWith({});
     });
   });
 
@@ -138,6 +215,14 @@ describe('ConvertToEsqlModal', () => {
   });
 
   describe('multiple layers', () => {
+    it('describes the conversion of all layers', () => {
+      renderComponent();
+
+      expect(screen.getByText(/All data layers and query-based annotations/)).toBeInTheDocument();
+      expect(screen.getByText(/Static annotations and reference lines/)).toBeInTheDocument();
+      expect(screen.getByText('ES|QL', { selector: 'a' })).toBeInTheDocument();
+    });
+
     it('renders table with all layers', () => {
       renderComponent();
 
