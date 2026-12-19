@@ -35,6 +35,7 @@ export {
   getReferencedNamedSubqueries,
   getUnmappedFieldsStrategy,
   inlineCastsMapping,
+  isFunctionAvailableAtLocation,
   isNumericType,
   logicalOperators,
   matchesWildcardPattern,

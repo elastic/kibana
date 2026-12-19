@@ -176,7 +176,9 @@ export interface ESQLCallbacks {
     recommendedFields: RecommendedField[];
   }>;
   getInferenceEndpoints?: (taskType: string) => Promise<InferenceEndpointsAutocompleteResult>;
-  getLicense?: () => Promise<Pick<ILicense, 'hasAtLeast'> | undefined>;
+  getLicense?: () => Promise<
+    (Pick<ILicense, 'hasAtLeast'> & Partial<Pick<ILicense, 'isActive'>>) | undefined
+  >;
   getActiveProduct?: () => PricingProduct | undefined;
   getHistoryStarredItems?: () => Promise<string[]>;
   canCreateLookupIndex?: (indexName: string) => Promise<boolean>;

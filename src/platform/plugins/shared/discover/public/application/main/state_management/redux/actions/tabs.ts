@@ -596,10 +596,19 @@ export const openInNewTab: InternalStateThunkActionCreator<
       searchSessionId?: string;
       dataViewSpec?: DataViewSpec;
       profileState?: ProfileStateMap;
+      esqlControls?: TabState['attributes']['controlGroupState'];
     },
   ],
   Promise<void>
-> = ({ tabLabel, appState, globalState, searchSessionId, dataViewSpec, profileState }) =>
+> = ({
+  tabLabel,
+  appState,
+  globalState,
+  searchSessionId,
+  dataViewSpec,
+  profileState,
+  esqlControls,
+}) =>
   function openInNewTabThunkFn(dispatch, getState) {
     const initialAppState = appState ? cloneDeep(appState) : {};
     const initialGlobalState = globalState ? cloneDeep(globalState) : {};
@@ -611,6 +620,7 @@ export const openInNewTab: InternalStateThunkActionCreator<
       ...createTabItem(currentTabs),
       appState: initialAppState,
       globalState: initialGlobalState,
+      attributes: { ...DEFAULT_TAB_STATE.attributes, controlGroupState: cloneDeep(esqlControls) },
       profileState: cloneDeep(profileState) ?? {},
     };
 
@@ -638,9 +648,13 @@ export const openInNewTab: InternalStateThunkActionCreator<
   };
 
 export const openInNewTabExtPointAction: InternalStateThunkActionCreator<
-  [OpenInNewTabParams],
+  [
+    Omit<OpenInNewTabParams, 'inheritEsqlSettings'> & {
+      esqlControls?: TabState['attributes']['controlGroupState'];
+    },
+  ],
   Promise<void>
-> = ({ query, tabLabel, timeRange, esqlApproximation }) =>
+> = ({ query, tabLabel, timeRange, esqlApproximation, esqlControls }) =>
   function openInNewTabExtPointActionThunkFn(dispatch) {
     const appState: TabState['appState'] = { query, esqlApproximation };
     const globalState: TabState['globalState'] = { timeRange };
@@ -650,6 +664,7 @@ export const openInNewTabExtPointAction: InternalStateThunkActionCreator<
         appState,
         globalState,
         tabLabel,
+        esqlControls,
       })
     );
   };
