@@ -197,7 +197,12 @@ export const createAttackDiscoveryChainFixture = (): AttackDiscoveryChainFixture
         },
       },
     }),
-    getWorkflowExecution: jest.fn(),
+    // Both report the chain's own executions, so a read or a decision settles
+    // a proposal only when its gate really ended.
+    getWorkflowExecution: jest.fn(async (id: string) => {
+      const execution = engine.workflowExecutionRepositoryMock.workflowExecutions.get(id);
+      return execution ? { ...execution, stepExecutions: [] } : null;
+    }),
     resumeWorkflowExecution: jest.fn(),
   };
 
@@ -208,6 +213,9 @@ export const createAttackDiscoveryChainFixture = (): AttackDiscoveryChainFixture
   // `resolveUser`, so a gateless decision is attributed the way a gate one is.
   const resolveUser = async () => undefined;
   const resolveWorkerUser = async () => undefined;
+  // The fake request carries no space, so stand in for the spaces plugin reading
+  // the one every chain execution is scheduled in (`WorkflowChainRunner`).
+  const getSpaceId = () => CHAIN_SPACE_ID;
 
   // The chain never deletes proposals in bulk, so the `esClient` the storage
   // client does not cover is an unused real-shaped client rather than a cast.
@@ -232,21 +240,38 @@ export const createAttackDiscoveryChainFixture = (): AttackDiscoveryChainFixture
   const proposalStepDefinitions = [
     getCreateProposalStepDefinition({
       getProposalsService: () => proposalsService,
+      getSpaceId,
       resolveUser,
       resolveWorkerUser,
       privileges,
     }),
     getUpdateProposalStepDefinition({
       getProposalsService: () => proposalsService,
+      getSpaceId,
       resolveUser,
       resolveWorkerUser,
       privileges,
     }),
     getCheckDecidePrivilegesStepDefinition({ privileges }),
-    getGetProposalStepDefinition({ getProposalsService: () => proposalsService, privileges }),
-    getCloneProposalStepDefinition({ getProposalsService: () => proposalsService, privileges }),
-    getGetLatestRevisionStepDefinition({ getProposalsService: () => proposalsService, privileges }),
-    getSettleIncompleteProposalStepDefinition({ getProposalsService: () => proposalsService }),
+    getGetProposalStepDefinition({
+      getProposalsService: () => proposalsService,
+      getSpaceId,
+      privileges,
+    }),
+    getCloneProposalStepDefinition({
+      getProposalsService: () => proposalsService,
+      getSpaceId,
+      privileges,
+    }),
+    getGetLatestRevisionStepDefinition({
+      getProposalsService: () => proposalsService,
+      getSpaceId,
+      privileges,
+    }),
+    getSettleIncompleteProposalStepDefinition({
+      getProposalsService: () => proposalsService,
+      getSpaceId,
+    }),
   ];
 
   const byId = new Map(
