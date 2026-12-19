@@ -204,7 +204,7 @@ export const createAttackDiscoveryChainFixture = (): AttackDiscoveryChainFixture
     storage: proposalsStorageClient,
     logger: loggerMock.create(),
     getWorkflowsApi: () => workflowsApi as never,
-    getAttachmentsClient: async () => ({ create: jest.fn() } as never),
+    getAttachmentsClient: async () => ({ create: jest.fn() }) as never,
   });
 
   const privileges: ProposalPrivilegesChecker = {
@@ -447,7 +447,7 @@ export const createAttackDiscoveryChainFixture = (): AttackDiscoveryChainFixture
 
   const proposals = () =>
     [...proposalDocuments.entries()].map(
-      ([id, { document }]) => ({ id, ...document } as Proposal & { id: string })
+      ([id, { document }]) => ({ id, ...document }) as Proposal & { id: string }
     );
 
   const reviewExecution = () =>

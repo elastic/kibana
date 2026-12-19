@@ -22,7 +22,7 @@ export const withFakeAuthorizationHeader = (request: KibanaRequest): KibanaReque
       ...(request as { headers?: Record<string, unknown> }).headers,
       authorization: 'Bearer fake-token',
     },
-  } as KibanaRequest);
+  }) as KibanaRequest;
 
 /**
  * Mocks `global.fetch`, which is what `KibanaActionStepImpl` calls to reach a
@@ -70,7 +70,7 @@ export const installKibanaRequestFake = ({
     // parsed update feeds the fixture's `verify_alerts_retired` read-back.
     if (method === 'POST' && /\/api\/detection_engine\/signals\/status/.test(path)) {
       const body =
-        typeof init?.body === 'string' ? safeJsonParse(init.body) : init?.body ?? undefined;
+        typeof init?.body === 'string' ? safeJsonParse(init.body) : (init?.body ?? undefined);
       const filter = (body as { query?: { bool?: { filter?: unknown[] } } })?.query?.bool?.filter;
       const idsClause = Array.isArray(filter)
         ? filter.find((clause) => (clause as { ids?: unknown })?.ids)
