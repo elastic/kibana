@@ -11,11 +11,13 @@ import type { PanelMessageProps } from './panel_message';
 import type { PanelMessageContext, PanelMessageMapper } from './mappers/types';
 import { mapUnknownIndex } from './mappers/unknown_index_mapper';
 import { mapMissingDataSource } from './mappers/missing_data_source_mapper';
+import { mapMissingVariable } from './mappers/missing_variable_mapper';
 
 /** Checked in order: the first mapper that recognizes the error wins. */
 const PANEL_MESSAGE_MAPPERS: readonly PanelMessageMapper[] = [
   mapUnknownIndex,
   mapMissingDataSource,
+  mapMissingVariable,
 ];
 
 /** Returns the standard message a panel shows for an error, or undefined to keep the existing error rendering. */
@@ -27,5 +29,6 @@ export const resolvePanelMessage = (
     const panelMessage = mapper(error, context);
     if (panelMessage) return panelMessage;
   }
+
   return undefined;
 };
