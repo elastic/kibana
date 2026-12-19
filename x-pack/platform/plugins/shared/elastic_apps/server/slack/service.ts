@@ -133,7 +133,7 @@ export class SlackAppService {
     if (!relayClient || !agentBuilder || !provider) {
       return undefined;
     }
-    return (await provider.isEnabled()) ? { relayClient, provider } : undefined;
+    return ((await provider.isEnabled?.()) ?? true) ? { relayClient, provider } : undefined;
   }
 
   private getSoClient(request: KibanaRequest): SavedObjectsClientContract {
