@@ -359,6 +359,7 @@ EOF
           EVAL_SPEC_FILES: "${shard_spec_file_args}"
           EVAL_REPETITIONS: "${EVAL_REPETITIONS:-}"
           EVAL_CONCURRENCY: "${EVAL_CONCURRENCY:-}"
+          PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS: "\${PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS:-}"
           EVAL_PIN_BASELINE: "${EVAL_PIN_BASELINE:-}"
           EVAL_PIN_BASELINE_REASON: "${eval_pin_baseline_reason_yaml}"
         timeout_in_minutes: ${step_timeout_in_minutes}
@@ -775,6 +776,11 @@ fi
 
 # stdin is detached so the CLI never prompts for a profile on agents that attach a terminal.
 run_eval_suite() {
+  # Give Playwright 50 seconds per job minute, leaving the rest for setup, teardown and reports.
+  if [[ -z "${PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS:-}" && "${BUILDKITE_TIMEOUT:-}" =~ ^[1-9][0-9]*$ ]]; then
+    export PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS=$((BUILDKITE_TIMEOUT * 50))
+  fi
+
   if [[ -n "${EVAL_PROJECT:-}" ]]; then
     KBN_EVALS_RUN_LOG="$(mktemp -t kbn-evals-run.XXXXXX.log)"
     export KBN_EVALS_RUN_LOG
