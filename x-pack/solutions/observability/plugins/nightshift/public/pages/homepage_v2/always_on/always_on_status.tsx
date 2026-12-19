@@ -266,7 +266,7 @@ export const AlwaysOnStatus = ({
           detail={
             detection.isEnabled ? labels.watching(detection.sources.length) : labels.detectionsOff
           }
-          openPath="/detections/events"
+          openPath={detection.isEnabled ? '/detections/events' : '/detections'}
           openAction={NIGHTSHIFT_EBT_ACTIONS.VIEW_DETECTIONS}
           action={
             detection.isEnabled ? undefined : (

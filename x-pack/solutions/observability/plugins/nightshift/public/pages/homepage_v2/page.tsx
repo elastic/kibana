@@ -11,7 +11,6 @@ import { i18n } from '@kbn/i18n';
 import { usePageSectionPaddingSize } from '../../hooks/use_is_mobile';
 import { ActiveAlertsSection } from './active_alerts/active_alerts_section';
 import { AlwaysOnStatus } from './always_on/always_on_status';
-import { DetectionsSection } from './always_on/detections_section';
 import { HOME_SECTION_IDS } from './always_on/turn_on_detection_button';
 import { useEnableDetection } from './always_on/use_enable_detection';
 
@@ -41,8 +40,6 @@ export function HomepageV2Page(): React.ReactElement {
       <div id={HOME_SECTION_IDS.investigations}>
         <ActiveAlertsSection />
       </div>
-      <EuiHorizontalRule margin="xl" />
-      <DetectionsSection detection={detection} />
     </EuiPageTemplate.Section>
   );
 }
