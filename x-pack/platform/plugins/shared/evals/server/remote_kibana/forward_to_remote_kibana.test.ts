@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import fetch from 'node-fetch';
 import { httpServerMock } from '@kbn/core/server/mocks';
 import { encryptedSavedObjectsMock } from '@kbn/encrypted-saved-objects-plugin/server/mocks';
 import {
@@ -15,9 +14,7 @@ import {
   stripDestinationFromSearchParams,
 } from './forward_to_remote_kibana';
 
-jest.mock('node-fetch');
-
-const mockedFetch = fetch as jest.MockedFunction<typeof fetch>;
+const mockedFetch = jest.spyOn(global, 'fetch');
 
 describe('forward_to_remote_kibana', () => {
   beforeEach(() => {

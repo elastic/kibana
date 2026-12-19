@@ -5,8 +5,8 @@
  * 2.0.
  */
 
-import fetch from 'node-fetch';
 import type { Logger } from '@kbn/core/server';
+import { timeoutSignal } from '@kbn/std';
 
 import {
   ECF_FALLBACK_TEMPLATE_VERSION,
@@ -53,10 +53,13 @@ export const getLatestEcfVersion = async (
     logger.debug('ECF version cache expired, fetching from S3');
   }
 
+  const deadline = timeoutSignal(FETCH_TIMEOUT_MS);
   try {
-    const response = await fetch(RESOLVE_TEMPLATE_URL, { timeout: FETCH_TIMEOUT_MS });
+    const response = await fetch(RESOLVE_TEMPLATE_URL, { signal: deadline });
 
     if (!response.ok) {
+      // An unread body keeps its connection busy until it's garbage-collected.
+      await response.body?.cancel().catch(() => {});
       logger.debug(
         `ECF S3 fetch returned HTTP ${response.status}; falling back to ${ECF_FALLBACK_TEMPLATE_VERSION}`
       );
@@ -88,5 +91,7 @@ export const getLatestEcfVersion = async (
       }; falling back to ${ECF_FALLBACK_TEMPLATE_VERSION}`
     );
     return { version: ECF_FALLBACK_TEMPLATE_VERSION, source: 'fallback' };
+  } finally {
+    deadline.dispose();
   }
 };

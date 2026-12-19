@@ -175,7 +175,7 @@ describe('Library integration — LibraryFetcher against a local fixture CDN', (
     beforeEach(() => {
       originalNow = Date.now();
       jest.useFakeTimers({
-        // Keep timer primitives real so node-fetch / p-retry behave normally;
+        // Keep timer primitives real so fetch / p-retry behave normally;
         // we only fake `Date` so TTL expiry can be driven from the test.
         doNotFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'setImmediate'],
       });

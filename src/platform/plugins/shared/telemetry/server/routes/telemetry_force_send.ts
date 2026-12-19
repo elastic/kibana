@@ -15,7 +15,6 @@ import type {
 } from '@kbn/telemetry-collection-manager-plugin/server';
 import { firstValueFrom, type Observable } from 'rxjs';
 import { schema } from '@kbn/config-schema';
-import fetch from 'node-fetch';
 import { PAYLOAD_CONTENT_ENCODING } from '../../common/constants';
 import type { TelemetryConfigType } from '../config';
 import { getTelemetryChannelEndpoint } from '../../common/telemetry_config';
@@ -114,7 +113,7 @@ export function registerTelemetryForceSend({
           });
           await Promise.all(
             payload.map(async ({ clusterUuid, stats }) => {
-              await fetch(telemetryUrl, {
+              const response = await fetch(telemetryUrl, {
                 method: 'post',
                 body: stats,
                 headers: {
@@ -124,6 +123,8 @@ export function registerTelemetryForceSend({
                   'X-Elastic-Content-Encoding': PAYLOAD_CONTENT_ENCODING,
                 },
               });
+              // An unread body keeps its connection busy until it's garbage-collected.
+              await response.body?.cancel().catch(() => {});
             })
           );
           return res.ok({

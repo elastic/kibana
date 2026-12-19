@@ -11,17 +11,15 @@ import crypto from 'crypto';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { Readable } from 'stream';
 
 import { ToolingLog } from '@kbn/tooling-log';
 jest.mock('timers/promises', () => ({
   setTimeout: jest.fn().mockResolvedValue(undefined),
 }));
-jest.mock('node-fetch');
-import fetch from 'node-fetch';
-const { Headers, Response } = jest.requireActual('node-fetch');
 
 import { Artifact } from './artifact';
+
+const fetch = jest.spyOn(global, 'fetch');
 
 const log = new ToolingLog();
 let MOCKS;
@@ -57,12 +55,8 @@ const mockFetch = (mock) =>
 
 const getChecksum = (contents) => crypto.createHash('sha512').update(contents).digest('hex');
 
-const createArtifactResponse = ({ contents, headers = {}, status = 200 }) => ({
-  status,
-  ok: status >= 200 && status < 300,
-  body: Readable.from([contents]),
-  headers: new Headers(headers),
-});
+const createArtifactResponse = ({ contents, headers = {}, status = 200 }) =>
+  new Response(contents, { status, headers });
 
 const createArtifactDest = () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'artifact-test-'));
@@ -173,7 +167,7 @@ describe('Artifact', () => {
       });
 
       fetch
-        .mockReturnValueOnce(Promise.resolve(new Response('', { status: 304 })))
+        .mockReturnValueOnce(Promise.resolve(new Response(null, { status: 304 })))
         .mockReturnValueOnce(
           Promise.resolve(new Response(`${getChecksum(validContents)}  ${MOCK_FILENAME}`))
         )
@@ -209,7 +203,7 @@ describe('Artifact', () => {
       });
 
       fetch
-        .mockReturnValueOnce(Promise.resolve(new Response('', { status: 304 })))
+        .mockReturnValueOnce(Promise.resolve(new Response(null, { status: 304 })))
         .mockReturnValueOnce(
           Promise.resolve(new Response('', { status: 503, statusText: 'Service Unavailable' }))
         );
