@@ -9,6 +9,7 @@ import type { RulesClient } from '@kbn/alerting-plugin/server';
 import { RulesNotFoundError, RulesNotVisibleError } from '@kbn/alerting-plugin/server';
 import { BadRequestError } from '@kbn/securitysolution-es-utils';
 import type { GapFillStatus } from '@kbn/alerting-plugin/common/constants/gap_status';
+import type { GapReasonType } from '@kbn/alerting-plugin/common/constants/gap_reason';
 import { MAX_RULES_WITH_GAPS_TO_FETCH } from '../../../../../../../common/constants';
 import type { PromisePoolOutcome } from '../../../../../../utils/promise_pool';
 import { withSecuritySpan } from '../../../../../../utils/with_security_span';
@@ -33,6 +34,7 @@ export const fetchRulesByQueryOrIds = async ({
   maxRules,
   gapRange,
   gapFillStatuses,
+  excludedReasons,
   schedulerId,
 }: {
   query: string | undefined;
@@ -41,6 +43,8 @@ export const fetchRulesByQueryOrIds = async ({
   maxRules: number;
   gapRange?: { start: string; end: string };
   gapFillStatuses?: GapFillStatus[];
+  /** Gaps with these reasons do not count, as in the rules table. */
+  excludedReasons?: GapReasonType[];
   schedulerId?: string;
 }): Promise<PromisePoolOutcome<string, RuleAlertType>> =>
   withSecuritySpan(
@@ -93,6 +97,7 @@ export const fetchRulesByQueryOrIds = async ({
           gapFillStatuses,
           maxRuleIds: MAX_RULES_WITH_GAPS_TO_FETCH,
           filter: query,
+          excludedReasons,
           schedulerId,
         });
 
