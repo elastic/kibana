@@ -176,15 +176,55 @@ describe('computeFunnelLayout', () => {
       expect(thin.dropoffLabel?.y).toBeGreaterThanOrEqual(thin.header.height);
     });
 
-    it('marks the step that lost the biggest share, when two steps or more lost any', () => {
+    it('marks the step that lost the most, when two steps or more lost any', () => {
       const { steps } = layoutOf();
 
-      // 40% of the first, 50% of the second, and nobody lost on the way to the last.
+      // 400 of the first, 300 of the second, and nobody lost on the way to the last.
       expect(steps.map(({ isLargestDropoff }) => isLargestDropoff)).toEqual([
-        false,
         false,
         true,
         false,
+        false,
+      ]);
+    });
+
+    it('does not mark the biggest share when it is that of a few', () => {
+      const { steps } = layoutOf({
+        steps: [
+          { label: 'a', value: 963 },
+          { label: 'b', value: 228 },
+          { label: 'c', value: 43 },
+          { label: 'd', value: 5 },
+          { label: 'e', value: 0 },
+        ],
+      });
+
+      // The last lost all of the 5 that reached it, but the first lost 735.
+      expect(steps.map(({ isLargestDropoff }) => isLargestDropoff)).toEqual([
+        false,
+        true,
+        false,
+        false,
+        false,
+      ]);
+    });
+
+    it('marks the step that lost the biggest share when steps lost as many', () => {
+      const { steps } = layoutOf({
+        steps: [
+          { label: 'a', value: 1000 },
+          { label: 'b', value: 700 },
+          { label: 'c', value: 400 },
+          { label: 'd', value: 100 },
+        ],
+      });
+
+      // Each lost 300, of 1000, of 700 and of 400.
+      expect(steps.map(({ isLargestDropoff }) => isLargestDropoff)).toEqual([
+        false,
+        false,
+        false,
+        true,
       ]);
     });
 

@@ -117,21 +117,21 @@ describe('FunnelChart', () => {
     expect(label).toHaveAttribute('data-inside', 'false');
   });
 
-  it('makes the step that lost the biggest share stand out for screen readers and in its tooltip', async () => {
+  it('makes the step that lost the most stand out for screen readers and in its tooltip', async () => {
     renderChart({ onElementClick: jest.fn() });
 
     expect(
       screen.getByRole('button', {
-        name: '/cart, the largest drop-off, lost since the previous step: 300, 50%',
+        name: 'click on ADD TO CART, the largest drop-off, lost since the previous step: 400, 40%',
       })
     ).toBeInTheDocument();
     expect(
       screen.getByRole('button', {
-        name: 'click on ADD TO CART, lost since the previous step: 400, 40%',
+        name: '/cart, lost since the previous step: 300, 50%',
       })
     ).toBeInTheDocument();
 
-    await userEvent.hover(screen.getByTestId('funnelChartDropoff-2'));
+    await userEvent.hover(screen.getByTestId('funnelChartDropoff-1'));
     expect(await screen.findByTestId('funnelChartTooltipLargestDropoff')).toBeInTheDocument();
   });
 
@@ -162,7 +162,7 @@ describe('FunnelChart', () => {
     ).toBeInTheDocument();
     expect(
       screen.getByRole('button', {
-        name: 'click on ADD TO CART, lost since the previous step: 400, 40%',
+        name: '/cart, lost since the previous step: 300, 50%',
       })
     ).toBeInTheDocument();
   });
@@ -279,6 +279,24 @@ describe('FunnelChart', () => {
     expect(tooltip).toHaveTextContent('Of the first step30%');
     expect(tooltip).toHaveTextContent('Of the previous step50%');
     expect(tooltip).toHaveTextContent('Lost300 (50%)');
+  });
+
+  it('opens the tooltip beside the bar, and not over the name and count above it', async () => {
+    renderChart({ onElementClick: jest.fn() });
+
+    await userEvent.hover(screen.getByTestId('funnelChartStep-1'));
+
+    const tooltip = await screen.findByTestId('funnelChartTooltip');
+    expect(tooltip.closest('[data-position]')).toHaveAttribute('data-position', 'right');
+  });
+
+  it('opens the tooltip above a row of a vertical funnel, where the name is beside it', async () => {
+    renderChart({ onElementClick: jest.fn(), orientation: 'vertical' });
+
+    await userEvent.hover(screen.getByTestId('funnelChartStep-1'));
+
+    const tooltip = await screen.findByTestId('funnelChartTooltip');
+    expect(tooltip.closest('[data-position]')).toHaveAttribute('data-position', 'top');
   });
 
   it('fades the steps after the one the pointer is on, and nothing before it', async () => {

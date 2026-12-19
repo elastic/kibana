@@ -93,7 +93,10 @@ export interface FunnelStepLayout {
   dropoffLabel: Rect | null;
   /** Whether `dropoffLabel` is on what the step lost, and not beside it. */
   isDropoffLabelInside: boolean;
-  /** Whether the step lost the biggest share of any step, when at least two steps lost any. */
+  /**
+   * Whether the step lost the most of any step, and the biggest share of the previous one when two
+   * lost as many, when at least two steps lost any.
+   */
   isLargestDropoff: boolean;
   /**
    * The tapering flow to the next step, in the coordinates of the chart, and where along the steps it
@@ -243,13 +246,22 @@ export const computeFunnelLayout = ({
   /** The side that the share a step lost is written on: the one after the bar, or before it at the end. */
   const labelSide = freeSides[freeSides.length - 1] ?? 1;
 
-  const lossRatios = values.map((value, index) =>
-    index === 0 ? 0 : ratio(Math.max(0, (values[index - 1] ?? 0) - value), values[index - 1] ?? 0)
+  const losses = values.map((value, index) =>
+    index === 0 ? 0 : Math.max(0, (values[index - 1] ?? 0) - value)
   );
-  const largestLossRatio = Math.max(0, ...lossRatios);
+  const lossRatios = losses.map((loss, index) => ratio(loss, values[index - 1] ?? 0));
+  // The largest drop-off is where the most was lost, as that is where the most is to be found. It is
+  // not the biggest share: the last steps are reached by few, and a share of a few says little.
+  const isLargerLoss = (index: number, other: number) => {
+    const [loss, otherLoss] = [losses[index] ?? 0, losses[other] ?? 0];
+    return (
+      loss > otherLoss ||
+      (loss === otherLoss && (lossRatios[index] ?? 0) > (lossRatios[other] ?? 0))
+    );
+  };
   const largestLossIndex =
-    lossRatios.filter((lossRatio) => lossRatio > 0).length >= 2
-      ? lossRatios.indexOf(largestLossRatio)
+    losses.filter((loss) => loss > 0).length >= 2
+      ? losses.reduce((largest, _, index) => (isLargerLoss(index, largest) ? index : largest), 0)
       : -1;
 
   const toPoint = (f: number, v: number) =>

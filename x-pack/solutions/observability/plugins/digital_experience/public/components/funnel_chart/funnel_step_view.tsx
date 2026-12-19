@@ -205,7 +205,7 @@ const TooltipContent = ({
  * count, and its share of the first step. Its bar is as thick as its count, with the share of the
  * previous step on it. What it lost since the previous step is drawn as a hatched ghost of the bar
  * that was there, on the free side of this one, with the share that is written on it. The step that
- * lost the biggest share is the one that stands out. The bar and what it lost are buttons that tell
+ * lost the most is the one that stands out. The bar and what it lost are buttons that tell
  * the chart what was clicked.
  */
 export const FunnelStepView = ({
@@ -223,6 +223,9 @@ export const FunnelStepView = ({
   const textFontSize = useEuiFontSize('s');
   const smallFontSize = useEuiFontSize('xs');
   const isVertical = orientation === 'vertical';
+  // The name and the count of a step are above its bar when the steps go right: the tooltip opens
+  // beside the bar then, and not over them. When the steps go down they are beside it.
+  const tooltipPosition = isVertical ? 'top' : 'right';
   const {
     index,
     step,
@@ -444,6 +447,7 @@ export const FunnelStepView = ({
         <div style={{ ...toStyle(lost), opacity, pointerEvents: 'auto' }} {...hoverDropoff}>
           <EuiToolTip
             display="block"
+            position={tooltipPosition}
             anchorProps={{ style: { display: 'block', width: '100%', height: '100%' } }}
             content={<TooltipContent layout={layout} text={text} part="dropoff" />}
           >
@@ -460,6 +464,7 @@ export const FunnelStepView = ({
       <div style={{ ...toStyle(bar), opacity, pointerEvents: 'auto' }} {...hoverStep}>
         <EuiToolTip
           display="block"
+          position={tooltipPosition}
           anchorProps={{ style: { display: 'block', width: '100%', height: '100%' } }}
           content={<TooltipContent layout={layout} text={text} part="step" />}
         >
