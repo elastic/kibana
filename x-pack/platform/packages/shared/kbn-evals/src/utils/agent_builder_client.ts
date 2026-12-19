@@ -9,6 +9,7 @@ import type { HttpHandler } from '@kbn/core/public';
 import type { ToolingLog } from '@kbn/tooling-log';
 import type { ChatCompletionTokenCount } from '@kbn/inference-common';
 import pRetry from 'p-retry';
+import { readServerSentEvents } from '../conversation/sse';
 
 export interface ConverseStep {
   type?: string;
@@ -132,6 +133,36 @@ const isConversationBusyError = (error: unknown): boolean => {
   return status === 409 && typeof message === 'string' && message.includes('conversationBusy');
 };
 
+/** The event that ended an Agent Builder turn. An interrupted turn ends with an `error`. */
+export type AgentBuilderTurnTerminal = 'round_complete' | 'error';
+
+export interface AgentBuilderExecutionStream {
+  /** The event that ended the turn; absent when the stream ended without one, such as a dropped connection. */
+  terminal?: AgentBuilderTurnTerminal;
+  /**
+   * The stream broke before Agent Builder closed it. A turn is only stored once its stream
+   * closes cleanly, so a dropped stream needs following even when `terminal` arrived.
+   */
+  dropped?: boolean;
+  error?: { code?: string; message: string };
+  conversationId?: string;
+  /** Events read in this stream. */
+  eventCount: number;
+}
+
+export interface AgentBuilderStartTurnParams extends AgentBuilderConverseParams {
+  /** Client-generated id of the turn. Agent Builder rejects a second turn with the same id. */
+  executionId: string;
+  /** Where the turn runs. When omitted, Agent Builder decides. */
+  executionMode?: 'local' | 'task_manager';
+  signal?: AbortSignal;
+}
+
+export interface AgentBuilderFollowParams {
+  executionId: string;
+  signal?: AbortSignal;
+}
+
 export interface AgentBuilderClient {
   createConversation(params: CreateAgentBuilderConversationParams): Promise<{ id: string }>;
   converse(params: AgentBuilderConverseParams): Promise<AgentBuilderClientResponse>;
@@ -141,7 +172,75 @@ export interface AgentBuilderClient {
    * synthesized message list.
    */
   getConversation<T = unknown>(conversationId: string): Promise<T>;
+  /**
+   * Starts a turn through `converse/async` under a client-generated execution id and reads
+   * its events until the stream ends. Never retried, so a turn is not started twice; follow
+   * the execution to recover from a dropped connection.
+   */
+  startTurn(params: AgentBuilderStartTurnParams): Promise<AgentBuilderExecutionStream>;
+  /**
+   * Reconnects to a running or finished turn and reads all its events, from the first, until
+   * the stream ends. Agent Builder ends it once the turn is stored.
+   */
+  followExecution(params: AgentBuilderFollowParams): Promise<AgentBuilderExecutionStream>;
+  /** Stops a running turn and waits until the interruption is recorded on the conversation. */
+  abortExecution(executionId: string): Promise<void>;
 }
+
+/** Matches Agent Builder's 400 for a repeated execution id. */
+export const isExecutionAlreadyExistsError = (error: unknown): boolean => {
+  if (!(error instanceof Error)) {
+    return false;
+  }
+  const { status } = error as Error & { status?: number };
+  return status === 400 && /Execution with id \S+ already exists/.test(error.message);
+};
+
+const readStringField = (value: unknown, field: string): string | undefined => {
+  if (typeof value !== 'object' || value === null) return undefined;
+  const fieldValue = (value as Record<string, unknown>)[field];
+  return typeof fieldValue === 'string' ? fieldValue : undefined;
+};
+
+const TERMINAL_EVENTS = new Set<string>(['round_complete', 'error']);
+const CONVERSATION_ID_EVENTS = new Set<string>(['conversation_id_set', 'conversation_created']);
+
+/**
+ * Reads an execution's events until the stream ends. A read error after the request
+ * succeeded is a dropped connection, reported as `dropped`.
+ */
+const consumeExecutionStream = async (
+  stream: AsyncIterable<Uint8Array | string>,
+  { signal }: { signal?: AbortSignal }
+): Promise<AgentBuilderExecutionStream> => {
+  const result: AgentBuilderExecutionStream = { eventCount: 0 };
+  try {
+    for await (const { event, data } of readServerSentEvents(stream)) {
+      result.eventCount += 1;
+      const payload =
+        typeof data === 'object' && data !== null && 'data' in data
+          ? (data as { data: unknown }).data
+          : data;
+      if (CONVERSATION_ID_EVENTS.has(event)) {
+        result.conversationId =
+          readStringField(payload, 'conversation_id') ?? result.conversationId;
+      }
+      if (TERMINAL_EVENTS.has(event)) {
+        result.terminal = event as AgentBuilderTurnTerminal;
+        if (event === 'error') {
+          const error = (data as { error?: { code?: string; message?: string } })?.error;
+          result.error = { code: error?.code, message: error?.message ?? 'Agent Builder error' };
+        }
+      }
+    }
+  } catch (error) {
+    if (signal?.aborted) {
+      throw error;
+    }
+    result.dropped = true;
+  }
+  return result;
+};
 
 export function createAgentBuilderClient({
   fetch,
@@ -304,5 +403,60 @@ export function createAgentBuilderClient({
     });
   };
 
-  return { createConversation, converse, getConversation };
+  const startTurn = async ({
+    agentId,
+    input,
+    conversationId,
+    promptResponses,
+    attachments,
+    executionId,
+    executionMode,
+    signal,
+  }: AgentBuilderStartTurnParams): Promise<AgentBuilderExecutionStream> => {
+    const stream = await fetch<AsyncIterable<Uint8Array>>('/api/agent_builder/converse/async', {
+      method: 'POST',
+      version: '2023-10-31',
+      rawResponse: true,
+      signal,
+      body: JSON.stringify({
+        agent_id: agentId,
+        connector_id: connectorId,
+        execution_id: executionId,
+        ...(promptResponses ? { prompts: promptResponses } : { input }),
+        ...(executionMode ? { _execution_mode: executionMode } : {}),
+        ...(conversationId ? { conversation_id: conversationId } : {}),
+        ...(attachments ? { attachments } : {}),
+      }),
+    });
+    return consumeExecutionStream(stream, { signal });
+  };
+
+  // Replays from the first event: Agent Builder counts stored events, which merge text chunks,
+  // so a count of received events can skip past the end of the turn.
+  const followExecution = async ({
+    executionId,
+    signal,
+  }: AgentBuilderFollowParams): Promise<AgentBuilderExecutionStream> => {
+    const stream = await fetch<AsyncIterable<Uint8Array>>(
+      `/internal/agent_builder/executions/${encodeURIComponent(executionId)}/follow`,
+      { method: 'GET', rawResponse: true, signal }
+    );
+    return consumeExecutionStream(stream, { signal });
+  };
+
+  const abortExecution = async (executionId: string): Promise<void> => {
+    await fetch(`/internal/agent_builder/executions/${encodeURIComponent(executionId)}/abort`, {
+      method: 'POST',
+      query: { wait_for_terminal: true },
+    });
+  };
+
+  return {
+    createConversation,
+    converse,
+    getConversation,
+    startTurn,
+    followExecution,
+    abortExecution,
+  };
 }
