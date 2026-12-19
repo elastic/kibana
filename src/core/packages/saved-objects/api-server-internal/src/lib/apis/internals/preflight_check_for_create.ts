@@ -7,7 +7,6 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { estypes } from '@elastic/elasticsearch';
 import { isNotFoundFromUnsupportedServer } from '@kbn/core-elasticsearch-server-internal';
 import { ACL_FIELD } from '@kbn/ols';
 import {
@@ -27,7 +26,7 @@ import { type Either, isLeft, isRight, left, right } from '@kbn/core-saved-objec
 import { findLegacyUrlAliases } from './find_legacy_url_aliases';
 import type { CreatePointInTimeFinderFn } from '../../point_in_time_finder';
 import type { RepositoryEsClient } from '../../repository_es_client';
-import { rawDocExistsInNamespaces } from '../utils';
+import { isFoundGetResponse, isMgetDoc, rawDocExistsInNamespaces } from '../utils';
 
 /**
  * If the object will be created in this many spaces (or "*" all current and future spaces), we use find to fetch all aliases.
@@ -86,10 +85,6 @@ interface ParsedObject {
   id: string;
   overwrite: boolean;
   spaces: Set<string>;
-}
-
-function isMgetDoc(doc?: estypes.MgetResponseItem<unknown>): doc is estypes.GetGetResult {
-  return Boolean(doc && 'found' in doc);
 }
 
 /**
@@ -173,8 +168,7 @@ export async function preflightCheckForCreate(params: PreflightCheckForCreatePar
       }
 
       let existingDocument: PreflightCheckForCreateResult['existingDocument'];
-      if (isMgetDoc(objectDoc) && objectDoc.found) {
-        // @ts-expect-error MultiGetHit._source is optional
+      if (isMgetDoc(objectDoc) && isFoundGetResponse(objectDoc)) {
         if (!rawDocExistsInNamespaces(registry, objectDoc, [...spaces])) {
           const error = {
             type: 'unresolvableConflict' as const,
