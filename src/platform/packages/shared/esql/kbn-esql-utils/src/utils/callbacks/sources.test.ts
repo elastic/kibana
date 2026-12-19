@@ -6,10 +6,11 @@
  * your election, the "Elastic License 2.0", the "GNU Affero General Public
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
-import { coreMock } from '@kbn/core/public/mocks';
+import { coreMock, securityServiceMock } from '@kbn/core/public/mocks';
 import type { ILicense } from '@kbn/licensing-types';
 import { SOURCES_TYPES, SOURCES_AUTOCOMPLETE_ROUTE, SOURCES_BY_NAME_ROUTE } from '@kbn/esql-types';
 import { getESQLSourcesByName, getIndicesList } from './sources';
+import { sha256 } from '../sha256';
 
 describe('getIndicesList', function () {
   it('should return also system indices with hidden flag on', async function () {
@@ -136,5 +137,47 @@ describe('getESQLSourcesByName', () => {
       }),
       signal: undefined,
     });
+  });
+});
+
+describe('sources browser cache', () => {
+  it('still fetches sources without caching when security is disabled', async () => {
+    const core = coreMock.createStart();
+    const sources = [{ name: 'logs', hidden: false }];
+    core.http.get.mockResolvedValue(sources);
+    core.security.authc.getCurrentUser.mockRejectedValue(new Error('No authenticated user'));
+    await expect(getIndicesList(core, false)).resolves.toEqual(sources);
+    expect(core.http.get).toHaveBeenCalledWith(
+      `${SOURCES_AUTOCOMPLETE_ROUTE}local`,
+      expect.objectContaining({ headers: undefined })
+    );
+  });
+
+  it('partitions requests by user and preserves routing and cancellation', async () => {
+    const core = coreMock.createStart();
+    core.http.get.mockResolvedValue([]);
+    const signal = new AbortController().signal;
+    for (const profileUid of ['user-a', 'user-b']) {
+      core.security.authc.getCurrentUser.mockResolvedValue(
+        securityServiceMock.createMockAuthenticatedUser({ profile_uid: profileUid })
+      );
+      await getIndicesList(core, true, signal, '_alias:production');
+      expect(core.http.get).toHaveBeenLastCalledWith(`${SOURCES_AUTOCOMPLETE_ROUTE}all`, {
+        signal,
+        query: { projectRouting: '_alias:production' },
+        headers: { 'user-hash': await sha256(profileUid) },
+        cache: undefined,
+      });
+    }
+  });
+
+  it('forces browser revalidation after a lookup index is created', async () => {
+    const core = coreMock.createStart();
+    core.http.get.mockResolvedValue([]);
+    await getIndicesList(core, false, undefined, undefined, true);
+    expect(core.http.get).toHaveBeenCalledWith(
+      `${SOURCES_AUTOCOMPLETE_ROUTE}local`,
+      expect.objectContaining({ cache: 'no-cache' })
+    );
   });
 });

@@ -52,6 +52,32 @@ describe('shared sources cache', () => {
     expect(getESQLSourcesMock).toHaveBeenCalledTimes(1);
   });
 
+  it('replaces cached sources and forces browser revalidation when requested', async () => {
+    const refreshed = [...logs, { name: 'new-lookup', hidden: false }];
+    getESQLSourcesMock.mockResolvedValueOnce(logs).mockResolvedValueOnce(refreshed);
+    await fetchFor({}, '_alias:_origin');
+
+    const result = await fetchSharedSources({
+      core,
+      consumer: {},
+      projectRouting: '_alias:_origin',
+      forceRefresh: true,
+    });
+
+    expect(result).toBe(refreshed);
+    expect(getESQLSourcesMock).toHaveBeenLastCalledWith(
+      core,
+      undefined,
+      undefined,
+      expect.any(AbortSignal),
+      '_alias:_origin',
+      true
+    );
+    expect(await fetchFor({}, '_alias:_origin')).toBe(refreshed);
+    expect(getLoadedSharedSources('_alias:_origin')).toBe(refreshed);
+    expect(getESQLSourcesMock).toHaveBeenCalledTimes(2);
+  });
+
   it('fetches the sources separately for each project routing', async () => {
     getESQLSourcesMock.mockResolvedValue(logs);
 

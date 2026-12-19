@@ -272,6 +272,7 @@ export const useQueryValidation = ({
       // forces refresh
       clearSharedSources();
       caches.sourcesByName.cache.clear?.();
+      await esqlCallbacks.getSources?.({ forceRefresh: true });
       if (getJoinIndicesCallback) {
         await getJoinIndicesCallback({ forceRefresh: true });
       }
@@ -280,7 +281,7 @@ export const useQueryValidation = ({
       // but the lookup index was created
       await queryValidation();
     },
-    [caches.sourcesByName, getJoinIndicesCallback, onQueryUpdate, queryValidation]
+    [caches.sourcesByName, esqlCallbacks, getJoinIndicesCallback, onQueryUpdate, queryValidation]
   );
 
   // Re-validate when the project picker selection changes. useObservable causes a re-render
