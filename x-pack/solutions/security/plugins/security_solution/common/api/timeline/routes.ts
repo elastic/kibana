@@ -13,6 +13,7 @@ export {
   ResponseNote,
 } from './persist_note/persist_note_route.gen';
 export {
+  BulkCreateAlertNotesByNotes,
   BulkCreateAlertNotesRequestBody,
   BulkCreateAlertNotesResponse,
   BulkCreateAlertNotesResult,

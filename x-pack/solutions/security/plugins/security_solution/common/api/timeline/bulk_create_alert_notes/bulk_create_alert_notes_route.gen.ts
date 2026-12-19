@@ -17,6 +17,11 @@
 import { z, lazySchema } from '@kbn/zod/v4';
 import { isNonEmptyString } from '@kbn/zod-helpers/v4';
 
+import {
+  RuntimeFieldType,
+  RuntimeFieldMapping,
+} from '../../detection_engine/model/runtime_field_mapping.gen';
+
 export const BulkCreateAlertNotesEntry = lazySchema(() =>
   z.object({
     /**
@@ -39,6 +44,66 @@ export const BulkCreateAlertNotesEntry = lazySchema(() =>
   })
 );
 export type BulkCreateAlertNotesEntry = z.infer<typeof BulkCreateAlertNotesEntry>;
+
+export const BulkCreateAlertNotesByNotes = lazySchema(() =>
+  z
+    .object({
+      /**
+       * The notes to create, each with the alerts it goes on.
+       */
+      notes: z
+        .array(BulkCreateAlertNotesEntry)
+        .min(1)
+        .max(2000)
+        .describe('The notes to create, each with the alerts it goes on.'),
+    })
+    .strict()
+);
+export type BulkCreateAlertNotesByNotes = z.infer<typeof BulkCreateAlertNotesByNotes>;
+
+export const BulkCreateAlertNotesByQuery = lazySchema(() =>
+  z
+    .object({
+      /**
+       * Elasticsearch query that selects the alerts to add `note` to.
+       */
+      query: z
+        .object({})
+        .catchall(z.unknown())
+        .describe('Elasticsearch query that selects the alerts to add `note` to.'),
+      /**
+       * Map of field name to runtime field type, for fields that `query` references. Kibana reads each value from the alert `_source`. Use `runtime_mappings` instead when a field needs a script. Combined with `runtime_mappings`, at most 100 unique field names.
+       */
+      runtime_fields: z
+        .object({})
+        .catchall(RuntimeFieldType)
+        .optional()
+        .describe(
+          'Map of field name to runtime field type, for fields that `query` references. Kibana reads each value from the alert `_source`. Use `runtime_mappings` instead when a field needs a script. Combined with `runtime_mappings`, at most 100 unique field names.'
+        ),
+      /**
+       * Use this when `query` references fields that are not in the alerts index mapping, for example data view runtime fields with a Painless script. Unlike `runtime_fields`, Elasticsearch runs your script at query time instead of reading the value from `_source`. Combined with `runtime_fields`, at most 100 unique field names.
+       */
+      runtime_mappings: z
+        .object({})
+        .catchall(RuntimeFieldMapping)
+        .optional()
+        .describe(
+          'Use this when `query` references fields that are not in the alerts index mapping, for example data view runtime fields with a Painless script. Unlike `runtime_fields`, Elasticsearch runs your script at query time instead of reading the value from `_source`. Combined with `runtime_fields`, at most 100 unique field names.'
+        ),
+      /**
+       * The text of the note to add to every alert that `query` matches.
+       */
+      note: z
+        .string()
+        .min(1)
+        .max(60000)
+        .superRefine(isNonEmptyString)
+        .describe('The text of the note to add to every alert that `query` matches.'),
+    })
+    .strict()
+);
+export type BulkCreateAlertNotesByQuery = z.infer<typeof BulkCreateAlertNotesByQuery>;
 
 /**
  * A note that was created on an alert.
@@ -102,16 +167,7 @@ export const BulkCreateAlertNotesResult = lazySchema(() =>
 export type BulkCreateAlertNotesResult = z.infer<typeof BulkCreateAlertNotesResult>;
 
 export const BulkCreateAlertNotesRequestBody = lazySchema(() =>
-  z.object({
-    /**
-     * The notes to create, each with the alerts it goes on.
-     */
-    notes: z
-      .array(BulkCreateAlertNotesEntry)
-      .min(1)
-      .max(2000)
-      .describe('The notes to create, each with the alerts it goes on.'),
-  })
+  z.union([BulkCreateAlertNotesByNotes, BulkCreateAlertNotesByQuery])
 );
 export type BulkCreateAlertNotesRequestBody = z.infer<typeof BulkCreateAlertNotesRequestBody>;
 export type BulkCreateAlertNotesRequestBodyInput = z.input<typeof BulkCreateAlertNotesRequestBody>;
