@@ -318,6 +318,9 @@ export const ApiKeysTable: FunctionComponent<ApiKeysTableProps> = ({
                 expired: {
                   type: 'boolean',
                 },
+                creation: {
+                  type: 'date',
+                },
               },
             },
           }}
