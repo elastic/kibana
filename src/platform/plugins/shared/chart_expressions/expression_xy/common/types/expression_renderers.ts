@@ -23,6 +23,16 @@ export type XYOverlayDatum = DatatableRow;
 
 export type XYOverlayAccessor = string | ((datum: XYOverlayDatum) => number);
 
+export interface XYOverlayTooltipPoint {
+  readonly datum: XYOverlayDatum;
+  readonly formattedValue: string;
+}
+
+export interface XYOverlayTooltipRow {
+  readonly label: string;
+  readonly value: string;
+}
+
 /**
  * Points drawn over the chart on the Y axis of the data layer `layerId`.
  * Overlays are provided at render time and never persisted.
@@ -35,6 +45,8 @@ export interface XYPointsOverlay {
   readonly data: XYOverlayDatum[];
   readonly xAccessor: XYOverlayAccessor;
   readonly yAccessor: XYOverlayAccessor;
+  /** Rows of the custom tooltip shown for a hovered point, in place of the default one. */
+  readonly getTooltipRows?: (point: XYOverlayTooltipPoint) => readonly XYOverlayTooltipRow[];
   /** Whether a click on a point is handled; only then does it take priority over the base series. */
   readonly clickable: boolean;
 }

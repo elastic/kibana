@@ -58,6 +58,7 @@ const table: Datatable = {
 describe('createExemplarsOverlayProvider', () => {
   const provider = createExemplarsOverlayProvider({
     isEnabled: () => true,
+    getDateFormat: () => 'YYYY',
     onExemplarClick: jest.fn(),
   });
 
@@ -84,6 +85,7 @@ describe('createExemplarsOverlayProvider', () => {
       let isEnabled = false;
       const flaggedProvider = createExemplarsOverlayProvider({
         isEnabled: () => isEnabled,
+        getDateFormat: () => 'YYYY',
         onExemplarClick: jest.fn(),
       });
       const context = getContext(METRICS_GRID_CONTEXT);
@@ -98,6 +100,7 @@ describe('createExemplarsOverlayProvider', () => {
     const onExemplarClick = jest.fn();
     const clickableProvider = createExemplarsOverlayProvider({
       isEnabled: () => true,
+      getDateFormat: () => 'YYYY',
       onExemplarClick,
     });
     const executeEsql = jest.fn().mockResolvedValue(table);
@@ -112,11 +115,11 @@ describe('createExemplarsOverlayProvider', () => {
 
     expect(executeEsql).toHaveBeenCalledWith(
       getExemplarsQuery(TS_QUERY),
-      expect.objectContaining({ title: 'Exemplars' })
+      expect.objectContaining({ title: 'Exemplar' })
     );
     expect(overlay).toEqual({
       type: 'points',
-      title: 'Exemplars',
+      title: 'Exemplar',
       data: [table.rows[0]],
       xAccessor: expect.any(Function),
       yAccessor: 'value',
@@ -137,5 +140,11 @@ describe('createExemplarsOverlayProvider', () => {
       value: 0.003,
       fields: expect.objectContaining({ trace_id: 'abc' }),
     });
+  });
+
+  it('describes an exemplar in its tooltip with the date format it is given', () => {
+    expect(
+      provider.getTooltipRows?.({ datum: table.rows[0], formattedValue: '3 ms' })
+    ).toContainEqual({ label: 'timestamp', value: '2026' });
   });
 });

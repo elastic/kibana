@@ -16,6 +16,8 @@ export const VALUE_COLUMN = 'value';
 export const TRACE_ID_COLUMN = 'trace_id';
 export const SPAN_ID_COLUMN = 'span_id';
 export const SOURCE_COLUMN = '_source';
+export const METRIC_NAME_COLUMN = 'metric_name';
+export const RESOURCE_COLUMN = 'resource';
 
 /**
  * Exemplar data streams ES writes to, such as `exemplars-generic.otel-default` and

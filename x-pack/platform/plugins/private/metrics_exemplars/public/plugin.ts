@@ -63,6 +63,7 @@ export class MetricsExemplarsPlugin implements Plugin<
     lens.registerXYOverlayProvider(
       createExemplarsOverlayProvider({
         isEnabled: () => this.isExemplarsEnabled(),
+        getDateFormat: () => this.coreStart?.uiSettings.get('dateFormat'),
         onExemplarClick: (exemplar) => {
           void this.openExemplarFlyout(exemplar);
         },
