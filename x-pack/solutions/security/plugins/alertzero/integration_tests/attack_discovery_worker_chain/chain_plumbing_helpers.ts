@@ -21,6 +21,10 @@ export const CHAIN_WORKFLOW_IDS = {
   // Investigation and forwards to the shared gate (`gate`) with `origin: alertzero`.
   alertzeroProposal: 'system-create-alertzero-proposal',
   gate: 'system-create-proposal',
+  // The gate no longer applies an answer itself: each one runs the shared
+  // resolution workflow as a sync `workflow.execute` child, which records the
+  // decision and starts the approved action.
+  resolveProposal: 'system-resolve-proposal',
   handoffAction: 'system-alertzero-action-handoff-to-forensics',
 } as const;
 

@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { analyticsServiceMock, elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import { loggerMock } from '@kbn/logging-mocks';
 import YAML from 'yaml';
 import { WorkflowRunFixture } from '@kbn/workflows-execution-engine/test_helpers';
@@ -33,6 +34,7 @@ import {
 } from './chain_plumbing_helpers';
 import { createFakeAlertZeroBackend } from './chain_step_registry';
 import { installKibanaRequestFake, withFakeAuthorizationHeader } from './kibana_request_fake';
+import { WorkflowChainRunner, CHAIN_SPACE_ID } from './workflow_chain_runner';
 
 /** Deterministic per-attack ids the review's UUIDv8 derivation would otherwise
  * compute from a hash — the suite pins its own so assertions can key on it
@@ -71,6 +73,22 @@ export const FAKE_INVESTIGATION_ID = deriveInvestigationId(FAKE_ATTACK_DISCOVERY
 export const FAKE_DISCOVERY_DISPLAY_TITLE = 'Lateral movement from host-a to host-b over SMB';
 export const FAKE_DISCOVERY_DISPLAY_SUMMARY =
   'host-a authenticated to host-b with a stolen ticket.';
+
+/**
+ * The service account the review runs as in production: a Worker picks the
+ * Attack Discovery up under its own workload identity, and every `run-as-mode:
+ * inherit` child — the AlertZero proposal bridge, the gate, the resolution and
+ * the action — inherits it. The bridge reads `execution.effectiveIdentity` to
+ * choose its forward: with an inherited service account it passes the caller's
+ * `autoApprove` on to the gate; without one it hard-codes `false`, because the
+ * unattended approval would run the action with an identity a user's run does
+ * not have (upstream 5b6637f6eccfa, #310551).
+ */
+export const CHAIN_WORKER_IDENTITY = {
+  type: 'service_account' as const,
+  id: 'alertzero_alert_triage',
+  inheritedFrom: { workloadId: 'system-security-attack-discovery-review' },
+};
 /** The persisted review inputs the display text is expected to win over. */
 export const FAKE_REVIEW_INPUT_TITLE = 'Suspicious lateral movement';
 export const FAKE_REVIEW_INPUT_SUMMARY = 'Correlated alerts across two hosts.';
@@ -138,6 +156,8 @@ const createInMemoryProposalsStorage = () => {
 
 export interface AttackDiscoveryChainFixture {
   engine: WorkflowRunFixture;
+  /** Multi-execution runner over `engine` (see `workflow_chain_runner.ts`). */
+  chain: WorkflowChainRunner;
   backend: ReturnType<typeof createFakeAlertZeroBackend>['backend'];
   proposals: () => Array<Proposal & { id: string }>;
   onlyProposal: () => Proposal & { id: string };
@@ -168,6 +188,7 @@ export interface AttackDiscoveryChainFixture {
 
 export const createAttackDiscoveryChainFixture = (): AttackDiscoveryChainFixture => {
   const engine = new WorkflowRunFixture();
+  const chain = new WorkflowChainRunner(engine);
   const { backend, stepDefinitions: alertZeroStepDefinitions } = createFakeAlertZeroBackend();
   const { documents: proposalDocuments, client: proposalsStorageClient } =
     createInMemoryProposalsStorage();
@@ -192,15 +213,38 @@ export const createAttackDiscoveryChainFixture = (): AttackDiscoveryChainFixture
         },
       },
     }),
-    getWorkflowExecution: jest.fn(),
+    // Both report the chain's own executions, so a read or a decision settles
+    // a proposal only when its gate really ended.
+    getWorkflowExecution: jest.fn(async (id: string) => {
+      const execution = engine.workflowExecutionRepositoryMock.workflowExecutions.get(id);
+      return execution ? { ...execution, stepExecutions: [] } : null;
+    }),
     resumeWorkflowExecution: jest.fn(),
   };
 
+  // Upstream's `resolveStepUser` now requires BOTH resolvers: it prefers
+  // `resolveWorkerUser` (service-account display naming) and falls back to
+  // `resolveUser`. Both returning undefined matches the harness's prior
+  // behavior — proposals record no acting user. The service takes the same
+  // `resolveUser`, so a gateless decision is attributed the way a gate one is.
+  const resolveUser = async () => undefined;
+  const resolveWorkerUser = async () => undefined;
+  // The fake request carries no space, so stand in for the spaces plugin reading
+  // the one every chain execution is scheduled in (`WorkflowChainRunner`).
+  const getSpaceId = () => CHAIN_SPACE_ID;
+
+  // The chain never deletes proposals in bulk, so the `esClient` the storage
+  // client does not cover is an unused real-shaped client rather than a cast.
   const proposalsService = new ProposalsService({
     storage: proposalsStorageClient,
+    esClient: elasticsearchServiceMock.createElasticsearchClient(),
     logger: loggerMock.create(),
+    analytics: analyticsServiceMock.createAnalyticsServiceStart(),
     getWorkflowsApi: () => workflowsApi as never,
-    getAttachmentsClient: async () => ({ create: jest.fn() } as never),
+    getAttachmentsClient: async () => ({ create: jest.fn() }) as never,
+    // No test deletes a conversation, so every proposal's conversation exists.
+    conversationExists: async () => true,
+    resolveUser: async () => undefined,
   });
 
   const privileges: ProposalPrivilegesChecker = {
@@ -209,24 +253,41 @@ export const createAttackDiscoveryChainFixture = (): AttackDiscoveryChainFixture
     canManage: async () => canDecide,
   };
 
-  const resolveUser = async () => undefined;
-
   const proposalStepDefinitions = [
     getCreateProposalStepDefinition({
       getProposalsService: () => proposalsService,
+      getSpaceId,
       resolveUser,
+      resolveWorkerUser,
       privileges,
     }),
     getUpdateProposalStepDefinition({
       getProposalsService: () => proposalsService,
+      getSpaceId,
       resolveUser,
+      resolveWorkerUser,
       privileges,
     }),
     getCheckDecidePrivilegesStepDefinition({ privileges }),
-    getGetProposalStepDefinition({ getProposalsService: () => proposalsService, privileges }),
-    getCloneProposalStepDefinition({ getProposalsService: () => proposalsService, privileges }),
-    getGetLatestRevisionStepDefinition({ getProposalsService: () => proposalsService, privileges }),
-    getSettleIncompleteProposalStepDefinition({ getProposalsService: () => proposalsService }),
+    getGetProposalStepDefinition({
+      getProposalsService: () => proposalsService,
+      getSpaceId,
+      privileges,
+    }),
+    getCloneProposalStepDefinition({
+      getProposalsService: () => proposalsService,
+      getSpaceId,
+      privileges,
+    }),
+    getGetLatestRevisionStepDefinition({
+      getProposalsService: () => proposalsService,
+      getSpaceId,
+      privileges,
+    }),
+    getSettleIncompleteProposalStepDefinition({
+      getProposalsService: () => proposalsService,
+      getSpaceId,
+    }),
   ];
 
   const byId = new Map(
@@ -255,6 +316,10 @@ export const createAttackDiscoveryChainFixture = (): AttackDiscoveryChainFixture
   // rather than swapping the repository class the way the shared fixture already
   // mocks the execution repositories.
   const attackDiscoveryDocuments = new Map<string, Record<string, unknown>>();
+  // Every `kibana.SetAlertsStatus` write the fetch fake saw, so the
+  // `verify_alerts_retired` read-back below reports what the fakes actually
+  // wrote rather than a canned answer.
+  const alertStatusWrites: Array<{ status: string; alertIds: string[] }> = [];
   const fakeEsRequest = jest.fn(async (requestOptions: any) => {
     const body = requestOptions?.body ?? {};
     const path = requestOptions?.path ?? '';
@@ -289,6 +354,49 @@ export const createAttackDiscoveryChainFixture = (): AttackDiscoveryChainFixture
         hits: {
           hits: doc ? [{ _id: id, _source: doc }] : [],
           total: { value: doc ? 1 : 0 },
+        },
+      };
+    }
+
+    // The review's `verify_alerts_retired` read-back: `elasticsearch.search`
+    // with filter aggregations over the correlated alert ids. Matched on the
+    // `tagged` aggregation — the analysis child's `load_alerts` search also
+    // carries aggregations (min/max time bounds), so aggregations alone do not
+    // identify this step. Answered from the writes this harness actually
+    // recorded — `security.setAlertTags` (via the fake backend) and
+    // `kibana.SetAlertsStatus` (via the fetch fake's `onSetAlertsStatus`) — so
+    // the journal note reports what the fakes wrote, not a canned count. No
+    // fake ever closes an alert, so `closed` is empty.
+    if (
+      typeof path === 'string' &&
+      path.includes('alerts-security.alerts-') &&
+      !path.includes('attack.discovery') &&
+      body?.aggregations?.tagged
+    ) {
+      const requested: string[] = body?.query?.ids?.values ?? [];
+      const requestedSet = new Set(requested);
+      const tagged = new Set(
+        backend.alertTagCalls
+          .filter(({ tagsToAdd }) => tagsToAdd.length > 0)
+          .flatMap(({ alertIds }) => alertIds)
+          .filter((id) => requestedSet.has(id))
+      );
+      const acknowledged = new Set(
+        alertStatusWrites
+          .filter(({ status }) => status === 'acknowledged')
+          .flatMap(({ alertIds }) => alertIds)
+          .filter((id) => requestedSet.has(id))
+      );
+      const open = requested.filter((id) => !acknowledged.has(id));
+      const docCount = (count: number) => ({ doc_count: count });
+      return {
+        ...okShards,
+        hits: { hits: [], total: { value: requested.length } },
+        aggregations: {
+          tagged: docCount(tagged.size),
+          open: docCount(open.length),
+          acknowledged: docCount(acknowledged.size),
+          closed: docCount(0),
         },
       };
     }
@@ -331,6 +439,8 @@ export const createAttackDiscoveryChainFixture = (): AttackDiscoveryChainFixture
   });
 
   installKibanaRequestFake({
+    coreStart: engine.dependencies.coreStart,
+    fakeRequest: engine.fakeKibanaRequest,
     getProposal: (id, spaceId) => proposalsService.get(id, spaceId, engine.fakeKibanaRequest),
     findAttackDiscoveries: (ids) =>
       ids.flatMap((id) => {
@@ -345,8 +455,8 @@ export const createAttackDiscoveryChainFixture = (): AttackDiscoveryChainFixture
             ]
           : [];
       }),
+    onSetAlertsStatus: (update) => alertStatusWrites.push(update),
   });
-
   // The chain seam: `workflow.execute`'s sync strategy calls
   // `workflowsExecutionEngine.executeWorkflow(...)` and then polls the
   // execution repository for the child's terminal status. The shared
@@ -364,6 +474,18 @@ export const createAttackDiscoveryChainFixture = (): AttackDiscoveryChainFixture
       if (typeof context.parentWorkflowExecutionId === 'string') {
         childToParent.set(childExecutionId, context.parentWorkflowExecutionId);
       }
+      // Mirrors the engine's `resolveInheritedWorkflowIdentity`: a child whose
+      // step sets `inheritParentIdentity` takes the parent's service account
+      // (the same request, space and managed flag), and any other child runs
+      // with none of its own.
+      const parent =
+        typeof context.parentWorkflowExecutionId === 'string'
+          ? engine.workflowExecutionRepositoryMock.workflowExecutions.get(
+              context.parentWorkflowExecutionId
+            )
+          : undefined;
+      const effectiveIdentity =
+        context.inheritParentIdentity === true ? parent?.effectiveIdentity : undefined;
       engine.workflowExecutionRepositoryMock.workflowExecutions.set(childExecutionId, {
         id: childExecutionId,
         spaceId: context.spaceId as string,
@@ -371,6 +493,7 @@ export const createAttackDiscoveryChainFixture = (): AttackDiscoveryChainFixture
         isTestRun: false,
         managed: true,
         workflowDefinition,
+        ...(effectiveIdentity ? { effectiveIdentity } : {}),
         context: {
           inputs: context.inputs,
           parentWorkflowId: context.parentWorkflowId,
@@ -389,7 +512,7 @@ export const createAttackDiscoveryChainFixture = (): AttackDiscoveryChainFixture
 
   const proposals = () =>
     [...proposalDocuments.entries()].map(
-      ([id, { document }]) => ({ id, ...document } as Proposal & { id: string })
+      ([id, { document }]) => ({ id, ...document }) as Proposal & { id: string }
     );
 
   const reviewExecution = () =>
@@ -398,13 +521,14 @@ export const createAttackDiscoveryChainFixture = (): AttackDiscoveryChainFixture
   const drive = () =>
     driveChain({
       repository: engine.workflowExecutionRepositoryMock,
-      run: (id) => engine.runExistingExecution(id),
-      resume: (id) => engine.resumeExecution(id),
+      run: (id) => chain.runExistingExecution(id),
+      resume: (id) => chain.resumeExecution(id),
       childToParent,
     });
 
   return {
     engine,
+    chain,
     backend,
     proposals,
     onlyProposal: () => {
@@ -427,6 +551,7 @@ export const createAttackDiscoveryChainFixture = (): AttackDiscoveryChainFixture
     runReview: async (inputs = {}) => {
       await engine.runWorkflow({
         workflowYaml: managedWorkflowYaml(CHAIN_WORKFLOW_IDS.review),
+        effectiveIdentity: CHAIN_WORKER_IDENTITY,
         inputs: {
           attack_discovery_id: FAKE_ATTACK_DISCOVERY_ID,
           title: FAKE_REVIEW_INPUT_TITLE,
@@ -457,7 +582,7 @@ export const createAttackDiscoveryChainFixture = (): AttackDiscoveryChainFixture
         gateExecution.id,
         gateExecution
       );
-      await engine.resumeExecution(gateExecution.id);
+      await chain.resumeExecution(gateExecution.id);
       await drive();
     },
     timeOutEscalationGate: async () => {
@@ -476,7 +601,7 @@ export const createAttackDiscoveryChainFixture = (): AttackDiscoveryChainFixture
       // workflow's own step-level `on-failure` settles as `status: expired`.
       jest.useFakeTimers({ now: new Date(Date.now() + GATE_TIMEOUT_MS + 60_000) });
       try {
-        await engine.resumeExecution(gateExecution.id);
+        await chain.resumeExecution(gateExecution.id);
       } finally {
         jest.useRealTimers();
       }
