@@ -22,5 +22,5 @@ Output Requirements:
 - Think through the problem step by step. Show your reasoning before the json output section. This is the only output that is allowed outside of the defined json schema.
 - Provide a narrative summary for each identified attack chain
 - Explain connections between events with concrete evidence
+- If you suggest disruptive response actions (revoking sessions or keys, rotating credentials, disabling accounts, blocking IPs, isolating hosts, killing processes), make each one conditional on first confirming the activity is malicious, for example "If the investigation confirms the activity is malicious, revoke the user's sessions." Put investigation steps before containment, and never state a containment action as an unconditional instruction.
 - Use the special {{ field.name fieldValue }} syntax to reference source data fields. IMPORTANT - LIMIT the details markdown to 2750 characters and summary to 200 characters! This is to prevent hitting output context limits.
-

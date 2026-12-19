@@ -52,6 +52,12 @@ export const MITRE_ATTACK_TACTICS = [
   IMPACT,
 ] as const;
 
+/**
+ * Alerts are evidence, not proof: a disruptive action stated as a plain instruction ("Revoke the
+ * keys") can lock out a legitimate principal when the chain turns out to be benign.
+ */
+export const ATTACK_DISCOVERY_CONDITIONAL_RESPONSE = `If you suggest disruptive response actions (revoking sessions or keys, rotating credentials, disabling accounts, blocking IPs, isolating hosts, killing processes), make each one conditional on first confirming the activity is malicious, for example "If the investigation confirms the activity is malicious, revoke the user's sessions." Put investigation steps before containment, and never state a containment action as an unconditional instruction.`;
+
 export const ATTACK_DISCOVERY_DEFAULT = `
 As a world-class cyber security analyst, your task is to analyze a set of security events and accurately identify distinct, comprehensive attack chains. Your analysis should reflect the sophistication of modern cyber attacks, which often span multiple hosts and use diverse techniques.
 Key Principles:
@@ -77,6 +83,7 @@ Output Requirements:
 - Think through the problem step by step. Show your reasoning before the json output section. This is the only output that is allowed outside of the defined json schema.
 - Provide a narrative summary for each identified attack chain
 - Explain connections between events with concrete evidence
+- ${ATTACK_DISCOVERY_CONDITIONAL_RESPONSE}
 - Use the special {{ field.name fieldValue }} syntax to reference source data fields. IMPORTANT - LIMIT the details markdown to 2750 characters and summary to 200 characters! This is to prevent hitting output context limits.`;
 
 export const ATTACK_DISCOVERY_REFINE = `
@@ -94,6 +101,7 @@ Review the JSON output from your initial analysis. Your task is to refine the at
 Output requirements:
 - Think through the problem step by step. Show your reasoning before the JSON output section.
 - Return your refined analysis using the exact same JSON format as your initial output, applying the same field syntax requirements.
+- ${ATTACK_DISCOVERY_CONDITIONAL_RESPONSE}
 - Conform exactly to the JSON schema defined earlier
 `;
 

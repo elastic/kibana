@@ -242,14 +242,31 @@ const JUDGEMENT_CUE = new RegExp(
 );
 const ADJECTIVE_CUE = new RegExp(`\\b(?:if|once)\\s+(?:\\w+\\s+)?${SUSPECT_ADJECTIVE}`, 'i');
 /**
- * "known" counts only before the identity it qualifies ("a known gateway"); a bare "is not known"
- * ("if the root cause is not known") is missing knowledge, not a finding about the entity.
+ * "known" counts before the identity it qualifies ("a known gateway"), and before a named party or
+ * role ("not known to the team", "known by the owner", "known as a build server"). It is missing
+ * knowledge, not a finding about the entity, when bare ("if the root cause is not known"), followed
+ * by "yet", or followed by nobody in particular ("known to us", "known by anyone", "known as of now").
+ * "known as a malicious host", "known as a threat" and "known as a C2 server" name a finding, so
+ * they are not a legitimacy cue either. Followed by a defensive-work word, the suspect noun names
+ * a benign role instead ("a threat intel feed", "a malware analysis sandbox", "a C2 emulation server").
  */
-const LEGITIMATE_ADJECTIVE =
-  '(?:sanctioned|approved|authori[sz]ed|legitimate|known(?=\\s+(?!(?:to|by|at|yet|for|whether|if|and|or|but|in|as)\\b)[A-Za-z])|recogni[sz]ed|trusted|expected|allow-?listed|whitelisted)';
+const DEFENSIVE_MODIFIER =
+  '(?:intel|intelligence|feeds?|hunt|hunting|hunters?|teams?|analysis|analysts?|research|researchers?|emulation|simulation|detection|sandbox(?:es)?|labs?|testing|modell?ing)';
+const SUSPECT_NOUN = `(?:threats?|attackers?|adversar(?:y|ies)|c2|command[- ]and[- ]control|malware|botnets?|bad actors?|backdoors?|implants?)\\b(?!\\s+${DEFENSIVE_MODIFIER}\\b)`;
+const PARTY_DETERMINER = '(?:the|a|an|its|their|our|his|her|your)\\b';
+const KNOWN_TO_PARTY = `(?:(?:to|by)\\s+${PARTY_DETERMINER}|as\\s+${PARTY_DETERMINER}(?!(?:\\s+[\\w-]+){0,2}?\\s+${SUSPECT_NOUN}))(?!\\s+${SUSPECT_ADJECTIVE})(?![^,.;:]*\\byet\\b)`;
+const LEGITIMATE_ADJECTIVE = `(?:sanctioned|approved|authori[sz]ed|legitimate|known(?=\\s+(?:${KNOWN_TO_PARTY}|(?!(?:to|by|as|at|yet|for|whether|if|and|or|but|in)\\b)[A-Za-z]))|recogni[sz]ed|trusted|expected|allow-?listed|whitelisted)`;
 /** The same finding stated as a negated legitimacy: "if the IP is not a sanctioned gateway". */
 const NEGATED_LEGITIMACY_CUE = new RegExp(
   `\\bif\\b.*\\b(?:is|are|was|were)(?:\\s+not|n't)\\s+(?:(?:a|an|the|one of the)\\s+)?(?:\\w+\\s+)?${LEGITIMATE_ADJECTIVE}\\b`,
+  'i'
+);
+/**
+ * Missing knowledge about the incident itself, even when it names a party: "if the root cause is
+ * not known to the team" waits on nothing about the entity's legitimacy.
+ */
+const MISSING_INCIDENT_KNOWLEDGE = new RegExp(
+  `\\bif\\s+(?:the|its|their)\\s+(?:root\\s+)?(?:cause|scope|impact|origin|extent|reason|motive|intent|purpose|severity|timeline|(?:attack\\s+)?vector)\\s+(?:is|are|was|were)(?:\\s+not|n't)\\s+known\\b`,
   'i'
 );
 /**
@@ -432,7 +449,7 @@ const isCue = (clause: string, previousSentence: string): boolean =>
   (VERIFICATION_CUE.test(clause) && !UNLESS_FINDING.test(clause)) ||
   JUDGEMENT_CUE.test(clause) ||
   ADJECTIVE_CUE.test(clause) ||
-  NEGATED_LEGITIMACY_CUE.test(clause) ||
+  (NEGATED_LEGITIMACY_CUE.test(clause) && !MISSING_INCIDENT_KNOWLEDGE.test(clause)) ||
   SHOULD_PROVE_CUE.test(clause) ||
   isAnaphoricCue(clause, previousSentence);
 
