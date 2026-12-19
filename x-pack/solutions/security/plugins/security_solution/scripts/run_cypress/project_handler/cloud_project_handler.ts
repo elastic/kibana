@@ -40,42 +40,12 @@ export class CloudHandler extends ProjectHandler {
       body.product_types = productTypes;
     }
 
-    // The qualityGate variable has been added here to ensure that when the quality gate runs, there will be
-    // no kibana image override unless it is running for the daily monitoring.
-    // The tests will be executed against the commit which is already promoted to QA.
-    const monitoringQualityGate =
-      process.env.KIBANA_MKI_QUALITY_GATE_MONITORING &&
-      process.env.KIBANA_MKI_QUALITY_GATE_MONITORING === '1';
-    const qualityGate =
-      process.env.KIBANA_MKI_QUALITY_GATE &&
-      process.env.KIBANA_MKI_QUALITY_GATE === '1' &&
-      !monitoringQualityGate;
-
-    // KIBANA_DOCKER_IMAGE takes highest priority -- it is a fully qualified image tag.
-    const dockerImageOverride = process.env.KIBANA_DOCKER_IMAGE;
-    const commitOverride = commit && commit !== '' ? commit : process.env.KIBANA_MKI_IMAGE_COMMIT;
-
-    if (dockerImageOverride && !qualityGate) {
-      this.log.info(`Overriding Kibana image with KIBANA_DOCKER_IMAGE: ${dockerImageOverride}`);
-      body.overrides = {
-        kibana: {
-          docker_image: dockerImageOverride,
-        },
-      };
-    } else if (commitOverride && !qualityGate) {
-      const kibanaOverrideImage = `${commitOverride?.substring(0, 12)}`;
-      this.log.info(`Kibana Image Commit under test: ${process.env.KIBANA_MKI_IMAGE_COMMIT}!`);
-      this.log.info(
-        `Overriding Kibana image in the MKI with docker.elastic.co/kibana-ci/kibana-serverless:git-${kibanaOverrideImage}`
-      );
-      body.overrides = {
-        kibana: {
-          docker_image: `docker.elastic.co/kibana-ci/kibana-serverless:git-${kibanaOverrideImage}`,
-        },
-      };
-    }
-
     try {
+      const overrides = this.getImageOverrides(commit);
+      if (overrides) {
+        body.overrides = overrides;
+      }
+
       const response = await fetch(`${this.baseEnvUrl}/api/v1/serverless/projects/security`, {
         method: 'POST',
         headers: {
