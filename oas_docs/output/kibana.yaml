@@ -162952,7 +162952,8 @@ components:
           - open
         type: string
     Cases_tags:
-      description: Filters the returned cases by tags.
+      description: |
+        Filters the returned cases by tags. A case matches only when one of its tags is exactly the same as one of the specified values, including uppercase and lowercase letters.
       example: tag-1
       in: query
       name: tags
@@ -165775,10 +165776,12 @@ components:
         id:
           description: The rule identifier.
           example: 94d80550-aaf4-11ec-985f-97e55adae8b9
+          nullable: true
           type: string
         name:
           description: The rule name.
           example: security_rule
+          nullable: true
           type: string
       x-state: Technical preview
     Cases_searchFieldsType:
