@@ -69,7 +69,7 @@ not necessarily the first occurrence ever. The Overview keeps its lighter curren
 - **Occurrences** loads one example at a time and remembers it when switching tabs. First,
   previous, next and latest stay within the selected group and range. Up to eight earlier clicks,
   navigations, HTTP client spans and errors provide context. Resource timings are excluded.
-  Trace links require a trace ID and APM access. When a recording covers the error, opening the
+  Trace actions require a trace ID and access to APM or Discover. When a recording covers the error, opening the
   replay starts up to five seconds before it. Neither grouping nor playback requires a session
   summary; following a session link to the full journey does.
 
@@ -982,9 +982,8 @@ The HTTP requests an EDOT Browser application made (the `fetch` and XHR client s
     those without a response: an error span with no status or the status 0. An error span with a
     status is in the class of its status.
 - **HTTP requests:** the calls made the most, by method and URL. The **Trace** column links the
-  slowest request of a row, and its slowest failed request when one failed, to its trace in APM
-  (`/link-to/trace/{traceId}` around the request's time, as in the session's request details). A
-  link shows only for a request with a `trace_id`, to a user who can open APM.
+  slowest request of a row, and its slowest failed request when one failed, to its trace.
+  Requests with an APM transaction open in a flyout, as in the session’s request details.
   - **Backend spans:** the route counts, for those traces, the spans a service other than a browser
     SDK wrote (`server/lib/otel/backend_spans.ts`): every span of the trace over the time of the
     sample requests themselves (not the tab's range, which can be 30 days), widened by 5 minutes on
@@ -1004,7 +1003,24 @@ The HTTP requests an EDOT Browser application made (the `fetch` and XHR client s
     tooltip saying why. It reads the indices the spans were counted in, which the response names in
     `traceIndices` for such a trace (APM's settings, custom indices included), and
     `traces-*.otel-*` for the browser's own spans. No link shows to a user who can't open Discover.
-  - **States:** a trace with backend spans links, and its label says how many. A trace with none
+  - **Backend coverage by host** counts distinct traces across all matching HTTP requests,
+    including URLs outside the top rows. A trace counts once per URL host (including non-default
+    port) even when it contains multiple requests to the host. Coverage divides the number of
+    checked traces with at least one backend span anywhere in the trace by all checked traces.
+    Unchecked traces are listed separately. A backend span does not prove that a particular
+    request propagated its trace context.
+    An independent search pages through 20,000 distinct trace ID and URL pairs at a time,
+    ordered by trace ID so deduplication can continue across page boundaries. Each page needs
+    one backend lookup. A failed coverage search leaves the request table available.
+  - **Cross-origin requests:** allow propagation only to explicit trusted API origins in the
+    browser instrumentation. For example, match only `https://api.example.com/` with an anchored
+    pattern including the trailing slash. Never enable propagation to arbitrary third parties.
+    Configure the API's OPTIONS response to allow the frontend origin and request method, and
+    include `traceparent` and, when sent, `tracestate` in `Access-Control-Allow-Headers`.
+    Check the actual request for `traceparent` and confirm the server extracts the W3C context
+    and exports a transaction with the same trace ID.
+  - **States:** a checked transaction opens the shared APM waterfall in a flyout with an Open in
+    APM link. The action shows the backend span count. A trace with none
     shows a muted marker instead of a link, whose tooltip names the likely causes (not
     instrumented, no trace context, a cross-origin request the server's CORS settings do not allow
     the trace headers for, spans sampled out or expired), as APM would open on a trace of browser
@@ -1012,6 +1028,30 @@ The HTTP requests an EDOT Browser application made (the `fetch` and XHR client s
     cannot be counted (no read access to the indices, or a failed search), `backendSpanCount` and
     `openableInApm` are `null`, a warning is logged, and the trace links to APM as before, with no
     claim about it.
+
+#### Search cost on a local Scout node
+
+Median Elasticsearch `took` in milliseconds on a single 9.7.0 snapshot node (1.5 GiB heap),
+five warm runs after one warm-up per query. The isolated OTel stream contained 10,000 synthetic
+browser HTTP requests per day, 5% HTTP 500, and one server span for every second request.
+The three Network queries used the selected date range as a filter and for the bucket bounds.
+The backend aggregation queried 20 distinct IDs spread over each range with ten matches and
+the request cache disabled.
+
+| Range | Client spans | Latency | Failure rate | Status codes | Backend spans |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 7 days | 70,000 | 23 | 15 | 15 | 4 |
+| 30 days | 300,000 | 46 | 16 | 15 | 3 |
+
+These are synthetic warm-cache measurements. They exclude UI rendering, transport, cold tiers,
+cross-cluster overhead and the larger session lookup.
+
+For full host coverage, a separate benchmark used five hosts, 1,000 paths and one trace per
+request. Median elapsed time in the server function, including local Elasticsearch transport
+and deduplication, was **341 ms for 70,000 traces** (7 days) and **1,582 ms for 300,000 traces**
+(30 days). Each host had 50% coverage, with 7,000 of 14,000 and 30,000 of 60,000 traces
+respectively. These were five runs after warm-up with the Elasticsearch request cache disabled
+on the same node configuration. Cost grows with trace and URL cardinality.
 
 ### Frustration (`/{serviceName}/frustration?source=otel`)
 
@@ -1238,7 +1278,8 @@ A tab of EDOT Browser applications only, as sessions are built from EDOT Browser
   OTel SDK's spans) links to its spans in Discover instead (**View spans in Discover**). A request
   whose spans were not counted (no read access to the indices, a failed search, or past the 2,000
   traces looked for at once) has no `backendSpanCount` and links as before, and a warning is
-  logged. The traces of errors and frustration signals are not counted: they link as before.
+  logged. The same batch checks errors and frustration signals after requests. The Errors tab
+  checks the selected occurrence separately. Both use the same waterfall and fallback states.
 - **States:** a 404 leads back to the list; a timeline cut at the event limit is flagged.
 
 ### Experience scores (Session Apdex and Apdex) and session rating

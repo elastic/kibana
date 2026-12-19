@@ -11,6 +11,7 @@ import type { NetworkFilterName } from '../tab_facets';
 
 /** One request of a group, to follow into its trace. */
 export interface SampleRequest {
+  statusCode?: number;
   /** The trace the request is in, which backend services may have continued. */
   traceId: string;
   /** When the request started, as an ISO 8601 string. */
@@ -148,4 +149,11 @@ export interface ApplicationNetworkResponse {
   slowestResources: SlowResource[];
   /** The environments with browser data, whatever the `environment` filter, for the picker. */
   environments: string[];
+}
+
+export interface HostTraceCoverage {
+  host: string;
+  checked: number;
+  reached: number;
+  unchecked: number;
 }

@@ -5,7 +5,8 @@
  * 2.0.
  */
 
-import type { ApplicationNetworkResponse } from '../../../common/types/network';
+import { getHostCoverage } from './otel/get_host_coverage';
+import type { HostTraceCoverage, ApplicationNetworkResponse } from '../../../common/types/network';
 import {
   APPLICATION_TAB_ROUTE_OPTIONS,
   APPLICATION_TAB_ROUTE_SECURITY,
@@ -36,5 +37,22 @@ export const networkRouteRepository = createDigitalExperienceServerRoute({
         return getBackendTraceIndices(plugins.apmDataAccess, savedObjects.client);
       },
     });
+  },
+});
+
+export const networkCoverageRouteRepository = createDigitalExperienceServerRoute({
+  endpoint: 'GET /internal/digital_experience/applications/{serviceName}/network/coverage',
+  options: APPLICATION_TAB_ROUTE_OPTIONS,
+  security: APPLICATION_TAB_ROUTE_SECURITY,
+  params: networkApplicationTabRouteParams,
+  handler: async (resources): Promise<HostTraceCoverage[]> => {
+    const { savedObjects } = await resources.context.core;
+    return getHostCoverage(
+      {
+        ...(await toApplicationSearch(resources)),
+        facets: resources.params.query.networkFacets,
+      },
+      await getBackendTraceIndices(resources.plugins.apmDataAccess, savedObjects.client)
+    );
   },
 });

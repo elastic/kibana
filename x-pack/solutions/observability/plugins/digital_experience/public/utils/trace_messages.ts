@@ -13,7 +13,7 @@ import { i18n } from '@kbn/i18n';
  */
 export const NO_BACKEND_REASONS = i18n.translate('xpack.digitalExperience.trace.noBackendReasons', {
   defaultMessage:
-    'No other service reported a span for it. Its backend may not be instrumented or may not get the trace context from the browser (a request to another origin needs the server to allow the trace headers in CORS), or the spans may have been sampled out or have expired.',
+    'The backend may not be instrumented, or the spans may have been sampled out or expired.',
 });
 
 /**
