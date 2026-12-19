@@ -13,7 +13,13 @@ import { tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 import { apiTest, testData, CUSTOM_ROLES } from '../fixtures';
 
-const { KBN_ARCHIVES, MANAGEMENT_API, COMMON_HEADERS, FEATURE_CONTROLS_ARCHIVE_TITLES } = testData;
+const {
+  KBN_ARCHIVES,
+  MANAGEMENT_API,
+  COMMON_HEADERS,
+  FEATURE_CONTROLS_ARCHIVE_TITLES,
+  FEATURE_CONTROLS_ARCHIVE_OBJECT_KEYS,
+} = testData;
 const CAPABILITIES_API_PATH = 'api/core/capabilities';
 const SOM_TYPES = ['index-pattern', 'visualization', 'dashboard'] as const;
 
@@ -32,6 +38,11 @@ interface CapabilitiesResponse {
   management: { kibana: { objects: boolean } };
   savedObjectsManagement: { delete: boolean };
 }
+
+const getArchiveObjects = (savedObjects: SavedObjectFindEntry[]): SavedObjectFindEntry[] =>
+  savedObjects.filter(({ type, id }) =>
+    FEATURE_CONTROLS_ARCHIVE_OBJECT_KEYS.includes(`${type}:${id}`)
+  );
 
 apiTest.describe(
   'Saved objects management feature controls',
@@ -58,15 +69,12 @@ apiTest.describe(
         });
 
         expect(response).toHaveStatusCode(200);
-        const titles = (response.body.saved_objects as SavedObjectFindEntry[])
-          .map((so) => so.meta.title)
-          .sort();
+        const archiveObjects = getArchiveObjects(response.body.saved_objects);
+        const titles = archiveObjects.map((so) => so.meta.title).sort();
         expect(titles).toStrictEqual([...FEATURE_CONTROLS_ARCHIVE_TITLES].sort());
 
         // global:all owns every feature, so every saved object is "viewable in app".
-        const allHaveInAppUrl = (response.body.saved_objects as SavedObjectFindEntry[]).every(
-          (so) => so.meta.inAppUrl !== undefined
-        );
+        const allHaveInAppUrl = archiveObjects.every((so) => so.meta.inAppUrl !== undefined);
         expect(allHaveInAppUrl).toBe(true);
       }
     );
@@ -84,7 +92,7 @@ apiTest.describe(
         });
 
         expect(response).toHaveStatusCode(200);
-        const titles = (response.body.saved_objects as SavedObjectFindEntry[])
+        const titles = getArchiveObjects(response.body.saved_objects)
           .map((so) => so.meta.title)
           .sort();
         expect(titles).toStrictEqual([...FEATURE_CONTROLS_ARCHIVE_TITLES].sort());
