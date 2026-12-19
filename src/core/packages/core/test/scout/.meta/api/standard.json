@@ -1,5 +1,5 @@
 {
-  "sha1": "3e427d5d1660bbe2ef4c56718b85e9d1c73547e8",
+  "sha1": "d63ba86685454df3d68a33dffeccaf2ce5f643f6",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -300,6 +300,19 @@
         "file": "src/core/packages/core/test/scout/api/tests/compression.spec.ts",
         "line": 25,
         "column": 24
+      }
+    },
+    {
+      "id": "d29a833817b982f-8e0af94a8182aa1",
+      "title": "Saved Objects Field Count capture",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "src/core/packages/core/test/scout/api/tests/saved_objects_field_count.spec.ts",
+        "line": 48,
+        "column": 23
       }
     },
     {
