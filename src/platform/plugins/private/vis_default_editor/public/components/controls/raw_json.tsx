@@ -9,7 +9,7 @@
 
 import React, { useState, useMemo, useCallback } from 'react';
 
-import { EuiFormRow, EuiIconTip } from '@elastic/eui';
+import { EuiFormRow, EuiIconTip, useGeneratedHtmlId } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { XJsonLang } from '@kbn/monaco';
 import { CodeEditor } from '@kbn/code-editor';
@@ -53,6 +53,20 @@ function RawJsonParamEditor({
     [jsonEditorLabelText, editorTooltipText]
   );
 
+  const jsonErrorMessage = useMemo(
+    () =>
+      i18n.translate('visDefaultEditor.controls.jsonInputInvalidError', {
+        defaultMessage: 'Invalid JSON format.',
+      }),
+    []
+  );
+
+  const formRowId = useGeneratedHtmlId({ prefix: 'visDefaultEditorRawJson' });
+  const showError = showValidation && !isFieldValid;
+  // EuiFormRow renders its error as `${id}-error-0`; it can't wire it to the editor itself
+  // because the editor is wrapped in a fragment, so the association is made explicitly.
+  const errorId = `${formRowId}-error-0`;
+
   const onChange = useCallback(
     (newValue: string) => {
       setValue(newValue);
@@ -74,7 +88,9 @@ function RawJsonParamEditor({
   return (
     <EuiFormRow
       label={label}
-      isInvalid={showValidation ? !isFieldValid : false}
+      id={formRowId}
+      isInvalid={showError}
+      error={showError ? jsonErrorMessage : undefined}
       fullWidth={true}
       display="rowCompressed"
       onBlur={setTouched}
@@ -82,7 +98,7 @@ function RawJsonParamEditor({
       <>
         <CodeEditor
           aria-label={jsonEditorLabelText}
-          aria-describedby="jsonEditorDescription"
+          aria-describedby={showError ? errorId : undefined}
           languageId={XJsonLang.ID}
           languageConfiguration={{
             autoClosingPairs: [
