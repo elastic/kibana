@@ -5,13 +5,13 @@
  * 2.0.
  */
 
-import { useStoreApi } from '@xyflow/react';
+import { useReactFlowStoreApi } from '@xyflow/react';
 import { useCallback, useRef, type RefCallback } from 'react';
 import { ZOOM_CSS_VARIABLE } from '../../constants';
 
 /** Mirrors the React Flow zoom on the canvas element, so nodes can size labels and borders in CSS. */
 export const useZoomCssVariable = (): RefCallback<HTMLDivElement> => {
-  const store = useStoreApi();
+  const { viewportStore: store } = useReactFlowStoreApi();
   const unsubscribeRef = useRef<() => void>();
 
   return useCallback(

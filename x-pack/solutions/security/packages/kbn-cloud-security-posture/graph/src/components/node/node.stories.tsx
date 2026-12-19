@@ -13,7 +13,7 @@ import type { NodeViewModel } from '../types';
 import { GlobalStylesStorybookDecorator } from '../../../.storybook/decorators';
 import { EntityCardNode } from '.';
 
-import '@xyflow/react/dist/style.css';
+import '@kbn/xyflow-styles';
 import { GlobalGraphStyles } from '../graph/styles';
 
 /** Static toolbar items used in Storybook to preview the node toolbar. */

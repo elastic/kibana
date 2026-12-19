@@ -16,7 +16,7 @@ import {
   useEuiTheme,
   useGeneratedHtmlId,
 } from '@elastic/eui';
-import { useStore, ViewportPortal } from '@xyflow/react';
+import { useViewportStore, ViewportPortal } from '@xyflow/react';
 import type { Edge, Node } from '@xyflow/react';
 import React, { useCallback, useMemo } from 'react';
 import { i18n } from '@kbn/i18n';
@@ -102,7 +102,7 @@ export function WorkflowGraphEditOverlays({
 
   // One zoom read for every wire hover strip: they size themselves from a CSS variable, so a
   // zoom change re-renders this component only, not the (memoised) controls.
-  const zoom = useStore((state) => state.transform[2]);
+  const zoom = useViewportStore((state) => state.transform[2]);
   const wireHitStyle = {
     display: 'contents',
     [WIRE_HIT_VAR]: `${Math.round(wireHitFlowPx(zoom) * 100) / 100}px`,

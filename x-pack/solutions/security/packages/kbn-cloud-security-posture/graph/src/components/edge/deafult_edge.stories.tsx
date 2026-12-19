@@ -27,7 +27,7 @@ import { EventNode } from '../node';
 import type { EdgeViewModel } from '../types';
 import { SvgDefsMarker } from './markers';
 
-import '@xyflow/react/dist/style.css';
+import '@kbn/xyflow-styles';
 import { HandleStyleOverride } from '../node/styles';
 
 const nodeTypes = {

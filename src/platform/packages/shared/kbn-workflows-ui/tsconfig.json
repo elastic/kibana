@@ -37,5 +37,6 @@
     "@kbn/app-header",
     "@kbn/core-chrome-browser-hooks",
     "@kbn/core-chrome-browser-mocks",
+    "@kbn/xyflow-styles",
   ]
 }
