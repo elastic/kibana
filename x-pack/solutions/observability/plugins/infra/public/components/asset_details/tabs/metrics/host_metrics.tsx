@@ -13,6 +13,7 @@ import { useIntersectingState } from '../../hooks/use_intersecting_state';
 import { MetricsTemplate } from './metrics_template';
 import { HostCharts, KubernetesNodeCharts } from '../../charts';
 import type { HostMetricTypes } from '../../charts/types';
+import { AssetMetricsExperience } from './metrics_experience';
 
 const METRIC_TYPES: Array<Exclude<HostMetricTypes, 'kpi'>> = [
   'cpu',
@@ -23,6 +24,10 @@ const METRIC_TYPES: Array<Exclude<HostMetricTypes, 'kpi'>> = [
 ];
 
 export const HostMetrics = () => {
+  return <AssetMetricsExperience legacyMetrics={<LegacyHostMetrics />} />;
+};
+
+const LegacyHostMetrics = () => {
   const ref = useRef<HTMLDivElement>(null);
   const { dateRange } = useDatePickerContext();
   const { entity, schema } = useAssetDetailsRenderPropsContext();

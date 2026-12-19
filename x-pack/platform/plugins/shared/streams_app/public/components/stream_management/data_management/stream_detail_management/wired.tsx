@@ -13,6 +13,7 @@ import { useStreamsAppParams } from '../../../../hooks/use_streams_app_params';
 import { useStreamsAppRouter } from '../../../../hooks/use_streams_app_router';
 import { useStreamsHomeLink } from '../../../../hooks/use_streams_home_link';
 import { useTimeRange } from '../../../../hooks/use_time_range';
+import { useStreamHasMetrics } from '../../../../hooks/use_stream_has_metrics';
 import { RedirectTo } from '../../../redirect_to';
 import { StreamDetailRouting } from '../stream_detail_routing';
 import { StreamDetailSchemaEditor } from '../stream_detail_schema_editor';
@@ -32,6 +33,7 @@ import {
   ImportLifecycleFlyoutProvider,
   useImportLifecycleFlyoutContext,
 } from '../stream_detail_lifecycle/import_from_stream';
+import { StreamDetailMetrics } from '../stream_detail_metrics';
 
 const wiredStreamManagementSubTabs = [
   'overview',
@@ -41,6 +43,7 @@ const wiredStreamManagementSubTabs = [
   'lifecycle',
   'dataQuality',
   'attachments',
+  'metrics',
 ] as const;
 
 type WiredStreamManagementSubTab = (typeof wiredStreamManagementSubTabs)[number];
@@ -92,6 +95,7 @@ function WiredStreamDetailManagementContent({
   const router = useStreamsAppRouter();
   const streamsHomeLink = useStreamsHomeLink();
   const { rangeFrom, rangeTo } = useTimeRange();
+  const hasMetrics = useStreamHasMetrics(definition.stream.name, definition.index_mode);
   const importLifecycleFlyout = useImportLifecycleFlyoutContext();
 
   const isProcessingEnabled = !definition.replicated;
@@ -259,6 +263,16 @@ function WiredStreamDetailManagementContent({
         defaultMessage: 'Attachments',
       }),
     },
+    ...(hasMetrics
+      ? {
+          metrics: {
+            content: <StreamDetailMetrics streamName={definition.stream.name} />,
+            label: i18n.translate('xpack.streams.streamDetailView.metricsTab', {
+              defaultMessage: 'Metrics',
+            }),
+          },
+        }
+      : {}),
   };
 
   const redirectConfig = tabRedirects[tab];
