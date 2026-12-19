@@ -10,6 +10,8 @@ import { render, screen } from '@testing-library/react';
 import type { UserProfileWithAvatar } from '@kbn/user-profile-components';
 import { useCurrentUser } from '../../../../hooks/use_current_user';
 import { useUserProfiles } from '../../../../hooks/use_user_profiles';
+import { ConversationOriginType } from '@kbn/agent-builder-common';
+import { ConversationViewProvider } from '../conversation_view_context';
 import { UserMessage } from './user_message';
 import { ResponseActions } from '../response/response_actions';
 import { UserMessageAttachmentTiles } from './user_message_attachment_tiles';
@@ -312,5 +314,42 @@ describe('UserMessage', () => {
 
     const [props] = MockUserMessageAttachmentTiles.mock.calls[0];
     expect(props.thumbnails).toEqual([thumbnail]);
+  });
+
+  describe('in a conversation with a single person', () => {
+    const renderSinglePerson = (props: Partial<React.ComponentProps<typeof UserMessage>> = {}) =>
+      render(
+        <ConversationViewProvider isMultiUser={false}>
+          <UserMessage
+            input="Show me the preview"
+            author={{ id: 'current-user', username: 'alice', full_name: 'Alice Maria' }}
+            isPendingCurrentRound={false}
+            startedAt="2026-01-01T00:00:00.000Z"
+            {...props}
+          />
+        </ConversationViewProvider>
+      );
+
+    it('has no avatar or header, and keeps the author for screen readers', () => {
+      renderSinglePerson();
+
+      const layout = screen.getByTestId('agentBuilderUserMessageLayout');
+      const author = screen.getByText('Alice Maria');
+
+      expect(screen.queryByTestId('agentBuilderUserMessageAvatar')).not.toBeInTheDocument();
+      expect(layout.firstElementChild).toBe(author);
+      expect(layout.firstElementChild).not.toBe(
+        screen.getByTestId('agentBuilderUserMessageContent')
+      );
+    });
+
+    it('keeps a header with the origin only for a message from another system', () => {
+      renderSinglePerson({ origin: { type: ConversationOriginType.Slack } });
+
+      expect(screen.getByText('via Slack')).toBeInTheDocument();
+      // The name stays for screen readers only; the visible header has the origin.
+      expect(screen.getByText('Alice Maria')).toBeInTheDocument();
+      expect(screen.queryByTestId('agentBuilderUserMessageAvatar')).not.toBeInTheDocument();
+    });
   });
 });
