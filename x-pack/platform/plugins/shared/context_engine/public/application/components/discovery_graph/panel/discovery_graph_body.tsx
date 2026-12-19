@@ -6,18 +6,21 @@
  */
 
 import { i18n } from '@kbn/i18n';
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { MAX_TYPES_PER_GROUP } from '../constants';
 import { DiscoveryGraphCanvas } from '../graph/canvas/graph_canvas';
 import { DiscoveryHoverCardProvider } from '../graph/canvas/hover_card/discovery_hover_card_provider';
 import { getFocusPath } from '../graph/focus/focus';
+import { applyKiSelectionDimming } from '../graph/focus/apply_ki_selection_dimming';
 import { getRenderedNodes } from '../graph/focus/get_rendered_nodes';
-import type { DiscoveryLayout } from '../types';
+import type { DiscoveryEdge, DiscoveryLayout } from '../types';
 import { DiscoveryBreadcrumbs } from './discovery_breadcrumbs';
 import { DiscoveryGraphNotices } from './discovery_graph_notices';
 import type { DiscoveryGraphNotice } from './discovery_graph_notices';
 import { useDiscoveryFocus } from './use_discovery_focus';
+import { useDiscoveryKiEdges } from './use_discovery_ki_edges';
 import { useDiscoveryKiNodes } from './use_discovery_ki_nodes';
+import { useSelectedKiNode } from './use_selected_ki_node';
 
 const EMPTY_DISCOVERY_GRAPH_NOTICES: readonly DiscoveryGraphNotice[] = [];
 
@@ -36,9 +39,33 @@ export const DiscoveryGraphBody = ({
 
   const { kiNodes, isPending, notices: kiNotices } = useDiscoveryKiNodes(aiIndexId, layout, focus);
 
+  const { selectedKi, selectKi, deselectKi } = useSelectedKiNode(kiNodes, isPending);
+
   const renderedNodes = useMemo(
-    () => getRenderedNodes({ layout, kiNodes, focus }),
-    [kiNodes, layout, focus]
+    () => getRenderedNodes({ layout, kiNodes, focus, selectedKiId: selectedKi?.id }),
+    [kiNodes, layout, focus, selectedKi?.id]
+  );
+
+  const edges = useDiscoveryKiEdges({ aiIndexId, layout, renderedNodes, selectedKi });
+
+  const canvasNodes = useMemo(
+    () =>
+      applyKiSelectionDimming({
+        renderedNodes,
+        edges,
+        selectedKiId: selectedKi?.id,
+      }),
+    [renderedNodes, edges, selectedKi?.id]
+  );
+
+  const handleEdgeNavigate = useCallback(
+    ({ destination: { typeId, kiNodeId } }: DiscoveryEdge) => {
+      if (typeId !== focus) {
+        goToFocus(typeId);
+      }
+      selectKi(kiNodeId);
+    },
+    [focus, goToFocus, selectKi]
   );
 
   const typesCappedNotices = useMemo((): DiscoveryGraphNotice[] => {
@@ -81,12 +108,16 @@ export const DiscoveryGraphBody = ({
       onNoticesChange={setHoverCardNotices}
     >
       <DiscoveryGraphCanvas
-        renderedNodes={renderedNodes}
+        renderedNodes={canvasNodes}
+        edges={edges}
         isLoading={isPending}
         canFocusUp={focus !== undefined}
         onFocusChange={goToFocus}
         onFocusUp={focusUp}
         onUserMove={revealFromViewport}
+        onKiSelect={selectKi}
+        onKiDeselect={deselectKi}
+        onEdgeNavigate={handleEdgeNavigate}
         breadcrumbs={
           <DiscoveryBreadcrumbs layout={layout} focus={focus} onFocusChange={goToFocus} />
         }

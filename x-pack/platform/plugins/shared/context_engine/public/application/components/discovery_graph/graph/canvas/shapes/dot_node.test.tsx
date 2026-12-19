@@ -19,6 +19,22 @@ jest.mock('../use_is_large_on_screen', () => ({
   useIsLargeOnScreen: (r: number, minRadiusPx: number) => mockUseIsLargeOnScreen(r, minRadiusPx),
 }));
 
+jest.mock('@xyflow/react', () => {
+  const actual = jest.requireActual<typeof import('@xyflow/react')>('@xyflow/react');
+  const NodeToolbar = ({
+    children,
+    isVisible,
+  }: {
+    children: React.ReactNode;
+    isVisible?: boolean;
+  }): React.ReactElement | null => (isVisible === false ? null : <div>{children}</div>);
+
+  return {
+    ...actual,
+    NodeToolbar,
+  };
+});
+
 const baseNodeProps: Omit<NodeProps<DiscoveryFlowNode>, 'data' | 'selected' | 'type' | 'id'> = {
   dragging: false,
   zIndex: 3,
@@ -38,11 +54,11 @@ const createDotNodeProps = (data: DiscoveryNodeData): NodeProps<DiscoveryFlowNod
   data,
 });
 
-const renderDotNode = (data: DiscoveryNodeData) =>
+const renderDotNode = (data: DiscoveryNodeData, options: { selected?: boolean } = {}) =>
   render(
     <EuiProvider>
       <ReactFlowProvider>
-        <DotNode {...createDotNodeProps(data)} />
+        <DotNode {...createDotNodeProps(data)} selected={options.selected ?? false} />
       </ReactFlowProvider>
     </EuiProvider>
   );
@@ -113,6 +129,65 @@ describe('DotNode', () => {
       /0 0 0 calc\(1px \/ var\(--discoveryGraphZoom\)\)/
     );
   });
+
+  it('shows the selected ring only when the node is selected', () => {
+    mockUseIsLargeOnScreen.mockReturnValue(false);
+
+    const { rerender } = renderDotNode(KI_DATA, { selected: false });
+
+    expect(screen.queryByTestId('contextDiscoveryGraphKiSelectedRing')).not.toBeInTheDocument();
+
+    rerender(
+      <EuiProvider>
+        <ReactFlowProvider>
+          <DotNode {...createDotNodeProps(KI_DATA)} selected />
+        </ReactFlowProvider>
+      </EuiProvider>
+    );
+
+    expect(screen.getByTestId('contextDiscoveryGraphKiSelectedRing')).toBeInTheDocument();
+  });
+
+  it('does not show the selected label when the node is not selected', () => {
+    mockUseIsLargeOnScreen.mockReturnValue(true);
+
+    renderDotNode(KI_DATA, { selected: false });
+
+    expect(screen.queryByTestId('contextDiscoveryGraphKiSelectedLabel')).not.toBeInTheDocument();
+  });
+
+  it('shows the selected label once and hides the bottom ShapeLabel when selected', () => {
+    mockUseIsLargeOnScreen.mockReturnValue(true);
+
+    renderDotNode(KI_DATA, { selected: true });
+
+    expect(screen.getByTestId('contextDiscoveryGraphKiSelectedLabel')).toBeInTheDocument();
+    expect(screen.getAllByText(KI_DATA.label)).toHaveLength(1);
+  });
+
+  it('shows the selected label when the dot is too small for the normal label', () => {
+    mockUseIsLargeOnScreen.mockReturnValue(false);
+
+    renderDotNode(KI_DATA, { selected: true });
+
+    expect(screen.getByTestId('contextDiscoveryGraphKiSelectedLabel')).toBeInTheDocument();
+    expect(screen.getByText(KI_DATA.label)).toBeInTheDocument();
+  });
+
+  it.each([
+    { isDimmed: false, expectedOpacity: '1' },
+    { isDimmed: true, expectedOpacity: String(LEVELS.ki.dimmedOpacity) },
+  ])(
+    'sets wrapper opacity to $expectedOpacity when isDimmed is $isDimmed',
+    ({ isDimmed, expectedOpacity }) => {
+      mockUseIsLargeOnScreen.mockReturnValue(false);
+
+      renderDotNode({ ...KI_DATA, isDimmed });
+
+      const wrapper = screen.getByRole('img', { name: KI_DATA.label }).parentElement;
+      expect(wrapper).toHaveStyle({ opacity: expectedOpacity });
+    }
+  );
 
   it('uses the same dot width for different label-room radii when dotR matches', () => {
     mockUseIsLargeOnScreen.mockReturnValue(false);

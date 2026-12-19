@@ -56,10 +56,27 @@ export interface RenderedNode {
   node: DiscoveryNode;
   /** On the focus path: it holds the children being shown, so it has no label or click. */
   isContainer: boolean;
-  /** The focused node. */
+  /** The focused node, or the selected KI. */
   isSelected: boolean;
-  /** Outside the focused node and its path, so it fades out. */
+  /** Outside the focused node and its path, or a KI unrelated to the selected KI, so it fades out. */
   isDimmed: boolean;
   /** Whether its label is drawn below the shape. */
   isLabelVisible: boolean;
+}
+
+/** A reference from the selected KI to another KI. */
+export interface DiscoveryEdge {
+  id: string;
+  /** Node the edge starts at: the selected KI. */
+  sourceId: string;
+  /** Node the edge ends at: the referenced KI, or its type or group when that KI is not drawn. */
+  targetId: string;
+  /** Group of the target node. Decides the edge color. */
+  targetGroupId: GroupId;
+  /** Title of the referenced KI. */
+  label: string;
+  /** Relationship type from the connections API, e.g. `hosts` or `about`. */
+  relation: string;
+  /** Where a click goes: focus `typeId` and select the KI node `kiNodeId`. */
+  destination: { typeId: string; kiNodeId: string };
 }

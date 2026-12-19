@@ -502,6 +502,14 @@ export const getKiQuerySchema = schema.object({
   lifecycle_status: schema.maybe(kiLifecycleStatusesQuerySchema),
 });
 
+export const kiConnectionsQuerySchema = schema.object({
+  index: schema.string({
+    minLength: 1,
+    maxLength: MAX_INDEX_NAME_BYTES,
+    meta: { description: 'The Elasticsearch index that stores the Knowledge Indicator.' },
+  }),
+});
+
 export const updateKiQuerySchema = schema.object({
   index: schema.maybe(
     schema.string({

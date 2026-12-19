@@ -33,6 +33,7 @@ import {
   AI_INDEX_DREAMING_RUN_PATH,
   AI_INDEX_FEEDBACK_ANALYSIS_PATH,
   AI_INDEX_KI_BY_ID_PATH,
+  AI_INDEX_KI_CONNECTIONS_PATH,
   AI_INDEX_KI_HISTOGRAM_PATH,
   AI_INDEX_KI_RESTORE_PATH,
   AI_INDEX_KI_LIST_PATH,
@@ -56,6 +57,7 @@ import type {
   DeleteKiResponse,
   GetKiResponse,
   KiHistogramResponse,
+  ListKiConnectionsResponse,
   ListKiTypeCountsResponse,
   ListKisResponse,
   RestoreKiResponse,
@@ -99,6 +101,7 @@ import {
 import type { AiIndexChangeField, AiIndexChangeNotifier } from '../ai_indices/changes';
 import type { ImprovementsServiceApi } from '../improvements/service';
 import type { GetAiIndexDataReadServiceParams } from '../types';
+import { findKiConnections } from '../ai_indices/ki_connections';
 import { getKi } from '../ai_indices/ki_get';
 import { findReferenceTargets } from '../ai_indices/ki_reference_targets';
 import { toKiReferenceViews } from '../ai_indices/ki_reference_views';
@@ -124,6 +127,7 @@ import {
   errorResponseSchema,
   feedbackAnalysisSchema,
   getKiQuerySchema,
+  kiConnectionsQuerySchema,
   kiIdParamsSchema,
   listAiIndexResponseSchema,
   listKiTypeCountsQuerySchema,
@@ -977,6 +981,57 @@ export const registerAiIndexRoutes = ({
             ...ki,
             resolved_references: toKiReferenceViews(references, targets),
           };
+          auditLogger.log(aiIndexAuditEvent({ action: AiIndexAuditAction.GET, id: aiIndexId }));
+          return response.ok({ body });
+        } catch (error) {
+          auditLogger.log(
+            aiIndexAuditEvent({ action: AiIndexAuditAction.GET, id: aiIndexId, error })
+          );
+          return handleAiIndexError(error, response, logger);
+        }
+      })
+    );
+
+  router.versioned
+    .get({
+      path: AI_INDEX_KI_CONNECTIONS_PATH,
+      security: READ_SECURITY,
+      access: 'internal',
+      summary: 'List the connections of a Knowledge Indicator',
+      description:
+        'Returns the relationships that link a Knowledge Indicator, most recently updated first, each with the fact or entity at its other end as seen in the current space.',
+    })
+    .addVersion(
+      {
+        version: AI_INDEX_INTERNAL_API_VERSION,
+        validate: {
+          request: {
+            params: kiIdParamsSchema,
+            query: kiConnectionsQuerySchema,
+          },
+        },
+      },
+      withContextEngineFeatureFlag(async (ctx, request, response) => {
+        const auditLogger = (await ctx.core).security.audit.logger;
+        const { aiIndexId, kiId } = request.params;
+        const { index } = request.query;
+        const spaceId = resolveSpaceId(request);
+        try {
+          const aiIndex = await getAiIndexService().get(aiIndexId, spaceId);
+          const esClient = (await ctx.core).elasticsearch.client.asCurrentUser;
+          const body: ListKiConnectionsResponse = await findKiConnections(esClient, {
+            dest: aiIndex.dest,
+            spaceId,
+            kiId,
+            index,
+            onEndLookupError: (error) => {
+              logger.warn(
+                `Could not look up the connected KIs of KI '${kiId}' in AI index '${aiIndexId}', showing their ids only: ${
+                  error instanceof Error ? error.message : String(error)
+                }`
+              );
+            },
+          });
           auditLogger.log(aiIndexAuditEvent({ action: AiIndexAuditAction.GET, id: aiIndexId }));
           return response.ok({ body });
         } catch (error) {

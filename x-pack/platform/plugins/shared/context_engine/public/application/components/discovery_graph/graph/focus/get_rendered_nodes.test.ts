@@ -130,4 +130,28 @@ describe('getRenderedNodes', () => {
 
     expect(rendered.some(({ node }) => node.level === 'ki')).toBe(false);
   });
+
+  it('marks the selected KI as selected without changing focus flags on the type', () => {
+    const factKis = packKiLayout(factType, [activeKi('a'), activeKi('b')]);
+    const selectedKiId = factKis[1]?.id;
+    if (selectedKiId === undefined) {
+      throw new Error('expected second KI in fixture');
+    }
+
+    const rendered = getRenderedNodes({
+      layout,
+      kiNodes: factKis,
+      focus: factTypeId,
+      selectedKiId,
+    });
+
+    const focusedType = findRendered(rendered, factTypeId);
+    const selectedKi = findRendered(rendered, selectedKiId);
+    const unselectedKi =
+      factKis[0] === undefined ? undefined : findRendered(rendered, factKis[0].id);
+
+    expect(focusedType?.isSelected).toBe(true);
+    expect(selectedKi?.isSelected).toBe(true);
+    expect(unselectedKi?.isSelected).toBe(false);
+  });
 });
