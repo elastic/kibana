@@ -349,8 +349,8 @@ describe('NightshiftPage', () => {
     });
 
     renderPage();
-    await openAppMenuOverflow();
 
+    expect(await screen.findByTestId('nightshiftAppStub')).toBeInTheDocument();
     expect(screen.queryByTestId('nightshiftSettingsLink')).not.toBeInTheDocument();
   });
 
@@ -393,17 +393,6 @@ describe('NightshiftPage', () => {
   });
 
   describe('Knowledge', () => {
-    it('links to Knowledge without requesting optional-tab availability', async () => {
-      renderPage();
-      await openAppMenuOverflow();
-
-      const knowledgeLink = await screen.findByTestId('nightshiftKnowledgeLink');
-      expect(knowledgeLink).toHaveAttribute('href', '/app/nightshift/knowledge');
-
-      await act(async () => fireEvent.click(knowledgeLink));
-      expect(navigateToUrl).toHaveBeenCalledWith('/app/nightshift/knowledge');
-    });
-
     it('renders the lazy page at /knowledge', async () => {
       renderPage('/knowledge/wiki');
 
@@ -443,7 +432,7 @@ describe('NightshiftPage', () => {
     expect(history.location.search).toBe('?entity=checkout&signalsSearch=latency');
   });
 
-  it('shows the Detections header actions and marks Detections as the Settings origin', async () => {
+  it('shows the Detections header actions', async () => {
     renderPage('/detections/events');
 
     expect(await screen.findByTestId('detectionPageStub')).toBeInTheDocument();
@@ -465,18 +454,12 @@ describe('NightshiftPage', () => {
     await act(async () => fireEvent.click(sourcesLink));
     expect(navigateToUrl).toHaveBeenCalledWith('/app/nightshift/sources');
 
-    const settingsLink = screen.getByTestId('nightshiftSettingsLink');
-    expect(settingsLink).toBeVisible();
-    expect(settingsLink).toHaveAttribute(
-      'href',
-      '/app/nightshift/settings/detections?origin=detections'
-    );
-    expect(screen.queryByTestId('nightshiftAutomationsPrimaryAction')).not.toBeInTheDocument();
+    await openAppMenuOverflow();
+    const settingsLink = await screen.findByTestId('nightshiftSettingsLink');
+    expect(settingsLink).toHaveAttribute('href', '/app/nightshift/settings');
 
     await act(async () => fireEvent.click(settingsLink));
-    expect(navigateToUrl).toHaveBeenLastCalledWith(
-      '/app/nightshift/settings/detections?origin=detections'
-    );
+    expect(navigateToUrl).toHaveBeenLastCalledWith('/app/nightshift/settings');
   });
 
   describe('app menu', () => {
@@ -499,14 +482,15 @@ describe('NightshiftPage', () => {
       });
     };
 
-    it('shows the Automations button when the API and feature flag are available', async () => {
+    it('leaves Automations, Detections and Knowledge out of the Overview header', async () => {
       withServices({ nightshiftInvestigations: { investigationsClient: { fetch: jest.fn() } } });
       renderPage();
+      await openAppMenuOverflow();
 
-      expect(await screen.findByTestId('nightshiftAutomationsPrimaryAction')).toHaveAttribute(
-        'href',
-        '/app/nightshift/automations'
-      );
+      expect(await screen.findByTestId('nightshiftSettingsLink')).toBeInTheDocument();
+      expect(screen.queryByTestId('nightshiftAutomationsPrimaryAction')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('nightshiftDetectionsPrimaryAction')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('nightshiftKnowledgeLink')).not.toBeInTheDocument();
     });
 
     it('shows the automations list as its own page at /automations', async () => {
@@ -518,23 +502,18 @@ describe('NightshiftPage', () => {
       expect(screen.queryByTestId('nightshiftTabAutomations')).not.toBeInTheDocument();
     });
 
-    it('shows Settings and marks Automations as the Settings origin', async () => {
+    it('shows top-level Settings in the More menu on Automations', async () => {
       withServices({ nightshiftInvestigations: { investigationsClient: { fetch: jest.fn() } } });
       renderPage('/automations');
 
       expect(await screen.findByTestId('automationsPageStub')).toBeInTheDocument();
 
-      const settingsLink = screen.getByTestId('nightshiftSettingsLink');
-      expect(settingsLink).toBeVisible();
-      expect(settingsLink).toHaveAttribute(
-        'href',
-        '/app/nightshift/settings/investigations?origin=automations'
-      );
+      await openAppMenuOverflow();
+      const settingsLink = await screen.findByTestId('nightshiftSettingsLink');
+      expect(settingsLink).toHaveAttribute('href', '/app/nightshift/settings');
 
       await act(async () => fireEvent.click(settingsLink));
-      expect(navigateToUrl).toHaveBeenLastCalledWith(
-        '/app/nightshift/settings/investigations?origin=automations'
-      );
+      expect(navigateToUrl).toHaveBeenLastCalledWith('/app/nightshift/settings');
     });
 
     it('keeps the automations page mounted for a detail route', async () => {
@@ -575,7 +554,7 @@ describe('NightshiftPage', () => {
       );
     });
 
-    it('replaces early header actions through First automation when onboarding ends', async () => {
+    it('shows the Investigate action once onboarding ends', async () => {
       withInvestigationsClient();
       mockUseOnboardingVisibility.mockReturnValue({
         isLoading: false,
@@ -585,8 +564,6 @@ describe('NightshiftPage', () => {
       });
       const { history, rerender } = renderPage();
       expect(await screen.findByTestId('nightshiftOnboardingStub')).toBeInTheDocument();
-      expect(screen.queryByTestId('nightshiftAutomationsPrimaryAction')).not.toBeInTheDocument();
-      expect(screen.queryByTestId('nightshiftDetectionsPrimaryAction')).not.toBeInTheDocument();
       expect(
         screen.queryByTestId('o11yNightshiftAppStartInvestigationButton')
       ).not.toBeInTheDocument();
@@ -597,7 +574,9 @@ describe('NightshiftPage', () => {
         dismiss: jest.fn(),
       });
       rerender(renderPageContent(history));
-      expect(await screen.findByTestId('nightshiftAutomationsPrimaryAction')).toBeInTheDocument();
+      expect(
+        await screen.findByTestId('o11yNightshiftAppStartInvestigationButton')
+      ).toBeInTheDocument();
     });
 
     it('hides the detection setup banner across app remounts in the same space', async () => {

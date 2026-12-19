@@ -36,7 +36,7 @@ const getCalloutTitle = (group: DetectionRunQuotaGroup, limit: number): string =
 
 // `origin` makes the Settings back button return to Detections; Knowledge has no equivalent origin.
 const SETTINGS_PATH: Record<DetectionRunQuotaGroup, string> = {
-  detection: '/settings/detections?origin=detections',
+  detection: '/settings/detections',
   ki_extraction: '/settings/detections',
 };
 

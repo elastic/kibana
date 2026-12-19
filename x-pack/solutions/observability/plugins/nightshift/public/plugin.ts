@@ -91,6 +91,24 @@ export class NightshiftPlugin implements Plugin<
       visibleIn: [],
       deepLinks: [
         {
+          id: 'overview' satisfies NightshiftLinkId,
+          title: i18n.translate('xpack.nightshift.overviewDeepLinkTitle', {
+            defaultMessage: 'Overview',
+          }),
+          path: '/',
+          visibleIn: [],
+          keywords: ['overview', 'significant events'],
+        },
+        {
+          id: 'automations' satisfies NightshiftLinkId,
+          title: i18n.translate('xpack.nightshift.automationsDeepLinkTitle', {
+            defaultMessage: 'Automations',
+          }),
+          path: '/automations',
+          visibleIn: [],
+          keywords: ['automations', 'significant events'],
+        },
+        {
           id: 'detections' satisfies NightshiftLinkId,
           title: i18n.translate('xpack.nightshift.detectionsDeepLinkTitle', {
             defaultMessage: 'Detections',
@@ -98,6 +116,24 @@ export class NightshiftPlugin implements Plugin<
           path: '/detections/events',
           visibleIn: [],
           keywords: ['detections', 'alerts', 'significant events'],
+        },
+        {
+          id: 'knowledge' satisfies NightshiftLinkId,
+          title: i18n.translate('xpack.nightshift.knowledgeDeepLinkTitle', {
+            defaultMessage: 'Knowledge',
+          }),
+          path: '/knowledge',
+          visibleIn: [],
+          keywords: ['knowledge', 'significant events'],
+        },
+        {
+          id: 'settings' satisfies NightshiftLinkId,
+          title: i18n.translate('xpack.nightshift.settingsDeepLinkTitle', {
+            defaultMessage: 'Settings',
+          }),
+          path: '/settings',
+          visibleIn: [],
+          keywords: ['settings', 'significant events'],
         },
         {
           id: 'rules' satisfies NightshiftLinkId,
