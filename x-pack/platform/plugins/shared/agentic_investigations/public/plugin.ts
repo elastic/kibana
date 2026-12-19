@@ -29,6 +29,7 @@ import type {
   ImpactEntityOpener,
   InvestigationOverviewCallout,
   AlertFlyoutRegistration,
+  ViaFlyoutRegistration,
 } from './types';
 
 const LazyInvestigationCardComponent = React.lazy(async () => {
@@ -62,6 +63,7 @@ export class AgenticInvestigationsPublicPlugin implements Plugin<
   private readonly groupedAttachments = createFlyoutGroupedAttachmentsRegistry();
   private impactEntityOpener: ImpactEntityOpener | undefined;
   private readonly alertFlyouts = new Map<string, AlertFlyoutRegistration>();
+  private readonly viaFlyouts = new Map<string, ViaFlyoutRegistration>();
   private readonly overviewCallouts = new Map<string, InvestigationOverviewCallout>();
 
   constructor(context: PluginInitializerContext<AgenticInvestigationsPublicConfig>) {
@@ -80,6 +82,9 @@ export class AgenticInvestigationsPublicPlugin implements Plugin<
       registerAlertFlyout: (source, registration) => {
         this.alertFlyouts.set(source, registration);
       },
+      registerViaFlyout: (locatorId, registration) => {
+        this.viaFlyouts.set(locatorId, registration);
+      },
     };
   }
 
@@ -92,6 +97,12 @@ export class AgenticInvestigationsPublicPlugin implements Plugin<
     const getAlertFlyout = (source?: string, snapshot?: AlertSubjectSnapshot) => {
       const registration = source ? this.alertFlyouts.get(source) : undefined;
       return registration && (registration.canOpen?.(snapshot) ?? true)
+        ? registration.Component
+        : undefined;
+    };
+    const getViaFlyout = (locatorId: string) => {
+      const registration = this.viaFlyouts.get(locatorId);
+      return registration && (registration.canOpen?.() ?? true)
         ? registration.Component
         : undefined;
     };
@@ -116,11 +127,12 @@ export class AgenticInvestigationsPublicPlugin implements Plugin<
         unifiedDocViewer: startDeps.unifiedDocViewer,
         charts: startDeps.charts,
         getAlertFlyout,
+        getViaFlyout,
       });
       registerHypothesesAttachmentTypes(agentBuilder);
       registerTemplate({
         core,
-        startDeps: { ...startDeps, agentBuilder, getAlertFlyout },
+        startDeps: { ...startDeps, agentBuilder, getAlertFlyout, getViaFlyout },
         // Escalations are AlertZero-only for now: without them there is no escalation template,
         // and the investigation template has no escalate action.
         escalationsEnabled: this.escalationsEnabled,
@@ -151,6 +163,7 @@ export class AgenticInvestigationsPublicPlugin implements Plugin<
   stop() {
     this.impactEntityOpener = undefined;
     this.alertFlyouts.clear();
+    this.viaFlyouts.clear();
     this.overviewCallouts.clear();
   }
 }
