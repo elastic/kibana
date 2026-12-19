@@ -128,6 +128,7 @@ describe('createSyntheticsMonitorBulkRoute', () => {
       maintenanceWindows: [],
       spaceId: 'default',
       hydrateNamespace: true,
+      explicitNamespaces: [false, false],
     });
     expect(result).toEqual({
       result: [
@@ -135,6 +136,30 @@ describe('createSyntheticsMonitorBulkRoute', () => {
         { id: 'monitor-2', created: true },
       ],
     });
+  });
+
+  it('tells the sync which monitors sent an explicit namespace, "default" included', async () => {
+    const normalizedMonitors = [
+      { locations: [{ id: 'dev', isServiceManaged: true }], spaces: ['default'] },
+      { locations: [{ id: 'dev', isServiceManaged: true }], spaces: ['default'] },
+      { locations: [{ id: 'dev', isServiceManaged: true }], spaces: ['default'] },
+    ];
+    installPreprocessResult({ normalizedMonitors, privateLocations: [], maintenanceWindows: [] });
+    const sync = installSyncResult({ newMonitors: [], failedMonitors: [], errors: [] });
+    const context = mockRouteContext();
+    context.request.body = {
+      monitors: [
+        { ...monitor, namespace: 'default' },
+        { ...monitor, url: 'https://elastic.co' },
+        { ...monitor, url: 'https://elastic.co/x', namespace: 'custom_ns' },
+      ],
+    };
+
+    await route.handler(context);
+
+    expect(sync).toHaveBeenCalledWith(
+      expect.objectContaining({ explicitNamespaces: [true, false, true] })
+    );
   });
 
   it('rejects unauthorized target spaces before preparing monitors', async () => {
