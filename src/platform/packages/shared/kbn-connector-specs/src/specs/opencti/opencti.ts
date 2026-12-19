@@ -34,8 +34,6 @@ export const Opencti: ConnectorSpec = {
       defaultMessage:
         'Search and create indicators and observables in OpenCTI, update their scores, and label them.',
     }),
-    // New third party connectors default to an enterprise license by policy. The floor
-    // the actions plugin enforces is gold; raise this only, never lower it below gold.
     minimumLicense: 'enterprise',
     isTechnicalPreview: true,
     supportedFeatureIds: ['workflows', 'agentBuilder'],
@@ -109,7 +107,7 @@ export const Opencti: ConnectorSpec = {
             }),
             helpText: i18n.translate('connectorSpecs.opencti.config.url.helpText', {
               defaultMessage:
-                'The https address you open OpenCTI at in a browser, for example https://opencti.example.com, with its base path if the platform is served under one. OpenCTI is self-hosted, so there is no vendor address. The connector adds /graphql. The host must be in the Kibana allowed hosts list.',
+                'The https address you open OpenCTI at in a browser, for example https://opencti.example.com, with its base path if the platform is served under one. Use the address of your own platform, whoever hosts it. The connector adds /graphql. The host must be in the Kibana allowed hosts list.',
             }),
           }),
       })
@@ -156,10 +154,11 @@ export const Opencti: ConnectorSpec = {
     '### Write intel back',
     '- Resolve ids first: `listLabels` for `labelIds`, `listMarkingDefinitions` for `markingIds`. Label text is not accepted.',
     '- `createObservable` for the artifact, `createIndicator` for the detection pattern, then `addLabel` for triage.',
-    '- Creates can update an existing object with the same pattern or value: read the answer, not what you sent.',
+    '- A create on an existing pattern or value updates that object: the name, description and score you send replace the stored ones, labels are added, and a marking of a kind already set (such as TLP) replaces the stored one only when it is more restrictive. So look the object up first and send the score you mean it to have.',
+    '- An object stored at a higher confidence than the connector account keeps its values without an error and only gains labels: read the answer, not what you sent.',
     '- `updateObservable` changes an observable score in place.',
     '',
     '### What you cannot do',
-    'You cannot update or revoke an indicator in place, delete objects or remove labels. Tell the user what should change, with the ids, so a person or a workflow can do it.',
+    'You cannot revoke an indicator, change its confidence, delete objects or remove labels. Tell the user what should change, with the ids, so a person or a workflow can do it.',
   ].join('\n'),
 };

@@ -25,8 +25,7 @@ export const indicatorActions: ConnectorSpec['actions'] = {
     scope: 'destroy',
     description:
       'Create an OpenCTI indicator from a detection pattern, for example a STIX pattern for an IP address seen in an alert. ' +
-      'When an indicator with the same pattern exists, OpenCTI updates and returns it (same id): the name, description and score sent replace the stored ones, the start of validity is reset to now unless validFrom is sent, labels sent are added to the stored ones, and markings sent are added, except that a marking of a kind already set (such as TLP) replaces the stored one only when it is more restrictive. ' +
-      'When the stored indicator has a higher confidence than the connector account, its values are kept without an error and only labels are added; compare the answer with what you sent. ' +
+      'If an indicator with the same pattern exists, OpenCTI updates and returns it with the same id, and the name, description and score sent replace the stored ones; compare the answer with what you sent. ' +
       'Returns the indicator: id, standard_id, name, pattern, pattern_type, x_opencti_score, confidence, validity dates (the end set by OpenCTI decay rules), revoked, labels and markings.',
     input: CreateIndicatorInputSchema,
     handler: async (ctx, input: CreateIndicatorInput) => {
@@ -96,8 +95,8 @@ export const indicatorActions: ConnectorSpec['actions'] = {
   },
 
   updateIndicator: {
-    // Not for agents: revoking an indicator or lowering its score takes it out of what OpenCTI
-    // streams to detection tools.
+    // Not for agents: it revokes an indicator or changes its confidence, by id. createIndicator
+    // stays a tool: on an existing pattern it replaces name, description and score, never revoked.
     isTool: false,
     scope: 'destroy',
     description:

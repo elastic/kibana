@@ -43,8 +43,7 @@ export const observableActions: ConnectorSpec['actions'] = {
     scope: 'destroy',
     description:
       'Record an observable (an IP address, domain, URL, email address, or a file by its hashes) in OpenCTI with a score, for example an artifact from an alert. ' +
-      'When the observable exists (same value, or for a file a matching hash), OpenCTI updates and returns it (same id): the score and description sent replace the stored ones and fields not sent stay, labels sent are added to the stored ones, and markings sent are added, except that a marking of a kind already set (such as TLP) replaces the stored one only when it is more restrictive. ' +
-      'When the observable was written by an account with a higher confidence level, its score and description are kept without an error and only labels are added; compare the answer with what you sent. ' +
+      'If the observable exists (same value, or for a file a matching hash), OpenCTI updates and returns it with the same id, and the score and description sent replace the stored ones; compare the answer with what you sent. ' +
       'Returns the observable: id, standard_id, entity_type, observable_value, x_opencti_score, description, labels, markings, and for a file its name and hashes.',
     input: CreateObservableInputSchema,
     handler: async (ctx, input: CreateObservableInput) => {

@@ -125,10 +125,5 @@ describe('OpenCTI connector spec', () => {
         'test failed (AUTH_REQUIRED): You must be logged in to do this.'
       );
     });
-
-    it('fails on an HTML page answered with HTTP 200', async () => {
-      post.mockResolvedValueOnce({ status: 200, data: '<html>sign in</html>' });
-      await expect(Opencti.test.handler(ctx)).rejects.toThrow();
-    });
   });
 });

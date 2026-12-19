@@ -1,7 +1,7 @@
 ---
 navigation_title: "OpenCTI"
 type: reference
-description: "Use the OpenCTI connector to search and create indicators and observables, update their scores, and attach labels on an OpenCTI platform you host."
+description: "Use the OpenCTI connector to search and create indicators and observables, update their scores, and attach labels on your OpenCTI platform."
 applies_to:
   stack: preview 9.7
   serverless: preview
@@ -9,7 +9,7 @@ applies_to:
 
 # OpenCTI connector [opencti-action-type]
 
-The OpenCTI connector calls the [GraphQL API](https://docs.opencti.io/latest/deployment/integrations/) of an OpenCTI platform you host yourself. It searches indicators and observables to enrich an alert with known threat intel, creates and updates them to write a detection back as shared intel, and attaches labels. It authenticates with the API token of an OpenCTI user.
+The OpenCTI connector calls the [GraphQL API](https://docs.opencti.io/latest/deployment/integrations/) of your OpenCTI platform, whether you host it yourself or it is hosted for you. It searches indicators and observables to enrich an alert with known threat intel, creates and updates them to write a detection back as shared intel, and attaches labels. It authenticates with the API token of an OpenCTI user.
 
 You can use this connector in **Agent Builder** and **Workflows**.
 
@@ -61,7 +61,7 @@ You can test connectors when you create or edit the connector in {{kib}}. The te
 
 ## Connector actions [opencti-connector-actions]
 
-The connector has the following actions. Agents in Agent Builder can't use `updateIndicator`, `removeLabel`, and `deleteObject`, which are marked _(Not exposed to agents)_. Revoking an indicator or lowering its score, and removing a label, change what OpenCTI streams to detection tools, triggers, and playbooks, and a deleted object can be one that existed before the connector touched it, so these changes need a person's decision. You can run them as workflow steps or with the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API.
+The connector has the following actions. Agents in Agent Builder can't use `updateIndicator`, `removeLabel`, and `deleteObject`, which are marked _(Not exposed to agents)_. Revoking an indicator and removing a label change what OpenCTI streams to detection tools, triggers, and playbooks, and a deleted object can be one that existed before the connector touched it, so these changes need a person's decision. Agents can still use `createIndicator`, which replaces the name, description, and score of an existing indicator with the same pattern but can't revoke it. You can run them as workflow steps or with the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API.
 
 `createIndicator`
 :   Create an indicator from a detection pattern, with a name, a pattern type, a score, and optionally a confidence, start of validity, indicator types, labels, markings, and an author. Returns the indicator with its `id` and `standard_id`.
