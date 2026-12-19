@@ -23,7 +23,7 @@ function createSpacesManagerMock() {
     disableLegacyUrlAliases: jest.fn().mockResolvedValue(undefined),
     copySavedObjects: jest.fn().mockResolvedValue(undefined),
     getShareableReferences: jest.fn().mockResolvedValue(undefined),
-    updateSavedObjectsSpaces: jest.fn().mockResolvedValue(undefined),
+    updateSavedObjectsSpaces: jest.fn().mockResolvedValue({ objects: [] }),
     resolveCopySavedObjectsErrors: jest.fn().mockResolvedValue(undefined),
     getShareSavedObjectPermissions: jest.fn().mockResolvedValue(undefined),
     getContentForSpace: jest.fn().mockResolvedValue({ summary: [], total: 0 }),
