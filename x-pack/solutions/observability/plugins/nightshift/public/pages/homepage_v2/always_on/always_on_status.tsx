@@ -216,7 +216,7 @@ export const AlwaysOnStatus = ({
   const { application } = useKibana().services;
   const alerts = useActiveAlerts();
   const automations = useFetchAutomations();
-  const alertCount = alerts.data?.length ?? 0;
+  const alertCount = alerts.totals?.total ?? alerts.data?.length ?? 0;
   const runningCount = (automations.data?.automations ?? []).filter(
     ({ isEnabled }) => isEnabled
   ).length;
