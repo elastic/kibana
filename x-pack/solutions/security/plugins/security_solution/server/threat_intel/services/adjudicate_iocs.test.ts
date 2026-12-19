@@ -866,6 +866,22 @@ describe('version-flagged ip and cidr candidates', () => {
       expect(window).toContain(first.slice(0, first.indexOf(value) + value.length).slice(-30));
     });
 
+    it.each([60, 85, 110])(
+      'keeps both mentions when they are %i characters apart and fit one window',
+      (gap) => {
+        const first = `The flaw is fixed in ${value}`;
+        const second = `the attackers later updated their C2 to ${value}`;
+        const context = `${'q'.repeat(150)} ${first}${' '.repeat(gap - first.length - 1)}${second} ${'r'.repeat(150)}`;
+        const [{ context: window }] = boundIocAdjudicationForOverflow(
+          prepareIocAdjudication({ iocs: [ipCandidate(value, { context })] })
+        ).reviewable;
+
+        expect(window.length).toBeLessThanOrEqual(120);
+        expect(window).toContain(`fixed in ${value}`);
+        expect(window).toContain(`C2 to ${value}`);
+      }
+    );
+
     it('keeps both mentions of a one-window context whose mentions are far apart', () => {
       const context = `Updated to ${value} ${'x'.repeat(170)} the C2 server was ${value} today`;
       const [{ context: window }] = boundIocAdjudicationForOverflow(

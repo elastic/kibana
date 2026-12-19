@@ -2789,7 +2789,7 @@ describe('extract_iocs — version numbers are not IPs', () => {
     });
 
     eachRow([
-      [`${V}, 9.2.1.7 and earlier`, { [V]: UD, '9.2.1.7': VW }],
+      [`${V}, 9.2.1.7 and earlier`, vw(V, '9.2.1.7')],
       [`beaconed to ${IP} and later, after the takedown, to ${IP2}`, { [IP]: VW, [IP2]: UD }],
       ['8.8.4.4 and earlier\rare safe hosts', vw('8.8.4.4')],
     ]);

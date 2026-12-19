@@ -315,9 +315,10 @@ const TWO_MENTION_TRAILING_CHARS = 8;
 const TWO_MENTION_MIN_PROSE_CHARS = 24;
 
 /**
- * An IP-shaped value that does not fit one window with a second mention of itself: the first
- * and the last mention, each with its own share of `maxChars`. Null when there is one mention,
- * both fit one window, or a share would be too small to hold any prose.
+ * An IP-shaped value mentioned more than once: one window over the span from the first to the
+ * last mention when that leaves room for prose before the first, else the first and the last
+ * mention, each with its own share. Null when there is one mention or a share would be too
+ * small to hold any prose.
  */
 const shrinkAroundFirstAndLastMention = (
   context: string,
@@ -329,7 +330,12 @@ const shrinkAroundFirstAndLastMention = (
   const first = indexes[0];
   const last = indexes[indexes.length - 1];
   const half = Math.floor((maxChars - TWO_MENTION_JOINER.length) / 2);
-  if (last + value.length - first <= maxChars) return null;
+  const span = last + value.length - first;
+  const slack = maxChars - span - TWO_MENTION_TRAILING_CHARS;
+  if (slack >= TWO_MENTION_MIN_PROSE_CHARS) {
+    const start = Math.max(0, Math.min(first - slack, context.length - maxChars));
+    return context.slice(start, start + maxChars);
+  }
   if (half < value.length + TWO_MENTION_MIN_PROSE_CHARS) return null;
   const around = (index: number): string => {
     const start = Math.max(0, index - (half - value.length - TWO_MENTION_TRAILING_CHARS));

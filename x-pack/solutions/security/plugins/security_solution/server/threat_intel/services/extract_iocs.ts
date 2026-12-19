@@ -1343,6 +1343,20 @@ const collectVersionSuspects = (
         else if (inherited) out.set(quad.index, 'inherited');
         else if (markedValues.has(quad.value)) out.set(quad.index, 'marked');
       }
+      // A value joined to a flagged one after it on the same line is flagged too.
+      for (let i = nextQuad - 2; i >= firstOnLine; i--) {
+        const quad = quads[i];
+        const following = quads[i + 1];
+        const status = out.get(quad.index);
+        if (
+          status !== 'direct' &&
+          status !== 'inherited' &&
+          out.has(following.index) &&
+          isJoin(quad.end, following.index)
+        ) {
+          out.set(quad.index, 'inherited');
+        }
+      }
     }
     if (heading !== null) underAffectedHeading = AFFECTED_PATTERN.test(heading[1]);
     lineStart = lineEnd + 1;

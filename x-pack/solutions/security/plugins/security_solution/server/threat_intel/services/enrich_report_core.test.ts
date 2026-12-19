@@ -23,7 +23,7 @@ import {
   reportCoreModelOutputSchema,
   type ReportCoreModelOutput,
 } from './enrich_report_core';
-import { hashIocSet } from './adjudicate_iocs';
+import { hashIocSet, RESERVED_SUSPECT_SLOTS } from './adjudicate_iocs';
 
 const URL = 'https://evil.example/PAYLOAD/Stage2.exe';
 const HASH = 'a'.repeat(64);
@@ -863,10 +863,15 @@ describe('enrichReportCore', () => {
       tier_basis: 'version_wording',
       context: `Affected versions include ${value} of the firmware.`,
     });
+    // The first RESERVED_SUSPECT_SLOTS suspects sort ahead of the urls and go to the core call.
+    // The last two sort behind them, so they land in a follow-up batch.
     const suspects = [
       suspect('185.220.101.4', 'discriminating'),
-      suspect('45.9.148.108', 'uncertain'),
+      ...Array.from({ length: RESERVED_SUSPECT_SLOTS + 1 }, (_, index) =>
+        suspect(`45.9.148.${100 + index}`, 'uncertain')
+      ),
     ];
+    const tailStart = urlIocs.length + RESERVED_SUSPECT_SLOTS;
     const all = [...urlIocs, ...suspects];
     const text = all.map((ioc) => `C2 fetched ${ioc.value}.`).join(' ');
     const reply = (parsed: object) => Promise.resolve({ raw: { response_metadata: {} }, parsed });
@@ -894,14 +899,14 @@ describe('enrichReportCore', () => {
       const invoke = jest
         .fn()
         .mockImplementation((prompt: string) =>
-          isCorePrompt(prompt) ? coreReply : reply({ approved_ioc_candidate_ids: [300] })
+          isCorePrompt(prompt) ? coreReply : reply({ approved_ioc_candidate_ids: [tailStart] })
         );
 
       await run(invoke);
 
       expect(invoke).toHaveBeenCalledTimes(2);
       const [corePrompt, followUpPrompt] = invoke.mock.calls.map(([prompt]) => String(prompt));
-      expect(corePrompt).not.toMatch(/IP address|product version/);
+      expect(corePrompt).toContain('flagged as\npossibly a product version number');
       expect(followUpPrompt).toContain('flagged as\npossibly a product version number');
       expect(followUpPrompt).toContain('Never approve an IP address or range candidate');
     });
@@ -917,9 +922,11 @@ describe('enrichReportCore', () => {
 
       expect(result.severity.level).toBe('high');
       expect(
-        result.iocs.slice(300).map(({ tier, deferred_unreviewed: deferred }) => [tier, deferred])
+        result.iocs
+          .slice(tailStart)
+          .map(({ tier, deferred_unreviewed: deferred }) => [tier, deferred])
       ).toEqual([
-        ['discriminating', true],
+        ['uncertain', true],
         ['uncertain', true],
       ]);
       expect(result.anchor_iocs.some((ioc) => ioc.type === 'ip')).toBe(false);
@@ -933,20 +940,22 @@ describe('enrichReportCore', () => {
       );
       let coreCalls = 0;
       const invoke = jest.fn().mockImplementation((prompt: string) => {
-        if (!isCorePrompt(prompt)) return reply({ approved_ioc_candidate_ids: [300] });
+        if (!isCorePrompt(prompt)) return reply({ approved_ioc_candidate_ids: [tailStart] });
         coreCalls += 1;
         return coreCalls === 1 ? Promise.reject(overflow) : coreReply;
       });
 
       const result = await run(invoke);
 
-      expect(result.iocs[300]).toMatchObject({ tier_basis: 'semantic_indicator:version_wording' });
-      expect(result.iocs[301]).toMatchObject({
+      expect(result.iocs[tailStart]).toMatchObject({
+        tier_basis: 'semantic_indicator:version_wording',
+      });
+      expect(result.iocs[tailStart + 1]).toMatchObject({
         tier: 'reference',
         tier_basis: 'semantic_reference',
       });
-      expect(result.iocs[300].deferred_unreviewed).toBeUndefined();
-      expect(result.iocs[301].deferred_unreviewed).toBeUndefined();
+      expect(result.iocs[tailStart].deferred_unreviewed).toBeUndefined();
+      expect(result.iocs[tailStart + 1].deferred_unreviewed).toBeUndefined();
     });
   });
 });
