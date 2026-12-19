@@ -28241,7 +28241,7 @@ paths:
                 type: object
                 properties:
                   data:
-                    description: List of dashboards matching the query. Each entry includes summary fields but not the full panel layout.
+                    description: List of results matching the query.
                     items:
                       additionalProperties: false
                       type: object
@@ -28253,25 +28253,25 @@ paths:
                             access_control:
                               $ref: '#/components/schemas/Kibana_HTTP_APIs_kbn-dashboard-access-control'
                             description:
-                              description: A short description of the dashboard.
+                              description: A short description of the result.
                               type: string
                             tags:
                               default: []
-                              description: Tag IDs associated with this dashboard.
+                              description: Tag IDs associated with this library item.
                               items:
                                 maxLength: 250
                                 type: string
-                              maxItems: 100
+                              maxItems: 1000
                               type: array
                             time_range:
                               $ref: '#/components/schemas/Kibana_HTTP_APIs_kbn-es-query-server-timeRangeSchema'
                             title:
-                              description: The dashboard title.
+                              description: The title of the result.
                               type: string
                           required:
                             - title
                         id:
-                          description: The dashboard ID.
+                          description: The unique ID of the result.
                           type: string
                         meta:
                           $ref: '#/components/schemas/Kibana_HTTP_APIs_kbn-as-code-meta'
@@ -68467,7 +68467,7 @@ paths:
                 type: object
                 properties:
                   data:
-                    description: List of links library items matching the query.
+                    description: List of results matching the query.
                     items:
                       additionalProperties: false
                       type: object
@@ -68477,17 +68477,23 @@ paths:
                           type: object
                           properties:
                             description:
-                              description: A short description of the links library item.
-                              maxLength: 10000
+                              description: A short description of the result.
                               type: string
+                            tags:
+                              default: []
+                              description: Tag IDs associated with this library item.
+                              items:
+                                maxLength: 250
+                                type: string
+                              maxItems: 1000
+                              type: array
                             title:
-                              description: The links library item title.
-                              maxLength: 1000
+                              description: The title of the result.
                               type: string
                           required:
                             - title
                         id:
-                          maxLength: 250
+                          description: The unique ID of the result.
                           type: string
                         meta:
                           $ref: '#/components/schemas/Kibana_HTTP_APIs_kbn-as-code-meta'
@@ -68496,7 +68502,6 @@ paths:
                         - data
                         - meta
                     maxItems: 1000
-                    minItems: 0
                     type: array
                   meta:
                     additionalProperties: false
@@ -72414,7 +72419,7 @@ paths:
                 type: object
                 properties:
                   data:
-                    description: List of markdown library items matching the query.
+                    description: List of results matching the query.
                     items:
                       additionalProperties: false
                       type: object
@@ -72424,15 +72429,15 @@ paths:
                           type: object
                           properties:
                             description:
-                              description: A short description of the markdown library item.
+                              description: A short description of the result.
                               type: string
                             title:
-                              description: The markdown library item title.
+                              description: The title of the result.
                               type: string
                           required:
                             - title
                         id:
-                          description: The markdown library item ID.
+                          description: The unique ID of the result.
                           type: string
                         meta:
                           $ref: '#/components/schemas/Kibana_HTTP_APIs_kbn-as-code-meta'
@@ -72441,7 +72446,6 @@ paths:
                         - data
                         - meta
                     maxItems: 1000
-                    minItems: 0
                     type: array
                   meta:
                     additionalProperties: false
@@ -151850,7 +151854,7 @@ paths:
                 type: object
                 properties:
                   data:
-                    description: List of Vega library items matching the query.
+                    description: List of results matching the query.
                     items:
                       additionalProperties: false
                       type: object
@@ -151860,27 +151864,23 @@ paths:
                           type: object
                           properties:
                             description:
-                              description: A short description of the Vega library item.
-                              maxLength: 10000
-                              minLength: 0
+                              description: A short description of the result.
                               type: string
                             tags:
                               default: []
-                              description: Tag IDs associated with this Vega library item.
+                              description: Tag IDs associated with this library item.
                               items:
                                 maxLength: 250
                                 type: string
                               maxItems: 1000
                               type: array
                             title:
-                              description: The Vega library item title.
-                              maxLength: 1024
-                              minLength: 1
+                              description: The title of the result.
                               type: string
                           required:
                             - title
                         id:
-                          description: The Vega library item ID.
+                          description: The unique ID of the result.
                           type: string
                         meta:
                           $ref: '#/components/schemas/Kibana_HTTP_APIs_kbn-as-code-meta'
@@ -151889,7 +151889,6 @@ paths:
                         - data
                         - meta
                     maxItems: 1000
-                    minItems: 0
                     type: array
                   meta:
                     additionalProperties: false
