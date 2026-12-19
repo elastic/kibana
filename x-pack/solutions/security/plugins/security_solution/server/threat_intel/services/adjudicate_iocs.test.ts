@@ -866,8 +866,23 @@ describe('version-flagged ip and cidr candidates', () => {
       expect(window).toContain(first.slice(0, first.indexOf(value) + value.length).slice(-30));
     });
 
+    it.each([0, 25])(
+      'keeps both mentions in one window with no joiner when they are close (%i filler characters)',
+      (filler) => {
+        const context = `${'q'.repeat(150)} fixed in ${value} and attackers updated C2 to${' '.repeat(filler)} ${value} ${'r'.repeat(150)}`;
+        const [{ context: window }] = boundIocAdjudicationForOverflow(
+          prepareIocAdjudication({ iocs: [ipCandidate(value, { context })] })
+        ).reviewable;
+
+        expect(window).toHaveLength(120);
+        expect(window).not.toContain('\n…\n');
+        expect(window).toContain(`fixed in ${value}`);
+        expect(window).toContain(`C2 to${' '.repeat(filler)} ${value}`);
+      }
+    );
+
     it.each([60, 85, 110])(
-      'keeps both mentions when they are %i characters apart and fit one window',
+      'keeps both mentions in two halves when they are %i characters apart',
       (gap) => {
         const first = `The flaw is fixed in ${value}`;
         const second = `the attackers later updated their C2 to ${value}`;
@@ -877,6 +892,7 @@ describe('version-flagged ip and cidr candidates', () => {
         ).reviewable;
 
         expect(window.length).toBeLessThanOrEqual(120);
+        expect(window).toContain('\n…\n');
         expect(window).toContain(`fixed in ${value}`);
         expect(window).toContain(`C2 to ${value}`);
       }
