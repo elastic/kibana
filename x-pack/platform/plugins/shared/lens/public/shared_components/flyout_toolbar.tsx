@@ -17,12 +17,13 @@ import { useMemoCss } from '@kbn/css-utils/public/use_memo_css';
 import type { VisualizationToolbarProps } from '@kbn/lens-common';
 import { FlyoutContainer } from './flyout_container';
 
-type Options = 'legend' | 'style' | 'filters';
+type Options = 'legend' | 'style' | 'filters' | 'overlays';
 
 const toolbarFlyoutTestSubj: Record<Options, string> = {
   style: 'lnsStyleSettingsFlyout',
   legend: 'lnsLegendSettingsFlyout',
   filters: 'lnsFiltersSettingsFlyout',
+  overlays: 'lnsOverlaySettingsFlyout',
 };
 
 type ToolbarOption = EuiButtonGroupOptionProps & { id: Options; label: string };
@@ -59,12 +60,24 @@ const baseToolbarOptions: ToolbarOption[] = [
   //     defaultMessage: 'Filters',
   //   }),
   // },
+  {
+    id: 'overlays',
+    label: i18n.translate('xpack.lens.flyoutToolbar.overlays.title', {
+      defaultMessage: 'Overlays',
+    }),
+    iconType: 'layers',
+    toolTipContent: i18n.translate('xpack.lens.flyoutToolbar.overlays.tooltip', {
+      defaultMessage: 'Overlays',
+    }),
+    toolTipProps: { disableScreenReaderOutput: true },
+  },
 ];
 
 export interface ToolbarContentMap<S> {
   style?: React.ComponentType<VisualizationToolbarProps<S>>;
   legend?: React.ComponentType<VisualizationToolbarProps<S>>;
   filters?: React.ComponentType<VisualizationToolbarProps<S>>;
+  overlays?: React.ComponentType<VisualizationToolbarProps<S>>;
 }
 
 export function FlyoutToolbar<S>({

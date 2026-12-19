@@ -826,6 +826,7 @@ export function getTextBasedDatasource({ expressions }: { expressions: Expressio
           const layer = state.layers[layerId];
           return layer.index;
         },
+        getSourceQuery: () => state.layers[layerId]?.query,
         getFilters: () => {
           return {
             enabled: {

@@ -11,6 +11,7 @@ import {
   queryHasStatsCommand,
   queryHasTsSourceCommand,
   type LensXYOverlayDatum,
+  type LensXYOverlayLayer,
   type LensXYOverlayProvider,
 } from '@kbn/lens-common';
 
@@ -109,17 +110,15 @@ export const createExemplarsOverlayProvider = ({
   onExemplarClick,
   isEnabled,
 }: CreateExemplarsOverlayProviderParams): LensXYOverlayProvider => {
+  /** Everything but the surface, which the configuration flyout doesn't know. */
+  const hasExemplarsToDraw = ({ esql }: LensXYOverlayLayer): boolean =>
+    isEnabled() && queryHasStatsCommand(esql) && getExemplarsQuery(esql) !== undefined;
+
   return {
     id: EXEMPLARS_OVERLAY_PROVIDER_ID,
-    isApplicable: ({ executionContext }, { esql }) => {
+    isApplicable: ({ executionContext }, layer) => {
       const surface = executionContext && getSurface(executionContext);
-      return (
-        isEnabled() &&
-        surface !== undefined &&
-        SUPPORTED_SURFACES.has(surface) &&
-        queryHasStatsCommand(esql) &&
-        getExemplarsQuery(esql) !== undefined
-      );
+      return surface !== undefined && SUPPORTED_SURFACES.has(surface) && hasExemplarsToDraw(layer);
     },
 
     fetchOverlay: async ({ layer, executeEsql }) => {
@@ -146,6 +145,12 @@ export const createExemplarsOverlayProvider = ({
     onPointClick: ({ datum }) => {
       const { [SIMULATED_COLUMN]: simulated, ...fields } = datum;
       onExemplarClick({ simulated: simulated === true, fields });
+    },
+
+    configuration: {
+      label: 'Exemplars',
+      description: 'Sample measurements drawn on the chart.',
+      isConfigurable: hasExemplarsToDraw,
     },
   };
 };
