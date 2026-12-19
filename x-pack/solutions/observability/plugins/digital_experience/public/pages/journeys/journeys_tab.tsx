@@ -1,0 +1,616 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import React, { useCallback, useMemo, useState } from 'react';
+import { omit, pick } from 'lodash';
+import {
+  EuiBadge,
+  EuiButtonEmpty,
+  EuiEmptyPrompt,
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiLoadingChart,
+  EuiPanel,
+  EuiSpacer,
+  EuiText,
+} from '@elastic/eui';
+import { getEbtProps } from '@kbn/ebt-click';
+import { i18n } from '@kbn/i18n';
+import {
+  encodeJourneyPath,
+  encodeJourneyStep,
+  JOURNEY_MAX_SESSION_EVENTS,
+  JOURNEY_MAX_SESSIONS,
+  JOURNEY_OTHER_NODE_ID,
+  type ApplicationJourneyResponse,
+  type ApplicationJourneySignalsResponse,
+  type ApplicationJourneyStepsResponse,
+  type JourneyNodeRef,
+  JOURNEY_FILTER_NAMES,
+  type JourneyFilterName,
+} from '../../../common/journeys';
+import { APPLICATION_SOURCE } from '../../../common/application_source';
+import { PAGE_FILTER_NAMES } from '../../../common/overview_filters';
+import {
+  encodeOverviewFilters,
+  OVERVIEW_FILTERS_PARAM_MAX_LENGTH,
+} from '../../../common/overview_filters_param';
+import type { FacetConfig, FacetValues } from '../../components/facet_controls';
+import { FacetToolbar } from '../../components/tab_filter_toolbar';
+import {
+  JourneyChart,
+  type JourneyElementEvent,
+} from '../../components/journey_chart/journey_chart';
+import { LoadErrorPrompt } from '../../components/load_error_prompt';
+import { DIGITAL_EXPERIENCE_EBT_ACTIONS, JOURNEYS_EBT_ELEMENTS } from '../../ebt_constants';
+import { useApplicationData, type ApplicationRequest } from '../../hooks/use_application_data';
+import { useFormatters } from '../../hooks/use_formatters';
+import { useLastTabOptions } from '../../hooks/use_last_environments';
+import { useOverviewFilters } from '../../hooks/use_overview_filters';
+import { useOverviewKuery } from '../../hooks/use_overview_search';
+import {
+  FILTER_EBT_ELEMENTS,
+  FILTER_LABELS,
+} from '../application_details/otel_overview/components/overview_filter_labels';
+import { OverviewSearchBar } from '../application_details/otel_overview/components/overview_search_bar';
+import { JourneyConfigBar } from './journey_config_bar';
+import { JourneyInsights } from './journey_insights';
+import { JourneyStepFlyout, type SelectedJourneyNode } from './journey_step_flyout';
+import {
+  journeyColumnTitle,
+  journeyNodeBadges,
+  describeJourneyNode,
+  journeyNeighbors,
+  toJourneyChart,
+  type JourneyNeighbor,
+} from './to_journey_chart';
+import { useJourneySettings, type JourneySettings } from './use_journey_settings';
+
+const CHART_HEIGHT = 560;
+
+const NO_NEIGHBORS: { before: JourneyNeighbor[]; after: JourneyNeighbor[] } = {
+  before: [],
+  after: [],
+};
+
+const FETCH_ERROR_TITLE = i18n.translate('xpack.digitalExperience.journeys.fetchErrorTitle', {
+  defaultMessage: 'Could not load the journeys',
+});
+
+const SIGNALS_ERROR_TITLE = i18n.translate('xpack.digitalExperience.journeys.signalsErrorTitle', {
+  defaultMessage: 'Could not load the badges and insights of this journey',
+});
+
+const LOADING_LABEL = i18n.translate('xpack.digitalExperience.journeys.loading', {
+  defaultMessage: 'Loading the journeys',
+});
+
+const PAGE_FILTERS_NOTE = i18n.translate('xpack.digitalExperience.journeys.pageFiltersNote', {
+  defaultMessage:
+    'The page filters of the Overview do not apply here: a journey follows every page of a session.',
+});
+
+const chartLabel = ({ direction, anchor }: JourneySettings): string => {
+  if (!anchor) {
+    return direction === 'startsWith'
+      ? i18n.translate('xpack.digitalExperience.journeys.chartLabel.fromEntry', {
+          defaultMessage: 'Where sessions went from their entry page',
+        })
+      : i18n.translate('xpack.digitalExperience.journeys.chartLabel.toExit', {
+          defaultMessage: 'Where sessions came from to their exit page',
+        });
+  }
+  return direction === 'startsWith'
+    ? i18n.translate('xpack.digitalExperience.journeys.chartLabel.fromStep', {
+        defaultMessage: 'Where sessions went after {step}',
+        values: { step: anchor.key },
+      })
+    : i18n.translate('xpack.digitalExperience.journeys.chartLabel.toStep', {
+        defaultMessage: 'Where sessions came from before {step}',
+        values: { step: anchor.key },
+      });
+};
+
+function EmptyJourney({ settings }: { settings: JourneySettings }) {
+  const { anchor } = settings;
+  return (
+    <EuiEmptyPrompt
+      data-test-subj="digitalExperienceJourneysEmpty"
+      iconType="branch"
+      title={
+        <h2>
+          {anchor
+            ? i18n.translate('xpack.digitalExperience.journeys.empty.stepTitle', {
+                defaultMessage: 'No sessions reached {step}',
+                values: { step: anchor.key },
+              })
+            : i18n.translate('xpack.digitalExperience.journeys.empty.title', {
+                defaultMessage: 'No page views in this time range',
+              })}
+        </h2>
+      }
+      body={
+        <p>
+          {anchor
+            ? i18n.translate('xpack.digitalExperience.journeys.empty.stepBody', {
+                defaultMessage: 'Pick another step, or widen the time range or the filters.',
+              })
+            : i18n.translate('xpack.digitalExperience.journeys.empty.body', {
+                defaultMessage:
+                  'Journeys are built from the page views that EDOT Browser records. Widen the time range or the filters.',
+              })}
+        </p>
+      }
+    />
+  );
+}
+
+/** The Overview's filters on a session's device and app, which the journeys apply. */
+const JOURNEY_FILTERS: FacetConfig<JourneyFilterName> = {
+  prefix: 'digitalExperienceJourneys',
+  buttonPrefix: 'digitalExperienceJourneysFilter',
+  names: JOURNEY_FILTER_NAMES,
+  pinned: JOURNEY_FILTER_NAMES,
+  labels: pick(FILTER_LABELS, JOURNEY_FILTER_NAMES),
+  elements: pick(FILTER_EBT_ELEMENTS, JOURNEY_FILTER_NAMES),
+  actions: JOURNEYS_EBT_ELEMENTS,
+};
+
+/** Every journey filter unset, as a patch of the Overview's filters, which merges a patch. */
+const NO_JOURNEY_FILTERS = Object.fromEntries(JOURNEY_FILTER_NAMES.map((name) => [name, []]));
+
+const NARROWED_LABEL = i18n.translate('xpack.digitalExperience.journeys.narrowed.label', {
+  defaultMessage: 'Sessions through',
+});
+
+/** The nodes the journey is narrowed to, each removable, and a button that removes them all. */
+function NarrowedPath({
+  through,
+  labelOf,
+  onChange,
+}: {
+  through: JourneyNodeRef[];
+  labelOf: (node: JourneyNodeRef) => string;
+  onChange: (through: JourneyNodeRef[]) => void;
+}) {
+  return (
+    <EuiFlexGroup
+      gutterSize="s"
+      alignItems="center"
+      wrap
+      responsive={false}
+      data-test-subj="digitalExperienceJourneysNarrowed"
+    >
+      <EuiFlexItem grow={false}>
+        <EuiText size="xs">
+          <strong>{NARROWED_LABEL}</strong>
+        </EuiText>
+      </EuiFlexItem>
+      {[...through]
+        .sort((a, b) => a.offset - b.offset)
+        .map((node) => {
+          const label = labelOf(node);
+          return (
+            <EuiFlexItem grow={false} key={node.offset} css={{ maxInlineSize: '100%' }}>
+              <EuiBadge
+                color="hollow"
+                iconType="cross"
+                iconSide="right"
+                iconOnClick={() => onChange(through.filter(({ offset }) => offset !== node.offset))}
+                iconOnClickAriaLabel={i18n.translate(
+                  'xpack.digitalExperience.journeys.narrowed.remove',
+                  { defaultMessage: 'Remove {label}', values: { label } }
+                )}
+                data-test-subj={`digitalExperienceJourneysNarrowed-${node.offset}`}
+              >
+                {label}
+              </EuiBadge>
+            </EuiFlexItem>
+          );
+        })}
+      <EuiFlexItem grow={false}>
+        <EuiButtonEmpty
+          size="xs"
+          onClick={() => onChange([])}
+          data-test-subj="digitalExperienceJourneysNarrowedClear"
+          {...getEbtProps({
+            action: DIGITAL_EXPERIENCE_EBT_ACTIONS.CLEAR_FILTERS,
+            element: JOURNEYS_EBT_ELEMENTS.CLEAR_NARROWING,
+          })}
+        >
+          {i18n.translate('xpack.digitalExperience.journeys.narrowed.clear', {
+            defaultMessage: 'Show all sessions',
+          })}
+        </EuiButtonEmpty>
+      </EuiFlexItem>
+    </EuiFlexGroup>
+  );
+}
+
+function JourneySummary({
+  journey,
+  hasBadges,
+  signalSessions,
+}: {
+  journey: ApplicationJourneyResponse;
+  /** Whether a node has a badge, which the summary then explains. */
+  hasBadges: boolean;
+  /** The sessions the badges were read from. */
+  signalSessions?: number;
+}) {
+  const { formatNumber } = useFormatters();
+  const { sessions, matchingSessions, cappedSessions } = journey;
+  const isSampled = matchingSessions > JOURNEY_MAX_SESSIONS;
+  return (
+    <EuiText size="xs" color="subdued" data-test-subj="digitalExperienceJourneysSummary">
+      <p>
+        {isSampled
+          ? i18n.translate('xpack.digitalExperience.journeys.summary.sampled', {
+              defaultMessage: 'Based on a sample of {sessions} of {total} sessions.',
+              values: { sessions: formatNumber(sessions), total: formatNumber(matchingSessions) },
+            })
+          : i18n.translate('xpack.digitalExperience.journeys.summary.all', {
+              defaultMessage:
+                'Based on {count, plural, one {{sessions} session} other {{sessions} sessions}}.',
+              values: { count: sessions, sessions: formatNumber(sessions) },
+            })}
+        {cappedSessions > 0 &&
+          ` ${i18n.translate('xpack.digitalExperience.journeys.summary.capped', {
+            defaultMessage:
+              '{count, plural, one {{sessions} session has} other {{sessions} sessions have}} more than {max} page views past the step, so later steps can be missing.',
+            values: {
+              count: cappedSessions,
+              sessions: formatNumber(cappedSessions),
+              max: JOURNEY_MAX_SESSION_EVENTS,
+            },
+          })}`}
+        {hasBadges &&
+          signalSessions !== undefined &&
+          ` ${i18n.translate('xpack.digitalExperience.journeys.summary.badges', {
+            defaultMessage:
+              'Badges mark the steps whose sessions hit JS errors, frustration or poor LCPs far more than the journey does, from a sample of {sessions} sessions.',
+            values: { sessions: formatNumber(signalSessions) },
+          })}`}
+      </p>
+    </EuiText>
+  );
+}
+
+/**
+ * Where an EDOT Browser application's sessions went after a step, or came from before it: the
+ * paths of a sample of its sessions, drawn as a journey from the step.
+ */
+export function JourneysTab({ serviceName }: { serviceName: string }) {
+  const { settings, setSettings } = useJourneySettings();
+  const { filters, setFilter, setFilters } = useOverviewFilters();
+  const journeyFilters = useMemo(() => pick(filters, JOURNEY_FILTER_NAMES), [filters]);
+  const applyFilters = useCallback(
+    (next: FacetValues<JourneyFilterName>) => setFilters({ ...NO_JOURNEY_FILTERS, ...next }),
+    [setFilters]
+  );
+  // The Overview's page filters stay in the URL for the way back, and count toward its length.
+  const fitsInUrl = useCallback(
+    (next: FacetValues<JourneyFilterName>) =>
+      (encodeOverviewFilters({ ...filters, ...NO_JOURNEY_FILTERS, ...next })?.length ?? 0) <=
+      OVERVIEW_FILTERS_PARAM_MAX_LENGTH,
+    [filters]
+  );
+  const { kuery } = useOverviewKuery();
+  const hasPageFilters = PAGE_FILTER_NAMES.some((name) => (filters[name] ?? []).length > 0);
+  // A page filter would keep the views of its page only, so the journeys leave them out.
+  const filtersParam = encodeOverviewFilters(omit(filters, PAGE_FILTER_NAMES));
+
+  const stepsRequest = useCallback<ApplicationRequest<ApplicationJourneyStepsResponse>>(
+    (apiClient, { signal, params: { path, query } }) =>
+      apiClient.fetch('GET /internal/digital_experience/applications/{serviceName}/journey/steps', {
+        signal,
+        params: {
+          path,
+          query: {
+            ...query,
+            ...(filtersParam && { filters: filtersParam }),
+            ...(kuery && { kuery }),
+          },
+        },
+      }),
+    [filtersParam, kuery]
+  );
+  const { direction, anchor, steps, combineRepeated, includeClicks, through } = settings;
+  const hasAnchor = anchor !== undefined;
+  const [selected, setSelected] = useState<SelectedJourneyNode>();
+  const journeyRequest = useCallback<ApplicationRequest<ApplicationJourneyResponse>>(
+    (apiClient, { signal, params: { path, query } }) =>
+      apiClient.fetch('GET /internal/digital_experience/applications/{serviceName}/journey', {
+        signal,
+        params: {
+          path,
+          query: {
+            ...query,
+            ...(filtersParam && { filters: filtersParam }),
+            ...(kuery && { kuery }),
+            direction,
+            ...(anchor && { anchor: encodeJourneyStep(anchor) }),
+            steps: String(steps),
+            combineRepeated: String(combineRepeated),
+            includeClicks: String(includeClicks),
+            ...(through.length > 0 && { through: encodeJourneyPath(through) }),
+          },
+        },
+      }),
+    [filtersParam, kuery, direction, anchor, steps, combineRepeated, includeClicks, through]
+  );
+  // Its own request, so the chart never waits for what its badges call out.
+  const signalsRequest = useCallback<ApplicationRequest<ApplicationJourneySignalsResponse>>(
+    (apiClient, { signal, params: { path, query } }) =>
+      apiClient.fetch(
+        'GET /internal/digital_experience/applications/{serviceName}/journey/signals',
+        {
+          signal,
+          params: {
+            path,
+            query: {
+              ...query,
+              ...(filtersParam && { filters: filtersParam }),
+              ...(kuery && { kuery }),
+              direction,
+              ...(anchor && { anchor: encodeJourneyStep(anchor) }),
+              steps: String(steps),
+              combineRepeated: String(combineRepeated),
+              includeClicks: String(includeClicks),
+              ...(through.length > 0 && { through: encodeJourneyPath(through) }),
+            },
+          },
+        }
+      ),
+    [filtersParam, kuery, direction, anchor, steps, combineRepeated, includeClicks, through]
+  );
+  const stepOptions = useApplicationData(serviceName, stepsRequest);
+  const journey = useApplicationData(serviceName, journeyRequest);
+  const signals = useApplicationData(serviceName, signalsRequest);
+  const { formatKpiPercent } = useFormatters();
+  const badges = useMemo(
+    () => (signals.response ? journeyNodeBadges(signals.response, formatKpiPercent) : undefined),
+    [signals.response, formatKpiPercent]
+  );
+  const pickers = useLastTabOptions(serviceName, stepOptions.response);
+  const chart = useMemo(
+    () =>
+      journey.response
+        ? toJourneyChart(journey.response, { direction, hasAnchor }, badges)
+        : undefined,
+    [journey.response, direction, hasAnchor, badges]
+  );
+
+  const columnTitleOf = useCallback(
+    (offset: number) => journeyColumnTitle(offset, { direction, hasAnchor }),
+    [direction, hasAnchor]
+  );
+  const onNodeClick = useCallback(
+    ({ node, column }: JourneyElementEvent) => {
+      const index = chart?.columns.findIndex(({ id }) => id === column.id) ?? -1;
+      const data = journey.response?.columns[index];
+      if (data) {
+        const { step, details } = data.nodes.find(({ id }) => id === node.id) ?? {};
+        setSelected({ offset: data.offset, node, columnTitle: column.title, step, details });
+      }
+    },
+    [chart, journey.response]
+  );
+  // A node of the journey by its card; a step of the insights the chart folds by the signals' details.
+  const describeNode = useCallback(
+    ({ offset, id }: JourneyNodeRef) =>
+      describeJourneyNode(
+        id,
+        journey.response?.columns
+          .find((column) => column.offset === offset)
+          ?.nodes.find((candidate) => candidate.id === id)?.details ?? signals.response?.steps[id]
+      ),
+    [journey.response, signals.response]
+  );
+  const labelOf = useCallback(
+    (node: JourneyNodeRef) => `${columnTitleOf(node.offset)}: ${describeNode(node).name}`,
+    [columnTitleOf, describeNode]
+  );
+  // Nodes of the chart narrow the journey further, in place of what it had in their columns. The
+  // server reads each node against the journey narrowed by those before it, so the nodes it has
+  // keep their place, and a node of the other steps goes before the steps picked with it.
+  const narrowTo = useCallback(
+    (nodes: JourneyNodeRef[]) => {
+      const added = nodes.filter(
+        (node) => !through.some(({ offset, id }) => offset === node.offset && id === node.id)
+      );
+      const offsets = new Set(added.map(({ offset }) => offset));
+      const isOther = ({ id }: JourneyNodeRef) => id === JOURNEY_OTHER_NODE_ID;
+      setSettings({
+        through: [
+          ...through.filter(({ offset }) => !offsets.has(offset)),
+          ...added.filter(isOther),
+          ...added.filter((node) => !isOther(node)),
+        ],
+      });
+    },
+    [through, setSettings]
+  );
+
+  const { refresh: refreshSteps } = stepOptions;
+  const { refresh: refreshJourney } = journey;
+  const { refresh: refreshSignals } = signals;
+  const onRefresh = useCallback(() => {
+    refreshSteps();
+    refreshJourney();
+    refreshSignals();
+  }, [refreshSteps, refreshJourney, refreshSignals]);
+
+  const renderBody = () => {
+    if (journey.error) {
+      return (
+        <LoadErrorPrompt
+          data-test-subj="digitalExperienceJourneysError"
+          retryDataTestSubj="digitalExperienceJourneysRetry"
+          retryEbtElement={JOURNEYS_EBT_ELEMENTS.RETRY}
+          title={FETCH_ERROR_TITLE}
+          error={journey.error}
+          onRetry={onRefresh}
+        />
+      );
+    }
+    if (!journey.response || !chart) {
+      return (
+        <EuiFlexGroup
+          justifyContent="center"
+          alignItems="center"
+          css={{ blockSize: CHART_HEIGHT }}
+          data-test-subj="digitalExperienceJourneysLoading"
+        >
+          <EuiLoadingChart size="xl" aria-label={LOADING_LABEL} />
+        </EuiFlexGroup>
+      );
+    }
+    if (journey.response.sessions === 0) {
+      return <EmptyJourney settings={settings} />;
+    }
+    return (
+      <>
+        <JourneySummary
+          journey={journey.response}
+          hasBadges={Boolean(badges && [...badges.values()].some((list) => list.length > 0))}
+          signalSessions={signals.response?.sessions}
+        />
+        <EuiSpacer size="s" />
+        <JourneyChart
+          columns={chart.columns}
+          links={chart.links}
+          height={CHART_HEIGHT}
+          onNodeClick={onNodeClick}
+          aria-label={chartLabel(settings)}
+          data-test-subj="digitalExperienceJourneysChart"
+        />
+      </>
+    );
+  };
+
+  return (
+    <>
+      <EuiSpacer size="m" />
+      <FacetToolbar<JourneyFilterName>
+        tab="journeys"
+        config={JOURNEY_FILTERS}
+        filters={journeyFilters}
+        options={stepOptions.error ? undefined : pickers?.filterOptions}
+        environments={pickers?.environments}
+        isLoading={journey.isLoading || stepOptions.isLoading}
+        onRefresh={onRefresh}
+        leading={
+          <EuiFlexItem grow css={{ minInlineSize: 300 }}>
+            <OverviewSearchBar onRefresh={onRefresh} />
+          </EuiFlexItem>
+        }
+        setFilter={setFilter}
+        onClear={() => applyFilters({})}
+        onApply={applyFilters}
+        isValid={fitsInUrl}
+      />
+      <EuiSpacer size="m" />
+      <EuiPanel hasBorder paddingSize="m">
+        <JourneyConfigBar
+          settings={settings}
+          stepOptions={stepOptions.response?.steps}
+          isLoadingSteps={stepOptions.isLoading}
+          onChange={setSettings}
+        />
+        {hasPageFilters && (
+          <>
+            <EuiSpacer size="s" />
+            <EuiText
+              size="xs"
+              color="subdued"
+              data-test-subj="digitalExperienceJourneysPageFiltersNote"
+            >
+              {PAGE_FILTERS_NOTE}
+            </EuiText>
+          </>
+        )}
+        {through.length > 0 && (
+          <>
+            <EuiSpacer size="s" />
+            <NarrowedPath
+              through={through}
+              labelOf={labelOf}
+              onChange={(next) => setSettings({ through: next })}
+            />
+          </>
+        )}
+        <EuiSpacer size="m" />
+        {renderBody()}
+      </EuiPanel>
+      {signals.error && journey.response && journey.response.sessions > 0 && (
+        <>
+          <EuiSpacer size="m" />
+          <EuiPanel hasBorder paddingSize="m">
+            <LoadErrorPrompt
+              data-test-subj="digitalExperienceJourneysSignalsError"
+              retryDataTestSubj="digitalExperienceJourneysSignalsRetry"
+              retryEbtElement={JOURNEYS_EBT_ELEMENTS.SIGNALS_RETRY}
+              title={SIGNALS_ERROR_TITLE}
+              error={signals.error}
+              onRetry={refreshSignals}
+              headingLevel="h3"
+            />
+          </EuiPanel>
+        </>
+      )}
+      {signals.response &&
+        journey.response &&
+        journey.response.sessions > 0 &&
+        (signals.response.problemPaths.length > 0 ||
+          signals.response.slowTransitions.length > 0) && (
+          <>
+            <EuiSpacer size="m" />
+            <JourneyInsights
+              problemPaths={signals.response.problemPaths}
+              slowTransitions={signals.response.slowTransitions}
+              describe={describeNode}
+              onNarrow={narrowTo}
+            />
+          </>
+        )}
+      {selected && (
+        <JourneyStepFlyout
+          serviceName={serviceName}
+          source={APPLICATION_SOURCE.otel}
+          selected={selected}
+          settings={settings}
+          filtersParam={filtersParam}
+          kuery={kuery}
+          onNarrow={
+            through.some(({ offset, id }) => offset === selected.offset && id === selected.node.id)
+              ? undefined
+              : () => {
+                  narrowTo([{ offset: selected.offset, id: selected.node.id }]);
+                  setSelected(undefined);
+                }
+          }
+          baseline={signals.response?.baseline}
+          neighbors={
+            journey.response
+              ? journeyNeighbors(journey.response, {
+                  offset: selected.offset,
+                  id: selected.node.id,
+                })
+              : NO_NEIGHBORS
+          }
+          describe={describeNode}
+          onNarrowTo={(nodes) => {
+            narrowTo(nodes);
+            setSelected(undefined);
+          }}
+          onClose={() => setSelected(undefined)}
+        />
+      )}
+    </>
+  );
+}

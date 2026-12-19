@@ -11,14 +11,16 @@ import {
   EuiFlexGroup,
   EuiFlexItem,
   EuiHealth,
+  EuiIcon,
   EuiPanel,
   EuiText,
   EuiTextBlockTruncate,
+  euiCanAnimate,
   useEuiShadow,
   useEuiTheme,
 } from '@elastic/eui';
 import type { Node, NodeProps } from '@xyflow/react';
-import { Handle, Position } from '@xyflow/react';
+import { Handle, Position, useStore } from '@xyflow/react';
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import {
@@ -45,6 +47,8 @@ export interface JourneyCardData extends Record<string, unknown> {
   isInteractive: boolean;
   /** On what the pointer is on, or next to it. */
   isHighlighted: boolean;
+  /** The card the pointer is on itself. */
+  isFocused: boolean;
   /** Faded, because the pointer is on something it has nothing to do with. */
   isDimmed: boolean;
   /** The color of each link that meets the card, by the id of the link. */
@@ -57,6 +61,25 @@ export type JourneyCardNodeType = Node<JourneyCardData, 'journeyCard'>;
 
 /** How much of a card or a link that has nothing to do with what the pointer is on is left visible. */
 export const JOURNEY_DIMMED_OPACITY = 0.35;
+
+/**
+ * The most a card grows when the pointer is on it, and the cards next to it: as large as its text
+ * reads at full size, so a chart zoomed out to fit can still be read where the pointer is. The
+ * cards next to it grow less, so that two of them in a column never cover each other.
+ */
+const MAX_FOCUSED_SCALE = 1.6;
+const MAX_HIGHLIGHTED_SCALE = 1.2;
+
+/** How much a card grows: up to what makes its text read at full size at `zoom`. */
+export const highlightScale = (
+  zoom: number,
+  { isFocused, isHighlighted }: { isFocused: boolean; isHighlighted: boolean }
+): number => {
+  if (!isHighlighted || zoom <= 0) {
+    return 1;
+  }
+  return Math.min(Math.max(1 / zoom, 1), isFocused ? MAX_FOCUSED_SCALE : MAX_HIGHLIGHTED_SCALE);
+};
 
 const handleCss = (background: string, top: number, height: number) =>
   css({
@@ -95,6 +118,7 @@ export const JourneyCardNode = memo(({ data }: NodeProps<JourneyCardNodeType>) =
     isAnchor,
     isInteractive,
     isHighlighted,
+    isFocused,
     isDimmed,
     linkColors,
     onHighlight,
@@ -106,6 +130,10 @@ export const JourneyCardNode = memo(({ data }: NodeProps<JourneyCardNodeType>) =
   const shadow = useEuiShadow('m');
   const kind = getJourneyKind(node);
   const kindColor = getJourneyKindColor(kind, euiThemeContext);
+  // Only a highlighted card follows the zoom, so zooming doesn't draw every card again.
+  const scale = useStore((state) =>
+    highlightScale(isHighlighted ? state.transform[2] : 1, { isFocused, isHighlighted })
+  );
 
   // What EUI does not give: the color of the kind on the edge of the card. The step the journey is
   // about and the nodes that were left out are told apart by the color of the panel.
@@ -116,15 +144,22 @@ export const JourneyCardNode = memo(({ data }: NodeProps<JourneyCardNodeType>) =
       paddingInline: euiTheme.size.m,
       borderInlineStart: `${euiTheme.size.xs} solid ${kindColor}`,
       opacity: isDimmed ? JOURNEY_DIMMED_OPACITY : 1,
+      [euiCanAnimate]: {
+        transition: `transform ${euiTheme.animation.fast} ${euiTheme.animation.resistance}`,
+      },
     }),
     isHighlighted ? shadow : undefined,
   ];
 
-  const ariaLabel = i18n.translate('xpack.digitalExperience.journeyChart.cardAriaLabel', {
-    defaultMessage:
-      '{kind}: {label}, {count, plural, one {{value} session} other {{value} sessions}}, {share} of the column',
-    values: { kind: node.kind, label: node.label, count: node.value, value, share },
-  });
+  const badges = node.badges ?? [];
+  const ariaLabel = [
+    i18n.translate('xpack.digitalExperience.journeyChart.cardAriaLabel', {
+      defaultMessage:
+        '{kind}: {label}, {count, plural, one {{value} session} other {{value} sessions}}, {share} of the column',
+      values: { kind: node.kind, label: node.label, count: node.value, value, share },
+    }),
+    ...badges.map(({ tooltip }) => tooltip),
+  ].join('. ');
 
   const content = (
     <EuiFlexGroup
@@ -135,9 +170,30 @@ export const JourneyCardNode = memo(({ data }: NodeProps<JourneyCardNodeType>) =
       css={{ height: '100%' }}
     >
       <EuiFlexItem grow={false}>
-        <EuiHealth color={kindColor} textSize="xs">
-          {node.kind}
-        </EuiHealth>
+        <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>
+          <EuiFlexItem css={{ minInlineSize: 0 }}>
+            <EuiHealth color={kindColor} textSize="xs" className="eui-textTruncate">
+              {node.kind}
+            </EuiHealth>
+          </EuiFlexItem>
+          {/*
+            A hint on hover, not a tooltip: the card is the button, so a badge can't take the focus a
+            tooltip needs, and the card's label already says it to screen readers.
+          */}
+          {badges.map(({ id, iconType, label, tooltip }) => (
+            <EuiFlexItem grow={false} key={id}>
+              <EuiText
+                size="xs"
+                color="danger"
+                title={tooltip}
+                aria-hidden={true}
+                data-test-subj={`journeyChartBadge-${node.id}-${id}`}
+              >
+                <EuiIcon type={iconType} size="s" aria-hidden={true} /> {label}
+              </EuiText>
+            </EuiFlexItem>
+          ))}
+        </EuiFlexGroup>
         <EuiTextBlockTruncate lines={2} cloneElement>
           <EuiText
             size="s"
@@ -172,6 +228,12 @@ export const JourneyCardNode = memo(({ data }: NodeProps<JourneyCardNodeType>) =
     paddingSize: 's' as const,
     borderRadius: 'm' as const,
     css: panelCss,
+    // Runtime-computed: the zoom of the chart sets it. A card that grew covers the ports of its
+    // links, which stay where the links meet the card at its own size.
+    style:
+      scale === 1
+        ? undefined
+        : { transform: `scale(${scale})`, position: 'relative' as const, zIndex: 1 },
     'data-test-subj': `journeyChartNode-${node.id}`,
     'data-kind': kind,
     onMouseEnter: () => onHighlight(nodeKey),

@@ -13,6 +13,7 @@ import { inRangeFromStringRt, nonEmptyStringRt, toBooleanRt, toNumberRt } from '
 import { EXPERIENCE_RATINGS, type ExperienceRating } from '../../common/experience_rating';
 import { sessionFacetsParamIssue } from '../../common/session_facets';
 import {
+  decodeSessionIds,
   SESSION_SORT_FIELDS,
   SESSIONS_LIST_MAX_FACET_LENGTHS,
   SESSIONS_LIST_MAX_FRUSTRATION_FILTER_LENGTH,
@@ -95,6 +96,13 @@ const sortFieldRt = t.keyof(
 export interface MaxLengthBrand {
   readonly MaxLength: unique symbol;
 }
+
+/** Session ids as `encodeSessionIds` writes them, e.g. the sessions of a step of a journey. */
+const sessionIdsRt = t.refinement(
+  t.string,
+  (value) => decodeSessionIds(value) !== undefined,
+  'SessionIds'
+);
 
 /** A non-empty string the list API accepts, at most `maxLength` long. */
 export const filterValueRt = (maxLength: number) =>
@@ -181,6 +189,8 @@ export const sessionsListQueryRt = t.partial({
   frustrationPage: frustrationFilterRt,
   // A page the sessions viewed, as Top pages names it
   visitedPage: entryPageFilterRt,
+  // Only these sessions, e.g. those of a step of a journey
+  sessionIds: sessionIdsRt,
   duration: durationBucketRt,
   experience: experienceRt,
   sortField: sortFieldRt,

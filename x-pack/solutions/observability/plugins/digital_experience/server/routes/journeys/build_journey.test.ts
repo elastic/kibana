@@ -1,0 +1,441 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import {
+  JOURNEY_COLUMN_NODES,
+  JOURNEY_ENTRY_NODE_ID,
+  JOURNEY_EXIT_NODE_ID,
+  JOURNEY_MAX_SESSION_EVENTS,
+  JOURNEY_OTHER_NODE_ID,
+} from '../../../common/journeys';
+import {
+  buildJourney,
+  modelJourney,
+  nodeVisits,
+  pathGroups,
+  percentileOf,
+  transitionTimes,
+  type BuildJourneyOptions,
+} from './build_journey';
+import type { JourneySessionRow } from './journey_queries';
+
+const page = (key: string) => `page:${key}`;
+const T0 = Date.parse('2026-12-17T10:00:00.000Z');
+const minute = (count: number) => T0 + count * 60_000;
+const iso = (time: number) => new Date(time).toISOString();
+
+let nextSession = 0;
+
+/**
+ * A row as the query returns it: the steps in the journey's direction, a minute apart (forward in
+ * time, or back in time for `backward`), every event read unless `events` says otherwise.
+ */
+const session = (
+  steps: string[],
+  {
+    events = steps.length,
+    matching = 0,
+    backward = false,
+    id = `s${nextSession++}`,
+  }: { events?: number; matching?: number; backward?: boolean; id?: string } = {}
+): JourneySessionRow => ({
+  session: id,
+  steps: steps.length === 1 ? steps[0] : steps,
+  step_times: steps.map((_, index) => iso(minute(backward ? -index : index))),
+  step_pages: steps.map((step) => (step.startsWith('page:') ? step : '')),
+  events,
+  matching_sessions: matching,
+});
+
+const STARTS_WITH_CART: BuildJourneyOptions = {
+  direction: 'startsWith',
+  anchor: { type: 'page', key: '/cart' },
+  steps: 3,
+  combineRepeated: false,
+};
+
+const ids = (journey: ReturnType<typeof buildJourney>) =>
+  journey.columns.map(({ offset, nodes }) => [
+    offset,
+    nodes.map(({ id, sessions }) => `${id}=${sessions}`),
+  ]);
+
+describe('buildJourney', () => {
+  it('lays each path from the anchor, and the sessions that ended in the column after their last step', () => {
+    const journey = buildJourney(
+      [
+        session([page('/cart'), page('/checkout'), page('/done')], { matching: 3 }),
+        session([page('/cart'), page('/checkout')], { matching: 3 }),
+        session([page('/cart'), page('/home'), page('/cart')], { matching: 3 }),
+      ],
+      STARTS_WITH_CART
+    );
+
+    expect(ids(journey)).toEqual([
+      [0, [`${page('/cart')}=3`]],
+      [1, [`${page('/checkout')}=2`, `${page('/home')}=1`]],
+      [2, [`${page('/cart')}=1`, `${page('/done')}=1`, `${JOURNEY_EXIT_NODE_ID}=1`]],
+    ]);
+    expect(journey.columns[2].nodes[2]).toEqual({
+      id: JOURNEY_EXIT_NODE_ID,
+      sessions: 1,
+      boundary: 'exit',
+    });
+    expect(journey.links).toEqual(
+      expect.arrayContaining([
+        {
+          sourceColumn: 0,
+          source: page('/cart'),
+          targetColumn: 1,
+          target: page('/checkout'),
+          sessions: 2,
+        },
+        {
+          sourceColumn: 1,
+          source: page('/checkout'),
+          targetColumn: 2,
+          target: page('/done'),
+          sessions: 1,
+        },
+        {
+          sourceColumn: 1,
+          source: page('/checkout'),
+          targetColumn: 2,
+          target: JOURNEY_EXIT_NODE_ID,
+          sessions: 1,
+        },
+      ])
+    );
+    expect(journey.links).toHaveLength(5);
+    expect(journey).toMatchObject({ sessions: 3, matchingSessions: 3, cappedSessions: 0 });
+  });
+
+  it('reads a journey that ends with the anchor back from it, and the sessions that started before', () => {
+    const journey = buildJourney(
+      [
+        session([page('/cart'), page('/product'), page('/home')], { backward: true }),
+        session([page('/cart'), page('/home')], { backward: true }),
+      ],
+      { ...STARTS_WITH_CART, direction: 'endsWith' }
+    );
+
+    expect(ids(journey)).toEqual([
+      [-2, [`${page('/home')}=1`, `${JOURNEY_ENTRY_NODE_ID}=1`]],
+      [-1, [`${page('/home')}=1`, `${page('/product')}=1`]],
+      [0, [`${page('/cart')}=2`]],
+    ]);
+    expect(journey.links).toEqual(
+      expect.arrayContaining([
+        {
+          sourceColumn: 0,
+          source: JOURNEY_ENTRY_NODE_ID,
+          targetColumn: 1,
+          target: page('/home'),
+          sessions: 1,
+        },
+        {
+          sourceColumn: 1,
+          source: page('/home'),
+          targetColumn: 2,
+          target: page('/cart'),
+          sessions: 1,
+        },
+      ])
+    );
+  });
+
+  it('draws no boundary for a session that goes on past the journey or whose events were not all read', () => {
+    const journey = buildJourney(
+      [
+        session([page('/cart'), page('/a'), page('/b'), page('/c')]),
+        session([page('/cart'), page('/a')], { events: JOURNEY_MAX_SESSION_EVENTS + 1 }),
+      ],
+      STARTS_WITH_CART
+    );
+
+    expect(journey.columns.flatMap(({ nodes }) => nodes.map(({ id }) => id))).not.toContain(
+      JOURNEY_EXIT_NODE_ID
+    );
+    expect(journey.cappedSessions).toBe(1);
+  });
+
+  it('combines a step that repeats the one before it when asked to', () => {
+    const steps = [
+      page('/cart'),
+      page('/cart'),
+      page('/checkout'),
+      page('/checkout'),
+      page('/done'),
+    ];
+
+    const separate = buildJourney([session(steps)], STARTS_WITH_CART);
+    expect(separate.columns.map(({ nodes }) => nodes[0].id)).toEqual([
+      page('/cart'),
+      page('/cart'),
+      page('/checkout'),
+    ]);
+
+    const combined = buildJourney([session(steps)], { ...STARTS_WITH_CART, combineRepeated: true });
+    expect(combined.columns.map(({ nodes }) => nodes[0].id)).toEqual([
+      page('/cart'),
+      page('/checkout'),
+      page('/done'),
+    ]);
+  });
+
+  it('starts from the anchor even when an event of the same time comes before it', () => {
+    const journey = buildJourney([session([page('/home'), page('/cart'), page('/done')])], {
+      ...STARTS_WITH_CART,
+      steps: 2,
+    });
+
+    expect(journey.columns.map(({ nodes }) => nodes[0].id)).toEqual([page('/cart'), page('/done')]);
+  });
+
+  it('leaves out a session whose steps never reach the anchor, and one without steps', () => {
+    const journey = buildJourney(
+      [
+        session([page('/home')], { matching: 4 }),
+        { ...session([], { matching: 4 }), steps: null, step_times: null, step_pages: null },
+      ],
+      STARTS_WITH_CART
+    );
+
+    expect(journey).toEqual({
+      columns: [],
+      links: [],
+      sessions: 0,
+      matchingSessions: 4,
+      cappedSessions: 0,
+    });
+  });
+
+  it('shows the steps of the most sessions in a column and one node for the others', () => {
+    const entries = Array.from({ length: JOURNEY_COLUMN_NODES + 2 }, (_, index) => `/p${index}`);
+    // `/p0` is the entry of the most sessions, then `/p1`, and so on.
+    const rows = entries.flatMap((key, index) =>
+      Array.from({ length: entries.length - index }, () =>
+        session([page(key), page('/next'), page('/more')])
+      )
+    );
+
+    const journey = buildJourney(rows, { ...STARTS_WITH_CART, anchor: undefined });
+    const [entry] = journey.columns;
+
+    expect(entry.nodes).toHaveLength(JOURNEY_COLUMN_NODES);
+    expect(entry.nodes.slice(0, -1).map(({ id }) => id)).toEqual(
+      entries.slice(0, JOURNEY_COLUMN_NODES - 1).map(page)
+    );
+    expect(entry.nodes[JOURNEY_COLUMN_NODES - 1]).toEqual({
+      id: JOURNEY_OTHER_NODE_ID,
+      sessions: 6,
+      otherSteps: 3,
+    });
+    expect(entry.sessions).toBe(rows.length);
+    expect(journey.links).toContainEqual({
+      sourceColumn: 0,
+      source: JOURNEY_OTHER_NODE_ID,
+      targetColumn: 1,
+      target: page('/next'),
+      sessions: 6,
+    });
+  });
+
+  it('narrows to the sessions through each node, an exit included', () => {
+    const rows = [
+      session([page('/cart'), page('/checkout'), page('/done')]),
+      session([page('/cart'), page('/checkout')]),
+      session([page('/cart'), page('/home')]),
+    ];
+
+    const throughCheckout = buildJourney(rows, {
+      ...STARTS_WITH_CART,
+      through: [{ offset: 1, id: page('/checkout') }],
+    });
+    expect(ids(throughCheckout)).toEqual([
+      [0, [`${page('/cart')}=2`]],
+      [1, [`${page('/checkout')}=2`]],
+      [2, [`${page('/done')}=1`, `${JOURNEY_EXIT_NODE_ID}=1`]],
+    ]);
+
+    const leftAfterOneStep = buildJourney(rows, {
+      ...STARTS_WITH_CART,
+      through: [{ offset: 2, id: JOURNEY_EXIT_NODE_ID }],
+    });
+    expect(leftAfterOneStep.sessions).toBe(2);
+    expect(ids(leftAfterOneStep)[1]).toEqual([1, [`${page('/checkout')}=1`, `${page('/home')}=1`]]);
+  });
+
+  it('narrows to the other steps of the chart they were picked from', () => {
+    const times = (count: number, keys: string[]) =>
+      Array.from({ length: count }, () => session(keys.map(page)));
+    const rows = [
+      // Through `/a`, five steps of three sessions each lead, then `/q1` and `/q2`, one each.
+      ...['/p1', '/p2', '/p3', '/p4', '/p5'].flatMap((key) => times(3, ['/cart', '/a', key])),
+      ...times(1, ['/cart', '/a', '/q1']),
+      ...times(1, ['/cart', '/a', '/q2']),
+      // Through `/b`, `/q1` and `/q2` lead the whole journey's column instead.
+      ...times(10, ['/cart', '/b', '/q1']),
+      ...times(10, ['/cart', '/b', '/q2']),
+    ];
+
+    const journey = buildJourney(rows, {
+      ...STARTS_WITH_CART,
+      through: [
+        { offset: 1, id: page('/a') },
+        { offset: 2, id: JOURNEY_OTHER_NODE_ID },
+      ],
+    });
+
+    expect(journey.sessions).toBe(2);
+    expect(ids(journey)[2]).toEqual([2, [`${page('/q1')}=1`, `${page('/q2')}=1`]]);
+  });
+});
+
+describe('click and action steps', () => {
+  it('keeps the page each step happened on, and names no page for an event without one', () => {
+    const row: JourneySessionRow = {
+      ...session([page('/cart'), 'click:#pay', 'action:pay']),
+      step_pages: [page('/cart'), page('/cart'), ''],
+    };
+    const model = modelJourney([row], { ...STARTS_WITH_CART, steps: 4 });
+
+    expect(model.paths[0].steps.map(({ id, page: on }) => [id, on])).toEqual([
+      [page('/cart'), page('/cart')],
+      ['click:#pay', page('/cart')],
+      ['action:pay', undefined],
+    ]);
+  });
+});
+
+describe('nodeVisits', () => {
+  const rows = [
+    session([page('/cart'), page('/checkout'), page('/done')], { id: 'went-on' }),
+    session([page('/cart'), page('/checkout')], { id: 'left' }),
+  ];
+  const model = modelJourney(rows, STARTS_WITH_CART);
+
+  it('gives the time each session of a step spent on it, until its next step', () => {
+    expect(nodeVisits(model, { offset: 1, id: page('/checkout') })).toEqual({
+      sessions: 2,
+      visits: [
+        {
+          session: 'went-on',
+          step: page('/checkout'),
+          page: page('/checkout'),
+          at: minute(1),
+          until: minute(2),
+        },
+        {
+          session: 'left',
+          step: page('/checkout'),
+          page: page('/checkout'),
+          at: minute(1),
+          until: undefined,
+        },
+      ],
+    });
+  });
+
+  it('gives the last step of the sessions that ended, and the same column of those that went on', () => {
+    expect(nodeVisits(model, { offset: 2, id: JOURNEY_EXIT_NODE_ID })).toEqual({
+      sessions: 1,
+      visits: [
+        {
+          session: 'left',
+          step: page('/checkout'),
+          page: page('/checkout'),
+          at: minute(1),
+          until: undefined,
+        },
+      ],
+      continued: [
+        {
+          session: 'went-on',
+          step: page('/checkout'),
+          page: page('/checkout'),
+          at: minute(1),
+          until: minute(2),
+        },
+      ],
+    });
+  });
+});
+
+describe('pathGroups and transitionTimes', () => {
+  const model = modelJourney(
+    [
+      session([page('/cart'), page('/checkout'), page('/done'), page('/home')]),
+      session([page('/cart'), page('/checkout'), page('/done')]),
+      session([page('/cart'), page('/checkout')]),
+    ],
+    { ...STARTS_WITH_CART, steps: 4 }
+  );
+
+  it('groups the sessions by their first nodes from the anchor, an exit within them included', () => {
+    expect(
+      pathGroups(model, 3).map(({ nodes, paths }) => [
+        nodes.map(({ id }) => id).join(' > '),
+        paths.length,
+      ])
+    ).toEqual([
+      [[page('/cart'), page('/checkout'), page('/done')].join(' > '), 2],
+      [[page('/cart'), page('/checkout'), JOURNEY_EXIT_NODE_ID].join(' > '), 1],
+    ]);
+  });
+
+  it('times each transition from getting to a step to getting to the next', () => {
+    const [cartToCheckout] = transitionTimes(model);
+    expect(cartToCheckout).toEqual({
+      source: { offset: 0, id: page('/cart') },
+      target: { offset: 1, id: page('/checkout') },
+      durations: [60_000, 60_000, 60_000],
+    });
+  });
+
+  it('keeps the steps the chart folds into one node, so every way is one someone can follow', () => {
+    const pages = Array.from({ length: JOURNEY_COLUMN_NODES + 1 }, (_, index) =>
+      page(`/p${index}`)
+    );
+    const folded = modelJourney(
+      pages.map((next) => session([page('/cart'), next])),
+      STARTS_WITH_CART
+    );
+
+    const groups = pathGroups(folded, 2).map(({ nodes }) => nodes.map(({ id }) => id));
+    expect(groups).toHaveLength(pages.length);
+    expect(groups.flat()).not.toContain(JOURNEY_OTHER_NODE_ID);
+  });
+
+  it('merges a transition taken in more than one column, at the column most took it in', () => {
+    const merged = modelJourney(
+      [
+        session([page('/cart'), page('/a'), page('/b')]),
+        session([page('/cart'), page('/a'), page('/b')]),
+        session([page('/cart'), page('/home'), page('/a'), page('/b')]),
+      ],
+      { ...STARTS_WITH_CART, steps: 4 }
+    );
+
+    const aToB = transitionTimes(merged).filter(
+      ({ source, target }) => source.id === page('/a') && target.id === page('/b')
+    );
+    expect(aToB).toEqual([
+      {
+        source: { offset: 1, id: page('/a') },
+        target: { offset: 2, id: page('/b') },
+        durations: [60_000, 60_000, 60_000],
+      },
+    ]);
+  });
+
+  it('takes the nearest rank as a percentile', () => {
+    expect(percentileOf([4, 1, 3, 2], 0.5)).toBe(2);
+    expect(percentileOf([4, 1, 3, 2], 0.75)).toBe(3);
+    expect(percentileOf([], 0.75)).toBeNull();
+  });
+});

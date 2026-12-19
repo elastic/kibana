@@ -1,0 +1,519 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import React from 'react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { createRepositoryClient } from '@kbn/server-route-repository-client';
+import {
+  JOURNEY_MAX_SESSIONS,
+  JOURNEY_OTHER_NODE_ID,
+  type ApplicationJourneyResponse,
+  type ApplicationJourneySignalsResponse,
+  type ApplicationJourneyStepResponse,
+  type ApplicationJourneyStepsResponse,
+} from '../../../common/journeys';
+import { encodeOverviewFilters } from '../../../common/overview_filters_param';
+import type { JourneyChartProps } from '../../components/journey_chart/journey_chart';
+import { useEnvironment } from '../../hooks/use_environment';
+import { useKibanaServices } from '../../hooks/use_kibana_services';
+import { useTimeRange } from '../../hooks/use_time_range';
+import { renderApplicationTab } from '../../test_utils/render_application_tab';
+import { createUiSettingsMock } from '../../test_utils/ui_settings_mock';
+import { JourneysTab } from './journeys_tab';
+
+jest.mock('@kbn/server-route-repository-client');
+jest.mock('../../hooks/use_kibana_services');
+jest.mock('../../hooks/use_environment');
+jest.mock('../../hooks/use_time_range', () => ({
+  ...jest.requireActual('../../hooks/use_time_range'),
+  useTimeRange: jest.fn(),
+}));
+// The KQL bar loads a data view for its suggestions; its own tests cover it.
+jest.mock('../application_details/otel_overview/components/overview_search_bar', () => ({
+  OverviewSearchBar: () => <div data-test-subj="journeysSearchBar" />,
+}));
+// The chart draws with React Flow, which needs a real layout; its own tests cover it.
+jest.mock('../../components/journey_chart/journey_chart', () => ({
+  JourneyChart: ({ columns, onNodeClick, 'aria-label': label }: JourneyChartProps) => (
+    <div data-test-subj="journeyChart" aria-label={label}>
+      {columns.map((column) => (
+        <div key={column.id}>
+          <span>{column.title}</span>
+          {column.nodes.map((node) => (
+            <button
+              key={node.id}
+              data-test-subj={`journeyChartNode-${node.id}`}
+              onClick={() => onNodeClick?.({ node, column })}
+            >
+              {node.label}
+              {node.badges?.map((badge) => (
+                <span key={badge.id} data-test-subj={`journeyChartBadge-${node.id}-${badge.id}`}>
+                  {badge.label}
+                </span>
+              ))}
+            </button>
+          ))}
+        </div>
+      ))}
+    </div>
+  ),
+}));
+
+const JOURNEY_ENDPOINT = 'GET /internal/digital_experience/applications/{serviceName}/journey';
+const STEP_ENDPOINT = 'GET /internal/digital_experience/applications/{serviceName}/journey/step';
+const STEPS_ENDPOINT = 'GET /internal/digital_experience/applications/{serviceName}/journey/steps';
+
+const STEPS: ApplicationJourneyStepsResponse = {
+  serviceName: 'shop',
+  environments: ['production'],
+  filterOptions: {
+    browser: [{ key: 'Chrome', count: 3 }],
+    os: [],
+    device: [{ key: 'Mobile', count: 1 }],
+    country: [],
+    appVersion: [],
+  },
+  steps: [{ step: { type: 'page', key: '/cart' }, sessions: 3 }],
+};
+
+const JOURNEY: ApplicationJourneyResponse = {
+  columns: [
+    {
+      offset: 0,
+      sessions: 3,
+      nodes: [{ id: 'page:/cart', step: { type: 'page', key: '/cart' }, sessions: 3 }],
+    },
+    {
+      offset: 1,
+      sessions: 2,
+      nodes: [{ id: 'page:/checkout', step: { type: 'page', key: '/checkout' }, sessions: 2 }],
+    },
+  ],
+  links: [
+    {
+      sourceColumn: 0,
+      source: 'page:/cart',
+      targetColumn: 1,
+      target: 'page:/checkout',
+      sessions: 2,
+    },
+  ],
+  sessions: 3,
+  matchingSessions: 3,
+  cappedSessions: 0,
+};
+
+const timeRange = { rangeFrom: '2021-01-18T12:00:00.000Z', rangeTo: '2021-01-18T13:00:00.000Z' };
+const fetch = jest.fn();
+
+const EVIDENCE = {
+  sessions: 2,
+  jsErrorSessions: 1,
+  topErrors: [{ type: 'TypeError', message: 'x is undefined', sessions: 1, sessionIds: ['s1'] }],
+  frustratedSessions: 1,
+  rageClicks: 1,
+  deadClicks: 0,
+  errorClicks: 0,
+  topTargets: [{ selector: '#buy', sessions: 1, sessionIds: ['s2'] }],
+  lcpP75Ms: 1800,
+  inpP75Ms: 120,
+  lcpSessions: 2,
+  poorLcpSessions: 0,
+};
+
+const STEP: ApplicationJourneyStepResponse = {
+  sessions: 2,
+  evidence: EVIDENCE,
+  sessionIds: ['s1', 's2'],
+  jsErrorSessionIds: ['s1'],
+  frustratedSessionIds: ['s2'],
+};
+
+const SIGNALS_ENDPOINT =
+  'GET /internal/digital_experience/applications/{serviceName}/journey/signals';
+
+const SIGNALS: ApplicationJourneySignalsResponse = {
+  sessions: 3,
+  baseline: { jsErrors: 0.02, frustration: 0.05, poorLcp: 0.02 },
+  nodes: [
+    {
+      offset: 1,
+      id: 'page:/checkout',
+      sessions: 20,
+      lcpSessions: 0,
+      jsErrors: 0.25,
+      frustration: 0.05,
+      poorLcp: 0,
+    },
+  ],
+  problemPaths: [
+    {
+      nodes: [
+        { offset: 0, id: 'page:/cart' },
+        { offset: 1, id: 'page:/checkout' },
+      ],
+      sessions: 2,
+      sampledSessions: 2,
+      jsErrors: 0.5,
+      frustration: 0,
+      troubledSessions: 1,
+      p75Ms: 60_000,
+    },
+  ],
+  slowTransitions: [
+    {
+      source: { offset: 1, id: 'page:/checkout' },
+      target: { offset: 2, id: 'click:#pay' },
+      sessions: 12,
+      medianMs: 4_000,
+      p75Ms: 9_000,
+    },
+  ],
+  steps: { 'click:#pay': { tagName: 'button', name: 'pay', page: '/checkout' } },
+};
+
+const respondWith = (journey: ApplicationJourneyResponse) =>
+  fetch.mockImplementation(async (endpoint: string) => {
+    if (endpoint === STEPS_ENDPOINT) return STEPS;
+    if (endpoint === STEP_ENDPOINT) return STEP;
+    if (endpoint === SIGNALS_ENDPOINT) return SIGNALS;
+    return journey;
+  });
+
+const journeyQueries = () =>
+  fetch.mock.calls
+    .filter(([endpoint]) => endpoint === JOURNEY_ENDPOINT)
+    .map(([, { params }]) => params.query);
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  respondWith(JOURNEY);
+  jest
+    .mocked(createRepositoryClient)
+    .mockReturnValue({ fetch } as unknown as ReturnType<typeof createRepositoryClient>);
+  jest
+    .mocked(useEnvironment)
+    .mockReturnValue({ environment: undefined, setEnvironment: jest.fn() });
+  jest
+    .mocked(useTimeRange)
+    .mockReturnValue({ timeRange, isTimeRangeInUrl: true, setTimeRange: jest.fn() });
+  jest.mocked(useKibanaServices).mockReturnValue({
+    application: { getUrlForApp: (_appId: string, { path }: { path: string }) => `/app/dx${path}` },
+    http: {},
+    notifications: { toasts: { addWarning: jest.fn() } },
+    uiSettings: createUiSettingsMock(),
+    unifiedSearch: { ui: { SearchBar: () => null } },
+  } as unknown as ReturnType<typeof useKibanaServices>);
+});
+
+const renderJourneys = (search = '') =>
+  renderApplicationTab(<JourneysTab serviceName="shop" />, `/shop/journeys?source=otel${search}`);
+
+describe('JourneysTab', () => {
+  it('draws the journey of the settings in the URL, without the page filters', async () => {
+    const filters = encodeOverviewFilters({
+      browser: [{ value: 'Chrome', exclude: false }],
+      pageUrl: [{ value: '/home', exclude: false }],
+    });
+    renderJourneys(
+      `&journeyDirection=endsWith&journeyAnchor=${encodeURIComponent(
+        'page:/cart'
+      )}&journeySteps=3&journeyCombine=false&filters=${encodeURIComponent(filters ?? '')}`
+    );
+
+    expect(await screen.findByTestId('journeyChart')).toHaveAccessibleName(
+      'Where sessions came from before /cart'
+    );
+    expect(journeyQueries()).toEqual([
+      expect.objectContaining({
+        direction: 'endsWith',
+        anchor: 'page:/cart',
+        steps: '3',
+        combineRepeated: 'false',
+        filters: encodeOverviewFilters({ browser: [{ value: 'Chrome', exclude: false }] }),
+      }),
+    ]);
+    expect(screen.getByTestId('digitalExperienceJourneysPageFiltersNote')).toBeInTheDocument();
+    expect(screen.getByTestId('digitalExperienceJourneysSummary')).toHaveTextContent(
+      'Based on 3 sessions.'
+    );
+  });
+
+  it('starts from the entry pages by default and says when the journey is a sample', async () => {
+    respondWith({ ...JOURNEY, sessions: JOURNEY_MAX_SESSIONS, matchingSessions: 42318 });
+    renderJourneys();
+
+    expect(await screen.findByTestId('journeyChart')).toHaveTextContent('Entry page');
+    expect(journeyQueries()[0]).toEqual(
+      expect.objectContaining({ direction: 'startsWith', steps: '5', combineRepeated: 'true' })
+    );
+    expect(journeyQueries()[0]).not.toHaveProperty('anchor');
+    expect(screen.getByTestId('digitalExperienceJourneysSummary')).toHaveTextContent(
+      'Based on a sample of 10,000 of 42,318 sessions.'
+    );
+  });
+
+  it('says when no session reached the step', async () => {
+    respondWith({ columns: [], links: [], sessions: 0, matchingSessions: 0, cappedSessions: 0 });
+    renderJourneys(`&journeyAnchor=${encodeURIComponent('page:/cart')}`);
+
+    expect(await screen.findByTestId('digitalExperienceJourneysEmpty')).toHaveTextContent(
+      'No sessions reached /cart'
+    );
+  });
+
+  it('opens what the sessions of a step ran into, to watch them or narrow the journey to them', async () => {
+    const history = renderJourneys(`&journeyAnchor=${encodeURIComponent('page:/cart')}`);
+    fireEvent.click(await screen.findByTestId('journeyChartNode-page:/checkout'));
+
+    const flyout = await screen.findByTestId('digitalExperienceJourneyStepFlyout');
+    const jsErrors = await screen.findByTestId('digitalExperienceJourneyStepSignal-jsErrors');
+    expect(jsErrors).toHaveTextContent('Hit a JS error50%1 of 2 sessions');
+    // Next to the journey's share, from the signals.
+    expect(jsErrors).toHaveTextContent('vs 2% for the journey');
+    expect(screen.getByTestId('digitalExperienceJourneyStepWatch-jsErrors')).toHaveAttribute(
+      'href',
+      expect.stringContaining('sessionIds=s1')
+    );
+    expect(flyout).toHaveTextContent('TypeError x is undefined');
+    expect(screen.getByTestId('digitalExperienceJourneyStepErrorWatch')).toHaveAttribute(
+      'href',
+      expect.stringContaining('sessionIds=s1')
+    );
+    expect(screen.getByTestId('digitalExperienceJourneyStepTargetWatch')).toHaveAttribute(
+      'href',
+      expect.stringContaining('sessionIds=s2')
+    );
+    const stepQuery = fetch.mock.calls.find(([endpoint]) => endpoint === STEP_ENDPOINT)?.[1].params
+      .query;
+    expect(stepQuery).toEqual(
+      expect.objectContaining({ anchor: 'page:/cart', node: '[[1,"page:/checkout"]]' })
+    );
+    expect(screen.getByTestId('digitalExperienceJourneyStepWatch')).toHaveAttribute(
+      'href',
+      expect.stringContaining('sessionIds=s1%2Cs2')
+    );
+
+    fireEvent.click(screen.getByTestId('digitalExperienceJourneyStepNarrow'));
+
+    await waitFor(() =>
+      expect(new URLSearchParams(history.location.search).get('journeyThrough')).toBe(
+        '[[1,"page:/checkout"]]'
+      )
+    );
+    expect(await screen.findByTestId('digitalExperienceJourneysNarrowed')).toHaveTextContent(
+      '1 step after: /checkout'
+    );
+    expect(journeyQueries().at(-1)).toEqual(
+      expect.objectContaining({ through: '[[1,"page:/checkout"]]' })
+    );
+  });
+
+  it('narrows the journey to the sessions that came to a step from one before it', async () => {
+    const history = renderJourneys(`&journeyAnchor=${encodeURIComponent('page:/cart')}`);
+    fireEvent.click(await screen.findByTestId('journeyChartNode-page:/checkout'));
+
+    const before = await screen.findByTestId('digitalExperienceJourneyStepBeforeList');
+    expect(before).toHaveTextContent('/cart');
+    expect(screen.queryByTestId('digitalExperienceJourneyStepAfter')).not.toBeInTheDocument();
+
+    fireEvent.click(within(before).getByTestId('digitalExperienceJourneyStepBeforeListItem'));
+
+    await waitFor(() =>
+      expect(new URLSearchParams(history.location.search).get('journeyThrough')).toBe(
+        '[[0,"page:/cart"],[1,"page:/checkout"]]'
+      )
+    );
+    expect(screen.queryByTestId('digitalExperienceJourneyStepFlyout')).not.toBeInTheDocument();
+  });
+
+  it('narrows to the other steps before the step picked with them, and keeps what it had in place', async () => {
+    const [entry] = JOURNEY.columns;
+    respondWith({
+      ...JOURNEY,
+      columns: [
+        entry,
+        {
+          offset: 1,
+          sessions: 2,
+          nodes: [{ id: JOURNEY_OTHER_NODE_ID, sessions: 2, otherSteps: 3 }],
+        },
+      ],
+      links: [{ ...JOURNEY.links[0], target: JOURNEY_OTHER_NODE_ID }],
+    });
+    const history = renderJourneys(`&journeyAnchor=${encodeURIComponent('page:/cart')}`);
+    const narrowThroughEntry = async () => {
+      fireEvent.click(await screen.findByTestId(`journeyChartNode-${JOURNEY_OTHER_NODE_ID}`));
+      fireEvent.click(
+        within(await screen.findByTestId('digitalExperienceJourneyStepBeforeList')).getByTestId(
+          'digitalExperienceJourneyStepBeforeListItem'
+        )
+      );
+    };
+
+    // The server reads each node in the chart of those before it, which the other steps are of.
+    await narrowThroughEntry();
+    await waitFor(() =>
+      expect(new URLSearchParams(history.location.search).get('journeyThrough')).toBe(
+        `[[1,"${JOURNEY_OTHER_NODE_ID}"],[0,"page:/cart"]]`
+      )
+    );
+    expect(
+      within(screen.getByTestId('digitalExperienceJourneysNarrowed'))
+        .getAllByTestId(/^digitalExperienceJourneysNarrowed-/)
+        .map((badge) => badge.getAttribute('data-test-subj'))
+    ).toEqual(['digitalExperienceJourneysNarrowed-0', 'digitalExperienceJourneysNarrowed-1']);
+
+    // Narrowing to nodes it already has leaves them where they are.
+    await narrowThroughEntry();
+    expect(new URLSearchParams(history.location.search).get('journeyThrough')).toBe(
+      `[[1,"${JOURNEY_OTHER_NODE_ID}"],[0,"page:/cart"]]`
+    );
+  });
+
+  it('says when the badges and insights fail to load, keeps the journey, and loads them again', async () => {
+    fetch.mockImplementation(async (endpoint: string) => {
+      if (endpoint === SIGNALS_ENDPOINT) throw new Error('The signals failed');
+      if (endpoint === STEPS_ENDPOINT) return STEPS;
+      return JOURNEY;
+    });
+    renderJourneys(`&journeyAnchor=${encodeURIComponent('page:/cart')}`);
+
+    expect(await screen.findByTestId('digitalExperienceJourneysSignalsError')).toHaveTextContent(
+      'Could not load the badges and insights of this journey'
+    );
+    expect(screen.getByTestId('journeyChart')).toBeInTheDocument();
+
+    respondWith(JOURNEY);
+    fireEvent.click(screen.getByTestId('digitalExperienceJourneysSignalsRetry'));
+
+    expect(await screen.findByTestId('digitalExperienceJourneysProblemPaths')).toBeInTheDocument();
+    expect(screen.queryByTestId('digitalExperienceJourneysSignalsError')).not.toBeInTheDocument();
+  });
+
+  it('uses typed text as a page only when it is a path, so a search never becomes the step', async () => {
+    const history = renderJourneys();
+    await screen.findByTestId('journeyChart');
+    const input = within(screen.getByTestId('digitalExperienceJourneysAnchor')).getByRole(
+      'combobox'
+    );
+
+    fireEvent.change(input, { target: { value: 'add-to-cart' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    fireEvent.blur(input);
+    expect(new URLSearchParams(history.location.search).get('journeyAnchor')).toBeNull();
+
+    fireEvent.change(input, { target: { value: '/orders/new' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await waitFor(() =>
+      expect(new URLSearchParams(history.location.search).get('journeyAnchor')).toBe(
+        'page:/orders/new'
+      )
+    );
+  });
+
+  it("offers the Overview's device and app filters, not those on a page", async () => {
+    renderJourneys();
+    await screen.findByTestId('journeyChart');
+
+    expect(
+      screen
+        .getAllByTestId(/^digitalExperienceJourneysFilter-\w+$/)
+        .map((button) => button.getAttribute('data-test-subj'))
+    ).toEqual([
+      'digitalExperienceJourneysFilter-browser',
+      'digitalExperienceJourneysFilter-device',
+    ]);
+    expect(
+      fetch.mock.calls.find(([endpoint]) => endpoint === STEPS_ENDPOINT)?.[1].params.query
+    ).toEqual(expect.objectContaining({ start: expect.any(String) }));
+  });
+
+  it('makes clicks steps when asked to, and keeps that in the URL', async () => {
+    const history = renderJourneys();
+    await screen.findByTestId('journeyChart');
+
+    fireEvent.click(screen.getByTestId('digitalExperienceJourneysIncludeClicks'));
+
+    await waitFor(() => expect(journeyQueries()).toHaveLength(2));
+    expect(new URLSearchParams(history.location.search).get('journeyClicks')).toBe('true');
+    expect(journeyQueries()[1]).toEqual(expect.objectContaining({ includeClicks: 'true' }));
+  });
+
+  it('marks a step whose sessions hit JS errors far more than the journey does', async () => {
+    renderJourneys(`&journeyAnchor=${encodeURIComponent('page:/cart')}`);
+
+    expect(
+      await screen.findByTestId('journeyChartBadge-page:/checkout-jsErrors')
+    ).toHaveTextContent('25%');
+    expect(screen.getByTestId('digitalExperienceJourneysSummary')).toHaveTextContent(
+      'Badges mark the steps'
+    );
+  });
+
+  it('lists the problem paths, and narrows the journey to one', async () => {
+    const history = renderJourneys(`&journeyAnchor=${encodeURIComponent('page:/cart')}`);
+
+    const paths = await screen.findByTestId('digitalExperienceJourneysProblemPaths');
+    expect(
+      within(paths)
+        .getAllByTestId('digitalExperienceJourneysInsightStep')
+        .map((chip) => chip.textContent)
+    ).toEqual(['Viewed page: /cart', 'Viewed page: /checkout']);
+    expect(paths).toHaveTextContent('1 of 2 (50%)');
+
+    fireEvent.click(within(paths).getByTestId('digitalExperienceJourneysProblemPathShow'));
+
+    await waitFor(() =>
+      expect(new URLSearchParams(history.location.search).get('journeyThrough')).toBe(
+        '[[0,"page:/cart"],[1,"page:/checkout"]]'
+      )
+    );
+  });
+
+  it('narrows the journey to the sessions of a problem path when its row is clicked', async () => {
+    const history = renderJourneys(`&journeyAnchor=${encodeURIComponent('page:/cart')}`);
+
+    const [row] = await screen.findAllByTestId('digitalExperienceJourneysProblemPathRow');
+    fireEvent.click(within(row).getByText('1 of 2 (50%)'));
+
+    await waitFor(() =>
+      expect(new URLSearchParams(history.location.search).get('journeyThrough')).toBe(
+        '[[0,"page:/cart"],[1,"page:/checkout"]]'
+      )
+    );
+  });
+
+  it('names a slow step the journey folds by where it happened, and narrows the journey to it', async () => {
+    const history = renderJourneys(`&journeyAnchor=${encodeURIComponent('page:/cart')}`);
+
+    fireEvent.click(await screen.findByTestId('digitalExperienceJourneysInsightsTab-slowSteps'));
+
+    const steps = screen.getByTestId('digitalExperienceJourneysSlowSteps');
+    expect(steps).toHaveTextContent('Clicked button on /checkout: pay');
+    expect(steps).toHaveTextContent('9.00 s');
+
+    fireEvent.click(within(steps).getByTestId('digitalExperienceJourneysSlowStepShow'));
+
+    await waitFor(() =>
+      expect(new URLSearchParams(history.location.search).get('journeyThrough')).toBe(
+        '[[1,"page:/checkout"],[2,"click:#pay"]]'
+      )
+    );
+  });
+
+  it('keeps a new direction in the URL and draws its journey', async () => {
+    const history = renderJourneys();
+    await screen.findByTestId('journeyChart');
+
+    fireEvent.click(screen.getByTestId('digitalExperienceJourneysDirection-endsWith'));
+
+    await waitFor(() => expect(journeyQueries()).toHaveLength(2));
+    expect(new URLSearchParams(history.location.search).get('journeyDirection')).toBe('endsWith');
+    expect(journeyQueries()[1]).toEqual(expect.objectContaining({ direction: 'endsWith' }));
+  });
+});

@@ -8,11 +8,14 @@
 import type { UseEuiTheme } from '@elastic/eui';
 import type { JourneyNode } from './journey_layout';
 
-/** The kind of a node as the chart tells it apart: what it is, or that it stands for others. */
-export type JourneyKind = 'page' | 'click' | 'action' | 'other';
+/**
+ * The kind of a node as the chart tells it apart: what it is, that it stands for others, or where
+ * sessions ended or started.
+ */
+export type JourneyKind = 'page' | 'click' | 'action' | 'other' | 'exit' | 'entry';
 
-export const getJourneyKind = ({ type = 'page', isOther }: JourneyNode): JourneyKind =>
-  isOther ? 'other' : type;
+export const getJourneyKind = ({ type = 'page', isOther, boundary }: JourneyNode): JourneyKind =>
+  isOther ? 'other' : (boundary ?? type);
 
 /**
  * The color of a kind of node, which a card shows on its edge and meter and the links that leave it
@@ -30,6 +33,10 @@ export const getJourneyKindColor = (
       return euiTheme.colors.vis.euiColorVis8;
     case 'other':
       return euiTheme.colors.mediumShade;
+    case 'exit':
+      return euiTheme.colors.vis.euiColorVis6;
+    case 'entry':
+      return euiTheme.colors.vis.euiColorVis0;
     default:
       return euiTheme.colors.vis.euiColorVis2;
   }

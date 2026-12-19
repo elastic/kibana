@@ -182,6 +182,15 @@ export const JourneyChart = ({
     return colors;
   }, [layout.links, nodesByKey, euiTheme]);
 
+  /** Above the other cards: the card the pointer is on, then the cards next to it. */
+  const hoverLayerOf = useCallback(
+    (nodeKey: string) => {
+      if (hover?.nodeKey === nodeKey) return 2;
+      return active?.nodeKeys.has(nodeKey) ? 1 : 0;
+    },
+    [hover, active]
+  );
+
   const handleHighlight = useCallback(
     (nodeKey: string | null) => setHover(nodeKey === null ? null : { nodeKey }),
     []
@@ -234,6 +243,8 @@ export const JourneyChart = ({
           draggable: false,
           selectable: false,
           focusable: false,
+          // A card that grows when highlighted is drawn over the cards around it.
+          zIndex: hoverLayerOf(nodeLayout.key),
           // React Flow ignores the pointer on a node that cannot be dragged or selected, and has no
           // handler of its own: the card has them, and pointer events on it also keep it from panning.
           style: { pointerEvents: 'all' },
@@ -266,6 +277,7 @@ export const JourneyChart = ({
             isAnchor: columns[columnIndex]?.isAnchor === true,
             isInteractive,
             isHighlighted: active?.nodeKeys.has(nodeLayout.key) ?? false,
+            isFocused: hover?.nodeKey === nodeLayout.key,
             isDimmed: active !== null && !active.nodeKeys.has(nodeLayout.key),
             linkColors: nodeLinkColors,
             onHighlight: handleHighlight,
@@ -281,6 +293,8 @@ export const JourneyChart = ({
       formatKpiPercent,
       isInteractive,
       active,
+      hover,
+      hoverLayerOf,
       linkColors,
       handleHighlight,
       handleNodeClick,

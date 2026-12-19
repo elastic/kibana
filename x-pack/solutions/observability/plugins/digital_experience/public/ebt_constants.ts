@@ -146,6 +146,7 @@ export const DIGITAL_EXPERIENCE_EBT_ACTIONS = {
   SELECT_JOURNEY_NODE: 'selectJourneyNode',
   /** The user zooms a journey in or out, or fits all of it in view. */
   ZOOM_JOURNEY: 'zoomJourney',
+  CONFIGURE_JOURNEY: 'configureJourney',
   /** The user opens how a score or a rating is calculated. */
   VIEW_EXPLANATION: 'viewExplanation',
   /** The user opens the form to set the application's Apdex target. */
@@ -314,6 +315,31 @@ export const REPORTS_EBT_ELEMENTS = {
   SCHEDULED_REPORT_SAVE: 'reportsScheduledReportSave',
 } as const;
 
+export const JOURNEYS_EBT_ELEMENTS = {
+  RETRY: 'journeysRetry',
+  SIGNALS_RETRY: 'journeysSignalsRetry',
+  STEPS: 'journeysSteps',
+  STEP_ERRORS: 'journeysStepErrors',
+  STEP_TARGET: 'journeysStepTarget',
+  STEP_NARROW: 'journeysStepNarrow',
+  STEP_WATCH: 'journeysStepWatch',
+  STEP_WATCH_ERRORS: 'journeysStepWatchErrors',
+  STEP_WATCH_FRUSTRATION: 'journeysStepWatchFrustration',
+  STEP_WATCH_ERROR: 'journeysStepWatchError',
+  STEP_WATCH_TARGET: 'journeysStepWatchTarget',
+  STEP_NEIGHBOR: 'journeysStepNeighbor',
+  CLEAR_NARROWING: 'journeysClearNarrowing',
+  PROBLEM_PATHS_TAB: 'journeysProblemPathsTab',
+  SLOW_STEPS_TAB: 'journeysSlowStepsTab',
+  PROBLEM_PATH_ROW: 'journeysProblemPathRow',
+  SLOW_STEP_ROW: 'journeysSlowStepRow',
+  ALL_FILTERS: 'journeysAllFilters',
+  ALL_FILTERS_APPLY: 'journeysAllFiltersApply',
+  ALL_FILTERS_CANCEL: 'journeysAllFiltersCancel',
+  ALL_FILTERS_RESET: 'journeysAllFiltersReset',
+  CLEAR_FILTERS: 'journeysClearFilters',
+} as const;
+
 export const NETWORK_EBT_ELEMENTS = {
   RETRY: 'networkRetry',
   METHOD_FILTER: 'networkMethodFilter',
@@ -353,6 +379,7 @@ export const SESSIONS_EBT_ELEMENTS = {
   FRUSTRATION_TARGET_FILTER: 'sessionsFrustrationTargetFilter',
   FRUSTRATION_PAGE_FILTER: 'sessionsFrustrationPageFilter',
   VISITED_PAGE_FILTER: 'sessionsVisitedPageFilter',
+  SESSION_IDS_FILTER: 'sessionsSessionIdsFilter',
   DURATION_FILTER: 'sessionsDurationFilter',
   EXPERIENCE_FILTER: 'sessionsExperienceFilter',
   BROWSER_FILTER: 'sessionsBrowserFilter',

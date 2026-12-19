@@ -20,6 +20,7 @@ import { MAX_SCHEDULE_ID_LENGTH } from '../common/types/scheduled_reports';
 import { decodeTabFacets, type FilterTab } from '../common/tab_facets';
 import { mobileFiltersParam } from '../common/mobile/mobile_filters';
 import { filtersParamRt } from './utils/filters_param_rt';
+import { journeyUrlQueryProps } from './utils/journey_url_query';
 import { overviewQueryProps } from './utils/overview_filters_query';
 import { sessionDetailFocusRt } from './utils/session_detail_focus';
 import { boundedParamRt, sessionsListQueryRt } from './utils/sessions_list_query';
@@ -35,6 +36,7 @@ export interface DigitalExperienceRouteElements {
   frustration: ReactElement;
   versions: ReactElement;
   sessions: ReactElement;
+  journeys: ReactElement;
   errors: ReactElement;
   network: ReactElement;
   reportsScorecard: ReactElement;
@@ -53,6 +55,7 @@ const emptyElements: DigitalExperienceRouteElements = {
   frustration: emptyElement,
   versions: emptyElement,
   sessions: emptyElement,
+  journeys: emptyElement,
   errors: emptyElement,
   network: emptyElement,
   reportsScorecard: emptyElement,
@@ -140,6 +143,11 @@ export const createDigitalExperienceRoutes = (
               element: elements.sessions,
               // Kept in the URL by `useSessionsListQuery`, so a link or reload shows the same list.
               params: t.type({ query: sessionsListQueryRt }),
+            },
+            '/{serviceName}/journeys': {
+              element: elements.journeys,
+              // Kept in the URL by `useJourneySettings`, so a link or reload shows the same journey.
+              params: t.type({ query: t.partial(journeyUrlQueryProps) }),
             },
             '/{serviceName}/errors': {
               element: elements.errors,

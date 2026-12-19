@@ -1,0 +1,357 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { i18n } from '@kbn/i18n';
+import {
+  decodeJourneyStep,
+  JOURNEY_ENTRY_NODE_ID,
+  JOURNEY_EXIT_NODE_ID,
+  JOURNEY_OTHER_NODE_ID,
+  outstandingJourneySignals,
+  type ApplicationJourneyResponse,
+  type ApplicationJourneySignalsResponse,
+  type JourneyBoundary,
+  type JourneyDirection,
+  type JourneyNodeData,
+  type JourneyNodeRef,
+  type JourneySignalKind,
+  type JourneyStep,
+  type JourneyStepDetails,
+  type JourneyStepType,
+} from '../../../common/journeys';
+import type {
+  JourneyColumn,
+  JourneyLink,
+  JourneyNode,
+  JourneyNodeBadge,
+} from '../../components/journey_chart/journey_layout';
+import type { JourneyKind } from '../../components/journey_chart/journey_colors';
+
+/** What a step is, in words, as a card names its kind. */
+export const JOURNEY_STEP_KINDS: Record<JourneyStepType, string> = {
+  page: i18n.translate('xpack.digitalExperience.journeys.kind.page', {
+    defaultMessage: 'Viewed page',
+  }),
+  click: i18n.translate('xpack.digitalExperience.journeys.kind.click', {
+    defaultMessage: 'Clicked',
+  }),
+  action: i18n.translate('xpack.digitalExperience.journeys.kind.action', {
+    defaultMessage: 'Action',
+  }),
+};
+
+/** What a clicked element is, in words, by its tag; an element without one of these tags. */
+const ELEMENT_WORDS: Record<string, string> = {
+  a: i18n.translate('xpack.digitalExperience.journeys.element.link', { defaultMessage: 'link' }),
+  button: i18n.translate('xpack.digitalExperience.journeys.element.button', {
+    defaultMessage: 'button',
+  }),
+  input: i18n.translate('xpack.digitalExperience.journeys.element.field', {
+    defaultMessage: 'field',
+  }),
+  textarea: i18n.translate('xpack.digitalExperience.journeys.element.textArea', {
+    defaultMessage: 'text area',
+  }),
+  select: i18n.translate('xpack.digitalExperience.journeys.element.select', {
+    defaultMessage: 'list',
+  }),
+  img: i18n.translate('xpack.digitalExperience.journeys.element.image', {
+    defaultMessage: 'image',
+  }),
+};
+
+const OTHER_ELEMENT = i18n.translate('xpack.digitalExperience.journeys.element.other', {
+  defaultMessage: 'element',
+});
+
+const clickKind = ({ tagName: tag, page }: JourneyStepDetails): string => {
+  const tagName = tag ? (ELEMENT_WORDS[tag] ?? OTHER_ELEMENT) : undefined;
+  if (tagName && page) {
+    return i18n.translate('xpack.digitalExperience.journeys.kind.clickTagOnPage', {
+      defaultMessage: 'Clicked {tag} on {page}',
+      values: { tag: tagName, page },
+    });
+  }
+  if (tagName) {
+    return i18n.translate('xpack.digitalExperience.journeys.kind.clickTag', {
+      defaultMessage: 'Clicked {tag}',
+      values: { tag: tagName },
+    });
+  }
+  return page
+    ? i18n.translate('xpack.digitalExperience.journeys.kind.clickOnPage', {
+        defaultMessage: 'Clicked on {page}',
+        values: { page },
+      })
+    : JOURNEY_STEP_KINDS.click;
+};
+
+/**
+ * What a step is and its name, in words: a click by its element's `data-otel-action` name when it
+ * has one, else its CSS selector, with its element and page; an action by its name, with its page.
+ */
+export const journeyStepLabels = (
+  step: JourneyStep,
+  details: JourneyStepDetails = {}
+): { kind: string; label: string } => {
+  switch (step.type) {
+    case 'click':
+      return { kind: clickKind(details), label: details.name ?? step.key };
+    case 'action':
+      return {
+        kind: details.page
+          ? i18n.translate('xpack.digitalExperience.journeys.kind.actionOnPage', {
+              defaultMessage: 'Action on {page}',
+              values: { page: details.page },
+            })
+          : JOURNEY_STEP_KINDS.action,
+        label: step.key,
+      };
+    default:
+      return { kind: JOURNEY_STEP_KINDS.page, label: step.key };
+  }
+};
+
+const OTHER_STEPS_KIND = i18n.translate('xpack.digitalExperience.journeys.kind.other', {
+  defaultMessage: 'Other steps',
+});
+
+/** What a boundary node is, and what it says, as a card shows them. */
+export const JOURNEY_BOUNDARY_LABELS: Record<JourneyBoundary, { kind: string; label: string }> = {
+  exit: {
+    kind: i18n.translate('xpack.digitalExperience.journeys.kind.exit', { defaultMessage: 'Exit' }),
+    label: i18n.translate('xpack.digitalExperience.journeys.exitLabel', {
+      defaultMessage: 'Session ended',
+    }),
+  },
+  entry: {
+    kind: i18n.translate('xpack.digitalExperience.journeys.kind.entry', {
+      defaultMessage: 'Entry',
+    }),
+    label: i18n.translate('xpack.digitalExperience.journeys.entryLabel', {
+      defaultMessage: 'Session started',
+    }),
+  },
+};
+
+/** The title of the column `offset` steps from the anchor. */
+export const journeyColumnTitle = (
+  offset: number,
+  { direction, hasAnchor }: { direction: JourneyDirection; hasAnchor: boolean }
+): string => {
+  if (offset > 0) {
+    return i18n.translate('xpack.digitalExperience.journeys.column.after', {
+      defaultMessage: '{count, plural, one {# step after} other {# steps after}}',
+      values: { count: offset },
+    });
+  }
+  if (offset < 0) {
+    return i18n.translate('xpack.digitalExperience.journeys.column.before', {
+      defaultMessage: '{count, plural, one {# step before} other {# steps before}}',
+      values: { count: -offset },
+    });
+  }
+  if (direction === 'startsWith') {
+    return hasAnchor
+      ? i18n.translate('xpack.digitalExperience.journeys.column.start', {
+          defaultMessage: 'Start',
+        })
+      : i18n.translate('xpack.digitalExperience.journeys.column.entry', {
+          defaultMessage: 'Entry page',
+        });
+  }
+  return hasAnchor
+    ? i18n.translate('xpack.digitalExperience.journeys.column.end', { defaultMessage: 'End' })
+    : i18n.translate('xpack.digitalExperience.journeys.column.exit', {
+        defaultMessage: 'Exit page',
+      });
+};
+
+const toNode = ({
+  id,
+  step,
+  sessions,
+  otherSteps = 0,
+  boundary,
+  details,
+}: JourneyNodeData): JourneyNode => {
+  if (step) {
+    return { id, type: step.type, ...journeyStepLabels(step, details), value: sessions };
+  }
+  if (boundary) {
+    return { id, ...JOURNEY_BOUNDARY_LABELS[boundary], value: sessions, boundary };
+  }
+  return {
+    id,
+    kind: OTHER_STEPS_KIND,
+    label: i18n.translate('xpack.digitalExperience.journeys.otherSteps', {
+      defaultMessage: '{count, plural, one {# more step} other {# more steps}}',
+      values: { count: otherSteps },
+    }),
+    value: sessions,
+    isOther: true,
+  };
+};
+
+const SIGNAL_ICONS: Record<JourneySignalKind, string> = {
+  jsErrors: 'bug',
+  frustration: 'faceSad',
+  poorLcp: 'clock',
+};
+
+/** Where on the session a node's signals were read: its step, or the step next to its boundary. */
+type SignalPlace = JourneyBoundary | 'step';
+
+const signalTooltip = (
+  kind: JourneySignalKind,
+  { share, baseline, where }: { share: string; baseline: string; where: SignalPlace }
+): string => {
+  switch (kind) {
+    case 'jsErrors':
+      return i18n.translate('xpack.digitalExperience.journeys.signal.jsErrors', {
+        defaultMessage:
+          '{share} of these sessions hit a JS error {where, select, exit {on their last step} entry {on their first step} other {on this step}}, against {baseline} across the journey.',
+        values: { share, where, baseline },
+      });
+    case 'frustration':
+      return i18n.translate('xpack.digitalExperience.journeys.signal.frustration', {
+        defaultMessage:
+          '{share} of these sessions rage, dead or error clicked {where, select, exit {on their last step} entry {on their first step} other {on this step}}, against {baseline} across the journey.',
+        values: { share, where, baseline },
+      });
+    default:
+      return i18n.translate('xpack.digitalExperience.journeys.signal.poorLcp', {
+        defaultMessage:
+          '{share} of the page loads of these sessions had a poor LCP {where, select, exit {on their last step} entry {on their first step} other {on this step}}, against {baseline} across the journey.',
+        values: { share, where, baseline },
+      });
+  }
+};
+
+const nodeKeyOf = (offset: number, id: string) => JSON.stringify([offset, id]);
+
+const placeOf = (id: string): SignalPlace => {
+  if (id === JOURNEY_EXIT_NODE_ID) return 'exit';
+  if (id === JOURNEY_ENTRY_NODE_ID) return 'entry';
+  return 'step';
+};
+
+/**
+ * The badges of the nodes whose sessions ran into JS errors, frustration or poor LCPs far more
+ * than the journey's (`outstandingJourneySignals`), by node.
+ */
+export const journeyNodeBadges = (
+  { nodes, baseline }: ApplicationJourneySignalsResponse,
+  formatShare: (share: number) => string
+): Map<string, JourneyNodeBadge[]> =>
+  new Map(
+    nodes.map((node) => {
+      const where = placeOf(node.id);
+      const badges = outstandingJourneySignals(node, baseline).map((kind) => ({
+        id: kind,
+        iconType: SIGNAL_ICONS[kind],
+        label: formatShare(node[kind]),
+        tooltip: signalTooltip(kind, {
+          share: formatShare(node[kind]),
+          baseline: formatShare(baseline[kind]),
+          where,
+        }),
+      }));
+      return [nodeKeyOf(node.offset, node.id), badges];
+    })
+  );
+
+/** A node in words: its kind, as the chart colors it, its name, and what it is. */
+export interface JourneyNodeDescription {
+  kind: JourneyKind;
+  name: string;
+  kindLabel: string;
+}
+
+/**
+ * A node by its id, whether or not a journey's column shows it: a step by its name as its card says
+ * it, with `details` of where it happened; a boundary or the node of the other steps by what it
+ * stands for.
+ */
+export const describeJourneyNode = (
+  id: string,
+  details?: JourneyStepDetails
+): JourneyNodeDescription => {
+  if (id === JOURNEY_EXIT_NODE_ID || id === JOURNEY_ENTRY_NODE_ID) {
+    const boundary: JourneyBoundary = id === JOURNEY_EXIT_NODE_ID ? 'exit' : 'entry';
+    const { kind, label } = JOURNEY_BOUNDARY_LABELS[boundary];
+    return { kind: boundary, name: label, kindLabel: kind };
+  }
+  const step = decodeJourneyStep(id);
+  if (!step) {
+    return {
+      kind: 'other',
+      name: id === JOURNEY_OTHER_NODE_ID ? OTHER_STEPS_KIND : id,
+      kindLabel: OTHER_STEPS_KIND,
+    };
+  }
+  const { kind, label } = journeyStepLabels(step, details);
+  return { kind: step.type, name: label, kindLabel: kind };
+};
+
+const columnIdOf = (index: number) => `column-${index}`;
+
+/** A journey of the route as the chart takes it: its columns with their titles, and its links. */
+export const toJourneyChart = (
+  { columns, links }: Pick<ApplicationJourneyResponse, 'columns' | 'links'>,
+  options: { direction: JourneyDirection; hasAnchor: boolean },
+  /** By node, see `journeyNodeBadges`. */
+  badges?: Map<string, JourneyNodeBadge[]>
+): { columns: JourneyColumn[]; links: JourneyLink[] } => ({
+  columns: columns.map(({ offset, sessions, nodes }, index) => ({
+    id: columnIdOf(index),
+    isAnchor: offset === 0,
+    title: journeyColumnTitle(offset, options),
+    value: sessions,
+    nodes: nodes.map((node) => {
+      const nodeBadges = badges?.get(nodeKeyOf(offset, node.id));
+      return nodeBadges?.length ? { ...toNode(node), badges: nodeBadges } : toNode(node);
+    }),
+  })),
+  links: links.map(({ sourceColumn, source, targetColumn, target, sessions }) => ({
+    sourceColumn: columnIdOf(sourceColumn),
+    source,
+    targetColumn: columnIdOf(targetColumn),
+    target,
+    value: sessions,
+  })),
+});
+
+/** A node next to another in a journey's chart, and the sessions that went between them. */
+export interface JourneyNeighbor {
+  node: JourneyNodeRef;
+  sessions: number;
+}
+
+/**
+ * The nodes sessions came to a node from, in the column before it, and went on to, in the column
+ * after it, the most sessions first, as the chart's links draw them.
+ */
+export const journeyNeighbors = (
+  { columns, links }: Pick<ApplicationJourneyResponse, 'columns' | 'links'>,
+  { offset, id }: JourneyNodeRef
+): { before: JourneyNeighbor[]; after: JourneyNeighbor[] } => {
+  const index = columns.findIndex((column) => column.offset === offset);
+  const bySessions = (a: JourneyNeighbor, b: JourneyNeighbor) => b.sessions - a.sessions;
+  const neighborAt = (column: number, nodeId: string, sessions: number): JourneyNeighbor[] =>
+    columns[column] ? [{ node: { offset: columns[column].offset, id: nodeId }, sessions }] : [];
+  return {
+    before: links
+      .filter(({ targetColumn, target }) => targetColumn === index && target === id)
+      .flatMap(({ sourceColumn, source, sessions }) => neighborAt(sourceColumn, source, sessions))
+      .sort(bySessions),
+    after: links
+      .filter(({ sourceColumn, source }) => sourceColumn === index && source === id)
+      .flatMap(({ targetColumn, target, sessions }) => neighborAt(targetColumn, target, sessions))
+      .sort(bySessions),
+  };
+};

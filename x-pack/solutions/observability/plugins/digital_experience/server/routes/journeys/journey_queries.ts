@@ -1,0 +1,280 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { esql, type ComposerQuery } from '@elastic/esql';
+import { escapeStringValue } from '@kbn/esql-utils';
+import { applicationConditions } from '../../../common/application_esql';
+import type { DigitalExperienceIndices } from '../../../common/indices';
+import {
+  encodeJourneyStep,
+  JOURNEY_MAX_SESSION_EVENTS,
+  JOURNEY_MAX_SESSIONS,
+  JOURNEY_STEP_OPTIONS,
+  type JourneyDirection,
+  type JourneyStep,
+} from '../../../common/journeys';
+import {
+  attributeField,
+  BROWSER_TAG_NAME,
+  EVENT_USER_ACTION_CLICK,
+  PAGE_VIEW_EVENTS,
+} from '../../../common/otel_data';
+import {
+  SOURCE_CSS_SELECTOR_FIELD,
+  SOURCE_EVENT_NAME_FIELD,
+  SOURCE_SESSION_ID_FIELD,
+  SOURCE_URL_FIELD,
+  SOURCE_URL_TEMPLATE_FIELD,
+} from '../../../common/otel_source_fields';
+import type { OverviewFilters } from '../../../common/overview_filters';
+import { esqlDocumentConditions, esqlFilterEvals } from '../../../common/overview_filters_esql';
+
+/** The columns of a row of `journeyQuery`: one session of the sample. */
+export interface JourneySessionRow {
+  session: string;
+  /** Its encoded steps from the anchor on, or back from it; one value is not a list. */
+  steps: string | string[] | null;
+  /** When it got to each of `steps`, as ISO dates in the same order. */
+  step_times: string | string[] | null;
+  /** The page each of `steps` happened on, as a page step, empty without one, in the same order. */
+  step_pages: string | string[] | null;
+  /** Its step events from the anchor on, or back from it, of which `steps` has the first ones. */
+  events: number;
+  /** Every session that reached the anchor, the same on every row. */
+  matching_sessions: number;
+}
+
+/** A row of `journeyStepsQuery`: an encoded step and the sessions that went through it. */
+export interface JourneyStepRow {
+  step: string;
+  sessions: number;
+}
+
+/** A row of `stepDetailsQuery`: a click or action step, where it happened and on what. */
+export interface StepDetailsRow {
+  step: string;
+  events: number;
+  tag: string | null;
+  name: string | null;
+  page: string | null;
+}
+
+export interface JourneyQueryParams {
+  serviceName: string;
+  filters?: OverviewFilters;
+  /** The index expressions the query reads, remote clusters' included. */
+  indices: DigitalExperienceIndices;
+}
+
+/** Which events are steps: page views and actions, and clicks when asked for. */
+export interface JourneyStepEventsOptions {
+  /** Every click as a step; otherwise only a click on the anchor's element, if it is one. */
+  includeClicks?: boolean;
+  anchor?: JourneyStep;
+}
+
+/** The `data-otel-action` attribute of a clicked element, which names what the click does. */
+const SOURCE_ELEMENT_ACTION_FIELD = attributeField('browser.element.attributes.action');
+const SOURCE_TAG_NAME_FIELD = attributeField(BROWSER_TAG_NAME);
+
+/** EDOT Browser's `addAction` events are named after the action with this prefix. */
+const ACTION_EVENT_PREFIX = 'action.';
+
+const texts = (values: readonly string[]): string => values.map(escapeStringValue).join(', ');
+
+/**
+ * The ES|QL expression of a page as Top pages names it: the route the app reports, or else the
+ * path of its URL (`toPagePath`): the route of a hash route (`#/orders/7`), or the URL without its
+ * query string, fragment, scheme and host, `/` when nothing is left. A URL that is empty or `null`
+ * is no page.
+ */
+const PAGE_KEY_EVALS = [
+  `page_route = TRIM(TO_STRING(${SOURCE_URL_TEMPLATE_FIELD})), page_url = TRIM(TO_STRING(${SOURCE_URL_FIELD}))`,
+  // REPLACE leaves a URL without a hash route as it is, so a changed one had a route.
+  `hash_route = REPLACE(page_url, ${escapeStringValue('^[^#]*#(/[^?]*).*$')}, "$1"),
+       page_path = REPLACE(REPLACE(REPLACE(page_url, "#.*$", ""), ${escapeStringValue(
+         '\\?.*$'
+       )}, ""), "^.*?://[^/]*", "")`,
+  `page = CASE(
+         page_route IS NOT NULL AND page_route != "", page_route,
+         page_url IS NULL OR page_url IN ("", "null"), null,
+         hash_route != page_url, hash_route,
+         page_path == "", "/",
+         page_path
+       )`,
+];
+
+/**
+ * Each event's session and the page it is on as a step, encoded as `encodeJourneyStep` encodes it;
+ * `null` for an event without a URL.
+ */
+export const pageStepEvals = (): string[] => [
+  ...PAGE_KEY_EVALS.map((expression) => `| EVAL ${expression}`),
+  `| EVAL session = TO_STRING(${SOURCE_SESSION_ID_FIELD}), step = CONCAT("page:", page)`,
+];
+
+const CLICK = `${SOURCE_EVENT_NAME_FIELD} == ${escapeStringValue(EVENT_USER_ACTION_CLICK)}`;
+
+/** The clicks that are steps: those with a selector, all of them or the anchor's only. */
+const clickCondition = ({
+  includeClicks,
+  anchor,
+}: JourneyStepEventsOptions): string | undefined => {
+  if (includeClicks) {
+    return `(${CLICK} AND ${SOURCE_CSS_SELECTOR_FIELD} IS NOT NULL)`;
+  }
+  return anchor?.type === 'click'
+    ? `(${CLICK} AND ${SOURCE_CSS_SELECTOR_FIELD} == ${escapeStringValue(anchor.key)})`
+    : undefined;
+};
+
+/** Each step event's step, encoded as `encodeJourneyStep` encodes it, and the page it is on. */
+const stepEvals = (): string[] => [
+  ...pageStepEvals(),
+  `| EVAL event = TO_STRING(${SOURCE_EVENT_NAME_FIELD}),
+          page_step = COALESCE(step, "")`,
+  `| EVAL step = CASE(
+          event IN (${texts(PAGE_VIEW_EVENTS)}), step,
+          event == ${escapeStringValue(EVENT_USER_ACTION_CLICK)}, CONCAT("click:", TO_STRING(${SOURCE_CSS_SELECTOR_FIELD})),
+          STARTS_WITH(event, ${escapeStringValue(ACTION_EVENT_PREFIX)}), CONCAT("action:", SUBSTRING(event, ${
+            ACTION_EVENT_PREFIX.length + 1
+          })),
+          null
+        )`,
+];
+
+/**
+ * The step events of one application's sessions: its page views, its actions and the clicks of
+ * `options`, each with its session, its step and the page it is on, in `filters`.
+ */
+const stepEvents = (
+  { serviceName, filters = {}, indices }: JourneyQueryParams,
+  options: JourneyStepEventsOptions
+): string[] => {
+  const filterEvals = esqlFilterEvals(filters);
+  const documentConditions = esqlDocumentConditions(filters);
+  const clicks = clickCondition(options);
+  return [
+    `FROM ${indices.telemetryLogs}`,
+    `| WHERE ${[
+      ...applicationConditions({ serviceName }),
+      `(${[
+        `${SOURCE_EVENT_NAME_FIELD} IN (${texts(PAGE_VIEW_EVENTS)})`,
+        `${SOURCE_EVENT_NAME_FIELD} LIKE ${escapeStringValue(`${ACTION_EVENT_PREFIX}*`)}`,
+        ...(clicks ? [clicks] : []),
+      ].join(' OR ')})`,
+      `${SOURCE_SESSION_ID_FIELD} IS NOT NULL`,
+    ].join(' AND ')}`,
+    ...(filterEvals.length > 0 ? [`| EVAL ${filterEvals.join(', ')}`] : []),
+    ...(documentConditions.length > 0 ? [`| WHERE ${documentConditions.join(' AND ')}`] : []),
+    ...stepEvals(),
+    `| WHERE step IS NOT NULL`,
+  ];
+};
+
+/**
+ * For a journey that starts with the anchor, each session's events from its first time at the
+ * anchor on; for one that ends with it, those up to its last time there. Without an anchor, every
+ * event, from the session's entry or back from its exit.
+ */
+const fromAnchor = (direction: JourneyDirection, anchor: JourneyStep | undefined): string[] => {
+  if (!anchor) {
+    return [];
+  }
+  const startsWith = direction === 'startsWith';
+  return [
+    `| INLINE STATS anchor_at = ${startsWith ? 'MIN' : 'MAX'}(@timestamp) WHERE step == ${escapeStringValue(
+      encodeJourneyStep(anchor)
+    )} BY session`,
+    // A session that never reached the anchor has no `anchor_at`, so it matches neither.
+    `| WHERE @timestamp ${startsWith ? '>=' : '<='} anchor_at`,
+  ];
+};
+
+/**
+ * One row per session of a sample of the sessions that reached the anchor, with its steps in the
+ * journey's direction: from the anchor on, or back from it. The sample is the sessions of the
+ * lowest hashes of their ids, so the same data gives the same sample, spread over the period
+ * rather than its start or its end.
+ */
+export const journeyQuery = ({
+  direction,
+  anchor,
+  includeClicks,
+  ...params
+}: JourneyQueryParams &
+  JourneyStepEventsOptions & {
+    direction: JourneyDirection;
+  }): ComposerQuery => {
+  const order = direction === 'startsWith' ? '"asc"' : '"desc"';
+  const top = (column?: string) =>
+    `TOP(@timestamp, ${JOURNEY_MAX_SESSION_EVENTS}, ${order}${column ? `, ${column}` : ''})`;
+  return esql(
+    [
+      ...stepEvents(params, { includeClicks, anchor }),
+      ...fromAnchor(direction, anchor),
+      `| STATS steps = ${top('step')},
+          step_times = ${top()},
+          step_pages = ${top('page_step')},
+          events = COUNT(*) BY session`,
+      `| INLINE STATS matching_sessions = COUNT(*)`,
+      `| EVAL sample_key = MD5(session)`,
+      `| SORT sample_key`,
+      `| LIMIT ${JOURNEY_MAX_SESSIONS}`,
+      `| KEEP session, steps, step_times, step_pages, events, matching_sessions`,
+    ].join('\n')
+  ).addSetCommand('unmapped_fields', 'nullify');
+};
+
+/** The steps of the most sessions, clicks included, for the anchor picker. */
+export const journeyStepsQuery = (params: JourneyQueryParams): ComposerQuery =>
+  esql(
+    [
+      ...stepEvents(params, { includeClicks: true }),
+      `| STATS sessions = COUNT_DISTINCT(session) BY step`,
+      `| SORT sessions DESC, step ASC`,
+      `| LIMIT ${JOURNEY_STEP_OPTIONS}`,
+    ].join('\n')
+  ).addSetCommand('unmapped_fields', 'nullify');
+
+/** The most rows `stepDetailsQuery` reads: a few per step, as a step can be on several pages. */
+const STEP_DETAILS_ROWS = 2000;
+
+/**
+ * Where the click and action steps of `steps` happened, and on what: each step's element tag,
+ * `data-otel-action` name and page, the most frequent combinations first.
+ */
+export const stepDetailsQuery = ({
+  steps,
+  ...params
+}: JourneyQueryParams & { steps: readonly JourneyStep[] }): ComposerQuery => {
+  const selectors = steps.filter(({ type }) => type === 'click').map(({ key }) => key);
+  const actions = steps
+    .filter(({ type }) => type === 'action')
+    .map(({ key }) => `${ACTION_EVENT_PREFIX}${key}`);
+  return esql(
+    [
+      `FROM ${params.indices.telemetryLogs}`,
+      `| WHERE ${[
+        ...applicationConditions({ serviceName: params.serviceName }),
+        `(${[
+          ...(selectors.length > 0
+            ? [`(${CLICK} AND ${SOURCE_CSS_SELECTOR_FIELD} IN (${texts(selectors)}))`]
+            : []),
+          ...(actions.length > 0 ? [`${SOURCE_EVENT_NAME_FIELD} IN (${texts(actions)})`] : []),
+        ].join(' OR ')})`,
+      ].join(' AND ')}`,
+      ...stepEvals(),
+      `| STATS events = COUNT(*) BY step,
+          tag = TO_LOWER(TO_STRING(${SOURCE_TAG_NAME_FIELD})),
+          name = TO_STRING(${SOURCE_ELEMENT_ACTION_FIELD}),
+          page`,
+      `| SORT events DESC`,
+      `| LIMIT ${STEP_DETAILS_ROWS}`,
+    ].join('\n')
+  ).addSetCommand('unmapped_fields', 'nullify');
+};

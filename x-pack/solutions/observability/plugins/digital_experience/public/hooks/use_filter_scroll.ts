@@ -9,7 +9,13 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import type { SavedViewScope } from '../../common/saved_views';
 
 /** A toolbar without saved views: the mobile Network tab's, whose KQL query views don't keep yet. */
-export type UnsavedViewTab = 'mobileNetwork';
+/** The tabs whose filters can't be saved as a view. */
+export const UNSAVED_VIEW_TABS = ['mobileNetwork', 'journeys'] as const;
+
+export type UnsavedViewTab = (typeof UNSAVED_VIEW_TABS)[number];
+
+export const isUnsavedViewTab = (tab: string): tab is UnsavedViewTab =>
+  UNSAVED_VIEW_TABS.some((unsaved) => unsaved === tab);
 
 export type FilterFlyoutTab = SavedViewScope | 'scorecard' | UnsavedViewTab;
 
