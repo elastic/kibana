@@ -90,6 +90,11 @@
     "@kbn/user-profile-components",
     "@kbn/shared-ux-utility",
     "@kbn/alerting-v2-constants",
-    "@kbn/alerting-v2-schemas"
+    "@kbn/alerting-v2-schemas",
+    "@kbn/alerting-v2-common-queries",
+    "@kbn/alerting-v2-utils",
+    "@kbn/expressions-plugin",
+    "@kbn/object-utils",
+    "@kbn/unified-doc-viewer-plugin"
   ]
 }

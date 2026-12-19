@@ -12,6 +12,7 @@ import type {
 } from '@kbn/agentic-investigations-plugin/public';
 import type { ChartsPluginStart } from '@kbn/charts-plugin/public';
 import type { CPSPluginStart } from '@kbn/cps/public';
+import type { ExpressionsStart } from '@kbn/expressions-plugin/public';
 import type { InferencePublicStart } from '@kbn/inference-plugin/public';
 import type { LicensingPluginStart } from '@kbn/licensing-plugin/public';
 import type { NightshiftInvestigationsPublicStart } from '@kbn/nightshift-investigations-plugin/public';
@@ -25,6 +26,7 @@ import type { SharePluginSetup, SharePluginStart } from '@kbn/share-plugin/publi
 import type { SignificantEventsPublicPluginStart } from '@kbn/significant-events-plugin/public';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/public';
 import type { TriggersAndActionsUIPublicPluginStart } from '@kbn/triggers-actions-ui-plugin/public';
+import type { UnifiedDocViewerStart } from '@kbn/unified-doc-viewer-plugin/public';
 import type { UnifiedSearchPublicPluginStart } from '@kbn/unified-search-plugin/public';
 
 export interface NightshiftSetupDependencies {
@@ -51,6 +53,9 @@ export interface NightshiftStartDependencies {
   cps?: CPSPluginStart;
   serverless?: ServerlessPluginStart;
   spaces?: SpacesPluginStart;
+  /** The alert details flyout of the Alerting page reads these two. */
+  expressions?: ExpressionsStart;
+  unifiedDocViewer?: UnifiedDocViewerStart;
   /** The connector flyout and the connector type registry for the sandbox connectors UI. */
   triggersActionsUi?: TriggersAndActionsUIPublicPluginStart;
 }
