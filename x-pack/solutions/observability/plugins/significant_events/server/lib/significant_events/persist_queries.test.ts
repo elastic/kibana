@@ -30,7 +30,6 @@ const makeLink = (
 ): QueryLink => ({
   query: {
     id: overrides.id ?? 'q1',
-    type: 'match',
     title: 'Test query',
     description: 'desc',
     esql: { query: overrides.esql ?? 'FROM logs | WHERE body.text:"error"' },
@@ -46,7 +45,6 @@ const makeLink = (
 const makeGeneratedQuery = (
   overrides: Partial<GeneratedSignificantEventQuery> = {}
 ): GeneratedSignificantEventQuery => ({
-  type: 'match',
   title: 'New query',
   description: 'desc',
   esql: { query: 'FROM logs | WHERE body.text:"timeout"' },
@@ -349,10 +347,10 @@ describe('persistQueries', () => {
     });
   });
 
-  describe('rule-eligible queries (severity >= 60, non-STATS)', () => {
+  describe('rule-eligible queries (severity >= 60, filter-only)', () => {
     it('routes new high-severity queries through syncQueries', async () => {
       const { kiClient } = createMocks();
-      const query = makeGeneratedQuery({ severity_score: 75, type: 'match' });
+      const query = makeGeneratedQuery({ severity_score: 75 });
 
       await persistQueries('logs.test', [query], persistDeps(kiClient));
 
@@ -363,9 +361,12 @@ describe('persistQueries', () => {
       expect(queriesArg[0].id).toBe('generated-uuid');
     });
 
-    it('routes new high-severity STATS queries to bulk (no rules)', async () => {
+    it('routes new high-severity queries that are not filter-only to bulk (no rules)', async () => {
       const { kiClient } = createMocks();
-      const query = makeGeneratedQuery({ severity_score: 90, type: 'stats' });
+      const query = makeGeneratedQuery({
+        severity_score: 90,
+        esql: { query: 'FROM logs | EVAL x = 1 | WHERE x == 1' },
+      });
 
       await persistQueries('logs.test', [query], persistDeps(kiClient));
 
@@ -377,7 +378,7 @@ describe('persistQueries', () => {
 
     it('creates rules at the exact threshold boundary (severity_score = 60)', async () => {
       const { kiClient } = createMocks();
-      const query = makeGeneratedQuery({ severity_score: 60, type: 'match' });
+      const query = makeGeneratedQuery({ severity_score: 60 });
 
       await persistQueries('logs.test', [query], persistDeps(kiClient));
 

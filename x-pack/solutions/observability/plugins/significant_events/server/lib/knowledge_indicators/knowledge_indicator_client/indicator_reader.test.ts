@@ -57,7 +57,6 @@ function createQueryDoc(
     description: 'Test Query',
     query: {
       esql: 'FROM logs-* | WHERE level == "error"',
-      query_type: 'match',
       severity_score: 50,
       rule_backed: true,
       rule_id: 'rule-1',
@@ -261,18 +260,15 @@ describe('IndicatorReader.getQueryLinks', () => {
     expect(links[0].expires_at).toBeUndefined();
   });
 
-  it('filters query type and rule ID before returning links', async () => {
+  it('filters rule ID before returning links', async () => {
     const { reader, runEsql } = makeReader();
     runEsql.mockResolvedValueOnce({ hits: [] });
 
     await reader.getQueryLinks([SOURCE], {
-      queryTypes: ['match'],
       ruleIds: ['rule-1'],
     });
 
     const query = capturedQueryString(runEsql);
-    expect(query).toContain('query.query_type');
-    expect(query).toContain('"match"');
     expect(query).toContain('query.rule_id');
     expect(query).toContain('"rule-1"');
   });

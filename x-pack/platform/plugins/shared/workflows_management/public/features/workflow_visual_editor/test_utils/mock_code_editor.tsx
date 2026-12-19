@@ -78,12 +78,15 @@ export const mockCodeEditorState = {
     decorations: readonly monaco.editor.IModelDeltaDecoration[];
     cleared: boolean;
   }>,
+  /** Every `setModelMarkers` call, in order: the owner and the markers it left on the model. */
+  markers: [] as Array<{ owner: string; markers: readonly monaco.editor.IMarkerData[] }>,
 };
 
 export const resetMockCodeEditor = (): void => {
   mockCodeEditorState.dropColumn = 1;
   mockCodeEditorState.decorations = [];
   mockCodeEditorState.mountedOptions = [];
+  mockCodeEditorState.markers = [];
 };
 
 const MockCodeEditor = ({
@@ -202,7 +205,16 @@ export const createCodeEditorModuleMock = () => ({
       setMonarchTokensProvider: () => undefined,
       setLanguageConfiguration: () => undefined,
     },
-    editor: { InjectedTextCursorStops: { None: 3 } },
+    editor: {
+      InjectedTextCursorStops: { None: 3 },
+      setModelMarkers: (
+        _model: unknown,
+        owner: string,
+        markers: readonly monaco.editor.IMarkerData[]
+      ) => {
+        mockCodeEditorState.markers.push({ owner, markers });
+      },
+    },
   },
   CodeEditor: MockCodeEditor,
 });

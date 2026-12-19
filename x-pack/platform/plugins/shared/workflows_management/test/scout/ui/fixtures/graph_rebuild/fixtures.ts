@@ -107,13 +107,7 @@ export const GRAPH_REBUILD_FIXTURES = defineFixtures({
   data_transforms: {
     file: 'data_transforms.yaml',
     timeoutMs: FIVE_MINUTES,
-    knownGaps: [
-      {
-        key: 'members_by_team | with.fields | different',
-        reason:
-          'Inside a nested `$map`, the saved workflow has `{{ item.members }}` and `{{ member.name }}` where the input has `${{ ... }}`: the references lose their value form (the type). The same references outside the `$map` keep it.',
-      },
-    ],
+    knownGaps: [],
   },
 });
 
