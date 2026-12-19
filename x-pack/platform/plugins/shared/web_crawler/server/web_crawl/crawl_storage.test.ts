@@ -24,6 +24,7 @@ const BACKING_INDEX = `${WEB_CRAWLS_INDEX_NAME}-000001`;
 const DOCUMENT: CrawlDocument = {
   url: 'https://example.com/',
   index_name: 'web-crawl-example.com',
+  inference_id: '.jina-reader',
   target_indices: ['web-crawl-example.com'],
   status: 'running',
   max_depth: 2,

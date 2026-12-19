@@ -27,10 +27,15 @@ import { InvalidHuntWindowError } from '../../services/watches/hunt/common/asser
 import type {
   HuntCoordinatorClients,
   HuntCoordinatorParams,
+  HuntCoordinatorCoreResult,
 } from '../../services/watches/hunt/hunt_coordinator';
 import { huntCoordinator } from '../../services/watches/hunt/hunt_coordinator';
 import type { HuntModels } from '../../services/watches/hunt/types';
-import { buildSseData } from '../../services/watches/hunt/common/sse_mapper';
+import type { SseEntry } from '../../services/watches/hunt/common/sse_mapper';
+import {
+  buildSseData,
+  buildUnconfirmedSseData,
+} from '../../services/watches/hunt/common/sse_mapper';
 import { buildImpactEntities } from '../../services/watches/hunt/common/build_impact_entities';
 import { describeError, describeErrorKind } from '../../lib/describe_error';
 import { resolveHuntModels } from './lib/hunt_models';
@@ -44,6 +49,32 @@ export const HUNT_COORDINATOR_URL = `${HUNT_INTERNAL_ROUTE_BASE}/hunt_coordinato
 
 /** Prefix of failed envelopes; the kind of error follows, and the message is logged only. */
 const FAILED_MESSAGE = 'Hunt coordinator failed';
+
+/** The "Needs review" findings, built apart from `sse` so a failure here costs only them. */
+const buildUnconfirmedSse = ({
+  result,
+  reportId,
+  spaceId,
+  logger,
+  logMeta,
+}: {
+  result: HuntCoordinatorCoreResult;
+  reportId: string;
+  spaceId: string;
+  logger: Logger;
+  logMeta: string;
+}): SseEntry[] => {
+  try {
+    return buildUnconfirmedSseData(result, reportId, { spaceId });
+  } catch (err) {
+    logger.warn(
+      `hunt_coordinator: could not build the "Needs review" findings (${logMeta}): ${
+        (err as Error).message
+      }`
+    );
+    return [];
+  }
+};
 
 const MAX_LOGGED_NON_ERROR = 500;
 
@@ -119,6 +150,18 @@ const runHuntCoordinatorJob = async ({
     if (result.has_confirmed_hit && reportId) {
       const sse = buildSseData(result, reportId, { spaceId });
       body = { ...result, sse, impacted_entities: buildImpactEntities(sse) };
+    }
+    if (reportId) {
+      const unconfirmedSse = buildUnconfirmedSse({
+        result,
+        reportId,
+        spaceId,
+        logger,
+        logMeta: logMeta('completed'),
+      });
+      if (unconfirmedSse.length > 0) {
+        body = { ...body, unconfirmed_sse: unconfirmedSse };
+      }
     }
     envelope = { ...envelopeBase(runId, reportId), state: 'completed', result: body };
   } catch (err) {
