@@ -13,7 +13,7 @@ import { i18n } from '@kbn/i18n';
 import type { ServiceGroupBoxNodeData } from '../../../../common/service_map';
 import {
   getServiceGroupBoxAriaLabel,
-  getServiceGroupMemberCountLabel,
+  getServiceGroupCountLabel,
 } from '../../../../common/service_map';
 import {
   GROUP_BOX_DRAG_HANDLE_CLASS_NAME,
@@ -38,8 +38,15 @@ export const ServiceGroupBoxNode = memo(({ data }: NodeProps<ServiceGroupBoxNode
 
   const handleClose = useCallback(() => closeGroup?.(id), [closeGroup, id]);
 
-  const memberCountLabel = getServiceGroupMemberCountLabel(memberCount);
-  const ariaLabel = getServiceGroupBoxAriaLabel({ groupName: label, memberCount });
+  const memberCountLabel = getServiceGroupCountLabel({
+    matchedCount: data.matchedMemberCount,
+    memberCount,
+  });
+  const ariaLabel = getServiceGroupBoxAriaLabel({
+    groupName: label,
+    memberCount,
+    matchedCount: data.matchedMemberCount,
+  });
   const closeLabel = i18n.translate('xpack.apm.serviceMap.serviceGroupBoxNode.closeButtonLabel', {
     defaultMessage: 'Close group {groupName}',
     values: { groupName: label },
