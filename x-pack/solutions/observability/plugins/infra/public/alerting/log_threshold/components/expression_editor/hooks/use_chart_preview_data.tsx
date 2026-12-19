@@ -12,6 +12,7 @@ import type { PersistedLogViewReference } from '@kbn/logs-shared-plugin/common';
 import { decodeOrThrow } from '@kbn/io-ts-utils';
 import { isRatioRule } from '../../../../../../common/alerting/logs/log_threshold';
 import type {
+  ChartPreviewGroupSort,
   GetLogAlertsChartPreviewDataAlertParamsSubset,
   GetLogAlertsChartPreviewDataSuccessResponsePayload,
 } from '../../../../../../common/http_api';
@@ -29,6 +30,7 @@ interface Options {
   buckets: number;
   executionTimeRange?: ExecutionTimeRange;
   filterSeriesByGroupName?: string;
+  groupSort?: ChartPreviewGroupSort;
 }
 
 export const useChartPreviewData = ({
@@ -37,11 +39,13 @@ export const useChartPreviewData = ({
   buckets,
   executionTimeRange,
   filterSeriesByGroupName,
+  groupSort,
 }: Options) => {
   const { http } = useKibana().services;
   const [chartPreviewData, setChartPreviewData] = useState<
     GetLogAlertsChartPreviewDataSuccessResponsePayload['data']['series']
   >([]);
+  const [totalGroups, setTotalGroups] = useState<number | undefined>(undefined);
   const [hasError, setHasError] = useState<boolean>(false);
   const [getChartPreviewDataRequest, getChartPreviewData] = useTrackedPromise(
     {
@@ -103,18 +107,20 @@ export const useChartPreviewData = ({
           http!.fetch,
           ruleParams,
           buckets,
-          executionTimeRange
+          executionTimeRange,
+          groupSort
         );
       },
-      onResolve: ({ data: { series } }) => {
+      onResolve: ({ data }) => {
         setHasError(false);
-        setChartPreviewData(series);
+        setChartPreviewData(data.series);
+        setTotalGroups('totalGroups' in data ? data.totalGroups : undefined);
       },
       onReject: (error) => {
         setHasError(true);
       },
     },
-    [logViewReference, http, ruleParams, buckets]
+    [logViewReference, http, ruleParams, buckets, groupSort]
   );
 
   const isLoading = useMemo(
@@ -124,6 +130,7 @@ export const useChartPreviewData = ({
 
   return {
     chartPreviewData,
+    totalGroups,
     hasError,
     isLoading,
     getChartPreviewData,
@@ -135,7 +142,8 @@ export const callGetChartPreviewDataAPI = async (
   fetch: HttpHandler,
   alertParams: GetLogAlertsChartPreviewDataAlertParamsSubset,
   buckets: number,
-  executionTimeRange?: ExecutionTimeRange
+  executionTimeRange?: ExecutionTimeRange,
+  groupSort?: ChartPreviewGroupSort
 ) => {
   const response = await fetch(LOG_ALERTS_CHART_PREVIEW_DATA_PATH, {
     method: 'POST',
@@ -146,6 +154,7 @@ export const callGetChartPreviewDataAPI = async (
           alertParams,
           buckets,
           executionTimeRange,
+          ...(groupSort ? { groupSort } : {}),
         },
       })
     ),
