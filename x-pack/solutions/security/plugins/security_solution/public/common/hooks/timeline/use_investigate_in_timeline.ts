@@ -22,6 +22,9 @@ import { InputsModelId } from '../../store/inputs/constants';
 import type { TimeRange } from '../../store/inputs/model';
 import { TimelineId } from '../../../../common/types/timeline';
 import { TimelineTypeEnum } from '../../../../common/api/timeline';
+import { useKibana } from '../../lib/kibana';
+import { AppEventTypes } from '../../lib/telemetry';
+import type { InvestigateActionEntryPoint } from '../../lib/telemetry';
 
 interface InvestigateInTimelineArgs {
   /**
@@ -54,13 +57,19 @@ interface InvestigateInTimelineArgs {
   dataViewId?: string;
 }
 
+interface UseInvestigateInTimelineParams {
+  /** The button that uses this hook, reported in telemetry. Pass null when the caller reports its own event. */
+  entryPoint: InvestigateActionEntryPoint | null;
+}
+
 /**
  * This hook returns a callback that, when called, opens the timeline modal.
  * It clears the current timeline or timeline template.
  * Parameters can be passed to configure the timeline as it opens
  */
-export const useInvestigateInTimeline = () => {
+export const useInvestigateInTimeline = ({ entryPoint }: UseInvestigateInTimelineParams) => {
   const dispatch = useDispatch();
+  const { telemetry } = useKibana().services;
 
   const signalIndexName = useSignalIndexName();
   const { id: defaultDataViewId } = useSecurityDefaultPatterns();
@@ -88,6 +97,9 @@ export const useInvestigateInTimeline = () => {
       keepDataView,
       dataViewId,
     }: InvestigateInTimelineArgs) => {
+      if (entryPoint) {
+        telemetry.reportEvent(AppEventTypes.InvestigateActionClicked, { entryPoint });
+      }
       const hasTemplateProviders =
         dataProviders && dataProviders.find((provider) => provider.type === 'template');
       const clearTimeline = hasTemplateProviders ? clearTimelineTemplate : clearTimelineDefault;
@@ -163,6 +175,8 @@ export const useInvestigateInTimeline = () => {
       defaultDataViewId,
       signalIndexName,
       timelineSelectedPatterns,
+      telemetry,
+      entryPoint,
     ]
   );
 

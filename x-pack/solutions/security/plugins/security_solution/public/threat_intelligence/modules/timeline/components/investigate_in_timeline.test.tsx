@@ -44,7 +44,11 @@ describe('<InvestigateInTimelineContextMenu /> <InvestigateInTimelineButtonIcon 
 
     const { getByTestId, getAllByText } = render(
       <TestProvidersComponent>
-        <InvestigateInTimelineContextMenu data={mockData} data-test-subj={TEST_ID} />
+        <InvestigateInTimelineContextMenu
+          data={mockData}
+          entryPoint="threat_intelligence_indicator_flyout"
+          data-test-subj={TEST_ID}
+        />
       </TestProvidersComponent>
     );
 
@@ -66,7 +70,10 @@ describe('<InvestigateInTimelineContextMenu /> <InvestigateInTimelineButtonIcon 
 
     const { container } = render(
       <TestProvidersComponent>
-        <InvestigateInTimelineContextMenu data={mockData} />
+        <InvestigateInTimelineContextMenu
+          data={mockData}
+          entryPoint="threat_intelligence_indicator_flyout"
+        />
       </TestProvidersComponent>
     );
 
@@ -78,7 +85,11 @@ describe('<InvestigateInTimelineContextMenu /> <InvestigateInTimelineButtonIcon 
 
     const { getByTestId } = render(
       <TestProvidersComponent>
-        <InvestigateInTimelineButtonIcon data={mockData} data-test-subj={TEST_ID} />
+        <InvestigateInTimelineButtonIcon
+          data={mockData}
+          entryPoint="threat_intelligence_indicator_table"
+          data-test-subj={TEST_ID}
+        />
       </TestProvidersComponent>
     );
 
@@ -96,7 +107,10 @@ describe('<InvestigateInTimelineContextMenu /> <InvestigateInTimelineButtonIcon 
 
     const { container } = render(
       <TestProvidersComponent>
-        <InvestigateInTimelineButtonIcon data={mockData} />
+        <InvestigateInTimelineButtonIcon
+          data={mockData}
+          entryPoint="threat_intelligence_indicator_table"
+        />
       </TestProvidersComponent>
     );
 
@@ -110,7 +124,11 @@ describe('<InvestigateInTimelineContextMenu /> <InvestigateInTimelineButtonIcon 
 
     const { container } = render(
       <TestProvidersComponent>
-        <InvestigateInTimelineContextMenu data={mockData} data-test-subj={TEST_ID} />
+        <InvestigateInTimelineContextMenu
+          data={mockData}
+          entryPoint="threat_intelligence_indicator_flyout"
+          data-test-subj={TEST_ID}
+        />
       </TestProvidersComponent>
     );
     expect(container).toBeEmptyDOMElement();

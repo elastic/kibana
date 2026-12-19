@@ -82,7 +82,11 @@ export const SuppressedAlerts: React.FC<SuppressedAlertsProps> = ({
     <div
       data-test-subj={`${CORRELATIONS_DETAILS_SUPPRESSED_ALERTS_SECTION_TEST_ID}InvestigateInTimeline`}
     >
-      <InvestigateInTimelineAction ecsRowData={ecsData} buttonType={'emptyButton'} />
+      <InvestigateInTimelineAction
+        ecsRowData={ecsData}
+        buttonType={'emptyButton'}
+        entryPoint="flyout_suppressed_alerts"
+      />
     </div>
   );
 

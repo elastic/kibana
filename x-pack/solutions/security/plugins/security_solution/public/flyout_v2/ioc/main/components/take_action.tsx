@@ -53,6 +53,7 @@ export const TakeAction = memo(({ indicator }: TakeActionProps) => {
             <InvestigateInTimelineContextMenu
               key={'investigateInTime'}
               data={indicator}
+              entryPoint="threat_intelligence_indicator_flyout"
               onClick={closePopover}
               data-test-subj={INVESTIGATE_IN_TIMELINE_TEST_ID}
             />,

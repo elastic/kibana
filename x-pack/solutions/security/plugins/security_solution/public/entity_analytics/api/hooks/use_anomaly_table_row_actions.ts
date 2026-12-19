@@ -120,7 +120,9 @@ export const useAnomalyTableRowActions = ({
   const { services } = useKibana();
   const { ml, share, data } = services;
   const [canReadTimeline] = useShowTimeline();
-  const { investigateInTimeline } = useInvestigateInTimeline();
+  const { investigateInTimeline } = useInvestigateInTimeline({
+    entryPoint: 'entity_anomalies_row_action',
+  });
 
   const cachedRecordRef = useRef<CachedRecord | null>(null);
   const fetchRecordPromiseRef = useRef<Promise<CachedRecord | null> | null>(null);

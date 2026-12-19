@@ -24,6 +24,7 @@ import { useBrowserFields } from '../../../../data_view_manager/hooks/use_browse
 import type { CustomBulkAction } from '../../../../../common/types';
 import { combineQueries } from '../../../../common/lib/kuery';
 import { useKibana } from '../../../../common/lib/kibana';
+import { AppEventTypes } from '../../../../common/lib/telemetry';
 import { BULK_ADD_TO_TIMELINE_LIMIT } from '../../../../../common/constants';
 import type { TimelineArgs } from '../../../../timelines/containers';
 import { useTimelineEventsHandler } from '../../../../timelines/containers';
@@ -81,7 +82,7 @@ export const useAddBulkToTimelineAction = ({
   const dataViewId = useMemo(() => dataView.id ?? '', [dataView.id]);
 
   const dispatch = useDispatch();
-  const { uiSettings } = useKibana().services;
+  const { uiSettings, telemetry } = useKibana().services;
 
   const selectGlobalFiltersQuerySelector = useMemo(() => globalFiltersQuerySelector(), []);
   const filters = useSelector(selectGlobalFiltersQuerySelector);
@@ -155,6 +156,10 @@ export const useAddBulkToTimelineAction = ({
   >(
     (items, isAllSelected, setLoading, clearSelection) => {
       if (!items) return;
+      telemetry.reportEvent(AppEventTypes.InvestigateActionClicked, {
+        entryPoint: 'bulk_action',
+        scopeId: tableId,
+      });
       /*
        * Trigger actions table passed isAllSelected param
        *
@@ -194,7 +199,15 @@ export const useAddBulkToTimelineAction = ({
       sendBulkEventsToTimelineHandler(items);
       clearSelection();
     },
-    [dispatch, selectedEventIds, tableId, searchhandler, selectAll, sendBulkEventsToTimelineHandler]
+    [
+      dispatch,
+      selectedEventIds,
+      tableId,
+      searchhandler,
+      selectAll,
+      sendBulkEventsToTimelineHandler,
+      telemetry,
+    ]
   );
 
   const investigateInTimelineTitle = useMemo(() => {

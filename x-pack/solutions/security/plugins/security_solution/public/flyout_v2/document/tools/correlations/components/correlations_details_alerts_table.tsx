@@ -192,6 +192,7 @@ export const CorrelationsDetailsAlertsTable: FC<CorrelationsDetailsAlertsTablePr
         headerContent: showTimelineButton ? (
           <div data-test-subj={`${dataTestSubj}InvestigateInTimeline`}>
             <InvestigateInTimelineButton
+              entryPoint="flyout_correlations"
               dataProviders={dataProviders}
               filters={filters}
               asEmptyButton
