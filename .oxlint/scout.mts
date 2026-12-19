@@ -84,6 +84,16 @@ export const scoutOverrides: OxlintOverride[] = [
     },
   },
   {
+    // Security OpenID Connect API tests call the endpoints through the `oidc` fixture
+    files: ['x-pack/platform/plugins/shared/security/test/scout_oidc*/api/**/*.ts'],
+    rules: {
+      '@kbn/eslint/scout_require_api_client_in_api_test': [
+        'error',
+        { alternativeFixtures: ['esClient', 'oidc'] },
+      ],
+    },
+  },
+  {
     // Agent Builder API tests authenticate through role-scoped API client fixtures
     files: [
       'x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/*/api/**/*.ts',
