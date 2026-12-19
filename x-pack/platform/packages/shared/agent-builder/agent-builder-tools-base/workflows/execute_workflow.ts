@@ -112,6 +112,7 @@ export const executeWorkflow = async (
           const result: WorkflowExecutionResult = {
             success: true,
             execution: toWorkflowExecutionState(executeResult.execution),
+            ...(executeResult.timedOut ? { waitTimedOutAfterSec: completionTimeoutSec } : {}),
           };
           return result;
         }

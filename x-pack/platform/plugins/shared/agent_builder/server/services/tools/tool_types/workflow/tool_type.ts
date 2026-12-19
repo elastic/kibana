@@ -45,7 +45,7 @@ export const getWorkflowToolType = ({
     getDynamicProps: (config, { spaceId, request: schemaRequest }) => {
       return {
         getHandler: () => {
-          return async (params, { request, runContext }) => {
+          return async (params, { request, runContext, toolTimeoutMs }) => {
             const { management: workflowApi } = workflowsManagement;
             const workflowId = config.workflow_id;
             const agentId = getAgentFromRunContext(runContext)?.agentId;
@@ -69,11 +69,21 @@ export const getWorkflowToolType = ({
                 workflowId,
                 workflowParams: params,
                 waitForCompletion: config.wait_for_completion,
+                ...(toolTimeoutMs !== undefined
+                  ? { completionTimeoutSec: toolTimeoutMs / 1000 }
+                  : {}),
                 metadata: agentId ? { agent_id: agentId } : undefined,
               });
 
               const toolResults = result.success
-                ? [otherResult({ execution: result.execution })]
+                ? [
+                    otherResult({
+                      execution: result.execution,
+                      ...(result.waitTimedOutAfterSec !== undefined
+                        ? { wait_timed_out_after_sec: result.waitTimedOutAfterSec }
+                        : {}),
+                    }),
+                  ]
                 : [errorResult(result.error)];
 
               return {
@@ -109,7 +119,7 @@ export const getWorkflowToolType = ({
           const wait = config.wait_for_completion ?? true;
 
           const waitInstruction = wait
-            ? `The tool will execute the workflow and then wait for it to complete up to ${WAIT_FOR_COMPLETION_TIMEOUT_SEC}s`
+            ? `The tool will execute the workflow and then wait for it to complete up to ${WAIT_FOR_COMPLETION_TIMEOUT_SEC}s, or up to the tool timeout configured for the space`
             : 'The tool will execute the workflow and return immediately without waiting for its completion';
 
           return cleanPrompt(`${description}

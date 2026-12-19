@@ -7,6 +7,7 @@
 
 import { httpServerMock } from '@kbn/core-http-server-mocks';
 import { ExecutionStatus } from '@kbn/workflows';
+import type { WorkflowExecutionDto } from '@kbn/workflows';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
 import { executeWorkflow } from './execute_workflow';
 
@@ -91,6 +92,25 @@ describe('executeWorkflow', () => {
       metadata: { agent_id: 'agent-abc' },
     });
     expect(mockSetAttribute).toHaveBeenCalledWith('gen_ai.workflow.name', 'Test Workflow');
+  });
+
+  it('reports the wait limit when the workflow is still running once it runs out', async () => {
+    mockWorkflowApi.executeWorkflow.mockResolvedValue({
+      workflowExecutionId: 'exec-1',
+      execution: workflowExecution as unknown as WorkflowExecutionDto,
+      timedOut: true,
+    });
+
+    const result = await executeWorkflow({
+      workflowId: 'wf-1',
+      workflowParams: {},
+      request,
+      spaceId: 'default',
+      workflowApi: mockWorkflowApi,
+      completionTimeoutSec: 180,
+    });
+
+    expect(result).toEqual(expect.objectContaining({ success: true, waitTimedOutAfterSec: 180 }));
   });
 
   it('passes undefined metadata to executeWorkflow when not provided', async () => {
