@@ -13,6 +13,14 @@ import { actionTypeRegistryMock } from '../../action_type_registry.mock';
 import type { AppMockRenderer } from '../test_utils';
 import { createAppMockRenderer } from '../test_utils';
 
+jest.mock('@kbn/connector-specs', () => {
+  const actual = jest.requireActual('@kbn/connector-specs');
+  return {
+    ...actual,
+    connectorTypeIsDual: jest.fn((id: string) => id === '.dual'),
+  };
+});
+
 describe('ConnectorForm', () => {
   let appMockRenderer: AppMockRenderer;
   const onChange = jest.fn();
@@ -197,5 +205,84 @@ describe('ConnectorForm', () => {
     });
 
     expect(formSerializer).toHaveBeenCalled();
+  });
+
+  describe('Run actions state', () => {
+    const dualConnector = {
+      ...connector,
+      id: 'dual-connector',
+      actionTypeId: '.dual',
+      isInboundEventsEnabled: false,
+    };
+
+    const latestState = () => onChange.mock.calls[onChange.mock.calls.length - 1][0];
+
+    beforeEach(() => {
+      appMockRenderer.coreStart.actions.isInboundEventsEnabled = true;
+    });
+
+    it('reports the live Run actions switch to onChange for a dual connector', async () => {
+      const actionTypeModel = actionTypeRegistryMock.createMockActionTypeModel({
+        id: '.dual',
+        actionConnectorFields: lazy(() => import('./connector_mock')),
+      });
+
+      appMockRenderer.render(
+        <ConnectorForm
+          actionTypeModel={actionTypeModel}
+          isEdit={false}
+          connector={{ ...dualConnector, isOutboundActionsEnabled: true }}
+          onChange={onChange}
+          onFormModifiedChange={onFormModifiedChange}
+        />
+      );
+
+      await userEvent.click(await screen.findByTestId('outbound-actions-enabled-switch'));
+      await waitFor(() => expect(latestState().isOutboundActionsEnabled).toBe(false));
+
+      await userEvent.click(screen.getByTestId('outbound-actions-enabled-switch'));
+      await waitFor(() => expect(latestState().isOutboundActionsEnabled).toBe(true));
+    });
+
+    it('starts with Run actions off when the connector was saved with it off', async () => {
+      const actionTypeModel = actionTypeRegistryMock.createMockActionTypeModel({
+        id: '.dual',
+        actionConnectorFields: lazy(() => import('./connector_mock')),
+      });
+
+      appMockRenderer.render(
+        <ConnectorForm
+          actionTypeModel={actionTypeModel}
+          isEdit
+          connector={{ ...dualConnector, isOutboundActionsEnabled: false }}
+          onChange={onChange}
+          onFormModifiedChange={onFormModifiedChange}
+        />
+      );
+
+      expect(await screen.findByTestId('outbound-actions-enabled-switch')).not.toBeChecked();
+      await waitFor(() => expect(latestState().isOutboundActionsEnabled).toBe(false));
+      expect(screen.queryByTestId('test-connector-text-field')).not.toBeInTheDocument();
+    });
+
+    it('leaves isOutboundActionsEnabled undefined for a connector that is not dual', async () => {
+      const actionTypeModel = actionTypeRegistryMock.createMockActionTypeModel({
+        actionConnectorFields: lazy(() => import('./connector_mock')),
+      });
+
+      appMockRenderer.render(
+        <ConnectorForm
+          actionTypeModel={actionTypeModel}
+          isEdit={false}
+          connector={connector}
+          onChange={onChange}
+          onFormModifiedChange={onFormModifiedChange}
+        />
+      );
+
+      expect(await screen.findByTestId('test-connector-text-field')).toBeInTheDocument();
+      expect(screen.queryByTestId('outbound-actions-enabled-switch')).not.toBeInTheDocument();
+      expect(latestState().isOutboundActionsEnabled).toBeUndefined();
+    });
   });
 });

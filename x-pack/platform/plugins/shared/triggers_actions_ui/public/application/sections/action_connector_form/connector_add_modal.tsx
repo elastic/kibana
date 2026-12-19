@@ -40,6 +40,7 @@ import { useKibana } from '../../../common/lib/kibana';
 import { useCreateConnector } from '../../hooks/use_create_connector';
 import type { ConnectorFormState, ResetForm } from './connector_form';
 import { ConnectorForm } from './connector_form';
+import { PreSubmitValidationError } from './pre_submit_validation_error';
 import { loadActionTypes } from '../../lib/action_connector_api';
 import { SectionLoading } from '../../components';
 
@@ -325,7 +326,7 @@ const ConnectorAddModal = ({
                 setResetForm={setResetForm}
                 showInboundEvents={false}
               />
-              {preSubmitValidationErrorMessage}
+              <PreSubmitValidationError message={preSubmitValidationErrorMessage} />
             </>
           )}
         </EuiModalBody>
