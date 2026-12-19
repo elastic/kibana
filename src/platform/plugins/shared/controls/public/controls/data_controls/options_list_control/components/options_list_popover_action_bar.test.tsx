@@ -11,6 +11,7 @@ import { take } from 'lodash';
 import React from 'react';
 import type { OptionsListDisplaySettings } from '@kbn/controls-schemas';
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
 import type { OptionsListComponentApi } from '../../../types';
 import { getOptionsListContextMock } from '../../mocks/api_mocks';
@@ -176,5 +177,35 @@ describe('Options list popover', () => {
     });
 
     expect(getSelectAllCheckbox()).toBeDisabled();
+  });
+
+  test('typing in the search input updates the search string', async () => {
+    const contextMock = getOptionsListContextMock();
+    contextMock.componentApi.setTotalCardinality(allOptions.length);
+    contextMock.componentApi.setAvailableOptions(take(allOptions, 5));
+    renderComponent(contextMock);
+
+    await userEvent.type(getSearchInput(), 'gr');
+
+    expect(contextMock.componentApi.searchString$.getValue()).toBe('gr');
+  });
+
+  test('marks the search input invalid when the search string is invalid', () => {
+    const contextMock = getOptionsListContextMock();
+    contextMock.componentApi.setTotalCardinality(allOptions.length);
+    contextMock.componentApi.setAvailableOptions(take(allOptions, 5));
+    contextMock.componentApi.setSearchStringValid(false);
+    renderComponent(contextMock);
+
+    expect(getSearchInput()).toBeInvalid();
+  });
+
+  test('disables the search input when only selected options are shown', () => {
+    const contextMock = getOptionsListContextMock();
+    contextMock.componentApi.setTotalCardinality(allOptions.length);
+    contextMock.componentApi.setAvailableOptions(take(allOptions, 5));
+    renderComponent({ ...contextMock, showOnlySelected: true });
+
+    expect(getSearchInput()).toBeDisabled();
   });
 });
