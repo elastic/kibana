@@ -83,7 +83,12 @@ export const DashboardListing = ({
 
   const changeActiveTab = useCallback(
     (tabId: string) => {
-      history.push(`/list/${tabId}`);
+      // keep the global state (`_g`) in the URL, but not tab specific params like `filter`
+      const globalState = history.location.search
+        .replace(/^\?/, '')
+        .split('&')
+        .find((param) => param.startsWith('_g='));
+      history.push({ pathname: `/list/${tabId}`, search: globalState ? `?${globalState}` : '' });
     },
     [history]
   );
