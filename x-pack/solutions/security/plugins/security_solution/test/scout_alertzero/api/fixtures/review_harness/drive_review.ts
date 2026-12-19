@@ -200,6 +200,7 @@ export const driveReview = async ({
   headers,
   spaceId,
   workflowId,
+  sweepWorkflowId,
   entryProposalTitle,
   decisionHeaders = headers,
   decisions,
@@ -211,6 +212,8 @@ export const driveReview = async ({
 }: SpaceArgs & {
   /** The review workflow the worker starts. */
   workflowId: string;
+  /** The sweep workflow the worker starts, which starts the review. */
+  sweepWorkflowId: string;
   /** The title the review gives its entry proposal. */
   entryProposalTitle: string;
   /** Who lists and decides the proposals, when not the user that reads the review. */
@@ -232,6 +235,7 @@ export const driveReview = async ({
   const executionId = await waitForReviewExecution({
     ...space,
     workflowId,
+    sweepWorkflowId,
     timeoutMs: stepTimeoutMs,
     onPoll,
   });
