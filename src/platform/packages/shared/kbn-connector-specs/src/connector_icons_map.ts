@@ -673,7 +673,7 @@ export const ConnectorIconsMap: Map<
       () =>
         import(
           /* webpackChunkName: "connectorIconCheckPointFirewall" */ './specs/check_point_firewall/icon'
-       )
+        )
     ),
   ],
 ]);
