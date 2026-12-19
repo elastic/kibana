@@ -23,6 +23,10 @@ spaceTest.describe(
   'Discover tabs - restorable DocViewer table state',
   { tag: '@local-stateful-classic' },
   () => {
+    // Keep #app-main-container at `m` (>= 768px) with the 544px push DocViewer flyout open
+    // so the desktop field list sidebar stays visible instead of collapsing to mobile mode.
+    spaceTest.use({ viewport: { width: 1600, height: 900 } });
+
     spaceTest.beforeAll(async ({ discoverScoutSpace }) => {
       await discoverScoutSpace.setupDiscoverDefaults();
     });

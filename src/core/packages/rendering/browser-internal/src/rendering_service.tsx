@@ -101,7 +101,11 @@ export class RenderingService implements IRenderingService {
     const Layout = layout.getComponent();
 
     const element = (
-      <KibanaRootContextProvider {...startServices} globalStyles={true}>
+      <KibanaRootContextProvider
+        {...startServices}
+        globalStyles={true}
+        mountElement={targetDomElement}
+      >
         <GlobalRedirectAppLink navigateToUrl={renderCoreDeps.application.navigateToUrl} />
         <Layout />
       </KibanaRootContextProvider>
