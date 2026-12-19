@@ -7,7 +7,7 @@
 
 import { errors } from '@elastic/elasticsearch';
 import { context as otelContext, propagation } from '@opentelemetry/api';
-import { AsyncHooksContextManager } from '@opentelemetry/context-async-hooks';
+import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks';
 import { CONVERSATION_ID_BAGGAGE_KEY } from '@kbn/inference-tracing';
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { httpServerMock } from '@kbn/core-http-server-mocks';
@@ -450,7 +450,7 @@ describe('registerHuntCoordinatorRoute', () => {
   });
 
   describe('trace baggage', () => {
-    const contextManager = new AsyncHooksContextManager();
+    const contextManager = new AsyncLocalStorageContextManager();
 
     beforeAll(() => {
       otelContext.setGlobalContextManager(contextManager);
