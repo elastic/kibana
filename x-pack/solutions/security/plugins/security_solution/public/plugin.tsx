@@ -8,7 +8,14 @@
 import React from 'react';
 import { i18n } from '@kbn/i18n';
 import type { Subscription } from 'rxjs';
-import { BehaviorSubject, combineLatestWith, firstValueFrom, ReplaySubject, Subject } from 'rxjs';
+import {
+  BehaviorSubject,
+  combineLatestWith,
+  firstValueFrom,
+  ReplaySubject,
+  Subject,
+  switchMap,
+} from 'rxjs';
 import type * as H from 'history';
 import type {
   AppMountParameters,
@@ -1084,8 +1091,9 @@ export class Plugin implements IPlugin<PluginSetup, PluginStart, SetupPlugins, S
         );
       });
 
-    const filteredLinks = await getFilteredLinks(core, plugins, this.experimentalFeatures);
-    appLinksToUpdate$.next(filteredLinks);
+    license$
+      .pipe(switchMap(() => getFilteredLinks(core, plugins, this.experimentalFeatures)))
+      .subscribe((filteredLinks) => appLinksToUpdate$.next(filteredLinks));
   }
 
   private registerFleetExtensions(core: CoreStart, plugins: StartPlugins) {
