@@ -6450,8 +6450,8 @@ importers:
         specifier: 4.29.5
         version: 4.29.5
       buildkite-test-collector:
-        specifier: 1.8.1
-        version: 1.8.1(debug@4.4.3(supports-color@10.2.2))(supports-color@10.2.2)
+        specifier: 1.16.1
+        version: 1.16.1(debug@4.4.3(supports-color@10.2.2))(supports-color@10.2.2)
       bump-cli:
         specifier: 2.10.0
         version: 2.10.0(supports-color@10.2.2)
@@ -16591,8 +16591,8 @@ packages:
   buffer@6.0.3:
     resolution: {integrity: sha512-FTiCpNxtwiZZHEZbcbTIcZjERVICn9yq/pDFkTl95/AxzD1naBctN7YO68riM/gLSDY7sdrMby8hofADYuuqOA==}
 
-  buildkite-test-collector@1.8.1:
-    resolution: {integrity: sha512-f+npzAQZy1Im4OYwwISY5DcuspBMAaeYayIYVrgmpypBxsnJk06Gdw8qnJ578+9NLumXD8OR0X/TKamxebDVyg==}
+  buildkite-test-collector@1.16.1:
+    resolution: {integrity: sha512-KqLiPbi4q+jg5m+538cOZLtipIeM6oN7M14cNmMZKXo+a1N6bWEvk9s4f1+GKpDVxkQfth0LZrsTysbYYHooqw==}
     engines: {npm: '>=7.0.0'}
 
   builtin-status-codes@3.0.0:
@@ -24693,11 +24693,6 @@ packages:
 
   uuid@14.0.3:
     resolution: {integrity: sha512-Sc5u1VVln93y1Xnz4R+CunOZc7R9LUcTmhj7Rc7Eg3HVcf7rVn2FOoa812fe0W8p3jD7xeoGSYbfqCGGH2B6xw==}
-    hasBin: true
-
-  uuid@8.3.2:
-    resolution: {integrity: sha512-+NYs2QeMWy+GWFOEm9xnn6HCDp0l7QBD7ml8zLUmJ+93Q5NF0NocErnwkTkXVFNiX3/fpC6afS8Dhb/gz7R7eg==}
-    deprecated: uuid@10 and below is no longer supported.  For ESM codebases, update to uuid@latest.  For CommonJS codebases, use uuid@11 (but be aware this version will likely be deprecated in 2028).
     hasBin: true
 
   uuid@9.0.1:
@@ -33207,13 +33202,13 @@ snapshots:
       base64-js: 1.5.1
       ieee754: 1.2.1
 
-  buildkite-test-collector@1.8.1(debug@4.4.3(supports-color@10.2.2))(supports-color@10.2.2):
+  buildkite-test-collector@1.16.1(debug@4.4.3(supports-color@10.2.2))(supports-color@10.2.2):
     dependencies:
       axios: 1.22.0(debug@4.4.3(supports-color@10.2.2))(supports-color@10.2.2)
       dotenv: 16.6.1
       request-spy: 0.0.10
+      semver: 7.8.6
       strip-ansi: 6.0.1
-      uuid: 8.3.2
     transitivePeerDependencies:
       - debug
       - supports-color
@@ -42913,8 +42908,6 @@ snapshots:
   uuid@11.1.1: {}
 
   uuid@14.0.3: {}
-
-  uuid@8.3.2: {}
 
   uuid@9.0.1: {}
 
