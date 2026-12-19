@@ -4809,8 +4809,8 @@ importers:
         specifier: 9.0.2
         version: 9.0.2
       jsts:
-        specifier: 1.6.2
-        version: 1.6.2
+        specifier: 2.12.1
+        version: 2.12.1
       jszip:
         specifier: 3.10.1
         version: 3.10.1
@@ -4941,8 +4941,8 @@ importers:
         specifier: 5.7.1
         version: 5.7.1
       pbf:
-        specifier: 3.2.1
-        version: 3.2.1
+        specifier: 5.1.0
+        version: 5.1.0
       pdf-lib:
         specifier: 1.17.1
         version: 1.17.1
@@ -6436,8 +6436,8 @@ importers:
         specifier: 2.0.7
         version: 2.0.7
       '@types/flot':
-        specifier: 0.0.31
-        version: 0.0.31
+        specifier: 0.0.36
+        version: 0.0.36
       '@types/geojson':
         specifier: 7946.0.10
         version: 7946.0.10
@@ -6532,8 +6532,8 @@ importers:
         specifier: 5.3.16
         version: 5.3.16
       '@types/pbf':
-        specifier: 3.0.2
-        version: 3.0.2
+        specifier: 3.0.5
+        version: 3.0.5
       '@types/pdfmake':
         specifier: 0.3.3
         version: 0.3.3
@@ -15204,8 +15204,8 @@ packages:
   '@types/file-saver@2.0.7':
     resolution: {integrity: sha512-dNKVfHd/jk0SkR/exKGj2ggkB45MAkzvWCaqLUUgkyjITkGNzH8H+yUwr+BLJUBjZOe9w8X3wgmXhZDRg1ED6A==}
 
-  '@types/flot@0.0.31':
-    resolution: {integrity: sha512-X+RcMQCqPlQo8zPT6cUFTd/PoYBShMQlHUeOXf05jWlfYnvLuRmluB9z+2EsOKFgUzqzZve5brx+gnFxBaHEUw==}
+  '@types/flot@0.0.36':
+    resolution: {integrity: sha512-xRo4MUIMnRPGXJCuQXAWvo+uKRmziRGHAy9LQHsLgbKanknpe5z3EThqVuYkVCC6ZWPZ/8pllBXnzQmGzFkJ/Q==}
 
   '@types/geojson@7946.0.10':
     resolution: {integrity: sha512-Nmh0K3iWQJzniTuPRcJn5hxXkfB1T1pgB89SBig5PlJQU5yocazeu4jATJlaA0GYFKWMqDdvYemoSnF2pXgLVA==}
@@ -15383,8 +15383,8 @@ packages:
   '@types/parse5@5.0.3':
     resolution: {integrity: sha512-kUNnecmtkunAoQ3CnjmMkzNU/gtxG8guhi+Fk2U/kOpIKjIMKnXGp4IJCgQJrXSgMsWYimYG4TGjz/UzbGEBTw==}
 
-  '@types/pbf@3.0.2':
-    resolution: {integrity: sha512-EDrLIPaPXOZqDjrkzxxbX7UlJSeQVgah3i0aA4pOSzmK9zq3BIh7/MZIQxED7slJByvKM4Gc6Hypyu2lJzh3SQ==}
+  '@types/pbf@3.0.5':
+    resolution: {integrity: sha512-j3pOPiEcWZ34R6a6mN07mUkM4o4Lwf6hPNt8eilOeZhTFbxFXmKhvXl9Y28jotFPaI1bpPDJsbCprUoNke6OrA==}
 
   '@types/pdfkit@0.17.6':
     resolution: {integrity: sha512-tIwzxk2uWKp0Cq9JIluQXJid77lYhF52EsIOwhsMF4iWLA6YneoBR1xVKYYdAysHuepUB0OX4tdwMiUDdGKmig==}
@@ -18667,6 +18667,9 @@ packages:
   fastest-stable-stringify@2.0.2:
     resolution: {integrity: sha512-bijHueCGd0LqqNK9b5oCMHc0MluJAx0cwqASgbWMvkO01lCYgIhacVRLcaDz3QnyYIRNJRDwMb41VuT6pHJ91Q==}
 
+  fastpriorityqueue@0.7.5:
+    resolution: {integrity: sha512-3Pa0n9gwy8yIbEsT3m2j/E9DXgWvvjfiZjjqcJ+AdNKTAlVMIuFYrYG5Y3RHEM8O6cwv9hOpOWY/NaMfywoQVA==}
+
   fastq@1.20.3:
     resolution: {integrity: sha512-XKv5nnLs6nLF71NgiKJLIZFLkPyIEuOselLG7ujZnGrRfQK8HpvY+WqKhAJUAdLomwVHErVS4LfxFlPq0/FTAw==}
 
@@ -20357,9 +20360,9 @@ packages:
   jsprim@2.0.2:
     resolution: {integrity: sha512-gqXddjPqQ6G40VdnI6T6yObEC+pDNvyP95wdQhkWkg7crHH3km5qP1FsOXEkzEQwnz6gz5qGTn1c2Y52wP3OyQ==}
 
-  jsts@1.6.2:
-    resolution: {integrity: sha512-JNfDQk/fo5MeXx4xefvCyHZD22/DHowHr5K07FdgCJ81MEqn02HsDV5FQvYTz60ZIOv/+hhGbsVzXX5cuDWWlA==}
-    engines: {node: '>= 6'}
+  jsts@2.12.1:
+    resolution: {integrity: sha512-aaiCZeGfeU5o9TbrYF1KF0VvhGGLtG3w7vNynmaTjC8XRmS2v15lq+2Bxa8lMtprsFFJiIpAayJZguLruiHd0w==}
+    engines: {node: '>= 18'}
 
   jsx-ast-utils@3.3.5:
     resolution: {integrity: sha512-ZZow9HBI5O6EPgSJLUb8n2NKgmVWTwCvHGwFuJlMjvLFqlGG6pjirPhtdsseaLZjSibD8eegzmYpUZwoIlj2cQ==}
@@ -22008,6 +22011,10 @@ packages:
 
   pbf@3.2.1:
     resolution: {integrity: sha512-ClrV7pNOn7rtmoQVF4TS1vyU0WhYRnP92fzbfF75jAIwpnzdJXf8iTd4CMEqO4yUenH6NDqLiwjqlh6QgZzgLQ==}
+    hasBin: true
+
+  pbf@5.1.0:
+    resolution: {integrity: sha512-Wv0yo0+uZepnoNEKsquhar1F18LogB8oeEikIhUXG16udbiXG7JecHGySwoo6kuMgjmbQYzdrTZlO+/K9t8eZg==}
     hasBin: true
 
   pbf@5.1.2:
@@ -28862,7 +28869,7 @@ snapshots:
     dependencies:
       '@mapbox/point-geometry': 1.1.0
       '@types/geojson': 7946.0.16
-      pbf: 5.1.2
+      pbf: 5.1.0
 
   '@maplibre/geojson-vt@6.3.0':
     dependencies:
@@ -31286,7 +31293,7 @@ snapshots:
 
   '@types/file-saver@2.0.7': {}
 
-  '@types/flot@0.0.31':
+  '@types/flot@0.0.36':
     dependencies:
       '@types/jquery': 3.5.33
 
@@ -31400,7 +31407,7 @@ snapshots:
     dependencies:
       '@types/geojson': 7946.0.10
       '@types/mapbox__point-geometry': 1.0.87
-      '@types/pbf': 3.0.2
+      '@types/pbf': 3.0.5
 
   '@types/mdast@3.0.3':
     dependencies:
@@ -31483,7 +31490,7 @@ snapshots:
 
   '@types/parse5@5.0.3': {}
 
-  '@types/pbf@3.0.2': {}
+  '@types/pbf@3.0.5': {}
 
   '@types/pdfkit@0.17.6':
     dependencies:
@@ -35269,6 +35276,8 @@ snapshots:
 
   fastest-stable-stringify@2.0.2: {}
 
+  fastpriorityqueue@0.7.5: {}
+
   fastq@1.20.3:
     dependencies:
       reusify: 1.1.0
@@ -37402,7 +37411,9 @@ snapshots:
       json-schema: 0.4.0
       verror: 1.10.0
 
-  jsts@1.6.2: {}
+  jsts@2.12.1:
+    dependencies:
+      fastpriorityqueue: 0.7.5
 
   jsx-ast-utils@3.3.5:
     dependencies:
@@ -39460,6 +39471,10 @@ snapshots:
   pbf@3.2.1:
     dependencies:
       ieee754: 1.2.1
+      resolve-protobuf-schema: 2.1.0
+
+  pbf@5.1.0:
+    dependencies:
       resolve-protobuf-schema: 2.1.0
 
   pbf@5.1.2:
