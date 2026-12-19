@@ -1020,13 +1020,7 @@ export const registerAiIndexRoutes = ({
             dest: aiIndex.dest,
             spaceId,
             kiId,
-            onEndLookupError: (error) => {
-              logger.warn(
-                `Could not look up the connected KIs of KI '${kiId}' in AI index '${aiIndexId}', showing their ids only: ${
-                  error instanceof Error ? error.message : String(error)
-                }`
-              );
-            },
+            logger,
           });
           auditLogger.log(aiIndexAuditEvent({ action: AiIndexAuditAction.GET, id: aiIndexId }));
           return response.ok({ body });

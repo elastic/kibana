@@ -6,7 +6,7 @@
  */
 
 import type { estypes } from '@elastic/elasticsearch';
-import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
+import { elasticsearchServiceMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import { MAX_KI_CONNECTIONS } from '../../common/constants';
 import type { AiIndexDest } from '../../common/http_api/ai_indices';
 import type { KiDocument } from '../../common/http_api/knowledge_indicators';
@@ -84,9 +84,11 @@ const supplies = (i: number, overrides: Partial<Parameters<typeof relationship>[
 
 describe('findKiConnections', () => {
   let esClient: ReturnType<typeof elasticsearchServiceMock.createElasticsearchClient>;
+  let logger: ReturnType<typeof loggingSystemMock.createLogger>;
 
   beforeEach(() => {
     esClient = elasticsearchServiceMock.createElasticsearchClient();
+    logger = loggingSystemMock.createLogger();
   });
 
   const find = (options: Partial<FindKiConnectionsOptions> = {}) =>
@@ -94,6 +96,7 @@ describe('findKiConnections', () => {
       dest: DEST,
       spaceId: 'default',
       kiId: 'entity-a',
+      logger,
       ...options,
     });
 
@@ -208,21 +211,16 @@ describe('findKiConnections', () => {
     expect(connections[0].ki).toEqual({ id: 'entity-1' });
   });
 
-  it('reports a failed end lookup and returns bare ends, or fails when no one handles it', async () => {
-    const failure = new Error('ends unavailable');
-    const onEndLookupError = jest.fn();
+  it('warns and returns bare ends when looking the ends up fails', async () => {
     queue([single(supplies(1))]);
-    esClient.search.mockRejectedValueOnce(failure);
+    esClient.search.mockRejectedValueOnce(new Error('ends unavailable'));
 
-    const { connections } = await find({ onEndLookupError });
+    const { connections } = await find();
 
-    expect(onEndLookupError).toHaveBeenCalledWith(failure);
     expect(connections[0].ki).toEqual({ id: 'entity-1' });
-
-    queue([single(supplies(1))]);
-    esClient.search.mockRejectedValueOnce(failure);
-
-    await expect(find()).rejects.toBe(failure);
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.stringContaining("Could not look up the connected KIs of KI 'entity-a'")
+    );
   });
 
   it('fails when the relationship search fails', async () => {

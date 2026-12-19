@@ -6,7 +6,7 @@
  */
 
 import type { estypes } from '@elastic/elasticsearch';
-import type { ElasticsearchClient } from '@kbn/core/server';
+import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import { MAX_KI_CONNECTIONS } from '../../common/constants';
 import {
   RELATIONSHIP_KEY_ATTRIBUTE,
@@ -147,17 +147,13 @@ export interface FindKiConnectionsOptions {
   dest: AiIndexDest;
   spaceId: string;
   kiId: string;
-  /**
-   * Called when the KIs at the other ends cannot be looked up; the connections are then returned
-   * with bare ends.
-   */
-  onEndLookupError?: (error: unknown) => void;
+  logger: Logger;
 }
 
 /** The relationships that link a KI, most recently updated first, with the KI at the other end of each. */
 export const findKiConnections = async (
   esClient: ElasticsearchClient,
-  { dest, spaceId, kiId, onEndLookupError }: FindKiConnectionsOptions
+  { dest, spaceId, kiId, logger }: FindKiConnectionsOptions
 ): Promise<ListKiConnectionsResponse> => {
   const hits = await searchLinkingRelationships(esClient, dest, kiId);
   const linked = hits.flatMap((hit) => {
@@ -175,10 +171,11 @@ export const findKiConnections = async (
           spaceId,
           references: otherIds.map((otherId) => ({ uri: kiUri(otherId) })),
         }).catch((error) => {
-          if (onEndLookupError === undefined) {
-            throw error;
-          }
-          onEndLookupError(error);
+          logger.warn(
+            `Could not look up the connected KIs of KI '${kiId}' in '${dest.value}', showing their ids only: ${
+              error instanceof Error ? error.message : String(error)
+            }`
+          );
           return {};
         });
 
