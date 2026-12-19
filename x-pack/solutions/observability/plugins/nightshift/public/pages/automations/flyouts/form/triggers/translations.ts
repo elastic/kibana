@@ -83,7 +83,7 @@ export const triggerLabels = {
   }),
   regexHelp: i18n.translate('xpack.nightshift.automations.flyout.regexHelp', {
     defaultMessage:
-      'Matches anywhere in the message, case sensitive. Start with (?i) to ignore case. Uses RE2 syntax, which has no lookarounds. Every message in the selected channels starts a run, and runs whose message does not match are listed as skipped.',
+      'Matches anywhere in the message, case sensitive. Start with (?i) to ignore case.',
   }),
   anyone: i18n.translate('xpack.nightshift.automations.flyout.anyone', {
     defaultMessage: 'Anyone',

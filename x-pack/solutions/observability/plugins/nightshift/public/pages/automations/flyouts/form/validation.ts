@@ -6,10 +6,8 @@
  */
 
 import { i18n } from '@kbn/i18n';
-import { RE2JS } from 're2js';
 import {
   MAX_AUTOMATION_INSTRUCTIONS_LENGTH,
-  MAX_REGEX_PROGRAM_SIZE,
   parsePresetSchedule,
 } from '@kbn/nightshift-investigations-plugin/common';
 import { MAX_DAILY_LIMIT, UNLIMITED_DAILY_LIMIT } from '../../utils/daily_usage';
@@ -72,24 +70,6 @@ export const validationLabels = {
   }),
 };
 
-/** Compiles with RE2, the engine the server matches regex message filters with. */
-export const getMessageFilterError = (trigger: TriggerFormValues): string | undefined => {
-  if (!isSlackTrigger(trigger) || !trigger.messageFilterRegex) return undefined;
-  try {
-    if (RE2JS.compile(trigger.messageFilter.trim()).programSize() <= MAX_REGEX_PROGRAM_SIZE) {
-      return undefined;
-    }
-    return i18n.translate('xpack.nightshift.automations.flyout.messageFilterRegexTooComplex', {
-      defaultMessage: 'Regular expression is too complex. Use fewer or smaller repeats.',
-    });
-  } catch (error) {
-    return i18n.translate('xpack.nightshift.automations.flyout.messageFilterRegexInvalid', {
-      defaultMessage: 'Invalid regular expression: {reason}',
-      values: { reason: error instanceof Error ? error.message : String(error) },
-    });
-  }
-};
-
 export const isValidDailyLimit = (value: string): boolean => {
   if (value === UNLIMITED_DAILY_LIMIT) return true;
   const limit = Number(value);
@@ -132,8 +112,6 @@ export const getSaveBlocker = (
   if (values.trigger && isSlackTrigger(values.trigger) && !values.trigger.channels.length) {
     return validationLabels.slackChannelsRequired;
   }
-  const messageFilterError = getMessageFilterError(values.trigger);
-  if (messageFilterError) return messageFilterError;
   if (
     values.slackAction &&
     values.slackAction.target !== 'thread' &&

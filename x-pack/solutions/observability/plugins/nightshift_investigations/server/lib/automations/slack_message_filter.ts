@@ -7,9 +7,11 @@
 
 import { RE2JS } from 're2js';
 import { evaluateKql } from '@kbn/eval-kql';
-import { MAX_REGEX_PROGRAM_SIZE } from '../../../common';
 import { buildSlackRowCondition, isSlackRow, type SlackRow } from './generate_workflow_yaml';
 import type { NightshiftTriggerRow } from './types';
+
+/** Matching time grows with compiled program size times message length. */
+const MAX_REGEX_PROGRAM_SIZE = 1000;
 
 const regexFilterOf = ({ messageFilter, messageFilterMatchMode }: SlackRow): string | undefined =>
   messageFilterMatchMode === 'regex' ? messageFilter?.trim() || undefined : undefined;
