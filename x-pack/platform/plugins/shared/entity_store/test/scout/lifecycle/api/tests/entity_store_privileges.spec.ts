@@ -40,12 +40,14 @@ apiTest.describe('Entity Store - privilege checks', { tag: ENTITY_STORE_TAGS }, 
   interface RoleOptions {
     withTargetIndex?: boolean;
     withWriteOnTargetIndex?: boolean;
+    withManageOnTargetIndex?: boolean;
     withSavedObjectCreate?: boolean;
   }
 
   const buildRoleDescriptor = ({
     withTargetIndex = true,
     withWriteOnTargetIndex = true,
+    withManageOnTargetIndex = true,
     withSavedObjectCreate = true,
   }: RoleOptions = {}): ElasticsearchRoleDescriptor => {
     const indices = [
@@ -57,9 +59,10 @@ apiTest.describe('Entity Store - privilege checks', { tag: ENTITY_STORE_TAGS }, 
       // Install creates the concrete latest index (+ alias) and the updates/metadata data
       // streams as the requesting user, so `manage` is required on each. Maintainer tasks
       // run as the installing user and write entity documents, so `write` is also required.
-      const targetPrivileges = withWriteOnTargetIndex
-        ? ENTITY_STORE_TARGET_INDICES_PRIVILEGES
-        : ENTITY_STORE_TARGET_INDICES_PRIVILEGES.filter((p) => p !== 'write');
+      const targetPrivileges = ENTITY_STORE_TARGET_INDICES_PRIVILEGES.filter(
+        (p) =>
+          (p !== 'write' || withWriteOnTargetIndex) && (p !== 'manage' || withManageOnTargetIndex)
+      );
       indices.push({
         names: [
           TARGET_INDEX_LATEST,
@@ -90,6 +93,10 @@ apiTest.describe('Entity Store - privilege checks', { tag: ENTITY_STORE_TAGS }, 
   const getRoleWithoutTargetIndexPrivileges = () => buildRoleDescriptor({ withTargetIndex: false });
   const getRoleWithoutWriteOnTargetIndex = () =>
     buildRoleDescriptor({ withWriteOnTargetIndex: false });
+  // Reads and writes entity documents but cannot refresh or create the target indices: the shape
+  // of the built-in analyst roles. Tasks scheduled with such a key can write but never refresh.
+  const getRoleWithoutManageOnTargetIndex = () =>
+    buildRoleDescriptor({ withManageOnTargetIndex: false });
   const getRoleWithoutSavedObjectCreate = () =>
     buildRoleDescriptor({ withSavedObjectCreate: false });
 
@@ -324,6 +331,36 @@ apiTest.describe('Entity Store - privilege checks', { tag: ENTITY_STORE_TAGS }, 
       expect(response.statusCode).toBe(403);
       expect(response.body.attributes).toMatchObject({
         missing_kibana_privileges: [ENGINE_DESCRIPTOR_CREATE_PRIVILEGE],
+      });
+    }
+  );
+
+  // --- start API ---
+
+  apiTest(
+    'start - Should fail when user lacks manage privilege on target index patterns',
+    async ({ apiClient, requestAuth }) => {
+      const { apiKeyHeader } = await requestAuth.getApiKeyForCustomRole(
+        getRoleWithoutManageOnTargetIndex()
+      );
+
+      const response = await apiClient.put(ENTITY_STORE_ROUTES.public.START, {
+        headers: { ...PUBLIC_HEADERS, ...apiKeyHeader },
+        responseType: 'json',
+        body: {},
+      });
+
+      expect(response.statusCode).toBe(403);
+      expect(response.body.attributes).toMatchObject({
+        missing_elasticsearch_privileges: {
+          cluster: [],
+          index: expect.arrayContaining([
+            expect.objectContaining({
+              index: TARGET_INDEX_LATEST,
+              privileges: expect.arrayContaining(['manage']),
+            }),
+          ]),
+        },
       });
     }
   );
