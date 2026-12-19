@@ -40,6 +40,14 @@
     "@kbn/usage-collection-plugin",
     "@kbn/analytics",
     "@kbn/scout",
+    "@kbn/react-field",
+    "@kbn/field-utils",
+    "@kbn/charts-theme",
+    "@kbn/data-plugin",
+    "@kbn/data-views-plugin",
+    "@kbn/es-query",
+    "@kbn/es-types",
+    "@kbn/esql-datagrid",
     "@kbn/es-errors"
   ],
   "exclude": [

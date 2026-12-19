@@ -86,6 +86,48 @@ export const createDataSourceFlyoutStrings = {
       defaultMessage: 'Learn more',
     }),
 
+  s3PermissionsCalloutTitle: () =>
+    i18n.translate('xpack.dataFederation.createFlyout.s3.permissionsCalloutTitle', {
+      defaultMessage: 'Grant access to the data you plan to query',
+    }),
+
+  s3PermissionsCalloutDescription: () =>
+    i18n.translate('xpack.dataFederation.createFlyout.s3.permissionsCalloutDescription', {
+      defaultMessage:
+        "The template creates the role but doesn't give it access to your data. Add permissions for the buckets you plan to create datasets from, so Elasticsearch can read them.",
+    }),
+
+  testConnectionButton: () =>
+    i18n.translate('xpack.dataFederation.createFlyout.testConnectionButton', {
+      defaultMessage: 'Test connection',
+    }),
+
+  testConnectionSuccessTitle: () =>
+    i18n.translate('xpack.dataFederation.createFlyout.testConnectionSuccessTitle', {
+      defaultMessage: 'Connection successful',
+    }),
+
+  testConnectionSuccessMessage: () =>
+    i18n.translate('xpack.dataFederation.createFlyout.testConnectionSuccessMessage', {
+      defaultMessage: 'Elasticsearch can reach this data source with the current settings.',
+    }),
+
+  testConnectionErrorTitle: () =>
+    i18n.translate('xpack.dataFederation.createFlyout.testConnectionErrorTitle', {
+      defaultMessage: 'Connection failed',
+    }),
+
+  testConnectionErrorMessage: () =>
+    i18n.translate('xpack.dataFederation.createFlyout.testConnectionErrorMessage', {
+      defaultMessage:
+        'Elasticsearch could not connect to this data source. Check your settings and try again.',
+    }),
+
+  testConnectionValidationTitle: () =>
+    i18n.translate('xpack.dataFederation.createFlyout.testConnectionValidationTitle', {
+      defaultMessage: 'Fill in the required fields to test the connection',
+    }),
+
   connectErrorTitle: () =>
     i18n.translate('xpack.dataFederation.createFlyout.connectErrorTitle', {
       defaultMessage: 'Could not connect the data source',
