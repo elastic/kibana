@@ -480,6 +480,7 @@ export class AgentBuilderPlugin implements Plugin<
       skills,
       runnerFactory,
       execution,
+      decisions,
       plugins,
       conversations,
       conversationTemplates,
@@ -535,6 +536,9 @@ export class AgentBuilderPlugin implements Plugin<
       },
       runtime: {
         createModelProvider: createRuntimeModelProviderFactory(modelProviderFactory),
+      },
+      decisions: {
+        decide: decisions.decide.bind(decisions),
       },
       conversations: {
         getScopedClient: async ({ request }) => {
