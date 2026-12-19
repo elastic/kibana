@@ -25,7 +25,7 @@ import { MESSAGE_FIELD } from '@kbn/discover-utils';
 import type { EuiThemeComputed } from '@elastic/eui';
 import { makeHighContrastColor, useEuiTheme } from '@elastic/eui';
 import { useKibanaIsDarkMode } from '@kbn/react-kibana-context-theme';
-import type { DataSource } from '@kbn/data-source';
+import { DataViewSource, type DataSource } from '@kbn/data-source';
 import { formatJsonDocumentForContent } from './utils';
 
 interface ContentProps extends DataGridCellValueElementProps {
@@ -204,6 +204,11 @@ export const Content = ({
     return applyLogLevelHighlighting(withSearchHighlights, euiTheme, isDarkTheme);
   }, [value, fieldFormats, row.raw, field, euiTheme, isDarkTheme]);
 
+  const resolvedDataSource = useMemo(
+    () => dataSource ?? new DataViewSource(dataView),
+    [dataSource, dataView]
+  );
+
   const shouldRenderContent = !!field && !!value && highlightedValue !== undefined;
 
   return shouldRenderContent ? (
@@ -215,20 +220,19 @@ export const Content = ({
   ) : (
     <FormattedSourceDocument
       columnId={columnId}
-      dataView={dataView}
       fieldFormats={fieldFormats}
       shouldShowFieldHandler={shouldShowFieldHandler}
       isCompressed={isCompressed}
       row={row}
-      dataSource={dataSource}
+      dataSource={resolvedDataSource}
     />
   );
 };
 
 type FormattedSourceDocumentProps = Pick<
   ContentProps,
-  'columnId' | 'dataView' | 'fieldFormats' | 'isCompressed' | 'row' | 'shouldShowFieldHandler'
-> & { dataSource: DataSource | undefined };
+  'columnId' | 'fieldFormats' | 'isCompressed' | 'row' | 'shouldShowFieldHandler'
+> & { dataSource: DataSource };
 
 const FormattedSourceDocument = ({ row, ...props }: FormattedSourceDocumentProps) => {
   const formattedRow = useMemo(() => formatJsonDocumentForContent(row), [row]);

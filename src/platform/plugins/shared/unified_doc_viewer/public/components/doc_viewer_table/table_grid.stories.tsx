@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { DataViewSource } from '@kbn/data-source';
 import type { Meta, StoryObj } from '@storybook/react';
 import {
   AT_TIMESTAMP,
@@ -59,13 +60,14 @@ const rows: FieldRow[] = fieldNames.map((fieldName) => {
     displayNameOverride: fieldName,
     flattenedValue: APMSpanFixture.fields[fieldName as keyof typeof APMSpanFixture.fields],
     hit,
-    dataView: buildDataViewMock({
-      name: 'apm-span-data-view',
-      fields: undefined,
-    }),
     fieldFormats: fieldFormatsServiceMock.createStartContract(),
     isPinned: false,
-    dataSource: undefined,
+    dataSource: new DataViewSource(
+      buildDataViewMock({
+        name: 'apm-span-data-view',
+        fields: undefined,
+      })
+    ),
   });
 });
 

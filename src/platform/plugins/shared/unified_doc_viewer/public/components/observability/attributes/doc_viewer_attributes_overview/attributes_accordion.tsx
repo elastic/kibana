@@ -16,7 +16,6 @@ import {
   useEuiTheme,
 } from '@elastic/eui';
 import type { DataTableRecord } from '@kbn/discover-utils';
-import type { DataView } from '@kbn/data-views-plugin/common';
 import type { DocViewFilterFn } from '@kbn/unified-doc-viewer/types';
 import type { DataSource } from '@kbn/data-source';
 import { AttributesTable } from './attributes_table';
@@ -30,9 +29,8 @@ interface AttributesAccordionProps {
   tooltipMessage: string;
   fields: AttributeField[];
   hit: DataTableRecord;
-  dataView: DataView;
   columns?: string[];
-  dataSource: DataSource | undefined;
+  dataSource: DataSource;
   searchTerm: string;
   onAddColumn?: (col: string) => void;
   onRemoveColumn?: (col: string) => void;
@@ -46,7 +44,6 @@ export const AttributesAccordion = ({
   tooltipMessage,
   fields,
   hit,
-  dataView,
   columns,
   dataSource,
   searchTerm,
@@ -91,7 +88,6 @@ export const AttributesAccordion = ({
         ) : (
           <AttributesTable
             hit={hit}
-            dataView={dataView}
             columns={columns}
             dataSource={dataSource}
             fields={fields}

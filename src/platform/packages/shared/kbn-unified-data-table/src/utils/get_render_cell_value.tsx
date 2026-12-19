@@ -10,7 +10,7 @@
 import React, { useCallback, useEffect, useContext, memo, useRef } from 'react';
 import classNames from 'classnames';
 import { i18n } from '@kbn/i18n';
-import type { DataView, DataViewField } from '@kbn/data-views-plugin/public';
+import type { DataViewField } from '@kbn/data-views-plugin/public';
 import type { EuiDataGridCellValueElementProps, EuiDataGridSetCellProps } from '@elastic/eui';
 import { EuiButtonIcon, EuiFlexGroup, EuiFlexItem, EuiToolTip } from '@elastic/eui';
 import type { FieldFormatsStart } from '@kbn/field-formats-plugin/public';
@@ -32,7 +32,6 @@ export const CELL_CLASS = 'unifiedDataTable__cellValue';
 const IS_JEST_ENVIRONMENT = typeof jest !== 'undefined';
 
 export const getRenderCellValueFn = ({
-  dataView,
   rows,
   shouldShowFieldHandler,
   closePopover,
@@ -46,7 +45,6 @@ export const getRenderCellValueFn = ({
   selectedColumns,
   isInteractive = true,
 }: {
-  dataView: DataView;
   rows: DataTableRecord[] | undefined;
   shouldShowFieldHandler: ShouldShowFieldInTableHandler;
   closePopover: () => void;
@@ -54,7 +52,7 @@ export const getRenderCellValueFn = ({
   maxEntries: number;
   externalCustomRenderers?: CustomCellRenderer;
   isCompressed?: boolean;
-  dataSource: DataSource | undefined;
+  dataSource: DataSource;
   documentsDisplayMode: DocumentsDisplayMode;
   jsonModeSettings?: JsonModeSettings;
   selectedColumns?: string[];
@@ -70,7 +68,7 @@ export const getRenderCellValueFn = ({
     isExpanded,
   }: EuiDataGridCellValueElementProps) => {
     const row = rows ? rows[rowIndex] : undefined;
-    const field = getDataViewFieldFromDataSource({ dataView, dataSource, fieldName: columnId });
+    const field = getDataViewFieldFromDataSource(dataSource, columnId);
     const ctx = useContext(UnifiedDataTableContext);
     const internalCellProps = useRef<EuiDataGridSetCellProps>({});
     const customCellProps = useRef<EuiDataGridSetCellProps>({});
@@ -137,7 +135,6 @@ export const getRenderCellValueFn = ({
       return (
         <SourceDocumentJsonMode
           row={row}
-          dataView={dataView}
           dataSource={dataSource}
           shouldShowFieldHandler={shouldShowFieldHandler}
           fieldFormats={fieldFormats}
@@ -159,7 +156,7 @@ export const getRenderCellValueFn = ({
             isExpanded={isExpanded}
             colIndex={colIndex}
             row={row}
-            dataView={dataView}
+            dataView={ctx.dataView}
             fieldFormats={fieldFormats}
             closePopover={closePopover}
             isCompressed={isCompressed}
@@ -182,7 +179,6 @@ export const getRenderCellValueFn = ({
         row,
         field,
         columnId,
-        dataView,
         useTopLevelObjectColumns,
         fieldFormats,
         closePopover,
@@ -196,7 +192,6 @@ export const getRenderCellValueFn = ({
         <SourceDocument
           useTopLevelObjectColumns={useTopLevelObjectColumns}
           row={row}
-          dataView={dataView}
           columnId={columnId}
           fieldFormats={fieldFormats}
           shouldShowFieldHandler={shouldShowFieldHandler}
@@ -214,7 +209,7 @@ export const getRenderCellValueFn = ({
           value: row.flattened[columnId],
           hit: row.raw,
           fieldFormats,
-          dataView,
+          dataSource,
           field,
           options: { isInteractive },
           maxDisplayLength: MAX_RENDERED_FIELD_VALUE_LENGTH,
@@ -239,7 +234,6 @@ function renderPopoverContent({
   row,
   field,
   columnId,
-  dataView,
   useTopLevelObjectColumns,
   fieldFormats,
   closePopover,
@@ -249,11 +243,10 @@ function renderPopoverContent({
   row: DataTableRecord;
   field: DataViewField | undefined;
   columnId: string;
-  dataView: DataView;
   useTopLevelObjectColumns: boolean;
   fieldFormats: FieldFormatsStart;
   closePopover: () => void;
-  dataSource: DataSource | undefined;
+  dataSource: DataSource;
   isInteractive?: boolean;
 }) {
   const closeButton = (
@@ -319,7 +312,7 @@ function renderPopoverContent({
               value: formattedValue,
               hit: row.raw,
               fieldFormats,
-              dataView,
+              dataSource,
               field,
               options: { isInteractive },
             })}

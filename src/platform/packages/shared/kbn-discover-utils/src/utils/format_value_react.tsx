@@ -60,13 +60,13 @@ export const formatFieldValueReact = ({
   value,
   hit,
   fieldFormats,
-  dataView,
+  dataSource,
   field,
   options,
   maxDisplayLength,
 }: FormatFieldValueReactParams): ReactNode => {
   return convertToReactWithMaxLength(
-    getFieldFormatter(fieldFormats, dataView, field),
+    getFieldFormatter(fieldFormats, dataSource, field),
     value,
     { ...options, hit, field },
     maxDisplayLength

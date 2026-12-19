@@ -14,13 +14,14 @@ import {
   type TextContextTypeOptions,
 } from '@kbn/field-formats-plugin/common/types';
 import { KBN_FIELD_TYPES } from '@kbn/field-types';
-import type { DataView, DataViewField } from '@kbn/data-views-plugin/public';
+import type { DataViewField } from '@kbn/data-views-plugin/public';
+import type { DataSource } from '@kbn/data-source';
 
 /** Base parameters for field value formatting functions */
 export interface FormatFieldValueBaseParams {
   value: unknown;
   fieldFormats: FieldFormatsStart;
-  dataView?: DataView;
+  dataSource?: DataSource;
   field?: DataViewField;
 }
 
@@ -29,17 +30,17 @@ export interface FormatFieldValueTextParams extends FormatFieldValueBaseParams {
 }
 
 /**
- * Returns the appropriate field formatter for the given field and data view,
- * or the default string formatter if no field/data view is available.
+ * Returns the formatter of the given field from its data source,
+ * or the default string formatter if no field/data source is available.
  */
 export const getFieldFormatter = (
   fieldFormats: FieldFormatsStart,
-  dataView?: DataView,
+  dataSource?: DataSource,
   field?: DataViewField
 ): FieldFormat => {
-  return !dataView || !field
+  return !dataSource || !field
     ? fieldFormats.getDefaultInstance(KBN_FIELD_TYPES.STRING)
-    : dataView.getFormatterForField(field);
+    : dataSource.getFormatter(field, fieldFormats);
 };
 
 const CASE_TRANSFORMS = ['lower', 'upper', 'title'];
@@ -68,10 +69,10 @@ export const canTruncateValue = (formatter: FieldFormat): boolean => {
  */
 export const canTruncateFieldValue = ({
   fieldFormats,
-  dataView,
+  dataSource,
   field,
 }: Omit<FormatFieldValueBaseParams, 'value'>): boolean =>
-  canTruncateValue(getFieldFormatter(fieldFormats, dataView, field));
+  canTruncateValue(getFieldFormatter(fieldFormats, dataSource, field));
 
 /**
  * Text equivalent of formatFieldValueReact. Returns a plain text string without HTML tags.
@@ -85,9 +86,9 @@ export const canTruncateFieldValue = ({
 export const formatFieldValueText = ({
   value,
   fieldFormats,
-  dataView,
+  dataSource,
   field,
   options,
 }: FormatFieldValueTextParams): string => {
-  return getFieldFormatter(fieldFormats, dataView, field).convertToText(value, options);
+  return getFieldFormatter(fieldFormats, dataSource, field).convertToText(value, options);
 };
