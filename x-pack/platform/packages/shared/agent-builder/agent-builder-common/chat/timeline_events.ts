@@ -224,8 +224,10 @@ export type AgentMessageEvent = BaseTimelineEvent<
 /** A message that starts a run or is read by the next one, whoever posted it. */
 export type MessageEvent = UserMessageEvent | AgentMessageEvent;
 
-/** A pure marker: the thread's link to its parent lives on the conversation. */
-export type ThreadStartedEventData = Record<string, never>;
+/** Marks the start of a thread's own history; the link to its parent lives on the conversation. */
+export interface ThreadStartedEventData {
+  cut_event_id?: string;
+}
 /** The first event of a thread's own history, after the events copied from its parent. */
 export type ThreadStartedEvent = BaseTimelineEvent<
   TimelineEventType.threadStarted,
