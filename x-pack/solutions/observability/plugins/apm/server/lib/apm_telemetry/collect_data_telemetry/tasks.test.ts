@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { matchesGlob } from 'node:path';
 import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-mocks';
 import type { APMIndices } from '@kbn/apm-sources-access-plugin/server';
 import { tasks } from './tasks';
@@ -876,6 +877,44 @@ describe('data telemetry collection tasks', () => {
 
   describe('services', () => {
     const task = tasks.find((t) => t.name === 'services');
+
+    const agentBuilder = 'traces-agent_builder.otel-default';
+    const ordinary = 'traces-apm-default';
+
+    it.each([
+      { scenario: 'Agent Builder only', streams: [agentBuilder], expected: false },
+      { scenario: 'ordinary services only', streams: [ordinary], expected: true },
+      { scenario: 'mixed services', streams: [agentBuilder, ordinary], expected: true },
+      { scenario: 'no services', streams: [], expected: false },
+    ])('reports has_any_services for $scenario', async ({ streams, expected }) => {
+      const search = jest.fn().mockImplementation(({ query, aggs }) => {
+        if (aggs) {
+          expect(query.bool.must_not).toBeUndefined();
+          return {};
+        }
+
+        expect(query.bool.filter).toEqual([
+          { exists: { field: SERVICE_NAME } },
+          { range: { [AT_TIMESTAMP]: { gte: 'now-1d' } } },
+        ]);
+        const excluded = query.bool.must_not?.[0].wildcard._index;
+        const matches = streams.filter((stream) => !excluded || !matchesGlob(stream, excluded));
+        return { hits: { total: { value: matches.length } } };
+      });
+
+      const result = await task?.executor({
+        indices: { ...indices, transaction: 'traces-*' },
+        telemetryClient: {
+          search,
+          indicesStats: jest.fn(),
+          transportRequest: jest.fn(),
+          fieldCaps: jest.fn(),
+        },
+        savedObjectsClient: savedObjectsClientMock.create(),
+      });
+
+      expect(result?.has_any_services).toBe(expected);
+    });
 
     it('should return services per agent name', async () => {
       const search = jest.fn().mockImplementation((params: any) => {
