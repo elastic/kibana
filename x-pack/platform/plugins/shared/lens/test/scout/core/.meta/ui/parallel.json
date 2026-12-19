@@ -1,5 +1,5 @@
 {
-  "sha1": "ef76f3a3bdf6d4476b923f6d43217ab30183136b",
+  "sha1": "26a327ac226425d317a4e0d51fc43cf413fccc5a",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -388,7 +388,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/ui/parallel_tests/dashboard/editor_from_dashboard.spec.ts",
-        "line": 134,
+        "line": 133,
         "column": 20
       }
     },
@@ -401,7 +401,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/ui/parallel_tests/dashboard/editor_from_dashboard.spec.ts",
-        "line": 157,
+        "line": 156,
         "column": 8
       }
     },
@@ -622,7 +622,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/ui/parallel_tests/dashboard_inline_editing_rbac.spec.ts",
-        "line": 75,
+        "line": 78,
         "column": 27
       }
     },
@@ -635,8 +635,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/ui/parallel_tests/dashboard_inline_editing_rbac.spec.ts",
-        "line": 97,
-        "column": 11
+        "line": 102,
+        "column": 31
       }
     },
     {

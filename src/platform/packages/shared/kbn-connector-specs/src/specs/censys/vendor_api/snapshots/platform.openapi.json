@@ -6318,11 +6318,91 @@
         },
         "type": "object"
       },
+      "Ike_GroupProbe": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "",
+              "key_exchange",
+              "hybrid_key_exchange"
+            ],
+            "type": "string"
+          },
+          "offered": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "result": {
+            "enum": [
+              "",
+              "accepted",
+              "refused",
+              "no_reply",
+              "error"
+            ],
+            "type": "string"
+          },
+          "selected": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Ike_Selection": {
+        "additionalProperties": false,
+        "properties": {
+          "auth_method": {
+            "type": "string"
+          },
+          "encryption": {
+            "type": "string"
+          },
+          "group": {
+            "type": "string"
+          },
+          "hash": {
+            "type": "string"
+          },
+          "integrity": {
+            "type": "string"
+          },
+          "key_length": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "Ike_V1": {
         "additionalProperties": false,
         "properties": {
           "accepted_proposal": {
             "type": "boolean"
+          },
+          "dh_groups": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "group_probes": {
+            "items": {
+              "$ref": "#/components/schemas/Ike_GroupProbe"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "notify_message_types": {
             "items": {
@@ -6334,6 +6414,9 @@
               "array",
               "null"
             ]
+          },
+          "selection": {
+            "$ref": "#/components/schemas/Ike_Selection"
           },
           "vendor_ids": {
             "items": {
@@ -6354,6 +6437,27 @@
           "accepted_proposal": {
             "type": "boolean"
           },
+          "dh_groups": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "group_probes": {
+            "items": {
+              "$ref": "#/components/schemas/Ike_GroupProbe"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "intermediate_exchange_supported": {
+            "type": "boolean"
+          },
           "notify_message_types": {
             "items": {
               "format": "int32",
@@ -6364,6 +6468,21 @@
               "array",
               "null"
             ]
+          },
+          "ppk_supported": {
+            "type": "boolean"
+          },
+          "pqc_groups": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "selection": {
+            "$ref": "#/components/schemas/Ike_Selection"
           },
           "vendor_ids": {
             "items": {
@@ -17189,9 +17308,27 @@
           "cipher_selected": {
             "type": "string"
           },
+          "ecc_groups": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "fingerprint_sha256": {
             "format": "hex",
             "type": "string"
+          },
+          "group_probes": {
+            "items": {
+              "$ref": "#/components/schemas/Tls_GroupProbe"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "ja3s": {
             "format": "hex",
@@ -17259,6 +17396,34 @@
             "type": "string"
           },
           "subject_dn": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Tls_GroupProbe": {
+        "additionalProperties": false,
+        "properties": {
+          "offered": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "result": {
+            "enum": [
+              "",
+              "accepted",
+              "refused",
+              "error",
+              "closed"
+            ],
+            "type": "string"
+          },
+          "selected": {
             "type": "string"
           }
         },

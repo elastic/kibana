@@ -15,7 +15,7 @@ import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
 import { SLACK_MESSAGE_EVENT_ID, toSlackPlainText } from '@kbn/connector-specs';
 import { isBoom, serverUnavailable } from '@hapi/boom';
 import pRetry, { AbortError } from 'p-retry';
-import type { KibanaRequest } from '@kbn/core/server';
+import type { KibanaRequest, Logger } from '@kbn/core/server';
 import type { PluginStartContract as ActionsPluginStart } from '@kbn/actions-plugin/server';
 import type { NightshiftSettingsLocator } from '../../common/locators';
 import {
@@ -23,7 +23,12 @@ import {
   notifyInvestigationNotStarted,
   type LimitNoticeReason,
 } from '../lib/notifications/notify_investigation_not_started';
-import { DEFAULT_MANUAL_INVESTIGATION_SUBJECT_ID, toSlackThreadSubjectId } from '../../common';
+import {
+  alertSnapshotSchema,
+  DEFAULT_MANUAL_INVESTIGATION_SUBJECT_ID,
+  toSlackThreadSubjectId,
+  type InvestigationAlertSnapshot,
+} from '../../common';
 import {
   triggerInvestigationStepCommonDefinition,
   triggerInvestigationStepInputSchema,
@@ -45,14 +50,15 @@ import {
   getSlackThreadSubjectIdConflictMessage,
   getSubjectIdRequiredMessage,
 } from '../routes/error_messages';
-import { fetchInvestigationAlertSnapshots } from '../lib/alert_snapshot';
+import { fetchInvestigationAlertSnapshots, type EnrichAlertSnapshot } from '../lib/alert_snapshot';
+import type { AlertContextProviderRegistry } from '../lib/alert_context_providers';
 import {
   isScheduleOnlyAutomation,
   MANUAL_AUTOMATION_TRIGGER_SOURCE,
 } from '../../common/automation_run';
 import { NIGHTSHIFT_AUTOMATION_SO_TYPE } from '../saved_objects/automation_saved_object';
 import type { NightshiftAutomationAttributes } from '../lib/automations/types';
-import { createAutomationBudget } from '../lib/automations/automation_budget';
+import { createAutomationBudget, readAutomationUsage } from '../lib/automations/automation_budget';
 import { AutomationDailyLimitReachedError, InvestigationQuotaDeniedError } from '../client/errors';
 import type { AutomationBudget } from '../types';
 import { alertIdentityOf, triggeringAlertOf, type NightshiftTelemetryClient } from '../telemetry';
@@ -65,12 +71,14 @@ const resolveAlerts = async ({
   spaceId,
   getAlertsClient,
   getEpisodeLookup,
+  enrich,
 }: {
   subjectId: string;
   request: KibanaRequest;
   spaceId: string;
   getAlertsClient: GetAlertsClient;
   getEpisodeLookup: GetEpisodeLookup;
+  enrich?: EnrichAlertSnapshot;
 }) => {
   const alertsClient = await getAlertsClient(request);
   if (!alertsClient) {
@@ -82,6 +90,7 @@ const resolveAlerts = async ({
       return await fetchInvestigationAlertSnapshots({
         alertsClient,
         alertIds: [subjectId],
+        enrich,
         ...episodeLookup,
       });
     } catch (error) {
@@ -89,6 +98,57 @@ const resolveAlerts = async ({
       throw new AbortError(error instanceof Error ? error : String(error));
     }
   }, ALERT_VISIBILITY_RETRY_OPTIONS);
+};
+
+const resolveAlertWithContext = async ({
+  alertContextProviders,
+  suppliedAlerts,
+  subjectId,
+  request,
+  spaceId,
+  getAlertsClient,
+  getEpisodeLookup,
+  logger,
+}: {
+  alertContextProviders: AlertContextProviderRegistry | undefined;
+  suppliedAlerts: NonNullable<
+    z.infer<typeof triggerInvestigationStepInputSchema>['context']
+  >[string];
+  subjectId: string;
+  request: KibanaRequest;
+  spaceId: string;
+  getAlertsClient: GetAlertsClient;
+  getEpisodeLookup: GetEpisodeLookup;
+  logger: Pick<Logger, 'warn'>;
+}): Promise<{ index: number; alert: InvestigationAlertSnapshot } | undefined> => {
+  if (!alertContextProviders || !Array.isArray(suppliedAlerts)) return undefined;
+  const index = suppliedAlerts.findIndex((alert) => {
+    if ((alert as { id?: unknown } | null)?.id !== subjectId) return false;
+    const supplied = alertSnapshotSchema.safeParse(alert);
+    return supplied.success && alertContextProviders.has(supplied.data.rule_type_id);
+  });
+  if (index === -1) return undefined;
+  try {
+    const [resolved] = await resolveAlerts({
+      subjectId,
+      request,
+      spaceId,
+      getAlertsClient,
+      getEpisodeLookup,
+      enrich: (snapshot, alert) =>
+        alertContextProviders.enrich({ snapshot, alert, spaceId, request }),
+    });
+    return resolved?.alert_version !== 'v2' && resolved?.rule_type_context
+      ? { index, alert: resolved }
+      : undefined;
+  } catch (error) {
+    logger.warn(
+      `Could not add the rule type context to alert ${subjectId}: ${
+        error instanceof Error ? error.message : String(error)
+      }`
+    );
+    return undefined;
+  }
 };
 
 const nonEmptyString = (value: unknown): string | undefined =>
@@ -139,7 +199,8 @@ export const triggerInvestigationStepDefinition = (
   getEpisodeLookup: GetEpisodeLookup,
   getActions: () => ActionsPluginStart | undefined,
   settingsLocator: NightshiftSettingsLocator,
-  telemetry: NightshiftTelemetryClient
+  telemetry: NightshiftTelemetryClient,
+  alertContextProviders?: AlertContextProviderRegistry
 ) =>
   createServerStepDefinition({
     ...triggerInvestigationStepCommonDefinition,
@@ -153,6 +214,7 @@ export const triggerInvestigationStepDefinition = (
       let automationBudget: AutomationBudget | undefined;
       let automationName: string | undefined;
       let isManualAutomationRun = false;
+      let isDailyLimitReached = false;
       if (input.automation_id) {
         const soClient = getAutomationsSoClient(request, spaceId);
         const { attributes: automation } = await soClient.get<NightshiftAutomationAttributes>(
@@ -169,11 +231,15 @@ export const triggerInvestigationStepDefinition = (
           throw new Error(getOnlyScheduleRunnableMessage());
         }
         if (!isManualAutomationRun) {
+          const { dailyDispatchLimit } = automation.runtime;
           automationBudget = createAutomationBudget(
             soClient,
             input.automation_id,
-            automation.runtime.dailyDispatchLimit
+            dailyDispatchLimit
           );
+          isDailyLimitReached =
+            dailyDispatchLimit !== undefined &&
+            (await readAutomationUsage(soClient, input.automation_id)) >= dailyDispatchLimit;
         }
       }
       if (isManualAutomationRun && input.subject_type !== 'manual') {
@@ -181,16 +247,37 @@ export const triggerInvestigationStepDefinition = (
       }
       const subjectId = toSubjectId(input);
       const client = getInvestigationsClient(request, spaceId);
-      const alerts =
-        input.subject_type === 'alert' && !input.context?.alerts
+      const inputAlerts = input.context?.alerts;
+      const contextProviders = isDailyLimitReached ? undefined : alertContextProviders;
+      const fetchedAlerts =
+        input.subject_type === 'alert' && !inputAlerts
           ? await resolveAlerts({
               subjectId,
               request,
               spaceId,
               getAlertsClient,
               getEpisodeLookup,
+              enrich: contextProviders
+                ? (snapshot, alert) =>
+                    contextProviders.enrich({ snapshot, alert, spaceId, request })
+                : undefined,
             })
           : undefined;
+      const enrichedSuppliedAlert =
+        input.subject_type === 'alert' && inputAlerts
+          ? await resolveAlertWithContext({
+              alertContextProviders: contextProviders,
+              suppliedAlerts: inputAlerts,
+              subjectId,
+              request,
+              spaceId,
+              getAlertsClient,
+              getEpisodeLookup,
+              logger: context.logger,
+            })
+          : undefined;
+      const alerts =
+        fetchedAlerts ?? (enrichedSuppliedAlert ? [enrichedSuppliedAlert.alert] : undefined);
       const significantEventData = alerts?.flatMap((snapshot) =>
         snapshot.alert_version === 'v2' &&
         snapshot.source === SIGNIFICANT_EVENTS_ALERT_SOURCE &&
@@ -220,6 +307,24 @@ export const triggerInvestigationStepDefinition = (
           signal: context.abortSignal,
           logger: context.logger,
         });
+      const buildStartContext = () => {
+        if (enrichedSuppliedAlert && Array.isArray(inputAlerts)) {
+          return {
+            ...input.context,
+            alerts: inputAlerts.map((alert, index) =>
+              index === enrichedSuppliedAlert.index ? enrichedSuppliedAlert.alert : alert
+            ),
+          };
+        }
+        if (!alerts) return input.context;
+        return {
+          alerts,
+          ...(sourceWorkflowExecutionId
+            ? { source_workflow_execution_id: sourceWorkflowExecutionId }
+            : {}),
+        };
+      };
+      const startContext = buildStartContext();
       try {
         const result = await client.start(
           {
@@ -234,14 +339,7 @@ export const triggerInvestigationStepDefinition = (
             instructions:
               input.instructions ??
               (input.automation_id && input.subject_type === 'alert' ? input.message : undefined),
-            context: alerts
-              ? {
-                  alerts,
-                  ...(sourceWorkflowExecutionId
-                    ? { source_workflow_execution_id: sourceWorkflowExecutionId }
-                    : {}),
-                }
-              : input.context,
+            context: startContext,
             timeout_seconds: input.timeout_seconds,
             notificationDestinations: input.notificationDestinations,
             slack_thread: input.slack_thread,

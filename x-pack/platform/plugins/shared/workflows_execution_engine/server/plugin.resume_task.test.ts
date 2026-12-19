@@ -341,6 +341,50 @@ describe('workflow:resume task runner event fields', () => {
     expect(taskManagerStart.bulkRemove).not.toHaveBeenCalled();
   });
 
+  it('keeps the execution tasks when the retained wake read fails', async () => {
+    setupPlugin();
+    mockGetWorkflowExecutionById.mockRejectedValue(new Error('Incomplete Elasticsearch read'));
+    const runner = taskDefinitions[WORKFLOW_RESUME_TASK_TYPE].createTaskRunner(
+      taskManagerMock.createRunContext({
+        taskInstance: {
+          ...taskManagerMock.createTask(),
+          id: getWorkflowWakeTaskId('unreadable'),
+          params: { workflowRunId: 'unreadable', spaceId: 'default' },
+        },
+        fakeRequest: {} as KibanaRequest,
+      })
+    );
+
+    await expect(runner.run()).rejects.toThrow('Incomplete Elasticsearch read');
+    expect(taskManagerStart.bulkRemove).not.toHaveBeenCalled();
+  });
+
+  it('removes the execution tasks when the retained wake confirms the execution is gone', async () => {
+    setupPlugin();
+    mockGetWorkflowExecutionById.mockResolvedValue(null);
+    const idleTask = {
+      ...taskManagerMock.createTask(),
+      id: getWorkflowGlobalTimeoutResumeTaskId('gone'),
+      status: TaskStatus.Idle,
+      attempts: 0,
+    };
+    taskManagerStart.fetch.mockResolvedValue({ docs: [idleTask], versionMap: new Map() });
+    taskManagerStart.bulkGet.mockResolvedValue([{ tag: 'ok', value: idleTask }]);
+    const runner = taskDefinitions[WORKFLOW_RESUME_TASK_TYPE].createTaskRunner(
+      taskManagerMock.createRunContext({
+        taskInstance: {
+          ...taskManagerMock.createTask(),
+          id: getWorkflowWakeTaskId('gone'),
+          params: { workflowRunId: 'gone', spaceId: 'default' },
+        },
+        fakeRequest: {} as KibanaRequest,
+      })
+    );
+
+    expect(await runner.run()).toBeUndefined();
+    expect(taskManagerStart.bulkRemove).toHaveBeenCalledWith([idleTask.id]);
+  });
+
   it('retains interactive priority through a busy handoff and resets it after consumption', async () => {
     setupPlugin();
     mockGetWorkflowExecutionById.mockResolvedValue({

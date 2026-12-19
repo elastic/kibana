@@ -143,3 +143,19 @@ export const withoutEventCategory = (world: FpTpWorld, category: string): FpTpWo
     return !(Array.isArray(categories) && categories.includes(category));
   }),
 });
+
+const DETAILS_MARKDOWN = 'kibana.alert.attack_discovery.details_markdown';
+
+/**
+ * Appends a sentence to the attack's details, so a world can have the discovery say
+ * something the raw events do not, such as that a parent process was spoofed.
+ */
+export const withDiscoveryNote = (world: FpTpWorld, note: string): FpTpWorld => {
+  if (!world.attack) {
+    throw new Error('The world has no attack to add a note to');
+  }
+  return {
+    ...world,
+    attack: { ...world.attack, [DETAILS_MARKDOWN]: `${world.attack[DETAILS_MARKDOWN]} ${note}` },
+  };
+};

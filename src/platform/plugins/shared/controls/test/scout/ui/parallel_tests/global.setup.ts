@@ -9,9 +9,12 @@
 
 import { globalSetupHook, tags } from '@kbn/scout';
 
-// Holds the animals-* index the control group test dashboard is built on
+// Holds the animals-* and logstash-* indices
 const DASHBOARD_DATA_ES_ARCHIVE =
   'src/platform/test/functional/fixtures/es_archiver/dashboard/current/data';
+// Holds the kibana_sample_data_flights index, with fixed dates
+const FLIGHTS_ES_ARCHIVE =
+  'src/platform/test/functional/fixtures/es_archiver/kibana_sample_data_flights';
 
 globalSetupHook(
   'Ingest ES data needed for Controls tests',
@@ -19,6 +22,7 @@ globalSetupHook(
   async ({ esArchiver, log }) => {
     log.info('[setup] Loading ES archives for Controls Scout tests...');
     await esArchiver.loadIfNeeded(DASHBOARD_DATA_ES_ARCHIVE);
+    await esArchiver.loadIfNeeded(FLIGHTS_ES_ARCHIVE);
     log.info('[setup] Controls ES archives loaded successfully');
   }
 );

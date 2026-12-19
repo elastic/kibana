@@ -8,9 +8,7 @@
 import type { KIQueryGenerationEvaluationExample } from '../types';
 import { exactDuplicateAvoidanceEvaluator } from './exact_duplicate_avoidance';
 
-const seeds = [
-  { id: 'seed-1', title: 'JDBC error', type: 'match', esql: 'FROM logs | WHERE message == "x"' },
-];
+const seeds = [{ id: 'seed-1', title: 'JDBC error', esql: 'FROM logs | WHERE message == "x"' }];
 
 const evaluate = (input: Partial<KIQueryGenerationEvaluationExample['input']>, output: unknown) =>
   exactDuplicateAvoidanceEvaluator.evaluate({

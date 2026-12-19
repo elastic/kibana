@@ -85,6 +85,7 @@ const renderTable = (addAgentToPolicyIdFromParams: string) =>
         packagePoliciesTotal={1}
         refreshPackagePolicies={jest.fn()}
         pagination={mockPagination}
+        returnTarget="integration-policies"
         addAgentToPolicyIdFromParams={addAgentToPolicyIdFromParams}
       />
     </MemoryRouter>

@@ -50,6 +50,7 @@
     "@kbn/field-types",
     "@kbn/utility-types",
     "@kbn/es-query",
+    "@kbn/es-date-rounding",
     "@kbn/coloring",
     "@kbn/inspector-plugin",
     "@kbn/interpreter",
@@ -166,7 +167,7 @@
     "@kbn/coloring-components",
     "@kbn/palettes-components",
     "@kbn/kibana-utils-browser",
-    "@kbn/kibana-utils-common"
+    "@kbn/kibana-utils-common",
   ],
   "exclude": ["target/**/*"]
 }

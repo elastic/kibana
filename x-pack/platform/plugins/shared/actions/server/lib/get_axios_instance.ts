@@ -21,11 +21,13 @@ import type {
   GetTokenOpts,
   NormalizedAuthType,
 } from '@kbn/connector-specs';
+import { isDeclaredTokenUrl } from '@kbn/connector-specs';
 import type { CloudSetup } from '@kbn/cloud-plugin/server';
 import type { ActionInfo } from './action_executor';
 import type { AuthTypeRegistry } from '../auth_types';
 import { getCustomAgents } from './get_custom_agents';
 import type { ActionsConfigurationUtilities } from '../actions_config';
+import { AllowlistDeniedError } from './single_file_connectors/connector_network_errors';
 import type { ConnectorTokenClientContract } from '../types';
 import { getBeforeRedirectFn } from './before_redirect';
 import { getAxiosAuthStrategy } from './axios_auth_strategies';
@@ -232,6 +234,12 @@ export interface GetAxiosInstanceWithAuthFnOpts {
   authMode?: AuthMode;
   profileUid?: string;
   maxContentLength?: number;
+  /**
+   * Fixed token URLs the connector's auth type requests through this client (`tokenRequests` with
+   * `sentThroughClient`). POSTs to them skip the `allowedHosts` check, as the auth type's own
+   * token requests in `configure` do.
+   */
+  declaredTokenUrls?: readonly string[];
 }
 export type GetAxiosInstanceWithAuthFn = (
   opts: GetAxiosInstanceWithAuthFnOpts
@@ -308,6 +316,7 @@ export const getAxiosInstanceWithAuth = ({
     authMode,
     profileUid,
     maxContentLength: maxContentLengthOverride,
+    declaredTokenUrls = [],
   }: GetAxiosInstanceWithAuthFnOpts) => {
     let authTypeId: string | undefined;
     try {
@@ -390,9 +399,27 @@ export const getAxiosInstanceWithAuth = ({
       // Registered after authType.configure so it survives SSL/PFX interceptor clearing.
       // Validates every initial request target (including relative URLs resolved against baseURL)
       // against the Actions allowedHosts policy before any network dispatch.
+      // POSTs to declaredTokenUrls are exempt. Those are the token URLs an auth type requests through
+      // this client in configure, before this check exists, such as GCP's; a handler that requests
+      // them again, as GCP Cloud Functions does for ID tokens, then needs no allowedHosts entry
+      // either. Token URLs requested through getToken aren't listed: it checks them itself.
+      // Redirects from an exempt URL are still checked.
       configuredAxiosInstance.interceptors.request.use((config: InternalAxiosRequestConfig) => {
         const resolvedUrl = configuredAxiosInstance.getUri(config);
-        configurationUtilities.ensureUriAllowed(resolvedUrl);
+        const isTokenRequest =
+          config.method?.toLowerCase() === 'post' &&
+          isDeclaredTokenUrl(declaredTokenUrls, resolvedUrl);
+        if (!isTokenRequest) {
+          try {
+            configurationUtilities.ensureUriAllowed(resolvedUrl);
+          } catch (err) {
+            // Typed so the failure is classified as a denied egress rather than a bug in the
+            // connector's own code, the same way `createConnectorNetworkSettings` types it.
+            throw new AllowlistDeniedError(err instanceof Error ? err.message : String(err), {
+              cause: err,
+            });
+          }
+        }
         return config;
       });
 

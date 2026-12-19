@@ -8,7 +8,6 @@
 import { getPreviewDataParamsSchema } from '@kbn/slo-schema';
 import { GetPreviewData } from '../services/get_preview_data';
 import { createSloServerRoute } from './utils/create_slo_server_route';
-import { assertPlatinumLicense } from './utils/assert_platinum_license';
 
 export const getPreviewData = createSloServerRoute({
   endpoint: 'POST /internal/observability/slos/_preview',
@@ -19,8 +18,7 @@ export const getPreviewData = createSloServerRoute({
     },
   },
   params: getPreviewDataParamsSchema,
-  handler: async ({ request, logger, params, plugins, getScopedClients, config }) => {
-    await assertPlatinumLicense(plugins);
+  handler: async ({ request, logger, params, getScopedClients, config }) => {
     const { scopedClusterClient, dataViewsService, spaceId, isCpsAvailable } =
       await getScopedClients({ request, logger });
 
