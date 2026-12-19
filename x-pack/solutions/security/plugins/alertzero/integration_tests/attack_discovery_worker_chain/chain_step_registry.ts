@@ -18,6 +18,7 @@ import { runAgentStepCommonDefinition } from '@kbn/agent-builder-plugin/common/s
 import { reopenInvestigationStepCommonDefinition } from '@kbn/agentic-investigations-plugin/common/investigations/step_types';
 import { createKiStepCommonDefinition } from '@kbn/context-engine-plugin/common/step_types/create_ki';
 import { reportWorkerOutcomeStepCommonDefinition } from '../../common/step_types/report_worker_outcome_step';
+import { getRemoteIndexTargetsStepDefinition } from '../../server/step_types/remote_index_targets';
 
 /**
  * Local mirror of `security.setAttackStatus`'s contract (id + input/output shape).
@@ -407,6 +408,17 @@ export const createFakeAlertZeroBackend = (): {
     },
   });
 
+  // `alertzero.resolveRemoteIndexTargets` is the REAL definition, with its one
+  // dependency faked: the FP/TP analysis's `source_status` treats a failed or
+  // `incomplete` resolution as "endpoint events could not be read" and rewrites
+  // a `false_positive` verdict to `inconclusive` on that ground alone. The chain
+  // under test has no remote clusters, so the space's data view names only local
+  // patterns and is readable — the resolution neither fails nor is incomplete,
+  // which is what leaves the agent's verdict standing.
+  const remoteIndexTargetsStep = getRemoteIndexTargetsStepDefinition({
+    readDefaultIndex: async () => ({ value: ['logs-endpoint.events.*'], readable: true }),
+  });
+
   // `ai.agent`: schema and every config field are the REAL
   // `runAgentStepCommonDefinition` (agent_builder/common/step_types/run_agent_step),
   // per the approved design — only the handler is faked. A canned verdict is
@@ -468,6 +480,7 @@ export const createFakeAlertZeroBackend = (): {
       reportWorkerOutcomeStep,
       reopenInvestigationStep,
       createKiStep,
+      remoteIndexTargetsStep,
       runAgentStep,
     ],
   };

@@ -34,7 +34,7 @@ import {
 } from './chain_plumbing_helpers';
 import { createFakeAlertZeroBackend } from './chain_step_registry';
 import { installKibanaRequestFake, withFakeAuthorizationHeader } from './kibana_request_fake';
-import { WorkflowChainRunner } from './workflow_chain_runner';
+import { WorkflowChainRunner, CHAIN_SPACE_ID } from './workflow_chain_runner';
 
 /** Deterministic per-attack ids the review's UUIDv8 derivation would otherwise
  * compute from a hash — the suite pins its own so assertions can key on it
@@ -73,6 +73,22 @@ export const FAKE_INVESTIGATION_ID = deriveInvestigationId(FAKE_ATTACK_DISCOVERY
 export const FAKE_DISCOVERY_DISPLAY_TITLE = 'Lateral movement from host-a to host-b over SMB';
 export const FAKE_DISCOVERY_DISPLAY_SUMMARY =
   'host-a authenticated to host-b with a stolen ticket.';
+
+/**
+ * The service account the review runs as in production: a Worker picks the
+ * Attack Discovery up under its own workload identity, and every `run-as-mode:
+ * inherit` child — the AlertZero proposal bridge, the gate, the resolution and
+ * the action — inherits it. The bridge reads `execution.effectiveIdentity` to
+ * choose its forward: with an inherited service account it passes the caller's
+ * `autoApprove` on to the gate; without one it hard-codes `false`, because the
+ * unattended approval would run the action with an identity a user's run does
+ * not have (upstream 5b6637f6eccfa, #310551).
+ */
+export const CHAIN_WORKER_IDENTITY = {
+  type: 'service_account' as const,
+  id: 'alertzero_alert_triage',
+  inheritedFrom: { workloadId: 'system-security-attack-discovery-review' },
+};
 /** The persisted review inputs the display text is expected to win over. */
 export const FAKE_REVIEW_INPUT_TITLE = 'Suspicious lateral movement';
 export const FAKE_REVIEW_INPUT_SUMMARY = 'Correlated alerts across two hosts.';
@@ -423,6 +439,8 @@ export const createAttackDiscoveryChainFixture = (): AttackDiscoveryChainFixture
   });
 
   installKibanaRequestFake({
+    coreStart: engine.dependencies.coreStart,
+    fakeRequest: engine.fakeKibanaRequest,
     getProposal: (id, spaceId) => proposalsService.get(id, spaceId, engine.fakeKibanaRequest),
     findAttackDiscoveries: (ids) =>
       ids.flatMap((id) => {
@@ -456,6 +474,18 @@ export const createAttackDiscoveryChainFixture = (): AttackDiscoveryChainFixture
       if (typeof context.parentWorkflowExecutionId === 'string') {
         childToParent.set(childExecutionId, context.parentWorkflowExecutionId);
       }
+      // Mirrors the engine's `resolveInheritedWorkflowIdentity`: a child whose
+      // step sets `inheritParentIdentity` takes the parent's service account
+      // (the same request, space and managed flag), and any other child runs
+      // with none of its own.
+      const parent =
+        typeof context.parentWorkflowExecutionId === 'string'
+          ? engine.workflowExecutionRepositoryMock.workflowExecutions.get(
+              context.parentWorkflowExecutionId
+            )
+          : undefined;
+      const effectiveIdentity =
+        context.inheritParentIdentity === true ? parent?.effectiveIdentity : undefined;
       engine.workflowExecutionRepositoryMock.workflowExecutions.set(childExecutionId, {
         id: childExecutionId,
         spaceId: context.spaceId as string,
@@ -463,6 +493,7 @@ export const createAttackDiscoveryChainFixture = (): AttackDiscoveryChainFixture
         isTestRun: false,
         managed: true,
         workflowDefinition,
+        ...(effectiveIdentity ? { effectiveIdentity } : {}),
         context: {
           inputs: context.inputs,
           parentWorkflowId: context.parentWorkflowId,
@@ -520,6 +551,7 @@ export const createAttackDiscoveryChainFixture = (): AttackDiscoveryChainFixture
     runReview: async (inputs = {}) => {
       await engine.runWorkflow({
         workflowYaml: managedWorkflowYaml(CHAIN_WORKFLOW_IDS.review),
+        effectiveIdentity: CHAIN_WORKER_IDENTITY,
         inputs: {
           attack_discovery_id: FAKE_ATTACK_DISCOVERY_ID,
           title: FAKE_REVIEW_INPUT_TITLE,
