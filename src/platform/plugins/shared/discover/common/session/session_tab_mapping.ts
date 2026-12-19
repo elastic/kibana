@@ -121,8 +121,8 @@ export const applySessionTabTypeState = (
 };
 
 /**
- * Maps session search and table state to public API fields, keeping pinned conditions and
- * omitting inline IDs without changing the original filters.
+ * Maps session search and table state to public API fields, migrating legacy pinned filters
+ * to app filters and omitting inline IDs without changing the original filters.
  */
 export const fromStoredSessionSearchAndTable = (
   tab: DiscoverSessionTab | DiscoverSessionTabAttributes,
@@ -145,7 +145,7 @@ export const fromStoredSessionSearchAndTable = (
   };
 };
 
-/** Keeps pinned conditions in session exports without changing the original filters. */
+/** Migrates legacy saved pinned filters to app filters on read without changing the source. */
 export const pinnedFiltersToAppFilters = (searchSource: SerializedSearchSourceFields) => {
   const { filter: filters } = searchSource;
 
