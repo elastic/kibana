@@ -7,7 +7,7 @@
 
 import type { SlackRow } from './generate_workflow_yaml';
 import type { NightshiftTriggerRow } from './types';
-import { isRe2Pattern, matchesSlackMessageFilters } from './slack_message_filter';
+import { matchesSlackMessageFilters, validateSlackMessageFilters } from './slack_message_filter';
 
 const regexRow = (messageFilter: string, overrides: Partial<SlackRow> = {}): SlackRow => ({
   kind: 'slack',
@@ -32,12 +32,14 @@ describe('matchesSlackMessageFilters', () => {
   });
 });
 
-describe('isRe2Pattern', () => {
+describe('validateSlackMessageFilters', () => {
   it.each([
-    ['^Elevated (4|5)xx', true],
-    ['^(?!Recovered)', false],
-    ['.{999}.{999}', false],
-  ])('%s is %s', (pattern, expected) => {
-    expect(isRe2Pattern(pattern)).toBe(expected);
+    ['^Elevated (4|5)xx', undefined],
+    ['^(?!Recovered)', 'Message filter is not a valid regular expression.'],
+    ['.{999}.{999}', 'Message filter is too large. Shorten it or use smaller repeat counts.'],
+  ])('%s', (pattern, error) => {
+    const validate = () => validateSlackMessageFilters({ trigger: { rows: [regexRow(pattern)] } });
+    if (error) expect(validate).toThrow(error);
+    else expect(validate).not.toThrow();
   });
 });

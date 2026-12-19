@@ -6,9 +6,11 @@
  */
 
 import { RE2JS } from 're2js';
+import { badRequest } from '@hapi/boom';
+import { i18n } from '@kbn/i18n';
 import { evaluateKql } from '@kbn/eval-kql';
 import { buildSlackRowCondition, isSlackRow, type SlackRow } from './generate_workflow_yaml';
-import type { NightshiftTriggerRow } from './types';
+import type { NightshiftAutomationAttributes, NightshiftTriggerRow } from './types';
 
 /** Matching time grows with compiled program size times message length. */
 const MAX_REGEX_PROGRAM_SIZE = 1000;
@@ -16,15 +18,32 @@ const MAX_REGEX_PROGRAM_SIZE = 1000;
 const regexFilterOf = ({ messageFilter, messageFilterMatchMode }: SlackRow): string | undefined =>
   messageFilterMatchMode === 'regex' ? messageFilter?.trim() || undefined : undefined;
 
-/**
- * Whether `pattern` compiles as RE2, which runs in linear time and has no lookarounds or
- * backreferences, into a program small enough to match synchronously.
- */
-export const isRe2Pattern = (pattern: string): boolean => {
+const getPatternError = (pattern: string): string | undefined => {
+  let programSize: number;
   try {
-    return RE2JS.compile(pattern).programSize() <= MAX_REGEX_PROGRAM_SIZE;
+    programSize = RE2JS.compile(pattern).programSize();
   } catch {
-    return false;
+    return i18n.translate('xpack.nightshiftInvestigations.automations.messageFilterInvalid', {
+      defaultMessage: 'Message filter is not a valid regular expression.',
+    });
+  }
+  if (programSize <= MAX_REGEX_PROGRAM_SIZE) return undefined;
+  return i18n.translate('xpack.nightshiftInvestigations.automations.messageFilterTooLarge', {
+    defaultMessage: 'Message filter is too large. Shorten it or use smaller repeat counts.',
+  });
+};
+
+/**
+ * Rejects regex message filters that RE2 cannot compile (no lookarounds or backreferences)
+ * or that compile too large to match synchronously.
+ */
+export const validateSlackMessageFilters = ({
+  trigger,
+}: Pick<NightshiftAutomationAttributes, 'trigger'>): void => {
+  for (const row of trigger.rows.filter(isSlackRow)) {
+    const pattern = regexFilterOf(row);
+    const error = pattern === undefined ? undefined : getPatternError(pattern);
+    if (error) throw badRequest(error);
   }
 };
 

@@ -29,6 +29,7 @@ import { validateThreadCompletion } from '../../lib/automations/validate_thread_
 import type { NightshiftAutomationAttributes } from '../../lib/automations/types';
 import { assertValidWorkflowYaml } from './assert_valid_workflow_yaml';
 import { triggerRowSchema } from './trigger_row_schema';
+import { validateSlackMessageFilters } from '../../lib/automations/slack_message_filter';
 
 const applyChanges = <T extends object>(
   current: T,
@@ -142,6 +143,7 @@ export const updateAutomationRoute = createNightshiftInvestigationsServerRoute({
       validateScheduledAutomation(merged);
       if (body.completions !== undefined || body.trigger !== undefined || isBeingEnabled) {
         validateThreadCompletion(merged);
+        validateSlackMessageFilters(merged);
         await validateSlackChannelsBound({
           automation: merged,
           request,
