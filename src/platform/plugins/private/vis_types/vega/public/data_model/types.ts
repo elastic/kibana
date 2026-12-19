@@ -212,6 +212,14 @@ export interface TooltipConfig {
   textTruncate?: boolean;
 }
 
+/** Tooltip options after `VegaParser` has validated them and applied defaults. */
+export interface ParsedTooltipConfig {
+  position: ToolTipPositions;
+  padding: number;
+  centerOnMark: number;
+  textTruncate: boolean;
+}
+
 export interface DstObj {
   [index: string]: any;
   type?: string;
@@ -247,7 +255,7 @@ export interface VegaRenderDescriptor {
   readonly useResize?: boolean;
   readonly useHover?: boolean;
   readonly renderer?: Renderer;
-  readonly tooltips?: boolean | TooltipConfig;
+  readonly tooltips?: false | ParsedTooltipConfig;
   readonly mapConfig?: VegaConfig;
   /** Named Vega color schemes the spec relies on, such as Kibana's `elastic` palette. */
   readonly colorSchemes?: Readonly<Record<string, string[]>>;
