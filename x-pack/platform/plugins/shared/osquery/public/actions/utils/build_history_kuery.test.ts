@@ -48,6 +48,12 @@ describe('buildHistoryKuery', () => {
     expect(result).toBe('(user_id: "user\\"name")');
   });
 
+  it('keeps punctuation inside quoted user ids', () => {
+    expect(buildHistoryKuery({ searchTerm: '', selectedUserIds: ['a(b){c}:d'] })).toBe(
+      '(user_id: "a(b){c}:d")'
+    );
+  });
+
   it('trims search term', () => {
     const result = buildHistoryKuery({ searchTerm: '  acpi  ', selectedUserIds: [] });
     expect(result).toBe(

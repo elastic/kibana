@@ -6,7 +6,6 @@
  */
 
 import { NEVER, of, throwError } from 'rxjs';
-import { escapeKuery } from '@kbn/es-query';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { httpServerMock, httpServiceMock } from '@kbn/core/server/mocks';
 
@@ -335,13 +334,13 @@ describe('exportLiveQueryResultsRoute', () => {
     const context = {
       core: Promise.resolve({}),
       search: Promise.resolve({
-        search: buildSearchMock([{ action_id: 'action-with-"quotes"', query: 'SELECT 1' }]),
+        search: buildSearchMock([{ action_id: 'action-with-(quotes)', query: 'SELECT 1' }]),
       }),
     };
 
     const request = {
       ...httpServerMock.createKibanaRequest({
-        params: { id: 'live-query-1', actionId: 'action-with-"quotes"' },
+        params: { id: 'live-query-1', actionId: 'action-with-(quotes)' },
         query: { format: 'ndjson' },
         body: {},
       }),
@@ -351,13 +350,12 @@ describe('exportLiveQueryResultsRoute', () => {
     const response = httpServerMock.createResponseFactory();
     await registeredHandler(context, request, response);
 
-    const expectedEscaped = escapeKuery('action-with-"quotes"');
     expect(mockHandler).toHaveBeenCalledWith(
       context,
       request,
       response,
       expect.objectContaining({
-        baseFilter: `action_id: "${expectedEscaped}"`,
+        baseFilter: 'action_id: "action-with-(quotes)"',
       })
     );
   });

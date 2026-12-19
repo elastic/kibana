@@ -12,6 +12,18 @@ import { fromKueryExpression } from '../ast';
 import { nodeTypes } from '../node_types';
 
 describe('escapeQuotes', () => {
+  test.each(['a(b){c}:d', 'my(service)', 'a*<b>', 'a\\b"c', 'line\nwith\ttabs'])(
+    'should preserve a quoted value when parsed: %p',
+    (value) => {
+      const expected = nodeTypes.function.buildNodeWithArgumentNodes('is', [
+        nodeTypes.literal.buildNode('message'),
+        nodeTypes.literal.buildNode(value, true),
+      ]);
+
+      expect(fromKueryExpression(`message: "${escapeQuotes(value)}"`)).toEqual(expected);
+    }
+  );
+
   test('should escape quotes', () => {
     const value = 'I said, "Hello."';
     const expected = 'I said, \\"Hello.\\"';
