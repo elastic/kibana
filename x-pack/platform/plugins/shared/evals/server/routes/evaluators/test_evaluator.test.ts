@@ -46,6 +46,9 @@ const JUDGE: LlmJudgeConfig = {
   output: { scores: [{ name: 'quality', type: 'number' }] },
 };
 
+const spaceClient = { search: jest.fn() };
+const scopedMock = jest.fn().mockReturnValue({ asCurrentUser: spaceClient });
+
 describe('POST /internal/evals/evaluators/_test', () => {
   const setup = ({ prompt = jest.fn() }: { prompt?: jest.Mock } = {}) => {
     const router = httpServiceMock.createRouter();
@@ -72,6 +75,8 @@ describe('POST /internal/evals/evaluators/_test', () => {
         },
       ]),
       getInferenceStart: async () => inferenceStart,
+      getQueryClient: async (req: unknown) =>
+        scopedMock(req, { projectRouting: 'space' }).asCurrentUser,
       getEncryptedSavedObjectsStart: async () => encryptedSavedObjectsMock.createStart(),
       getInternalRemoteConfigsSoClient: async () => savedObjectsClientMock.create(),
     });
@@ -186,6 +191,8 @@ describe('POST /internal/evals/evaluators/_test', () => {
       canEncrypt: false,
       evaluatorRegistry: createEvaluatorRegistryMock([persisted]),
       getInferenceStart: async () => inferenceStart,
+      getQueryClient: async (req: unknown) =>
+        scopedMock(req, { projectRouting: 'space' }).asCurrentUser,
       getEncryptedSavedObjectsStart: async () => encryptedSavedObjectsMock.createStart(),
       getInternalRemoteConfigsSoClient: async () => savedObjectsClientMock.create(),
     };
@@ -280,6 +287,8 @@ describe('POST /internal/evals/evaluators/_test', () => {
         }),
       ]),
       getInferenceStart: async () => inferenceStart,
+      getQueryClient: async (req: unknown) =>
+        scopedMock(req, { projectRouting: 'space' }).asCurrentUser,
       getEncryptedSavedObjectsStart: async () => encryptedSavedObjectsMock.createStart(),
       getInternalRemoteConfigsSoClient: async () => savedObjectsClientMock.create(),
     };
@@ -402,6 +411,14 @@ describe('POST /internal/evals/evaluators/_test', () => {
     // The caller supplies the trace id and the prompt, so the judge's explanation can
     // quote back whatever the read returned. It has to be their own privileges.
     expect(awaitTraceReadyMock.mock.calls[0][0].esClient).toBe(asCurrentUser);
+  });
+
+  it('probes the cluster as the caller routed to their space', async () => {
+    const { handler, context } = setup();
+    await handler(context, request(), kibanaResponseFactory);
+
+    expect(scopedMock).toHaveBeenCalledWith(expect.anything(), { projectRouting: 'space' });
+    expect(awaitTraceReadyMock.mock.calls[0][0].queryClient).toBe(spaceClient);
   });
 
   it('returns 403 when the caller cannot read the trace', async () => {

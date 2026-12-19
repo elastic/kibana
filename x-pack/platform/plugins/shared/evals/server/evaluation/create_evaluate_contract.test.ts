@@ -22,13 +22,21 @@ describe('createEvaluateContract', () => {
     };
     const getSpaceId = jest.fn().mockReturnValue('request-space');
     const getTraceReader = jest.fn().mockReturnValue(traceReader);
-    const evaluate = createEvaluateContract({ evaluationService, getSpaceId, getTraceReader });
+    const queryClient = { search: jest.fn() } as unknown as ElasticsearchClient;
+    const getQueryClient = jest.fn().mockReturnValue(queryClient);
+    const evaluate = createEvaluateContract({
+      evaluationService,
+      getSpaceId,
+      getTraceReader,
+      getQueryClient,
+    });
 
-    return { evaluate, evaluationService, getSpaceId, getTraceReader };
+    return { evaluate, evaluationService, getSpaceId, getTraceReader, getQueryClient, queryClient };
   };
 
   it("evaluates in the request's space, reading traces as the request", async () => {
-    const { evaluate, evaluationService, getSpaceId, getTraceReader } = setup();
+    const { evaluate, evaluationService, getSpaceId, getTraceReader, getQueryClient, queryClient } =
+      setup();
 
     await evaluate({
       request,
@@ -38,17 +46,33 @@ describe('createEvaluateContract', () => {
 
     expect(getSpaceId).toHaveBeenCalledWith(request);
     expect(getTraceReader).toHaveBeenCalledWith(request);
+    expect(getQueryClient).toHaveBeenCalledWith(request, 'request-space');
     expect(evaluationService.evaluate).toHaveBeenCalledWith({
       request,
       spaceId: 'request-space',
       subject: { mode: 'single-turn', traces: [{ trace_id: TRACE_ID }] },
       evaluators: [{ name: 'groundedness', connector_id: 'judge-connector' }],
       traceReader,
+      queryClient,
     });
   });
 
+  it('rejects an invalid explicit space id with a bad request', async () => {
+    const { evaluate, evaluationService } = setup();
+
+    await expect(
+      evaluate({
+        request,
+        spaceId: 'a,b',
+        subject: { traces: [{ trace_id: TRACE_ID }] },
+        evaluators: [{ name: 'latency' }],
+      })
+    ).rejects.toMatchObject({ responseType: 'badRequest' });
+    expect(evaluationService.evaluate).not.toHaveBeenCalled();
+  });
+
   it('uses an explicit space over the request space', async () => {
-    const { evaluate, evaluationService, getSpaceId } = setup();
+    const { evaluate, evaluationService, getSpaceId, getQueryClient } = setup();
 
     await evaluate({
       request,
@@ -58,6 +82,7 @@ describe('createEvaluateContract', () => {
     });
 
     expect(getSpaceId).not.toHaveBeenCalled();
+    expect(getQueryClient).toHaveBeenCalledWith(request, 'payments');
     expect(evaluationService.evaluate).toHaveBeenCalledWith(
       expect.objectContaining({ spaceId: 'payments' })
     );

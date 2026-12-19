@@ -32,6 +32,7 @@ import { registerCustomYaraSignaturesRoutes } from './endpoint/routes/custom_yar
 import { registerAttachments } from './agent_builder/attachments/register_attachments';
 import { registerTools } from './agent_builder/tools/register_tools';
 import { registerSkills } from './agent_builder/skills/register_skills';
+import { registerSecurityEvaluators } from './lib/evals/register_security_evaluators';
 import { migrateEndpointDataToSupportSpaces } from './endpoint/migrations/space_awareness_migration';
 import { SavedObjectsClientFactory } from './endpoint/services/saved_objects';
 import { ensureIndicesExistsForPolicies } from './endpoint/migrations/ensure_indices_exists_for_policies';
@@ -381,6 +382,8 @@ export class Plugin implements ISecuritySolutionPlugin {
     plugins: SecuritySolutionPluginSetupDependencies
   ): SecuritySolutionPluginSetup {
     this.logger.debug('plugin setup');
+
+    registerSecurityEvaluators(plugins.evals);
 
     registerAlertUpdateAuthorizationAudit({
       http: core.http,

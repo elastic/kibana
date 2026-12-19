@@ -23,6 +23,7 @@ export const registerEvaluateRoute = ({
   logger,
   evaluatorRegistry,
   getInferenceStart,
+  getQueryClient,
   getSpaceId,
 }: RouteDependencies) => {
   const evaluationService = createEvaluationService({
@@ -65,6 +66,9 @@ export const registerEvaluateRoute = ({
             // its own change. Only persisted evaluators run here, so the prompt is not
             // caller-controlled the way it is on `_test`.
             traceReader: coreContext.elasticsearch.client.asInternalUser,
+            // Agent-written queries and patterns run as the caller (for a workflow run, the
+            // API key identity on its fake request), never as the internal user.
+            queryClient: await getQueryClient?.(request, spaceId),
           });
 
           return response.ok({ body: { results } });
