@@ -165,6 +165,7 @@ toc:
           - file: connectors-kibana/one-drive-action-type.md
           - file: connectors-kibana/one-password-action-type.md
           - file: connectors-kibana/onelogin-action-type.md
+          - file: connectors-kibana/opencti-action-type.md
           - file: connectors-kibana/opensearch-aws-opensearch-service-action-type.md
           - file: connectors-kibana/oracle-action-type.md
           - file: connectors-kibana/outlook-action-type.md

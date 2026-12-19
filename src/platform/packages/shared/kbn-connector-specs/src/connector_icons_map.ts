@@ -667,4 +667,8 @@ export const ConnectorIconsMap: Map<
     '.cloudflare',
     lazy(() => import(/* webpackChunkName: "connectorIconCloudflare" */ './specs/cloudflare/icon')),
   ],
+  [
+    '.opencti',
+    lazy(() => import(/* webpackChunkName: "connectorIconOpencti" */ './specs/opencti/icon')),
+  ],
 ]);
