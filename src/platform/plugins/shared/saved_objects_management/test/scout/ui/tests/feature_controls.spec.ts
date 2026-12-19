@@ -34,8 +34,6 @@ test.describe('Saved objects management feature controls', { tag: tags.stateful.
   }) => {
     await browserAuth.loginWithCustomRole(CUSTOM_ROLES.global_all);
     await pageObjects.savedObjectsManagement.gotoListing();
-
-    await expect(pageObjects.savedObjectsManagement.table).toBeVisible();
     await pageObjects.savedObjectsManagement.selectAllCheckbox.click();
     await expect(pageObjects.savedObjectsManagement.deleteListButton).toBeEnabled();
   });
@@ -46,8 +44,6 @@ test.describe('Saved objects management feature controls', { tag: tags.stateful.
   }) => {
     await browserAuth.loginWithCustomRole(CUSTOM_ROLES.global_som_read);
     await pageObjects.savedObjectsManagement.gotoListing();
-
-    await expect(pageObjects.savedObjectsManagement.table).toBeVisible();
     await pageObjects.savedObjectsManagement.selectAllCheckbox.click();
     await expect(pageObjects.savedObjectsManagement.deleteListButton).toBeDisabled();
   });
@@ -87,7 +83,7 @@ test.describe('Saved objects management feature controls', { tag: tags.stateful.
     pageObjects,
   }) => {
     await browserAuth.loginWithCustomRole(CUSTOM_ROLES.global_visualize_all);
-    await pageObjects.savedObjectsManagement.gotoListing();
+    await pageObjects.savedObjectsManagement.gotoListingUrl();
 
     await expect(pageObjects.savedObjectsManagement.appNotFoundPageContent).toBeVisible();
   });
