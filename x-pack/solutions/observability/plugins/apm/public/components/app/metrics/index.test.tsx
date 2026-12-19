@@ -29,6 +29,7 @@ const KibanaReactContext = createKibanaReactContext({
 
 function MetricsWithWrapper() {
   jest.spyOn(useApmDataViewHook, 'useAdHocApmDataView').mockReturnValue({
+    status: FETCH_STATUS.SUCCESS,
     dataView: { id: 'id-1', name: 'apm-data-view' } as DataView,
     apmIndices: { metric: 'metrics*' } as APMIndices,
   });
