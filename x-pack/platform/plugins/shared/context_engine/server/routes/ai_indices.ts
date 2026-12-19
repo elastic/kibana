@@ -134,7 +134,6 @@ import {
   queryAiIndicesResponseSchema,
   updateAiIndexResponseSchema,
   updateKiBodySchema,
-  updateKiQuerySchema,
   updateKiResponseSchema,
   deleteKiResponseSchema,
   restoreKiResponseSchema,
@@ -931,7 +930,7 @@ export const registerAiIndexRoutes = ({
       access: 'internal',
       summary: 'Get a Knowledge Indicator',
       description:
-        'Returns the stored Knowledge Indicator document from the Elasticsearch index that stores it, and its references ready to show.',
+        'Returns the stored Knowledge Indicator document and its references ready to show.',
     })
     .addVersion(
       {
@@ -946,7 +945,7 @@ export const registerAiIndexRoutes = ({
       withContextEngineFeatureFlag(async (ctx, request, response) => {
         const auditLogger = (await ctx.core).security.audit.logger;
         const { aiIndexId, kiId } = request.params;
-        const { index, lifecycle_status: lifecycleStatus } = request.query;
+        const { lifecycle_status: lifecycleStatus } = request.query;
         const lifecycleStatuses = lifecycleStatus ? [lifecycleStatus].flat() : undefined;
         const spaceId = resolveSpaceId(request);
         try {
@@ -955,7 +954,6 @@ export const registerAiIndexRoutes = ({
           const ki = await getKi(esClient, {
             aiIndexId,
             dest: aiIndex.dest,
-            index,
             kiId,
             ...(lifecycleStatuses !== undefined ? { lifecycleStatuses } : {}),
           });
@@ -964,7 +962,6 @@ export const registerAiIndexRoutes = ({
             dest: aiIndex.dest,
             spaceId,
             references,
-            preferredIndex: index,
           }).catch((error) => {
             logger.warn(
               `Could not look up the references of KI '${kiId}' in AI index '${aiIndexId}', showing them as stored: ${
@@ -1003,7 +1000,6 @@ export const registerAiIndexRoutes = ({
         validate: {
           request: {
             params: kiIdParamsSchema,
-            query: updateKiQuerySchema,
             body: updateKiBodySchema,
           },
           response: {
@@ -1025,7 +1021,6 @@ export const registerAiIndexRoutes = ({
       withContextEngineFeatureFlag(async (ctx, request, response) => {
         const auditLogger = (await ctx.core).security.audit.logger;
         const { aiIndexId, kiId } = request.params;
-        const { index: backingIndex } = request.query;
         const spaceId = resolveSpaceId(request);
         try {
           const { output } = await withKiWriteTelemetry({
@@ -1045,7 +1040,6 @@ export const registerAiIndexRoutes = ({
                 ki: request.body.ki,
                 writer,
                 personEdit: true,
-                backingIndex,
               });
               return { output: result };
             },
@@ -1082,7 +1076,6 @@ export const registerAiIndexRoutes = ({
         validate: {
           request: {
             params: kiIdParamsSchema,
-            query: updateKiQuerySchema,
           },
           response: {
             200: {
@@ -1099,7 +1092,6 @@ export const registerAiIndexRoutes = ({
       withContextEngineFeatureFlag(async (ctx, request, response) => {
         const auditLogger = (await ctx.core).security.audit.logger;
         const { aiIndexId, kiId } = request.params;
-        const { index: backingIndex } = request.query;
         const spaceId = resolveSpaceId(request);
         try {
           const { output } = await withKiWriteTelemetry({
@@ -1118,7 +1110,6 @@ export const registerAiIndexRoutes = ({
                 kiId,
                 writer,
                 deleteLinkedRelationships: await isMemoryEnabled(request),
-                backingIndex,
               });
               return { output: result };
             },
@@ -1160,7 +1151,6 @@ export const registerAiIndexRoutes = ({
         validate: {
           request: {
             params: kiIdParamsSchema,
-            query: updateKiQuerySchema,
           },
           response: {
             200: {
@@ -1177,7 +1167,6 @@ export const registerAiIndexRoutes = ({
       withContextEngineFeatureFlag(async (ctx, request, response) => {
         const auditLogger = (await ctx.core).security.audit.logger;
         const { aiIndexId, kiId } = request.params;
-        const { index: backingIndex } = request.query;
         const spaceId = resolveSpaceId(request);
         try {
           const { output } = await withKiWriteTelemetry({
@@ -1195,7 +1184,6 @@ export const registerAiIndexRoutes = ({
                 dest,
                 kiId,
                 writer,
-                backingIndex,
               });
               return { output: result };
             },

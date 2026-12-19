@@ -61,18 +61,16 @@ const defaultKi: GetKiResponse = {
   resolved_references: [],
 };
 
-const selectedKi = { kiId: 'ki-1', index: 'backing-1' };
+const selectedKi = { kiId: 'ki-1' };
 
 const renderViewer = (
   ki: Partial<ReturnType<typeof mockUseKi>> = {},
-  index = 'backing-1',
   { canWrite = false }: { canWrite?: boolean } = {}
 ) => {
   mockUseKi.mockReturnValue({ ki: defaultKi, isLoading: false, error: undefined, ...ki });
-  return renderListKiWithProviders(
-    <KiViewer aiIndexId="sample-ki" selectedKi={{ ...selectedKi, index }} />,
-    { canWrite }
-  );
+  return renderListKiWithProviders(<KiViewer aiIndexId="sample-ki" selectedKi={selectedKi} />, {
+    canWrite,
+  });
 };
 
 const deletedKi: GetKiResponse = {
@@ -93,12 +91,7 @@ describe('KiViewer', () => {
 
   it('loads the selected document', () => {
     renderViewer();
-    expect(mockUseKi).toHaveBeenCalledWith({
-      aiIndexId: 'sample-ki',
-      kiId: 'ki-1',
-      index: 'backing-1',
-      enabled: true,
-    });
+    expect(mockUseKi).toHaveBeenCalledWith({ aiIndexId: 'sample-ki', kiId: 'ki-1' });
   });
 
   it('renders the title, badges, updated date and Markdown content', () => {
@@ -168,11 +161,6 @@ describe('KiViewer', () => {
     expect(screen.getByTestId('contextViewKiError')).toHaveTextContent('Not found');
   });
 
-  it('shows the missing index prompt without an index', () => {
-    renderViewer({}, '');
-    expect(screen.getByTestId('contextViewKiMissingIndex')).toBeInTheDocument();
-  });
-
   describe('actions', () => {
     it('hides Edit and Delete without write privilege', () => {
       renderViewer();
@@ -180,7 +168,7 @@ describe('KiViewer', () => {
     });
 
     it('shows Edit and Delete under the document', () => {
-      renderViewer({}, 'backing-1', { canWrite: true });
+      renderViewer({}, { canWrite: true });
       expect(screen.getByTestId('contextViewKiEditButton')).toHaveTextContent('Edit');
       expect(screen.getByTestId('contextViewKiDeleteButton')).toHaveTextContent('Delete');
       expect(screen.queryByTestId('contextViewKiRestoreButton')).not.toBeInTheDocument();
@@ -188,7 +176,7 @@ describe('KiViewer', () => {
 
     it('deletes without a confirm and shows the prototype toast', () => {
       succeed(mockDeleteMutate);
-      const { services } = renderViewer({}, 'backing-1', { canWrite: true });
+      const { services } = renderViewer({}, { canWrite: true });
 
       fireEvent.click(screen.getByTestId('contextViewKiDeleteButton'));
 
@@ -204,7 +192,7 @@ describe('KiViewer', () => {
         (_vars: unknown, options: { onError: (error: Error) => void }) =>
           options.onError(new Error('nope'))
       );
-      const { services } = renderViewer({}, 'backing-1', { canWrite: true });
+      const { services } = renderViewer({}, { canWrite: true });
 
       fireEvent.click(screen.getByTestId('contextViewKiDeleteButton'));
 
@@ -215,7 +203,7 @@ describe('KiViewer', () => {
 
     it('shows Restore instead of Delete for a deleted document, and a disabled Edit', () => {
       succeed(mockRestoreMutate);
-      const { services } = renderViewer({ ki: deletedKi }, 'backing-1', { canWrite: true });
+      const { services } = renderViewer({ ki: deletedKi }, { canWrite: true });
 
       expect(screen.queryByTestId('contextViewKiDeleteButton')).not.toBeInTheDocument();
       expect(screen.getByTestId('contextViewKiEditButton')).toBeDisabled();
@@ -230,7 +218,7 @@ describe('KiViewer', () => {
 
     it('edits the content inline and saves it', async () => {
       succeed(mockUpdateMutate);
-      renderViewer({}, 'backing-1', { canWrite: true });
+      renderViewer({}, { canWrite: true });
 
       fireEvent.click(screen.getByTestId('contextViewKiEditButton'));
 
@@ -250,10 +238,10 @@ describe('KiViewer', () => {
     });
 
     it('asks before another document opens while editing', () => {
-      const { history, services } = renderViewer({}, 'backing-1', { canWrite: true });
+      const { history, services } = renderViewer({}, { canWrite: true });
       fireEvent.click(screen.getByTestId('contextViewKiEditButton'));
 
-      history.push('/ai_index/sample-ki/knowledge_documents/backing-1?doc=ki-2');
+      history.push('/ai_index/sample-ki/knowledge_documents?doc=ki-2');
 
       expect(services.overlays.openConfirm).toHaveBeenCalledWith(
         'Your edits to this Knowledge document will be lost.',
@@ -263,7 +251,7 @@ describe('KiViewer', () => {
     });
 
     it('asks before the Graph mode opens while editing', () => {
-      const { history, services } = renderViewer({}, 'backing-1', { canWrite: true });
+      const { history, services } = renderViewer({}, { canWrite: true });
       fireEvent.click(screen.getByTestId('contextViewKiEditButton'));
 
       history.push('/ai_index/sample-ki/knowledge_documents?mode=graph');

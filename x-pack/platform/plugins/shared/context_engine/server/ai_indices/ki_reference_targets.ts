@@ -190,16 +190,12 @@ const searchDataStream = async (
   return [...collapsed, ...(await searchWithoutIdField(esClient, dest, missing, abortSignal))];
 };
 
-/**
- * Each KI of an index is one document. One search per KI, so copies of one KI in several backing
- * indices cannot crowd out another; the copy in `preferredIndex` ranks first.
- */
+/** Each KI of an index is one document, found with one search per KI. */
 const searchIndex = async (
   esClient: ElasticsearchClient,
   dest: AiIndexDest,
   kiIds: string[],
   spaceId: string,
-  preferredIndex?: string,
   abortSignal?: AbortSignal
 ): Promise<TargetHit[]> => {
   const hitsPerKi = await searchPerKi(
@@ -209,12 +205,7 @@ const searchIndex = async (
     (kiId) => ({
       size: 1,
       _source: TARGET_SOURCE,
-      query: {
-        bool: {
-          filter: [kiIdQuery(kiId), buildAiIndexSpaceFilter(spaceId)],
-          ...(preferredIndex !== undefined && { should: [{ term: { _index: preferredIndex } }] }),
-        },
-      },
+      query: { bool: { filter: [kiIdQuery(kiId), buildAiIndexSpaceFilter(spaceId)] } },
     }),
     abortSignal
   );
@@ -223,8 +214,7 @@ const searchIndex = async (
 
 /**
  * Looks up the KIs that `ki://` references point at, as the caller and in the given space. A KI
- * that is missing or hidden in the space is left out. Where backing indices share a KI id, the one
- * in `preferredIndex` wins.
+ * that is missing or hidden in the space is left out.
  */
 export const findReferenceTargets = async (
   esClient: ElasticsearchClient,
@@ -232,13 +222,11 @@ export const findReferenceTargets = async (
     dest,
     spaceId,
     references,
-    preferredIndex,
     abortSignal,
   }: {
     dest: AiIndexDest;
     spaceId: string;
     references: ReadonlyArray<KiDocumentReference | null> | undefined;
-    preferredIndex?: string;
     abortSignal?: AbortSignal;
   }
 ): Promise<Record<string, FoundKiReferenceTarget>> => {
@@ -257,13 +245,9 @@ export const findReferenceTargets = async (
   const hits =
     dest.type === 'data_stream'
       ? await searchDataStream(esClient, dest, kiIds, abortSignal)
-      : await searchIndex(esClient, dest, kiIds, spaceId, preferredIndex, abortSignal);
+      : await searchIndex(esClient, dest, kiIds, spaceId, abortSignal);
   const targets: Record<string, FoundKiReferenceTarget> = {};
-  const preferredFirst = [
-    ...hits.filter(({ _index }) => _index === preferredIndex),
-    ...hits.filter(({ _index }) => _index !== preferredIndex),
-  ];
-  for (const hit of preferredFirst) {
+  for (const hit of hits) {
     const { _index, _source: document } = hit;
     const id = hitKiId(hit);
     if (id === undefined || !kiIds.includes(id) || !isVisible(document, spaceId)) {
