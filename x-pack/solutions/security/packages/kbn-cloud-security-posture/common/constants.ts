@@ -205,6 +205,49 @@ export const getGraphActorEuidSourceFields = ({
   };
 };
 
+const TYPED_ENTITY_PREFIXES = ['user', 'host', 'service'] as const;
+
+/** Reads a dotted field from a flat (`'user.name'`) or nested (`{ user: { name } }`) record. */
+const readRecordField = (record: object, field: string): unknown => {
+  if (field in record) return (record as Record<string, unknown>)[field];
+  return field
+    .split('.')
+    .reduce<unknown>(
+      (value, key) =>
+        value != null && typeof value === 'object'
+          ? (value as Record<string, unknown>)[key]
+          : undefined,
+      record
+    );
+};
+
+/**
+ * Projects an Entity Store record onto the source fields the graph uses to identify an entity: the
+ * identity fields of its type plus the namespace fields. This is the `sourceFields` a graph node
+ * carries, so filters built from it match the ones the node's actions build.
+ *
+ * Accepts a flat or nested record, and its own output.
+ */
+export const getEntitySourceFieldsFromRecord = ({
+  entityId,
+  record,
+  euidApi,
+}: {
+  entityId: string;
+  record: object;
+  euidApi: EntityStoreEuidApi;
+}): Record<string, string | string[]> => {
+  const buckets = getGraphActorEuidSourceFields(euidApi);
+  const entityType = TYPED_ENTITY_PREFIXES.find((prefix) => entityId.startsWith(`${prefix}:`));
+  const fields = [...buckets.all, ...buckets[entityType ?? 'generic']];
+
+  return fields.reduce<Record<string, string | string[]>>((result, field) => {
+    const value = readRecordField(record, field);
+    if (value == null) return result;
+    return { ...result, [field]: Array.isArray(value) ? value.map(String) : String(value) };
+  }, {});
+};
+
 function toTargetField(field: string): string {
   return field.replace('.', '.target.');
 }

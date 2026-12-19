@@ -234,6 +234,7 @@ export const Content = ({
         <>
           <VisualizationsSection
             entityId={entityStoreEntityId}
+            entityRecord={entityRecord}
             isPreviewMode={isPreviewMode}
             scopeId={scopeId}
             openDetailsPanel={enableGraphAndResolutionNavigation ? openDetailsPanel : undefined}

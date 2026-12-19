@@ -9,7 +9,7 @@ import React from 'react';
 import { render, screen } from '@testing-library/react';
 import type { HttpStart } from '@kbn/core-http-browser';
 import type { AttachmentRenderProps } from '@kbn/agent-builder-browser/attachments';
-import { useFetchGraphData } from '@kbn/cloud-security-posture-graph/src/hooks';
+import { useEntityGraphData } from '@kbn/cloud-security-posture-graph/src/hooks';
 import {
   ENTITY_GRAPH_ATTACHMENT_TEST_ID,
   EntityGraphInlineContent,
@@ -17,7 +17,7 @@ import {
 import type { EntityGraphAttachment, EntityGraphAttachmentData } from './types';
 
 jest.mock('@kbn/cloud-security-posture-graph/src/hooks', () => ({
-  useFetchGraphData: jest.fn(),
+  useEntityGraphData: jest.fn(),
 }));
 
 jest.mock('../../../flyout_v2/shared/components/graph_preview', () => ({
@@ -36,7 +36,7 @@ jest.mock('../../../flyout_v2/shared/components/graph_preview', () => ({
   ),
 }));
 
-const mockUseFetchGraphData = useFetchGraphData as jest.Mock;
+const mockUseEntityGraphData = useEntityGraphData as jest.Mock;
 
 const hostData: EntityGraphAttachmentData = {
   identifierType: 'host',
@@ -61,23 +61,34 @@ const renderInline = (data: EntityGraphAttachmentData = hostData) => {
 describe('EntityGraphInlineContent', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    mockUseFetchGraphData.mockReturnValue({ isLoading: false, isError: false, data: undefined });
+    mockUseEntityGraphData.mockReturnValue({ isLoading: false, isError: false, data: undefined });
   });
 
-  it('seeds useFetchGraphData with the entity id and time window from the payload', () => {
+  it('seeds useEntityGraphData with the entity id and time window from the payload', () => {
     renderInline();
-    expect(mockUseFetchGraphData).toHaveBeenCalledWith(
-      expect.objectContaining({
-        req: {
-          query: {
-            entityIds: [{ id: 'host:server1', isOrigin: true }],
-            start: 'now-30d',
-            end: 'now',
-          },
-        },
-        options: { refetchOnWindowFocus: false },
-      })
+    expect(mockUseEntityGraphData).toHaveBeenCalledWith({
+      entityId: 'host:server1',
+      start: 'now-30d',
+      end: 'now',
+    });
+  });
+
+  it("passes the entity's identity fields from the payload so its events are fetched", () => {
+    const sourceFields = { 'user.name': 'alice', 'host.id': 'h1' };
+    renderInline({ ...hostData, sourceFields });
+    expect(mockUseEntityGraphData).toHaveBeenCalledWith(
+      expect.objectContaining({ entityRecord: sourceFields })
     );
+  });
+
+  it('renders the entity alone for an attachment saved without sourceFields', () => {
+    renderInline(hostData);
+
+    const [request] = mockUseEntityGraphData.mock.calls[0];
+    expect(request.entityId).toBe('host:server1');
+    expect(request.entityRecord).toBeUndefined();
+    expect(screen.getByTestId('mockGraphPreview')).toHaveTextContent('nodes:0');
+    expect(screen.getByTestId('mockGraphPreview')).not.toHaveTextContent('error');
   });
 
   it.each([
@@ -90,7 +101,7 @@ describe('EntityGraphInlineContent', () => {
       'nodes:1',
     ],
   ])('renders the %s state', (_name, hookResult, expected) => {
-    mockUseFetchGraphData.mockReturnValue(hookResult);
+    mockUseEntityGraphData.mockReturnValue(hookResult);
     renderInline();
     expect(screen.getByTestId(ENTITY_GRAPH_ATTACHMENT_TEST_ID)).toBeInTheDocument();
     expect(screen.getByTestId('mockGraphPreview')).toHaveTextContent(expected);

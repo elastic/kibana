@@ -6,7 +6,7 @@
  */
 
 import React, { memo, useCallback } from 'react';
-import { EuiFlyoutBody, EuiFlyoutHeader } from '@elastic/eui';
+import { EuiFlyoutBody, EuiFlyoutHeader, EuiLoadingSpinner } from '@elastic/eui';
 import { noop } from 'lodash/fp';
 import {
   GraphGroupedNodePreviewPanel,
@@ -27,6 +27,7 @@ import { cellActionRenderer } from '../../../../shared/components/cell_actions';
 import { ToolsFlyoutHeader } from '../../../../shared/components/tools_flyout_header';
 import { GraphVisualization } from '../../../../document/tools/graph/components/graph_visualization';
 import { useFlyoutSessionContext } from '../../../../session_context';
+import { useEntityFromStore } from '../../../../shared/hooks/use_entity_from_store';
 import {
   FLYOUT_ORIGIN,
   FLYOUT_SESSION_KIND,
@@ -36,6 +37,14 @@ import {
 } from '../../../../../common/lib/telemetry';
 
 const TITLE = ENTITY_GRAPH_VIEW_TITLE;
+
+const ENTITY_TYPES_WITH_STORE_RECORD = ['host', 'user', 'service'];
+
+/** The entity type an Entity Store v2 id (`<type>:<identifier>`) belongs to, when it has a record. */
+const getEntityTypeOfId = (entityId: string): string | undefined => {
+  const [type] = entityId.split(':');
+  return ENTITY_TYPES_WITH_STORE_RECORD.includes(type) ? type : undefined;
+};
 
 export interface GraphViewProps {
   /** Entity Store v2 id (`entity.id`) to center the graph on. */
@@ -78,6 +87,15 @@ export const GraphView = memo(
     const defaultFlyoutProperties = useDefaultDocumentFlyoutProperties();
     const { openDocumentFlyoutFromIndexAsChild, openNetworkFlyoutAsChild } = useFlyoutApi();
     const { onTelemetryEvent } = useGraphTelemetry(entryPoint);
+
+    // The record lets the graph fetch the entity's events and alerts in its first request. The
+    // graph waits for it, as the entity id is all this view is restored with.
+    const entityType = getEntityTypeOfId(entityId);
+    const { entityRecord, isInitialLoading: isLoadingEntityRecord } = useEntityFromStore({
+      entityId,
+      entityType,
+      skip: !entityType,
+    });
 
     const onShowDocument = useCallback(
       (documentId: string, indexName?: string, isEvent?: boolean) =>
@@ -146,16 +164,21 @@ export const GraphView = memo(
           />
         </EuiFlyoutHeader>
         <EuiFlyoutBody>
-          <GraphVisualization
-            mode="entity"
-            scopeId={scopeId}
-            entityId={entityId}
-            entryPoint={entryPoint}
-            onShowDocument={onShowDocument}
-            onShowEntity={onShowEntity}
-            onShowNetwork={onShowNetwork}
-            onShowGrouped={onShowGrouped}
-          />
+          {isLoadingEntityRecord ? (
+            <EuiLoadingSpinner />
+          ) : (
+            <GraphVisualization
+              mode="entity"
+              scopeId={scopeId}
+              entityId={entityId}
+              entityRecord={entityRecord ?? undefined}
+              entryPoint={entryPoint}
+              onShowDocument={onShowDocument}
+              onShowEntity={onShowEntity}
+              onShowNetwork={onShowNetwork}
+              onShowGrouped={onShowGrouped}
+            />
+          )}
         </EuiFlyoutBody>
       </>
     );

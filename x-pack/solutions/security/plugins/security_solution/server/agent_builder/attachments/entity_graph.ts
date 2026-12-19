@@ -11,8 +11,14 @@ import { SecurityAgentBuilderAttachments } from '../../../common/constants';
 import { SECURITY_GET_ENTITY_GRAPH_TOOL_ID } from '../tools';
 import { securityAttachmentDataSchema } from './security_attachment_data_schema';
 
-const entityGraphAttachmentDataSchema = lazySchema(() =>
-  securityAttachmentDataSchema.extend({
+const MAX_SOURCE_FIELDS = 50;
+const MAX_SOURCE_FIELD_VALUES = 50;
+const MAX_SOURCE_FIELD_LENGTH = 1024;
+
+const entityGraphAttachmentDataSchema = lazySchema(() => {
+  const sourceFieldValue = z.string().max(MAX_SOURCE_FIELD_LENGTH);
+
+  return securityAttachmentDataSchema.extend({
     identifierType: IdentifierType,
     identifier: z.string().min(1),
     /** Canonical Entity Store `entity.id` (EUID) the graph is centered on. */
@@ -21,8 +27,16 @@ const entityGraphAttachmentDataSchema = lazySchema(() =>
       from: z.string().min(1),
       to: z.string().min(1),
     }),
-  })
-);
+    /** Identity fields of the entity, from which the preview finds its events and alerts. */
+    sourceFields: z
+      .record(
+        z.string().max(MAX_SOURCE_FIELD_LENGTH),
+        z.union([sourceFieldValue, z.array(sourceFieldValue).max(MAX_SOURCE_FIELD_VALUES)])
+      )
+      .refine((fields) => Object.keys(fields).length <= MAX_SOURCE_FIELDS)
+      .optional(),
+  });
+});
 
 type EntityGraphAttachmentData = z.infer<typeof entityGraphAttachmentDataSchema>;
 

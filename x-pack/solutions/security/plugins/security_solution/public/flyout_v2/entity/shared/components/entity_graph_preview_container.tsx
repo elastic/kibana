@@ -6,7 +6,7 @@
  */
 
 import React, { memo } from 'react';
-import { useFetchGraphData } from '@kbn/cloud-security-posture-graph/src/hooks';
+import { useEntityGraphData } from '@kbn/cloud-security-posture-graph/src/hooks';
 import {
   GraphPreviewPanel,
   type GraphPreviewPanelProps,
@@ -24,6 +24,8 @@ export interface EntityGraphPreviewContainerProps extends Pick<
 > {
   /** Entity Store v2 entity ID (`entity.id`) to center the graph preview on. */
   entityId: string;
+  /** The entity's Entity Store record; lets the preview fetch the entity's events in one request. */
+  entityRecord?: object | null;
   /** Scope the flyout was opened from; a scope that pins a time range replaces the 30-day default. */
   scopeId?: string;
   /** Where the entity flyout was opened from; defaults to the entity flyout entry point. */
@@ -33,6 +35,7 @@ export interface EntityGraphPreviewContainerProps extends Pick<
 export const EntityGraphPreviewContainer = memo(
   ({
     entityId,
+    entityRecord,
     scopeId,
     entryPoint: entryPointProp,
     onShowGraph,
@@ -42,18 +45,12 @@ export const EntityGraphPreviewContainer = memo(
     const entryPoint = entryPointProp ?? getGraphEntryPoint({ mode: 'entity' });
     const timeRange = getScopeFlyoutTimeRange(scopeId) ?? DEFAULT_PREVIEW_TIME_RANGE;
 
-    const { isLoading, isError, data } = useFetchGraphData({
-      req: {
-        query: {
-          entityIds: [{ id: entityId, isOrigin: true }],
-          start: timeRange.from,
-          end: timeRange.to,
-        },
-      },
-      options: {
-        enabled: shouldShowGraph,
-        refetchOnWindowFocus: false,
-      },
+    const { isLoading, isError, data } = useEntityGraphData({
+      entityId,
+      entityRecord,
+      start: timeRange.from,
+      end: timeRange.to,
+      enabled: shouldShowGraph,
     });
 
     return (
