@@ -37,6 +37,10 @@ export default async function ({ readConfigFile }: FtrConfigProviderContext) {
       serverArgs: [
         ...functionalConfig.get('kbnTestServer.serverArgs'),
 
+        // FIXME: this suite calls internal APIs without the `x-elastic-internal-origin` header.
+        // Drop once the suite is fixed: https://github.com/elastic/apps-dx/issues/308
+        '--server.restrictInternalApis=false',
+
         // Required to load new platform plugins via `--plugin-path` flag.
         '--env.name=development',
         // for testing set buffer duration to 0 to immediately flush counters into saved objects.
