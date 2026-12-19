@@ -10,7 +10,7 @@
 import type { SearchResponse } from '@elastic/elasticsearch/lib/api/types';
 import type { FieldSpec } from '@kbn/data-views-plugin/common';
 
-import type { OptionsListRequestBody } from '../../../common/options_list/types';
+import type { OptionsListRequestBody } from '../../types';
 import * as ExactMatch from './options_list_exact_match';
 import { getSearchSuggestionsAggregationBuilder } from './options_list_search_suggestions';
 

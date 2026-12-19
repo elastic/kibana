@@ -8,7 +8,7 @@
  */
 
 import type { FieldSpec } from '@kbn/data-views-plugin/common';
-import type { OptionsListRequestBody } from '../../../common/options_list/types';
+import type { OptionsListRequestBody } from '../../types';
 import { getAllSuggestionsAggregationBuilder } from './options_list_all_suggestions';
 
 describe('options list fetch all suggestions query', () => {

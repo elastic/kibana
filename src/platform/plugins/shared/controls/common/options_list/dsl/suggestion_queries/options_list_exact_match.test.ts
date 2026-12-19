@@ -8,7 +8,7 @@
  */
 
 import type { FieldSpec } from '@kbn/data-views-plugin/common';
-import type { OptionsListRequestBody } from '../../../common/options_list/types';
+import type { OptionsListRequestBody } from '../../types';
 import { getExactMatchAggregationBuilder } from './options_list_exact_match';
 
 describe('options list exact match search query', () => {

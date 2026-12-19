@@ -28,8 +28,8 @@ import type {
   OptionsListResponse,
 } from '../../common/options_list/types';
 import { esqlColumnValuesToOptionsListResponse } from '../../common/options_list/options_list_esql_response';
-import { getValidationAggregationBuilder } from './options_list_validation_queries';
-import { getSuggestionAggregationBuilder } from './suggestion_queries';
+import { getValidationAggregationBuilder } from '../../common/options_list/dsl/options_list_validation_queries';
+import { getSuggestionAggregationBuilder } from '../../common/options_list/dsl/suggestion_queries';
 
 const searchTechniqueSchema = schema.maybe(
   schema.oneOf([schema.literal('exact'), schema.literal('prefix'), schema.literal('wildcard')])
