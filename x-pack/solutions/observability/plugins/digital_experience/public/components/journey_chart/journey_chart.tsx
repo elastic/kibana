@@ -6,7 +6,13 @@
  */
 
 import React, { useCallback, useMemo, useState } from 'react';
-import { EuiButtonIcon, EuiFlexGroup, EuiToolTip, useEuiTheme } from '@elastic/eui';
+import {
+  EuiButtonIcon,
+  EuiFlexGroup,
+  EuiToolTip,
+  useEuiTheme,
+  useGeneratedHtmlId,
+} from '@elastic/eui';
 import type { EdgeTypes, NodeTypes } from '@xyflow/react';
 import { Panel, Position, ReactFlow, useReactFlow } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
@@ -135,6 +141,7 @@ export const JourneyChart = ({
   const { formatNumber, formatKpiPercent } = useFormatters();
   const [hover, setHover] = useState<Hover | null>(null);
   const isInteractive = onNodeClick !== undefined;
+  const chartId = useGeneratedHtmlId({ prefix: 'journeyChart' });
 
   const layout = useMemo(() => computeJourneyLayout(columns, links), [columns, links]);
 
@@ -289,7 +296,7 @@ export const JourneyChart = ({
 
   const edges = useMemo<JourneyLinkEdgeType[]>(
     () =>
-      layout.links.map(({ id, source, target, value, thickness }) => ({
+      layout.links.map(({ id, source, target, value, thickness }, index) => ({
         id,
         source,
         target,
@@ -298,25 +305,32 @@ export const JourneyChart = ({
         type: 'journeyLink',
         selectable: false,
         focusable: false,
-        // React Flow reads the two places by their ids otherwise, which are not words.
-        ariaLabel: i18n.translate('xpack.digitalExperience.journeyChart.linkAriaLabel', {
-          defaultMessage:
-            '{source} to {target}, {count, plural, one {{value} session} other {{value} sessions}}',
-          values: {
-            source: nodesByKey.get(source)?.label ?? '',
-            target: nodesByKey.get(target)?.label ?? '',
-            count: value,
-            value: formatNumber(value),
-          },
+        // React Flow reads the two places by their ids when it has no label, which are not words, and
+        // the ids are the caller's. The words are the text of the link, which the link points at: clicks
+        // are reported with all the attributes of what was clicked, and a place is named after a page.
+        ariaLabel: i18n.translate('xpack.digitalExperience.journeyChart.linkFallbackAriaLabel', {
+          defaultMessage: 'Link between two places',
         }),
+        domAttributes: { 'aria-labelledby': `${chartId}-link-${index}` },
         data: {
+          label: i18n.translate('xpack.digitalExperience.journeyChart.linkAriaLabel', {
+            defaultMessage:
+              '{source} to {target}, {count, plural, one {{value} session} other {{value} sessions}}',
+            values: {
+              source: nodesByKey.get(source)?.label ?? '',
+              target: nodesByKey.get(target)?.label ?? '',
+              count: value,
+              value: formatNumber(value),
+            },
+          }),
+          labelId: `${chartId}-link-${index}`,
           thickness,
           color: linkColors[id],
           isHighlighted: active?.linkIds.has(id) ?? false,
           isDimmed: active !== null && !active.linkIds.has(id),
         },
       })),
-    [layout.links, nodesByKey, formatNumber, linkColors, active]
+    [layout.links, nodesByKey, formatNumber, linkColors, active, chartId]
   );
 
   if (layout.nodes.length === 0) {
