@@ -340,6 +340,7 @@ const mockOptions = (algorithm: 'v2' | 'zdt' = 'v2'): KibanaMigratorOptions => {
         runOnRoles: ['migrator'],
       },
       useCumulativeLogger: true,
+      cleanupOutdatedIndices: false,
     },
     client: mockedClient,
     docLinks: docLinksServiceMock.createSetupContract(),

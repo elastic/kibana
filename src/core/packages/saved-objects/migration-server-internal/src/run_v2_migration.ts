@@ -35,6 +35,7 @@ import { LOW_MEMORY_BATCH_SIZE, isMemoryConstrained } from './low_memory';
 import { migrateRawDocsSafely } from './core/migrate_raw_docs';
 import type { IndexDetails } from './core/get_index_details';
 import { extractVersionFromKibanaIndexAliases, getIndexDetails } from './core/get_index_details';
+import { cleanupOutdatedIndices } from './cleanup_outdated_indices';
 
 export interface RunV2MigrationOpts {
   /** The current Kibana version */
@@ -210,15 +211,30 @@ export const runV2Migration = async (options: RunV2MigrationOpts): Promise<Migra
     }
   };
 
-  if (memoryConstrained) {
-    // Run migrators one at a time so that only a single index migration holds
-    // documents in memory at any given time.
-    const results: MigrationResult[] = [];
+  // Run migrators one at a time so that only a single index migration holds
+  // documents in memory at any given time.
+  const runSequentially = async (): Promise<MigrationResult[]> => {
+    const sequentialResults: MigrationResult[] = [];
     for (const migrator of migrators) {
-      results.push(await runMigrator(migrator));
+      sequentialResults.push(await runMigrator(migrator));
     }
-    return results;
+    return sequentialResults;
+  };
+
+  const results = memoryConstrained
+    ? await runSequentially()
+    : await Promise.all(migrators.map(runMigrator));
+
+  // Only nodes that actively run the migration clean up, and only after every migrator succeeded,
+  // so that all the current aliases are guaranteed to point to the live indices.
+  if (options.migrationConfig.cleanupOutdatedIndices && !options.waitForMigrationCompletion) {
+    await cleanupOutdatedIndices({
+      client: options.elasticsearchClient,
+      logger: options.logger,
+      indexPrefixes: migrators.map(({ indexPrefix }) => indexPrefix),
+      kibanaVersion: options.kibanaVersion,
+    });
   }
 
-  return Promise.all(migrators.map(runMigrator));
+  return results;
 };

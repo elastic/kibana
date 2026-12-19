@@ -69,6 +69,14 @@ const migrationSchema = schema.object({
    */
   useCumulativeLogger: schema.boolean({ defaultValue: false }),
   /**
+   * When enabled, once all v2 migrators complete successfully, Kibana deletes saved object
+   * indices left behind by upgrades between 7.11 and 8.7 (e.g. `.kibana_7.17.0_001`,
+   * `.kibana_8.6.0_001-reindexed-for-9`): indices that still carry an older version alias
+   * (e.g. `.kibana_7.17.0`) but no longer carry the current alias (e.g. `.kibana`). They cannot be
+   * used for rollbacks, but each one still costs cluster shards.
+   */
+  cleanupOutdatedIndices: schema.boolean({ defaultValue: true }),
+  /**
    * List of WIP (work-in-progress) saved object type names that Kibana is explicitly allowed to
    * start with. Kibana will refuse to start if any type listed in `wip_types.json` is registered
    * but absent from this list. Intended for development environments only; do not use in production.
