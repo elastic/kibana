@@ -7,9 +7,6 @@
 
 import { TIMESTAMP_FIELD_ID, TIMESTAMP_LOGICAL_FIELD_NAME } from './constants';
 import {
-  errorModeAllowsBudget,
-  validateMaxErrorRatio,
-  validateMaxErrors,
   isFieldDefinitionVisible,
   type CreateDatasetFormValues,
 } from './create_dataset_form_state';
@@ -53,16 +50,8 @@ const getFieldDefinitionResults = (
 const isSettingsStepValid = (
   values: CreateDatasetFormValues,
   fieldDefinitions: readonly FieldDefinition[]
-): boolean => {
-  const { settings } = values;
-  const results = [
-    ...(errorModeAllowsBudget(settings.error_mode)
-      ? [validateMaxErrors(settings.max_errors), validateMaxErrorRatio(settings.max_error_ratio)]
-      : []),
-    ...getFieldDefinitionResults(values, fieldDefinitions),
-  ];
-  return results.every((result) => result === true);
-};
+): boolean =>
+  getFieldDefinitionResults(values, fieldDefinitions).every((result) => result === true);
 
 const isMappingStepValid = ({ mappings }: CreateDatasetFormValues): boolean =>
   isTimestampFieldValid(mappings) && isDefineSchemaValid(mappings);

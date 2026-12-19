@@ -101,7 +101,10 @@ describe('StepReview', () => {
         ...emptyDatasetFormValues(allFieldDefinitions).settings,
         format: 'parquet',
         schema_resolution: 'strict',
-        error_mode: 'skip_row',
+        fieldValues: {
+          ...emptyDatasetFormValues(allFieldDefinitions).settings.fieldValues,
+          error_mode: 'skip_row',
+        },
       },
     });
     const summary = getByTestId('createDatasetWizardReviewSummaryTab');
@@ -276,7 +279,10 @@ describe('StepReview', () => {
       settings: {
         ...emptyDatasetFormValues(allFieldDefinitions).settings,
         format: 'parquet',
-        error_mode: 'skip_row',
+        fieldValues: {
+          ...emptyDatasetFormValues(allFieldDefinitions).settings.fieldValues,
+          error_mode: 'skip_row',
+        },
       },
     });
 

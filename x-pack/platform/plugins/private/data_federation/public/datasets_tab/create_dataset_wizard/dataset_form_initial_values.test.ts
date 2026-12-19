@@ -32,13 +32,12 @@ describe('dataset_form_initial_values', () => {
       additionalAdvancedSettingsIsOpen: false,
       createdDataSourceNames: [],
       comboBoxValidity: {},
-      errorModeIsValid: true,
       schemaResolutionIsValid: true,
       unmanagedSettings: {},
       fileExclusionsExplicitlyEmpty: false,
     });
     expect(values.settings.format).toBe('');
-    expect(values.settings.error_mode).toBe('');
+    expect(values.settings.fieldValues.error_mode).toBe('');
     expect(values.settings.fieldValues.partition_detection).toBe('');
     expect(values.settings.schema_resolution).toBe('');
     expect(values.settings.fieldValues.partition_path).toBe('');
@@ -97,7 +96,7 @@ describe('dataset_form_initial_values', () => {
     expect(result.description).toBe('');
     expect(result.data_source).toBe('source');
     expect(result.resource).toBe('r');
-    expect(result.settings.error_mode).toBe('skip_row');
+    expect(result.settings.fieldValues.error_mode).toBe('skip_row');
     expect(result.settings.fieldValues.partition_detection).toBe('');
     expect(result.settings.format).toBe('');
   });
@@ -129,8 +128,8 @@ describe('dataset_form_initial_values', () => {
     };
 
     const result = dataSetToFormValues(data, allFieldDefinitions);
-    expect(result.settings.max_errors).toBe('10');
-    expect(result.settings.max_error_ratio).toBe('0.1');
+    expect(result.settings.fieldValues.max_errors).toBe('10');
+    expect(result.settings.fieldValues.max_error_ratio).toBe('0.1');
     expect(result.settings.fieldValues.skip_rows).toBe('12');
   });
 

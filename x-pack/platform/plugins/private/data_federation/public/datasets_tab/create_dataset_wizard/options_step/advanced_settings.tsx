@@ -12,10 +12,9 @@ import { useKibana } from '@kbn/kibana-react-plugin/public';
 
 import type { DataFederationKibanaServices } from '../../../types';
 import type { CreateDatasetFormValues, DatasetFormatFormValue } from '../create_dataset_form_state';
-import { ErrorConfig } from './all_types/fields/error_config';
 import { FieldDefinitions } from './fields/field_definitions';
 
-/** The advanced settings fields of the chosen format, followed by those every format shares and error handling. */
+/** The advanced settings fields of the chosen format, followed by those every format shares. */
 export function AdvancedSettings({ control }: { control: Control<CreateDatasetFormValues> }) {
   const {
     services: { datasetFieldsService },
@@ -28,7 +27,6 @@ export function AdvancedSettings({ control }: { control: Control<CreateDatasetFo
   return (
     <div data-test-subj="createDatasetAdvancedSettings">
       <FieldDefinitions definitions={fieldDefinitions} />
-      <ErrorConfig control={control} />
     </div>
   );
 }

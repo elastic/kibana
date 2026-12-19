@@ -16,11 +16,7 @@ import {
   CreateDatasetAdditionalSettings,
   CreateDatasetFormatField,
 } from './create_dataset_settings';
-import type {
-  CreateDatasetFormValues,
-  DatasetErrorModeFormValue,
-  DatasetFormatFormValue,
-} from '../create_dataset_form_state';
+import type { CreateDatasetFormValues, DatasetFormatFormValue } from '../create_dataset_form_state';
 import { emptyCreateDatasetSettingsFormValues } from '../dataset_form_initial_values';
 import { createDatasetWizardStrings } from '../create_dataset_wizard_i18n';
 import { docLinksMock } from '../../../doc_links_mock';
@@ -282,10 +278,13 @@ describe('CreateDatasetSettings', () => {
   });
 });
 
+type ErrorMode = '' | 'fail_fast' | 'skip_row' | 'null_field';
+
 const renderAdditionalSettings = (
   format: DatasetFormatFormValue = '',
-  errorMode: DatasetErrorModeFormValue = ''
+  errorMode: ErrorMode = ''
 ) => {
+  const emptySettings = emptyCreateDatasetSettingsFormValues(allFieldDefinitions);
   const Wrapper = () => {
     const methods = useForm<CreateDatasetFormValues>({
       defaultValues: {
@@ -294,9 +293,9 @@ const renderAdditionalSettings = (
         data_source: '',
         resource: '',
         settings: {
-          ...emptyCreateDatasetSettingsFormValues(allFieldDefinitions),
+          ...emptySettings,
           format,
-          error_mode: errorMode,
+          fieldValues: { ...emptySettings.fieldValues, error_mode: errorMode },
         },
         ui: {
           formatWasAutoDetected: false,
@@ -350,7 +349,7 @@ describe('CreateDatasetAdditionalSettings', () => {
     expect(getByTestId('createDatasetSettingsErrorMode')).toBeInTheDocument();
   });
 
-  it.each<DatasetErrorModeFormValue>(['skip_row', 'null_field'])(
+  it.each<ErrorMode>(['skip_row', 'null_field'])(
     'shows max errors and max error ratio when the error mode is %s',
     (errorMode) => {
       const { getByTestId } = renderAdditionalSettings('', errorMode);
@@ -365,6 +364,32 @@ describe('CreateDatasetAdditionalSettings', () => {
 
     expect(queryByTestId('createDatasetSettingsMaxErrors')).toBeNull();
     expect(queryByTestId('createDatasetSettingsMaxErrorRatio')).toBeNull();
+  });
+
+  it('keeps the error limits while a mode hides them and shows them again when it allows them', async () => {
+    const { getByTestId, findByTestId, queryByTestId } = renderAdditionalSettings('', 'skip_row');
+    const selectErrorMode = async (mode: ErrorMode) => {
+      const combo = getByTestId('createDatasetSettingsErrorMode');
+      await act(async () => {
+        fireEvent.click(combo.querySelector('input') ?? combo);
+      });
+      await act(async () => {
+        fireEvent.click(await findByTestId(`createDatasetSettingsErrorModeOption-${mode}`));
+      });
+    };
+
+    fireEvent.change(getByTestId('createDatasetSettingsMaxErrors'), { target: { value: '5' } });
+    fireEvent.change(getByTestId('createDatasetSettingsMaxErrorRatio'), {
+      target: { value: '0.5' },
+    });
+
+    await selectErrorMode('fail_fast');
+    expect(queryByTestId('createDatasetSettingsMaxErrors')).toBeNull();
+    expect(queryByTestId('createDatasetSettingsMaxErrorRatio')).toBeNull();
+
+    await selectErrorMode('skip_row');
+    expect(getByTestId('createDatasetSettingsMaxErrors')).toHaveValue(5);
+    expect(getByTestId('createDatasetSettingsMaxErrorRatio')).toHaveValue(0.5);
   });
 
   it('shows csv/tsv common and advanced settings when csv is selected', () => {
@@ -539,17 +564,15 @@ describe('CreateDatasetAdditionalSettings', () => {
     });
 
     const failFast = getByTestId('createDatasetSettingsErrorModeOption-fail_fast');
-    expect(failFast).toHaveTextContent(
-      createDatasetWizardStrings.settingsErrorModeFailFastDescription
-    );
+    expect(failFast).toHaveTextContent('Stop the query at the first error.');
     expect(
       within(failFast).getAllByText(createDatasetWizardStrings.defaultBadgeLabel)
     ).toHaveLength(1);
     expect(getByTestId('createDatasetSettingsErrorModeOption-skip_row')).toHaveTextContent(
-      createDatasetWizardStrings.settingsErrorModeSkipRowDescription
+      'Skip rows with errors and continue the query.'
     );
     expect(getByTestId('createDatasetSettingsErrorModeOption-null_field')).toHaveTextContent(
-      createDatasetWizardStrings.settingsErrorModeNullFieldDescription
+      'Replace values that cause errors with null and keep the row. Rows that can’t be read are skipped.'
     );
   });
 
@@ -566,29 +589,31 @@ describe('CreateDatasetAdditionalSettings', () => {
     expect(getByTestId('createDatasetSettingsSkipRows')).toHaveAttribute('aria-invalid', 'true');
   });
 
-  it('shows an error message when max errors is not a whole number', () => {
-    const { getByTestId, getByText } = renderAdditionalSettings('', 'skip_row');
+  it('shows an error message when max errors is not a whole number', async () => {
+    const { getByTestId, findByText } = renderAdditionalSettings('', 'skip_row');
 
     fireEvent.change(getByTestId('createDatasetSettingsMaxErrors'), {
       target: { value: '1.5' },
     });
 
+    expect(
+      await findByText(createDatasetWizardStrings.settingsMaxErrorsInvalid)
+    ).toBeInTheDocument();
     expect(getByTestId('createDatasetSettingsMaxErrors')).toHaveAttribute('aria-invalid', 'true');
-    expect(getByText(createDatasetWizardStrings.settingsMaxErrorsInvalid)).toBeInTheDocument();
   });
 
-  it('shows an error message when max error ratio is out of range', () => {
-    const { getByTestId, getByText } = renderAdditionalSettings('', 'skip_row');
+  it('shows an error message when max error ratio is out of range', async () => {
+    const { getByTestId, findByText } = renderAdditionalSettings('', 'skip_row');
 
     fireEvent.change(getByTestId('createDatasetSettingsMaxErrorRatio'), {
       target: { value: '2' },
     });
 
+    expect(await findByText('Must be a number between 0 and 1.')).toBeInTheDocument();
     expect(getByTestId('createDatasetSettingsMaxErrorRatio')).toHaveAttribute(
       'aria-invalid',
       'true'
     );
-    expect(getByText('Must be a number between 0 and 1.')).toBeInTheDocument();
   });
 
   // ORC is intentionally disabled in the format selection UI.

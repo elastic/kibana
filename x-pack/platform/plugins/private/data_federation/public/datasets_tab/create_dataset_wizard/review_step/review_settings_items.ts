@@ -10,7 +10,6 @@ import { getSchemaResolutionDisplayLabel } from '../components/fields/schema_res
 import { createDatasetWizardStrings } from '../create_dataset_wizard_i18n';
 import { getManagedSettingKeys } from '../dataset_form_initial_values';
 import { getFormatDisplayLabel } from '../define_step/fields/format_select';
-import { getErrorModeDisplayLabel } from '../options_step/all_types/fields/error_mode_select';
 import type { DatasetField } from '../options_step/dataset_field';
 
 type SettingValue = NonNullable<DatasetSettings[keyof DatasetSettings]>;
@@ -40,9 +39,6 @@ const getSettingLabelsByStep = (fieldDefinitions: readonly DatasetField[]) =>
         key: definition.id,
         label: definition.getLabel(),
       })),
-      { key: 'error_mode', label: createDatasetWizardStrings.settingsErrorModeLabel },
-      { key: 'max_errors', label: createDatasetWizardStrings.settingsMaxErrorsLabel },
-      { key: 'max_error_ratio', label: createDatasetWizardStrings.settingsMaxErrorRatioLabel },
     ],
     mapping: [
       { key: 'schema_resolution', label: createDatasetWizardStrings.settingsSchemaResolutionLabel },
@@ -91,7 +87,6 @@ const getValueLabelGetters = (
     ])
   ),
   format: getFormatDisplayLabel,
-  error_mode: getErrorModeDisplayLabel,
   schema_resolution: getSchemaResolutionDisplayLabel,
 });
 

@@ -50,5 +50,60 @@
     "placeholder": "Select or enter a partition path",
     "validator": "partitionPath",
     "visibleWhen": { "field": "partition_detection", "equals": "template" }
+  },
+  {
+    "id": "error_mode",
+    "valueType": "string",
+    "fieldSet": "advanced",
+    "label": "Error mode",
+    "helpText": "{defaultValue} by default",
+    "infoText": "What happens when a row cannot be parsed.",
+    "placeholder": "Select error mode",
+    "defaultValue": "fail_fast",
+    "restrictToOptions": true,
+    "options": [
+      {
+        "value": "fail_fast",
+        "label": "Fail fast",
+        "description": "Stop the query at the first error."
+      },
+      {
+        "value": "skip_row",
+        "label": "Skip row",
+        "description": "Skip rows with errors and continue the query."
+      },
+      {
+        "value": "null_field",
+        "label": "Null field",
+        "description": "Replace values that cause errors with null and keep the row. Rows that can’t be read are skipped."
+      }
+    ]
+  },
+  {
+    "id": "max_errors",
+    "valueType": "number",
+    "fieldSet": "advanced",
+    "label": "Maximum errors",
+    "infoText": "Maximum number of row errors before failing. If left blank, there is no limit.",
+    "placeholder": "Enter a number of errors",
+    "min": 0,
+    "step": 1,
+    "validator": "maxErrors",
+    "visibleWhen": { "field": "error_mode", "oneOf": ["skip_row", "null_field"] }
+  },
+  {
+    "id": "max_error_ratio",
+    "valueType": "number",
+    "fieldSet": "advanced",
+    "label": "Maximum error rate",
+    "helpText": "{defaultValue} by default",
+    "infoText": "Maximum ratio of row errors before failing (0 to 1).",
+    "placeholder": "Enter a ratio between 0 and 1",
+    "defaultValue": "0.0",
+    "min": 0,
+    "max": 1,
+    "step": 0.01,
+    "validator": "maxErrorRatio",
+    "visibleWhen": { "field": "error_mode", "oneOf": ["skip_row", "null_field"] }
   }
 ]

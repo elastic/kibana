@@ -10,7 +10,6 @@ import type {
   DatasetSettings,
   DatasetSettingsFile,
   DatasetFormat,
-  DatasetErrorMode,
   DatasetSchemaResolution,
   DatasetBooleanString,
 } from '../../../common/dataset_types';
@@ -23,17 +22,14 @@ import {
 
 import { createDatasetWizardStrings } from './create_dataset_wizard_i18n';
 import type { MappingEditorValue } from './mapping_step/mapping_editor';
-import type { FieldDefinition } from './types';
+import type { FieldDefinition, FieldVisibilityCondition } from './types';
 
 export type DatasetFormatFormValue = '' | DatasetFormat;
-export type DatasetErrorModeFormValue = '' | DatasetErrorMode;
 export type DatasetSchemaResolutionFormValue = '' | DatasetSchemaResolution;
 
 export const DEFAULT_DATETIME_FORMAT = 'strict_date_optional_time';
-export const DEFAULT_MAX_ERROR_RATIO = '0.0';
 export const DEFAULT_SCHEMA_RESOLUTION: Exclude<DatasetSchemaResolutionFormValue, ''> =
   'first_file_wins';
-export const DEFAULT_ERROR_MODE: Exclude<DatasetErrorModeFormValue, ''> = 'fail_fast';
 export const isDatasetBooleanString = (value: string): value is DatasetBooleanString =>
   value === 'true' || value === 'false';
 
@@ -64,10 +60,6 @@ export type FieldListFormValues = Record<string, string[]>;
 export interface CreateDatasetSettingsFormValues {
   format: DatasetFormatFormValue;
   schema_resolution: DatasetSchemaResolutionFormValue;
-  // CSV/TSV error handling
-  error_mode: DatasetErrorModeFormValue;
-  max_errors: string;
-  max_error_ratio: string;
   fieldValues: FieldFormValues;
   fieldListValues: FieldListFormValues;
 }
@@ -80,14 +72,23 @@ export const getFieldValueFormName = (fieldId: string): `settings.fieldValues.${
 export const getFieldListValueFormName = (fieldId: string): `settings.fieldListValues.${string}` =>
   `settings.fieldListValues.${fieldId}`;
 
+/** Whether a visibility condition holds for the form value of the field it watches. */
+export const isVisibilityConditionMet = (
+  condition: FieldVisibilityCondition,
+  value: string | undefined
+): boolean =>
+  'oneOf' in condition ? condition.oneOf.includes(value ?? '') : value === condition.equals;
+
 /** Whether a field definition is shown, given the form values of the field definitions. */
 export const isFieldDefinitionVisible = (
   { visibleWhen }: FieldDefinition,
   fieldValues: FieldFormValues
-): boolean => visibleWhen === undefined || fieldValues[visibleWhen.field] === visibleWhen.equals;
+): boolean =>
+  visibleWhen === undefined ||
+  isVisibilityConditionMet(visibleWhen, fieldValues[visibleWhen.field]);
 
 /** UI flags that are false while a combo box holds typed text that has not been resolved to an option. */
-export type ComboBoxValidityFlag = 'errorModeIsValid' | 'schemaResolutionIsValid';
+export type ComboBoxValidityFlag = 'schemaResolutionIsValid';
 
 /** Validity of a combo box configured by a field definition, keyed by field id. */
 export type FieldComboBoxValidityFlag = `comboBoxValidity.${string}`;
@@ -162,10 +163,6 @@ export const validateMaxErrors = (value: string): true | string => {
   }
   return true;
 };
-
-/** Whether `max_errors` / `max_error_ratio` apply; they are rejected with the default and `fail_fast` modes. */
-export const errorModeAllowsBudget = (errorMode: DatasetErrorModeFormValue): boolean =>
-  errorMode === 'skip_row' || errorMode === 'null_field';
 
 export const validateMaxErrorRatio = (value: string): true | string => {
   if (!value?.trim()) return true;
@@ -332,14 +329,6 @@ export const buildDatasetSettingsFromFormValues = (
   if (settings.format) applied.format = settings.format;
 
   if (settings.schema_resolution) applied.schema_resolution = settings.schema_resolution;
-
-  if (settings.error_mode) applied.error_mode = settings.error_mode;
-  if (errorModeAllowsBudget(settings.error_mode)) {
-    const maxErrors = parseNonNegativeInteger(settings.max_errors);
-    if (maxErrors !== undefined) applied.max_errors = maxErrors;
-    const maxErrorRatio = parseRatio(settings.max_error_ratio);
-    if (maxErrorRatio !== undefined) applied.max_error_ratio = maxErrorRatio;
-  }
 
   const result: DatasetSettingsFile = {
     ...fieldValuesToSettings(settings, fieldDefinitions),

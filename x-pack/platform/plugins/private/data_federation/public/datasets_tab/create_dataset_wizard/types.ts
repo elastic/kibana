@@ -29,11 +29,10 @@ export type FieldValueType = 'string' | 'boolean' | 'number' | 'stringList';
 /** Settings section a field is rendered in. */
 export type FieldSet = 'common' | 'advanced';
 
-/** Shows a field only while another field has the given value. */
-export interface FieldVisibilityCondition {
-  readonly field: string;
-  readonly equals: string;
-}
+/** Shows a field only while another field has the given value, or one of the given values. */
+export type FieldVisibilityCondition =
+  | { readonly field: string; readonly equals: string }
+  | { readonly field: string; readonly oneOf: readonly string[] };
 
 export interface FieldDefinition {
   readonly id: string;

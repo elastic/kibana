@@ -11,6 +11,8 @@ import {
   validateDelimiter,
   validateDistinctCsvCharacter,
   validateEscapeCharacter,
+  validateMaxErrorRatio,
+  validateMaxErrors,
   validatePartitionPath,
   validateQuoteCharacter,
   validateSkipRows,
@@ -35,6 +37,8 @@ export const FIELD_VALIDATION_RULES: {
   readonly mode: FieldValidationRules;
   readonly delimiter: FieldValidationRules;
   readonly partitionPath: FieldValidationRules;
+  readonly maxErrors: FieldValidationRules;
+  readonly maxErrorRatio: FieldValidationRules;
 } = {
   quote: {
     validate: {
@@ -69,6 +73,12 @@ export const FIELD_VALIDATION_RULES: {
   },
   partitionPath: {
     validate: { required: validatePartitionPath },
+  },
+  maxErrors: {
+    validate: { range: validateMaxErrors },
+  },
+  maxErrorRatio: {
+    validate: { range: validateMaxErrorRatio },
   },
 };
 

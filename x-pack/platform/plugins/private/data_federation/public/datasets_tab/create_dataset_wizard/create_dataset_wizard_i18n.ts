@@ -386,90 +386,9 @@ export const createDatasetWizardStrings = {
     }
   ),
 
-  settingsErrorModeLabel: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsErrorModeLabel',
-    {
-      defaultMessage: 'Error mode',
-    }
-  ),
-
-  settingsErrorModePlaceholder: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsErrorModePlaceholder',
-    {
-      defaultMessage: 'Select error mode',
-    }
-  ),
-
-  settingsErrorModeFailFast: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsErrorModeFailFast',
-    {
-      defaultMessage: 'Fail fast',
-    }
-  ),
-  settingsErrorModeFailFastDescription: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsErrorModeFailFastDescription',
-    {
-      defaultMessage: 'Stop the query at the first error.',
-    }
-  ),
-
-  settingsErrorModeSkipRow: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsErrorModeSkipRow',
-    {
-      defaultMessage: 'Skip row',
-    }
-  ),
-  settingsErrorModeSkipRowDescription: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsErrorModeSkipRowDescription',
-    {
-      defaultMessage: 'Skip rows with errors and continue the query.',
-    }
-  ),
-
-  settingsErrorModeNullField: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsErrorModeNullField',
-    {
-      defaultMessage: 'Null field',
-    }
-  ),
-  settingsErrorModeNullFieldDescription: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsErrorModeNullFieldDescription',
-    {
-      defaultMessage:
-        'Replace values that cause errors with null and keep the row. Rows that can’t be read are skipped.',
-    }
-  ),
-
   defaultBadgeLabel: i18n.translate('xpack.dataFederation.createDatasetForm.defaultBadgeLabel', {
     defaultMessage: 'Default',
   }),
-
-  settingsMaxErrorsLabel: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsMaxErrorsLabel',
-    {
-      defaultMessage: 'Maximum errors',
-    }
-  ),
-
-  settingsMaxErrorsPlaceholder: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsMaxErrorsPlaceholder',
-    {
-      defaultMessage: 'Enter a number of errors',
-    }
-  ),
-
-  settingsMaxErrorRatioLabel: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsMaxErrorRatioLabel',
-    {
-      defaultMessage: 'Maximum error rate',
-    }
-  ),
-  settingsMaxErrorRatioPlaceholder: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsMaxErrorRatioPlaceholder',
-    {
-      defaultMessage: 'Enter a ratio between 0 and 1',
-    }
-  ),
 
   settingsMaxErrorsInvalid: i18n.translate(
     'xpack.dataFederation.createDatasetForm.settingsMaxErrorsInvalidNonNegative',
@@ -620,22 +539,6 @@ export const createDatasetWizardStrings = {
     'xpack.dataFederation.createDatasetWizard.additionalSettings.infoIconAriaLabel',
     {
       defaultMessage: 'More information',
-    }
-  ),
-  settingsErrorModeDescription: i18n.translate(
-    'xpack.dataFederation.createDatasetWizard.additionalSettings.errorMode.description',
-    { defaultMessage: 'What happens when a row cannot be parsed.' }
-  ),
-  settingsMaxErrorsDescription: i18n.translate(
-    'xpack.dataFederation.createDatasetWizard.additionalSettings.maxErrors.description',
-    {
-      defaultMessage: 'Maximum number of row errors before failing.',
-    }
-  ),
-  settingsMaxErrorRatioDescription: i18n.translate(
-    'xpack.dataFederation.createDatasetWizard.additionalSettings.maxErrorRatio.description',
-    {
-      defaultMessage: 'Maximum ratio of row errors before failing (0 to 1).',
     }
   ),
   settingsDatetimeFormatNdjsonAdvancedDescription: i18n.translate(

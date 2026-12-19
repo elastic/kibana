@@ -9,5 +9,4 @@ export * from './advanced_settings';
 export * from './common_settings';
 export * from './create_dataset_settings';
 export * from './step_additional';
-export * from './all_types';
 export * from './fields';

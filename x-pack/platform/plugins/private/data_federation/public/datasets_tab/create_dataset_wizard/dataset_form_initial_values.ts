@@ -24,7 +24,7 @@ import {
 } from './create_dataset_form_state';
 import type { FieldDefinition } from './types';
 
-//todo this has become a genreal utils file - try to locate these closer to the code that consumes them
+// todo this has become a genreal utils file - try to locate these closer to the code that consumes them
 
 /** Unset settings, with an empty value for every field a definition configures. */
 export const emptyCreateDatasetSettingsFormValues = (
@@ -32,9 +32,6 @@ export const emptyCreateDatasetSettingsFormValues = (
 ): CreateDatasetSettingsFormValues => ({
   format: '',
   schema_resolution: '',
-  error_mode: '',
-  max_errors: '',
-  max_error_ratio: '',
   fieldValues: settingsToFieldValues({}, allFieldDefinitions),
   fieldListValues: settingsToFieldListValues({}, allFieldDefinitions),
 });
@@ -105,7 +102,6 @@ export const emptyDatasetFormValues = (
     additionalAdvancedSettingsIsOpen: false,
     createdDataSourceNames: [],
     comboBoxValidity: {},
-    errorModeIsValid: true,
     schemaResolutionIsValid: true,
     unmanagedSettings: {},
     fileExclusionsExplicitlyEmpty: false,
@@ -145,10 +141,6 @@ const settingsToFormValues = (
     ...defaults,
     format: s.format ?? '',
     schema_resolution: s.schema_resolution ?? '',
-    // CSV/TSV error handling
-    error_mode: s.error_mode ?? '',
-    max_errors: s.max_errors !== undefined ? String(s.max_errors) : '',
-    max_error_ratio: s.max_error_ratio !== undefined ? String(s.max_error_ratio) : '',
     // Read regardless of format, which a saved dataset may leave to detection.
     fieldValues: {
       ...defaults.fieldValues,
@@ -177,7 +169,6 @@ export const dataSetToFormValues = (
     additionalAdvancedSettingsIsOpen: false,
     createdDataSourceNames: [],
     comboBoxValidity: {},
-    errorModeIsValid: true,
     schemaResolutionIsValid: true,
     unmanagedSettings: getUnmanagedDatasetSettings(data.settings, allFieldDefinitions),
     fileExclusionsExplicitlyEmpty: data.settings?.file_exclusions?.length === 0,

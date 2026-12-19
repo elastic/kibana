@@ -16,14 +16,7 @@ import { createDatasetWizardStrings } from '../create_dataset_wizard_i18n';
 import { useWizardStep } from '../wizard_step_context';
 import type { DataFederationKibanaServices } from '../../../types';
 
-const ADDITIONAL_STEP_FIELDS: Array<FieldPath<CreateDatasetFormValues>> = [
-  'settings.error_mode',
-  'settings.max_errors',
-  'settings.max_error_ratio',
-  'settings.fieldValues',
-];
-
-const COMBO_BOX_VALIDITY_FIELDS = ['ui.comboBoxValidity', 'ui.errorModeIsValid'] as const;
+const ADDITIONAL_STEP_FIELDS: Array<FieldPath<CreateDatasetFormValues>> = ['settings.fieldValues'];
 
 export function StepAdditional() {
   const { control, getFieldState, trigger } = useFormContext<CreateDatasetFormValues>();
@@ -32,7 +25,7 @@ export function StepAdditional() {
     (field) => getFieldState(field, formState).invalid
   );
   const settings = useWatch({ control, name: 'settings' });
-  const comboBoxValidity = JSON.stringify(useWatch({ control, name: COMBO_BOX_VALIDITY_FIELDS }));
+  const comboBoxValidity = JSON.stringify(useWatch({ control, name: 'ui.comboBoxValidity' }));
   const updateContent = useWizardStep();
   const [hasAttemptedValidation, setHasAttemptedValidation] = useState(false);
   const {

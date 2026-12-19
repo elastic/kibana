@@ -12,6 +12,7 @@ import {
 } from './dataset_form_initial_values';
 import {
   buildDatasetSettingsFromFormValues,
+  isVisibilityConditionMet,
   validateDelimiter,
   validateDistinctCsvCharacter,
   validateEscapeCharacter,
@@ -297,14 +298,28 @@ describe('create_dataset_form_state', () => {
     });
   });
 
+  describe('isVisibilityConditionMet', () => {
+    it('matches a single value', () => {
+      const condition = { field: 'partition_detection', equals: 'template' };
+      expect(isVisibilityConditionMet(condition, 'template')).toBe(true);
+      expect(isVisibilityConditionMet(condition, 'hive')).toBe(false);
+      expect(isVisibilityConditionMet(condition, undefined)).toBe(false);
+    });
+
+    it('matches any of several values', () => {
+      const condition = { field: 'error_mode', oneOf: ['skip_row', 'null_field'] };
+      expect(isVisibilityConditionMet(condition, 'skip_row')).toBe(true);
+      expect(isVisibilityConditionMet(condition, 'null_field')).toBe(true);
+      expect(isVisibilityConditionMet(condition, 'fail_fast')).toBe(false);
+      expect(isVisibilityConditionMet(condition, '')).toBe(false);
+    });
+  });
+
   describe('emptyCreateDatasetSettingsFormValues', () => {
     it('returns empty-string defaults for all fields', () => {
       expect(emptyCreateDatasetSettingsFormValues(allFieldDefinitions)).toEqual({
         format: '',
         schema_resolution: '',
-        error_mode: '',
-        max_errors: '',
-        max_error_ratio: '',
         fieldValues: Object.fromEntries(
           datasetFieldsService
             .getAllFieldDefinitionIds()
@@ -332,6 +347,9 @@ describe('create_dataset_form_state', () => {
         'trim_spaces',
         'partition_detection',
         'partition_path',
+        'error_mode',
+        'max_errors',
+        'max_error_ratio',
       ]);
     });
   });
@@ -372,7 +390,7 @@ describe('create_dataset_form_state', () => {
     });
 
     it('ignores format-specific fields when no format is selected', () => {
-      expect(build(settingsWith({ error_mode: 'skip_row' }))).toEqual({
+      expect(build(settingsWith({}, { error_mode: 'skip_row' }))).toEqual({
         error_mode: 'skip_row',
       });
       expect(build(settingsWith({}, { delimiter: ',' }))).toBeUndefined();
@@ -397,10 +415,11 @@ describe('create_dataset_form_state', () => {
       expect(build(settingsWith({ format: 'csv' }, { header_row: '' }))).toEqual({ format: 'csv' });
     });
 
-    const skipRow = { format: 'csv', error_mode: 'skip_row' } as const;
+    const csv = { format: 'csv' } as const;
+    const skipRow = { error_mode: 'skip_row' } as const;
 
     it('includes max_errors of 0', () => {
-      expect(build(settingsWith({ ...skipRow, max_errors: '0' }))).toEqual({
+      expect(build(settingsWith(csv, { ...skipRow, max_errors: '0' }))).toEqual({
         format: 'csv',
         error_mode: 'skip_row',
         max_errors: 0,
@@ -408,18 +427,18 @@ describe('create_dataset_form_state', () => {
     });
 
     it('omits max_errors when it is not a whole number of 0 or more', () => {
-      expect(build(settingsWith({ ...skipRow, max_errors: '-1' }))).toEqual({
+      expect(build(settingsWith(csv, { ...skipRow, max_errors: '-1' }))).toEqual({
         format: 'csv',
         error_mode: 'skip_row',
       });
-      expect(build(settingsWith({ ...skipRow, max_errors: '1.5' }))).toEqual({
+      expect(build(settingsWith(csv, { ...skipRow, max_errors: '1.5' }))).toEqual({
         format: 'csv',
         error_mode: 'skip_row',
       });
     });
 
     it('includes max_error_ratio as a float', () => {
-      expect(build(settingsWith({ ...skipRow, max_error_ratio: '0.5' }))).toEqual({
+      expect(build(settingsWith(csv, { ...skipRow, max_error_ratio: '0.5' }))).toEqual({
         format: 'csv',
         error_mode: 'skip_row',
         max_error_ratio: 0.5,
@@ -431,8 +450,7 @@ describe('create_dataset_form_state', () => {
       (errorMode) => {
         expect(
           build(
-            settingsWith({
-              format: 'csv',
+            settingsWith(csv, {
               error_mode: errorMode,
               max_errors: '5',
               max_error_ratio: '0.5',
@@ -554,8 +572,15 @@ describe('create_dataset_form_state', () => {
     it('excludes CSV-only fields when format is parquet', () => {
       const result = build(
         settingsWith(
-          { format: 'parquet', error_mode: 'skip_row', max_errors: '5' },
-          { delimiter: ',', mode: 'quoted', header_row: 'true', encoding: 'UTF-8' }
+          { format: 'parquet' },
+          {
+            error_mode: 'skip_row',
+            max_errors: '5',
+            delimiter: ',',
+            mode: 'quoted',
+            header_row: 'true',
+            encoding: 'UTF-8',
+          }
         )
       );
       expect(result).toEqual({ format: 'parquet', error_mode: 'skip_row', max_errors: 5 });

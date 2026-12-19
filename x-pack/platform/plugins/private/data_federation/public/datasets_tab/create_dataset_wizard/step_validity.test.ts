@@ -57,13 +57,13 @@ describe('getValidStepIds', () => {
       ['a template partition detection without a path', {}, { partition_detection: 'template' }],
       [
         'an invalid max errors with a budget error mode',
-        { error_mode: 'skip_row', max_errors: 'x' },
         {},
+        { error_mode: 'skip_row', max_errors: 'x' },
       ],
       [
         'an invalid max error ratio with a budget error mode',
-        { error_mode: 'null_field', max_error_ratio: '2' },
         {},
+        { error_mode: 'null_field', max_error_ratio: '2' },
       ],
     ])('SHOULD exclude the settings step for %s', (_label, settings, fieldValues) => {
       expect(validStepIdsFor(buildValues({ settings, fieldValues }))).toEqual(['mapping']);
@@ -73,7 +73,7 @@ describe('getValidStepIds', () => {
   describe('WHEN a rule fails for a field the step does not show', () => {
     it.each<[string, SettingsInput, FieldFormValues]>([
       ['CSV characters for a non CSV format', { format: 'parquet' }, { delimiter: 'ab' }],
-      ['max errors without a budget error mode', { error_mode: 'fail_fast', max_errors: 'x' }, {}],
+      ['max errors without a budget error mode', {}, { error_mode: 'fail_fast', max_errors: 'x' }],
       ['a partition path without template detection', {}, { partition_detection: 'hive' }],
     ])('SHOULD include the settings step for %s', (_label, settings, fieldValues) => {
       expect(validStepIdsFor(buildValues({ settings, fieldValues }))).toEqual([

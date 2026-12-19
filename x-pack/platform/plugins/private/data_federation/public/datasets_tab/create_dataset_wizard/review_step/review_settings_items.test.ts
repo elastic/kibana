@@ -45,10 +45,10 @@ const allSettingsForFormat = (format: CreateDatasetSettingsFormValues['format'])
     ...emptyCreateDatasetSettingsFormValues(allFieldDefinitions),
     format,
     schema_resolution: 'union_by_name',
-    error_mode: 'skip_row',
-    max_errors: '5',
-    max_error_ratio: '0.5',
     fieldValues: {
+      error_mode: 'skip_row',
+      max_errors: '5',
+      max_error_ratio: '0.5',
       delimiter: ';',
       mode: 'quoted',
       header_row: 'false',

@@ -106,3 +106,87 @@ export const partitionPathFieldMessages = {
     { defaultMessage: 'Select or enter a partition path' }
   ),
 };
+
+export const errorModeFieldMessages = {
+  label: i18n.translate('xpack.dataFederation.createDatasetForm.fields.error_mode.label', {
+    defaultMessage: 'Error mode',
+  }),
+  helpText: (
+    <FormattedMessage
+      id="xpack.dataFederation.createDatasetForm.fields.error_mode.helpText"
+      defaultMessage="{defaultValue} by default"
+      values={{ defaultValue: '' }}
+    />
+  ),
+  infoText: i18n.translate('xpack.dataFederation.createDatasetForm.fields.error_mode.infoText', {
+    defaultMessage: 'What happens when a row cannot be parsed.',
+  }),
+  placeholder: i18n.translate(
+    'xpack.dataFederation.createDatasetForm.fields.error_mode.placeholder',
+    { defaultMessage: 'Select error mode' }
+  ),
+  options: {
+    failFast: i18n.translate(
+      'xpack.dataFederation.createDatasetForm.fields.error_mode.options.fail_fast.label',
+      { defaultMessage: 'Fail fast' }
+    ),
+    failFastDescription: i18n.translate(
+      'xpack.dataFederation.createDatasetForm.fields.error_mode.options.fail_fast.description',
+      { defaultMessage: 'Stop the query at the first error.' }
+    ),
+    skipRow: i18n.translate(
+      'xpack.dataFederation.createDatasetForm.fields.error_mode.options.skip_row.label',
+      { defaultMessage: 'Skip row' }
+    ),
+    skipRowDescription: i18n.translate(
+      'xpack.dataFederation.createDatasetForm.fields.error_mode.options.skip_row.description',
+      { defaultMessage: 'Skip rows with errors and continue the query.' }
+    ),
+    nullField: i18n.translate(
+      'xpack.dataFederation.createDatasetForm.fields.error_mode.options.null_field.label',
+      { defaultMessage: 'Null field' }
+    ),
+    nullFieldDescription: i18n.translate(
+      'xpack.dataFederation.createDatasetForm.fields.error_mode.options.null_field.description',
+      {
+        defaultMessage:
+          'Replace values that cause errors with null and keep the row. Rows that can’t be read are skipped.',
+      }
+    ),
+  },
+};
+
+export const maxErrorsFieldMessages = {
+  label: i18n.translate('xpack.dataFederation.createDatasetForm.fields.max_errors.label', {
+    defaultMessage: 'Maximum errors',
+  }),
+  infoText: i18n.translate('xpack.dataFederation.createDatasetForm.fields.max_errors.infoText', {
+    defaultMessage:
+      'Maximum number of row errors before failing. If left blank, there is no limit.',
+  }),
+  placeholder: i18n.translate(
+    'xpack.dataFederation.createDatasetForm.fields.max_errors.placeholder',
+    { defaultMessage: 'Enter a number of errors' }
+  ),
+};
+
+export const maxErrorRatioFieldMessages = {
+  label: i18n.translate('xpack.dataFederation.createDatasetForm.fields.max_error_ratio.label', {
+    defaultMessage: 'Maximum error rate',
+  }),
+  helpText: (
+    <FormattedMessage
+      id="xpack.dataFederation.createDatasetForm.fields.max_error_ratio.helpText"
+      defaultMessage="{defaultValue} by default"
+      values={{ defaultValue: '' }}
+    />
+  ),
+  infoText: i18n.translate(
+    'xpack.dataFederation.createDatasetForm.fields.max_error_ratio.infoText',
+    { defaultMessage: 'Maximum ratio of row errors before failing (0 to 1).' }
+  ),
+  placeholder: i18n.translate(
+    'xpack.dataFederation.createDatasetForm.fields.max_error_ratio.placeholder',
+    { defaultMessage: 'Enter a ratio between 0 and 1' }
+  ),
+};
