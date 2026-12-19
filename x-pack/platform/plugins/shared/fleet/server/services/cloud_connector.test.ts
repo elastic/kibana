@@ -2577,14 +2577,28 @@ describe('CloudConnectorService', () => {
         );
       });
 
-      it('should validate Azure connector with missing azure_credentials_cloud_connector_id', () => {
+      it('should accept Azure connector without azure_credentials_cloud_connector_id', () => {
+        const azureRequest: CreateCloudConnectorRequest = {
+          name: 'azure-test-connector',
+          cloudProvider: 'azure',
+          vars: {
+            tenant_id: { value: { id: 'secret-tenant-id', isSecretRef: true }, type: 'password' },
+            client_id: { value: { id: 'secret-client-id', isSecretRef: true }, type: 'password' },
+          },
+        };
+
+        expect(() => (service as any).validateCloudConnectorDetails(azureRequest)).not.toThrow();
+      });
+
+      it('should reject Azure connector with an empty azure_credentials_cloud_connector_id', () => {
         const invalidAzureRequest: CreateCloudConnectorRequest = {
           name: 'azure-test-connector',
           cloudProvider: 'azure',
           vars: {
             tenant_id: { value: { id: 'secret-tenant-id', isSecretRef: true }, type: 'password' },
             client_id: { value: { id: 'secret-client-id', isSecretRef: true }, type: 'password' },
-          } as any,
+            azure_credentials_cloud_connector_id: { value: '', type: 'text' },
+          },
         };
 
         expect(() => (service as any).validateCloudConnectorDetails(invalidAzureRequest)).toThrow(

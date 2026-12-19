@@ -28,9 +28,5 @@ export function isAzureCloudConnectorVars(
   vars: Partial<CloudConnectorVars>
 ): vars is AzureCloudConnectorVars {
   const azureVars = vars as Partial<AzureCloudConnectorVars>;
-  return !!(
-    azureVars.tenant_id &&
-    azureVars.client_id &&
-    azureVars.azure_credentials_cloud_connector_id
-  );
+  return !!(azureVars.tenant_id && azureVars.client_id);
 }
