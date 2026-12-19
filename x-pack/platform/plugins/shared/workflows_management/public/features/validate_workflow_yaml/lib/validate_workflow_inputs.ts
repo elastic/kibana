@@ -9,9 +9,17 @@ import type { JSONSchema7 } from 'json-schema';
 import type { LineCounter } from 'yaml';
 import { i18n } from '@kbn/i18n';
 import { convertJsonSchemaToZodWithRefs } from '@kbn/workflows/spec/lib/build_fields_zod_validator';
+import {
+  getAllConditionalFields,
+  hasConditionalRules,
+  resolveConditionalSchema,
+} from '@kbn/workflows/spec/lib/conditional_inputs';
+import { resolveRef } from '@kbn/workflows/spec/lib/field_conversion';
 import type { JsonModelSchemaType } from '@kbn/workflows/spec/schema/common/json_model_schema';
-import { isDynamicValue } from '@kbn/workflows-yaml';
+import { isDynamicValue, isRecord, isReferenceValue } from '@kbn/workflows-yaml';
 import type { YamlValidationResult } from '@kbn/workflows-yaml';
+import { isTextTemplate } from '../../../../common/lib/workflow_dependents/find_call_sites';
+import { typesOverlap } from '../../../../common/lib/workflow_dependents/workflow_contract';
 import type { WorkflowsResponse } from '../../../entities/workflows/model/types';
 import {
   getValueFromValueNode,
@@ -153,7 +161,9 @@ function processOneInputEntry(
   if (!propSchemaRaw || typeof propSchemaRaw !== 'object') {
     return [];
   }
-  const errorMessages = validateInputValueType(rawValue, propSchemaRaw as JSONSchema7, schema);
+  const errorMessages = isTextTemplate(rawValue)
+    ? validateTextTemplateType(propSchemaRaw as JSONSchema7, schema)
+    : validateInputValueType(rawValue, propSchemaRaw as JSONSchema7, schema);
   if (!errorMessages) {
     return [];
   }
@@ -166,6 +176,27 @@ function processOneInputEntry(
     errorMessages
   );
   return result ? [result] : [];
+}
+
+/**
+ * A `{{ ... }}` value always renders as text, and its text is known only at run time. So the only
+ * certain error is an input that takes no text at all, such as a number. The literal template text
+ * is not a value to check against `enum`, `pattern` or a format.
+ */
+function validateTextTemplateType(
+  propSchema: JSONSchema7,
+  schema: JsonModelSchemaType
+): string | null {
+  const resolved = (propSchema.$ref && resolveRef(propSchema.$ref, schema)) || propSchema;
+  const { type } = resolved;
+  const typeLabel = Array.isArray(type) ? type.join(' | ') : type;
+  if (typesOverlap('string', typeLabel)) {
+    return null;
+  }
+  return i18n.translate('workflows.validateWorkflowInputs.templateRendersAsText', {
+    defaultMessage: 'a template value renders as text, but the input expects {type}',
+    values: { type: typeLabel },
+  });
 }
 
 function validateInputValueType(
@@ -188,15 +219,68 @@ function validateInputValueType(
   return null;
 }
 
+// A text with a template, such as `report-{{ inputs.kind }}`, is known only at run time too.
+const hasReferenceValue = (value: unknown): boolean =>
+  isReferenceValue(value) ||
+  isTextTemplate(value) ||
+  (Array.isArray(value) && value.some(hasReferenceValue)) ||
+  (isRecord(value) && Object.values(value).some(hasReferenceValue));
+
+// These keys would reach the prototype of the containers, so a path with one is not kept.
+const UNSAFE_PATH_KEYS: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype']);
+
+const setAtPath = (target: Record<string, unknown>, path: string[], value: unknown): void => {
+  if (path.some((key) => UNSAFE_PATH_KEYS.has(key))) {
+    return;
+  }
+  let node = target;
+  for (const key of path.slice(0, -1)) {
+    const child = Object.hasOwn(node, key) ? node[key] : undefined;
+    if (!isRecord(child)) {
+      node[key] = Object.create(null);
+    }
+    node = node[key] as Record<string, unknown>;
+  }
+  const last = path[path.length - 1];
+  const current = Object.hasOwn(node, last) ? node[last] : undefined;
+  // A map value can come before the entries of its own keys: keep what they set.
+  node[last] =
+    isRecord(current) && isRecord(value)
+      ? Object.assign(Object.create(null), value, current)
+      : value;
+};
+
+/**
+ * The input values of the call, nested ones included, or `undefined` when a value is a template:
+ * a template is known only at run time, so the `if`/`then`/`else` rules cannot pick a branch yet.
+ */
+function getStaticInputValues(
+  inputEntries: Array<[string, StepInfo['propInfos'][string]]>
+): Record<string, unknown> | undefined {
+  const values: Record<string, unknown> = Object.create(null);
+  for (const [propKey, propInfo] of inputEntries) {
+    const inputPath = propKey.slice(WITH_INPUTS_PREFIX.length);
+    if (inputPath !== '') {
+      const value = getValueFromValueNode(propInfo.valueNode);
+      if (hasReferenceValue(value)) {
+        return undefined;
+      }
+      setAtPath(values, inputPath.split('.'), value);
+    }
+  }
+  return values;
+}
+
 function validateStepInputs(
   step: StepInfo,
   childWorkflow: { id: string; name: string },
-  schema: JsonModelSchemaType,
+  conditionalSchema: JsonModelSchemaType,
   lineCounter: LineCounter
 ): YamlValidationResult[] {
   const results: YamlValidationResult[] = [];
+  // Every input that a branch can declare is a known input.
+  const schema = getAllConditionalFields(conditionalSchema);
   const schemaPropertyNames = new Set(Object.keys(schema.properties ?? {}));
-  const requiredNames = new Set(schema.required ?? []);
   const providedInputNames = new Set<string>();
   const workflowIdProp = step.propInfos['with.workflow-id'];
   if (!workflowIdProp) return results;
@@ -212,6 +296,18 @@ function validateStepInputs(
   const inputEntries = Object.entries(step.propInfos).filter(([key]) =>
     key.startsWith(WITH_INPUTS_PREFIX)
   );
+  // With rules and static values, the active branches give the required inputs and the field
+  // types. Otherwise only the root required list applies, and a field takes any branch's type.
+  const staticValues = hasConditionalRules(conditionalSchema)
+    ? getStaticInputValues(inputEntries)
+    : undefined;
+  const resolved = staticValues
+    ? resolveConditionalSchema(conditionalSchema, staticValues)
+    : conditionalSchema;
+  const requiredNames = new Set(resolved.required ?? []);
+  const typedSchema: JsonModelSchemaType = staticValues
+    ? { ...schema, properties: { ...schema.properties, ...resolved.properties } }
+    : schema;
 
   for (const [propKey, propInfo] of inputEntries) {
     const inputPath = propKey.slice(WITH_INPUTS_PREFIX.length);
@@ -225,7 +321,7 @@ function validateStepInputs(
           propInfo,
           schemaPropertyNames,
           childWorkflow,
-          schema,
+          typedSchema,
           lineCounter
         )
       );

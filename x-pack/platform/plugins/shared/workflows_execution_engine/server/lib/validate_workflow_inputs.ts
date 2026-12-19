@@ -6,7 +6,7 @@
  */
 
 import { isDeepStrictEqual } from 'node:util';
-import type { CoreStart, Logger } from '@kbn/core/server';
+import type { CoreStart } from '@kbn/core/server';
 import {
   evaluatesProvidedInputExpressions,
   ExecutionStatus,
@@ -14,17 +14,24 @@ import {
 } from '@kbn/workflows';
 import { buildFieldsZodValidator } from '@kbn/workflows/spec/lib/build_fields_zod_validator';
 import {
+  dropInactiveBranchFields,
+  hasConditionalRules,
+  resolveConditionalDefaults,
+  resolveConditionalSchema,
+} from '@kbn/workflows/spec/lib/conditional_inputs';
+import {
   applyInputDefaults,
   getInputsFromDefinition,
 } from '@kbn/workflows/spec/lib/field_conversion';
-import type { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
 import { WorkflowTemplatingEngine } from '../templating_engine';
-import { publishFinishedWorkflowExecution } from '../topics/publish_finished_workflow_execution';
 import {
   buildInputDefaultRenderContext,
   type WorkflowExecutionForInputRendering,
 } from '../workflow_context_manager/build_workflow_context';
 import type { ContextDependencies } from '../workflow_context_manager/types';
+
+const toErrorMessage = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
 
 const hasInputChanges = (
   currentInputs: Record<string, unknown> | undefined,
@@ -32,18 +39,16 @@ const hasInputChanges = (
 ): boolean => !isDeepStrictEqual(currentInputs, nextInputs);
 
 /**
- * Validates workflow inputs against the workflow's input schema.
- * On failure, marks the execution as FAILED with an InputValidationError.
+ * Validates the inputs of a new execution in memory, before the execution is first saved, and
+ * sets the final inputs. On failure, marks the execution as FAILED with an InputValidationError.
  *
  * @returns true if inputs are valid and execution can proceed, false if validation failed
  */
-export const validateWorkflowInputs = async (
+export const validateWorkflowInputs = (
   workflowExecution: WorkflowExecutionForInputRendering,
-  workflowExecutionRepository: WorkflowExecutionRepository,
-  logger: Logger,
   coreStart?: CoreStart,
   dependencies?: ContextDependencies
-): Promise<boolean> => {
+): boolean => {
   // A form run provides `form.inputs`, not `inputs`. The form route validated them against the
   // form trigger's schema, so the workflow inputs do not apply.
   if (
@@ -60,7 +65,11 @@ export const validateWorkflowInputs = async (
     typeof additionalProperties === 'object' &&
     additionalProperties !== null &&
     !Array.isArray(additionalProperties);
-  if (!normalizedSchema?.properties && !hasTypedAdditionalProperties) {
+  if (
+    !normalizedSchema?.properties &&
+    !hasTypedAdditionalProperties &&
+    !hasConditionalRules(normalizedSchema)
+  ) {
     return true;
   }
   const renderContext = buildInputDefaultRenderContext(workflowExecution, coreStart, dependencies);
@@ -92,78 +101,67 @@ export const validateWorkflowInputs = async (
     return value;
   };
 
-  const markInputValidationFailed = async (message: string): Promise<void> => {
-    const error = {
+  const failValidation = (message: string): false => {
+    workflowExecution.status = ExecutionStatus.FAILED;
+    workflowExecution.error = {
       type: 'InputValidationError',
-      message,
+      message: `Workflow input validation failed: ${message}`,
     };
-    const finishedAt = new Date().toISOString();
-    const update = {
-      id: workflowExecution.id,
-      status: ExecutionStatus.FAILED,
-      error,
-      finishedAt,
-    };
-    if (workflowExecution.concurrencyGroupKey) {
-      await workflowExecutionRepository.updateWorkflowExecution(update, { refresh: true });
-    } else {
-      await workflowExecutionRepository.updateWorkflowExecution(update);
-    }
-    await publishFinishedWorkflowExecution(workflowExecution, {
-      status: ExecutionStatus.FAILED,
-      error,
-      finishedAt,
-    });
+    workflowExecution.finishedAt = new Date().toISOString();
+    return false;
   };
 
-  let inputsWithDefaults: Record<string, unknown> | undefined;
-  try {
-    inputsWithDefaults = applyInputDefaults(
-      renderContext.inputs,
-      normalizedSchema,
-      (value, source) =>
-        source === 'default'
-          ? templateEngine.render(value, renderContext)
-          : renderProvidedValue(value)
+  // Applies the defaults of `schema` to the submitted values, and renders both.
+  const applyRenderedDefaults = (
+    schema: typeof normalizedSchema
+  ): Record<string, unknown> | undefined =>
+    applyInputDefaults(renderContext.inputs, schema, (value, source) =>
+      source === 'default'
+        ? templateEngine.render(value, renderContext)
+        : renderProvidedValue(value)
     );
+  const hasRules = hasConditionalRules(normalizedSchema);
+
+  let inputsWithDefaults: Record<string, unknown> | undefined;
+  let resolvedSchema = normalizedSchema;
+  try {
+    // The branches are picked from the rendered values with the defaults. The defaults are
+    // applied to the submitted values, so a branch default replaces a root default.
+    ({ resolved: resolvedSchema, values: inputsWithDefaults } = resolveConditionalDefaults(
+      normalizedSchema,
+      applyRenderedDefaults
+    ));
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    try {
-      await markInputValidationFailed(`Workflow input validation failed: ${message}`);
-    } catch (updateError) {
-      logger.error(
-        `Failed to mark execution ${workflowExecution.id} as FAILED after input validation error: ${updateError}`
-      );
-    }
-    return false;
+    return failValidation(toErrorMessage(error));
   }
   const result = validator.safeParse(inputsWithDefaults ?? {});
   if (!result.success) {
-    const issues = result.error.issues
-      .map((issue) => `${issue.path.join('.')}: ${issue.message}`)
-      .join('; ');
-
-    try {
-      await markInputValidationFailed(`Workflow input validation failed: ${issues}`);
-    } catch (updateError) {
-      logger.error(
-        `Failed to mark execution ${workflowExecution.id} as FAILED after input validation error: ${updateError}`
-      );
+    return failValidation(
+      result.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`).join('; ')
+    );
+  }
+  if (hasRules) {
+    // The validator can pick other branches after it fills nested defaults. The steps get the
+    // defaults of the final branches.
+    const finalSchema = resolveConditionalSchema(normalizedSchema, result.data);
+    if (!isDeepStrictEqual(finalSchema, resolvedSchema)) {
+      try {
+        inputsWithDefaults = applyRenderedDefaults(finalSchema);
+      } catch (error) {
+        return failValidation(toErrorMessage(error));
+      }
     }
-
-    return false;
+    // The validator drops the values of the inactive branches, so the steps do not get them.
+    inputsWithDefaults =
+      inputsWithDefaults &&
+      dropInactiveBranchFields(normalizedSchema, finalSchema, inputsWithDefaults);
   }
 
-  if (hasInputChanges(renderContext.inputs, inputsWithDefaults)) {
-    const context = {
-      ...(workflowExecution.context ?? {}),
-      ...(inputsWithDefaults !== undefined ? { inputs: inputsWithDefaults } : {}),
-    };
-    workflowExecution.context = context;
-    await workflowExecutionRepository.updateWorkflowExecution({
-      id: workflowExecution.id,
-      context,
-    });
+  if (
+    inputsWithDefaults !== undefined &&
+    hasInputChanges(renderContext.inputs, inputsWithDefaults)
+  ) {
+    workflowExecution.context = { ...workflowExecution.context, inputs: inputsWithDefaults };
   }
 
   return true;

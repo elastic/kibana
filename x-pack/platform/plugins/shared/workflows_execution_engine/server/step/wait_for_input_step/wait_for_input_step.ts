@@ -17,6 +17,17 @@ import {
   buildExternalResumeUrl,
   ExecutionError,
 } from '@kbn/workflows/server';
+import { buildFieldsZodValidator } from '@kbn/workflows/spec/lib/build_fields_zod_validator';
+import {
+  dropInactiveBranchFields,
+  hasConditionalRules,
+  isRecord,
+  resolveConditionalSchema,
+} from '@kbn/workflows/spec/lib/conditional_inputs';
+import {
+  applyInputDefaults,
+  normalizeFieldsToJsonSchema,
+} from '@kbn/workflows/spec/lib/field_conversion';
 import {
   invalidateHitlExternalResumeTokenIfPresent,
   mintHitlExternalResumeToken,
@@ -43,6 +54,34 @@ import type { IWorkflowEventLogger } from '../../workflow_event_logger';
 import { hasExternalHitlChannels } from '../hitl_notifications/has_external_hitl_channels';
 import { sendWaitForInputNotifications } from '../hitl_notifications/send_wait_for_input_notifications';
 import type { CancellableNode, NodeImplementation } from '../node_implementation';
+
+// A resume can come from any client. As for run inputs, the response gets the defaults of the
+// active branches and loses the values that only an inactive branch declares. Only the branches
+// come from the validator's values, as in the resume form: its values strip nested objects, and
+// `applyInputDefaults` fills an omitted array with `[]`, which could match another `if`.
+// A response that is not valid stays as sent.
+const toActiveResponse = (
+  stepInput: unknown,
+  input: Record<string, unknown> | undefined
+): Record<string, unknown> => {
+  const response = input ?? {};
+  const normalized = normalizeFieldsToJsonSchema(
+    isRecord(stepInput) ? stepInput.schema : undefined
+  );
+  if (!hasConditionalRules(normalized)) {
+    return response;
+  }
+  const result = buildFieldsZodValidator(normalized).safeParse(response);
+  if (!result.success) {
+    return response;
+  }
+  const resolved = resolveConditionalSchema(normalized, result.data);
+  return dropInactiveBranchFields(
+    normalized,
+    resolved,
+    applyInputDefaults(response, resolved) ?? response
+  );
+};
 
 export class WaitForInputStepImpl implements NodeImplementation, CancellableNode {
   constructor(
@@ -211,13 +250,18 @@ export class WaitForInputStepImpl implements NodeImplementation, CancellableNode
 
     await invalidateHitlExternalResumeTokenIfPresent(this.stepExecutionRuntime);
 
+    // The stored input holds the rendered schema. It is read only when the schema has branches.
+    const stepInput = hasConditionalRules(this.node.configuration?.with?.schema)
+      ? await this.stepExecutionRuntime.getCurrentStepInput()
+      : undefined;
+
     resumeHitlWaitStep({
       stepExecutionRuntime: this.stepExecutionRuntime,
       workflowRuntime: this.workflowRuntime,
       workflowLogger: this.workflowLogger,
       stepId: this.node.stepId,
       transformResumeInput: (input, respondedBy) => ({
-        response: input ?? {},
+        response: toActiveResponse(stepInput, input),
         respondedBy,
       }),
     });
