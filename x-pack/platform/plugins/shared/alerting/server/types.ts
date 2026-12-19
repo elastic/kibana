@@ -33,7 +33,7 @@ import type {
   SavedObjectsClientContract,
   Logger,
 } from '@kbn/core/server';
-import type { ObjectType } from '@kbn/config-schema';
+import type { Type } from '@kbn/config-schema';
 import type { PublicMethodsOf } from '@kbn/utility-types';
 import type { SharePluginStart } from '@kbn/share-plugin/server';
 import type { DefaultAlert, FieldMap } from '@kbn/alerts-as-data-utils';
@@ -371,7 +371,7 @@ export interface RuleType<
         }
       | {
           type: 'config-schema';
-          schema: ObjectType;
+          schema: Type<unknown>;
         };
   };
   actionGroups: Array<ActionGroup<ActionGroupIds>>;

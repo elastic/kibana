@@ -299,6 +299,12 @@ export const statusCheckAlertFactory: UptimeAlertTypeFactory<ActionGroupIds> = (
   validate: {
     params: uptimeMonitorStatusRuleParamsSchema,
   },
+  schemas: {
+    params: {
+      type: 'config-schema',
+      schema: uptimeMonitorStatusRuleParamsSchema,
+    },
+  },
   defaultActionGroupId: MONITOR_STATUS.id,
   actionGroups: [
     {
