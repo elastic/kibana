@@ -88,13 +88,18 @@ const ACCESS_CONTROL_MODE_SCHEMA = schema.oneOf(
 
 const ACCESS_CONTROL_ENTRIES_SCHEMA = schema.arrayOf(
   schema.object({
-    type: schema.literal('user'),
+    type: schema.oneOf([schema.literal('user'), schema.literal('service_account')], {
+      meta: {
+        description:
+          'Kind of principal to share the conversation with: `user` or `service_account`.',
+      },
+    }),
     id: schema.string({
       minLength: 1,
       maxLength: CONVERSATION_ACCESS_CONTROL_PRINCIPAL_ID_MAX_LENGTH,
       meta: {
         description:
-          'Stable identifier of the user to share the conversation with: a Kibana user profile uid. Users without a profile cannot be granted access.',
+          'Stable identifier of the principal to share the conversation with: a Kibana user profile uid for a `user`, the service account id for a `service_account`. Users without a profile cannot be granted access.',
       },
     }),
     role: schema.oneOf([schema.literal(ConversationAccessControlRole.Member)], {
@@ -108,7 +113,7 @@ const ACCESS_CONTROL_ENTRIES_SCHEMA = schema.arrayOf(
     maxSize: CONVERSATION_ACCESS_CONTROL_MAX_ENTRIES,
     meta: {
       description:
-        'Members to share the conversation with. The list replaces the stored one; submit an empty list to unshare. Entries naming the owner are ignored. Must be empty when `access_mode` is `public`; repeated ids are rejected.',
+        'Members to share the conversation with. The list replaces the stored one; submit an empty list to unshare. Entries naming the owner are ignored. Must be empty when `access_mode` is `public`; repeated principals are rejected.',
     },
   }
 );

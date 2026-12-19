@@ -16,6 +16,7 @@ export {
   isPublicConversation,
   isSharedConversation,
   normalizeConversationAccessControl,
+  toConversationPrincipal,
   type ConversationAccessControl,
   type ConversationAccessControlEntry,
   type ConversationAccessControlEntryInput,

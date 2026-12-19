@@ -4784,6 +4784,25 @@ describe('ConversationClient', () => {
       expect(result.entries).toEqual([{ ...newMember, added_at: '2026-08-11T10:00:00.000Z' }]);
     });
 
+    it('persists a service account entry alongside a user with the same id', async () => {
+      mockGetDocumentResponse(createConversationDocument());
+      const serviceAccount = { ...newMember, type: 'service_account' as const };
+
+      const result = await client.updateAccessControl(
+        'conversation-1',
+        {
+          access_mode: ConversationAccessControlMode.Private,
+          entries: [newMember, serviceAccount],
+        },
+        { source: 'http_api' }
+      );
+
+      expect(result.entries).toEqual([
+        { ...newMember, added_at: '2026-08-11T10:00:00.000Z' },
+        { ...serviceAccount, added_at: '2026-08-11T10:00:00.000Z' },
+      ]);
+    });
+
     it('rejects repeated ids with a bad request error', async () => {
       mockGetDocumentResponse(createConversationDocument());
 
@@ -4857,7 +4876,7 @@ describe('ConversationClient', () => {
           },
           { source: 'http_api' }
         )
-      ).rejects.toThrow('Each ACL entry requires a type of "user"');
+      ).rejects.toThrow('Each ACL entry requires a type of "user" or "service_account"');
 
       expect(mockEsClient.index).not.toHaveBeenCalled();
     });
@@ -7052,6 +7071,45 @@ describe('ConversationClient', () => {
           data: { agent_id: 'agent-1', access_mode: ConversationAccessControlMode.Private },
         });
         expect(created.created_at).toBe(indexedDocument().created_at);
+      });
+
+      it('is followed by participants_added for members granted at creation', async () => {
+        const participants = [
+          { type: 'user' as const, id: 'user-2', role: ConversationAccessControlRole.Member },
+          {
+            type: 'service_account' as const,
+            id: 'automation',
+            role: ConversationAccessControlRole.Member,
+          },
+        ];
+
+        await client.create(
+          {
+            id: 'conversation-1',
+            title: 'Conversation 1',
+            agent_id: 'agent-1',
+            rounds: [],
+            access_control: {
+              access_mode: ConversationAccessControlMode.Private,
+              entries: participants.map((participant) => ({
+                ...participant,
+                added_at: '2020-01-01T00:00:00.000Z',
+              })),
+            },
+          },
+          { source: 'http_api' }
+        );
+
+        const [created, added, ...rest] = indexedEvents();
+        expect(rest).toEqual([]);
+        expect(created.type).toBe(ConversationActivityEventType.conversationCreated);
+        expect(added).toEqual({
+          id: expect.any(String),
+          type: ConversationActivityEventType.participantsAdded,
+          created_at: created.created_at,
+          actor: userActor,
+          data: { participants },
+        });
       });
 
       it('precedes caller-supplied events and is never stamped after them', async () => {

@@ -87,6 +87,44 @@ apiTest.describe(
     });
 
     apiTest(
+      'creating a conversation with members records participants_added',
+      async ({ asAdmin }) => {
+        const participants = [
+          member('activity-initial-user'),
+          { ...member('activity-initial-account'), type: 'service_account' as const },
+        ];
+        const res = await asAdmin.post(CONVERSATIONS_PATH, {
+          body: {
+            title: 'Shared from the start',
+            access_control: {
+              access_mode: ConversationAccessControlMode.Private,
+              entries: participants,
+            },
+          },
+          responseType: 'json',
+        });
+        expect(res).toHaveStatusCode(200);
+        const { id } = res.body as CreateConversationResponse;
+
+        try {
+          const fetched = await asAdmin.get(CONVERSATION_PATH(id), { responseType: 'json' });
+          expect(fetched).toHaveStatusCode(200);
+          const [created, added, ...rest] = (
+            (fetched.body as GetConversationResponse).events ?? []
+          ).filter(isActivityEvent);
+
+          expect(rest).toStrictEqual([]);
+          expect(created.type).toBe(ConversationActivityEventType.conversationCreated);
+          expect(added.type).toBe(ConversationActivityEventType.participantsAdded);
+          expect(added.actor).toStrictEqual(created.actor);
+          expect(added.data).toStrictEqual({ participants });
+        } finally {
+          await asAdmin.delete(CONVERSATION_PATH(id));
+        }
+      }
+    );
+
+    apiTest(
       'renaming records title_updated, and a same-title rename records nothing',
       async ({ asAdmin }) => {
         const before = await activityEvents(asAdmin);

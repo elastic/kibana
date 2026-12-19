@@ -69,7 +69,7 @@ export const ActivityLogContent: React.FC = () => {
     () =>
       rows.flatMap(({ event, triggeringUser }) => [
         ...(event.actor.type === EventActorType.user ? [event.actor.id] : []),
-        ...getEventParticipants(event).map(({ id }) => id),
+        ...getEventParticipants(event).flatMap(({ type, id }) => (type === 'user' ? [id] : [])),
         ...(triggeringUser ? [triggeringUser.id] : []),
       ]),
     [rows]

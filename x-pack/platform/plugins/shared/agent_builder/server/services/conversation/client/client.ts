@@ -45,6 +45,7 @@ import {
   isPublicConversation,
   isSteerMessageEvent,
   normalizeConversationAccessControl,
+  toConversationPrincipal,
   createBackgroundExecutionAlreadyReportedError,
   createBadRequestError,
   createConversationAlreadyExistsError,
@@ -1710,11 +1711,12 @@ class ConversationClientImpl implements ConversationClient {
         }
 
         const normalized = normalizeConversationAccessControl(current.access_control);
+        const owner = current.user.id ? toConversationPrincipal(current.user.id) : undefined;
         // Key format matches validateAccessControlEntries: `${type}:${id}`.
         const existingKeys = new Set([
           ...normalized.entries.map((e) => `${e.type}:${e.id}`),
           // The owner is never stored as an entry; treat them as implicitly present.
-          `user:${current.user.id}`,
+          ...(owner ? [`${owner.type}:${owner.id}`] : []),
         ]);
 
         // Dedupe the request by key and drop entries that are already present.
@@ -2533,21 +2535,39 @@ class ConversationClientImpl implements ConversationClient {
     const eventTimestamps = (conversation.events ?? []).map((event) => event.created_at);
     const createdAt = [now, ...eventTimestamps].sort()[0];
 
+    const initialAccessControl = normalizeConversationAccessControl(accessControl);
+    // A sub-agent child is attributed to the parent execution that spawned it; otherwise to its
+    // owner.
+    const envelope = this.activityEnvelope(
+      activity,
+      createdAt,
+      conversation.user ?? this.getUser()
+    );
+
     const conversationCreated = conversationCreatedEvent(
       {
         agent_id: conversation.agent_id,
-        access_mode: normalizeConversationAccessControl(accessControl).access_mode,
+        access_mode: initialAccessControl.access_mode,
         ...(templateId ? { template_id: templateId } : {}),
         ...(conversation.parent_conversation
           ? { parent_conversation_id: conversation.parent_conversation.id }
           : {}),
       },
-      // A sub-agent child is attributed to the parent execution that spawned it; otherwise to its
-      // owner.
-      this.activityEnvelope(activity, createdAt, conversation.user ?? this.getUser())
+      envelope
     );
 
-    return { createdAt, events: conversation.events, leadingEvents: [conversationCreated] };
+    // Log members added at creation as `participants_added`. `previous` uses the same access
+    // mode so that no `visibility_updated` event is logged.
+    const initialMembersAdded = accessControlChangeEvents(
+      { previous: { ...initialAccessControl, entries: [] }, next: initialAccessControl },
+      envelope
+    );
+
+    return {
+      createdAt,
+      events: conversation.events,
+      leadingEvents: [conversationCreated, ...initialMembersAdded],
+    };
   }
 }
 
@@ -2572,12 +2592,13 @@ export const validateAccessControlEntries = ({
   }
 
   const now = new Date().toISOString();
+  const owner = ownerId ? toConversationPrincipal(ownerId) : undefined;
   const seen = new Set<string>();
   const normalizedEntries: ConversationAccessControlEntry[] = [];
 
   for (const entry of entries) {
-    if (!entry || entry.type !== 'user') {
-      throw createBadRequestError('Each ACL entry requires a type of "user"');
+    if (!entry || (entry.type !== 'user' && entry.type !== 'service_account')) {
+      throw createBadRequestError('Each ACL entry requires a type of "user" or "service_account"');
     }
 
     if (typeof entry.id !== 'string' || entry.id.length === 0) {
@@ -2595,7 +2616,7 @@ export const validateAccessControlEntries = ({
     }
 
     // Owner access is keyed off document ownership, so an owner entry would be inert.
-    if (ownerId !== undefined && entry.id === ownerId) {
+    if (owner && entry.type === owner.type && entry.id === owner.id) {
       continue;
     }
 
