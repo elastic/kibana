@@ -12,11 +12,15 @@ import type { IUserStorageClient } from '@kbn/core-user-storage-common';
 import { ScopedUserStorage } from '../tokens';
 import { UserProfileRequiredError } from './user_profile_required_error';
 import {
-  MAX_OVERRIDES,
   OVERRIDES_KEY,
   READ_ALL_BEFORE_DEFAULT,
   READ_ALL_BEFORE_KEY,
+  SEEN_BEFORE_KEY,
+  seenBeforeSchema,
+  withMarkedRead,
+  withSeenAt,
   type ReadOverrides,
+  type SeenBeforeBySpace,
 } from '../storage/user_storage';
 
 /**
@@ -29,6 +33,12 @@ import {
 export interface NotificationReadState {
   overrides: ReadOverrides;
   readAllBefore: string;
+  /**
+   * When the user last opened the bell, per space id. Only the bell dot honors it, and only for
+   * the space it was opened in: items at or before it stay unread in the list but no longer count
+   * as new there.
+   */
+  seenBeforeBySpace?: SeenBeforeBySpace;
 }
 
 /**
@@ -48,21 +58,6 @@ export const isReadAt = (
     return override.read && copyMs <= Date.parse(override.markedAt);
   }
   return copyMs <= Date.parse(readAllBefore);
-};
-
-/** Keep the newest MAX_OVERRIDES entries, dropping the oldest by `markedAt`
- * Ensures the overrides object size stays within limits.
- */
-const boundOverrides = (overrides: ReadOverrides): ReadOverrides => {
-  const entries = Object.entries(overrides);
-  if (entries.length <= MAX_OVERRIDES) {
-    return overrides;
-  }
-  return Object.fromEntries(
-    entries
-      .sort(([, a], [, b]) => Date.parse(a.markedAt) - Date.parse(b.markedAt))
-      .slice(-MAX_OVERRIDES)
-  );
 };
 
 /** The caller's notification read state, backed by their own profile-scoped user storage. */
@@ -88,15 +83,21 @@ export class ReadStateService {
       return undefined;
     }
     try {
-      const [overrides, stored] = await Promise.all([
+      const [overrides, stored, seen] = await Promise.all([
         this.client.get<ReadOverrides>(OVERRIDES_KEY),
         this.client.get<string>(READ_ALL_BEFORE_KEY),
+        this.client.get<unknown>(SEEN_BEFORE_KEY),
       ]);
       const readAllBefore =
         typeof stored !== 'string' || !stored || stored === READ_ALL_BEFORE_DEFAULT
           ? await this.initializeReadHorizon()
           : stored;
-      return { overrides, readAllBefore };
+      const parsedSeen = seenBeforeSchema.safeParse(seen);
+      return {
+        overrides,
+        readAllBefore,
+        seenBeforeBySpace: parsedSeen.success ? parsedSeen.data : {},
+      };
     } catch (error) {
       this.logger.debug('Failed to fetch read state.', { error });
       return undefined;
@@ -110,11 +111,25 @@ export class ReadStateService {
   public async markRead(id: string): Promise<void> {
     const client = this.requireClient();
     const overrides = await client.get<ReadOverrides>(OVERRIDES_KEY);
-    // userStorage doesn't have consistency guarantee, so two concurrent marks from separate tabs
+    // userStorage doesn't have a consistency guarantee, so two concurrent marks from separate tabs
     // can lose one of the ids. This is a risk only for a single id, and will resolve itself
     // by the next mark-all-read or retry by the client.
-    const next = { ...overrides, [id]: { read: true, markedAt: new Date().toISOString() } };
-    await client.set(OVERRIDES_KEY, boundOverrides(next));
+    await client.set(OVERRIDES_KEY, withMarkedRead(overrides, id));
+  }
+
+  /**
+   * Record that the user opened the bell in a space, now. Only that space's unread dot honors it,
+   * and the list is unchanged. Other spaces keep their own markers.
+   */
+  public async markSeen(spaceId: string): Promise<string> {
+    const client = this.requireClient();
+    const seenAt = new Date().toISOString();
+    const parsed = seenBeforeSchema.safeParse(await client.get<unknown>(SEEN_BEFORE_KEY));
+    await client.set(
+      SEEN_BEFORE_KEY,
+      withSeenAt(parsed.success ? parsed.data : {}, spaceId, seenAt)
+    );
+    return seenAt;
   }
 
   /** Mark everything read up to now for the user. */

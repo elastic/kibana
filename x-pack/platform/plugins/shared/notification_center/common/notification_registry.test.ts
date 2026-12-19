@@ -12,6 +12,32 @@ import {
 } from './notification_registry_utils';
 
 describe('notification registry', () => {
+  it('registers the applications Notification Center is allowed to notify for', () => {
+    expect([...NOTIFICATION_NAMESPACES].sort()).toEqual([
+      'agents',
+      'alerts',
+      'cases',
+      'cloud',
+      'inference',
+      'reporting',
+      'workflows',
+    ]);
+  });
+
+  it('gives every namespace an icon and a pretty name', () => {
+    for (const namespace of Object.values(NOTIFICATION_REGISTRY)) {
+      expect(namespace.pretty_name.trim().length).toBeGreaterThan(0);
+      expect(namespace.icon.trim().length).toBeGreaterThan(0);
+    }
+    expect(NOTIFICATION_REGISTRY.inference.icon).toBe('machineLearningApp');
+    expect(NOTIFICATION_REGISTRY.agents.icon).toBe('productAgent');
+    expect(NOTIFICATION_REGISTRY.workflows.icon).toBe('workflow');
+    expect(NOTIFICATION_REGISTRY.alerts.icon).toBe('alert');
+    expect(NOTIFICATION_REGISTRY.cases.icon).toBe('casesApp');
+    expect(NOTIFICATION_REGISTRY.reporting.icon).toBe('reportingApp');
+    expect(NOTIFICATION_REGISTRY.cloud.icon).toBe('cloud');
+  });
+
   it('derives the namespace tuple from the registry keys', () => {
     expect([...NOTIFICATION_NAMESPACES].sort()).toEqual(Object.keys(NOTIFICATION_REGISTRY).sort());
   });

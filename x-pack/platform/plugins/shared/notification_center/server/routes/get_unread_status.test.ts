@@ -6,6 +6,7 @@
  */
 
 import { httpServerMock } from '@kbn/core/server/mocks';
+import type { SecurityServiceStart } from '@kbn/core/server';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import type { IUserStorageClient } from '@kbn/core-user-storage-common';
@@ -22,9 +23,17 @@ const createRoute = (client: IUserStorageClient | null) => {
   const esClient = elasticsearchServiceMock.createElasticsearchClient();
   const logger = loggingSystemMock.createLogger();
   const response = httpServerMock.createResponseFactory();
+  const request = httpServerMock.createKibanaRequest();
+  const security = {
+    authc: { getCurrentUser: jest.fn().mockReturnValue({ profile_uid: 'u_caller' }) },
+  } as unknown as SecurityServiceStart;
   const route = new GetUnreadStatusRoute(
     new UnreadStatusService(esClient, logger),
     new ReadStateService(client, logger),
+    security,
+    client,
+    logger,
+    request,
     response
   );
 
@@ -83,6 +92,8 @@ describe('GetUnreadStatusRoute', () => {
     await route.handle();
 
     expect(client.set).toHaveBeenCalledWith(READ_ALL_BEFORE_KEY, '2026-07-20T00:00:00.000Z');
-    expect(response.ok).toHaveBeenCalledWith({ body: { hasUnread: false } });
+    expect(response.ok).toHaveBeenCalledWith({
+      body: { hasUnread: false, unreadCount: 0, capped: false },
+    });
   });
 });

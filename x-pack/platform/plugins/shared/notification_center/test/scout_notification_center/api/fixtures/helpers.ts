@@ -13,6 +13,7 @@ import {
   GET_UNREAD_STATUS_PATH,
   MARK_READ_PATH,
   MARK_ALL_READ_PATH,
+  MARK_SEEN_PATH,
   NOTIFICATION_DATA_STREAM_NAME,
 } from './constants';
 
@@ -25,8 +26,10 @@ export interface NotificationDoc {
   namespace: string;
   type: string;
   title: string;
-  description: string;
   severity: Severity;
+  space_ids?: string[];
+  /** Target user profile uids. Absent means a system notification that names no user. */
+  profile_uid?: string[];
 }
 
 export const daysAgo = (days: number) =>
@@ -38,8 +41,8 @@ export const makeDoc = (id: string, overrides: Partial<NotificationDoc> = {}): N
   namespace: 'inference',
   type: 'modelStatus',
   title: `Title for ${id}`,
-  description: `Description for ${id}`,
   severity: 'info',
+  space_ids: ['*'],
   ...overrides,
 });
 
@@ -68,6 +71,16 @@ export const clearNotifications = async (esClient: Client, namespace: string) =>
   });
 };
 
+/** Remove seeded docs by `notification_id` prefix, for suites sharing a registry namespace. */
+export const clearNotificationsByIdPrefix = async (esClient: Client, prefix: string) => {
+  await esClient.deleteByQuery({
+    index: NOTIFICATION_DATA_STREAM_NAME,
+    refresh: true,
+    query: { prefix: { notification_id: prefix } },
+    conflicts: 'proceed',
+  });
+};
+
 export type QueryParams = Record<string, string | string[]>;
 
 /** apiClient takes no query option, so encode params into the path (arrays become repeated keys). */
@@ -83,24 +96,33 @@ const withQuery = (path: string, params?: QueryParams): string => {
   return query ? `${path}?${query}` : path;
 };
 
+/** Call a route as if from a Kibana space, through the `/s/<space>` prefix. */
+const inSpace = (path: string, spaceId?: string) => (spaceId ? `s/${spaceId}/${path}` : path);
+
 export const createHelpers = (authHeaderGetter: () => Record<string, string>) => {
   const headers = () => ({ ...INTERNAL_HEADERS, ...authHeaderGetter() });
 
   return {
-    getNotifications: (apiClient: ApiClientFixture, params?: QueryParams) =>
-      apiClient.get(withQuery(GET_NOTIFICATIONS_PATH, params), {
+    getNotifications: (apiClient: ApiClientFixture, params?: QueryParams, spaceId?: string) =>
+      apiClient.get(inSpace(withQuery(GET_NOTIFICATIONS_PATH, params), spaceId), {
         headers: headers(),
         responseType: 'json',
       }),
 
-    getUnreadStatus: (apiClient: ApiClientFixture) =>
-      apiClient.get(GET_UNREAD_STATUS_PATH, {
+    getUnreadStatus: (apiClient: ApiClientFixture, spaceId?: string) =>
+      apiClient.get(inSpace(GET_UNREAD_STATUS_PATH, spaceId), {
         headers: headers(),
         responseType: 'json',
       }),
 
     markRead: (apiClient: ApiClientFixture, body: unknown) =>
       apiClient.post(MARK_READ_PATH, { headers: headers(), body, responseType: 'json' }),
+
+    markSeen: (apiClient: ApiClientFixture, spaceId?: string) =>
+      apiClient.post(inSpace(MARK_SEEN_PATH, spaceId), {
+        headers: headers(),
+        responseType: 'json',
+      }),
 
     markAllRead: (apiClient: ApiClientFixture) =>
       apiClient.post(MARK_ALL_READ_PATH, { headers: headers(), responseType: 'json' }),

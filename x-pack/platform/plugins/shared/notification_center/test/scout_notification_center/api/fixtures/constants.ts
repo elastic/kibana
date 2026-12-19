@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-/** Every NC route is `access: 'internal'`. */
+/** Every NC route is `access: 'internal'` and unversioned. */
 export const INTERNAL_HEADERS = {
   'kbn-xsrf': 'scout',
   'x-elastic-internal-origin': 'kibana',
@@ -18,5 +18,7 @@ export const GET_NOTIFICATIONS_PATH = 'internal/notification_center/notification
 export const GET_UNREAD_STATUS_PATH = 'internal/notification_center/notifications/_unread_status';
 export const MARK_READ_PATH = 'internal/notification_center/notifications/_mark_read';
 export const MARK_ALL_READ_PATH = 'internal/notification_center/notifications/_mark_all_read';
+
+export const MARK_SEEN_PATH = 'internal/notification_center/notifications/_mark_seen';
 
 export const NOTIFICATION_DATA_STREAM_NAME = '.kibana-notifications';
