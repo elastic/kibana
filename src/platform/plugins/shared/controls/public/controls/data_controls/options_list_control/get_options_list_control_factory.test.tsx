@@ -13,7 +13,8 @@ import type { DataView } from '@kbn/data-views-plugin/common';
 import { createStubDataView } from '@kbn/data-views-plugin/common/data_view.stub';
 import { render, waitFor } from '@testing-library/react';
 
-import { coreServices, dataViewsService } from '../../../services/kibana_services';
+import { dataService, dataViewsService } from '../../../services/kibana_services';
+import { emptyDslResponse } from '../../../services/mocks';
 import { getMockedFinalizeApi } from '../../mocks/control_mocks';
 import { getOptionsListControlFactory } from './get_options_list_control_factory';
 import type { DataControlState, OptionsListDSLControlState } from '@kbn/controls-schemas';
@@ -332,10 +333,7 @@ describe('Options List Control Api', () => {
 
     beforeEach(() => {
       // a failed suggestions request is a blocking error, so make sure requests succeed
-      fetchSpy = jest.spyOn(coreServices.http, 'fetch').mockResolvedValue({
-        suggestions: [],
-        totalCardinality: 0,
-      });
+      fetchSpy = jest.spyOn(dataService.search, 'dsl').mockResolvedValue(emptyDslResponse);
     });
 
     afterEach(() => {

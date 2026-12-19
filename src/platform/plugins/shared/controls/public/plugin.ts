@@ -14,7 +14,7 @@ import { registerOptionsListControl } from './controls/data_controls/options_lis
 import { registerRangeSliderControl } from './controls/data_controls/range_slider/register_range_slider_control';
 import { registerESQLControl } from './controls/esql_control/register_esql_control';
 import { registerTimeSliderControl } from './controls/timeslider_control/register_timeslider_control';
-import { setKibanaServices } from './services/kibana_services';
+import { setAutocompleteSettings, setKibanaServices } from './services/kibana_services';
 import type { ControlsPluginSetupDeps, ControlsPluginStartDeps } from './types';
 
 export class ControlsPlugin implements Plugin<
@@ -25,9 +25,9 @@ export class ControlsPlugin implements Plugin<
 > {
   public setup(
     _coreSetup: CoreSetup<ControlsPluginStartDeps>,
-    _setupPlugins: ControlsPluginSetupDeps
+    { embeddable, kql }: ControlsPluginSetupDeps
   ) {
-    const { embeddable } = _setupPlugins;
+    setAutocompleteSettings(kql.autocomplete.getAutocompleteSettings());
 
     registerOptionsListControl(embeddable);
     registerRangeSliderControl(embeddable);

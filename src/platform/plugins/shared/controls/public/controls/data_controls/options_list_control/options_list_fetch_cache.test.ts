@@ -8,8 +8,8 @@
  */
 
 import type { IEsqlSearchResult } from '@kbn/search-types';
-import { setStubKibanaServices } from '../../../services/mocks';
-import { coreServices, dataService } from '../../../services/kibana_services';
+import { dataService } from '../../../services/kibana_services';
+import { emptyDslResponse, setStubKibanaServices } from '../../../services/mocks';
 import { OptionsListFetchCache } from './options_list_fetch_cache';
 
 const esqlResponse = (values: string[]): IEsqlSearchResult => ({
@@ -17,7 +17,7 @@ const esqlResponse = (values: string[]): IEsqlSearchResult => ({
 });
 
 describe('OptionsListFetchCache', () => {
-  let fetchSpy: jest.SpyInstance;
+  let dslSpy: jest.SpyInstance;
   let esqlSpy: jest.SpyInstance;
 
   beforeAll(() => {
@@ -25,16 +25,20 @@ describe('OptionsListFetchCache', () => {
   });
 
   beforeEach(() => {
-    fetchSpy = jest.spyOn(coreServices.http, 'fetch').mockResolvedValue({
-      suggestions: [{ value: 'a' }],
-      totalCardinality: 1,
-      invalidSelections: [],
+    dslSpy = jest.spyOn(dataService.search, 'dsl').mockResolvedValue({
+      rawResponse: {
+        ...emptyDslResponse.rawResponse,
+        aggregations: {
+          suggestions: { buckets: [{ key: 'a', doc_count: 3 }] },
+          unique_terms: { value: 1 },
+        },
+      },
     });
     esqlSpy = jest.spyOn(dataService.search, 'esql').mockResolvedValue(esqlResponse(['a']));
   });
 
   afterEach(() => {
-    fetchSpy.mockRestore();
+    dslSpy.mockRestore();
     esqlSpy.mockRestore();
   });
 
@@ -69,11 +73,100 @@ describe('OptionsListFetchCache', () => {
     ...overrides,
   });
 
-  const okSuggestionsResponse = {
-    suggestions: [{ value: 'a' }],
-    totalCardinality: 1,
-    invalidSelections: [] as string[],
-  };
+  it('fetches and validates DSL suggestions in the dashboard session', async () => {
+    const cache = new OptionsListFetchCache();
+    const { signal } = new AbortController();
+    const filters = [phraseFilter('environment', 'prod')];
+    const request = baseDslRequest({ filters, selectedOptions: ['a'], projectRouting: '_alias:*' });
+
+    const response = await cache.runFetchRequest(request, signal, undefined, 'session-1');
+
+    expect(dslSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        index: 'logs-*',
+        projectRouting: '_alias:*',
+        size: 0,
+        query: { bool: { filter: filters } },
+        aggs: expect.objectContaining({
+          suggestions: expect.anything(),
+          globalValidation: expect.anything(),
+        }),
+        timeout: '1000ms',
+        terminate_after: 100000,
+      }),
+      expect.objectContaining({ sessionId: 'session-1', abortSignal: signal })
+    );
+    expect(response).toEqual({
+      suggestions: [{ value: 'a', docCount: 3 }],
+      totalCardinality: 1,
+      invalidSelections: [],
+      isPartial: false,
+    });
+  });
+
+  it('runs the same DSL request again for a new dashboard session', async () => {
+    const cache = new OptionsListFetchCache();
+    const { signal } = new AbortController();
+
+    await cache.runFetchRequest(baseDslRequest(), signal, undefined, 'session-1');
+    await cache.runFetchRequest(baseDslRequest(), signal, undefined, 'session-2');
+
+    expect(dslSpy).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({ sessionId: 'session-2' })
+    );
+  });
+
+  it.each([
+    { action: 'typing', overrides: { searchString: 'host' } },
+    { action: 'loading more', overrides: { size: 20 } },
+  ])('keeps DSL requests for $action out of the dashboard session', async ({ overrides }) => {
+    const cache = new OptionsListFetchCache();
+    const { signal } = new AbortController();
+
+    await cache.runFetchRequest(baseDslRequest(overrides), signal, undefined, 'session-1');
+
+    expect(dslSpy.mock.calls[0][1].sessionId).toBeUndefined();
+  });
+
+  it('fetches DSL suggestions independently when restoring a background search', async () => {
+    const cache = new OptionsListFetchCache();
+    const { signal } = new AbortController();
+    jest.mocked(dataService.search.session.getSearchOptions).mockReturnValueOnce({
+      sessionId: 'stored',
+      isRestore: true,
+      isStored: true,
+    });
+
+    await cache.runFetchRequest(baseDslRequest(), signal, undefined, 'stored');
+
+    expect(dslSpy.mock.calls[0][1].sessionId).toBeUndefined();
+  });
+
+  it('omits both autocomplete limits when the control can run past the timeout', async () => {
+    const cache = new OptionsListFetchCache();
+    const request = baseDslRequest({ runPastTimeout: true });
+
+    await cache.runFetchRequest(request, new AbortController().signal);
+
+    const [params] = dslSpy.mock.calls[0];
+    expect(params).not.toHaveProperty('timeout');
+    expect(params).not.toHaveProperty('terminate_after');
+  });
+
+  it('does not reuse an empty timeout response from the local DSL cache', async () => {
+    const cache = new OptionsListFetchCache();
+    const { signal } = new AbortController();
+    dslSpy.mockResolvedValueOnce({
+      rawResponse: { ...emptyDslResponse.rawResponse, timed_out: true },
+    });
+
+    const response = await cache.runFetchRequest(baseDslRequest(), signal);
+    expect(response).toMatchObject({ isPartial: true, suggestions: [] });
+
+    await cache.runFetchRequest(baseDslRequest(), signal);
+    expect(dslSpy).toHaveBeenCalledTimes(2);
+  });
 
   it('runs ES|QL requests in the browser with the pre-built filter', async () => {
     const cache = new OptionsListFetchCache();
@@ -81,7 +174,7 @@ describe('OptionsListFetchCache', () => {
 
     await cache.runFetchRequest(baseEsqlRequest({ filter }), new AbortController().signal);
 
-    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(dslSpy).not.toHaveBeenCalled();
     expect(esqlSpy).toHaveBeenCalledWith(
       expect.objectContaining({ query: 'FROM logs | KEEP host', filter }),
       expect.objectContaining({ abortSignal: expect.any(AbortSignal) })
@@ -130,7 +223,6 @@ describe('OptionsListFetchCache', () => {
 
   describe('CPS project routing', () => {
     it('refetches when the DSL project routing changes between calls', async () => {
-      fetchSpy.mockResolvedValue(okSuggestionsResponse);
       const cache = new OptionsListFetchCache();
 
       await cache.runFetchRequest(
@@ -142,11 +234,10 @@ describe('OptionsListFetchCache', () => {
         new AbortController().signal
       );
 
-      expect(fetchSpy).toHaveBeenCalledTimes(2);
+      expect(dslSpy).toHaveBeenCalledTimes(2);
     });
 
     it('serves the cached response when the DSL project routing is unchanged', async () => {
-      fetchSpy.mockResolvedValueOnce(okSuggestionsResponse);
       const cache = new OptionsListFetchCache();
 
       await cache.runFetchRequest(
@@ -158,7 +249,7 @@ describe('OptionsListFetchCache', () => {
         new AbortController().signal
       );
 
-      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(dslSpy).toHaveBeenCalledTimes(1);
     });
 
     it('refetches when the ES|QL project routing changes between calls', async () => {
