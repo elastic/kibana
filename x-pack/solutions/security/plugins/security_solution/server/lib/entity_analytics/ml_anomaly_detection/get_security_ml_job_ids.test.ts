@@ -13,6 +13,7 @@ import { makeModuleJob } from './test_helpers';
 const soClient = savedObjectsClientMock.create();
 const request = httpServerMock.createKibanaRequest();
 let mockListModulesFn: jest.Mock;
+let mockJobsFn: jest.Mock;
 let mockMl: MlPluginSetup;
 
 const securityJob = makeModuleJob('security-job', { groups: ['security', 'authentication'] });
@@ -24,8 +25,13 @@ beforeEach(() => {
   mockListModulesFn = jest
     .fn()
     .mockResolvedValue([{ jobs: [securityJob, otherJob] }, { jobs: [legacyJob, ungroupedJob] }]);
+  mockJobsFn = jest.fn().mockResolvedValue({
+    count: 3,
+    jobs: [{ job_id: 'security-job' }, { job_id: 'legacy-job' }, { job_id: 'apm-job' }],
+  });
   mockMl = {
     modulesProvider: jest.fn().mockReturnValue({ listModules: mockListModulesFn }),
+    anomalyDetectorsProvider: jest.fn().mockReturnValue({ jobs: mockJobsFn }),
   } as unknown as MlPluginSetup;
 });
 
@@ -57,5 +63,14 @@ describe('getSecurityMlJobIds', () => {
     const jobIds = await getSecurityMlJobIds({ ml: mockMl, request, soClient });
 
     expect(jobIds).toEqual(['security-job', 'legacy-job']);
+  });
+
+  it('excludes security module jobs which are not installed in the current space', async () => {
+    mockJobsFn.mockResolvedValue({ count: 1, jobs: [{ job_id: 'legacy-job' }] });
+
+    const jobIds = await getSecurityMlJobIds({ ml: mockMl, request, soClient });
+
+    expect(mockMl.anomalyDetectorsProvider).toHaveBeenCalledWith(request, soClient);
+    expect(jobIds).toEqual(['legacy-job']);
   });
 });

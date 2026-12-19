@@ -197,7 +197,7 @@ export const getEntityAnomalyOverview = async ({
           },
         },
       },
-      []
+      resolvedJobIds
     );
 
     aggs = resp.aggregations as unknown as OverviewAggs | undefined;
