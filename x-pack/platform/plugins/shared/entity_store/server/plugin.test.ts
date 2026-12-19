@@ -48,6 +48,7 @@ describe('EntityStorePlugin entity definition registry', () => {
   let plugin: EntityStorePlugin;
   let initializerContext: ReturnType<typeof coreMock.createPluginInitializerContext>;
   let setupContract: EntityStoreSetupContract;
+  let setupPlugins: EntityStoreSetupPlugins;
   let startPlugins: EntityStoreStartPlugins;
 
   const startPlugin = (): EntityStoreStartContract =>
@@ -56,7 +57,7 @@ describe('EntityStorePlugin entity definition registry', () => {
   beforeEach(() => {
     initializerContext = coreMock.createPluginInitializerContext();
     plugin = new EntityStorePlugin(initializerContext);
-    const setupPlugins: EntityStoreSetupPlugins = {
+    setupPlugins = {
       taskManager: taskManagerMock.createSetup(),
       spaces: spacesMock.createSetup(),
       encryptedSavedObjects: encryptedSavedObjectsMock.createSetup(),
@@ -232,6 +233,24 @@ describe('EntityStorePlugin entity definition registry', () => {
       expect(loggingSystemMock.collect(initializerContext.logger).error).toContainEqual([
         expect.stringContaining('Failed to schedule latest index mappings migration: tm down'),
       ]);
+    });
+  });
+
+  describe('managed workflows', () => {
+    it('registers as the owner of its managed workflows at setup', () => {
+      expect(setupPlugins.workflowsExtensions.registerManagedWorkflowOwner).toHaveBeenCalledWith(
+        'entityStore'
+      );
+    });
+
+    it('upgrades its installed managed workflows at start', async () => {
+      startPlugin();
+
+      const { initManagedWorkflowsClient } = startPlugins.workflowsExtensions;
+      expect(initManagedWorkflowsClient).toHaveBeenCalledWith('entityStore');
+      const managedWorkflowsClient = await jest.mocked(initManagedWorkflowsClient).mock.results[0]
+        .value;
+      expect(managedWorkflowsClient.ready).toHaveBeenCalledTimes(1);
     });
   });
 });

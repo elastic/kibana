@@ -1,0 +1,345 @@
+version: '1'
+name: 'Entity relationship maintainer: owns (Entra ID)'
+description: 'Finds the registered owners of each device in the Entra ID device inventory and writes the devices to their owners in the Entity Store as owns relationships.'
+# Installed switched off. Enabling it is what schedules the trigger. Runs read and write as the
+# service account in `settings.run_as`, not as the user who enabled it.
+enabled: false
+tags:
+  - security
+  - entity-analytics
+  - entity-store
+  - entity-relationships
+  - entity-maintainer
+settings:
+  # Replaced with the Entity Store maintainers service account when the workflow is installed in a
+  # space.
+  run_as: __SERVICE_ACCOUNT_ID__
+  timeout: '1h'
+  liquid:
+    renderLimit: 2000
+  concurrency:
+    key: entity-relationships-owns-entra-id
+    strategy: drop
+    max: 1
+  # Reports a failed run as telemetry; the engine restores the error afterwards, so the run still
+  # fails. The engine leaves `error` empty in a fallback, so the error is read from the steps that
+  # can fail the run; at most one has failed.
+  on-failure:
+    fallback:
+      - name: report_failure
+        type: entityStore.reportMaintainerRun
+        with:
+          maintainer_id: '{{ consts.maintainer_id }}'
+          source_id: '{{ consts.integration_id }}'
+          outcome: error
+          failed_stage: '{% if steps.probe.error %}source-probe{% elsif steps.query_actors.error %}fetch-actors{% elsif steps.query_targets.error %}fetch-targets{% elsif steps.update.error %}{{ steps.update.error.details.stage | default: "entity-write" }}{% endif %}'
+          error_type: '{{ steps.probe.error.type | default: steps.query_actors.error.type | default: steps.query_targets.error.type | default: steps.update.error.type | default: "" }}'
+          error_message: '{{ steps.probe.error.message | default: steps.query_actors.error.message | default: steps.query_targets.error.message | default: steps.update.error.message | default: "" | truncate: 500, "" }}'
+          iterations: '${{ variables.iterations | default: 0 }}'
+          truncated: false
+          scanned: '${{ variables.scanned | default: 0 }}'
+          qualified: '${{ variables.qualified | default: 0 }}'
+          applied: '${{ variables.applied | default: 0 }}'
+          dropped_not_in_store: '${{ variables.dropped_not_in_store | default: 0 }}'
+          failed: '${{ variables.failed | default: 0 }}'
+          metadata_docs_applied: '${{ variables.metadata_docs_applied | default: 0 }}'
+          metadata_docs_failed: '${{ variables.metadata_docs_failed | default: 0 }}'
+        on-failure:
+          continue: true
+consts:
+  maintainer_id: owns
+  integration_id: entityanalytics_entra_id
+  # Every run reads the documents of this window, by `@timestamp`.
+  lookback_window: now-30d
+  # Actors read per page. Also the row limit of the targets query, which returns one row per actor.
+  page_size: 3500
+  # The fields a page of actors is read by. The sources are named without dots so a page of buckets
+  # can be read with the Liquid `map` filter, which splits a name on dots.
+  actor_sources:
+    - device_registered_owners_mail:
+        terms:
+          field: device.registered_owners.mail
+          missing_bucket: true
+    - device_registered_owners_id:
+        terms:
+          field: device.registered_owners.id
+          missing_bucket: true
+    - device_registered_owners_user_principal_name:
+        terms:
+          field: device.registered_owners.user_principal_name
+          missing_bucket: true
+  # A device that names an owner. An owner is listed in each field it has a value for, so each value
+  # is its own bucket of a page. The probe and the page query read these documents.
+  source_filter:
+    bool:
+      filter:
+        - bool:
+            should:
+              - bool:
+                  must:
+                    - exists:
+                        field: device.registered_owners.mail
+                    - bool:
+                        must_not:
+                          term:
+                            device.registered_owners.mail: ''
+              - bool:
+                  must:
+                    - exists:
+                        field: device.registered_owners.id
+                    - bool:
+                        must_not:
+                          term:
+                            device.registered_owners.id: ''
+              - bool:
+                  must:
+                    - exists:
+                        field: device.registered_owners.user_principal_name
+                    - bool:
+                        must_not:
+                          term:
+                            device.registered_owners.user_principal_name: ''
+            minimum_should_match: 1
+        - exists:
+            field: host.id
+        - bool:
+            should:
+              - exists:
+                  field: device.registered_owners.mail
+              - exists:
+                  field: device.registered_owners.id
+              - exists:
+                  field: device.registered_owners.user_principal_name
+            minimum_should_match: 1
+outputs:
+  - name: outcome
+    type: string
+  - name: truncated
+    type: boolean
+  - name: iterations
+    type: number
+  - name: scanned
+    type: number
+  - name: qualified
+    type: number
+  - name: applied
+    type: number
+  - name: dropped_not_in_store
+    type: number
+  - name: failed
+    type: number
+  - name: metadata_docs_applied
+    type: number
+  - name: metadata_docs_failed
+    type: number
+triggers:
+  - type: scheduled
+    with:
+      every: '1d'
+  - type: manual
+steps:
+  # Variables are the only values that carry over from one page to the next.
+  - name: init
+    type: data.set
+    with:
+      has_more: true
+      index_missing: false
+      iterations: 0
+      scanned: 0
+      qualified: 0
+      applied: 0
+      dropped_not_in_store: 0
+      failed: 0
+      metadata_docs_applied: 0
+      metadata_docs_failed: 0
+      composite:
+        size: '${{ consts.page_size }}'
+        sources: '${{ consts.actor_sources }}'
+
+  # ---- Probe: is there a document to write relationships from ----
+  # A run with nothing to read ends here, without paging. A search over no shards found no index,
+  # which ends the run as `index_missing`. A failed probe fails the run.
+  - name: probe
+    type: elasticsearch.search
+    timeout: '60s'
+    with:
+      index: 'logs-entityanalytics_entra_id.device-{{ workflow.spaceId }}'
+      ignore_unavailable: true
+      size: 0
+      terminate_after: 1
+      track_total_hits: 1
+      query:
+        bool:
+          filter:
+            - range:
+                '@timestamp':
+                  gte: '{{ consts.lookback_window }}'
+                  lt: now
+            - '${{ consts.source_filter }}'
+
+  - name: has_source
+    type: if
+    condition: '${{ steps.probe.output.hits.total.value > 0 }}'
+    steps:
+      # One pass per page of actors. A run that is still paging at the limit ends as `partial`.
+      - name: pages
+        type: while
+        condition: '${{ variables.has_more }}'
+        max-iterations:
+          limit: 1000
+          on-limit: continue
+        steps:
+          # ---- Query: a page of actors ----
+          - name: query_actors
+            type: elasticsearch.search
+            timeout: '60s'
+            with:
+              index: 'logs-entityanalytics_entra_id.device-{{ workflow.spaceId }}'
+              # A missing index ends the run as `index_missing` instead of failing it.
+              ignore_unavailable: true
+              size: 0
+              query:
+                bool:
+                  filter:
+                    - range:
+                        '@timestamp':
+                          gte: '{{ consts.lookback_window }}'
+                          lt: now
+                    - '${{ consts.source_filter }}'
+              aggs:
+                actors:
+                  composite: '${{ variables.composite }}'
+
+          # Counted before the page is processed, so a run that fails on it still reports it. A
+          # page without an `after_key` is the last one, and a search over no shards found no
+          # index.
+          - name: count_actors
+            type: data.set
+            with:
+              iterations: '${{ variables.iterations | plus: 1 }}'
+              scanned: '${{ variables.scanned | plus: steps.query_actors.output.aggregations.actors.buckets.size }}'
+              index_missing: '${{ steps.query_actors.output._shards.total == 0 }}'
+              has_more: '${{ steps.query_actors.output.aggregations.actors.after_key != blank }}'
+              composite:
+                size: '${{ consts.page_size }}'
+                sources: '${{ consts.actor_sources }}'
+                after: '${{ steps.query_actors.output.aggregations.actors.after_key }}'
+
+          - name: has_actors
+            type: if
+            condition: '${{ steps.query_actors.output.aggregations.actors.buckets.size > 0 }}'
+            steps:
+              # ---- Query: the targets of each actor of the page ----
+              # A document names the owners of its own device, so the device is the target and each
+              # owner is an actor. An owner is keyed by its mail, its id and its user principal
+              # name, whichever the document holds: the three fields list their values
+              # independently, so the values are joined and expanded instead of ranked. A key that
+              # is not the id of an entity is counted as not in the store. The filter also matches
+              # devices through a value of another page, so a page can return owners it did not ask
+              # for. Both entity ids are made from one field each, not derived as the Entity Store
+              # derives them, so this is the Elasticsearch step, and the query sets
+              # `unmapped_fields` itself.
+              - name: query_targets
+                type: elasticsearch.esql.query
+                timeout: '60s'
+                with:
+                  filter:
+                    bool:
+                      filter:
+                        - range:
+                            '@timestamp':
+                              gte: '{{ consts.lookback_window }}'
+                              lt: now
+                        - bool:
+                            should:
+                              - terms:
+                                  device.registered_owners.mail: '${{ steps.query_actors.output.aggregations.actors.buckets | map: "key" | map: "device_registered_owners_mail" | compact | uniq }}'
+                              - terms:
+                                  device.registered_owners.id: '${{ steps.query_actors.output.aggregations.actors.buckets | map: "key" | map: "device_registered_owners_id" | compact | uniq }}'
+                              - terms:
+                                  device.registered_owners.user_principal_name: '${{ steps.query_actors.output.aggregations.actors.buckets | map: "key" | map: "device_registered_owners_user_principal_name" | compact | uniq }}'
+                            minimum_should_match: 1
+                  query: |
+                    SET unmapped_fields="nullify";
+                    FROM logs-entityanalytics_entra_id.device-{{ workflow.spaceId }}
+                    | WHERE host.id IS NOT NULL
+                        AND (device.registered_owners.mail IS NOT NULL OR device.registered_owners.id IS NOT NULL OR device.registered_owners.user_principal_name IS NOT NULL)
+                    | EVAL targetEntityId = CONCAT("host:", TO_STRING(host.id))
+                    | EVAL mailAndId = CASE(device.registered_owners.mail IS NULL, device.registered_owners.id, device.registered_owners.id IS NULL, device.registered_owners.mail, MV_APPEND(device.registered_owners.mail, device.registered_owners.id))
+                    | EVAL ownerKey = CASE(mailAndId IS NULL, device.registered_owners.user_principal_name, device.registered_owners.user_principal_name IS NULL, mailAndId, MV_APPEND(mailAndId, device.registered_owners.user_principal_name))
+                    | MV_EXPAND ownerKey
+                    | EVAL actorUserId = CONCAT("user:", ownerKey, "@entra_id")
+                    | WHERE COALESCE(actorUserId, "") != ""
+                        AND actorUserId != "user:@entra_id"
+                        AND actorUserId RLIKE ".+:.+@.+"
+                    | STATS owns = VALUES(targetEntityId) BY actorUserId
+                    | LIMIT {{ consts.page_size }}
+                    | KEEP actorUserId, owns
+
+              # ---- Update: the relationships of the actors that are in the Entity Store ----
+              - name: update
+                type: entityStore.updateRelationships
+                with:
+                  entity_source: '{{ consts.integration_id }}'
+                  lookback_window: '{{ consts.lookback_window }}'
+                  # A row is [actorUserId, owns]. VALUES() returns the targets of a relationship as
+                  # a list, a single target as a string and none as null; the step reads the
+                  # relationship of each column from its name and leaves a relationship without
+                  # targets as it is.
+                  columns: '${{ steps.query_targets.output.columns }}'
+                  values: '${{ steps.query_targets.output.values }}'
+
+              - name: count_writes
+                type: data.set
+                with:
+                  qualified: '${{ variables.qualified | plus: steps.query_targets.output.values.size }}'
+                  applied: '${{ variables.applied | plus: steps.update.output.updated }}'
+                  dropped_not_in_store: '${{ variables.dropped_not_in_store | plus: steps.update.output.not_found }}'
+                  failed: '${{ variables.failed | plus: steps.update.output.errors }}'
+                  metadata_docs_applied: '${{ variables.metadata_docs_applied | plus: steps.update.output.metadata_docs_applied }}'
+                  metadata_docs_failed: '${{ variables.metadata_docs_failed | plus: steps.update.output.metadata_docs_failed }}'
+    else:
+      - name: nothing_to_read
+        type: data.set
+        with:
+          has_more: false
+          index_missing: '${{ steps.probe.output._shards.total == 0 }}'
+
+  - name: summarize
+    type: data.set
+    with:
+      outcome: '{% if variables.index_missing %}index_missing{% elsif variables.has_more %}partial{% elsif variables.scanned == 0 %}empty{% else %}producing{% endif %}'
+
+  # ---- Telemetry: the summary of the run ----
+  - name: report
+    type: entityStore.reportMaintainerRun
+    with:
+      maintainer_id: '{{ consts.maintainer_id }}'
+      source_id: '{{ consts.integration_id }}'
+      outcome: '{{ variables.outcome }}'
+      iterations: '${{ variables.iterations }}'
+      truncated: '${{ variables.has_more }}'
+      scanned: '${{ variables.scanned }}'
+      qualified: '${{ variables.qualified }}'
+      applied: '${{ variables.applied }}'
+      dropped_not_in_store: '${{ variables.dropped_not_in_store }}'
+      failed: '${{ variables.failed }}'
+      metadata_docs_applied: '${{ variables.metadata_docs_applied }}'
+      metadata_docs_failed: '${{ variables.metadata_docs_failed }}'
+    # Telemetry never fails a run that wrote its relationships.
+    on-failure:
+      continue: true
+
+  - name: result
+    type: workflow.output
+    with:
+      outcome: '{{ variables.outcome }}'
+      truncated: '${{ variables.has_more }}'
+      iterations: '${{ variables.iterations }}'
+      scanned: '${{ variables.scanned }}'
+      qualified: '${{ variables.qualified }}'
+      applied: '${{ variables.applied }}'
+      dropped_not_in_store: '${{ variables.dropped_not_in_store }}'
+      failed: '${{ variables.failed }}'
+      metadata_docs_applied: '${{ variables.metadata_docs_applied }}'
+      metadata_docs_failed: '${{ variables.metadata_docs_failed }}'

@@ -1,0 +1,343 @@
+version: '1'
+name: 'Entity relationship maintainer: supervises (Google Workspace)'
+description: 'Finds the manager each user reports to in the Google Workspace directory and writes the users to their manager in the Entity Store as supervises relationships.'
+# Installed switched off. Enabling it is what schedules the trigger. Runs read and write as the
+# service account in `settings.run_as`, not as the user who enabled it.
+enabled: false
+tags:
+  - security
+  - entity-analytics
+  - entity-store
+  - entity-relationships
+  - entity-maintainer
+settings:
+  # Replaced with the Entity Store maintainers service account when the workflow is installed in a
+  # space.
+  run_as: __SERVICE_ACCOUNT_ID__
+  timeout: '1h'
+  liquid:
+    renderLimit: 2000
+  concurrency:
+    key: entity-relationships-supervises-google-workspace
+    strategy: drop
+    max: 1
+  # Reports a failed run as telemetry; the engine restores the error afterwards, so the run still
+  # fails. The engine leaves `error` empty in a fallback, so the error is read from the steps that
+  # can fail the run; at most one has failed.
+  on-failure:
+    fallback:
+      - name: report_failure
+        type: entityStore.reportMaintainerRun
+        with:
+          maintainer_id: '{{ consts.maintainer_id }}'
+          source_id: '{{ consts.integration_id }}'
+          outcome: error
+          failed_stage: '{% if steps.probe.error %}source-probe{% elsif steps.reset.error %}relationship-reset{% elsif steps.query_actors.error %}fetch-actors{% elsif steps.query_targets.error %}fetch-targets{% elsif steps.update.error %}{{ steps.update.error.details.stage | default: "entity-write" }}{% endif %}'
+          error_type: '{{ steps.probe.error.type | default: steps.reset.error.type | default: steps.query_actors.error.type | default: steps.query_targets.error.type | default: steps.update.error.type | default: "" }}'
+          error_message: '{{ steps.probe.error.message | default: steps.reset.error.message | default: steps.query_actors.error.message | default: steps.query_targets.error.message | default: steps.update.error.message | default: "" | truncate: 500, "" }}'
+          iterations: '${{ variables.iterations | default: 0 }}'
+          truncated: false
+          scanned: '${{ variables.scanned | default: 0 }}'
+          qualified: '${{ variables.qualified | default: 0 }}'
+          applied: '${{ variables.applied | default: 0 }}'
+          dropped_not_in_store: '${{ variables.dropped_not_in_store | default: 0 }}'
+          target_ids_not_in_store: '${{ variables.target_ids_not_in_store | default: 0 }}'
+          failed: '${{ variables.failed | default: 0 }}'
+          metadata_docs_applied: '${{ variables.metadata_docs_applied | default: 0 }}'
+          metadata_docs_failed: '${{ variables.metadata_docs_failed | default: 0 }}'
+        on-failure:
+          continue: true
+consts:
+  maintainer_id: supervises
+  integration_id: google_workspace
+  # Every run reads the documents of this window, by `@timestamp`.
+  lookback_window: now-30d
+  # Actors read per page. Also the row limit of the targets query, which returns one row per actor.
+  page_size: 3500
+  # The fields a page of actors is read by. The sources are named without dots so a page of buckets
+  # can be read with the Liquid `map` filter, which splits a name on dots.
+  actor_sources:
+    - google_workspace_users_manager_email:
+        terms:
+          field: google_workspace.users.manager_email
+          missing_bucket: true
+  # A user that names a manager. The directory is read again on every sync and `@timestamp` is the
+  # time of the sync, so the lookback window holds the syncs that still run. The probe and the page
+  # query read these documents.
+  source_filter:
+    bool:
+      should:
+        - bool:
+            must:
+              - exists:
+                  field: google_workspace.users.manager_email
+              - bool:
+                  must_not:
+                    term:
+                      google_workspace.users.manager_email: ''
+      minimum_should_match: 1
+outputs:
+  - name: outcome
+    type: string
+  - name: truncated
+    type: boolean
+  - name: iterations
+    type: number
+  - name: scanned
+    type: number
+  - name: qualified
+    type: number
+  - name: applied
+    type: number
+  - name: dropped_not_in_store
+    type: number
+  - name: target_ids_not_in_store
+    type: number
+  - name: failed
+    type: number
+  - name: metadata_docs_applied
+    type: number
+  - name: metadata_docs_failed
+    type: number
+triggers:
+  - type: scheduled
+    with:
+      every: '1d'
+  - type: manual
+steps:
+  # Variables are the only values that carry over from one page to the next.
+  - name: init
+    type: data.set
+    with:
+      has_more: true
+      index_missing: false
+      iterations: 0
+      scanned: 0
+      qualified: 0
+      applied: 0
+      dropped_not_in_store: 0
+      target_ids_not_in_store: 0
+      failed: 0
+      metadata_docs_applied: 0
+      metadata_docs_failed: 0
+      composite:
+        size: '${{ consts.page_size }}'
+        sources: '${{ consts.actor_sources }}'
+
+  # ---- Probe: is there a document to write relationships from ----
+  # A run with nothing to read ends here, without paging and without clearing: clearing is only safe
+  # when this run can write the relationships again. A search over no shards found no index, which
+  # ends the run as `index_missing`. A failed probe fails the run.
+  - name: probe
+    type: elasticsearch.search
+    timeout: '60s'
+    with:
+      index: 'logs-google_workspace.users-{{ workflow.spaceId }}'
+      ignore_unavailable: true
+      size: 0
+      terminate_after: 1
+      track_total_hits: 1
+      query:
+        bool:
+          filter:
+            - range:
+                '@timestamp':
+                  gte: '{{ consts.lookback_window }}'
+                  lt: now
+            - '${{ consts.source_filter }}'
+
+  - name: has_source
+    type: if
+    condition: '${{ steps.probe.output.hits.total.value > 0 }}'
+    steps:
+      # ---- Reset: clear the relationships this workflow wrote before ----
+      # The source reports every actor on each sync, so a target an actor no longer has is a
+      # relationship that ended. Updates only add, so the relationships are cleared here and
+      # written again by the pages below. A run that fails partway leaves them incomplete until
+      # the next run.
+      - name: reset
+        type: entityStore.clearRelationships
+        with:
+          entity_source: '{{ consts.integration_id }}'
+          relationships:
+            - supervises
+
+      # One pass per page of actors. A run that is still paging at the limit ends as `partial`.
+      - name: pages
+        type: while
+        condition: '${{ variables.has_more }}'
+        max-iterations:
+          limit: 1000
+          on-limit: continue
+        steps:
+          # ---- Query: a page of actors ----
+          - name: query_actors
+            type: elasticsearch.search
+            timeout: '60s'
+            with:
+              index: 'logs-google_workspace.users-{{ workflow.spaceId }}'
+              # A missing index ends the run as `index_missing` instead of failing it.
+              ignore_unavailable: true
+              size: 0
+              query:
+                bool:
+                  filter:
+                    - range:
+                        '@timestamp':
+                          gte: '{{ consts.lookback_window }}'
+                          lt: now
+                    - '${{ consts.source_filter }}'
+              aggs:
+                actors:
+                  composite: '${{ variables.composite }}'
+
+          # Counted before the page is processed, so a run that fails on it still reports it. A
+          # page without an `after_key` is the last one, and a search over no shards found no
+          # index.
+          - name: count_actors
+            type: data.set
+            with:
+              iterations: '${{ variables.iterations | plus: 1 }}'
+              scanned: '${{ variables.scanned | plus: steps.query_actors.output.aggregations.actors.buckets.size }}'
+              index_missing: '${{ steps.query_actors.output._shards.total == 0 }}'
+              has_more: '${{ steps.query_actors.output.aggregations.actors.after_key != blank }}'
+              composite:
+                size: '${{ consts.page_size }}'
+                sources: '${{ consts.actor_sources }}'
+                after: '${{ steps.query_actors.output.aggregations.actors.after_key }}'
+
+          - name: has_actors
+            type: if
+            condition: '${{ steps.query_actors.output.aggregations.actors.buckets.size > 0 }}'
+            steps:
+              - name: page_fields
+                type: data.set
+                with:
+                  page_google_workspace_users_manager_email: '${{ steps.query_actors.output.aggregations.actors.buckets | map: "key" | map: "google_workspace_users_manager_email" | compact | uniq }}'
+
+              # Every actor value of the page, as the parameters of the targets query.
+              - name: page_values
+                type: data.set
+                with:
+                  page_values: '${{ variables.page_google_workspace_users_manager_email | uniq }}'
+
+              # ---- Query: the targets of each actor of the page ----
+              # A document names the manager of its own user, so the user of the document is the
+              # target and the manager is the actor. The directory holds one document per user per
+              # sync, so each user is first reduced to the manager of its newest document. The field
+              # can hold several managers, which are expanded after that, and a manager is keyed by
+              # email. The rows are limited to the values of this page: an expanded value can belong
+              # to another page. The step derives the id of the user as the Entity Store does and
+              # drops the documents without one; `filter_documents` is off because the engine reads
+              # every document that names a manager.
+              - name: query_targets
+                type: entityStore.esqlQuery
+                timeout: '60s'
+                with:
+                  filter:
+                    bool:
+                      filter:
+                        - range:
+                            '@timestamp':
+                              gte: '{{ consts.lookback_window }}'
+                              lt: now
+                        - bool:
+                            should:
+                              - terms:
+                                  google_workspace.users.manager_email: '${{ variables.page_google_workspace_users_manager_email }}'
+                            minimum_should_match: 1
+                  params: '${{ variables.page_values }}'
+                  source: |
+                    FROM logs-google_workspace.users-{{ workflow.spaceId }}
+                    | WHERE google_workspace.users.manager_email IS NOT NULL
+                  entity_ids:
+                    - entity_type: user
+                      column: targetEntityId
+                      filter_documents: false
+                  commands: |
+                    | STATS managerKey = LAST(google_workspace.users.manager_email, @timestamp) BY targetEntityId
+                    | MV_EXPAND managerKey
+                    | WHERE managerKey != ""
+                    | EVAL actorUserId = CONCAT("user:", managerKey, "@google_workspace")
+                    | WHERE COALESCE(actorUserId, "") != ""
+                        AND actorUserId != "user:@google_workspace"
+                        AND actorUserId RLIKE ".+:.+@.+"
+                    | STATS supervises = VALUES(targetEntityId) BY actorUserId, managerKey
+                    | WHERE managerKey IN ({% for value in variables.page_values %}{% unless forloop.first %}, {% endunless %}?{% endfor %})
+                    | DROP managerKey
+                    | LIMIT {{ consts.page_size }}
+                    | KEEP actorUserId, supervises
+
+              # ---- Update: the relationships of the actors that are in the Entity Store ----
+              # A target is not always an entity of the store, so the targets that are not are left
+              # out.
+              - name: update
+                type: entityStore.updateRelationships
+                with:
+                  entity_source: '{{ consts.integration_id }}'
+                  lookback_window: '{{ consts.lookback_window }}'
+                  validate_target_ids: true
+                  # A row is [actorUserId, supervises]. VALUES() returns the targets of a
+                  # relationship as a list, a single target as a string and none as null; the step
+                  # reads the relationship of each column from its name and leaves a relationship
+                  # without targets as it is.
+                  columns: '${{ steps.query_targets.output.columns }}'
+                  values: '${{ steps.query_targets.output.values }}'
+
+              - name: count_writes
+                type: data.set
+                with:
+                  qualified: '${{ variables.qualified | plus: steps.query_targets.output.values.size }}'
+                  applied: '${{ variables.applied | plus: steps.update.output.updated }}'
+                  dropped_not_in_store: '${{ variables.dropped_not_in_store | plus: steps.update.output.not_found }}'
+                  target_ids_not_in_store: '${{ variables.target_ids_not_in_store | plus: steps.update.output.target_ids_not_in_store }}'
+                  failed: '${{ variables.failed | plus: steps.update.output.errors }}'
+                  metadata_docs_applied: '${{ variables.metadata_docs_applied | plus: steps.update.output.metadata_docs_applied }}'
+                  metadata_docs_failed: '${{ variables.metadata_docs_failed | plus: steps.update.output.metadata_docs_failed }}'
+    else:
+      - name: nothing_to_read
+        type: data.set
+        with:
+          has_more: false
+          index_missing: '${{ steps.probe.output._shards.total == 0 }}'
+
+  - name: summarize
+    type: data.set
+    with:
+      outcome: '{% if variables.index_missing %}index_missing{% elsif variables.has_more %}partial{% elsif variables.scanned == 0 %}empty{% else %}producing{% endif %}'
+
+  # ---- Telemetry: the summary of the run ----
+  - name: report
+    type: entityStore.reportMaintainerRun
+    with:
+      maintainer_id: '{{ consts.maintainer_id }}'
+      source_id: '{{ consts.integration_id }}'
+      outcome: '{{ variables.outcome }}'
+      iterations: '${{ variables.iterations }}'
+      truncated: '${{ variables.has_more }}'
+      scanned: '${{ variables.scanned }}'
+      qualified: '${{ variables.qualified }}'
+      applied: '${{ variables.applied }}'
+      dropped_not_in_store: '${{ variables.dropped_not_in_store }}'
+      target_ids_not_in_store: '${{ variables.target_ids_not_in_store }}'
+      failed: '${{ variables.failed }}'
+      metadata_docs_applied: '${{ variables.metadata_docs_applied }}'
+      metadata_docs_failed: '${{ variables.metadata_docs_failed }}'
+    # Telemetry never fails a run that wrote its relationships.
+    on-failure:
+      continue: true
+
+  - name: result
+    type: workflow.output
+    with:
+      outcome: '{{ variables.outcome }}'
+      truncated: '${{ variables.has_more }}'
+      iterations: '${{ variables.iterations }}'
+      scanned: '${{ variables.scanned }}'
+      qualified: '${{ variables.qualified }}'
+      applied: '${{ variables.applied }}'
+      dropped_not_in_store: '${{ variables.dropped_not_in_store }}'
+      target_ids_not_in_store: '${{ variables.target_ids_not_in_store }}'
+      failed: '${{ variables.failed }}'
+      metadata_docs_applied: '${{ variables.metadata_docs_applied }}'
+      metadata_docs_failed: '${{ variables.metadata_docs_failed }}'

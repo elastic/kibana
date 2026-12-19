@@ -18,6 +18,7 @@ import {
   registerGetMaintainers,
   registerInitMaintainers,
   registerRunMaintainer,
+  registerInstallRelationshipWorkflows,
   registerForceHistorySnapshot,
   registerSystemEventsSetup,
   registerEnableHistorySnapshot,
@@ -76,4 +77,5 @@ export function registerRoutes(router: EntityStorePluginRouter) {
   registerGetMaintainers(router);
   registerInitMaintainers(router);
   registerRunMaintainer(router);
+  registerInstallRelationshipWorkflows(router);
 }
