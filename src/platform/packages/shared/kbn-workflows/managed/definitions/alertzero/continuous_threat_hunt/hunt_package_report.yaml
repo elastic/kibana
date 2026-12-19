@@ -128,6 +128,11 @@ outputs:
   # Worker's run conclusion message.
   - name: summary
     type: string
+  # Behavior Hunt matches that nothing ties to the report, listed on this run's review
+  # recommendation. The Worker's run conclusion says they were flagged for review when this is
+  # above 0.
+  - name: unconfirmed_matches
+    type: number
 consts:
   # Temporary: service accounts have no display name, so the chat would show the raw account
   # id. Remove once they carry one (elastic/security-team#20422).
@@ -178,6 +183,7 @@ steps:
             mint_suppression: none
             coverage_kis_written: 0
             coverage_kis_skipped: 0
+            unlinked_matches: "${{ inputs.coverageGaps | where: 'reason', 'unlinked_to_report' | size }}"
             investigation_id: "{{ inputs.investigationConversationId }}"
         - name: emit_package_failed
           type: workflow.output
@@ -371,13 +377,16 @@ steps:
         {{ no_hit_lead }} Packaging closed this Investigation as other rather than benign, because the report is retired without a finished hunt{% if packaged.coverage.written != nil and packaged.coverage.written != empty %}; recorded {{ packaged.coverage.written | size }} coverage knowledge item{% if packaged.coverage.written.size != 1 %}s{% endif %} for Detection Watch{% endif %}.
         {% elsif packaged.dismiss == true -%}
         {% assign nothing_searched = inputs.coverageGaps | where: 'reason', 'nothing_searched' | size -%}
-        No confirmed hits, so packaging closed this Investigation as {% if inputs.huntStatus == 'retired_incomplete' and nothing_searched > 0 %}other rather than benign, because no search ran and the report is retired without one{% elsif inputs.huntStatus == 'retired_incomplete' %}other rather than benign, because part of the report could not be searched and the report is retired without a full search{% else %}benign{% endif %}{% if inputs.huntStatus == 'retired_incomplete' and nothing_searched == 0 %}{% if inputs.coverageGaps != nil and inputs.coverageGaps != empty %}; the Investigation summary names what was not searched{% endif %}{% endif %}{% if packaged.coverage.written != nil and packaged.coverage.written != empty %}{% if inputs.huntStatus == 'retired_incomplete' %}; recorded{% else %} and recorded{% endif %} {{ packaged.coverage.written | size }} coverage knowledge item{% if packaged.coverage.written.size != 1 %}s{% endif %} for Detection Watch{% endif %}.
+        {% assign gap_count = inputs.coverageGaps | size -%}
+        {% assign unlinked = inputs.coverageGaps | where: 'reason', 'unlinked_to_report' | size -%}
+        No confirmed hits, so packaging closed this Investigation as {% if inputs.huntStatus == 'retired_incomplete' and nothing_searched > 0 %}other rather than benign, because no search ran and the report is retired without one{% elsif inputs.huntStatus == 'retired_incomplete' and unlinked > 0 and unlinked == gap_count %}other rather than benign, because some queries matched events that could not be tied to the report{% elsif inputs.huntStatus == 'retired_incomplete' %}other rather than benign, because part of the report could not be searched{% if unlinked > 0 %}, some queries matched events that could not be tied to the report,{% endif %} and the report is retired without a full search{% else %}benign{% endif %}{% if inputs.huntStatus == 'retired_incomplete' and nothing_searched == 0 %}{% if inputs.coverageGaps != nil and inputs.coverageGaps != empty %}; the Investigation summary names {% if unlinked == gap_count %}them{% elsif unlinked > 0 %}both{% else %}what was not searched{% endif %}{% endif %}{% endif %}{% if packaged.coverage.written != nil and packaged.coverage.written != empty %}{% if inputs.huntStatus == 'retired_incomplete' %}; recorded{% else %} and recorded{% endif %} {{ packaged.coverage.written | size }} coverage knowledge item{% if packaged.coverage.written.size != 1 %}s{% endif %} for Detection Watch{% endif %}.
         {% elsif packaged.mintSuppression == 'check_failed' -%}
         This run found something mint-worthy, but packaging could not verify which Proposals already exist, so no new one was created this time{% if packaged.coverage.written != nil and packaged.coverage.written != empty %}; recorded {{ packaged.coverage.written | size }} coverage knowledge item{% if packaged.coverage.written.size != 1 %}s{% endif %} for Detection Watch{% endif %}. The next scheduled sweep will not retry this report on its own -- this run's hunt already marked it hunted -- so a manual run targeting this reportId is what actually retries it.
         {% elsif packaged.proposals == empty and coveredCount > 0 -%}
         This run found something mint-worthy, but every proposal it would have raised already exists, so none was created{% if convergedCount > 0 %}: {{ convergedCount }} {% if convergedCount == 1 %}was{% else %}were{% endif %} raised by another Investigation (the journal says where){% endif %}{% if alreadyOpen > 0 %}{% if convergedCount > 0 %} and {% else %}: {% endif %}{{ alreadyOpen }} {% if alreadyOpen == 1 %}is{% else %}are{% endif %} already open on this Investigation{% endif %}{% if packaged.coverage.written != nil and packaged.coverage.written != empty %}; also recorded {{ packaged.coverage.written | size }} coverage knowledge item{% if packaged.coverage.written.size != 1 %}s{% endif %} for Detection Watch{% endif %}.
         {% else -%}
-        Packaging prepared {{ packaged.proposals | size }} proposal{% if packaged.proposals.size != 1 %}s{% endif %} for analyst review and launched an approval gate for each; the gate is what creates the Proposal.{% if variables.dispatch_failed_count > 0 %} {{ variables.dispatch_failed_count }} of the approval gates failed to launch.{% else %} The Investigation stays open until every gate is decided.{% endif %}
+        {% assign unconfirmed = packaged.unconfirmedMatches | default: 0 -%}
+        {% if unconfirmed > 0 %}{% if inputs.hasConfirmedHit != true %}No confirmed hits this run, but {% endif %}{{ unconfirmed }} {% if unconfirmed == 1 %}match that nothing ties to the report needs{% else %}matches that nothing ties to the report need{% endif %} review. {% endif %}Packaging prepared {{ packaged.proposals | size }} proposal{% if packaged.proposals.size != 1 %}s{% endif %} for analyst review and launched an approval gate for each; the gate is what creates the Proposal.{% if variables.dispatch_failed_count > 0 %} {{ variables.dispatch_failed_count }} of the approval gates failed to launch.{% else %} The Investigation stays open until every gate is decided.{% endif %}
         {% for bullet in packaged.proposalBullets -%}
           {{ bullet }}
         {% endfor -%}
@@ -429,6 +438,10 @@ steps:
         {%- endif -%}
       coverage_kis_written: "${{ steps.decide_and_package.output.coverage.written | size }}"
       coverage_kis_skipped: "${{ steps.decide_and_package.output.coverage.skipped | size }}"
+      # The matches flagged for review: ones nothing ties to the report and no confirmed finding
+      # corroborates. They are no hit, and a run that retires the report with any of them keeps
+      # the Investigation open for their review recommendation.
+      unlinked_matches: "${{ steps.decide_and_package.output.unconfirmedMatches | default: 0 }}"
       investigation_id: "{{ inputs.investigationConversationId }}"
 
   - name: emit_result
@@ -439,3 +452,4 @@ steps:
       stage: packaging
       reason: "{{ variables.package_reason }}"
       summary: "{{ variables.package_summary }}"
+      unconfirmed_matches: "${{ steps.decide_and_package.output.unconfirmedMatches | default: 0 }}"
