@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { Suspense, useMemo, useState } from 'react';
+import React, { Suspense, useCallback, useMemo, useState } from 'react';
 import {
   EuiFieldSearch,
   EuiFlexGroup,
@@ -19,12 +19,13 @@ import type { EuiBasicTableColumn } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import type { ExternalSourceType } from '@kbn/alerting-v2-schemas';
 import { ConnectorIconsMap } from '@kbn/connector-specs/icons';
-import { CoreStart, useService } from '@kbn/core-di-browser';
+import { useService } from '@kbn/core-di-browser';
 import { EXTERNAL_SOURCE_CONNECTOR_TYPE_IDS } from '../../../common/external_sources/external_source_connector_type_ids';
 import { useDeleteExternalSource } from '../../hooks/use_delete_external_source';
 import type { ExternalSourceListItem } from '../../hooks/use_fetch_external_sources';
-import { buildExternalSourceWebhookUrl } from '../../lib/external_sources/build_external_source_webhook_url';
+import { useGetExternalSourceWebhookUrl } from '../../hooks/use_get_external_source_webhook_url';
 import { UserCapabilities } from '../../services/user_capabilities';
+import { ExternalSourceFlyout } from '../external_source_form/external_source_flyout';
 import { DeleteExternalSourceConfirmModal } from './delete_external_source_confirm_modal';
 import { ExternalSourceActionsMenu } from './external_source_actions_menu';
 
@@ -50,9 +51,12 @@ const TypeIcon = ({ type }: { type: ExternalSourceType }) => {
 
 const getColumns = ({
   getWebhookUrl,
+  onEdit,
   onDelete,
 }: {
   getWebhookUrl: (item: ExternalSourceListItem) => string;
+  /** Edit is offered only when this is set. */
+  onEdit?: (item: ExternalSourceListItem) => void;
   /** Delete is offered only when this is set. */
   onDelete?: (item: ExternalSourceListItem) => void;
 }): Array<EuiBasicTableColumn<ExternalSourceListItem>> => [
@@ -86,6 +90,7 @@ const getColumns = ({
       <ExternalSourceActionsMenu
         sourceId={item.id}
         webhookUrl={getWebhookUrl(item)}
+        onEdit={onEdit ? () => onEdit(item) : undefined}
         onDelete={onDelete ? () => onDelete(item) : undefined}
       />
     ),
@@ -115,25 +120,22 @@ interface ExternalSourcesTableProps {
 
 /** The external sources of the current space, searched by name, sorted and paged in the browser. */
 export const ExternalSourcesTable = ({ items, isLoading, error }: ExternalSourcesTableProps) => {
-  const { basePath } = useService(CoreStart('http'));
+  const getWebhookUrl = useGetExternalSourceWebhookUrl();
   const canWriteAlerts = useService(UserCapabilities).canWrite('alerts');
   const { mutate: deleteExternalSource, isLoading: isDeleting } = useDeleteExternalSource();
   const [searchText, setSearchText] = useState('');
+  const [sourceToEdit, setSourceToEdit] = useState<ExternalSourceListItem | null>(null);
   const [sourceToDelete, setSourceToDelete] = useState<ExternalSourceListItem | null>(null);
   const columns = useMemo(
     () =>
       getColumns({
-        getWebhookUrl: ({ type, connectorId }) =>
-          buildExternalSourceWebhookUrl({
-            basePath,
-            origin: window.location.origin,
-            type,
-            connectorId,
-          }),
+        getWebhookUrl,
+        onEdit: canWriteAlerts ? setSourceToEdit : undefined,
         onDelete: canWriteAlerts ? setSourceToDelete : undefined,
       }),
-    [basePath, canWriteAlerts]
+    [getWebhookUrl, canWriteAlerts]
   );
+  const closeEditFlyout = useCallback(() => setSourceToEdit(null), []);
   const rows = useMemo(() => filterExternalSourcesByName(items, searchText), [items, searchText]);
 
   const confirmDelete = () => {
@@ -178,6 +180,13 @@ export const ExternalSourcesTable = ({ items, isLoading, error }: ExternalSource
         }
         data-test-subj="externalSourcesTable"
       />
+      {sourceToEdit && (
+        <ExternalSourceFlyout
+          source={sourceToEdit}
+          onClose={closeEditFlyout}
+          onDone={closeEditFlyout}
+        />
+      )}
       {sourceToDelete && (
         <DeleteExternalSourceConfirmModal
           sourceName={sourceToDelete.name}

@@ -39,9 +39,37 @@ jest.mock('@kbn/core-di-browser', () => {
   };
 });
 
+jest.mock('../external_source_form/external_source_flyout', () => ({
+  ExternalSourceFlyout: ({
+    source,
+    onClose,
+  }: {
+    source?: { name: string };
+    onClose: () => void;
+  }) => (
+    <div data-test-subj="mockExternalSourceFlyout">
+      {source?.name}
+      <button type="button" data-test-subj="mockFlyoutClose" onClick={onClose}>
+        close
+      </button>
+    </div>
+  ),
+}));
+
+const listItem = (
+  overrides: Pick<ExternalSourceListItem, 'id' | 'name'> & Partial<ExternalSourceListItem>
+): ExternalSourceListItem => ({
+  type: 'datadog',
+  kind: 'alert',
+  tags: [],
+  routingTags: [],
+  connectorId: `connector-${overrides.id}`,
+  ...overrides,
+});
+
 const items: ExternalSourceListItem[] = [
-  { id: 'source-1', name: 'Production Datadog', type: 'datadog', connectorId: 'connector-1' },
-  { id: 'source-2', name: 'Staging', type: 'datadog', connectorId: 'connector-2' },
+  listItem({ id: 'source-1', name: 'Production Datadog' }),
+  listItem({ id: 'source-2', name: 'Staging' }),
 ];
 
 const renderTable = (tableItems: ExternalSourceListItem[] = items) =>
@@ -76,7 +104,7 @@ describe('ExternalSourcesTable', () => {
   });
 
   it.each(EXTERNAL_SOURCE_TYPES)('shows a label for the %s type', (type) => {
-    renderTable([{ id: 'source', name: 'Source', type, connectorId: 'connector' }]);
+    renderTable([listItem({ id: 'source', name: 'Source', type })]);
 
     expect(screen.getByTestId('externalSourceType-source').textContent?.trim()).toBeTruthy();
   });
@@ -89,11 +117,12 @@ describe('ExternalSourcesTable', () => {
     expect(screen.getByTestId('externalSourceActionsButton-source-2')).toBeInTheDocument();
   });
 
-  it('offers copying the webhook URL and deleting to a user who can write alerts', async () => {
+  it('offers editing, copying the webhook URL and deleting to a user who can write alerts', async () => {
     renderTable();
 
     await openActionsMenu('source-1');
 
+    expect(screen.getByTestId('externalSourceEditAction-source-1')).toHaveTextContent('Edit');
     expect(screen.getByTestId('externalSourceCopyWebhookUrlAction-source-1')).toHaveTextContent(
       'Copy webhook URL'
     );
@@ -107,7 +136,23 @@ describe('ExternalSourcesTable', () => {
     await openActionsMenu('source-1');
 
     expect(screen.getByTestId('externalSourceCopyWebhookUrlAction-source-1')).toBeInTheDocument();
+    expect(screen.queryByTestId('externalSourceEditAction-source-1')).not.toBeInTheDocument();
     expect(screen.queryByTestId('externalSourceDeleteAction-source-1')).not.toBeInTheDocument();
+  });
+
+  it('opens the edit flyout for the chosen external source and closes it', async () => {
+    renderTable();
+
+    expect(screen.queryByTestId('mockExternalSourceFlyout')).not.toBeInTheDocument();
+
+    await openActionsMenu('source-2');
+    await userEvent.click(screen.getByTestId('externalSourceEditAction-source-2'));
+
+    expect(screen.getByTestId('mockExternalSourceFlyout')).toHaveTextContent('Staging');
+
+    await userEvent.click(screen.getByTestId('mockFlyoutClose'));
+
+    expect(screen.queryByTestId('mockExternalSourceFlyout')).not.toBeInTheDocument();
   });
 
   it('deletes the external source after the user confirms', async () => {

@@ -17,14 +17,34 @@ import { MAX_DESCRIPTION_LENGTH, MAX_NAME_LENGTH } from '@kbn/alerting-v2-schema
 import { CoreStart } from '@kbn/core-di-browser';
 import { httpServiceMock } from '@kbn/core-http-browser-mocks';
 import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
+import type { ExternalSourceListItem } from '../../hooks/use_fetch_external_sources';
 import { createDiTestWrapper } from '../../test_utils/di_test_wrapper';
-import { CreateExternalSourceFlyout } from './create_external_source_flyout';
+import { ExternalSourceFlyout } from './external_source_flyout';
 
 const CREATED_SOURCE = { id: 'source-1', type: 'datadog', connector_id: 'connector-1' };
 
 type User = ReturnType<typeof userEvent.setup>;
 
-const renderFlyout = () => {
+const EXISTING_SOURCE: ExternalSourceListItem = {
+  id: 'source-1',
+  name: 'Production Datadog',
+  type: 'datadog',
+  kind: 'alert',
+  description: 'Owned by SRE',
+  tags: ['prod'],
+  routingTags: ['sre'],
+  connectorId: 'connector-1',
+};
+
+const UPDATED_SOURCE = {
+  id: 'source-1',
+  type: 'datadog',
+  kind: 'alert',
+  connector_id: 'connector-1',
+  metadata: { name: 'Datadog EU' },
+};
+
+const renderFlyout = (source?: ExternalSourceListItem) => {
   const http = httpServiceMock.createStartContract();
   const notifications = notificationServiceMock.createStartContract();
   const { Wrapper } = createDiTestWrapper((container) => {
@@ -34,7 +54,9 @@ const renderFlyout = () => {
   const onClose = jest.fn();
   const onDone = jest.fn();
 
-  render(<CreateExternalSourceFlyout onClose={onClose} onDone={onDone} />, { wrapper: Wrapper });
+  render(<ExternalSourceFlyout source={source} onClose={onClose} onDone={onDone} />, {
+    wrapper: Wrapper,
+  });
 
   return { http, notifications, onClose, onDone };
 };
@@ -81,7 +103,7 @@ const blurField = async (user: User) => {
 
 const TAG_TOO_LONG_ERROR = `Each tag must be no longer than ${MAX_TAG_LENGTH} characters.`;
 
-describe('CreateExternalSourceFlyout', () => {
+describe('ExternalSourceFlyout', () => {
   describe('validation', () => {
     it('keeps Connect disabled until the type and name are filled in', async () => {
       const user = userEvent.setup({ delay: null });
@@ -355,5 +377,194 @@ describe('CreateExternalSourceFlyout', () => {
 
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(onDone).not.toHaveBeenCalled();
+  });
+
+  describe('closing with unsaved changes', () => {
+    const getCloseModal = () => screen.queryByTestId('confirmExternalSourceCloseModal');
+
+    it('closes right away when nothing changed', async () => {
+      const user = userEvent.setup({ delay: null });
+      const { onClose } = renderFlyout(EXISTING_SOURCE);
+
+      await user.click(screen.getByTestId('externalSourceCancelButton'));
+
+      expect(getCloseModal()).not.toBeInTheDocument();
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it('asks before discarding an edit and keeps the changes when the user continues editing', async () => {
+      const user = userEvent.setup({ delay: null });
+      const { onClose } = renderFlyout(EXISTING_SOURCE);
+
+      await user.type(screen.getByTestId('externalSourceNameInput'), ' EU');
+      await user.click(screen.getByTestId('externalSourceCancelButton'));
+
+      const modal = screen.getByTestId('confirmExternalSourceCloseModal');
+      expect(modal).toHaveTextContent('Discard unsaved changes to source?');
+      expect(onClose).not.toHaveBeenCalled();
+
+      await user.click(within(modal).getByRole('button', { name: 'Continue editing' }));
+
+      expect(getCloseModal()).not.toBeInTheDocument();
+      expect(screen.getByTestId('externalSourceNameInput')).toHaveValue('Production Datadog EU');
+      expect(onClose).not.toHaveBeenCalled();
+    }, 30_000);
+
+    it('closes once the user confirms discarding the changes', async () => {
+      const user = userEvent.setup({ delay: null });
+      const { http, onClose, onDone } = renderFlyout(EXISTING_SOURCE);
+
+      await user.type(screen.getByTestId('externalSourceNameInput'), ' EU');
+      await user.click(screen.getByTestId('externalSourceCancelButton'));
+      await user.click(
+        within(screen.getByTestId('confirmExternalSourceCloseModal')).getByRole('button', {
+          name: 'Discard changes',
+        })
+      );
+
+      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(onDone).not.toHaveBeenCalled();
+      expect(http.patch).not.toHaveBeenCalled();
+    }, 30_000);
+
+    it('asks before discarding a source that is not connected yet', async () => {
+      const user = userEvent.setup({ delay: null });
+      const { onClose } = renderFlyout();
+
+      await user.type(screen.getByTestId('externalSourceNameInput'), 'Production Datadog');
+      await user.click(screen.getByTestId('externalSourceCancelButton'));
+
+      expect(getCloseModal()).toBeInTheDocument();
+      expect(onClose).not.toHaveBeenCalled();
+    }, 30_000);
+  });
+
+  describe('editing an external source', () => {
+    const getKindOption = (kind: string) =>
+      within(screen.getByTestId(`externalSourceKindInput-${kind}`)).getByRole('radio');
+
+    it('opens with the current values and the type and kind disabled', () => {
+      renderFlyout(EXISTING_SOURCE);
+
+      expect(screen.getByTestId('externalSourceFlyoutTitle')).toHaveTextContent('Edit source');
+      expect(getSubmitButton()).toHaveTextContent('Save');
+      const typeInput = getComboBoxSearchInput('externalSourceTypeInput');
+      expect(typeInput).toHaveValue('Datadog');
+      expect(typeInput).toBeDisabled();
+      expect(getKindOption('alert')).toBeDisabled();
+      expect(getKindOption('signal')).toBeDisabled();
+      expect(screen.getByTestId('externalSourceNameInput')).toHaveValue('Production Datadog');
+      expect(screen.getByTestId('externalSourceDescriptionInput')).toHaveValue('Owned by SRE');
+      expect(screen.getByTestId('externalSourceTagsInput')).toHaveTextContent('prod');
+      expect(screen.getByTestId('externalSourceRoutingTagsInput')).toHaveTextContent('sre');
+    });
+
+    it('shows the webhook URL of the source in the Credentials section, with a copy button', () => {
+      renderFlyout(EXISTING_SOURCE);
+
+      const credentials = screen.getByTestId('externalSourceCredentials');
+      const webhookUrl = within(credentials).getByTestId('externalSourceWebhookUrl');
+      expect(webhookUrl).toHaveAttribute('readonly');
+      expect((webhookUrl as HTMLInputElement).value).toContain('/connector-1');
+      expect(
+        within(credentials).getByTestId('externalSourceCopyWebhookUrlButton')
+      ).toBeInTheDocument();
+    });
+
+    it('keeps Save disabled until a value changes', async () => {
+      const user = userEvent.setup({ delay: null });
+      renderFlyout(EXISTING_SOURCE);
+
+      expect(getSubmitButton()).toBeDisabled();
+
+      await user.type(screen.getByTestId('externalSourceNameInput'), ' EU');
+
+      await waitFor(() => expect(getSubmitButton()).toBeEnabled());
+    }, 30_000);
+
+    it('patches the metadata, clearing what was emptied, and closes the flyout', async () => {
+      const user = userEvent.setup({ delay: null });
+      const { http, notifications, onClose, onDone } = renderFlyout(EXISTING_SOURCE);
+      http.patch.mockResolvedValueOnce(UPDATED_SOURCE);
+
+      const nameInput = screen.getByTestId('externalSourceNameInput');
+      await user.clear(nameInput);
+      await user.type(nameInput, 'Datadog EU');
+      await user.clear(screen.getByTestId('externalSourceDescriptionInput'));
+      await clearComboBox(user, 'externalSourceTagsInput');
+      await addComboBoxValues(user, 'externalSourceRoutingTagsInput', ['oncall']);
+      await blurField(user);
+      await user.click(getSubmitButton());
+
+      await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
+      expect(onClose).not.toHaveBeenCalled();
+      expect(http.post).not.toHaveBeenCalled();
+      expect(http.patch).toHaveBeenCalledTimes(1);
+      expect(http.patch).toHaveBeenCalledWith(
+        `${ALERTING_V2_INTERNAL_EXTERNAL_SOURCE_API_PATH}/source-1`,
+        {
+          body: JSON.stringify({
+            metadata: {
+              name: 'Datadog EU',
+              description: null,
+              tags: null,
+              routing_tags: ['sre', 'oncall'],
+            },
+          }),
+        }
+      );
+      expect(notifications.toasts.addSuccess).toHaveBeenCalledWith(
+        'Updated external source "Datadog EU"'
+      );
+    }, 30_000);
+
+    it('patches only the fields that changed', async () => {
+      const user = userEvent.setup({ delay: null });
+      const { http, onDone } = renderFlyout(EXISTING_SOURCE);
+      http.patch.mockResolvedValueOnce(UPDATED_SOURCE);
+
+      const nameInput = screen.getByTestId('externalSourceNameInput');
+      await user.clear(nameInput);
+      await user.type(nameInput, 'Datadog EU');
+      await blurField(user);
+      await user.click(getSubmitButton());
+
+      await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
+      expect(http.patch).toHaveBeenCalledWith(
+        `${ALERTING_V2_INTERNAL_EXTERNAL_SOURCE_API_PATH}/source-1`,
+        { body: JSON.stringify({ metadata: { name: 'Datadog EU' } }) }
+      );
+    }, 30_000);
+
+    it('closes without a request when the only edit is whitespace', async () => {
+      const user = userEvent.setup({ delay: null });
+      const { http, onDone } = renderFlyout(EXISTING_SOURCE);
+
+      await user.type(screen.getByTestId('externalSourceNameInput'), '   ');
+      await blurField(user);
+      await user.click(getSubmitButton());
+
+      await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
+      expect(http.patch).not.toHaveBeenCalled();
+    }, 30_000);
+
+    it('stays on the form when the source cannot be updated', async () => {
+      const user = userEvent.setup({ delay: null });
+      const { http, notifications, onDone } = renderFlyout(EXISTING_SOURCE);
+      http.patch.mockRejectedValueOnce(new Error('Not found'));
+
+      await user.type(screen.getByTestId('externalSourceNameInput'), ' EU');
+      await blurField(user);
+      await user.click(getSubmitButton());
+
+      await waitFor(() =>
+        expect(notifications.toasts.addError).toHaveBeenCalledWith(expect.any(Error), {
+          title: 'Failed to update the external source',
+        })
+      );
+      expect(screen.getByTestId('externalSourceNameInput')).toHaveValue('Production Datadog EU');
+      expect(getSubmitButton()).toBeEnabled();
+      expect(onDone).not.toHaveBeenCalled();
+    }, 30_000);
   });
 });
