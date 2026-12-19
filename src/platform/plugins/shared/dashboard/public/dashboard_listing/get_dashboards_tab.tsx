@@ -9,7 +9,6 @@
 
 import React, { useEffect, useMemo, useRef } from 'react';
 import type { KibanaContentListPageTab } from '@kbn/content-list-page';
-import type { TableListTabParentProps } from '@kbn/content-management-tabbed-table-list-view';
 import { FavoritesClient } from '@kbn/content-management-favorites-public';
 import { ContentListClientProvider } from '@kbn/content-list-provider-client';
 import { i18n } from '@kbn/i18n';
@@ -18,22 +17,14 @@ import { DASHBOARD_APP_ID } from '../../common/page_bundle_constants';
 import { DASHBOARD_SAVED_OBJECT_TYPE } from '../../common/constants';
 import { coreServices, usageCollectionService } from '../services/kibana_services';
 import { useDashboardListingTable } from './hooks/use_dashboard_listing_table';
-import type {
-  DashboardListingProps,
-  DashboardListingTab,
-  DashboardSavedObjectUserContent,
-} from './types';
+import type { DashboardListingProps } from './types';
 import { DashboardContentList } from './dashboard_content_list';
 
-export type GetDashboardListingTabsParams = Pick<
+type DashboardsTabProps = Pick<
   DashboardListingProps,
-  'goToDashboard' | 'getDashboardUrl' | 'useSessionStorageIntegration' | 'initialFilter' | 'getTabs'
+  'goToDashboard' | 'getDashboardUrl' | 'useSessionStorageIntegration' | 'initialFilter'
 > & {
-  refreshListBouncer?: boolean;
-};
-
-type TabContentProps = Omit<GetDashboardListingTabsParams, 'getTabs'> & {
-  parentProps: TableListTabParentProps<DashboardSavedObjectUserContent>;
+  importRefreshSignal?: boolean;
 };
 
 const RefetchOnImport = ({ signal }: { signal?: boolean }) => {
@@ -56,11 +47,8 @@ const DashboardsTabContent = ({
   getDashboardUrl,
   useSessionStorageIntegration,
   initialFilter,
-  refreshListBouncer,
-  parentProps,
-}: TabContentProps) => {
-  const { setPageDataTestSubject, onFetchSuccess } = parentProps;
-
+  importRefreshSignal,
+}: DashboardsTabProps) => {
   const { contentListProviderProps, emptyState, unsavedDashboardIds, refreshUnsavedDashboards } =
     useDashboardListingTable({
       goToDashboard,
@@ -87,17 +75,9 @@ const DashboardsTabContent = ({
     [contentListProviderProps.services, dashboardFavoritesClient]
   );
 
-  useEffect(() => {
-    setPageDataTestSubject('dashboardLandingPage');
-  }, [setPageDataTestSubject]);
-
   return (
-    <ContentListClientProvider
-      {...contentListProviderProps}
-      services={services}
-      onFetchSuccess={onFetchSuccess}
-    >
-      <RefetchOnImport signal={refreshListBouncer} />
+    <ContentListClientProvider {...contentListProviderProps} services={services}>
+      <RefetchOnImport signal={importRefreshSignal} />
       <DashboardContentList
         emptyState={emptyState}
         goToDashboard={goToDashboard}
@@ -108,44 +88,13 @@ const DashboardsTabContent = ({
   );
 };
 
-export const getDashboardListingTabs = ({
-  goToDashboard,
-  getDashboardUrl,
-  useSessionStorageIntegration,
-  initialFilter,
-  getTabs,
-  refreshListBouncer,
-}: GetDashboardListingTabsParams): DashboardListingTab[] => {
-  const commonProps = {
-    goToDashboard,
-    getDashboardUrl,
-    useSessionStorageIntegration,
-    initialFilter,
-    refreshListBouncer,
-  };
-
-  const dashboardsTab: DashboardListingTab = {
-    title: i18n.translate('dashboard.listing.tabs.dashboards.title', {
-      defaultMessage: 'Dashboards',
-    }),
-    id: DASHBOARD_APP_ID,
-    getTableList: (parentProps) => (
-      <DashboardsTabContent {...commonProps} parentProps={parentProps} />
-    ),
-  };
-  return [dashboardsTab, ...(getTabs?.() ?? [])];
-};
-
-/**
- * Adapts the listing tabs to `KibanaContentListPage.ActiveTab`. The Dashboards tab renders
- * synchronously; registered tabs resolve their legacy `getTableList` content asynchronously.
- */
-export const toContentListPageTabs = (
-  tabs: DashboardListingTab[],
-  { parentProps, ...commonProps }: TabContentProps
-): KibanaContentListPageTab[] =>
-  tabs.map(({ id, getTableList }) =>
-    id === DASHBOARD_APP_ID
-      ? { id, render: () => <DashboardsTabContent {...commonProps} parentProps={parentProps} /> }
-      : { id, load: async () => getTableList(parentProps) }
-  );
+export const getDashboardsTab = (
+  props: DashboardsTabProps
+): KibanaContentListPageTab & { title: string; pageDataTestSubject: string } => ({
+  id: DASHBOARD_APP_ID,
+  title: i18n.translate('dashboard.listing.tabs.dashboards.title', {
+    defaultMessage: 'Dashboards',
+  }),
+  pageDataTestSubject: 'dashboardLandingPage',
+  render: () => <DashboardsTabContent {...props} />,
+});

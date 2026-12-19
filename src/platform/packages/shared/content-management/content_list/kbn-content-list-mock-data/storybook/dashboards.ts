@@ -9,10 +9,6 @@
 
 import type { UserContentCommonSchema } from '@kbn/content-management-table-list-view-common';
 
-/**
- * Mock dashboard item matching the real DashboardSavedObjectUserContent type from
- * `src/platform/plugins/shared/dashboard/public/dashboard_listing/types.ts`
- */
 export interface DashboardMockItem extends UserContentCommonSchema {
   type: 'dashboard';
   attributes: {
