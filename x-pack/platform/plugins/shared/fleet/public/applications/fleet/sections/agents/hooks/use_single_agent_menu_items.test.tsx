@@ -65,9 +65,7 @@ describe('useSingleAgentMenuItems', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    mockedExperimentalFeaturesService.get.mockReturnValue({
-      enableAgentPrivilegeLevelChange: true,
-    } as any);
+    mockedExperimentalFeaturesService.get.mockReturnValue({} as any);
     mockedUseLicense.mockReturnValue({
       hasAtLeast: () => true,
     } as unknown as LicenseService);
@@ -242,7 +240,6 @@ describe('useSingleAgentMenuItems', () => {
 
     it('should disable rollback when agent is upgrading', () => {
       mockedExperimentalFeaturesService.get.mockReturnValue({
-        enableAgentPrivilegeLevelChange: true,
         enableAgentRollback: true,
       } as any);
 
@@ -273,7 +270,6 @@ describe('useSingleAgentMenuItems', () => {
 
     it('should enable rollback when agent is in upgrade watching state', () => {
       mockedExperimentalFeaturesService.get.mockReturnValue({
-        enableAgentPrivilegeLevelChange: true,
         enableAgentRollback: true,
       } as any);
 
@@ -304,7 +300,6 @@ describe('useSingleAgentMenuItems', () => {
 
     it('should enable rollback when agent is not upgrading and has valid rollback', () => {
       mockedExperimentalFeaturesService.get.mockReturnValue({
-        enableAgentPrivilegeLevelChange: true,
         enableAgentRollback: true,
       } as any);
 
@@ -692,9 +687,7 @@ describe('useSingleAgentMenuItems', () => {
 
   describe('Privilege level change action', () => {
     it('should include privilege change when feature flag is enabled and agent is eligible', () => {
-      mockedExperimentalFeaturesService.get.mockReturnValue({
-        enableAgentPrivilegeLevelChange: true,
-      } as any);
+      mockedExperimentalFeaturesService.get.mockReturnValue({} as any);
 
       const { result } = renderer.renderHook(() =>
         useSingleAgentMenuItems({
@@ -714,31 +707,6 @@ describe('useSingleAgentMenuItems', () => {
       const security = result.current.find((item) => item.id === 'security');
       const privilegeChange = security?.children?.find((item) => item.id === 'remove-root');
       expect(privilegeChange).toBeDefined();
-    });
-
-    it('should NOT include privilege change when feature flag is disabled', () => {
-      mockedExperimentalFeaturesService.get.mockReturnValue({
-        enableAgentPrivilegeLevelChange: false,
-      } as any);
-
-      const { result } = renderer.renderHook(() =>
-        useSingleAgentMenuItems({
-          agent: createMockAgent({
-            agent: { id: 'agent-1', version: '9.3.0' },
-            local_metadata: { elastic: { agent: { unprivileged: false } } },
-          }),
-          agentPolicy: createMockAgentPolicy({
-            package_policies: [
-              { package: { name: 'some-integration', requires_root: false } },
-            ] as any,
-          }),
-          callbacks: mockCallbacks,
-        })
-      );
-
-      const security = result.current.find((item) => item.id === 'security');
-      const privilegeChange = security?.children?.find((item) => item.id === 'remove-root');
-      expect(privilegeChange).toBeUndefined();
     });
   });
 
