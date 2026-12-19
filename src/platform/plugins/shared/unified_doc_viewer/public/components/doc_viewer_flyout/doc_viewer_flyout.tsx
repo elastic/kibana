@@ -28,7 +28,6 @@ import {
   keys,
   useEuiTheme,
   useGeneratedHtmlId,
-  useIsWithinMinBreakpoint,
 } from '@elastic/eui';
 import type { DataTableRecord } from '@kbn/discover-utils/types';
 import type { DataSource } from '@kbn/data-source';
@@ -41,7 +40,6 @@ import { FlyoutHistoryKeyContext } from './flyout_history_key_context';
 import { DocViewerFlyoutIdContext } from './doc_viewer_flyout_id_context';
 import { OriginDocTypeContext } from './origin_doc_type_context';
 import { UnifiedDocViewer } from '../lazy_doc_viewer';
-import { useFlyoutA11y } from './use_flyout_a11y';
 import { useDocViewerFlyoutSession } from './use_doc_viewer_flyout_session';
 import { UnresolvedDocument, type RequestStateMeta } from './unresolved_document';
 
@@ -139,7 +137,6 @@ export function UnifiedDocViewerFlyout({
   onShareableStateChange,
 }: UnifiedDocViewerFlyoutProps) {
   const { euiTheme } = useEuiTheme();
-  const isXlScreen = useIsWithinMinBreakpoint('xl');
   const chromeStyle = useObservable(services.chrome.getChromeStyle$(), 'classic');
   const isProjectStyle = chromeStyle === 'project';
   const DEFAULT_WIDTH = euiTheme.base * 34;
@@ -256,7 +253,6 @@ export function UnifiedDocViewerFlyout({
         defaultMessage: 'Document',
       });
   const currentFlyoutTitle = flyoutTitle ?? defaultFlyoutTitle;
-  const { a11yProps, screenReaderDescription } = useFlyoutA11y({ isXlScreen });
 
   // Shared history key for the EUI flyout manager: this symbol groups the
   // Document Viewer flyout and any nested flyouts (e.g. Trace Waterfall) into
@@ -297,9 +293,7 @@ export function UnifiedDocViewerFlyout({
               onResize={setFlyoutWidth}
               paddingSize="m"
               aria-label={currentFlyoutTitle}
-              {...a11yProps}
             >
-              {screenReaderDescription}
               {renderSubheader && (
                 <>
                   <EuiFlexGroup

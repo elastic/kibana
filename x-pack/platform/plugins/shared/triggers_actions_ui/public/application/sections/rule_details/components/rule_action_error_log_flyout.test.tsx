@@ -17,15 +17,6 @@ jest.mock('../../../lib/rule_api/load_action_error_log', () => ({
   loadActionErrorLog: jest.fn(),
 }));
 
-const mockUseIsWithinBreakpoints = jest.fn();
-jest.mock('@elastic/eui', () => {
-  const original = jest.requireActual('@elastic/eui');
-  return {
-    ...original,
-    useIsWithinBreakpoints: () => mockUseIsWithinBreakpoints(),
-  };
-});
-
 const loadActionErrorLogMock = loadActionErrorLog as unknown as jest.MockedFunction<
   typeof loadActionErrorLog
 >;
@@ -69,7 +60,6 @@ describe('rule_action_error_log_flyout', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     loadActionErrorLogMock.mockResolvedValue(mockErrorLogResponse);
-    mockUseIsWithinBreakpoints.mockReturnValue(true);
   });
 
   it('renders correctly', async () => {

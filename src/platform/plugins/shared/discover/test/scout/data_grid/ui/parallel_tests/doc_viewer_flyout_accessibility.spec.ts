@@ -11,9 +11,9 @@
  * Focus management and a11y attributes of the Discover doc-viewer flyout.
  *
  * The doc viewer renders as a *push* flyout on wide viewports and as an
- * *overlay* flyout on narrow ones. The two modes differ in focus trapping
- * (`data-no-focus-lock`) and in whether a screen-reader description is
- * rendered, so every test here drives the viewport width deliberately.
+ * *overlay* flyout on narrow ones. The two modes differ in landmark/dialog
+ * semantics, focus trapping, and whether EUI renders a modal screen-reader
+ * description, so every test here drives the viewport width deliberately.
  *
  * Migrated from `src/platform/test/functional/apps/discover/group9/_doc_viewer.ts`
  * (`flyout > accessibility` group).
@@ -145,21 +145,6 @@ spaceTest.describe(
       }
     );
 
-    spaceTest(
-      'renders the screen reader description only for the push flyout',
-      async ({ page, pageObjects }) => {
-        const { docViewer } = pageObjects;
-
-        await docViewer.openAndWaitForFlyout({ rowIndex: 0 });
-        // Rendered inside `EuiScreenReaderOnly`, so it is attached but never visible.
-        await expect(docViewer.getScreenReaderDescription()).toBeAttached();
-
-        // The overlay flyout traps focus itself, so the extra description is dropped.
-        await page.setViewportSize(OVERLAY_VIEWPORT);
-        await expect(docViewer.getScreenReaderDescription()).toHaveCount(0);
-      }
-    );
-
     spaceTest('uses the expected a11y attributes', async ({ page, pageObjects }) => {
       const { docViewer } = pageObjects;
       const flyout = docViewer.getFlyoutContainer();
@@ -167,22 +152,18 @@ spaceTest.describe(
       await docViewer.openAndWaitForFlyout({ rowIndex: 0 });
 
       await spaceTest.step('push flyout', async () => {
-        await expect(flyout).toHaveAttribute('role', 'dialog');
-        await expect(flyout).toHaveAttribute('tabindex', '0');
-        // Focus is not trapped, so the flyout opts out of the EUI focus lock.
-        await expect(flyout).toHaveAttribute('data-no-focus-lock', 'true');
-
-        const describedBy = await flyout.getAttribute('aria-describedby');
-        await expect(page.locator(`[id="${describedBy}"]`)).toBeAttached();
+        await expect(flyout).toHaveAttribute('role', 'complementary');
+        await expect(flyout).toHaveAttribute('tabindex', '-1');
+        await expect(flyout).not.toHaveAttribute('aria-modal');
+        await expect(flyout).not.toHaveAttribute('aria-describedby');
       });
 
       await spaceTest.step('overlay flyout', async () => {
         await page.setViewportSize(OVERLAY_VIEWPORT);
 
         await expect(flyout).toHaveAttribute('role', 'dialog');
+        await expect(flyout).toHaveAttribute('aria-modal', 'true');
         await expect(flyout).toHaveAttribute('tabindex', '0');
-        // The overlay flyout traps focus, so the opt-out attribute is absent.
-        await expect(flyout).not.toHaveAttribute('data-no-focus-lock');
 
         const describedBy = await flyout.getAttribute('aria-describedby');
         await expect(page.locator(`[id="${describedBy}"]`)).toBeAttached();
