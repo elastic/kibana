@@ -65268,8 +65268,6 @@
     "xpack.spaces.management.copyToSpace.copyModeControl.createNewCopies.disabledTitle": "检查现有对象",
     "xpack.spaces.management.copyToSpace.copyModeControl.createNewCopies.enabledText": "使用此选项可在相同的工作区中创建该对象的一个或多个副本。",
     "xpack.spaces.management.copyToSpace.copyModeControl.createNewCopies.enabledTitle": "使用随机 ID 创建新对象",
-    "xpack.spaces.management.copyToSpace.copyModeControl.includeRelated.text": "复制此对象及其相关对象。对于仪表板，还会复制相关可视化、数据视图和保存的 Discover 会话。",
-    "xpack.spaces.management.copyToSpace.copyModeControl.includeRelated.title": "包括相关对象",
     "xpack.spaces.management.copyToSpace.copyModeControl.overwrite.disabledLabel": "冲突时请求操作",
     "xpack.spaces.management.copyToSpace.copyModeControl.overwrite.enabledLabel": "自动覆盖冲突",
     "xpack.spaces.management.copyToSpace.copyModeControl.relationshipOptionsTitle": "关系",

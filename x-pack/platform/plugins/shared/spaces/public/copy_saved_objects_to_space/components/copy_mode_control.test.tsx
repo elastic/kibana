@@ -61,4 +61,13 @@ describe('CopyModeControl', () => {
     await userEvent.click(screen.getByLabelText(/create new objects with random ids/i));
     expect(updateSelection).toHaveBeenNthCalledWith(2, { createNewCopies: true, overwrite });
   });
+
+  it('should tell the user that related objects are always copied, without a checkbox', () => {
+    renderWithIntl(<CopyModeControl {...props} />);
+
+    expect(screen.getByTestId('cts-copyModeControl-includeRelatedMessage')).toHaveTextContent(
+      /related objects are always copied/i
+    );
+    expect(screen.queryByRole('checkbox', { name: /include related objects/i })).toBeNull();
+  });
 });

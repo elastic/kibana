@@ -71,19 +71,13 @@ const overwriteDisabled = {
     { defaultMessage: 'Request action on conflict' }
   ),
 };
-const includeRelated = {
-  id: 'includeRelated',
-  text: i18n.translate('xpack.spaces.management.copyToSpace.copyModeControl.includeRelated.title', {
-    defaultMessage: 'Include related objects',
-  }),
-  tooltip: i18n.translate(
-    'xpack.spaces.management.copyToSpace.copyModeControl.includeRelated.text',
-    {
-      defaultMessage:
-        'Copy this object and its related objects. For dashboards, related visualizations, data views, and saved Discover sessions are also copied.',
-    }
-  ),
-};
+const includeRelatedMessage = i18n.translate(
+  'xpack.spaces.management.copyToSpace.copyModeControl.includeRelated.message',
+  {
+    defaultMessage:
+      'Related objects are always copied with this object. For dashboards, this includes related visualizations, data views, and saved Discover sessions.',
+  }
+);
 const copyOptionsTitle = i18n.translate(
   'xpack.spaces.management.copyToSpace.copyModeControl.copyOptionsTitle',
   { defaultMessage: 'Copy options' }
@@ -165,14 +159,9 @@ export const CopyModeControl = ({ initialValues, updateSelection }: CopyModeCont
           ),
         }}
       >
-        <EuiCheckableCard
-          id={includeRelated.id}
-          label={createLabel(includeRelated)}
-          checkableType="checkbox"
-          checked={true}
-          onChange={() => {}} // noop
-          disabled
-        />
+        <EuiText size="s" data-test-subj="cts-copyModeControl-includeRelatedMessage">
+          {includeRelatedMessage}
+        </EuiText>
       </EuiFormFieldset>
     </>
   );
