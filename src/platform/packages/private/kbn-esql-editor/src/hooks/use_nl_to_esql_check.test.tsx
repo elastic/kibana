@@ -11,7 +11,8 @@ import React from 'react';
 import { renderHook, act } from '@testing-library/react';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import { coreMock } from '@kbn/core/public/mocks';
-import { clearNlToEsqlLicenseCache, useNlToEsqlCheck } from './use_nl_to_esql_check';
+import { AI_AVAILABILITY_ROUTE } from '@kbn/esql-types';
+import { clearNlToEsqlCheckCache, useNlToEsqlCheck } from './use_nl_to_esql_check';
 
 describe('useNlToEsqlCheck', () => {
   const coreStart = coreMock.createStart();
@@ -38,8 +39,9 @@ describe('useNlToEsqlCheck', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    clearNlToEsqlLicenseCache();
+    clearNlToEsqlCheckCache();
     getLicenseMock.mockResolvedValue(validLicense);
+    (coreStart.http.get as jest.Mock).mockResolvedValue({ available: true });
   });
 
   it('should return false when getLicense is not available', () => {
@@ -71,10 +73,24 @@ describe('useNlToEsqlCheck', () => {
 
     expect(result.current).toBe(true);
     expect(getLicenseMock).toHaveBeenCalledTimes(1);
+    expect(coreStart.http.get).toHaveBeenCalledWith(AI_AVAILABILITY_ROUTE);
   });
 
-  it('should return false when license is not enterprise', async () => {
+  it('should return false when license is not enterprise, without asking whether AI is available', async () => {
     getLicenseMock.mockResolvedValue(invalidLicense);
+
+    const { result } = renderHook(() => useNlToEsqlCheck(), {
+      wrapper: createWrapper({ getLicense: getLicenseMock, isInferenceAvailable: true }),
+    });
+
+    await act(async () => {});
+
+    expect(result.current).toBe(false);
+    expect(coreStart.http.get).not.toHaveBeenCalled();
+  });
+
+  it('should return false when the user cannot use AI', async () => {
+    (coreStart.http.get as jest.Mock).mockResolvedValue({ available: false });
 
     const { result } = renderHook(() => useNlToEsqlCheck(), {
       wrapper: createWrapper({ getLicense: getLicenseMock, isInferenceAvailable: true }),
@@ -85,7 +101,34 @@ describe('useNlToEsqlCheck', () => {
     expect(result.current).toBe(false);
   });
 
-  it('reuses the license result for the next editor', async () => {
+  it('should return false when the AI availability request fails, and ask again for the next editor', async () => {
+    (coreStart.http.get as jest.Mock).mockRejectedValueOnce(new Error('network error'));
+    const wrapper = createWrapper({ getLicense: getLicenseMock, isInferenceAvailable: true });
+
+    const first = renderHook(() => useNlToEsqlCheck(), { wrapper });
+    await act(async () => {});
+    expect(first.result.current).toBe(false);
+
+    const second = renderHook(() => useNlToEsqlCheck(), { wrapper });
+    await act(async () => {});
+    expect(second.result.current).toBe(true);
+    expect(coreStart.http.get).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps an unavailable answer for the next editor', async () => {
+    (coreStart.http.get as jest.Mock).mockResolvedValue({ available: false });
+    const wrapper = createWrapper({ getLicense: getLicenseMock, isInferenceAvailable: true });
+
+    renderHook(() => useNlToEsqlCheck(), { wrapper });
+    await act(async () => {});
+    const second = renderHook(() => useNlToEsqlCheck(), { wrapper });
+    await act(async () => {});
+
+    expect(second.result.current).toBe(false);
+    expect(coreStart.http.get).toHaveBeenCalledTimes(1);
+  });
+
+  it('reuses the result for the next editor', async () => {
     const wrapper = createWrapper({ getLicense: getLicenseMock, isInferenceAvailable: true });
     const first = renderHook(() => useNlToEsqlCheck(), { wrapper });
 
@@ -95,5 +138,6 @@ describe('useNlToEsqlCheck', () => {
     const second = renderHook(() => useNlToEsqlCheck(), { wrapper });
     expect(second.result.current).toBe(true);
     expect(getLicenseMock).toHaveBeenCalledTimes(1);
+    expect(coreStart.http.get).toHaveBeenCalledTimes(1);
   });
 });

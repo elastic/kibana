@@ -24,41 +24,44 @@ import {
 } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { isMac } from '@kbn/shared-ux-utility';
+import { useNlToEsqlCheck } from '../hooks/use_nl_to_esql_check';
 
 const COMMAND_KEY = isMac ? '⌘' : 'CTRL';
 
-const esqlKeyboardShortcuts: Array<{ keys: readonly string[]; label: string }> = [
-  {
-    keys: [COMMAND_KEY, 'Enter'],
-    label: i18n.translate('esqlEditor.query.runKeyboardShortcutsLabel', {
-      defaultMessage: 'Run query',
-    }),
-  },
-  {
-    keys: ['⇧', 'Enter'],
-    label: i18n.translate('esqlEditor.query.newLineKeyboardShortcutsLabel', {
-      defaultMessage: 'New line',
-    }),
-  },
-  {
-    keys: [COMMAND_KEY, '/'],
-    label: i18n.translate('esqlEditor.query.commentKeyboardShortcutsLabel', {
-      defaultMessage: 'Comment/uncomment line',
-    }),
-  },
-  {
-    keys: [COMMAND_KEY, 'I'],
-    label: i18n.translate('esqlEditor.query.prettifyKeyboardShortcutsLabel', {
-      defaultMessage: 'Prettify query',
-    }),
-  },
-  {
-    keys: [COMMAND_KEY, 'J'],
-    label: i18n.translate('esqlEditor.query.generateFromCommentKeyboardShortcutsLabel', {
-      defaultMessage: 'Generate ES|QL from comment',
-    }),
-  },
-];
+const esqlKeyboardShortcuts: Array<{ keys: readonly string[]; label: string; needsAi?: boolean }> =
+  [
+    {
+      keys: [COMMAND_KEY, 'Enter'],
+      label: i18n.translate('esqlEditor.query.runKeyboardShortcutsLabel', {
+        defaultMessage: 'Run query',
+      }),
+    },
+    {
+      keys: ['⇧', 'Enter'],
+      label: i18n.translate('esqlEditor.query.newLineKeyboardShortcutsLabel', {
+        defaultMessage: 'New line',
+      }),
+    },
+    {
+      keys: [COMMAND_KEY, '/'],
+      label: i18n.translate('esqlEditor.query.commentKeyboardShortcutsLabel', {
+        defaultMessage: 'Comment/uncomment line',
+      }),
+    },
+    {
+      keys: [COMMAND_KEY, 'I'],
+      label: i18n.translate('esqlEditor.query.prettifyKeyboardShortcutsLabel', {
+        defaultMessage: 'Prettify query',
+      }),
+    },
+    {
+      keys: [COMMAND_KEY, 'J'],
+      label: i18n.translate('esqlEditor.query.generateFromCommentKeyboardShortcutsLabel', {
+        defaultMessage: 'Generate ES|QL from comment',
+      }),
+      needsAi: true,
+    },
+  ];
 
 const renderShortcutKeys = (keys: readonly string[]) =>
   keys.map((key, index) => (
@@ -71,6 +74,7 @@ const renderShortcutKeys = (keys: readonly string[]) =>
 export function KeyboardShortcuts() {
   const euiThemeContext = useEuiTheme();
   const { euiTheme } = euiThemeContext;
+  const isNlToEsqlEnabled = useNlToEsqlCheck();
 
   const [isOpen, setIsOpen] = useState(false);
 
@@ -124,10 +128,12 @@ export function KeyboardShortcuts() {
             columnWidths={['auto', 'auto']}
             align="center"
             compressed
-            listItems={esqlKeyboardShortcuts.map(({ keys, label: shortcutLabel }) => ({
-              title: renderShortcutKeys(keys),
-              description: shortcutLabel,
-            }))}
+            listItems={esqlKeyboardShortcuts
+              .filter(({ needsAi }) => !needsAi || isNlToEsqlEnabled)
+              .map(({ keys, label: shortcutLabel }) => ({
+                title: renderShortcutKeys(keys),
+                description: shortcutLabel,
+              }))}
           />
         </EuiText>
       </EuiPopover>

@@ -274,7 +274,6 @@ function QuickSearchVisorInternal({
     nlValue,
     setNlValue,
     isNlLoading,
-    hasConnector,
     onNlSubmit: submitNl,
     onStopGeneration,
   } = useNlGeneration({
@@ -284,7 +283,6 @@ function QuickSearchVisorInternal({
     onUpdateAndSubmitQuery,
     telemetryService,
   });
-  const showAskAiButton = isNlToEsqlEnabled && hasConnector === true;
   const KQLComponent = kql.autocomplete.hasQuerySuggestions('kuery') ? kql.QueryStringInput : null;
 
   const pickerProjectRouting = usePickerProjectRouting();
@@ -348,8 +346,8 @@ function QuickSearchVisorInternal({
   // Natural language is the default once AI is available; without it there is no toggle, so KQL it is.
   // KQL needs a source from the editor, so AI is the only usable mode while there is none.
   const isKqlMode =
-    (!showAskAiButton || (visorMode ?? VisorMode.NaturalLanguage) === VisorMode.KQL) &&
-    !(hasNoSource && showAskAiButton);
+    (!isNlToEsqlEnabled || (visorMode ?? VisorMode.NaturalLanguage) === VisorMode.KQL) &&
+    !(hasNoSource && isNlToEsqlEnabled);
   const styles = visorStyles(euiThemeContext, Boolean(isInline), isVisible, hasOutline);
 
   if (!KQLComponent) {
@@ -359,7 +357,7 @@ function QuickSearchVisorInternal({
   if (isKqlMode) {
     return (
       <VisorLayout
-        showModeToggle={showAskAiButton}
+        showModeToggle={isNlToEsqlEnabled}
         isKqlMode
         isKqlDisabled={hasNoSource}
         onModeChange={onVisorModeChange}
@@ -398,7 +396,7 @@ function QuickSearchVisorInternal({
 
   return (
     <VisorLayout
-      showModeToggle={showAskAiButton}
+      showModeToggle={isNlToEsqlEnabled}
       isKqlMode={false}
       isKqlDisabled={hasNoSource}
       onModeChange={onVisorModeChange}

@@ -18,11 +18,11 @@ import { coreMock } from '@kbn/core/public/mocks';
 import { dataPluginMock } from '@kbn/data-plugin/public/mocks';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import { EsqlSource, registerEsqlSourceInDataViewsCache } from '@kbn/data-source';
+import { AI_AVAILABILITY_ROUTE } from '@kbn/esql-types';
 import { QuickSearchVisor, type QuickSearchVisorProps } from '.';
 import { VisorMode } from './visor_mode';
 import { NL_TEXTAREA_MAX_HEIGHT, visorStyles } from './visor.styles';
-import { clearInferenceConnectorCache } from './use_nl_generation';
-import { clearNlToEsqlLicenseCache } from '../hooks/use_nl_to_esql_check';
+import { clearNlToEsqlCheckCache } from '../hooks/use_nl_to_esql_check';
 
 jest.mock('@kbn/data-source', () => ({
   ...jest.requireActual('@kbn/data-source'),
@@ -59,8 +59,7 @@ describe('Quick search visor', () => {
 
   let props: QuickSearchVisorProps;
   beforeEach(() => {
-    clearNlToEsqlLicenseCache();
-    clearInferenceConnectorCache();
+    clearNlToEsqlCheckCache();
     window.localStorage.clear();
     (corePluginMock.http.get as jest.Mock).mockImplementation((url: string) => {
       if (url.includes('/internal/esql/autocomplete/sources/')) {
@@ -69,8 +68,8 @@ describe('Quick search visor', () => {
           { name: 'logs', hidden: false, type: 'index' },
         ]);
       }
-      if (url.includes('/internal/inference/connectors')) {
-        return Promise.resolve({ connectors: [{ connectorId: 'test-connector' }] });
+      if (url === AI_AVAILABILITY_ROUTE) {
+        return Promise.resolve({ available: true });
       }
       return Promise.resolve([]);
     });
@@ -316,7 +315,7 @@ describe('Quick search visor', () => {
     expect(queryByTestId('esqlVisorAskAiButton')).not.toBeInTheDocument();
   });
 
-  describe('with enterprise license and connector', () => {
+  describe('with enterprise license and AI available to the user', () => {
     const enterpriseServices = {
       ...services,
       esql: {
@@ -336,6 +335,22 @@ describe('Quick search visor', () => {
         </KibanaContextProvider>
       );
     }
+
+    it('should show no AI mode when the user cannot use AI', async () => {
+      const getMock = corePluginMock.http.get as jest.Mock;
+      const defaultGet = getMock.getMockImplementation();
+      getMock.mockImplementation((url: string) =>
+        url === AI_AVAILABILITY_ROUTE ? Promise.resolve({ available: false }) : defaultGet?.(url)
+      );
+      const { queryByTestId } = renderWithI18n(renderWithEnterprise({ ...props }));
+      await waitFor(() => expect(getMock).toHaveBeenCalledWith(AI_AVAILABILITY_ROUTE));
+      await act(async () => {});
+
+      expect(queryByTestId('esqlVisorAskAiButton')).not.toBeInTheDocument();
+      expect(queryByTestId('esqlVisorModeKql')).not.toBeInTheDocument();
+      expect(queryByTestId('esqlVisorNLQueryInput')).not.toBeInTheDocument();
+      expect(kqlMock.QueryStringInput).toHaveBeenCalled();
+    });
 
     it('should show icon-only mode buttons and start in natural language when AI is available', async () => {
       const { getByTestId, queryByText } = renderWithI18n(renderWithEnterprise({ ...props }));
