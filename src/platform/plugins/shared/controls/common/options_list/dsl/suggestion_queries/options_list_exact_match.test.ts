@@ -72,6 +72,21 @@ describe('options list exact match search query', () => {
   });
 
   describe('parsing', () => {
+    test('returns an empty list when a timed out search has no aggregations', () => {
+      const response = {
+        took: 1000,
+        timed_out: true,
+        hits: { hits: [] },
+        _shards: { total: 1, successful: 0, failed: 0 },
+      };
+      const request = { fieldName: 'host', size: 10, searchString: 'web' };
+
+      expect(getExactMatchAggregationBuilder().parse(response, request)).toEqual({
+        suggestions: [],
+        totalCardinality: 0,
+      });
+    });
+
     test('parses keyword result', () => {
       const optionsListRequestBodyMock: OptionsListRequestBody = {
         size: 10,

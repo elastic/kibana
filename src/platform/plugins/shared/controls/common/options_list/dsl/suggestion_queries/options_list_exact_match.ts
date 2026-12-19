@@ -79,7 +79,7 @@ const exactMatchAggregationBuilder: OptionsListSuggestionAggregationBuilder = {
     )?.reduce((acc: OptionsListSuggestions, suggestion: EsBucket) => {
       acc.push({ value: suggestion.key, docCount: suggestion.doc_count });
       return acc;
-    }, []);
+    }, []) ?? []; // The SearchInterceptor fallback has no aggregations.
 
     return {
       suggestions,

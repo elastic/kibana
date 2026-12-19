@@ -89,6 +89,21 @@ describe('options list fetch all suggestions query', () => {
   });
 
   describe('suggestion parsing', () => {
+    test('returns an empty list when a timed out search has no aggregations', () => {
+      const response = {
+        took: 1000,
+        timed_out: true,
+        hits: { hits: [] },
+        _shards: { total: 1, successful: 0, failed: 0 },
+      };
+      const request = { fieldName: 'host', size: 10 };
+
+      expect(getAllSuggestionsAggregationBuilder().parse(response, request)).toEqual({
+        suggestions: [],
+        totalCardinality: 0,
+      });
+    });
+
     test('test parsing for number field', () => {
       const optionsListRequestBodyMock: OptionsListRequestBody = {
         size: 10,

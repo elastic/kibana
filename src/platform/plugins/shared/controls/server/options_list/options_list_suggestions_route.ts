@@ -9,7 +9,6 @@
 
 import type { Observable } from 'rxjs';
 
-import type { SearchRequest } from '@elastic/elasticsearch/lib/api/types';
 import { schema } from '@kbn/config-schema';
 import type { CoreSetup, ElasticsearchClient } from '@kbn/core/server';
 import { UI_SETTINGS } from '@kbn/data-plugin/common';
@@ -20,16 +19,14 @@ import type { PluginSetup as KqlPluginSetup } from '@kbn/kql/server';
 import { SELECTIONS_MAX } from '@kbn/controls-constants';
 import type { StartDeps } from '../plugin';
 
+import { buildOptionsListDslSearch } from '../../common/options_list/dsl/build_options_list_dsl_search';
 import { getESQLSingleColumnValues } from '../../common/options_list/get_esql_single_column_values';
 import type {
   OptionsListDSLFetchBody,
   OptionsListESQLFetchBody,
-  OptionsListRequestBody,
   OptionsListResponse,
 } from '../../common/options_list/types';
 import { esqlColumnValuesToOptionsListResponse } from '../../common/options_list/options_list_esql_response';
-import { getValidationAggregationBuilder } from '../../common/options_list/dsl/options_list_validation_queries';
-import { getSuggestionAggregationBuilder } from '../../common/options_list/dsl/suggestion_queries';
 
 const searchTechniqueSchema = schema.maybe(
   schema.oneOf([schema.literal('exact'), schema.literal('prefix'), schema.literal('wildcard')])
@@ -144,74 +141,23 @@ const getOptionsListDslSuggestions = async ({
   const abortController = new AbortController();
   abortedEvent$.subscribe(() => abortController.abort());
 
-  const { kind: _kind, index, projectRouting, ...rest } = request;
-  const suggestionRequest = rest as OptionsListRequestBody;
-  /**
-   * Build ES Query
-   */
-  const { runPastTimeout, filters, runtimeFieldMap, ignoreValidations } = suggestionRequest;
-  const { terminateAfter, timeout } = getAutocompleteSettings();
-  const timeoutSettings = runPastTimeout
-    ? {}
-    : { timeout: `${timeout}ms`, terminate_after: terminateAfter };
+  const { index, projectRouting, runtimeFieldMap } = request;
+  const { body, parse } = buildOptionsListDslSearch(request, getAutocompleteSettings());
 
-  const suggestionBuilder = getSuggestionAggregationBuilder(suggestionRequest);
-  const validationBuilder = getValidationAggregationBuilder();
-
-  const suggestionAggregation: any = suggestionBuilder.buildAggregation(suggestionRequest) ?? {};
-  const validationAggregation: any = ignoreValidations
-    ? {}
-    : validationBuilder.buildAggregation(suggestionRequest);
-
-  const searchFilter = suggestionBuilder.buildSearchFilter?.(suggestionRequest);
-
-  const body: SearchRequest = {
-    size: 0,
-    ...timeoutSettings,
-    query: {
-      bool: {
-        filter: [...(filters ?? []), ...(searchFilter ? [searchFilter] : [])],
-      },
-    },
-    aggs: {
-      ...suggestionAggregation,
-      ...validationAggregation,
-    },
-    runtime_mappings: {
-      ...runtimeFieldMap,
-    },
-    // Same default as the data plugin search strategy. A data view title can name
-    // several concrete indices while only some exist.
-    ignore_unavailable: true,
-  };
-
-  /**
-   * Run ES query
-   */
-  const rawEsResult = await esClient.search(
+  const response = await esClient.search(
     {
+      ...body,
       index,
       ...(projectRouting !== undefined && { project_routing: projectRouting }),
-      ...body,
+      runtime_mappings: { ...runtimeFieldMap },
+      // Same default as the data plugin search strategy. A data view title can name
+      // several concrete indices while only some exist.
+      ignore_unavailable: true,
     },
     { signal: abortController.signal }
   );
 
-  /**
-   * Parse ES response into Options List Response
-   */
-  const results = suggestionBuilder.parse(rawEsResult, suggestionRequest);
-  const totalCardinality = results.totalCardinality;
-  const invalidSelections = ignoreValidations
-    ? []
-    : validationBuilder.parse(rawEsResult, suggestionRequest);
-
-  return {
-    suggestions: results.suggestions,
-    totalCardinality,
-    invalidSelections,
-    isPartial: Boolean(rawEsResult.terminated_early || rawEsResult.timed_out),
-  };
+  return parse(response);
 };
 
 const getOptionsListEsqlSuggestions = async ({

@@ -71,7 +71,9 @@ const allSuggestionsAggregationBuilder: OptionsListSuggestionAggregationBuilder 
       return acc;
     }, []);
     return {
-      suggestions,
+      // Unlike the old server route, SearchInterceptor can return a fallback response
+      // without aggregations, so we need to default to an empty list.
+      suggestions: suggestions ?? [],
       totalCardinality:
         get(
           rawEsResult,
