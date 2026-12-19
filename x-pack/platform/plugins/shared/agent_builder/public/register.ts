@@ -76,7 +76,7 @@ export const registerApp = ({
     title: AGENT_BUILDER_SHORT_TITLE,
     euiIconType: 'logoElasticsearch',
     order: 2060,
-    visibleIn: ['classicSideNav', 'projectSideNav', 'globalSearch'],
+    visibleIn: ['classicSideNav', 'globalSearch'],
     keywords: ['agent builder', 'ai agent', 'chat agent'],
     updater$: appUpdater$,
     deepLinks: buildAgentBuilderDeepLinks(false),
@@ -95,6 +95,27 @@ export const registerApp = ({
         history,
         plugins: startDependencies,
       });
+    },
+    secondary: {
+      async mount({ element, history, chrome, rendering }) {
+        const params = new URLSearchParams(history.location.search);
+        if (!params.has('sidebarCollapsed')) {
+          params.set('sidebarCollapsed', 'true');
+          history.replace({ ...history.location, search: params.toString() });
+        }
+
+        const { mountApp } = await import('./application');
+        const [coreStart, startDependencies] = await core.getStartServices();
+        const services = getServices();
+
+        return mountApp({
+          core: { ...coreStart, chrome, rendering },
+          services: { ...services, usageCollection: undefined },
+          element,
+          history,
+          plugins: startDependencies,
+        });
+      },
     },
   });
 };

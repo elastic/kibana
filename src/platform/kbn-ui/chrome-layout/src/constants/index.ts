@@ -20,6 +20,8 @@ export { layoutLevels } from './levels';
 
 export const APP_MAIN_SCROLL_CONTAINER_ID = 'app-main-scroll';
 
+export const APP_SECONDARY_SCROLL_CONTAINER_ID = 'app-secondary-scroll';
+
 export const FLYOUT_SELECTOR = '.euiFlyout[role="dialog"]';
 
 export const MAIN_CONTENT_SELECTORS = ['main', '[role="main"]', `#${APP_MAIN_SCROLL_CONTAINER_ID}`];

@@ -133,4 +133,30 @@ describe('KibanaEuiProvider', () => {
       expect.anything()
     );
   });
+
+  it('overrides EuiFlyout container when flyoutContainer is provided', () => {
+    const coreTheme: KibanaTheme = { darkMode: true, name: 'borealis' };
+
+    render(
+      <KibanaEuiProvider
+        theme={{ theme$: of(coreTheme) }}
+        userProfile={userProfile}
+        flyoutContainer="#app-secondary-scroll"
+      >
+        <div>test</div>
+      </KibanaEuiProvider>
+    );
+
+    expect(EuiProvider).toHaveBeenCalledWith(
+      expect.objectContaining({
+        componentDefaults: expect.objectContaining({
+          EuiFlyout: {
+            includeSelectorInFocusTrap: '[data-eui-includes-in-flyout-focus-trap="true"]',
+            container: '#app-secondary-scroll',
+          },
+        }),
+      }),
+      expect.anything()
+    );
+  });
 });
