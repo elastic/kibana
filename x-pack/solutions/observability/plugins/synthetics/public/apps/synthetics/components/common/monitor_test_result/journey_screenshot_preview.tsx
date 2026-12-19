@@ -58,12 +58,9 @@ export const JourneyScreenshotPreview: React.FC<StepImagePopoverProps> = ({
     [setIsImagePopoverOpen]
   );
 
-  const onImgBlur = useCallback<NonNullable<ScreenshotImageProps['onBlur']>>(
-    (_evt) => {
-      setIsImagePopoverOpen(false);
-    },
-    [setIsImagePopoverOpen]
-  );
+  const closePopover = useCallback(() => {
+    setIsImagePopoverOpen(false);
+  }, [setIsImagePopoverOpen]);
 
   const onImgClick = useCallback<NonNullable<ScreenshotImageProps['onClick']>>(
     (evt) => {
@@ -80,7 +77,7 @@ export const JourneyScreenshotPreview: React.FC<StepImagePopoverProps> = ({
     setIsImageDialogOpen(false);
   }, [setIsImageDialogOpen]);
 
-  const renderScreenshotImage = (screenshotSize: ScreenshotImageSize) => (
+  const renderScreenshotImage = (screenshotSize: ScreenshotImageSize, interactive: boolean) => (
     <ScreenshotImage
       label={i18n.translate('xpack.synthetics.monitorTestResult.screenshotImageLabel', {
         defaultMessage: '"{stepName}", {stepNumber} of {totalSteps}',
@@ -96,9 +93,9 @@ export const JourneyScreenshotPreview: React.FC<StepImagePopoverProps> = ({
       unavailableMessage={unavailableMessage}
       borderColor={isStepFailed ? euiTheme.colors.danger : undefined}
       borderRadius={borderRadius}
-      onFocus={onImgFocus}
-      onBlur={onImgBlur}
-      onClick={onImgClick}
+      onFocus={interactive ? onImgFocus : undefined}
+      onBlur={interactive ? closePopover : undefined}
+      onClick={interactive ? onImgClick : undefined}
     />
   );
 
@@ -118,13 +115,16 @@ export const JourneyScreenshotPreview: React.FC<StepImagePopoverProps> = ({
       ) : null}
       <EuiPopover
         anchorPosition="leftDown"
-        button={renderScreenshotImage(size)}
+        button={renderScreenshotImage(size, true)}
         isOpen={isImagePopoverOpen}
+        closePopover={closePopover}
+        // Keep focus on the thumbnail trigger so EuiFocusTrap doesn't steal focus and cause an open/close blur loop.
+        ownFocus={false}
         aria-label={i18n.translate('xpack.synthetics.journeyScreenshotPreview.popoverAriaLabel', {
           defaultMessage: 'Screenshot preview',
         })}
       >
-        {renderScreenshotImage(POPOVER_SCREENSHOT_SIZE)}
+        {renderScreenshotImage(POPOVER_SCREENSHOT_SIZE, false)}
       </EuiPopover>
     </>
   );

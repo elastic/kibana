@@ -65,20 +65,19 @@ describe('JourneyStepScreenshotContainer', () => {
 
   it('displays popover image when mouse enters img caption, and hides onLeave', async () => {
     jest.spyOn(retrieveHooks, 'useRetrieveStepImage').mockReturnValue(testImageDataResult);
-    const { getByAltText, getByText, queryByText } = render(
+    const { getByAltText, getByRole, queryByRole } = render(
       <JourneyStepScreenshotContainer checkGroup={checkGroup} />
     );
 
     const img = getByAltText('"First step", 1 of 2');
-    const euiPopoverMessage =
-      'You are in a dialog. Press Escape, or tap/click outside the dialog to close.';
-    expect(queryByText(euiPopoverMessage)).toBeNull();
+    expect(queryByRole('dialog', { name: 'Screenshot preview' })).toBeNull();
     fireEvent.mouseEnter(img);
-    await waitFor(() => getByText(euiPopoverMessage));
-    expect(getByText(euiPopoverMessage)).toBeInTheDocument();
+    await waitFor(() =>
+      expect(getByRole('dialog', { name: 'Screenshot preview' })).toBeInTheDocument()
+    );
 
     fireEvent.mouseLeave(img);
-    await waitForElementToBeRemoved(queryByText(euiPopoverMessage));
+    await waitForElementToBeRemoved(() => queryByRole('dialog', { name: 'Screenshot preview' }));
   });
 
   it('opens dialog when img is clicked and shows step numbers', async () => {

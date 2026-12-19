@@ -72,19 +72,37 @@ describe('JourneyScreenshotPreview', () => {
   });
 
   it('shows the popover when image is hovered', async () => {
-    const { getByAltText, queryByText, getByText } = render(
+    const { getByAltText, queryByRole, getByRole } = render(
       <JourneyScreenshotPreview {...defaultProps} />
     );
 
     const img = getByAltText('"First step", 1 of 2');
-    const euiPopoverMessage =
-      'You are in a dialog. Press Escape, or tap/click outside the dialog to close.'; // Helps to detect if popover is open
-    expect(queryByText(euiPopoverMessage)).toBeNull();
+    expect(queryByRole('dialog', { name: 'Screenshot preview' })).toBeNull();
     fireEvent.mouseEnter(img);
-    await waitFor(() => getByText(euiPopoverMessage));
-    expect(getByText(euiPopoverMessage)).toBeInTheDocument();
+    await waitFor(() =>
+      expect(getByRole('dialog', { name: 'Screenshot preview' })).toBeInTheDocument()
+    );
     fireEvent.mouseLeave(img);
-    await waitFor(() => expect(queryByText(euiPopoverMessage)).not.toBeInTheDocument());
+    await waitFor(() => expect(queryByRole('dialog', { name: 'Screenshot preview' })).toBeNull());
+  });
+
+  it('keeps focus on thumbnail when popover opens on focus and closes on blur', async () => {
+    const { getByAltText, getByRole, queryByRole } = render(
+      <JourneyScreenshotPreview {...defaultProps} />
+    );
+
+    const img = getByAltText('"First step", 1 of 2');
+    img.focus();
+    await waitFor(() =>
+      expect(getByRole('dialog', { name: 'Screenshot preview' })).toBeInTheDocument()
+    );
+    expect(img).toHaveFocus();
+
+    const previewImg = getByRole('dialog', { name: 'Screenshot preview' }).querySelector('img');
+    expect(previewImg).not.toHaveAttribute('tabindex');
+
+    fireEvent.blur(img);
+    await waitFor(() => expect(queryByRole('dialog', { name: 'Screenshot preview' })).toBeNull());
   });
 
   it('renders the correct image', () => {
