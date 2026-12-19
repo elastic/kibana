@@ -106,27 +106,10 @@ describe('contextEngineQueryKeys.aiIndex.listKi', () => {
 });
 
 describe('contextEngineQueryKeys.aiIndex.viewKi', () => {
-  it('differs when index or ki id changes', () => {
-    const first = contextEngineQueryKeys.aiIndex.viewKi(
-      'idx',
-      'ai-index-idx-a',
-      'ki-1',
-      KI_LIFECYCLE_STATUSES
-    );
-    const otherIndex = contextEngineQueryKeys.aiIndex.viewKi(
-      'idx',
-      'ai-index-idx-b',
-      'ki-1',
-      KI_LIFECYCLE_STATUSES
-    );
-    const otherKi = contextEngineQueryKeys.aiIndex.viewKi(
-      'idx',
-      'ai-index-idx-a',
-      'ki-2',
-      KI_LIFECYCLE_STATUSES
-    );
+  it('differs when the ki id changes', () => {
+    const first = contextEngineQueryKeys.aiIndex.viewKi('idx', 'ki-1', KI_LIFECYCLE_STATUSES);
+    const otherKi = contextEngineQueryKeys.aiIndex.viewKi('idx', 'ki-2', KI_LIFECYCLE_STATUSES);
 
-    expect(first).not.toEqual(otherIndex);
     expect(first).not.toEqual(otherKi);
   });
 
@@ -138,12 +121,7 @@ describe('contextEngineQueryKeys.aiIndex.viewKi', () => {
       undefined,
       KI_LIFECYCLE_STATUSES
     );
-    const viewKey = contextEngineQueryKeys.aiIndex.viewKi(
-      'idx',
-      'ai-index-idx-a',
-      'ki-1',
-      KI_LIFECYCLE_STATUSES
-    );
+    const viewKey = contextEngineQueryKeys.aiIndex.viewKi('idx', 'ki-1', KI_LIFECYCLE_STATUSES);
 
     expect(listKey).not.toEqual(viewKey);
     expect(listKey[3]).toBe('list_ki');

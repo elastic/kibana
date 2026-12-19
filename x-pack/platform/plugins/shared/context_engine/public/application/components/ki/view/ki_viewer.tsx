@@ -116,17 +116,12 @@ const KiViewerBreadcrumb = ({ type }: { type?: string }) => {
  * The selected Knowledge document, next to the tree. Render it with a `key` per document, so
  * each document opens on Content (old `/document` links too) with details closed.
  */
-export const KiViewer = ({ aiIndexId, selectedKi: { kiId, index } }: KiViewerProps) => {
+export const KiViewer = ({ aiIndexId, selectedKi: { kiId } }: KiViewerProps) => {
   const styles = useKiViewerStyles();
   const detailsId = useGeneratedHtmlId({ prefix: 'contextKiViewerDetails' });
   const [mode, setMode] = useState<KiViewerMode>('content');
 
-  const { ki, isLoading, error } = useKi({
-    aiIndexId,
-    kiId,
-    index,
-    enabled: index.length > 0,
-  });
+  const { ki, isLoading, error } = useKi({ aiIndexId, kiId });
   const canWrite = useCanWriteContextEngine();
   const {
     isEditing,
@@ -138,7 +133,7 @@ export const KiViewer = ({ aiIndexId, selectedKi: { kiId, index } }: KiViewerPro
     isDeleting,
     restoreKi,
     isRestoring,
-  } = useKiViewerActions({ aiIndexId, kiId: ki?.id ?? kiId, index });
+  } = useKiViewerActions({ aiIndexId, kiId: ki?.id ?? kiId });
 
   const modeOptions = [
     {
@@ -164,35 +159,6 @@ export const KiViewer = ({ aiIndexId, selectedKi: { kiId, index } }: KiViewerPro
       }),
     },
   ];
-
-  if (index.length === 0) {
-    return (
-      <EuiPanel hasBorder paddingSize="l" css={styles.panel} data-test-subj="contextKiViewer">
-        <EuiEmptyPrompt
-          iconType="error"
-          color="danger"
-          titleSize="xs"
-          data-test-subj="contextViewKiMissingIndex"
-          title={
-            <h3>
-              <FormattedMessage
-                id="xpack.contextEngine.viewKi.missingIndex.title"
-                defaultMessage="Missing index parameter"
-              />
-            </h3>
-          }
-          body={
-            <p>
-              <FormattedMessage
-                id="xpack.contextEngine.viewKi.missingIndex.body"
-                defaultMessage="Open this document from the Knowledge documents list."
-              />
-            </p>
-          }
-        />
-      </EuiPanel>
-    );
-  }
 
   if (error) {
     return (
