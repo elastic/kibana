@@ -332,6 +332,41 @@ describe.each([
         ],
       });
     });
+
+    it('should not be selectable for new charts', () => {
+      expect(palettes.elastic_line_optimized.internal).toBe(true);
+    });
+  });
+
+  describe('elastic_lines palette', () => {
+    it('should be registered and selectable', () => {
+      const palette = palettes.elastic_lines;
+      expect(palette).toBeDefined();
+      expect(palette.internal).toBeFalsy();
+      expect(palette.getCategoricalColors(12)).toHaveLength(12);
+    });
+
+    it('should keep the legacy line palette colors for the first 5 series', () => {
+      const legacyColors = palettes.elastic_line_optimized.getCategoricalColors(5);
+      const extendedColors = palettes.elastic_lines.getCategoricalColors(5);
+      expect(extendedColors).toEqual(legacyColors);
+    });
+
+    it('should generate a system_palette expression', () => {
+      const expression = palettes.elastic_lines.toExpression({});
+      expect(expression.chain[0].arguments.name).toEqual(['elastic_lines']);
+    });
+  });
+
+  describe('elastic_10 palette', () => {
+    it('should be registered as internal and return 10 base colors', () => {
+      const palette = palettes.elastic_10;
+      expect(palette).toBeDefined();
+      expect(palette.internal).toBe(true);
+      expect(palette.getCategoricalColors(10)).toEqual(
+        euiPaletteColorBlind({ rotations: 1, extended: false }).map((c) => c.toLowerCase())
+      );
+    });
   });
 
   describe('gradient palette', () => {

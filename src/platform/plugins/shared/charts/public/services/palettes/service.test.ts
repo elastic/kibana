@@ -19,6 +19,14 @@ jest.mock('./palettes', () => ({
       id: 'default',
       title: `default-${theme.darkMode ? 'dark' : 'light'}`,
     },
+    elastic_lines: {
+      id: 'elastic_lines',
+      title: `elastic_lines-${theme.darkMode ? 'dark' : 'light'}`,
+    },
+    elastic_line_optimized: {
+      id: 'elastic_line_optimized',
+      title: `elastic_line_optimized-${theme.darkMode ? 'dark' : 'light'}`,
+    },
   })),
 }));
 
@@ -106,5 +114,16 @@ describe('PaletteService', () => {
     theme$.next(darkTheme);
     await flush();
     expect(registry.get('default').title).toBe('default-dark');
+  });
+
+  it('resolves palette aliases to their canonical palette definition', async () => {
+    const theme$ = new BehaviorSubject<CoreTheme>(lightTheme);
+    const { getPalettes } = new PaletteService().setup(theme$);
+
+    const registry = await getPalettes();
+
+    expect(registry.get('elastic_12').id).toBe('default');
+    expect(registry.get('elastic_lines_12').id).toBe('elastic_lines');
+    expect(registry.get('elastic_lines_10').id).toBe('elastic_line_optimized');
   });
 });
