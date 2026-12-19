@@ -8,7 +8,14 @@
 import React from 'react';
 import type { CSSProperties } from 'react';
 import { css } from '@emotion/react';
-import { EuiToolTip, transparentize, useEuiFontSize, useEuiTheme } from '@elastic/eui';
+import {
+  EuiScreenReaderOnly,
+  EuiToolTip,
+  transparentize,
+  useEuiFontSize,
+  useEuiTheme,
+  useGeneratedHtmlId,
+} from '@elastic/eui';
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import {
@@ -43,9 +50,6 @@ export interface FunnelStepViewProps {
   onHighlight: (highlight: FunnelHighlight | null) => void;
   onElementClick: (index: number, part: FunnelPart) => void;
 }
-
-/** The least a bar is thick and long to have its share of the previous step written on it. */
-const MIN_LABELED_SIZE = 22;
 
 /** How much of what the pointer is not on is left visible. */
 export const DIMMED_OPACITY = 0.35;
@@ -141,7 +145,10 @@ const TooltipContent = ({
             name: i18n.translate('xpack.digitalExperience.funnelChart.tooltip.dropoff', {
               defaultMessage: 'Lost',
             }),
-            value: `${text.dropoff} (${text.dropoffRatio})`,
+            value: i18n.translate('xpack.digitalExperience.funnelChart.tooltip.dropoffValue', {
+              defaultMessage: '{dropoff} ({dropoffRatio})',
+              values: { dropoff: text.dropoff, dropoffRatio: text.dropoffRatio },
+            }),
             isActive: part === 'dropoff',
           },
         ]
@@ -216,27 +223,36 @@ export const FunnelStepView = ({
   const textFontSize = useEuiFontSize('s');
   const smallFontSize = useEuiFontSize('xs');
   const isVertical = orientation === 'vertical';
-  const { index, step, header, bar, lost, dropoffLabel, isDropoffLabelInside, isLargestDropoff } =
-    layout;
+  const {
+    index,
+    step,
+    header,
+    bar,
+    hasBarLabel,
+    lost,
+    dropoffLabel,
+    isDropoffLabelInside,
+    isLargestDropoff,
+  } = layout;
+  const labelId = useGeneratedHtmlId({ prefix: 'funnelStep', suffix: String(index) });
 
   const isDimmed = isStepDimmed(highlight, index);
   const isDropoffHighlighted = highlight?.part === 'dropoff' && highlight.index === index;
   const opacity = isDimmed ? DIMMED_OPACITY : 1;
-  // The share of the previous step goes on a bar that has room for it: the first step has none.
-  const hasBarLabel =
-    index > 0 && bar.height >= MIN_LABELED_SIZE && bar.width >= MIN_LABELED_SIZE * 2;
 
-  // The pointer is on the step wherever it is in its column, but for what it lost.
+  // The pointer is on the step wherever it is in its column, but for what it lost. Leaving what it
+  // lost clears the highlight: the bar, or the column, sets it again if that is where the pointer goes.
   const hoverStep = {
     onMouseEnter: () => onHighlight({ index, part: 'step' }),
     onMouseLeave: () => onHighlight(null),
   };
   const hoverDropoff = {
     onMouseEnter: () => onHighlight({ index, part: 'dropoff' }),
-    onMouseLeave: () => onHighlight({ index, part: 'step' }),
+    onMouseLeave: () => onHighlight(null),
   };
 
   const elementCss = css({
+    position: 'relative',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
@@ -272,7 +288,14 @@ export const FunnelStepView = ({
         return `polygon(evenodd, 0 0, ${lost.width}px 0, ${lost.width}px ${lost.height}px, 0 ${lost.height}px, 0 0, ${x0}px ${y0}px, ${x1}px ${y0}px, ${x1}px ${y1}px, ${x0}px ${y1}px, ${x0}px ${y0}px)`;
       })()
     : undefined;
-  const lostCss = css(elementCss, {
+  // The ghost is drawn on a layer of its own, and the button that it is the face of is not clipped,
+  // so that the ring that shows where the keyboard is has room around it.
+  const lostLayerCss = css({
+    position: 'absolute',
+    inset: 0,
+    boxSizing: 'border-box',
+    pointerEvents: 'none',
+    borderRadius: euiTheme.border.radius.small,
     clipPath: holeClipPath,
     background: hatch(isDropoffHighlighted ? 0.6 : isLargestDropoff ? 0.45 : 0.28),
     border: `${isLargestDropoff ? 2 : 1}px ${isLargestDropoff ? 'solid' : 'dashed'} ${transparentize(
@@ -286,14 +309,27 @@ export const FunnelStepView = ({
     label: string,
     elementCssValue: typeof barCss,
     children?: React.ReactNode
-  ) =>
-    isInteractive ? (
+  ) => {
+    const partLabelId = `${labelId}-${part}`;
+    const dataTestSubj = `funnelChart${part === 'step' ? 'Step' : 'Dropoff'}-${index}`;
+    // The name is the text of a node that the element points at, not an attribute: clicks are reported
+    // with all the attributes of what was clicked and of its parents, and a step is named after a page.
+    const name = (
+      <EuiScreenReaderOnly>
+        <span id={partLabelId}>{label}</span>
+      </EuiScreenReaderOnly>
+    );
+
+    return isInteractive ? (
       <button
         type="button"
-        aria-label={label}
+        aria-labelledby={partLabelId}
         css={elementCssValue}
-        data-test-subj={`funnelChart${part === 'step' ? 'Step' : 'Dropoff'}-${index}`}
+        data-test-subj={dataTestSubj}
         onClick={() => onElementClick(index, part)}
+        // The keyboard is on the step as the pointer is, so it fades what is after it the same way.
+        onFocus={() => onHighlight({ index, part })}
+        onBlur={() => onHighlight(null)}
         {...getEbtProps({
           action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SELECT_FUNNEL_STEP,
           element:
@@ -302,18 +338,21 @@ export const FunnelStepView = ({
               : DIGITAL_EXPERIENCE_EBT_ELEMENTS.FUNNEL_DROPOFF,
         })}
       >
+        {name}
         {children}
       </button>
     ) : (
       <div
         role="img"
-        aria-label={label}
+        aria-labelledby={partLabelId}
         css={elementCssValue}
-        data-test-subj={`funnelChart${part === 'step' ? 'Step' : 'Dropoff'}-${index}`}
+        data-test-subj={dataTestSubj}
       >
+        {name}
         {children}
       </div>
     );
+  };
 
   return (
     <div
@@ -408,7 +447,12 @@ export const FunnelStepView = ({
             anchorProps={{ style: { display: 'block', width: '100%', height: '100%' } }}
             content={<TooltipContent layout={layout} text={text} part="dropoff" />}
           >
-            {renderElement('dropoff', dropoffAriaLabel(layout, text), lostCss)}
+            {renderElement(
+              'dropoff',
+              dropoffAriaLabel(layout, text),
+              elementCss,
+              <span aria-hidden="true" css={lostLayerCss} />
+            )}
           </EuiToolTip>
         </div>
       )}
@@ -468,15 +512,20 @@ export const FunnelStepView = ({
                   }
                 : undefined
             }
-          >{`↓ ${text.dropoffRatio}`}</span>
+          >
+            {i18n.translate('xpack.digitalExperience.funnelChart.dropoffRatioLabel', {
+              defaultMessage: '↓ {dropoffRatio}',
+              values: { dropoffRatio: text.dropoffRatio },
+            })}
+          </span>
           {!isDropoffLabelInside && (
             <span css={{ fontWeight: euiTheme.font.weight.regular }}>
               {isLargestDropoff
                 ? i18n.translate('xpack.digitalExperience.funnelChart.largestDropoffLabel', {
-                    defaultMessage: 'largest dropoff',
+                    defaultMessage: 'largest drop-off',
                   })
                 : i18n.translate('xpack.digitalExperience.funnelChart.dropoffLabel', {
-                    defaultMessage: 'dropoff',
+                    defaultMessage: 'drop-off',
                   })}
             </span>
           )}

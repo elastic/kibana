@@ -82,6 +82,8 @@ export interface FunnelStepLayout {
   header: Rect;
   /** Those who reached the step, in the coordinates of the node. */
   bar: Rect;
+  /** Whether the bar is big enough to have the share of the previous step written on it, which the first step has none of. */
+  hasBarLabel: boolean;
   /** The bar with what it lost since the previous step, if it lost any. */
   lost: Rect | null;
   /**
@@ -135,7 +137,7 @@ const DROPOFF_COLUMN_WIDTH = 120;
 /** Beside the flow of a horizontal funnel, where the share that a step lost sits: two lines. */
 const DROPOFF_LABEL_HEIGHT = 36;
 const LABEL_GAP = 6;
-/** The least that what a step lost is thick, and that a bar is long, for the share to be written on it. */
+/** The least that what a step lost, or a bar, is thick, and that a bar is long, for a share to be written on it. */
 const MIN_INSIDE_EXTENT = 22;
 export const DEFAULT_HEIGHT = 360;
 /** The least a column of a horizontal funnel is wide, for the name of its step and its numbers to be read. */
@@ -353,6 +355,8 @@ export const computeFunnelLayout = ({
           ? { x: 0, y: 0, width: round(nameWidth), height: round(slot) }
           : { x: 0, y: 0, width: round(slot), height: HEADER_HEIGHT },
         bar,
+        hasBarLabel:
+          index > 0 && bar.height >= MIN_INSIDE_EXTENT && bar.width >= 2 * MIN_INSIDE_EXTENT,
         lost,
         dropoffLabel,
         isDropoffLabelInside,

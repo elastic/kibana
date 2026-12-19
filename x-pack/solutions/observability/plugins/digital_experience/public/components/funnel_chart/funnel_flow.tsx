@@ -99,11 +99,16 @@ export const FunnelFlow = ({
         style={{ pointerEvents: 'all', cursor: isInteractive ? 'pointer' : 'default' }}
         onMouseEnter={() => onHighlight({ index, part: 'step' })}
         onMouseLeave={() => onHighlight(null)}
-        onClick={() => onElementClick(index, 'step')}
-        {...getEbtProps({
-          action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SELECT_FUNNEL_STEP,
-          element: DIGITAL_EXPERIENCE_EBT_ELEMENTS.FUNNEL_STEP,
-        })}
+        // A chart that cannot be clicked has no click to report: it would count as a selected step.
+        {...(isInteractive
+          ? {
+              onClick: () => onElementClick(index, 'step'),
+              ...getEbtProps({
+                action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SELECT_FUNNEL_STEP,
+                element: DIGITAL_EXPERIENCE_EBT_ELEMENTS.FUNNEL_STEP,
+              }),
+            }
+          : {})}
       />
       <path d={edges} fill="none" stroke={`url(#${edgeId})`} strokeWidth={STROKE_WIDTH} />
     </g>

@@ -109,6 +109,21 @@ describe('computeFunnelLayout', () => {
       expect(first.bar.y + first.bar.height).toBeLessThanOrEqual(400);
     });
 
+    it('has room for the share of the previous step on a bar that is big enough, but the first', () => {
+      const [first, second, thin] = layoutOf({
+        steps: [
+          { label: 'a', value: 1000 },
+          { label: 'b', value: 500 },
+          { label: 'c', value: 2 },
+        ],
+      }).steps;
+
+      expect(first.hasBarLabel).toBe(false);
+      expect(second.hasBarLabel).toBe(true);
+      expect(thin.bar.height).toBeLessThan(22);
+      expect(thin.hasBarLabel).toBe(false);
+    });
+
     it('writes the share a step lost on what it lost when that is big enough to hold it', () => {
       const [first, cart] = layoutOf({ align: 'start' }).steps;
 

@@ -113,7 +113,7 @@ describe('FunnelChart', () => {
     });
 
     const label = screen.getByTestId('funnelChartDropoffLabel-1');
-    expect(label).toHaveTextContent('↓ 5%dropoff');
+    expect(label).toHaveTextContent('↓ 5%drop-off');
     expect(label).toHaveAttribute('data-inside', 'false');
   });
 
@@ -305,6 +305,71 @@ describe('FunnelChart', () => {
     expect(screen.getByTestId('funnelChartFlow-0')).toHaveStyle({ opacity: '0.35' });
     expect(screen.getByTestId('funnelChartCount-0').parentElement).toHaveStyle({ opacity: '0.35' });
     expect(screen.getByTestId('funnelChartCount-1').parentElement).toHaveStyle({ opacity: '1' });
+  });
+
+  it('clears the fade when the pointer leaves what a step lost for the empty chart', async () => {
+    renderChart({ onElementClick: jest.fn() });
+
+    await userEvent.hover(screen.getByTestId('funnelChartDropoff-1'));
+    expect(screen.getByTestId('funnelChartCount-0').parentElement).toHaveStyle({ opacity: '0.35' });
+
+    await userEvent.unhover(screen.getByTestId('funnelChartDropoff-1'));
+
+    expect(screen.getByTestId('funnelChartFlow-0')).toHaveStyle({ opacity: '1' });
+    expect(screen.getByTestId('funnelChartCount-0').parentElement).toHaveStyle({ opacity: '1' });
+    expect(screen.getByTestId('funnelChartCount-2').parentElement).toHaveStyle({ opacity: '1' });
+  });
+
+  it('fades the steps after the one the keyboard is on, as it does for the pointer', async () => {
+    renderChart({ onElementClick: jest.fn() });
+
+    // Step 1 is the third stop: the bar of step 0, what step 1 lost, then the bar of step 1.
+    await userEvent.tab();
+    await userEvent.tab();
+    expect(screen.getByTestId('funnelChartDropoff-1')).toHaveFocus();
+    expect(screen.getByTestId('funnelChartCount-0').parentElement).toHaveStyle({ opacity: '0.35' });
+    expect(screen.getByTestId('funnelChartCount-1').parentElement).toHaveStyle({ opacity: '1' });
+
+    await userEvent.tab();
+    expect(screen.getByTestId('funnelChartStep-1')).toHaveFocus();
+    expect(screen.getByTestId('funnelChartCount-0').parentElement).toHaveStyle({ opacity: '1' });
+    expect(screen.getByTestId('funnelChartCount-2').parentElement).toHaveStyle({ opacity: '0.35' });
+
+    // What step 2 lost, its bar, and out of the chart.
+    await userEvent.tab();
+    await userEvent.tab();
+    await userEvent.tab();
+    expect(screen.getByTestId('funnelChartStep-2')).not.toHaveFocus();
+    expect(screen.getByTestId('funnelChartCount-1').parentElement).toHaveStyle({ opacity: '1' });
+    expect(screen.getByTestId('funnelChartCount-2').parentElement).toHaveStyle({ opacity: '1' });
+  });
+
+  it('keeps the names of the steps out of the attributes that clicks are reported with', () => {
+    const { container } = renderChart({ onElementClick: jest.fn() });
+
+    // Clicks are reported with every attribute of what was clicked and of its parents, but `title`.
+    const reported = Array.from(container.querySelectorAll('*')).flatMap((element) =>
+      Array.from(element.attributes)
+        .filter(({ name }) => name !== 'title')
+        .map(({ value }) => value)
+    );
+
+    expect(reported.filter((value) => /sofas|ADD TO CART|\/cart/.test(value))).toEqual([]);
+    // The names are still there for screen readers.
+    expect(screen.getByRole('button', { name: '/department/sofas: 1,000' })).toBeInTheDocument();
+  });
+
+  it('reports no click on the flow of a chart that cannot be clicked', async () => {
+    const { rerender } = renderChart();
+
+    const flow = screen.getByTestId('funnelChartFlowArea-0');
+    expect(flow).not.toHaveAttribute('data-ebt-action');
+    expect(flow).not.toHaveAttribute('data-ebt-element');
+
+    rerender(<FunnelChart steps={STEPS} aria-label="Checkout funnel" onElementClick={jest.fn()} />);
+
+    expect(screen.getByTestId('funnelChartFlowArea-0')).toHaveAttribute('data-ebt-action');
+    expect(screen.getByTestId('funnelChartFlowArea-0')).toHaveAttribute('data-ebt-element');
   });
 
   it('lays a vertical funnel out in rows', () => {
