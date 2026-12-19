@@ -5,24 +5,12 @@
  * 2.0.
  */
 
-import { ActionButtonType } from '@kbn/agent-builder-browser/attachments';
-import type { GetActionButtonsParams } from '@kbn/agent-builder-browser/attachments';
 import type { Attachment } from '@kbn/agent-builder-common/attachments';
 import type {
   CUSTOM_CONTENT_CONTEXT_ATTACHMENT_TYPE,
   CustomContentContextAttachmentData,
 } from '../../common/panel_context_attachment';
 import { customContentContextAttachmentUiDefinition } from './custom_content_context';
-
-const mockPreviewPanelVersion = jest.fn();
-jest.mock('../utils/panel_preview_registry', () => ({
-  previewPanelVersion: (...args: unknown[]) => mockPreviewPanelVersion(...args),
-}));
-
-const mockAddWarning = jest.fn();
-jest.mock('../services', () => ({
-  getServices: () => ({ core: { notifications: { toasts: { addWarning: mockAddWarning } } } }),
-}));
 
 type CustomContentAttachment = Attachment<
   typeof CUSTOM_CONTENT_CONTEXT_ATTACHMENT_TYPE,
@@ -44,20 +32,7 @@ const makeAttachment = (
     },
   }) as CustomContentAttachment;
 
-const getButtons = (attachment: CustomContentAttachment, isCanvas = false) =>
-  customContentContextAttachmentUiDefinition.getActionButtons!({
-    attachment,
-    isCanvas,
-    isSidebar: true,
-    updateOrigin: jest.fn(),
-  } as unknown as GetActionButtonsParams<CustomContentAttachment>);
-
 describe('customContentContextAttachmentUiDefinition', () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
-    mockPreviewPanelVersion.mockReturnValue(true);
-  });
-
   describe('getLabel', () => {
     it('uses the panel title', () => {
       expect(customContentContextAttachmentUiDefinition.getLabel(makeAttachment())).toBe(
@@ -79,39 +54,6 @@ describe('customContentContextAttachmentUiDefinition', () => {
     it('renders inline content but never canvas content', () => {
       expect(customContentContextAttachmentUiDefinition.renderInlineContent).toBeDefined();
       expect(customContentContextAttachmentUiDefinition.renderCanvasContent).toBeUndefined();
-    });
-  });
-
-  describe('getActionButtons', () => {
-    it('exposes a single secondary Preview action', () => {
-      const buttons = getButtons(makeAttachment());
-      expect(buttons).toHaveLength(1);
-      expect(buttons[0]).toEqual(
-        expect.objectContaining({ label: 'Preview', type: ActionButtonType.SECONDARY })
-      );
-    });
-
-    it('returns no actions in canvas mode', () => {
-      expect(getButtons(makeAttachment(), true)).toEqual([]);
-    });
-
-    it('applies the clicked version rather than the latest', async () => {
-      const attachment = makeAttachment({ panel_template: '<p>older</p>' });
-      await getButtons(attachment)[0].handler();
-
-      expect(mockPreviewPanelVersion).toHaveBeenCalledWith(
-        expect.objectContaining({ panel_template: '<p>older</p>', embeddable_id: 'panel-1' })
-      );
-      expect(mockAddWarning).not.toHaveBeenCalled();
-    });
-
-    it('warns instead of failing silently when the panel is not mounted', async () => {
-      mockPreviewPanelVersion.mockReturnValue(false);
-      await getButtons(makeAttachment())[0].handler();
-
-      expect(mockAddWarning).toHaveBeenCalledWith(
-        expect.objectContaining({ title: 'Panel is no longer open' })
-      );
     });
   });
 });

@@ -30,9 +30,7 @@ export const CUSTOM_CONTENT_DEFAULT_HEIGHT = 320;
 export const CUSTOM_CONTENT_MIN_HEIGHT = 200;
 export const CUSTOM_CONTENT_MAX_HEIGHT = 1200;
 
-export const CUSTOM_CONTENT_UPDATE_PANEL_TOOL_ID = 'custom_content_update_panel';
-
-/** Type of the attachment "Refine with chat" sends with a panel, which the update tool edits. */
+/** Type of the attachment "Refine with chat" sent with a panel; kept so older conversations still render it. */
 export const CUSTOM_CONTENT_CONTEXT_ATTACHMENT_TYPE = 'platform.custom_content.panel_context';
 
 /**

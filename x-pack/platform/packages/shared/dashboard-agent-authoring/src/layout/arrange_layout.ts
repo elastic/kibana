@@ -95,18 +95,23 @@ const getPanelsById = (widgets: Widgets): Map<string, AttachmentPanel> =>
       .map((panel) => [panel.id, panel])
   );
 
-/** The grid height of every panel of the dashboard that has a declared content height. */
+/**
+ * The grid height of every panel new to the dashboard that has a declared content height. A panel
+ * that already exists keeps its grid, since the user may have sized it by hand.
+ */
 const getHeightRowsById = (
   { panels, options }: DashboardAttachmentData,
+  originalPanels: Widgets,
   heightHints: readonly PanelHeightHint[]
 ): Map<string, number> => {
   const panelsById = getPanelsById(panels);
+  const originalPanelsById = getPanelsById(originalPanels);
   const useMargins = options?.use_margins ?? DEFAULT_DASHBOARD_OPTIONS.use_margins;
   const hidesTitles = options?.hide_panel_titles ?? DEFAULT_DASHBOARD_OPTIONS.hide_panel_titles;
   return new Map(
     heightHints.flatMap(({ panelId, heightPx }): Array<[string, number]> => {
       const panel = panelsById.get(panelId);
-      if (!panel) {
+      if (!panel || originalPanelsById.has(panelId)) {
         return [];
       }
       const hasTitleBar =
@@ -137,25 +142,17 @@ const getPreviousKinds = (
   );
 };
 
-/**
- * The ids of the markdown panels whose text changed and of the custom content panels whose template
- * changed, which may need another height.
- */
+/** The ids of the markdown panels whose text changed, which may need another height. */
 const getChangedTextIds = (widgets: Widgets, originalWidgets: Widgets): Set<string> => {
   const originalPanelsById = getPanelsById(originalWidgets);
   return new Set(
     [...getPanelsById(widgets).values()]
       .filter((panel) => {
         const originalPanel = originalPanelsById.get(panel.id);
-        if (originalPanel?.type !== panel.type) {
-          return false;
-        }
-        if (panel.type === MARKDOWN_EMBEDDABLE_TYPE) {
-          return originalPanel.config.content !== panel.config.content;
-        }
         return (
-          panel.type === CUSTOM_CONTENT_EMBEDDABLE_TYPE &&
-          originalPanel.config.template !== panel.config.template
+          panel.type === MARKDOWN_EMBEDDABLE_TYPE &&
+          originalPanel?.type === panel.type &&
+          originalPanel.config.content !== panel.config.content
         );
       })
       .map(({ id }) => id)
@@ -197,7 +194,7 @@ const aliasInstructions = (instructions: string, aliasById: ReadonlyMap<string, 
  * The dashboard with short ids. Panels new to their container (added or moved) are sent without a
  * grid and new sections without a row, since their placeholder positions are for the call to set.
  * Moved panels keep their size. Retyped panels name the kind their grid was sized for, and markdown
- * panels whose text changed are flagged, and custom content panels carry the grid height their
+ * panels whose text changed are flagged, and new custom content panels carry the grid height their
  * declared content height needs. Each changed container lists the space its removed and
  * moved-out panels left.
  */
@@ -302,7 +299,7 @@ export const arrangeDashboardLayout = async ({
   const aliasById = createAliases(dashboardData.panels);
   const previousKinds = getPreviousKinds(dashboardData.panels, originalPanels);
   const changedTextIds = getChangedTextIds(dashboardData.panels, originalPanels);
-  const heightRowsById = getHeightRowsById(dashboardData, heightHints);
+  const heightRowsById = getHeightRowsById(dashboardData, originalPanels, heightHints);
   if (
     instructions === undefined &&
     previousKinds.size === 0 &&
