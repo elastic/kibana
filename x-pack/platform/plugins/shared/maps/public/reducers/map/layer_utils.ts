@@ -7,22 +7,25 @@
 
 import type { LayerDescriptor } from '../../../common/descriptor_types';
 import type { SourcePropName } from '../../classes/sources/source';
-import type { MapState } from './types';
+import type { MapReducerState } from './types';
 import { copyPersistentState, TRACKED_LAYER_DESCRIPTOR } from '../copy_persistent_state';
 
 export function getLayerIndex(list: LayerDescriptor[], layerId: string): number {
   return list.findIndex(({ id }) => layerId === id);
 }
 
-export function findLayerById(state: MapState, layerId: string): LayerDescriptor | undefined {
+export function findLayerById(
+  state: MapReducerState,
+  layerId: string
+): LayerDescriptor | undefined {
   return state.layerList.find(({ id }) => layerId === id);
 }
 
 export function clearLayerProp(
-  state: MapState,
+  state: MapReducerState,
   layerId: string,
   propName: keyof LayerDescriptor
-): MapState {
+): MapReducerState {
   if (!layerId) {
     return state;
   }
@@ -46,11 +49,11 @@ export function clearLayerProp(
 }
 
 export function updateLayerInList(
-  state: MapState,
+  state: MapReducerState,
   layerId: string,
   attribute: keyof LayerDescriptor,
   newValue?: unknown
-): MapState {
+): MapReducerState {
   if (!layerId) {
     return state;
   }
@@ -74,11 +77,11 @@ export function updateLayerInList(
 }
 
 export function updateLayerSourceDescriptorProp(
-  state: MapState,
+  state: MapReducerState,
   layerId: string,
   propName: SourcePropName,
   value: unknown
-): MapState {
+): MapReducerState {
   const { layerList } = state;
   const layerIdx = getLayerIndex(layerList, layerId);
   const updatedLayer = {
@@ -96,13 +99,13 @@ export function updateLayerSourceDescriptorProp(
   return { ...state, layerList: updatedList };
 }
 
-export function trackCurrentLayerState(state: MapState, layerId: string): MapState {
+export function trackCurrentLayerState(state: MapReducerState, layerId: string): MapReducerState {
   const layer = findLayerById(state, layerId);
   const layerCopy = copyPersistentState(layer);
   return updateLayerInList(state, layerId, TRACKED_LAYER_DESCRIPTOR, layerCopy);
 }
 
-export function removeTrackedLayerState(state: MapState, layerId: string): MapState {
+export function removeTrackedLayerState(state: MapReducerState, layerId: string): MapReducerState {
   const layer = findLayerById(state, layerId);
   if (!layer) {
     return state;
@@ -117,7 +120,10 @@ export function removeTrackedLayerState(state: MapState, layerId: string): MapSt
   };
 }
 
-export function rollbackTrackedLayerState(state: MapState, layerId: string): MapState {
+export function rollbackTrackedLayerState(
+  state: MapReducerState,
+  layerId: string
+): MapReducerState {
   const layer = findLayerById(state, layerId);
   if (!layer) {
     return state;
