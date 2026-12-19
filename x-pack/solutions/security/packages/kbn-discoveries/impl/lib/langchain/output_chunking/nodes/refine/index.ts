@@ -18,6 +18,11 @@ import {
   attackDiscoveryRefineTemplateRequest,
   type AttackDiscoveryTemplateCompletion,
 } from '../../../../../attack_discovery/graphs/template_completion';
+import {
+  discoveriesShareHost,
+  discoveriesShareLink,
+  readAdTimingVariant,
+} from '../../../../../attack_discovery/graphs/ad_timing_variant'; // LOCAL TIMING PATCH, never commit
 import { getCombined } from '../helpers/get_combined';
 import { getCombinedRefinePrompt } from './helpers/get_combined_refine_prompt';
 import { generationsAreRepeating } from '../helpers/generations_are_repeating';
@@ -56,6 +61,25 @@ export const getRefineNode = <T extends GraphInsightTypes>({
       refinePrompt,
       unrefinedResults,
     } = state;
+
+    // LOCAL TIMING PATCH (never commit): skip the refine model call and keep the unrefined results
+    const timingVariant = readAdTimingVariant();
+    const unrefinedIds = unrefinedResults as unknown as Array<{ alertIds?: string[] }> | null;
+    const skipByRule =
+      unrefinedIds != null &&
+      ((timingVariant.refineIfFragmented === true &&
+        !discoveriesShareHost(unrefinedIds, state.anonymizedDocuments)) ||
+        (timingVariant.refineIfLinked === true &&
+          !discoveriesShareLink(unrefinedIds, state.anonymizedDocuments)));
+    if ((timingVariant.skipRefine === true || skipByRule) && unrefinedResults != null) {
+      logger?.debug(
+        () =>
+          `[ad-timing] refine skipped (${
+            skipByRule ? 'no fragmented discoveries' : 'skipRefine'
+          }): using the unrefined results`
+      );
+      return { ...state, insights: unrefinedResults, generationAttempts: generationAttempts + 1 };
+    }
 
     let combinedResponse = ''; // mutable, because it must be accessed in the catch block
     let partialResponse = ''; // mutable, because it must be accessed in the catch block
