@@ -8,7 +8,7 @@
 import type { Logger } from '@kbn/core/server';
 import type { ActionTypeRegistry } from '../../action_type_registry';
 import { ensureSufficientLicense } from '../ensure_sufficient_license';
-import { isExactSpecVersion } from '../resolve_connector_spec_version';
+import { isExactSpecVersion, parseSpecVersion } from '../resolve_connector_spec_version';
 import { getErrorMessage } from './get_error_message';
 import type {
   CatalogActionType,
@@ -49,6 +49,17 @@ const parseManifestRows = (raw: string, logger: Logger): CatalogDefinitionRef[] 
   });
 };
 
+const compareSpecVersions = (left: string, right: string): number => {
+  const { major: leftMajor = 0, minor: leftMinor = 0 } = parseSpecVersion(left) ?? {};
+  const { major: rightMajor = 0, minor: rightMinor = 0 } = parseSpecVersion(right) ?? {};
+  return leftMajor - rightMajor || leftMinor - rightMinor;
+};
+
+// The registry holds 1 type per connector id. Trying the newest version first registers it, and the
+// older ones are skipped, unless the newest fails to build.
+const newestFirst = (definitions: StoredCatalogDefinition[]): StoredCatalogDefinition[] =>
+  [...definitions].sort((left, right) => compareSpecVersions(right.version, left.version));
+
 /** Builds and attempts to register every stored catalog definition. Returns the registered count. */
 export const loadCatalogConnectorTypes = async ({
   storage,
@@ -80,7 +91,7 @@ export const loadCatalogConnectorTypes = async ({
     return 0;
   }
 
-  const definitions = await storage.getDefinitions(rows, { signal });
+  const definitions = newestFirst(await storage.getDefinitions(rows, { signal }));
 
   let registered = 0;
   for (const definition of definitions) {

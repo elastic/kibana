@@ -1,6 +1,6 @@
 # Package registry
 
-Reads signed packages from the Elastic Package Registry (EPR), or from a folder for air-gapped installs, for any Kibana consumer, without the Fleet plugin. It owns how Kibana talks to EPR; each consumer decides what a package's files mean. The connector catalog of the actions plugin is the first planned consumer.
+Reads signed packages from the Elastic Package Registry (EPR), or from a folder for air-gapped installs, for any Kibana consumer, without the Fleet plugin. It owns how Kibana talks to EPR; each consumer decides what a package's files mean. The connector catalog of the actions plugin is the first consumer.
 
 ## Architecture
 
@@ -60,7 +60,7 @@ xpack.packageRegistry.packagesPath: /var/lib/kibana/packages # the folder backen
 
 On serverless, `backend` is always `epr`, and `isAirGapped` and `packagesPath` cannot be set: a project is never air-gapped and has no folder of its own.
 
-`proxyUrl` and `ssl` apply to the default reader only. `ssl` is not in Fleet, which relies on `NODE_EXTRA_CA_CERTS`; there is no client certificate setting yet. The CA files are read at start, and a wrong path stops Kibana. `ssl` applies to the connection to the registry only. An https proxy is always checked against the default trust store, so a private-CA proxy needs `NODE_EXTRA_CA_CERTS`, as in Fleet. A consumer can pass its own reader, so that its own network settings apply. For example, the connector catalog can pass the actions reader, so that `xpack.actions.proxyUrl`, `ssl`, `customHostSettings` and `allowedHosts` apply to it.
+`proxyUrl` and `ssl` apply to the default reader only. `ssl` is not in Fleet, which relies on `NODE_EXTRA_CA_CERTS`; there is no client certificate setting yet. The CA files are read at start, and a wrong path stops Kibana. `ssl` applies to the connection to the registry only. An https proxy is always checked against the default trust store, so a private-CA proxy needs `NODE_EXTRA_CA_CERTS`, as in Fleet. A consumer can pass its own reader, for example to apply its own network settings.
 
 `gpgKeyPath` defaults to Elastic's public GPG key, committed with this plugin in `server/keys/gpg_key_elasticsearch`. Development checkouts and distributions use the same file. Two guards protect it:
 

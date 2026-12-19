@@ -41,6 +41,13 @@ describe('config validation', () => {
         },
         "catalog": Object {
           "enabled": false,
+          "epr": Object {
+            "includePrerelease": false,
+            "maxPackageSize": ByteSizeValue {
+              "valueInBytes": 10485760,
+            },
+            "packageName": "kibana_connector_specs",
+          },
         },
         "connectorSigningKeys": Object {
           "enabled": false,
@@ -119,6 +126,13 @@ describe('config validation', () => {
         },
         "catalog": Object {
           "enabled": false,
+          "epr": Object {
+            "includePrerelease": false,
+            "maxPackageSize": ByteSizeValue {
+              "valueInBytes": 10485760,
+            },
+            "packageName": "kibana_connector_specs",
+          },
         },
         "connectorSigningKeys": Object {
           "enabled": false,
@@ -306,6 +320,13 @@ describe('config validation', () => {
         },
         "catalog": Object {
           "enabled": false,
+          "epr": Object {
+            "includePrerelease": false,
+            "maxPackageSize": ByteSizeValue {
+              "valueInBytes": 10485760,
+            },
+            "packageName": "kibana_connector_specs",
+          },
         },
         "connectorSigningKeys": Object {
           "enabled": false,
@@ -520,6 +541,13 @@ describe('config validation', () => {
         },
         "catalog": Object {
           "enabled": false,
+          "epr": Object {
+            "includePrerelease": false,
+            "maxPackageSize": ByteSizeValue {
+              "valueInBytes": 10485760,
+            },
+            "packageName": "kibana_connector_specs",
+          },
         },
         "connectorSigningKeys": Object {
           "enabled": false,
