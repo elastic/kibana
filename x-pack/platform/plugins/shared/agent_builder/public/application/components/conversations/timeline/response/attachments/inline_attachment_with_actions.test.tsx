@@ -195,6 +195,41 @@ describe('InlineAttachmentWithActions', () => {
     expect(await screen.findByText('Static action')).not.toBeNull();
   });
 
+  it('renders the content without action buttons when read-only', async () => {
+    const attachment: UnknownAttachment = { id: 'attachment-1', type: 'test', data: {} };
+    const attachmentsService = {
+      getAttachmentUiDefinition: jest.fn().mockReturnValue({
+        getLabel: () => 'Test attachment',
+        renderInlineContent: (
+          _props: AttachmentRenderProps<UnknownAttachment>,
+          callbacks?: InlineRenderCallbacks
+        ) => <DynamicInlineContent callbacks={callbacks} />,
+        getActionButtons: () => [
+          {
+            label: 'Static action',
+            type: ActionButtonType.SECONDARY,
+            handler: jest.fn(),
+          },
+        ],
+      }),
+      updateOrigin: jest.fn(),
+    };
+
+    render(
+      <InlineAttachmentWithActions
+        attachment={attachment}
+        attachmentsService={attachmentsService as unknown as AttachmentsService}
+        conversationId="conversation-1"
+        isSidebar={false}
+        readOnly
+      />
+    );
+
+    expect(await screen.findByText('Inline content')).not.toBeNull();
+    expect(screen.queryByRole('button', { name: 'Dynamic action' })).toBeNull();
+    expect(screen.queryByTestId('agentBuilderAttachmentMoreActions')).toBeNull();
+  });
+
   describe('openSidebarConversation prop forwarded to inline content and action buttons', () => {
     // Two fake triggers — one rendered by `renderInlineContent`, one by `getActionButtons` —
     // each wired to its own `openSidebarConversation`. Clicking either stands in for any real

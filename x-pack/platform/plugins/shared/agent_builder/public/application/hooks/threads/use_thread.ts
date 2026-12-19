@@ -7,8 +7,10 @@
 
 import { useMemo } from 'react';
 import { i18n } from '@kbn/i18n';
+import type { UseQueryResult } from '@kbn/react-query';
 import { useQuery } from '@kbn/react-query';
 import type { IHttpFetchError } from '@kbn/core-http-browser';
+import type { Conversation } from '@kbn/agent-builder-common';
 import { isThread } from '@kbn/agent-builder-common';
 import { queryKeys } from '../../query_keys';
 import { useAgentBuilderServices } from '../use_agent_builder_service';
@@ -30,18 +32,16 @@ export const useIsThread = (): boolean => {
   return isThread(conversation);
 };
 
-export const useThreadParent = (): ThreadParent | undefined => {
+/** The parent conversation of a thread, read once and shared by everything that shows it. */
+export const useThreadParentConversation = (
+  parentId: string | undefined
+): UseQueryResult<Conversation, IHttpFetchError> => {
   const isThreadsEnabled = useIsThreadsEnabled();
-  const isCurrentConversationThread = useIsThread();
-  const { conversation } = useConversation();
   const { conversationsService } = useAgentBuilderServices();
 
-  const parentId = conversation?.parent_conversation?.id;
-  const link = useConversationLink({ agentId: conversation?.agent_id, conversationId: parentId });
-
-  const { data: parentConversation } = useQuery({
+  return useQuery<Conversation, IHttpFetchError>({
     queryKey: queryKeys.conversations.byId(parentId ?? ''),
-    enabled: isThreadsEnabled && isCurrentConversationThread && Boolean(parentId),
+    enabled: isThreadsEnabled && Boolean(parentId),
     queryFn: () => {
       if (!parentId) {
         return Promise.reject(new Error('Invalid parent conversation id'));
@@ -51,7 +51,7 @@ export const useThreadParent = (): ThreadParent | undefined => {
     refetchOnMount: false,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
-    retry: (failureCount, httpError: IHttpFetchError) => {
+    retry: (failureCount, httpError) => {
       const status = httpError?.response?.status;
       if (status === 403 || status === 404) {
         return false;
@@ -59,6 +59,19 @@ export const useThreadParent = (): ThreadParent | undefined => {
       return failureCount < 3;
     },
   });
+};
+
+export const useThreadParent = (): ThreadParent | undefined => {
+  const isThreadsEnabled = useIsThreadsEnabled();
+  const isCurrentConversationThread = useIsThread();
+  const { conversation } = useConversation();
+
+  const parentId = conversation?.parent_conversation?.id;
+  const link = useConversationLink({ agentId: conversation?.agent_id, conversationId: parentId });
+
+  const { data: parentConversation } = useThreadParentConversation(
+    isCurrentConversationThread ? parentId : undefined
+  );
   const parentTitle = parentConversation?.title;
 
   return useMemo(() => {

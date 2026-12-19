@@ -22,6 +22,21 @@ jest.mock('./items/user_message_event', () => ({ UserMessageEvent: () => null })
 jest.mock('./thread_started_divider', () => ({
   ThreadStartedDivider: () => <div data-test-subj="threadStartedDivider" />,
 }));
+jest.mock('./thread_parent_message', () => ({
+  ThreadParentMessage: ({
+    parentConversationId,
+    threadId,
+  }: {
+    parentConversationId: string;
+    threadId: string;
+  }) => (
+    <div
+      data-test-subj="threadParentMessage"
+      data-parent-id={parentConversationId}
+      data-thread-id={threadId}
+    />
+  ),
+}));
 jest.mock('./items/thread_created_event', () => ({
   ThreadCreatedEvent: ({
     event,
@@ -185,6 +200,29 @@ describe('Timeline', () => {
       );
 
       expect(screen.getAllByRole('separator')).toHaveLength(1);
+    });
+
+    it('shows the parent message above the marker when the conversation has a parent', () => {
+      render(
+        <Timeline
+          items={[threadStarted]}
+          conversationId="thread-1"
+          parentConversationId="parent-1"
+        />
+      );
+
+      const parentMessage = screen.getByTestId('threadParentMessage');
+
+      expect(parentMessage.nextElementSibling).toBe(screen.getByTestId('threadStartedDivider'));
+      expect(parentMessage).toHaveAttribute('data-parent-id', 'parent-1');
+      expect(parentMessage).toHaveAttribute('data-thread-id', 'thread-1');
+    });
+
+    it('shows the marker alone without a parent', () => {
+      render(<Timeline items={[threadStarted]} conversationId="thread-1" />);
+
+      expect(screen.getByTestId('threadStartedDivider')).toBeInTheDocument();
+      expect(screen.queryByTestId('threadParentMessage')).not.toBeInTheDocument();
     });
   });
 
