@@ -79,6 +79,38 @@ apiTest.describe('Create external source API', { tag: testData.API_ENGINE_TAG },
     }
   );
 
+  apiTest(
+    'should create an enabled external source when enabled is omitted',
+    async ({ apiClient }) => {
+      const response = await apiClient.post(getListExternalSourcesUrl(), {
+        headers: writerHeaders,
+        body: buildCreateExternalSourceData(),
+      });
+
+      expect(response).toHaveStatusCode(201);
+      expect(response.body.enabled).toBe(true);
+    }
+  );
+
+  apiTest(
+    'should create a disabled external source and keep inbound events on for its connector',
+    async ({ apiClient }) => {
+      const response = await apiClient.post(getListExternalSourcesUrl(), {
+        headers: writerHeaders,
+        body: buildCreateExternalSourceData({ enabled: false }),
+      });
+
+      expect(response).toHaveStatusCode(201);
+      expect(response.body.enabled).toBe(false);
+
+      const connectorResponse = await apiClient.get(getConnectorUrl(response.body.connector_id), {
+        headers: writerHeaders,
+      });
+      expect(connectorResponse).toHaveStatusCode(200);
+      expect(connectorResponse.body).toMatchObject({ is_inbound_events_enabled: true });
+    }
+  );
+
   apiTest('should return 400 for a connector id in the body', async ({ apiClient }) => {
     const response = await apiClient.post(getListExternalSourcesUrl(), {
       headers: writerHeaders,

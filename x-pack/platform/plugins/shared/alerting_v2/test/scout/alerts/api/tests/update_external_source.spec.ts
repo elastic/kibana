@@ -71,6 +71,44 @@ apiTest.describe('Update external source API', { tag: testData.API_ENGINE_TAG },
     }
   );
 
+  apiTest(
+    'should disable and re-enable an external source, and keep the state across other updates',
+    async ({ apiClient }) => {
+      const url = getExternalSourceUrl('scout-external-source-update');
+
+      const disabled = await apiClient.patch(url, {
+        headers: writerHeaders,
+        body: { enabled: false },
+      });
+      expect(disabled).toHaveStatusCode(200);
+      expect(disabled.body.enabled).toBe(false);
+
+      const renamed = await apiClient.patch(url, {
+        headers: writerHeaders,
+        body: { metadata: { name: 'Renamed while disabled' } },
+      });
+      expect(renamed).toHaveStatusCode(200);
+      expect(renamed.body.enabled).toBe(false);
+
+      const enabled = await apiClient.patch(url, {
+        headers: writerHeaders,
+        body: { enabled: true },
+      });
+      expect(enabled).toHaveStatusCode(200);
+      expect(enabled.body.enabled).toBe(true);
+    }
+  );
+
+  apiTest('should return 400 when clearing enabled with null', async ({ apiClient }) => {
+    const response = await apiClient.patch(getExternalSourceUrl('scout-external-source-update'), {
+      headers: writerHeaders,
+      body: { enabled: null },
+    });
+
+    expect(response).toHaveStatusCode(400);
+    expect(response.body.code).toBe('BAD_REQUEST');
+  });
+
   apiTest('should return 400 when changing the connector id', async ({ apiClient }) => {
     const response = await apiClient.patch(getExternalSourceUrl('scout-external-source-update'), {
       headers: writerHeaders,

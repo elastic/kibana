@@ -14,6 +14,7 @@ import { createExternalSourceSavedObjectService } from './external_source_saved_
 const attributes: ExternalSourceSavedObjectAttributes = {
   type: 'datadog',
   kind: 'alert',
+  enabled: true,
   metadata: { name: 'Datadog production' },
   connector_id: 'connector-1',
   version: 1,

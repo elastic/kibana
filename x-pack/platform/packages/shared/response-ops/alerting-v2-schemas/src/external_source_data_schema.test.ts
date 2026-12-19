@@ -35,6 +35,18 @@ describe('createExternalSourceDataSchema', () => {
     expect(result.success).toBe(true);
   });
 
+  it.each([true, false])('accepts enabled %s', (enabled) => {
+    const result = createExternalSourceDataSchema.safeParse({ ...validCreateData, enabled });
+
+    expect(result.success && result.data.enabled).toBe(enabled);
+  });
+
+  it('leaves enabled unset when it is omitted, so the client can default it', () => {
+    const result = createExternalSourceDataSchema.safeParse(validCreateData);
+
+    expect(result.success && result.data.enabled).toBeUndefined();
+  });
+
   it('trims the name', () => {
     const result = createExternalSourceDataSchema.safeParse({
       ...validCreateData,
@@ -56,7 +68,8 @@ describe('createExternalSourceDataSchema', () => {
       'an empty tags array',
       { ...validCreateData, metadata: { name: 'External source', tags: [] } },
     ],
-    ['an unknown field', { ...validCreateData, enabled: true }],
+    ['an unknown field', { ...validCreateData, is_active: true }],
+    ['a non-boolean enabled', { ...validCreateData, enabled: 'yes' }],
     ['an id with invalid characters', { ...validCreateData, id: 'not valid!' }],
   ])('rejects %s', (_, data) => {
     expect(createExternalSourceDataSchema.safeParse(data).success).toBe(false);
@@ -70,6 +83,14 @@ describe('updateExternalSourceDataSchema', () => {
     });
 
     expect(result.success).toBe(true);
+  });
+
+  it.each([true, false])('accepts enabled %s', (enabled) => {
+    expect(updateExternalSourceDataSchema.safeParse({ enabled }).success).toBe(true);
+  });
+
+  it('does not accept clearing enabled with null', () => {
+    expect(updateExternalSourceDataSchema.safeParse({ enabled: null }).success).toBe(false);
   });
 
   it('does not accept a whitespace-only name', () => {
@@ -98,6 +119,7 @@ describe('externalSourceResponseSchema', () => {
     ...validCreateData,
     id: 'external-source-1',
     connector_id: 'connector-1',
+    enabled: true,
     version: 1,
     created_by: null,
     created_at: '2026-01-01T00:00:00.000Z',
@@ -107,6 +129,12 @@ describe('externalSourceResponseSchema', () => {
 
   it('accepts a supported type', () => {
     expect(externalSourceResponseSchema.safeParse(validResponse).success).toBe(true);
+  });
+
+  it('rejects a response without enabled', () => {
+    const { enabled: _enabled, ...withoutEnabled } = validResponse;
+
+    expect(externalSourceResponseSchema.safeParse(withoutEnabled).success).toBe(false);
   });
 
   it('rejects an unsupported type', () => {
@@ -186,6 +214,18 @@ describe('findExternalSourcesRequestSchema', () => {
 describe('putExternalSourceDataSchema', () => {
   it('accepts a full external source without an id', () => {
     expect(putExternalSourceDataSchema.safeParse(validCreateData).success).toBe(true);
+  });
+
+  it.each([true, false])('accepts enabled %s', (enabled) => {
+    const result = putExternalSourceDataSchema.safeParse({ ...validCreateData, enabled });
+
+    expect(result.success && result.data.enabled).toBe(enabled);
+  });
+
+  it('leaves enabled unset when it is omitted, so a replace keeps the stored state', () => {
+    const result = putExternalSourceDataSchema.safeParse(validCreateData);
+
+    expect(result.success && result.data.enabled).toBeUndefined();
   });
 
   it.each([
