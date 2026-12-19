@@ -31,17 +31,19 @@ export const ReasoningStep: React.FC<ReasoningStepProps> = ({
   conversationAttachments,
   attachmentRefs,
   conversationId,
-}) => (
-  <StepLayout
-    label={
-      <ChatMessageText
-        content={step.reasoning}
-        steps={steps}
-        conversationAttachments={conversationAttachments}
-        attachmentRefs={attachmentRefs}
-        conversationId={conversationId}
-        isStreaming={false}
-      />
-    }
-  />
-);
+}) => {
+  return (
+    <StepLayout
+      label={
+        <ChatMessageText
+          content={step.reasoning}
+          steps={steps}
+          conversationAttachments={conversationAttachments}
+          attachmentRefs={attachmentRefs}
+          conversationId={conversationId}
+          isStreaming={false}
+        />
+      }
+    />
+  );
+};

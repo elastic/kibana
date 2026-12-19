@@ -22,6 +22,7 @@ interface StepLayoutProps {
   isExpandable?: boolean;
   expansion?: ReactNode;
   ebtAction?: ConversationAction;
+  'data-test-subj'?: string;
 }
 
 export const StepLayout: React.FC<StepLayoutProps> = ({
@@ -31,6 +32,7 @@ export const StepLayout: React.FC<StepLayoutProps> = ({
   isExpandable = true,
   expansion,
   ebtAction,
+  'data-test-subj': dataTestSubj,
 }) => {
   const { euiTheme } = useEuiTheme();
   const isClickable = !!onClick;
@@ -54,7 +56,7 @@ export const StepLayout: React.FC<StepLayoutProps> = ({
   `;
 
   return (
-    <div>
+    <div data-test-subj={dataTestSubj}>
       <EuiFlexGroup
         direction="row"
         gutterSize="xs"
@@ -64,6 +66,7 @@ export const StepLayout: React.FC<StepLayoutProps> = ({
         onClick={isClickable ? onClick : undefined}
         role={isClickable ? 'button' : undefined}
         tabIndex={isClickable ? 0 : undefined}
+        aria-expanded={isClickable && isExpandable ? isExpanded : undefined}
         onKeyDown={
           isClickable
             ? (event) => {

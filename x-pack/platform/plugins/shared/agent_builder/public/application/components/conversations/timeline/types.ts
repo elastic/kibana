@@ -42,6 +42,8 @@ export interface AgentTurnItem {
   origin?: ConversationRoundOrigin;
   steps: ConversationRoundStep[];
   response?: { message: string };
+  /** The model reasoning of the LLM response in progress, while the run is still streaming. */
+  modelReasoning?: string;
   terminal?: TerminalEvent;
   pendingPrompts?: PromptRequest[];
   /** Highest version of every attachment referenced up to and including this turn's trigger. */
