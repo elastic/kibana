@@ -5517,13 +5517,15 @@ This is the type of text _investigation guides_ will contain.`;
       );
     });
 
-    it('does not run the schedule limit check for rrule schedules', async () => {
+    it('runs the schedule limit check with the rrule schedule', async () => {
       const data = getMockData({ schedule: mockRruleSchedule });
       mockCreateResponses(data);
 
       await rulesClient.create({ data });
 
-      expect(validateScheduleLimit).not.toHaveBeenCalled();
+      expect(validateScheduleLimit).toHaveBeenCalledWith(
+        expect.objectContaining({ updatedSchedule: mockRruleSchedule })
+      );
     });
 
     it('does not enforce the minimum schedule interval for rrule schedules', async () => {

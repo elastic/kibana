@@ -127,12 +127,10 @@ export async function createRule<Params extends RuleParams = never>(
   context.ruleTypeRegistry.get(data.alertTypeId);
 
   let validationPayload: ValidateScheduleLimitResult = null;
-  // TODO: rrule schedules are not counted towards the schedule limit yet, see
-  // https://github.com/elastic/kibana-team/issues/2683
-  if (data.enabled && isIntervalSchedule(data.schedule)) {
+  if (data.enabled) {
     validationPayload = await validateScheduleLimit({
       context,
-      updatedInterval: data.schedule.interval,
+      updatedSchedule: data.schedule,
     });
   }
 

@@ -235,4 +235,13 @@ export const ruleModelVersions: SavedObjectsModelVersionMap = {
       create: rawRuleSchemaV17,
     },
   },
+  // Lets Kibana create (and import) rules with schedule.rrule, now that the schedule limit counts
+  // them. It must ship in a later Serverless release than 18, so all the nodes can read rrule rules.
+  '19': {
+    changes: [],
+    schemas: {
+      forwardCompatibility: rawRuleSchemaV18.extends({}, { unknowns: 'ignore' }),
+      create: rawRuleSchemaV18,
+    },
+  },
 };

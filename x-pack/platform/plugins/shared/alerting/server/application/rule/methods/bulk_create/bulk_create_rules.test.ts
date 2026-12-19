@@ -504,7 +504,7 @@ describe('bulkCreateRules', () => {
 
         expect(validateScheduleLimit).toHaveBeenCalledTimes(1);
         const callArg = (validateScheduleLimit as jest.Mock).mock.calls[0][0];
-        expect(callArg.updatedInterval).toHaveLength(20);
+        expect(callArg.updatedSchedule).toHaveLength(20);
       });
     });
   });

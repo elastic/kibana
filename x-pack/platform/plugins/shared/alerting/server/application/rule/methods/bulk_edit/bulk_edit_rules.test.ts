@@ -3550,6 +3550,81 @@ describe('bulkEdit()', () => {
       expect(validateScheduleLimit).toHaveBeenCalledTimes(1);
     });
 
+    test('credits back the current schedule of the edited rules', async () => {
+      const rruleSchedule = {
+        rrule: { freq: 3, interval: 1, tzid: 'UTC', byhour: [9], byminute: [0] },
+      };
+      mockCreatePointInTimeFinderAsInternalUser({
+        saved_objects: [
+          {
+            ...existingDecryptedRule,
+            attributes: {
+              ...existingDecryptedRule.attributes,
+              enabled: true,
+              schedule: { interval: '1m' },
+            },
+          },
+        ],
+      });
+
+      await rulesClient.bulkEdit({
+        operations: [{ field: 'schedule', operation: 'set', value: rruleSchedule }],
+      });
+
+      expect(validateScheduleLimit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          prevSchedule: [{ interval: '1m' }],
+          updatedSchedule: [rruleSchedule],
+        })
+      );
+    });
+
+    test('does not credit back the schedule of rules that are not edited', async () => {
+      mockCreatePointInTimeFinderAsInternalUser({
+        saved_objects: [
+          {
+            ...existingDecryptedRule,
+            attributes: {
+              ...existingDecryptedRule.attributes,
+              enabled: true,
+              schedule: { interval: '1m' },
+            },
+          },
+          {
+            ...existingDecryptedRule,
+            id: 'failing-rule',
+            attributes: {
+              ...existingDecryptedRule.attributes,
+              enabled: true,
+              alertTypeId: 'unknownType',
+              schedule: { interval: '1m' },
+            },
+          },
+        ],
+      });
+      const mockRuleType = ruleTypeRegistry.get('myType');
+      ruleTypeRegistry.get.mockImplementation((id: string) => {
+        if (id === 'unknownType') {
+          throw new Error('Rule type "unknownType" is not registered.');
+        }
+        return mockRuleType;
+      });
+
+      const result = await rulesClient.bulkEdit({
+        operations: [{ field: 'schedule', operation: 'set', value: { interval: '5m' } }],
+      });
+
+      expect(result.errors).toEqual([
+        expect.objectContaining({ rule: expect.objectContaining({ id: 'failing-rule' }) }),
+      ]);
+      expect(validateScheduleLimit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          prevSchedule: [{ interval: '1m' }],
+          updatedSchedule: [{ interval: '5m' }],
+        })
+      );
+    });
+
     test('should not validate scheduling on system actions', async () => {
       mockCreatePointInTimeFinderAsInternalUser({
         saved_objects: [
