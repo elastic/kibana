@@ -290,6 +290,63 @@ describe('Handle request to generate', () => {
       }
     });
 
+    describe('capture size', () => {
+      const tooLarge: JobParamsPDFV2 = {
+        ...mockJobParams,
+        // Laid out at the 7680px cap, 7680 x 13100 at zoom 1 is 100.6Mpx, over the 100Mpx budget.
+        layout: { id: 'preserve_layout', dimensions: { width: 14400, height: 13100 } },
+      };
+
+      const withPageRender = async (enabled: boolean) => {
+        (reportingCore.getLicenseInfo as jest.Mock) = jest.fn(() => ({
+          printablePdfV2: { enableLinks: true },
+        }));
+        const startDeps = await reportingCore.getPluginStartDeps();
+        jest.spyOn(reportingCore, 'getPluginStartDeps').mockResolvedValue({
+          ...startDeps,
+          pageRenderScreenshotting: enabled ? startDeps.screenshotting : undefined,
+        });
+      };
+
+      test('refuses a PDF too large for page-render-service when it renders reports', async () => {
+        await withPageRender(true);
+
+        expect(
+          await requestHandler.handleRequest({
+            exportTypeId: 'printablePdfV2',
+            jobParams: tooLarge,
+          })
+        ).toEqual({
+          body: 'This page is too large for a PNG or PDF report. Use a print-optimized PDF, or make the dashboard smaller.',
+        });
+      });
+
+      test('accepts the same PDF when the screenshotting plugin renders reports', async () => {
+        await withPageRender(false);
+
+        const { body } = (await requestHandler.handleRequest({
+          exportTypeId: 'printablePdfV2',
+          jobParams: tooLarge,
+        })) as unknown as { body: ReportingJobResponse };
+
+        expect(body.path).toMatch('/api/reporting/jobs/download/mock-report-id');
+      });
+
+      test('accepts a PDF within the budget when page-render-service renders reports', async () => {
+        await withPageRender(true);
+
+        const { body } = (await requestHandler.handleRequest({
+          exportTypeId: 'printablePdfV2',
+          jobParams: {
+            ...mockJobParams,
+            layout: { id: 'preserve_layout', dimensions: { width: 1440, height: 2000 } },
+          },
+        })) as unknown as { body: ReportingJobResponse };
+
+        expect(body.path).toMatch('/api/reporting/jobs/download/mock-report-id');
+      });
+    });
+
     test('generates the download path', async () => {
       const { body } = (await requestHandler.handleRequest({
         exportTypeId: 'csv_searchsource',

@@ -59,6 +59,12 @@ export interface RenderPageErrorBody {
     | 'pdf'
     | 'unknown';
   documentStatus?: number;
+  /** The limit a 422 refused the request for. */
+  limit?: {
+    name: string;
+    value?: number;
+    max?: number;
+  };
 }
 
 /** A successful render. */

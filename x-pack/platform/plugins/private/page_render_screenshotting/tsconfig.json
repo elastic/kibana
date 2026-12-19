@@ -12,6 +12,7 @@
     "@kbn/core-security-server",
     "@kbn/security-plugin-types-server",
     "@kbn/screenshotting-plugin",
+    "@kbn/screenshotting-common",
     "@kbn/screenshot-mode-plugin",
     "@kbn/logging",
     "@kbn/core-http-server-mocks",

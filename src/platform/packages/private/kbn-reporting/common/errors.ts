@@ -273,6 +273,23 @@ export class RenderRequestRejectedError extends RenderServiceError {
   }
 }
 
+/** The report is bigger than the rendering service will capture. Retrying cannot help. */
+export class RenderTooLargeError extends RenderServiceError {
+  static code = 'render_too_large_error' as const;
+  public get code(): string {
+    return RenderTooLargeError.code;
+  }
+  public get retryClass() {
+    return RenderServiceRetryClass.UNRECOVERABLE as const;
+  }
+
+  public humanFriendlyMessage() {
+    return i18n.translate('reporting.common.renderTooLargeErrorMessage', {
+      defaultMessage: `Can't generate this report because the page is too large for a PNG or PDF. Use a print-optimized PDF, or make the dashboard smaller.`,
+    });
+  }
+}
+
 /** Still no render capacity 10 minutes after the report was created. */
 export class RenderCapacityTimeoutError extends RenderServiceError {
   static code = 'render_capacity_timeout_error' as const;
