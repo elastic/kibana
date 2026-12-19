@@ -159,6 +159,13 @@ export const WORKFLOW_RAN = i18n.translate('xpack.cases.caseView.userActions.wor
   defaultMessage: 'ran a workflow',
 });
 
+export const ATTACHMENTS_REMOVED = i18n.translate(
+  'xpack.cases.caseView.userActions.attachmentsRemoved',
+  {
+    defaultMessage: 'removed attachments',
+  }
+);
+
 const ACTION_SOURCE_KIND_LABELS: Record<ActionSourceType, string> = {
   [ActionSourceTypes.agent]: i18n.translate(
     'xpack.cases.caseView.userActions.actionSource.agentLabel',
@@ -201,10 +208,17 @@ const ACTION_SOURCE_KIND_LABELS: Record<ActionSourceType, string> = {
 export const getActionSourceKindLabel = (type: ActionSourceType): string =>
   ACTION_SOURCE_KIND_LABELS[type];
 
-export const MORE_ACTIVITIES = (count: number) =>
-  i18n.translate('xpack.cases.caseView.userActions.moreActivities', {
+export const SHOW_MORE_ACTIVITIES = (count: number) =>
+  i18n.translate('xpack.cases.caseView.userActions.showMoreActivitiesButton', {
     values: { count },
-    defaultMessage: '{count} more {count, plural, =1 {activity} other {activities}}',
+    defaultMessage: 'Show {count, number} more {count, plural, =1 {activity} other {activities}}',
+  });
+
+export const SHOWING_ACTIVITIES = (shown: number, total: number) =>
+  i18n.translate('xpack.cases.caseView.userActions.showingActivities', {
+    values: { shown, total },
+    defaultMessage:
+      'Showing {shown, number} of {total, number} {total, plural, =1 {activity} other {activities}}',
   });
 
 export const SHOW_MORE_ACTIVITIES_ARIA = i18n.translate(

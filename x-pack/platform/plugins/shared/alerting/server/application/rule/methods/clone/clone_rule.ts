@@ -6,19 +6,22 @@
  */
 
 import Semver from 'semver';
+import { omit } from 'lodash';
 import Boom from '@hapi/boom';
 import { AlertConsumers } from '@kbn/rule-data-utils';
 import type { SavedObject } from '@kbn/core/server';
 import { SavedObjectsUtils } from '@kbn/core/server';
 import { withSpan } from '@kbn/apm-utils';
+import { isIntervalSchedule } from '@kbn/response-ops-scheduling-types';
 import type { SanitizedRule, RawRule } from '../../../../types';
 import { getDefaultMonitoring } from '../../../../lib';
 import { WriteOperations, AlertingAuthorizationEntity } from '../../../../authorization';
-import { parseDuration, getRuleCircuitBreakerErrorMessage } from '../../../../../common';
+import { getRuleCircuitBreakerErrorMessage } from '../../../../../common';
 import { ruleAuditEvent, RuleAuditAction } from '../../../../rules_client/common/audit_events';
 import { getRuleExecutionStatusPendingAttributes } from '../../../../lib/rule_execution_status';
 import { isDetectionEngineAADRuleType } from '../../../../saved_objects/migrations/utils';
 import { createNewAPIKeySet, createRuleSavedObject } from '../../../../rules_client/lib';
+import { API_KEY_ATTRIBUTES_TO_STRIP } from '../../../../rules_client/common';
 import type { RulesClientContext } from '../../../../rules_client/types';
 import { RULE_SAVED_OBJECT_TYPE } from '../../../../saved_objects';
 import type { CloneRuleParams } from './types';
@@ -75,10 +78,14 @@ export async function cloneRule<Params extends RuleParams = never>(
   }
 
   let validationPayload: ValidateScheduleLimitResult = null;
+  // TODO: rrule schedules are not counted towards the schedule limit yet, see
+  // https://github.com/elastic/kibana-team/issues/2683
   if (ruleSavedObject.attributes.enabled) {
     validationPayload = await validateScheduleLimit({
       context,
-      updatedInterval: ruleSavedObject.attributes.schedule.interval,
+      updatedInterval: isIntervalSchedule(ruleSavedObject.attributes.schedule)
+        ? ruleSavedObject.attributes.schedule.interval
+        : [],
     });
   }
   if (validationPayload) {
@@ -149,13 +156,7 @@ export async function cloneRule<Params extends RuleParams = never>(
   });
 
   // remove API key attributes from rule SO
-  const {
-    apiKey: _sourceApiKey,
-    apiKeyOwner: _sourceApiKeyOwner,
-    apiKeyCreatedByUser: _sourceApiKeyCreatedByUser,
-    uiamApiKey: _sourceUiamApiKey,
-    ...sourceAttributes
-  } = ruleSavedObject.attributes;
+  const sourceAttributes = omit(ruleSavedObject.attributes, API_KEY_ATTRIBUTES_TO_STRIP);
 
   const ruleAttributes: RawRule = {
     ...sourceAttributes,
@@ -190,7 +191,6 @@ export async function cloneRule<Params extends RuleParams = never>(
     { name: 'createRuleSavedObject', type: 'rules' },
     () =>
       createRuleSavedObject(context, {
-        intervalInMs: parseDuration(ruleAttributes.schedule.interval),
         rawRule: ruleAttributes,
         references: ruleSavedObject.references,
         ruleId,

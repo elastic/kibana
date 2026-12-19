@@ -15,8 +15,10 @@ import { i18n } from '@kbn/i18n';
 import { SUGGEST_FIX_ROUTE, FIX_WITH_AI_COMMAND_ID } from '@kbn/esql-types';
 import type { HttpStart, NotificationsStart } from '@kbn/core/public';
 import { AiReviewAction, type ESQLEditorTelemetryService } from '../telemetry/telemetry_service';
+import type { ReviewHost } from '../comment_to_esql/use_review_host';
 import { GENERATING_HINT_CLASS } from '../editor_ai.styles';
 import { findChangedRegion } from './utils';
+import { insertPendingPreview } from '../comment_to_esql/preview_pending';
 import { useReplaceReview } from '../comment_to_esql/use_replace_review';
 
 type SuggestFixHandler = (
@@ -67,8 +69,11 @@ interface UseSuggestFixParams {
   http: HttpStart;
   notifications: NotificationsStart;
   isEnabled: boolean;
+  // Runs the query once a fix is kept.
+  onSubmit: (query: string) => void;
   telemetryService?: ESQLEditorTelemetryService;
   onAfterInsert?: () => void;
+  host: ReviewHost;
 }
 
 export const useSuggestFix = ({
@@ -77,9 +82,12 @@ export const useSuggestFix = ({
   http,
   notifications,
   isEnabled,
+  onSubmit,
   telemetryService,
   onAfterInsert,
+  host,
 }: UseSuggestFixParams) => {
+  const { previewPendingRef, dismissAllReviews } = host;
   const { euiTheme } = useEuiTheme();
 
   const generatingDecorationsRef = useRef<monaco.editor.IEditorDecorationsCollection | undefined>(
@@ -116,17 +124,16 @@ export const useSuggestFix = ({
     [telemetryService]
   );
 
-  const { showReview, reject: rejectFix } = useReplaceReview({
+  const {
+    showReview,
+    reject: rejectFix,
+    accept: acceptReview,
+    dismiss: dismissReview,
+  } = useReplaceReview({
     editorRef,
     editorModel,
     euiTheme,
     contextKeyId: 'esqlFixReviewActive',
-    acceptAction: {
-      id: 'esql.suggestFix.accept',
-      label: i18n.translate('esqlEditor.suggestFix.acceptLabel', {
-        defaultMessage: 'Keep AI fix',
-      }),
-    },
     rejectAction: {
       id: 'esql.suggestFix.reject',
       label: i18n.translate('esqlEditor.suggestFix.rejectLabel', {
@@ -134,8 +141,11 @@ export const useSuggestFix = ({
       }),
     },
     editSourceId: 'esql-suggest-fix',
-    onAfterAccept: (state) =>
-      trackFixReview(AiReviewAction.ACCEPT, state.generatedLineEnd - state.generatedLineStart + 1),
+    host,
+    onAfterAccept: (state, acceptedQuery) => {
+      trackFixReview(AiReviewAction.ACCEPT, state.generatedLineEnd - state.generatedLineStart + 1);
+      onSubmit(acceptedQuery);
+    },
     onAfterReject: (state) =>
       trackFixReview(AiReviewAction.REJECT, state.generatedLineEnd - state.generatedLineStart + 1),
   });
@@ -193,6 +203,12 @@ export const useSuggestFix = ({
         }
 
         const fixedQuery = result.content.replace(/\n+$/, '');
+        // Leave other flows' previews alone when there is nothing to show.
+        if (fixedQuery === queryString.replace(/\n+$/, '')) return;
+
+        // The request took a while, so another flow may have shown a preview meanwhile.
+        dismissAllReviews();
+
         const originalLines = model.getValue().split('\n');
         const fixedLines = fixedQuery.split('\n');
 
@@ -207,38 +223,40 @@ export const useSuggestFix = ({
           return;
         }
 
-        // Insert only the changed fix lines after the last changed original line
-        const insertMaxCol = model.getLineMaxColumn(lastChangedOriginalLine);
-        editor.executeEdits('esql-suggest-fix', [
-          {
-            range: new monaco.Range(
-              lastChangedOriginalLine,
-              insertMaxCol,
-              lastChangedOriginalLine,
-              insertMaxCol
-            ),
-            text: '\n' + changedFixedLines.join('\n'),
-            forceMoveMarkers: true,
-          },
-        ]);
-        onAfterInsert?.();
+        // Hold publishing until accept/reject so the preview is not saved as the query.
+        insertPendingPreview(previewPendingRef, () => {
+          const insertMaxCol = model.getLineMaxColumn(lastChangedOriginalLine);
+          editor.executeEdits('esql-suggest-fix', [
+            {
+              range: new monaco.Range(
+                lastChangedOriginalLine,
+                insertMaxCol,
+                lastChangedOriginalLine,
+                insertMaxCol
+              ),
+              text: '\n' + changedFixedLines.join('\n'),
+              forceMoveMarkers: true,
+            },
+          ]);
+          onAfterInsert?.();
 
-        const generatedLineStart = lastChangedOriginalLine + 1;
-        const generatedLineEnd = lastChangedOriginalLine + changedFixedLines.length;
+          const generatedLineStart = lastChangedOriginalLine + 1;
+          const generatedLineEnd = lastChangedOriginalLine + changedFixedLines.length;
 
-        trackFixResult(
-          queryString.length,
-          startTime,
-          true,
-          errorCode,
-          generatedLineEnd - generatedLineStart + 1
-        );
+          trackFixResult(
+            queryString.length,
+            startTime,
+            true,
+            errorCode,
+            generatedLineEnd - generatedLineStart + 1
+          );
 
-        showReview({
-          firstChangedOriginalLine,
-          lastChangedOriginalLine,
-          generatedLineStart,
-          generatedLineEnd,
+          showReview({
+            firstChangedOriginalLine,
+            lastChangedOriginalLine,
+            generatedLineStart,
+            generatedLineEnd,
+          });
         });
       } catch (error) {
         if (controller.signal.aborted) return;
@@ -260,12 +278,14 @@ export const useSuggestFix = ({
       editorRef,
       editorModel,
       rejectFix,
+      dismissAllReviews,
       http,
       onAfterInsert,
       trackFixResult,
       showReview,
       notifications.toasts,
       clearGeneratingDecoration,
+      previewPendingRef,
     ]
   );
 
@@ -280,4 +300,6 @@ export const useSuggestFix = ({
       _suggestFixHandlers.delete(runSuggestFix);
     };
   }, [isEnabled, runSuggestFix, editorModel]);
+
+  return { acceptReview, dismissReview };
 };

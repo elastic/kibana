@@ -38,8 +38,11 @@ interface SuggestionsComponentProps {
   inputContainer: HTMLElement | null;
 }
 
+export type SuggestionsAbstractionType = 'alerts' | 'rules' | 'cases' | 'endpoints' | 'alerting/v2';
+
 export interface SuggestionsAbstraction {
-  type: 'alerts' | 'rules' | 'cases' | 'endpoints' | 'alerting/v2';
+  type: SuggestionsAbstractionType;
+  valueSuggestionTypeByField?: Record<string, SuggestionsAbstractionType>;
   fields: Record<
     string,
     {
@@ -129,19 +132,13 @@ export class SuggestionsComponent extends PureComponent<SuggestionsComponentProp
     if (this.props.index === null) {
       return;
     }
-    const parent = this.parentNode;
     const child = this.childNodes[this.props.index];
 
-    if (this.props.index == null || !parent || !child) {
-      return;
+    // The scrollable ancestor is the popover content wrapper, not the listbox, so let the
+    // browser scroll whichever ancestor overflows instead of setting scrollTop manually.
+    if (typeof child?.scrollIntoView === 'function') {
+      child.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
-
-    const scrollTop = Math.max(
-      Math.min(parent.scrollTop, child.offsetTop),
-      child.offsetTop + child.offsetHeight - parent.offsetHeight
-    );
-
-    parent.scrollTop = scrollTop;
   });
 
   private handleScroll = onRaf(() => {

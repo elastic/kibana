@@ -45,7 +45,7 @@ import {
 } from '@kbn/data-plugin/public';
 import type { UnifiedSearchPublicPluginStart } from '@kbn/unified-search-plugin/public';
 import type { DataView, DataViewField } from '@kbn/data-views-plugin/public';
-import { createStateContainer, useContainerState } from '@kbn/kibana-utils-plugin/public';
+import { createStateContainer, useContainerState } from '@kbn/kibana-utils-browser';
 import { toMountPoint } from '@kbn/react-kibana-mount';
 import { PLUGIN_ID } from '../../common';
 import { getInitialStateFromUrl, SEARCH_SESSIONS_EXAMPLES_APP_LOCATOR } from './app_locator';
@@ -724,7 +724,7 @@ function doSearch(
         if (!isRunningResponse(res)) {
           const avgResult: number | undefined = res.rawResponse.aggregations
             ? // @ts-expect-error @elastic/elasticsearch no way to declare a type for aggregation in the search response
-              res.rawResponse.aggregations[1]?.value ?? res.rawResponse.aggregations[2]?.value
+              (res.rawResponse.aggregations[1]?.value ?? res.rawResponse.aggregations[2]?.value)
             : undefined;
           const message = (
             <KibanaRenderContextProvider {...startServices}>

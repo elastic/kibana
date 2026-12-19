@@ -57,7 +57,7 @@ describe('Zabbix', () => {
     expect(Zabbix.metadata.id).toBe('.zabbix');
     expect(Zabbix.metadata.displayName).toBe('Zabbix');
     expect(Zabbix.metadata.minimumLicense).toBe('enterprise');
-    expect(Zabbix.metadata.supportedFeatureIds).toEqual(['agentBuilder']);
+    expect(Zabbix.metadata.supportedFeatureIds).toEqual(['workflows', 'agentBuilder']);
   });
 
   it('should support bearer auth', () => {

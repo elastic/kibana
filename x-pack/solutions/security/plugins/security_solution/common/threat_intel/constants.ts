@@ -70,26 +70,26 @@ export const GLOBAL_SPACE_ID = '*' as const;
  */
 export const MAX_URL_LENGTH = 2048;
 
-export const FETCH_ADAPTER_TYPES = ['rss', 'text_indicator_list', 'kev'] as const;
+export const FETCH_ADAPTER_TYPES = ['rss', 'kev'] as const;
 export type FetchAdapterType = (typeof FETCH_ADAPTER_TYPES)[number];
 
 /**
  * Stable document ids for the fixed, code-authoritative source catalog. Keep in
  * sync with `DEFAULT_SOURCES` in server setup seeding.
+ *
+ * CISA KEV is not in the MVP catalog: Continuous Threat Hunt has no Tier 1 path for
+ * pure vulnerability intel yet, so the feed would ingest reports nothing can hunt. The
+ * `kev` adapter stays registered so re-adding the id here (plus its URL and seed row)
+ * is the whole change when that hunt path lands.
  */
 export const APPROVED_CATALOG_SOURCE_IDS = [
-  'kev:cisa-known-exploited-vulnerabilities',
   'vendor_api:elastic-security-labs',
-  'rss:mandiant-research',
-  'rss:unit42',
-  'rss:talos',
-  'rss:crowdstrike',
   'rss:cisa-alerts',
-  'text_indicator_list:maltrail-cobaltstrike',
-  'rss:aws-security',
-  'rss:aws-security-bulletins',
-  'rss:fortiguard-advisories',
-  'rss:fortiguard-threat-signal',
+  'rss:uk-ncsc',
+  'rss:cert-fr-alerts',
+  'rss:cert-fr-threats',
+  'rss:cert-eu-advisories',
+  'rss:cert-eu-threat-intelligence',
 ] as const;
 
 export const APPROVED_SOURCE_IDS: ReadonlySet<string> = new Set(APPROVED_CATALOG_SOURCE_IDS);
@@ -146,6 +146,38 @@ export const THREAT_CATEGORIES = [
   'research-tools',
 ] as const;
 export type ThreatCategory = (typeof THREAT_CATEGORIES)[number];
+
+/**
+ * What a technology named in a report is, for deciding whether an environment could hold data
+ * for it. Only `network_appliance` and `ot_ics_device` are devices Hunt can treat as having no
+ * data without their own dataset; every other kind may run on a host the endpoint monitors.
+ */
+export const TECHNOLOGY_KINDS = [
+  'os',
+  'host_software',
+  'network_appliance',
+  'ot_ics_device',
+  'cloud_service',
+  'saas',
+  'library',
+] as const;
+export type TechnologyKind = (typeof TECHNOLOGY_KINDS)[number];
+
+/**
+ * The kinds that can lead to skipping a hunt: a device with no endpoint agent. Every other kind may
+ * sit on a monitored host. A reader may skip only on a non-empty list where every entry is one of
+ * these: an empty list means assessed and none named, and `[].every(...)` is true. The kind is the
+ * model's judgment, so treat it as a strong hint, not a fact. An entry with `demoted_from` was a
+ * device label the report did not support, and enrich already rewrote its `kind`.
+ *
+ * Known limit: one correct `host_software` entry makes "every entry is a device" false, so a
+ * report that names a device plus the software that programs it does not skip. That keeps a
+ * mislabel from hiding a real threat, and costs recall.
+ */
+export const DEVICE_TECHNOLOGY_KINDS = [
+  'network_appliance',
+  'ot_ics_device',
+] as const satisfies readonly TechnologyKind[];
 
 export const THREAT_REGIONS = [
   'north-america',

@@ -424,6 +424,53 @@ describe('getEuidDslFilterBasedOnDocument', () => {
       // cloud.provider must NOT appear in the filter — namespace is determined by event.module.
       expect(JSON.stringify(result)).not.toContain('cloud.provider');
     });
+
+    describe('aws: user.entity.id ranking', () => {
+      const IAM_ROLE_ARN = 'arn:aws:iam::123456789012:role/Admin';
+
+      it('filters on user.entity.id with no higher-ranked guards when it is present', () => {
+        const result = getEuidDslFilterBasedOnDocument(getBuiltInEntityDefinition('user'), {
+          user: { id: IAM_ROLE_ARN, name: 'Admin', entity: { id: IAM_ROLE_ARN } },
+          event: { kind: 'asset', module: 'aws' },
+          cloud: { provider: 'aws' },
+        });
+
+        expect(result?.bool?.filter).toEqual(
+          expect.arrayContaining([{ term: { 'user.entity.id': IAM_ROLE_ARN } }])
+        );
+        expect(result?.bool?.filter).not.toEqual(
+          expect.arrayContaining([{ term: { 'user.id': IAM_ROLE_ARN } }])
+        );
+        expect(result?.bool?.must).toBeUndefined();
+      });
+
+      it('guards user.entity.id as missing-or-empty when an aws document ranks by user.id', () => {
+        const result = getEuidDslFilterBasedOnDocument(getBuiltInEntityDefinition('user'), {
+          user: { id: 'AIDAEXAMPLE' },
+          event: { kind: 'asset', module: 'aws' },
+          cloud: { provider: 'aws' },
+        });
+
+        expect(result?.bool?.filter).toEqual(
+          expect.arrayContaining([{ term: { 'user.id': 'AIDAEXAMPLE' } }])
+        );
+        expect(result?.bool?.must).toEqual(
+          expect.arrayContaining([
+            fieldMissingOrEmpty('user.entity.id'),
+            fieldMissingOrEmpty('user.email'),
+          ])
+        );
+      });
+
+      it('does not guard user.entity.id when cloud.provider is not aws', () => {
+        const result = getEuidDslFilterBasedOnDocument(getBuiltInEntityDefinition('user'), {
+          user: { id: 'AIDAEXAMPLE' },
+          event: { kind: 'asset', module: 'aws' },
+        });
+
+        expect(result?.bool?.must).toEqual([fieldMissingOrEmpty('user.email')]);
+      });
+    });
   });
 
   describe('service', () => {
@@ -686,6 +733,75 @@ describe('getEuidDslFilterBasedOnEntityRecord', () => {
       expect(awsJson).not.toContain('"gcp"');
       expect(gcpJson).not.toContain('"aws"');
       expect(awsJson).not.toEqual(gcpJson);
+    });
+
+    it('aws IAM record: filters on the stored user.entity.id ARN instead of user.id', () => {
+      const roleArn = 'arn:aws:iam::123456789012:role/Admin';
+      const result = getEuidDslFilterBasedOnEntityRecord(getBuiltInEntityDefinition('user'), {
+        entity: { id: `user:${roleArn}@aws`, namespace: 'aws' },
+        cloud: { provider: 'aws' },
+        user: { entity: { id: roleArn }, id: [roleArn, 'AROAEXAMPLE:session-1'], name: 'Admin' },
+      });
+
+      expect(result?.bool?.filter).toEqual(
+        expect.arrayContaining([{ term: { 'user.entity.id': roleArn } }])
+      );
+      expect(result?.bool?.filter).not.toEqual(
+        expect.arrayContaining([{ term: { 'user.id': roleArn } }])
+      );
+      // user.entity.id ranks first, so no higher-ranked identity field has to be missing.
+      expect(result?.bool?.must).toBeUndefined();
+    });
+
+    it('aws record without user.entity.id: falls back to user.id and requires user.entity.id to be missing', () => {
+      const roleArn = 'arn:aws:iam::123456789012:role/Admin';
+      const result = getEuidDslFilterBasedOnEntityRecord(getBuiltInEntityDefinition('user'), {
+        entity: { id: `user:${roleArn}@aws`, namespace: 'aws' },
+        cloud: { provider: 'aws' },
+        user: { id: [roleArn, 'AROAEXAMPLE:session-1'], name: 'Admin' },
+      });
+
+      expect(result?.bool?.filter).toEqual(
+        expect.arrayContaining([{ term: { 'user.id': roleArn } }])
+      );
+      expect(result?.bool?.must).toEqual(
+        expect.arrayContaining([
+          fieldMissingOrEmpty('user.entity.id'),
+          fieldMissingOrEmpty('user.email'),
+        ])
+      );
+    });
+
+    it('non-aws record: ignores user.entity.id and keeps the default ranking', () => {
+      const result = getEuidDslFilterBasedOnEntityRecord(getBuiltInEntityDefinition('user'), {
+        entity: { namespace: 'okta' },
+        user: { entity: { id: 'okta-entity-id' }, id: 'u1' },
+      });
+
+      expect(result?.bool?.filter).toEqual(expect.arrayContaining([{ term: { 'user.id': 'u1' } }]));
+      expect(JSON.stringify(result)).not.toContain('user.entity.id');
+      expect(result?.bool?.must).toEqual([fieldMissingOrEmpty('user.email')]);
+    });
+
+    it('guards only the higher-ranked identity fields that the record stores', () => {
+      const userDefinition = getBuiltInEntityDefinition('user');
+      const withoutStoredEmail = {
+        ...userDefinition,
+        extraction: {
+          ...userDefinition.extraction,
+          fields: userDefinition.extraction.fields.filter(
+            ({ destination }) => destination !== 'user.email'
+          ),
+        },
+      };
+      const record = { entity: { namespace: 'okta' }, user: { id: 'u1' } };
+
+      expect(getEuidDslFilterBasedOnEntityRecord(userDefinition, record)?.bool?.must).toEqual([
+        fieldMissingOrEmpty('user.email'),
+      ]);
+      expect(
+        getEuidDslFilterBasedOnEntityRecord(withoutStoredEmail, record)?.bool?.must
+      ).toBeUndefined();
     });
 
     it('never emits a term on the evaluated entity.namespace destination', () => {

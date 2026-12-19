@@ -6,12 +6,14 @@
  */
 
 import {
+  ConversationParentRelation,
   ConversationRoundStepType,
   ZERO_MODEL_USAGE,
   createInjectedContextStep,
   createSubstitutionStep,
   getConversationRoundAuthorDisplayName,
   isInjectedContextStep,
+  isThread,
   isZeroModelUsage,
 } from './conversation';
 
@@ -22,6 +24,7 @@ describe('isZeroModelUsage', () => {
     expect(isZeroModelUsage({ ...ZERO_MODEL_USAGE, llm_calls: 1 })).toBe(false);
     expect(isZeroModelUsage({ ...ZERO_MODEL_USAGE, connector_id: 'c' })).toBe(false);
     expect(isZeroModelUsage({ ...ZERO_MODEL_USAGE, model: 'm' })).toBe(false);
+    expect(isZeroModelUsage({ ...ZERO_MODEL_USAGE, connectors: [] })).toBe(false);
   });
 });
 
@@ -74,5 +77,25 @@ describe('injected context steps', () => {
 
     expect(isInjectedContextStep(injected)).toBe(true);
     expect(isInjectedContextStep(other)).toBe(false);
+  });
+});
+
+describe('isThread', () => {
+  it('returns false when conversation is undefined or has no thread parent', () => {
+    expect(isThread(undefined)).toBe(false);
+    expect(isThread({})).toBe(false);
+    expect(
+      isThread({
+        parent_conversation: { id: 'parent-1', relation: ConversationParentRelation.subagent },
+      })
+    ).toBe(false);
+  });
+
+  it('returns true when parent_conversation relation is thread', () => {
+    expect(
+      isThread({
+        parent_conversation: { id: 'parent-1', relation: ConversationParentRelation.thread },
+      })
+    ).toBe(true);
   });
 });

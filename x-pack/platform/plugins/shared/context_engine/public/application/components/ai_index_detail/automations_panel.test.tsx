@@ -11,18 +11,27 @@ import { I18nProvider } from '@kbn/i18n-react';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import React from 'react';
+import { MemoryRouter } from 'react-router-dom';
 import { MAX_AI_INDEX_AUTOMATIONS } from '../../../../common/constants';
 import type { AiIndexAutomation, GetAiIndexResponse } from '../../../../common/http_api/ai_indices';
 import type { UseAutomationsEditorResult } from '../../hooks/use_automations_editor';
 import { useAutomationsEditor } from '../../hooks/use_automations_editor';
+import { useMemoryEnabled } from '../../hooks/use_memory_enabled';
+import { useRunSettings } from '../../hooks/use_run_settings';
+import { managedRow, normalRunSettings } from './settings/run_settings_fixture';
 import type { UseSuggestAutomationResult } from '../../hooks/use_suggest_automation';
 import { useSuggestAutomation } from '../../hooks/use_suggest_automation';
 import type { WorkflowSummary } from '../../hooks/use_workflow_summaries';
 import { useWorkflowSummaries } from '../../hooks/use_workflow_summaries';
 import { AutomationsPanel } from './automations_panel';
+import { AUTOMATIONS_HEADING_ID } from './automations_panel_id';
 
 jest.mock('../../hooks/use_automations_editor', () => ({
   useAutomationsEditor: jest.fn(),
+}));
+
+jest.mock('../../hooks/use_memory_enabled', () => ({
+  useMemoryEnabled: jest.fn(),
 }));
 
 jest.mock('../../hooks/use_suggest_automation', () => ({
@@ -30,6 +39,7 @@ jest.mock('../../hooks/use_suggest_automation', () => ({
 }));
 
 jest.mock('../../hooks/use_workflow_summaries', () => ({
+  ...jest.requireActual('../../hooks/use_workflow_summaries'),
   useWorkflowSummaries: jest.fn(),
 }));
 
@@ -38,28 +48,62 @@ jest.mock('@kbn/workflows-ui', () => ({
     mgetWorkflows: jest.fn(),
     createWorkflow: jest.fn(),
   }),
+  useWorkflowsCapabilities: () => ({
+    canExecuteWorkflow: true,
+  }),
+}));
+
+jest.mock('../../hooks/use_run_settings', () => ({
+  useRunSettings: jest.fn(),
+}));
+
+const mockSetSchedule = jest.fn();
+jest.mock('../../hooks/use_run_settings_actions', () => ({
+  useRunSettingsActions: () => ({ setSchedule: mockSetSchedule }),
 }));
 
 jest.mock('./automation_row', () => ({
+  ...jest.requireActual('./automation_row'),
   AutomationRow: ({
-    name,
+    workflowSummary,
+    row,
+    isStateUnknown,
     onDelete,
+    onChangeSchedule,
   }: {
-    name: string | undefined;
+    isStateUnknown?: boolean;
+    workflowSummary?: { name?: string };
+    row: { workflow_id: string; owner: string };
     onDelete: () => Promise<void>;
+    onChangeSchedule: (interval: string) => Promise<boolean>;
   }) => (
-    <div data-test-subj="contextAiIndexAutomationRow">
-      {name}
-      <button type="button" data-test-subj="stubAutomationRowDelete" onClick={() => onDelete()}>
-        Delete
-      </button>
-    </div>
+    <tr
+      data-test-subj="contextAiIndexAutomationRow"
+      data-owner={row.owner}
+      data-unknown={String(isStateUnknown === true)}
+    >
+      <td>
+        {workflowSummary?.name ?? row.workflow_id}
+        <button type="button" data-test-subj="stubAutomationRowDelete" onClick={() => onDelete()}>
+          Delete
+        </button>
+        <button
+          type="button"
+          data-test-subj="stubAutomationRowSchedule"
+          onClick={() => onChangeSchedule('6h')}
+        >
+          Schedule
+        </button>
+      </td>
+    </tr>
   ),
 }));
 
 const mockUseAutomationsEditor = jest.mocked(useAutomationsEditor);
+const mockUseMemoryEnabled = jest.mocked(useMemoryEnabled);
 const mockUseSuggestAutomation = jest.mocked(useSuggestAutomation);
 const mockUseWorkflowSummaries = jest.mocked(useWorkflowSummaries);
+const mockUseRunSettings = jest.mocked(useRunSettings);
 
 const editorResult = (
   overrides: Partial<UseAutomationsEditorResult> = {}
@@ -78,6 +122,7 @@ const suggestResult = (
   overrides: Partial<UseSuggestAutomationResult> = {}
 ): UseSuggestAutomationResult => ({
   canSuggest: false,
+  isSuggesting: false,
   suggestAutomation: jest.fn(),
   ...overrides,
 });
@@ -95,7 +140,6 @@ const summariesResult = (
 const aiIndex: GetAiIndexResponse = {
   id: 'my-ai-index',
   managed: false,
-  memory_enabled: false,
   dest: { type: 'data_stream', value: 'ai-index-ds-my-ai-index' },
   automations: [],
   sources: [{ type: 'esql', value: 'FROM My view' }],
@@ -108,12 +152,13 @@ type PanelProps = React.ComponentProps<typeof AutomationsPanel>;
 
 interface RenderPanelOptions {
   canCreateWorkflow?: boolean;
+  pathname?: string;
 }
 
 /** Rerender re-wraps in the same providers so tests can flip the mocked hook and re-render in one call. */
 const renderPanel = (
   props: Partial<PanelProps> = {},
-  { canCreateWorkflow = true }: RenderPanelOptions = {}
+  { canCreateWorkflow = true, pathname = '/ai_index/my-ai-index/settings' }: RenderPanelOptions = {}
 ) => {
   const onSaved = jest.fn();
   const services = coreMock.createStart();
@@ -128,14 +173,16 @@ const renderPanel = (
     <I18nProvider>
       <EuiProvider>
         <KibanaContextProvider services={services}>
-          <AutomationsPanel
-            isLoading={false}
-            aiIndex={aiIndex}
-            onSaved={onSaved}
-            isManaged={false}
-            {...props}
-            {...overrides}
-          />
+          <MemoryRouter initialEntries={[pathname]}>
+            <AutomationsPanel
+              isLoading={false}
+              aiIndex={aiIndex}
+              onSaved={onSaved}
+              isManaged={false}
+              {...props}
+              {...overrides}
+            />
+          </MemoryRouter>
         </KibanaContextProvider>
       </EuiProvider>
     </I18nProvider>
@@ -157,8 +204,15 @@ const oneAutomation: AiIndexAutomation[] = [{ type: 'workflow', value: 'wf-1' }]
 describe('AutomationsPanel', () => {
   beforeEach(() => {
     mockUseAutomationsEditor.mockReturnValue(editorResult());
+    mockUseMemoryEnabled.mockReturnValue(true);
     mockUseSuggestAutomation.mockReturnValue(suggestResult());
     mockUseWorkflowSummaries.mockReturnValue(summariesResult());
+    mockUseRunSettings.mockReturnValue({
+      runSettings: undefined,
+      isLoading: false,
+      isError: true,
+    });
+    mockSetSchedule.mockResolvedValue(true);
   });
 
   afterEach(() => {
@@ -190,9 +244,11 @@ describe('AutomationsPanel', () => {
     renderPanel();
 
     expect(screen.getByTestId('contextAiIndexAutomationsEmpty')).toBeInTheDocument();
-    expect(screen.getByText('No automations configured.')).toBeInTheDocument();
     expect(
-      screen.getByText('Automations keep Knowledge Indicators current as your sources change.')
+      screen.getByText('No automations yet. Turn on dreaming or add an automation from a template.')
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Automations keep knowledge documents current as your sources change.')
     ).toBeInTheDocument();
     expect(screen.queryByTestId('contextAiIndexAutomationRow')).not.toBeInTheDocument();
   });
@@ -259,7 +315,7 @@ describe('AutomationsPanel', () => {
     expect(createAndAttach).not.toHaveBeenCalled();
   });
 
-  it('opens the created workflow in the Workflows app', async () => {
+  it('opens the created workflow in the Workflows app, with back returning to the Settings tab', async () => {
     const createAndAttach = jest.fn().mockResolvedValue('wf-created');
     mockUseAutomationsEditor.mockReturnValue(editorResult({ createAndAttach }));
 
@@ -269,8 +325,20 @@ describe('AutomationsPanel', () => {
 
     await waitFor(() => {
       expect(services.application.navigateToApp).toHaveBeenCalledWith('workflows', {
-        path: '/wf-created?returnApp=context_engine&returnPath=%2Fai_index%2Fmy-ai-index',
+        path: '/wf-created?returnApp=context_engine&returnPath=%2Fai_index%2Fmy-ai-index%2Fsettings',
       });
+    });
+  });
+
+  it('links automation rows back to the tab they are shown on', () => {
+    mockUseAutomationsEditor.mockReturnValue(
+      editorResult({ automations: [{ type: 'workflow', value: 'wf-1' }], workflowIds: ['wf-1'] })
+    );
+
+    const { services } = renderPanel({}, { pathname: '/ai_index/my-ai-index' });
+
+    expect(services.application.getUrlForApp).toHaveBeenCalledWith('workflows', {
+      path: '/wf-1?returnApp=context_engine&returnPath=%2Fai_index%2Fmy-ai-index',
     });
   });
 
@@ -288,6 +356,14 @@ describe('AutomationsPanel', () => {
     expect(services.application.navigateToApp).not.toHaveBeenCalled();
   });
 
+  it('lets the failed-runs warning focus the Automations heading without adding a Tab stop', () => {
+    renderPanel();
+
+    const heading = screen.getByRole('heading', { name: 'Automations' });
+    expect(heading).toHaveAttribute('id', AUTOMATIONS_HEADING_ID);
+    expect(heading).toHaveAttribute('tabindex', '-1');
+  });
+
   it('renders one row per automation', () => {
     const automations: AiIndexAutomation[] = [
       { type: 'workflow', value: 'wf-1' },
@@ -301,6 +377,48 @@ describe('AutomationsPanel', () => {
     renderPanel();
 
     expect(screen.getAllByTestId('contextAiIndexAutomationRow')).toHaveLength(automations.length);
+  });
+
+  describe('dreaming workflows', () => {
+    const dreamingAutomation: AiIndexAutomation = {
+      type: 'workflow',
+      value: 'system-context-engine-dreaming-my-ai-index-0123456789ab',
+    };
+    const automations = [...oneAutomation, dreamingAutomation];
+
+    beforeEach(() => {
+      mockUseAutomationsEditor.mockReturnValue(
+        editorResult({ automations, workflowIds: automations.map(({ value }) => value) })
+      );
+    });
+
+    it('lists them while memory is on', () => {
+      renderPanel();
+
+      expect(screen.getAllByTestId('contextAiIndexAutomationRow')).toHaveLength(2);
+      expect(mockUseWorkflowSummaries).toHaveBeenLastCalledWith(['wf-1', dreamingAutomation.value]);
+    });
+
+    it('hides them while memory is off', () => {
+      mockUseMemoryEnabled.mockReturnValue(false);
+
+      renderPanel();
+
+      expect(screen.getAllByTestId('contextAiIndexAutomationRow')).toHaveLength(1);
+      expect(mockUseWorkflowSummaries).toHaveBeenLastCalledWith(['wf-1']);
+    });
+
+    it('shows the empty prompt while memory is off and only they are attached', () => {
+      mockUseMemoryEnabled.mockReturnValue(false);
+      mockUseAutomationsEditor.mockReturnValue(
+        editorResult({ automations: [dreamingAutomation], workflowIds: [dreamingAutomation.value] })
+      );
+
+      renderPanel();
+
+      expect(screen.getByTestId('contextAiIndexAutomationsEmpty')).toBeInTheDocument();
+      expect(screen.queryByTestId('contextAiIndexAutomationRow')).not.toBeInTheDocument();
+    });
   });
 
   it('passes onDelete to each row so deleteAutomation is called with the workflow id', async () => {
@@ -327,7 +445,9 @@ describe('AutomationsPanel', () => {
       editorResult({ automations: oneAutomation, workflowIds: ['wf-1'] })
     );
     mockUseWorkflowSummaries.mockReturnValue(
-      summariesResult([['wf-1', { id: 'wf-1', name: 'My workflow', enabled: true }]])
+      summariesResult([
+        ['wf-1', { id: 'wf-1', name: 'My workflow', enabled: true, definition: undefined }],
+      ])
     );
 
     renderPanel();
@@ -379,5 +499,153 @@ describe('AutomationsPanel', () => {
     renderPanel({ aiIndex: undefined });
 
     expect(screen.getByTestId('contextAddAutomationButton')).toBeDisabled();
+  });
+
+  describe('with a header action', () => {
+    const headerAction = <span data-test-subj="customHeaderAction">Manage</span>;
+
+    it('shows the header action instead of the add menu next to the rows', () => {
+      mockUseAutomationsEditor.mockReturnValue(
+        editorResult({ automations: oneAutomation, workflowIds: ['wf-1'] })
+      );
+
+      renderPanel({ headerAction });
+
+      expect(screen.getByTestId('customHeaderAction')).toBeInTheDocument();
+      expect(screen.getByTestId('contextAiIndexAutomationRow')).toBeInTheDocument();
+      expect(screen.queryByTestId('contextAddAutomationButton')).not.toBeInTheDocument();
+    });
+
+    it('shows the header action and no add button in the empty state', () => {
+      renderPanel({ headerAction });
+
+      expect(screen.getByTestId('customHeaderAction')).toBeInTheDocument();
+      expect(screen.getByTestId('contextAiIndexAutomationsEmpty')).toBeInTheDocument();
+      expect(screen.queryByTestId('contextAddAutomationButton')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('rows from the run settings', () => {
+    const withRunSettings = (overrides: Parameters<typeof normalRunSettings>[0] = {}) =>
+      mockUseRunSettings.mockReturnValue({
+        runSettings: normalRunSettings(overrides),
+        isLoading: false,
+        isError: false,
+      });
+
+    it('shows a table row for every managed and custom automation', () => {
+      withRunSettings();
+      mockUseWorkflowSummaries.mockReturnValue(summariesResult());
+
+      renderPanel();
+
+      expect(screen.getByTestId('contextAiIndexAutomationsTable')).toBeInTheDocument();
+      const rows = screen.getAllByTestId('contextAiIndexAutomationRow');
+      expect(rows.map((row) => row.getAttribute('data-owner'))).toEqual([
+        'managed',
+        'managed',
+        'managed',
+        'managed',
+        'managed',
+        'custom',
+      ]);
+      expect(screen.getAllByRole('columnheader').map((header) => header.textContent)).toEqual([
+        'Automation',
+        'Owner',
+        'Runs',
+        'Status',
+        'Last run',
+        'Next run',
+        'Actions',
+      ]);
+    });
+
+    it('asks the summaries of the rows, not only the attached automations', () => {
+      withRunSettings();
+
+      renderPanel();
+
+      expect(mockUseWorkflowSummaries).toHaveBeenCalledWith(
+        expect.arrayContaining(['system-dreaming-support', 'custom-1'])
+      );
+    });
+
+    it('hides the memory automations while memory is off, and keeps feedback analysis', () => {
+      mockUseMemoryEnabled.mockReturnValue(false);
+      withRunSettings();
+
+      renderPanel();
+
+      const rows = screen.getAllByTestId('contextAiIndexAutomationRow');
+      expect(rows).toHaveLength(2);
+    });
+
+    it('shows a row for an automation workflow even when the run settings are missing', () => {
+      mockUseAutomationsEditor.mockReturnValue(
+        editorResult({ automations: oneAutomation, workflowIds: ['wf-1'] })
+      );
+      mockUseWorkflowSummaries.mockReturnValue(
+        summariesResult([['wf-1', { id: 'wf-1', name: 'Nightly refresh', enabled: true }]])
+      );
+
+      renderPanel();
+
+      expect(screen.getAllByTestId('contextAiIndexAutomationRow')).toHaveLength(1);
+      expect(screen.getByText(/Nightly refresh/)).toBeInTheDocument();
+    });
+
+    it('still lists an attached automation the run settings leave out, next to the managed rows', () => {
+      mockUseAutomationsEditor.mockReturnValue(
+        editorResult({ automations: oneAutomation, workflowIds: ['wf-1'] })
+      );
+      mockUseWorkflowSummaries.mockReturnValue(
+        summariesResult([['wf-1', { id: 'wf-1', name: 'Nightly refresh', enabled: true }]])
+      );
+      withRunSettings({ workflows: [managedRow('transcript_dreaming')] });
+
+      renderPanel();
+
+      expect(screen.getAllByTestId('contextAiIndexAutomationRow')).toHaveLength(2);
+      expect(screen.getByText(/Nightly refresh/)).toBeInTheDocument();
+      expect(screen.queryByTestId('contextAutomationsEmpty')).not.toBeInTheDocument();
+    });
+
+    it('shows an attached automation the caller cannot read as unknown, not as enabled', () => {
+      mockUseAutomationsEditor.mockReturnValue(
+        editorResult({ automations: oneAutomation, workflowIds: ['wf-1'] })
+      );
+      mockUseWorkflowSummaries.mockReturnValue(summariesResult([]));
+      withRunSettings({
+        workflows: [managedRow('transcript_dreaming')],
+        status: 'paused',
+        pause: { paused: true },
+      });
+
+      renderPanel();
+
+      const rows = screen.getAllByTestId('contextAiIndexAutomationRow');
+      expect(rows[0]).toHaveAttribute('data-unknown', 'false');
+      expect(rows[1]).toHaveAttribute('data-unknown', 'true');
+    });
+
+    it('changes the schedule of a row through the run settings', () => {
+      withRunSettings({ workflows: [managedRow('transcript_dreaming')] });
+
+      renderPanel();
+      fireEvent.click(screen.getByTestId('stubAutomationRowSchedule'));
+
+      expect(mockSetSchedule).toHaveBeenCalledWith('system-transcript_dreaming-support', '6h');
+    });
+
+    it('deletes a row by its workflow id', () => {
+      const deleteAutomation = jest.fn().mockResolvedValue(true);
+      mockUseAutomationsEditor.mockReturnValue(editorResult({ deleteAutomation }));
+      withRunSettings({ workflows: [normalRunSettings().workflows[5]] });
+
+      renderPanel();
+      fireEvent.click(screen.getByTestId('stubAutomationRowDelete'));
+
+      expect(deleteAutomation).toHaveBeenCalledWith('custom-1');
+    });
   });
 });

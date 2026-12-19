@@ -28,7 +28,6 @@ tags:
 fileGroups:
   src:
     - '**/*.ts'
+    - fixtures/**/*.json
     - '!target/**/*'
-  jest-config:
-    - jest.config.js
 tasks: {}

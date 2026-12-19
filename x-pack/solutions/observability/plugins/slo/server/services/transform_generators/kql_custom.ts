@@ -6,88 +6,69 @@
  */
 
 import type { TransformPutTransformRequest } from '@elastic/elasticsearch/lib/api/types';
-import { kqlCustomIndicatorSchema, timeslicesBudgetingMethodSchema } from '@kbn/slo-schema';
-import { TransformGenerator, getElasticsearchQueryOrThrow, parseIndex } from '.';
-import {
-  SLI_DESTINATION_INDEX_NAME,
-  getSLOPipelineId,
-  getSLOTransformId,
-} from '../../../common/constants';
-import { getSLOTransformTemplate } from '../../assets/transform_templates/slo_transform_template';
+import { is, kqlCustomIndicatorSchema } from '@kbn/slo-schema';
 import type { KQLCustomIndicator, SLODefinition } from '../../domain/models';
 import { InvalidTransformError } from '../../errors';
-import { getFilterRange, getTimesliceTargetComparator } from './common';
+import { getElasticsearchQueryOrThrow, getFilterRange, parseIndex } from './common';
+import type { RollupTransformContext } from './transform_generator';
+import {
+  buildCommonGroupBy,
+  buildCommonRuntimeMappings,
+  buildIsGoodSliceAgg,
+  buildRollupTransform,
+  getIndicatorDataView,
+} from './transform_generator';
 
-export class KQLCustomTransformGenerator extends TransformGenerator {
-  public async getTransformParams(slo: SLODefinition): Promise<TransformPutTransformRequest> {
-    if (!kqlCustomIndicatorSchema.is(slo.indicator)) {
-      throw new InvalidTransformError(`Cannot handle SLO of indicator type: ${slo.indicator.type}`);
-    }
-
-    return getSLOTransformTemplate(
-      this.buildTransformId(slo),
-      this.buildDescription(slo),
-      await this.buildSource(slo, slo.indicator),
-      this.buildDestination(slo),
-      this.buildCommonGroupBy(slo, slo.indicator.params.timestampField),
-      this.buildAggregations(slo, slo.indicator),
-      this.buildSettings(slo, slo.indicator.params.timestampField),
-      slo,
-      this.getProjectRouting(slo)
-    );
+export const generateKQLCustomTransform = async (
+  slo: SLODefinition,
+  ctx: RollupTransformContext
+): Promise<TransformPutTransformRequest> => {
+  if (!is(kqlCustomIndicatorSchema, slo.indicator)) {
+    throw new InvalidTransformError(`Cannot handle SLO of indicator type: ${slo.indicator.type}`);
   }
 
-  private buildTransformId(slo: SLODefinition): string {
-    return getSLOTransformId(slo.id, slo.revision);
-  }
+  return buildRollupTransform(slo, ctx, {
+    source: await buildSource(slo, slo.indicator, ctx),
+    groupBy: buildCommonGroupBy(slo, slo.indicator.params.timestampField),
+    aggregations: buildAggregations(slo, slo.indicator),
+    syncFallbackField: slo.indicator.params.timestampField,
+  });
+};
 
-  private async buildSource(slo: SLODefinition, indicator: KQLCustomIndicator) {
-    const dataView = await this.getIndicatorDataView(indicator.params.dataViewId);
-    return {
-      index: parseIndex(indicator.params.index),
-      runtime_mappings: this.buildCommonRuntimeMappings(dataView),
-      query: {
-        bool: {
-          filter: [
-            getFilterRange(slo, indicator.params.timestampField, this.isServerless),
-            getElasticsearchQueryOrThrow(indicator.params.filter, dataView),
-          ],
-        },
+const buildSource = async (
+  slo: SLODefinition,
+  indicator: KQLCustomIndicator,
+  ctx: RollupTransformContext
+) => {
+  const dataView = await getIndicatorDataView(ctx.dataViewsService, indicator.params.dataViewId);
+  return {
+    index: parseIndex(indicator.params.index),
+    runtime_mappings: buildCommonRuntimeMappings(dataView),
+    query: {
+      bool: {
+        filter: [
+          getFilterRange(slo, indicator.params.timestampField, ctx.isServerless),
+          getElasticsearchQueryOrThrow(indicator.params.filter, dataView),
+        ],
       },
-    };
-  }
+    },
+  };
+};
 
-  private buildDestination(slo: SLODefinition) {
-    return {
-      pipeline: getSLOPipelineId(slo.id, slo.revision),
-      index: SLI_DESTINATION_INDEX_NAME,
-    };
-  }
+const buildAggregations = (slo: SLODefinition, indicator: KQLCustomIndicator) => {
+  const numerator = getElasticsearchQueryOrThrow(indicator.params.good);
+  const denominator = getElasticsearchQueryOrThrow(indicator.params.total);
 
-  private buildAggregations(slo: SLODefinition, indicator: KQLCustomIndicator) {
-    const numerator = getElasticsearchQueryOrThrow(indicator.params.good);
-    const denominator = getElasticsearchQueryOrThrow(indicator.params.total);
-
-    return {
-      'slo.numerator': {
-        filter: numerator,
-      },
-      'slo.denominator': {
-        filter: denominator,
-      },
-      ...(timeslicesBudgetingMethodSchema.is(slo.budgetingMethod) && {
-        'slo.isGoodSlice': {
-          bucket_script: {
-            buckets_path: {
-              goodEvents: 'slo.numerator>_count',
-              totalEvents: 'slo.denominator>_count',
-            },
-            script: `if (params.totalEvents == 0) { return 1 } else { return params.goodEvents / params.totalEvents ${getTimesliceTargetComparator(
-              slo.objective.timesliceTarget!
-            )} ${slo.objective.timesliceTarget} ? 1 : 0 }`,
-          },
-        },
-      }),
-    };
-  }
-}
+  return {
+    'slo.numerator': {
+      filter: numerator,
+    },
+    'slo.denominator': {
+      filter: denominator,
+    },
+    ...buildIsGoodSliceAgg(slo, {
+      goodEventsPath: 'slo.numerator>_count',
+      totalEventsPath: 'slo.denominator>_count',
+    }),
+  };
+};

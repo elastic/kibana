@@ -20,6 +20,7 @@ import type {
   ExpressionRendererEvent,
   ExpressionRendererParams,
 } from '@kbn/expressions-plugin/public';
+import type { ViewMode } from '@kbn/presentation-publishing';
 import { toExpressionAst } from './to_ast';
 import { getExecutionContext, getTimeFilter } from '../services';
 import type { VisParams } from '../types';
@@ -35,6 +36,7 @@ interface GetExpressionRendererPropsParams {
   esqlVariables?: ExecutionContextSearch['esqlVariables'];
   timeRange?: TimeRange;
   disableTriggers?: boolean;
+  viewMode?: ViewMode;
   settings: {
     syncColors?: boolean;
     syncCursor?: boolean;
@@ -60,6 +62,7 @@ export const getExpressionRendererProps: (params: GetExpressionRendererPropsPara
   esqlVariables,
   settings: { syncColors = true, syncCursor = true, syncTooltips = false },
   disableTriggers = false,
+  viewMode = 'edit',
   parentExecutionContext,
   searchSessionId,
   vis,
@@ -84,11 +87,6 @@ export const getExpressionRendererProps: (params: GetExpressionRendererPropsPara
 
   const timefilter = getTimeFilter();
   const expressionVariables = await vis.type.getExpressionVariables?.(vis, timefilter);
-  const inspectorAdapters = vis.type.inspectorAdapters
-    ? typeof vis.type.inspectorAdapters === 'function'
-      ? vis.type.inspectorAdapters()
-      : vis.type.inspectorAdapters
-    : undefined;
   const loaderParams = {
     searchContext: {
       timeRange,
@@ -108,8 +106,7 @@ export const getExpressionRendererProps: (params: GetExpressionRendererPropsPara
     syncTooltips,
     syncCursor,
     uiState: vis.uiState,
-    interactive: !disableTriggers,
-    inspectorAdapters,
+    interactive: !disableTriggers && viewMode !== 'non-interactive',
     executionContext,
     onRender$: onRender,
     onData$: onData,

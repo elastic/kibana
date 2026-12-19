@@ -8,6 +8,7 @@
  */
 
 export {
+  CHANGE_POINT_GRID_EMBEDDABLE_TYPE,
   CONTEXT_DEFAULT_SIZE_SETTING,
   CONTEXT_STEP_SETTING,
   CONTEXT_TIE_BREAKER_FIELDS_SETTING,
@@ -15,10 +16,13 @@ export {
   DEFAULT_COLUMNS_SETTING,
   DEFAULT_ESQL_QUERY_SETTING,
   DOC_HIDE_TIME_COLUMN_SETTING,
+  ENABLE_SOLUTION_PROFILES_IN_CLASSIC_SETTING,
   FIELDS_LIMIT_SETTING,
   HIDE_ANNOUNCEMENTS,
   IS_ESQL_DEFAULT_FEATURE_FLAG_KEY,
+  KBN_DATA_GRID_ENABLED_FEATURE_FLAG_KEY,
   MAX_DOC_FIELDS_DISPLAYED,
+  MAX_RENDERED_FIELD_VALUE_LENGTH,
   MODIFY_COLUMNS_ON_SWITCH,
   OPEN_IN_DISCOVER_TAB_LABEL,
   ROW_HEIGHT_OPTION,
@@ -33,16 +37,15 @@ export {
   buildDataTableRecord,
   buildDataTableRecordList,
   convertValueToString,
+  convertSourceToString,
+  serializeCell,
   createLogsContextService,
   createApmContextService,
-  createDegradedDocsControl,
-  createStacktraceControl,
   fieldConstants,
-  formatFieldValueReact,
+  canTruncateFieldValue,
   formatFieldValueText,
-  formatFieldStringValueWithHighlights,
-  formatHitReact,
   tryPrettyPrintJsonBlocks,
+  truncateFieldValue,
   getDocId,
   getLogDocumentOverview,
   getFlattenedTraceDocumentOverview,
@@ -63,10 +66,9 @@ export {
   getShouldShowFieldHandler,
   isEsqlSavedSearch,
   isNestedFieldParent,
-  usePager,
   calcFieldCounts,
-  getLogLevelColor,
   getLogLevelCoalescedValue,
+  getAllLogsDataViewSpec,
   getLogLevelCoalescedValueLabel,
   LogLevelCoalescedValue,
   getFieldValue,
@@ -77,7 +79,6 @@ export {
   AppMenuRegistry,
   dismissAllFlyoutsExceptFor,
   dismissFlyouts,
-  ErrorCallout,
   prepareDataViewForEditing,
   getEsqlDataView,
   setChartHidden,
@@ -85,7 +86,6 @@ export {
   setSidebarHidden,
   setTopPanelHeight,
   setBreakdownField,
-  LogLevelBadge,
   getDefaultSort,
   getSort,
   getSortArray,
@@ -99,9 +99,13 @@ export {
   HISTOGRAM_HEIGHT_KEY,
   HISTOGRAM_BREAKDOWN_FIELD_KEY,
   HistogramPercentileValue,
+  HistogramVisualizationValue,
   METRICS_GRID_HISTOGRAM_PERCENTILES,
+  METRICS_GRID_HISTOGRAM_VISUALIZATIONS,
   METRICS_GRID_SIMPLE_AGGREGATIONS,
   METRICS_GRID_SETTINGS_DEFAULTS,
+  isHistogramHeatmapVisualization,
+  isHistogramVisualization,
   METRICS_GRID_SORT_DEFAULTS,
 } from './src';
 
@@ -111,9 +115,9 @@ export type {
   SortOrder,
   SortInput,
   SortPair,
-  ErrorCalloutProps,
   DiscoverSessionFinderAttributes,
   HistogramPercentile,
+  HistogramVisualization,
   MetricsGridSettings,
   MetricsGridSort,
   MetricsGridSortDirection,
@@ -121,7 +125,11 @@ export type {
   SimpleAggregation,
   LogDocument,
   ObservabilityIndexes,
+  CopyValueOptions,
 } from './src';
+
+export { apiPublishesDiscoverParams } from './src/publishes_discover_params';
+export type { PanelDiscoverParams, PublishesDiscoverParams } from './src/publishes_discover_params';
 
 export * from './src/types';
 

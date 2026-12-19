@@ -7,26 +7,24 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { apiTest } from '@kbn/scout';
+import { apiTest, tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 
 import { ERROR_CONFIGURE_FAILURE, ERROR_OUTSIDE_PREBOOT_STAGE } from '../../../../common';
 import {
   CONFIGURE_ROUTE,
+  INTERNAL_API_HEADERS,
   KIBANA_BOOT_TIMEOUT_MS,
   KIBANA_SYSTEM_USER,
   SETUP_SPEC_TIMEOUT_MS,
 } from '../../../helpers/constants';
-import { isFipsEnabled } from '../../../helpers/fips';
 import { getVerificationCode, waitForKibanaToBoot } from '../../../helpers/setup_state';
 
 apiTest.describe(
   'Interactive setup - manual configuration flow without TLS',
-  { tag: ['@local-stateful-classic'] },
+  // Interactive setup reconfigures Kibana's crypto and reboots, which FIPS mode doesn't support.
+  { tag: ['@local-stateful-classic', tags.limit.except.fips] },
   () => {
-    // Interactive setup reconfigures Kibana's crypto and reboots — unsupported under FIPS (pre-migration 'skipFIPS').
-    apiTest.skip(isFipsEnabled, 'Interactive setup is not supported under FIPS');
-
     let verificationCode: string;
     let elasticsearchHost: string;
 
@@ -35,9 +33,28 @@ apiTest.describe(
       elasticsearchHost = config.hosts.elasticsearch;
     });
 
+    apiTest(
+      'rejects invalid request bodies before handling setup routes',
+      async ({ apiClient }) => {
+        for (const [path, body] of [
+          [CONFIGURE_ROUTE, { host: 'https://localhost:9200' }],
+          [CONFIGURE_ROUTE, { host: 'http://localhost:9200', password: 'password' }],
+          ['/internal/interactive_setup/ping', { host: 'ftp://localhost:9200' }],
+          [
+            '/internal/interactive_setup/enroll',
+            { hosts: ['http://localhost:9200'], apiKey: 'key', caFingerprint: 'a'.repeat(64) },
+          ],
+          ['/internal/interactive_setup/verify', { code: 123456 }],
+        ] as const) {
+          const response = await apiClient.post(path, { headers: INTERNAL_API_HEADERS, body });
+          expect(response).toHaveStatusCode(400);
+        }
+      }
+    );
+
     apiTest('rejects configuration with an invalid verification code', async ({ apiClient }) => {
       const response = await apiClient.post(CONFIGURE_ROUTE, {
-        headers: { 'kbn-xsrf': 'xxx' },
+        headers: INTERNAL_API_HEADERS,
         body: { host: elasticsearchHost, code: '000000', ...KIBANA_SYSTEM_USER },
       });
 
@@ -51,7 +68,7 @@ apiTest.describe(
 
     apiTest('rejects configuration with invalid credentials', async ({ apiClient }) => {
       const response = await apiClient.post(CONFIGURE_ROUTE, {
-        headers: { 'kbn-xsrf': 'xxx' },
+        headers: INTERNAL_API_HEADERS,
         body: {
           host: elasticsearchHost,
           code: verificationCode,
@@ -82,7 +99,7 @@ apiTest.describe(
 
       await apiTest.step('configuration is accepted', async () => {
         const response = await apiClient.post(CONFIGURE_ROUTE, {
-          headers: { 'kbn-xsrf': 'xxx' },
+          headers: INTERNAL_API_HEADERS,
           body: payload,
         });
 
@@ -91,7 +108,7 @@ apiTest.describe(
 
       await apiTest.step('a second attempt is rejected as outside the preboot stage', async () => {
         const response = await apiClient.post(CONFIGURE_ROUTE, {
-          headers: { 'kbn-xsrf': 'xxx' },
+          headers: INTERNAL_API_HEADERS,
           body: payload,
         });
 

@@ -6,14 +6,14 @@
  */
 
 import type { KibanaRequest, Logger } from '@kbn/core/server';
-import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
 import { NonTerminalExecutionStatuses } from '@kbn/workflows';
 import { SIGNIFICANT_EVENTS_KI_CONTINUOUS_ONBOARDING_WORKFLOW_ID } from '@kbn/workflows/managed';
 import type { PluginScopedManagedWorkflowsApi } from '@kbn/workflows/server/types';
+import { NIGHTSHIFT_UNSUPPORTED_SPACE_MESSAGE } from '@kbn/nightshift-shared';
+import { nightshiftSpaceGate } from '../assert_nightshift_space';
 import type { SignificantEventsKIsOnboardingClient } from './onboarding_workflow_client';
 import { pollUntil } from './poll_until';
-import { removeLegacyContinuousOnboardingWorkflow } from './setup/remove_legacy_default_space_workflows';
 
 export interface ContinuousOnboardingWorkflowService {
   /**
@@ -25,15 +25,16 @@ export interface ContinuousOnboardingWorkflowService {
    * - Disabling disables the document and cancels any in-flight executions. The
    *   document is kept so its execution history survives, and the next enable
    *   reuses it.
-   * - In the default space, either transition also removes the unsuffixed
-   *   pre-per-space document if startup has not removed it yet.
    *
-   * Should be invoked only on an actual enabled-state transition.
+   * Should be invoked only on an actual enabled-state transition, or to disable a
+   * workflow found enabled while the feature is off.
    */
   ensureWorkflow(params: {
     enabled: boolean;
     request: KibanaRequest;
     spaceId: string;
+    /** Only disable future schedules; the caller owns cleanup of affected source runs. */
+    skipExecutionDrain?: boolean;
   }): Promise<void>;
 }
 
@@ -126,25 +127,19 @@ export const createContinuousOnboardingWorkflowService = ({
   };
 
   return {
-    async ensureWorkflow({ enabled, request, spaceId }) {
+    async ensureWorkflow({ enabled, request, spaceId, skipExecutionDrain = false }) {
+      // Installing an enabled workflow binds work to a space, so it is refused in a space
+      // Nightshift does not run in. Disabling stays allowed everywhere, so a space set up on an earlier build
+      // can still be taken down.
+      if (enabled && !(await nightshiftSpaceGate.isSupportedSpace(spaceId))) {
+        log.warn(
+          `Not installing the continuous KI onboarding workflow in space ${spaceId}: ${NIGHTSHIFT_UNSUPPORTED_SPACE_MESSAGE}`
+        );
+        return;
+      }
+
       const workflowId = `${SIGNIFICANT_EVENTS_KI_CONTINUOUS_ONBOARDING_WORKFLOW_ID}-${spaceId}`;
       const managedWorkflowOptions = { spaceId, workflowIdSuffix: spaceId };
-
-      // Startup removes the unsuffixed default-space document, but that cleanup is best-effort
-      // and runs in the background, so the document can still be there when the setting is
-      // toggled. Keeping it next to `${id}-default` shows two "Continuous KI Onboarding"
-      // workflows, and an enabled leftover keeps scheduling runs whatever the setting says.
-      // TODO: remove with the legacy default-space cleanup.
-      // https://github.com/elastic/kibana/issues/294271
-      if (spaceId === DEFAULT_SPACE_ID) {
-        await removeLegacyContinuousOnboardingWorkflow({
-          getManagedWorkflowsClient,
-          managementApi,
-          request,
-        }).catch((error: unknown) =>
-          log.warn(`Failed to remove legacy default-space continuous onboarding workflow: ${error}`)
-        );
-      }
 
       if (enabled) {
         const managedWorkflowsClient = await getManagedWorkflowsClient();
@@ -160,6 +155,11 @@ export const createContinuousOnboardingWorkflowService = ({
       // Disabling: stop scheduling new runs and drain in-flight work. The document
       // stays: uninstalling force-deletes it, which purges its execution history.
       await setManagedEnabled({ enabled: false, workflowId, spaceId, request });
+
+      if (skipExecutionDrain) {
+        log.info(`Disabled continuous KI onboarding workflow scheduling in space ${spaceId}`);
+        return;
+      }
 
       await cancelAndAwaitTermination({ workflowId, spaceId, request }).catch((err) =>
         log.warn(`Failed to cancel running continuous onboarding executions: ${err}`)

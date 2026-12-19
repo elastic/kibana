@@ -25,7 +25,6 @@ dependsOn:
   - '@kbn/workflows'
   - '@kbn/core'
   - '@kbn/zod'
-  - '@kbn/inbox-common'
   - '@kbn/agent-builder-common'
 tags:
   - functional-tests
@@ -38,6 +37,4 @@ fileGroups:
   src:
     - '**/*.ts'
     - '!target/**/*'
-  jest-config:
-    - jest.config.js
 tasks: {}

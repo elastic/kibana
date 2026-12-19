@@ -19,6 +19,8 @@ project:
 dependsOn:
   - '@kbn/rule-data-utils'
   - '@kbn/safer-lodash-set'
+  - '@kbn/es-query'
+  - '@kbn/field-types'
 tags:
   - shared-common
   - package
@@ -30,6 +32,4 @@ fileGroups:
   src:
     - '**/*.ts'
     - '!target/**/*'
-  jest-config:
-    - jest.config.js
 tasks: {}

@@ -1,0 +1,207 @@
+{
+  "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "cursorParam": "cursor",
+            "sizeParam": "per_page"
+          },
+          "response": {
+            "itemsPath": ""
+          },
+          "style": "link"
+        },
+        "path": "/organizations/{organization_id_or_slug}/projects/",
+        "source": "v0"
+      }
+    ],
+    "assignIssue": [
+      {
+        "method": "put",
+        "path": "/organizations/{organization_id_or_slug}/issues/{issue_id}/",
+        "source": "v0"
+      }
+    ],
+    "bulkUpdateIssues": [
+      {
+        "method": "put",
+        "path": "/projects/{organization_id_or_slug}/{project_id_or_slug}/issues/",
+        "source": "v0"
+      }
+    ],
+    "createAlert": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 100,
+          "request": {
+            "cursorParam": "cursor",
+            "sizeParam": "per_page"
+          },
+          "response": {
+            "itemsPath": ""
+          },
+          "style": "link"
+        },
+        "path": "/organizations/{organization_id_or_slug}/detectors/",
+        "source": "v0"
+      },
+      {
+        "method": "post",
+        "path": "/organizations/{organization_id_or_slug}/workflows/",
+        "source": "v0"
+      }
+    ],
+    "deleteIssue": [
+      {
+        "method": "delete",
+        "path": "/organizations/{organization_id_or_slug}/issues/{issue_id}/",
+        "source": "v0"
+      }
+    ],
+    "getEvent": [
+      {
+        "method": "get",
+        "path": "/projects/{organization_id_or_slug}/{project_id_or_slug}/events/{event_id}/",
+        "source": "v0"
+      }
+    ],
+    "getIssue": [
+      {
+        "method": "get",
+        "path": "/organizations/{organization_id_or_slug}/issues/{issue_id}/",
+        "source": "v0"
+      }
+    ],
+    "ignoreIssue": [
+      {
+        "method": "put",
+        "path": "/organizations/{organization_id_or_slug}/issues/{issue_id}/",
+        "source": "v0"
+      }
+    ],
+    "listAlerts": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 100,
+          "request": {
+            "cursorParam": "cursor",
+            "sizeParam": "per_page"
+          },
+          "response": {
+            "itemsPath": ""
+          },
+          "style": "link"
+        },
+        "path": "/organizations/{organization_id_or_slug}/workflows/",
+        "source": "v0"
+      }
+    ],
+    "listIssueEvents": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 100,
+          "request": {
+            "cursorParam": "cursor",
+            "sizeParam": "per_page"
+          },
+          "response": {
+            "itemsPath": ""
+          },
+          "style": "link"
+        },
+        "path": "/organizations/{organization_id_or_slug}/issues/{issue_id}/events/",
+        "source": "v0"
+      }
+    ],
+    "listIssues": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 100,
+          "request": {
+            "cursorParam": "cursor",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": ""
+          },
+          "style": "link"
+        },
+        "path": "/organizations/{organization_id_or_slug}/issues/",
+        "source": "v0"
+      },
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 100,
+          "request": {
+            "cursorParam": "cursor",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": ""
+          },
+          "style": "link"
+        },
+        "path": "/projects/{organization_id_or_slug}/{project_id_or_slug}/issues/",
+        "source": "v0"
+      }
+    ],
+    "listProjects": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "cursorParam": "cursor",
+            "sizeParam": "per_page"
+          },
+          "response": {
+            "itemsPath": ""
+          },
+          "style": "link"
+        },
+        "path": "/organizations/{organization_id_or_slug}/projects/",
+        "source": "v0"
+      }
+    ],
+    "resolveIssue": [
+      {
+        "method": "put",
+        "path": "/organizations/{organization_id_or_slug}/issues/{issue_id}/",
+        "source": "v0"
+      }
+    ],
+    "unresolveIssue": [
+      {
+        "method": "put",
+        "path": "/organizations/{organization_id_or_slug}/issues/{issue_id}/",
+        "source": "v0"
+      }
+    ],
+    "updateAlert": [
+      {
+        "method": "get",
+        "path": "/organizations/{organization_id_or_slug}/workflows/{workflow_id}/",
+        "source": "v0"
+      },
+      {
+        "method": "put",
+        "path": "/organizations/{organization_id_or_slug}/workflows/{workflow_id}/",
+        "source": "v0"
+      }
+    ]
+  },
+  "sources": {
+    "v0": {
+      "apiVersion": "v0",
+      "fetchedAt": "2026-12-15T00:31:35.190Z",
+      "format": "openapi",
+      "url": "https://raw.githubusercontent.com/getsentry/sentry-api-schema/main/openapi-derefed.json"
+    }
+  }
+}

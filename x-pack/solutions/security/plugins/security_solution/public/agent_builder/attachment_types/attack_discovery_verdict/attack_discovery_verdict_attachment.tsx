@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { EuiSpacer, EuiTitle, useEuiTheme } from '@elastic/eui';
+import { EuiAccordion, EuiSpacer, EuiTitle, useEuiTheme, useGeneratedHtmlId } from '@elastic/eui';
 import { css } from '@emotion/react';
 import type { IconType } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
@@ -38,6 +38,8 @@ export const ATTACK_DISCOVERY_VERDICT_INLINE_SUMMARY_TEST_ID =
   'attackDiscoveryVerdictInlineSummary';
 export const ATTACK_DISCOVERY_VERDICT_INLINE_RATIONALE_TEST_ID =
   'attackDiscoveryVerdictInlineRationale';
+export const ATTACK_DISCOVERY_VERDICT_INLINE_RATIONALE_ACCORDION_TEST_ID =
+  'attackDiscoveryVerdictInlineRationaleAccordion';
 
 /**
  * FP/TP verdict attachment payload. Matches the discoveries server schema
@@ -63,9 +65,9 @@ const DEFAULT_LABEL = i18n.translate(
 );
 
 const SUBTITLE = i18n.translate(
-  'xpack.securitySolution.agentBuilder.attackDiscoveryVerdictAttachment.subtitle',
+  'xpack.securitySolution.agentBuilder.attackDiscoveryVerdictAttachment.attackVerdictSubtitle',
   {
-    defaultMessage: 'False positive / true positive analysis',
+    defaultMessage: 'Attack verdict',
   }
 );
 
@@ -148,6 +150,17 @@ export const AttackDiscoveryVerdictInlineContent = ({
   attachment,
 }: AttachmentRenderProps<AttackDiscoveryVerdictAttachment>) => {
   const { euiTheme } = useEuiTheme();
+  const rationaleAccordionId = useGeneratedHtmlId({ prefix: 'attackDiscoveryVerdictRationale' });
+  // Markdown headings default to a size far larger than the body text; keep them at the body size.
+  const markdownCss = css`
+    && h1,
+    && h2,
+    && h3,
+    && h4 {
+      font-size: ${euiTheme.font.scale.m}rem;
+      line-height: ${euiTheme.font.lineHeightMultiplier * euiTheme.font.scale.m}rem;
+    }
+  `;
   const rationaleMarkdown = attachment.data?.rationale_markdown;
   const summaryMarkdown = attachment.data?.summary_markdown ?? '';
 
@@ -167,29 +180,42 @@ export const AttackDiscoveryVerdictInlineContent = ({
         title={DEFAULT_LABEL}
       />
       <EuiSpacer size="s" />
-      <div data-test-subj={ATTACK_DISCOVERY_VERDICT_INLINE_SUMMARY_TEST_ID}>
+      <div css={markdownCss} data-test-subj={ATTACK_DISCOVERY_VERDICT_INLINE_SUMMARY_TEST_ID}>
         <AttackDiscoveryMarkdownFormatter
           disableActions={true}
           markdown={summaryMarkdown}
           scopeId={ATTACK_DISCOVERY_VERDICT_INLINE_SCOPE_ID}
+          textSize="s"
           wrapFieldValues={true}
         />
       </div>
       {rationaleMarkdown != null && (
         <>
           <EuiSpacer size="s" />
-          <EuiTitle size="xs">
-            <h2>{RATIONALE_TITLE}</h2>
-          </EuiTitle>
-          <EuiSpacer size="s" />
-          <div data-test-subj={ATTACK_DISCOVERY_VERDICT_INLINE_RATIONALE_TEST_ID}>
-            <AttackDiscoveryMarkdownFormatter
-              disableActions={true}
-              markdown={rationaleMarkdown}
-              scopeId={ATTACK_DISCOVERY_VERDICT_INLINE_SCOPE_ID}
-              wrapFieldValues={true}
-            />
-          </div>
+          {/* Collapsed: the summary is the reason, and the rationale is the detail behind it. */}
+          <EuiAccordion
+            id={rationaleAccordionId}
+            buttonContent={
+              <EuiTitle size="xs">
+                <h2>{RATIONALE_TITLE}</h2>
+              </EuiTitle>
+            }
+            paddingSize="s"
+            data-test-subj={ATTACK_DISCOVERY_VERDICT_INLINE_RATIONALE_ACCORDION_TEST_ID}
+          >
+            <div
+              css={markdownCss}
+              data-test-subj={ATTACK_DISCOVERY_VERDICT_INLINE_RATIONALE_TEST_ID}
+            >
+              <AttackDiscoveryMarkdownFormatter
+                disableActions={true}
+                markdown={rationaleMarkdown}
+                scopeId={ATTACK_DISCOVERY_VERDICT_INLINE_SCOPE_ID}
+                textSize="s"
+                wrapFieldValues={true}
+              />
+            </div>
+          </EuiAccordion>
         </>
       )}
     </div>

@@ -22,7 +22,6 @@
       "esql",
       "features",
       "inference",
-      "kibanaUtils",
       "lens",
       "licensing",
       "management",
@@ -37,7 +36,8 @@
       "esUiShared",
       "workflowsExtensions",
       "searchInferenceEndpoints",
-      "files"
+      "files",
+      "isomer"
     ],
     "requiredBundles": [
       "kibanaReact",
@@ -47,6 +47,7 @@
     ],
     "optionalPlugins": [
       "cloud",
+      "contextEngine",
       "cps",
       "evals",
       "licenseManagement",

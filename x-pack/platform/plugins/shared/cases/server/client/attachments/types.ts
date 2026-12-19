@@ -11,6 +11,7 @@ import type { ReplaySubject } from 'rxjs';
 import type { AttachmentType } from '../../../common';
 import type { UnifiedAttachmentsFindQueryParams } from '../../../common/types/api';
 import type { UnifiedAttachmentPayload } from '../../../common/types/domain/attachment/v2';
+import type { UnifiedOnlyAttachmentType } from '../../services/attachments/types';
 
 /**
  * The arguments needed for creating a new attachment to a case.
@@ -26,10 +27,10 @@ export interface AddArgs {
    */
   comment: UnifiedAttachmentPayload;
   /**
-   * Optional pre-generated saved object id. The internal POST /attachments route
-   * supplies this so it can locate the created attachment in the returned case.
+   * Overrides the attachmentType reported on the cases.attachmentsAdded workflow trigger.
+   * Defaults to the type of `comment`.
    */
-  id?: string;
+  triggerAttachmentType?: string;
 }
 
 export interface BulkCreateArgs {
@@ -67,19 +68,35 @@ export interface BulkDeleteFileArgs {
 /**
  * Parameters for deleting multiple attachments of a case.
  */
-export interface BulkDeleteArgs {
+export type BulkDeleteArgs = {
   /**
    * The id of the case
    */
   caseId: string;
   /**
-   * The saved object ids of the attachments to delete.
-   *
-   * Deliberately not named `attachmentIds`: that name is reserved for the ids of the documents an
-   * attachment points at (alert ids, event ids, ...), which this endpoint may accept later on.
+   * Whether the attachments that the deleted types take along with them are removed too.
+   * Defaults to true.
    */
-  savedObjectIds: string[];
-}
+  includeRelated?: boolean;
+} & (
+  | {
+      /**
+       * The saved object ids of the attachments to delete.
+       */
+      savedObjectIds: string[];
+    }
+  | {
+      /**
+       * The attachment type whose referenced ids are removed.
+       */
+      type: string;
+      /**
+       * The ids that attachments of `type` point at (alert ids, event ids, ...). An attachment
+       * that references other ids too keeps them.
+       */
+      attachmentIds: string[];
+    }
+);
 
 /**
  * Parameters for deleting a single attachment of a case.
@@ -136,6 +153,15 @@ export interface BulkGetArgs {
    * The saved object ids of the attachments
    */
   savedObjectIds: string[];
+}
+
+export interface GetAttachedUnifiedOnlyIdsArgs {
+  caseId: string;
+  type: UnifiedOnlyAttachmentType;
+  /**
+   * The ids to look for; the result holds the ones already attached to the case.
+   */
+  attachmentIds: string[];
 }
 
 export interface GetAllDocumentsAttachedToCase {

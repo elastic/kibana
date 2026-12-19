@@ -41,7 +41,7 @@ import {
 import { SuggestionCategory } from '../../../language/autocomplete/utils/sorting/types';
 import { endsWithNonWhitespace } from '../../definitions/utils/regex';
 
-export enum CompletionPosition {
+enum CompletionPosition {
   AFTER_COMPLETION = 'after_completion',
   AFTER_TARGET_FIELD = 'after_target_field', // After 'col0 ' (non-existing column), suggest '='
   AFTER_TARGET_ASSIGNMENT = 'after_target_assignment', // After 'col0 =', suggest prompt
@@ -188,7 +188,7 @@ export async function autocomplete(
       return [
         {
           ...withCompleteItem,
-          detail: i18n.translate('kbn-esql-ast.esql.definitions.completionWithDoc', {
+          detail: i18n.translate('esqlLanguage.esql.definitions.completionWithDoc', {
             defaultMessage: 'Provide additional parameters for the LLM prompt.',
           }),
         },

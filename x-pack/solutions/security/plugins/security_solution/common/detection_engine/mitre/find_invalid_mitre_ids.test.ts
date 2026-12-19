@@ -6,9 +6,16 @@
  */
 
 import type { Threats } from '@kbn/securitysolution-io-ts-alerting-types';
-import { findInvalidMitreIds, buildValidMitreIdsFromBuckets } from './find_invalid_mitre_ids';
-import type { ValidMitreIdSets } from './find_invalid_mitre_ids';
-import { MITRE_ATTACK_FRAMEWORK } from './iterate_mitre_threat_entities';
+import {
+  findInvalidMitreIdsByFramework,
+  buildValidMitreIdsFromBuckets,
+} from './find_invalid_mitre_ids';
+import type { ValidMitreIdSets, ValidMitreIdSetsByFramework } from './find_invalid_mitre_ids';
+import {
+  MITRE_ATTACK_FRAMEWORK,
+  MITRE_ATLAS_FRAMEWORK,
+  MITRE_ICS_FRAMEWORK,
+} from './iterate_mitre_threat_entities';
 
 const MITRE_FRAMEWORK = MITRE_ATTACK_FRAMEWORK;
 
@@ -17,12 +24,39 @@ const VALID_TACTIC_ID = 'TA0005'; // Defense Evasion
 const VALID_TECHNIQUE_ID = 'T1548'; // Abuse Elevation Control Mechanism
 const VALID_SUBTECHNIQUE_ID = 'T1548.002'; // Bypass User Account Control
 
-/** Small id-set fixture containing just the IDs used in the tests below. */
-const validIds: ValidMitreIdSets = {
+const VALID_ATLAS_TACTIC_ID = 'AML.TA0000';
+const VALID_ATLAS_TECHNIQUE_ID = 'AML.T0044';
+const VALID_ATLAS_SUBTECHNIQUE_ID = 'AML.T0024.002';
+
+/** Small id-set fixture containing just the ATT&CK IDs used in the tests below. */
+const enterpriseIds: ValidMitreIdSets = {
   tactic: new Set([VALID_TACTIC_ID]),
   technique: new Set([VALID_TECHNIQUE_ID]),
   subtechnique: new Set([VALID_SUBTECHNIQUE_ID]),
 };
+
+const atlasIds: ValidMitreIdSets = {
+  tactic: new Set([VALID_ATLAS_TACTIC_ID]),
+  technique: new Set([VALID_ATLAS_TECHNIQUE_ID]),
+  subtechnique: new Set([VALID_ATLAS_SUBTECHNIQUE_ID]),
+};
+
+const validIds: ValidMitreIdSetsByFramework = { enterprise: enterpriseIds };
+const validIdsAllFrameworks: ValidMitreIdSetsByFramework = {
+  enterprise: enterpriseIds,
+  atlas: atlasIds,
+};
+
+const makeAtlasThreat = (overrides?: Partial<Threats[number]>): Threats[number] => ({
+  framework: MITRE_ATLAS_FRAMEWORK,
+  tactic: {
+    id: VALID_ATLAS_TACTIC_ID,
+    name: 'ML Model Access',
+    reference: 'https://atlas.mitre.org/tactics/AML.TA0000/',
+  },
+  technique: [],
+  ...overrides,
+});
 
 const makeThreat = (overrides?: Partial<Threats[number]>): Threats[number] => ({
   framework: MITRE_FRAMEWORK,
@@ -50,13 +84,13 @@ describe('buildValidMitreIdsFromBuckets', () => {
   });
 });
 
-describe('findInvalidMitreIds', () => {
-  it('returns empty array for undefined threats', () => {
-    expect(findInvalidMitreIds(undefined, validIds)).toEqual([]);
+describe('findInvalidMitreIdsByFramework', () => {
+  it('returns empty object for undefined threats', () => {
+    expect(findInvalidMitreIdsByFramework(undefined, validIds)).toEqual({});
   });
 
-  it('returns empty array for empty threats array', () => {
-    expect(findInvalidMitreIds([], validIds)).toEqual([]);
+  it('returns empty object for empty threats array', () => {
+    expect(findInvalidMitreIdsByFramework([], validIds)).toEqual({});
   });
 
   it('returns empty array when all IDs are valid', () => {
@@ -78,7 +112,7 @@ describe('findInvalidMitreIds', () => {
         ],
       }),
     ];
-    expect(findInvalidMitreIds(threats, validIds)).toEqual([]);
+    expect(findInvalidMitreIdsByFramework(threats, validIds)).toEqual({});
   });
 
   it('reports an unknown tactic ID', () => {
@@ -91,7 +125,7 @@ describe('findInvalidMitreIds', () => {
         },
       }),
     ];
-    expect(findInvalidMitreIds(threats, validIds)).toEqual(['TA9999']);
+    expect(findInvalidMitreIdsByFramework(threats, validIds)).toEqual({ enterprise: ['TA9999'] });
   });
 
   it('reports an unknown technique ID', () => {
@@ -106,7 +140,7 @@ describe('findInvalidMitreIds', () => {
         ],
       }),
     ];
-    expect(findInvalidMitreIds(threats, validIds)).toEqual(['T9999']);
+    expect(findInvalidMitreIdsByFramework(threats, validIds)).toEqual({ enterprise: ['T9999'] });
   });
 
   it('reports an unknown subtechnique ID', () => {
@@ -128,7 +162,9 @@ describe('findInvalidMitreIds', () => {
         ],
       }),
     ];
-    expect(findInvalidMitreIds(threats, validIds)).toEqual(['T1548.999']);
+    expect(findInvalidMitreIdsByFramework(threats, validIds)).toEqual({
+      enterprise: ['T1548.999'],
+    });
   });
 
   it('reports all invalid IDs from mixed valid+invalid entries in traversal order', () => {
@@ -160,10 +196,12 @@ describe('findInvalidMitreIds', () => {
         ],
       }),
     ];
-    expect(findInvalidMitreIds(threats, validIds)).toEqual(['T1548.999', 'T9999']);
+    expect(findInvalidMitreIdsByFramework(threats, validIds)).toEqual({
+      enterprise: ['T1548.999', 'T9999'],
+    });
   });
 
-  it('skips non-MITRE ATT&CK framework entries', () => {
+  it('skips entries whose framework is not recognized', () => {
     const threats: Threats = [
       {
         framework: 'Some Other Framework',
@@ -171,12 +209,12 @@ describe('findInvalidMitreIds', () => {
         technique: [],
       },
     ];
-    expect(findInvalidMitreIds(threats, validIds)).toEqual([]);
+    expect(findInvalidMitreIdsByFramework(threats, validIds)).toEqual({});
   });
 
   it('handles threat entries with no techniques', () => {
     const threats: Threats = [makeThreat({ technique: [] })];
-    expect(findInvalidMitreIds(threats, validIds)).toEqual([]);
+    expect(findInvalidMitreIdsByFramework(threats, validIds)).toEqual({});
   });
 
   it('handles threat entries with no subtechniques', () => {
@@ -191,7 +229,7 @@ describe('findInvalidMitreIds', () => {
         ],
       }),
     ];
-    expect(findInvalidMitreIds(threats, validIds)).toEqual([]);
+    expect(findInvalidMitreIdsByFramework(threats, validIds)).toEqual({});
   });
 
   it('reports invalid IDs across multiple threat items', () => {
@@ -203,7 +241,9 @@ describe('findInvalidMitreIds', () => {
         tactic: { id: 'TA9999', name: 'Fake Tactic 2', reference: 'https://example.com' },
       }),
     ];
-    expect(findInvalidMitreIds(threats, validIds)).toEqual(['TA9998', 'TA9999']);
+    expect(findInvalidMitreIdsByFramework(threats, validIds)).toEqual({
+      enterprise: ['TA9998', 'TA9999'],
+    });
   });
 
   it('deduplicates invalid IDs that appear multiple times across threats', () => {
@@ -233,6 +273,143 @@ describe('findInvalidMitreIds', () => {
         ],
       }),
     ];
-    expect(findInvalidMitreIds(threats, validIds)).toEqual(['TA9999', 'T9999', 'T9999.001']);
+    expect(findInvalidMitreIdsByFramework(threats, validIds)).toEqual({
+      enterprise: ['TA9999', 'T9999', 'T9999.001'],
+    });
+  });
+
+  describe('multiple frameworks', () => {
+    it('does not flag valid ATLAS ids when atlas sets are provided', () => {
+      const threats: Threats = [
+        makeAtlasThreat({
+          technique: [
+            {
+              id: VALID_ATLAS_TECHNIQUE_ID,
+              name: 'Full ML Model Access',
+              reference: 'https://atlas.mitre.org/techniques/AML.T0044/',
+              subtechnique: [
+                {
+                  id: VALID_ATLAS_SUBTECHNIQUE_ID,
+                  name: 'sub',
+                  reference: 'https://atlas.mitre.org/techniques/AML.T0024.002/',
+                },
+              ],
+            },
+          ],
+        }),
+      ];
+      expect(findInvalidMitreIdsByFramework(threats, validIdsAllFrameworks)).toEqual({});
+    });
+
+    it('flags an unknown ATLAS technique id when atlas sets are provided', () => {
+      const threats: Threats = [
+        makeAtlasThreat({
+          technique: [
+            {
+              id: 'AML.T9999',
+              name: 'Fake ATLAS Technique',
+              reference: 'https://atlas.mitre.org/techniques/AML.T9999/',
+            },
+          ],
+        }),
+      ];
+      expect(findInvalidMitreIdsByFramework(threats, validIdsAllFrameworks)).toEqual({
+        atlas: ['AML.T9999'],
+      });
+    });
+
+    it('does not flag ATLAS ids when only enterprise sets are provided', () => {
+      const threats: Threats = [
+        makeAtlasThreat({
+          tactic: { id: 'AML.TA9999', name: 'Fake', reference: 'https://example.com' },
+          technique: [
+            { id: 'AML.T9999', name: 'Fake ATLAS Technique', reference: 'https://example.com' },
+          ],
+        }),
+      ];
+      expect(findInvalidMitreIdsByFramework(threats, validIds)).toEqual({});
+    });
+
+    it('still flags ATT&CK ids when only enterprise sets are provided alongside ATLAS entries', () => {
+      const threats: Threats = [
+        makeAtlasThreat({
+          technique: [
+            { id: 'AML.T9999', name: 'Fake ATLAS Technique', reference: 'https://example.com' },
+          ],
+        }),
+        makeThreat({
+          technique: [{ id: 'T9999', name: 'Fake Technique', reference: 'https://example.com' }],
+        }),
+      ];
+      expect(findInvalidMitreIdsByFramework(threats, validIds)).toEqual({ enterprise: ['T9999'] });
+    });
+  });
+});
+
+describe('ICS framework', () => {
+  const icsIds: ValidMitreIdSets = {
+    tactic: new Set(['TA0100']),
+    technique: new Set(['T0800', 'T1691']),
+    subtechnique: new Set(['T1691.001']),
+  };
+  const idsWithIcs: ValidMitreIdSetsByFramework = { enterprise: enterpriseIds, ics: icsIds };
+
+  const makeIcsThreat = (overrides?: Partial<Threats[number]>): Threats[number] => ({
+    framework: MITRE_ICS_FRAMEWORK,
+    tactic: {
+      id: 'TA0100',
+      name: 'Collection',
+      reference: 'https://attack.mitre.org/tactics/TA0100/',
+    },
+    technique: [],
+    ...overrides,
+  });
+
+  it('accepts ICS ids that are members of the ics id sets', () => {
+    const threats: Threats = [
+      makeIcsThreat({
+        technique: [
+          {
+            id: 'T1691',
+            name: 'ICS technique',
+            reference: 'https://attack.mitre.org/techniques/T1691/',
+            subtechnique: [
+              {
+                id: 'T1691.001',
+                name: 'ICS subtechnique',
+                reference: 'https://attack.mitre.org/techniques/T1691/001/',
+              },
+            ],
+          },
+        ],
+      }),
+    ];
+    expect(findInvalidMitreIdsByFramework(threats, idsWithIcs)).toEqual({});
+  });
+
+  it('rejects an Enterprise id under ICS by membership, not by id shape', () => {
+    const threats: Threats = [
+      makeIcsThreat({
+        technique: [{ id: VALID_TECHNIQUE_ID, name: 'T1548', reference: 'https://example.com' }],
+      }),
+    ];
+    expect(findInvalidMitreIdsByFramework(threats, idsWithIcs)).toEqual({
+      ics: [VALID_TECHNIQUE_ID],
+    });
+  });
+
+  it('validates the same id separately under each framework', () => {
+    const threats: Threats = [
+      makeThreat({ technique: [{ id: 'T1691', name: 'x', reference: 'https://example.com' }] }),
+      makeIcsThreat({ technique: [{ id: 'T1691', name: 'x', reference: 'https://example.com' }] }),
+    ];
+    expect(findInvalidMitreIdsByFramework(threats, idsWithIcs)).toEqual({ enterprise: ['T1691'] });
+  });
+
+  it('skips ICS entries when ics sets are unavailable', () => {
+    const threats: Threats = [
+      makeIcsThreat({ technique: [{ id: 'T9999', name: 'x', reference: 'https://example.com' }] }),
+    ];
+    expect(findInvalidMitreIdsByFramework(threats, validIds)).toEqual({});
   });
 });

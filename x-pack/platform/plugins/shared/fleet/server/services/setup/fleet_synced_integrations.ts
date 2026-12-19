@@ -66,9 +66,8 @@ export const FLEET_SYNCED_INTEGRATIONS_INDEX_CONFIG = {
 };
 
 export const canEnableSyncIntegrations = () => {
-  const { enableSyncIntegrationsOnRemote } = appContextService.getExperimentalFeatures();
   const isServerless = appContextService.getCloud()?.isServerlessEnabled;
-  return enableSyncIntegrationsOnRemote && licenseService.isEnterprise() && !isServerless;
+  return licenseService.isEnterprise() && !isServerless;
 };
 
 export async function createOrUpdateFleetSyncedIntegrationsIndex(esClient: ElasticsearchClient) {
@@ -180,10 +179,13 @@ export async function createCCSIndexPatterns(
     namespaces: ['*'],
     fields: ['namespaces'],
   });
-  const existingIndexPatterns = results.saved_objects.reduce((acc, savedObject) => {
-    acc[savedObject.id] = { namespaces: savedObject.namespaces ?? [], id: savedObject.id };
-    return acc;
-  }, {} as Record<string, { namespaces: string[]; id: string }>);
+  const existingIndexPatterns = results.saved_objects.reduce(
+    (acc, savedObject) => {
+      acc[savedObject.id] = { namespaces: savedObject.namespaces ?? [], id: savedObject.id };
+      return acc;
+    },
+    {} as Record<string, { namespaces: string[]; id: string }>
+  );
 
   const notExistingIndexPatterns = indexPatternSavedObjectsWithRemoteCluster.filter(
     (indexPatternSavedObject) => !existingIndexPatterns[indexPatternSavedObject.id]

@@ -8,6 +8,16 @@
 import { agentBuilderMocks } from '@kbn/agent-builder-plugin/server/mocks';
 import { createSignificantSecurityEventAttachmentType } from './significant_security_event';
 import { formatToText } from './test_utils';
+import {
+  buildSseData,
+  buildUnconfirmedSseData,
+} from '../../services/watches/hunt/common/sse_mapper';
+import {
+  MATCH_EXTRACTION_CONFIDENCE,
+  MATCH_RUN_SHAPES,
+  MATCH_TECHNIQUE_ID,
+  matchRunResult,
+} from '../../services/watches/hunt/common/match_run_shapes.fixture';
 
 const validPayload = {
   attachmentLabel: 'Significant Security Event',
@@ -26,7 +36,6 @@ const validPayload = {
     { field: 'host.name' as const, value: 'srv-01' },
     { field: 'user.name' as const, value: 'jdoe' },
   ],
-  timeline: [{ at: '2026-01-01T00:00:00Z', what: 'RDP session established' }],
   hypothesis_tested: 'Adversary used stolen credentials to move laterally',
   evidence_for: ['RDP session from unusual host'],
   evidence_against: [],
@@ -62,12 +71,21 @@ describe('createSignificantSecurityEventAttachmentType', () => {
   });
 
   describe('format', () => {
-    it('returns a text representation quoting the title, severity, and timeline', async () => {
+    it('returns a text representation quoting the title and severity', async () => {
       const value = await formatToText(attachmentType, formatContext, validPayload);
 
       expect(value).toContain(validPayload.title);
       expect(value).toContain('high');
-      expect(value).toContain('RDP session established');
+    });
+
+    it('hides a legacy timeline from the agent', async () => {
+      const value = await formatToText(attachmentType, formatContext, {
+        ...validPayload,
+        timeline: [{ at: '2026-01-01T00:00:00Z', what: 'RDP session established' }],
+      });
+
+      expect(value).not.toContain('Timeline:');
+      expect(value).not.toContain('RDP session established');
     });
 
     it('includes indicators, structured entities, evidence, and the evaluation record ref', async () => {
@@ -80,6 +98,83 @@ describe('createSignificantSecurityEventAttachmentType', () => {
       expect(value).toContain('Evidence against:\n  none recorded');
       expect(value).toContain('Evaluation record: eval-record-1');
       expect(value).toContain('taxonomy labels, not Discover IOCs');
+    });
+
+    it('omits the Evaluation record line when evaluation_record_ref is absent', async () => {
+      const { evaluation_record_ref: _omit, ...withoutEval } = validPayload;
+      const value = await formatToText(attachmentType, formatContext, withoutEval);
+
+      expect(value).not.toContain('Evaluation record:');
+    });
+
+    it('formats a hunt_result without resolved_iocs', async () => {
+      const value = await formatToText(attachmentType, formatContext, {
+        ...validPayload,
+        hunt_result: {
+          has_confirmed_hit: true,
+          hit_sources: ['tier1'],
+          time_range: { from: '2026-01-01T00:00:00Z', to: '2026-01-02T00:00:00Z' },
+          tier1: {
+            status: 'environment_hits_found',
+            counts: { total_hits: 2, returned_hits: 2, affected_hosts: 1, affected_users: 0 },
+            per_index: [
+              { index: 'logs-endpoint.events.process-default', hit_count: 2, required: true },
+            ],
+            searched_ioc_count: 1,
+          },
+        },
+      });
+
+      expect(value).toContain('IOC Hunt: environment_hits_found');
+      expect(value).not.toContain('Resolved IOCs');
+    });
+
+    it('surfaces summary, basis and detections so the agent sees what the card leads with', async () => {
+      const value = await formatToText(attachmentType, formatContext, {
+        ...validPayload,
+        summary: 'ip 203.0.113.10 seen 12x on 3 hosts',
+        basis: 'ioc_and_behavior',
+        detections: [
+          {
+            id: 'ioc:ip:203.0.113.10',
+            kind: 'ioc',
+            field: 'destination.ip',
+            basis: 'ioc_strong',
+            matched_on: [{ field: 'destination.ip', value: '203.0.113.10' }],
+            total: 12,
+            host_count: 3,
+            user_count: 1,
+          },
+          {
+            id: 'behavior:T1078.004',
+            kind: 'behavior',
+            technique_id: 'T1078.004',
+            technique_name: 'Cloud Accounts',
+            basis: 'ioc_and_behavior',
+            matched_on: [],
+            total: 4,
+            host_count: 2,
+            from_sample: true,
+          },
+        ],
+      });
+
+      expect(value).toContain('Summary: ip 203.0.113.10 seen 12x on 3 hosts');
+      expect(value).toContain('Basis: ioc_and_behavior');
+      expect(value).toContain(
+        '  - ioc 203.0.113.10 on destination.ip [ioc_strong]: 12 event(s), 3 host(s), 1 user(s)'
+      );
+      expect(value).toContain(
+        '  - behavior T1078.004 Cloud Accounts [ioc_and_behavior]: 4 event(s), 2 host(s), from sampled hits'
+      );
+    });
+
+    it('omits the hit-centric lines on an old payload without them', async () => {
+      const value = await formatToText(attachmentType, formatContext, validPayload);
+
+      expect(value).not.toContain('Summary:');
+      expect(value).not.toContain('Basis:');
+      expect(value).not.toContain('Detections');
     });
 
     it('includes the report_id so the agent can tie the event back to its threat report', async () => {
@@ -121,7 +216,7 @@ describe('createSignificantSecurityEventAttachmentType', () => {
       );
     });
 
-    it('renders maps_to_proposal details when present', async () => {
+    it('does not render maps_to_proposal, which only packaging reads', async () => {
       const value = await formatToText(attachmentType, formatContext, {
         ...validPayload,
         maps_to_proposal: {
@@ -134,14 +229,10 @@ describe('createSignificantSecurityEventAttachmentType', () => {
         },
       });
 
-      expect(value).toContain('Maps to proposal:');
-      expect(value).toContain('Category: containment');
-      expect(value).toContain('Impact: Isolate affected hosts');
-      expect(value).toContain('Action workflow: workflow-1');
-      expect(value).toContain('Action input:');
-      expect(value).toContain('endpoint_ids: abc-123');
-      expect(value).toContain('force: true');
-      expect(value).toContain('- Rotate the compromised key');
+      expect(value).not.toContain('Maps to proposal');
+      expect(value).not.toContain('Isolate affected hosts');
+      expect(value).not.toContain('workflow-1');
+      expect(value).not.toContain('Rotate the compromised key');
     });
 
     it('surfaces the truncation note when the payload was truncated', async () => {
@@ -180,6 +271,13 @@ describe('createSignificantSecurityEventAttachmentType', () => {
                 execution: { executed: true, row_count: 3, hit: true },
               },
               {
+                technique_id: 'T1053',
+                tactic_ids: [],
+                confidence: 0.9,
+                title: 'at the limit',
+                execution: { executed: true, row_count: 25, hit: true, row_limit_reached: true },
+              },
+              {
                 technique_id: 'T1078',
                 tactic_ids: [],
                 confidence: 0.5,
@@ -196,6 +294,31 @@ describe('createSignificantSecurityEventAttachmentType', () => {
                   row_count: 4,
                   hit: false,
                   inconclusive_reason: 'rows_unclassifiable',
+                },
+              },
+              {
+                technique_id: 'T1543.002',
+                tactic_ids: [],
+                confidence: 0.5,
+                title: 'unlinked',
+                execution: {
+                  executed: true,
+                  row_count: 2,
+                  hit: false,
+                  inconclusive_reason: 'unlinked_to_report',
+                },
+              },
+              {
+                technique_id: 'T1098.004',
+                tactic_ids: [],
+                confidence: 0.5,
+                title: 'unlinked at the limit',
+                execution: {
+                  executed: true,
+                  row_count: 25,
+                  hit: false,
+                  inconclusive_reason: 'unlinked_to_report',
+                  row_limit_reached: true,
                 },
               },
               {
@@ -216,11 +339,20 @@ describe('createSignificantSecurityEventAttachmentType', () => {
         },
       });
 
-      expect(value).toContain('Confirmed by: tier2');
+      expect(value).toContain('Confirmed by: Behavior Hunt');
       expect(value).toContain('hit — executed, hit (3 row(s) in required indices)');
+      expect(value).toContain(
+        'at the limit — executed, hit (at least 25 row(s) in required indices)'
+      );
       expect(value).toContain('clean — executed, no rows in required indices (clean)');
       expect(value).toContain(
         'no verdict — executed, no verdict (rows_unclassifiable); this is not evidence the environment is clean'
+      );
+      expect(value).toContain(
+        '  T1543.002: unlinked, needs review: executed and matched 2 row(s) in required indices, none tied to this report (unlinked_to_report). This is not evidence the environment is clean.'
+      );
+      expect(value).toContain(
+        '  T1098.004: unlinked at the limit, needs review: executed and matched at least 25 row(s) in required indices, none tied to this report'
       );
       expect(value).toContain('never ran — not executed');
       // Absence is not a verdict: the producer reported no result, which is not "did not run".
@@ -262,21 +394,118 @@ describe('createSignificantSecurityEventAttachmentType', () => {
       expect(value).toContain('Per index (truncated by the producer: not the complete set):');
       expect(value).toContain('Resolved IOCs (truncated by the producer: not the complete set):');
       expect(value).toContain(
-        'Tier 2: behaviors_proposed (truncated by the producer: not the complete set)'
+        'Behavior Hunt: behaviors_proposed (truncated by the producer: not the complete set)'
       );
     });
   });
 
+  describe('a run with a match', () => {
+    const spec = { spaceId: 'default' };
+    const findings = MATCH_RUN_SHAPES.flatMap(({ name, result }) => [
+      ...(result.has_confirmed_hit
+        ? buildSseData(result, 'tr-1', spec).map(
+            ({ data }) => [`the confirmed finding of ${name}`, data] as const
+          )
+        : []),
+      ...buildUnconfirmedSseData(result, 'tr-1', spec).map(
+        ({ data }) => [`the needs review finding of ${name}`, data] as const
+      ),
+    ]);
+    const textOfNeedsReview = async (name: string) => {
+      const [entry] = buildUnconfirmedSseData(matchRunResult(name), 'tr-1', spec);
+      return formatToText(attachmentType, formatContext, entry.data);
+    };
+    const findingsListingTheMatch = findings.filter(([, data]) =>
+      data.hunt_result?.tier2?.behaviors.some(
+        ({ technique_id: techniqueId }) => techniqueId === MATCH_TECHNIQUE_ID
+      )
+    );
+    const matchLines = (text: string): string[] =>
+      text
+        .split('\n')
+        .filter(
+          (line) =>
+            line.startsWith(`  ${MATCH_TECHNIQUE_ID}`) ||
+            line.startsWith(`  technique: ${MATCH_TECHNIQUE_ID}`)
+        );
+
+    it.each(findingsListingTheMatch)(
+      "shows the match's rows as needing review, with no extraction confidence, on %s",
+      async (_name, data) => {
+        const lines = matchLines(await formatToText(attachmentType, formatContext, data));
+        const [behaviorLine] = lines.filter((line) => !line.startsWith('  technique:'));
+
+        expect({
+          behaviorLine,
+          extractionConfidence: lines.filter((line) =>
+            line.includes(String(MATCH_EXTRACTION_CONFIDENCE))
+          ),
+          confidenceOnBehaviorLine: behaviorLine.includes('confidence'),
+        }).toEqual({
+          behaviorLine: expect.stringContaining(
+            'needs review: executed and matched at least 100 row(s) in required indices, none tied to this report'
+          ),
+          extractionConfidence: [],
+          confidenceOnBehaviorLine: false,
+        });
+      }
+    );
+
+    it.each(findings)('never reads as cleared, on %s', async (_name, data) => {
+      const value = await formatToText(attachmentType, formatContext, data);
+
+      expect(value).not.toMatch(/benign|not a hit|no confirmed hit|\(clean\)/i);
+    });
+
+    it('heads a "Needs review" finding as one, with no extraction numbers anywhere', async () => {
+      const value = await textOfNeedsReview('matches only');
+
+      expect({
+        lines: value
+          .split('\n')
+          .filter(
+            (line) =>
+              line.startsWith('Finding:') ||
+              line.startsWith('Severity:') ||
+              line.startsWith('Hunt result:') ||
+              line.startsWith('Confirmed by:')
+          ),
+        extraction: /0\.93|critical|risk_score/.test(value),
+      }).toEqual({
+        lines: [
+          'Finding: needs review. A Behavior Hunt query matched rows that nothing ties to this report, so nothing here is confirmed yet.',
+          'Severity: low',
+          'Hunt result: needs review (2026-07-30T13:00:00.000Z to 2026-07-30T15:00:00.000Z)',
+          'Confirmed by: nothing yet (needs review)',
+        ],
+        extraction: false,
+      });
+    });
+
+    it("says IOC Hunt's figures are the whole report's and none is tied to the match", async () => {
+      const value = await textOfNeedsReview(
+        'a confirmed IOC Hunt hit with no technique plus a match'
+      );
+
+      expect(value.split('\n').filter((line) => line.startsWith('IOC Hunt'))).toEqual([
+        'IOC Hunt, for the whole report: environment_hits_found, 3 total hits (1 returned), 1 affected hosts, 0 affected users. None of them is tied to this match.',
+      ]);
+    });
+  });
+
   describe('getAgentDescription', () => {
-    it('documents the payload shape and the render_attachment contract', () => {
+    it('documents the payload shape and what the rendered card shows', () => {
       const description = attachmentType.getAgentDescription?.();
 
       expect(description).toContain('Significant Security Event');
-      expect(description).toContain('timeline');
+      expect(description).not.toContain('timeline');
       expect(description).toContain('hypothesis_tested');
       expect(description).toContain('{ field, value }');
       expect(description).toContain('NOT Discover IOCs');
-      expect(description).toContain('<render_attachment id="ATTACHMENT_ID" version="VERSION" />');
+      expect(description).toContain(
+        'Rendering this attachment inline displays the finding as a card'
+      );
+      expect(description).toContain('the hypothesis with its evidence for and against');
     });
   });
 
@@ -302,10 +531,6 @@ describe('createSignificantSecurityEventAttachmentType', () => {
         events: Array.from({ length: 50 }, () => ({
           event_id: 'e'.repeat(512),
           source_index: 'i'.repeat(256),
-        })),
-        timeline: Array.from({ length: 50 }, () => ({
-          at: '2026-01-01T00:00:00Z',
-          what: 'w'.repeat(2000),
         })),
         evidence_for: Array.from({ length: 50 }, () => 'f'.repeat(2000)),
         evidence_against: Array.from({ length: 50 }, () => 'a'.repeat(2000)),
@@ -342,8 +567,8 @@ describe('createSignificantSecurityEventAttachmentType', () => {
             })),
           },
         },
-        // `maps_to_proposal` at its schema maximums, including the 32KB `actionInput` cap,
-        // since the formatter now emits every one of these fields.
+        // `maps_to_proposal` at its schema maximums, including the 32KB `actionInput` cap. The
+        // formatter does not emit it, so it must not count against the content limit.
         maps_to_proposal: {
           category: 'c'.repeat(256),
           impact: 'i'.repeat(2000),
@@ -368,17 +593,14 @@ describe('createSignificantSecurityEventAttachmentType', () => {
 
       // Including the sections that come last, which a single cut would take first.
       for (const section of [
-        'Timeline:',
         'Hunt result:',
-        'Confirmed by: tier1, tier2',
+        'Confirmed by: IOC Hunt, Behavior Hunt',
         'Security knowledge indicators',
         'Entities:',
         'Alerts:',
         'Events:',
         'Evidence for:',
         'Evidence against:',
-        'Maps to proposal:',
-        'Manual remediation:',
         `Evaluation record: ${validPayload.evaluation_record_ref}`,
       ]) {
         expect(value).toContain(section);

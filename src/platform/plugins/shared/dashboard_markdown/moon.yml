@@ -27,7 +27,6 @@ dependsOn:
   - '@kbn/config-schema'
   - '@kbn/zod'
   - '@kbn/presentation-publishing-schemas'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/content-management-plugin'
   - '@kbn/core-http-server'
   - '@kbn/core-saved-objects-server'
@@ -37,18 +36,20 @@ dependsOn:
   - '@kbn/expressions-plugin'
   - '@kbn/kibana-react-plugin'
   - '@kbn/core-lifecycle-browser'
-  - '@kbn/visualizations-common'
   - '@kbn/react-kibana-context-render'
   - '@kbn/as-code-utils'
   - '@kbn/usage-collection-plugin'
   - '@kbn/as-code-shared-telemetry'
   - '@kbn/dashboard-markdown-schemas'
+  - '@kbn/visualizations-components'
+  - '@kbn/kibana-utils-browser'
 tags:
   - plugin
   - prod
   - group-platform
   - private
   - jest-unit-tests
+  - scout-tests
 fileGroups:
   src:
     - '*.ts'
@@ -57,6 +58,4 @@ fileGroups:
     - server/**/*
     - test/scout/**/*
     - '!target/**/*'
-  jest-config:
-    - jest.config.js
 tasks: {}

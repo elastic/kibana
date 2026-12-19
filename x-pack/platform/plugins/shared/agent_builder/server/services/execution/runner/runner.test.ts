@@ -31,18 +31,24 @@ import {
   createToolRegistryMock,
 } from '../../../test_utils';
 import { createScopedRunner, createRunner } from './runner';
-import { createEmptyConversation } from '../../../test_utils/conversations';
+import {
+  createConversationClientMock,
+  createConversationServiceMock,
+  createEmptyConversation,
+} from '../../../test_utils/conversations';
 import { createAgentHandler } from '../run_agent/create_handler';
 import { ToolResultType } from '@kbn/agent-builder-common/tools/tool_result';
 import { getToolResultId } from '@kbn/agent-builder-server/tools/utils';
-import { HookLifecycle } from '@kbn/agent-builder-common';
-import type { AutoApprovedApi, InteractivityConfig } from '@kbn/agent-builder-common';
+import { ConversationParentRelation, HookLifecycle } from '@kbn/agent-builder-common';
+import type { AutoApprovedApi, Conversation, InteractivityConfig } from '@kbn/agent-builder-common';
 import {
   AGENT_BUILDER_BASH_SUPPORT_SETTING_ID,
   AGENT_BUILDER_API_DISCOVERY_SETTING_ID,
   AGENT_BUILDER_EXPERIMENTAL_FEATURES_SETTING_ID,
   CONTEXT_ENGINE_ENABLED_SETTING_ID,
+  CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID,
 } from '@kbn/management-settings-ids';
+import { uiSettingsServiceMock } from '@kbn/core/server/mocks';
 
 jest.mock('../run_agent/create_handler');
 jest.mock('@kbn/agent-builder-server/tools/utils');
@@ -351,30 +357,109 @@ describe('AgentBuilder runner', () => {
       );
     });
 
+    describe("a thread's parent", () => {
+      const thread = createEmptyConversation({
+        id: 'thread-1',
+        parent_conversation: {
+          id: 'parent-conversation',
+          relation: ConversationParentRelation.thread,
+        },
+      });
+
+      const parentConversation = createEmptyConversation({
+        id: 'parent-conversation',
+        attachments: [
+          {
+            id: 'parent-1',
+            type: 'text',
+            active: true,
+            current_version: 1,
+            versions: [
+              {
+                version: 1,
+                data: 'parent notes',
+                created_at: '2026-01-01T00:00:00.000Z',
+                content_hash: 'hash-v1',
+              },
+            ],
+          },
+        ],
+      });
+
+      const runWith = async (
+        conversation: Conversation,
+        conversationClient = createConversationClientMock()
+      ) => {
+        const runnerDeps = createRunnerDepsMock();
+        runnerDeps.agentsService.getRegistry.mockResolvedValue(agentClient);
+
+        const conversationService = createConversationServiceMock();
+        conversationService.getScopedClientAsUser.mockResolvedValue(conversationClient);
+
+        await createRunner({ ...runnerDeps, conversationService }).runAgent({
+          agentId: 'test-tool',
+          agentParams: { nextInput: { message: 'dolly' }, conversation },
+          request: scopedRunnerDeps.request,
+        });
+
+        const { attachmentStateManager } = agentHandler.mock.calls[0][1] as AgentHandlerContext;
+
+        return { attachmentStateManager, conversationClient };
+      };
+
+      it('is read so the thread reads its attachments without holding them', async () => {
+        const conversationClient = createConversationClientMock();
+        conversationClient.get.mockResolvedValue(parentConversation);
+
+        const { attachmentStateManager } = await runWith(thread, conversationClient);
+
+        expect(conversationClient.get).toHaveBeenCalledWith('parent-conversation');
+        expect(attachmentStateManager.get('parent-1')?.data.data).toBe('parent notes');
+        expect(attachmentStateManager.getAll()).toEqual([]);
+      });
+
+      it('does not stop the run when it cannot be read', async () => {
+        const conversationClient = createConversationClientMock();
+        conversationClient.get.mockRejectedValue(new Error('shard failure'));
+
+        const { attachmentStateManager } = await runWith(thread, conversationClient);
+
+        expect(attachmentStateManager.get('parent-1')).toBeUndefined();
+      });
+
+      it('is not read for a conversation that is not a thread', async () => {
+        const { conversationClient } = await runWith(
+          createEmptyConversation({ id: 'conversation-1' })
+        );
+
+        expect(conversationClient.get).not.toHaveBeenCalled();
+      });
+    });
+
     it.each([
       {
         experimentalEnabled: false,
         contextEngineEnabled: false,
-        expectedAiIndices: false,
+        expectedSml: false,
       },
       {
         experimentalEnabled: false,
         contextEngineEnabled: true,
-        expectedAiIndices: false,
+        expectedSml: false,
       },
       {
         experimentalEnabled: true,
         contextEngineEnabled: false,
-        expectedAiIndices: false,
+        expectedSml: true,
       },
       {
         experimentalEnabled: true,
         contextEngineEnabled: true,
-        expectedAiIndices: true,
+        expectedSml: true,
       },
     ])(
-      'sets AI index instructions to $expectedAiIndices when experimental=$experimentalEnabled and contextEngine=$contextEngineEnabled',
-      async ({ experimentalEnabled, contextEngineEnabled, expectedAiIndices }) => {
+      'sets sml=$expectedSml when experimental=$experimentalEnabled and contextEngine=$contextEngineEnabled',
+      async ({ experimentalEnabled, contextEngineEnabled, expectedSml }) => {
         const runnerDeps = createRunnerDepsMock();
         runnerDeps.agentsService.getRegistry.mockResolvedValue(agentClient);
         (runnerDeps.uiSettings.asScopedToClient as jest.Mock).mockReturnValue({
@@ -406,7 +491,7 @@ describe('AgentBuilder runner', () => {
           expect.any(Object),
           expect.objectContaining({
             experimentalFeatures: expect.objectContaining({
-              aiIndices: expectedAiIndices,
+              sml: expectedSml,
             }),
           })
         );
@@ -452,5 +537,111 @@ describe('AgentBuilder runner', () => {
         );
       }
     );
+
+    describe('memoryTools', () => {
+      const runWithSettings = async ({
+        experimentalEnabled,
+        contextEngineEnabled,
+        readMemorySetting,
+      }: {
+        experimentalEnabled: boolean;
+        contextEngineEnabled: boolean;
+        readMemorySetting: () => Promise<boolean>;
+      }) => {
+        const runnerDeps = createRunnerDepsMock();
+        runnerDeps.agentsService.getRegistry.mockResolvedValue(agentClient);
+
+        const spaceSettings = uiSettingsServiceMock.createClient();
+        spaceSettings.get.mockImplementation(async (settingId: string) => {
+          if (settingId === AGENT_BUILDER_EXPERIMENTAL_FEATURES_SETTING_ID) {
+            return experimentalEnabled;
+          }
+          return settingId === CONTEXT_ENGINE_ENABLED_SETTING_ID ? contextEngineEnabled : false;
+        });
+        jest.mocked(runnerDeps.uiSettings.asScopedToClient).mockReturnValue(spaceSettings);
+
+        const globalSettings = uiSettingsServiceMock.createClient();
+        globalSettings.get.mockImplementation(async (settingId: string) =>
+          settingId === CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID ? readMemorySetting() : false
+        );
+        jest.mocked(runnerDeps.uiSettings.globalAsScopedToClient).mockReturnValue(globalSettings);
+
+        await createRunner(runnerDeps).runAgent({
+          agentId: 'test-tool',
+          agentParams: { nextInput: { message: 'dolly' } },
+          request: scopedRunnerDeps.request,
+        });
+
+        return { globalSettings };
+      };
+
+      const expectMemoryTools = (memoryTools: boolean) =>
+        expect(agentHandler).toHaveBeenCalledWith(
+          expect.any(Object),
+          expect.objectContaining({
+            experimentalFeatures: expect.objectContaining({ memoryTools }),
+          })
+        );
+
+      it.each([
+        {
+          experimentalEnabled: true,
+          contextEngineEnabled: true,
+          memoryEnabled: true,
+          expected: true,
+        },
+        {
+          experimentalEnabled: false,
+          contextEngineEnabled: true,
+          memoryEnabled: true,
+          expected: false,
+        },
+        {
+          experimentalEnabled: true,
+          contextEngineEnabled: false,
+          memoryEnabled: true,
+          expected: false,
+        },
+        {
+          experimentalEnabled: true,
+          contextEngineEnabled: true,
+          memoryEnabled: false,
+          expected: false,
+        },
+      ])(
+        'is $expected when experimental=$experimentalEnabled, contextEngine=$contextEngineEnabled and the global memory setting=$memoryEnabled',
+        async ({ experimentalEnabled, contextEngineEnabled, memoryEnabled, expected }) => {
+          await runWithSettings({
+            experimentalEnabled,
+            contextEngineEnabled,
+            readMemorySetting: async () => memoryEnabled,
+          });
+
+          expectMemoryTools(expected);
+        }
+      );
+
+      it('is false when the global memory setting cannot be read', async () => {
+        await runWithSettings({
+          experimentalEnabled: true,
+          contextEngineEnabled: true,
+          readMemorySetting: async () => {
+            throw new Error('boom');
+          },
+        });
+
+        expectMemoryTools(false);
+      });
+
+      it('does not read the global memory setting when Context Engine is off', async () => {
+        const { globalSettings } = await runWithSettings({
+          experimentalEnabled: true,
+          contextEngineEnabled: false,
+          readMemorySetting: async () => true,
+        });
+
+        expect(globalSettings.get).not.toHaveBeenCalled();
+      });
+    });
   });
 });

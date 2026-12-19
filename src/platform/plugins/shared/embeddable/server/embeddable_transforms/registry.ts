@@ -8,6 +8,7 @@
  */
 
 import type { ZodObjectType } from '@kbn/zod';
+import type { StateComparators } from '@kbn/presentation-publishing';
 import type { getDrilldownRegistry } from '../drilldowns/registry';
 import type { EmbeddableServerDefinition } from './types';
 
@@ -53,14 +54,23 @@ export function getEmbeddableServerRegistry(
       return schemas;
     },
     getEmbeddableTransforms: (type: string) => {
-      const { getTransforms, throwOnUnmappedPanel } = registry[type] ?? {};
+      const { getTransforms, getPinnedSchema, throwOnUnmappedPanel, getReplacementPanel } =
+        registry[type] ?? {};
       const schema = getCachedSchema(type);
+      const pinnedSchema = getPinnedSchema?.(drilldownRegistry.getSchema);
       return {
         ...getTransforms?.(drilldownRegistry.transforms),
         ...(schema ? { schema } : {}),
+        ...(pinnedSchema ? { pinnedSchema } : {}),
         ...(typeof throwOnUnmappedPanel === 'boolean' ? { throwOnUnmappedPanel } : {}),
+        ...(getReplacementPanel ? { getReplacementPanel } : {}),
       };
     },
+    getComparators: async (
+      type: string,
+      embeddableState: object
+    ): Promise<StateComparators<object> | undefined> =>
+      registry[type]?.getComparators?.(embeddableState),
     resetCache: () => {
       schemaCache = {};
     },

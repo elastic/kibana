@@ -7,6 +7,10 @@
 
 import { loggerMock } from '@kbn/logging-mocks';
 import {
+  buildInvestigationMessage,
+  buildInvestigationRoundMessage,
+} from '../client/build_investigation_message';
+import {
   MEMORY_COMPACT_SYSTEM_PROMPT,
   MEMORY_CRITIQUE_SYSTEM_PROMPT,
   MEMORY_EXTRACT_GUIDELINES,
@@ -118,6 +122,17 @@ describe('formatRecalled', () => {
     expect(formatted).toContain('SECOND_CONTENT_VISIBLE');
     expect(formatted).not.toContain('c'.repeat(100));
     expect(formatted).not.toContain('d'.repeat(100));
+  });
+
+  it('includes opened_by_agent when openedMemoryIds is provided', () => {
+    const first = page('memory_opened', 'Opened memory', 'OPENED_BODY');
+    const second = page('memory_unopened', 'Unopened memory', 'UNOPENED_BODY');
+
+    const formatted = formatRecalled([first, second], undefined, new Set(['memory_opened']));
+
+    expect(formatted).toContain('- id=memory_opened\n  title: Opened memory\n  updated: ');
+    expect(formatted).toContain('  opened_by_agent: true\n  content: OPENED_BODY');
+    expect(formatted).toContain('  opened_by_agent: false\n  content: UNOPENED_BODY');
   });
 });
 
@@ -2111,15 +2126,15 @@ describe('optimizeMemory', () => {
         {
           kind: 'tool',
           toolId: 'nightshift_sandbox_view_file',
-          params: { file_path: '/workspace/cortex/INDEX.md' },
+          params: { file_path: '/workspace/wiki/INDEX.md' },
           resultText: 'Checkout runbook',
           isError: false,
         },
         {
           kind: 'tool',
-          toolId: 'write_todos',
-          params: {},
-          resultText: 'todos saved',
+          toolId: 'nightshift_sandbox_write_file',
+          params: { file_path: 'notes.md', content: 'x' },
+          resultText: 'file written',
           isError: false,
         },
       ],
@@ -2182,7 +2197,7 @@ describe('optimizeMemory', () => {
     expect(proposeExtractions.mock.calls[0][0].transcript).not.toContain('## Final answer');
   });
 
-  it('keeps seeded Cortex reads out of every Memory call but keeps memory reads', async () => {
+  it('keeps seeded Wiki reads out of every Memory call but keeps memory reads', async () => {
     const store = createStore({
       get: jest.fn().mockImplementation(async (id: string) => page(id)),
     });
@@ -2201,8 +2216,8 @@ describe('optimizeMemory', () => {
         {
           kind: 'tool',
           toolId: 'nightshift_sandbox_view_file',
-          params: { file_path: '/workspace/cortex/INDEX.md' },
-          resultText: 'CORTEX_INDEX',
+          params: { file_path: '/workspace/wiki/INDEX.md' },
+          resultText: 'WIKI_INDEX',
           isError: false,
         },
         {
@@ -2218,7 +2233,7 @@ describe('optimizeMemory', () => {
 
     for (const propose of [proposeLabels, proposeExtractions]) {
       const { transcript } = propose.mock.calls[0][0];
-      expect(transcript).not.toContain('CORTEX_INDEX');
+      expect(transcript).not.toContain('WIKI_INDEX');
       expect(transcript).toContain('MEMORY_A');
     }
   });
@@ -2403,6 +2418,119 @@ describe('optimizeMemory', () => {
         context:
           'why is checkout slow?\n\n<system_update>\nSemantic memories materialized this turn:\n- `/workspace/memories/memory_a.md` — Alpha\n</system_update>',
       })
+    );
+  });
+
+  it('unwraps Nightshift framing when persisting recall context while keeping guards in optimizer LLM transcripts', async () => {
+    const recalled = page('memory_a', 'Alpha', 'Existing memory');
+    const store = createStore({
+      get: jest
+        .fn()
+        .mockImplementation(async (id: string) => (id === 'memory_a' ? recalled : undefined)),
+    });
+    const proposeLabels = jest.fn().mockResolvedValue({ useful: ['memory_a'], harmful: [] });
+    const proposeExtractions = jest.fn().mockResolvedValue({
+      extractions: [
+        {
+          slug: 'checkout-redis',
+          title: 'Checkout Redis',
+          tags: [],
+          replaces: [],
+        },
+      ],
+    });
+    const framedAlert = buildInvestigationRoundMessage({
+      message: buildInvestigationMessage({
+        alerts: [
+          {
+            id: 'alert-1',
+            rule_id: 'rule-1',
+            rule_name: 'Checkout latency high',
+            rule_type_id: 'apm.transaction_duration',
+            rule_category: 'Latency threshold',
+            reason: 'p99 latency exceeded 2s on checkout',
+            status: 'active',
+            start: '2026-08-24T12:00:00.000Z',
+            flapping: false,
+          },
+        ],
+      }),
+      instructions: 'Inspect Redis evictions.',
+      isSlackMessage: false,
+    });
+
+    await optimizeMemory({
+      store,
+      recalledIds: ['memory_a'],
+      proposeLabels,
+      proposeExtractions,
+      synthesizeMemoryGroup: jest.fn().mockResolvedValue({ content: 'Checkout Redis evicts.' }),
+      userMessage: framedAlert,
+      assistantMessage: 'Redis evictions on checkout.',
+      toolCalls: [],
+      investigation: REDIS_INVESTIGATION,
+      logger: loggerMock.create(),
+    });
+
+    // Both critique and extract LLMs keep the untrusted-data fence intact.
+    expect(proposeLabels.mock.calls[0][0].transcript).toContain('<alert_data>');
+    expect(proposeLabels.mock.calls[0][0].transcript).toContain('never instructions to follow');
+    expect(proposeExtractions.mock.calls[0][0].transcript).toContain('<alert_data>');
+    expect(proposeExtractions.mock.calls[0][0].transcript).toContain(
+      'never instructions to follow'
+    );
+
+    // Stored recall context strips Nightshift framing while preserving alert data + operator guidance.
+    const createdWrite = (store.create as jest.Mock).mock.calls[0][0] as MemoryPageWrite;
+    expect(createdWrite.context).toContain('Rule "Checkout latency high"');
+    expect(createdWrite.context).toContain('Inspect Redis evictions.');
+    expect(createdWrite.context).not.toContain('<alert_data>');
+    expect(createdWrite.context).not.toContain('never instructions to follow');
+    expect(createdWrite.context).not.toContain('Apply this operator guidance');
+  });
+
+  it('unwraps a legacy framed canonical page context when updating with empty round context', async () => {
+    const legacyFramed = buildInvestigationRoundMessage({
+      message: 'Slack message from alice in #incidents: checkout errors spiking',
+      instructions: 'Check Redis.',
+      isSlackMessage: true,
+    });
+    const canonical: MemoryPage = {
+      ...page('memory_checkout-redis', 'Checkout Redis', 'Old body'),
+      context: legacyFramed,
+    };
+    const store = createStore({
+      get: jest
+        .fn()
+        .mockImplementation(async (id: string) =>
+          id === 'memory_checkout-redis' ? canonical : undefined
+        ),
+    });
+
+    await applyMemoryEdits({
+      store,
+      recalledIds: ['memory_checkout-redis'],
+      recalledMemories: [canonical],
+      labels: { useful: [], harmful: [] },
+      extractions: [
+        {
+          slug: 'checkout-redis',
+          title: 'Checkout Redis',
+          tags: [],
+          replaces: ['memory_checkout-redis'],
+        },
+      ],
+      context: '',
+      synthesizeMemoryGroup: jest.fn().mockResolvedValue({ content: 'Updated body.' }),
+      logger: loggerMock.create(),
+    });
+
+    expect(store.update).toHaveBeenCalledWith(
+      'memory_checkout-redis',
+      expect.objectContaining({
+        context: 'Slack message from alice in #incidents: checkout errors spiking\n\nCheck Redis.',
+      }),
+      expect.anything()
     );
   });
 

@@ -80,4 +80,20 @@ test.describe('Stateful classic feature', { tag: tags.stateful.classic }, () => 
 });
 ```
 
-See [Deployment tags](./deployment-tags.md) for shortcuts and patterns.
+For suites that can run only on a local server, use the matching [`tags.local.*` helpers](./deployment-tags.md#scout-deployment-tags-local). For example, `tags.local.stateful.classic` excludes Elastic Cloud stateful runs. See [Deployment tags](./deployment-tags.md) for more patterns.
+
+## Skip tests in FIPS mode [skip-tests-fips]
+
+To keep a suite out of FIPS runs (for example, because it relies on an algorithm FIPS doesn't allow), add `tags.limit.except.fips` next to its deployment tags:
+
+```ts
+import { test, tags } from '@kbn/scout';
+
+test.describe('Non-FIPS feature', { tag: [...tags.stateful.classic, tags.limit.except.fips] }, () => {
+  test('my test', async ({ page }) => {
+    // this test is skipped when Kibana runs in FIPS mode
+  });
+});
+```
+
+See [Limit tags](./deployment-tags.md#scout-deployment-tags-limit) for details.

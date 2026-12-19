@@ -31,6 +31,19 @@ export interface RunToolReturn {
 }
 
 /**
+ * Return of `execute_dynamic_tool`: the inner tool's return, tagged with the inner tool id so the
+ * call's result content is attributed to the inner tool (its token budget, its filestore path).
+ */
+export interface DynamicToolRunReturn extends RunToolReturn {
+  dynamicToolId: string;
+}
+
+export const isDynamicToolRunReturn = (
+  toolReturn: RunToolReturn
+): toolReturn is DynamicToolRunReturn =>
+  'dynamicToolId' in toolReturn && typeof toolReturn.dynamicToolId === 'string';
+
+/**
  * Represents a runner, which is the entry point to execute all agentBuilder primitives,
  * such as tools or agents.
  *
@@ -110,6 +123,8 @@ export interface RunAgentStackEntry {
   agentName?: string;
   conversationId?: string;
   executionId?: string;
+  /** Id of the top execution of this run's tree: its own on a root, else inherited. */
+  rootExecutionId?: string;
   origin?: ConversationOriginType;
 }
 
@@ -182,8 +197,9 @@ export interface RunApprovals {
  * Params for {@link RunToolFn}
  * Adds the fields that only a caller establishing a new run can supply.
  */
-export interface RunToolParams<TParams = Record<string, unknown>>
-  extends ToolInvocationParams<TParams> {
+export interface RunToolParams<
+  TParams = Record<string, unknown>,
+> extends ToolInvocationParams<TParams> {
   /**
    * The request that initiated that run.
    */

@@ -32,6 +32,9 @@ const CUSTOM_YARA_RESCAN_INTERVAL_KEYS = [
   'linux.advanced.memory_protection.user_yara_rescan_interval_seconds',
 ] as const;
 
+const REGISTRY_CREDENTIAL_HARDENING_KEY =
+  'windows.advanced.kernel.registry_credential_hardening.descendants';
+
 describe('Policy Advanced Settings section', () => {
   const testSubj = getPolicySettingsFormTestSubjects('test').advancedSection;
 
@@ -233,6 +236,9 @@ describe('Policy Advanced Settings section', () => {
     const updatedPolicyFromLastChange = () =>
       (formProps.onChange as jest.Mock).mock.calls.at(-1)[0].updatedPolicy;
 
+    const getInputValue = (key: string) =>
+      within(renderResult.container).getByTestId<HTMLInputElement>(key).value;
+
     const rerenderWithPolicy = (policy: AdvancedSectionProps['policy']) => {
       formProps.policy = policy;
       renderResult.rerender(<AdvancedSection {...formProps} />);
@@ -283,10 +289,38 @@ describe('Policy Advanced Settings section', () => {
       expect(policy.mac.advanced).toEqual(policyBeforeEdit.mac.advanced);
       expect(policy.windows.advanced).toBeUndefined();
     });
+
+    it('keeps the input controlled when a cleared field leaves its parent object in place', async () => {
+      const key = 'linux.advanced.agent.connection_delay';
+      set(formProps.policy, key, '66');
+      // A sibling keeps `linux.advanced.agent` alive once `connection_delay` is deleted
+      set(formProps.policy, 'linux.advanced.agent.sibling_key', 'keep');
+      const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+
+      try {
+        await render(true);
+        expect(getInputValue(key)).toBe('66');
+
+        await userEvent.clear(renderResult.getByTestId(key));
+        const policy = updatedPolicyFromLastChange();
+        rerenderWithPolicy(policy);
+
+        expect(policy.linux.advanced.agent).toEqual({ sibling_key: 'keep' });
+        expect(getInputValue(key)).toBe('');
+        expect(
+          consoleErrorSpy.mock.calls.filter(([message]) =>
+            String(message).includes('changing a controlled input to be uncontrolled')
+          )
+        ).toEqual([]);
+      } finally {
+        consoleErrorSpy.mockRestore();
+      }
+    });
   });
 
   describe('custom YARA signatures advanced settings', () => {
     it('should hide custom YARA rescan interval options when the experimental flag is off', async () => {
+      mockedContext.setExperimentalFlag({ customYaraSignaturesEnabled: false });
       await render(true);
 
       for (const key of CUSTOM_YARA_RESCAN_INTERVAL_KEYS) {
@@ -353,6 +387,60 @@ describe('Policy Advanced Settings section', () => {
         for (const key of CUSTOM_YARA_RESCAN_INTERVAL_KEYS) {
           expect(renderResult.queryByTestId(getCysRowContainer(key))).toBeNull();
         }
+      });
+    });
+  });
+
+  describe('registry credential hardening advanced setting', () => {
+    const getRchRowContainer = () =>
+      testSubj.settingRowTestSubjects(REGISTRY_CREDENTIAL_HARDENING_KEY).container;
+
+    it('should hide the registry credential hardening option when the experimental flag is off', async () => {
+      mockedContext.setExperimentalFlag({ registryCredentialHardening: false });
+      await render(true);
+
+      expect(renderResult.queryByTestId(getRchRowContainer())).toBeNull();
+    });
+
+    describe('and the registryCredentialHardening experimental flag is enabled', () => {
+      beforeEach(() => {
+        mockedContext.setExperimentalFlag({ registryCredentialHardening: true });
+      });
+
+      it('should show the registry credential hardening option on Enterprise when no PLI upsell is present', async () => {
+        await render(true);
+
+        expect(renderResult.getByTestId(getRchRowContainer())).toBeInTheDocument();
+      });
+
+      describe('and license is lower than Enterprise', () => {
+        beforeEach(() => {
+          const licenseServiceMock = createLicenseServiceMock();
+          licenseServiceMock.isEnterprise.mockReturnValue(false);
+
+          useLicenseMock.mockReturnValue(licenseServiceMock);
+        });
+
+        afterEach(() => {
+          useLicenseMock.mockReturnValue(licenseServiceMocked);
+        });
+
+        it('should hide the registry credential hardening option when license is below Enterprise', async () => {
+          await render(true);
+
+          expect(renderResult.queryByTestId(getRchRowContainer())).toBeNull();
+        });
+      });
+
+      it('should hide the registry credential hardening option when a PLI upsell message is present', async () => {
+        mockedContext.startServices.upselling.setMessages({
+          endpoint_registry_credential_hardening:
+            'To apply registry credential hardening, you must add Endpoint Complete to your project.',
+        });
+
+        await render(true);
+
+        expect(renderResult.queryByTestId(getRchRowContainer())).toBeNull();
       });
     });
   });

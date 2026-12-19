@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { fireEvent, waitFor } from '@testing-library/react';
+import { act, fireEvent, waitFor } from '@testing-library/react';
 
 import { ExperimentalFeaturesService } from '../../../../services';
 import type { LicenseService } from '../../../../../../../common/services';
@@ -34,9 +34,11 @@ const mockedUseRestartAgentAction = jest.mocked(useRestartAgentAction);
 function renderTableRowActions({
   agent,
   agentPolicy,
+  onAddRemoveTagsClick = jest.fn(),
 }: {
   agent: Agent;
   agentPolicy?: AgentPolicy;
+  onAddRemoveTagsClick?: jest.Mock;
 }) {
   const renderer = createFleetTestRendererMock();
 
@@ -44,10 +46,11 @@ function renderTableRowActions({
     <TableRowActions
       agent={agent}
       agentPolicy={agentPolicy}
-      onAddRemoveTagsClick={jest.fn()}
+      onAddRemoveTagsClick={onAddRemoveTagsClick}
       onReassignClick={jest.fn()}
       onRequestDiagnosticsClick={jest.fn()}
       onUnenrollClick={jest.fn()}
+      onForceUnenrollClick={jest.fn()}
       onUpgradeClick={jest.fn()}
       onGetUninstallCommandClick={jest.fn()}
       onMigrateAgentClick={jest.fn()}
@@ -175,6 +178,30 @@ describe('TableRowActions', () => {
       await waitFor(() => {
         expect(utils.getByTestId('agentUnenrollBtn')).toBeInTheDocument();
       });
+    });
+  });
+
+  describe('Add / remove tags action', () => {
+    it('should keep the menu open and pass a callback that closes it', async () => {
+      const onAddRemoveTagsClick = jest.fn();
+      const { utils } = renderTableRowActions({
+        agent: { active: true, status: 'online' } as any,
+        agentPolicy: { is_managed: false } as AgentPolicy,
+        onAddRemoveTagsClick,
+      });
+
+      fireEvent.click(utils.getByText('Add / remove tags'));
+
+      expect(onAddRemoveTagsClick).toHaveBeenCalledWith(
+        expect.any(HTMLElement),
+        expect.any(Function)
+      );
+      expect(utils.getByText('View agent')).toBeInTheDocument();
+
+      const [[, closeMenu]] = onAddRemoveTagsClick.mock.calls;
+      act(() => closeMenu());
+
+      await waitFor(() => expect(utils.queryByText('View agent')).not.toBeInTheDocument());
     });
   });
 
@@ -773,6 +800,26 @@ describe('TableRowActions', () => {
     });
   });
 
+  describe('agentless agents', () => {
+    it('should not render any action except view agent', async () => {
+      const { utils } = renderTableRowActions({
+        agent: {
+          active: true,
+          status: 'online',
+          policy_id: 'policy-1',
+          local_metadata: { elastic: { agent: { version: '9.6.0' } } },
+        } as any,
+        agentPolicy: { is_managed: false, supports_agentless: true } as AgentPolicy,
+      });
+
+      expect(utils.queryByTestId('agentRestartBtn')).not.toBeInTheDocument();
+      expect(utils.queryByTestId('upgradeBtn')).not.toBeInTheDocument();
+      expect(utils.queryByTestId('agentUnenrollBtn')).not.toBeInTheDocument();
+      expect(utils.queryByTestId('viewAgentDetailsJsonBtn')).not.toBeInTheDocument();
+      expect(utils.queryByTestId('requestAgentDiagnosticsBtn')).not.toBeInTheDocument();
+    });
+  });
+
   describe('Restart agent action', () => {
     const qualifyingVersion = { elastic: { agent: { version: '9.6.0' } } };
     const oldVersion = { elastic: { agent: { version: '9.5.0' } } };
@@ -796,13 +843,13 @@ describe('TableRowActions', () => {
       expect(utils.getByTestId('agentRestartBtn')).toBeDisabled();
     });
 
-    it('should render restart button disabled for agentless policy', async () => {
+    it('should not render restart button for agentless policy', async () => {
       const { utils } = renderTableRowActions({
         agent: { active: true, status: 'online', local_metadata: qualifyingVersion } as any,
         agentPolicy: { is_managed: false, supports_agentless: true } as AgentPolicy,
       });
 
-      expect(utils.getByTestId('agentRestartBtn')).toBeDisabled();
+      expect(utils.queryByTestId('agentRestartBtn')).not.toBeInTheDocument();
     });
 
     it('should render restart button disabled for inactive agent', async () => {
@@ -825,6 +872,7 @@ describe('TableRowActions', () => {
           onReassignClick={jest.fn()}
           onRequestDiagnosticsClick={jest.fn()}
           onUnenrollClick={jest.fn()}
+          onForceUnenrollClick={jest.fn()}
           onUpgradeClick={jest.fn()}
           onGetUninstallCommandClick={jest.fn()}
           onMigrateAgentClick={jest.fn()}

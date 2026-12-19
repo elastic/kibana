@@ -10,6 +10,7 @@ export {
   ToolOrigin,
   type ToolDefinition,
   type ToolDefinitionWithSchema,
+  type DynamicToolDefinition,
   type ToolConfirmationPolicyMode,
   type ToolConfirmationPolicy,
 } from './definition';
@@ -18,6 +19,7 @@ export {
   platformCoreTools,
   platformCoreCasesTools,
   platformSignificantEventsTools,
+  observabilityNightshiftSourceTools,
   contextEngineAiIndexTools,
   contextEngineMemoryTools,
   contextEngineAutomationTools,

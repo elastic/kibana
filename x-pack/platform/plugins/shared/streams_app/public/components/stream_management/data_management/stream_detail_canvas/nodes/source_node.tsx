@@ -6,42 +6,20 @@
  */
 
 import React from 'react';
-import { css } from '@emotion/react';
-import {
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiIcon,
-  EuiPanel,
-  EuiSpacer,
-  EuiText,
-  useEuiTheme,
-} from '@elastic/eui';
+import { EuiPanel, useEuiTheme } from '@elastic/eui';
 import { Position, type NodeProps } from '@xyflow/react';
 import { ConnectionHandle } from './connection_handle';
 import type { SourceNode as SourceNodeType } from '../types';
 import { SOURCE_NODE_WIDTH } from '../canvas_constants';
-import { getNodeCardStyles } from './node_card_styles';
+import { NodeCardLayout } from './node_card_layout';
+import { getCompactCardPaddingStyles, getNodeCardStyles } from './node_card_styles';
+import { useIsUnsaved } from '../canvas_unsaved_marks';
+import { SourceNodeStats } from './source_node_stats';
+import { SOURCE_TYPES_WITH_STATS } from './source_stats_status';
 
-// TODO: Replace with EuiIcon type="logIn" after Kibana picks up elastic/eui#9885.
-const UnconfiguredSourceIcon = () => (
-  <svg
-    width="16"
-    height="16"
-    viewBox="0 0 16 16"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="1.5"
-    strokeLinecap="square"
-    strokeLinejoin="miter"
-    aria-hidden
-  >
-    <path d="M5 2v4M2 8h12m-4-4 4 4-4 4m-5-2v4" />
-  </svg>
-);
-
-export function SourceNode({ data, selected, dragging }: NodeProps<SourceNodeType>) {
+export function SourceNode({ id, data, selected, dragging }: NodeProps<SourceNodeType>) {
   const { euiTheme } = useEuiTheme();
-  const isUnconfigured = Boolean(data.unconfiguredNodeId);
+  const unsaved = useIsUnsaved(id, 'node');
 
   return (
     <>
@@ -50,61 +28,32 @@ export function SourceNode({ data, selected, dragging }: NodeProps<SourceNodeTyp
         // on the card, so Shift+click multi-select stays stable.
         className="nokey"
         hasShadow={false}
-        hasBorder
+        hasBorder={!unsaved}
         paddingSize="m"
         data-test-subj="streamsCanvasSourceNode"
-        css={getNodeCardStyles(euiTheme, {
-          width: SOURCE_NODE_WIDTH,
-          selected,
-          dragging,
-          danger: isUnconfigured,
-        })}
+        data-unsaved={unsaved || undefined}
+        css={[
+          getNodeCardStyles(euiTheme, { width: SOURCE_NODE_WIDTH, selected, dragging, unsaved }),
+          getCompactCardPaddingStyles(euiTheme),
+        ]}
       >
-        <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
-          <EuiFlexItem grow={false}>
-            <EuiPanel
-              hasShadow={false}
-              hasBorder
-              paddingSize="none"
-              color="subdued"
-              css={css`
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                padding: ${isUnconfigured ? euiTheme.size.s : euiTheme.size.xxs};
-              `}
-            >
-              {isUnconfigured ? (
-                <UnconfiguredSourceIcon />
-              ) : data.iconType ? (
-                <EuiIcon type={data.iconType} size="s" aria-hidden={true} />
-              ) : null}
-            </EuiPanel>
-          </EuiFlexItem>
-          <EuiFlexItem
-            grow
-            css={css`
-              overflow: hidden;
-            `}
-          >
-            <EuiText size="m">
-              <strong>{data.title}</strong>
-            </EuiText>
-            <EuiText size="s" color="subdued">
-              {data.subtitle}
-            </EuiText>
-          </EuiFlexItem>
-        </EuiFlexGroup>
-        {isUnconfigured && data.configurationLabel && (
-          <>
-            <EuiSpacer size="m" />
-            <EuiText size="s" color="danger">
-              {data.configurationLabel}
-            </EuiText>
-          </>
-        )}
+        <NodeCardLayout
+          title={data.title}
+          caption={data.subtitle}
+          captionTestSubj="streamsCanvasSourceType"
+          iconType={data.iconType}
+          signals={data.signals}
+          signalBadgeTestSubj="streamsCanvasSourceSignalBadge"
+        >
+          {data.sourceId &&
+            data.sourceType &&
+            SOURCE_TYPES_WITH_STATS.includes(data.sourceType) && (
+              <SourceNodeStats sourceId={data.sourceId} />
+            )}
+        </NodeCardLayout>
       </EuiPanel>
       <ConnectionHandle
+        id={data.sourceId}
         type="source"
         position={Position.Right}
         isConnectable={Boolean(data.sourceId)}

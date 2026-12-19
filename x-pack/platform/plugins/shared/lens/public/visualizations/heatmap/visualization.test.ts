@@ -20,6 +20,8 @@ import {
 } from './constants';
 import { LayerTypes } from '@kbn/expression-xy-plugin/public';
 import { Position } from '@elastic/charts';
+import type { Ast } from '@kbn/interpreter';
+import { LegendSize } from '@kbn/chart-expressions-common';
 import type { HeatmapVisualizationState } from './types';
 import type {
   DatasourceLayers,
@@ -344,6 +346,48 @@ describe('heatmap', () => {
         yAccessor: 'y-accessor',
       });
     });
+
+    test.each([
+      ['yAccessor', 'yTitle', 'xTitle'],
+      ['xAccessor', 'xTitle', 'yTitle'],
+    ] as const)(
+      'clears the custom axis title when the %s is removed, keeping the other axis title',
+      (accessor, removedTitle, keptTitle) => {
+        const base = exampleState();
+        const prevState: HeatmapVisualizationState = {
+          ...base,
+          [accessor]: 'column-id',
+          gridConfig: { ...base.gridConfig, xTitle: 'Custom X', yTitle: 'Custom Y' },
+        };
+
+        const result = getHeatmapVisualization({
+          paletteService,
+          theme,
+        }).removeDimension({ prevState, layerId: 'first', columnId: 'column-id', frame });
+
+        expect(result.gridConfig[removedTitle]).toBeUndefined();
+        expect(result.gridConfig[keptTitle]).toBe(keptTitle === 'xTitle' ? 'Custom X' : 'Custom Y');
+        expect(result[accessor]).toBeUndefined();
+      }
+    );
+
+    test('does not touch the axis titles when a non-axis dimension is removed', () => {
+      const base = exampleState();
+      const prevState: HeatmapVisualizationState = {
+        ...base,
+        valueAccessor: 'value-accessor',
+        gridConfig: { ...base.gridConfig, xTitle: 'Custom X', yTitle: 'Custom Y' },
+      };
+
+      const result = getHeatmapVisualization({ paletteService, theme }).removeDimension({
+        prevState,
+        layerId: 'first',
+        columnId: 'value-accessor',
+        frame,
+      });
+
+      expect(result.gridConfig).toEqual(prevState.gridConfig);
+    });
   });
 
   describe('#getSupportedLayers', () => {
@@ -436,6 +480,7 @@ describe('heatmap', () => {
                       function: LEGEND_FUNCTION,
                       arguments: {
                         isVisible: [true],
+                        legendSize: ['auto'],
                         maxLines: [1],
                         position: ['right'],
                         shouldTruncate: [true],
@@ -470,6 +515,29 @@ describe('heatmap', () => {
           },
         ],
       });
+    });
+
+    test.each([
+      [undefined, 'auto'],
+      [LegendSize.MEDIUM, 'medium'],
+      [LegendSize.LARGE, 'large'],
+    ])('uses the %s legend size as %s in the expression', (legendSize, expected) => {
+      const state: HeatmapVisualizationState = {
+        ...exampleState(),
+        layerId: 'first',
+        xAccessor: 'x-accessor',
+        valueAccessor: 'value-accessor',
+        legend: { ...exampleState().legend, legendSize },
+      };
+
+      const expression = getHeatmapVisualization({ paletteService, theme }).toExpression(
+        state,
+        datasourceLayers
+      ) as Ast;
+
+      expect(
+        (expression.chain[0].arguments.legend[0] as Ast).chain[0].arguments.legendSize
+      ).toEqual([expected]);
     });
 
     test('ignores xSortPredicate for a time-based horizontal axis', () => {

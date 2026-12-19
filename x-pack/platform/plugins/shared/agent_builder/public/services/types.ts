@@ -29,6 +29,7 @@ import type { SpaceSettingsService } from './space_settings';
 
 export interface AgentBuilderInternalService {
   filesClient: ScopedFilesClient;
+  binaryFilesClient: ScopedFilesClient;
   agentService: AgentService;
   attachmentsService: AttachmentsService;
   renderersService: RenderersService;
@@ -50,5 +51,6 @@ export interface AgentBuilderInternalService {
   eventsService: EventsService;
   isEarsEnabled: boolean;
   isEarsExperimentalEnabled: boolean;
+  isServerless: boolean;
   openSidebarConversation: (options?: OpenSidebarInternalOptions) => OpenConversationSidebarReturn;
 }

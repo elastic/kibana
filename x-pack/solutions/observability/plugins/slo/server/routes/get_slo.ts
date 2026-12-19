@@ -5,23 +5,32 @@
  * 2.0.
  */
 
-import { getSLOParamsSchema } from '@kbn/slo-schema';
+import path from 'path';
+import { getSLOParamsSchema, getSLOResponseSchema } from '@kbn/slo-schema';
 import { DefaultBurnRatesClient, DefaultSummaryClient, GetSLO } from '../services';
 import { SLODefinitionClient } from '../services/slo_definition_client';
 import { createSloServerRoute } from './utils/create_slo_server_route';
-import { assertPlatinumLicense } from './utils/assert_platinum_license';
 
 export const getSLORoute = createSloServerRoute({
   endpoint: 'GET /api/observability/slos/{id} 2023-10-31',
-  options: { access: 'public' },
+  options: {
+    access: 'public',
+    summary: 'Get an SLO',
+    description:
+      'You must have the `read` privileges for the **SLOs** feature in the **Observability** section of the Kibana feature privileges.',
+    operationId: 'getSloOp',
+    oasOperationObject: () => path.join(__dirname, 'examples/get_slo.yaml'),
+  },
   security: {
     authz: {
       requiredPrivileges: ['slo_read'],
     },
   },
   params: getSLOParamsSchema,
-  handler: async ({ request, logger, params, plugins, getScopedClients }) => {
-    await assertPlatinumLicense(plugins);
+  responses: {
+    200: { description: 'Successful request', body: () => getSLOResponseSchema },
+  },
+  handler: async ({ request, logger, params, getScopedClients }) => {
     const { scopedClusterClient, spaceId, repository } = await getScopedClients({
       request,
       logger,

@@ -72,7 +72,7 @@ export const noItemsStrings = {
     }),
   getCreateNewDashboardText: () =>
     i18n.translate('dashboard.listing.createNewDashboard.createButtonLabel', {
-      defaultMessage: `Create a dashboard`,
+      defaultMessage: `Create dashboard`,
     }),
 };
 
@@ -126,29 +126,6 @@ export const resetConfirmStrings = {
   getResetConfirmButtonText: () =>
     i18n.translate('dashboard.resetChangesConfirmModal.confirmButtonLabel', {
       defaultMessage: 'Reset dashboard',
-    }),
-};
-
-export const unsavedChangesConfirmStrings = {
-  getUnsavedChangesTitle: () =>
-    i18n.translate('dashboard.resetChangesConfirmModal.resetChangesTitle', {
-      defaultMessage: 'Unsaved changes',
-    }),
-  getUnsavedChangesSubtitle: () =>
-    i18n.translate('dashboard.discardChangesConfirmModal.discardChangesDescription', {
-      defaultMessage: `You have unsaved changes. Would you like to save or discard your work?`,
-    }),
-  getCancelButtonLabel: () =>
-    i18n.translate('dashboard.unsavedChangesConfirmModal.cancelButtonLabel', {
-      defaultMessage: 'Cancel',
-    }),
-  getDiscardButtonText: () =>
-    i18n.translate('dashboard.unsavedChangesConfirmModal.discardButtonLabel', {
-      defaultMessage: 'Discard',
-    }),
-  getSaveButtonText: () =>
-    i18n.translate('dashboard.unsavedChangesConfirmModal.saveButtonLabel', {
-      defaultMessage: 'Save',
     }),
 };
 

@@ -118,19 +118,75 @@ describe('AgenticInvestigationsPublicPlugin conversation template UI registratio
     const open = jest.fn();
     registerImpactEntityOpener(open);
 
-    const view = renderImpactDetails({
-      id: 'impact-1',
-      spaceId: 'default',
-      conversationId: 'conv-1',
-      createdAt: '2026-09-01T00:00:00.000Z',
-      entities: [{ id: 'user:cfo@corp', name: 'cfo@corp', type: 'user' }],
-    });
+    const view = renderImpactDetails([
+      {
+        id: 'impact-1',
+        spaceId: 'default',
+        conversationId: 'conv-1',
+        createdAt: '2026-09-01T00:00:00.000Z',
+        entities: [{ id: 'user:cfo@corp', name: 'cfo@corp', type: 'user' }],
+      },
+    ]);
 
     render(React.createElement(EuiProvider, null, React.createElement(I18nProvider, null, view)));
 
     fireEvent.click(screen.getByRole('button', { name: /cfo@corp/ }));
 
     expect(open).toHaveBeenCalledWith({ id: 'user:cfo@corp', name: 'cfo@corp', type: 'user' });
+  });
+
+  it('renders the callout for each agent and disposes registrations independently', async () => {
+    const core = coreMock.createStart();
+    core.http.get.mockResolvedValue({
+      metadata: { summary: 'Test investigation summary' },
+      proposals: [],
+    });
+    const agentBuilder = agentBuilderMocks.createStart();
+    const { registerInvestigationOverviewCallout } = createPlugin().start(core, { agentBuilder });
+    const removeFirst = registerInvestigationOverviewCallout('first-agent', () => 'First callout');
+    const removeSecond = registerInvestigationOverviewCallout(
+      'second-agent',
+      () => 'Second callout'
+    );
+    const [, createOverviewTab] = agentBuilder.conversationTemplates.registerTab.mock.calls[0];
+    const { content: OverviewTabContent } = createOverviewTab({} as never);
+    const viewFor = (agentId: string) =>
+      React.createElement(
+        EuiProvider,
+        null,
+        React.createElement(
+          I18nProvider,
+          null,
+          React.createElement(OverviewTabContent, {
+            conversation: {
+              id: 'footer-test-investigation',
+              agent_id: agentId,
+              title: 'Test investigation',
+              user: { username: 'elastic' },
+              created_at: '2026-09-01T00:00:00.000Z',
+              updated_at: '2026-09-01T00:00:00.000Z',
+              rounds: [],
+              template_id: 'investigation',
+            },
+            isOpenedFromChat: false,
+          })
+        )
+      );
+
+    const { rerender } = render(viewFor('first-agent'));
+    expect(await screen.findByText('First callout')).toBeVisible();
+    expect(screen.queryByText('Second callout')).not.toBeInTheDocument();
+
+    removeFirst();
+    rerender(viewFor('first-agent'));
+    expect(screen.queryByText('First callout')).not.toBeInTheDocument();
+
+    rerender(viewFor('second-agent'));
+    expect(await screen.findByText('Second callout')).toBeVisible();
+
+    removeSecond();
+    rerender(viewFor('second-agent'));
+    expect(screen.queryByText('Second callout')).not.toBeInTheDocument();
   });
 
   it('exposes a registration that the investigation overview reads from', () => {

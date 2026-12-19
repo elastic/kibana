@@ -16,16 +16,11 @@ import {
   TaskRunningStage,
   TaskRunResult,
 } from '.';
-import type { TaskEvent, TaskRun } from '../task_events';
+import type { EventLoopBlockTiming, TaskEvent, TaskRun } from '../task_events';
 import { asTaskRunEvent, TaskPersistence, asTaskManagerStatEvent } from '../task_events';
+import * as taskEvents from '../task_events';
 import type { ConcreteTaskInstance, TaskEventLogger } from '../task';
-import {
-  getDeleteTaskRunResult,
-  TaskPriority,
-  TaskStatus,
-  TaskCost,
-  InstanceTaskCost,
-} from '../task';
+import { getDeleteTaskRunResult, TaskPriority, TaskStatus, TaskCost } from '../task';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import moment from 'moment';
 import type { TaskDefinitionRegistry } from '../task_type_dictionary';
@@ -34,7 +29,6 @@ import { mockLogger } from '../test_utils';
 import { throwRetryableError, throwUnrecoverableError } from './errors';
 import apm from 'elastic-apm-node';
 import { SpanStatusCode, trace } from '@opentelemetry/api';
-import { tracing } from '@elastic/opentelemetry-node/sdk';
 import { executionContextServiceMock } from '@kbn/core/server/mocks';
 import { usageCountersServiceMock } from '@kbn/usage-collection-plugin/server/usage_counters/usage_counters_service.mock';
 import { bufferedTaskStoreMock } from '../buffered_task_store.mock';
@@ -44,7 +38,13 @@ import * as nextRunAtUtils from '../lib/get_next_run_at';
 import { configMock } from '../config.mock';
 import { EsApiKeyStrategy } from '../api_key_strategy';
 import { taskManagerUiamTelemetry } from '../otel/uiam_telemetry';
+import { taskManagerMetricsTelemetry } from '../otel/task_metrics_telemetry';
 import { asSpaceId } from '@kbn/core-spaces-common';
+import {
+  InMemorySpanExporter,
+  SimpleSpanProcessor,
+  TracerProvider,
+} from '@opentelemetry/sdk-trace';
 
 const baseDelay = 5 * 60 * 1000;
 const executionContext = executionContextServiceMock.createSetupContract();
@@ -80,13 +80,13 @@ describe('TaskManagerRunner', () => {
     setLabel: jest.fn(),
   };
 
-  let otelExporter: tracing.InMemorySpanExporter;
-  let otelProvider: tracing.BasicTracerProvider;
+  let otelExporter: InMemorySpanExporter;
+  let otelProvider: TracerProvider;
 
   beforeAll(() => {
-    otelExporter = new tracing.InMemorySpanExporter();
-    otelProvider = new tracing.BasicTracerProvider({
-      spanProcessors: [new tracing.SimpleSpanProcessor(otelExporter)],
+    otelExporter = new InMemorySpanExporter();
+    otelProvider = new TracerProvider({
+      spanProcessors: [new SimpleSpanProcessor({ exporter: otelExporter })],
     });
     trace.setGlobalTracerProvider(otelProvider);
   });
@@ -196,7 +196,7 @@ describe('TaskManagerRunner', () => {
     describe('cost', () => {
       test('task instance cost takes precedence over task definition cost', async () => {
         const { runner } = await pendingStageSetup({
-          instance: { id: 'foo', taskType: 'bar', cost: InstanceTaskCost.Tiny },
+          instance: { id: 'foo', taskType: 'bar', cost: TaskCost.Tiny },
           definitions: {
             bar: {
               title: 'Bar!',
@@ -2160,6 +2160,10 @@ describe('TaskManagerRunner', () => {
           },
         });
 
+        const recordTaskRunDelaySpy = jest
+          .spyOn(taskManagerMetricsTelemetry, 'recordTaskRunDelay')
+          .mockImplementation(() => {});
+
         jest.setSystemTime(new Date(2023, 1, 1, 0, 10, 0, 0));
         await runner.run();
 
@@ -2179,6 +2183,8 @@ describe('TaskManagerRunner', () => {
         expect(onTaskEvent).toHaveBeenCalledWith(
           asTaskManagerStatEvent('runDelay', asOk(expect.any(Number)))
         );
+        expect(recordTaskRunDelaySpy).toHaveBeenCalledWith(expect.any(Number));
+        recordTaskRunDelaySpy.mockRestore();
       });
 
       test('emits TaskEvent when a recurring task is run successfully', async () => {
@@ -3019,6 +3025,7 @@ describe('TaskManagerRunner', () => {
           schedule_delay: expect.any(String),
           scheduled: expect.any(String),
           execution: { uuid: TASK_EXECUTION_UUID },
+          event_loop: { max_delay: expect.any(String), blocked_duration: expect.any(String) },
           data: { id: 'hacked', type: 'hacked', execution: { uuid: 'hacked' } },
         });
       });
@@ -3212,6 +3219,81 @@ describe('TaskManagerRunner', () => {
       });
     });
 
+    describe('event loop monitoring', () => {
+      let startEventLoopMonitoringSpy: jest.SpyInstance;
+
+      const runWithEventLoopTiming = async (eventLoopTiming: EventLoopBlockTiming) => {
+        startEventLoopMonitoringSpy = jest
+          .spyOn(taskEvents, 'startEventLoopMonitoring')
+          .mockReturnValue(() => eventLoopTiming);
+        const { runner, logger } = await readyToRunStageSetup({
+          instance: { id: 'foo', taskType: 'bar' },
+          definitions: {
+            bar: {
+              title: 'Bar!',
+              createTaskRunner: () => ({
+                async run() {
+                  return { state: {} };
+                },
+              }),
+            },
+          },
+        });
+        await runner.run();
+        return logger;
+      };
+
+      afterEach(() => {
+        startEventLoopMonitoringSpy.mockRestore();
+      });
+
+      test('warns with the longest delay and the total blocked time when the longest delay exceeds the threshold', async () => {
+        const logger = await runWithEventLoopTiming({
+          eventLoopBlockMs: 6000,
+          eventLoopBlockedTotalMs: 42000,
+        });
+        expect(logger.warn).toHaveBeenCalledWith(
+          'event loop blocked for at least 6000 ms while running task bar foo (total blocked time 42000 ms)',
+          { tags: ['bar', 'bar foo', 'event-loop-blocked'] }
+        );
+      });
+
+      test('does not warn when only the total blocked time exceeds the threshold', async () => {
+        const logger = await runWithEventLoopTiming({
+          eventLoopBlockMs: 1000,
+          eventLoopBlockedTotalMs: 10000,
+        });
+        expect(logger.warn).not.toHaveBeenCalledWith(
+          expect.stringContaining('event loop blocked'),
+          expect.anything()
+        );
+      });
+
+      test('logs the longest delay and the total blocked time in nanoseconds on the task-run event', async () => {
+        await runWithEventLoopTiming({ eventLoopBlockMs: 1000, eventLoopBlockedTotalMs: 9900 });
+        expect(eventLoggerMock.logEvent).toHaveBeenCalledWith(
+          expect.objectContaining({
+            event: expect.objectContaining({ action: 'task-run' }),
+            kibana: {
+              task: expect.objectContaining({
+                event_loop: { max_delay: '1000000000', blocked_duration: '9900000000' },
+              }),
+            },
+          })
+        );
+      });
+
+      test('omits the event loop fields from the task-run event when monitoring is disabled', async () => {
+        await runWithEventLoopTiming({});
+        expect(eventLoggerMock.logEvent).toHaveBeenCalledWith(
+          expect.objectContaining({
+            event: expect.objectContaining({ action: 'task-run' }),
+            kibana: { task: expect.not.objectContaining({ event_loop: expect.anything() }) },
+          })
+        );
+      });
+    });
+
     describe('logTaskRunEvent', () => {
       test('eventLog logs an event when a task is run successfully', async () => {
         const id = _.random(1, 20).toString();
@@ -3250,6 +3332,7 @@ describe('TaskManagerRunner', () => {
               schedule_delay: expect.any(String),
               scheduled: expect.any(String),
               execution: { uuid: TASK_EXECUTION_UUID },
+              event_loop: { max_delay: expect.any(String), blocked_duration: expect.any(String) },
             },
           },
           message: `Task bar "${id}" completed successfully.`,
@@ -3300,6 +3383,7 @@ describe('TaskManagerRunner', () => {
               schedule_delay: expect.any(String),
               scheduled: expect.any(String),
               execution: { uuid: TASK_EXECUTION_UUID },
+              event_loop: { max_delay: expect.any(String), blocked_duration: expect.any(String) },
             },
           },
           message: `Task bar "${id}" failed with a taskRunError.`,
@@ -3344,6 +3428,7 @@ describe('TaskManagerRunner', () => {
               schedule_delay: expect.any(String),
               scheduled: expect.any(String),
               execution: { uuid: TASK_EXECUTION_UUID },
+              event_loop: { max_delay: expect.any(String), blocked_duration: expect.any(String) },
             },
           },
           message: `Task bar "${id}" failed.`,
@@ -3424,6 +3509,7 @@ describe('TaskManagerRunner', () => {
               schedule_delay: expect.any(String),
               scheduled: expect.any(String),
               execution: { uuid: TASK_EXECUTION_UUID },
+              event_loop: { max_delay: expect.any(String), blocked_duration: expect.any(String) },
             },
           },
           message: `Task bar "${id}" failed.`,
@@ -3501,6 +3587,7 @@ describe('TaskManagerRunner', () => {
               schedule_delay: expect.any(String),
               scheduled: expect.any(String),
               execution: { uuid: TASK_EXECUTION_UUID },
+              event_loop: { max_delay: expect.any(String), blocked_duration: expect.any(String) },
             },
           },
           message: `Task bar "${id}" failed.`,
@@ -3571,6 +3658,7 @@ describe('TaskManagerRunner', () => {
               schedule_delay: expect.any(String),
               scheduled: expect.any(String),
               execution: { uuid: TASK_EXECUTION_UUID },
+              event_loop: { max_delay: expect.any(String), blocked_duration: expect.any(String) },
             },
           },
           message: `Task bar "${id}" completed successfully.`,
@@ -3638,6 +3726,7 @@ describe('TaskManagerRunner', () => {
               schedule_delay: expect.any(String),
               scheduled: expect.any(String),
               execution: { uuid: TASK_EXECUTION_UUID },
+              event_loop: { max_delay: expect.any(String), blocked_duration: expect.any(String) },
             },
           },
           message: `Task bar "${id}" completed successfully.`,
@@ -3851,6 +3940,131 @@ describe('TaskManagerRunner', () => {
         counterType: 'taskManagerTaskRunner',
         incrementBy: 1,
       });
+    });
+
+    test('updates saved object with a later runAt if rrule task expires and the gap between occurrences is greater than timeout', async () => {
+      const id = _.random(1, 20).toString();
+      const runAt = moment().subtract(1, 'h').startOf('hour').toDate();
+      const {
+        instance: taskInstance,
+        runner,
+        store,
+      } = await readyToRunStageSetup({
+        instance: {
+          id,
+          runAt,
+          startedAt: moment().subtract(5, 'm').toDate(),
+          schedule: { rrule: { freq: 4, interval: 1, tzid: 'UTC', byminute: [0] } },
+        },
+        definitions: {
+          bar: {
+            title: 'Bar!',
+            timeout: '15s',
+            createTaskRunner: () => ({
+              async run() {
+                const promise = new Promise((r) => setTimeout(r, 20000));
+                jest.advanceTimersByTime(20000);
+                await promise;
+              },
+            }),
+          },
+        },
+      });
+
+      const promise = runner.run();
+      await Promise.resolve();
+      await runner.cancel();
+      await promise;
+
+      expect(store.partialUpdate).toHaveBeenCalledTimes(1);
+      expect(store.partialUpdate).toHaveBeenCalledWith(
+        {
+          id: expect.any(String),
+          ownerId: null,
+          retryAt: null,
+          runAt: expect.any(Date),
+          startedAt: null,
+          status: 'idle',
+          version: undefined,
+        },
+        {
+          validate: true,
+          doc: taskInstance,
+        }
+      );
+      const [{ runAt: updatedRunAt }] = store.partialUpdate.mock.calls[0];
+      expect(updatedRunAt!.getTime()).toBeGreaterThan(runAt.getTime());
+    });
+
+    test('updates saved object if a nonuniform rrule task expires and the gap after its runAt is greater than timeout', async () => {
+      const id = _.random(1, 20).toString();
+      const { runner, store } = await readyToRunStageSetup({
+        instance: {
+          id,
+          runAt: moment().subtract(1, 'h').startOf('hour').add(5, 'm').toDate(),
+          startedAt: moment().subtract(5, 'm').toDate(),
+          schedule: { rrule: { freq: 4, interval: 1, tzid: 'UTC', byminute: [0, 5] } },
+        },
+        definitions: {
+          bar: {
+            title: 'Bar!',
+            timeout: '15m',
+            createTaskRunner: () => ({
+              async run() {
+                const promise = new Promise((r) => setTimeout(r, 20 * 60 * 1000));
+                jest.advanceTimersByTime(20 * 60 * 1000);
+                await promise;
+              },
+            }),
+          },
+        },
+      });
+
+      const promise = runner.run();
+      await Promise.resolve();
+      await runner.cancel();
+      await promise;
+
+      expect(store.partialUpdate).toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'idle', runAt: expect.any(Date) }),
+        expect.anything()
+      );
+    });
+
+    test('does not update saved object if rrule task expires and timeout is greater than the gap between occurrences', async () => {
+      const id = _.random(1, 20).toString();
+      const { runner, store } = await readyToRunStageSetup({
+        instance: {
+          id,
+          runAt: moment().subtract(1, 'h').startOf('hour').toDate(),
+          startedAt: moment().subtract(5, 'm').toDate(),
+          schedule: { rrule: { freq: 4, interval: 1, tzid: 'UTC', byminute: [0] } },
+        },
+        definitions: {
+          bar: {
+            title: 'Bar!',
+            timeout: '2h',
+            createTaskRunner: () => ({
+              async run() {
+                const promise = new Promise((r) => setTimeout(r, 3 * 60 * 60 * 1000));
+                jest.advanceTimersByTime(3 * 60 * 60 * 1000);
+                await promise;
+              },
+            }),
+          },
+        },
+      });
+
+      const promise = runner.run();
+      await Promise.resolve();
+      await runner.cancel();
+      await promise;
+
+      // the long running task retryAt updates are expected, the expired task update is not
+      expect(store.partialUpdate).not.toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'idle' }),
+        expect.anything()
+      );
     });
 
     test('handles a version conflict gracefully when an expired recurring task is reclaimed while running and schedule is greater than timeout', async () => {
@@ -4147,6 +4361,34 @@ describe('TaskManagerRunner', () => {
       expect(store.partialUpdate).toHaveBeenCalledTimes(2);
     });
 
+    test('keeps the run result of a recurring task that was removed while it was running', async () => {
+      const id = 'removed-during-run';
+      const { runner, store, logger } = await readyToRunStageSetup({
+        instance: { id, schedule: { interval: '1m' } },
+        definitions: {
+          bar: {
+            title: 'Bar!',
+            createTaskRunner: () => ({
+              async run() {
+                return { state: { runs: 1 } };
+              },
+            }),
+          },
+        },
+      });
+      store.partialUpdate.mockRejectedValue({
+        type: 'task',
+        id,
+        status: 404,
+        error: { type: 'document_missing_exception', reason: `[task:${id}]: document missing` },
+      });
+
+      await expect(runner.run()).resolves.toEqual(asOk({ state: { runs: 1 } }));
+
+      expect(store.partialUpdate).toHaveBeenCalledTimes(1);
+      expect(logger.error).not.toHaveBeenCalled();
+    });
+
     test('Prints debug logs on task start/end', async () => {
       const { runner, logger } = await readyToRunStageSetup({
         definitions: {
@@ -4381,6 +4623,7 @@ describe('TaskManagerRunner', () => {
         start: expect.any(Number),
         stop: expect.any(Number),
         eventLoopBlockMs: expect.any(Number),
+        eventLoopBlockedTotalMs: expect.any(Number),
       },
     };
   }

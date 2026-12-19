@@ -21,12 +21,10 @@ import {
 } from '../selectors/policy_settings_selectors';
 import {
   sendGetPackagePolicy,
-  sendGetFleetAgentStatusForPolicy,
   sendPutPackagePolicy,
 } from '../../../../../services/policies/ingest';
 import type { NewPolicyData, PolicyData } from '../../../../../../../common/endpoint/types';
 import { PolicyOperatingSystem } from '../../../../../../../common/endpoint/types';
-import { ExperimentalFeaturesService } from '../../../../../../common/experimental_features_service';
 import { getPolicyDataForUpdate } from '../../../../../../../common/endpoint/service/policy';
 
 export const policySettingsMiddlewareRunner: MiddlewareRunner = async (
@@ -44,36 +42,29 @@ export const policySettingsMiddlewareRunner: MiddlewareRunner = async (
     try {
       policyItem = (await sendGetPackagePolicy(http, id)).item;
       // sets default user notification message if policy config message is empty.
-      // The per-OS form makes each OS's message independently editable, so under that flag each
-      // one defaults from its own value; defaulting them together would overwrite a message the
-      // user set on macOS or Linux whenever the Windows one is empty.
-      if (ExperimentalFeaturesService.get().perOsPolicySettings) {
-        for (const os of [
-          PolicyOperatingSystem.windows,
-          PolicyOperatingSystem.mac,
-          PolicyOperatingSystem.linux,
-        ]) {
-          if (policyItem.inputs[0].config.policy.value[os].popup.malware.message === '') {
-            policyItem.inputs[0].config.policy.value[os].popup.malware.message =
-              DefaultPolicyNotificationMessage;
-          }
+      // The policy form makes each OS's message independently editable, so each one defaults
+      // from its own value; defaulting them together would overwrite a message the user set on
+      // macOS or Linux whenever the Windows one is empty.
+      for (const os of [
+        PolicyOperatingSystem.windows,
+        PolicyOperatingSystem.mac,
+        PolicyOperatingSystem.linux,
+      ]) {
+        if (policyItem.inputs[0].config.policy.value[os].popup.malware.message === '') {
+          policyItem.inputs[0].config.policy.value[os].popup.malware.message =
+            DefaultPolicyNotificationMessage;
         }
+      }
 
-        // Only the per-OS form exposes the macOS ransomware notification, so its message is
-        // defaulted alongside it. Optional: a policy predating macOS ransomware has no popup
-        // branch to default.
-        const macRansomwarePopup = policyItem.inputs[0].config.policy.value.mac.popup.ransomware;
+      // The macOS and Linux ransomware notifications are editable too, so their messages are
+      // defaulted as well. Optional: a policy predating either OS's ransomware protection has no
+      // popup branch to default.
+      for (const os of [PolicyOperatingSystem.mac, PolicyOperatingSystem.linux] as const) {
+        const ransomwarePopup = policyItem.inputs[0].config.policy.value[os].popup.ransomware;
 
-        if (macRansomwarePopup?.message === '') {
-          macRansomwarePopup.message = DefaultPolicyNotificationMessage;
+        if (ransomwarePopup?.message === '') {
+          ransomwarePopup.message = DefaultPolicyNotificationMessage;
         }
-      } else if (policyItem.inputs[0].config.policy.value.windows.popup.malware.message === '') {
-        policyItem.inputs[0].config.policy.value.windows.popup.malware.message =
-          DefaultPolicyNotificationMessage;
-        policyItem.inputs[0].config.policy.value.mac.popup.malware.message =
-          DefaultPolicyNotificationMessage;
-        policyItem.inputs[0].config.policy.value.linux.popup.malware.message =
-          DefaultPolicyNotificationMessage;
       }
       if (policyItem.inputs[0].config.policy.value.windows.popup.ransomware.message === '') {
         policyItem.inputs[0].config.policy.value.windows.popup.ransomware.message =
@@ -127,18 +118,6 @@ export const policySettingsMiddlewareRunner: MiddlewareRunner = async (
         policyItem,
       },
     });
-
-    // Agent summary is secondary data, so its ok for it to come after the details
-    // page is populated with the main content
-    if (policyItem.policy_ids?.length) {
-      const { results } = await sendGetFleetAgentStatusForPolicy(http, policyItem.policy_ids);
-      dispatch({
-        type: 'serverReturnedPolicyDetailsAgentSummaryData',
-        payload: {
-          agentStatusSummary: results,
-        },
-      });
-    }
   } else if (action.type === 'userClickedPolicyDetailsSaveButton') {
     const { id } = policyDetails(state) as PolicyData;
     const updatedPolicyItem = policyDetailsForUpdate(state) as NewPolicyData;

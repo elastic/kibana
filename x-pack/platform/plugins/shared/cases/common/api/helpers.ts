@@ -26,6 +26,7 @@ import {
   INTERNAL_CASE_SIMILAR_CASES_URL,
   INTERNAL_CASE_OBSERVABLES_DELETE_URL,
   INTERNAL_CASE_OBSERVABLES_BULK_DELETE_URL,
+  INTERNAL_CASE_OBSERVABLES_FIND_URL,
   INTERNAL_CASE_WORKFLOW_RUN_URL,
 } from '../constants';
 
@@ -41,8 +42,8 @@ export const getCaseFindAttachmentsUrl = (caseId: string): string => {
   return CASE_FIND_ATTACHMENTS_URL.replace('{case_id}', caseId);
 };
 
-export const getCaseAttachmentDetailsUrl = (caseId: string, attachmentId: string): string => {
-  return CASE_ATTACHMENT_DETAILS_URL.replace('{case_id}', caseId).replace('{id}', attachmentId);
+export const getCaseAttachmentDetailsUrl = (caseId: string, id: string): string => {
+  return CASE_ATTACHMENT_DETAILS_URL.replace('{case_id}', caseId).replace('{id}', id);
 };
 
 export const getCaseBulkDeleteAttachmentsUrl = (caseId: string): string => {
@@ -112,6 +113,10 @@ export const getCaseDeleteObservableUrl = (id: string, observableId: string): st
 
 export const getCaseBulkDeleteObservablesUrl = (id: string): string => {
   return INTERNAL_CASE_OBSERVABLES_BULK_DELETE_URL.replace('{case_id}', id);
+};
+
+export const getCaseFindObservablesUrl = (id: string): string => {
+  return INTERNAL_CASE_OBSERVABLES_FIND_URL.replace('{case_id}', id);
 };
 
 export const getCaseSimilarCasesUrl = (caseId: string) => {

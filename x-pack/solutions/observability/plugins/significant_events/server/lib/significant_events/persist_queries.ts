@@ -26,10 +26,7 @@ export interface PersistQueriesResult {
 }
 
 function isRuleEligible(query: GeneratedSignificantEventQuery): boolean {
-  return (
-    canQueryBeRuleBacked({ type: query.type, esql: query.esql }) &&
-    query.severity_score >= HIGH_SEVERITY_THRESHOLD
-  );
+  return canQueryBeRuleBacked(query.esql.query) && query.severity_score >= HIGH_SEVERITY_THRESHOLD;
 }
 
 /** True when the query's FROM clause is exactly the source view. */
@@ -92,12 +89,12 @@ export async function persistQueries(
   const queueViewRewrite = (link: QueryLink, rewritten: string): void => {
     const persisted: PersistedQuery = {
       id: link.query.id,
-      type: link.query.type,
       title: link.query.title,
       description: link.query.description,
       esql: { query: rewritten },
       severity_score: link.query.severity_score ?? 0,
       features: link.query.features ?? [],
+      ...(link.query.category ? { category: link.query.category } : {}),
       ...(link.query.evidence ? { evidence: link.query.evidence } : {}),
     };
     const expiresAt = resolveExpiresAt(link.query.id);

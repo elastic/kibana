@@ -63,15 +63,12 @@ describe('AppHeaderView', () => {
     expect(onClick.mock.calls[0][0].triggerElement).toBeUndefined();
   });
 
-  it('uses a custom share label without changing title action visibility', () => {
+  it('shows the share action with a custom label', () => {
     render(
       <AppHeaderView title="Workflow" share={{ label: 'Access control', onClick: jest.fn() }} />
     );
 
-    expect(screen.getByRole('button', { name: 'Access control' })).toBeInTheDocument();
-    const container = screen.getByTestId(APP_HEADER_TEST_SUBJECTS.titleActions).parentElement;
-    expect(container).toHaveStyleRule('opacity', '0');
-    expect(container).toHaveStyleRule('pointer-events', 'none');
+    expect(screen.getByRole('button', { name: 'Access control' })).toBeVisible();
   });
 
   it('does not derive a title share action from a menu share item', async () => {
@@ -188,6 +185,22 @@ describe('AppHeaderView', () => {
     );
 
     expect(screen.getByRole('button', { name: 'Add to Starred' })).toBeDisabled();
+  });
+
+  it('renders the pin variant with pin icons and Pin / Unpin labels', () => {
+    const { rerender } = render(
+      <AppHeaderView favorite={{ variant: 'pin', status: 'unfavorited', onToggle: jest.fn() }} />
+    );
+    expect(
+      screen.getByRole('button', { name: 'Pin' }).querySelector('[data-euiicon-type]')
+    ).toHaveAttribute('data-euiicon-type', 'pin');
+
+    rerender(
+      <AppHeaderView favorite={{ variant: 'pin', status: 'favorited', onToggle: jest.fn() }} />
+    );
+    expect(
+      screen.getByRole('button', { name: 'Unpin' }).querySelector('[data-euiicon-type]')
+    ).toHaveAttribute('data-euiicon-type', 'pinFill');
   });
 
   it('renders when the only content is an experimental dashboard AI action', () => {
@@ -684,6 +697,45 @@ describe('AppHeaderView', () => {
         'border-bottom',
         expect.stringMatching(/solid/)
       );
+    });
+  });
+
+  describe('sticky z-index with a fullscreen EuiDataGrid', () => {
+    // jsdom resolves the nested `.euiDataGrid__restrictBody &` rule through getComputedStyle.
+    // `toHaveStyleRule` cannot: it ignores the ancestor selector and reports the wrong rule.
+    const FULLSCREEN_BODY_CLASS = 'euiDataGrid__restrictBody';
+
+    afterEach(() => {
+      document.body.classList.remove(FULLSCREEN_BODY_CLASS);
+    });
+
+    const getLevels = () => renderHook(() => useEuiTheme()).result.current.euiTheme.levels;
+
+    it('keeps the mask z-index for a sticky header when no grid is fullscreen', () => {
+      const { mask } = getLevels();
+      render(<AppHeaderView title="Dashboard" sticky />);
+
+      const root = screen.getByTestId(APP_HEADER_TEST_SUBJECTS.root);
+      expect(getComputedStyle(root).zIndex).toBe(String(mask));
+    });
+
+    it('drops a sticky header to the content z-index while a grid is fullscreen', () => {
+      const { mask, content } = getLevels();
+      document.body.classList.add(FULLSCREEN_BODY_CLASS);
+      render(<AppHeaderView title="Dashboard" sticky />);
+
+      const root = screen.getByTestId(APP_HEADER_TEST_SUBJECTS.root);
+      expect(content).toBe(0);
+      expect(getComputedStyle(root).zIndex).toBe(String(content));
+      expect(getComputedStyle(root).zIndex).not.toBe(String(mask));
+    });
+
+    it('does not set a z-index when the header is not sticky', () => {
+      document.body.classList.add(FULLSCREEN_BODY_CLASS);
+      render(<AppHeaderView title="Dashboard" sticky={false} />);
+
+      const root = screen.getByTestId(APP_HEADER_TEST_SUBJECTS.root);
+      expect(getComputedStyle(root).zIndex).toBe('');
     });
   });
 });

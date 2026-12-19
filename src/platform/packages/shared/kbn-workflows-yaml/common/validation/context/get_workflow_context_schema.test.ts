@@ -454,6 +454,42 @@ describe('getWorkflowContextSchema - Dynamic event schema based on triggers', ()
     ).toBeDefined();
   });
 
+  it('should expose form trigger inputs as form.inputs, apart from inputs', () => {
+    const workflow = {
+      ...baseWorkflow,
+      triggers: [
+        {
+          type: 'manual',
+          inputs: { properties: { priority: { type: 'string' } } },
+        },
+        {
+          type: 'form',
+          title: 'Report an incident',
+          inputs: {
+            properties: { summary: { type: 'string' }, severity: { type: 'string' } },
+            required: ['summary'],
+          },
+        },
+      ],
+    } as WorkflowYaml;
+
+    const contextSchema = getWorkflowContextSchema(emptyRegistry, workflow);
+
+    expect(getSchemaAtPath(contextSchema, 'form.inputs.summary').schema).toBeDefined();
+    expect(getSchemaAtPath(contextSchema, 'form.inputs.severity').schema).toBeDefined();
+    expect(getSchemaAtPath(contextSchema, 'form.inputs.priority').schema).toBeNull();
+    expect(getSchemaAtPath(contextSchema, 'inputs.priority').schema).toBeDefined();
+    expect(getSchemaAtPath(contextSchema, 'inputs.summary').schema).toBeNull();
+  });
+
+  it('should not expose form.inputs without a form trigger', () => {
+    const workflow = { ...baseWorkflow, triggers: [{ type: 'manual' }] } as WorkflowYaml;
+
+    const contextSchema = getWorkflowContextSchema(emptyRegistry, workflow);
+
+    expect(getSchemaAtPath(contextSchema, 'form.inputs.summary').schema).toBeNull();
+  });
+
   it('should allow accessing event.rule and event.spaceId when alert trigger is present', () => {
     const workflow: WorkflowYaml = { ...baseWorkflow, triggers: [{ type: 'alert' }] };
     const contextSchema = getWorkflowContextSchema(emptyRegistry, workflow);

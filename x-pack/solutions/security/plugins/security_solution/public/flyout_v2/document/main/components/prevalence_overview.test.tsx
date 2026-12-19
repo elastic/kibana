@@ -25,7 +25,7 @@ import {
 } from '../../../shared/components/test_ids';
 import { usePrevalence } from '../../tools/prevalence/hooks/use_prevalence';
 import { useKibana } from '../../../../common/lib/kibana';
-import { mockSearchHit } from '../../../../flyout/document_details/shared/mocks/mock_search_hit';
+import { mockSearchHit } from '../../../shared/mocks/mock_search_hit';
 
 jest.mock('../../tools/prevalence/hooks/use_prevalence');
 jest.mock('../../../../common/lib/kibana');
@@ -281,5 +281,26 @@ describe('<PrevalenceOverview />', () => {
         interval: { from: 'now-7d', to: 'now-3d' },
       })
     );
+  });
+
+  it('should fetch prevalence data when the investigation fields are resolved', () => {
+    renderPrevalenceOverview();
+
+    expect(usePrevalence).toHaveBeenCalledWith(expect.objectContaining({ enabled: true }));
+  });
+
+  it('should wait for the investigation fields before fetching prevalence data', () => {
+    render(
+      <TestProviders>
+        <PrevalenceOverview
+          hit={buildDataTableRecord(mockSearchHit as EsHitRecord)}
+          investigationFields={[]}
+          isLoadingInvestigationFields
+          onShowPrevalenceDetails={mockNavigateToLeftPanel}
+        />
+      </TestProviders>
+    );
+
+    expect(usePrevalence).toHaveBeenCalledWith(expect.objectContaining({ enabled: false }));
   });
 });

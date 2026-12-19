@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-/* eslint-disable import/no-extraneous-dependencies */
+/* eslint-disable @kbn/compat/import-no-extraneous-dependencies */
 
 import React, { memo, useEffect } from 'react';
 import { EuiCode } from '@elastic/eui';
@@ -47,11 +47,10 @@ interface ConsoleSelectorsAndActionsMock {
   ): Promise<void>;
 }
 
-export interface ConsoleTestSetup
-  extends Pick<
-    AppContextTestRender,
-    'startServices' | 'coreStart' | 'depsStart' | 'queryClient' | 'history' | 'setExperimentalFlag'
-  > {
+export interface ConsoleTestSetup extends Pick<
+  AppContextTestRender,
+  'startServices' | 'coreStart' | 'depsStart' | 'queryClient' | 'history' | 'setExperimentalFlag'
+> {
   renderConsole(props?: Partial<ConsoleProps>): ReturnType<AppContextTestRender['render']>;
 
   commands: CommandDefinition[];

@@ -15,6 +15,9 @@ import type {
   HttpSelfFetchOptions,
   HttpSelfResponse,
   HttpSelfScopedClient,
+  HttpSelfCredentialRefresher,
+  HttpSelfCredentialRefresherResult,
+  HttpSelfCredentialRefresherToolkit,
   HttpSelfService,
   HttpSelfUnauthorizedErrorHandler,
   HttpSelfUnauthorizedErrorHandlerResult,
@@ -54,6 +57,13 @@ export type SelfClientUiamAttestationGetter = (
   outboundAuthorization: string | null
 ) => string | undefined;
 
+/**
+ * Returns whether `value` is Kibana's own UIAM client authentication, as opposed to one relayed
+ * by an upstream caller.
+ * @internal
+ */
+export type SelfClientOwnClientAuthenticationCheck = (value: string) => boolean;
+
 export const SELF_CALL_RECURSION_ERROR =
   'Refusing Kibana self HTTP call because a self call cannot issue another self call.';
 export const SELF_CALL_MTLS_ERROR =
@@ -80,11 +90,32 @@ interface HttpSelfClientParams {
   readonly log: Logger;
   readonly target: 'auto' | 'local';
   readonly getUiamAttestationGetter?: () => SelfClientUiamAttestationGetter | undefined;
+  readonly getOwnClientAuthenticationCheck?: () =>
+    | SelfClientOwnClientAuthenticationCheck
+    | undefined;
   readonly getUnauthorizedErrorHandler?: () => HttpSelfUnauthorizedErrorHandler | undefined;
+  readonly getCredentialRefresher?: () => HttpSelfCredentialRefresher | undefined;
 }
 
 interface SelfFetchInit extends RequestInit {
   dispatcher?: Dispatcher;
+}
+
+type SelfCallTargetMode = 'local' | 'public';
+
+/** Where one self call goes. */
+interface SelfCallTarget {
+  readonly mode: SelfCallTargetMode;
+  readonly baseUrl: URL;
+}
+
+/** The parts of a self call that do not depend on its credential, validated and built once. */
+interface PreparedSelfRequest {
+  readonly method: string;
+  readonly url: URL;
+  readonly body: BodyInit | null | undefined;
+  /** Whether the body was serialized to JSON, so a call without a content type gets that one. */
+  readonly isJsonBody: boolean;
 }
 
 export interface InternalHttpSelfService extends HttpSelfService {
@@ -119,18 +150,23 @@ class InternalHttpSelfScopedClient implements HttpSelfScopedClient {
     options: HttpSelfFetchOptions<TRequestBody> = {}
   ): Promise<TResponseBody | HttpSelfResponse<TResponseBody, TRequestBody>> {
     validateFetchArguments(path, options);
-    this.validateRequestContext(options.target);
+    // Resolved once, so a config reload during the call cannot pair this URL with another
+    // target's TLS profile or logs.
+    const target = this.resolveTarget(options.target);
+    this.validateRequestContext(target.mode);
 
     const fetchOptions = { ...options, path };
-    let request = this.createRequest(path, options);
+    const prepared = this.prepareRequest(path, options, target.baseUrl);
+    let request: Request | undefined;
     let response: Response | undefined;
-    this.logAttempt(request.method, false, options.target);
+    this.logAttempt(prepared.method, false, target.mode);
     const cleanup: Array<() => void> = [];
 
     try {
       // A single signal for the whole call, so the caller's timeout stays a true wall-clock budget
       // that also covers waiting for a credential refresh between the two attempts.
-      const signal = this.createSignal(options, cleanup);
+      const timeoutMs = options.timeout ?? DEFAULT_TIMEOUT_MS;
+      const signal = this.createSignal(timeoutMs, options.signal, cleanup);
       const maxRedirects = this.params.getHttpConfig().selfHttp.maxRedirects ?? 0;
       const dispatch = (outbound: Request) => {
         const fetchInit: SelfFetchInit = {
@@ -138,11 +174,20 @@ class InternalHttpSelfScopedClient implements HttpSelfScopedClient {
           redirect: 'manual',
           dispatcher: this.dispatcherProvider.get(
             new URL(outbound.url),
-            this.getEffectiveTarget(options.target)
+            target.mode,
+            options.headersTimeout
           ),
         };
         return followSameOriginRedirects(outbound, fetchInit, maxRedirects);
       };
+
+      const refresher = this.params.getCredentialRefresher?.();
+      const refreshedAuthHeaders = refresher
+        ? await this.resolveRefreshedAuthHeaders(refresher, path, timeoutMs, signal, cleanup)
+        : undefined;
+      // Built only once the refresher is done, even when it replaced nothing: the request's own
+      // credential may have been replaced while it ran, and the call must carry what it holds now.
+      request = this.createRequest(prepared, options, refreshedAuthHeaders);
 
       let followed = await dispatch(request);
       request = followed.request;
@@ -159,9 +204,9 @@ class InternalHttpSelfScopedClient implements HttpSelfScopedClient {
         if (retryAuthHeaders) {
           // Nothing else reads this body, and undici holds the connection until it is drained.
           discardResponseBody(response);
-          request = this.createRequest(path, options, retryAuthHeaders);
+          request = this.createRequest(prepared, options, retryAuthHeaders);
           response = undefined;
-          this.logAttempt(request.method, true, options.target);
+          this.logAttempt(request.method, true, target.mode);
           followed = await dispatch(request);
           request = followed.request;
           response = followed.response;
@@ -169,7 +214,7 @@ class InternalHttpSelfScopedClient implements HttpSelfScopedClient {
       }
 
       if (options.rawResponse) {
-        this.logHttpStatus(request, response, options.target);
+        this.logHttpStatus(request, response, target.mode);
         return { fetchOptions, request, response };
       }
 
@@ -190,28 +235,29 @@ class InternalHttpSelfScopedClient implements HttpSelfScopedClient {
 
       return body;
     } catch (error) {
+      // A call that failed before it was built, such as one its credential refresher rejected, is
+      // described by the request it would have sent.
+      const failedRequest = request ?? this.createRequest(prepared, options);
       const selfError = isHttpSelfFetchError(error)
         ? error
         : createHttpSelfFetchError(
             `Kibana self HTTP call failed: ${describeSelfCall(
-              request,
+              failedRequest,
               response
             )}: ${describeErrorCause(error)}`,
-            request,
+            failedRequest,
             response,
             undefined,
             error
           );
-      this.logFailure(selfError, options.target);
+      this.logFailure(selfError, target.mode);
       throw selfError;
     } finally {
       cleanup.forEach((clean) => clean());
     }
   }
 
-  private logAttempt(targetMethod: string, isRetry: boolean, target?: 'local'): void {
-    const targetMode = this.getEffectiveTarget(target) === 'local' ? 'local' : 'public';
-
+  private logAttempt(targetMethod: string, isRetry: boolean, targetMode: SelfCallTargetMode): void {
     this.params.log.debug(() => 'Kibana scoped self HTTP call attempted', {
       labels: {
         self_http_source_method: this.request.route.method.toUpperCase(),
@@ -223,7 +269,11 @@ class InternalHttpSelfScopedClient implements HttpSelfScopedClient {
     });
   }
 
-  private logHttpStatus(request: Request, response: Response, target?: 'local'): void {
+  private logHttpStatus(
+    request: Request,
+    response: Response,
+    targetMode: SelfCallTargetMode
+  ): void {
     if (response.status < 500) {
       return;
     }
@@ -234,11 +284,11 @@ class InternalHttpSelfScopedClient implements HttpSelfScopedClient {
         request,
         response
       ),
-      target
+      targetMode
     );
   }
 
-  private logFailure(error: HttpSelfFetchError, target?: 'local'): void {
+  private logFailure(error: HttpSelfFetchError, targetMode: SelfCallTargetMode): void {
     const statusCode = error.response?.status;
     if (statusCode === 304 || (statusCode !== undefined && statusCode >= 400 && statusCode < 500)) {
       return;
@@ -246,16 +296,15 @@ class InternalHttpSelfScopedClient implements HttpSelfScopedClient {
     this.writeFailureLog(
       statusCode !== undefined && statusCode >= 500 ? 'warn' : 'error',
       error,
-      target
+      targetMode
     );
   }
 
   private writeFailureLog(
     level: 'warn' | 'error',
     error: HttpSelfFetchError,
-    target?: 'local'
+    targetMode: SelfCallTargetMode
   ): void {
-    const targetMode = this.getEffectiveTarget(target) === 'local' ? 'local' : 'public';
     const statusCode = error.response?.status;
     const errorCode = getErrorCode(error);
 
@@ -277,30 +326,24 @@ class InternalHttpSelfScopedClient implements HttpSelfScopedClient {
     });
   }
 
-  private validateRequestContext(target?: 'local'): void {
+  private validateRequestContext(targetMode: SelfCallTargetMode): void {
     if (this.request.headers[SELF_CALL_HEADER] !== undefined) {
       throw new Error(SELF_CALL_RECURSION_ERROR);
     }
 
     const { ssl } = this.params.getHttpConfig();
-    if (
-      ssl.enabled &&
-      ssl.requestCert &&
-      ssl.rejectUnauthorized &&
-      this.getEffectiveTarget(target) === 'local'
-    ) {
+    if (ssl.enabled && ssl.requestCert && ssl.rejectUnauthorized && targetMode === 'local') {
       throw new Error(SELF_CALL_MTLS_ERROR);
     }
   }
 
-  private createRequest<TRequestBody>(
+  private prepareRequest<TRequestBody>(
     path: string,
     options: HttpSelfFetchOptions<TRequestBody>,
-    retryAuthHeaders?: AuthHeaders
-  ): Request {
+    baseUrl: URL
+  ): PreparedSelfRequest {
     const method = options.method ?? 'GET';
-    const url = this.createUrl(path, options);
-    const headers = this.createHeaders(options, retryAuthHeaders);
+    const url = this.createUrl(path, options, baseUrl);
     if (options.body !== undefined && options.rawBody !== undefined) {
       throw new Error('Invalid self HTTP options, body and rawBody are mutually exclusive.');
     }
@@ -311,8 +354,22 @@ class InternalHttpSelfScopedClient implements HttpSelfScopedClient {
     ) {
       throw new Error('Invalid self HTTP rawBody, only buffered body types are supported.');
     }
-    const body =
-      options.rawBody !== undefined ? options.rawBody : serializeBody(headers, options.body);
+    if (options.rawBody !== undefined) {
+      return { method, url, body: options.rawBody, isJsonBody: false };
+    }
+    return { method, url, ...serializeBody(options.body) };
+  }
+
+  private createRequest<TRequestBody>(
+    prepared: PreparedSelfRequest,
+    options: HttpSelfFetchOptions<TRequestBody>,
+    overrideAuthHeaders?: AuthHeaders
+  ): Request {
+    const { method, url, body, isJsonBody } = prepared;
+    const headers = this.createHeaders(options, overrideAuthHeaders);
+    if (isJsonBody && !headers.has('content-type')) {
+      headers.set('content-type', 'application/json');
+    }
 
     return new Request(url, {
       method,
@@ -321,8 +378,11 @@ class InternalHttpSelfScopedClient implements HttpSelfScopedClient {
     });
   }
 
-  private createUrl<TRequestBody>(path: string, options: HttpSelfFetchOptions<TRequestBody>): URL {
-    const baseUrl = this.getBaseUrl(options.target);
+  private createUrl<TRequestBody>(
+    path: string,
+    options: HttpSelfFetchOptions<TRequestBody>,
+    baseUrl: URL
+  ): URL {
     const pathname =
       options.prependBasePath === false ? path : `${this.getRequestBasePath()}${path}`;
     const url = new URL(pathname, baseUrl);
@@ -346,9 +406,16 @@ class InternalHttpSelfScopedClient implements HttpSelfScopedClient {
     return url;
   }
 
-  private getEffectiveTarget(target?: 'local'): 'local' | 'public' {
-    if (target === 'local') return 'local';
-    return this.params.target === 'auto' && this.params.basePath.publicBaseUrl ? 'public' : 'local';
+  /** Picks `selfHttp.url`, then `publicBaseUrl`, then the local listener. */
+  private resolveTarget(target?: 'local'): SelfCallTarget {
+    const configuredUrl =
+      target !== 'local' && this.params.target === 'auto'
+        ? (this.params.getHttpConfig().selfHttp.url ?? this.params.basePath.publicBaseUrl)
+        : undefined;
+    if (configuredUrl) {
+      return { mode: 'public', baseUrl: new URL(configuredUrl) };
+    }
+    return { mode: 'local', baseUrl: this.getLocalBaseUrl() };
   }
 
   private getRequestBasePath(): string {
@@ -358,11 +425,7 @@ class InternalHttpSelfScopedClient implements HttpSelfScopedClient {
     return `${this.params.basePath.serverBasePath}${getSpaceUrlPrefix(this.request.spaceId)}`;
   }
 
-  private getBaseUrl(target?: 'local'): URL {
-    if (this.getEffectiveTarget(target) === 'public' && this.params.basePath.publicBaseUrl) {
-      return new URL(this.params.basePath.publicBaseUrl);
-    }
-
+  private getLocalBaseUrl(): URL {
     const serverInfo = this.params.getServerInfo();
     if (serverInfo.protocol === 'socket') {
       throw new Error('Cannot call Kibana self HTTP APIs when the server protocol is "socket".');
@@ -378,22 +441,22 @@ class InternalHttpSelfScopedClient implements HttpSelfScopedClient {
 
   private createHeaders<TRequestBody>(
     options: HttpSelfFetchOptions<TRequestBody>,
-    retryAuthHeaders?: AuthHeaders
+    overrideAuthHeaders?: AuthHeaders
   ): Headers {
     const headers = new Headers();
 
     const authHeaders = this.request.isFakeRequest
       ? getFakeRequestAuthHeaders(this.request)
       : this.params.authRequestHeaders.get(this.request);
-    addHeaders(headers, authHeaders);
+    addHeaders(headers, this.withoutOwnClientAuthentication(authHeaders));
     if (options.forwardRequestHeaders) {
       addHeaders(headers, getForwardedRequestHeaders(this.request));
     }
     addHeaders(headers, options.headers);
     // Applied after the caller's headers so a refreshed credential wins over the one this request
-    // was built from. The attestation is stamped below from whatever ends up here, so a retry
-    // re-derives it rather than carrying one bound to the credential that just expired.
-    addHeaders(headers, retryAuthHeaders);
+    // was built from. The attestation is stamped below from whatever ends up here, so a refresh
+    // re-derives it rather than carrying one bound to the credential it replaced.
+    addHeaders(headers, overrideAuthHeaders);
 
     headers.delete('cookie');
     // Strip the internal-origin header from all self calls before optionally adding Core's marker below.
@@ -411,7 +474,8 @@ class InternalHttpSelfScopedClient implements HttpSelfScopedClient {
     }
 
     const getAttestation = this.params.getUiamAttestationGetter?.();
-    if (getAttestation) {
+    // Client authentication that survives stripping was relayed, and the receiver gives it priority.
+    if (getAttestation && !headers.has(ES_CLIENT_AUTHENTICATION_HEADER)) {
       const attestation = getAttestation(this.request, headers.get('authorization'));
       if (attestation) {
         headers.set(UIAM_INTERNAL_CALLER_ATTESTATION_HEADER, attestation);
@@ -419,6 +483,72 @@ class InternalHttpSelfScopedClient implements HttpSelfScopedClient {
     }
 
     return headers;
+  }
+
+  private withoutOwnClientAuthentication(authHeaders?: AuthHeaders): AuthHeaders | undefined {
+    const isOwnClientAuthentication = this.params.getOwnClientAuthenticationCheck?.();
+    if (!authHeaders || !isOwnClientAuthentication) {
+      return authHeaders;
+    }
+
+    const entries = Object.entries(authHeaders).flatMap(([name, value]) => {
+      if (name.toLowerCase() !== ES_CLIENT_AUTHENTICATION_HEADER) {
+        return [[name, value]];
+      }
+      const kept = (Array.isArray(value) ? value : [value]).filter(
+        (entry) => !isOwnClientAuthentication(entry)
+      );
+      return kept.length ? [[name, kept]] : [];
+    });
+
+    return Object.fromEntries(entries) as AuthHeaders;
+  }
+
+  /**
+   * Asks the registered refresher whether the credential must be replaced before the call is sent,
+   * returning the headers the call must carry instead, or `undefined` to send it unchanged. Throws
+   * the refresher's error when it rejects the call. A refresher that throws instead is treated as
+   * broken and never fails the call: the credential it would have replaced may still be valid, and
+   * an authentication-stage 401 is still recoverable afterwards.
+   */
+  private async resolveRefreshedAuthHeaders(
+    refresher: HttpSelfCredentialRefresher,
+    path: string,
+    timeoutMs: number,
+    signal: AbortSignal,
+    cleanup: Array<() => void>
+  ): Promise<AuthHeaders | undefined> {
+    let result: HttpSelfCredentialRefresherResult;
+    try {
+      // Same reasoning as for the unauthorized error handler: racing the wait, not the refresh,
+      // lets this caller give up on abort without cancelling a mint others are waiting on.
+      result = await Promise.race([
+        Promise.resolve(
+          refresher({ request: this.request, path, timeoutMs }, credentialRefresherToolkit)
+        ),
+        abortRejection(signal, cleanup),
+      ]);
+    } catch (error) {
+      if (signal.aborted) {
+        throw error;
+      }
+      this.params.log.warn(
+        `Kibana self HTTP call could not refresh its credential before sending: ${
+          (error as Error).message
+        }`
+      );
+      return undefined;
+    }
+
+    if (result.type === 'reject') {
+      throw result.error;
+    }
+
+    if (result.type !== 'replace' || signal.aborted) {
+      return undefined;
+    }
+
+    return this.sanitizeOverrideAuthHeaders(result.authHeaders, 'credential refresher');
   }
 
   /**
@@ -465,7 +595,10 @@ class InternalHttpSelfScopedClient implements HttpSelfScopedClient {
       return undefined;
     }
 
-    const retryAuthHeaders = this.sanitizeRetryAuthHeaders(result.authHeaders);
+    const retryAuthHeaders = this.sanitizeOverrideAuthHeaders(
+      result.authHeaders,
+      'unauthorized error handler'
+    );
     // Replaying with the credential that was just rejected can only fail the same way. Refresh
     // registries commonly reuse a very recently minted token, so this is a real case, not a
     // theoretical one.
@@ -474,22 +607,24 @@ class InternalHttpSelfScopedClient implements HttpSelfScopedClient {
       : undefined;
   }
 
-  private sanitizeRetryAuthHeaders(authHeaders: AuthHeaders): AuthHeaders | undefined {
+  private sanitizeOverrideAuthHeaders(
+    authHeaders: AuthHeaders,
+    source: 'credential refresher' | 'unauthorized error handler'
+  ): AuthHeaders | undefined {
     const entries = Object.entries(authHeaders).filter(([name]) => {
       if (isRetryOverridableHeader(name)) {
         return true;
       }
-      this.params.log.warn(
-        `Ignoring header [${name}] returned by the Kibana self HTTP unauthorized error handler.`
-      );
+      this.params.log.warn(`Ignoring header [${name}] returned by the Kibana self HTTP ${source}.`);
       return false;
     });
 
     return entries.length ? (Object.fromEntries(entries) as AuthHeaders) : undefined;
   }
 
-  private createSignal<TRequestBody>(
-    options: HttpSelfFetchOptions<TRequestBody>,
+  private createSignal(
+    timeoutMs: number,
+    callerSignal: AbortSignal | null | undefined,
     cleanup: Array<() => void>
   ): AbortSignal {
     const controller = new AbortController();
@@ -499,24 +634,30 @@ class InternalHttpSelfScopedClient implements HttpSelfScopedClient {
       }
     };
 
-    const timeoutId = setTimeout(abort, options.timeout ?? DEFAULT_TIMEOUT_MS);
+    const timeoutId = setTimeout(abort, timeoutMs);
     cleanup.push(() => clearTimeout(timeoutId));
 
     const requestAbortSubscription = this.request.events.aborted$.subscribe(abort);
     cleanup.push(() => requestAbortSubscription.unsubscribe());
 
-    if (options.signal) {
-      if (options.signal.aborted) {
+    if (callerSignal) {
+      if (callerSignal.aborted) {
         abort();
       } else {
-        options.signal.addEventListener('abort', abort, { once: true });
-        cleanup.push(() => options.signal?.removeEventListener('abort', abort));
+        callerSignal.addEventListener('abort', abort, { once: true });
+        cleanup.push(() => callerSignal.removeEventListener('abort', abort));
       }
     }
 
     return controller.signal;
   }
 }
+
+const credentialRefresherToolkit: HttpSelfCredentialRefresherToolkit = {
+  notHandled: () => ({ type: 'notHandled' }),
+  replace: ({ authHeaders }) => ({ type: 'replace', authHeaders }),
+  reject: ({ error }) => ({ type: 'reject', error }),
+};
 
 const selfUnauthorizedToolkit: HttpSelfUnauthorizedErrorHandlerToolkit = {
   notHandled: () => ({ type: 'notHandled' }),
@@ -526,8 +667,7 @@ const selfUnauthorizedToolkit: HttpSelfUnauthorizedErrorHandlerToolkit = {
 /**
  * Core-owned headers a retry overlay must not be able to set. Deliberately narrower than
  * {@link isProtectedHeader}: overriding `authorization` is the whole point of a retry. The UIAM
- * shared secret headers are denied outright — they belong to the Elasticsearch client and must
- * never leave this process on a self call.
+ * shared secret headers are denied outright: only the request's own auth headers may supply them.
  */
 const isRetryOverridableHeader = (name: string): boolean => {
   const lowerName = name.toLowerCase();
@@ -805,6 +945,15 @@ const validateFetchArguments = <TRequestBody>(
     throw new Error('Invalid self HTTP options, rawResponse = true requires asResponse = true.');
   }
 
+  if (
+    options.headersTimeout !== undefined &&
+    (!Number.isInteger(options.headersTimeout) || options.headersTimeout < 0)
+  ) {
+    throw new Error(
+      'Invalid self HTTP options, headersTimeout must be a positive integer or zero.'
+    );
+  }
+
   const invalidHeaders = Object.keys(options.headers ?? {}).filter(isProtectedHeader);
 
   if (invalidHeaders.length) {
@@ -880,26 +1029,21 @@ const isBufferedRawBody = (body: unknown): boolean =>
   ArrayBuffer.isView(body);
 
 const serializeBody = <TRequestBody>(
-  headers: Headers,
   body: HttpSelfFetchOptions<TRequestBody>['body']
-): BodyInit | null | undefined => {
+): Pick<PreparedSelfRequest, 'body' | 'isJsonBody'> => {
   if (body === undefined) {
-    return undefined;
+    return { body: undefined, isJsonBody: false };
   }
 
   if (body === null) {
-    return null;
+    return { body: null, isJsonBody: false };
   }
 
   if (typeof body === 'string') {
-    return body;
+    return { body, isJsonBody: false };
   }
 
-  if (!headers.has('content-type')) {
-    headers.set('content-type', 'application/json');
-  }
-
-  return JSON.stringify(body);
+  return { body: JSON.stringify(body), isJsonBody: true };
 };
 
 const parseResponseBody = async (response: Response): Promise<unknown> => {

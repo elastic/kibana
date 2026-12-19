@@ -9,6 +9,7 @@ import { get } from 'lodash';
 import { transformError } from '@kbn/securitysolution-es-utils';
 import type { AuthenticatedUser, ElasticsearchClient, Logger } from '@kbn/core/server';
 import type { estypes } from '@elastic/elasticsearch';
+import type { AuditLogger } from '@kbn/security-plugin-types-server';
 import { buildRouteValidationWithZod } from '@kbn/zod-helpers/v4';
 import {
   ALERTS_API_ALL,
@@ -28,12 +29,21 @@ import {
   getUpdateAlertsWorkflowStatusScript,
   updateAlertsWorkflowStatus,
 } from '../common/operations/update_alerts_workflow_status';
+import {
+  auditAlertUpdateFailure,
+  auditAlertUpdateIntent,
+  type AuditAlertUpdateTarget,
+  auditAlertUpdateResponseFailure,
+  auditAlertUpdatePreOperationFailure,
+  auditAlertWorkflowStatusChange,
+} from '../common/operations/audit_alert_updates';
 import { validateClosingReason } from '../common/validators/validate_closing_reason';
 import {
   buildRuntimeMappingsFromFieldTypes,
-  mergeBulkCloseRuntimeMappings,
-  MAX_RUNTIME_FIELDS_PER_REQUEST,
-} from './bulk_close_runtime_mappings';
+  mergeAlertQueryRuntimeMappings,
+  validateRuntimeFieldsCount,
+  type UpdateByQueryRequestWithRuntimeMappings,
+} from './alert_query_runtime_mappings';
 import type { SecuritySolutionEventBus } from '../../../../events/event_bus';
 import {
   prefetchAllPreviousStatusesByIds,
@@ -91,6 +101,10 @@ export const setSignalsStatusRoute = (
         const reason = closingReason.reason;
 
         if (!siemClient) {
+          auditAlertUpdatePreOperationFailure(
+            securitySolution?.getAuditLogger(),
+            'Alert update target unavailable'
+          );
           return siemResponse.error({ statusCode: 404 });
         }
         const alertsIndex = siemClient.getAlertsIndex();
@@ -153,14 +167,17 @@ export const setSignalsStatusRoute = (
               reason,
             });
 
-            if (eventBus) {
+            // A version conflict can make Elasticsearch skip every matched alert and still
+            // answer with a success. The prefetch list then names alerts that did not change.
+            if (eventBus && body.updated) {
               emitAlertStatusChangedWithCap(
                 eventBus,
                 request,
                 status,
                 changingIds,
                 changingStatuses,
-                logger
+                logger,
+                body.version_conflicts
               );
             }
 
@@ -177,19 +194,13 @@ export const setSignalsStatusRoute = (
             // and runtime_mappings, but the generated Zod schema doesn't carry
             // that constraint — enforce the combined count here so one request
             // can't schedule unbounded runtime-script work on the
-            // `_update_by_query`. Use the union of keys (a Set) rather than
-            // summing the two counts so a key present in both params is counted
-            // once — the merge step lets passthrough win on collision, so the
-            // effective number of runtime mappings sent to ES is the union size.
-            const runtimeFieldUnion = new Set([
-              ...Object.keys(runtimeFields ?? {}),
-              ...Object.keys(passthroughRuntimeMappings ?? {}),
-            ]);
-            if (runtimeFieldUnion.size > MAX_RUNTIME_FIELDS_PER_REQUEST) {
-              return siemResponse.error({
-                statusCode: 400,
-                body: `runtime_fields and runtime_mappings combined are limited to ${MAX_RUNTIME_FIELDS_PER_REQUEST} entries per request, received ${runtimeFieldUnion.size} unique field names`,
-              });
+            // `_update_by_query`.
+            const runtimeFieldsCountError = validateRuntimeFieldsCount(
+              runtimeFields,
+              passthroughRuntimeMappings
+            );
+            if (runtimeFieldsCountError) {
+              return siemResponse.error({ statusCode: 400, body: runtimeFieldsCountError });
             }
 
             // The schema validates `query` only as an open object (the route
@@ -206,7 +217,7 @@ export const setSignalsStatusRoute = (
             //     caller's Painless script is preserved and ES evaluates it at query time rather
             //     than falling back to a _source read.
             // Passthrough entries win on key collision (they carry real semantics).
-            const runtimeMappings = mergeBulkCloseRuntimeMappings(
+            const runtimeMappings = mergeAlertQueryRuntimeMappings(
               buildRuntimeMappingsFromFieldTypes(runtimeFields),
               passthroughRuntimeMappings
             );
@@ -234,6 +245,7 @@ export const setSignalsStatusRoute = (
               alertsIndex,
               esClient,
               user,
+              securitySolution.getAuditLogger(),
               reason,
               runtimeMappings
             );
@@ -246,12 +258,15 @@ export const setSignalsStatusRoute = (
             // at most MAX_ALERTS_PER_TRIGGER hits, and `truncated` reports the overflow.
             const { ids: changingIds, previousStatuses: changingStatuses } =
               collectStatusTransitions(prefetchedHits, status);
-            if (changingIds.length > 0 || truncated) {
+            // `conflicts: proceed` lets Elasticsearch skip every matched alert and still answer
+            // with a success, so the prefetch list can name alerts that did not change.
+            if ((changingIds.length > 0 || truncated) && body.updated) {
               void eventBus?.emitAlertStatusChanged(request, {
                 alertIds: changingIds,
                 status,
                 previousStatuses: changingStatuses,
                 truncated,
+                versionConflicts: body.version_conflicts,
               });
             }
 
@@ -279,11 +294,6 @@ export const setSignalsStatusRoute = (
  * When `runtimeMappings` are provided, they are attached to the `_update_by_query`
  * request alongside the filter. ES evaluates the runtime scripts in the
  * query's filter context against each candidate alert.
- *
- * `runtime_mappings` is a valid top-level field on the `_update_by_query`
- * request, but it isn't typed on
- * `UpdateByQueryRequest` in the JS client (yet). We widen the request type
- * inline rather than suppressing the type error.
  */
 const updateSignalsStatusByQuery = async (
   status: SetAlertsStatusRequestBody['status'],
@@ -292,14 +302,13 @@ const updateSignalsStatusByQuery = async (
   index: string,
   esClient: ElasticsearchClient,
   user: AuthenticatedUser | null,
+  auditLogger: AuditLogger | undefined,
   reason?: string,
   runtimeMappings?: estypes.MappingRuntimeFields
 ) => {
   const hasRuntimeMappings = runtimeMappings != null && Object.keys(runtimeMappings).length > 0;
 
-  const request: estypes.UpdateByQueryRequest & {
-    runtime_mappings?: estypes.MappingRuntimeFields;
-  } = {
+  const request: UpdateByQueryRequestWithRuntimeMappings = {
     index,
     conflicts: options.conflicts,
     refresh: true,
@@ -313,5 +322,22 @@ const updateSignalsStatusByQuery = async (
     ...(hasRuntimeMappings ? { runtime_mappings: runtimeMappings } : {}),
   };
 
-  return esClient.updateByQuery(request);
+  const target: AuditAlertUpdateTarget = { query, operation: 'workflow status' };
+  auditAlertUpdateIntent(auditLogger, target);
+
+  try {
+    const response = await esClient.updateByQuery(request);
+    const partialFailure = auditAlertUpdateResponseFailure(auditLogger, target, response);
+    if (!partialFailure) {
+      auditAlertWorkflowStatusChange(auditLogger, status, response.updated);
+    }
+    return response;
+  } catch (error) {
+    auditAlertUpdateFailure(
+      auditLogger,
+      target,
+      error instanceof Error ? error : new Error(String(error))
+    );
+    throw error;
+  }
 };

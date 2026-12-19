@@ -24,6 +24,7 @@ describe('RuleExecutorEventPublisher', () => {
       rule: {
         ruleId: 'rule-1',
         spaceId: 'space-1',
+        version: 3,
         kind: 'signal',
         tags: ['security', 'siem'],
       },
@@ -34,7 +35,7 @@ describe('RuleExecutorEventPublisher', () => {
     expect(eventBus.publish).toHaveBeenCalledTimes(1);
     expect(eventBus.publish).toHaveBeenCalledWith(
       { type: RULE_EXECUTION_SUCCEEDED_EVENT_TYPE, payload },
-      { request, origin: 'user' }
+      { request, origin: { actor: 'user', channel: 'api' } }
     );
   });
 
@@ -42,7 +43,7 @@ describe('RuleExecutorEventPublisher', () => {
     const { publisher, eventBus, request } = createRuleExecutorEventPublisher();
 
     const payload: RuleExecutionFailedPayload = {
-      rule: { id: 'rule-1', spaceId: 'space-1' },
+      rule: { id: 'rule-1', spaceId: 'space-1', version: 3 },
       error: 'Something went wrong',
     };
 
@@ -51,7 +52,7 @@ describe('RuleExecutorEventPublisher', () => {
     expect(eventBus.publish).toHaveBeenCalledTimes(1);
     expect(eventBus.publish).toHaveBeenCalledWith(
       { type: RULE_EXECUTION_FAILED_EVENT_TYPE, payload },
-      { request, origin: 'user' }
+      { request, origin: { actor: 'user', channel: 'api' } }
     );
   });
 });

@@ -5,12 +5,7 @@
  * 2.0.
  */
 
-import type { IStorageWrapper } from '@kbn/kibana-utils-plugin/public';
-
-export interface LocalStorageLens {
-  indexPatternId?: string;
-  skipDeleteModal?: boolean;
-}
+import type { IStorageWrapper } from '@kbn/kibana-utils-browser';
 
 export const LOCAL_STORAGE_LENS_KEY = 'lens-settings';
 

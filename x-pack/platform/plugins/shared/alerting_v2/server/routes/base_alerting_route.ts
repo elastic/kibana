@@ -24,7 +24,7 @@ import type { AlertingLabels } from '../lib/services/logger_service/types';
 import type { AlertingRouteContext } from './alerting_route_context';
 import { getCommonErrorOasOperationObject } from './common_error_oas_examples';
 import { deepMergeRouteOptions } from './deep_merge_route_options';
-import { deriveErrorCodeFromStatus } from './derive_error_code';
+import { deriveErrorCodeFromStatus } from '../lib/errors/derive_error_code';
 import { computeRouteValidate, type AlertingRouteSchemas } from './compute_route_validate';
 import { ZodRequestValidationError } from './zod_request_validation';
 
@@ -55,7 +55,6 @@ export abstract class BaseAlertingRoute implements RouteHandler {
   protected static readonly defaultOptions: RouteConfigOptions<RouteMethod> = {
     access: 'internal',
     tags: ['oas-tag:alerting-v2'],
-    availability: { stability: 'experimental', since: '9.5.0' },
   };
 
   protected static readonly routeOptions: RouteConfigOptions<RouteMethod> = {};
@@ -127,7 +126,9 @@ export abstract class BaseAlertingRoute implements RouteHandler {
    * {@link ErrorResponse} shape so validation errors are indistinguishable from
    * the domain errors produced by {@link BaseAlertingRoute.onError}. `details.errors`
    * mirrors the tree the domain-level parsers attach, so a caller reads one
-   * shape whichever layer rejected the body. Wired into
+   * shape whichever layer rejected the body. Only `details.source` is a stable
+   * key; `details.errors` is `treeifyError` output, owned by the validation
+   * library and not part of the public contract (see the errors README). Wired into
    * `validate.onRequestValidationError` by the `validate` getter for routes that
    * declare request schemas. `bypassErrorFormat` keeps the flat body verbatim,
    * matching `errorResponseSchema` (see `onError` for the rationale).

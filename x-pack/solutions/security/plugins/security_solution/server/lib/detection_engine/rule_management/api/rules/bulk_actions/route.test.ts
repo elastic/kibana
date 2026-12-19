@@ -795,7 +795,7 @@ describe('Perform bulk action route', () => {
       });
       const result = server.validate(request);
       expect(result.badRequest).toHaveBeenCalledWith(
-        'action: Invalid input: expected "delete", action: Invalid input: expected "disable", action: Invalid input: expected "enable", action: Invalid input: expected "export", action: Invalid input: expected "duplicate", and 6 more'
+        "action: Invalid discriminator value. Expected 'delete' | 'disable' | 'enable' | 'export' | 'duplicate' | 'run' | 'fill_gaps' | 'edit'"
       );
     });
 
@@ -807,7 +807,7 @@ describe('Perform bulk action route', () => {
       });
       const result = server.validate(request);
       expect(result.badRequest).toHaveBeenCalledWith(
-        'action: Invalid input: expected "delete", action: Invalid input: expected "disable", action: Invalid input: expected "enable", action: Invalid input: expected "export", action: Invalid input: expected "duplicate", and 6 more'
+        "action: Invalid discriminator value. Expected 'delete' | 'disable' | 'enable' | 'export' | 'duplicate' | 'run' | 'fill_gaps' | 'edit'"
       );
     });
 
@@ -841,7 +841,7 @@ describe('Perform bulk action route', () => {
       });
       const result = server.validate(request);
       expect(result.badRequest).toHaveBeenCalledWith(
-        'ids: Invalid input: expected array, received string, action: Invalid input: expected "delete", ids: Invalid input: expected array, received string, ids: Invalid input: expected array, received string, action: Invalid input: expected "enable", and 13 more'
+        'ids: Invalid input: expected array, received string'
       );
     });
 
@@ -932,7 +932,7 @@ describe('Perform bulk action route', () => {
       const result = server.validate(request);
       expect(result.badRequest).toHaveBeenCalledWith(
         expect.stringContaining(
-          'Invalid option: expected one of "true"|"false", Invalid input: expected boolean, received string'
+          'dry_run: Invalid option: expected one of "true"|"false", dry_run: Invalid input: expected boolean, received string'
         )
       );
     });
@@ -1050,9 +1050,51 @@ describe('Perform bulk action route', () => {
         endpointAuthz: expect.any(Object),
         endpointService: expect.any(Object),
         spaceId: 'default',
-        rulePayload: {},
-        existingRule: mockRule,
+        rulePayload: { response_actions: mockRule.params.responseActions },
+        skipRunscriptPayloadValidation: true,
       });
+    });
+
+    it('passes the duplicated response actions as the payload so dry run is not a no-op', async () => {
+      // A duplicate persists these actions on a new rule, so it is validated like a create.
+      // Passing `{}` with `existingRule` would make each one look like it is being *removed*,
+      // so validation would skip them all and a dry run would report success for a duplicate
+      // that `create` goes on to deny.
+      const responseActions = [
+        {
+          actionTypeId: '.osquery' as const,
+          params: { savedQueryId: 'saved-query-1' },
+        },
+      ];
+      bulkGetRulesMock.mockResolvedValue({
+        rules: [{ ...mockRule, params: { ...mockRule.params, responseActions } }],
+        errors: [],
+      });
+
+      const request = requestMock.create({
+        method: 'post',
+        path: DETECTION_ENGINE_RULES_BULK_ACTION,
+        body: getPerformBulkActionDuplicateSchemaMock(),
+      });
+
+      await server.inject(request, requestContextMock.convertContext(context));
+
+      // Params reach the validator in the snake_case payload shape, as they would on a create.
+      expect(validateRuleResponseActionsMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          skipRunscriptPayloadValidation: true,
+          rulePayload: {
+            response_actions: [
+              {
+                action_type_id: '.osquery',
+                params: expect.objectContaining({ saved_query_id: 'saved-query-1' }),
+              },
+            ],
+          },
+        })
+      );
+      // No `existingRule`: nothing is being removed, so nothing should be carved out.
+      expect(validateRuleResponseActionsMock.mock.calls[0][0]).not.toHaveProperty('existingRule');
     });
   });
 

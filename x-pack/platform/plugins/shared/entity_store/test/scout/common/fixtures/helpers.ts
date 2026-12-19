@@ -355,6 +355,22 @@ export const uninstallEntityStoreSuiteWithKbnClient = async ({
   }
 };
 
+/**
+ * Reports whether a Task Manager task is still scheduled, via the FTR task route that answers
+ * 404 once the task is gone. `ignoreErrors` settles on that 404 from the first reply instead of
+ * letting KbnClient retry it five times and report only the last attempt's status, so a transient
+ * network error can neither be read as a missing task nor overwrite an answer already given.
+ */
+export const taskExists = async (kbnClient: KbnClientFixture, taskId: string): Promise<boolean> => {
+  const { status } = await kbnClient.request({
+    method: 'GET',
+    path: `/internal/ftr/task_manager/${encodeURIComponent(taskId)}`,
+    ignoreErrors: [404],
+  });
+
+  return status === 200;
+};
+
 export const searchDocById = async (esClient: EsClient, id: string) => {
   await esClient.indices.refresh({ index: LATEST_ALIAS });
   return await esClient.search({
@@ -607,6 +623,97 @@ export const triggerMaintainerRun = async (
   }
 };
 
+/** The stop and start routes are `PUT`, which `ForceLogExtractionApiClient` doesn't cover. */
+type MaintainerApiClient = ForceLogExtractionApiClient & {
+  put(
+    url: string,
+    options: {
+      headers: Record<string, string>;
+      responseType: 'json';
+      body: unknown;
+    }
+  ): Promise<{ statusCode: number; body: unknown }>;
+};
+
+const MAINTAINER_SETTLE_TIMEOUT_MS = 60_000;
+const MAINTAINER_SETTLE_POLL_MS = 1_000;
+// A run counts as finished once the run counter holds still for this many polls.
+const MAINTAINER_SETTLE_QUIET_POLLS = 5;
+
+const readMaintainer = async (
+  apiClient: MaintainerApiClient,
+  headers: Record<string, string>,
+  maintainerId: string
+) => {
+  const response = await apiClient.get(
+    `${ENTITY_STORE_ROUTES.internal.ENTITY_MAINTAINERS_GET}?ids=${maintainerId}`,
+    { headers, responseType: 'json' }
+  );
+  expect(response.statusCode).toBe(200);
+  return (response.body as GetEntityMaintainersResponse).maintainers.find(
+    (item) => item.id === maintainerId
+  );
+};
+
+/**
+ * Stops a maintainer and waits until it has no run in flight.
+ *
+ * A started maintainer keeps its schedule, so the scheduler's runs interleave
+ * with the runs a test triggers, and both write the whole task state back. The
+ * later write wins, which loses whatever the other run recorded. A stopped
+ * maintainer still serves `?sync=true` runs, which ignore `taskStatus`, so a
+ * test keeps full control of when the maintainer runs.
+ *
+ * Stopping only flips `taskStatus`. A run claimed just before it still finishes
+ * and commits the state it read at claim time, so waiting for the run counter
+ * to hold still keeps that write from landing on top of the test's own.
+ */
+export const stopMaintainerAndSettle = async (
+  apiClient: MaintainerApiClient,
+  headers: Record<string, string>,
+  maintainerId = 'automated-resolution'
+): Promise<void> => {
+  const stopped = await apiClient.put(
+    ENTITY_STORE_ROUTES.internal.ENTITY_MAINTAINERS_STOP(maintainerId),
+    { headers, responseType: 'json', body: {} }
+  );
+  expect(stopped.statusCode).toBe(200);
+
+  const deadline = Date.now() + MAINTAINER_SETTLE_TIMEOUT_MS;
+  let previousRuns: number | undefined;
+  let quietPolls = 0;
+
+  while (Date.now() < deadline) {
+    const maintainer = await readMaintainer(apiClient, headers, maintainerId);
+    quietPolls = maintainer?.runs === previousRuns ? quietPolls + 1 : 0;
+    previousRuns = maintainer?.runs;
+
+    if (quietPolls >= MAINTAINER_SETTLE_QUIET_POLLS) {
+      expect(maintainer?.taskStatus).toBe('stopped');
+      return;
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, MAINTAINER_SETTLE_POLL_MS));
+  }
+
+  throw new Error(
+    `Maintainer '${maintainerId}' kept running ${MAINTAINER_SETTLE_TIMEOUT_MS}ms after it was stopped`
+  );
+};
+
+/** Restores a maintainer stopped by `stopMaintainerAndSettle`. */
+export const startMaintainer = async (
+  apiClient: MaintainerApiClient,
+  headers: Record<string, string>,
+  maintainerId = 'automated-resolution'
+): Promise<void> => {
+  const started = await apiClient.put(
+    ENTITY_STORE_ROUTES.internal.ENTITY_MAINTAINERS_START(maintainerId),
+    { headers, responseType: 'json', body: {} }
+  );
+  expect(started.statusCode).toBe(200);
+};
+
 const readSidRuleWatermark = async (
   apiClient: ForceLogExtractionApiClient,
   headers: Record<string, string>
@@ -801,5 +908,94 @@ export const waitForStoreNotInstalled = async (
   throw new Error(
     `Timed out waiting for stable not_installed state after ${timeoutMs}ms ` +
       `(required ${consecutiveRequired} consecutive confirmations, got ${consecutive})`
+  );
+};
+
+/**
+ * Waits until the dual-process feature flag override is in effect on every Kibana instance.
+ *
+ * A 200 from the config overrides API only means the instance that served it applied the value
+ * in memory; the others pick it up from the persisted override on core's 10s poll. The status
+ * API reports the `user` engine's `nonPriority` block only when the flag evaluates true on the
+ * instance that served the read, and `null` when it does not, so this polls that read and requires
+ * the expected shape to hold continuously for longer than one poll period: by then every instance
+ * has polled at least once since the write, whichever ones happened to serve the reads. A response
+ * without the `user` engine (a non-200, or a store that is not installed) resets the window.
+ */
+export const waitForDualProcessFlag = async (
+  apiClient: ApiClientFixture,
+  headers: Record<string, string>,
+  enabled: boolean,
+  {
+    stableForMs = 12_000,
+    intervalMs = 1_000,
+    // Stays under Scout's 60s test timeout so this error surfaces instead of a bare timeout.
+    timeoutMs = 40_000,
+  }: { stableForMs?: number; intervalMs?: number; timeoutMs?: number } = {}
+): Promise<void> => {
+  let stableSince: number | null = null;
+  const deadline = Date.now() + timeoutMs;
+
+  while (Date.now() < deadline) {
+    const { statusCode, body } = await getStatus(apiClient, headers);
+    const engine =
+      statusCode === 200 ? body.engines.find(({ type }) => type === 'user') : undefined;
+
+    if (engine && (engine.nonPriority !== null) === enabled) {
+      stableSince ??= Date.now();
+      if (Date.now() - stableSince >= stableForMs) return;
+    } else {
+      stableSince = null;
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, intervalMs));
+  }
+
+  throw new Error(
+    `Timed out waiting for the dual-process flag to be ${enabled ? 'enabled' : 'disabled'} ` +
+      `on every instance after ${timeoutMs}ms (required ${stableForMs}ms of stable reads)`
+  );
+};
+
+/**
+ * Waits until a boolean feature flag override is in effect on every Kibana instance, for flags
+ * with no Entity Store API that reflects them.
+ */
+export const waitForFeatureFlag = async (
+  apiClient: ApiClientFixture,
+  headers: Record<string, string>,
+  flagKey: string,
+  enabled: boolean,
+  {
+    stableForMs = 12_000,
+    intervalMs = 1_000,
+    // Stays under Scout's 60s test timeout so this error surfaces instead of a bare timeout.
+    timeoutMs = 40_000,
+  }: { stableForMs?: number; intervalMs?: number; timeoutMs?: number } = {}
+): Promise<void> => {
+  let stableSince: number | null = null;
+  const deadline = Date.now() + timeoutMs;
+
+  while (Date.now() < deadline) {
+    const { statusCode, body } = await apiClient.post(
+      `internal/feature-flags/ofrep/v1/evaluate/flags/${flagKey}`,
+      { headers, responseType: 'json', body: {} }
+    );
+    const value =
+      statusCode === 200 ? (body as { value?: unknown }).value : statusCode === 404 ? false : null;
+
+    if (value === enabled) {
+      stableSince ??= Date.now();
+      if (Date.now() - stableSince >= stableForMs) return;
+    } else {
+      stableSince = null;
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, intervalMs));
+  }
+
+  throw new Error(
+    `Timed out waiting for feature flag ${flagKey} to be ${enabled ? 'enabled' : 'disabled'} ` +
+      `on every instance after ${timeoutMs}ms (required ${stableForMs}ms of stable reads)`
   );
 };

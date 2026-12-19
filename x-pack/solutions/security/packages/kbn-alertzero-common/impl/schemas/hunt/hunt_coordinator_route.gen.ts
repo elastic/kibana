@@ -20,7 +20,9 @@ import {
   HuntIoc,
   HuntForThreatResult,
   HuntIncompleteReason,
+  HostOrigin,
   HuntForThreatHit,
+  HuntUnlinkedMatch,
   HuntIncompleteness,
   HuntCompleteness,
 } from '../components/hunt.gen';
@@ -32,9 +34,405 @@ export type HuntCoordinatorStatus = z.infer<typeof HuntCoordinatorStatus>;
 export type HuntCoordinatorStatusEnum = typeof HuntCoordinatorStatus.enum;
 export const HuntCoordinatorStatusEnum = HuntCoordinatorStatus.enum;
 
+/**
+ * The full outcome of one two-tier hunt run, as the hunt child reads it from the hidden result attachment once the run has completed.
+ */
+export const HuntCoordinatorResult = lazySchema(() =>
+  z.object({
+    status: HuntCoordinatorStatus,
+    report_id: z.string().optional(),
+    run_id: z.string(),
+    /**
+     * What IOC Hunt searched: the space's Security Solution default data view patterns, exclusions included, with policy-skipped entries (hidden and alerts names) and unresolved local concrete names removed (under cross-project search no concrete name is removed). Empty when the scope was blocked or resolution failed.
+     */
+    index_patterns: z
+      .array(z.string())
+      .describe(
+        "What IOC Hunt searched: the space's Security Solution default data view patterns, exclusions included, with policy-skipped entries (hidden and alerts names) and unresolved local concrete names removed (under cross-project search no concrete name is removed). Empty when the scope was blocked or resolution failed."
+      ),
+    /**
+     * What Behavior Hunt was allowed to read, target, and count as a hit, chosen after the report was read and IOC Hunt ran: the union of the datasets the report's vendor or product matched, the indices IOC Hunt hit, the model's matches (only when neither of those found anything), and `actionable_indices`, each `*`-suffixed. `tier2_target_sources` says which signals contributed. Empty when the scope was blocked, resolution failed, or no signal named a target.
+     */
+    tier2_targets: z
+      .array(z.string())
+      .describe(
+        "What Behavior Hunt was allowed to read, target, and count as a hit, chosen after the report was read and IOC Hunt ran: the union of the datasets the report's vendor or product matched, the indices IOC Hunt hit, the model's matches (only when neither of those found anything), and `actionable_indices`, each `*`-suffixed. `tier2_target_sources` says which signals contributed. Empty when the scope was blocked, resolution failed, or no signal named a target."
+      ),
+    /**
+     * Which signals contributed to `tier2_targets`, in a fixed order. Empty when `tier2_targets` is empty.
+     */
+    tier2_target_sources: z
+      .array(z.enum(['report_match', 'tier1_hits', 'model', 'actionable']))
+      .describe(
+        'Which signals contributed to `tier2_targets`, in a fixed order. Empty when `tier2_targets` is empty.'
+      ),
+    /**
+     * The datasets the report itself points at: the ones its vendor or product matched, or the model's match, without the indices IOC Hunt hit or the process-bearing streams in `tier2_targets`. Hunt packaging names these as the data a detection would query when a run has no hit events to name. Empty when neither signal matched.
+     */
+    report_intent_targets: z
+      .array(z.string())
+      .max(200)
+      .describe(
+        "The datasets the report itself points at: the ones its vendor or product matched, or the model's match, without the indices IOC Hunt hit or the process-bearing streams in `tier2_targets`. Hunt packaging names these as the data a detection would query when a run has no hit events to name. Empty when neither signal matched."
+      ),
+    /**
+     * `*`-suffixed streams and indices in the hunt's universe whose mapping carries `process.entity_id` or `process.pid`: where a hit can become a Defend response action. A mapping says a host can report process telemetry, not that it is enrolled; packaging decides that later. Empty when the scope was blocked or no mapping carries either field.
+     */
+    actionable_indices: z
+      .array(z.string().max(256))
+      .max(64)
+      .describe(
+        "`*`-suffixed streams and indices in the hunt's universe whose mapping carries `process.entity_id` or `process.pid`: where a hit can become a Defend response action. A mapping says a host can report process telemetry, not that it is enrolled; packaging decides that later. Empty when the scope was blocked or no mapping carries either field."
+      ),
+    tier1: HuntForThreatResult.merge(
+      z.object({
+        tier: z.number().int(),
+      })
+    ),
+    tier2: z
+      .object({
+        status: z.enum(['no_behaviors_found', 'no_behaviors_validated', 'behaviors_proposed']),
+        report_id: z.string().optional(),
+        behaviors: z.array(
+          z.object({
+            technique_id: z.string(),
+            evidence_quote: z.string(),
+            llm_confidence: z.number(),
+            confidence: z.number(),
+            technique_name: z.string(),
+            reference: z.string(),
+            tactic_ids: z.array(z.string()),
+            parent_technique_id: z.string().optional(),
+            /**
+             * The query Behavior Hunt generated and validated (and, when grounded, executed) to hunt this technique.
+             */
+            validated_esql: z
+              .string()
+              .describe(
+                'The query Behavior Hunt generated and validated (and, when grounded, executed) to hunt this technique.'
+              ),
+            /**
+             * Display title for this hunted finding.
+             */
+            title: z.string().describe('Display title for this hunted finding.'),
+            severity: z.enum(['critical', 'high', 'medium', 'low']),
+            risk_score: z.number(),
+            execution: z
+              .object({
+                /**
+                 * True when dry-run passed and an execute call was attempted.
+                 */
+                executed: z
+                  .boolean()
+                  .describe('True when dry-run passed and an execute call was attempted.'),
+                /**
+                 * Required-index rows counted toward the hit. For `unlinked_to_report`, the rows that matched without a tie to the report.
+                 */
+                row_count: z
+                  .number()
+                  .int()
+                  .min(0)
+                  .describe(
+                    'Required-index rows counted toward the hit. For `unlinked_to_report`, the rows that matched without a tie to the report.'
+                  ),
+                /**
+                 * True when at least one required-index row tied to the report was returned: the query filters on an extracted indicator, or the row is on a host or user where IOC Hunt matched an indicator.
+                 */
+                hit: z
+                  .boolean()
+                  .describe(
+                    'True when at least one required-index row tied to the report was returned: the query filters on an extracted indicator, or the row is on a host or user where IOC Hunt matched an indicator.'
+                  ),
+                /**
+                 * True when the query returned as many rows as it may, so `row_count` is a floor and more rows may exist.
+                 */
+                row_limit_reached: z
+                  .boolean()
+                  .optional()
+                  .describe(
+                    'True when the query returned as many rows as it may, so `row_count` is a floor and more rows may exist.'
+                  ),
+                /**
+                 * Why this behavior's result is not a reliable statement about the environment. Absent means it is. Present means `hit: false` records that nothing was learned, not that nothing is there.
+                 */
+                inconclusive_reason: HuntIncompleteReason.optional().describe(
+                  "Why this behavior's result is not a reliable statement about the environment. Absent means it is. Present means `hit: false` records that nothing was learned, not that nothing is there."
+                ),
+              })
+              .optional(),
+            /**
+             * Distinct host.name values from required-index rows, capped at 20.
+             */
+            affected_hosts: z
+              .array(z.string())
+              .optional()
+              .describe('Distinct host.name values from required-index rows, capped at 20.'),
+            /**
+             * Distinct user.name values from required-index rows, capped at 20.
+             */
+            affected_users: z
+              .array(z.string())
+              .optional()
+              .describe('Distinct user.name values from required-index rows, capped at 20.'),
+            /**
+             * Where each `affected_hosts` entry was seen (local cluster, remote clusters, or both), from the same rows' `_index`.
+             */
+            affected_host_origins: z
+              .array(HostOrigin)
+              .max(20)
+              .optional()
+              .describe(
+                "Where each `affected_hosts` entry was seen (local cluster, remote clusters, or both), from the same rows' `_index`."
+              ),
+            /**
+             * True when more than 20 distinct hosts were seen.
+             */
+            affected_hosts_truncated: z
+              .boolean()
+              .optional()
+              .describe('True when more than 20 distinct hosts were seen.'),
+            /**
+             * True when more than 20 distinct users were seen.
+             */
+            affected_users_truncated: z
+              .boolean()
+              .optional()
+              .describe('True when more than 20 distinct users were seen.'),
+            /**
+             * Required-index execute rows as Discover refs (`id` + `index` + optional `timestamp`). Same shape as IOC Hunt `hits[]`. Consumed by the SSE mapper into `events[]` / `alerts[]`.
+             */
+            hits: z
+              .array(HuntForThreatHit)
+              .max(50)
+              .optional()
+              .describe(
+                'Required-index execute rows as Discover refs (`id` + `index` + optional `timestamp`). Same shape as IOC Hunt `hits[]`. Consumed by the SSE mapper into `events[]` / `alerts[]`.'
+              ),
+            unlinked_match: HuntUnlinkedMatch.optional(),
+          })
+        ),
+        indexed_behaviors: z.array(
+          z.object({
+            id: z.string(),
+            technique_id: z.string(),
+            description: z.string(),
+            telemetry_targets: z.array(z.string()).optional(),
+            llm_confidence: z.number(),
+            confidence: z.number(),
+          })
+        ),
+        /**
+         * Every technique Behavior Hunt was asked about but could not corroborate, each with why. Absent or empty means every extracted technique was searched.
+         */
+        incomplete: z
+          .array(HuntIncompleteness)
+          .optional()
+          .describe(
+            'Every technique Behavior Hunt was asked about but could not corroborate, each with why. Absent or empty means every extracted technique was searched.'
+          ),
+        message: z.string().optional(),
+        next_step: z.string(),
+        /**
+         * True when any behavior's execute path found at least one row in a required index. Independent of IOC Hunt.
+         */
+        has_hit: z
+          .boolean()
+          .describe(
+            "True when any behavior's execute path found at least one row in a required index. Independent of IOC Hunt."
+          ),
+        tier: z.number().int().optional(),
+      })
+      .nullable()
+      .optional(),
+    tier2_skipped_reason: z.string().optional(),
+    /**
+     * Why Behavior Hunt was skipped, when the reason alone is ambiguous. Set when no_inference means the dataset-match model call failed rather than that no model was configured. Capped to match the producer clamp on the failure message.
+     */
+    tier2_skip_detail: z
+      .string()
+      .max(200)
+      .optional()
+      .describe(
+        'Why Behavior Hunt was skipped, when the reason alone is ambiguous. Set when no_inference means the dataset-match model call failed rather than that no model was configured. Capped to match the producer clamp on the failure message.'
+      ),
+    /**
+     * Model tiers that had no usable model on this run, in tier order. Absent when every tier resolved. A missing balanced or frontier model is what makes Behavior Hunt report no_inference; a missing efficient model quietly degrades dataset matching and recommendations without skipping anything.
+     */
+    unavailable_model_tiers: z
+      .array(z.enum(['efficient', 'balanced', 'frontier']))
+      .optional()
+      .describe(
+        'Model tiers that had no usable model on this run, in tier order. Absent when every tier resolved. A missing balanced or frontier model is what makes Behavior Hunt report no_inference; a missing efficient model quietly degrades dataset matching and recommendations without skipping anything.'
+      ),
+    message: z.string(),
+    next_step: z.string(),
+    /**
+     * True when IOC Hunt confirmed a hit in the searched universe or any derived behavior executed with a hit in its targets. Callers that gate SSE emit or packaging on the hit bar must read this field, not tier1.has_confirmed_hit alone.
+     */
+    has_confirmed_hit: z
+      .boolean()
+      .describe(
+        'True when IOC Hunt confirmed a hit in the searched universe or any derived behavior executed with a hit in its targets. Callers that gate SSE emit or packaging on the hit bar must read this field, not tier1.has_confirmed_hit alone.'
+      ),
+    /**
+     * Whether the run covered what it was asked to. Read this rather than `completed_successfully` when deciding what to record: a run can finish without errors and still have searched almost nothing, and the difference between `complete` and `incomplete_final` is the difference between "the environment is clean" and "we could not look". `tier1.incomplete` and `tier2.incomplete` say which gaps produced it.
+     */
+    completeness: HuntCompleteness.describe(
+      'Whether the run covered what it was asked to. Read this rather than `completed_successfully` when deciding what to record: a run can finish without errors and still have searched almost nothing, and the difference between `complete` and `incomplete_final` is the difference between "the environment is clean" and "we could not look". `tier1.incomplete` and `tier2.incomplete` say which gaps produced it.'
+    ),
+    /**
+     * Whether this run is done with the report and it can be retired: true when nothing a later sweep would cover is missing. Derived from `completeness`: false only for `incomplete_retryable`, where repeating the run could cover what this one missed. True for `incomplete_final` as well as `complete`, because a deterministic gap returns identically every run, so retrying only re-spends the budget. A caller that writes "clean" off this flag alone will record a clean environment for a run that could not search it — use `completeness` for that.
+     */
+    completed_successfully: z
+      .boolean()
+      .describe(
+        'Whether this run is done with the report and it can be retired: true when nothing a later sweep would cover is missing. Derived from `completeness`: false only for `incomplete_retryable`, where repeating the run could cover what this one missed. True for `incomplete_final` as well as `complete`, because a deterministic gap returns identically every run, so retrying only re-spends the budget. A caller that writes "clean" off this flag alone will record a clean environment for a run that could not search it — use `completeness` for that.'
+      ),
+    /**
+     * Technique ids this run settled in Behavior Hunt: behaviors whose query executed and whose result a retry would not change (a conclusive result, or an inconclusive one the completeness classifier treats as final), plus techniques collapsed into a sibling whose query executed conclusively. Techniques that were skipped, failed, lost to the behavior budget, or whose sibling did not execute conclusively are not listed. Absent or empty when Behavior Hunt did not run. The caller records these so a later run can skip them.
+     */
+    searched_technique_ids: z
+      .array(z.string().min(1).max(32))
+      .max(100)
+      .optional()
+      .describe(
+        'Technique ids this run settled in Behavior Hunt: behaviors whose query executed and whose result a retry would not change (a conclusive result, or an inconclusive one the completeness classifier treats as final), plus techniques collapsed into a sibling whose query executed conclusively. Techniques that were skipped, failed, lost to the behavior budget, or whose sibling did not execute conclusively are not listed. Absent or empty when Behavior Hunt did not run. The caller records these so a later run can skip them.'
+      ),
+    /**
+     * Technique ids this run could not search but a later run still should: the ones a retryable coverage gap names. The caller records these so the next run keeps them as pending even if its own extraction no longer returns them. Absent when Behavior Hunt did not run, which tells the caller to leave what it has recorded alone; empty when nothing is pending.
+     */
+    pending_technique_ids: z
+      .array(z.string().min(1).max(32))
+      .max(100)
+      .optional()
+      .describe(
+        'Technique ids this run could not search but a later run still should: the ones a retryable coverage gap names. The caller records these so the next run keeps them as pending even if its own extraction no longer returns them. Absent when Behavior Hunt did not run, which tells the caller to leave what it has recorded alone; empty when nothing is pending.'
+      ),
+    /**
+     * True when this was a manual run over the report's own text, so Behavior Hunt searched the whole report without skipping anything an earlier run searched. The caller reads it to let this run's result replace an earlier finding, which a run that skipped techniques cannot do. Absent when Behavior Hunt did not run.
+     */
+    replayed_whole_report: z
+      .boolean()
+      .optional()
+      .describe(
+        "True when this was a manual run over the report's own text, so Behavior Hunt searched the whole report without skipping anything an earlier run searched. The caller reads it to let this run's result replace an earlier finding, which a run that skipped techniques cannot do. Absent when Behavior Hunt did not run."
+      ),
+    /**
+     * The distinct reasons of the coverage gaps that kept this run `incomplete_retryable`, from the coordinator and both tiers, judged in the same context as `completeness`. A reason that is final for this run (a technique it gave up on, a gate nothing could pass) is left out. Empty when the run is not retryable; absent on paths that record nothing.
+     */
+    retryable_reasons: z
+      .array(HuntIncompleteReason)
+      .max(100)
+      .optional()
+      .describe(
+        'The distinct reasons of the coverage gaps that kept this run `incomplete_retryable`, from the coordinator and both tiers, judged in the same context as `completeness`. A reason that is final for this run (a technique it gave up on, a gate nothing could pass) is left out. Empty when the run is not retryable; absent on paths that record nothing.'
+      ),
+    /**
+     * The coordinator's own coverage gaps — input this run had to truncate, a default data view name the scope dropped from the search (`index_not_searched`), and a Behavior Hunt that was requested but could not run, or had nothing to run against. Not a copy of `tier1.incomplete` / `tier2.incomplete`, which the caller already has; this is the part of `completeness` that would otherwise reach the caller only as an enum, or on the paths where only IOC Hunt ran, not even that. Absent or empty means the coordinator itself found nothing to report here.
+     */
+    incomplete: z
+      .array(HuntIncompleteness)
+      .optional()
+      .describe(
+        "The coordinator's own coverage gaps — input this run had to truncate, a default data view name the scope dropped from the search (`index_not_searched`), and a Behavior Hunt that was requested but could not run, or had nothing to run against. Not a copy of `tier1.incomplete` / `tier2.incomplete`, which the caller already has; this is the part of `completeness` that would otherwise reach the caller only as an enum, or on the paths where only IOC Hunt ran, not even that. Absent or empty means the coordinator itself found nothing to report here."
+      ),
+    /**
+     * Report IOCs excluded by adjudication, not searched by this run.
+     */
+    excluded_report_iocs: z
+      .object({
+        count: z.number().int().min(1),
+      })
+      .optional()
+      .describe('Report IOCs excluded by adjudication, not searched by this run.'),
+    /**
+     * Up to 8 analyst next-step lines for a confirmed hit, grounded to this run's own SSE-visible entities. Absent when there is no confirmed hit or the run stopped before Behavior Hunt.
+     */
+    recommendations: z
+      .array(z.string().min(1).max(2000))
+      .max(8)
+      .optional()
+      .describe(
+        "Up to 8 analyst next-step lines for a confirmed hit, grounded to this run's own SSE-visible entities. Absent when there is no confirmed hit or the run stopped before Behavior Hunt."
+      ),
+    /**
+     * One clause for the run conclusion message: the outcome (confirmed hit or not) plus what each tier did.
+     */
+    headline: z
+      .string()
+      .optional()
+      .describe(
+        'One clause for the run conclusion message: the outcome (confirmed hit or not) plus what each tier did.'
+      ),
+    /**
+     * The full hunt results narrative the hunt child writes to the Investigation: what was hunted, where and when, what each tier found, and why a tier did not run. Deterministic markdown derived from the structured fields, self-sufficient because the SSE attachment may not render everywhere.
+     */
+    narrative: z
+      .string()
+      .optional()
+      .describe(
+        'The full hunt results narrative the hunt child writes to the Investigation: what was hunted, where and when, what each tier found, and why a tier did not run. Deterministic markdown derived from the structured fields, self-sufficient because the SSE attachment may not render everywhere.'
+      ),
+    /**
+     * Populated when `has_confirmed_hit` is true (IOC Hunt environment hits or a Behavior Hunt executed required-index hit) and the request named a `report_id`: one entry per technique this run corroborated, meaning its ES|QL executed and returned required-index rows or an IOC Hunt hit was attributed to it. A technique that was only proposed gets no entry of its own; when no technique was corroborated, a single report-scoped entry carries all of them under `hunt_result.tier2.behaviors`. The caller fans out over this array with ai.attachment.add, one call per entry; no templated fields.
+     */
+    sse: z
+      .array(
+        z.object({
+          attachment_id: z.string(),
+          data: z.object({}).catchall(z.unknown()),
+        })
+      )
+      .optional()
+      .describe(
+        'Populated when `has_confirmed_hit` is true (IOC Hunt environment hits or a Behavior Hunt executed required-index hit) and the request named a `report_id`: one entry per technique this run corroborated, meaning its ES|QL executed and returned required-index rows or an IOC Hunt hit was attributed to it. A technique that was only proposed gets no entry of its own; when no technique was corroborated, a single report-scoped entry carries all of them under `hunt_result.tier2.behaviors`. The caller fans out over this array with ai.attachment.add, one call per entry; no templated fields.'
+      ),
+    /**
+     * Present when the request named a `report_id` and a Behavior Hunt query matched rows that nothing ties to the report, on a technique this run did not corroborate: one "Needs review" entry per such technique, each with its own attachment id. The hunt child attaches them only on a run that retires the report. They never count toward `sse`, `impacted_entities` or the findings packaging expects.
+     */
+    unconfirmed_sse: z
+      .array(
+        z.object({
+          attachment_id: z.string(),
+          data: z.object({}).catchall(z.unknown()),
+        })
+      )
+      .max(20)
+      .optional()
+      .describe(
+        'Present when the request named a `report_id` and a Behavior Hunt query matched rows that nothing ties to the report, on a technique this run did not corroborate: one "Needs review" entry per such technique, each with its own attachment id. The hunt child attaches them only on a run that retires the report. They never count toward `sse`, `impacted_entities` or the findings packaging expects.'
+      ),
+    /**
+     * Present alongside `sse`: the hosts and users the SSE entries name, deduplicated across entries, ready for the investigations impact route. Ids are `host:<host.name>` or `user:<user.name>`. Capped at 50, half of what one Investigation's impact may hold, because every sweep of a report merges onto the same Investigation.
+     */
+    impacted_entities: z
+      .array(
+        z.object({
+          id: z.string().min(1).max(256),
+          name: z.string().min(1).max(512),
+          type: z.enum(['host', 'user']),
+        })
+      )
+      .max(50)
+      .optional()
+      .describe(
+        "Present alongside `sse`: the hosts and users the SSE entries name, deduplicated across entries, ready for the investigations impact route. Ids are `host:<host.name>` or `user:<user.name>`. Capped at 50, half of what one Investigation's impact may hold, because every sweep of a report merges onto the same Investigation."
+      ),
+  })
+);
+export type HuntCoordinatorResult = z.infer<typeof HuntCoordinatorResult>;
+
 export const HuntCoordinatorRequestBody = lazySchema(() =>
   z
     .object({
+      /**
+       * Investigation conversation the hidden result attachment is written to.
+       */
+      conversation_id: z
+        .string()
+        .min(1)
+        .max(256)
+        .describe('Investigation conversation the hidden result attachment is written to.'),
       report_id: z.string().min(1).max(512).optional(),
       /**
        * Run id supplied by the Worker fan-out so every child of one sweep shares it, which is what the packaging barrier and the conclusion dedupe key off. The route mints one only when the caller has no sweep to tie the run to.
@@ -70,278 +468,22 @@ export type HuntCoordinatorRequestBodyInput = z.input<typeof HuntCoordinatorRequ
 
 export const HuntCoordinatorResponse = lazySchema(() =>
   z.object({
-    status: HuntCoordinatorStatus,
-    report_id: z.string().optional(),
-    run_id: z.string(),
     /**
-     * What Tier 1 searched: the space's Security Solution default data view patterns, exclusions included, never an alerts index. Empty when the scope was blocked or resolution failed.
+     * The caller's run id, or the one the route minted when the caller had no sweep to tie the run to.
      */
-    index_patterns: z
-      .array(z.string())
-      .describe(
-        "What Tier 1 searched: the space's Security Solution default data view patterns, exclusions included, never an alerts index. Empty when the scope was blocked or resolution failed."
-      ),
-    /**
-     * What Tier 2 was allowed to read, target, and count as a hit, chosen after the report was read and Tier 1 ran: the union of the datasets the report's vendor or product matched, the indices Tier 1 hit, the model's matches (only when neither of those found anything), and `actionable_indices`, each `*`-suffixed. `tier2_target_sources` says which signals contributed. Empty when the scope was blocked, resolution failed, or no signal named a target.
-     */
-    tier2_targets: z
-      .array(z.string())
-      .describe(
-        "What Tier 2 was allowed to read, target, and count as a hit, chosen after the report was read and Tier 1 ran: the union of the datasets the report's vendor or product matched, the indices Tier 1 hit, the model's matches (only when neither of those found anything), and `actionable_indices`, each `*`-suffixed. `tier2_target_sources` says which signals contributed. Empty when the scope was blocked, resolution failed, or no signal named a target."
-      ),
-    /**
-     * Which signals contributed to `tier2_targets`, in a fixed order. Empty when `tier2_targets` is empty.
-     */
-    tier2_target_sources: z
-      .array(z.enum(['report_match', 'tier1_hits', 'model', 'actionable']))
-      .describe(
-        'Which signals contributed to `tier2_targets`, in a fixed order. Empty when `tier2_targets` is empty.'
-      ),
-    /**
-     * The datasets the report itself points at: the ones its vendor or product matched, or the model's match, without the indices Tier 1 hit or the process-bearing streams in `tier2_targets`. Hunt packaging names these as the data a detection would query when a run has no hit events to name. Empty when neither signal matched.
-     */
-    report_intent_targets: z
-      .array(z.string())
-      .max(200)
-      .describe(
-        "The datasets the report itself points at: the ones its vendor or product matched, or the model's match, without the indices Tier 1 hit or the process-bearing streams in `tier2_targets`. Hunt packaging names these as the data a detection would query when a run has no hit events to name. Empty when neither signal matched."
-      ),
-    /**
-     * `*`-suffixed streams and indices in the hunt's universe whose mapping carries `process.entity_id` or `process.pid`: where a hit can become a Defend response action. A mapping says a host can report process telemetry, not that it is enrolled; packaging decides that later. Empty when the scope was blocked or no mapping carries either field.
-     */
-    actionable_indices: z
-      .array(z.string().max(256))
-      .max(64)
-      .describe(
-        "`*`-suffixed streams and indices in the hunt's universe whose mapping carries `process.entity_id` or `process.pid`: where a hit can become a Defend response action. A mapping says a host can report process telemetry, not that it is enrolled; packaging decides that later. Empty when the scope was blocked or no mapping carries either field."
-      ),
-    tier1: HuntForThreatResult.merge(
-      z.object({
-        tier: z.number().int(),
-      })
-    ),
-    tier2: z
-      .object({
-        status: z.enum(['no_behaviors_found', 'no_behaviors_validated', 'behaviors_proposed']),
-        report_id: z.string().optional(),
-        behaviors: z.array(
-          z.object({
-            technique_id: z.string(),
-            evidence_quote: z.string(),
-            llm_confidence: z.number(),
-            confidence: z.number(),
-            technique_name: z.string(),
-            reference: z.string(),
-            tactic_ids: z.array(z.string()),
-            parent_technique_id: z.string().optional(),
-            /**
-             * The query Tier 2 generated and validated (and, when grounded, executed) to hunt this technique.
-             */
-            validated_esql: z
-              .string()
-              .describe(
-                'The query Tier 2 generated and validated (and, when grounded, executed) to hunt this technique.'
-              ),
-            /**
-             * Display title for this hunted finding.
-             */
-            title: z.string().describe('Display title for this hunted finding.'),
-            severity: z.enum(['critical', 'high', 'medium', 'low']),
-            risk_score: z.number(),
-            execution: z
-              .object({
-                /**
-                 * True when dry-run passed and an execute call was attempted.
-                 */
-                executed: z
-                  .boolean()
-                  .describe('True when dry-run passed and an execute call was attempted.'),
-                /**
-                 * Rows remaining after the required-index filter.
-                 */
-                row_count: z
-                  .number()
-                  .int()
-                  .min(0)
-                  .describe('Rows remaining after the required-index filter.'),
-                /**
-                 * True when at least one required-index row was returned.
-                 */
-                hit: z
-                  .boolean()
-                  .describe('True when at least one required-index row was returned.'),
-                /**
-                 * Why this behavior's result is not a reliable statement about the environment. Absent means it is. Present means `hit: false` records that nothing was learned, not that nothing is there.
-                 */
-                inconclusive_reason: HuntIncompleteReason.optional().describe(
-                  "Why this behavior's result is not a reliable statement about the environment. Absent means it is. Present means `hit: false` records that nothing was learned, not that nothing is there."
-                ),
-              })
-              .optional(),
-            /**
-             * Distinct host.name values from required-index rows, capped at 20.
-             */
-            affected_hosts: z
-              .array(z.string())
-              .optional()
-              .describe('Distinct host.name values from required-index rows, capped at 20.'),
-            /**
-             * Distinct user.name values from required-index rows, capped at 20.
-             */
-            affected_users: z
-              .array(z.string())
-              .optional()
-              .describe('Distinct user.name values from required-index rows, capped at 20.'),
-            /**
-             * True when more than 20 distinct hosts were seen.
-             */
-            affected_hosts_truncated: z
-              .boolean()
-              .optional()
-              .describe('True when more than 20 distinct hosts were seen.'),
-            /**
-             * True when more than 20 distinct users were seen.
-             */
-            affected_users_truncated: z
-              .boolean()
-              .optional()
-              .describe('True when more than 20 distinct users were seen.'),
-            /**
-             * Required-index execute rows as Discover refs (`id` + `index` + optional `timestamp`). Same shape as Tier 1 `hits[]`. Consumed by the SSE mapper into `events[]` / `alerts[]`.
-             */
-            hits: z
-              .array(HuntForThreatHit)
-              .max(50)
-              .optional()
-              .describe(
-                'Required-index execute rows as Discover refs (`id` + `index` + optional `timestamp`). Same shape as Tier 1 `hits[]`. Consumed by the SSE mapper into `events[]` / `alerts[]`.'
-              ),
-          })
-        ),
-        indexed_behaviors: z.array(
-          z.object({
-            id: z.string(),
-            technique_id: z.string(),
-            description: z.string(),
-            telemetry_targets: z.array(z.string()).optional(),
-            llm_confidence: z.number(),
-            confidence: z.number(),
-          })
-        ),
-        /**
-         * Every technique Tier 2 was asked about but could not corroborate, each with why. Absent or empty means every extracted technique was searched.
-         */
-        incomplete: z
-          .array(HuntIncompleteness)
-          .optional()
-          .describe(
-            'Every technique Tier 2 was asked about but could not corroborate, each with why. Absent or empty means every extracted technique was searched.'
-          ),
-        message: z.string().optional(),
-        next_step: z.string(),
-        /**
-         * True when any behavior's execute path found at least one row in a required index. Independent of Tier 1.
-         */
-        has_hit: z
-          .boolean()
-          .describe(
-            "True when any behavior's execute path found at least one row in a required index. Independent of Tier 1."
-          ),
-        tier: z.number().int().optional(),
-      })
-      .nullable()
-      .optional(),
-    tier2_skipped_reason: z.string().optional(),
-    message: z.string(),
-    next_step: z.string(),
-    /**
-     * True when Tier 1 confirmed a hit in the searched universe or any Tier 2 behavior executed with a hit in its targets. Callers that gate SSE emit or packaging on the hit bar must read this field, not tier1.has_confirmed_hit alone.
-     */
-    has_confirmed_hit: z
-      .boolean()
-      .describe(
-        'True when Tier 1 confirmed a hit in the searched universe or any Tier 2 behavior executed with a hit in its targets. Callers that gate SSE emit or packaging on the hit bar must read this field, not tier1.has_confirmed_hit alone.'
-      ),
-    /**
-     * Whether the run covered what it was asked to. Read this rather than `completed_successfully` when deciding what to record: a run can finish without errors and still have searched almost nothing, and the difference between `complete` and `incomplete_final` is the difference between "the environment is clean" and "we could not look". `tier1.incomplete` and `tier2.incomplete` say which gaps produced it.
-     */
-    completeness: HuntCompleteness.describe(
-      'Whether the run covered what it was asked to. Read this rather than `completed_successfully` when deciding what to record: a run can finish without errors and still have searched almost nothing, and the difference between `complete` and `incomplete_final` is the difference between "the environment is clean" and "we could not look". `tier1.incomplete` and `tier2.incomplete` say which gaps produced it.'
-    ),
-    /**
-     * Whether this run is done with the report and it can be retired: true when nothing a later sweep would cover is missing. Derived from `completeness`: false only for `incomplete_retryable`, where repeating the run could cover what this one missed. True for `incomplete_final` as well as `complete`, because a deterministic gap returns identically every run, so retrying only re-spends the budget. A caller that writes "clean" off this flag alone will record a clean environment for a run that could not search it — use `completeness` for that.
-     */
-    completed_successfully: z
-      .boolean()
-      .describe(
-        'Whether this run is done with the report and it can be retired: true when nothing a later sweep would cover is missing. Derived from `completeness`: false only for `incomplete_retryable`, where repeating the run could cover what this one missed. True for `incomplete_final` as well as `complete`, because a deterministic gap returns identically every run, so retrying only re-spends the budget. A caller that writes "clean" off this flag alone will record a clean environment for a run that could not search it — use `completeness` for that.'
-      ),
-    /**
-     * The coordinator's own coverage gaps — input this run had to truncate, and a Tier 2 that was requested but could not run, or had nothing to run against. Not a copy of `tier1.incomplete` / `tier2.incomplete`, which the caller already has; this is the part of `completeness` that would otherwise reach the caller only as an enum, or on the Tier-1-only paths, not even that. Absent or empty means the coordinator itself found nothing to report here.
-     */
-    incomplete: z
-      .array(HuntIncompleteness)
-      .optional()
-      .describe(
-        "The coordinator's own coverage gaps — input this run had to truncate, and a Tier 2 that was requested but could not run, or had nothing to run against. Not a copy of `tier1.incomplete` / `tier2.incomplete`, which the caller already has; this is the part of `completeness` that would otherwise reach the caller only as an enum, or on the Tier-1-only paths, not even that. Absent or empty means the coordinator itself found nothing to report here."
-      ),
-    /**
-     * Up to 8 analyst next-step lines for a confirmed hit, grounded to this run's own SSE-visible entities. Absent when there is no confirmed hit or the run stopped before Tier 2.
-     */
-    recommendations: z
-      .array(z.string().min(1).max(2000))
-      .max(8)
-      .optional()
-      .describe(
-        "Up to 8 analyst next-step lines for a confirmed hit, grounded to this run's own SSE-visible entities. Absent when there is no confirmed hit or the run stopped before Tier 2."
-      ),
-    /**
-     * One clause for the run conclusion message: the outcome (confirmed hit or not) plus what each tier did.
-     */
-    headline: z
+    run_id: z
       .string()
-      .optional()
       .describe(
-        'One clause for the run conclusion message: the outcome (confirmed hit or not) plus what each tier did.'
+        "The caller's run id, or the one the route minted when the caller had no sweep to tie the run to."
       ),
+    state: z.literal('running'),
     /**
-     * The full hunt results narrative the hunt child writes to the Investigation: what was hunted, where and when, what each tier found, and why a tier did not run. Deterministic markdown derived from the structured fields, self-sufficient because the SSE attachment may not render everywhere.
+     * Id of the hidden attachment on the Investigation that the run updates to `{ state: completed, result }` or `{ state: failed, error }` when it finishes. Read it by this id; do not rebuild it.
      */
-    narrative: z
+    result_attachment_id: z
       .string()
-      .optional()
       .describe(
-        'The full hunt results narrative the hunt child writes to the Investigation: what was hunted, where and when, what each tier found, and why a tier did not run. Deterministic markdown derived from the structured fields, self-sufficient because the SSE attachment may not render everywhere.'
-      ),
-    /**
-     * Populated when `has_confirmed_hit` is true (Tier 1 environment hits or a Tier 2 executed required-index hit) and the request named a `report_id`: one entry per technique this run corroborated, meaning its ES|QL executed and returned required-index rows or a Tier 1 hit was attributed to it. A technique that was only proposed gets no entry of its own; when no technique was corroborated, a single report-scoped entry carries all of them under `hunt_result.tier2.behaviors`. The caller fans out over this array with ai.attachment.add, one call per entry; no templated fields.
-     */
-    sse: z
-      .array(
-        z.object({
-          attachment_id: z.string(),
-          data: z.object({}).catchall(z.unknown()),
-        })
-      )
-      .optional()
-      .describe(
-        'Populated when `has_confirmed_hit` is true (Tier 1 environment hits or a Tier 2 executed required-index hit) and the request named a `report_id`: one entry per technique this run corroborated, meaning its ES|QL executed and returned required-index rows or a Tier 1 hit was attributed to it. A technique that was only proposed gets no entry of its own; when no technique was corroborated, a single report-scoped entry carries all of them under `hunt_result.tier2.behaviors`. The caller fans out over this array with ai.attachment.add, one call per entry; no templated fields.'
-      ),
-    /**
-     * Present alongside `sse`: the hosts and users the SSE entries name, deduplicated across entries, ready for the investigations impact route. Ids are `host:<host.name>` or `user:<user.name>`. Capped at 50, half of what one Investigation's impact may hold, because every sweep of a report merges onto the same Investigation.
-     */
-    impacted_entities: z
-      .array(
-        z.object({
-          id: z.string().min(1).max(256),
-          name: z.string().min(1).max(512),
-          type: z.enum(['host', 'user']),
-        })
-      )
-      .max(50)
-      .optional()
-      .describe(
-        "Present alongside `sse`: the hosts and users the SSE entries name, deduplicated across entries, ready for the investigations impact route. Ids are `host:<host.name>` or `user:<user.name>`. Capped at 50, half of what one Investigation's impact may hold, because every sweep of a report merges onto the same Investigation."
+        'Id of the hidden attachment on the Investigation that the run updates to `{ state: completed, result }` or `{ state: failed, error }` when it finishes. Read it by this id; do not rebuild it.'
       ),
   })
 );

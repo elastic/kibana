@@ -18,6 +18,7 @@ import {
 import { BaseEventSchema } from '@kbn/workflows/spec/schema/common/base_event';
 import { AlertEventSchema } from '@kbn/workflows/spec/schema/triggers/alert_trigger_schema';
 import { isManualTrigger } from '@kbn/workflows/spec/schema/triggers/manual_trigger_schema';
+import { isFormTrigger } from '@kbn/workflows/spec/schema/triggers/form_trigger_schema';
 import { z } from '@kbn/zod/v4';
 import { inferZodType } from '../../zod/infer_zod_type';
 import type { WorkflowContextRegistry } from './registry';
@@ -30,7 +31,7 @@ function isZodObject(schema: z.ZodType): schema is z.ZodObject<z.ZodRawShape> {
  * Build event schema from workflow triggers: base (spaceId) + alert props when present + custom trigger event schemas.
  * Uses shape spread instead of deprecated Zod v4 .merge().
  */
-function buildEventSchemaFromTriggers(
+export function buildEventSchemaFromTriggers(
   registry: WorkflowContextRegistry,
   triggers: Array<{ type?: string }>,
   inputsZodSchema: z.ZodType<Record<string, unknown>>
@@ -111,9 +112,14 @@ export function getWorkflowContextSchema(
   const normalizedOutputs = normalizeFieldsToJsonSchema(outputs);
 
   const eventSchema = buildEventSchemaFromTriggers(registry, triggers ?? [], inputsZodSchema);
+  const formTrigger = (triggers ?? []).find(isFormTrigger);
 
   return DynamicWorkflowContextSchema.extend({
     inputs: inputsZodSchema,
+    // Form submissions are untrusted, so they get their own `form.inputs` key, apart from `inputs`.
+    ...(formTrigger && {
+      form: z.object({ inputs: buildFieldsZodValidator(formTrigger.inputs) }),
+    }),
     output: buildFieldsZodValidator(normalizedOutputs),
     consts: z.object({
       ...Object.fromEntries(

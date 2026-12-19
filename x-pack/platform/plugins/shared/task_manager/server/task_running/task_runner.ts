@@ -24,6 +24,7 @@ import type { Middleware } from '../lib/middleware';
 import type { Result } from '../lib/result_type';
 import { asErr, asOk, eitherAsync, isErr, isOk, mapErr, mapOk, unwrap } from '../lib/result_type';
 import { getExecutionContextRunner } from '../lib/execution_context';
+import { isTaskDocumentMissingError } from '../lib/is_task_not_found_error';
 import type { TaskMarkRunning, TaskRun, TaskTiming, TaskManagerStat } from '../task_events';
 import {
   asTaskRunEvent,
@@ -49,7 +50,7 @@ import type {
   TaskRunAsContext,
   TaskTypeGroup,
 } from '../task';
-import { isFailedRunResult, TaskStatus, TaskCost, getTaskCostFromInstance } from '../task';
+import { isFailedRunResult, TaskStatus, TaskCost } from '../task';
 import type { TaskTypeDictionary } from '../task_type_dictionary';
 import {
   createTaskRunError,
@@ -70,9 +71,10 @@ import {
 import type { TaskManagerConfig } from '../config';
 import type { ApiKeyStrategy } from '../api_key_strategy';
 import { taskManagerUiamTelemetry } from '../otel/uiam_telemetry';
+import { taskManagerMetricsTelemetry } from '../otel/task_metrics_telemetry';
 import { TaskValidator } from '../task_validator';
 import { getRetryDate, getTimeout } from '../lib/get_retry_at';
-import { getNextRunAt } from '../lib/get_next_run_at';
+import { getNextRunAt, getRRuleScheduleDurationMs } from '../lib/get_next_run_at';
 import { TaskErrorSource } from '../../common/constants';
 import { getExecutionId } from '../lib/get_execution_id';
 import { EVENT_LOG_ACTIONS, EventLogOutcomes } from '../constants';
@@ -305,8 +307,7 @@ export class TaskManagerRunner implements TaskRunner {
    *  Effective cost for this task (instance override, then definition, then Normal).
    */
   public get cost(): number {
-    const instanceCost = getTaskCostFromInstance(this.instance.task.cost);
-    return instanceCost ?? this.definition?.cost ?? TaskCost.Normal;
+    return this.instance.task.cost ?? this.definition?.cost ?? TaskCost.Normal;
   }
 
   /**
@@ -414,7 +415,7 @@ export class TaskManagerRunner implements TaskRunner {
         const makeTaskTiming = (): TaskTiming => ({
           start: startedAt.getTime(),
           stop: Date.now(),
-          eventLoopBlockMs: stopEventLoopMonitoring(),
+          ...stopEventLoopMonitoring(),
         });
         this.logTaskRunStartEvent(this.instance.task, startedAt);
 
@@ -443,12 +444,9 @@ export class TaskManagerRunner implements TaskRunner {
           executionUuid: this.uuid,
         });
 
-        this.onTaskEvent(
-          asTaskManagerStatEvent(
-            'runDelay',
-            asOk(getTaskDelayInSeconds(this.instance.task.scheduledAt))
-          )
-        );
+        const runDelaySeconds = getTaskDelayInSeconds(this.instance.task.scheduledAt);
+        this.onTaskEvent(asTaskManagerStatEvent('runDelay', asOk(runDelaySeconds)));
+        taskManagerMetricsTelemetry.recordTaskRunDelay(runDelaySeconds);
 
         // For long running tasks, update retryAt on an interval to allow for quicker task recovery
         const stopUpdatingLongRunningTasks =
@@ -587,8 +585,8 @@ export class TaskManagerRunner implements TaskRunner {
             err instanceof Error
               ? String(err)
               : typeof err === 'object' && err !== null
-              ? JSON.stringify(err)
-              : String(err);
+                ? JSON.stringify(err)
+                : String(err);
           this.logger.error(`Task ${this} failed: ${errorMessage}`, {
             tags: [this.taskType, this.instance.task.id, 'task-run-failed', `${errorSource}-error`],
             error: { stack_trace: err instanceof Error ? err.stack : undefined },
@@ -828,15 +826,19 @@ export class TaskManagerRunner implements TaskRunner {
   }
 
   private shouldUpdateExpiredTask(): boolean {
-    if (!this.instance.task.schedule || !this.instance.task.schedule.interval) {
-      // if the task does not have a schedule interval, we will not update it on timeout
-      return false;
+    const { interval, rrule } = this.instance.task.schedule ?? {};
+    const timeoutDuration = parseIntervalAsMillisecond(this.timeout);
+
+    if (interval) {
+      return parseIntervalAsMillisecond(interval) > timeoutDuration;
     }
 
-    const timeoutDuration = parseIntervalAsMillisecond(this.timeout);
-    const scheduleDuration = parseIntervalAsMillisecond(this.instance.task.schedule.interval);
+    if (rrule) {
+      return getRRuleScheduleDurationMs(rrule, this.instance.task.runAt) > timeoutDuration;
+    }
 
-    return scheduleDuration > timeoutDuration;
+    // if the task does not have a schedule, we will not update it on timeout
+    return false;
   }
 
   private rescheduleFailedRun = (
@@ -922,7 +924,7 @@ export class TaskManagerRunner implements TaskRunner {
           );
           const updatedTaskSchedule = scheduleChangedDuringRun
             ? this.instance.task.schedule
-            : reschedule ?? this.instance.task.schedule;
+            : (reschedule ?? this.instance.task.schedule);
           const nextRunAtForSchedule = (schedule?: IntervalSchedule | RruleSchedule) =>
             getNextRunAt(
               {
@@ -1027,6 +1029,12 @@ export class TaskManagerRunner implements TaskRunner {
               logger: this.logger,
               getRunAtForSchedule,
             });
+          } else if (isTaskDocumentMissingError(error)) {
+            // The task was removed while it was running, so there is nothing left to update.
+            this.logger.debug(
+              `Task ${this} was removed while it was running, skipping the update after the run`,
+              { tags: [this.id, this.taskType] }
+            );
           } else {
             throw error;
           }
@@ -1037,10 +1045,10 @@ export class TaskManagerRunner implements TaskRunner {
     return fieldUpdates.status === TaskStatus.Failed
       ? TaskRunResult.Failed
       : fieldUpdates.status === TaskStatus.ShouldDelete
-      ? TaskRunResult.Deleted
-      : hasTaskRunFailed
-      ? TaskRunResult.SuccessRescheduled
-      : TaskRunResult.RetryScheduled;
+        ? TaskRunResult.Deleted
+        : hasTaskRunFailed
+          ? TaskRunResult.SuccessRescheduled
+          : TaskRunResult.RetryScheduled;
   }
 
   private async processResultWhenDone(): Promise<TaskRunResult> {
@@ -1177,11 +1185,11 @@ export class TaskManagerRunner implements TaskRunner {
       }
     );
 
-    const { eventLoopBlockMs = 0 } = taskTiming;
+    const { eventLoopBlockMs = 0, eventLoopBlockedTotalMs = 0 } = taskTiming;
     const taskLabel = `${this.taskType} ${this.instance.task.id}`;
     if (eventLoopBlockMs > this.config.event_loop_delay.warn_threshold) {
       this.logger.warn(
-        `event loop blocked for at least ${eventLoopBlockMs} ms while running task ${taskLabel}`,
+        `event loop blocked for at least ${eventLoopBlockMs} ms while running task ${taskLabel} (total blocked time ${eventLoopBlockedTotalMs} ms)`,
         {
           tags: [this.taskType, taskLabel, 'event-loop-blocked'],
         }
@@ -1317,6 +1325,14 @@ export class TaskManagerRunner implements TaskRunner {
   ): void {
     const runDurationNs = millisToNanos(taskTiming.stop - taskTiming.start);
     const scheduleDelayNs = millisToNanos(taskTiming.start - task.scheduledAt.getTime());
+    const { eventLoopBlockMs, eventLoopBlockedTotalMs } = taskTiming;
+    const eventLoop =
+      eventLoopBlockMs != null && eventLoopBlockedTotalMs != null
+        ? {
+            max_delay: millisToNanos(eventLoopBlockMs),
+            blocked_duration: millisToNanos(eventLoopBlockedTotalMs),
+          }
+        : undefined;
     const errorDetails = error
       ? {
           message: error.message,
@@ -1339,6 +1355,7 @@ export class TaskManagerRunner implements TaskRunner {
           scheduled: task.scheduledAt.toISOString(),
           schedule_delay: scheduleDelayNs,
           execution: { uuid: this.uuid },
+          ...(eventLoop ? { event_loop: eventLoop } : {}),
           ...(this.taskRunEventCustomFields ? { data: this.taskRunEventCustomFields } : {}),
         },
       },

@@ -336,6 +336,8 @@ export const runFunctionsValidationSuite = (setup: Setup) => {
               ]);
             });
 
+            // `validateCommandArguments` does not unwrap a top-level inline cast, so the inner
+            // function call is never validated (nested casts are handled by `validateFunction`)
             it.skip('validates a top-level function within an inline cast', async () => {
               setTestFunctions([
                 {
@@ -835,6 +837,16 @@ export const runFunctionsValidationSuite = (setup: Setup) => {
           'Function TSDB_INCOMPATIBLE_AGG is not supported in time series (TS) pipelines',
         ]);
         await expectErrors('FROM a_index | STATS TSDB_INCOMPATIBLE_AGG()', []);
+      });
+
+      it('accepts a bare counter in a TS STATS aggregate via the implicit conversion', async () => {
+        const { expectErrors } = await setup();
+
+        await expectErrors('TS a_index | STATS AVG(counterDoubleField)', []);
+        await expectErrors('TS a_index | STATS AVG(LAST_OVER_TIME(counterDoubleField))', []);
+        await expectErrors('FROM a_index | STATS AVG(counterDoubleField)', [
+          getNoValidCallSignatureError('avg', ['counter_double']),
+        ]);
       });
     });
 

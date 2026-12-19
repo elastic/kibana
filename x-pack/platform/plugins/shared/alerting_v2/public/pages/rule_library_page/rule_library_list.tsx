@@ -6,13 +6,7 @@
  */
 
 import React, { useMemo } from 'react';
-import {
-  EuiBadge,
-  EuiEmptyPrompt,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiLoadingSpinner,
-} from '@elastic/eui';
+import { EuiBadge, EuiEmptyPrompt, EuiFlexGroup, EuiFlexItem, EuiLink } from '@elastic/eui';
 import {
   ContentList,
   ContentListFooter,
@@ -20,12 +14,17 @@ import {
   ContentListTable,
   ContentListToolbar,
 } from '@kbn/content-list';
-import type { ContentListItem, ContentListItemConfig } from '@kbn/content-list';
+import type {
+  ContentListFeatures,
+  ContentListItem,
+  ContentListItemConfig,
+} from '@kbn/content-list';
 import { useService } from '@kbn/core-di-browser';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
+import type { RuleTemplateResponse } from '@kbn/alerting-v2-schemas';
+import { useAlertingLocators } from '../../application/locator_context';
 import { RULE_TEMPLATES_CONTENT_LIST_ID } from '../../constants';
-import { useInstallRuleTemplate } from '../../hooks/use_install_rule_template';
 import { UserCapabilities } from '../../services/user_capabilities';
 import {
   useRuleTemplatesDataSource,
@@ -36,45 +35,80 @@ import { RuleTemplateTagsFilter, RULE_LIBRARY_FEATURES_FIELDS } from './rule_lib
 
 const { Column, Action } = ContentListTable;
 
+const RULE_LIBRARY_FEATURES: ContentListFeatures = {
+  sorting: {
+    initialSort: { field: 'name', direction: 'asc' },
+    fields: [
+      {
+        field: 'name',
+        name: i18n.translate('xpack.alertingV2.ruleLibrary.sort.name', {
+          defaultMessage: 'Name',
+        }),
+      },
+    ],
+  },
+  pagination: { initialPageSize: 20 },
+  search: true,
+  selection: false,
+  fields: RULE_LIBRARY_FEATURES_FIELDS,
+};
+
 const RULE_LIBRARY_LIST_TITLE = i18n.translate('xpack.alertingV2.ruleLibrary.pageTitle', {
   defaultMessage: 'Rule library',
 });
 
-const INSTALL_ACTION_NAME = i18n.translate('xpack.alertingV2.ruleLibrary.installButtonLabel', {
-  defaultMessage: 'Install',
+const CREATE_ACTION_NAME = i18n.translate('xpack.alertingV2.ruleLibrary.createButtonLabel', {
+  defaultMessage: 'Create',
 });
 
-const INSTALL_RESTRICTED_REASON = i18n.translate(
-  'xpack.alertingV2.ruleLibrary.installRestrictedTooltip',
+const CREATE_RESTRICTED_REASON = i18n.translate(
+  'xpack.alertingV2.ruleLibrary.createRestrictedTooltip',
   {
-    defaultMessage: 'You do not have permission to install rule templates',
+    defaultMessage: 'You do not have permission to create rules from templates',
   }
 );
 
 const toTemplate = (item: ContentListItem) => (item as RuleTemplateContentListItem).template;
 
-export const RuleLibraryList = () => {
+export interface RuleLibraryListProps {
+  onCreateFromTemplate: (template: RuleTemplateResponse) => void;
+}
+
+export const RuleLibraryList = ({ onCreateFromTemplate }: RuleLibraryListProps) => {
   const canWrite = useService(UserCapabilities).canWrite('rules');
+  const { rulesLocators } = useAlertingLocators();
   const dataSource = useRuleTemplatesDataSource();
-  const {
-    mutate: installTemplate,
-    isLoading: isInstalling,
-    variables: installingTemplate,
-  } = useInstallRuleTemplate();
 
   const itemConfig = useMemo(
     (): ContentListItemConfig => ({
       actions: {
-        install: {
+        create: {
           onItemAction: (item) => {
-            installTemplate(toTemplate(item));
+            onCreateFromTemplate(toTemplate(item));
           },
-          restriction: canWrite ? undefined : () => INSTALL_RESTRICTED_REASON,
+          restriction: canWrite ? undefined : () => CREATE_RESTRICTED_REASON,
         },
       },
     }),
-    [canWrite, installTemplate]
+    [canWrite, onCreateFromTemplate]
   );
+
+  const renderRuleCount = (item: ContentListItem) => {
+    const { id: templateId, rule_count: ruleCount } = toTemplate(item);
+    if (ruleCount === undefined) return null;
+    if (ruleCount === 0) return ruleCount;
+
+    return (
+      <EuiLink
+        href={rulesLocators.getRedirectUrl({ derivedFromTemplateId: templateId })}
+        target="_blank"
+        rel="noopener noreferrer"
+        data-test-subj="ruleLibraryRuleCountLink"
+      >
+        {ruleCount}
+      </EuiLink>
+    );
+  };
 
   const emptyState = (
     <EuiEmptyPrompt
@@ -116,29 +150,7 @@ export const RuleLibraryList = () => {
       }}
       dataSource={dataSource}
       item={itemConfig}
-      features={{
-        sorting: {
-          initialSort: { field: 'name', direction: 'asc' },
-          fields: [
-            {
-              field: 'name',
-              name: i18n.translate('xpack.alertingV2.ruleLibrary.sort.name', {
-                defaultMessage: 'Name',
-              }),
-            },
-            {
-              field: 'tags',
-              name: i18n.translate('xpack.alertingV2.ruleLibrary.sort.tags', {
-                defaultMessage: 'Tags',
-              }),
-            },
-          ],
-        },
-        pagination: { initialPageSize: 20 },
-        search: true,
-        selection: false,
-        fields: RULE_LIBRARY_FEATURES_FIELDS,
-      }}
+      features={RULE_LIBRARY_FEATURES}
     >
       <ContentList emptyState={emptyState} data-test-subj="ruleLibraryList">
         <ContentListToolbar>
@@ -151,7 +163,7 @@ export const RuleLibraryList = () => {
           scrollableInline
           responsiveBreakpoint={false}
         >
-          <Column.Name showDescription width="40em" />
+          <Column.Name field="name" showDescription width="40em" />
           <Column
             id="tags"
             name={i18n.translate('xpack.alertingV2.ruleLibrary.column.tags', {
@@ -173,22 +185,22 @@ export const RuleLibraryList = () => {
               );
             }}
           />
+          <Column
+            id="ruleCount"
+            name={i18n.translate('xpack.alertingV2.ruleLibrary.column.ruleCount', {
+              defaultMessage: 'Rules',
+            })}
+            width="6em"
+            render={renderRuleCount}
+          />
           <Column.Actions width="14em" sticky={false}>
             <Action
-              id="install"
-              name={(item: ContentListItem) =>
-                isInstalling && installingTemplate?.id === item.id ? (
-                  <EuiLoadingSpinner size="m" data-test-subj="ruleLibraryInstallLoading" />
-                ) : (
-                  INSTALL_ACTION_NAME
-                )
-              }
-              description={INSTALL_ACTION_NAME}
+              id="create"
+              name={CREATE_ACTION_NAME}
+              description={CREATE_ACTION_NAME}
               type="button"
-              enabled={(item: ContentListItem) =>
-                canWrite && !(isInstalling && installingTemplate?.id === item.id)
-              }
-              data-test-subj="ruleLibraryInstallAction"
+              enabled={(item: ContentListItem) => canWrite}
+              data-test-subj="ruleLibraryCreateAction"
             />
           </Column.Actions>
         </ContentListTable>

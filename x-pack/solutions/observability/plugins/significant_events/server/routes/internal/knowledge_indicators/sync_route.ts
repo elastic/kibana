@@ -8,12 +8,14 @@
 import { z } from '@kbn/zod/v4';
 import { NIGHTSHIFT_API_PRIVILEGES } from '@kbn/nightshift-shared';
 import { createServerRoute } from '../../create_server_route';
+import { assertNightshiftSpace } from '../../../lib/assert_nightshift_space';
 import { assertSignificantEventsAccess } from '../../utils/assert_significant_events_access';
 import {
   reconcileSourceCatalog,
   retireSourceDetections,
   reconcileSourceRevision,
-  resetSourceKnowledge,
+  retireDeletedSource,
+  isRetryableConflict,
   applySourceEnabled,
 } from './reconcile_source_catalog';
 
@@ -47,6 +49,7 @@ export const streamsWithIndicatorsRoute = createServerRoute({
     server,
     workflowClients,
     maintenanceService,
+    logger,
   }): Promise<StreamsWithIndicatorsResponse> => {
     const {
       getKnowledgeIndicatorClient,
@@ -71,6 +74,7 @@ export const streamsWithIndicatorsRoute = createServerRoute({
       onboardingClient: workflowClients.streamsKIsOnboardingClient,
       maintenanceService,
       request,
+      logger,
     });
     const enabledSourceIds = new Set(
       sources.filter((source) => source.enabled).map((source) => source.id)
@@ -96,6 +100,7 @@ const reconcileSourceRoute = createServerRoute({
     workflowClients,
     maintenanceService,
     server,
+    logger,
   }): Promise<{ reconciled: boolean }> => {
     const {
       licensing,
@@ -117,17 +122,35 @@ const reconcileSourceRoute = createServerRoute({
     if (!source) {
       // Detections first: the rules and indicators removed below are how a later sweep finds this
       // id, so a failed marker write must leave them in place for the retry.
-      await retireSourceDetections({ sourceId: params.path.sourceId, getDetectionClient });
-      await resetSourceKnowledge({
-        source: { id: params.path.sourceId, slug: params.body.sourceSlug },
-        kiClient,
-        onboardingClient,
-        sourceKnowledgeState,
-        request,
-      });
+      try {
+        await retireSourceDetections({ sourceId: params.path.sourceId, getDetectionClient });
+        await retireDeletedSource({
+          source: { id: params.path.sourceId, slug: params.body.sourceSlug },
+          kiClient,
+          onboardingClient,
+          sourceKnowledgeState,
+          request,
+        });
+      } catch (error) {
+        // The source is already deleted: the next sync sweep retries this cleanup. A held lease is
+        // expected while a write finishes, so it is not reported as an error.
+        const message = `Failed to clean up the knowledge of deleted source ${params.path.sourceId}: ${error}`;
+        if (isRetryableConflict(error)) {
+          logger.warn(message);
+        } else {
+          logger.error(message);
+        }
+        throw error;
+      }
       return { reconciled: true };
     }
-    await reconcileSourceRevision({
+    // Exempt from the route space gate so a source deleted or disabled outside a Nightshift space
+    // is still retired. A disabled source schedules no onboarding and gets its rules turned off;
+    // an enabled one would turn work on, so it is refused there.
+    if (source.enabled) {
+      await assertNightshiftSpace(request.spaceId);
+    }
+    const scheduleOnboarding = await reconcileSourceRevision({
       source,
       sourcesClient,
       kiClient,
@@ -146,6 +169,7 @@ const reconcileSourceRoute = createServerRoute({
       getMaintenanceState: () => maintenanceService.getState({ request }),
       request,
     });
+    await scheduleOnboarding?.();
     return { reconciled: true };
   },
 });

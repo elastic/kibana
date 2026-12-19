@@ -41,16 +41,13 @@
     {
       "groupName": "webpack",
       "matchDepNames": [
-        "autoprefixer",
         "clean-webpack-plugin",
         "css-loader",
-        "mini-css-extract-plugin",
         "sass-loader",
         "style-loader",
         "val-loader",
         "webpack",
         "webpack-cli",
-        "webpack-dev-server",
         "webpack-merge"
       ],
       "reviewers": ["team:kibana-operations"],
@@ -133,8 +130,7 @@
         "table",
         "cache-manager",
         "cache-manager-fs-hash",
-        "keyv",
-        "@types/cache-manager-fs-hash"
+        "keyv"
       ],
       "reviewers": ["team:search-ml-ux"],
       "matchBaseBranches": ["main"],
@@ -166,10 +162,8 @@
         "playwright",
         "pngjs",
         "rxjs-marbles",
-        "sharp",
         "superagent",
-        "supertest",
-        "xmlbuilder"
+        "supertest"
       ],
       "reviewers": ["team:appex-qa"],
       "matchBaseBranches": ["main"],
@@ -328,7 +322,8 @@
         "@types/react",
         "@types/react-dom",
         "@types/react-test-renderer",
-        "csstype"
+        "csstype",
+        "react-element-to-jsx-string"
       ],
       "reviewers": ["team:appex-sharedux"],
       "matchBaseBranches": ["main"],
@@ -345,14 +340,6 @@
     },
     {
       "matchDepNames": ["react-fast-compare"],
-      "reviewers": ["team:appex-sharedux"],
-      "matchBaseBranches": ["main"],
-      "addLabels": ["Team:SharedUX"],
-      "enabled": true,
-      "minimumReleaseAge": "14 days"
-    },
-    {
-      "matchDepNames": ["react-element-to-jsx-string"],
       "reviewers": ["team:appex-sharedux"],
       "matchBaseBranches": ["main"],
       "addLabels": ["Team:SharedUX"],
@@ -404,7 +391,7 @@
     },
     {
       "groupName": "markdown-it",
-      "matchDepNames": ["markdown-it", "@types/markdown-it"],
+      "matchDepNames": ["markdown-it"],
       "reviewers": ["team:appex-sharedux"],
       "matchBaseBranches": ["main"],
       "addLabels": ["Team:SharedUX"],
@@ -425,7 +412,13 @@
       "matchDepNames": [
         "monaco-yaml",
         "monaco-editor",
-        "monaco-promql"
+        "monaco-promql",
+        "@codemirror/autocomplete",
+        "@codemirror/language",
+        "@codemirror/lint",
+        "@codemirror/state",
+        "@codemirror/view",
+        "@lezer/common"
       ],
       "reviewers": ["team:appex-sharedux"],
       "matchBaseBranches": ["main"],
@@ -473,8 +466,7 @@
       "matchDepNames": ["redux-toolkit-v1"],
       "reviewers": [
         "team:kibana-dashboards",
-        "team:security-investigations",
-        "team:security-threat-hunting"
+        "team:security-investigations"
       ],
       "matchBaseBranches": ["main"],
       "enabled": true,
@@ -508,13 +500,11 @@
       "groupName": "@elastic/fleet dependencies",
       "matchDepNames": [
         "exponential-backoff",
-        "js-search",
         "openpgp",
         "remark-gfm",
         "rehype-raw",
         "rehype-sanitize",
-        "yaml",
-        "@types/js-search"
+        "yaml"
       ],
       "reviewers": ["team:streams-ui"],
       "matchBaseBranches": ["main"],
@@ -549,16 +539,19 @@
     },
     {
       "groupName": "@elastic/contextual-security-apps dependencies",
-      "matchDepNames": [
-        "@mswjs/http-middleware",
-        "@types/byte-size",
-        "byte-size",
-        "msw",
-        "@xterm/xterm"
-      ],
-      "reviewers": ["team:contextual-security-apps"],
+      "matchDepNames": ["@types/byte-size", "byte-size", "@xterm/xterm"],
+      "reviewers": ["team:contextual-security-apps", "team:siem-beacon"],
       "matchBaseBranches": ["main"],
       "addLabels": ["Team:Cloud Security"],
+      "enabled": true,
+      "minimumReleaseAge": "14 days"
+    },
+    {
+      "groupName": "msw",
+      "matchDepNames": ["@msw/serve", "msw"],
+      "reviewers": ["team:contextual-security-apps", "team:siem-beacon"],
+      "matchBaseBranches": ["main"],
+      "labels": ["release_note:skip", "backport:skip", "Team:Cloud Security"],
       "enabled": true,
       "minimumReleaseAge": "14 days"
     },
@@ -668,7 +661,8 @@
         "diff",
         "fastest-levenshtein",
         "usng.js",
-        "react-reverse-portal"
+        "react-reverse-portal",
+        "tabbable"
       ],
       "reviewers": ["team:kibana-discover"],
       "matchBaseBranches": ["main"],
@@ -705,7 +699,7 @@
     },
     {
       "groupName": "react-virtualized",
-      "matchDepNames": ["react-virtualized", "@types/react-virtualized"],
+      "matchDepNames": ["react-virtualized"],
       "reviewers": ["team:kibana-management", "team:streams-ui"],
       "matchBaseBranches": ["main"],
       "addLabels": ["Team:Kibana Management", "Team:Monitoring"],
@@ -726,7 +720,7 @@
       "matchDepNames": ["@elastic/charts"],
       "reviewers": ["team:kibana-dashboards", "markov00", "nickofthyme"],
       "matchBaseBranches": ["main"],
-      "labels": ["release_note:skip", "backport:skip", "Team:Visualizations"],
+      "labels": ["release_note:skip", "backport:skip", "Team:Dashboards"],
       "enabled": true
     },
     {
@@ -768,11 +762,31 @@
     {
       "groupName": "LaunchDarkly",
       "matchDepNames": [
-        "@openfeature/launchdarkly-client-provider",
-        "@launchdarkly/js-client-sdk",
         "@launchdarkly/node-server-sdk",
         "@launchdarkly/openfeature-node-server"
       ],
+      "reviewers": ["team:kibana-security", "team:kibana-core"],
+      "matchBaseBranches": ["main"],
+      "labels": ["release_note:skip", "backport:skip", "Team:Security", "Team:Core"],
+      "minimumReleaseAge": "14 days",
+      "enabled": true
+    },
+    {
+      "groupName": "ConfigCat",
+      "matchDepNames": [
+        "@configcat/sdk",
+        "@openfeature/config-cat-core",
+        "@openfeature/config-cat-provider"
+      ],
+      "reviewers": ["team:kibana-security", "team:kibana-core"],
+      "matchBaseBranches": ["main"],
+      "labels": ["release_note:skip", "backport:skip", "Team:Security", "Team:Core"],
+      "minimumReleaseAge": "14 days",
+      "enabled": true
+    },
+    {
+      "groupName": "Confidence",
+      "matchDepNames": ["@spotify-confidence/openfeature-server-provider-local"],
       "reviewers": ["team:kibana-security", "team:kibana-core"],
       "matchBaseBranches": ["main"],
       "labels": ["release_note:skip", "backport:skip", "Team:Security", "Team:Core"],
@@ -791,7 +805,12 @@
     },
     {
       "groupName": "OpenFeature",
-      "matchDepNames": ["@openfeature/core", "@openfeature/server-sdk", "@openfeature/web-sdk"],
+      "matchDepNames": [
+        "@openfeature/core",
+        "@openfeature/ofrep-web-provider",
+        "@openfeature/server-sdk",
+        "@openfeature/web-sdk"
+      ],
       "reviewers": ["team:kibana-security", "team:kibana-core"],
       "matchBaseBranches": ["main"],
       "labels": ["release_note:skip", "backport:skip", "Team:Security", "Team:Core"],
@@ -804,7 +823,8 @@
         "elastic-apm-node",
         "@elastic/apm-rum",
         "@elastic/apm-rum-react",
-        "@elastic/apm-rum-core"
+        "@elastic/apm-rum-core",
+        "@elastic/opentelemetry-browser"
       ],
       "reviewers": ["team:kibana-core"],
       "matchBaseBranches": ["main"],
@@ -962,21 +982,6 @@
       "enabled": true
     },
     {
-      "groupName": "prettier",
-      "matchDepNames": [
-        "prettier",
-        "eslint-plugin-prettier",
-        "eslint-config-prettier",
-        "@types/prettier"
-      ],
-      "reviewers": ["team:kibana-operations"],
-      "matchBaseBranches": ["main"],
-      "addLabels": ["Team:Operations"],
-      "minimumReleaseAge": "14 days",
-      "allowedVersions": "<3.0",
-      "enabled": true
-    },
-    {
       "groupName": "eslint",
       "matchDepNames": [
         "@typescript-eslint/eslint-plugin",
@@ -990,17 +995,12 @@
         "@eslint-community/eslint-plugin-eslint-comments",
         "eslint-plugin-formatjs",
         "eslint-plugin-import",
-        "eslint-plugin-jest",
-        "eslint-plugin-jsx-a11y",
         "eslint-plugin-mocha",
         "eslint-plugin-no-unsanitized",
         "eslint-plugin-n",
         "eslint-plugin-playwright",
         "eslint-plugin-react",
-        "eslint-plugin-react-hooks",
-        "eslint-plugin-react-perf",
         "eslint-plugin-testing-library",
-        "eslint-traverse",
         "@types/eslint"
       ],
       "matchUpdateTypes": ["minor", "patch"],
@@ -1087,6 +1087,15 @@
       "enabled": true
     },
     {
+      "groupName": "react-jsonschema-form",
+      "matchDepNames": ["@rjsf/core", "@rjsf/utils"],
+      "reviewers": ["team:workflows-eng"],
+      "matchBaseBranches": ["main"],
+      "addLabels": ["Team:One Workflow"],
+      "minimumReleaseAge": "14 days",
+      "enabled": true
+    },
+    {
       "groupName": "workflow-yaml",
       "matchDepNames": [
         "@hey-api/openapi-ts",
@@ -1098,6 +1107,11 @@
       "addLabels": ["Team:One Workflow"],
       "minimumReleaseAge": "14 days",
       "enabled": true
+    },
+    {
+      "description": "openapi-ts >= 0.91 is ESM-only and drops combined *_request schemas; the workflow connector codegen needs migrating first",
+      "matchDepNames": ["@hey-api/openapi-ts"],
+      "allowedVersions": "<0.91.0"
     },
     {
       "groupName": "jszip",
@@ -1161,7 +1175,7 @@
     },
     {
       "groupName": "postcss",
-      "matchDepNames": ["postcss", "postcss-scss", "postcss-loader"],
+      "matchDepNames": ["postcss", "postcss-scss"],
       "reviewers": ["team:kibana-operations"],
       "matchBaseBranches": ["main"],
       "addLabels": ["Team:Operations"],
@@ -1227,7 +1241,7 @@
       "matchDepNames": ["jquery", "@types/jquery"],
       "reviewers": ["team:kibana-dashboards"],
       "matchBaseBranches": ["main"],
-      "addLabels": ["Team:Visualizations"],
+      "addLabels": ["Team:Dashboards"],
       "minimumReleaseAge": "14 days",
       "enabled": true
     },
@@ -1236,7 +1250,7 @@
       "matchDepNames": ["memoize-one"],
       "reviewers": ["team:kibana-dashboards"],
       "matchBaseBranches": ["main"],
-      "addLabels": ["Team:Visualizations"],
+      "addLabels": ["Team:Dashboards"],
       "minimumReleaseAge": "14 days",
       "enabled": true
     },
@@ -1245,7 +1259,7 @@
       "matchDepNames": ["chroma-js", "@types/chroma-js"],
       "reviewers": ["team:kibana-dashboards"],
       "matchBaseBranches": ["main"],
-      "labels": ["release_note:skip", "backport:skip", "Feature:Vega", "Team:Visualizations"],
+      "labels": ["release_note:skip", "backport:skip", "Feature:Vega", "Team:Dashboards"],
       "minimumReleaseAge": "14 days",
       "enabled": true
     },
@@ -1254,7 +1268,7 @@
       "matchDepNames": ["@types/hjson", "hjson"],
       "reviewers": ["team:kibana-dashboards", "team:streams-ui"],
       "matchBaseBranches": ["main"],
-      "addLabels": ["Feature:Vega", "Team:Visualizations"],
+      "addLabels": ["Feature:Vega", "Team:Dashboards"],
       "minimumReleaseAge": "14 days",
       "enabled": true
     },
@@ -1270,8 +1284,17 @@
       ],
       "reviewers": ["team:kibana-dashboards"],
       "matchBaseBranches": ["main"],
-      "labels": ["release_note:skip", "backport:skip", "Feature:Vega", "Team:Visualizations"],
+      "labels": ["release_note:skip", "backport:skip", "Feature:Vega", "Team:Dashboards"],
       "dependencyDashboardApproval": true,
+      "minimumReleaseAge": "14 days",
+      "enabled": true
+    },
+    {
+      "groupName": "d3-hierarchy",
+      "matchDepNames": ["d3-hierarchy", "@types/d3-hierarchy"],
+      "reviewers": ["team:context-eng"],
+      "matchBaseBranches": ["main"],
+      "labels": ["release_note:skip", "backport:skip"],
       "minimumReleaseAge": "14 days",
       "enabled": true
     },
@@ -1297,7 +1320,7 @@
       ],
       "reviewers": ["team:kibana-dashboards"],
       "matchBaseBranches": ["main"],
-      "addLabels": ["Feature:Vega", "Team:Visualizations"],
+      "addLabels": ["Feature:Vega", "Team:Dashboards"],
       "minimumReleaseAge": "14 days",
       "enabled": true
     },
@@ -1362,26 +1385,8 @@
       "enabled": true
     },
     {
-      "groupName": "package.json/pnpm-lock.yaml utils",
-      "matchDepNames": ["sort-package-json"],
-      "reviewers": ["team:kibana-operations"],
-      "matchBaseBranches": ["main"],
-      "addLabels": ["Team:Operations"],
-      "minimumReleaseAge": "14 days",
-      "enabled": true
-    },
-    {
-      "groupName": "borc",
-      "matchDepNames": ["borc"],
-      "reviewers": ["team:kibana-operations"],
-      "matchBaseBranches": ["main"],
-      "addLabels": ["Team:Operations"],
-      "minimumReleaseAge": "14 days",
-      "enabled": true
-    },
-    {
-      "groupName": "cssnano",
-      "matchDepNames": ["cssnano", "cssnano-preset-default"],
+      "groupName": "cbor2",
+      "matchDepNames": ["cbor2"],
       "reviewers": ["team:kibana-operations"],
       "matchBaseBranches": ["main"],
       "addLabels": ["Team:Operations"],
@@ -1398,20 +1403,11 @@
       "enabled": true
     },
     {
-      "groupName": "dnd-kit",
-      "matchDepNames": ["@dnd-kit/core", "@dnd-kit/sortable", "@dnd-kit/utilities"],
-      "reviewers": ["team:kibana-dashboards"],
-      "matchBaseBranches": ["main"],
-      "addLabels": ["Team:Presentation"],
-      "minimumReleaseAge": "14 days",
-      "enabled": true
-    },
-    {
       "groupName": "@elastic/ems client",
       "matchDepNames": ["@elastic/ems-client"],
       "reviewers": ["team:kibana-dashboards"],
       "matchBaseBranches": ["main"],
-      "addLabels": ["Team:Presentation"],
+      "addLabels": ["Team:Dashboards"],
       "minimumReleaseAge": "14 days",
       "enabled": true
     },
@@ -1420,7 +1416,7 @@
       "matchDepNames": ["@loaders.gl/core", "@loaders.gl/json", "@loaders.gl/shapefile"],
       "reviewers": ["team:kibana-dashboards"],
       "matchBaseBranches": ["main"],
-      "addLabels": ["Team:Presentation"],
+      "addLabels": ["Team:Dashboards"],
       "minimumReleaseAge": "14 days",
       "enabled": true
     },
@@ -1429,7 +1425,7 @@
       "matchDepNames": ["@mapbox/mapbox-gl-draw"],
       "reviewers": ["team:kibana-dashboards"],
       "matchBaseBranches": ["main"],
-      "addLabels": ["Team:Presentation"],
+      "addLabels": ["Team:Dashboards"],
       "minimumReleaseAge": "14 days",
       "enabled": true,
       "allowedVersions": "<1.5.0"
@@ -1439,7 +1435,7 @@
       "matchDepNames": ["@mapbox/mapbox-gl-rtl-text"],
       "reviewers": ["team:kibana-dashboards"],
       "matchBaseBranches": ["main"],
-      "addLabels": ["Team:Presentation"],
+      "addLabels": ["Team:Dashboards"],
       "minimumReleaseAge": "14 days",
       "enabled": true,
       "allowedVersions": "<0.3.0"
@@ -1449,7 +1445,7 @@
       "matchDepNames": ["@mapbox/vector-tile", "@types/mapbox__vector-tile"],
       "reviewers": ["team:kibana-dashboards"],
       "matchBaseBranches": ["main"],
-      "addLabels": ["Team:Presentation"],
+      "addLabels": ["Team:Dashboards"],
       "minimumReleaseAge": "14 days",
       "enabled": true,
       "allowedVersions": "<2.0.0"
@@ -1460,7 +1456,7 @@
       "matchDepNames": ["@mapbox/mapbox-gl-supported"],
       "reviewers": ["team:kibana-dashboards"],
       "matchBaseBranches": ["main"],
-      "addLabels": ["Team:Presentation"],
+      "addLabels": ["Team:Dashboards"],
       "minimumReleaseAge": "14 days",
       "enabled": true,
       "allowedVersions": "<3.0.0"
@@ -1475,7 +1471,7 @@
       ],
       "reviewers": ["team:kibana-dashboards"],
       "matchBaseBranches": ["main"],
-      "addLabels": ["Team:Presentation"],
+      "addLabels": ["Team:Dashboards"],
       "minimumReleaseAge": "14 days",
       "enabled": true
     },
@@ -1484,7 +1480,7 @@
       "matchDepNames": ["jsts", "pbf", "@types/flot", "@types/pbf"],
       "reviewers": ["team:kibana-dashboards"],
       "matchBaseBranches": ["main"],
-      "addLabels": ["Team:Presentation"],
+      "addLabels": ["Team:Dashboards"],
       "minimumReleaseAge": "14 days",
       "enabled": true
     },
@@ -1498,7 +1494,7 @@
       ],
       "reviewers": ["team:kibana-dashboards"],
       "matchBaseBranches": ["main"],
-      "addLabels": ["Team:Presentation"],
+      "addLabels": ["Team:Dashboards"],
       "minimumReleaseAge": "14 days",
       "enabled": true
     },
@@ -1507,7 +1503,7 @@
       "matchDepNames": ["bitmap-sdf", "canvg", "wellknown"],
       "reviewers": ["team:kibana-dashboards"],
       "matchBaseBranches": ["main"],
-      "addLabels": ["Team:Presentation"],
+      "addLabels": ["Team:Dashboards"],
       "minimumReleaseAge": "14 days",
       "enabled": true
     },
@@ -1516,7 +1512,7 @@
       "matchDepNames": ["safe-squel"],
       "reviewers": ["team:kibana-dashboards"],
       "matchBaseBranches": ["main"],
-      "addLabels": ["Team:Presentation"],
+      "addLabels": ["Team:Dashboards"],
       "minimumReleaseAge": "14 days",
       "enabled": true
     },
@@ -1554,7 +1550,7 @@
       ],
       "reviewers": ["team:kibana-dashboards"],
       "matchBaseBranches": ["main"],
-      "addLabels": ["Team:Presentation"],
+      "addLabels": ["Team:Dashboards"],
       "minimumReleaseAge": "14 days",
       "enabled": true
     },
@@ -1588,15 +1584,6 @@
     {
       "groupName": "json-schema-typed",
       "matchDepNames": ["json-schema-typed"],
-      "reviewers": ["team:kibana-operations"],
-      "matchBaseBranches": ["main"],
-      "addLabels": ["Team:Operations"],
-      "minimumReleaseAge": "14 days",
-      "enabled": true
-    },
-    {
-      "groupName": "lmdb",
-      "matchDepNames": ["lmdb"],
       "reviewers": ["team:kibana-operations"],
       "matchBaseBranches": ["main"],
       "addLabels": ["Team:Operations"],
@@ -1725,11 +1712,11 @@
       "matchDepNames": ["adm-zip"],
       "reviewers": [
         "team:siem-conduit",
-        "team:security-threat-hunting",
+        "team:security-investigations",
         "team:security-data-engineering"
       ],
       "matchBaseBranches": ["main"],
-      "addLabels": ["Team:security-siem-conduit", "Team:Threat Hunting"],
+      "addLabels": ["Team:security-siem-conduit", "Team:Security Investigations"],
       "minimumReleaseAge": "14 days",
       "enabled": true
     },
@@ -1788,16 +1775,16 @@
     {
       "groupName": "css-box-model",
       "matchDepNames": ["css-box-model"],
-      "reviewers": ["team:security-investigations", "team:security-threat-hunting"],
+      "reviewers": ["team:security-investigations"],
       "matchBaseBranches": ["main"],
-      "addLabels": ["Team:Security Investigations", "Team:Threat Hunting"],
+      "addLabels": ["Team:Security Investigations"],
       "minimumReleaseAge": "14 days",
       "enabled": true
     },
     {
       "groupName": "i18n-iso-countries",
       "matchDepNames": ["i18n-iso-countries"],
-      "reviewers": ["team:security-entity-analytics", "team:contextual-security-apps"],
+      "reviewers": ["team:security-entity-analytics", "team:contextual-security-apps", "team:siem-beacon"],
       "matchBaseBranches": ["main"],
       "addLabels": ["Team:Entity Analytics", "Team:Cloud Security"],
       "minimumReleaseAge": "14 days",
@@ -1817,11 +1804,10 @@
       "matchDepNames": ["typescript-fsa-reducers"],
       "reviewers": [
         "team:security-investigations",
-        "team:security-entity-analytics",
-        "team:security-threat-hunting"
+        "team:security-entity-analytics"
       ],
       "matchBaseBranches": ["main"],
-      "addLabels": ["Team:Security Investigations", "Team:Entity Analytics", "Team:Threat Hunting"],
+      "addLabels": ["Team:Security Investigations", "Team:Entity Analytics"],
       "minimumReleaseAge": "14 days",
       "enabled": true
     },
@@ -1872,7 +1858,7 @@
         "team:streams-ui",
         "team:nightshift-sre-agent-team",
         "team:security-defend-workflows",
-        "team:security-genai-research-and-development"
+        "team:security-generative-ai"
       ],
       "matchBaseBranches": ["main"],
       "addLabels": ["blocked", "effort:low"],
@@ -1964,11 +1950,8 @@
     {
       "groupName": "ftr",
       "matchDepNames": [
-        "chromedriver",
-        "@types/chromedriver",
         "@types/selenium-webdriver",
         "geckodriver",
-        "ms-chromium-edge-driver",
         "selenium-webdriver"
       ],
       "reviewers": ["team:kibana-operations"],
@@ -1989,15 +1972,6 @@
     {
       "groupName": "inquirer",
       "matchDepNames": ["@types/inquirer", "inquirer"],
-      "reviewers": ["team:kibana-operations"],
-      "matchBaseBranches": ["main"],
-      "addLabels": ["Team:Operations"],
-      "minimumReleaseAge": "14 days",
-      "enabled": true
-    },
-    {
-      "groupName": "minify",
-      "matchDepNames": ["gulp-brotli", "terser-webpack-plugin"],
       "reviewers": ["team:kibana-operations"],
       "matchBaseBranches": ["main"],
       "addLabels": ["Team:Operations"],
@@ -2054,7 +2028,7 @@
       "groupName": "storybook",
       "reviewers": ["team:kibana-operations"],
       "matchBaseBranches": ["main", "8.19"],
-      "matchDepNames": ["@pmmmwh/react-refresh-webpack-plugin", "fix-esm", "react-refresh"],
+      "matchDepNames": ["@pmmmwh/react-refresh-webpack-plugin", "react-refresh"],
       "matchDepPatterns": ["storybook"],
       "labels": ["Team:Operations", "release_note:skip", "ci:build-storybooks", "backport:skip"],
       "allowedVersions": "<9.0.0",
@@ -2067,6 +2041,7 @@
       "reviewers": [
         "team:response-ops",
         "team:contextual-security-apps",
+        "team:siem-beacon",
         "team:security-asset-management",
         "team:streams-ui",
         "team:awp-platform",
@@ -2110,6 +2085,15 @@
       "reviewers": ["team:nightshift-sre-agent-team"],
       "matchBaseBranches": ["main"],
       "addLabels": ["ci:all-cypress-suites", "Team:obs-signals-logs"],
+      "minimumReleaseAge": "14 days",
+      "enabled": true
+    },
+    {
+      "groupName": "rrweb",
+      "matchDepNames": ["rrweb", "rrweb-snapshot", "@rrweb/types"],
+      "reviewers": ["team:obs-signals-rum-team"],
+      "matchBaseBranches": ["main"],
+      "addLabels": ["Team:obs-signals-rum"],
       "minimumReleaseAge": "14 days",
       "enabled": true
     },
@@ -2163,14 +2147,6 @@
       "groupName": "Peggy",
       "matchDepNames": ["peggy"],
       "reviewers": ["team:kibana-dashboards", "team:kibana-discover"],
-      "matchBaseBranches": ["main"],
-      "minimumReleaseAge": "14 days",
-      "enabled": true
-    },
-    {
-      "groupName": "hdr-histogram-js",
-      "matchDepNames": ["hdr-histogram-js"],
-      "reviewers": ["team:obs-signals-metrics-team"],
       "matchBaseBranches": ["main"],
       "minimumReleaseAge": "14 days",
       "enabled": true
@@ -2232,9 +2208,9 @@
     {
       "groupName": "langsmith",
       "matchDepNames": ["langsmith"],
-      "reviewers": ["team:security-threat-hunting"],
+      "reviewers": ["team:security-investigations"],
       "matchBaseBranches": ["main"],
-      "addLabels": ["Team:Threat Hunting"],
+      "addLabels": ["Team:Security Investigations"],
       "minimumReleaseAge": "14 days",
       "enabled": true
     },
@@ -2300,6 +2276,7 @@
       "groupName": "esql-js",
       "matchDepNames": [
         "@elastic/esql",
+        "@elastic/esql-definitions",
         "@elastic/esql-grammar",
         "@elastic/esql-promql-grammar",
         "@elastic/esql-types",
@@ -2355,10 +2332,9 @@
       "groupName": "OpenTelemetry modules",
       "matchDepNames": [
         "@grpc/grpc-js",
-        "@elastic/opentelemetry-node",
         "@opentelemetry/api",
-        "@opentelemetry/api-logs",
         "@opentelemetry/context-async-hooks",
+        "@opentelemetry/core",
         "@opentelemetry/exporter-logs-otlp-grpc",
         "@opentelemetry/exporter-logs-otlp-http",
         "@opentelemetry/exporter-logs-otlp-proto",
@@ -2373,14 +2349,17 @@
         "@opentelemetry/instrumentation-http",
         "@opentelemetry/instrumentation-undici",
         "@opentelemetry/otlp-exporter-base",
+        "@opentelemetry/otlp-grpc-exporter-base",
         "@opentelemetry/otlp-transformer",
+        "@opentelemetry/resources",
         "@opentelemetry/sdk-logs",
+        "@opentelemetry/sdk-metrics",
+        "@opentelemetry/sdk-trace",
         "@opentelemetry/semantic-conventions"
       ],
       "reviewers": [
         "team:search-ml-ux",
         "team:kibana-core",
-        "team:kibana-security",
         "team:stack-monitoring"
       ],
       "matchBaseBranches": ["main"],
@@ -2389,8 +2368,7 @@
         "backport:skip",
         "Team:AI Infra",
         "Team:Monitoring",
-        "Team:Core",
-        "Team:Security"
+        "Team:Core"
       ],
       "minimumReleaseAge": "14 days",
       "enabled": true
@@ -2471,7 +2449,7 @@
       "matchDepNames": ["re2js"],
       "reviewers": ["team:kibana-dashboards"],
       "matchBaseBranches": ["main"],
-      "addLabels": ["Team:Visualizations"],
+      "addLabels": ["Team:Dashboards"],
       "enabled": true,
       "minimumReleaseAge": "14 days"
     },
@@ -2485,17 +2463,8 @@
       "minimumReleaseAge": "14 days"
     },
     {
-      "groupName": "dotenv",
-      "matchDepNames": ["dotenv"],
-      "reviewers": ["team:kibana-operations"],
-      "matchBaseBranches": ["main"],
-      "addLabels": ["Team:Operations"],
-      "minimumReleaseAge": "14 days",
-      "enabled": true
-    },
-    {
       "groupName": "oxlint",
-      "matchDepNames": ["oxlint", "@oxlint/plugins"],
+      "matchDepNames": ["oxlint", "@oxlint/plugins", "oxfmt"],
       "reviewers": ["team:kibana-operations"],
       "matchBaseBranches": ["main"],
       "addLabels": ["Team:Operations"],
@@ -2505,7 +2474,7 @@
     {
       "groupName": "@xyflow/react",
       "matchPackageNames": ["@xyflow/react"],
-      "reviewers": ["team:contextual-security-apps"],
+      "reviewers": ["team:contextual-security-apps", "team:siem-beacon"],
       "matchBaseBranches": ["main"],
       "addLabels": ["Team:Cloud Security"],
       "minimumReleaseAge": "14 days",
@@ -2514,7 +2483,7 @@
     {
       "groupName": "@dagrejs/dagre",
       "matchPackageNames": ["@dagrejs/dagre"],
-      "reviewers": ["team:contextual-security-apps"],
+      "reviewers": ["team:contextual-security-apps", "team:siem-beacon"],
       "matchBaseBranches": ["main"],
       "addLabels": ["Team:Cloud Security"],
       "minimumReleaseAge": "14 days",
@@ -2568,9 +2537,9 @@
     {
       "groupName": "xml Format Util",
       "matchDepNames": ["xml-formatter"],
-      "reviewers": ["team:security-threat-hunting"],
+      "reviewers": ["team:security-investigations"],
       "matchBaseBranches": ["main"],
-      "labels": ["Team:Threat Hunting", "release_note:skip", "backport:skip"],
+      "labels": ["Team:Security Investigations", "release_note:skip", "backport:skip"],
       "minimumReleaseAge": "60 days",
       "enabled": true
     },
@@ -2596,15 +2565,6 @@
     {
       "groupName": "lightningcss",
       "matchDepNames": ["lightningcss"],
-      "reviewers": ["team:kibana-operations"],
-      "matchBaseBranches": ["main"],
-      "addLabels": ["Team:Operations"],
-      "minimumReleaseAge": "14 days",
-      "enabled": true
-    },
-    {
-      "groupName": "tar-fs",
-      "matchDepNames": ["tar-fs"],
       "reviewers": ["team:kibana-operations"],
       "matchBaseBranches": ["main"],
       "addLabels": ["Team:Operations"],
@@ -2639,8 +2599,44 @@
       "enabled": true
     },
     {
+      "groupName": "ioredis",
+      "matchDepNames": ["ioredis"],
+      "reviewers": ["team:response-ops"],
+      "matchBaseBranches": ["main"],
+      "addLabels": ["Team:ResponseOps"],
+      "minimumReleaseAge": "14 days",
+      "enabled": true
+    },
+    {
+      "groupName": "ldapts",
+      "matchDepNames": ["ldapts"],
+      "reviewers": ["team:response-ops"],
+      "matchBaseBranches": ["main"],
+      "addLabels": ["Team:ResponseOps"],
+      "minimumReleaseAge": "14 days",
+      "enabled": true
+    },
+    {
       "groupName": "mssql",
       "matchDepNames": ["mssql", "@types/mssql"],
+      "reviewers": ["team:response-ops"],
+      "matchBaseBranches": ["main"],
+      "addLabels": ["Team:ResponseOps"],
+      "minimumReleaseAge": "14 days",
+      "enabled": true
+    },
+    {
+      "groupName": "oracledb",
+      "matchDepNames": ["oracledb", "@types/oracledb"],
+      "reviewers": ["team:response-ops"],
+      "matchBaseBranches": ["main"],
+      "addLabels": ["Team:ResponseOps"],
+      "minimumReleaseAge": "14 days",
+      "enabled": true
+    },
+    {
+      "groupName": "pg",
+      "matchDepNames": ["pg", "@types/pg"],
       "reviewers": ["team:response-ops"],
       "matchBaseBranches": ["main"],
       "addLabels": ["Team:ResponseOps"],
@@ -2672,6 +2668,11 @@
       "addLabels": ["Team:EUI"],
       "minimumReleaseAge": "14 days",
       "enabled": true
+    },
+    {
+      "description": "Replacement PRs rebase on every Renovate run and never pass CI without manual code changes",
+      "matchUpdateTypes": ["replacement"],
+      "enabled": false
     }
   ],
   "customManagers": [

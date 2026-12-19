@@ -10,6 +10,7 @@
     "target/**/*"
   ],
   "kbn_references": [
+    "@kbn/core-saved-objects-server",
     "@kbn/data-views-types",
     "@kbn/as-code-data-views-schema",
     "@kbn/utility-types",

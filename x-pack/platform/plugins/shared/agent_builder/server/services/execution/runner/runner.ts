@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { UserIdAndName } from '@kbn/agent-builder-common';
 import type { Logger } from '@kbn/logging';
 import type { ElasticsearchServiceStart } from '@kbn/core-elasticsearch-server';
 import type { HttpServiceStart, KibanaRequest } from '@kbn/core-http-server';
@@ -14,6 +15,7 @@ import type { UiSettingsServiceStart } from '@kbn/core-ui-settings-server';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
 import type { PluginStartContract as ActionsPluginStart } from '@kbn/actions-plugin/server';
 import type { LicensingPluginStart } from '@kbn/licensing-plugin/server';
+import type { ContextEnginePluginStart } from '@kbn/context-engine-plugin/server';
 import type {
   ChatCompletionReasoningEffort,
   ConnectorTelemetryMetadata,
@@ -25,6 +27,7 @@ import {
   createInternalError,
   createNonInteractiveConfig,
   isAgentBuilderError,
+  isThread,
   normalizeInteractive,
 } from '@kbn/agent-builder-common';
 import type { InteractivityConfig } from '@kbn/agent-builder-common';
@@ -34,10 +37,10 @@ import type {
   ExperimentalFeatures,
   HooksServiceStart,
   ModelProvider,
+  ModelSource,
   RunAgentReturn,
   RunContext,
   RunApprovals,
-  Runner,
   RunToolReturn,
   ScopedRunner,
   ScopedRunnerRunAgentParams,
@@ -50,6 +53,7 @@ import {
   AGENT_BUILDER_BASH_SUPPORT_SETTING_ID,
   AGENT_BUILDER_API_DISCOVERY_SETTING_ID,
   CONTEXT_ENGINE_ENABLED_SETTING_ID,
+  CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID,
 } from '@kbn/management-settings-ids';
 import type { DeductiveRuntimeConfig } from '@kbn/agent-builder-server/agents';
 import type {
@@ -59,12 +63,11 @@ import type {
   ScopedRunnerRunToolsParams,
   ToolManager,
   WritableSkillsStore,
+  SkillLoadLog,
 } from '@kbn/agent-builder-server/runner';
 import type { AttachmentStateManager } from '@kbn/agent-builder-server/attachments';
 import { createAttachmentStateManager } from '@kbn/agent-builder-server/attachments';
-import type { TodoStateManager } from '@kbn/agent-builder-server/runner';
-import { createTodoStateManager } from '@kbn/agent-builder-server/runner';
-import type { AgentExecutionService } from '@kbn/agent-builder-server/execution';
+import type { AgentExecutionService, ExecutionRunAs } from '@kbn/agent-builder-server/execution';
 import { DEDUCTIVE_AGENT_ID, getDeductiveConfig } from '../run_agent/deductive/config';
 import type { ToolsServiceStart } from '../../tools';
 import type { AgentsServiceStart } from '../../agents';
@@ -73,10 +76,13 @@ import type { AttachmentServiceStart } from '../../attachments';
 import type { RendererServiceStart } from '../../renderers';
 import type { ConversationEventsServiceStart } from '../../conversation_events';
 import type { ModelProviderFactoryFn } from './model_provider';
+import type { InternalRunner } from './types';
+import { connectorModelSource } from './model_provider';
 import type { AnalyticsService, TrackingService } from '../../../telemetry';
 import {
   createConversationStateManager,
   createEmptyRunContext,
+  createSkillLoadLog,
   createSubAgentExecutor,
   createToolManager,
 } from './utils';
@@ -101,6 +107,7 @@ export interface CreateScopedRunnerDeps {
   spaces: SpacesPluginStart | undefined;
   actions: ActionsPluginStart;
   licensing: LicensingPluginStart;
+  contextEngine?: ContextEnginePluginStart;
   // internal service deps
   modelProvider: ModelProvider;
   toolsService: ToolsServiceStart;
@@ -118,7 +125,15 @@ export interface CreateScopedRunnerDeps {
   // other deps
   logger: Logger;
   request: KibanaRequest;
-  defaultConnectorId?: string;
+  /**
+   * The identity conversation writes are attributed to when it differs from the request's
+   * principal, as when the request carries a bound service account's credential.
+   */
+  owner?: UserIdAndName;
+  /** Service account the execution runs as; see {@link RunAgentParams.runAs}. */
+  runAs?: ExecutionRunAs;
+  /** Where this run's default model comes from; undefined leaves the provider on its own default. */
+  defaultModel?: ModelSource;
   /**
    * Optional CPS project routing expression scoping this run's search tools to a set of projects
    * Defaults to space-level routing (all linked projects in the current space) when omitted.
@@ -132,8 +147,8 @@ export interface CreateScopedRunnerDeps {
   // context-aware deps
   resultStore: WritableToolResultStore;
   skillsStore: WritableSkillsStore;
+  skillLoads: SkillLoadLog;
   attachmentStateManager: AttachmentStateManager;
-  todoStateManager: TodoStateManager;
   skillServiceStart: SkillServiceStart;
   pluginsServiceStart: PluginsServiceStart;
   toolManager: ToolManager;
@@ -147,6 +162,13 @@ export interface CreateScopedRunnerDeps {
   conversationAccess: ExecutionConversationAccess;
   /** Sub-agent executor for spawning child executions. */
   subAgentExecutor: SubAgentExecutor;
+  /**
+   * The workflow run whose `ai.agent` step started this run, if any. Kept so a sub-agent executor
+   * rebuilt for an agent run (see `runAgent`) still passes it on to the sub-agents it spawns.
+   */
+  workflowExecutionId?: string;
+  /** Root execution of the run tree, read from the execution document; nested runs keep it. */
+  rootExecutionId?: string;
   /** Lazy getter for the execution service. */
   getExecutionService: () => AgentExecutionService;
   /** Experimental features enabled for this runner context. */
@@ -170,17 +192,19 @@ export interface CreateScopedRunnerDeps {
 export type CreateRunnerDeps = Omit<
   CreateScopedRunnerDeps,
   | 'request'
-  | 'defaultConnectorId'
+  | 'defaultModel'
   | 'projectRouting'
   | 'resultStore'
   | 'skillsStore'
+  | 'skillLoads'
   | 'attachmentStateManager'
-  | 'todoStateManager'
   | 'modelProvider'
   | 'promptManager'
   | 'stateManager'
   | 'toolManager'
   | 'subAgentExecutor'
+  | 'workflowExecutionId'
+  | 'rootExecutionId'
   | 'executionMode'
   | 'interactivity'
   | 'parentExecutionId'
@@ -270,14 +294,16 @@ export const createScopedRunner = (deps: CreateScopedRunnerDeps): ScopedRunner =
   return manager.getRunner();
 };
 
-export const createRunner = (deps: CreateRunnerDeps): Runner => {
+export const createRunner = (deps: CreateRunnerDeps): InternalRunner => {
   const { modelProviderFactory, ...runnerDeps } = deps;
   const { getExecutionService } = runnerDeps;
 
   const createScopedRunnerWithDeps = async ({
     request,
+    owner,
+    runAs,
     agentId,
-    defaultConnectorId,
+    defaultModel,
     projectRouting,
     telemetryMetadata,
     maxContentLength,
@@ -290,11 +316,15 @@ export const createRunner = (deps: CreateRunnerDeps): Runner => {
     interactivity,
     parentExecutionId,
     conversationAccess = 'readWrite',
+    workflowExecutionId,
+    rootExecutionId,
   }: {
     request: KibanaRequest;
+    owner?: UserIdAndName;
+    runAs?: ExecutionRunAs;
     /** Agent id for this run; used to lazily resolve Deductive-only config. */
     agentId?: string;
-    defaultConnectorId?: string;
+    defaultModel?: ModelSource;
     projectRouting?: string;
     telemetryMetadata?: ConnectorTelemetryMetadata;
     maxContentLength?: number;
@@ -307,15 +337,36 @@ export const createRunner = (deps: CreateRunnerDeps): Runner => {
     interactivity: InteractivityConfig;
     parentExecutionId?: string;
     conversationAccess?: ExecutionConversationAccess;
+    /** Passed on to the sub-agents this run spawns, so their rounds join to the workflow run. */
+    workflowExecutionId?: string;
+    rootExecutionId?: string;
   }): Promise<ScopedRunner> => {
     const resultStore = createResultStore({ conversation });
     const skillsStore = createSkillsStore({ skills: [] });
+    const skillLoads = createSkillLoadLog();
+
+    let parentConversation: Conversation | undefined;
+
+    if (isThread(conversation)) {
+      const conversationClient = await runnerDeps.conversationService.getScopedClientAsUser({
+        request,
+        user: owner && { ...owner, isAdmin: false },
+        runAs: runAs?.serviceAccountId,
+      });
+
+      try {
+        parentConversation = await conversationClient.get(conversation.parent_conversation.id);
+      } catch (error) {
+        runnerDeps.logger.warn(
+          `Could not read the parent of thread ${conversation.id}: ${error.message}`
+        );
+      }
+    }
 
     const attachmentStateManager = createAttachmentStateManager(conversation?.attachments ?? [], {
       getTypeDefinition: runnerDeps.attachmentsService.getTypeDefinition,
+      parentConversationAttachments: parentConversation?.attachments,
     });
-
-    const todoStateManager = createTodoStateManager(conversation?.state?.todos);
 
     const stateManager = createConversationStateManager(conversation);
     const promptManager = createPromptManager({ state: promptState });
@@ -323,7 +374,7 @@ export const createRunner = (deps: CreateRunnerDeps): Runner => {
 
     const modelProvider = modelProviderFactory({
       request,
-      defaultConnectorId,
+      defaultModel,
       telemetryMetadata,
       maxContentLength,
       reasoningLevel,
@@ -334,11 +385,11 @@ export const createRunner = (deps: CreateRunnerDeps): Runner => {
       getExecutionService,
       projectRouting,
       interactivity,
+      workflowExecutionId,
     });
 
-    const uiSettingsClient = runnerDeps.uiSettings.asScopedToClient(
-      runnerDeps.savedObjects.getScopedClient(request)
-    );
+    const savedObjectsClient = runnerDeps.savedObjects.getScopedClient(request);
+    const uiSettingsClient = runnerDeps.uiSettings.asScopedToClient(savedObjectsClient);
     const [experimentalEnabled, bashEnabled, apiDiscoveryEnabled, contextEngineEnabled] =
       await Promise.all([
         uiSettingsClient
@@ -348,11 +399,20 @@ export const createRunner = (deps: CreateRunnerDeps): Runner => {
         uiSettingsClient.get<boolean>(AGENT_BUILDER_API_DISCOVERY_SETTING_ID).catch(() => false),
         uiSettingsClient.get<boolean>(CONTEXT_ENGINE_ENABLED_SETTING_ID).catch(() => false),
       ]);
+    // The memory setting is global, so it is a second settings read: skip it unless it can matter.
+    const memoryToolsEnabled =
+      experimentalEnabled && contextEngineEnabled
+        ? await runnerDeps.uiSettings
+            .globalAsScopedToClient(savedObjectsClient)
+            .get<boolean>(CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID)
+            .catch(() => false)
+        : false;
     const experimentalFeatures: ExperimentalFeatures = {
       skills: true,
-      aiIndices: experimentalEnabled && contextEngineEnabled,
+      memoryTools: memoryToolsEnabled,
+      sml: experimentalEnabled,
       relevantSkills: experimentalEnabled,
-      todos: experimentalEnabled,
+      backgroundWake: experimentalEnabled,
       // forcefully disabled until the UI is implemented
       bash: bashEnabled,
       apiDiscovery: apiDiscoveryEnabled,
@@ -376,13 +436,15 @@ export const createRunner = (deps: CreateRunnerDeps): Runner => {
       ...runnerDeps,
       modelProvider,
       request,
-      defaultConnectorId,
+      owner,
+      runAs,
+      defaultModel,
       projectRouting,
       abortSignal,
       resultStore,
       skillsStore,
+      skillLoads,
       attachmentStateManager,
-      todoStateManager,
       stateManager,
       promptManager,
       toolManager,
@@ -391,6 +453,8 @@ export const createRunner = (deps: CreateRunnerDeps): Runner => {
       parentExecutionId,
       conversationAccess,
       subAgentExecutor,
+      workflowExecutionId,
+      rootExecutionId,
       experimentalFeatures,
       ...(deductive ? { deductive } : {}),
     };
@@ -404,7 +468,7 @@ export const createRunner = (deps: CreateRunnerDeps): Runner => {
       const runner = await createScopedRunnerWithDeps({
         request,
         promptState,
-        defaultConnectorId,
+        defaultModel: connectorModelSource(defaultConnectorId),
         abortSignal,
         // tools always executed in standalone context
         executionMode: AgentExecutionMode.standalone,
@@ -418,7 +482,7 @@ export const createRunner = (deps: CreateRunnerDeps): Runner => {
       const runner = await createScopedRunnerWithDeps({
         request,
         promptState,
-        defaultConnectorId,
+        defaultModel: connectorModelSource(defaultConnectorId),
         abortSignal,
         // tools always executed in standalone context
         executionMode: AgentExecutionMode.standalone,
@@ -426,10 +490,12 @@ export const createRunner = (deps: CreateRunnerDeps): Runner => {
       });
       return runner.runInternalTool(otherParams);
     },
-    runAgent: async (params) => {
+    runAgent: async (params, { rootExecutionId } = {}) => {
       const {
         request,
-        defaultConnectorId,
+        owner,
+        runAs,
+        defaultModel,
         projectRouting,
         telemetryMetadata,
         maxContentLength,
@@ -439,6 +505,7 @@ export const createRunner = (deps: CreateRunnerDeps): Runner => {
         interactive,
         parentExecutionId,
         conversationAccess = 'readWrite',
+        workflowExecutionId,
         ...otherParams
       } = params;
       const { agentId } = params;
@@ -446,8 +513,10 @@ export const createRunner = (deps: CreateRunnerDeps): Runner => {
       const interactivity = normalizeInteractive(interactive, executionMode);
       const runner = await createScopedRunnerWithDeps({
         request,
+        owner,
+        runAs,
         agentId,
-        defaultConnectorId,
+        defaultModel,
         projectRouting,
         telemetryMetadata,
         maxContentLength,
@@ -459,6 +528,8 @@ export const createRunner = (deps: CreateRunnerDeps): Runner => {
         interactivity,
         parentExecutionId,
         conversationAccess,
+        workflowExecutionId,
+        rootExecutionId,
         promptState: getAgentPromptStorageState({
           input: nextInput,
           conversation,

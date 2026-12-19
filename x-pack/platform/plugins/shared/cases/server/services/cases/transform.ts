@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable @kbn/compat/typescript-naming-convention */
 
 import type {
   SavedObject,
@@ -127,6 +127,7 @@ export function transformAttributesToESModel(caseAttributes: Partial<CaseTransfo
     status,
     incremental_id,
     settings,
+    total_observables: totalObservables,
     ...restAttributes
   } = caseAttributes;
   const { connector_id: pushConnectorId, ...restExternalService } = external_service ?? {};
@@ -145,8 +146,8 @@ export function transformAttributesToESModel(caseAttributes: Partial<CaseTransfo
     ...(external_service
       ? { external_service: restExternalService }
       : external_service === null
-      ? { external_service: null }
-      : {}),
+        ? { external_service: null }
+        : {}),
   };
 
   return {
@@ -162,10 +163,30 @@ export function transformAttributesToESModel(caseAttributes: Partial<CaseTransfo
           extractObservables: settings.extractObservables ?? false,
         },
       }),
-      total_observables: restAttributes.observables?.length ?? 0,
+      ...buildTotalObservablesAttribute(totalObservables, restAttributes.observables),
     },
     referenceHandler: buildReferenceHandler(connector?.id, pushConnectorId),
   };
+}
+
+/**
+ * Returns the total_observables a case write should persist. Returns no attribute when the write supplies
+ * neither a total nor observables, so a partial update keeps the stored total.
+ */
+function buildTotalObservablesAttribute(
+  totalObservables: CaseTransformedAttributes['total_observables'] | undefined,
+  observables: CaseTransformedAttributes['observables'] | undefined
+): Pick<CasePersistedAttributes, 'total_observables'> {
+  // A supplied total wins, because observables stored outside the case field count toward it.
+  if (totalObservables != null) {
+    return { total_observables: totalObservables };
+  }
+
+  if (observables !== undefined) {
+    return { total_observables: observables.length };
+  }
+
+  return {};
 }
 
 export function transformESModelToCase(
@@ -184,8 +205,15 @@ export function transformESModelToCase(
 
   const externalService = transformESExternalService(caseData.external_service, references);
 
-  const { total_alerts, total_comments, total_events, extended_fields, ...caseAttributes } =
-    caseData;
+  const {
+    total_alerts,
+    total_comments,
+    total_events,
+    extended_fields,
+    // Server-owned: stored for telemetry and never part of the API response.
+    extract_observables_source: _extractObservablesSource,
+    ...caseAttributes
+  } = caseData;
 
   const severity = SEVERITY_ESMODEL_TO_EXTERNAL[caseAttributes.severity] ?? CaseSeverity.LOW;
   const status = STATUS_ESMODEL_TO_EXTERNAL[caseAttributes.status] ?? CaseStatuses.open;

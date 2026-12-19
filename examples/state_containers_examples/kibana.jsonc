@@ -14,8 +14,6 @@
       "data",
       "developerExamples"
     ],
-    "requiredBundles": [
-      "kibanaUtils"
-    ]
+    "requiredBundles": []
   }
 }

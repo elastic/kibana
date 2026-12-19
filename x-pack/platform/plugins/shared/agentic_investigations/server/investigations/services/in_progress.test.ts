@@ -8,7 +8,6 @@
 import { httpServerMock } from '@kbn/core-http-server-mocks';
 import { loggerMock } from '@kbn/logging-mocks';
 import type { MetadataFieldValue } from '@kbn/agent-builder-common';
-import type { ProposalsPluginStart } from '@kbn/proposals-plugin/server';
 import { ExecutionStatus } from '@kbn/workflows';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
 import { InProgressResolver, type InProgressCandidate } from './in_progress';
@@ -21,40 +20,58 @@ const investigation = (
   metadata: Record<string, MetadataFieldValue> = {}
 ): InProgressCandidate => ({ id, metadata: { status: 'open', ...metadata } });
 
+interface Descendant {
+  id: string;
+  status: ExecutionStatus;
+  /** Every run above it, root first. */
+  chain: string[];
+}
+
 const setup = ({
   statuses = {},
-  pendingProposals = {},
-  withProposals = true,
+  descendants = [],
   withWorkflowsManagement = true,
 }: {
   /** Status of each readable workflow execution, by id. Any other id reads as not found. */
   statuses?: Record<string, ExecutionStatus>;
-  /** Pending proposals per conversation id. */
-  pendingProposals?: Record<string, number>;
-  withProposals?: boolean;
+  /** Readable runs below others in a sub-workflow chain. */
+  descendants?: Descendant[];
   withWorkflowsManagement?: boolean;
 } = {}) => {
-  const getWorkflowExecution = jest.fn(async (id: string) =>
-    statuses[id] ? { id, status: statuses[id] } : null
+  const getWorkflowExecutionStatuses = jest.fn(async (ids: string[]) =>
+    ids
+      .filter((id) => statuses[id] !== undefined)
+      .map((id) => ({ id, workflowId: 'workflow-1', status: statuses[id] }))
   );
-  const countPendingByConversationIds = jest
-    .fn()
-    .mockResolvedValue(new Map(Object.entries(pendingProposals)));
+  const getDescendantExecutionStatusCounts = jest.fn(
+    async ({ executionIds, statuses: wanted }: { executionIds: string[]; statuses?: string[] }) => {
+      const counts: Record<string, Partial<Record<ExecutionStatus, number>>> = {};
+      for (const { status, chain } of descendants) {
+        if (wanted && !wanted.includes(status)) {
+          continue;
+        }
+        for (const ancestor of chain.filter((id) => executionIds.includes(id))) {
+          counts[ancestor] = {
+            ...counts[ancestor],
+            [status]: (counts[ancestor]?.[status] ?? 0) + 1,
+          };
+        }
+      }
+      return counts;
+    }
+  );
   const logger = loggerMock.create();
   const resolver = new InProgressResolver({
     getWorkflowsManagement: () =>
       withWorkflowsManagement
-        ? ({ getWorkflowExecution } as unknown as WorkflowsServerPluginSetup['management'])
-        : undefined,
-    getProposals: () =>
-      withProposals
         ? ({
-            getProposalsService: () => ({ countPendingByConversationIds }),
-          } as unknown as ProposalsPluginStart)
+            getWorkflowExecutionStatuses,
+            getDescendantExecutionStatusCounts,
+          } as unknown as WorkflowsServerPluginSetup['management'])
         : undefined,
     logger,
   });
-  return { resolver, getWorkflowExecution, countPendingByConversationIds, logger };
+  return { resolver, getWorkflowExecutionStatuses, getDescendantExecutionStatusCounts, logger };
 };
 
 describe('InProgressResolver', () => {
@@ -62,7 +79,7 @@ describe('InProgressResolver', () => {
     jest.clearAllMocks();
   });
 
-  it('returns the open investigations with at least one workflow execution not finished', async () => {
+  it('returns the open investigations with at least one workflow execution working', async () => {
     const { resolver } = setup({
       statuses: {
         'exec-running': ExecutionStatus.RUNNING,
@@ -78,29 +95,155 @@ describe('InProgressResolver', () => {
       investigation('handed-over', { workflow_execution_ids: ['exec-done', 'exec-waiting'] }),
     ]);
 
-    expect(ids).toEqual(new Set(['running', 'handed-over']));
+    expect(ids).toEqual(new Set(['running']));
   });
 
-  it('is not in progress when closed, without workflow executions, or with a proposal awaiting a decision', async () => {
-    const { resolver, getWorkflowExecution, countPendingByConversationIds } = setup({
+  it('is not in progress while its execution itself waits for input', async () => {
+    const { resolver, getDescendantExecutionStatusCounts } = setup({
+      statuses: { 'exec-approval': ExecutionStatus.WAITING_FOR_INPUT },
+    });
+
+    const ids = await resolver.findInProgressIds(request, SPACE_ID, [
+      investigation('approval', { workflow_execution_ids: ['exec-approval'] }),
+    ]);
+
+    expect(ids).toEqual(new Set());
+    expect(getDescendantExecutionStatusCounts).not.toHaveBeenCalled();
+  });
+
+  it('is not in progress when closed or without workflow executions', async () => {
+    const { resolver, getWorkflowExecutionStatuses } = setup({
       statuses: { 'exec-1': ExecutionStatus.RUNNING },
-      pendingProposals: { 'awaiting-decision': 1 },
     });
 
     const ids = await resolver.findInProgressIds(request, SPACE_ID, [
       investigation('closed', { status: 'closed', workflow_execution_ids: ['exec-1'] }),
       investigation('no-executions'),
       investigation('empty-executions', { workflow_execution_ids: [] }),
-      investigation('awaiting-decision', { workflow_execution_ids: ['exec-1'] }),
     ]);
 
     expect(ids).toEqual(new Set());
-    expect(countPendingByConversationIds).toHaveBeenCalledWith(['awaiting-decision'], SPACE_ID);
-    expect(getWorkflowExecution).not.toHaveBeenCalled();
+    expect(getWorkflowExecutionStatuses).not.toHaveBeenCalled();
   });
 
-  it('reads each workflow execution once, without its step executions', async () => {
-    const { resolver, getWorkflowExecution } = setup({
+  it('is not in progress while a run below its execution waits for input, at any depth', async () => {
+    const { resolver } = setup({
+      statuses: {
+        'worker-parked': ExecutionStatus.WAITING_FOR_CHILD,
+        'worker-async': ExecutionStatus.RUNNING,
+      },
+      descendants: [
+        { id: 'bridge', status: ExecutionStatus.WAITING_FOR_CHILD, chain: ['worker-parked'] },
+        {
+          id: 'gate',
+          status: ExecutionStatus.WAITING_FOR_INPUT,
+          chain: ['worker-parked', 'bridge'],
+        },
+        {
+          id: 'async-gate',
+          status: ExecutionStatus.WAITING_FOR_INPUT,
+          chain: ['worker-async'],
+        },
+      ],
+    });
+
+    const ids = await resolver.findInProgressIds(request, SPACE_ID, [
+      investigation('parked', { workflow_execution_ids: ['worker-parked'] }),
+      investigation('parked-async', { workflow_execution_ids: ['worker-async'] }),
+    ]);
+
+    expect(ids).toEqual(new Set());
+  });
+
+  it('stays in progress while runs below its execution are working', async () => {
+    const { resolver } = setup({
+      statuses: { worker: ExecutionStatus.WAITING_FOR_CHILD },
+      descendants: [{ id: 'child', status: ExecutionStatus.RUNNING, chain: ['worker'] }],
+    });
+
+    const ids = await resolver.findInProgressIds(request, SPACE_ID, [
+      investigation('working', { workflow_execution_ids: ['worker'] }),
+    ]);
+
+    expect(ids).toEqual(new Set(['working']));
+  });
+
+  it('is not parked by a run waiting for input below another execution', async () => {
+    // A proposal gate an agent started on its own, or one left by an earlier run, is not part of
+    // the running execution's chain.
+    const { resolver } = setup({
+      statuses: { 'follow-up': ExecutionStatus.RUNNING, other: ExecutionStatus.WAITING_FOR_CHILD },
+      descendants: [{ id: 'gate', status: ExecutionStatus.WAITING_FOR_INPUT, chain: ['other'] }],
+    });
+
+    const ids = await resolver.findInProgressIds(request, SPACE_ID, [
+      investigation('follow-up', { workflow_execution_ids: ['follow-up'] }),
+    ]);
+
+    expect(ids).toEqual(new Set(['follow-up']));
+  });
+
+  it('stays in progress while waiting for the parent to resume after its child finished', async () => {
+    const { resolver } = setup({
+      statuses: { worker: ExecutionStatus.WAITING_FOR_CHILD },
+      descendants: [{ id: 'child', status: ExecutionStatus.COMPLETED, chain: ['worker'] }],
+    });
+
+    const ids = await resolver.findInProgressIds(request, SPACE_ID, [
+      investigation('resuming', { workflow_execution_ids: ['worker'] }),
+    ]);
+
+    expect(ids).toEqual(new Set(['resuming']));
+  });
+
+  it('stays in progress while waiting for a child that is not found yet', async () => {
+    // A child created without a refresh, or one that predates the execution chain.
+    const { resolver } = setup({ statuses: { worker: ExecutionStatus.WAITING_FOR_CHILD } });
+
+    const ids = await resolver.findInProgressIds(request, SPACE_ID, [
+      investigation('starting', { workflow_execution_ids: ['worker'] }),
+    ]);
+
+    expect(ids).toEqual(new Set(['starting']));
+  });
+
+  it('counts below the running executions only, in one aggregation', async () => {
+    const { resolver, getDescendantExecutionStatusCounts } = setup({
+      statuses: {
+        a: ExecutionStatus.RUNNING,
+        b: ExecutionStatus.WAITING_FOR_CHILD,
+        done: ExecutionStatus.COMPLETED,
+      },
+      descendants: [{ id: 'child', status: ExecutionStatus.RUNNING, chain: ['b'] }],
+    });
+
+    await resolver.findInProgressIds(request, SPACE_ID, [
+      investigation('one', { workflow_execution_ids: ['a', 'done'] }),
+      investigation('two', { workflow_execution_ids: ['b'] }),
+    ]);
+
+    expect(getDescendantExecutionStatusCounts).toHaveBeenCalledTimes(1);
+    expect(getDescendantExecutionStatusCounts).toHaveBeenCalledWith(
+      { executionIds: ['a', 'b'], statuses: [ExecutionStatus.WAITING_FOR_INPUT], request },
+      SPACE_ID
+    );
+  });
+
+  it('does not count descendants when nothing is running', async () => {
+    const { resolver, getDescendantExecutionStatusCounts } = setup({
+      statuses: { done: ExecutionStatus.COMPLETED },
+    });
+
+    const ids = await resolver.findInProgressIds(request, SPACE_ID, [
+      investigation('a', { workflow_execution_ids: ['done'] }),
+    ]);
+
+    expect(ids).toEqual(new Set());
+    expect(getDescendantExecutionStatusCounts).not.toHaveBeenCalled();
+  });
+
+  it('reads each workflow execution once, in a single bulk read', async () => {
+    const { resolver, getWorkflowExecutionStatuses } = setup({
       statuses: { shared: ExecutionStatus.COMPLETED, own: ExecutionStatus.RUNNING },
     });
 
@@ -110,64 +253,53 @@ describe('InProgressResolver', () => {
     ]);
 
     expect(ids).toEqual(new Set(['b']));
-    expect(getWorkflowExecution).toHaveBeenCalledTimes(2);
-    expect(getWorkflowExecution).toHaveBeenCalledWith('shared', SPACE_ID, {
+    expect(getWorkflowExecutionStatuses).toHaveBeenCalledTimes(1);
+    expect(getWorkflowExecutionStatuses).toHaveBeenCalledWith(['shared', 'own'], SPACE_ID, {
       request,
-      omitStepExecutions: true,
     });
   });
 
   it('counts a workflow execution that cannot be read as finished', async () => {
-    const { resolver, getWorkflowExecution, logger } = setup();
-    getWorkflowExecution.mockImplementation(async (id: string) => {
-      if (id === 'broken') {
-        throw new Error('index unavailable');
-      }
-      return id === 'readable' ? { id, status: ExecutionStatus.RUNNING } : null;
-    });
+    const { resolver } = setup({ statuses: { readable: ExecutionStatus.RUNNING } });
 
     const ids = await resolver.findInProgressIds(request, SPACE_ID, [
       investigation('missing', { workflow_execution_ids: ['deleted'] }),
-      investigation('broken', { workflow_execution_ids: ['broken'] }),
-      investigation('running', { workflow_execution_ids: ['broken', 'readable'] }),
+      investigation('running', { workflow_execution_ids: ['deleted', 'readable'] }),
     ]);
 
     expect(ids).toEqual(new Set(['running']));
-    expect(logger.debug).toHaveBeenCalledWith(expect.stringContaining('index unavailable'));
   });
 
-  it('reads as not in progress when pending proposals cannot be counted', async () => {
-    const { resolver, countPendingByConversationIds, getWorkflowExecution, logger } = setup({
-      statuses: { 'exec-1': ExecutionStatus.RUNNING },
-    });
-    countPendingByConversationIds.mockRejectedValue(new Error('proposals index unavailable'));
+  it('counts every workflow execution as finished when the bulk read fails', async () => {
+    const { resolver, getWorkflowExecutionStatuses, logger } = setup();
+    getWorkflowExecutionStatuses.mockRejectedValue(new Error('index unavailable'));
 
     const ids = await resolver.findInProgressIds(request, SPACE_ID, [
       investigation('a', { workflow_execution_ids: ['exec-1'] }),
     ]);
 
     expect(ids).toEqual(new Set());
-    expect(getWorkflowExecution).not.toHaveBeenCalled();
-    expect(logger.warn).toHaveBeenCalledWith(
-      expect.stringContaining('Could not resolve investigations in progress')
-    );
+    expect(logger.debug).toHaveBeenCalledWith(expect.stringContaining('index unavailable'));
   });
 
-  it('skips the pending proposals check without the proposals plugin', async () => {
-    const { resolver } = setup({
+  it('reads as not in progress when the descendants cannot be counted', async () => {
+    const { resolver, getDescendantExecutionStatusCounts, logger } = setup({
       statuses: { 'exec-1': ExecutionStatus.RUNNING },
-      withProposals: false,
     });
+    getDescendantExecutionStatusCounts.mockRejectedValue(new Error('executions index unavailable'));
 
     const ids = await resolver.findInProgressIds(request, SPACE_ID, [
       investigation('a', { workflow_execution_ids: ['exec-1'] }),
     ]);
 
-    expect(ids).toEqual(new Set(['a']));
+    expect(ids).toEqual(new Set());
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.stringContaining('Could not resolve investigations in progress')
+    );
   });
 
   it('is never in progress without the workflows management plugin', async () => {
-    const { resolver, countPendingByConversationIds } = setup({
+    const { resolver, getWorkflowExecutionStatuses } = setup({
       withWorkflowsManagement: false,
     });
 
@@ -176,7 +308,7 @@ describe('InProgressResolver', () => {
     ]);
 
     expect(ids).toEqual(new Set());
-    expect(countPendingByConversationIds).not.toHaveBeenCalled();
+    expect(getWorkflowExecutionStatuses).not.toHaveBeenCalled();
   });
 
   it('checks one investigation', async () => {

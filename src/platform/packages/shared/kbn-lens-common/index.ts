@@ -178,6 +178,7 @@ export type {
   RegisterLibraryAnnotationGroupFunction,
   AxesSettingsConfig,
   LensEditContextMapping,
+  DefaultVisualizationOverrides,
 } from './visualizations/types';
 export type {
   LensDatatableSortingState,
@@ -315,6 +316,20 @@ export type {
   LensAppLocator,
 } from './locator_types';
 export type { NavigateToLensLayer, NavigateToLensContext } from './convert_to_lens_types';
+export type {
+  LensXYOverlayProvider,
+  LensXYOverlayLayer,
+  LensXYOverlayMatchContext,
+  LensXYOverlayFetchContext,
+  LensXYOverlay,
+  LensXYOverlayData,
+  LensXYOverlayRequestMeta,
+  LensXYOverlayProvidersConfig,
+  LensXYOverlayAccessor,
+  LensXYOverlayDatum,
+  LensXYOverlayPointClickEvent,
+  LensXYPointsOverlay,
+} from './xy_overlay_providers/types';
 
 /**
  * Constants are used by both the expression language and the lens code
@@ -350,11 +365,14 @@ export {
   ROW_HEIGHT_LINES_KEYS,
   LEGACY_SINGLE_ROW_HEIGHT_MODE,
   LENS_DATATABLE_DEFAULT_COLOR_STEPS,
+  LENS_DATATABLE_PAGE_SIZE_OPTIONS,
+  LENS_DATATABLE_DEFAULT_PAGE_SIZE,
 } from './visualizations/datatable/constants';
 export {
   LENS_GAUGE_ID,
   LENS_GAUGE_DEFAULT_COLOR_STEPS,
   GAUGE_SHAPES,
+  LENS_GAUGE_DEFAULT_SHAPE,
   GAUGE_TICKS_POSITIONS,
   GAUGE_LABEL_MAJOR_MODES,
   GAUGE_CENTRAL_MAJOR_MODES,
@@ -414,6 +432,7 @@ export {
   YAxisModes,
   SeriesTypes,
   AvailableReferenceLineIcons,
+  LENS_XY_HIDE_ENDZONES_DEFAULT,
 } from './visualizations/xy/constants';
 export { LENS_SHARE_STATE_ACTION } from './locator_types';
 export { defaultSeriesType } from './visualizations/xy/types';
@@ -430,6 +449,8 @@ export {
   isColumnOfType,
   isColumnFormatted,
   getSafeName,
+  isSamplingValueEnabled,
+  getSamplingValue,
 } from './datasources/form_based/helpers';
 
 export { DRAG_DROP_EXTRA_TARGETS_WIDTH, DRAG_DROP_EXTRA_TARGETS_PADDING } from './editor/constants';
@@ -437,6 +458,7 @@ export { LENS_DATASOURCE_ID } from './embeddable/types';
 export type { LensDatasourceId } from './embeddable/types';
 export { LENS_EMBEDDABLE_TYPE } from './embeddable/constants';
 export { AUTO_TARGET_NUMBER_OF_BUCKETS, DEFAULT_STATIC_VALUE } from './esql/constants';
+export { usesImplicitTimeFilter } from './esql/uses_implicit_time_filter';
 export {
   buildTrendlineBucketExpression,
   appendTimeBucketToEsqlQuery,
@@ -471,6 +493,7 @@ export { parseTimeShiftWrapper, resolveTimeShift } from './esql/time_shift';
 export { convertToAbsoluteDateRange } from './esql/date_range';
 export type { EsqlConversionFailureReason } from './esql/to_esql_failure_reasons';
 export {
+  annotationConversionFailureToReason,
   esqlConversionFailureReasonMessages,
   esqlConversionFailureTitle,
   getFailureTooltip,
@@ -505,6 +528,10 @@ export {
 export { createEsAggsIdMapEntry } from './esql/create_es_aggs_id_map_entry';
 export type { ColumnRoles, EsqlQueryResult } from './esql/generate_esql_query';
 export {
+  CONVERTED_ANNOTATION_QUERY_LIMIT,
+  convertQueryAnnotationsToEsql,
+} from './esql/convert_annotations_to_esql';
+export {
   extractAggId,
   generateEsqlQuery,
   isEsqlQueryFailure,
@@ -533,6 +560,7 @@ export {
   isTextBasedAttributes,
   hasTextBasedLayers,
   getTextBasedLayerQueries,
+  getTextBasedLayerQueriesById,
   getRepresentativeQuery,
   getChartScopedFilterQuery,
   withLegacyAggregateQuerySlot,

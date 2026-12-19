@@ -12,8 +12,8 @@ import { spaceIdToNamespace } from '@kbn/spaces-plugin/server/lib/utils/namespac
 import { DEFAULT_NAMESPACE_STRING } from '@kbn/core-saved-objects-utils-server';
 import type { CustomFieldsConfiguration } from '../../../common/types/domain';
 import type { CasesSearchRequest, CasesSearchResponse } from '../../../common/types/api';
-import { CasesSearchRequestRt, CasesSearchResponseRt } from '../../../common/types/api';
-import { decodeWithExcessOrThrow, decodeOrThrow } from '../../common/runtime_types';
+import { CasesSearchRequestSchema, CasesSearchResponseSchema } from '../../../common/types/api';
+import { decodeWithExcessOrThrowZod, decodeOrThrowZod } from '../../common/runtime_types';
 
 import { createCaseError } from '../../common/error';
 import { asArray, transformCases } from '../../common/utils';
@@ -30,6 +30,26 @@ import {
 } from '../../services/cases/extended_field_search_utils';
 import { enrichCasesWithFieldLabels } from './utils';
 import { parseFieldDefinitionsToInlineFields } from '../../../common/utils';
+
+/**
+ * The owners whose `cases-observables` objects a search by observable value reads: the requested
+ * owners the user is authorized for, every authorized owner when `owner` is empty, and every
+ * owner when authorization is off and `owner` is empty.
+ */
+const getObservableValueOwners = (
+  requestedOwners: string[],
+  authorizedOwners?: string[]
+): string[] | undefined => {
+  if (requestedOwners.length === 0) {
+    return authorizedOwners;
+  }
+
+  if (authorizedOwners == null) {
+    return requestedOwners;
+  }
+
+  return requestedOwners.filter((owner) => authorizedOwners.includes(owner));
+};
 
 /**
  * Retrieves a case and optionally its comments.
@@ -50,7 +70,7 @@ export const search = async (
   } = clientArgs;
 
   try {
-    const paramArgs = decodeWithExcessOrThrow(CasesSearchRequestRt)(params);
+    const paramArgs = decodeWithExcessOrThrowZod(CasesSearchRequestSchema)(params);
     const configArgs = paramArgs.owner ? { owner: paramArgs.owner } : {};
     const configurations = await casesClient.configure.get(configArgs);
     const customFieldsConfiguration: CustomFieldsConfiguration = configurations
@@ -95,8 +115,11 @@ export const search = async (
       });
     }
 
-    const { filter: authorizationFilter, ensureSavedObjectsAreAuthorized } =
-      await authorization.getAuthorizationFilter(Operations.findCases);
+    const {
+      filter: authorizationFilter,
+      authorizedOwners,
+      ensureSavedObjectsAreAuthorized,
+    } = await authorization.getAuthorizationFilter(Operations.findCases);
 
     const options: CasesSearchParams = {
       tags: paramArgs.tags,
@@ -177,6 +200,8 @@ export const search = async (
       caseOptions: {
         ...paramArgs,
         ...caseQueryOptions,
+        // Trimmed as the cases list trims it, so padding never stops a value matching its start.
+        search: paramArgs.search?.trim(),
         searchFields: asArray(paramArgs.searchFields),
       },
       namespaces,
@@ -187,6 +212,7 @@ export const search = async (
       // always reflect it; only the status clause is stripped (statusStatsOptions) so all
       // three status counts stay populated.
       statsOptions: { filter: statusStatsOptions.filter },
+      observableValueOwners: getObservableValueOwners(ownerArray, authorizedOwners),
     });
 
     const statusStats = cases.searchStats?.statusStats ?? {
@@ -210,7 +236,7 @@ export const search = async (
 
     res.cases = enrichCasesWithFieldLabels(res.cases, templateSOs, globalFields);
 
-    return decodeOrThrow(CasesSearchResponseRt)(res);
+    return decodeOrThrowZod(CasesSearchResponseSchema)(res);
   } catch (error) {
     throw createCaseError({
       message: `Failed to find cases: ${JSON.stringify(params)}: ${error}`,

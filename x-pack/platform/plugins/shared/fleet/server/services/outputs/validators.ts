@@ -9,11 +9,21 @@ import deepEqual from 'fast-deep-equal';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 
 import { isBeatsOutput } from '../../../common/services/output_helpers';
-import { kafkaAuthType, kafkaOAuth2GrantType, outputType } from '../../../common/constants';
+import {
+  getOtlpExporterEndpoints,
+  sendsToManagedOtlpHost,
+} from '../../../common/services/otlp_auth';
+import {
+  kafkaAuthType,
+  kafkaKerberosAuthType,
+  kafkaOAuth2GrantType,
+  outputType,
+} from '../../../common/constants';
 import { SERVERLESS_DEFAULT_OUTPUT_ID, SERVERLESS_PRIVATE_OUTPUT_ID } from '../../constants';
-import type { NewBeatsOutput, UpdateTypedOutput } from '../../../common/types';
+import type { NewBeatsOutput, OtlpExporterConfig, UpdateTypedOutput } from '../../../common/types';
 import type { NewOutput } from '../../../common';
 import type { Output } from '../../types';
+import type { KafkaAuthMethod } from './kafka_auth';
 import { OutputInvalidError } from '../../errors';
 import { appContextService } from '../app_context';
 import { throwIfSslPathInvalid } from '../../routes/utils/ssl_utils';
@@ -61,6 +71,62 @@ export const validateKafkaOAuth2 = (output: UpdateTypedOutput | NewOutput): void
   }
 };
 
+/**
+ * Checks the settings the Kerberos authentication method of a Kafka output needs, as the Kafka
+ * output of Beats does: the path of the Kerberos configuration, a realm and a username (the
+ * principal), plus a keytab for the keytab authentication or a password for the password one.
+ */
+export const validateKafkaKerberos = (output: UpdateTypedOutput | NewOutput): void => {
+  if (output.type !== outputType.Kafka || output.auth_type !== kafkaAuthType.Kerberos) {
+    return;
+  }
+
+  const { kerberos, secrets } = output;
+  if (!kerberos) {
+    throw new OutputInvalidError('kerberos is required when auth_type is kerberos');
+  }
+  if (!kerberos.config_path) {
+    throw new OutputInvalidError('kerberos.config_path is required');
+  }
+  if (!kerberos.realm) {
+    throw new OutputInvalidError('kerberos.realm is required');
+  }
+
+  // the schema already rejects a missing, empty or blank username; the service keeps its own check
+  if (!kerberos.username?.trim()) {
+    throw new OutputInvalidError('kerberos.username is required');
+  }
+
+  if (kerberos.auth_type === kafkaKerberosAuthType.Keytab) {
+    if (!kerberos.keytab) {
+      throw new OutputInvalidError('kerberos.keytab is required when kerberos.auth_type is keytab');
+    }
+  } else {
+    if (!secrets?.kerberos?.password) {
+      throw new OutputInvalidError(
+        'secrets.kerberos.password is required when kerberos.auth_type is password'
+      );
+    }
+  }
+};
+
+/**
+ * Checks the settings of every authentication method of the Kafka output, but those of the methods
+ * in `keptMethods`: an update that keeps the authentication of an output as it is does not need to
+ * have it checked again, e.g. an output with the kerberos type that was saved without settings.
+ */
+export const validateKafkaAuthMethods = (
+  output: UpdateTypedOutput | NewOutput,
+  keptMethods: KafkaAuthMethod[] = []
+): void => {
+  if (!keptMethods.includes('oauth2')) {
+    validateKafkaOAuth2(output);
+  }
+  if (!keptMethods.includes('kerberos')) {
+    validateKafkaKerberos(output);
+  }
+};
+
 export const ensureNoDuplicateSecrets = (output: UpdateTypedOutput | NewOutput): void => {
   if (output.type === outputType.Kafka && output?.password && output?.secrets?.password) {
     throw new OutputInvalidError('Cannot specify both password and secrets.password');
@@ -74,6 +140,52 @@ export const ensureNoDuplicateSecrets = (output: UpdateTypedOutput | NewOutput):
     output.secrets?.service_token
   ) {
     throw new OutputInvalidError('Cannot specify both service_token and secrets.service_token');
+  }
+};
+
+// the label of a PEM private key block: PRIVATE KEY, or a type of private key such as RSA PRIVATE KEY
+const PEM_PRIVATE_KEY_REGEX = /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----/;
+
+/**
+ * Rejects a private key in the certificate settings of the OTLP exporter, which are saved and
+ * returned in plain text: the client key is only accepted under `secrets.otlp_exporter.tls`.
+ */
+export const validateOtlpTlsCertificatesHaveNoPrivateKey = (
+  output: UpdateTypedOutput | NewOutput
+): void => {
+  if (output.type !== outputType.Otlp) {
+    return;
+  }
+  const tls = output.otlp_exporter?.tls;
+  (['ca_pem', 'cert_pem'] as const).forEach((field) => {
+    const value = tls?.[field];
+    if (typeof value === 'string' && PEM_PRIVATE_KEY_REGEX.test(value)) {
+      throw new OutputInvalidError(
+        `otlp_exporter.tls.${field} cannot contain a private key, which would be stored in plain text: set the client key in secrets.otlp_exporter.tls.key_pem`
+      );
+    }
+  });
+};
+
+/**
+ * Rejects an OTLP exporter that sends data to the managed OTLP endpoint, for any signal. A user
+ * created output can only authenticate to it with a broad API key that the user supplies, which
+ * would have to be migrated once Fleet issues scoped keys for the managed endpoint itself
+ * (elastic/ingest-dev#10857). Remove this check when that support lands. The callers skip it for
+ * the outputs that Fleet preconfiguration creates, as the agentless ones target the managed
+ * endpoint, but not for an output that only has `is_preconfigured` set, which a request can do.
+ */
+export const validateOtlpExporterDoesNotUseManagedEndpoint = (
+  exporter: Partial<OtlpExporterConfig> | null | undefined
+): void => {
+  if (appContextService.getConfig()?.internal?.allowOtlpManagedEndpoint) {
+    return;
+  }
+  const managedOtlpUrl = appContextService.getCloud()?.managedOtlp?.url;
+  if (sendsToManagedOtlpHost(getOtlpExporterEndpoints(exporter), managedOtlpUrl)) {
+    throw new OutputInvalidError(
+      'The managed OTLP endpoint is currently unsupported for OTLP outputs: set an endpoint of your own OTLP receiver in otlp_exporter.endpoint, and in the signal endpoints if they are set'
+    );
   }
 };
 

@@ -20,6 +20,7 @@ import {
 import { buildSiemResponse } from '../utils';
 import { validateAlertTagsArrays } from '../common/validators/validate_alert_arrays';
 import { updateAlertsTags } from '../common/operations/update_alerts_tags';
+import { auditAlertUpdatePreOperationFailure } from '../common/operations/audit_alert_updates';
 import { withSiemErrorHandling } from '../with_siem_error_handling';
 import type { SecuritySolutionEventBus } from '../../../../events/event_bus';
 import {
@@ -27,7 +28,7 @@ import {
   MAX_TAG_LENGTH,
   MAX_TAGS_PER_OPERATION,
 } from '../../../../../common/workflows/triggers';
-import { prefetchChangedListFieldIds } from '../common/operations/prefetch_previous_statuses';
+import { prefetchChangedListFieldIds } from '../common/operations/prefetch_changed_list_fields';
 
 export const setAlertTagsRoute = (
   router: SecuritySolutionPluginRouter,
@@ -65,6 +66,10 @@ export const setAlertTagsRoute = (
 
         const securitySolution = await context.securitySolution;
         if (securitySolution?.getAppClient() == null) {
+          auditAlertUpdatePreOperationFailure(
+            securitySolution?.getAuditLogger(),
+            'Alert update target unavailable'
+          );
           return siemResponse.error({ statusCode: 404 });
         }
 

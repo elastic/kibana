@@ -6,6 +6,7 @@
  */
 
 import { z } from '@kbn/zod/v4';
+import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import moment from 'moment';
 import { ByteSizeValue } from '@kbn/config-schema';
 import type { MockedLogger } from '@kbn/logging-mocks';
@@ -568,6 +569,7 @@ describe('create()', () => {
         ...defaultInboundEventsLimitConfigs,
       },
       connectorSigningKeys: { enabled: false },
+      catalog: { enabled: false },
     });
 
     const localActionTypeRegistryParams = {
@@ -3373,7 +3375,7 @@ describe('bulkEnqueueExecution()', () => {
         {
           id: uuidv4(),
           params: {},
-          spaceId: 'default',
+          spaceId: DEFAULT_SPACE_ID,
           executionId: '123abc',
           apiKey: null,
           source: asHttpRequestExecutionSource(request),
@@ -3382,7 +3384,7 @@ describe('bulkEnqueueExecution()', () => {
         {
           id: uuidv4(),
           params: {},
-          spaceId: 'default',
+          spaceId: DEFAULT_SPACE_ID,
           executionId: '456def',
           apiKey: null,
           source: asHttpRequestExecutionSource(request),
@@ -3405,7 +3407,7 @@ describe('bulkEnqueueExecution()', () => {
           {
             id: uuidv4(),
             params: {},
-            spaceId: 'default',
+            spaceId: DEFAULT_SPACE_ID,
             executionId: '123abc',
             apiKey: null,
             source: asHttpRequestExecutionSource(request),
@@ -3414,7 +3416,7 @@ describe('bulkEnqueueExecution()', () => {
           {
             id: uuidv4(),
             params: {},
-            spaceId: 'default',
+            spaceId: DEFAULT_SPACE_ID,
             executionId: '456def',
             apiKey: null,
             source: asHttpRequestExecutionSource(request),
@@ -3434,7 +3436,7 @@ describe('bulkEnqueueExecution()', () => {
       {
         id: uuidv4(),
         params: {},
-        spaceId: 'default',
+        spaceId: DEFAULT_SPACE_ID,
         executionId: '123abc',
         apiKey: null,
         source: asHttpRequestExecutionSource(request),
@@ -3443,7 +3445,7 @@ describe('bulkEnqueueExecution()', () => {
       {
         id: uuidv4(),
         params: {},
-        spaceId: 'default',
+        spaceId: DEFAULT_SPACE_ID,
         executionId: '456def',
         apiKey: null,
         source: asHttpRequestExecutionSource(request),
@@ -3679,6 +3681,40 @@ describe('isSystemAction()', () => {
   });
 });
 
+// Turns object-level security on, with one connector that the caller cannot view.
+const enableOlsWithHiddenConnector = () => {
+  const scopedOls = securityServiceMock.createScopedOls();
+  scopedOls.getReadFilter.mockResolvedValue({ term: { 'acl.general.access': 'edit' } });
+  const ols = securityServiceMock.createOls();
+  ols.asScoped.mockReturnValue(scopedOls);
+  securityService.authz.ols = ols;
+  scopedClusterClient.asInternalUser.openPointInTime.mockResponse({
+    id: 'pit',
+    _shards: {} as never,
+  });
+  scopedClusterClient.asInternalUser.search.mockResponseOnce({
+    took: 1,
+    timed_out: false,
+    _shards: {} as never,
+    hits: { hits: [{ _index: '.kibana_alerting_cases', _id: 'action:hidden' }] },
+  });
+  return scopedOls;
+};
+
+// Turns object-level security on with nothing hidden, and moves the clock on during the lookup.
+const enableOlsWithSlowLookup = (later: Date) => {
+  const scopedOls = securityServiceMock.createScopedOls();
+  scopedOls.getReadFilter.mockImplementation(async () => {
+    jest.setSystemTime(later);
+    return undefined;
+  });
+  const ols = securityServiceMock.createOls();
+  ols.asScoped.mockReturnValue(scopedOls);
+  securityService.authz.ols = ols;
+};
+
+const getQueryEnd = () => eventLogClient.aggregateEventsWithAuthFilter.mock.calls[0][2]?.end;
+
 describe('getGlobalExecutionLogWithAuth()', () => {
   const executionNamespaces = ['space-1', 'space-2'];
   const executionAuthorizationFilter = nodeBuilder.or([
@@ -3756,8 +3792,84 @@ describe('getGlobalExecutionLogWithAuth()', () => {
       executionAuthorizationFilter,
       expect.any(Object),
       executionNamespaces,
-      true
+      true,
+      undefined
     );
+  });
+
+  describe('object-level security', () => {
+    afterEach(() => {
+      securityService.authz.ols = null;
+    });
+
+    test('leaves out the events of connectors that the caller cannot view', async () => {
+      const scopedOls = enableOlsWithHiddenConnector();
+      eventLogClient.aggregateEventsWithAuthFilter.mockResolvedValue(results);
+
+      await actionsClient.getGlobalExecutionLogWithAuth(opts);
+
+      expect(scopedOls.getReadFilter).toHaveBeenCalledWith({
+        type: 'action',
+        spaceIds: executionNamespaces,
+      });
+      expect(eventLogClient.aggregateEventsWithAuthFilter).toHaveBeenCalledWith(
+        'action',
+        executionAuthorizationFilter,
+        expect.any(Object),
+        executionNamespaces,
+        true,
+        ['hidden']
+      );
+    });
+
+    test('fails without reading the event log when hidden connectors cannot be read', async () => {
+      enableOlsWithHiddenConnector();
+      scopedClusterClient.asInternalUser.search.mockReset();
+      scopedClusterClient.asInternalUser.search.mockRejectedValue(new Error('search failed'));
+
+      await expect(actionsClient.getGlobalExecutionLogWithAuth(opts)).rejects.toThrow(
+        'search failed'
+      );
+      expect(eventLogClient.aggregateEventsWithAuthFilter).not.toHaveBeenCalled();
+    });
+
+    describe('end date', () => {
+      const requestTime = new Date('2023-01-10T00:00:00.000Z');
+      // `opts.dateEnd` in UTC.
+      const requestedEnd = '2023-01-10T16:55:56.000Z';
+
+      beforeEach(() => {
+        jest.useFakeTimers({ now: requestTime });
+        eventLogClient.aggregateEventsWithAuthFilter.mockResolvedValue(results);
+      });
+
+      afterEach(() => {
+        jest.useRealTimers();
+      });
+
+      test('ends a future range at the request time, even when nothing is hidden', async () => {
+        enableOlsWithSlowLookup(new Date('2023-01-10T12:00:00.000Z'));
+
+        await actionsClient.getGlobalExecutionLogWithAuth(opts);
+
+        expect(getQueryEnd()).toBe(requestTime.toISOString());
+      });
+
+      test('keeps an end before the request time', async () => {
+        enableOlsWithHiddenConnector();
+        jest.setSystemTime(new Date('2023-01-11T00:00:00.000Z'));
+
+        await actionsClient.getGlobalExecutionLogWithAuth(opts);
+
+        expect(getQueryEnd()).toBe(requestedEnd);
+      });
+
+      test('keeps a future end while object-level security is off', async () => {
+        await actionsClient.getGlobalExecutionLogWithAuth(opts);
+
+        expect(getQueryEnd()).toBe(requestedEnd);
+      });
+    });
   });
 });
 
@@ -3836,7 +3948,83 @@ describe('getGlobalExecutionKpiWithAuth()', () => {
       executionAuthorizationFilter,
       expect.any(Object),
       executionNamespaces,
-      true
+      true,
+      undefined
     );
+  });
+
+  describe('object-level security', () => {
+    afterEach(() => {
+      securityService.authz.ols = null;
+    });
+
+    test('leaves out the events of connectors that the caller cannot view', async () => {
+      const scopedOls = enableOlsWithHiddenConnector();
+      eventLogClient.aggregateEventsWithAuthFilter.mockResolvedValue(results);
+
+      await actionsClient.getGlobalExecutionKpiWithAuth(opts);
+
+      expect(scopedOls.getReadFilter).toHaveBeenCalledWith({
+        type: 'action',
+        spaceIds: executionNamespaces,
+      });
+      expect(eventLogClient.aggregateEventsWithAuthFilter).toHaveBeenCalledWith(
+        'action',
+        executionAuthorizationFilter,
+        expect.any(Object),
+        executionNamespaces,
+        true,
+        ['hidden']
+      );
+    });
+
+    test('fails without reading the event log when hidden connectors cannot be read', async () => {
+      enableOlsWithHiddenConnector();
+      scopedClusterClient.asInternalUser.search.mockReset();
+      scopedClusterClient.asInternalUser.search.mockRejectedValue(new Error('search failed'));
+
+      await expect(actionsClient.getGlobalExecutionKpiWithAuth(opts)).rejects.toThrow(
+        'search failed'
+      );
+      expect(eventLogClient.aggregateEventsWithAuthFilter).not.toHaveBeenCalled();
+    });
+
+    describe('end date', () => {
+      const requestTime = new Date('2023-01-10T00:00:00.000Z');
+      // `opts.dateEnd` in UTC.
+      const requestedEnd = '2023-01-10T16:55:56.000Z';
+
+      beforeEach(() => {
+        jest.useFakeTimers({ now: requestTime });
+        eventLogClient.aggregateEventsWithAuthFilter.mockResolvedValue(results);
+      });
+
+      afterEach(() => {
+        jest.useRealTimers();
+      });
+
+      test('ends a future range at the request time, even when nothing is hidden', async () => {
+        enableOlsWithSlowLookup(new Date('2023-01-10T12:00:00.000Z'));
+
+        await actionsClient.getGlobalExecutionKpiWithAuth(opts);
+
+        expect(getQueryEnd()).toBe(requestTime.toISOString());
+      });
+
+      test('keeps an end before the request time', async () => {
+        enableOlsWithHiddenConnector();
+        jest.setSystemTime(new Date('2023-01-11T00:00:00.000Z'));
+
+        await actionsClient.getGlobalExecutionKpiWithAuth(opts);
+
+        expect(getQueryEnd()).toBe(requestedEnd);
+      });
+
+      test('keeps a future end while object-level security is off', async () => {
+        await actionsClient.getGlobalExecutionKpiWithAuth(opts);
+
+        expect(getQueryEnd()).toBe(requestedEnd);
+      });
+    });
   });
 });

@@ -8,7 +8,8 @@
  */
 
 import type { ReactNode } from 'react';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { selectUnit } from '@formatjs/intl-utils';
 import useObservable from 'react-use/lib/useObservable';
 import classNames from 'classnames';
 import deepEqual from 'fast-deep-equal';
@@ -18,6 +19,7 @@ import { throttle, debounce } from 'lodash';
 
 import dateMath from '@kbn/datemath';
 import { css } from '@emotion/react';
+import { css as cssClassName } from '@emotion/css';
 import type { Filter, TimeRange, Query, AggregateQuery } from '@kbn/es-query';
 import {
   getAggregateQueryMode,
@@ -25,6 +27,7 @@ import {
   isOfAggregateQueryType,
   getLanguageDisplayName,
 } from '@kbn/es-query';
+import { getIndexPatternFromESQLQuery } from '@kbn/esql-utils';
 import {
   ESQLLangEditor,
   QuickSearchVisor,
@@ -33,7 +36,13 @@ import {
   type QuickSearchVisorProps,
   type VisorNlResultHandler,
 } from '@kbn/esql/public';
-import type { EuiFieldText, EuiIconProps, OnRefreshProps, UseEuiTheme } from '@elastic/eui';
+import type {
+  EuiButtonColor,
+  EuiFieldText,
+  EuiIconProps,
+  OnRefreshProps,
+  UseEuiTheme,
+} from '@elastic/eui';
 import {
   EuiFlexGroup,
   EuiFlexItem,
@@ -47,18 +56,22 @@ import {
   EuiIconTip,
   EuiSplitButton,
   useEuiTheme,
+  getEuiButtonColorValues,
+  getEuiFilledButtonColorValues,
+  transparentize,
   type EuiTimeZoneDisplayProps,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { SearchSessionState, getQueryLog } from '@kbn/data-plugin/public';
-import type { PersistedLog, TimeHistoryContract } from '@kbn/data-plugin/public';
+import type { ISessionService, PersistedLog, TimeHistoryContract } from '@kbn/data-plugin/public';
 import { UI_SETTINGS } from '@kbn/data-plugin/common';
-import type { DataView } from '@kbn/data-views-plugin/public';
+import type { FilterableSource } from '@kbn/data-source';
 import type { ESQLControlVariable, ESQLQueryStats } from '@kbn/esql-types';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import { useMemoCss } from '@kbn/css-utils/public/use_memo_css';
 import { QueryStringInput, FilterButtonGroup } from '@kbn/kql/public';
 import type { SuggestionsAbstraction, SuggestionsListSize } from '@kbn/kql/public';
+import type { FirstDayOfWeek } from '@kbn/date-range-picker';
 import {
   DATE_RANGE_PICKER_FEATURE_FLAG,
   DateRangePicker,
@@ -67,6 +80,7 @@ import {
   type AutoRefreshSettings,
 } from '@kbn/date-range-picker';
 import { useDateRangePickerPresets } from '@kbn/date-range-picker-presets';
+import moment from 'moment';
 import { AddFilterPopover } from './add_filter_popover';
 import type { DataViewPickerProps } from '../dataview_picker';
 import { DataViewPicker } from '../dataview_picker';
@@ -84,6 +98,11 @@ const DATE_RANGE_PICKER_PRESETS_PERSISTENCE_FEATURE_FLAG =
 const SuperDatePicker = React.memo(
   EuiSuperDatePicker as any
 ) as unknown as typeof EuiSuperDatePicker;
+
+const formatTimeSinceLoaded = (loadedAt: string): string => {
+  const { value, unit } = selectUnit(new Date(loadedAt), Date.now());
+  return new Intl.RelativeTimeFormat(i18n.getLocale(), { numeric: 'auto' }).format(value, unit);
+};
 
 export const strings = {
   getNeedsUpdatingLabel: () =>
@@ -110,6 +129,27 @@ export const strings = {
     i18n.translate('unifiedSearch.queryBarTopRow.submitButton.searchButton', {
       defaultMessage: 'Search',
     }),
+  getSearchAgainAriaLabel: () =>
+    i18n.translate('unifiedSearch.queryBarTopRow.submitButton.searchAgainAriaLabel', {
+      defaultMessage: 'Search again',
+    }),
+  getSearchWithUpdatedQueryAriaLabel: () =>
+    i18n.translate('unifiedSearch.queryBarTopRow.submitButton.searchWithUpdatedQueryAriaLabel', {
+      defaultMessage: 'Search with updated query',
+    }),
+  getCachedResultsLabel: (loadedAt: string, isSearch: boolean) => {
+    const loadedAgo = formatTimeSinceLoaded(loadedAt);
+
+    return isSearch
+      ? i18n.translate('unifiedSearch.queryBarTopRow.submitButton.cachedResultsSearchLabel', {
+          defaultMessage: 'Updated {loadedAgo}. Search to load the latest data.',
+          values: { loadedAgo },
+        })
+      : i18n.translate('unifiedSearch.queryBarTopRow.submitButton.cachedResultsRefreshLabel', {
+          defaultMessage: 'Updated {loadedAgo}. Refresh to load the latest data.',
+          values: { loadedAgo },
+        });
+  },
   getDisabledDatePickerLabel: () =>
     i18n.translate('unifiedSearch.queryBarTopRow.datePicker.disabledLabel', {
       defaultMessage: 'All time',
@@ -164,6 +204,11 @@ const getWrapperWithTooltip = (
 // @internal
 export type ShowDatePicker = boolean | { disabled: boolean; disabledReason?: string };
 
+export type LegacyDatePickerProps = Pick<
+  React.ComponentProps<typeof EuiSuperDatePicker>,
+  'minDate' | 'commonlyUsedRanges'
+>;
+
 // @internal
 export interface QueryBarTopRowProps<QT extends Query | AggregateQuery = Query> {
   customSubmitButton?: any;
@@ -174,7 +219,7 @@ export interface QueryBarTopRowProps<QT extends Query | AggregateQuery = Query> 
   disableAutoFocus?: boolean;
   fillSubmitButton: boolean;
   iconType?: EuiIconProps['type'];
-  indexPatterns?: Array<DataView | string>;
+  indexPatterns?: Array<FilterableSource | string>;
   indicateNoData?: boolean;
   isClearable?: boolean;
   isDirty: boolean;
@@ -219,6 +264,7 @@ export interface QueryBarTopRowProps<QT extends Query | AggregateQuery = Query> 
    * Defaults to true.
    */
   showTimeWindowButtons?: boolean;
+  legacyDatePickerProps?: LegacyDatePickerProps;
   /**
    * Style of the submit button
    * `iconOnly` - use IconButton
@@ -280,6 +326,8 @@ export interface QueryBarTopRowProps<QT extends Query | AggregateQuery = Query> 
    * Optional ES|QL prop - Request statistics to be displayed in the ES|QL editor UI
    */
   esqlQueryStats?: ESQLQueryStats;
+  /** Optional ES|QL prop - Where the query spent its time, shown next to its commands. */
+  esqlCommandHeat?: ESQLEditorProps['commandHeat'];
   /**
    * Optional ES|QL prop - Callback function invoked to open the given ES|QL query in a new Discover tab
    */
@@ -296,6 +344,11 @@ export interface QueryBarTopRowProps<QT extends Query | AggregateQuery = Query> 
   enableCreateView?: ESQLEditorProps['enableCreateView'];
   useBackgroundSearchButton?: boolean;
   /**
+   * ISO time when the shown results were loaded, set while they are replayed from a client-side cache.
+   * The submit button then signals that the data may be stale.
+   */
+  cachedResultsLoadedAt?: string;
+  /**
    * Whether to use the new DateRangePicker. Defaults to `true`; pass `false`
    * to opt out and keep the legacy EuiSuperDatePicker. The new picker is shown
    * only when this resolves to `true` *and* the
@@ -310,9 +363,42 @@ export interface QueryBarTopRowProps<QT extends Query | AggregateQuery = Query> 
     isApproximate: boolean;
     onChange: (isApproximate: boolean) => void;
     additionalText?: string;
+    additionalDisabledText?: string;
     disabled?: boolean;
     disabledReason?: string;
   };
+}
+
+/** Returns the absolute ISO representation of a date math string, or `undefined` if it's invalid. */
+function toAbsoluteString(value: string, roundUp = false): string | undefined {
+  const valueAsMoment = dateMath.parse(value, { roundUp });
+  if (!valueAsMoment) {
+    return value;
+  }
+  return valueAsMoment.isValid() ? valueAsMoment.toISOString() : undefined;
+}
+
+function SharedTimefilterDuration({
+  timeFrom,
+  timeTo,
+  dateFormat,
+}: {
+  timeFrom: string;
+  timeTo: string;
+  dateFormat: string;
+}) {
+  const dateRangePretty = usePrettyDuration({
+    timeFrom,
+    timeTo,
+    quickRanges: [],
+    dateFormat,
+  });
+  return (
+    <div
+      data-shared-timefilter-duration={dateRangePretty}
+      data-test-subj="dataSharedTimefilterDuration"
+    />
+  );
 }
 
 export const SharingMetaFields = React.memo(function SharingMetaFields({
@@ -324,30 +410,14 @@ export const SharingMetaFields = React.memo(function SharingMetaFields({
   to: string;
   dateFormat: string;
 }) {
-  function toAbsoluteString(value: string, roundUp = false) {
-    const valueAsMoment = dateMath.parse(value, { roundUp });
-    if (!valueAsMoment) {
-      return value;
-    }
-    return valueAsMoment.toISOString();
-  }
+  const timeFrom = toAbsoluteString(from);
+  const timeTo = toAbsoluteString(to, true);
 
-  try {
-    const dateRangePretty = usePrettyDuration({
-      timeFrom: toAbsoluteString(from),
-      timeTo: toAbsoluteString(to, true),
-      quickRanges: [],
-      dateFormat,
-    });
-    return (
-      <div
-        data-shared-timefilter-duration={dateRangePretty}
-        data-test-subj="dataSharedTimefilterDuration"
-      />
-    );
-  } catch (e) {
+  if (timeFrom === undefined || timeTo === undefined) {
     return <div data-test-subj="dataSharedTimefilterDuration" />;
   }
+
+  return <SharedTimefilterDuration timeFrom={timeFrom} timeTo={timeTo} dateFormat={dateFormat} />;
 });
 
 type GenericQueryBarTopRow = <QT extends AggregateQuery | Query = Query>(
@@ -359,10 +429,13 @@ export const QueryBarTopRow = React.memo(
     props: QueryBarTopRowProps<QT>
   ) {
     const isMobile = useIsWithinBreakpoints(['xs', 's']);
+    const isEsqlLayoutStacked = useIsWithinBreakpoints(['xs', 's', 'm']);
     const [isXXLarge, setIsXXLarge] = useState<boolean>(false);
     const [isSendingToBackground, setIsSendingToBackground] = useState(false);
+    const [, recomputeCachedResultsAge] = useReducer((count: number) => count + 1, 0);
     const [isCancelling, setIsCancelling] = useState(false);
-    const { euiTheme } = useEuiTheme();
+    const euiThemeContext = useEuiTheme();
+    const { euiTheme } = euiThemeContext;
     const submitButtonStyle: QueryBarTopRowProps['submitButtonStyle'] =
       props.submitButtonStyle ?? 'auto';
     const submitButtonIconOnly =
@@ -391,11 +464,6 @@ export const QueryBarTopRow = React.memo(
 
     const focusEsqlEditor = useCallback(() => esqlEditorRef.current?.focus(), []);
 
-    // Temporary, the empty page will change and we wont need to control it
-    useEffect(() => {
-      esqlEditorRef.current?.refreshInitialState();
-    }, [props.esqlEditorInitialState]);
-
     const {
       showQueryInput = true,
       showDatePicker = true,
@@ -410,7 +478,7 @@ export const QueryBarTopRow = React.memo(
     const [dateRangePickerSettings, setDateRangePickerSettings] = useState<DateRangePickerSettings>(
       {
         roundRelativeTime: false,
-        timePrecision: 'none',
+        timePrecision: 'm',
       }
     );
     const isAutoRefreshEnabled = props.isRefreshPaused === false;
@@ -420,7 +488,7 @@ export const QueryBarTopRow = React.memo(
       return {
         // Only show the auto-refresh UI when the timer is actively running on load.
         // When paused or unconfigured, isEnabled starts false; the user must re-enable
-        // from Settings. This avoids the UI reappearing after a page reload when the
+        // it in the picker. This avoids the UI reappearing after a page reload when the
         // user had disabled it.
         isEnabled: isAutoRefreshEnabled,
         isPaused: isConfigured && (props.isRefreshPaused ?? false),
@@ -511,8 +579,14 @@ export const QueryBarTopRow = React.memo(
         })
       )
     );
+    const backgroundSearchAvailability = getBackgroundSearchAvailability(
+      data.search.session,
+      props.useBackgroundSearchButton
+    );
     const canSendToBackground =
-      backgroundSearchState === SearchSessionState.Loading && !isSendingToBackground;
+      backgroundSearchState === SearchSessionState.Loading &&
+      !isSendingToBackground &&
+      !backgroundSearchAvailability.disabled;
 
     const queryLanguage = props.query && isOfQueryType(props.query) && props.query.language;
     const queryRef = useRef<Query | QT | undefined>(props.query);
@@ -558,7 +632,7 @@ export const QueryBarTopRow = React.memo(
       timeHistory$,
       toRecentlyUsedRanges(timeHistory?.get() ?? [])
     );
-    const [commonlyUsedRanges] = useState(() => {
+    const [uiSettingsCommonlyUsedRanges] = useState(() => {
       return (
         uiSettings
           ?.get(UI_SETTINGS.TIMEPICKER_QUICK_RANGES)
@@ -571,6 +645,13 @@ export const QueryBarTopRow = React.memo(
           }) ?? []
       );
     });
+    const commonlyUsedRanges =
+      props.legacyDatePickerProps?.commonlyUsedRanges ?? uiSettingsCommonlyUsedRanges;
+
+    // A submit (e.g. a manual Refresh) refetches the data without changing the date range props,
+    // so tell the DateRangePicker to re-resolve relative bounds (e.g. `now-15m`) against the new
+    // "now" and keep the dates it displays in step with the data.
+    const [submitEpoch, setSubmitEpoch] = useState(0);
 
     const onSubmit = useCallback(
       (
@@ -581,6 +662,7 @@ export const QueryBarTopRow = React.memo(
           timeHistory.add(dateRange);
         }
 
+        setSubmitEpoch((epoch) => epoch + 1);
         propsOnSubmit({ query, dateRange }, trigger);
       },
       [timeHistory, propsOnSubmit]
@@ -588,10 +670,12 @@ export const QueryBarTopRow = React.memo(
 
     const onClickSubmitButton = useCallback(
       (event: React.MouseEvent<HTMLButtonElement>) => {
+        event.preventDefault();
+        // Accepting a pending AI proposal submits the resulting query itself.
+        if (esqlEditorRef.current?.acceptPendingReview()) return;
         if (persistedLog && queryRef.current && isOfQueryType(queryRef.current)) {
           persistedLog.add(queryRef.current.query);
         }
-        event.preventDefault();
         onSubmit(
           {
             query: queryRef.current,
@@ -740,6 +824,15 @@ export const QueryBarTopRow = React.memo(
       return () => subscription.unsubscribe();
     }, [shouldUseLegacyTimePicker, propsOnRefreshChange, data.query.timefilter.timefilter]);
 
+    const dayOfWeekSetting: string = uiSettings.get('dateFormat:dow');
+
+    const calendarOptions = useMemo(
+      () => ({
+        firstDayOfWeek: moment.weekdays().indexOf(dayOfWeekSetting) as FirstDayOfWeek,
+      }),
+      [dayOfWeekSetting]
+    );
+
     // Visualize-style consumers request auto-refresh-only mode via
     // `showAutoRefreshOnly` + `!showDatePicker`: the picker renders readOnly with
     // only the auto-refresh play/pause button operable.
@@ -751,49 +844,30 @@ export const QueryBarTopRow = React.memo(
       [dateFormatSetting]
     );
 
-    const dateRangePickerSettingsWithAutoRefresh = useMemo<DateRangePickerSettings>(
-      () =>
-        propsOnRefreshChange
-          ? {
-              ...dateRangePickerSettings,
-              // In auto-refresh-only mode the settings panel (the only place to
-              // enable auto-refresh) is unreachable behind readOnly, so force the
-              // play/pause button visible; paused state still follows props.
-              autoRefresh: isAutoRefreshOnly ? { ...autoRefresh, isEnabled: true } : autoRefresh,
-            }
-          : dateRangePickerSettings,
-      [dateRangePickerSettings, autoRefresh, propsOnRefreshChange, isAutoRefreshOnly]
-    );
+    const dateRangePickerAutoRefresh = useMemo<AutoRefreshSettings | undefined>(() => {
+      if (!propsOnRefreshChange) return undefined;
+      // In auto-refresh-only mode the picker's auto-refresh switch is unreachable
+      // behind readOnly, so force the play/pause button visible; paused state
+      // still follows props.
+      return isAutoRefreshOnly ? { ...autoRefresh, isEnabled: true } : autoRefresh;
+    }, [autoRefresh, propsOnRefreshChange, isAutoRefreshOnly]);
 
-    const onDateRangePickerSettingsChange = useCallback(
-      (next: DateRangePickerSettings) => {
-        const { autoRefresh: nextAutoRefresh, ...rest } = next;
+    const onDateRangePickerAutoRefreshChange = useCallback(
+      (next: AutoRefreshSettings) => {
+        setAutoRefresh((prev) => {
+          const isEnabledChanged = prev.isEnabled !== next.isEnabled;
+          const intervalChanged = prev.intervalMs !== next.intervalMs;
+          const isPausedChanged = prev.isPaused !== next.isPaused;
 
-        setDateRangePickerSettings(rest);
+          if (isEnabledChanged || intervalChanged || isPausedChanged) {
+            propsOnRefreshChange?.({
+              isPaused: !next.isEnabled || next.isPaused,
+              refreshInterval: next.intervalMs,
+            });
+          }
 
-        if (nextAutoRefresh) {
-          setAutoRefresh((prev) => {
-            // When enabling auto-refresh, also clear isPaused so the timer starts immediately
-            // without requiring a second click on the play button.
-            const resolved: AutoRefreshSettings =
-              !prev.isEnabled && nextAutoRefresh.isEnabled
-                ? { ...nextAutoRefresh, isPaused: false }
-                : nextAutoRefresh;
-
-            const isEnabledChanged = prev.isEnabled !== resolved.isEnabled;
-            const intervalChanged = prev.intervalMs !== resolved.intervalMs;
-            const isPausedChanged = prev.isPaused !== resolved.isPaused;
-
-            if (isEnabledChanged || intervalChanged || isPausedChanged) {
-              propsOnRefreshChange?.({
-                isPaused: !resolved.isEnabled || resolved.isPaused,
-                refreshInterval: resolved.intervalMs,
-              });
-            }
-
-            return resolved;
-          });
-        }
+          return next;
+        });
       },
       [propsOnRefreshChange]
     );
@@ -900,6 +974,23 @@ export const QueryBarTopRow = React.memo(
       );
     }
 
+    // The ad-hoc data view of an ES|QL query has no time field. It is the one of the last run query,
+    // so not known while the query is dirty.
+    const adHocDataview = props.indexPatterns?.[0];
+    const isEsqlWithoutTimeField =
+      Boolean(isQueryLangSelected) &&
+      !props.isDirty &&
+      !!adHocDataview &&
+      typeof adHocDataview !== 'string' &&
+      !adHocDataview.timeFieldName;
+
+    const isDataViewOfQuerySource = (query: AggregateQuery): boolean => {
+      const source = getIndexPatternFromESQLQuery(query.esql);
+      return (
+        Boolean(source) && typeof adHocDataview !== 'string' && adHocDataview?.title === source
+      );
+    };
+
     function renderDatePicker() {
       if (!shouldRenderDatePicker()) {
         return null;
@@ -912,7 +1003,6 @@ export const QueryBarTopRow = React.memo(
       const isConsumerDisabled = Boolean(consumerDatePicker?.disabled);
       const consumerDisabledTooltip = consumerDatePicker?.disabledReason;
 
-      const adHocDataview = props.indexPatterns?.[0];
       const hasEsqlTimeField =
         Boolean(isQueryLangSelected) &&
         !!adHocDataview &&
@@ -925,13 +1015,7 @@ export const QueryBarTopRow = React.memo(
       const ignoreConsumerDisabled = hasEsqlTimeField && !consumerDisabledTooltip;
 
       // ES|QL self-detects a missing @timestamp on its ad-hoc data view, unless the consumer already disabled it.
-      const esqlNoTimeField =
-        !isConsumerDisabled &&
-        Boolean(isQueryLangSelected) &&
-        !props.isDirty &&
-        !!adHocDataview &&
-        typeof adHocDataview !== 'string' &&
-        !adHocDataview.timeFieldName;
+      const esqlNoTimeField = !isConsumerDisabled && isEsqlWithoutTimeField;
 
       const isDatePickerDisabled =
         (isConsumerDisabled && !ignoreConsumerDisabled) || esqlNoTimeField;
@@ -979,6 +1063,7 @@ export const QueryBarTopRow = React.memo(
             recentlyUsedRanges={recentlyUsedRanges}
             locale={i18n.getLocale()}
             commonlyUsedRanges={commonlyUsedRanges}
+            minDate={props.legacyDatePickerProps?.minDate}
             dateFormat={uiSettings.get('dateFormat')}
             isAutoRefreshOnly={showAutoRefreshOnly}
             className="kbnQueryBar__datePicker"
@@ -1027,12 +1112,20 @@ export const QueryBarTopRow = React.memo(
               recent={recentlyUsedRanges}
               onPresetSave={dateRangePickerPresets.onPresetSave}
               onPresetDelete={dateRangePickerPresets.onPresetDelete}
-              settings={dateRangePickerSettingsWithAutoRefresh}
-              onSettingsChange={onDateRangePickerSettingsChange}
+              settings={dateRangePickerSettings}
+              onSettingsChange={setDateRangePickerSettings}
+              autoRefresh={dateRangePickerAutoRefresh}
+              onAutoRefreshChange={onDateRangePickerAutoRefreshChange}
+              autoRefreshMinIntervalMs={props.minRefreshInterval}
               onRefresh={propsOnRefreshChange ? onDateRangePickerRefresh : undefined}
               refreshEpoch={autoRefreshEpoch}
+              resolveEpoch={submitEpoch}
+              displayNow={
+                props.cachedResultsLoadedAt ? data.nowProvider.get().getTime() : undefined
+              }
               inputDateFormats={inputDateFormats}
               timeZone={uiSettings.get('dateFormat:tz')}
+              calendarOptions={calendarOptions}
               prependBasePath={http?.basePath.prepend}
               canAccessAdvancedSettings={
                 (application?.capabilities.advancedSettings?.save as boolean | undefined) ?? false
@@ -1073,6 +1166,10 @@ export const QueryBarTopRow = React.memo(
               {buttonLabelCancel}
             </EuiSplitButton.ActionPrimary>
             <EuiSplitButton.ActionSecondary
+              className={getSplitButtonSecondaryActionClassName(euiThemeContext, {
+                color: 'text',
+                fill: false,
+              })}
               isLoading={isSendingToBackground}
               isDisabled={!canSendToBackground}
               onClick={onClickSendToBackground}
@@ -1125,9 +1222,28 @@ export const QueryBarTopRow = React.memo(
     }
 
     const getSubmitButtonProps = () => {
+      if (props.cachedResultsLoadedAt && !props.isDirty) {
+        return {
+          icon: 'clockCounter' as const,
+          text: shouldRenderESQLUi
+            ? strings.getSearchButtonLabel()
+            : strings.getRefreshButtonLabel(),
+          ariaLabel: strings.getCachedResultsLabel(props.cachedResultsLoadedAt, shouldRenderESQLUi),
+          color: 'warning' as const,
+          fill: false,
+        };
+      }
+
       if (shouldRenderESQLUi) {
-        const label = strings.getSearchButtonLabel();
-        return { icon: undefined, text: label, ariaLabel: label, color: 'primary' as const };
+        return {
+          icon: undefined,
+          text: strings.getSearchButtonLabel(),
+          ariaLabel: props.isDirty
+            ? strings.getSearchWithUpdatedQueryAriaLabel()
+            : strings.getSearchAgainAriaLabel(),
+          color: 'primary' as const,
+          fill: Boolean(props.isDirty),
+        };
       }
 
       if (props.isDirty) {
@@ -1136,6 +1252,7 @@ export const QueryBarTopRow = React.memo(
           text: strings.getUpdateButtonLabel(),
           ariaLabel: strings.getNeedsUpdatingLabel(),
           color: 'success' as const,
+          fill: false,
         };
       }
 
@@ -1144,6 +1261,7 @@ export const QueryBarTopRow = React.memo(
         text: strings.getRefreshButtonLabel(),
         ariaLabel: strings.getRefreshQueryLabel(),
         color: 'primary' as const,
+        fill: false,
       };
     };
 
@@ -1157,21 +1275,33 @@ export const QueryBarTopRow = React.memo(
         text: buttonText,
         ariaLabel: buttonAriaLabel,
         color: buttonColor,
+        fill: buttonFill,
       } = getSubmitButtonProps();
       const submitTooltip = buttonAriaLabel;
+      const refreshCachedResultsAge = props.cachedResultsLoadedAt
+        ? recomputeCachedResultsAge
+        : undefined;
       const splitButton = (
-        <EuiSplitButton color={buttonColor} size="s">
+        <EuiSplitButton color={buttonColor} fill={buttonFill} size="s">
           <EuiSplitButton.ActionPrimary
             iconType={buttonIcon}
             isLoading={props.isLoading}
             isDisabled={isSubmitDisabled}
             onClick={onClickSubmitButton}
             aria-label={buttonAriaLabel}
+            tooltipProps={{
+              content: submitTooltip,
+              disableScreenReaderOutput: true,
+            }}
             data-test-subj="querySubmitButton"
           >
             {buttonText}
           </EuiSplitButton.ActionPrimary>
           <EuiSplitButton.ActionSecondary
+            className={getSplitButtonSecondaryActionClassName(euiThemeContext, {
+              color: buttonColor,
+              fill: buttonFill,
+            })}
             iconType="backgroundTask"
             isLoading={isSendingToBackground}
             isDisabled={!canSendToBackground || Boolean(props.disableSubmitAction)}
@@ -1198,7 +1328,7 @@ export const QueryBarTopRow = React.memo(
           onClick={onClickSubmitButton}
           size="s"
           color={buttonColor}
-          fill={false}
+          fill={buttonFill}
           needsUpdate={props.isDirty}
           data-test-subj="querySubmitButton"
           toolTipProps={{
@@ -1213,7 +1343,11 @@ export const QueryBarTopRow = React.memo(
       const button = props.customSubmitButton ? (
         React.cloneElement(props.customSubmitButton, { onClick: onClickSubmitButton })
       ) : (
-        <EuiFlexItem grow={false}>
+        <EuiFlexItem
+          grow={false}
+          onMouseEnter={refreshCachedResultsAge}
+          onFocus={refreshCachedResultsAge}
+        >
           {props.isLoading && propsOnCancel && renderCancelButton()}
           {(!props.isLoading || !propsOnCancel) && updateButton}
         </EuiFlexItem>
@@ -1234,6 +1368,7 @@ export const QueryBarTopRow = React.memo(
                   isApproximate={props.esqlApproximation.isApproximate}
                   onChange={props.esqlApproximation.onChange}
                   additionalText={props.esqlApproximation.additionalText}
+                  additionalDisabledText={props.esqlApproximation.additionalDisabledText}
                   disabled={props.esqlApproximation.disabled}
                   disabledReason={props.esqlApproximation.disabledReason}
                 />
@@ -1410,10 +1545,17 @@ export const QueryBarTopRow = React.memo(
             esqlVariables={props.esqlVariablesConfig?.esqlVariables ?? []}
             onOpenQueryInNewTab={props.onOpenQueryInNewTab}
             queryStats={props.esqlQueryStats}
+            commandHeat={props.esqlCommandHeat}
             enableResourceBrowser={props.enableResourceBrowser}
             enableCreateView={props.enableCreateView}
+            showNoTimeFieldWarning={
+              Boolean(showDatePicker) &&
+              isEsqlWithoutTimeField &&
+              isDataViewOfQuerySource(props.query)
+            }
             onESQLDocsFlyoutVisibilityChanged={props.onESQLDocsFlyoutVisibilityChanged}
             onVisorNlResultReady={onVisorNlResultReady}
+            hasExternalVisor
           />
         )
       );
@@ -1449,7 +1591,10 @@ export const QueryBarTopRow = React.memo(
         {!isScreenshotMode &&
           (shouldRenderESQLUi ? (
             <>
-              <EuiFlexGroup {...queryBarFlexGroupProps}>
+              <EuiFlexGroup
+                {...queryBarFlexGroupProps}
+                direction={isEsqlLayoutStacked ? 'column' : 'row'}
+              >
                 {props.dataViewPickerOverride || renderDataViewsPicker()}
                 <EuiFlexItem>
                   <QuickSearchVisor
@@ -1496,6 +1641,7 @@ export const QueryBarTopRow = React.memo(
                     isApproximate={props.esqlApproximation.isApproximate}
                     onChange={props.esqlApproximation.onChange}
                     additionalText={props.esqlApproximation.additionalText}
+                    additionalDisabledText={props.esqlApproximation.additionalDisabledText}
                     disabled={props.esqlApproximation.disabled}
                     disabledReason={props.esqlApproximation.disabledReason}
                   />
@@ -1527,4 +1673,32 @@ const inputStringStyles = {
         backgroundImage: `linear-gradient(0deg,${euiTheme.colors.danger},${euiTheme.colors.danger} ${euiTheme.size.xxs},#0000 0,#0000)`,
       },
     }),
+};
+
+// Temporary override until implemented in EUI
+const getSplitButtonSecondaryActionClassName = (
+  euiThemeContext: UseEuiTheme,
+  { color, fill }: { color: EuiButtonColor; fill: boolean }
+) => {
+  const { backgroundColor: disabledBackgroundColor } = fill
+    ? getEuiFilledButtonColorValues(euiThemeContext, 'disabled')
+    : getEuiButtonColorValues(euiThemeContext, 'disabled');
+
+  return cssClassName({
+    "&:is(:disabled, [aria-disabled='true'])": {
+      backgroundColor: transparentize(disabledBackgroundColor, 0.2),
+      ...(fill && { color: getEuiFilledButtonColorValues(euiThemeContext, color).color }),
+    },
+  });
+};
+
+const getBackgroundSearchAvailability = (
+  session: ISessionService,
+  useBackgroundSearchButton?: boolean
+) => {
+  if (!useBackgroundSearchButton) {
+    return { disabled: false } as const;
+  }
+
+  return session.getSearchSessionIndicatorUiConfig().isDisabled();
 };

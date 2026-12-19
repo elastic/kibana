@@ -170,6 +170,7 @@ export type CasesConfigurationUI = Pick<
   | 'version'
   | 'owner'
   | 'observableTypes'
+  | 'observableTypeSettings'
   | 'extractObservables'
   | 'workflowTags'
 >;
@@ -248,6 +249,8 @@ export interface SimilarCasesProps extends ApiProps {
   caseId: string;
   perPage: number;
   page: number;
+  sortField?: SortFieldCase;
+  sortOrder?: SortOrder;
 }
 
 export interface ApiProps {

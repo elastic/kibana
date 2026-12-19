@@ -22,14 +22,19 @@ export type KibanaIsomerRuntime<THostContext = unknown> = IsomerRuntime<
 >;
 
 /**
- * Creates an Isomer runtime with Kibana defaults. Browser code must load it lazily, because the
- * runtime imports `react-dom/server`.
+ * Creates an Isomer runtime with Kibana defaults. React renders are styled with no setup: they
+ * wrap in the `.isomer` root, and the packs' `distillery` writes the CSS they use to the
+ * document. Browser code must load it lazily, because the runtime imports `react-dom/server`.
  */
-export const createKibanaIsomerRuntime = <THostContext = unknown>(
-  options: KibanaIsomerRuntimeOptions<THostContext>
-): KibanaIsomerRuntime<THostContext> =>
+// TODO(elastic/isomer#523): build on `@elastic/isomer-runtime/core`, with `html` and `snapshot`
+// passed in by server code, so browser code can import this eagerly.
+export const createKibanaIsomerRuntime = <THostContext = unknown>({
+  react,
+  ...options
+}: KibanaIsomerRuntimeOptions<THostContext>): KibanaIsomerRuntime<THostContext> =>
   createIsomerRuntime<THostContext, StyledRenderContext>({
     ...options,
+    react: { wrapper: true, ...react },
     defaultAriaLabel: i18n.translate('xpack.isomer.defaultAriaLabel', {
       defaultMessage: 'Content',
     }),

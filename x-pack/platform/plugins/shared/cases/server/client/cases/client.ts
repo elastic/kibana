@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { Case, CaseCustomField, User } from '../../../common/types/domain';
+import type { Case, CaseCustomField, Observable, User } from '../../../common/types/domain';
 import type {
   CasePostRequest,
   CasesFindResponse,
@@ -28,7 +28,10 @@ import type {
   UpdateObservableRequest,
   BulkAddObservablesRequest,
   BulkDeleteObservablesRequest,
+  BulkGetObservablesRequest,
   CasesPatchResponse,
+  FindObservablesRequest,
+  FindObservablesResponse,
 } from '../../../common/types/api';
 import type { CasesClient } from '../client';
 import type { CasesClientInternal } from '../client_internal';
@@ -38,8 +41,21 @@ import { create } from './create';
 import { deleteCases } from './delete';
 import { search } from './search';
 import { find } from './find';
-import type { CasesByAlertIDParams, GetParams } from './get';
-import { get, resolve, getCasesByAlertID, getReporters, getTags, getCategories } from './get';
+import type {
+  CasesByAlertIDParams,
+  CasesByAttachmentIDsRequest,
+  GetCaseIDsByAttachmentIDsResponse,
+  GetParams,
+} from './get';
+import {
+  get,
+  resolve,
+  getCasesByAlertID,
+  getCasesByAttachmentIDs,
+  getReporters,
+  getTags,
+  getCategories,
+} from './get';
 import type { PushParams } from './push';
 import { push } from './push';
 import { bulkUpdate } from './bulk_update';
@@ -52,9 +68,11 @@ import {
   addObservable,
   bulkAddObservables,
   bulkDeleteObservables,
+  bulkGetObservables,
   deleteObservable,
   updateObservable,
 } from './observables';
+import { findObservables } from './find_observables';
 import type { GetApplicableFieldsParams } from './applicable_fields';
 import { getApplicableFields } from './applicable_fields';
 import type { ApplicableFieldsResponse } from '../../../common/types/domain/template/applicable_field';
@@ -132,6 +150,12 @@ export interface CasesSubClient {
    */
   getCasesByAlertID(params: CasesByAlertIDParams): Promise<GetRelatedCasesByAlertResponse>;
   /**
+   * Retrieves, per attachment ID (the ID an attachment points at), the IDs of the cases it is attached to
+   */
+  getCasesByAttachmentIDs(
+    params: CasesByAttachmentIDsRequest
+  ): Promise<GetCaseIDsByAttachmentIDsResponse>;
+  /**
    * Replace custom field with specific customFieldId and CaseId
    */
   replaceCustomField(params: ReplaceCustomFieldArgs): Promise<CaseCustomField>;
@@ -164,6 +188,14 @@ export interface CasesSubClient {
    */
   bulkDeleteObservables(params: BulkDeleteObservablesRequest): Promise<Case>;
   /**
+   * Returns the case's observables with the given ids, including ones the case response leaves out
+   */
+  bulkGetObservables(params: BulkGetObservablesRequest): Promise<Observable[]>;
+  /**
+   * Returns a page of the case's observables from both stores, sorted and filtered
+   */
+  findObservables(caseId: string, params: FindObservablesRequest): Promise<FindObservablesResponse>;
+  /**
    * Returns the fully-formed `extended_fields` a caller may apply — the owner's global field-library
    * fields plus, when a template is in scope, that template's fields. Pass `caseId` to derive owner +
    * applied template from an existing case, or `owner` (+ optional `templateId`) for a prospective case.
@@ -187,6 +219,7 @@ const usageCounterByMethod = {
   getCategories: null,
   getReporters: null,
   getCasesByAlertID: null,
+  getCasesByAttachmentIDs: null,
   replaceCustomField: 'replace_custom_field',
   similar: null,
   addObservable: 'add_observable',
@@ -194,6 +227,8 @@ const usageCounterByMethod = {
   deleteObservable: 'delete_observable',
   bulkAddObservables: 'bulk_add_observables',
   bulkDeleteObservables: 'bulk_delete_observables',
+  bulkGetObservables: null,
+  findObservables: null,
   getApplicableFields: null,
 } as const satisfies Record<keyof CasesSubClient, string | null>;
 
@@ -237,6 +272,8 @@ export const createCasesSubClient = (
     getCategories: (params: AllCategoriesFindRequest) => getCategories(params, clientArgs),
     getReporters: (params: AllReportersFindRequest) => getReporters(params, clientArgs),
     getCasesByAlertID: (params: CasesByAlertIDParams) => getCasesByAlertID(params, clientArgs),
+    getCasesByAttachmentIDs: (params: CasesByAttachmentIDsRequest) =>
+      getCasesByAttachmentIDs(params, clientArgs),
     replaceCustomField: withUsageCounter(
       usageCounterByMethod.replaceCustomField,
       clientArgs,
@@ -272,6 +309,10 @@ export const createCasesSubClient = (
       clientArgs,
       (params: BulkDeleteObservablesRequest) => bulkDeleteObservables(params, clientArgs)
     ),
+    bulkGetObservables: (params: BulkGetObservablesRequest) =>
+      bulkGetObservables(params, clientArgs),
+    findObservables: (caseId: string, params: FindObservablesRequest) =>
+      findObservables(caseId, params, clientArgs),
     getApplicableFields: (params: GetApplicableFieldsParams) =>
       getApplicableFields(params, clientArgs),
   };

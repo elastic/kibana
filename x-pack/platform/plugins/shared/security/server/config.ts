@@ -214,12 +214,14 @@ const providersConfigSchema = schema.object(
   }
 );
 
+export const DEFAULT_COOKIE_NAME = 'sid';
+
 export const ConfigSchema = schema.object({
   loginAssistanceMessage: schema.string({ defaultValue: '' }),
   showInsecureClusterWarning: schema.boolean({ defaultValue: true }),
   loginHelp: schema.maybe(schema.string()),
   showNavLinks: schema.boolean({ defaultValue: true }),
-  cookieName: schema.string({ defaultValue: 'sid' }),
+  cookieName: schema.string({ defaultValue: DEFAULT_COOKIE_NAME }),
   encryptionKey: schema.conditional(
     schema.contextRef('dist'),
     true,
@@ -323,7 +325,10 @@ export const ConfigSchema = schema.object({
   }),
 
   serviceAccounts: schema.object({
-    enabled: schema.boolean({ defaultValue: false }),
+    enabled: offeringBasedSchema({
+      serverless: schema.boolean({ defaultValue: false }),
+      traditional: schema.boolean({ defaultValue: true }),
+    }),
     requestLifetime: schema.duration({
       defaultValue: '10m',
       validate(value) {
@@ -333,6 +338,37 @@ export const ConfigSchema = schema.object({
         }
       },
     }),
+    bindingCleanup: schema.object({
+      // How often the stale binding cleanup task runs. Each run examines a bounded number of
+      // bindings, so this also sets how long a full pass over many bindings takes.
+      interval: schema.duration({
+        defaultValue: '1h',
+        validate(value) {
+          const milliseconds = value.asMilliseconds();
+          if (milliseconds < 60_000) {
+            return 'the value must be at least 1 minute.';
+          }
+          if (!Number.isSafeInteger(milliseconds) || milliseconds % 1000 !== 0) {
+            return 'the value must be a whole number of seconds.';
+          }
+        },
+      }),
+      // How old a binding must be before the cleanup considers it. A minimum age, not a deadline.
+      gracePeriod: schema.duration({
+        defaultValue: '24h',
+        validate(value) {
+          if (value.asMilliseconds() < 0) {
+            return 'the value must not be negative.';
+          }
+        },
+      }),
+      // Logs and counts what would be removed, without removing anything.
+      dryRun: schema.boolean({ defaultValue: false }),
+    }),
+  }),
+
+  authz: schema.object({
+    ols: schema.object({ enabled: schema.boolean({ defaultValue: false }) }),
   }),
 
   // Setting only allowed in the Serverless offering
@@ -611,7 +647,7 @@ function getSessionConfig(session: RawConfigType['session'], providers: Provider
         [session.idleTimeout, providerSessionConfig?.idleTimeout],
         [session.lifespan, providerSessionConfig?.lifespan],
       ].map(([globalTimeout, providerTimeout]) => {
-        const timeout = providerTimeout === undefined ? globalTimeout ?? null : providerTimeout;
+        const timeout = providerTimeout === undefined ? (globalTimeout ?? null) : providerTimeout;
         return timeout && timeout.asMilliseconds() > 0 ? timeout : null;
       });
 

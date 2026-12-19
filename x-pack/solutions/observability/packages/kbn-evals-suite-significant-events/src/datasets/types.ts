@@ -40,7 +40,6 @@ export interface KIQueryGenerationScenario {
     criteria: SamplingCriterion[];
     expected_categories: string[];
     expected_ground_truth: string;
-    expect_stats?: boolean;
     expect_queries?: boolean;
   };
   metadata: Record<string, unknown> & ScenarioMetadata;
@@ -113,6 +112,8 @@ export interface DiscoveryScenario {
   };
   /** Ordered ground-truth continuation chains by `rule_name`, keyed by continuation path label. */
   continuationChains?: Record<string, string[]>;
+  /** Restricts the continuation paths replayed for this scenario; every path runs when omitted. */
+  continuationPaths?: readonly string[];
   output: {
     criteria: SamplingCriterion[];
     expected_min_evidence_count?: number;

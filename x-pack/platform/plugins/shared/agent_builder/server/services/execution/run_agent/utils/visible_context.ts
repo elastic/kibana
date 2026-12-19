@@ -7,7 +7,12 @@
 
 import type { Logger } from '@kbn/core/server';
 import type { BaseMessage } from '@langchain/core/messages';
-import { isPreExecutionWorkflowStep } from '@kbn/agent-builder-common';
+import {
+  isDeliveredMessageStep,
+  isPreExecutionWorkflowStep,
+  type DynamicToolDefinition,
+} from '@kbn/agent-builder-common';
+import { createUserMessage } from '@kbn/agent-builder-genai-utils/langchain';
 import type { ToolResultStore } from '@kbn/agent-builder-server/runner';
 import type { HandoverParams, PromptImageResolver } from '../prompts/types';
 import type { CurrentRun } from '../transient_state';
@@ -27,11 +32,16 @@ import {
   substituteToolCallResults,
 } from './filestore_substitution';
 import {
-  customEventToLangchain,
+  standaloneEventToLangchain,
+  standaloneUserMessageToLangchain,
   formatUserInput,
+  noticeRendererFor,
   prepareMessages,
+  roundNoticePlacement,
   roundOutcomeMessage,
+  roundOutcomeNotice,
 } from './to_langchain_messages';
+import { formatDeliveredMessageNotice } from '../prompts/utils/notices';
 import {
   createPreExecutionWorkflowContextMessage,
   renderCurrentRun,
@@ -110,12 +120,18 @@ export const renderVisibleContext = async (
   deps: VisibleContextDeps
 ): Promise<BaseMessage[]> => {
   const view = buildContextView({ conversation, run, conversationTimestamp }, deps);
+  // the answer agent has no tools, so it should not get dynamic tool definitions
+  const notices = noticeRendererFor(conversation, { withToolDefinitions: phase === 'research' });
+  const dynamicToolDefinitions =
+    phase === 'research' ? await researchDynamicToolDefinitions(conversation, run) : undefined;
   const history = await prepareMessages({
     conversation,
     roundResultTransformer: view.historyTransformer,
     compactionSummary: run.compactionSummary,
+    dynamicToolDefinitions,
     visibility: view.visibility,
     conversationTimestamp,
+    noticeRenderer: notices,
   });
   const current = await renderCurrentRun({
     run,
@@ -124,27 +140,55 @@ export const renderVisibleContext = async (
     imageResolver,
     range: { start: view.visibility.currentFromStep },
     substitution: view.substitution,
+    notices: { renderer: notices, resumeAnchors: conversation.resumeAnchors ?? new Map() },
   });
   return [...history, ...pinnedCurrentRunMessages(run, view.visibility), ...current];
 };
 
 /**
- * The current run's workflow model context stays with the current request when the summary covers
- * its cycle.
+ * The definitions the notice ahead of the history carries: the summary's snapshot but the tools
+ * no longer registered (a deleted attachment's), then the bound tools no event announces that the
+ * snapshot does not already carry (a summary stored before bound tools were dynamic lacks them).
+ * The conversation decides both once per run: the notice is part of the cached prompt prefix.
+ */
+export const researchDynamicToolDefinitions = async (
+  conversation: ProcessedConversation,
+  { compactionSummary }: CurrentRun
+): Promise<DynamicToolDefinition[]> => {
+  const snapshot = compactionSummary
+    ? (conversation.summaryDynamicToolDefinitions?.(compactionSummary) ??
+      compactionSummary.dynamic_tools ??
+      [])
+    : [];
+  const carried = new Set(snapshot.map((definition) => definition.tool_id));
+  const unannounced = ((await conversation.unannouncedBoundToolDefinitions?.()) ?? []).filter(
+    (definition) => !carried.has(definition.tool_id)
+  );
+  return [...snapshot, ...unannounced];
+};
+
+/**
+ * What stays with the current request when the summary covers its cycle: the run's workflow model
+ * context and the steers it read. Pinned once, here, so the per-cycle units never carry them.
  */
 const pinnedCurrentRunMessages = (
   { steps }: CurrentRun,
   { currentFromStep }: ContextVisibility
 ): BaseMessage[] =>
-  steps
-    .slice(0, currentFromStep)
-    .flatMap((step) =>
-      isPreExecutionWorkflowStep(step) && step.model_context
-        ? [createPreExecutionWorkflowContextMessage(step.model_context)]
-        : []
-    );
+  steps.slice(0, currentFromStep).flatMap((step) => {
+    if (isPreExecutionWorkflowStep(step) && step.model_context) {
+      return [createPreExecutionWorkflowContextMessage(step.model_context)];
+    }
+    if (isDeliveredMessageStep(step)) {
+      return [createUserMessage(formatDeliveredMessageNotice(step))];
+    }
+    return [];
+  });
 
-/** One unit of the visible context, rendered as it is sent (images aside). */
+/**
+ * One unit of the visible context, rendered as it is sent (images aside), except for the attachment
+ * type instructions: those are given once per prompt, so a unit cannot know whether they land in it.
+ */
 export const renderUnit = async (
   unit: ContextUnit,
   {
@@ -153,17 +197,12 @@ export const renderUnit = async (
     conversation,
   }: { view: ContextView; run: CurrentRun; conversation: ProcessedConversation }
 ): Promise<BaseMessage[]> => {
+  const notices = noticeRendererFor(conversation, { withTypeInstructions: false });
   if (unit.kind === 'message') {
-    return [
-      formatUserInput({
-        input: unit.entry.userMessage.data,
-        timestamp: unit.entry.userMessage.created_at,
-        attachmentTypes: conversation.attachmentTypes,
-      }),
-    ];
+    return [standaloneUserMessageToLangchain(unit.entry.userMessage, notices)];
   }
-  if (unit.kind === 'custom_event') {
-    return [customEventToLangchain(unit.entry.event)];
+  if (unit.kind === 'standalone_event') {
+    return [standaloneEventToLangchain(unit.entry.event, notices)];
   }
   if (unit.kind === 'current_cycle') {
     return renderCurrentRun({
@@ -171,16 +210,19 @@ export const renderUnit = async (
       phase: 'research',
       range: unit.range,
       substitution: view.substitution,
+      notices: { renderer: notices, resumeAnchors: conversation.resumeAnchors ?? new Map() },
     });
   }
   const { round } = unit;
+  const placement = roundNoticePlacement(round, conversation.resumeAnchors);
   return [
     ...(unit.first ? [roundUserMessage(unit, conversation)] : []),
     ...(await renderHistorySteps({
       steps: unitSteps(unit, run.steps),
       resultTransformer: view.historyTransformer(round.id),
+      notices: { placement, renderer: notices },
     })),
-    ...(unit.last ? [roundOutcomeMessage(round)] : []),
+    ...(unit.last ? [roundOutcomeMessage(round), ...roundOutcomeNotice(placement, notices)] : []),
   ];
 };
 
@@ -192,5 +234,5 @@ export const roundUserMessage = (
   formatUserInput({
     input: round.userMessage.data,
     timestamp: round.userMessage.created_at,
-    attachmentTypes: conversation.attachmentTypes,
+    notices: noticeRendererFor(conversation, { withTypeInstructions: false }),
   });

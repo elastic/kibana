@@ -7,6 +7,7 @@
 
 import type { EventTypeOpts } from '@kbn/core/public';
 import type { ConversationOriginType } from '../chat/conversation';
+import type { ConversationWriteSource } from '../triggers';
 
 /**
  * Event type constants for Agent Builder telemetry events.
@@ -17,8 +18,10 @@ export const AGENT_BUILDER_EVENT_TYPES = {
   OptOut: `${TELEMETRY_PREFIX}_opt_out`,
   UiClick: `${TELEMETRY_PREFIX}_ui_click`,
   AddToChatClicked: `${TELEMETRY_PREFIX}_add_to_chat_clicked`,
-  ImageUploadRejected: `${TELEMETRY_PREFIX}_image_upload_rejected`,
-  ImageUploadSucceeded: `${TELEMETRY_PREFIX}_image_upload_succeeded`,
+  FileAdded: `${TELEMETRY_PREFIX}_file_added`,
+  FileUploadFinished: `${TELEMETRY_PREFIX}_file_upload_finished`,
+  FileRejected: `${TELEMETRY_PREFIX}_file_rejected`,
+  DocumentRead: `${TELEMETRY_PREFIX}_document_read`,
   AgentCreated: `${TELEMETRY_PREFIX}_agent_created`,
   AgentUpdated: `${TELEMETRY_PREFIX}_agent_updated`,
   ToolCreated: `${TELEMETRY_PREFIX}_tool_created`,
@@ -41,6 +44,8 @@ export const AGENT_BUILDER_EVENT_TYPES = {
   HitlQuestionAnswered: `${TELEMETRY_PREFIX}_hitl_question_answered`,
   FeedbackSubmitted: `${TELEMETRY_PREFIX}_feedback_submitted`,
   FeedbackRetracted: `${TELEMETRY_PREFIX}_feedback_retracted`,
+  CompactionTriggered: `${TELEMETRY_PREFIX}_compaction_triggered`,
+  ConversationFieldsChanged: `${TELEMETRY_PREFIX}_conversation_fields_changed`,
 } as const;
 
 export type OptInSource =
@@ -77,15 +82,53 @@ export interface ReportAddToChatClickedParams {
   item_count?: number;
 }
 
-export interface ReportImageUploadRejectedParams {
-  reason: 'too_large' | 'invalid_type' | 'too_many';
-  mime_type?: string;
-  file_size?: number;
-}
+/** Why a file was refused before it was added to the message. */
+export type FileRejectedReason =
+  | 'invalid_type'
+  | 'too_large'
+  | 'too_many'
+  | 'text_too_long'
+  | 'agent_running'
+  | 'model_unsupported';
 
-export interface ReportImageUploadSucceededParams {
+export type FileUploadOutcome = 'success' | 'failed' | 'cancelled';
+
+/** Why an added file could not be uploaded or read in the browser. */
+export type FileUploadFailureReason = 'upload_error' | 'invalid_content' | 'text_too_long';
+
+export interface ReportFileAddedParams {
   mime_type: string;
   file_size: number;
+}
+
+export interface ReportFileUploadFinishedParams {
+  outcome: FileUploadOutcome;
+  mime_type: string;
+  file_size: number;
+  reason?: FileUploadFailureReason;
+}
+
+export interface ReportFileRejectedParams {
+  reason: FileRejectedReason;
+  mime_type: string;
+  file_size: number;
+}
+
+export type DocumentReadOutcome =
+  | 'success'
+  | 'not_available'
+  | 'no_text'
+  | 'extraction_failed'
+  | 'timeout'
+  | 'text_too_long';
+
+export interface ReportDocumentReadParams {
+  outcome: DocumentReadOutcome;
+  mime_type: string;
+  file_size: number;
+  /** Absent when the reader was not called. */
+  duration_ms?: number;
+  text_length: number;
 }
 
 export type AgentBuilderUiClickElementKind =
@@ -107,6 +150,9 @@ export type TelemetryConversationOrigin = `${ConversationOriginType}`;
 const CONVERSATION_ORIGIN_DESCRIPTION =
   'External system the conversation round came from (e.g. Slack). Unset when the round is not attributed to an external system, which includes rounds from the UI, from the API, and from sub-agent runs.';
 
+const ROUND_WORKFLOW_EXECUTION_ID_DESCRIPTION =
+  'For a round started by a workflow ai.agent step, or by a sub-agent of such a round, the ID of that workflow execution (the engine-generated workflowExecutionId). Unset for every other round.';
+
 export interface ReportRoundCompleteParams {
   agent_id: string;
   attachments?: string[];
@@ -115,6 +161,9 @@ export interface ReportRoundCompleteParams {
   origin?: TelemetryConversationOrigin;
   input_tokens: number;
   cached_input_tokens?: number;
+  reasoning_tokens?: number;
+  models?: string[];
+  models_count?: number;
   llm_calls: number;
   message_length: number;
   model?: string;
@@ -130,6 +179,7 @@ export interface ReportRoundCompleteParams {
   tool_calls: number;
   tool_call_errors: number;
   tools_invoked: string[];
+  workflow_execution_id?: string;
 }
 
 /** How a human resolved a HITL prompt. */
@@ -153,6 +203,9 @@ export interface ReportExecutionCompleteParams {
   outcome: 'responded' | 'prompt_requested';
   input_tokens: number;
   cached_input_tokens?: number;
+  reasoning_tokens?: number;
+  models?: string[];
+  models_count?: number;
   llm_calls: number;
   output_tokens: number;
   model?: string;
@@ -181,6 +234,28 @@ export interface ReportRoundErrorParams {
   origin?: TelemetryConversationOrigin;
   agent_id: string;
   round_id?: string;
+  workflow_execution_id?: string;
+}
+
+/** One template field a write changed. */
+export interface ConversationFieldChange {
+  /** The template field whose value changed; the template opts it in with `report_changes`. */
+  field: string;
+  /** One of the field's options, or `unrecognized`. Absent on a create, or when the template was just applied. */
+  previous_value?: string;
+  /** One of the field's options, or `unrecognized`. Absent when the write cleared the field. */
+  next_value?: string;
+}
+
+export interface ReportConversationFieldsChangedParams {
+  conversation_id: string;
+  template_id: string;
+  source: ConversationWriteSource;
+  change_kind: 'created' | 'updated';
+  /** The changed fields as a record of field name to `true`; the same fields as `changes`. */
+  changed_fields: Record<string, true>;
+  /** One entry per changed field, with its values. */
+  changes: ConversationFieldChange[];
 }
 
 export interface ReportAgentCreatedParams {
@@ -370,8 +445,8 @@ export interface ReportHitlQuestionAnsweredParams {
 }
 
 export interface ReportFeedbackSubmittedParams {
-  /** Round that received feedback */
-  round_id: string;
+  /** Execution ID of the round that received feedback */
+  execution_id: string;
   conversation_id?: string;
   /** up or down */
   vote: string;
@@ -402,8 +477,8 @@ export interface ReportFeedbackSubmittedParams {
 }
 
 export interface ReportFeedbackRetractedParams {
-  /** Round whose feedback was retracted */
-  round_id: string;
+  /** Execution ID of the round whose feedback was retracted */
+  execution_id: string;
   conversation_id?: string;
   /** OTel trace ID of the round */
   trace_id?: string;
@@ -423,13 +498,28 @@ export interface ReportFeedbackRetractedParams {
   llm_calls?: number;
 }
 
+export type CompactionTrigger = 'forced' | 'round_start' | 'proactive';
+
+export interface ReportCompactionTriggeredParams {
+  agent_id: string;
+  execution_id?: string;
+  trigger: CompactionTrigger;
+  token_count_before: number;
+  token_count_after: number;
+  summarized_cycle_count: number;
+  model_id: string;
+}
+
 export interface AgentBuilderTelemetryEventsMap {
   [AGENT_BUILDER_EVENT_TYPES.OptInAction]: ReportOptInActionParams;
   [AGENT_BUILDER_EVENT_TYPES.OptOut]: ReportOptOutParams;
   [AGENT_BUILDER_EVENT_TYPES.UiClick]: ReportUiClickParams;
   [AGENT_BUILDER_EVENT_TYPES.AddToChatClicked]: ReportAddToChatClickedParams;
-  [AGENT_BUILDER_EVENT_TYPES.ImageUploadRejected]: ReportImageUploadRejectedParams;
-  [AGENT_BUILDER_EVENT_TYPES.ImageUploadSucceeded]: ReportImageUploadSucceededParams;
+  [AGENT_BUILDER_EVENT_TYPES.FileAdded]: ReportFileAddedParams;
+  [AGENT_BUILDER_EVENT_TYPES.FileUploadFinished]: ReportFileUploadFinishedParams;
+  [AGENT_BUILDER_EVENT_TYPES.FileRejected]: ReportFileRejectedParams;
+  /** Fired once per PDF read on the server, for success and for read errors. Not for damaged files or stopped reads. */
+  [AGENT_BUILDER_EVENT_TYPES.DocumentRead]: ReportDocumentReadParams;
   [AGENT_BUILDER_EVENT_TYPES.AgentCreated]: ReportAgentCreatedParams;
   [AGENT_BUILDER_EVENT_TYPES.AgentUpdated]: ReportAgentUpdatedParams;
   [AGENT_BUILDER_EVENT_TYPES.ToolCreated]: ReportToolCreatedParams;
@@ -457,6 +547,9 @@ export interface AgentBuilderTelemetryEventsMap {
   [AGENT_BUILDER_EVENT_TYPES.HitlQuestionAnswered]: ReportHitlQuestionAnsweredParams;
   [AGENT_BUILDER_EVENT_TYPES.FeedbackSubmitted]: ReportFeedbackSubmittedParams;
   [AGENT_BUILDER_EVENT_TYPES.FeedbackRetracted]: ReportFeedbackRetractedParams;
+  [AGENT_BUILDER_EVENT_TYPES.CompactionTriggered]: ReportCompactionTriggeredParams;
+  /** Fired once per write that changed a template field opted in with `report_changes`. */
+  [AGENT_BUILDER_EVENT_TYPES.ConversationFieldsChanged]: ReportConversationFieldsChangedParams;
 }
 
 export type AgentBuilderTelemetryEvent =
@@ -464,8 +557,10 @@ export type AgentBuilderTelemetryEvent =
   | EventTypeOpts<ReportOptOutParams>
   | EventTypeOpts<ReportUiClickParams>
   | EventTypeOpts<ReportAddToChatClickedParams>
-  | EventTypeOpts<ReportImageUploadRejectedParams>
-  | EventTypeOpts<ReportImageUploadSucceededParams>
+  | EventTypeOpts<ReportFileAddedParams>
+  | EventTypeOpts<ReportFileUploadFinishedParams>
+  | EventTypeOpts<ReportFileRejectedParams>
+  | EventTypeOpts<ReportDocumentReadParams>
   | EventTypeOpts<ReportAgentCreatedParams>
   | EventTypeOpts<ReportAgentUpdatedParams>
   | EventTypeOpts<ReportToolCreatedParams>
@@ -477,6 +572,7 @@ export type AgentBuilderTelemetryEvent =
   | EventTypeOpts<ReportRoundCompleteParams>
   | EventTypeOpts<ReportExecutionCompleteParams>
   | EventTypeOpts<ReportRoundErrorParams>
+  | EventTypeOpts<ReportConversationFieldsChangedParams>
   | EventTypeOpts<ReportToolCallSuccessParams>
   | EventTypeOpts<ReportToolCallErrorParams>
   | EventTypeOpts<ReportManageEntityListViewParams>
@@ -487,15 +583,18 @@ export type AgentBuilderTelemetryEvent =
   | EventTypeOpts<ReportHitlPromptShownParams>
   | EventTypeOpts<ReportHitlQuestionAnsweredParams>
   | EventTypeOpts<ReportFeedbackSubmittedParams>
-  | EventTypeOpts<ReportFeedbackRetractedParams>;
+  | EventTypeOpts<ReportFeedbackRetractedParams>
+  | EventTypeOpts<ReportCompactionTriggeredParams>;
 // Type union of all event type strings for use in union types
 export type AgentBuilderEventTypes =
   | typeof AGENT_BUILDER_EVENT_TYPES.OptInAction
   | typeof AGENT_BUILDER_EVENT_TYPES.OptOut
   | typeof AGENT_BUILDER_EVENT_TYPES.UiClick
   | typeof AGENT_BUILDER_EVENT_TYPES.AddToChatClicked
-  | typeof AGENT_BUILDER_EVENT_TYPES.ImageUploadRejected
-  | typeof AGENT_BUILDER_EVENT_TYPES.ImageUploadSucceeded
+  | typeof AGENT_BUILDER_EVENT_TYPES.FileAdded
+  | typeof AGENT_BUILDER_EVENT_TYPES.FileUploadFinished
+  | typeof AGENT_BUILDER_EVENT_TYPES.FileRejected
+  | typeof AGENT_BUILDER_EVENT_TYPES.DocumentRead
   | typeof AGENT_BUILDER_EVENT_TYPES.AgentCreated
   | typeof AGENT_BUILDER_EVENT_TYPES.AgentUpdated
   | typeof AGENT_BUILDER_EVENT_TYPES.ToolCreated
@@ -507,6 +606,7 @@ export type AgentBuilderEventTypes =
   | typeof AGENT_BUILDER_EVENT_TYPES.RoundComplete
   | typeof AGENT_BUILDER_EVENT_TYPES.ExecutionComplete
   | typeof AGENT_BUILDER_EVENT_TYPES.RoundError
+  | typeof AGENT_BUILDER_EVENT_TYPES.ConversationFieldsChanged
   | typeof AGENT_BUILDER_EVENT_TYPES.ToolCallSuccess
   | typeof AGENT_BUILDER_EVENT_TYPES.ToolCallError
   | typeof AGENT_BUILDER_EVENT_TYPES.ManageEntityListView
@@ -517,7 +617,8 @@ export type AgentBuilderEventTypes =
   | typeof AGENT_BUILDER_EVENT_TYPES.HitlPromptShown
   | typeof AGENT_BUILDER_EVENT_TYPES.HitlQuestionAnswered
   | typeof AGENT_BUILDER_EVENT_TYPES.FeedbackSubmitted
-  | typeof AGENT_BUILDER_EVENT_TYPES.FeedbackRetracted;
+  | typeof AGENT_BUILDER_EVENT_TYPES.FeedbackRetracted
+  | typeof AGENT_BUILDER_EVENT_TYPES.CompactionTriggered;
 
 const OPT_IN_EVENT: AgentBuilderTelemetryEvent = {
   eventType: AGENT_BUILDER_EVENT_TYPES.OptInAction,
@@ -652,47 +753,127 @@ const ADD_TO_CHAT_CLICKED_EVENT: AgentBuilderTelemetryEvent = {
   },
 };
 
-const IMAGE_UPLOAD_REJECTED_EVENT: AgentBuilderTelemetryEvent = {
-  eventType: AGENT_BUILDER_EVENT_TYPES.ImageUploadRejected,
+const FILE_ADDED_EVENT: AgentBuilderTelemetryEvent = {
+  eventType: AGENT_BUILDER_EVENT_TYPES.FileAdded,
   schema: {
-    reason: {
+    mime_type: {
       type: 'keyword',
       _meta: {
-        description: 'Why the image was rejected before upload (too_large|invalid_type|too_many)',
+        description: 'MIME type of the added file',
+        optional: false,
+      },
+    },
+    file_size: {
+      type: 'long',
+      _meta: {
+        description: 'Size in bytes of the added file',
+        optional: false,
+      },
+    },
+  },
+};
+
+const FILE_UPLOAD_FINISHED_EVENT: AgentBuilderTelemetryEvent = {
+  eventType: AGENT_BUILDER_EVENT_TYPES.FileUploadFinished,
+  schema: {
+    outcome: {
+      type: 'keyword',
+      _meta: {
+        description:
+          'How the upload or read of an added file ended (success|failed|cancelled). Sent once per file_added event.',
         optional: false,
       },
     },
     mime_type: {
       type: 'keyword',
       _meta: {
-        description: 'MIME type of the rejected file',
-        optional: true,
+        description: 'MIME type of the file',
+        optional: false,
       },
     },
     file_size: {
-      type: 'integer',
+      type: 'long',
       _meta: {
-        description: 'Size in bytes of the rejected file',
+        description: 'Size in bytes of the file',
+        optional: false,
+      },
+    },
+    reason: {
+      type: 'keyword',
+      _meta: {
+        description:
+          'Why the upload failed (upload_error|invalid_content|text_too_long). Only for outcome failed.',
         optional: true,
       },
     },
   },
 };
 
-const IMAGE_UPLOAD_SUCCEEDED_EVENT: AgentBuilderTelemetryEvent = {
-  eventType: AGENT_BUILDER_EVENT_TYPES.ImageUploadSucceeded,
+const FILE_REJECTED_EVENT: AgentBuilderTelemetryEvent = {
+  eventType: AGENT_BUILDER_EVENT_TYPES.FileRejected,
   schema: {
+    reason: {
+      type: 'keyword',
+      _meta: {
+        description:
+          'Why the file was refused before it was added (invalid_type|too_large|too_many|text_too_long|agent_running|model_unsupported). agent_running: pasted, dropped or picked while the agent answers. model_unsupported: an image pasted, dropped or picked while the model in use cannot read images.',
+        optional: false,
+      },
+    },
     mime_type: {
       type: 'keyword',
       _meta: {
-        description: 'MIME type of the successfully uploaded image',
+        description: 'MIME type of the rejected file. Empty when the browser does not know it.',
         optional: false,
       },
     },
     file_size: {
-      type: 'integer',
+      type: 'long',
       _meta: {
-        description: 'Size in bytes of the successfully uploaded image',
+        description: 'Size in bytes of the rejected file',
+        optional: false,
+      },
+    },
+  },
+};
+
+const DOCUMENT_READ_EVENT: AgentBuilderTelemetryEvent = {
+  eventType: AGENT_BUILDER_EVENT_TYPES.DocumentRead,
+  schema: {
+    outcome: {
+      type: 'keyword',
+      _meta: {
+        description:
+          'Result of reading the document on the server (success|not_available|no_text|extraction_failed|timeout|text_too_long). not_available: the deployment has no document reader. no_text: the read worked but returned no text, for example a scanned PDF.',
+        optional: false,
+      },
+    },
+    mime_type: {
+      type: 'keyword',
+      _meta: {
+        description: 'MIME type of the document',
+        optional: false,
+      },
+    },
+    file_size: {
+      type: 'long',
+      _meta: {
+        description: 'Size in bytes of the document',
+        optional: false,
+      },
+    },
+    duration_ms: {
+      type: 'long',
+      _meta: {
+        description:
+          'Time of the text extraction call in milliseconds. Absent when the reader was not called.',
+        optional: true,
+      },
+    },
+    text_length: {
+      type: 'long',
+      _meta: {
+        description: 'Length of the extracted text in characters. 0 when no text was extracted.',
         optional: false,
       },
     },
@@ -1011,6 +1192,13 @@ const ROUND_COMPLETE_EVENT: AgentBuilderTelemetryEvent = {
         optional: true,
       },
     },
+    workflow_execution_id: {
+      type: 'keyword',
+      _meta: {
+        description: ROUND_WORKFLOW_EXECUTION_ID_DESCRIPTION,
+        optional: true,
+      },
+    },
     input_tokens: {
       type: 'integer',
       _meta: {
@@ -1023,6 +1211,34 @@ const ROUND_COMPLETE_EVENT: AgentBuilderTelemetryEvent = {
       _meta: {
         description:
           'Number of input tokens served from cache during this round (subset of input_tokens), when reported by the provider',
+        optional: true,
+      },
+    },
+    reasoning_tokens: {
+      type: 'integer',
+      _meta: {
+        description:
+          'Number of reasoning (thinking) tokens during this round (subset of output_tokens), when reported by the provider',
+        optional: true,
+      },
+    },
+    models: {
+      type: 'array',
+      items: {
+        type: 'keyword',
+        _meta: { description: 'Model identifier used during this round' },
+      },
+      _meta: {
+        description:
+          'Distinct models that served the LLM calls of this round, when the per-model breakdown is available',
+        optional: true,
+      },
+    },
+    models_count: {
+      type: 'integer',
+      _meta: {
+        description:
+          'Number of distinct models in `models` (not the number of connectors: connectors serving the same model count once)',
         optional: true,
       },
     },
@@ -1215,6 +1431,34 @@ const EXECUTION_COMPLETE_EVENT: AgentBuilderTelemetryEvent = {
         optional: true,
       },
     },
+    reasoning_tokens: {
+      type: 'integer',
+      _meta: {
+        description:
+          'Reasoning (thinking) tokens in this execution, a subset of output_tokens, when reported by the provider',
+        optional: true,
+      },
+    },
+    models: {
+      type: 'array',
+      items: {
+        type: 'keyword',
+        _meta: { description: 'Model identifier used during this execution' },
+      },
+      _meta: {
+        description:
+          'Distinct models that served the LLM calls of this execution, when the per-model breakdown is available',
+        optional: true,
+      },
+    },
+    models_count: {
+      type: 'integer',
+      _meta: {
+        description:
+          'Number of distinct models in `models` (not the number of connectors: connectors serving the same model count once)',
+        optional: true,
+      },
+    },
     output_tokens: {
       type: 'integer',
       _meta: { description: 'Output tokens produced by this execution alone', optional: false },
@@ -1395,11 +1639,98 @@ const ROUND_ERROR_SCHEMA: AgentBuilderTelemetryEvent['schema'] = {
       optional: false,
     },
   },
+  workflow_execution_id: {
+    type: 'keyword',
+    _meta: {
+      description: ROUND_WORKFLOW_EXECUTION_ID_DESCRIPTION,
+      optional: true,
+    },
+  },
 };
 
 const ROUND_ERROR_EVENT: AgentBuilderTelemetryEvent = {
   eventType: AGENT_BUILDER_EVENT_TYPES.RoundError,
   schema: ROUND_ERROR_SCHEMA,
+};
+
+const CONVERSATION_FIELDS_CHANGED_EVENT: AgentBuilderTelemetryEvent = {
+  eventType: AGENT_BUILDER_EVENT_TYPES.ConversationFieldsChanged,
+  schema: {
+    conversation_id: {
+      type: 'keyword',
+      _meta: {
+        description:
+          'ID of the conversation whose fields changed. Usually a random UUID, but a caller may supply its own (for example, an id derived from one of its records).',
+        optional: false,
+      },
+    },
+    template_id: {
+      type: 'keyword',
+      _meta: {
+        description:
+          'ID of the conversation template that declares the fields (a template registered in code, such as "investigation" or "escalation")',
+        optional: false,
+      },
+    },
+    source: {
+      type: 'keyword',
+      _meta: {
+        description:
+          'How the write reached storage: execution (an agent, through its tools), workflow (a workflow step), http_api (an HTTP route) or server_api (another plugin, through the server API)',
+        optional: false,
+      },
+    },
+    change_kind: {
+      type: 'keyword',
+      _meta: {
+        description: 'created when the write created the conversation, otherwise updated',
+        optional: false,
+      },
+    },
+    changed_fields: {
+      type: 'pass_through',
+      _meta: {
+        description:
+          'The template fields the write changed, as a record of field name to true, for example { "status": true, "close_reason": true }. The same fields as changes, for filtering without unnesting. Only SELECT fields the template opts in with report_changes are reported, and their names never contain a dot.',
+        optional: false,
+      },
+    },
+    changes: {
+      type: 'array',
+      items: {
+        properties: {
+          field: {
+            type: 'keyword',
+            _meta: {
+              description: 'Name of the template field that changed (a key of changed_fields)',
+              optional: false,
+            },
+          },
+          previous_value: {
+            type: 'keyword',
+            _meta: {
+              description:
+                'Value before the write: one of the options the template declares for the field, or unrecognized. Absent when the write created the conversation, applied the template, or the field had no value.',
+              optional: true,
+            },
+          },
+          next_value: {
+            type: 'keyword',
+            _meta: {
+              description:
+                'Value after the write: one of the options the template declares for the field, or unrecognized. Absent when the write cleared the field.',
+              optional: true,
+            },
+          },
+        },
+      },
+      _meta: {
+        description:
+          'One entry per changed field, with its values, in the template declaration order. A reopened Investigation reports only status: its close reason is unchanged.',
+        optional: false,
+      },
+    },
+  },
 };
 
 const TOOL_CALL_SUCCESS_EVENT: AgentBuilderTelemetryEvent = {
@@ -1748,9 +2079,9 @@ const HITL_QUESTION_ANSWERED_EVENT: AgentBuilderTelemetryEvent = {
 const FEEDBACK_SUBMITTED_EVENT: AgentBuilderTelemetryEvent = {
   eventType: AGENT_BUILDER_EVENT_TYPES.FeedbackSubmitted,
   schema: {
-    round_id: {
+    execution_id: {
       type: 'keyword',
-      _meta: { description: 'ID of the round that received feedback', optional: false },
+      _meta: { description: 'Execution ID of the round that received feedback', optional: false },
     },
     conversation_id: {
       type: 'keyword',
@@ -1822,9 +2153,12 @@ const FEEDBACK_SUBMITTED_EVENT: AgentBuilderTelemetryEvent = {
 const FEEDBACK_RETRACTED_EVENT: AgentBuilderTelemetryEvent = {
   eventType: AGENT_BUILDER_EVENT_TYPES.FeedbackRetracted,
   schema: {
-    round_id: {
+    execution_id: {
       type: 'keyword',
-      _meta: { description: 'ID of the round whose feedback was retracted', optional: false },
+      _meta: {
+        description: 'Execution ID of the round whose feedback was retracted',
+        optional: false,
+      },
     },
     conversation_id: {
       type: 'keyword',
@@ -1872,13 +2206,62 @@ const FEEDBACK_RETRACTED_EVENT: AgentBuilderTelemetryEvent = {
   },
 };
 
+const COMPACTION_TRIGGERED_EVENT: AgentBuilderTelemetryEvent = {
+  eventType: AGENT_BUILDER_EVENT_TYPES.CompactionTriggered,
+  schema: {
+    agent_id: {
+      type: 'keyword',
+      _meta: {
+        description:
+          'ID of the agent (normalized: built-in agents keep ID, custom agents become "custom-<sha256_prefix>")',
+        optional: false,
+      },
+    },
+    execution_id: {
+      type: 'keyword',
+      _meta: { description: 'Agent execution ID', optional: true },
+    },
+    trigger: {
+      type: 'keyword',
+      _meta: {
+        description:
+          'Reason compaction was triggered: "forced" (context window exceeded), "round_start" (previous round was too long), or "proactive" (approaching the limit)',
+        optional: false,
+      },
+    },
+    token_count_before: {
+      type: 'long',
+      _meta: { description: 'Context token count before compaction', optional: false },
+    },
+    token_count_after: {
+      type: 'long',
+      _meta: { description: 'Context token count after compaction', optional: false },
+    },
+    summarized_cycle_count: {
+      type: 'long',
+      _meta: {
+        description: 'Number of conversation cycles compressed by this compaction',
+        optional: false,
+      },
+    },
+    model_id: {
+      type: 'keyword',
+      _meta: {
+        description: 'ID of the inference connector/endpoint used for the agent',
+        optional: false,
+      },
+    },
+  },
+};
+
 export const agentBuilderPublicEbtEvents: Array<EventTypeOpts<Record<string, unknown>>> = [
   OPT_IN_EVENT,
   OPT_OUT_EVENT,
   UI_CLICK_EVENT,
   ADD_TO_CHAT_CLICKED_EVENT,
-  IMAGE_UPLOAD_REJECTED_EVENT,
-  IMAGE_UPLOAD_SUCCEEDED_EVENT,
+  FILE_ADDED_EVENT,
+  FILE_UPLOAD_FINISHED_EVENT,
+  FILE_REJECTED_EVENT,
   MANAGE_ENTITY_LIST_VIEW_EVENT,
   USED_BY_WARNING_SHOWN_EVENT,
   USED_BY_WARNING_PROCEEDED_EVENT,
@@ -1904,4 +2287,7 @@ export const agentBuilderServerEbtEvents: Array<EventTypeOpts<Record<string, unk
   ROUND_ERROR_EVENT,
   TOOL_CALL_SUCCESS_EVENT,
   TOOL_CALL_ERROR_EVENT,
+  COMPACTION_TRIGGERED_EVENT,
+  CONVERSATION_FIELDS_CHANGED_EVENT,
+  DOCUMENT_READ_EVENT,
 ];

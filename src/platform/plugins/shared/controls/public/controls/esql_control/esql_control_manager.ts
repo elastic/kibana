@@ -34,7 +34,7 @@ import {
   isQueryESQLControl,
   isStaticESQLControl,
 } from '@kbn/esql-types';
-import { getESQLQueryVariables, hasStartEndParams } from '@kbn/esql-utils';
+import { castESQLValue, getESQLQueryVariables, hasStartEndParams } from '@kbn/esql-utils';
 import {
   apiHasSections,
   fetch$,
@@ -47,10 +47,9 @@ import {
   type OptionsListSuggestions,
 } from '../../../common/options_list';
 import { dataService } from '../../services/kibana_services';
+import { getControlsTimezone } from '../utils';
 import { initializeTemporayStateManager } from '../data_controls/options_list_control/temporay_state_manager';
 import type { ESQLOptionsListRuntimeState } from './types';
-import { castESQLValue } from './utils/esql_type_utils';
-import { getControlsTimezone } from '../utils';
 
 function selectedOptionsComparatorFunction(a?: OptionsListSelection[], b?: OptionsListSelection[]) {
   return deepEqual(a ?? [], b ?? []);
@@ -102,7 +101,7 @@ export function initializeESQLControlManager(
   const isEsqlQueryControl = !isStaticControl;
 
   const availableOptions$ = new BehaviorSubject<string[]>(
-    isStaticControl ? initialState.available_options ?? [] : []
+    isStaticControl ? (initialState.available_options ?? []) : []
   );
   const selectedOptions$ = new BehaviorSubject<string[]>(initialState.selected_options);
   const hasSelections$ = new BehaviorSubject<boolean>(false); // hardcoded to false to prevent clear action from appearing.
@@ -165,7 +164,7 @@ export function initializeESQLControlManager(
     ? undefined
     : fetch$({ uuid, parentApi })
         .pipe(
-          filter(({ esqlVariables, timeRange }) => {
+          filter(({ esqlVariables, timeRange, isReload }) => {
             if (hasStartEndParams(esqlQuery$.getValue()) && !timeRange) {
               return false;
             }
@@ -183,6 +182,7 @@ export function initializeESQLControlManager(
 
             const shouldFetch =
               !hasInitialFetch ||
+              isReload ||
               timeRangeChanged ||
               haveVariablesValuesChanged(
                 externalVariables,
@@ -198,7 +198,7 @@ export function initializeESQLControlManager(
 
             return shouldFetch;
           }),
-          switchMap(({ timeRange, esqlVariables }) => {
+          switchMap(({ timeRange, esqlVariables, searchSessionId, projectRouting }) => {
             fetchAbortController.abort();
             fetchAbortController = new AbortController();
             const { signal } = fetchAbortController;
@@ -208,9 +208,11 @@ export function initializeESQLControlManager(
             return from(
               getESQLSingleColumnValues({
                 query: esqlQuery$.getValue(),
-                search: dataService.search.search,
+                search: dataService.search,
                 signal,
                 timeRange,
+                sessionId: searchSessionId,
+                projectRouting,
                 esqlVariables: variablesInParent,
                 timezone: getControlsTimezone(),
               })
@@ -307,7 +309,7 @@ export function initializeESQLControlManager(
     });
 
   const query$ = new BehaviorSubject<AggregateQuery>({
-    esql: isEsqlQueryControl ? initialState.esql_query ?? '' : '',
+    esql: isEsqlQueryControl ? (initialState.esql_query ?? '') : '',
   });
   const publishQuerySubscription = esqlQuery$.subscribe((esql) => {
     query$.next({ esql });

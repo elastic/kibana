@@ -58,6 +58,7 @@ import { COMMENT_ATTACHMENT_TYPE } from '../../../common/constants/attachments';
 import type { InlineField } from '../../../common/types/domain/template/fields';
 import { getFieldSnakeKey } from '../../../common/utils/template_fields';
 import * as i18n from './translations';
+import { getObservableDedupeKey } from '../../../common/observables/get_observable_dedupe_key';
 
 interface CreateIncidentArgs {
   theCase: Case;
@@ -134,8 +135,8 @@ const getAlertIds = (attachment: AttachmentRequestV2): string[] | null => {
   return null;
 };
 
-const toAlertIdSet = (alertIdsByAttachmentId: Map<string, string[]>): Set<string> =>
-  new Set([...alertIdsByAttachmentId.values()].flat());
+const toAlertIdSet = (alertIdsByCommentId: Map<string, string[]>): Set<string> =>
+  new Set([...alertIdsByCommentId.values()].flat());
 
 /**
  * Rebuilds the alert ids on the case at the latest push. Relies on every comment
@@ -149,15 +150,14 @@ const getAlertIdsAtLatestPush = (
     return new Set();
   }
 
-  const alertIdsByAttachmentId = new Map<string, string[]>();
+  const alertIdsByCommentId = new Map<string, string[]>();
 
   for (const userAction of userActions.slice(0, latestPushInfo.index)) {
-    const { comment_id: attachmentId } = userAction;
-    const isAttachmentUserAction =
-      userAction.type === UserActionTypes.comment && attachmentId != null;
+    const { comment_id: commentId } = userAction;
+    const isAttachmentUserAction = userAction.type === UserActionTypes.comment && commentId != null;
 
     if (isAttachmentUserAction && userAction.action === UserActionActions.delete) {
-      alertIdsByAttachmentId.delete(attachmentId);
+      alertIdsByCommentId.delete(commentId);
     } else if (
       isAttachmentUserAction &&
       isCommentUserAction(userAction) &&
@@ -169,17 +169,17 @@ const getAlertIdsAtLatestPush = (
         // Older bulk create user actions logged the request before dedupe, so drop ids already on the case.
         const alertIdsOnCase =
           userAction.action === UserActionActions.create
-            ? toAlertIdSet(alertIdsByAttachmentId)
+            ? toAlertIdSet(alertIdsByCommentId)
             : new Set<string>();
-        alertIdsByAttachmentId.set(
-          attachmentId,
+        alertIdsByCommentId.set(
+          commentId,
           alertIds.filter((id) => !alertIdsOnCase.has(id))
         );
       }
     }
   }
 
-  return toAlertIdSet(alertIdsByAttachmentId);
+  return toAlertIdSet(alertIdsByCommentId);
 };
 
 const getAlertsDelta = ({
@@ -799,7 +799,7 @@ export const processObservables = (
   observablesMap: Map<string, Observable>,
   observable: ObservablePost | Observable
 ) => {
-  const key = `${observable.typeKey}-${observable.value}`;
+  const key = getObservableDedupeKey(observable.typeKey, observable.value);
   const isExistingObservable = observablesMap.has(key);
   if (isExistingObservable) {
     return;
@@ -885,14 +885,14 @@ export const enrichCasesWithFieldLabels = (
       const templateKey = c.template?.id != null ? `${c.template.id}:${c.template.version}` : null;
       const fieldKeyToLabel = {
         ...globalLabelMap,
-        ...(templateKey != null ? labelsByTemplateKey.get(templateKey) ?? {} : {}),
+        ...(templateKey != null ? (labelsByTemplateKey.get(templateKey) ?? {}) : {}),
       };
       if (Object.keys(fieldKeyToLabel).length === 0) {
         return [];
       }
       const fieldKeyToControl = {
         ...globalControlMap,
-        ...(templateKey != null ? controlsByTemplateKey.get(templateKey) ?? {} : {}),
+        ...(templateKey != null ? (controlsByTemplateKey.get(templateKey) ?? {}) : {}),
       };
       return [
         [

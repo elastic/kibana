@@ -7,11 +7,10 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { spaceTest, tags } from '@kbn/scout';
+import { findImportedSavedObjectId, spaceTest, tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
 import {
   ensureIndexPatternFromExport,
-  findImportedSavedObjectId,
   getDashboardPanels,
 } from '../../../utils/migration_smoke_helpers';
 import {
@@ -74,12 +73,10 @@ spaceTest.describe('Visualize migration smoke (7.12.1)', { tag: tags.stateful.cl
         await pageObjects.dashboard.switchToEditMode();
         const panelTitles = await pageObjects.dashboard.getPanelTitles();
         for (const title of panelTitles) {
-          expect(
-            await pageObjects.dashboard.panelHasAction(
-              DASHBOARD_EDIT_PANEL_ACTION_TEST_SUBJ,
-              title || undefined
-            )
-          ).toBe(true);
+          await pageObjects.dashboard.expectHasHoverAction(
+            DASHBOARD_EDIT_PANEL_ACTION_TEST_SUBJ,
+            title || undefined
+          );
         }
 
         const panels = await getDashboardPanels(kbnClient, scoutSpace.id, dashboardId);

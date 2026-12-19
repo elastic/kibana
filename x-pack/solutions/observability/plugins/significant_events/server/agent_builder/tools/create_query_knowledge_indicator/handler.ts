@@ -7,8 +7,9 @@
 
 import type { NightshiftSource } from '@kbn/nightshift-shared';
 import {
-  deriveQueryType,
+  findNonColumnFullTextArguments,
   findOverBroadMatchPredicates,
+  renderNonColumnFullTextArgumentError,
   renderOverBroadMatchError,
 } from '@kbn/streams-schema';
 import { type StreamQuery } from '@kbn/significant-events-schema';
@@ -50,6 +51,12 @@ export async function createQueryKnowledgeIndicatorToolHandler({
     viewName: source.view_name,
   });
 
+  // Before the over-broad check: its MATCH_PHRASE advice is moot while the field is a cast.
+  const nonColumnArguments = findNonColumnFullTextArguments(queryInput.esql.query);
+  if (nonColumnArguments.length > 0) {
+    throw new EsqlQueryValidationError(renderNonColumnFullTextArgumentError(nonColumnArguments));
+  }
+
   const overBroad = findOverBroadMatchPredicates(queryInput.esql.query);
   if (overBroad.length > 0) {
     throw new EsqlQueryValidationError(renderOverBroadMatchError(overBroad));
@@ -57,7 +64,6 @@ export async function createQueryKnowledgeIndicatorToolHandler({
 
   const query: StreamQuery = {
     id: queryInput.id ?? uuidv4(),
-    type: deriveQueryType(queryInput.esql.query),
     title: queryInput.title,
     description: queryInput.description,
     esql: queryInput.esql,

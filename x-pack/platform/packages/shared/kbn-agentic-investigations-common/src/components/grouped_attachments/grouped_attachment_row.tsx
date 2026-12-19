@@ -44,7 +44,7 @@ const affordanceIconType = (action: GroupedAttachmentRowAction): IconType => {
     case 'flyout':
       return 'maximize';
     case 'expand':
-      return action.isExpanded ? 'arrowUp' : 'arrowDown';
+      return action.isExpanded ? 'chevronSingleUp' : 'chevronSingleDown';
   }
 };
 
@@ -72,7 +72,7 @@ export const GroupedAttachmentRow = memo<GroupedAttachmentRowProps>(
       align-items: center;
       box-sizing: border-box;
       inline-size: 100%;
-      padding: 12px ${euiTheme.size.base};
+      padding: ${euiTheme.size.m} ${euiTheme.size.base};
       border: 0;
       background: transparent;
       color: inherit;
@@ -92,7 +92,7 @@ export const GroupedAttachmentRow = memo<GroupedAttachmentRowProps>(
 
       &:hover,
       &:focus-visible {
-        background-color: ${euiTheme.colors.backgroundBaseSubdued};
+        background-color: ${euiTheme.colors.backgroundBaseInteractiveHover};
         text-decoration: none;
 
         .groupedAttachmentRowAffordance {
@@ -113,9 +113,11 @@ export const GroupedAttachmentRow = memo<GroupedAttachmentRowProps>(
       inline-size: ${CIRCLE_SIZE_PX}px;
       block-size: ${CIRCLE_SIZE_PX}px;
       border-radius: 50%;
-      background: ${iconColor === 'danger'
-        ? euiTheme.colors.backgroundLightDanger
-        : euiTheme.colors.backgroundLightText};
+      background: ${
+        iconColor === 'danger'
+          ? euiTheme.colors.backgroundLightDanger
+          : euiTheme.colors.backgroundLightText
+      };
     `;
 
     const textStyles = css`
@@ -152,7 +154,7 @@ export const GroupedAttachmentRow = memo<GroupedAttachmentRowProps>(
     const content = (
       <>
         <span css={circleStyles} aria-hidden="true">
-          <EuiIcon type={iconType} color={iconColor} aria-hidden={true} />
+          <EuiIcon type={iconType} size="m" color={iconColor} aria-hidden={true} />
         </span>
         <span css={textStyles}>
           {isTitleTruncated ? (
@@ -176,6 +178,7 @@ export const GroupedAttachmentRow = memo<GroupedAttachmentRowProps>(
           <EuiIcon
             className="groupedAttachmentRowAffordance"
             type={affordanceIconType(action)}
+            size="m"
             color="subdued"
             aria-hidden={true}
             data-test-subj="groupedAttachmentRowAffordance"

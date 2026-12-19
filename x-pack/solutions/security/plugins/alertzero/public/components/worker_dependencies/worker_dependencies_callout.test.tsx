@@ -10,6 +10,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { BehaviorSubject } from 'rxjs';
 import { EuiProvider } from '@elastic/eui';
 import { coreMock } from '@kbn/core/public/mocks';
+import { httpServiceMock } from '@kbn/core-http-browser-mocks';
 import { I18nProvider } from '@kbn/i18n-react';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
@@ -25,17 +26,15 @@ import {
   CONTEXT_ENGINE_ENABLED_SETTING_ID,
   SECURITY_SOLUTION_ALERT_ANALYSIS_WORKFLOW_ENABLED,
 } from '@kbn/management-settings-ids';
-import { queryKeys } from '../../query_keys';
 import { WorkerDependenciesCallout } from './worker_dependencies_callout';
 import { THREAT_REPORT_WORKFLOWS } from './use_worker_dependency_checks';
 
-const ALERT_ANALYSIS_WORKFLOW_ID = 'system-security-alert-analysis';
 const worker = (id: string) => ({ id });
 
 const setup = ({
   contextEnabled = true,
   discoveryEnabled = true,
-  analysisEnabled = true,
+  serverBasePath = '/kbn',
   spaceBasePath = '/s/analyst',
 } = {}) => {
   const core = coreMock.createStart();
@@ -46,28 +45,17 @@ const setup = ({
   core.uiSettings.getAll.mockReturnValue({});
   const contextSetting = new BehaviorSubject(contextEnabled);
   const discoverySetting = new BehaviorSubject(discoveryEnabled);
-  const analysisSetting = new BehaviorSubject(analysisEnabled);
   (core.uiSettings.get$ as jest.Mock).mockImplementation((id: string) =>
-    id === CONTEXT_ENGINE_ENABLED_SETTING_ID
-      ? contextSetting
-      : id === SECURITY_SOLUTION_ALERT_ANALYSIS_WORKFLOW_ENABLED
-      ? analysisSetting
-      : discoverySetting
+    id === CONTEXT_ENGINE_ENABLED_SETTING_ID ? contextSetting : discoverySetting
   );
-  jest.spyOn(core.http.basePath, 'get').mockReturnValue(spaceBasePath);
-  (core.http.get as jest.Mock).mockImplementation(async (path: string) =>
-    path === '/internal/kibana/settings'
-      ? {
-          settings: {
-            [SECURITY_SOLUTION_ALERT_ANALYSIS_WORKFLOW_ENABLED]: {
-              userValue: analysisSetting.getValue(),
-            },
-          },
-        }
-      : { total: 1 }
-  );
+  // `serverBasePath` is a readonly string, so swap in a mock base path whose `get` carries the
+  // space prefix the way a real non-default space does.
+  const mockBasePath = httpServiceMock.createBasePath({ serverBasePath });
+  mockBasePath.get.mockReturnValue(spaceBasePath);
+  core.http.basePath = mockBasePath as unknown as typeof core.http.basePath;
+  (core.http.get as jest.Mock).mockResolvedValue({ total: 1 });
   core.http.post.mockResolvedValue(
-    [...THREAT_REPORT_WORKFLOWS, { id: ALERT_ANALYSIS_WORKFLOW_ID }].map(({ id }) => ({
+    THREAT_REPORT_WORKFLOWS.map(({ id }) => ({
       id,
       enabled: true,
     }))
@@ -99,7 +87,7 @@ const setup = ({
       </I18nProvider>
     );
 
-  return { core, contextSetting, discoverySetting, analysisSetting, queryClient, renderCallouts };
+  return { core, contextSetting, discoverySetting, queryClient, renderCallouts };
 };
 
 describe('WorkerDependenciesCallout', () => {
@@ -109,16 +97,19 @@ describe('WorkerDependenciesCallout', () => {
     const first = renderCallouts([hunt], 'onboarding');
     const onboardingRow = screen.getByTestId('alertZeroWorkerDependency-contextEngine');
     expect(onboardingRow).toHaveTextContent(
-      "Context Engine is off, so Continuous Threat Hunt can't write coverage records for Rule Coverage."
+      'Context Engine is needed for Rule Coverage to review the gaps this Worker finds.'
     );
     expect(screen.queryByText('Worker setup needs attention')).toBeNull();
-    expect(screen.queryByRole('link', { name: /^Open Advanced Settings/ })).toBeNull();
+    expect(screen.getByRole('group', { name: 'Settings to enable' })).toContainElement(
+      onboardingRow
+    );
+    expect(screen.queryByRole('link', { name: /^Enable in Advanced Settings/ })).toBeNull();
     first.unmount();
 
     renderCallouts([hunt]);
     const callout = screen.getByTestId(`alertZeroWorkerDependencies-settings-${hunt.id}`);
     expect(within(callout).getByText('Worker setup needs attention')).toBeInTheDocument();
-    expect(callout).toHaveTextContent("can't write coverage records");
+    expect(callout).toHaveTextContent('review the gaps this Worker finds');
     expect(
       within(screen.getByTestId('alertZeroDependencyDescription-contextEngine')).queryByRole('link')
     ).toBeNull();
@@ -136,15 +127,15 @@ describe('WorkerDependenciesCallout', () => {
   it.each([
     [
       SYSTEM_SECURITY_WORKER_DETECTION_RULE_COVERAGE_ID,
-      "so Rule Coverage can't process coverage records",
+      'is needed to receive detection gaps from Continuous Threat Hunt',
     ],
     [
       SYSTEM_SECURITY_WORKER_FLOOR_ATTACK_DISCOVERY_ID,
-      "so Attack Discovery findings won't reach Endpoint Analysis",
+      'is needed for Endpoint Analysis to analyze these attacks',
     ],
     [
       SYSTEM_SECURITY_WORKER_FORENSICS_ENDPOINT_ANALYSIS_ID,
-      "so Endpoint Analysis can't read or update",
+      'is needed to read and update investigations',
     ],
   ])('explains the Context Engine impact for %s', (workerId, impact) => {
     const { renderCallouts } = setup({ contextEnabled: false });
@@ -198,7 +189,7 @@ describe('WorkerDependenciesCallout', () => {
     });
     renderCallouts([worker(SYSTEM_SECURITY_WORKER_DETECTION_RULE_COVERAGE_ID)]);
     expect(screen.queryByRole('button', { name: 'Enable Context Engine' })).toBeNull();
-    expect(screen.getByRole('link', { name: /^Open Advanced Settings/ })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /^Enable in Advanced Settings/ })).toBeInTheDocument();
   });
 
   it('does not offer a one-click update for a server-overridden setting', () => {
@@ -214,17 +205,17 @@ describe('WorkerDependenciesCallout', () => {
     core.uiSettings.set.mockRejectedValue(error);
     renderCallouts([worker(SYSTEM_SECURITY_WORKER_DETECTION_RULE_COVERAGE_ID)]);
     fireEvent.click(screen.getByRole('button', { name: 'Enable Context Engine' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Could not enable Context Engine');
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't enable Context Engine");
     const row = screen.getByTestId('alertZeroWorkerDependency-contextEngine');
     expect(row).toBeInTheDocument();
     // The settings link comes back as a fallback next to the retry-able Enable button.
-    expect(within(row).getByRole('link', { name: /^Open Advanced Settings/ })).toHaveAttribute(
+    expect(within(row).getByRole('link', { name: /^Enable in Advanced Settings/ })).toHaveAttribute(
       'href',
       '/s/analyst/app/management/kibana/settings?query=Context%20Engine'
     );
     expect(within(row).getByRole('button', { name: 'Enable Context Engine' })).toBeInTheDocument();
     expect(core.notifications.toasts.addError).toHaveBeenCalledWith(error, {
-      title: 'Could not enable Context Engine',
+      title: "Couldn't enable Context Engine",
     });
   });
 
@@ -242,9 +233,9 @@ describe('WorkerDependenciesCallout', () => {
 
     fireEvent.click(screen.getByRole('button', { name: buttonLabel }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(`Could not enable ${label}`);
+    expect(await screen.findByRole('alert')).toHaveTextContent(`Couldn't enable ${label}`);
     expect(core.notifications.toasts.addError).toHaveBeenCalledWith(expect.any(Error), {
-      title: `Could not enable ${label}`,
+      title: `Couldn't enable ${label}`,
     });
     expect(core.notifications.toasts.addSuccess).not.toHaveBeenCalled();
     expect(
@@ -270,7 +261,8 @@ describe('WorkerDependenciesCallout', () => {
     });
     expect(screen.getByTestId('alertZeroWorkerDependency-contextEngine')).toBeInTheDocument();
     expect(screen.getByTestId('alertZeroWorkerDependency-threatEnrich')).toBeInTheDocument();
-    expect(core.http.post).toHaveBeenCalledWith('/api/workflows/mget', {
+    expect(core.http.post).toHaveBeenCalledWith('/kbn/api/workflows/mget', {
+      prependBasePath: false,
       version: '2023-10-31',
       body: JSON.stringify({
         ids: THREAT_REPORT_WORKFLOWS.map(({ id }) => id),
@@ -286,12 +278,12 @@ describe('WorkerDependenciesCallout', () => {
 
     await waitFor(() => {
       expect(screen.getByTestId('alertZeroWorkerDependency-threatEnrich')).toHaveTextContent(
-        'could not be verified'
+        "Couldn't check"
       );
     });
     const disabled = screen.getByTestId('alertZeroWorkerDependency-threatIngest');
     expect(disabled).toHaveTextContent(
-      'Ingest threat feeds workflow is off, so Continuous Threat Hunt may have no reports to investigate.'
+      'The Ingest threat feeds workflow is needed to get new threat reports.'
     );
     expect(
       within(disabled).getByRole('button', { name: 'Enable Ingest threat feeds' })
@@ -299,12 +291,12 @@ describe('WorkerDependenciesCallout', () => {
     const unverified = screen.getByTestId('alertZeroWorkerDependency-threatEnrich');
     expect(within(unverified).getByRole('link', { name: /^Open Workflows/ })).toHaveAttribute(
       'href',
-      '/s/analyst/app/workflows'
+      '/kbn/app/workflows'
     );
     expect(within(unverified).queryByRole('button', { name: /^Enable/ })).toBeNull();
   });
 
-  it('enables each disabled global threat workflow with an enablement-only update', async () => {
+  it('enables each disabled threat workflow in the default space with an enablement-only update', async () => {
     const { core, renderCallouts } = setup();
     const [ingest, enrich] = THREAT_REPORT_WORKFLOWS;
     core.http.post
@@ -323,7 +315,8 @@ describe('WorkerDependenciesCallout', () => {
     renderCallouts([worker(SYSTEM_SECURITY_WORKER_HUNT_CONTINUOUS_THREAT_HUNT_ID)]);
     fireEvent.click(await screen.findByRole('button', { name: 'Enable Ingest threat feeds' }));
     await waitFor(() => {
-      expect(core.http.put).toHaveBeenCalledWith(`/api/workflows/workflow/${ingest.id}`, {
+      expect(core.http.put).toHaveBeenCalledWith(`/kbn/api/workflows/workflow/${ingest.id}`, {
+        prependBasePath: false,
         version: '2023-10-31',
         body: JSON.stringify({ enabled: true }),
       });
@@ -334,7 +327,8 @@ describe('WorkerDependenciesCallout', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: 'Enable Enrich threat report' }));
     await waitFor(() => {
-      expect(core.http.put).toHaveBeenCalledWith(`/api/workflows/workflow/${enrich.id}`, {
+      expect(core.http.put).toHaveBeenCalledWith(`/kbn/api/workflows/workflow/${enrich.id}`, {
+        prependBasePath: false,
         version: '2023-10-31',
         body: JSON.stringify({ enabled: true }),
       });
@@ -356,21 +350,21 @@ describe('WorkerDependenciesCallout', () => {
     renderCallouts([worker(SYSTEM_SECURITY_WORKER_HUNT_CONTINUOUS_THREAT_HUNT_ID)]);
     fireEvent.click(await screen.findByRole('button', { name: 'Enable Ingest threat feeds' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Could not enable Ingest threat feeds'
+      "Couldn't enable Ingest threat feeds"
     );
     const item = screen.getByTestId('alertZeroWorkerDependency-threatIngest');
     expect(item).toBeInTheDocument();
     // The per-workflow link returns as a fallback beside the retry-able Enable button.
-    expect(within(item).getByRole('link', { name: /^Open workflow/ })).toHaveAttribute(
+    expect(within(item).getByRole('link', { name: /^Enable in Workflows/ })).toHaveAttribute(
       'href',
-      `/s/analyst/app/workflows/${THREAT_REPORT_WORKFLOWS[0].id}`
+      `/kbn/app/workflows/${THREAT_REPORT_WORKFLOWS[0].id}`
     );
     expect(
       within(item).getByRole('button', { name: 'Enable Ingest threat feeds' })
     ).toBeInTheDocument();
     expect(core.http.post).toHaveBeenCalledTimes(1);
     expect(core.notifications.toasts.addError).toHaveBeenCalledWith(error, {
-      title: 'Could not enable Ingest threat feeds',
+      title: "Couldn't enable Ingest threat feeds",
     });
     expect(core.notifications.toasts.addSuccess).not.toHaveBeenCalled();
   });
@@ -386,7 +380,56 @@ describe('WorkerDependenciesCallout', () => {
     renderCallouts([worker(SYSTEM_SECURITY_WORKER_HUNT_CONTINUOUS_THREAT_HUNT_ID)]);
     const item = await screen.findByTestId('alertZeroWorkerDependency-threatIngest');
     expect(within(item).queryByRole('button', { name: 'Enable Ingest threat feeds' })).toBeNull();
-    expect(within(item).getByRole('link', { name: /^Open workflow/ })).toBeInTheDocument();
+    expect(within(item).getByRole('link', { name: /^Enable in Workflows/ })).toBeInTheDocument();
+  });
+
+  describe('from a non-default space', () => {
+    const renderHuntFromSpace = async () => {
+      const result = setup({ serverBasePath: '/kbn', spaceBasePath: '/kbn/s/foo' });
+      result.core.http.post.mockResolvedValue(
+        THREAT_REPORT_WORKFLOWS.map(({ id }) => ({ id, enabled: false }))
+      );
+      result.renderCallouts([worker(SYSTEM_SECURITY_WORKER_HUNT_CONTINUOUS_THREAT_HUNT_ID)]);
+      await screen.findByTestId('alertZeroWorkerDependency-threatIngest');
+      return result;
+    };
+
+    it('returns the workflows check against the server base path', async () => {
+      const { core } = await renderHuntFromSpace();
+
+      expect(core.http.post).toHaveBeenCalledWith(
+        '/kbn/api/workflows/mget',
+        expect.objectContaining({ prependBasePath: false })
+      );
+    });
+
+    it('returns the enable request against the server base path', async () => {
+      const { core } = await renderHuntFromSpace();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Enable Ingest threat feeds' }));
+
+      await waitFor(() => {
+        expect(core.http.put).toHaveBeenCalledWith(
+          `/kbn/api/workflows/workflow/${THREAT_REPORT_WORKFLOWS[0].id}`,
+          expect.objectContaining({ prependBasePath: false })
+        );
+      });
+    });
+
+    it('returns a workflow link without the space prefix', async () => {
+      const { core } = await renderHuntFromSpace();
+      core.http.put.mockRejectedValue(new Error('Forbidden'));
+
+      fireEvent.click(screen.getByRole('button', { name: 'Enable Ingest threat feeds' }));
+
+      const item = screen.getByTestId('alertZeroWorkerDependency-threatIngest');
+      await waitFor(() => {
+        expect(within(item).getByRole('link', { name: /^Enable in Workflows/ })).toHaveAttribute(
+          'href',
+          `/kbn/app/workflows/${THREAT_REPORT_WORKFLOWS[0].id}`
+        );
+      });
+    });
   });
 
   it('checks configured Defend policies, then retries a failed check', async () => {
@@ -396,7 +439,7 @@ describe('WorkerDependenciesCallout', () => {
 
     await waitFor(() => {
       expect(screen.getByTestId('alertZeroWorkerDependency-defend')).toHaveTextContent(
-        'could not be verified'
+        "Couldn't check"
       );
     });
     expect(screen.getByTestId('alertZeroWorkerDependency-contextEngine')).toBeInTheDocument();
@@ -404,7 +447,7 @@ describe('WorkerDependenciesCallout', () => {
 
     await waitFor(() => {
       expect(screen.getByTestId('alertZeroWorkerDependency-defend')).toHaveTextContent(
-        "Elastic Defend is not set up, so Endpoint Analysis can't investigate hosts."
+        'Elastic Defend is needed to investigate hosts.'
       );
     });
     expect(core.http.get).toHaveBeenCalledWith('/api/fleet/package_policies', {
@@ -427,7 +470,7 @@ describe('WorkerDependenciesCallout', () => {
 
     await act(async () => resolvePolicies({ total: 0 }));
     expect(await screen.findByTestId('alertZeroWorkerDependency-defend')).toHaveTextContent(
-      "can't investigate hosts"
+      'Elastic Defend is needed to investigate hosts'
     );
   });
 
@@ -438,9 +481,10 @@ describe('WorkerDependenciesCallout', () => {
     const onboarding = renderCallouts([endpoint], 'onboarding');
 
     expect(await screen.findByTestId('alertZeroWorkerDependency-defend')).toHaveTextContent(
-      'could not be verified'
+      "Couldn't check"
     );
     expect(screen.queryByText('Could not verify worker setup')).toBeNull();
+    expect(screen.queryByText('Settings to enable')).toBeNull();
     onboarding.unmount();
 
     renderCallouts([endpoint]);
@@ -473,11 +517,11 @@ describe('WorkerDependenciesCallout', () => {
 
     await waitFor(() => {
       expect(screen.getByTestId('alertZeroWorkerDependency-threatIngest')).toHaveTextContent(
-        'could not be verified'
+        "Couldn't check"
       );
     });
     expect(screen.getByTestId('alertZeroWorkerDependency-threatEnrich')).toHaveTextContent(
-      'could not be verified'
+      "Couldn't check"
     );
     fireEvent.click(screen.getByRole('button', { name: 'Retry checks' }));
     await waitFor(() => {
@@ -486,109 +530,26 @@ describe('WorkerDependenciesCallout', () => {
     expect(screen.queryByTestId('alertZeroWorkerDependency-threatEnrich')).toBeNull();
   });
 
-  it('checks the Alert Analysis workflow in the callout and links to its settings', async () => {
+  // The Worker classifies with its own classification workflow and reads no Alert Analysis
+  // setting, so the standalone feature being off, or its workflow disabled, must not block it.
+  it('does not check the standalone Alert Analysis feature for the Alert Triage worker', async () => {
     const { core, renderCallouts } = setup();
-    core.http.post.mockResolvedValue([{ id: ALERT_ANALYSIS_WORKFLOW_ID, enabled: false }]);
-    renderCallouts([worker(SYSTEM_SECURITY_WORKER_FLOOR_ALERT_TRIAGE_ID)]);
-    const item = await screen.findByTestId('alertZeroWorkerDependency-alertAnalysis');
-    expect(item).toHaveTextContent(
-      "Alert Analysis workflow is missing or disabled, so Alert Triage can't analyze alerts."
-    );
-    expect(within(item).getByRole('link')).toHaveAttribute(
-      'href',
-      '/s/analyst/app/security/rules/alert_analysis_workflow'
-    );
-    expect(within(item).queryByRole('button', { name: /Enable/ })).toBeNull();
-    expect(core.http.post).toHaveBeenCalledWith('/api/workflows/mget', {
-      version: '2023-10-31',
-      body: JSON.stringify({ ids: [ALERT_ANALYSIS_WORKFLOW_ID], source: ['enabled'] }),
-    });
-  });
-
-  it('checks the Alert Analysis setting and clears the callout when it changes', async () => {
-    const { core, analysisSetting, renderCallouts } = setup({ analysisEnabled: false });
-    renderCallouts([worker(SYSTEM_SECURITY_WORKER_FLOOR_ALERT_TRIAGE_ID)], 'onboarding');
-
-    const item = await screen.findByTestId('alertZeroWorkerDependency-alertAnalysis');
-    expect(item).toHaveTextContent("Alert analysis is off, so Alert Triage can't analyze alerts.");
-    expect(screen.queryByText('Worker setup needs attention')).toBeNull();
-    expect(core.http.get).toHaveBeenCalledWith('/internal/kibana/settings');
-
-    act(() => analysisSetting.next(true));
-    await waitFor(() =>
-      expect(screen.queryByTestId('alertZeroWorkerDependency-alertAnalysis')).toBeNull()
-    );
-  });
-
-  it('uses the saved Alert Analysis setting when the browser cache is stale', async () => {
-    const { core, renderCallouts } = setup({ analysisEnabled: true });
     core.http.get.mockResolvedValue({
-      settings: {
-        [SECURITY_SOLUTION_ALERT_ANALYSIS_WORKFLOW_ENABLED]: { userValue: false },
-      },
+      settings: { [SECURITY_SOLUTION_ALERT_ANALYSIS_WORKFLOW_ENABLED]: { userValue: false } },
     });
-    renderCallouts([worker(SYSTEM_SECURITY_WORKER_FLOOR_ALERT_TRIAGE_ID)]);
+    // The Hunt worker is rendered alongside so there is a request to wait for: the checks of
+    // both workers start in the same pass, so once the Hunt check has run, an Alert Analysis check
+    // for the Triage worker would have run too.
+    renderCallouts([
+      worker(SYSTEM_SECURITY_WORKER_FLOOR_ALERT_TRIAGE_ID),
+      worker(SYSTEM_SECURITY_WORKER_HUNT_CONTINUOUS_THREAT_HUNT_ID),
+    ]);
+    await waitFor(() => expect(core.http.post).toHaveBeenCalledTimes(1));
 
-    expect(await screen.findByTestId('alertZeroWorkerDependency-alertAnalysis')).toHaveTextContent(
-      'Alert analysis is off'
-    );
-  });
-
-  it('clears the Alert Analysis warning after settings changed through another page', async () => {
-    const { core, queryClient, renderCallouts } = setup({ analysisEnabled: false });
-    core.http.get.mockResolvedValue({
-      settings: {
-        [SECURITY_SOLUTION_ALERT_ANALYSIS_WORKFLOW_ENABLED]: { userValue: true },
-      },
-    });
-    renderCallouts([worker(SYSTEM_SECURITY_WORKER_FLOOR_ALERT_TRIAGE_ID)]);
-
-    await waitFor(() =>
-      expect(
-        queryClient.getQueryState(
-          queryKeys.workerDependencies.alertAnalysisSetting('/s/analyst', false)
-        )?.status
-      ).toBe('success')
-    );
-    expect(core.http.get).toHaveBeenCalledWith('/internal/kibana/settings');
     expect(screen.queryByTestId('alertZeroWorkerDependency-alertAnalysis')).toBeNull();
-  });
-
-  it('shows a verification message when the Alert Analysis setting cannot be read', async () => {
-    const { core, renderCallouts } = setup();
-    core.http.get.mockRejectedValue(new Error('Forbidden'));
-    renderCallouts([worker(SYSTEM_SECURITY_WORKER_FLOOR_ALERT_TRIAGE_ID)]);
-
-    expect(await screen.findByTestId('alertZeroWorkerDependency-alertAnalysis')).toHaveTextContent(
-      'could not be verified'
-    );
-  });
-
-  it('does not report an unreadable Alert Analysis workflow as disabled and retries it', async () => {
-    const { core, renderCallouts } = setup();
-    core.http.post
-      .mockRejectedValueOnce(new Error('Forbidden'))
-      .mockResolvedValue([{ id: ALERT_ANALYSIS_WORKFLOW_ID, enabled: true }]);
-    renderCallouts([worker(SYSTEM_SECURITY_WORKER_FLOOR_ALERT_TRIAGE_ID)]);
-
-    expect(await screen.findByTestId('alertZeroWorkerDependency-alertAnalysis')).toHaveTextContent(
-      'could not be verified'
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Retry checks' }));
-    await waitFor(() =>
-      expect(screen.queryByTestId('alertZeroWorkerDependency-alertAnalysis')).toBeNull()
-    );
-    expect(core.http.post).toHaveBeenCalledTimes(2);
-  });
-
-  it('does not report an omitted Alert Analysis workflow as disabled', async () => {
-    const { core, renderCallouts } = setup();
-    core.http.post.mockResolvedValue([]);
-    renderCallouts([worker(SYSTEM_SECURITY_WORKER_FLOOR_ALERT_TRIAGE_ID)]);
-
-    expect(await screen.findByTestId('alertZeroWorkerDependency-alertAnalysis')).toHaveTextContent(
-      'could not be verified'
-    );
+    expect(screen.queryByText('Worker setup needs attention')).toBeNull();
+    expect(core.http.get).not.toHaveBeenCalledWith('/internal/kibana/settings');
+    expect(core.http.post).toHaveBeenCalledTimes(1);
   });
 
   it('uses administrator guidance if Attack Discovery is off at deployment level', () => {
@@ -611,7 +572,9 @@ describe('WorkerDependenciesCallout', () => {
     renderCallouts([worker(SYSTEM_SECURITY_WORKER_FLOOR_ATTACK_DISCOVERY_ID)]);
     const item = screen.getByTestId('alertZeroWorkerDependency-attackDiscoveryWorkflows');
     // A plain href: Kibana's global link redirect handles in-app navigation.
-    expect(within(item).getByRole('link', { name: /^Open Advanced Settings/ })).toHaveAttribute(
+    expect(
+      within(item).getByRole('link', { name: /^Enable in Advanced Settings/ })
+    ).toHaveAttribute(
       'href',
       '/s/analyst/app/management/kibana/settings?query=Attack%20Discovery%20Workflows'
     );

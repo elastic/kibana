@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useCallback } from 'react';
+import React, { useCallback, useMemo } from 'react';
 import { EuiEmptyPrompt } from '@elastic/eui';
 import { ContentList, ContentListProvider, ContentListToolbar } from '@kbn/content-list';
 import { useService } from '@kbn/core-di-browser';
@@ -16,8 +16,8 @@ import { UserCapabilities } from '../../services/user_capabilities';
 import { RULES_CONTENT_LIST_ID } from '../../constants';
 import { useBreadcrumbs } from '../../hooks/use_breadcrumbs';
 import { useComposeDiscoverFlyout } from '../../hooks/use_compose_discover_flyout';
-import { useCreateFromTemplateQuery } from '../../hooks/use_create_from_template_query';
-import { useNavigateToAgentBuilder } from '../../hooks/use_navigate_to_agent_builder';
+import { useAlertingV2ExperimentalFeatures } from '../../hooks/use_alerting_v2_experimental_features';
+import { useCreateWithAgent } from '../../hooks/use_create_with_agent';
 import { RuleCreateOptionsPanel } from '../../components/rule_create_options/rule_create_options_panel';
 import { RuleCreateOptionsFlyout } from '../../components/rule_create_options/rule_create_options_flyout';
 import {
@@ -31,6 +31,7 @@ import { RulesListHeader } from './rules_list_header';
 import { RulesListTableContainer } from './rules_list_table_container';
 import { useRulesDataSource } from './rules_data_source';
 import { UniversalAlertingIntroBanner } from './universal_alerting_intro_banner';
+import { RULES_LIST_DEFAULT_SORT } from './rules_list_columns';
 
 export const RulesListPage = () => {
   useBreadcrumbs('rules_list');
@@ -42,6 +43,7 @@ export const RulesListPage = () => {
     isCreateOptionsFlyoutOpen,
     { on: openCreateOptionsFlyout, off: closeCreateOptionsFlyout },
   ] = useBoolean(false);
+  const createSessionHistoryKey = useMemo(() => Symbol('rulesListCreateRule'), []);
   const {
     flyout,
     confirmationModal,
@@ -50,32 +52,47 @@ export const RulesListPage = () => {
     openCreateFromTemplateFlyout,
     openEditFlyout,
     openCloneFlyout,
-  } = useComposeDiscoverFlyout();
+    isOpen: isAuthoringFlyoutOpen,
+    requestClose: requestAuthoringClose,
+  } = useComposeDiscoverFlyout({
+    historyKey: isCreateOptionsFlyoutOpen ? createSessionHistoryKey : undefined,
+    onDismiss: closeCreateOptionsFlyout,
+  });
 
-  useCreateFromTemplateQuery(openCreateFromTemplateFlyout);
-  const navigateToAgentBuilder = useNavigateToAgentBuilder();
+  const createWithAgent = useCreateWithAgent();
+  const showBuildSequence = useAlertingV2ExperimentalFeatures();
   const { rulesLocators } = useAlertingLocators();
   const navigateToSequenceBuilder = useCallback(() => {
     rulesLocators.navigateSync({ page: 'sequence_create' });
   }, [rulesLocators]);
-  const onCreateEsqlRuleFromOptionsFlyout = () => {
+  const handlePickerClose = useCallback(() => {
+    if (isAuthoringFlyoutOpen) {
+      requestAuthoringClose();
+      return;
+    }
     closeCreateOptionsFlyout();
-    openCreateFlyout();
-  };
+  }, [isAuthoringFlyoutOpen, requestAuthoringClose, closeCreateOptionsFlyout]);
+
   const onCreateWithAgentFromOptionsFlyout = () => {
     closeCreateOptionsFlyout();
-    navigateToAgentBuilder();
+    createWithAgent();
   };
-  const onCreateThresholdRuleFromOptionsFlyout = () => {
+  const onBuildSequenceFromOptionsFlyout = useCallback(() => {
     closeCreateOptionsFlyout();
-    openCreateBuilderFlyout('threshold');
-  };
+    navigateToSequenceBuilder();
+  }, [closeCreateOptionsFlyout, navigateToSequenceBuilder]);
+  const onCreateBuilderRule = useCallback(
+    (type: string) => {
+      openCreateBuilderFlyout(type);
+    },
+    [openCreateBuilderFlyout]
+  );
 
   const emptyState = canWrite ? (
     <RuleCreateOptionsPanel
       onCreateEsqlRule={openCreateFlyout}
-      onCreateWithAgent={navigateToAgentBuilder}
-      onCreateThresholdRule={onCreateThresholdRuleFromOptionsFlyout}
+      onCreateWithAgent={createWithAgent}
+      onCreateBuilderRule={onCreateBuilderRule}
     />
   ) : (
     <EuiEmptyPrompt
@@ -119,7 +136,7 @@ export const RulesListPage = () => {
         dataSource={dataSource}
         features={{
           sorting: {
-            initialSort: { field: 'name', direction: 'asc' },
+            initialSort: RULES_LIST_DEFAULT_SORT,
             fields: [
               {
                 field: 'name',
@@ -153,8 +170,7 @@ export const RulesListPage = () => {
           canWrite={canWrite}
           onCreateRule={openCreateOptionsFlyout}
           onCreateEsqlRule={openCreateFlyout}
-          onCreateWithAgent={navigateToAgentBuilder}
-          onBuildSequence={navigateToSequenceBuilder}
+          onCreateWithAgent={createWithAgent}
         />
         <UniversalAlertingIntroBanner />
         <ContentList emptyState={emptyState} data-test-subj="rulesList">
@@ -173,10 +189,15 @@ export const RulesListPage = () => {
       </ContentListProvider>
       {isCreateOptionsFlyoutOpen ? (
         <RuleCreateOptionsFlyout
-          onClose={closeCreateOptionsFlyout}
-          onCreateEsqlRule={onCreateEsqlRuleFromOptionsFlyout}
+          historyKey={createSessionHistoryKey}
+          retainOnCascade={isAuthoringFlyoutOpen}
+          onClose={handlePickerClose}
+          onCreateEsqlRule={openCreateFlyout}
           onCreateWithAgent={onCreateWithAgentFromOptionsFlyout}
-          onCreateThresholdRule={onCreateThresholdRuleFromOptionsFlyout}
+          onCreateBuilderRule={onCreateBuilderRule}
+          onBuildSequence={showBuildSequence ? onBuildSequenceFromOptionsFlyout : undefined}
+          onSelectTemplate={openCreateFromTemplateFlyout}
+          showSearch
         />
       ) : null}
       {flyout}

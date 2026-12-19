@@ -10,6 +10,7 @@ import type {
   ConversationAccessControlEntryInput,
   ConversationEvent,
   Conversation,
+  ConversationGetOptions,
   ConversationListOptions,
   ConversationSearchOptions,
   ConversationWithPermissions,
@@ -64,7 +65,10 @@ export interface ConversationPublicClient {
   /**
    * Retrieve a single conversation by its ID, including all rounds.
    */
-  get(conversationId: string): Promise<ConversationWithPermissions>;
+  get(
+    conversationId: string,
+    options?: ConversationGetOptions
+  ): Promise<ConversationWithPermissions>;
   /**
    * Retrieve several conversations by ID in one request, without their rounds.
    */
@@ -113,7 +117,7 @@ export interface ConversationPublicClient {
   patchMetadata(
     conversationId: string,
     updates: Record<string, MetadataFieldValue>,
-    options?: { access?: 'owner' | 'converse' }
+    options?: { access?: 'owner' | 'converse'; refresh?: 'wait_for' }
   ): Promise<{ conversation: Conversation; changedFields: string[] }>;
   /**
    * Update the conversation's title. Requires the caller to be the conversation owner.
@@ -121,8 +125,14 @@ export interface ConversationPublicClient {
    */
   update(request: ConversationUpdatePublicRequest): Promise<Conversation>;
   /**
+   * Permanently delete a conversation and cascade to its persistent sub-agent conversations.
+   * Requires `delete` access (the owner, or a principal the ACL grants it to). Resolves `false`
+   * when the conversation does not exist. Irreversible.
+   */
+  delete(conversationId: string): Promise<boolean>;
+  /**
    * Append custom events to a conversation timeline. Requires converse access.
-   * Only custom event types are accepted; built-in timeline event types are rejected.
+   * Only custom event types are accepted; built-in event types (timeline and activity) are rejected.
    */
   addEvents(request: ConversationAddEventsRequest): Promise<ConversationEvent[]>;
 }

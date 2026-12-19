@@ -6,13 +6,18 @@
  */
 
 import { of } from 'rxjs';
-import type { CoreSetup } from '@kbn/core/server';
-import { dataStreamServiceMock } from '@kbn/core-data-streams-server-mocks';
+import type { IndexRequest } from '@elastic/elasticsearch/lib/api/types';
+import { coreMock } from '@kbn/core/server/mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { NOTIFICATION_TYPES, SEVERITY } from '../../common';
-import { buildForType, buildIdAndTimestamp, NotificationValidationError } from './submit';
-import type { NotificationCenterPluginStart, NotificationCenterStartDependencies } from '../types';
+import type { NotificationDocument } from '../../common/types';
+import { buildIdAndTimestamp, NotificationSubmitService } from './submit';
+import { NotificationValidationError } from './notification_validation_error';
 
 const modelStatus = NOTIFICATION_TYPES.inference.modelStatus;
+
+/** The document the `create` appended. */
+const appendedDocument = (request?: IndexRequest) => request?.document as NotificationDocument;
 
 const content = {
   entity: 'my-endpoint',
@@ -21,35 +26,40 @@ const content = {
   description: 'Your endpoint model is deprecated.',
 };
 
-const createCoreMock = ({ enabled = true }: { enabled?: boolean } = {}) => {
-  const create = jest.fn().mockResolvedValue({ errors: false, items: [{ create: {} }] });
-  const dataStreams = dataStreamServiceMock.createStartContract();
-  dataStreams.initializeClient.mockResolvedValue({ create } as never);
-  const getBooleanValue$ = jest.fn().mockReturnValue(of(enabled));
-  const core = {
-    getStartServices: jest
-      .fn()
-      .mockResolvedValue([{ dataStreams, featureFlags: { getBooleanValue$ } }]),
-  } as unknown as CoreSetup<NotificationCenterStartDependencies, NotificationCenterPluginStart>;
-  return { core, create, getBooleanValue$ };
+const createDependencies = ({ enabled = true }: { enabled?: boolean } = {}) => {
+  const esClient = elasticsearchServiceMock.createElasticsearchClient();
+  const { featureFlags } = coreMock.createStart();
+  featureFlags.getBooleanValue$.mockReturnValue(of(enabled));
+  return {
+    esClient,
+    featureFlags,
+    index: esClient.index,
+    getBooleanValue$: featureFlags.getBooleanValue$,
+  };
 };
 
 const setup = (opts: { enabled?: boolean } = {}) => {
-  const { core, create, getBooleanValue$ } = createCoreMock(opts);
-  return { forType: buildForType(core), create, getBooleanValue$ };
+  const { esClient, featureFlags, index, getBooleanValue$ } = createDependencies(opts);
+  return {
+    service: new NotificationSubmitService(esClient, featureFlags),
+    index,
+    getBooleanValue$,
+  };
 };
 
-describe('buildForType', () => {
+describe('NotificationSubmitService', () => {
   it('appends one document with the id built from the type + id parts, a stamped @timestamp, and defaulted severity', async () => {
-    const { forType, create } = setup();
+    const { service, index } = setup();
 
-    const result = await forType(modelStatus).submit(content);
+    const result = await service.submit(modelStatus, content);
 
     expect(result).toEqual({ status: 'submitted' });
-    expect(create).toHaveBeenCalledTimes(1);
-    const [{ documents }] = create.mock.calls[0];
-    expect(documents).toHaveLength(1);
-    const [document] = documents;
+    expect(index).toHaveBeenCalledTimes(1);
+    const [request] = index.mock.calls[0];
+    expect(request?.index).toBe('.kibana-notifications');
+    // A data stream accepts no other op type.
+    expect(request?.op_type).toBe('create');
+    const document = appendedDocument(request);
     expect(document.notification_id).toBe('inference:modelStatus:my-endpoint:deprecated');
     expect(document.namespace).toBe('inference');
     expect(document.type).toBe('modelStatus');
@@ -60,18 +70,18 @@ describe('buildForType', () => {
   });
 
   it('stores a producer-provided severity', async () => {
-    const { forType, create } = setup();
+    const { service, index } = setup();
 
-    await forType(modelStatus).submit({ ...content, severity: SEVERITY.warning });
+    await service.submit(modelStatus, { ...content, severity: SEVERITY.warning });
 
-    const [{ documents }] = create.mock.calls[0];
-    expect(documents[0].severity).toBe('warning');
+    const [request] = index.mock.calls[0];
+    expect(appendedDocument(request).severity).toBe('warning');
   });
 
   it('evaluates the feature flag keyed to the notification namespace/type', async () => {
-    const { forType, getBooleanValue$ } = setup();
+    const { service, getBooleanValue$ } = setup();
 
-    await forType(modelStatus).submit(content);
+    await service.submit(modelStatus, content);
 
     expect(getBooleanValue$).toHaveBeenCalledWith(
       'notificationCenter.types.inference.modelStatus',
@@ -80,12 +90,12 @@ describe('buildForType', () => {
   });
 
   it('skips the write and reports skipped_disabled when the type flag is off', async () => {
-    const { forType, create } = setup({ enabled: false });
+    const { service, index } = setup({ enabled: false });
 
-    const result = await forType(modelStatus).submit(content);
+    const result = await service.submit(modelStatus, content);
 
     expect(result).toEqual({ status: 'skipped_disabled' });
-    expect(create).not.toHaveBeenCalled();
+    expect(index).not.toHaveBeenCalled();
   });
 
   it('submits immediately without evaluating a flag when the type declares none', async () => {
@@ -96,34 +106,31 @@ describe('buildForType', () => {
         NOTIFICATION_TYPE_FLAGS: {},
         NOTIFICATION_TYPE_ENABLED_DEFAULT: false,
       }));
-      const { buildForType: buildIsolated } = await import('./submit');
-      const { core, create, getBooleanValue$ } = createCoreMock();
+      const { NotificationSubmitService: IsolatedService } = await import('./submit');
+      const { esClient, featureFlags, index, getBooleanValue$ } = createDependencies();
 
-      const result = await buildIsolated(core)(modelStatus).submit(content);
+      const result = await new IsolatedService(esClient, featureFlags).submit(modelStatus, content);
 
       expect(getBooleanValue$).not.toHaveBeenCalled();
-      expect(create).toHaveBeenCalledTimes(1);
+      expect(index).toHaveBeenCalledTimes(1);
       expect(result).toEqual({ status: 'submitted' });
     });
   });
 
   it('rejects invalid content with a typed error and writes nothing', async () => {
-    const { forType, create } = setup();
+    const { service, index } = setup();
 
-    await expect(forType(modelStatus).submit({ ...content, title: '' })).rejects.toBeInstanceOf(
+    await expect(service.submit(modelStatus, { ...content, title: '' })).rejects.toBeInstanceOf(
       NotificationValidationError
     );
-    expect(create).not.toHaveBeenCalled();
+    expect(index).not.toHaveBeenCalled();
   });
 
-  it('throws when the bulk create reports a failure', async () => {
-    const { forType, create } = setup();
-    create.mockResolvedValueOnce({
-      errors: true,
-      items: [{ create: { error: { reason: 'mapping conflict' } } }],
-    });
+  it('propagates a rejected write', async () => {
+    const { service, index } = setup();
+    index.mockRejectedValueOnce(new Error('mapping conflict'));
 
-    await expect(forType(modelStatus).submit(content)).rejects.toThrow('mapping conflict');
+    await expect(service.submit(modelStatus, content)).rejects.toThrow('mapping conflict');
   });
 });
 

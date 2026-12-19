@@ -6,6 +6,15 @@ source .buildkite/scripts/steps/functional/common.sh
 
 SCOUT_SERVER_LOG=""
 PLAYWRIGHT_BIN="./node_modules/.bin/playwright"
+PLAYWRIGHT_WATCHDOG=".buildkite/scripts/steps/test/scout/run_playwright_with_watchdog.ts"
+HANG_DIAGNOSTICS_DIR=".scout/hang-diagnostics"
+# Per-config run deadlines, see "Test run timeouts" in the kbn-scout README
+PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS="${PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS:-1800}"
+if [[ ! "$PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS" =~ ^[1-9][0-9]*$ ]]; then
+  echo "PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS must be a positive integer, got '$PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS'" >&2
+  exit 1
+fi
+CONFIG_RUN_TIMEOUT_SECONDS=$(( PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS + 600 ))
 
 LOAD_IDS=()
 LOAD_CONFIG_SETS=()
@@ -61,6 +70,20 @@ flaky_count() {
   jq -r '.stats.flaky // 0' "$report" 2>/dev/null || echo 0
 }
 
+# True if a config's JSON report exists and records no unexpected test results or run-level errors
+all_tests_passed() {
+  local report
+  report="$(json_report_path "$1")"
+  [[ -f "$report" ]] && jq -e '.stats.unexpected == 0 and (.errors | length) == 0' "$report" > /dev/null 2>&1
+}
+
+# True if a config's JSON report records that Playwright stopped the run at its --global-timeout
+report_hit_global_timeout() {
+  local report
+  report="$(json_report_path "$1")"
+  [[ -f "$report" ]] && jq -e 'any(.errors[]?; (.message // "") | contains("Timed out waiting"))' "$report" > /dev/null 2>&1
+}
+
 # After a config fails, persist its failed spec files so the next attempt can re-run only those.
 # Spec-file level (not per-test) so state-sharing blocks (e.g. describe.serial) re-run together.
 snapshot_failed_specs() {
@@ -75,7 +98,15 @@ snapshot_failed_specs() {
 
   # `|| true`: a non-zero jq exit (e.g. truncated report after a crash) must not abort the lane.
   local failed_specs
-  failed_specs="$(jq -r '[.suites[]? | recurse(.suites[]?) | .specs[]? | select(.ok == false) | .file] | unique[]?' "$report" 2>/dev/null)" || true
+  # Also retry specs with tests that never got a verdict: after a timeout Playwright reports them as
+  # ok (skipped). Tests skipped on purpose have expectedStatus "skipped".
+  failed_specs="$(jq -r '
+    [.suites[]? | recurse(.suites[]?) | .specs[]?
+      | select(
+          .ok == false
+          or any(.tests[]?; .expectedStatus != "skipped" and all(.results[]?; .status == "skipped"))
+        )
+      | .file] | unique[]?' "$report" 2>/dev/null)" || true
 
   if [[ -z "$failed_specs" ]]; then
     echo "No failed spec files parsed for index $idx; whole config will re-run on retry"
@@ -244,14 +275,17 @@ run_scout_tests() {
     "${spec_filter_args[@]+"${spec_filter_args[@]}"}"
     "--config=$config_path"
     "--grep=$PLAYWRIGHT_GREP_TAG"
+    "${PLAYWRIGHT_GREP_INVERT_ARGS[@]+"${PLAYWRIGHT_GREP_INVERT_ARGS[@]}"}"
     "--project=$PLAYWRIGHT_PROJECT"
+    "--global-timeout=$(( PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS * 1000 ))"
   )
 
   local pw_env=(
     "SCOUT_TARGET_LOCATION=$SCOUT_TEST_TARGET_LOCATION"
     "SCOUT_TARGET_ARCH=$SCOUT_TEST_TARGET_ARCH"
     "SCOUT_TARGET_DOMAIN=$SCOUT_TEST_TARGET_DOMAIN"
-    "NODE_OPTIONS=${NODE_OPTIONS:-} --require=@kbn/swc-register/install"
+    # The report flags let the watchdog get a Node diagnostic report out of a hung Playwright
+    "NODE_OPTIONS=${NODE_OPTIONS:-} --require=@kbn/swc-register/install --report-on-signal --report-signal=SIGUSR2 --report-directory=$HANG_DIAGNOSTICS_DIR"
     # Pin the JSON report to a path we control (see json_report_path).
     "PLAYWRIGHT_JSON_OUTPUT_FILE=$(json_report_path "$idx")"
   )
@@ -259,10 +293,28 @@ run_scout_tests() {
   local start_time
   start_time=$(date +%s)
 
+  # Node does not create the report directory itself
+  mkdir -p "$HANG_DIAGNOSTICS_DIR"
+
   set +e
-  env "${pw_env[@]}" "$PLAYWRIGHT_BIN" "${pw_args[@]}"
+  timeout --kill-after=1m "${CONFIG_RUN_TIMEOUT_SECONDS}s" \
+    node "$PLAYWRIGHT_WATCHDOG" "$(json_report_path "$idx")" env "${pw_env[@]}" "$PLAYWRIGHT_BIN" "${pw_args[@]}"
   local exit_code=$?
   set -e
+
+  local timed_out=false
+  if [[ $exit_code -eq 124 || $exit_code -eq 137 ]]; then
+    timed_out=true
+    buildkite-agent artifact upload "$HANG_DIAGNOSTICS_DIR/*" || echo "No hang diagnostics to upload"
+    # The report is only written once the run is over, so Playwright hung on exit, not mid-run
+    if all_tests_passed "$idx"; then
+      echo "Playwright hung after finishing $config_path, all tests passed"
+      exit_code=0
+    fi
+  elif [[ $exit_code -ne 0 ]] && report_hit_global_timeout "$idx"; then
+    # Playwright exits 1, not 124, when it stops itself at the global timeout
+    timed_out=true
+  fi
 
   local elapsed=$(( $(date +%s) - start_time ))
   local duration
@@ -289,12 +341,16 @@ run_scout_tests() {
       upload_report_events "$config_path"
       snapshot_failed_specs "$idx"
       FAILED+=("$config_path")
-      echo "Exited with code $exit_code for $config_path"
+      if [[ "$timed_out" == true ]]; then
+        echo "Timed out for $config_path"
+      else
+        echo "Exited with code $exit_code for $config_path"
+      fi
       ;;
   esac
 }
 
-# Upload Scout reporter events and clean up event reports, preserving failure reports
+# Upload Scout reporter events in the background, preserving failure reports for annotations
 upload_report_events() {
   local config_path="$1"
 
@@ -307,23 +363,16 @@ upload_report_events() {
     return
   fi
 
-  echo "~~~ Uploading report events: $config_path"
+  echo "Uploading report events in the background: $config_path"
 
-  set +e
-  node scripts/scout upload-events --dontFailOnError
-  local exit_code=$?
-  set -e
-
-  if [[ $exit_code -ne 0 ]]; then
-    echo "Upload failed for $config_path (exit code $exit_code)"
-  fi
-
-  # Clean up event reports to avoid double ingestion, preserving failure reports for annotations
+  local event_dirs=()
   for dir in .scout/reports/scout-playwright-*; do
     if [[ -d "$dir" ]] && [[ "$dir" != *"scout-playwright-test-failures-"* ]]; then
-      rm -rf "$dir"
+      event_dirs+=("$dir")
     fi
   done
+
+  scout_upload_events_in_background "${event_dirs[@]}"
 }
 
 # Return the final status of a config path based on the run results
@@ -399,7 +448,14 @@ download_test_lane_loads
 read_load_ids
 load_passed_indices
 
-trap stop_server EXIT
+# Skips tests whose '@limit/*' tags the distributed target attributes don't satisfy
+PLAYWRIGHT_GREP_INVERT="$(jq -r --arg key "$BUILDKITE_STEP_KEY" '.[$key].playwright.options.grepInvert // empty' "$SCOUT_TEST_LANE_LOADS_PATH")"
+PLAYWRIGHT_GREP_INVERT_ARGS=()
+if [[ -n "$PLAYWRIGHT_GREP_INVERT" ]]; then
+  PLAYWRIGHT_GREP_INVERT_ARGS=("--grep-invert=$PLAYWRIGHT_GREP_INVERT")
+fi
+
+trap 'scout_await_event_uploads; stop_server' EXIT
 
 for i in "${!LOAD_IDS[@]}"; do
   config_path="${LOAD_IDS[$i]}"

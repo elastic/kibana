@@ -35,6 +35,8 @@ let mockAgentBuilderShow = true;
 let mockExperimentalFeaturesEnabled = true;
 let mockAlertingV2ExperimentalFeaturesEnabled = true;
 let mockIsLicenseValid = true;
+let mockHasAgentBuilderChat = true;
+const mockOpenChat = jest.fn();
 
 jest.mock('../../../hooks/use_is_action_policies_license_valid', () => ({
   useIsActionPoliciesLicenseValid: () => mockIsLicenseValid,
@@ -59,6 +61,9 @@ jest.mock('@kbn/core-di-browser', () => {
           },
         };
       }
+      if (token === Symbol.for('plugin.start.agentBuilder')) {
+        return mockHasAgentBuilderChat ? { openChat: mockOpenChat } : {};
+      }
       if (token === 'chrome') {
         return { docTitle: { change: jest.fn() } };
       }
@@ -74,12 +79,21 @@ jest.mock('@kbn/core-di-browser', () => {
             id === 'agentBuilder:experimentalFeatures'
               ? mockExperimentalFeaturesEnabled
               : id === 'alerting:v2:experimentalFeatures'
-              ? mockAlertingV2ExperimentalFeaturesEnabled
-              : undefined,
+                ? mockAlertingV2ExperimentalFeaturesEnabled
+                : undefined,
         };
       }
       if (token === 'userProfile') {
         return { bulkGet: mockBulkGet };
+      }
+      if (token === 'docLinks') {
+        return {
+          links: {
+            alerting: {
+              manageActionPolicies: 'https://docs.test/manage-action-policies',
+            },
+          },
+        };
       }
       return {};
     },
@@ -200,6 +214,7 @@ describe('ActionPoliciesTable', () => {
     mockExperimentalFeaturesEnabled = true;
     mockAlertingV2ExperimentalFeaturesEnabled = true;
     mockIsLicenseValid = true;
+    mockHasAgentBuilderChat = true;
 
     mockBulkGet.mockResolvedValue([]);
     mockSettingsClientGet.mockReturnValue('[mock formatted date]');
@@ -231,15 +246,18 @@ describe('ActionPoliciesTable', () => {
     await waitFor(() => expect(screen.getByTestId('createActionPolicyButton')).toBeInTheDocument());
   });
 
-  it('hides create-with-agent controls when Alerting V2 experimental features are disabled', async () => {
+  it('still shows create-with-agent controls when experimental features are disabled', async () => {
+    mockExperimentalFeaturesEnabled = false;
     mockAlertingV2ExperimentalFeaturesEnabled = false;
     renderTable();
 
-    await waitFor(() => expect(screen.getByTestId('createActionPolicyButton')).toBeInTheDocument());
-    expect(
-      screen.queryByTestId('createActionPolicyButton-secondary-button')
-    ).not.toBeInTheDocument();
-    expect(screen.queryByTestId('createActionPolicyWithAgentButton')).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByTestId('createActionPolicyButton-secondary-button')).toBeInTheDocument()
+    );
+    fireEvent.click(screen.getByTestId('createActionPolicyButton-secondary-button'));
+    await waitFor(() =>
+      expect(screen.getByTestId('createActionPolicyWithAgentButton')).toBeEnabled()
+    );
   });
 
   it('navigates to create action policy when the header create button is clicked', async () => {
@@ -265,9 +283,10 @@ describe('ActionPoliciesTable', () => {
     );
     await user.click(screen.getByTestId('createActionPolicyWithAgentButton'));
 
-    expect(mockNavigateToApp).toHaveBeenCalledWith('agent_builder', {
-      path: '/agents/elastic-ai-agent/conversations/new',
-      state: { initialMessage: CREATE_ACTION_POLICY_WITH_AGENT_INITIAL_PROMPT },
+    expect(mockOpenChat).toHaveBeenCalledWith({
+      newConversation: true,
+      initialMessage: CREATE_ACTION_POLICY_WITH_AGENT_INITIAL_PROMPT,
+      autoSendInitialMessage: true,
     });
   });
 
@@ -562,9 +581,9 @@ describe('ActionPoliciesTable', () => {
       });
       expect(screen.getByTestId('createActionPolicyCard')).toBeInTheDocument();
       expect(screen.getByTestId('createActionPolicyWithAgentCard')).toBeInTheDocument();
-      expect(screen.getByTestId('createActionPolicyWithAgentExperimentalBadge')).toHaveTextContent(
-        'Experimental'
-      );
+      expect(
+        screen.queryByTestId('createActionPolicyWithAgentExperimentalBadge')
+      ).not.toBeInTheDocument();
     });
 
     it('hides the header create button in the empty state', async () => {
@@ -574,12 +593,14 @@ describe('ActionPoliciesTable', () => {
       expect(screen.queryByTestId('createActionPolicyButton')).toBeNull();
     });
 
-    it('hides the empty-state create-with-agent card when Alerting V2 experimental features are disabled', async () => {
+    it('still shows the empty-state create-with-agent card when experimental features are disabled', async () => {
+      mockExperimentalFeaturesEnabled = false;
       mockAlertingV2ExperimentalFeaturesEnabled = false;
       renderTable();
 
-      await waitFor(() => expect(screen.getByTestId('createActionPolicyCard')).toBeInTheDocument());
-      expect(screen.queryByTestId('createActionPolicyWithAgentCard')).not.toBeInTheDocument();
+      await waitFor(() =>
+        expect(screen.getByTestId('createActionPolicyWithAgentCard')).toBeInTheDocument()
+      );
     });
 
     it('navigates to the create form from the empty state create-policy card', async () => {
@@ -603,6 +624,24 @@ describe('ActionPoliciesTable', () => {
       );
       await user.click(screen.getByTestId('createActionPolicyWithAgentCard'));
 
+      expect(mockOpenChat).toHaveBeenCalledWith({
+        newConversation: true,
+        initialMessage: CREATE_ACTION_POLICY_WITH_AGENT_INITIAL_PROMPT,
+        autoSendInitialMessage: true,
+      });
+    });
+
+    it('falls back to the Agent Builder page when the side chat is not available', async () => {
+      mockHasAgentBuilderChat = false;
+      const user = userEvent.setup();
+      renderTable();
+
+      await waitFor(() =>
+        expect(screen.getByTestId('createActionPolicyWithAgentCard')).toBeInTheDocument()
+      );
+      await user.click(screen.getByTestId('createActionPolicyWithAgentCard'));
+
+      expect(mockOpenChat).not.toHaveBeenCalled();
       expect(mockNavigateToApp).toHaveBeenCalledWith('agent_builder', {
         path: '/agents/elastic-ai-agent/conversations/new',
         state: { initialMessage: CREATE_ACTION_POLICY_WITH_AGENT_INITIAL_PROMPT },
@@ -611,7 +650,6 @@ describe('ActionPoliciesTable', () => {
 
     it('disables the empty state agent card when agent builder is not available', async () => {
       mockAgentBuilderShow = false;
-      mockExperimentalFeaturesEnabled = false;
       renderTable();
 
       await waitFor(() => expect(screen.getByTestId('createActionPolicyCard')).toBeInTheDocument());

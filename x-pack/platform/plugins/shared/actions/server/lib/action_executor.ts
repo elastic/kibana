@@ -17,14 +17,31 @@ import { set } from '@kbn/safer-lodash-set';
 import { addSpanLabels, withSpan } from '@kbn/apm-utils';
 import type { EncryptedSavedObjectsClient } from '@kbn/encrypted-saved-objects-plugin/server';
 import type { SpacesServiceStart } from '@kbn/spaces-plugin/server';
+import type { SpaceId } from '@kbn/core-spaces-common';
 import type { IEventLogger } from '@kbn/event-log-plugin/server';
 import { SAVED_OBJECT_REL_PRIMARY } from '@kbn/event-log-plugin/server';
 import { createTaskRunError, TaskErrorSource } from '@kbn/task-manager-plugin/server';
-import { getErrorSource as getTaskManagerErrorSource } from '@kbn/task-manager-plugin/server/task_running';
-import { isConnectorAuthorizationError } from '@kbn/connector-specs';
+import {
+  getErrorSource as getTaskManagerErrorSource,
+  isRetryableError,
+} from '@kbn/task-manager-plugin/server/task_running';
+import {
+  EARS_AUTH_ID,
+  isConnectorAuthorizationError,
+  isConnectorOutboundActionsEnabled,
+} from '@kbn/connector-specs';
 import { IN_MEMORY_CONNECTOR_REVISION } from './single_file_connectors/build_client_lease_key';
 import { GEN_AI_TOKEN_COUNT_EVENT } from './event_based_telemetry';
+import { logEarsEvent } from './ears/log_ears_event';
 import { ConnectorUsageCollector } from '../usage/connector_usage_collector';
+import type { ConnectorExecuteErrorType } from './connector_metrics';
+import {
+  DEFAULT_SUB_ACTION,
+  getConnectorAuthType,
+  getConnectorExecuteOrigin,
+  recordConnectorAuth,
+  recordConnectorExecute,
+} from './connector_metrics';
 import {
   getGenAiTokenTracking,
   shouldTrackGenAiToken,
@@ -57,6 +74,8 @@ import type { ActionExecutionSource, ActionExecutionSourceType } from './action_
 import type { RelatedSavedObjects } from './related_saved_objects';
 import { createActionEventLogRecordObject } from './create_action_event_log_record_object';
 import { ActionExecutionError, ActionExecutionErrorReason } from './errors/action_execution_error';
+import { SpecVersionUnavailableError } from './errors/spec_version_unavailable_error';
+import { OUTBOUND_ACTIONS_DISABLED_MESSAGE } from './outbound_actions_enabled';
 import type { ActionsAuthorization } from '../authorization/actions_authorization';
 import type { ConnectorRateLimiter } from './connector_rate_limiter';
 
@@ -76,6 +95,7 @@ export interface ActionExecutorContext {
   inMemoryConnectors: InMemoryConnector[];
   getActionsAuthorizationWithRequest: (request: KibanaRequest) => ActionsAuthorization;
   getCurrentUserProfileIdFromAPIKey: (request: KibanaRequest) => Promise<string | undefined>;
+  kibanaVersion: string;
 }
 
 export interface TaskInfo {
@@ -94,7 +114,7 @@ export interface ExecuteOptions<Source = unknown> {
   /**
    * Optional space override. When provided, Action execution will be scoped to this spaceId.
    */
-  spaceId?: string;
+  spaceId?: SpaceId;
   source?: ActionExecutionSource<Source>;
   taskInfo?: TaskInfo;
   connectorTokenClient?: ConnectorTokenClientContract;
@@ -109,14 +129,14 @@ type ExecuteHelperOptions<Source = unknown> = Omit<ExecuteOptions<Source>, 'requ
   namespace: { namespace?: string };
   request?: KibanaRequest;
   services: Services | UnsecuredServices;
-  spaceId?: string;
+  spaceId?: SpaceId;
 };
 
 type UnsecuredExecuteOptions<Source = unknown> = Pick<
   ExecuteOptions<Source>,
   'actionExecutionId' | 'actionId' | 'params' | 'relatedSavedObjects' | 'source'
 > & {
-  spaceId: string;
+  spaceId: SpaceId;
 };
 
 export type ActionExecutorContract = PublicMethodsOf<ActionExecutor>;
@@ -170,7 +190,7 @@ export class ActionExecutor {
     } = this.actionExecutorContext!;
 
     const services = getServices(request);
-    const spaceId = spaceIdOverride ?? (spaces && spaces.getSpaceId(request));
+    const spaceId = spaceIdOverride ?? (spaces && request.spaceId);
     const namespace = spaceId && spaceId !== 'default' ? { namespace: spaceId } : {};
     const authorization = getActionsAuthorizationWithRequest(request);
     const currentUser = security?.authc.getCurrentUser(request);
@@ -276,11 +296,11 @@ export class ActionExecutor {
     relatedSavedObjects: RelatedSavedObjects;
     source?: ActionExecutionSource<Source>;
     consumer?: string;
-    spaceId?: string;
+    spaceId?: SpaceId;
   }) {
     const { spaces, eventLogger } = this.actionExecutorContext!;
 
-    const spaceId = spaceIdOverride ?? (spaces && spaces.getSpaceId(request));
+    const spaceId = spaceIdOverride ?? (spaces && request.spaceId);
     const namespace = spaceId && spaceId !== 'default' ? { namespace: spaceId } : {};
 
     if (!this.actionInfo || this.actionInfo.actionId !== actionId) {
@@ -436,6 +456,7 @@ export class ActionExecutor {
         const connectorUsageCollector = new ConnectorUsageCollector({
           logger,
           connectorId: actionId,
+          connectorTypeId: actionTypeId,
         });
 
         if (!this.actionInfo || this.actionInfo.actionId !== actionId) {
@@ -443,6 +464,13 @@ export class ActionExecutor {
         }
 
         if (this.connectorRateLimiter.isRateLimited(actionTypeId)) {
+          recordConnectorExecute({
+            connectorType: actionTypeId,
+            specBased: actionTypeRegistry.isSpecActionType(actionTypeId),
+            origin: getConnectorExecuteOrigin(source?.type),
+            errorType: 'rate_limited',
+            errorSource: 'user',
+          });
           return {
             actionId,
             status: 'error',
@@ -460,22 +488,47 @@ export class ActionExecutor {
           try {
             actionTypeRegistry.ensureActionTypeEnabled(actionTypeId);
           } catch (e) {
+            recordConnectorExecute({
+              connectorType: actionTypeId,
+              specBased: actionTypeRegistry.isSpecActionType(actionTypeId),
+              origin: getConnectorExecuteOrigin(source?.type),
+              errorType: 'disabled',
+              errorSource: 'framework',
+            });
             throw createTaskRunError(e, TaskErrorSource.FRAMEWORK);
           }
         }
-        const actionType = actionTypeRegistry.get(actionTypeId);
         const configurationUtilities = actionTypeRegistry.getUtils();
-
-        if (!actionType.executor) {
-          throw new Error(
-            `Connector type "${actionTypeId}" does not have an execute function and cannot be executed.`
-          );
-        }
-
-        if (!actionType.validate.params) {
-          throw new Error(
-            `Connector type "${actionTypeId}" does not have a params validator and cannot be executed.`
-          );
+        let resolved:
+          | { ok: true; actionType: ActionType; executor: NonNullable<ActionType['executor']> }
+          | { ok: false; error: ActionExecutionError };
+        try {
+          const matchedType = actionTypeRegistry.get(actionTypeId, rawAction.specVersion, {
+            requireMajorOne: true,
+          });
+          if (!matchedType.executor) {
+            throw new Error(
+              `Connector type "${actionTypeId}" does not have an execute function and cannot be executed.`
+            );
+          }
+          if (!matchedType.validate.params) {
+            throw new Error(
+              `Connector type "${actionTypeId}" does not have a params validator and cannot be executed.`
+            );
+          }
+          resolved = { ok: true, actionType: matchedType, executor: matchedType.executor };
+        } catch (err) {
+          if (!(err instanceof SpecVersionUnavailableError)) {
+            throw err;
+          }
+          resolved = {
+            ok: false,
+            error: createSpecVersionExecutionError({
+              actionId,
+              err,
+              kibanaVersion: this.actionExecutorContext!.kibanaVersion,
+            }),
+          };
         }
 
         if (span) {
@@ -541,10 +594,18 @@ export class ActionExecutor {
 
         eventLogger.logEvent(startEvent);
 
+        let actionType: ActionType;
+        let executor: NonNullable<ActionType['executor']>;
         let validatedParams: Record<string, unknown>;
-        let validatedConfig;
-        let validatedSecrets;
+        let validatedConfig: Record<string, unknown>;
+        let validatedSecrets: Record<string, unknown>;
         try {
+          if (!resolved.ok) {
+            throw resolved.error;
+          }
+          ({ actionType, executor } = resolved);
+
+          ensureOutboundActionsEnabled({ actionId, actionTypeId, config });
           const validationResult = validateAction(
             {
               actionId,
@@ -560,6 +621,9 @@ export class ActionExecutor {
           validatedConfig = validationResult.validatedConfig;
           validatedSecrets = validationResult.validatedSecrets;
         } catch (err) {
+          if (!(err instanceof ActionExecutionError)) {
+            throw err;
+          }
           eventLogger.stopTiming(event);
           span?.setOutcome('failure');
           event.event!.outcome = 'failure';
@@ -575,16 +639,31 @@ export class ActionExecutor {
             },
           });
           eventLogger.logEvent(event);
+          recordConnectorExecute({
+            connectorType: actionTypeId,
+            specBased: actionTypeRegistry.isSpecActionType(actionTypeId),
+            origin: getConnectorExecuteOrigin(source?.type),
+            errorType: err.reason === ActionExecutionErrorReason.SpecVersion ? 'other' : 'invalid',
+            errorSource: err.result?.errorSource === TaskErrorSource.USER ? 'user' : 'framework',
+          });
           return err.result;
         }
 
+        // secrets (and config) can be undefined for connectors without them, so read via the null-safe helper
+        const isEarsPerUserExecution =
+          authMode === 'per-user' &&
+          getConnectorAuthType({ config: validatedConfig, secrets: validatedSecrets }) ===
+            EARS_AUTH_ID;
+
         let rawResult: ActionTypeExecutorRawResult<unknown>;
+        let errorType: ConnectorExecuteErrorType = 'other';
+        const executionStartedAt = Date.now();
         try {
           if (checkCanExecuteFn) {
             await checkCanExecuteFn(actionTypeId);
           }
 
-          rawResult = await actionType.executor({
+          rawResult = await executor({
             actionId,
             services,
             params: validatedParams,
@@ -610,8 +689,16 @@ export class ActionExecutor {
         } catch (err) {
           const errorSource = getErrorSource(err) || TaskErrorSource.FRAMEWORK;
           if (err.reason === ActionExecutionErrorReason.Authorization) {
+            errorType = 'unauthorized';
             rawResult = err.result;
           } else if (isConnectorAuthorizationError(err)) {
+            errorType = 'auth_failed';
+            recordConnectorAuth({
+              phase: 'execute',
+              authType: getConnectorAuthType({ config, secrets }),
+              connectorType: actionTypeId,
+              errorType: 'authorization_failed',
+            });
             rawResult = {
               actionId,
               status: 'error',
@@ -634,7 +721,7 @@ export class ActionExecutor {
               message: 'an error occurred while running the action',
               serviceMessage: err.message,
               error: err,
-              retry: true,
+              retry: isRetryableError(err) ?? true,
               errorSource,
             };
           }
@@ -648,9 +735,32 @@ export class ActionExecutor {
           status: 'ok',
         };
 
+        const { subAction } = validatedParams;
+        recordConnectorExecute({
+          connectorType: actionTypeId,
+          specBased: actionTypeRegistry.isSpecActionType(actionTypeId),
+          origin: getConnectorExecuteOrigin(source?.type),
+          // Validated against the connector's params schema, so the value is bounded.
+          // Connectors without sub-actions have a single operation, reported as "default".
+          subAction: typeof subAction === 'string' ? subAction : DEFAULT_SUB_ACTION,
+          ...(result.status === 'ok'
+            ? {}
+            : {
+                errorType,
+                errorSource: result.errorSource === TaskErrorSource.USER ? 'user' : 'framework',
+                failureClass: result.failure?.class,
+                statusCode: result.failure?.statusCode,
+                // The public `errorName` for failures the framework names itself, else the
+                // name the handler threw.
+                errorName: result.failure?.errorName ?? result.errorName,
+              }),
+          durationMs: Date.now() - executionStartedAt,
+        });
+
         event.event = event.event || {};
 
-        const { error, ...resultWithoutError } = result;
+        // `failure` is telemetry only and is dropped here with `error`, so it never reaches a caller.
+        const { error, failure: _failure, ...resultWithoutError } = result;
 
         function completeEventLogging() {
           eventLogger.stopTiming(event);
@@ -733,6 +843,18 @@ export class ActionExecutor {
           }
 
           eventLogger.logEvent(event);
+
+          if (isEarsPerUserExecution) {
+            logEarsEvent(logger, {
+              step: 'execute',
+              outcome: result.status === 'ok' ? 'success' : 'failure',
+              connectorId: actionId,
+              profileUid,
+              spaceId,
+              executionId: actionExecutionId,
+              extra: { actionTypeId },
+            });
+          }
         }
 
         // start genai extension
@@ -843,6 +965,65 @@ function actionErrorToMessage(result: ActionTypeExecutorRawResult<unknown>): str
   }
 
   return message;
+}
+
+/**
+ * Converts a `SpecVersionUnavailableError` into an `ActionExecutionError` with the right retry flag.
+ * A retry helps only when the version is not loaded yet. The text is in `message` because the task
+ * runner keeps only the message.
+ */
+function createSpecVersionExecutionError({
+  actionId,
+  err,
+  kibanaVersion,
+}: {
+  actionId: string;
+  err: SpecVersionUnavailableError;
+  kibanaVersion: string;
+}): ActionExecutionError {
+  const { reason, specVersion, actionTypeId } = err;
+  const isNotLoaded = reason === 'not_loaded';
+  let message: string;
+  if (isNotLoaded) {
+    message = `Spec version "${specVersion}" of connector type "${actionTypeId}" is not loaded on this node. Retry the execution.`;
+  } else if (reason === 'invalid_version') {
+    message = `Spec version "${specVersion}" of connector type "${actionTypeId}" is not a valid "major.minor" version. The execution will not be retried.`;
+  } else {
+    message = `Spec version "${specVersion}" of connector type "${actionTypeId}" could not be built by Kibana ${kibanaVersion}. The execution will not be retried.`;
+  }
+  return new ActionExecutionError(message, ActionExecutionErrorReason.SpecVersion, {
+    actionId,
+    status: 'error',
+    message,
+    retry: isNotLoaded,
+    errorSource: TaskErrorSource.FRAMEWORK,
+  });
+}
+
+/** A dual connector with outbound off cannot run or test actions. This runs before any schema validation. */
+function ensureOutboundActionsEnabled({
+  actionId,
+  actionTypeId,
+  config,
+}: {
+  actionId: string;
+  actionTypeId: string;
+  config: Record<string, unknown>;
+}): void {
+  if (isConnectorOutboundActionsEnabled({ actionTypeId, config })) {
+    return;
+  }
+  throw new ActionExecutionError(
+    OUTBOUND_ACTIONS_DISABLED_MESSAGE,
+    ActionExecutionErrorReason.Validation,
+    {
+      actionId,
+      status: 'error',
+      message: OUTBOUND_ACTIONS_DISABLED_MESSAGE,
+      retry: false,
+      errorSource: TaskErrorSource.USER,
+    }
+  );
 }
 
 interface ValidateActionOpts {

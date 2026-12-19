@@ -101,9 +101,11 @@ exports[`UrlFormatEditor should render normally 1`] = `
               class="euiSwitch__icons emotion-euiSwitch__icons-off-enabled"
             >
               <span
+                aria-hidden="true"
                 data-euiicon-type="check"
               />
               <span
+                aria-hidden="true"
                 data-euiicon-type="cross"
               />
             </span>
@@ -162,7 +164,7 @@ exports[`UrlFormatEditor should render normally 1`] = `
       >
         <a
           class="euiLink emotion-euiLink-text"
-          href="https://www.elastic.co/docs/explore-analyze/find-and-organize/data-views#string-field-formatters"
+          href="https://www.elastic.co/docs/explore-analyze/find-and-organize/data-views/field-formatters#string-field-formatters"
           rel="noopener noreferrer"
           target="_blank"
         >
@@ -222,7 +224,7 @@ exports[`UrlFormatEditor should render normally 1`] = `
       >
         <a
           class="euiLink emotion-euiLink-text"
-          href="https://www.elastic.co/docs/explore-analyze/find-and-organize/data-views#string-field-formatters"
+          href="https://www.elastic.co/docs/explore-analyze/find-and-organize/data-views/field-formatters#string-field-formatters"
           rel="noopener noreferrer"
           target="_blank"
         >

@@ -16,7 +16,15 @@ project:
   channel: ''
   owner: '@elastic/kibana-dashboards'
   sourceRoot: x-pack/platform/packages/shared/agent_builder_visualizations/agent-builder-visualizations-common
-dependsOn: []
+dependsOn:
+  - '@kbn/vega-constants'
+  - '@kbn/agent-builder-browser'
+  - '@kbn/agent-builder-common'
+  - '@kbn/lens-embeddable-utils'
+  - '@kbn/lens-common'
+  - '@kbn/as-code-filters-schema'
+  - '@kbn/as-code-shared-schemas'
+  - '@kbn/esql-types'
 tags:
   - shared-common
   - package
@@ -28,6 +36,4 @@ fileGroups:
   src:
     - '**/*.ts'
     - '!target/**/*'
-  jest-config:
-    - jest.config.js
 tasks: {}

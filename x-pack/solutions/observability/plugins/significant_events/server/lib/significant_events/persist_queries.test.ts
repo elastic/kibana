@@ -25,14 +25,15 @@ const makeLink = (
     ruleBacked?: boolean;
     expiresAt?: string;
     severity_score?: number;
+    category?: StreamQuery['category'];
   } = {}
 ): QueryLink => ({
   query: {
     id: overrides.id ?? 'q1',
-    type: 'match',
     title: 'Test query',
     description: 'desc',
     esql: { query: overrides.esql ?? 'FROM logs | WHERE body.text:"error"' },
+    category: overrides.category,
     severity_score: overrides.severity_score ?? 60,
   },
   source_id: 'logs.test',
@@ -44,10 +45,10 @@ const makeLink = (
 const makeGeneratedQuery = (
   overrides: Partial<GeneratedSignificantEventQuery> = {}
 ): GeneratedSignificantEventQuery => ({
-  type: 'match',
   title: 'New query',
   description: 'desc',
   esql: { query: 'FROM logs | WHERE body.text:"timeout"' },
+  category: 'error',
   severity_score: 50,
   features: [{ id: 'test-feature', run_id: 'test-run' }],
   ...overrides,
@@ -95,7 +96,11 @@ describe('persistQueries', () => {
     expect(kiClient.bulk).toHaveBeenCalledWith('logs.test', [
       expect.objectContaining({
         index: expect.objectContaining({
-          query: expect.objectContaining({ id: 'generated-uuid', rule_backed: false }),
+          query: expect.objectContaining({
+            id: 'generated-uuid',
+            category: 'error',
+            rule_backed: false,
+          }),
         }),
       }),
     ]);
@@ -160,7 +165,12 @@ describe('persistQueries', () => {
 
   it('rewrites a stored query onto the source view when the duplicate still reads another index', async () => {
     const storedEsql = 'FROM logs.test | WHERE body.text:"error"';
-    const existing = makeLink({ id: 'q1', esql: storedEsql, ruleBacked: false });
+    const existing = makeLink({
+      id: 'q1',
+      esql: storedEsql,
+      ruleBacked: false,
+      category: 'security',
+    });
     const { kiClient } = createMocks([existing]);
 
     const duplicate = makeGeneratedQuery({
@@ -176,12 +186,16 @@ describe('persistQueries', () => {
     const rewritten = replaceFromSources(storedEsql, [VIEW_NAME]);
     expect(skippedQueries).toHaveLength(0);
     expect(persistedQueries).toEqual([
-      expect.objectContaining({ id: 'q1', esql: { query: rewritten } }),
+      expect.objectContaining({ id: 'q1', category: 'security', esql: { query: rewritten } }),
     ]);
     expect(kiClient.bulk).toHaveBeenCalledWith('logs.test', [
       expect.objectContaining({
         index: expect.objectContaining({
-          query: expect.objectContaining({ id: 'q1', esql: { query: rewritten } }),
+          query: expect.objectContaining({
+            id: 'q1',
+            category: 'security',
+            esql: { query: rewritten },
+          }),
         }),
       }),
     ]);
@@ -225,7 +239,7 @@ describe('persistQueries', () => {
     expect(kiClient.bulk).toHaveBeenCalledWith('logs.test', [
       expect.objectContaining({
         index: expect.objectContaining({
-          query: expect.objectContaining({ id: 'q1', rule_backed: false }),
+          query: expect.objectContaining({ id: 'q1', category: 'error', rule_backed: false }),
         }),
       }),
     ]);
@@ -249,6 +263,7 @@ describe('persistQueries', () => {
     expect(sourceIdArg).toBe('logs.test');
     expect(queriesArg).toHaveLength(1);
     expect(queriesArg[0].id).toBe('q1');
+    expect(queriesArg[0].category).toBe('error');
   });
 
   it('falls through to new query when replaces targets a nonexistent ID', async () => {
@@ -332,10 +347,10 @@ describe('persistQueries', () => {
     });
   });
 
-  describe('rule-eligible queries (severity >= 60, non-STATS)', () => {
+  describe('rule-eligible queries (severity >= 60, filter-only)', () => {
     it('routes new high-severity queries through syncQueries', async () => {
       const { kiClient } = createMocks();
-      const query = makeGeneratedQuery({ severity_score: 75, type: 'match' });
+      const query = makeGeneratedQuery({ severity_score: 75 });
 
       await persistQueries('logs.test', [query], persistDeps(kiClient));
 
@@ -346,9 +361,12 @@ describe('persistQueries', () => {
       expect(queriesArg[0].id).toBe('generated-uuid');
     });
 
-    it('routes new high-severity STATS queries to bulk (no rules)', async () => {
+    it('routes new high-severity queries that are not filter-only to bulk (no rules)', async () => {
       const { kiClient } = createMocks();
-      const query = makeGeneratedQuery({ severity_score: 90, type: 'stats' });
+      const query = makeGeneratedQuery({
+        severity_score: 90,
+        esql: { query: 'FROM logs | EVAL x = 1 | WHERE x == 1' },
+      });
 
       await persistQueries('logs.test', [query], persistDeps(kiClient));
 
@@ -360,7 +378,7 @@ describe('persistQueries', () => {
 
     it('creates rules at the exact threshold boundary (severity_score = 60)', async () => {
       const { kiClient } = createMocks();
-      const query = makeGeneratedQuery({ severity_score: 60, type: 'match' });
+      const query = makeGeneratedQuery({ severity_score: 60 });
 
       await persistQueries('logs.test', [query], persistDeps(kiClient));
 

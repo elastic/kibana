@@ -7,7 +7,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import type { HorizontalAlignment } from '@elastic/eui';
 import {
-  EuiBadge,
   EuiBasicTable,
   EuiButton,
   EuiEmptyPrompt,
@@ -28,39 +27,37 @@ import type {
   PackagePolicy,
 } from '../../../../../../types';
 import type { AgentlessPolicyThroughput } from '../../../../../../../../../common/types/rest_spec/agentless_policy';
-import {
-  AGENTS_PREFIX,
-  FLEET_CONNECTORS_PACKAGE,
-  IS_AGENTLESS_QUERY_PARAM,
-  SO_SEARCH_LIMIT,
-} from '../../../../../../../../../common/constants';
+import { FLEET_CONNECTORS_PACKAGE } from '../../../../../../../../../common/constants';
 import type { usePagination } from '../../../../../../hooks';
 import {
   useLink,
-  sendGetAgents,
+  useAgentsForPolicyIds,
   useAuthz,
   useStartServices,
   useBulkGetAgentlessPolicyThroughput,
   useDiscoverLocator,
+  useOnboardingInstanceUrl,
 } from '../../../../../../hooks';
-import {
-  getAgentlessThroughputIndexPatterns,
-  buildPolicyBaseIdsWithFallbackKuery,
-} from '../../../../../../../../../common/services';
+import { getAgentlessThroughputIndexPatterns } from '../../../../../../../../../common/services';
 import { removeVersionSuffixFromPolicyId } from '../../../../../../../../../common/services/version_specific_policies_utils';
 import { isAgentlessPoliciesUIEnabled } from '../../../../../../services';
 import {
   Loading,
   PackagePolicyActionsMenu,
   AgentlessEnrollmentFlyout,
+  AgentStatusBadge,
 } from '../../../../../../components';
 
 import { Persona } from '../persona';
-import { AgentHealth } from '../../../../../../../fleet/sections/agents/components';
 
 import { PackagePolicyUpgradeCell } from './package_policy_upgrade_cell';
 import { ThroughputCell } from './throughput_cell';
 import { getConnectorsFromPackagePolicy, getSelectedInput } from './agentless_table_adapters';
+import {
+  getPackagePolicyFormHref,
+  getReturnTargetQuery,
+  type PackagePolicyReturnTarget,
+} from '../../../../../../../../services/package_policy_return_target';
 
 const REFRESH_INTERVAL_MS = 30000;
 
@@ -74,7 +71,7 @@ export const AgentlessPackagePoliciesTable = ({
   packagePoliciesTotal,
   refreshPackagePolicies,
   pagination,
-  from,
+  returnTarget,
 }: {
   isLoading: boolean;
   error?: Error | null;
@@ -86,14 +83,14 @@ export const AgentlessPackagePoliciesTable = ({
   packagePoliciesTotal: number;
   refreshPackagePolicies: () => void;
   pagination: ReturnType<typeof usePagination>;
-  from?: 'installed-integrations';
+  /** The page the edit, copy and upgrade pages return to. */
+  returnTarget: PackagePolicyReturnTarget;
 }) => {
   const core = useStartServices();
   const { notifications } = core;
   const authz = useAuthz();
   const { getHref } = useLink();
-  const [isAgentsLoading, setIsAgentsLoading] = useState<boolean>(false);
-  const [agentsByPolicyId, setAgentsByPolicyId] = useState<Record<string, Agent>>({});
+  const getOnboardingInstanceUrl = useOnboardingInstanceUrl();
   const canReadAgents = authz.fleet.readAgents;
 
   // Collect ids for non-connector policies only; connectors don't ingest via agents
@@ -147,65 +144,48 @@ export const AgentlessPackagePoliciesTable = ({
     [discoverLocator]
   );
 
-  // Kuery for all agents enrolled into the agent policies associated with the package policies.
+  // Agents enrolled into the agent policies associated with the package policies, polled every 30
+  // seconds, if the user has access to read agents.
   // We use the first agent policy as agentless package policies have a 1:1 relationship with agent policies.
   // Maximum # of agent policies is 50, based on the max page size in UI.
-  // Uses policy_base_id (with policy_id fallback) so that agents on version-specific variants
-  // of these policies are included.
-  const agentsKuery = useMemo(() => {
-    const policyIds = packagePolicies.reduce<string[]>(
-      (ids, { agentPolicies: aps }) => (aps[0] ? [...ids, aps[0].id] : ids),
-      []
-    );
-    return buildPolicyBaseIdsWithFallbackKuery(
-      policyIds,
-      `${AGENTS_PREFIX}.policy_base_id`,
-      `${AGENTS_PREFIX}.policy_id`
-    );
-  }, [packagePolicies]);
+  const agentPolicyIds = useMemo(
+    () =>
+      packagePolicies.reduce<string[]>(
+        (ids, { agentPolicies: aps }) => (aps[0] ? [...ids, aps[0].id] : ids),
+        []
+      ),
+    [packagePolicies]
+  );
+  const {
+    agents,
+    isLoading: isAgentsLoading,
+    error: agentsError,
+  } = useAgentsForPolicyIds(agentPolicyIds, {
+    enabled: canReadAgents,
+    refetchInterval: REFRESH_INTERVAL_MS,
+  });
 
-  // Fetch agents using above kuery, if the user has access to read agents
-  // Polls every 30 seconds
+  // Keyed by the base policy id so the lookup at `agentsByPolicyId[agentPolicy.id]` resolves
+  // correctly for agents on version-specific variants.
+  const agentsByPolicyId = useMemo(
+    () =>
+      agents.reduce<Record<string, Agent>>((acc, agent) => {
+        if (agent.policy_id) {
+          acc[removeVersionSuffixFromPolicyId(agent.policy_id)] = agent;
+        }
+        return acc;
+      }, {}),
+    [agents]
+  );
+
   useEffect(() => {
-    const fetchAgents = async () => {
-      const { data: agentsData, error: agentsError } = await sendGetAgents({
-        perPage: SO_SEARCH_LIMIT,
-        kuery: agentsKuery,
-      });
-
-      setAgentsByPolicyId(
-        (agentsData?.items || []).reduce((acc, agent) => {
-          if (agent.policy_id) {
-            // Key by the base policy id so the lookup at `agentsByPolicyId[agentPolicy.id]`
-            // resolves correctly for agents on version-specific variants.
-            acc[removeVersionSuffixFromPolicyId(agent.policy_id)] = agent;
-          }
-          return acc;
-        }, {} as Record<string, Agent>)
-      );
-
-      if (agentsError) {
-        notifications.toasts.addError(agentsError, {
-          title: i18n.translate(
-            'xpack.fleet.epm.packageDetails.integrationList.agentlessStatusError',
-            {
-              defaultMessage: 'Error fetching managed integration status information',
-            }
-          ),
-        });
-      }
-      setIsAgentsLoading(false);
-    };
-
-    if (canReadAgents) {
-      setIsAgentsLoading(true);
-      fetchAgents();
-      const interval = setInterval(() => {
-        fetchAgents();
-      }, REFRESH_INTERVAL_MS);
-      return () => clearInterval(interval);
-    }
-  }, [agentsKuery, canReadAgents, notifications.toasts]);
+    if (!agentsError) return;
+    notifications.toasts.addError(agentsError, {
+      title: i18n.translate('xpack.fleet.epm.packageDetails.integrationList.agentlessStatusError', {
+        defaultMessage: 'Error fetching managed integration status information',
+      }),
+    });
+  }, [agentsError, notifications.toasts]);
 
   // Flyout state
   const { search } = useLocation();
@@ -250,26 +230,27 @@ export const AgentlessPackagePoliciesTable = ({
               defaultMessage: 'Integration policy',
             }),
             render(_, { agentPolicies, packagePolicy }) {
-              const editHref = getHref('integration_policy_edit', {
-                packagePolicyId: packagePolicy.id,
-              });
-              const editParams = new URLSearchParams();
-              if (from) {
-                editParams.set('from', from);
-              }
               // Hint that this is an agentless policy so the edit page reads/writes through the
               // agentless API rather than the package-policy API (detect-before-read). Suppressed
               // when the agentless policies UI kill switch is off: rows then come from the legacy
               // list source and edits must route through the legacy APIs too.
-              if (isAgentlessPoliciesUIEnabled()) {
-                editParams.set(IS_AGENTLESS_QUERY_PARAM, 'true');
-              }
-              const editQueryString = editParams.toString();
+              const editHref = getPackagePolicyFormHref({
+                getHref,
+                action: 'edit',
+                packagePolicyId: packagePolicy.id,
+                returnTarget,
+                isAgentless: isAgentlessPoliciesUIEnabled(),
+                useIntegrationsRoute: true,
+              });
+              // A policy managed by a cloud onboarding instance is edited in the onboarding flow.
+              const onboardingInstanceUrl =
+                packagePolicy.onboarding_deployment_id &&
+                getOnboardingInstanceUrl(packagePolicy.onboarding_deployment_id);
               return (
                 <EuiLink
                   className="eui-textTruncate"
                   data-test-subj="agentlessIntegrationNameLink"
-                  href={`${editHref}${editQueryString ? `?${editQueryString}` : ''}`}
+                  href={onboardingInstanceUrl || editHref}
                 >
                   {packagePolicy.name}
                 </EuiLink>
@@ -301,7 +282,7 @@ export const AgentlessPackagePoliciesTable = ({
                   <PackagePolicyUpgradeCell
                     packagePolicy={packagePolicy}
                     agentPolicies={agentPolicies}
-                    from={from || 'integrations-policy-list'}
+                    returnTarget={returnTarget}
                     onUpgraded={refreshPackagePolicies}
                   />
                 </EuiFlexGroup>
@@ -382,31 +363,16 @@ export const AgentlessPackagePoliciesTable = ({
                     const agent =
                       (agentPolicy?.id && agentsByPolicyId[agentPolicy.id]) || undefined;
 
-                    // Status badge click handler
-                    const statusBadgeProps = {
-                      onClick: () => {
-                        setFlyoutOpenForPolicyId(packagePolicy.id);
-                        setFlyoutPackagePolicy(packagePolicy);
-                        setFlyoutAgentPolicy(agentPolicy);
-                      },
-                      'data-test-subj': 'agentlessStatusBadge',
-                      onClickAriaLabel: i18n.translate(
-                        'xpack.fleet.epm.packageDetails.integrationList.agentlessStatusAriaLabel',
-                        {
-                          defaultMessage: 'Open status details',
-                        }
-                      ),
-                    };
-
-                    return agent ? (
-                      <AgentHealth agent={agent} {...statusBadgeProps} />
-                    ) : (
-                      <EuiBadge color="default" {...statusBadgeProps}>
-                        <FormattedMessage
-                          id="xpack.fleet.packageDetails.integrationList.pendingAgentlessStatus"
-                          defaultMessage="Pending"
-                        />
-                      </EuiBadge>
+                    return (
+                      <AgentStatusBadge
+                        agent={agent}
+                        onClick={() => {
+                          setFlyoutOpenForPolicyId(packagePolicy.id);
+                          setFlyoutPackagePolicy(packagePolicy);
+                          setFlyoutAgentPolicy(agentPolicy);
+                        }}
+                        data-test-subj="agentlessStatusBadge"
+                      />
                     );
                   },
                 },
@@ -427,7 +393,6 @@ export const AgentlessPackagePoliciesTable = ({
               packagePolicy: InMemoryPackagePolicy;
             }) {
               const agentPolicy = agentPolicies[0]; // TODO: handle multiple agent policies
-              const upgradeFrom = from || 'integrations-policy-list';
               return (
                 <PackagePolicyActionsMenu
                   agentPolicies={agentPolicies}
@@ -439,11 +404,11 @@ export const AgentlessPackagePoliciesTable = ({
                       ? `${getHref('upgrade_package_policy', {
                           policyId: agentPolicy.id,
                           packagePolicyId: packagePolicy.id,
-                        })}?from=${upgradeFrom}`
+                        })}?${getReturnTargetQuery(returnTarget)}`
                       : undefined
                   }
                   onUpgraded={refreshPackagePolicies}
-                  from={from}
+                  returnTarget={returnTarget}
                 />
               );
             },

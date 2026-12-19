@@ -6,6 +6,7 @@
  */
 
 import type { CoreSetup, HttpServiceSetup, KibanaRequest, Logger } from '@kbn/core/server';
+import { brandSpaceId, type SpaceId } from '@kbn/core-spaces-common';
 
 import type { ActionsConfigurationUtilities } from '../actions_config';
 import type { InMemoryConnector } from '../types';
@@ -25,11 +26,6 @@ export interface SetupInboundEventsParams {
   http: HttpServiceSetup;
   getStartServices: CoreSetup['getStartServices'];
   logger: Logger;
-  spaces?: {
-    spacesService: {
-      getSpaceId: (request: KibanaRequest) => string;
-    };
-  };
   inMemoryConnectors: InMemoryConnector[];
   getConnectorEventEmitter: () => ConnectorEventEmitter | undefined;
 }
@@ -38,7 +34,7 @@ export interface SetupInboundEventsParams {
 export interface InboundEventsSetup {
   maxBodyBytes: number;
   client: InboundEventsClient;
-  getSpaceId: (request: KibanaRequest) => string;
+  getSpaceId: (request: KibanaRequest) => SpaceId;
 }
 
 /** Registers inbound event admission and returns the hub route deps when the feature is enabled. */
@@ -47,7 +43,6 @@ export function setupInboundEvents({
   http,
   getStartServices,
   logger,
-  spaces,
   inMemoryConnectors,
   getConnectorEventEmitter,
 }: SetupInboundEventsParams): InboundEventsSetup | undefined {
@@ -55,8 +50,7 @@ export function setupInboundEvents({
     return undefined;
   }
 
-  const getSpaceId = (request: KibanaRequest): string =>
-    spaces?.spacesService.getSpaceId(request) ?? 'default';
+  const getSpaceId = (request: KibanaRequest): SpaceId => brandSpaceId(request.spaceId);
 
   registerInboundEventSizeOutcome({ http, logger, getSpaceId });
 

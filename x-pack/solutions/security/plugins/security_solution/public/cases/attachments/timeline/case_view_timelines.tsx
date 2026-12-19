@@ -16,6 +16,7 @@ import type { CommonAttachmentListViewProps } from '@kbn/cases-plugin/public/cli
 
 import { TimelineTypeEnum, type SortFieldTimeline } from '../../../../common/api/timeline';
 import type {
+  ActionTimelineToShow,
   OnOpenTimeline,
   OnTableChange,
   OpenTimelineResult,
@@ -36,13 +37,20 @@ import {
   UtilityBarSection,
   UtilityBarText,
 } from '../../../common/components/utility_bar';
+import { useUserPrivileges } from '../../../common/components/user_privileges';
 import { useGetTimelinesByIds } from './use_get_timelines_by_ids';
 import { useRefetchOnTimelineClose } from '../../../common/hooks/timeline/use_refetch_on_timeline_close';
-import { NO_TIMELINES_ATTACHED, TIMELINE_DISPLAY_NAME } from './translations';
+import {
+  NO_TIMELINE_PRIVILEGES,
+  NO_TIMELINES_ATTACHED,
+  TIMELINE_DISPLAY_NAME,
+} from './translations';
 
 const DEFAULT_PAGE_SIZE = 10;
 const DEFAULT_SORT_FIELD: SortFieldTimeline = 'updated';
 const DEFAULT_SORT_ORDER: 'asc' | 'desc' = 'desc';
+const ACTIONS: ActionTimelineToShow[] = ['selectable'];
+const ACTIONS_WITH_REMOVE: ActionTimelineToShow[] = ['selectable', 'removeFromCase'];
 
 const extractTimelineIds = (caseData: CommonAttachmentListViewProps['caseData']): string[] => {
   const ids: string[] = [];
@@ -60,9 +68,14 @@ const extractTimelineIds = (caseData: CommonAttachmentListViewProps['caseData'])
   return ids;
 };
 
-export const CaseViewTimelines: React.FC<CommonAttachmentListViewProps> = ({ caseData }) => {
-  const timelineIds = useMemo(() => extractTimelineIds(caseData), [caseData]);
+interface CaseViewTimelinesTableProps extends Pick<CommonAttachmentListViewProps, 'onRemove'> {
+  timelineIds: string[];
+}
 
+const CaseViewTimelinesTable: React.FC<CaseViewTimelinesTableProps> = ({
+  timelineIds,
+  onRemove,
+}) => {
   const [pageIndex, setPageIndex] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [sortField, setSortField] = useState<SortFieldTimeline>(DEFAULT_SORT_FIELD);
@@ -96,7 +109,28 @@ export const CaseViewTimelines: React.FC<CommonAttachmentListViewProps> = ({ cas
     setSelectedItems(items);
   }, []);
 
+  const onRemoveSelectedFromCase = useMemo(() => {
+    if (!onRemove) {
+      return undefined;
+    }
+    return () =>
+      onRemove(
+        {
+          attachmentIds: selectedItems.flatMap(({ savedObjectId }) =>
+            savedObjectId ? [savedObjectId] : []
+          ),
+        },
+        { onSuccess: () => tableRef.current?.changeSelection([]) }
+      );
+  }, [onRemove, selectedItems]);
+
+  const onRemoveFromCase = useMemo(
+    () => onRemove && ((timelineId: string) => onRemove({ attachmentIds: [timelineId] })),
+    [onRemove]
+  );
+
   const { getBatchItemsPopoverContent } = useEditTimelineBatchActions({
+    onRemoveSelectedFromCase,
     selectedItems,
     showExportAction: false,
     tableRef,
@@ -115,17 +149,6 @@ export const CaseViewTimelines: React.FC<CommonAttachmentListViewProps> = ({ cas
       setSortDirection(nextSort.direction);
     }
   }, []);
-
-  if (timelineIds.length === 0) {
-    return (
-      <EuiEmptyPrompt
-        data-test-subj="case-view-timelines-empty"
-        iconType="timeline"
-        title={<h3>{TIMELINE_DISPLAY_NAME}</h3>}
-        body={<p>{NO_TIMELINES_ATTACHED}</p>}
-      />
-    );
-  }
 
   return (
     <EuiFlexGroup direction="column" gutterSize="s" data-test-subj="case-view-timelines">
@@ -177,11 +200,12 @@ export const CaseViewTimelines: React.FC<CommonAttachmentListViewProps> = ({ cas
       </EuiFlexItem>
       <EuiFlexItem>
         <TimelinesTable
-          actionTimelineToShow={['selectable']}
+          actionTimelineToShow={onRemoveFromCase ? ACTIONS_WITH_REMOVE : ACTIONS}
           defaultPageSize={DEFAULT_PAGE_SIZE}
           loading={loading}
           itemIdToExpandedNotesRowMap={itemIdToExpandedNotesRowMap}
           onOpenTimeline={onOpenTimeline}
+          onRemoveFromCase={onRemoveFromCase}
           onSelectionChange={onSelectionChange}
           onTableChange={onTableChange}
           onToggleShowNotes={setItemIdToExpandedNotesRowMap}
@@ -192,12 +216,48 @@ export const CaseViewTimelines: React.FC<CommonAttachmentListViewProps> = ({ cas
           sortDirection={sortDirection}
           sortField={sortField}
           tableRef={tableRef}
-          timelineType={null}
+          timelineType={TimelineTypeEnum.default}
           totalSearchResultsCount={totalCount}
         />
       </EuiFlexItem>
     </EuiFlexGroup>
   );
+};
+
+CaseViewTimelinesTable.displayName = 'CaseViewTimelinesTable';
+
+export const CaseViewTimelines: React.FC<CommonAttachmentListViewProps> = ({
+  caseData,
+  onRemove,
+}) => {
+  const {
+    timelinePrivileges: { read: canReadTimelines },
+  } = useUserPrivileges();
+  const timelineIds = useMemo(() => extractTimelineIds(caseData), [caseData]);
+
+  if (!canReadTimelines) {
+    return (
+      <EuiEmptyPrompt
+        data-test-subj="case-view-timelines-no-privileges"
+        iconType="lock"
+        title={<h3>{TIMELINE_DISPLAY_NAME}</h3>}
+        body={<p>{NO_TIMELINE_PRIVILEGES}</p>}
+      />
+    );
+  }
+
+  if (timelineIds.length === 0) {
+    return (
+      <EuiEmptyPrompt
+        data-test-subj="case-view-timelines-empty"
+        iconType="timeline"
+        title={<h3>{TIMELINE_DISPLAY_NAME}</h3>}
+        body={<p>{NO_TIMELINES_ATTACHED}</p>}
+      />
+    );
+  }
+
+  return <CaseViewTimelinesTable timelineIds={timelineIds} onRemove={onRemove} />;
 };
 
 CaseViewTimelines.displayName = 'CaseViewTimelines';

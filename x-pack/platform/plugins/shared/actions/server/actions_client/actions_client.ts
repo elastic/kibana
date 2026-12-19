@@ -6,7 +6,6 @@
  */
 
 import Boom from '@hapi/boom';
-import url from 'url';
 import type { UsageCounter } from '@kbn/usage-collection-plugin/server';
 
 import { i18n } from '@kbn/i18n';
@@ -18,6 +17,7 @@ import type {
   Logger,
 } from '@kbn/core/server';
 import type { SecurityServiceStart } from '@kbn/core-security-server';
+import type { SpaceId } from '@kbn/core-spaces-common';
 import { isSavedObjectErrorResult } from '@kbn/core/server';
 import type { AuditLogger } from '@kbn/security-plugin/server';
 import type { IEventLogClient } from '@kbn/event-log-plugin/server';
@@ -68,7 +68,6 @@ import type { ActionsAuthorization } from '../authorization/actions_authorizatio
 import { connectorAuditEvent, ConnectorAuditAction } from '../lib/audit_events';
 import type { ActionsConfigurationUtilities } from '../actions_config';
 import type {
-  OAuthAuthorizationCodeParams,
   OAuthClientCredentialsParams,
   OAuthJwtParams,
   OAuthParams,
@@ -76,11 +75,6 @@ import type {
 import type { GetOAuthJwtConfig, GetOAuthJwtSecrets } from '../lib/get_oauth_jwt_access_token';
 import { getOAuthJwtAccessToken } from '../lib/get_oauth_jwt_access_token';
 import { getOAuthClientCredentialsAccessToken } from '../lib/get_oauth_client_credentials_access_token';
-import {
-  getOAuthAuthorizationCodeAccessToken,
-  type GetOAuthAuthorizationCodeConfig,
-  type GetOAuthAuthorizationCodeSecrets,
-} from '../lib/get_oauth_authorization_code_access_token';
 import {
   ACTION_FILTER,
   formatExecutionKPIResult,
@@ -94,9 +88,15 @@ import type { ConnectorUpdateParams } from '../application/connector/methods/upd
 import type { ConnectorCreateParams } from '../application/connector/methods/create/types';
 import { isPreconfigured } from '../lib/is_preconfigured';
 import { isSystemAction } from '../lib/is_system_action';
+import { getExcludedConnectorIds } from '../lib/hidden_connectors';
 import type { ConnectorExecuteParams } from '../application/connector/methods/execute/types';
 import { connectorFromInMemoryConnector } from '../application/connector/lib/connector_from_in_memory_connector';
 import { getAxiosInstance } from '../application/connector/methods/get_axios_instance';
+import { getSandboxCredentials } from '../application/connector/methods/get_sandbox_credentials';
+import type {
+  GetSandboxCredentialsOptions,
+  ResolvedSandboxCredentials,
+} from '../application/connector/methods/get_sandbox_credentials';
 import type { GetAxiosInstanceWithAuthFnOpts } from '../lib/get_axios_instance';
 import { invalidateInboundConnectorEventIdentity } from '../inbound/event_identity';
 import { deleteIngressCredentialForConnector } from '../inbound/ingress_credential';
@@ -117,7 +117,7 @@ export interface ConstructorOptions {
   /**
    * Optional space override. When set, connector operations and executions will be scoped to this spaceId
    */
-  spaceId?: string;
+  spaceId?: SpaceId;
   authorization: ActionsAuthorization;
   auditLogger?: AuditLogger;
   usageCounter?: UsageCounter;
@@ -147,7 +147,7 @@ export interface ActionsClientContext {
   inMemoryConnectors: InMemoryConnector[];
   actionExecutor: ActionExecutorContract;
   request: KibanaRequest;
-  spaceId?: string;
+  spaceId?: SpaceId;
   authorization: ActionsAuthorization;
   bulkExecutionEnqueuer: BulkExecutionEnqueuer<ExecutionResponse>;
   auditLogger?: AuditLogger;
@@ -274,10 +274,13 @@ export class ActionsClient {
   /**
    * Get all connectors with in-memory connectors
    */
-  public async getAll({ includeSystemActions = false } = {}): Promise<
+  public async getAll({
+    includeSystemActions = false,
+    sandboxCapableOnly = false,
+  }: { includeSystemActions?: boolean; sandboxCapableOnly?: boolean } = {}): Promise<
     ConnectorWithExtraFindData[]
   > {
-    return getAll({ context: this.context, includeSystemActions });
+    return getAll({ context: this.context, includeSystemActions, sandboxCapableOnly });
   }
 
   /**
@@ -296,14 +299,17 @@ export class ActionsClient {
 
   public async getConnectorSpec({
     id,
+    specVersion,
     configurationUtilities,
   }: {
     id: string;
-    configurationUtilities: ActionsConfigurationUtilities;
+    specVersion?: string;
+    configurationUtilities?: ActionsConfigurationUtilities;
   }) {
     return getConnectorSpecAsJsonSchema({
       context: this.context,
       id,
+      specVersion,
       configurationUtilities,
     });
   }
@@ -371,9 +377,8 @@ export class ActionsClient {
     ];
 
     const bulkGetOpts = actionSavedObjectsIds.map((id) => ({ id, type: 'action' }));
-    const bulkGetResult = await this.context.unsecuredSavedObjectsClient.bulkGet<RawAction>(
-      bulkGetOpts
-    );
+    const bulkGetResult =
+      await this.context.unsecuredSavedObjectsClient.bulkGet<RawAction>(bulkGetOpts);
 
     bulkGetResult.saved_objects.forEach((so) => {
       if (!isSavedObjectErrorResult(so) && this.context.auditLogger) {
@@ -419,13 +424,14 @@ export class ActionsClient {
     }
 
     // Verify that token url contains a hostname and uses https
-    const parsedUrl = url.parse(
-      options.tokenUrl,
-      false /* parseQueryString */,
-      true /* slashesDenoteHost */
-    );
+    let parsedUrl: URL | undefined;
+    try {
+      parsedUrl = new URL(options.tokenUrl);
+    } catch (err) {
+      parsedUrl = undefined;
+    }
 
-    if (!parsedUrl.hostname) {
+    if (!parsedUrl?.hostname) {
       throw Boom.badRequest(`Token URL must contain hostname`);
     }
 
@@ -492,49 +498,6 @@ export class ActionsClient {
             }, scope ${tokenOpts.scope} and config ${JSON.stringify(tokenOpts.config)} - ${
               err.message
             }`
-        );
-        throw Boom.badRequest(`Failed to retrieve access token`);
-      }
-    } else if (type === 'authorization_code') {
-      const tokenOpts = options as OAuthAuthorizationCodeParams;
-      try {
-        let authMode: AuthMode | undefined;
-        try {
-          const rawConnector = await this.context.unsecuredSavedObjectsClient.get<RawAction>(
-            'action',
-            tokenOpts.connectorId
-          );
-          authMode = rawConnector.attributes.authMode;
-        } catch (err) {
-          this.context.logger.debug(
-            `Failed to read authMode for connector ${tokenOpts.connectorId}: ${err.message}`
-          );
-        }
-
-        const profileUid = await this.context.getCurrentUserProfileId?.(this.context.request);
-
-        accessToken = await getOAuthAuthorizationCodeAccessToken({
-          connectorId: tokenOpts.connectorId,
-          logger: this.context.logger,
-          configurationUtilities,
-          credentials: {
-            config: tokenOpts.config as GetOAuthAuthorizationCodeConfig,
-            secrets: tokenOpts.secrets as GetOAuthAuthorizationCodeSecrets,
-          },
-          connectorTokenClient: this.context.connectorTokenClient,
-          scope: tokenOpts.scope,
-          authMode,
-          profileUid,
-        });
-
-        this.context.logger.debug(
-          () =>
-            `Successfully retrieved access token using Authorization Code OAuth for connector ${tokenOpts.connectorId} with tokenUrl ${tokenOpts.tokenUrl}`
-        );
-      } catch (err) {
-        this.context.logger.debug(
-          () =>
-            `Failed to retrieve access token using Authorization Code OAuth for connector ${tokenOpts.connectorId} with tokenUrl ${tokenOpts.tokenUrl} - ${err.message}`
         );
         throw Boom.badRequest(`Failed to retrieve access token`);
       }
@@ -700,6 +663,12 @@ export class ActionsClient {
     return getAxiosInstance(this.context, actionId);
   }
 
+  public async getSandboxCredentials(
+    options: GetSandboxCredentialsOptions
+  ): Promise<ResolvedSandboxCredentials> {
+    return getSandboxCredentials(this.context, options);
+  }
+
   public async bulkEnqueueExecution(
     options: EnqueueExecutionOptions[]
   ): Promise<ExecutionResponse> {
@@ -720,8 +689,9 @@ export class ActionsClient {
   public async listTypes({
     featureId,
     includeSystemActionTypes = false,
+    sandboxCapableOnly = false,
   }: ListTypesParams = {}): Promise<ConnectorType[]> {
-    return listTypes(this.context, { featureId, includeSystemActionTypes });
+    return listTypes(this.context, { featureId, includeSystemActionTypes, sandboxCapableOnly });
   }
 
   public isActionTypeEnabled(
@@ -777,13 +747,24 @@ export class ActionsClient {
 
     const eventLogClient = await this.context.getEventLogClient();
 
+    // The lookup misses connectors created after it starts. With object-level security (OLS), the
+    // query ends no later than the request time, which comes before any of their events. An empty
+    // list still means object-level security is on, and a connector created right after the lookup
+    // isn't in it, so the cap applies then too.
+    const excludedIds = await getExcludedConnectorIds(
+      { ...this.context, esClient: this.context.scopedClusterClient.asInternalUser },
+      { namespaces }
+    );
+    const parsedQueryEnd =
+      excludedIds !== undefined && parsedDateEnd > dateNow ? dateNow : parsedDateEnd;
+
     try {
       const aggResult = await eventLogClient.aggregateEventsWithAuthFilter(
         'action',
         authorizationTuple.filter,
         {
           start: parsedDateStart.toISOString(),
-          end: parsedDateEnd.toISOString(),
+          end: parsedQueryEnd.toISOString(),
           aggs: getExecutionLogAggregation({
             filter: filter ? `${filter} AND (${ACTION_FILTER})` : ACTION_FILTER,
             page,
@@ -792,7 +773,8 @@ export class ActionsClient {
           }),
         },
         namespaces,
-        true
+        true,
+        excludedIds
       );
 
       return formatExecutionLogResult(aggResult);
@@ -839,19 +821,31 @@ export class ActionsClient {
 
     const eventLogClient = await this.context.getEventLogClient();
 
+    // The lookup misses connectors created after it starts. With object-level security (OLS), the
+    // query ends no later than the request time, which comes before any of their events. An empty
+    // list still means object-level security is on, and a connector created right after the lookup
+    // isn't in it, so the cap applies then too.
+    const excludedIds = await getExcludedConnectorIds(
+      { ...this.context, esClient: this.context.scopedClusterClient.asInternalUser },
+      { namespaces }
+    );
+    const parsedQueryEnd =
+      excludedIds !== undefined && parsedDateEnd > dateNow ? dateNow : parsedDateEnd;
+
     try {
       const aggResult = await eventLogClient.aggregateEventsWithAuthFilter(
         'action',
         authorizationTuple.filter,
         {
           start: parsedDateStart.toISOString(),
-          end: parsedDateEnd.toISOString(),
+          end: parsedQueryEnd.toISOString(),
           aggs: getExecutionKPIAggregation(
             filter ? `${filter} AND (${ACTION_FILTER})` : ACTION_FILTER
           ),
         },
         namespaces,
-        true
+        true,
+        excludedIds
       );
 
       return formatExecutionKPIResult(aggResult);

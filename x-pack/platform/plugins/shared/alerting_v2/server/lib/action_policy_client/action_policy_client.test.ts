@@ -5,7 +5,10 @@
  * 2.0.
  */
 
+import { setImmediate as realSetImmediate } from 'timers';
+import Boom from '@hapi/boom';
 import { SavedObjectsErrorHelpers } from '@kbn/core-saved-objects-server';
+import { httpServerMock } from '@kbn/core-http-server-mocks';
 import type { UserProfileServiceStart } from '@kbn/core-user-profile-server';
 import type { Logger, SavedObjectsClientContract } from '@kbn/core/server';
 import {
@@ -27,6 +30,10 @@ import { createUserService } from '../services/user_service/user_service.mock';
 import type { LoggerService } from '../services/logger_service/logger_service';
 import { createLoggerService } from '../services/logger_service/logger_service.mock';
 import { createMockLicenseService } from '../services/license_service/license_service.mock';
+import type { ActionPolicyEventPublisher } from '../events/action_policy_event_publisher/action_policy_event_publisher';
+import { createActionPolicyEventPublisher } from '../events/action_policy_event_publisher/action_policy_event_publisher.mock';
+import type { AlertingDomainEvent, AlertingPublisherContext } from '../events/domain_events';
+import type { EventBus } from '../events/event_bus';
 import type { UpdateActionPolicyData } from '@kbn/alerting-v2-schemas';
 import { ALERTING_ERROR_CODES, ALERTING_LOG_CODES } from '../errors/error_codes';
 import { ActionPolicyClient } from './action_policy_client';
@@ -43,6 +50,8 @@ describe('ActionPolicyClient', () => {
   let mockEncryptedSavedObjects: ReturnType<typeof createMockEncryptedSavedObjects>;
   let mockEsoClient: ReturnType<ReturnType<typeof createMockEncryptedSavedObjects>['getClient']>;
   let licenseService: ReturnType<typeof createMockLicenseService>;
+  let eventPublisher: ActionPolicyEventPublisher;
+  let eventBus: jest.Mocked<EventBus<AlertingDomainEvent, AlertingPublisherContext>>;
 
   beforeAll(() => {
     jest.useFakeTimers().setSystemTime(new Date('2025-01-01T00:00:00.000Z'));
@@ -67,6 +76,12 @@ describe('ActionPolicyClient', () => {
     mockEsoClient = mockEncryptedSavedObjects.getClient();
 
     licenseService = createMockLicenseService();
+    ({ publisher: eventPublisher, eventBus } = createActionPolicyEventPublisher());
+    jest.spyOn(eventPublisher, 'emitActionPolicyCreated');
+    jest.spyOn(eventPublisher, 'emitActionPolicyUpdated');
+    jest.spyOn(eventPublisher, 'emitActionPolicyDeleted');
+    jest.spyOn(eventPublisher, 'emitActionPolicyEnabled');
+    jest.spyOn(eventPublisher, 'emitActionPolicyDisabled');
 
     client = new ActionPolicyClient(
       actionPolicySavedObjectService,
@@ -75,7 +90,10 @@ describe('ActionPolicyClient', () => {
       mockEsoClient as any,
       'default',
       licenseService,
-      loggerService
+      loggerService,
+      httpServerMock.createKibanaRequest(),
+      'user',
+      eventPublisher
     );
 
     userProfileService.getCurrentProfileId.mockResolvedValue('elastic_profile_uid');
@@ -116,8 +134,8 @@ describe('ActionPolicyClient', () => {
           name: 'my-policy',
           description: 'my-policy description',
           destinations: [{ type: 'workflow', id: 'my-workflow' }],
+          id: 'policy-id-1',
         },
-        options: { id: 'policy-id-1' },
       });
 
       expect(apiKeyService.create).toHaveBeenCalledWith('Action Policy: my-policy');
@@ -153,6 +171,32 @@ describe('ActionPolicyClient', () => {
           updated_at: '2025-01-01T00:00:00.000Z',
         })
       );
+    });
+
+    it('creates a disabled policy when the body sets enabled=false', async () => {
+      mockSavedObjectsClient.create.mockResolvedValueOnce({
+        id: 'policy-id-disabled',
+        type: ACTION_POLICY_SAVED_OBJECT_TYPE,
+        attributes: {} as ActionPolicySavedObjectAttributes,
+        references: [],
+        version: 'WzEsMV0=',
+      });
+
+      const res = await client.createActionPolicy({
+        data: {
+          name: 'disabled-policy',
+          destinations: [{ type: 'workflow', id: 'my-workflow' }],
+          enabled: false,
+          id: 'policy-id-disabled',
+        },
+      });
+
+      expect(mockSavedObjectsClient.create).toHaveBeenCalledWith(
+        ACTION_POLICY_SAVED_OBJECT_TYPE,
+        expect.objectContaining({ enabled: false }),
+        { id: 'policy-id-disabled', overwrite: false }
+      );
+      expect(res.enabled).toBe(false);
     });
 
     it('trims surrounding whitespace from the policy name for the API key and stored attributes', async () => {
@@ -239,8 +283,8 @@ describe('ActionPolicyClient', () => {
           name: 'my-policy',
           description: 'my-policy description',
           destinations: [{ type: 'workflow', id: 'my-workflow' }],
+          id: 'policy-id-chosen',
         },
-        options: { id: 'policy-id-chosen' },
       });
 
       expect(mockSavedObjectsClient.create).toHaveBeenCalledWith(
@@ -265,8 +309,8 @@ describe('ActionPolicyClient', () => {
           name: 'my-policy',
           description: 'my-policy description',
           destinations: [{ type: 'workflow', id: 'my-workflow' }],
+          id: 'policy-id-default-enabled',
         },
-        options: { id: 'policy-id-default-enabled' },
       });
 
       expect(res).toEqual(
@@ -288,8 +332,8 @@ describe('ActionPolicyClient', () => {
           name: 'no-tags-policy',
           description: 'policy without tags',
           destinations: [{ type: 'workflow', id: 'my-workflow' }],
+          id: 'policy-no-tags',
         },
-        options: { id: 'policy-no-tags' },
       });
 
       const [, attributes] = mockSavedObjectsClient.create.mock.calls[0];
@@ -326,8 +370,8 @@ describe('ActionPolicyClient', () => {
             name: 'my-policy',
             description: 'my-policy description',
             destinations: [{ type: 'workflow', id: 'my-workflow' }],
+            id: 'policy-id-conflict',
           },
-          options: { id: 'policy-id-conflict' },
         })
       ).rejects.toMatchObject({
         output: { statusCode: 409 },
@@ -345,12 +389,41 @@ describe('ActionPolicyClient', () => {
             name: 'my-policy',
             description: 'my-policy description',
             destinations: [{ type: 'workflow', id: 'my-workflow' }],
+            id: 'policy-id-1',
           },
-          options: { id: 'policy-id-1' },
         })
       ).rejects.toThrow('storage error');
 
       expect(apiKeyService.markApiKeysForInvalidation).toHaveBeenCalledWith(['encoded-es-api-key']);
+    });
+
+    it("does not invalidate the caller's own API key when id already exists", async () => {
+      apiKeyService.create.mockResolvedValueOnce({
+        apiKey: 'caller-api-key',
+        owner: 'test-user',
+        createdByUser: true,
+      });
+      mockSavedObjectsClient.create.mockRejectedValueOnce(
+        SavedObjectsErrorHelpers.createConflictError(
+          ACTION_POLICY_SAVED_OBJECT_TYPE,
+          'policy-id-conflict'
+        )
+      );
+
+      await expect(
+        client.createActionPolicy({
+          data: {
+            name: 'my-policy',
+            description: 'my-policy description',
+            destinations: [{ type: 'workflow', id: 'my-workflow' }],
+            id: 'policy-id-conflict',
+          },
+        })
+      ).rejects.toMatchObject({
+        output: { statusCode: 409 },
+      });
+
+      expect(apiKeyService.markApiKeysForInvalidation).not.toHaveBeenCalled();
     });
   });
 
@@ -913,7 +986,7 @@ describe('ActionPolicyClient', () => {
       });
 
       const patch = (data: UpdateActionPolicyData) =>
-        client.updateActionPolicy({ data, options: { id: 'policy-leaf' } });
+        client.updateActionPolicy({ data, id: 'policy-leaf' });
 
       it('sets one matcher leaf and keeps its sibling', async () => {
         const res = await patch({ matcher: { tags: ['staging'] } });
@@ -1027,7 +1100,7 @@ describe('ActionPolicyClient', () => {
           grouping: null,
           throttle: null,
         },
-        options: { id: 'policy-id-update-1' },
+        id: 'policy-id-update-1',
       });
 
       expect(apiKeyService.create).toHaveBeenCalledWith('Action Policy: original-policy');
@@ -1087,7 +1160,7 @@ describe('ActionPolicyClient', () => {
 
       const res = await client.updateActionPolicy({
         data: { throttle: { strategy: 'on_status_change' } },
-        options: { id: 'policy-id-update-1' },
+        id: 'policy-id-update-1',
       });
 
       expect(storedByUpdate().throttle).toStrictEqual({ strategy: 'on_status_change' });
@@ -1130,7 +1203,7 @@ describe('ActionPolicyClient', () => {
 
       const res = await client.updateActionPolicy({
         data: { throttle: { strategy: 'per_status_interval', interval: '5m' } },
-        options: { id: 'policy-id-update-1' },
+        id: 'policy-id-update-1',
       });
 
       expect(mockSavedObjectsClient.update).toHaveBeenCalledWith(
@@ -1178,7 +1251,7 @@ describe('ActionPolicyClient', () => {
           name: 'updated-policy',
           destinations: [{ type: 'workflow', id: 'updated-workflow' }],
         },
-        options: { id: 'policy-id-update-1' },
+        id: 'policy-id-update-1',
       });
 
       expect(apiKeyService.create).toHaveBeenCalledWith('Action Policy: updated-policy');
@@ -1251,7 +1324,7 @@ describe('ActionPolicyClient', () => {
           name: 'updated-policy',
           destinations: [{ type: 'workflow', id: 'updated-workflow' }],
         },
-        options: { id: 'policy-id-update-1' },
+        id: 'policy-id-update-1',
       });
 
       await Promise.resolve();
@@ -1305,7 +1378,7 @@ describe('ActionPolicyClient', () => {
           name: 'updated-policy',
           destinations: [{ type: 'workflow', id: 'updated-workflow' }],
         },
-        options: { id: 'policy-id-update-decrypt-fail' },
+        id: 'policy-id-update-decrypt-fail',
       });
 
       expect(mockLogger.warn).toHaveBeenCalledWith(
@@ -1355,7 +1428,7 @@ describe('ActionPolicyClient', () => {
 
       await client.updateActionPolicy({
         data: { name: 'renamed-policy' },
-        options: { id: 'policy-id-update-1' },
+        id: 'policy-id-update-1',
       });
 
       expect(mockSavedObjectsClient.update).toHaveBeenCalledWith(
@@ -1413,7 +1486,7 @@ describe('ActionPolicyClient', () => {
           name: 'updated-policy',
           destinations: [{ type: 'workflow', id: 'updated-workflow' }],
         },
-        options: { id: 'policy-id-update-1' },
+        id: 'policy-id-update-1',
       });
 
       expect(apiKeyService.markApiKeysForInvalidation).not.toHaveBeenCalled();
@@ -1459,11 +1532,55 @@ describe('ActionPolicyClient', () => {
             name: 'updated-policy',
             destinations: [{ type: 'workflow', id: 'updated-workflow' }],
           },
-          options: { id: 'policy-id-update-throw' },
+          id: 'policy-id-update-throw',
         })
       ).rejects.toThrow('storage error');
 
       expect(apiKeyService.markApiKeysForInvalidation).toHaveBeenCalledWith(['encoded-es-api-key']);
+    });
+
+    it("does not invalidate the caller's own API key when version is stale", async () => {
+      apiKeyService.create.mockResolvedValueOnce({
+        apiKey: 'caller-api-key',
+        owner: 'test-user',
+        createdByUser: true,
+      });
+      mockSavedObjectsClient.get.mockResolvedValueOnce({
+        id: 'policy-id-update-1',
+        type: ACTION_POLICY_SAVED_OBJECT_TYPE,
+        references: [],
+        version: 'WzEsMV0=',
+        attributes: {
+          name: 'original-policy',
+          description: 'original-policy description',
+          enabled: true,
+          destinations: [{ type: 'workflow', id: 'original-workflow' }],
+          apiKey: 'old-api-key',
+          apiKeyOwner: 'old-user',
+          apiKeyCreatedByUser: false,
+          createdBy: { profile_uid: 'creator_profile_uid' },
+          createdAt: '2024-12-01T00:00:00.000Z',
+          updatedBy: { profile_uid: 'updater_profile_uid' },
+          updatedAt: '2024-12-01T00:00:00.000Z',
+        },
+      });
+      mockSavedObjectsClient.update.mockRejectedValueOnce(
+        SavedObjectsErrorHelpers.createConflictError(
+          ACTION_POLICY_SAVED_OBJECT_TYPE,
+          'policy-id-update-1'
+        )
+      );
+
+      await expect(
+        client.updateActionPolicy({
+          data: { name: 'updated-policy' },
+          id: 'policy-id-update-1',
+        })
+      ).rejects.toMatchObject({
+        output: { statusCode: 409 },
+      });
+
+      expect(apiKeyService.markApiKeysForInvalidation).not.toHaveBeenCalled();
     });
 
     it('does not call invalidation on success when decrypted policy has no apiKey', async () => {
@@ -1509,7 +1626,7 @@ describe('ActionPolicyClient', () => {
           name: 'updated-policy',
           destinations: [{ type: 'workflow', id: 'updated-workflow' }],
         },
-        options: { id: 'policy-id-update-no-key' },
+        id: 'policy-id-update-no-key',
       });
 
       expect(apiKeyService.markApiKeysForInvalidation).not.toHaveBeenCalled();
@@ -1519,7 +1636,7 @@ describe('ActionPolicyClient', () => {
       await expect(
         client.updateActionPolicy({
           data: { destinations: [] },
-          options: { id: 'policy-id-update-invalid' },
+          id: 'policy-id-update-invalid',
         })
       ).rejects.toMatchObject({
         output: { statusCode: 400 },
@@ -1540,7 +1657,7 @@ describe('ActionPolicyClient', () => {
       await expect(
         client.updateActionPolicy({
           data: { destinations: [{ type: 'workflow', id: 'some-workflow' }] },
-          options: { id: 'policy-id-update-404' },
+          id: 'policy-id-update-404',
         })
       ).rejects.toMatchObject({
         output: { statusCode: 404 },
@@ -1606,8 +1723,29 @@ describe('ActionPolicyClient', () => {
         expect(apiKeyService.markApiKeysForInvalidation).not.toHaveBeenCalled();
       });
 
-      // A replace cannot carry lifecycle state, so creating through PUT lands enabled like a POST.
-      it('creates the policy enabled', async () => {
+      it('creates the policy disabled when the body sets enabled=false', async () => {
+        mockSavedObjectsClient.create.mockResolvedValueOnce({
+          id: 'policy-id-upsert-new',
+          type: ACTION_POLICY_SAVED_OBJECT_TYPE,
+          attributes: {} as ActionPolicySavedObjectAttributes,
+          references: [],
+          version: 'WzEsMV0=',
+        });
+
+        const res = await client.upsertActionPolicy({
+          id: 'policy-id-upsert-new',
+          data: { ...baseUpsertData, enabled: false },
+        });
+
+        expect(mockSavedObjectsClient.create).toHaveBeenCalledWith(
+          ACTION_POLICY_SAVED_OBJECT_TYPE,
+          expect.objectContaining({ enabled: false }),
+          { id: 'policy-id-upsert-new', overwrite: false }
+        );
+        expect(res.policy.enabled).toBe(false);
+      });
+
+      it('creates the policy enabled when the body omits enabled', async () => {
         mockSavedObjectsClient.create.mockResolvedValueOnce({
           id: 'policy-id-upsert-new',
           type: ACTION_POLICY_SAVED_OBJECT_TYPE,
@@ -1734,8 +1872,30 @@ describe('ActionPolicyClient', () => {
         expect(res.created).toBe(false);
       });
 
-      // A replace never resurrects a disabled policy: `_enable` is the only way back on.
-      it('leaves a disabled policy disabled', async () => {
+      it('enables a disabled policy when the body sets enabled=true', async () => {
+        mockSavedObjectsClient.update.mockResolvedValueOnce({
+          id: 'policy-id-update-1',
+          type: ACTION_POLICY_SAVED_OBJECT_TYPE,
+          attributes: {} as ActionPolicySavedObjectAttributes,
+          references: [],
+          version: 'WzIsMV0=',
+        });
+
+        const res = await client.upsertActionPolicy({
+          id: 'policy-id-update-1',
+          data: { ...baseUpsertData, enabled: true },
+        });
+
+        expect(mockSavedObjectsClient.update).toHaveBeenCalledWith(
+          ACTION_POLICY_SAVED_OBJECT_TYPE,
+          'policy-id-update-1',
+          expect.objectContaining({ enabled: true }),
+          { version: 'WzEsMV0=', mergeAttributes: false }
+        );
+        expect(res.policy.enabled).toBe(true);
+      });
+
+      it('leaves a disabled policy disabled when the body omits enabled', async () => {
         mockSavedObjectsClient.update.mockResolvedValueOnce({
           id: 'policy-id-update-1',
           type: ACTION_POLICY_SAVED_OBJECT_TYPE,
@@ -1834,6 +1994,28 @@ describe('ActionPolicyClient', () => {
           'encoded-es-api-key',
         ]);
         expect(apiKeyService.markApiKeysForInvalidation).not.toHaveBeenCalledWith(['old-api-key']);
+      });
+
+      it("does not invalidate the caller's own API key when version is stale", async () => {
+        apiKeyService.create.mockResolvedValueOnce({
+          apiKey: 'caller-api-key',
+          owner: 'test-user',
+          createdByUser: true,
+        });
+        mockSavedObjectsClient.update.mockRejectedValueOnce(
+          SavedObjectsErrorHelpers.createConflictError(
+            ACTION_POLICY_SAVED_OBJECT_TYPE,
+            'policy-id-update-1'
+          )
+        );
+
+        await expect(
+          client.upsertActionPolicy({ id: 'policy-id-update-1', data: baseUpsertData })
+        ).rejects.toMatchObject({
+          output: { statusCode: 409 },
+        });
+
+        expect(apiKeyService.markApiKeysForInvalidation).not.toHaveBeenCalled();
       });
     });
 
@@ -2031,6 +2213,28 @@ describe('ActionPolicyClient', () => {
       ).rejects.toThrow('storage error');
 
       expect(apiKeyService.markApiKeysForInvalidation).toHaveBeenCalledWith(['encoded-es-api-key']);
+    });
+
+    it("does not invalidate the caller's own API key when update fails", async () => {
+      apiKeyService.create.mockResolvedValueOnce({
+        apiKey: 'caller-api-key',
+        owner: 'test-user',
+        createdByUser: true,
+      });
+      mockSavedObjectsClient.get.mockResolvedValueOnce({
+        id: 'policy-id-update-key-1',
+        type: ACTION_POLICY_SAVED_OBJECT_TYPE,
+        references: [],
+        version: 'WzEsMV0=',
+        attributes: existingAttributes,
+      });
+      mockSavedObjectsClient.update.mockRejectedValueOnce(new Error('storage error'));
+
+      await expect(
+        client.updateActionPolicyApiKey({ id: 'policy-id-update-key-1' })
+      ).rejects.toThrow('storage error');
+
+      expect(apiKeyService.markApiKeysForInvalidation).not.toHaveBeenCalled();
     });
 
     it('throws 409 conflict when saved object version conflict occurs', async () => {
@@ -2406,6 +2610,26 @@ describe('ActionPolicyClient', () => {
             message: 'Saved object [action_policy/missing-policy] not found',
           },
         },
+      ]);
+    });
+
+    it('maps other per-object SO statuses to the code the single route returns', async () => {
+      mockSavedObjectsClient.bulkUpdate.mockResolvedValueOnce({
+        saved_objects: [
+          {
+            id: 'forbidden-policy',
+            type: ACTION_POLICY_SAVED_OBJECT_TYPE,
+            attributes: {} as ActionPolicySavedObjectAttributes,
+            references: [],
+            error: { statusCode: 403, error: 'Forbidden', message: 'Unable to update' },
+          },
+        ],
+      });
+
+      const res = await client.bulkEnableActionPolicies({ ids: ['forbidden-policy'] });
+
+      expect(res.errors).toEqual([
+        { id: 'forbidden-policy', error: { code: 'FORBIDDEN', message: 'Unable to update' } },
       ]);
     });
   });
@@ -2817,6 +3041,58 @@ describe('ActionPolicyClient', () => {
       expect(res.errors[0].error.code).toBe('ACTION_POLICY_NOT_FOUND');
     });
 
+    it('keeps the domain error code of a failed rotation', async () => {
+      mockSavedObjectsClient.get.mockResolvedValue({
+        id: 'policy-1',
+        type: ACTION_POLICY_SAVED_OBJECT_TYPE,
+        references: [],
+        version: 'WzEsMV0=',
+        attributes: existingAttributes,
+      });
+      apiKeyService.create.mockRejectedValueOnce(
+        Boom.badRequest('Cloud API keys are not supported', {
+          code: ALERTING_ERROR_CODES.ACTION_POLICY_CLOUD_API_KEY_NOT_SUPPORTED,
+        })
+      );
+
+      const res = await client.bulkUpdateActionPoliciesApiKey({ ids: ['policy-1'] });
+
+      expect(res).toEqual({
+        affected_count: 0,
+        errors: [
+          {
+            id: 'policy-1',
+            error: {
+              code: ALERTING_ERROR_CODES.ACTION_POLICY_CLOUD_API_KEY_NOT_SUPPORTED,
+              message: 'Cloud API keys are not supported',
+            },
+          },
+        ],
+      });
+    });
+
+    it('keeps the details of a failed rotation', async () => {
+      mockSavedObjectsClient.get.mockResolvedValue({
+        id: 'policy-1',
+        type: ACTION_POLICY_SAVED_OBJECT_TYPE,
+        references: [],
+        version: 'WzEsMV0=',
+        attributes: existingAttributes,
+      });
+      apiKeyService.create.mockRejectedValueOnce(
+        Boom.forbidden('Unable to create API key', { details: { reason: 'missing privileges' } })
+      );
+
+      const res = await client.bulkUpdateActionPoliciesApiKey({ ids: ['policy-1'] });
+
+      expect(res.errors).toMatchObject([
+        {
+          id: 'policy-1',
+          error: { code: 'FORBIDDEN', details: { reason: 'missing privileges' } },
+        },
+      ]);
+    });
+
     it('rotates keys concurrently instead of one-at-a-time', async () => {
       mockSavedObjectsClient.get.mockResolvedValue({
         id: 'policy',
@@ -3091,7 +3367,7 @@ describe('ActionPolicyClient', () => {
         () =>
           client.updateActionPolicy({
             data: { name: 'renamed' },
-            options: { id: 'policy-id-update-1' },
+            id: 'policy-id-update-1',
           }),
       ],
       ['upsertActionPolicy', () => client.upsertActionPolicy({ id: 'policy-1', data: validData })],
@@ -3154,8 +3430,8 @@ describe('ActionPolicyClient', () => {
             name: 'my-policy',
             description: 'my-policy description',
             destinations: [{ type: 'workflow', id: 'my-workflow' }],
+            id: 'policy-dup',
           },
-          options: { id: 'policy-dup' },
         })
       ).rejects.toMatchObject({
         output: { statusCode: 409 },
@@ -3226,7 +3502,7 @@ describe('ActionPolicyClient', () => {
       await expect(
         client.updateActionPolicy({
           data: { destinations: [{ type: 'workflow', id: 'new-workflow' }] },
-          options: { id: 'policy-version-conflict' },
+          id: 'policy-version-conflict',
         })
       ).rejects.toMatchObject({
         output: { statusCode: 409 },
@@ -3512,6 +3788,606 @@ describe('ActionPolicyClient', () => {
       expect(result.items).toHaveLength(1);
       expect(result.items[0].category).toBe('tags');
       expect(result.items[0].action_policy.id).toBe('ap-combined');
+    });
+  });
+
+  describe('domain events', () => {
+    const apiOrigin = { actor: 'user', channel: 'api' };
+
+    const storedAttributes: ActionPolicySavedObjectAttributes = {
+      name: 'event-policy',
+      description: 'event-policy description',
+      enabled: true,
+      destinations: [
+        { type: 'workflow', id: 'workflow-a' },
+        { type: 'workflow', id: 'workflow-b' },
+      ],
+      matcher: { tags: ['prod'], expression: 'severity: critical' },
+      grouping: { mode: 'per_field', fields: ['host.name'] },
+      throttle: { strategy: 'time_interval', interval: '1h' },
+      snoozedUntil: null,
+      apiKey: 'some-key',
+      apiKeyOwner: 'test-user',
+      apiKeyCreatedByUser: false,
+      createdBy: { profile_uid: 'elastic_profile_uid' },
+      createdAt: '2024-12-01T00:00:00.000Z',
+      updatedBy: { profile_uid: 'elastic_profile_uid' },
+      updatedAt: '2024-12-01T00:00:00.000Z',
+    };
+
+    const storedPolicy = (id: string, attributes = storedAttributes) => ({
+      id,
+      type: ACTION_POLICY_SAVED_OBJECT_TYPE,
+      attributes,
+      references: [],
+      version: 'WzEsMV0=',
+    });
+
+    const publisherContext = (origin: Record<string, string> = apiOrigin) => ({
+      request: expect.anything(),
+      origin,
+    });
+
+    const eventPolicy = (
+      id: string,
+      policy: Record<string, unknown> = {},
+      spaceId: string = 'default'
+    ) => ({
+      actionPolicyId: id,
+      spaceId,
+      policy: expect.objectContaining({ id, ...policy }),
+    });
+
+    const mockStoredCreate = (id: string) =>
+      mockSavedObjectsClient.create.mockResolvedValueOnce({
+        id,
+        type: ACTION_POLICY_SAVED_OBJECT_TYPE,
+        attributes: {} as ActionPolicySavedObjectAttributes,
+        references: [],
+        version: 'WzEsMV0=',
+      });
+
+    const mockStoredUpdate = () =>
+      mockSavedObjectsClient.update.mockResolvedValueOnce({
+        id: 'policy-default',
+        type: ACTION_POLICY_SAVED_OBJECT_TYPE,
+        attributes: {} as ActionPolicySavedObjectAttributes,
+        references: [],
+        version: 'WzIsMV0=',
+      });
+
+    it('publishes a created event with the stored policy', async () => {
+      mockStoredCreate('policy-created');
+
+      await client.createActionPolicy({
+        data: {
+          name: 'my-policy',
+          destinations: [{ type: 'workflow', id: 'my-workflow' }],
+          id: 'policy-created',
+        },
+      });
+
+      expect(eventPublisher.emitActionPolicyCreated).toHaveBeenCalledTimes(1);
+      expect(eventPublisher.emitActionPolicyCreated).toHaveBeenCalledWith(publisherContext(), [
+        eventPolicy('policy-created', {
+          name: 'my-policy',
+          enabled: true,
+          created_at: '2025-01-01T00:00:00.000Z',
+        }),
+      ]);
+    });
+
+    it('does not publish when the create conflicts', async () => {
+      mockSavedObjectsClient.create.mockRejectedValueOnce(
+        SavedObjectsErrorHelpers.createConflictError(ACTION_POLICY_SAVED_OBJECT_TYPE, 'dup')
+      );
+
+      await expect(
+        client.createActionPolicy({
+          data: {
+            name: 'my-policy',
+            destinations: [{ type: 'workflow', id: 'my-workflow' }],
+            id: 'dup',
+          },
+        })
+      ).rejects.toMatchObject({ output: { statusCode: 409 } });
+
+      expect(eventBus.publish).not.toHaveBeenCalled();
+    });
+
+    it('does not publish when the request is invalid', async () => {
+      await expect(
+        client.createActionPolicy({ data: { name: '', id: 'invalid' } as any })
+      ).rejects.toMatchObject({ output: { statusCode: 400 } });
+
+      expect(eventBus.publish).not.toHaveBeenCalled();
+    });
+
+    it('publishes an updated event with the policy after the update', async () => {
+      mockSavedObjectsClient.get.mockResolvedValueOnce(storedPolicy('policy-updated'));
+      mockStoredUpdate();
+
+      await client.updateActionPolicy({
+        data: { grouping: null, throttle: null },
+        id: 'policy-updated',
+      });
+
+      expect(eventPublisher.emitActionPolicyUpdated).toHaveBeenCalledTimes(1);
+      expect(eventPublisher.emitActionPolicyUpdated).toHaveBeenCalledWith(publisherContext(), [
+        eventPolicy('policy-updated', { name: 'event-policy' }),
+      ]);
+      const [[, [{ policy }]]] = (eventPublisher.emitActionPolicyUpdated as jest.Mock).mock.calls;
+      expect(policy.grouping).toBeUndefined();
+      expect(policy.throttle).toBeUndefined();
+    });
+
+    it('does not publish when the update hits a version conflict', async () => {
+      mockSavedObjectsClient.get.mockResolvedValueOnce(storedPolicy('policy-conflict'));
+      mockSavedObjectsClient.update.mockRejectedValueOnce(
+        SavedObjectsErrorHelpers.createConflictError(
+          ACTION_POLICY_SAVED_OBJECT_TYPE,
+          'policy-conflict'
+        )
+      );
+
+      await expect(
+        client.updateActionPolicy({ data: { name: 'renamed' }, id: 'policy-conflict' })
+      ).rejects.toMatchObject({ output: { statusCode: 409 } });
+
+      expect(eventBus.publish).not.toHaveBeenCalled();
+    });
+
+    describe('upsertActionPolicy', () => {
+      const upsertData = {
+        name: 'upsert-policy',
+        destinations: [{ type: 'workflow' as const, id: 'wf-upsert' }],
+      };
+
+      it('publishes one created event when the policy did not exist', async () => {
+        mockSavedObjectsClient.get.mockRejectedValueOnce(
+          SavedObjectsErrorHelpers.createGenericNotFoundError(
+            ACTION_POLICY_SAVED_OBJECT_TYPE,
+            'policy-upsert'
+          )
+        );
+        mockStoredCreate('policy-upsert');
+
+        await client.upsertActionPolicy({ id: 'policy-upsert', data: upsertData });
+
+        expect(eventBus.publish).toHaveBeenCalledTimes(1);
+        expect(eventPublisher.emitActionPolicyCreated).toHaveBeenCalledWith(publisherContext(), [
+          eventPolicy('policy-upsert'),
+        ]);
+      });
+
+      it('publishes one updated event when the policy is replaced', async () => {
+        mockSavedObjectsClient.get
+          .mockResolvedValueOnce(storedPolicy('policy-upsert'))
+          .mockResolvedValueOnce(storedPolicy('policy-upsert'));
+        mockStoredUpdate();
+
+        await client.upsertActionPolicy({ id: 'policy-upsert', data: upsertData });
+
+        expect(eventBus.publish).toHaveBeenCalledTimes(1);
+        expect(eventPublisher.emitActionPolicyUpdated).toHaveBeenCalledWith(publisherContext(), [
+          eventPolicy('policy-upsert', {
+            name: 'upsert-policy',
+            destinations: [{ type: 'workflow', id: 'wf-upsert' }],
+          }),
+        ]);
+      });
+    });
+
+    describe('deleteActionPolicy', () => {
+      it('publishes a deleted event with the state the policy had when deleted', async () => {
+        mockSavedObjectsClient.get.mockResolvedValueOnce(
+          storedPolicy('policy-del', { ...storedAttributes, enabled: false })
+        );
+
+        await client.deleteActionPolicy({ id: 'policy-del' });
+
+        expect(eventPublisher.emitActionPolicyDeleted).toHaveBeenCalledTimes(1);
+        expect(eventPublisher.emitActionPolicyDeleted).toHaveBeenCalledWith(publisherContext(), [
+          eventPolicy('policy-del', { enabled: false, name: 'event-policy' }),
+        ]);
+        expect(mockSavedObjectsClient.get).toHaveBeenCalledTimes(1);
+      });
+
+      it('still rejects with a 404 and publishes nothing when the policy does not exist', async () => {
+        mockSavedObjectsClient.get.mockRejectedValueOnce(
+          SavedObjectsErrorHelpers.createGenericNotFoundError(
+            ACTION_POLICY_SAVED_OBJECT_TYPE,
+            'missing'
+          )
+        );
+
+        await expect(client.deleteActionPolicy({ id: 'missing' })).rejects.toMatchObject({
+          output: { statusCode: 404 },
+          data: { code: ALERTING_ERROR_CODES.ACTION_POLICY_NOT_FOUND },
+        });
+
+        expect(eventBus.publish).not.toHaveBeenCalled();
+      });
+
+      it('publishes nothing when the delete fails', async () => {
+        mockSavedObjectsClient.get.mockResolvedValueOnce(storedPolicy('policy-del'));
+        mockSavedObjectsClient.delete.mockRejectedValueOnce(new Error('boom'));
+
+        await expect(client.deleteActionPolicy({ id: 'policy-del' })).rejects.toThrow('boom');
+
+        expect(eventBus.publish).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('enableActionPolicy and disableActionPolicy', () => {
+      it.each([
+        ['enableActionPolicy', 'emitActionPolicyEnabled', true],
+        ['disableActionPolicy', 'emitActionPolicyDisabled', false],
+      ] as const)('%s calls %s', async (method, emit, enabled) => {
+        mockStoredUpdate();
+        mockSavedObjectsClient.get.mockResolvedValueOnce(
+          storedPolicy('policy-state', { ...storedAttributes, enabled })
+        );
+
+        await client[method]({ id: 'policy-state' });
+
+        expect(eventPublisher[emit]).toHaveBeenCalledTimes(1);
+        expect(eventPublisher[emit]).toHaveBeenCalledWith(publisherContext(), [
+          eventPolicy('policy-state', { enabled }),
+        ]);
+      });
+
+      it('publishes nothing when the policy does not exist', async () => {
+        mockSavedObjectsClient.update.mockRejectedValueOnce(
+          SavedObjectsErrorHelpers.createGenericNotFoundError(
+            ACTION_POLICY_SAVED_OBJECT_TYPE,
+            'missing'
+          )
+        );
+
+        await expect(client.disableActionPolicy({ id: 'missing' })).rejects.toMatchObject({
+          output: { statusCode: 404 },
+        });
+
+        expect(eventBus.publish).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('bulk operations', () => {
+      /* Bulk enable and disable publish without awaiting the read-back; the global timers are faked. */
+      const flushPromises = () => new Promise<void>((resolve) => realSetImmediate(resolve));
+
+      const bulkUpdateResult = (id: string) => ({
+        id,
+        type: ACTION_POLICY_SAVED_OBJECT_TYPE,
+        attributes: {},
+        references: [],
+        version: 'WzMsMV0=',
+      });
+
+      const bulkUpdateFailure = (id: string) => ({
+        id,
+        type: ACTION_POLICY_SAVED_OBJECT_TYPE,
+        error: { statusCode: 404, error: 'Not Found', message: 'Not found' },
+      });
+
+      it('bulkEnableActionPolicies publishes one enabled event per policy that was written', async () => {
+        mockSavedObjectsClient.bulkUpdate.mockResolvedValueOnce({
+          saved_objects: [
+            bulkUpdateResult('policy-1'),
+            bulkUpdateFailure('policy-2'),
+            bulkUpdateResult('policy-3'),
+          ],
+        } as any);
+        mockSavedObjectsClient.bulkGet.mockResolvedValueOnce({
+          saved_objects: [storedPolicy('policy-1'), storedPolicy('policy-3')],
+        });
+
+        await client.bulkEnableActionPolicies({ ids: ['policy-1', 'policy-2', 'policy-3'] });
+        await flushPromises();
+
+        expect(mockSavedObjectsClient.bulkGet).toHaveBeenCalledTimes(1);
+        expect(mockSavedObjectsClient.bulkGet.mock.calls[0][0]).toEqual([
+          { id: 'policy-1', type: ACTION_POLICY_SAVED_OBJECT_TYPE },
+          { id: 'policy-3', type: ACTION_POLICY_SAVED_OBJECT_TYPE },
+        ]);
+        expect(eventPublisher.emitActionPolicyEnabled).toHaveBeenCalledTimes(1);
+        expect(eventPublisher.emitActionPolicyEnabled).toHaveBeenCalledWith(publisherContext(), [
+          eventPolicy('policy-1'),
+          eventPolicy('policy-3'),
+        ]);
+      });
+
+      it('bulkDisableActionPolicies publishes one disabled event per policy that was written', async () => {
+        mockSavedObjectsClient.bulkUpdate.mockResolvedValueOnce({
+          saved_objects: [bulkUpdateResult('policy-1')],
+        });
+        mockSavedObjectsClient.bulkGet.mockResolvedValueOnce({
+          saved_objects: [storedPolicy('policy-1', { ...storedAttributes, enabled: false })],
+        });
+
+        await client.bulkDisableActionPolicies({ ids: ['policy-1'] });
+        await flushPromises();
+
+        expect(eventPublisher.emitActionPolicyDisabled).toHaveBeenCalledTimes(1);
+        expect(eventPublisher.emitActionPolicyDisabled).toHaveBeenCalledWith(publisherContext(), [
+          eventPolicy('policy-1', { enabled: false }),
+        ]);
+      });
+
+      it('returns the bulk result before the follow-up read resolves', async () => {
+        let resolveRead: (value: {
+          saved_objects: Array<ReturnType<typeof storedPolicy>>;
+        }) => void = () => {};
+        mockSavedObjectsClient.bulkUpdate.mockResolvedValueOnce({
+          saved_objects: [bulkUpdateResult('policy-1')],
+        });
+        mockSavedObjectsClient.bulkGet.mockReturnValueOnce(
+          new Promise((resolve) => {
+            resolveRead = resolve;
+          })
+        );
+
+        await expect(client.bulkEnableActionPolicies({ ids: ['policy-1'] })).resolves.toEqual({
+          affected_count: 1,
+          errors: [],
+        });
+        expect(eventBus.publish).not.toHaveBeenCalled();
+
+        resolveRead({ saved_objects: [storedPolicy('policy-1')] });
+        await flushPromises();
+
+        expect(eventPublisher.emitActionPolicyEnabled).toHaveBeenCalledWith(publisherContext(), [
+          eventPolicy('policy-1'),
+        ]);
+      });
+
+      it('reads and publishes nothing when no policy was written', async () => {
+        mockSavedObjectsClient.bulkUpdate.mockResolvedValueOnce({
+          saved_objects: [bulkUpdateFailure('policy-1')],
+        } as any);
+
+        await client.bulkDisableActionPolicies({ ids: ['policy-1'] });
+        await flushPromises();
+
+        expect(mockSavedObjectsClient.bulkGet).not.toHaveBeenCalled();
+        expect(eventBus.publish).not.toHaveBeenCalled();
+      });
+
+      it('publishes events with ids only and logs when the follow-up read fails', async () => {
+        mockSavedObjectsClient.bulkUpdate.mockResolvedValueOnce({
+          saved_objects: [bulkUpdateResult('policy-1')],
+        });
+        mockSavedObjectsClient.bulkGet.mockRejectedValueOnce(new Error('read failed'));
+
+        await expect(client.bulkEnableActionPolicies({ ids: ['policy-1'] })).resolves.toEqual({
+          affected_count: 1,
+          errors: [],
+        });
+        await flushPromises();
+
+        expect(eventPublisher.emitActionPolicyEnabled).toHaveBeenCalledWith(publisherContext(), [
+          { actionPolicyId: 'policy-1', spaceId: 'default' },
+        ]);
+        expect(mockLogger.warn).toHaveBeenCalledWith(
+          'Failed to read action policies for their domain events',
+          expect.objectContaining({
+            labels: { code: ALERTING_LOG_CODES.EVENTS_ACTION_POLICY_READ_FAILED },
+          })
+        );
+      });
+
+      it('publishes an id-only event for a written policy the read-back did not return', async () => {
+        mockSavedObjectsClient.bulkUpdate.mockResolvedValueOnce({
+          saved_objects: [bulkUpdateResult('policy-1'), bulkUpdateResult('policy-2')],
+        });
+        mockSavedObjectsClient.bulkGet.mockResolvedValueOnce({
+          saved_objects: [storedPolicy('policy-1')],
+        });
+
+        await client.bulkDisableActionPolicies({ ids: ['policy-1', 'policy-2'] });
+        await flushPromises();
+
+        expect(eventPublisher.emitActionPolicyDisabled).toHaveBeenCalledWith(publisherContext(), [
+          eventPolicy('policy-1'),
+          { actionPolicyId: 'policy-2', spaceId: 'default' },
+        ]);
+      });
+
+      it('bulkDeleteActionPolicies reads before deleting and publishes only deleted policies', async () => {
+        mockSavedObjectsClient.bulkGet.mockResolvedValueOnce({
+          saved_objects: [storedPolicy('policy-1'), storedPolicy('policy-2')],
+        });
+        mockSavedObjectsClient.bulkDelete.mockResolvedValueOnce({
+          statuses: [
+            { id: 'policy-1', type: ACTION_POLICY_SAVED_OBJECT_TYPE, success: true },
+            {
+              id: 'policy-2',
+              type: ACTION_POLICY_SAVED_OBJECT_TYPE,
+              success: false,
+              error: { statusCode: 404, error: 'Not Found', message: 'Not found' },
+            },
+          ],
+        });
+
+        await client.bulkDeleteActionPolicies({ ids: ['policy-1', 'policy-2'] });
+
+        expect(mockSavedObjectsClient.bulkGet.mock.invocationCallOrder[0]).toBeLessThan(
+          mockSavedObjectsClient.bulkDelete.mock.invocationCallOrder[0]
+        );
+        expect(eventPublisher.emitActionPolicyDeleted).toHaveBeenCalledTimes(1);
+        expect(eventPublisher.emitActionPolicyDeleted).toHaveBeenCalledWith(publisherContext(), [
+          eventPolicy('policy-1'),
+        ]);
+      });
+
+      it('bulkDeleteActionPolicies still deletes and publishes events with ids only when the read fails', async () => {
+        mockSavedObjectsClient.bulkGet.mockRejectedValueOnce(new Error('read failed'));
+        mockSavedObjectsClient.bulkDelete.mockResolvedValueOnce({
+          statuses: [{ id: 'policy-1', type: ACTION_POLICY_SAVED_OBJECT_TYPE, success: true }],
+        });
+
+        await expect(client.bulkDeleteActionPolicies({ ids: ['policy-1'] })).resolves.toEqual({
+          affected_count: 1,
+          errors: [],
+        });
+
+        expect(eventPublisher.emitActionPolicyDeleted).toHaveBeenCalledWith(publisherContext(), [
+          { actionPolicyId: 'policy-1', spaceId: 'default' },
+        ]);
+        expect(mockLogger.warn).toHaveBeenCalledWith(
+          'Failed to read action policies for their domain events',
+          expect.objectContaining({
+            labels: { code: ALERTING_LOG_CODES.EVENTS_ACTION_POLICY_READ_FAILED },
+          })
+        );
+      });
+    });
+
+    describe('operations that publish no events', () => {
+      it('publishes nothing for reads', async () => {
+        mockSavedObjectsClient.get.mockResolvedValueOnce(storedPolicy('policy-read'));
+        await client.getActionPolicy({ id: 'policy-read' });
+
+        mockSavedObjectsClient.bulkGet.mockResolvedValueOnce({
+          saved_objects: [storedPolicy('policy-read')],
+        });
+        await client.getActionPolicies({ ids: ['policy-read'] });
+
+        expect(eventBus.publish).not.toHaveBeenCalled();
+      });
+
+      it('publishes nothing for snooze and unsnooze', async () => {
+        mockStoredUpdate();
+        mockSavedObjectsClient.get.mockResolvedValueOnce(storedPolicy('policy-snooze'));
+        await client.snoozeActionPolicy({
+          id: 'policy-snooze',
+          snoozedUntil: '2025-02-01T00:00:00.000Z',
+        });
+
+        mockStoredUpdate();
+        mockSavedObjectsClient.get.mockResolvedValueOnce(storedPolicy('policy-snooze'));
+        await client.unsnoozeActionPolicy({ id: 'policy-snooze' });
+
+        mockSavedObjectsClient.bulkUpdate.mockResolvedValue({
+          saved_objects: [
+            {
+              id: 'policy-snooze',
+              type: ACTION_POLICY_SAVED_OBJECT_TYPE,
+              attributes: {},
+              references: [],
+              version: 'WzMsMV0=',
+            },
+          ],
+        });
+        await client.bulkSnoozeActionPolicies({
+          ids: ['policy-snooze'],
+          snoozedUntil: '2025-02-01T00:00:00.000Z',
+        });
+        await client.bulkUnsnoozeActionPolicies({ ids: ['policy-snooze'] });
+
+        expect(eventBus.publish).not.toHaveBeenCalled();
+      });
+
+      it('publishes nothing for API key rotation', async () => {
+        mockSavedObjectsClient.get.mockResolvedValueOnce(storedPolicy('policy-key'));
+        mockStoredUpdate();
+        mockSavedObjectsClient.get.mockResolvedValueOnce(storedPolicy('policy-key'));
+
+        await client.updateActionPolicyApiKey({ id: 'policy-key' });
+
+        expect(eventBus.publish).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('origin', () => {
+      const createWithRequest = (
+        request: ReturnType<typeof httpServerMock.createKibanaRequest>,
+        actor: 'user' | 'internal' = 'user'
+      ) =>
+        new ActionPolicyClient(
+          actionPolicySavedObjectService,
+          userService,
+          apiKeyService,
+          mockEsoClient as any,
+          'default',
+          licenseService,
+          loggerService,
+          request,
+          actor,
+          eventPublisher
+        );
+
+      const createData = {
+        name: 'my-policy',
+        destinations: [{ type: 'workflow' as const, id: 'my-workflow' }],
+      };
+
+      it('publishes the ui channel and the app from the execution context for a browser request', async () => {
+        const request = httpServerMock.createKibanaRequest({
+          headers: {
+            'kbn-version': '9.0.0',
+            referer: 'http://localhost:5601/app/observability',
+            'x-elastic-internal-origin': 'kibana',
+            'x-kbn-context': encodeURIComponent(JSON.stringify({ name: 'observability' })),
+          },
+        });
+
+        await createWithRequest(request).createActionPolicy({ data: createData });
+
+        expect(eventPublisher.emitActionPolicyCreated).toHaveBeenCalledWith(
+          { request, origin: { actor: 'user', channel: 'ui', app: 'observability' } },
+          expect.any(Array)
+        );
+      });
+
+      it('publishes the injected actor', async () => {
+        await createWithRequest(
+          httpServerMock.createKibanaRequest(),
+          'internal'
+        ).createActionPolicy({
+          data: createData,
+        });
+
+        expect(eventPublisher.emitActionPolicyCreated).toHaveBeenCalledWith(
+          publisherContext({ actor: 'internal', channel: 'api' }),
+          expect.any(Array)
+        );
+      });
+    });
+
+    describe('space', () => {
+      const createInNamespace = (namespace: string | undefined) =>
+        new ActionPolicyClient(
+          actionPolicySavedObjectService,
+          userService,
+          apiKeyService,
+          mockEsoClient as any,
+          namespace,
+          licenseService,
+          loggerService,
+          httpServerMock.createKibanaRequest(),
+          'user',
+          eventPublisher
+        );
+
+      const createData = {
+        name: 'my-policy',
+        destinations: [{ type: 'workflow' as const, id: 'my-workflow' }],
+      };
+
+      it.each([
+        ['the default space', undefined, 'default'],
+        ['a custom space', 'space-a', 'space-a'],
+      ])('publishes the space id for %s', async (_description, namespace, expectedSpaceId) => {
+        mockStoredCreate('policy-space');
+
+        await createInNamespace(namespace).createActionPolicy({ data: createData });
+
+        expect(eventPublisher.emitActionPolicyCreated).toHaveBeenCalledWith(publisherContext(), [
+          eventPolicy('policy-space', {}, expectedSpaceId),
+        ]);
+      });
     });
   });
 });

@@ -5,7 +5,12 @@
  * 2.0.
  */
 
-import { getPanelQueries, isRecord } from '../dashboard_panels';
+import {
+  getDecoratedTableColumns,
+  getGroupByColumns,
+  getPanelQueries,
+  isRecord,
+} from '../dashboard_panels';
 import { panelRule, type DashboardRule } from './rule_model';
 
 /**
@@ -20,6 +25,7 @@ export type ChartRuleId =
   | 'xy_legend'
   | 'pie_legend_set'
   | 'metric_colors_background'
+  | 'table_decoration'
   | 'legacy_palette'
   | 'static_color_override'
   | 'percent_format_on_0_100'
@@ -110,6 +116,20 @@ const computesPercentAsHundreds = (queries: string[], column: string): boolean =
     /\b100(\.0*)?\s*\*|\*\s*100(\.0*)?\b/.test(getAssignedExpression(query, column) ?? '')
   );
 
+const isCategoricalColorMapping = (color: unknown): color is Record<string, unknown> =>
+  isRecord(color) && color.mode === 'categorical';
+
+// Lens assigns an entry with empty values by position, even alongside explicit mappings.
+const hasExplicitMappings = ({ mapping }: Record<string, unknown>): boolean =>
+  Array.isArray(mapping) &&
+  mapping.length > 0 &&
+  mapping.every(
+    (entry) => isRecord(entry) && Array.isArray(entry.values) && entry.values.length > 0
+  );
+
+const isAbsoluteSteps = (color: unknown): boolean =>
+  isRecord(color) && color.type === 'dynamic' && color.range === 'absolute';
+
 const hasAreaLayer = (config: Record<string, unknown>): boolean =>
   Array.isArray(config.layers) &&
   config.layers.some(
@@ -158,12 +178,9 @@ export const CHART_RULES: Record<ChartRuleId, DashboardRule<ChartRuleId>> = {
       }
       const styling = isRecord(config.styling) ? config.styling : {};
       const areas = isRecord(styling.areas) ? styling.areas : {};
-      return areas.fill === 'gradient'
-        ? undefined
-        : {
-            detail: `area fill is ${String(areas.fill ?? 'solid (default)')}`,
-            path: 'styling.areas.fill',
-          };
+      return areas.fill === 'solid'
+        ? { detail: 'area fill is solid', path: 'styling.areas.fill' }
+        : undefined;
     },
   }),
   xy_legend: panelRule('xy_legend', {
@@ -216,6 +233,59 @@ export const CHART_RULES: Record<ChartRuleId, DashboardRule<ChartRuleId>> = {
             detail: 'apply_color_to set without a color, so Lens tints it green',
             path: `metrics[${uncolored}].apply_color_to`,
           };
+    },
+  }),
+  table_decoration: panelRule('table_decoration', {
+    appliesTo: ['data_table'],
+    check: (panel) => {
+      // Only `apply_color_to` decorates a cell: a stored `color` alone renders nothing.
+      const decorated = getDecoratedTableColumns(panel) ?? [];
+      if (decorated.length === 0) {
+        return undefined;
+      }
+      if (decorated.length > 1) {
+        return {
+          detail: `decorates ${decorated.length} columns (${decorated
+            .map(({ name }) => name)
+            .join(', ')}); at most one`,
+          path: `${decorated[1].path}.apply_color_to`,
+        };
+      }
+      const [{ name, path, entry }] = decorated;
+      const { apply_color_to: applyColorTo, color } = entry;
+      if (applyColorTo !== 'badge') {
+        return {
+          detail: `"${name}" is decorated as ${String(applyColorTo)}, not a badge`,
+          path: `${path}.apply_color_to`,
+        };
+      }
+      // `color` may be omitted, and a decorated column without a palette is exported as `auto`.
+      // Both leave the colors to Lens's defaults.
+      if (color === undefined || (isRecord(color) && color.type === 'auto')) {
+        return {
+          detail: `"${name}" is decorated without a color, so Lens applies its default palette`,
+          path: `${path}.apply_color_to`,
+        };
+      }
+      if (isCategoricalColorMapping(color) && !hasExplicitMappings(color)) {
+        return {
+          detail: `categorical color mapping on "${name}" requires explicit values in every entry`,
+          path: `${path}.color`,
+        };
+      }
+      // A grouping has no direction or threshold, so only a color per value fits it: a value
+      // mapping, or absolute steps on numeric codes.
+      if (
+        getGroupByColumns(panel).has(name) &&
+        !isCategoricalColorMapping(color) &&
+        !isAbsoluteSteps(color)
+      ) {
+        return {
+          detail: `grouping "${name}" must be colored by value mappings or absolute steps`,
+          path: `${path}.color`,
+        };
+      }
+      return undefined;
     },
   }),
   legacy_palette: panelRule('legacy_palette', {

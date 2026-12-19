@@ -16,11 +16,10 @@ import {
 import {
   NightshiftModelBlockedError,
   NightshiftModelNotFoundError,
+  NightshiftNoModelAvailableError,
 } from '@kbn/significant-events-schema';
 import {
-  InvestigationConflictError,
   InvestigationNotFoundError,
-  InvestigationMetadataMissingError,
   InvestigationQuotaDeniedError,
   InvestigationUnavailableError,
   InvalidInvestigationContextError,
@@ -46,7 +45,8 @@ const isAgenticInvestigationsError = (
 export function rethrowInvestigationClientError(error: unknown): never {
   if (
     error instanceof NightshiftModelNotFoundError ||
-    error instanceof NightshiftModelBlockedError
+    error instanceof NightshiftModelBlockedError ||
+    error instanceof NightshiftNoModelAvailableError
   ) {
     throw badRequest(error.message);
   }
@@ -55,12 +55,6 @@ export function rethrowInvestigationClientError(error: unknown): never {
   }
   if (error instanceof InvestigationNotFoundError) {
     throw notFound(error.message);
-  }
-  if (error instanceof InvestigationMetadataMissingError) {
-    throw badRequest(error.message);
-  }
-  if (error instanceof InvestigationConflictError) {
-    throw conflict(error.message);
   }
   if (error instanceof InvestigationQuotaDeniedError) {
     throw tooManyRequests(error.message);

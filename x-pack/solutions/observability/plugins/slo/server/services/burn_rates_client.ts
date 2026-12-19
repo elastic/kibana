@@ -14,11 +14,7 @@ import type {
   QueryDslQueryContainer,
 } from '@elastic/elasticsearch/lib/api/types';
 import type { ElasticsearchClient } from '@kbn/core/server';
-import {
-  ALL_VALUE,
-  occurrencesBudgetingMethodSchema,
-  timeslicesBudgetingMethodSchema,
-} from '@kbn/slo-schema';
+import { ALL_VALUE } from '@kbn/slo-schema';
 import { SLI_DESTINATION_INDEX_PATTERN } from '../../common/constants';
 import type { DateRange, Duration, SLODefinition } from '../domain/models';
 import { computeBurnRate, computeSLI } from '../domain/services';
@@ -47,12 +43,19 @@ interface CalculateBatchParams {
   remoteName?: string;
 }
 
+export interface CalculateOptions {
+  /** The instant the lookback ends at, minus the SLO delay. Defaults to now. */
+  at?: Date;
+  signal?: AbortSignal;
+}
+
 export interface BurnRatesClient {
   calculate(
     slo: SLODefinition,
     instanceId: string,
     lookbackWindows: LookbackWindow[],
-    remoteName?: string
+    remoteName?: string,
+    options?: CalculateOptions
   ): Promise<BurnRateResult[]>;
   calculateBatch(params: CalculateBatchParams[]): Promise<BurnRateResult[][]>;
 }
@@ -66,7 +69,6 @@ interface BatchItemMeta {
   lookbackWindows: LookbackWindow[];
   sortedLookbackWindows: LookbackWindow[];
   longestDateRange: DateRange;
-  delayInSeconds: number;
 }
 
 export class DefaultBurnRatesClient implements BurnRatesClient {
@@ -76,7 +78,8 @@ export class DefaultBurnRatesClient implements BurnRatesClient {
     slo: SLODefinition,
     instanceId: string,
     lookbackWindows: LookbackWindow[],
-    remoteName?: string
+    remoteName?: string,
+    { at = new Date(), signal }: CalculateOptions = {}
   ): Promise<Array<{ burnRate: number; sli: number; name: WindowName }>> {
     const sortedLookbackWindows = [...lookbackWindows].sort((a, b) =>
       a.duration.isShorterThan(b.duration) ? 1 : -1
@@ -84,7 +87,7 @@ export class DefaultBurnRatesClient implements BurnRatesClient {
     const longestLookbackWindow = sortedLookbackWindows[0];
     const delayInSeconds = getDelayInSecondsFromSLO(slo);
     const longestDateRange = getLookbackDateRange(
-      new Date(),
+      at,
       longestLookbackWindow.duration,
       delayInSeconds
     );
@@ -93,21 +96,17 @@ export class DefaultBurnRatesClient implements BurnRatesClient {
       ? `${remoteName}:${SLI_DESTINATION_INDEX_PATTERN}`
       : SLI_DESTINATION_INDEX_PATTERN;
 
-    const result = await this.esClient.search<unknown, EsAggregations>({
-      ...commonQuery(slo, instanceId, longestDateRange),
-      index,
-      aggs: occurrencesBudgetingMethodSchema.is(slo.budgetingMethod)
-        ? toLookbackWindowsAggregationsQuery(
-            longestDateRange.to,
-            sortedLookbackWindows,
-            delayInSeconds
-          )
-        : toLookbackWindowsSlicedAggregationsQuery(
-            longestDateRange.to,
-            sortedLookbackWindows,
-            delayInSeconds
-          ),
-    });
+    const result = await this.esClient.search<unknown, EsAggregations>(
+      {
+        ...commonQuery(slo, instanceId, longestDateRange),
+        index,
+        aggs:
+          slo.budgetingMethod === 'occurrences'
+            ? toLookbackWindowsAggregationsQuery(longestDateRange.to, sortedLookbackWindows)
+            : toLookbackWindowsSlicedAggregationsQuery(longestDateRange.to, sortedLookbackWindows),
+      },
+      { signal }
+    );
 
     return handleWindowedResult(result.aggregations, lookbackWindows, slo);
   }
@@ -143,7 +142,6 @@ export class DefaultBurnRatesClient implements BurnRatesClient {
           lookbackWindows,
           sortedLookbackWindows,
           longestDateRange,
-          delayInSeconds,
         };
       }
     );
@@ -173,8 +171,7 @@ export class DefaultBurnRatesClient implements BurnRatesClient {
 
     const memberAggs: Record<string, AggregationsAggregationContainer> = {};
     for (let i = 0; i < perItemMeta.length; i++) {
-      const { slo, instanceId, sortedLookbackWindows, longestDateRange, delayInSeconds } =
-        perItemMeta[i];
+      const { slo, instanceId, sortedLookbackWindows, longestDateRange } = perItemMeta[i];
 
       const filterClauses: QueryDslQueryContainer[] = [
         { term: { 'slo.id': slo.id } },
@@ -195,17 +192,10 @@ export class DefaultBurnRatesClient implements BurnRatesClient {
 
       memberAggs[`member_${i}`] = {
         filter: { bool: { filter: filterClauses } },
-        aggs: occurrencesBudgetingMethodSchema.is(slo.budgetingMethod)
-          ? toLookbackWindowsAggregationsQuery(
-              longestDateRange.to,
-              sortedLookbackWindows,
-              delayInSeconds
-            )
-          : toLookbackWindowsSlicedAggregationsQuery(
-              longestDateRange.to,
-              sortedLookbackWindows,
-              delayInSeconds
-            ),
+        aggs:
+          slo.budgetingMethod === 'occurrences'
+            ? toLookbackWindowsAggregationsQuery(longestDateRange.to, sortedLookbackWindows)
+            : toLookbackWindowsSlicedAggregationsQuery(longestDateRange.to, sortedLookbackWindows),
       };
     }
 
@@ -245,21 +235,17 @@ export class DefaultBurnRatesClient implements BurnRatesClient {
     perItemMeta: BatchItemMeta[]
   ): Promise<BurnRateResult[][]> {
     const searches = perItemMeta.flatMap(
-      ({ index, slo, instanceId, sortedLookbackWindows, longestDateRange, delayInSeconds }) => [
+      ({ index, slo, instanceId, sortedLookbackWindows, longestDateRange }) => [
         { index },
         {
           ...commonQuery(slo, instanceId, longestDateRange),
-          aggs: occurrencesBudgetingMethodSchema.is(slo.budgetingMethod)
-            ? toLookbackWindowsAggregationsQuery(
-                longestDateRange.to,
-                sortedLookbackWindows,
-                delayInSeconds
-              )
-            : toLookbackWindowsSlicedAggregationsQuery(
-                longestDateRange.to,
-                sortedLookbackWindows,
-                delayInSeconds
-              ),
+          aggs:
+            slo.budgetingMethod === 'occurrences'
+              ? toLookbackWindowsAggregationsQuery(longestDateRange.to, sortedLookbackWindows)
+              : toLookbackWindowsSlicedAggregationsQuery(
+                  longestDateRange.to,
+                  sortedLookbackWindows
+                ),
         },
       ]
     );
@@ -309,18 +295,10 @@ function commonQuery(
   };
 }
 
-function toLookbackWindowsAggregationsQuery(
-  startedAt: Date,
-  sortedLookbackWindow: LookbackWindow[],
-  delayInSeconds = 0
-) {
+function toLookbackWindowsAggregationsQuery(endAt: Date, sortedLookbackWindow: LookbackWindow[]) {
   return sortedLookbackWindow.reduce<Record<string, AggregationsAggregationContainer>>(
     (acc, lookbackWindow) => {
-      const lookbackDateRange = getLookbackDateRange(
-        startedAt,
-        lookbackWindow.duration,
-        delayInSeconds
-      );
+      const lookbackDateRange = getLookbackDateRange(endAt, lookbackWindow.duration);
 
       return {
         ...acc,
@@ -345,18 +323,10 @@ function toLookbackWindowsAggregationsQuery(
   );
 }
 
-function toLookbackWindowsSlicedAggregationsQuery(
-  startedAt: Date,
-  lookbackWindows: LookbackWindow[],
-  delayInSeconds = 0
-) {
+function toLookbackWindowsSlicedAggregationsQuery(endAt: Date, lookbackWindows: LookbackWindow[]) {
   return lookbackWindows.reduce<Record<string, AggregationsAggregationContainer>>(
     (acc, lookbackWindow) => {
-      const lookbackDateRange = getLookbackDateRange(
-        startedAt,
-        lookbackWindow.duration,
-        delayInSeconds
-      );
+      const lookbackDateRange = getLookbackDateRange(endAt, lookbackWindow.duration);
 
       return {
         ...acc,
@@ -411,7 +381,7 @@ function handleWindowedResult(
     }
 
     let sliValue;
-    if (timeslicesBudgetingMethodSchema.is(slo.budgetingMethod)) {
+    if (slo.budgetingMethod === 'timeslices') {
       const dateRange = {
         from: new Date(bucket.from_as_string!),
         to: new Date(bucket.to_as_string!),

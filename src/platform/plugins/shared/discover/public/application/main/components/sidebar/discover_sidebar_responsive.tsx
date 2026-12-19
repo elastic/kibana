@@ -28,6 +28,7 @@ import {
   type UnifiedFieldListSidebarContainerProps,
   type UnifiedFieldListSidebarContainerApi,
   type UnifiedFieldListRestorableState,
+  type AddOtherFilterHandler,
   FieldsGroupNames,
 } from '@kbn/unified-field-list';
 import { calcFieldCounts } from '@kbn/discover-utils/src/utils/calc_field_counts';
@@ -49,6 +50,7 @@ import {
   internalStateActions,
   useAppStateSelector,
   useCurrentTabAction,
+  useCurrentDataSource,
   useCurrentTabSelector,
   useDataViewsForPicker,
   useInternalStateDispatch,
@@ -120,6 +122,10 @@ export interface DiscoverSidebarResponsiveProps {
    */
   onAddFilter?: (field: DataViewField | string, value: unknown, type: '+' | '-') => void;
   /**
+   * Callback function when adding a filter for the "Other" top values bucket from sidebar
+   */
+  onAddOtherFilter?: AddOtherFilterHandler;
+  /**
    * Callback function when changing an data view
    */
   onChangeDataView: (id: string) => void;
@@ -189,6 +195,7 @@ export function DiscoverSidebarResponsive(props: DiscoverSidebarResponsiveProps)
     trackUiMetric,
     onAddBreakdownField,
     onAddFilter,
+    onAddOtherFilter,
     onFieldEdited,
     onDataViewCreated,
     onChangeDataView,
@@ -407,6 +414,9 @@ export function DiscoverSidebarResponsive(props: DiscoverSidebarResponsiveProps)
   }, [isSidebarCollapsed, unifiedFieldListSidebarContainerApi, sidebarToggleState$]);
 
   const dispatch = useInternalStateDispatch();
+  const isEsqlSource = useCurrentDataSource().kind === 'esql';
+  const fieldListDataView = isEsqlSource ? undefined : selectedDataView;
+  const fieldListSearchMode = isEsqlSource ? 'text-based' : 'documents';
   const hideSidebar = useAppStateSelector((state) => state.hideSidebar ?? false);
 
   useEffect(() => {
@@ -453,40 +463,40 @@ export function DiscoverSidebarResponsive(props: DiscoverSidebarResponsiveProps)
         height: 100%;
         display: ${isSidebarCollapsed && !isMobile ? 'none' : 'flex'};
         // Make Discover's field list background distinguished for the "new chrome"
-        background-color: ${chromeStyle === 'project'
-          ? euiTheme.colors.backgroundBasePlain
-          : euiTheme.colors.body};
+        background-color: ${
+          chromeStyle === 'project' ? euiTheme.colors.backgroundBasePlain : euiTheme.colors.body
+        };
       `}
     >
       <EuiFlexItem>
-        {selectedDataView ? (
-          <UnifiedFieldListSidebarContainer
-            additionalFieldGroups={additionalFieldGroups}
-            additionalFilters={additionalFilters}
-            allFields={sidebarState.allFields}
-            dataView={selectedDataView}
-            fullWidth
-            getCreationOptions={getCreationOptions}
-            onAddBreakdownField={onAddBreakdownField}
-            onAddFieldToWorkspace={onAddFieldToWorkspace}
-            onAddFilter={onAddFilter}
-            onFieldEdited={onFieldEdited}
-            onMoveFieldInWorkspace={onMoveFieldInWorkspace}
-            onRemoveFieldFromWorkspace={onRemoveFieldFromWorkspace}
-            onRemoveFieldsFromWorkspace={onRemoveFieldsFromWorkspace}
-            prependInFlyout={prependDataViewPickerForMobile}
-            ref={initializeUnifiedFieldListSidebarContainerApi}
-            services={services}
-            showFieldList={showFieldList}
-            trackUiMetric={trackUiMetric}
-            variant={fieldListVariant}
-            workspaceSelectedFieldNames={columns}
-            initialState={fieldListUiState}
-            onInitialStateChange={onInitialStateChange}
-            initialExistingFieldsInfo={fieldListExistingFieldsInfoUiState}
-            onInitialExistingFieldsInfoChange={onInitialExistingFieldsInfoChange}
-          />
-        ) : null}
+        <UnifiedFieldListSidebarContainer
+          additionalFieldGroups={additionalFieldGroups}
+          additionalFilters={additionalFilters}
+          allFields={sidebarState.allFields}
+          dataView={fieldListDataView}
+          fullWidth
+          getCreationOptions={getCreationOptions}
+          onAddBreakdownField={onAddBreakdownField}
+          onAddFieldToWorkspace={onAddFieldToWorkspace}
+          onAddFilter={onAddFilter}
+          onAddOtherFilter={onAddOtherFilter}
+          onFieldEdited={onFieldEdited}
+          onMoveFieldInWorkspace={onMoveFieldInWorkspace}
+          onRemoveFieldFromWorkspace={onRemoveFieldFromWorkspace}
+          onRemoveFieldsFromWorkspace={onRemoveFieldsFromWorkspace}
+          prependInFlyout={prependDataViewPickerForMobile}
+          searchMode={fieldListSearchMode}
+          ref={initializeUnifiedFieldListSidebarContainerApi}
+          services={services}
+          showFieldList={showFieldList}
+          trackUiMetric={trackUiMetric}
+          variant={fieldListVariant}
+          workspaceSelectedFieldNames={columns}
+          initialState={fieldListUiState}
+          onInitialStateChange={onInitialStateChange}
+          initialExistingFieldsInfo={fieldListExistingFieldsInfoUiState}
+          onInitialExistingFieldsInfoChange={onInitialExistingFieldsInfoChange}
+        />
       </EuiFlexItem>
       <EuiHideFor sizes={['xs', 's']}>
         <EuiFlexItem

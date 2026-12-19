@@ -145,6 +145,8 @@ const setup = async ({
     fetchStatus,
     result: hits.map((hit) => buildDataTableRecord(hit, dataViewMock)),
   });
+  // Freeze before rendering: the unawaited initial fetch emits LOADING without `result`, wiping the seed.
+  dataStateContainer.data$.documents$.next = jest.fn();
 
   await act(async () => {
     if (initialFlyout.type === 'restoreFromRef') {
@@ -194,9 +196,7 @@ describe('DiscoverDocumentFlyout', () => {
   });
 
   it('copies a document link from the flyout menu and ignores duplicate clicks', async () => {
-    const { services, toolkit } = await setup({ hits: esHitsMock });
-    // Freeze the seeded results so the unawaited main fetch can't remount the menu mid-click.
-    toolkit.getCurrentTabDataStateContainer().data$.documents$.next = jest.fn();
+    const { services } = await setup({ hits: esHitsMock });
 
     const shareButton = await screen.findByRole('button', {
       name: 'Copy link',
@@ -390,8 +390,6 @@ describe('DiscoverDocumentFlyout', () => {
       searchResult: searchResponseFor(outOfResultsHit),
       hits: esHitsMock,
     });
-    // Freeze the seeded results so the unawaited main fetch can't replace them mid-assertion.
-    toolkit.getCurrentTabDataStateContainer().data$.documents$.next = jest.fn();
 
     await waitFor(() => {
       expect(toolkit.getCurrentTab().expandedDoc?.raw._id).toBe(outOfResultsHit._id);
@@ -491,8 +489,6 @@ describe('DiscoverDocumentFlyout', () => {
   it('keeps flyout pagination populated when the URL reference changes to another document already in the results (e.g. browser back navigation)', async () => {
     const { toolkit } = await setup({ hits: esHitsMock });
     const tabId = toolkit.getCurrentTab().id;
-    // Freeze the seeded results so the unawaited main fetch can't replace them mid-assertion.
-    toolkit.getCurrentTabDataStateContainer().data$.documents$.next = jest.fn();
 
     await waitFor(() => {
       expect(toolkit.getCurrentTab().expandedDoc?.raw._id).toBe(outOfResultsHit._id);
@@ -741,13 +737,16 @@ describe('DiscoverDocumentFlyout', () => {
     expect(toolkit.getCurrentTab().appState.expandedDoc).toBeUndefined();
   });
 
-  it('copies a document link that uses the nested grid query instead of the group-by query', async () => {
+  it('copies a document link that uses the nested grid query, narrowed by the values the row displayed', async () => {
     const services = createDiscoverServicesMock();
     const toolkit = getDiscoverInternalStateMock({ services });
-    const groupingQuery = { esql: 'FROM logs | STATS count() BY extension' };
+    // a TS source always drops the STATS from the leaf query, which is what makes the row's
+    // values the only thing narrowing the documents
+    const groupingQuery = { esql: 'TS logs | STATS exts = VALUES(extension) BY bytes' };
     const expandedDocCascadePath = {
-      nodePath: ['extension'],
-      nodePathMap: { extension: 'png' },
+      nodePath: ['bytes'],
+      nodePathMap: { bytes: '100' },
+      nodeAggregatedValues: { exts: ['png'] },
     };
     const cascadeQuery = constructCascadeQuery({
       query: groupingQuery,
@@ -756,6 +755,20 @@ describe('DiscoverDocumentFlyout', () => {
       nodeType: 'leaf',
       ...expandedDocCascadePath,
     });
+
+    // the aggregate values are what the expansion narrowed on, so a link copied from the flyout
+    // has to carry them too, otherwise it reopens a broader set of documents than was on screen
+    expect(cascadeQuery?.esql).toContain('MV_INTERSECTS(extension, ["png"])');
+    expect(
+      constructCascadeQuery({
+        query: groupingQuery,
+        dataView: dataViewMock,
+        esqlVariables: undefined,
+        nodeType: 'leaf',
+        nodePath: expandedDocCascadePath.nodePath,
+        nodePathMap: expandedDocCascadePath.nodePathMap,
+      })?.esql
+    ).not.toContain('MV_INTERSECTS');
 
     await toolkit.initializeTabs();
     toolkit.internalState.dispatch(
@@ -814,7 +827,9 @@ describe('DiscoverDocumentFlyout', () => {
     });
     expect(services.locator.getRedirectUrl).toHaveBeenCalledWith(
       expect.objectContaining({
-        query: cascadeQuery,
+        // The nested grid query, asking for the identity metadata too, so the reference
+        // the link carries can be refetched on restore (fetch_expanded_doc.ts).
+        query: { esql: cascadeQuery!.esql.replace('FROM logs', 'FROM logs METADATA _id, _index') },
         columns: [],
         expandedDoc: {
           id: esHitsMock[0]._id,

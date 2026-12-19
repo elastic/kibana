@@ -15,18 +15,25 @@ import {
   EVALS_DATASET_RESOLVE_URL,
   EVALS_DATASET_UPSERT_URL,
   EVALS_DATASET_URL,
+  EVAL_BASELINES_PIN_URL,
+  EVAL_BASELINES_LATEST_URL,
+  EVAL_BASELINE_SCORES_URL,
   EVALS_EXPERIMENT_SCORES_URL,
   EVALS_EXPERIMENT_DATASET_EXAMPLES_URL,
   EVALS_EXPERIMENT_EXAMPLE_DETAILS_URL,
   EVALS_EXPERIMENT_URL,
   EVALS_EXPERIMENTS_URL,
   EVALS_SCORES_URL,
+  EVALS_SCORES_REFRESH_URL,
   GetEvaluationDatasetResponse,
   GetEvaluationExperimentResponse,
   GetEvaluationExperimentDatasetExamplesResponse,
   GetEvaluationExperimentExampleDetailsResponse,
   GetEvaluationExperimentScoresResponse,
   GetEvaluationExperimentsResponse,
+  GetLatestPinnedBaselineResponse,
+  GetPinnedBaselineScoresResponse,
+  PinEvaluationBaselineResponse,
   IngestScoresRequestBody,
   IngestScoresResponse,
   MAX_SCORES_PER_QUERY,
@@ -37,6 +44,8 @@ import {
   type DatasetMaturity,
   type EvaluationScoreDocument,
   type IngestScoresRequestBodyInput,
+  type IngestScoresRequestQueryInput,
+  type PinnedBaseline,
   type Model as EvalsModel,
 } from '@kbn/evals-common';
 import { getStatusCode } from './retry_utils';
@@ -119,8 +128,10 @@ export interface BaselineExperiment {
   gitBranch: string | null;
 }
 
+// A disabled plugin and runtime mode both leave the evals routes unregistered, so a 404 can't
+// tell them apart.
 const EVALS_PLUGIN_DISABLED_MESSAGE =
-  'Evaluations plugin is not enabled on the target Kibana. Ensure xpack.evals.enabled=true is set in the Kibana configuration.';
+  'The evals API is not available on the target Kibana. Ensure xpack.evals.enabled=true and xpack.evals.mode=full are set in the Kibana configuration; runtime mode loads no evals routes.';
 
 const SPACES_URL = '/api/spaces/space';
 // Serverless turns away a public api call that doesn't say which version it
@@ -216,11 +227,22 @@ export class EvalsClient {
     return this.homeSpaceId ? `/s/${encodeURIComponent(this.homeSpaceId)}${path}` : path;
   }
 
-  async ingestScores(request: IngestScoresRequestBodyInput): Promise<IngestScoresResult> {
+  /**
+   * Writes a batch of scores. With `waitForRefresh: false` the server returns without waiting for
+   * the next index refresh, so the scores may not be searchable yet when this resolves.
+   */
+  async ingestScores(
+    request: IngestScoresRequestBodyInput,
+    { waitForRefresh = true }: { waitForRefresh?: boolean } = {}
+  ): Promise<IngestScoresResult> {
     const body = IngestScoresRequestBody.parse(request);
+    const query: IngestScoresRequestQueryInput = {
+      refresh: waitForRefresh ? 'wait_for' : 'false',
+    };
     const response = await this.kbnClient.request({
       path: this.path(EVALS_SCORES_URL),
       method: 'POST',
+      query,
       body,
       headers: VERSIONED_HEADERS,
       ignoreErrors: [400, 429, 500],
@@ -245,6 +267,21 @@ export class EvalsClient {
     }
 
     return IngestScoresResponse.parse(data);
+  }
+
+  /**
+   * Makes every score ingested so far searchable, including those sent with `waitForRefresh: false`.
+   * Resolves to `false` when the server has no refresh route: such a server also ignores
+   * `refresh=false`, so every write to it already waited for a refresh.
+   */
+  async refreshScores(): Promise<boolean> {
+    const { status } = await this.kbnClient.request({
+      path: this.path(EVALS_SCORES_REFRESH_URL),
+      method: 'POST',
+      headers: VERSIONED_HEADERS,
+      ignoreErrors: [404],
+    });
+    return status !== 404;
   }
 
   async getExperimentStats(
@@ -274,7 +311,12 @@ export class EvalsClient {
 
   async getExperimentScores(
     experimentId: string,
-    options?: GetExperimentFilters
+    options?: GetExperimentFilters,
+    // Strictness is opt-in: pinned-baseline comparisons gate verdicts on these scores,
+    // so there a truncated or failed read must be an error. Everything else (polling
+    // specs, advisory reads, branch-mode comparisons) keeps the lenient contract of
+    // "best effort, [] on failure" it was written against.
+    { requireComplete = false }: { requireComplete?: boolean } = {}
   ): Promise<EvaluationScoreDocument[]> {
     try {
       const response = await this.kbnClient.request({
@@ -287,10 +329,16 @@ export class EvalsClient {
       });
       const parsed = GetEvaluationExperimentScoresResponse.parse(getResponseData(response));
 
-      if (parsed.total > MAX_SCORES_PER_QUERY) {
-        throw new Error(
-          `Experiment ${experimentId} returned ${parsed.total} scores, which exceeds MAX_SCORES_PER_QUERY (${MAX_SCORES_PER_QUERY})`
-        );
+      // A subset must never pass as gated evidence: a regression verdict computed over
+      // a truncated read looks complete and can pass wrongly.
+      if (parsed.total > parsed.scores.length) {
+        const message =
+          `Experiment ${experimentId} has ${parsed.total} scores but the scores API returned ` +
+          `${parsed.scores.length} (over the ${MAX_SCORES_PER_QUERY} per-query cap)`;
+        if (requireComplete) {
+          throw new Error(`${message}; refusing to compare a subset.`);
+        }
+        this.log.warning(`${message}; continuing with the returned subset.`);
       }
 
       return parsed.scores;
@@ -300,8 +348,81 @@ export class EvalsClient {
           error instanceof Error ? error.message : String(error)
         }`
       );
+      // An empty result reads as "the run exported nothing", which sends a gating
+      // caller down the wrong path when the read itself failed.
+      if (requireComplete) {
+        throw error;
+      }
       return [];
     }
+  }
+
+  /**
+   * Pins an execution's scores as the regression baseline for its (suite, task model):
+   * the registry snapshots them into the pinned-baselines stream, outside the scores
+   * retention. Pinning an already-pinned execution re-promotes its stored snapshot.
+   * Throws on failure so a scheduled baseline run goes red instead of silently not pinning.
+   */
+  async pinBaseline({
+    suiteId,
+    executionId,
+    reason,
+    pinnedBy,
+    expectedScoreCount,
+  }: {
+    suiteId: string;
+    executionId: string;
+    reason?: string;
+    pinnedBy?: string;
+    /** Validated by the pin route before any pointer is published. */
+    expectedScoreCount?: number;
+  }): Promise<PinnedBaseline> {
+    const response = await this.kbnClient.request({
+      path: this.path(EVAL_BASELINES_PIN_URL),
+      method: 'POST',
+      body: {
+        suite_id: suiteId,
+        execution_id: executionId,
+        ...(reason != null && { reason }),
+        ...(pinnedBy != null && { pinned_by: pinnedBy }),
+        ...(expectedScoreCount != null && { expected_score_count: expectedScoreCount }),
+      },
+      headers: VERSIONED_HEADERS,
+    });
+    return PinEvaluationBaselineResponse.parse(getResponseData(response)).baseline;
+  }
+
+  async findLatestPinnedBaseline({
+    suiteId,
+    taskModelId,
+  }: {
+    suiteId: string;
+    taskModelId?: string;
+  }): Promise<PinnedBaseline | undefined> {
+    // Errors (routes not deployed, auth, 5xx) must propagate: swallowing them would make
+    // a broken lookup indistinguishable from the genuine "nothing pinned yet" null.
+    const response = await this.kbnClient.request({
+      path: this.path(EVAL_BASELINES_LATEST_URL),
+      method: 'GET',
+      query: {
+        suite_id: suiteId,
+        ...(taskModelId && { model_id: taskModelId }),
+      },
+      headers: VERSIONED_HEADERS,
+    });
+    const { baseline } = GetLatestPinnedBaselineResponse.parse(getResponseData(response));
+    return baseline ?? undefined;
+  }
+
+  async getPinnedBaselineScores(baselineId: string): Promise<EvaluationScoreDocument[]> {
+    const response = await this.kbnClient.request({
+      path: this.path(
+        EVAL_BASELINE_SCORES_URL.replace('{baselineId}', encodeURIComponent(baselineId))
+      ),
+      method: 'GET',
+      headers: VERSIONED_HEADERS,
+    });
+    return GetPinnedBaselineScoresResponse.parse(getResponseData(response)).scores;
   }
 
   /** Reads complete per-example score evidence from the run's home Space. */
@@ -487,9 +608,13 @@ export class EvalsClient {
       });
 
       const parsed = GetEvaluationExperimentsResponse.parse(getResponseData(response));
-      const match = parsed.experiments.find(
-        (exp) => exp.execution_id != null && exp.execution_id.startsWith(`${baseExecutionId}::`)
-      );
+      // Pin-enabled CI steps salt the base with their Buildkite job ID (see
+      // run_suite.sh), so a build's executions may carry either base form.
+      const match = parsed.experiments.find((exp) => {
+        if (exp.execution_id == null) return false;
+        const base = exp.execution_id.split('::')[0];
+        return base === baseExecutionId || base.startsWith(`${baseExecutionId}-job-`);
+      });
 
       if (!match || !match.execution_id) {
         return undefined;

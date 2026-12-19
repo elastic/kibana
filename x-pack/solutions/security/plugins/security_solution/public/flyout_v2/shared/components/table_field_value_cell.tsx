@@ -6,18 +6,22 @@
  */
 
 import React, { memo } from 'react';
+import { css } from '@emotion/react';
 import { EuiFlexGroup, EuiFlexItem, EuiText } from '@elastic/eui';
 import type { FieldSpec } from '@kbn/data-plugin/common';
 import type { DataTableRecord } from '@kbn/discover-utils';
+import type { DataView } from '@kbn/data-views-plugin/public';
 import { getFieldFormat } from '../utils/get_field_format';
+import { getFlyoutFieldFormat, getRawFieldValue } from '../utils/get_flyout_field_format';
 import type { EventFieldsData } from '../../../common/components/event_details/types';
 import { OverflowField } from '../../../common/components/tables/helpers';
+import { FLYOUT_TAB_ID } from '../../../common/lib/telemetry';
 import { FormattedFieldValue } from '../../../timelines/components/timeline/body/renderers/formatted_field';
 import { MESSAGE_FIELD_NAME } from '../../../timelines/components/timeline/body/renderers/constants';
-import { FLYOUT_TABLE_PREVIEW_LINK_FIELD_TEST_ID } from '../../../flyout/document_details/right/components/test_ids';
-import { isFlyoutLink } from '../../../flyout/shared/utils/link_utils';
-import { PreviewLink } from '../../../flyout/shared/components/preview_link';
+import { isFlyoutLink } from '../utils/link_utils';
 import type { OpenFlyoutLinkRenderer } from './open_flyout_link';
+import { FlyoutFormattedValue } from './flyout_formatted_value';
+import type { FlyoutType } from '../../../common/lib/telemetry';
 
 export interface FieldValueCellProps {
   /**
@@ -49,10 +53,6 @@ export interface FieldValueCellProps {
    */
   values: string[] | null | undefined;
   /**
-   * Entity Store canonical id for host/user preview navigation when known
-   */
-  entityId?: string;
-  /**
    * The source document record, forwarded to the flyout link for entity resolution (new flyout).
    */
   hit?: DataTableRecord;
@@ -61,6 +61,14 @@ export interface FieldValueCellProps {
    * When omitted, falls back to the `PreviewLink` preview panel.
    */
   renderFlyoutLink?: OpenFlyoutLinkRenderer;
+  /**
+   * Data view holding the field formatters to apply to the values
+   */
+  formatDataView?: DataView;
+  /**
+   * Type of the flyout
+   */
+  flyoutType: FlyoutType;
 }
 
 /**
@@ -75,50 +83,43 @@ export const TableFieldValueCell = memo(
     ruleId,
     getLinkValue,
     values,
-    entityId,
     hit,
     renderFlyoutLink: RenderFlyoutLink,
+    formatDataView,
+    flyoutType,
   }: FieldValueCellProps) => {
     if (values == null) {
       return null;
     }
 
     const isLink = isFlyoutLink({ field: data.field, ruleId, scopeId });
+    const format =
+      hit && data.field !== MESSAGE_FIELD_NAME
+        ? getFlyoutFieldFormat(formatDataView, data.field, isLink)
+        : undefined;
 
     return (
-      <EuiFlexGroup data-test-subj={`event-field-${data.field}`} direction="column" gutterSize="xs">
+      <EuiFlexGroup
+        data-test-subj={`event-field-${data.field}`}
+        direction="column"
+        gutterSize="xs"
+        // keep leading/trailing whitespace of the value visible and selectable
+        css={css`
+          white-space: pre-wrap;
+        `}
+      >
         {values.map((value, i) => {
+          let defaultContent: React.ReactNode;
           if (fieldFromBrowserField == null) {
-            return (
-              <EuiFlexItem grow={false} key={`${i}-${value}`}>
-                <EuiText size="xs" key={`${i}-${value}`}>
-                  {value}
-                </EuiText>
-              </EuiFlexItem>
-            );
-          }
-
-          let content: React.ReactNode;
-          if (data.field === MESSAGE_FIELD_NAME) {
-            content = <OverflowField value={value} />;
-          } else if (isLink && !RenderFlyoutLink) {
-            // No renderFlyoutLink provided: open the preview panel.
-            content = (
-              <PreviewLink
-                field={data.field}
-                value={value}
-                entityId={entityId}
-                scopeId={scopeId}
-                ruleId={ruleId}
-                data-test-subj={`${FLYOUT_TABLE_PREVIEW_LINK_FIELD_TEST_ID}-${i}`}
-              />
-            );
-          } else if (isLink && RenderFlyoutLink) {
+            defaultContent = <EuiText size="xs">{value}</EuiText>;
+          } else if (data.field === MESSAGE_FIELD_NAME) {
+            defaultContent = <OverflowField value={value} />;
+          } else if (isLink) {
             // New flyout: render the plain value; the `RenderFlyoutLink` wrapper below turns it
             // into a link that opens the relevant system flyout (host, ip, rule).
-            content = <EuiText size="xs">{value}</EuiText>;
+            defaultContent = <EuiText size="xs">{value}</EuiText>;
           } else {
-            content = (
+            defaultContent = (
               <FormattedFieldValue
                 contextId={`${scopeId}-${eventId}-${data.field}-${i}-${value}`}
                 eventId={eventId}
@@ -134,6 +135,22 @@ export const TableFieldValueCell = memo(
               />
             );
           }
+
+          const content =
+            format && hit ? (
+              <FlyoutFormattedValue
+                fieldName={data.field}
+                format={format}
+                value={getRawFieldValue(hit.flattened, data.field, i, values)}
+                hit={hit}
+                dataView={formatDataView}
+                tabId={FLYOUT_TAB_ID.TABLE}
+                fallback={defaultContent}
+                flyoutType={flyoutType}
+              />
+            ) : (
+              defaultContent
+            );
 
           return (
             <EuiFlexItem grow={false} key={`${i}-${value}`}>

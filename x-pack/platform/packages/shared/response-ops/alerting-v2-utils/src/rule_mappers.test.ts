@@ -31,15 +31,6 @@ describe('buildRulePayload', () => {
     });
   });
 
-  it('drops the server-managed metadata.template', () => {
-    const result = buildRulePayload({
-      ...minimalData,
-      metadata: { name: 'Host CPU high', template: { id: 'template-1' } },
-    });
-
-    expect(result.metadata).toEqual({ name: 'Host CPU high' });
-  });
-
   it('uses provided time_field over the default', () => {
     const result = buildRulePayload({ ...minimalData, time_field: 'event.created' });
 
@@ -93,6 +84,29 @@ describe('buildRulePayload', () => {
     expect(result).not.toHaveProperty('no_data');
     expect(result).not.toHaveProperty('grouping');
     expect(result).not.toHaveProperty('artifacts');
+  });
+
+  describe('reason', () => {
+    // The payload feeds a PUT, which replaces the rule: a reason left out here is deleted.
+    const reason = { template: 'CPU on {{ data.host.name }} was {{ data.cpu_pct }}%' };
+
+    it('passes through the reason of an alert rule', () => {
+      const result = buildRulePayload({ ...minimalAlertData, kind: 'alert', reason });
+
+      expect(result).toHaveProperty('reason', reason);
+    });
+
+    it('omits the reason when the data has none', () => {
+      const result = buildRulePayload(minimalAlertData);
+
+      expect(result).not.toHaveProperty('reason');
+    });
+
+    it('passes through the reason of a signal rule, so validation rejects it like the API does', () => {
+      const result = buildRulePayload({ ...minimalData, kind: 'signal', reason });
+
+      expect(result).toHaveProperty('reason', reason);
+    });
   });
 
   it('drops the lifecycle from a signal rule that carries one', () => {

@@ -5,13 +5,14 @@
  * 2.0.
  */
 
+import { stripZeroWidthSpaces } from '../utils';
 import type { TextMatch, ActiveCommand, CommandDefinition } from './types';
 
 /**
  * Determines if the character at the given position is at a word boundary.
  * A word boundary is the start of the string or immediately after whitespace.
  */
-const isAtWordBoundary = (text: string, offset: number): boolean => {
+export const isAtWordBoundary = (text: string, offset: number): boolean => {
   if (offset === 0) {
     return true;
   }
@@ -23,6 +24,9 @@ const INACTIVE_RESULT: TextMatch = {
   isActive: false,
   activeCommand: null,
 };
+
+const isOnlyWhitespaceOrZeroWidth = (text: string): boolean =>
+  stripZeroWidthSpaces(text).trim().length === 0;
 
 /**
  * Given the text preceding the cursor, finds the command whose trigger
@@ -54,6 +58,7 @@ export const matchCommand = (
       best = {
         command,
         commandStartOffset: lastIndex,
+        isAtStart: isOnlyWhitespaceOrZeroWidth(textBeforeCursor.slice(0, lastIndex)),
         query: textBeforeCursor.substring(lastIndex + sequence.length),
       };
     }

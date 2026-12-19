@@ -6,6 +6,7 @@
  */
 
 import { MAX_URL_LENGTH } from '../../../common/threat_intel';
+import { MAX_IOC_CONTEXT_LENGTH } from '../../../common/threat_intel/contracts/enrichment';
 import { classifySectionSpans, extractIocs, type ExtractedIoc, type IocTier } from './extract_iocs';
 
 /** Helper: extract IOC values of a specific type from the result. */
@@ -1372,6 +1373,70 @@ describe('classifySectionSpans', () => {
     expect(spans).toHaveLength(1);
     expect(spans[0].kind).toBe('ioc');
   });
+
+  test('a heading line that ends in a single carriage return is still a heading', () => {
+    const text = '## Indicators of Compromise\r\nevil.com';
+    expect(classifySectionSpans(text)).toEqual([{ start: 0, end: text.length, kind: 'ioc' }]);
+  });
+
+  test.each<[string, string]>([
+    ['a carriage return then text', '\rx'],
+    ['U+2028', '\u2028'],
+    ['U+2029', '\u2029'],
+    ['two carriage returns', '\r\r'],
+  ])('a heading line with %s after the text is not a heading', (_label, tail) => {
+    const text = `## References\nhttps://elastic.co\n## Indicators of Compromise${tail}\nevil.com`;
+    // The malformed line does not end the References section above it.
+    expect(classifySectionSpans(text)).toEqual([
+      { start: 0, end: text.length, kind: 'references' },
+    ]);
+  });
+
+  test.each<[string, string]>([
+    ['spaces', '  '],
+    ['tabs', '\t\t'],
+  ])('## followed by two or more %s alone still ends the section above', (_label, run) => {
+    const above = '## References\nhttps://elastic.co\n';
+    const spans = classifySectionSpans(`${above}##${run}\nevil.com`);
+    expect(spans).toEqual([{ start: 0, end: above.length, kind: 'references' }]);
+  });
+
+  test('## followed by a single space matches no heading and does not end the section above', () => {
+    const text = '## References\nhttps://elastic.co\n## \nevil.com';
+    expect(classifySectionSpans(text)).toEqual([
+      { start: 0, end: text.length, kind: 'references' },
+    ]);
+  });
+
+  // The heading pattern as written, so a change to it that the line screen does not follow fails here.
+  test.each([
+    '##  ',
+    '##\t',
+    '## x',
+    '##  x',
+    '## x\r',
+    '## x\ry',
+    '##  \r',
+    '##  \rx',
+    '## x\u2028',
+    '## x\u2029y',
+    '##\u2028',
+    '## \r\r',
+    '##x',
+    '# x',
+    ' ## x',
+    '###  x',
+  ])(
+    'a line that starts a section above it exactly when the heading pattern matches: %j',
+    (line) => {
+      const above = '## References\nhttps://elastic.co\n';
+      const [span] = classifySectionSpans(`${above}${line}\nevil.com`);
+      const endsSection = /^##[ \t]+(.+?)\r?$/.test(line);
+      expect(span.end).toBe(
+        endsSection ? above.length : above.length + line.length + 1 + 'evil.com'.length
+      );
+    }
+  );
 });
 
 // ── Real vendor header classification (header-normalizer validation) ────────────
@@ -1778,7 +1843,7 @@ describe('extract_iocs — Elastic-style end-to-end (Observations + GitHub IOC l
 // ── Adjudication context window ──────────────────────────────────────────────
 //
 // adjudicate_iocs.ts no longer re-finds a value in the article: it judges
-// whatever `context` window extract_iocs attaches to url/domain candidates,
+// whatever `context` window extract_iocs attaches to url/domain/hash candidates,
 // built from the exact offset the regex matched. These tests cover picking
 // the best occurrence and the field's shape, not any re-matching logic (there
 // is none left to test).
@@ -1803,10 +1868,141 @@ describe('extract_iocs — adjudication context window', () => {
     expect(ioc?.context).toContain('evil.com');
   });
 
-  it('does not attach a context window to non-url/domain candidates', () => {
+  it('emits a context window around a hash candidate', () => {
     const hash = 'a'.repeat(64);
-    const result = extractIocs({ text: `Payload SHA-256: ${hash}` });
-    const ioc = result.iocs.find((entry) => entry.type === 'hash');
+    const result = extractIocs({ text: `The malware sample hash is ${hash} in this campaign.` });
+    const ioc = result.iocs.find((entry) => entry.type === 'hash' && entry.value === hash);
+
+    expect(ioc?.context).toContain('malware sample hash');
+    expect(ioc?.context).toContain(hash);
+  });
+
+  it('attaches the right context window when a URL and email appear before the hash', () => {
+    // URL and email consume earlier spans; the hash offset must still land on the
+    // hash value after maskConsumedSpans, not on the preceding tokens. Pad so the
+    // earlier values fall outside the ±240-char window.
+    const url = 'https://evil.example/payload';
+    const email = 'analyst@example.com';
+    const hash = 'b'.repeat(64);
+    const result = extractIocs({
+      text:
+        `See ${url} and contact ${email}. ` +
+        `${'filler prose. '.repeat(40)}` +
+        `The malware sample hash is ${hash}.`,
+    });
+    const ioc = result.iocs.find((entry) => entry.type === 'hash' && entry.value === hash);
+
+    expect(ioc?.context).toContain('malware sample hash');
+    expect(ioc?.context).toContain(hash);
+    expect(ioc?.context).not.toContain(url);
+  });
+
+  it('prefers a hash occurrence with an attribution cue over a bare mention', () => {
+    const hash = 'c'.repeat(64);
+    const result = extractIocs({
+      text:
+        `Checksum listed as ${hash} in the appendix. ` +
+        `${'unrelated prose. '.repeat(40)}` +
+        `The malware sample hash is ${hash} from the dropper.`,
+    });
+    const ioc = result.iocs.find((entry) => entry.type === 'hash' && entry.value === hash);
+
+    expect(ioc?.context).toContain('malware sample hash');
+    expect(ioc?.context).not.toContain('Checksum listed');
+  });
+
+  it('emits a context window around an email candidate', () => {
+    const result = extractIocs({
+      text: 'The phishing sender was actor@evil-corp.com in this lure.',
+    });
+    const ioc = result.iocs.find((entry) => entry.type === 'email');
+
+    expect(ioc?.context).toContain('phishing sender');
+    expect(ioc?.context).toContain('actor@evil-corp.com');
+  });
+
+  it('prefers an email occurrence in an attribution sentence over a later contact footer', () => {
+    const email = 'actor@evil-corp.com';
+    const result = extractIocs({
+      text:
+        `The phishing lure was sent from ${email} to finance staff. ` +
+        `${'unrelated prose. '.repeat(40)}` +
+        `Questions about this report can go to ${email}.`,
+    });
+    const ioc = result.iocs.find((entry) => entry.type === 'email');
+
+    expect(ioc?.context).toContain('phishing lure');
+    expect(ioc?.context).not.toContain('Questions about this report');
+  });
+
+  it('keeps the earlier email attribution when a later footer also carries a cue', () => {
+    const email = 'actor@evil-corp.com';
+    const result = extractIocs({
+      text:
+        `The phishing lure was sent from ${email} to finance staff. ` +
+        `${'unrelated prose. '.repeat(40)}` +
+        `To report phishing related to this campaign, forward the message to ${email}.`,
+    });
+    const ioc = result.iocs.find((entry) => entry.type === 'email');
+
+    expect(ioc?.context).toContain('phishing lure was sent from');
+    expect(ioc?.context).not.toContain('To report phishing');
+  });
+
+  it('still prefers the later occurrence on a cue tie for a url', () => {
+    const url = 'https://evil-corp.com/payload.bin';
+    const result = extractIocs({
+      text:
+        `The attacker hosted ${url} early on. ` +
+        `${'unrelated prose. '.repeat(40)}` +
+        `The malware later downloaded ${url} again.`,
+    });
+    const ioc = result.iocs.find((entry) => entry.type === 'url');
+
+    expect(ioc?.context).toContain('later downloaded');
+  });
+
+  it('does not treat "registered" in a footer as an email attribution cue', () => {
+    const email = 'actor@evil-corp.com';
+    const result = extractIocs({
+      text:
+        `The phishing lure was sent from ${email} to finance staff. ` +
+        `${'unrelated prose. '.repeat(40)}` +
+        `Example Corp is a registered trademark. Questions about this report can go to ${email}.`,
+    });
+    const ioc = result.iocs.find((entry) => entry.type === 'email');
+
+    expect(ioc?.context).toContain('phishing lure');
+    expect(ioc?.context).not.toContain('registered trademark');
+  });
+
+  it.each([
+    'phishing',
+    'sender',
+    'sent from',
+    'spoofed',
+    'lure',
+    'ransom',
+    'extortion',
+    'registrant',
+  ])('treats %s as an email attribution cue', (word) => {
+    const email = 'actor@evil-corp.com';
+    const result = extractIocs({
+      text:
+        `Header ${email} appears in an appendix. ` +
+        `${'unrelated prose. '.repeat(40)}` +
+        `The ${word} used ${email} here. ` +
+        `${'more unrelated prose. '.repeat(40)}` +
+        `Contact ${email} for questions.`,
+    });
+    const ioc = result.iocs.find((entry) => entry.type === 'email');
+
+    expect(ioc?.context).toContain(`The ${word} used`);
+  });
+
+  it('does not attach a context window to non-url/domain/hash candidates', () => {
+    const result = extractIocs({ text: 'C2 IP: 203.0.113.5' });
+    const ioc = result.iocs.find((entry) => entry.type === 'ip' && entry.value === '203.0.113.5');
 
     expect(ioc?.context).toBeUndefined();
   });
@@ -1999,8 +2195,8 @@ describe('extract_iocs — over-long values', () => {
 // `extracted.iocs` is a `nested` field and the reports index leaves
 // `nested_objects.limit` at the Elasticsearch default of 10,000. Crossing it rejects the
 // whole report document rather than dropping the extra entries, so the report stays
-// `pending` and every enrichment run re-tries it. Only `text_indicator_list` chunks
-// across documents; a 5MB analyst paste writes one.
+// `pending` and every enrichment run re-tries it. No current path chunks across
+// documents; a 5MB analyst paste writes one.
 describe('extract_iocs — nested-object cap', () => {
   /** Enough distinct public domains to blow past the cap. */
   const manyDomains = (n: number) =>
@@ -2033,5 +2229,1136 @@ describe('extract_iocs — nested-object cap', () => {
       (ioc) => ioc.tier === 'discriminating' || ioc.tier === 'contextual'
     ).length;
     expect(promotable).toBeGreaterThanOrEqual(nonPromotable);
+  });
+});
+
+describe('extract_iocs — example emails, Message-IDs and non-addresses', () => {
+  const byValue = (result: ReturnType<typeof extractIocs>, value: string) =>
+    result.iocs.find((ioc) => ioc.type === 'email' && ioc.value === value);
+
+  // Verbatim excerpts from the Elastic Security Labs Zimbra log file article.
+  const ZIMBRA_EXCERPT = [
+    'Sep 30 22:48:29 mail postfix/pickup[57597]: 6272F1E1393: uid=997 from=<zimbra>',
+    'Sep 30 22:48:29 mail postfix/cleanup[57599]: 6272F1E1393: message-id=<20261001024829.6272F1E1393@mail.lab.test>',
+    'Sep 30 22:48:29 mail postfix/cleanup[57599]: 6DD441E13F5: message-id=<20261001024829.6DD441E13F5@mail.lab.test>',
+    'Sep 30 22:48:29 mail postfix/qmgr[57598]: 6272F1E1393: from=<zimbra@mail.lab.test>, size=604, nrcpt=1 (queue active)',
+    '',
+    'A normal SMTP message includes a MAIL FROM section, denoting the sender, and a RCPT TO, specifying the recipient, along with DATA, which is the message. The first two require the email address to be wrapped in angle brackets; for example, <address@host.name>. If an attacker doesn’t follow the wrapping and omits the final >, the specified unclosed address will show up in the log file. For example, an address of <address@host.namewill have a log entry as follows:',
+    '',
+    '[>] MAIL FROM:<test@test.com>',
+  ].join('\n');
+
+  describe('Zimbra article', () => {
+    const result = extractIocs({ text: ZIMBRA_EXCERPT });
+
+    test.each(['test@test.com', 'zimbra@mail.lab.test', 'address@host.name'])(
+      '%s is reference / placeholder_email',
+      (value) => {
+        const ioc = byValue(result, value);
+        expect(ioc?.tier).toBe('reference');
+        expect(ioc?.tier_heuristic).toBe('reference');
+        expect(ioc?.tier_basis).toBe('placeholder_email');
+      }
+    );
+
+    test('stores no Message-ID and no glued address', () => {
+      const emails = emailValues(result);
+      expect(emails.some((value) => value.includes('namewill'))).toBe(false);
+      expect(emails.some((value) => value.startsWith('20261001024829'))).toBe(false);
+      expect([...emails].sort()).toEqual([
+        'address@host.name',
+        'test@test.com',
+        'zimbra@mail.lab.test',
+      ]);
+    });
+
+    test('does not surface the email hosts as domains', () => {
+      const domains = domainValues(result);
+      for (const host of ['mail.lab.test', 'host.name', 'host.namewill']) {
+        expect(domains).not.toContain(host);
+      }
+    });
+
+    test('ioc_set_hash is null for a text holding only those emails', () => {
+      expect(result.ioc_set_hash).toBeNull();
+    });
+  });
+
+  describe('controls', () => {
+    test('a plain-prose email on a real domain stays uncertain', () => {
+      const ioc = byValue(
+        extractIocs({ text: 'attacker used jasonsaayman@gmail.com as comms' }),
+        'jasonsaayman@gmail.com'
+      );
+      expect(ioc?.tier).toBe('uncertain');
+      expect(ioc?.tier_basis).toBe('uncertain_default');
+    });
+
+    test('a defanged email stays discriminating', () => {
+      const ioc = byValue(extractIocs({ text: 'bad@evil[.]com' }), 'bad@evil.com');
+      expect(ioc?.tier).toBe('discriminating');
+      expect(ioc?.tier_basis).toBe('defanged_source');
+    });
+
+    test('an address on an example-family label with a real TLD is not a placeholder', () => {
+      const ioc = byValue(
+        extractIocs({ text: 'the account dev-user@corp.example.cloud logged in' }),
+        'dev-user@corp.example.cloud'
+      );
+      expect(ioc?.tier).toBe('uncertain');
+      expect(ioc?.tier_basis).toBe('uncertain_default');
+    });
+
+    test('a defanged placeholder is still reference', () => {
+      const ioc = byValue(
+        extractIocs({ text: 'sent to test[@]test[.]com today' }),
+        'test@test.com'
+      );
+      expect(ioc?.tier).toBe('reference');
+      expect(ioc?.tier_basis).toBe('placeholder_email');
+    });
+
+    test.each([
+      ['## Indicators of Compromise\n\n- test@test.com\n'],
+      ['## References\n\n- test@test.com\n'],
+    ])('a placeholder under a section heading keeps its basis: %j', (text) => {
+      const ioc = byValue(extractIocs({ text }), 'test@test.com');
+      expect(ioc?.tier).toBe('reference');
+      expect(ioc?.tier_basis).toBe('placeholder_email');
+    });
+
+    test.each([
+      'a@corp.example',
+      'a@corp.invalid',
+      'a@corp.localhost',
+      'a@corp.local',
+      'a@corp.internal',
+      'a@example.com',
+      'a@domain.com',
+      'a@yourdomain.com',
+      'a@company.com',
+    ])('%s is a placeholder', (value) => {
+      const ioc = byValue(extractIocs({ text: `contact ${value} for details` }), value);
+      expect(ioc?.tier).toBe('reference');
+      expect(ioc?.tier_basis).toBe('placeholder_email');
+    });
+  });
+
+  describe('Message-ID forms yield no email and no domain', () => {
+    test.each([
+      ['Message-ID: <abc123@mail.evil-corp.com>'],
+      ['X-Original-Message-ID: <abc123@mail.evil-corp.com>'],
+      ['Message-ID: <CAHk-=wiABCdef123@mail.gmail.com>'],
+      ['References: <a1@mail.evil-corp.com> <b2@mail.evil-corp.com> <c3@mail.evil-corp.com>'],
+      ['"InternetMessageId": "<x@y.prod.outlook.com>"'],
+      ['sendmail: msgid=<x@mail.evil-corp.com>'],
+      ['Message-ID: <abc123@mail.evil-corp[.]com>'],
+      ['Message-ID: <abc123@mail[.]evil-corp[.]com>'],
+      ['Message-ID: <20261001[.]6272F1@mail[.]evil-corp[.]com>'],
+      ['message-id=<20261001024829[.]6272F1E1393@mail[.]evil-corp[.]com>'],
+      ['References: <id1@mail.evil-corp[.]com> <id2@mail.evil-corp[.]com>'],
+    ])('%s', (text) => {
+      const result = extractIocs({ text });
+      expect(emailValues(result)).toEqual([]);
+      expect(domainValues(result)).toEqual([]);
+    });
+  });
+
+  describe('Message-ID forms far into a long line yield no email and no domain', () => {
+    test.each<[string, string]>([
+      ['after a long quoted value', `"Subject":"${'word '.repeat(400)}"`],
+      ['after a long unquoted value', `"Size":${'1'.repeat(2000)}`],
+      ['after many short quoted fields', '"k":"v",'.repeat(300).slice(0, -1)],
+    ])('a quoted ID in a one-line JSON record %s', (_label, earlierFields) => {
+      const result = extractIocs({
+        text: `{${earlierFields},"InternetMessageId":"abc123@mail.evil-corp.com"}`,
+      });
+      expect(emailValues(result)).toEqual([]);
+      expect(domainValues(result)).toEqual([]);
+    });
+
+    test('every ID on a References line longer than a header line', () => {
+      const ids = Array.from({ length: 60 }, (_unused, i) => `<id${i}@mail.evil-corp.com>`);
+      const result = extractIocs({
+        text: `References: ${ids.join(' ')}\nFrom: <phish@evil-corp.com>`,
+      });
+      expect(emailValues(result)).toEqual(['phish@evil-corp.com']);
+    });
+  });
+
+  describe('real addresses near ID headers are kept', () => {
+    test('an address after a quoted ID header name in prose', () => {
+      const result = extractIocs({
+        text: 'the "message-id=" field was forged and actor@evil-corp.com "replied" later',
+      });
+      expect(emailValues(result)).toEqual(['actor@evil-corp.com']);
+    });
+
+    test.each<[string, string]>([
+      ['a References label with prose', 'References: reported by <actor@evil-corp.com>'],
+      [
+        'a References line under an IOC heading',
+        '## Indicators of Compromise\nReferences: <actor@evil-corp.com>',
+      ],
+    ])('%s', (_label, text) => {
+      expect(emailValues(extractIocs({ text }))).toEqual(['actor@evil-corp.com']);
+    });
+
+    test.each<[string, string]>([
+      ['after a References label', 'References: reported by <actor[@]evil-corp[.]com>'],
+      ['as the only token on a References line', 'References: <actor[@]evil-corp[.]com>'],
+      ['after a Message-ID header', 'Message-ID: <actor[@]evil-corp[.]com>'],
+    ])('a defanged address %s is discriminating', (_label, text) => {
+      const result = extractIocs({ text });
+      expect(emailValues(result)).toEqual(['actor@evil-corp.com']);
+      expect(byValue(result, 'actor@evil-corp.com')?.tier_basis).toBe('defanged_source');
+    });
+
+    test('a defanged address with a dotted local part after a Message-ID header is kept', () => {
+      const result = extractIocs({ text: 'Message-ID: <first[.]last[@]evil-corp[.]com>' });
+      expect(emailValues(result)).toEqual(['first.last@evil-corp.com']);
+    });
+
+    test('an (at) address after a Message-ID header is kept', () => {
+      const result = extractIocs({ text: 'Message-ID: <actor(at)evil-corp[.]com>' });
+      expect(emailValues(result)).toEqual(['actor@evil-corp.com']);
+    });
+
+    test('a defanged address is judged at its own occurrence, not by a similar plain one', () => {
+      const result = extractIocs({
+        text: 'Message-ID: <first[.]last[@]mail[.]evil-corp.com>\nContact other.last@mail.evil-corp.com',
+      });
+      expect(emailValues(result)).toEqual([
+        'first.last@mail.evil-corp.com',
+        'other.last@mail.evil-corp.com',
+      ]);
+    });
+
+    test('a plain ID stays dropped when a similar address is defanged elsewhere', () => {
+      const result = extractIocs({
+        text: 'Message-ID: <id1.last@mail.evil-corp.com>\nContact other[.]last[@]mail[.]evil-corp[.]com',
+      });
+      expect(emailValues(result)).toEqual(['other.last@mail.evil-corp.com']);
+    });
+
+    test.each<[string, string]>([
+      [
+        'a plain Message-ID first',
+        'Message-ID: <actor@evil-corp.com>\nMessage-ID: <actor[@]evil-corp[.]com>',
+      ],
+      [
+        'a plain address first',
+        'Contact actor@evil-corp.com\nC2 operator: actor[@]evil-corp[.]com',
+      ],
+      ['a plain address last', 'C2 operator: actor[@]evil-corp[.]com\nContact actor@evil-corp.com'],
+    ])('an address defanged once is discriminating with %s', (_label, text) => {
+      const result = extractIocs({ text });
+      expect(emailValues(result)).toEqual(['actor@evil-corp.com']);
+      expect(byValue(result, 'actor@evil-corp.com')?.tier).toBe('discriminating');
+      expect(byValue(result, 'actor@evil-corp.com')?.tier_basis).toBe('defanged_source');
+    });
+
+    test('a header block with every @ defanged yields its ID as an address (known gap)', () => {
+      const result = extractIocs({ text: 'Message-ID: <abc123[@]mail[.]evil-corp[.]com>' });
+      expect(emailValues(result)).toEqual(['abc123@mail.evil-corp.com']);
+    });
+
+    test('a lone plain address on a References line with no heading markup yields nothing (known gap)', () => {
+      const result = extractIocs({
+        text: 'Indicators of Compromise\nReferences: <actor@evil-corp.com>',
+      });
+      expect(emailValues(result)).toEqual([]);
+    });
+
+    test('an address on the line after an ID header', () => {
+      const result = extractIocs({
+        text: 'In-Reply-To: <id1@mail.evil-corp.com>\nReach me at <actor@evil-corp.com>',
+      });
+      expect(emailValues(result)).toEqual(['actor@evil-corp.com']);
+    });
+
+    test('an indented From after an indented References', () => {
+      const result = extractIocs({
+        text: '    References: <id1@mail.evil-corp.com>\n    From: "IT" <phish@evil-corp.com>',
+      });
+      expect(emailValues(result)).toEqual(['phish@evil-corp.com']);
+    });
+
+    test('a folded Message-ID header still yields an email (known gap)', () => {
+      const result = extractIocs({ text: 'Message-ID:\n <abc123@mail.evil-corp.com>' });
+      expect(emailValues(result)).toEqual(['abc123@mail.evil-corp.com']);
+    });
+
+    test('References prose without angle brackets yields the email', () => {
+      expect(emailValues(extractIocs({ text: 'References: see actor@evil-corp.com' }))).toEqual([
+        'actor@evil-corp.com',
+      ]);
+    });
+
+    test('a From header yields the email', () => {
+      expect(emailValues(extractIocs({ text: 'From: <phish@evil-corp.com>' }))).toEqual([
+        'phish@evil-corp.com',
+      ]);
+    });
+  });
+
+  test('an address glued to the next word yields nothing (documents the TLD rule trade-off)', () => {
+    const result = extractIocs({ text: 'contact actor@evil.comwill soon' });
+    expect(emailValues(result)).toEqual([]);
+  });
+});
+
+describe('extract_iocs — version numbers are not IPs', () => {
+  const ipsOf = (text: string) => ipValues(extractIocs({ text })).sort();
+  const VW = 'version_wording';
+  const UD = 'uncertain_default';
+  const IP = '185.220.101.4';
+  const IP2 = '45.9.148.108';
+  const V = '9.2.1.6';
+  const Q = '3.0.4.2';
+  const H = '## Indicators of Compromise';
+  const MARKED = `- X vers:generic/<=${V}`;
+  const AFFECTED = 'The following versions are affected:';
+
+  const ipLikeIocs = (text: string) =>
+    extractIocs({ text }).iocs.filter((ioc) => ioc.type === 'ip' || ioc.type === 'cidr');
+  const ipLike = (text: string, value: string) =>
+    ipLikeIocs(text).find((ioc) => ioc.value === value);
+  const contextOf = (text: string, value: string) => ipLike(text, value)?.context ?? '';
+
+  /** Maps each emitted ip or cidr to its tier_basis, or to 'tier/tier_basis' when written so. */
+  type Expected = Record<string, string>;
+  const withBasis = (basis: string, ...values: string[]): Expected =>
+    Object.fromEntries(values.map((value) => [value, basis]));
+  const vw = (...values: string[]) => withBasis(VW, ...values);
+  const ud = (...values: string[]) => withBasis(UD, ...values);
+
+  const expectRow = (text: string, expected: Expected) => {
+    const iocs = ipLikeIocs(text);
+    const actual = Object.fromEntries(
+      iocs.map(({ value, tier, tier_basis: basis }) => [
+        value,
+        expected[value]?.includes('/') ? `${tier}/${basis}` : basis,
+      ])
+    );
+    expect(actual).toEqual(expected);
+    for (const ioc of iocs) {
+      expect(Object.keys(ioc).filter((key) => key.startsWith('_'))).toEqual([]);
+      if (ioc.tier_basis === VW) {
+        expect(ioc.context?.length ?? 0).toBeGreaterThan(0);
+        expect(ioc.context?.length ?? 0).toBeLessThanOrEqual(MAX_IOC_CONTEXT_LENGTH);
+      } else {
+        expect(ioc.context).toBeUndefined();
+      }
+    }
+  };
+  const expectBases = (text: string, expected: Expected) => {
+    for (const [value, basis] of Object.entries(expected)) {
+      expect(ipLike(text, value)?.tier_basis).toBe(basis);
+    }
+  };
+  const eachRow = (rows: Array<[string, Expected]>) =>
+    test.each(rows)('%j', (text, expected) => expectRow(text, expected));
+
+  describe('yields no ip and no cidr', () => {
+    test.each<[string, string]>([
+      [
+        'the full Hitachi advisory text',
+        [
+          '- TRO600 vers:TRO600/<=9.2.1.6, vers:TRO600/<=9.1.1.0, 9.2.2.1, 9.1.2.0 (CVE-2026-10756, CVE-2026-106087)',
+          '## TRO600 version 9.2.1.6 and prior',
+          'Update to version 9.2.2.1',
+          'Fixed in version 9.1.2.0. Update to the latest version 9.2.2.1.',
+        ].join('\n'),
+      ],
+      [
+        'Siemens Industrial Edge Device Kit advisory lines',
+        [
+          '*   Industrial Edge Device Kit - arm64 V1.26 vers:intdot/<1.26.2.1 (CVE-2026-44414, CVE-2026-44415)',
+          '*   Industrial Edge Device Kit - arm64 V1.28 vers:intdot/<1.28.0.6 (CVE-2026-44414, CVE-2026-44415)',
+          'Update to V1.26.2-1 or later version',
+        ].join('\n'),
+      ],
+      ['an intdot range', '- SIMATIC BRAUMAT vers:intdot/>=8.2.0.1|<8.2.0.5 (CVE-2026-1)'],
+      ['a five-part number after <=', '- EB2 <=3.0.4.2.0'],
+      ['a five-part number in prose', 'updated firmware (VM1 1.3.4.2.1)'],
+      ['a five-part number in a socket', 'firmware 1.3.4.2.1:8080'],
+      ['a five-part number before a mask', 'Firmware build 1.3.4.2.1/24 is affected'],
+      ['a five-part number around >', 'Bump agent 3.0.4.2.0 > 3.0.4.2.1'],
+      ['a defanged five-part number', '3[.]0[.]4[.]2[.]0'],
+      ['a v-prefixed number', 'v1.2.3.4'],
+      ['a marked value in a JSON key', `${MARKED}\n"product_version": "${V}"`],
+      ['a marked value after all versions before', `${MARKED}\nall versions before ${V}`],
+      ['a marked value after a touching <=', `${MARKED}\nX <=${V}`],
+      ['a marked value after Versions', `${MARKED}\nVersions ${V} and prior`],
+      ['a marked value mentioned defanged', `${MARKED}\nversion 9[.]2[.]1[.]6`],
+      [
+        'a marked value joined to a version context',
+        '- X vers:generic/<=9.1.1.0, 9.2.1.6\nversions between 9.1.1.0 and 9.2.1.6',
+      ],
+      [
+        'a marked value in the CIDR pass',
+        '- X vers:generic/<=2.1.0.3\nVersions 2.1.0.3/4 are affected',
+      ],
+      [
+        'a marked value in the socket pass',
+        '- X vers:generic/<=9.2.2.1\nFixed in version 9.2.2.1:2026-10-01',
+      ],
+    ])('%s', (_label, text) => {
+      const result = extractIocs({ text });
+      expect(cidrValues(result)).toEqual([]);
+      expect(ipValues(result)).toEqual([]);
+    });
+  });
+
+  describe('plain addresses keep uncertain_default', () => {
+    eachRow([
+      [`- TRO600 vers:TRO600/<=${V} was seen beaconing to ${IP}`, ud(IP)],
+      [`${MARKED}\nhttp://${V}, ${IP}`, ud(IP)],
+      [`|vers:intdot/<3.20.17.1|${IP}|`, ud(IP)],
+      [`[vers:generic/<=9.1.1.0]${IP}`, ud(IP)],
+      [`${MARKED} was seen at ${IP}\n| ${IP} | C2 |\nC2 was ${IP}.`, ud(IP)],
+      [`C2 server. ${IP}`, ud(IP)],
+      [`ip=${IP}`, ud(IP)],
+      [`evil.example.cloud -> ${IP}`, ud(IP)],
+      [`10.0.0.5:51234->${IP}:443`, { ...ud(IP), '10.0.0.5': 'reference/private_ip' }],
+      [`> ${IP}`, ud(IP)],
+      [`   >${IP}`, ud(IP)],
+      [`<${IP}>`, ud(IP)],
+      [`Connection from <${IP}:49152> accepted`, ud(IP)],
+      [`peers: <${IP}, ${IP2}>`, ud(IP, IP2)],
+      [`C2Servers:${IP},${IP2}`, ud(IP, IP2)],
+      [
+        'source.ip >= 185.220.101.0 and source.ip <= 185.220.101.255',
+        ud('185.220.101.0', '185.220.101.255'),
+      ],
+      [`destination.ip>=${IP} and destination.ip<=185.220.101.255`, ud(IP, '185.220.101.255')],
+      [`EB2 <= ${Q}`, ud(Q)],
+      [`EB2<=${Q}`, ud(Q)],
+      [`<${Q} and >2.0.0.0`, { [Q]: UD, '2.0.0.0': VW }],
+      [`/api/${IP}`, ud(IP)],
+      [`see example.com/${IP}`, ud(IP)],
+      [`<a href="x">${IP}</a>`, ud(IP)],
+      [`beacon ${IP}:443`, ud(IP)],
+      [`sent up to ${IP2} over FTP`, ud(IP2)],
+      [`beaconed to ${IP} and later to ${IP2}`, ud(IP, IP2)],
+      ['2.1.0.2 and earlier to 2.1.0.3', ud('2.1.0.2', '2.1.0.3')],
+      [`EB2 ${Q} and earlier are affected`, ud(Q)],
+      ['versions 2.1.0, 2.1.0.3', ud('2.1.0.3')],
+      [`- EB2 <=3.0.4.2.0 and VM1 <1.3.4.2.1 seen with ${IP}`, ud(IP)],
+      [
+        'range 185.220.101.0/24',
+        { '185.220.101.0': UD, '185.220.101.0/24': 'contextual/cidr_broad' },
+      ],
+    ]);
+
+    test('a socket keeps its port and a CIDR keeps its value', () => {
+      const [socket] = extractIocs({ text: `beacon ${IP}:443` }).iocs;
+      expect(socket.port).toBe(443);
+      expect(cidrValues(extractIocs({ text: 'range 185.220.101.0/24' }))).toEqual([
+        '185.220.101.0/24',
+      ]);
+    });
+  });
+
+  describe('cue a: version wording before the value', () => {
+    test.each([
+      'version',
+      'versions from',
+      'version:',
+      'version (',
+      'version "',
+      'ver.',
+      'releases',
+      'the latest release',
+      'build',
+      'build=',
+      'fw',
+      'Firmware:',
+      'revision',
+      'rev.',
+      'patches',
+      'hotfix',
+      'fixed in',
+      'fixed in:',
+      'patched to',
+      'resolved in',
+      'upgrading to',
+      'updated to',
+      'prior to',
+      'earlier than',
+      'later than',
+      'build before',
+      'build prior to',
+      'build up to',
+      'build through',
+      'build between',
+      'build including',
+      'build below',
+      'build above',
+      'versions up to and including',
+    ])('%j', (cue) => {
+      expectRow(`${cue} ${V}`, vw(V));
+    });
+
+    test.each([`subversion ${V}`, `subversion${' '.repeat(89)}${V}`])(
+      'a version word inside another word or out of reach is not wording: %j',
+      (text) => {
+        expectRow(text, ud(V));
+      }
+    );
+
+    eachRow([
+      [`reports its version 1.4.0.2 to ${IP}`, vw('1.4.0.2', IP)],
+      [`downloaded modified firmware from ${IP} and ${IP2}`, vw(IP, IP2)],
+      [`Affected versions:\n${IP} hosted the payload`, vw(IP)],
+      [`${MARKED}\nC2 at ${V}`, vw(V)],
+      [`fixed in ${V}\nC2 at ${V}`, vw(V)],
+      [`C2 at ${V}\nfixed in ${V}`, vw(V)],
+      [`C2 at ${V}\nfixed in ${V}:443`, vw(V)],
+      [
+        'C2 at 2.1.0.0\nversions 2.1.0.0/24',
+        {
+          '2.1.0.0': VW,
+          '2.1.0.0/24': 'contextual/version_wording',
+        },
+      ],
+      ['versions 2.1.0.2, 2.1.0.3:8080', vw('2.1.0.2', '2.1.0.3')],
+      ['Firmware versions 2.1.0.2, 2.1.0.3/4', vw('2.1.0.2', '2.1.0.3', '2.1.0.3/4')],
+      [
+        'Versions 2.1.0.3/4 are affected',
+        {
+          '2.1.0.3/4': 'contextual/version_wording',
+          '2.1.0.3': 'uncertain/version_wording',
+        },
+      ],
+      ['fixed in 9.2.2.1:2026-10-01', { '9.2.2.1': 'uncertain/version_wording' }],
+      [`${MARKED}\n\n${H}\n\n- ${V}\n`, { [V]: 'discriminating/ioc_section' }],
+      [`vers:generic/<=9.1.1.0, and ${IP}`, vw(IP)],
+      [`vers:generic/<=9.1.1.0, ${IP}`, {}],
+    ]);
+  });
+
+  describe('cue b: a comparison operator before the value', () => {
+    test.each(['>=', '\u2264', '\u2265', '<', '>'])('declared after a word: %s', (operator) => {
+      expectRow(`EB2 ${operator}${Q}`, vw(Q));
+    });
+
+    test.each(['\u00e9<=', '(x)>', 'ip:>', '\u00a0>', 'source.ip <='])(
+      'declared after %j',
+      (prefix) => {
+        expectRow(`${prefix}8.8.4.4`, vw('8.8.4.4'));
+      }
+    );
+
+    test.each(['x_', 'x.', 'x1', "x'", 'x=', 'x/'])('not declared after %j', (prefix) => {
+      expectRow(`${prefix}<=8.8.4.4`, ud('8.8.4.4'));
+    });
+  });
+
+  describe('cue c: a product slash token before the value', () => {
+    test.each(['', '(', '"', 'x;', 'x,', '[', '|', 'x ', 'x\u00a0', 'x\u2003'])(
+      'Chrome/ after %j',
+      (prefix) => {
+        expectRow(`${prefix}Chrome/119.0.0.0`, vw('119.0.0.0'));
+      }
+    );
+
+    eachRow([
+      ['|Chrome/119.0.0.0|', vw('119.0.0.0')],
+      [`Deny tcp src outside/${IP}`, vw(IP)],
+    ]);
+  });
+
+  describe('cue d: and prior, or older, and similar after the value', () => {
+    test.each([
+      'or older',
+      'and newer',
+      'and prior',
+      'AND PRIOR',
+      'and prior.',
+      'and prior,',
+      'and prior;',
+      'and prior)',
+      'and earlier versions',
+      'and later releases',
+      'or below',
+      'and above.',
+    ])('EB2 3.0.4.2 %s', (suffix) => {
+      expectRow(`EB2 ${Q} ${suffix}`, vw(Q));
+    });
+
+    eachRow([
+      [`${V}, 9.2.1.7 and earlier`, vw(V, '9.2.1.7')],
+      [`beaconed to ${IP} and later, after the takedown, to ${IP2}`, { [IP]: VW, [IP2]: UD }],
+      ['8.8.4.4 and earlier\rare safe hosts', vw('8.8.4.4')],
+    ]);
+  });
+
+  describe('cue e: joined version lists', () => {
+    test.each([
+      ' \u2013 ',
+      ' or ',
+      ', or ',
+      ' through ',
+      '\u2013',
+      ' to ',
+      '/',
+      ', and ',
+      ' and ',
+      '-',
+      ' - ',
+    ])('two versions joined by %j', (joiner) => {
+      expectRow(`versions 2.1.0.2${joiner}2.1.0.3`, vw('2.1.0.2', '2.1.0.3'));
+    });
+
+    eachRow([
+      ['versions 2.1.0.2 and earlier to 2.1.0.3', vw('2.1.0.2', '2.1.0.3')],
+      ['versions 2.1.0.3, 2.1.0.4, and 2.1.0.5', vw('2.1.0.3', '2.1.0.4', '2.1.0.5')],
+      [`versions 2.1.0.2,${' '.repeat(95)}2.1.0.3`, vw('2.1.0.2', '2.1.0.3')],
+      [`versions 2.1.0.2,${' '.repeat(96)}2.1.0.3`, { '2.1.0.2': VW, '2.1.0.3': UD }],
+      [`2.1.0.2,${' '.repeat(96)}2.1.0.3 and earlier`, { '2.1.0.2': UD, '2.1.0.3': VW }],
+    ]);
+  });
+
+  describe('cue f: affected-version headings and lead-in lists', () => {
+    test.each([
+      'Versions affected',
+      'Fixed versions',
+      'Following versions',
+      'Affected versions',
+      '3.1 AFFECTED PRODUCTS',
+    ])('a list under the heading "%s"', (heading) => {
+      expectRow(`## ${heading}\n\n- EB2 ${Q}\n`, { [Q]: 'uncertain/version_wording' });
+    });
+
+    eachRow([
+      [
+        `## 3.1 AFFECTED PRODUCTS\n\n- EB2 ${Q}\n\n## References\n\n- x`,
+        { [Q]: 'uncertain/version_wording' },
+      ],
+      [`## 3.1 AFFECTED PRODUCTS\n\n- EB2 ${Q}\n\n### Indicators\n\n- ${IP}\n`, vw(Q, IP)],
+      [`## Affected products at ${IP}\n\n- EB2 ${Q}`, { [IP]: UD, [Q]: VW }],
+      [`## Affected versions ${IP}\n\n- EB2 ${Q}`, vw(IP, Q)],
+      [
+        `## Affected versions\n\n- EB2 ${Q}\n\n## Timeline ${IP}\n\n${IP2}`,
+        { [Q]: VW, [IP]: UD, [IP2]: UD },
+      ],
+      [`## Affected versions\r\n- ProdA ${V}`, vw(V)],
+      [`## Affected versions\rx\n- ProdA ${V}`, ud(V)],
+      [`## Affected versions\u2028\n- ProdA ${V}`, ud(V)],
+      [`${AFFECTED}\n## Details\n- ProdA 2.1.0.1\n- ProdB 2.1.0.2`, ud('2.1.0.1', '2.1.0.2')],
+      [`${AFFECTED}\n\n## Details\n- ProdA 2.1.0.1\n- ProdB 2.1.0.2`, ud('2.1.0.1', '2.1.0.2')],
+      [`${AFFECTED}\n\n\n- ProdA 2.1.0.1\n- ProdB 2.1.0.2`, vw('2.1.0.1', '2.1.0.2')],
+      [`${AFFECTED}\n\nThe actor C2 was ${IP}.`, vw(IP)],
+      ['Affected versions:\n\u00a0\n8.8.4.4', ud('8.8.4.4')],
+      ['Affected versions:\n- a 9.2.1.6\n-\tb 9.2.1.7', { '9.2.1.6': VW, '9.2.1.7': UD }],
+      [
+        'The following product versions have been fixed:\n- ProdA 3.5.21.20\n- ProdB 3.5.21.21',
+        vw('3.5.21.20', '3.5.21.21'),
+      ],
+      [
+        'The following two new product versions have been fixed:\n- ProdA 3.5.21.20',
+        ud('3.5.21.20'),
+      ],
+    ]);
+
+    test.each<[string, (index: number) => string, string]>([
+      ['dashes', () => '- ', '\n'],
+      ['dashes with CRLF', () => '- ', '\r\n'],
+      ['asterisks', () => '*   ', '\n'],
+      ['numbers', (index) => `${index + 1}. `, '\n'],
+      ['table pipes', () => '| ', '\n'],
+    ])('a lead-in list of %s ends at the blank line', (_label, marker, eol) => {
+      const items = ['ProdA 2.1.0.1', 'ProdB 2.1.0.2', 'ProdC 2.1.0.3'];
+      const text = [
+        AFFECTED,
+        ...items.map((item, i) => `${marker(i)}${item}`),
+        '',
+        'later 2.1.0.4',
+      ].join(eol);
+      expectRow(text, { ...vw('2.1.0.1', '2.1.0.2', '2.1.0.3'), '2.1.0.4': UD });
+    });
+
+    test.each<[string, number | undefined]>([
+      ['a lead-in list', undefined],
+      ['a lead-in list with another lead-in inside it', 9],
+    ])('%s is capped at 50 addresses', (_label, innerLeadIn) => {
+      const items = Array.from({ length: 60 }, (_, i) =>
+        i === innerLeadIn ? `- ${AFFECTED}` : `- P 3.0.0.${i + 1}`
+      );
+      expectBases([AFFECTED, ...items].join('\n'), {
+        '3.0.0.50': VW,
+        '3.0.0.51': UD,
+        [innerLeadIn === undefined ? '3.0.0.1' : '3.0.0.11']: VW,
+        '3.0.0.60': UD,
+      });
+    });
+  });
+
+  describe('a version-like value that is still emitted keeps its tier', () => {
+    eachRow([
+      [`version ${V}`, { [V]: 'uncertain/version_wording' }],
+      [`EB2 <=${Q}`, { [Q]: 'uncertain/version_wording' }],
+      ['Chrome/119.0.0.0', { '119.0.0.0': 'uncertain/version_wording' }],
+      [`EB2 <=3.0.4.2.0\nEB2 version ${Q}`, { [Q]: 'uncertain/version_wording' }],
+      [
+        'Firmware versions 2.1.0.3/2.1.0.4',
+        {
+          '2.1.0.3': 'uncertain/version_wording',
+          '2.1.0.4': 'uncertain/version_wording',
+        },
+      ],
+      [`${MARKED}\nsubversion${' '.repeat(89)}${V}`, vw(V)],
+      ['version 10.2.1.6', { '10.2.1.6': 'reference/private_ip' }],
+      [`## References\n\n- version ${V}`, { [V]: 'reference/references_section' }],
+      [
+        '## References\n\n- version 9.2.1.0/29',
+        {
+          '9.2.1.0/29': 'discriminating/version_wording',
+          '9.2.1.0': 'reference/references_section',
+        },
+      ],
+      ['version 185[.]220[.]101[.]4', { [IP]: 'discriminating/defanged_source' }],
+      [
+        'version 9[.]2[.]1[.]0/24',
+        {
+          '9.2.1.0/24': 'contextual/version_wording',
+          '9.2.1.0': 'discriminating/defanged_source',
+        },
+      ],
+      [
+        `${MARKED.replace(V, '9[.]2[.]1[.]6')}\nversion 9[.]2[.]1[.]6`,
+        {
+          [V]: 'discriminating/defanged_source',
+        },
+      ],
+    ]);
+  });
+
+  describe('packet-capture host.port', () => {
+    const CAPTURES = [
+      'IP 10.0.0.5.51234 > 185.220.101.4.443: Flags [S]',
+      'tcp4 0 0 10.0.0.5.51234 185.220.101.4.443 ESTABLISHED',
+      '    10.0.0.5.51234 > 185.220.101.4.443: Flags [S]',
+      '... ethertype IPv4 (0x0800), length 74: 10.0.0.5.51234 > 185.220.101.4.443: Flags [S]',
+      '  tcp4  0  0  10.0.0.5.51234  185.220.101.4.443  ESTABLISHED',
+      'tcp46      0      0  10.0.0.5.51234      185.220.101.4.443      ESTABLISHED',
+    ];
+
+    test.each(CAPTURES)(
+      'recovers the public address and keeps the private side from %s',
+      (text) => {
+        expectRow(text, {
+          [IP]: 'uncertain/uncertain_default',
+          '10.0.0.5': 'reference/private_ip',
+        });
+      }
+    );
+
+    test('a changelog line shaped like a tcpdump flow still yields the first four parts', () => {
+      expect(ipsOf('3.0.4.2.0 > 3.0.4.2.1: fixes')).toEqual(['3.0.4.2']);
+    });
+
+    test('ip.port text with no capture marker yields no IP (known gap)', () => {
+      expect(ipsOf('10.0.0.5.51234 -> 185.220.101.4.443')).toEqual([]);
+    });
+
+    test('a Solaris-style netstat row with no protocol column yields no IP (known gap)', () => {
+      expect(ipsOf('   10.0.0.5.22   185.220.101.4.51234   64128 0 ESTABLISHED')).toEqual([]);
+    });
+
+    test('prose that starts with a protocol word and a number is not a netstat row', () => {
+      expect(ipsOf('udp 4 mentions of host 185.220.101.4 and version 1.2.3.4.5')).toEqual([IP]);
+    });
+
+    test.each(['tcp: fix stall in agent 3.0.4.2.0', 'TCP keepalive fixed in 3.0.4.2.0'])(
+      'prose that starts like a protocol column is not a marker: %s',
+      (text) => {
+        expect(ipsOf(text)).toEqual([]);
+      }
+    );
+  });
+
+  describe('IOC sections and basis precedence', () => {
+    test.each(['Updated to ', 'TCP/', 'FW: '])(
+      'a cued line "%s" under an IOC heading is reviewed',
+      (cue) => {
+        expectRow(`${H}\n\n- ${cue}${IP}`, { [IP]: 'discriminating/version_wording' });
+      }
+    );
+
+    eachRow([
+      [
+        `${H}\n\n| User-Agent | Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/119.0.0.0 Safari/537.36 |\n| C2 | ${IP} |`,
+        { '119.0.0.0': 'discriminating/version_wording', [IP]: 'discriminating/ioc_section' },
+      ],
+      [
+        `The implant was updated to ${IP} in May.\n\n${H}\n\n| ${IP} | C2 |`,
+        { [IP]: 'discriminating/ioc_section' },
+      ],
+      [
+        `${H}\n\n| ${IP} | C2 |\n| note | updated to ${IP} in May |`,
+        { [IP]: 'discriminating/ioc_section' },
+      ],
+      [
+        `${H}\n\n| note | updated to ${IP} in May |\n| ${IP} | C2 |`,
+        { [IP]: 'discriminating/ioc_section' },
+      ],
+      [
+        `${H}\n\nThe following versions of the backdoor and their C2 servers:\n\n| ${IP} |\n| ${IP2} |\n| 91.92.93.94 |`,
+        withBasis('discriminating/ioc_section', IP, IP2, '91.92.93.94'),
+      ],
+      [
+        `${H}\n\n- Firmware: 10.2.1.6, ${IP}`,
+        withBasis('discriminating/ioc_section', '10.2.1.6', IP),
+      ],
+      [`${H}\n\n| Firmware 10.2.1.6 | x |`, { '10.2.1.6': 'discriminating/ioc_section' }],
+      // Inherited join under an IOC heading stays ioc_section on purpose: a version cue next to a
+      // C2 must not pull the C2 into review. Cost: the trailing public address in a version list
+      // (`versions 9.2.1.6, 9.2.1.7`) is hunted without review.
+      [
+        `${H}\n\n- versions 9.2.1.6, 9.2.1.7\n`,
+        { '9.2.1.6': 'discriminating/version_wording', '9.2.1.7': 'discriminating/ioc_section' },
+      ],
+    ]);
+  });
+
+  describe('vulnerability records', () => {
+    test.each([
+      'CVE-2026-22184 zlib versions up to and including 1.3.1.2 include a global buffer overflow.',
+      'A security flaw has been discovered in Apeman ID71 1.3.1.2. This vulnerability affects unknown code of the file /system/www/system.ini.',
+      'A vulnerability was found in Apeman ID71 1.3.1.2. The impacted element is an unknown function of the file /onvif/device_service.',
+    ])('flags the value in %j', (text) => {
+      expectRow(text, vw('1.3.1.2'));
+    });
+
+    eachRow([
+      [
+        'The actor logged in from 218.53.203.117. This vulnerability was not used.',
+        ud('218.53.203.117'),
+      ],
+      ['Traffic including 45.33.32.156 was blocked.', ud('45.33.32.156')],
+    ]);
+  });
+
+  describe('version_wording context windows', () => {
+    test.each([60, 219, 220, 221, 600])(
+      'an IOC-section override with a plain mention %i characters back keeps the heading and both mentions',
+      (distance) => {
+        const lead = `The actor's C2 server was ${IP} in March. `;
+        const pad = 'x'.repeat(
+          Math.max(
+            0,
+            distance - lead.length + lead.indexOf(IP) - (H.length + 2 + '- Updated to '.length)
+          )
+        );
+        const text = `${lead}${pad}\n${H}\n\n- Updated to ${IP}\n`;
+        const ioc = ipLike(text, IP);
+        const context = ioc?.context ?? '';
+        expect(ioc?.tier).toBe('discriminating');
+        expect(ioc?.tier_basis).toBe(VW);
+        expect(context).toContain(H);
+        expect(context).toContain(`Updated to ${IP}`);
+        expect(context).toContain(`C2 server was ${IP}`);
+        expect(context.split(H).length - 1).toBe(1);
+        expect(context.length).toBeLessThanOrEqual(550 + IP.length);
+      }
+    );
+
+    test.each([220, 221])('mentions %i characters apart', (gap) => {
+      const tail = ' and the C2 was ';
+      const fill = 'x'.repeat(gap - IP.length - 1 - tail.length);
+      const text = `${'p'.repeat(400)} Updated to ${IP} ${fill}${tail}${IP} today. ${'q'.repeat(400)}`;
+      expect(text.lastIndexOf(IP) - text.indexOf(IP)).toBe(gap);
+      expect(contextOf(text, IP).split('…').length - 1).toBe(gap > 220 ? 1 : 0);
+    });
+
+    test.each([220, 221])('wording on every mention %i characters apart', (gap) => {
+      const tail = ' The C2 was updated to ';
+      const fill = 'x'.repeat(gap - IP.length - 1 - tail.length);
+      const text = `${'p'.repeat(400)} Fixed in version ${IP} ${fill}${tail}${IP} today. ${'q'.repeat(400)}`;
+      expect(text.lastIndexOf(IP) - text.indexOf(IP)).toBe(gap);
+      const context = contextOf(text, IP);
+      expect(context).toContain(`Fixed in version ${IP}`);
+      expect(context).toContain(`C2 was updated to ${IP}`);
+      expect(context.split('…').length - 1).toBe(gap > 220 ? 1 : 0);
+      expect(context.length).toBeLessThanOrEqual(550 + IP.length);
+    });
+
+    test('with wording on three mentions the first and the last are shown', () => {
+      const middle = `${'m'.repeat(300)} Release ${IP} ${'n'.repeat(300)}`;
+      const text = `Fixed in version ${IP}. ${'p'.repeat(300)}\n${middle}\n${'q'.repeat(300)} The C2 was updated to ${IP}.`;
+      const context = contextOf(text, IP);
+      expect(context).toContain(`Fixed in version ${IP}`);
+      expect(context).toContain(`C2 was updated to ${IP}`);
+      expect(context).not.toContain('Release');
+      expect(context.split('…').length - 1).toBe(1);
+    });
+
+    test('CRLF line endings leave no carriage return in the heading prefix', () => {
+      const text = `The actor's C2 server was ${IP} in March.\r\n${'y'.repeat(700)}\r\n${H}\r\n\r\n- Updated to ${IP}\r\n`;
+      const context = contextOf(text, IP);
+      expect(context.startsWith(`${H}\n…\n`) || !context.startsWith(H)).toBe(true);
+      expect(context.startsWith(`${H}\r`)).toBe(false);
+    });
+
+    test('a lead-in mention far above and a direct IOC-section mention use the IOC line as evidence', () => {
+      const text = `Affected versions:\n- ${IP}\n${'z'.repeat(480)}\n${H}\n\n- TCP/${IP}\n`;
+      const ioc = ipLike(text, IP);
+      expect(ioc?.tier_basis).toBe(VW);
+      expect(ioc?.tier).toBe('discriminating');
+      expect(ioc?.context).toContain(`- TCP/${IP}`);
+    });
+
+    test('a single mention far below its IOC heading gets the heading once as a prefix', () => {
+      const text = `${'w'.repeat(900)}\n${H}\n${'v'.repeat(400)}\n- Updated to ${IP}\n`;
+      const context = contextOf(text, IP);
+      expect(context.startsWith(`${H}\n…\n`)).toBe(true);
+      expect(context.length).toBeLessThanOrEqual(550 + IP.length);
+    });
+
+    test('a plain mention far above the heading and a direct mention far below it prefix the heading once', () => {
+      const rows = Array.from({ length: 20 }, (_, i) => `| host-${i}.example.org | staging |`);
+      const text = `The actor's C2 server was ${IP} in March.\n${'x'.repeat(600)}\n${H}\n\n${rows.join('\n')}\n- Updated to ${IP}\n`;
+      const ioc = ipLike(text, IP);
+      const context = ioc?.context ?? '';
+      expect(ioc?.tier).toBe('discriminating');
+      expect(ioc?.tier_basis).toBe(VW);
+      expect(context.startsWith(`${H}\n…\n`)).toBe(true);
+      expect(context.split(H).length - 1).toBe(1);
+      expect(context.indexOf('C2 server was')).toBeGreaterThan(0);
+      expect(context.indexOf('C2 server was')).toBeLessThan(context.indexOf('Updated to'));
+      expect(context.length).toBeLessThanOrEqual(550 + IP.length);
+    });
+
+    test('a heading line longer than 60 characters is cut to 60', () => {
+      const text = `## IOCs (${'k'.repeat(200)})\n${'v'.repeat(400)}\n- Updated to ${IP}\n`;
+      expect(contextOf(text, IP).startsWith(`${text.slice(0, 60)}\n…\n`)).toBe(true);
+    });
+
+    test('a URL host plus a cued mention under an IOC heading is reviewed', () => {
+      const text = `${H}\n\n| URL | http://${IP}/gate.php |\n| Note | C2 updated to ${IP} in May |\n`;
+      expect(ipLike(text, IP)?.tier_basis).toBe(VW);
+    });
+
+    test('a plain IP stays ioc_section while its cued CIDR is reviewed', () => {
+      expectBases(`${H}\n\n- ${IP}\n- updated to ${IP}/24\n`, {
+        [IP]: 'ioc_section',
+        [`${IP}/24`]: VW,
+      });
+    });
+
+    test('a value whose only mention follows >> is reviewed', () => {
+      expectBases(`${H}\n\n>>${IP}\n`, vw(IP));
+    });
+
+    test.each([IP, IP2, '91.92.93.94'])('declared comparison cue for %s', (value) => {
+      expectBases(`Notes\n>>${IP}\n> >${IP2}\n<td >91.92.93.94</td>\n`, vw(value));
+    });
+
+    test('a value mentioned twice within one window shows the text once', () => {
+      const text = `C2 at ${V}. Fixed in ${V}.`;
+      expect(contextOf(text, V)).toBe(text);
+    });
+
+    test('two windows put the plain mention first', () => {
+      const text = `The actor's C2 at ${V} received the beacons.\n${'q'.repeat(500)}\nThe flaw is fixed in ${V}.`;
+      const context = contextOf(text, V);
+      expect(context.indexOf(`C2 at ${V}`)).toBeLessThan(context.indexOf(`fixed in ${V}`));
+      expect(context).toContain('\n…\n');
+    });
+
+    describe('the evidence offset is the lower of the wording occurrence and the vers: offset', () => {
+      const Q500 = 'q'.repeat(500);
+      const fixed = `The flaw is fixed in ${V}.`;
+      const plain = `The actor C2 at ${V} received beacons.`;
+
+      test('wording first', () => {
+        const context = contextOf(`${fixed}\n${Q500}\n${MARKED}\n${Q500}\n${plain}`, V);
+        expect(context).toContain(`C2 at ${V}`);
+        expect(context).toContain(`fixed in ${V}`);
+        expect(context).not.toContain('vers:generic');
+        expect(context.indexOf(`C2 at ${V}`)).toBeLessThan(context.indexOf(`fixed in ${V}`));
+      });
+
+      test('vers: first', () => {
+        const context = contextOf(`${MARKED}\n${Q500}\n${fixed}\n${Q500}\n${plain}`, V);
+        expect(context).toContain(`C2 at ${V}`);
+        expect(context).toContain(`vers:generic/<=${V}`);
+        expect(context).not.toContain('fixed in');
+      });
+    });
+  });
+
+  describe('no output field leaks past the declared mapping', () => {
+    test('an extracted ip never carries a field that is neither mapped nor prompt-only', () => {
+      const allowed = new Set([
+        'type',
+        'value',
+        'defanged',
+        'tier',
+        'tier_heuristic',
+        'tier_basis',
+        'port',
+        'deferred_unreviewed',
+        'context',
+      ]);
+      const text = `${MARKED}\n\n${H}\n\n- Updated to ${IP}:443\n- 9.2.1.0/24 versions\nChrome/119.0.0.0`;
+      for (const ioc of extractIocs({ text }).iocs) {
+        expect(Object.keys(ioc).filter((key) => !allowed.has(key))).toEqual([]);
+      }
+    });
+
+    test.each<[string, string, string]>([
+      [
+        'wording only',
+        'EB2 version 9.2.1.6 and prior are affected. Fixed in 9.1.2.0. Chrome/119.0.0.0',
+        'ebc0aece16c3ac98d56dc9e383e948847053008974d9f829697c2d367810a7a8',
+      ],
+      [
+        'an IOC table with a User-Agent',
+        `${H}\n\n| User-Agent | Mozilla/5.0 Chrome/119.0.0.0 Safari/537.36 |\n| C2 | ${IP} |`,
+        '18bb091c480ac6e76cd0faf22d710e197acc6f2e06e26ee1fe4e048af3ee6cda',
+      ],
+      [
+        'an IOC table with a private firmware address',
+        `${H}\n\n| Firmware 10.2.1.6 | x |\n| C2 | ${IP} |`,
+        '52b267df5f5e5d56efde3f19a13c5c7deb71ce1077400660607c0bec7b07f250',
+      ],
+    ])('ioc_set_hash is unchanged for %s', (_label, text, hash) => {
+      expect(extractIocs({ text }).ioc_set_hash).toBe(hash);
+    });
+  });
+});
+
+// Report text is untrusted and extraction runs on the Kibana event loop. Each input below takes
+// well under a second when the per-match checks read a bounded window, and ten seconds or more
+// when one reads the whole line. Jest does not time out a synchronous test, so the bound is
+// asserted.
+describe('extract_iocs — long single-line input stays linear', () => {
+  const MAX_ELAPSED_MS = 5_000;
+  const MAX_VERSION_SCAN_MS = 15_000;
+  const SPACES_2M = ' '.repeat(2_000_000);
+  const EMAIL = 'actor@evil-corp.com';
+  const quadAt = (i: number) =>
+    `${20 + (i % 80)}.${Math.floor(i / 80) % 250}.${Math.floor(i / 20_000) % 250}.9`;
+  const quads = Array.from({ length: 20_000 }, (_, i) => quadAt(i));
+  const wordingCount = (result: ReturnType<typeof extractIocs>) =>
+    result.iocs.filter((ioc) => ioc.tier_basis === 'version_wording').length;
+  const timedExtract = (text: string) => {
+    const startedAt = performance.now();
+    const result = extractIocs({ text });
+    return { result, elapsedMs: performance.now() - startedAt };
+  };
+  const heading = (tail: string) => `##${' '.repeat(200_000)}${tail}`;
+
+  test.each<[string, () => string]>([
+    ['a ## line with a long whitespace run and a carriage return then text', () => heading('\rx')],
+    ['a ## line with a long whitespace run and U+2028', () => heading('\u2028')],
+    ['a ## line with a long whitespace run and U+2029', () => heading('\u2029')],
+    ['a ## line with a long whitespace run and two carriage returns', () => heading('\r\r')],
+    ['a ## line with a long whitespace run and U+2028 then text', () => heading('\u2028x')],
+    ['a ## line with a long whitespace run and U+2029 then text', () => heading('\u2029x')],
+    ['a run of vers: tokens with no terminator', () => 'vers:a/'.repeat(20_000)],
+    ['many References lines', () => 'References: <id1@mail.evil-corp.com>\n'.repeat(20_000)],
+  ])('%s yields nothing', (_label, build) => {
+    const { result, elapsedMs } = timedExtract(build());
+    expect(result.iocs).toEqual([]);
+    expect(elapsedMs).toBeLessThan(MAX_ELAPSED_MS);
+  });
+
+  test.each<[string, () => string]>([
+    [
+      'a long word run before an angle-bracketed address',
+      () => `${'a'.repeat(150_000)} <${EMAIL}>`,
+    ],
+    ['many angle-bracketed addresses on one line', () => `<${EMAIL}> `.repeat(18_000)],
+    ['many quoted addresses on one line', () => `"${EMAIL}" `.repeat(18_000)],
+  ])('%s', (_label, build) => {
+    const { result, elapsedMs } = timedExtract(build());
+    expect(emailValues(result)).toEqual([EMAIL]);
+    expect(elapsedMs).toBeLessThan(MAX_ELAPSED_MS);
+  });
+
+  test('a long comma-joined run of a marked value', () => {
+    const { result, elapsedMs } = timedExtract(
+      `vers:generic/<=9.2.1.6 C2 ${'9.2.1.6, '.repeat(4_000)}`
+    );
+    expect(ipValues(result)).toEqual(['9.2.1.6']);
+    expect(elapsedMs).toBeLessThan(MAX_ELAPSED_MS);
+  });
+
+  describe('version-like IP scan', () => {
+    const directCues = (count: number) =>
+      Array.from({ length: count }, (_, i) => `fw ${quadAt(i)}`);
+
+    test.each<[string, () => string, number, number?]>([
+      ['a comma-joined run of plain values', () => quads.join(', '), 0],
+      ['a joined run of suspects', () => `versions ${quads.join(', ')}`, 5000],
+      ['a joined run of suspects ending in a port', () => `versions ${quads.join(', ')}:443`, 5000],
+      ['a joined run of suspects ending in a mask', () => `versions ${quads.join(', ')}/24`, 5000],
+      ['values prefixed with < and no >', () => quads.map((v) => `<${v}`).join(' '), 5000],
+      [
+        'a 120-character token before each slash',
+        () => quads.map((v) => `${'a'.repeat(120)}/${v}`).join(' '),
+        0,
+      ],
+      [
+        'the word version, 86 spaces, then a stray word',
+        () => quads.map((v) => `version${' '.repeat(86)}x ${v}`).join(' '),
+        0,
+      ],
+      [
+        'fixed in with 80 spaces and a stray word',
+        () => quads.map((v) => `fixed   in${' '.repeat(80)}x ${v}`).join(' '),
+        0,
+      ],
+      [
+        'a lead-in line before each value',
+        () => quads.map((v) => `The following versions are affected:\n${v}`).join('\n'),
+        5000,
+      ],
+      [
+        'URLs mixed with plain values',
+        () => quads.map((v, i) => (i % 4 === 0 ? `http://${v}/a ` : '') + v).join(' '),
+        0,
+      ],
+      [
+        'a lead-in, two million spaces, a stray word, then a value',
+        () => `Affected versions${SPACES_2M}x:\n185.220.101.4`,
+        1,
+      ],
+      [
+        'a value and prior, then two million spaces',
+        () => `185.220.101.4 and prior${SPACES_2M}x`,
+        0,
+      ],
+      [
+        'a suspect, two million spaces, a stray word, then a value',
+        () => `version 9.2.1.6${SPACES_2M}x 185.220.101.4`,
+        1,
+      ],
+      [
+        '230,000 IOC sections with a direct cue each',
+        () => Array.from({ length: 230_000 }, (_, i) => `## IOCs\nfw ${quadAt(i)}`).join('\n'),
+        5000,
+        MAX_VERSION_SCAN_MS,
+      ],
+      [
+        'a 2.5 million character IOC heading line and 180,000 direct cues',
+        () => `## IOCs${':'.repeat(2_500_000)}\n${directCues(180_000).join('\n')}`,
+        5000,
+        MAX_VERSION_SCAN_MS,
+      ],
+    ])(
+      '%s',
+      (_label, build, expectedWording, limitMs = MAX_ELAPSED_MS) => {
+        const { result, elapsedMs } = timedExtract(build());
+        expect(wordingCount(result)).toBe(expectedWording);
+        expect(elapsedMs).toBeLessThan(limitMs);
+      },
+      MAX_VERSION_SCAN_MS
+    );
   });
 });
