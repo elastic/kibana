@@ -20,8 +20,9 @@ On `setup` the plugin registers four things with `agentBuilder` (and
   attachment's renderer.
 - **`visualization-creation` skill** (`server/skills`) — guidance the agent
   follows when calling the tool, including when to prefer Vega over Lens.
-- **`visualization` SML type** (`server/sml_types`) — the screen/context layer
-  representation used when an existing visualization is passed back into a turn.
+- **`visualization` SML type** (`server/sml_types`) — lookup only: finds saved
+  Lens visualizations for the chat input's `#` menu and attaches them by
+  reference. It indexes nothing.
 
 On the browser side, `public/attachment_types` builds the attachment UI
 definition that bridges the render components from

@@ -115,83 +115,23 @@ describe('dashboardSmlType', () => {
     expect(dashboardSmlType.id).toBe(DASHBOARD_KI_TYPE);
   });
 
-  it('lists dashboards across all spaces', async () => {
-    const finder = {
-      find: jest.fn().mockReturnValue(
-        (async function* () {
-          yield {
-            saved_objects: [
-              {
-                id: 'dashboard-1',
-                updated_at: '2025-01-01T00:00:00.000Z',
-                namespaces: ['default'],
-              },
-            ],
-          };
-        })()
-      ),
-      close: jest.fn().mockResolvedValue(undefined),
-    };
-    const savedObjectsClient = {
-      createPointInTimeFinder: jest.fn().mockReturnValue(finder),
-    };
-    const dashboardSmlType = createDashboardSmlType({
-      getDashboardClient: async () => createDashboardClient(),
-    });
-
-    const pages = [];
-    for await (const page of dashboardSmlType.list({
-      savedObjectsClient: savedObjectsClient as never,
+  it('lists and indexes nothing, so the crawler sweeps earlier entries', async () => {
+    const getDashboardClient = jest.fn();
+    const dashboardSmlType = createDashboardSmlType({ getDashboardClient });
+    const context = {
+      savedObjectsClient: createSavedObjectsClient(),
       esClient: {} as never,
       logger: createLogger(),
-    })) {
+    };
+
+    const pages = [];
+    for await (const page of dashboardSmlType.list(context)) {
       pages.push(page);
     }
 
-    expect(savedObjectsClient.createPointInTimeFinder).toHaveBeenCalledWith({
-      type: 'dashboard',
-      perPage: 1000,
-      namespaces: ['*'],
-      fields: ['title'],
-    });
-    expect(pages).toEqual([
-      [
-        {
-          id: 'dashboard-1',
-          updatedAt: '2025-01-01T00:00:00.000Z',
-          spaces: ['default'],
-        },
-      ],
-    ]);
-    expect(finder.close).toHaveBeenCalledTimes(1);
-  });
-
-  it('indexes one chunk per dashboard with deep metadata', async () => {
-    const dashboardClient = createDashboardClient();
-    const savedObjectsClient = createSavedObjectsClient();
-    const dashboardSmlType = createDashboardSmlType({
-      getDashboardClient: async () => dashboardClient,
-    });
-
-    const result = await dashboardSmlType.getSmlEntry('dashboard-1', {
-      esClient: {} as never,
-      logger: createLogger(),
-      savedObjectsClient,
-    } as never);
-
-    expect(result).toEqual(
-      expect.objectContaining({
-        type: 'dashboard',
-        title: 'System Overview',
-      })
-    );
-    expect(result).not.toHaveProperty('permissions');
-    expect(result?.content).toContain('System Overview');
-    expect(result?.content).toContain('Main dashboard for key metrics');
-    expect(result?.content).toContain('CPU Usage');
-    expect(result?.content).toContain('Operations');
-    expect(result?.content).toContain('2 panels');
-    expect(result?.content).toContain('1 sections');
+    expect(pages).toEqual([]);
+    expect(await dashboardSmlType.getSmlEntry('dashboard-1', context)).toBeUndefined();
+    expect(getDashboardClient).not.toHaveBeenCalled();
   });
 
   it('converts saved dashboards into dashboard attachments with origin', async () => {
@@ -331,24 +271,6 @@ describe('dashboardSmlType', () => {
     expect(permissions).toEqual({
       kibana: { privileges: { name: ['ai_index:dashboard/read'] } },
     });
-  });
-
-  it('creates requestHandlerContext from savedObjectsClient for SML reads', async () => {
-    const dashboardClient = createDashboardClient();
-    const savedObjectsClient = createSavedObjectsClient();
-    const dashboardSmlType = createDashboardSmlType({
-      getDashboardClient: async () => dashboardClient,
-    });
-
-    const result = await dashboardSmlType.getSmlEntry('dashboard-1', {
-      esClient: {} as never,
-      logger: createLogger(),
-      savedObjectsClient,
-    } as never);
-
-    expect(result).toEqual(
-      expect.objectContaining({ type: 'dashboard', title: 'System Overview' })
-    );
   });
 
   describe('searchByTitle', () => {
