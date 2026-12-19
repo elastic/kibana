@@ -9,6 +9,7 @@ import React from 'react';
 import type { PropsWithChildren, ReactElement } from 'react';
 import { render } from '@testing-library/react';
 import { EuiThemeProvider } from '@elastic/eui';
+import type { EuiThemeColorMode } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import { chromeServiceMock } from '@kbn/core-chrome-browser-mocks';
 import { docLinksServiceMock } from '@kbn/core-doc-links-browser-mocks';
@@ -36,14 +37,16 @@ interface HomeTestContextOptions {
   /** Only the services a component under test actually reads need to be supplied. */
   services?: Partial<ElasticsearchHomeServices>;
   config?: Partial<ElasticsearchHomePageProps>;
+  colorMode?: EuiThemeColorMode;
 }
 
 const HomeTestContext = ({
   services = {},
   config = {},
+  colorMode,
   children,
 }: PropsWithChildren<HomeTestContextOptions>) => (
-  <EuiThemeProvider>
+  <EuiThemeProvider colorMode={colorMode}>
     <I18nProvider>
       {chromeServiceMock.createStartContract().withProvider(
         <ElasticsearchHomeProvider
