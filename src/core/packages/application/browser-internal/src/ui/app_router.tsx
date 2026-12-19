@@ -22,8 +22,8 @@ import { type AppLeaveHandler, AppStatus } from '@kbn/core-application-browser';
 import { KibanaErrorBoundary, KibanaErrorBoundaryProvider } from '@kbn/shared-ux-error-boundary';
 import type { AnalyticsServiceStart } from '@kbn/core-analytics-browser';
 import type { Mounter } from '../types';
-import { AppContainer } from './app_container';
-import { CoreScopedHistory } from '../scoped_history';
+import { AppContainer, type LateAppCall } from './app_container';
+import { CoreScopedHistory, type InactiveHistoryCallHandler } from '../scoped_history';
 
 interface Props {
   analytics: AnalyticsServiceStart;
@@ -35,6 +35,7 @@ interface Props {
   setAppActionMenu: (appId: string, mount: MountPoint | undefined) => void;
   setIsMounting: (isMounting: boolean) => void;
   setAppNotFoundState: (active: boolean) => void;
+  onLateAppCall?: (appId: string, call: LateAppCall) => void;
   hasCustomBranding$?: Observable<boolean>;
 }
 
@@ -52,11 +53,13 @@ export const AppRouter: FunctionComponent<Props> = ({
   appStatuses$,
   setIsMounting,
   setAppNotFoundState,
+  onLateAppCall,
   hasCustomBranding$,
 }) => {
   const appStatuses = useObservable(appStatuses$, new Map());
   const createScopedHistory = useMemo(
-    () => (appPath: string) => new CoreScopedHistory(history, appPath),
+    () => (appPath: string, onInactiveCall: InactiveHistoryCallHandler) =>
+      new CoreScopedHistory(history, appPath, onInactiveCall),
     [history]
   );
 
@@ -84,6 +87,7 @@ export const AppRouter: FunctionComponent<Props> = ({
                       setAppLeaveHandler,
                       setAppActionMenu,
                       setIsMounting,
+                      onLateAppCall,
                       theme$,
                       showPlainSpinner,
                     }}
@@ -114,6 +118,7 @@ export const AppRouter: FunctionComponent<Props> = ({
                       setAppLeaveHandler,
                       setAppActionMenu,
                       setIsMounting,
+                      onLateAppCall,
                       theme$,
                       showPlainSpinner,
                     }}

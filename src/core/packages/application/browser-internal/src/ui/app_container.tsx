@@ -25,7 +25,11 @@ import {
 } from '@kbn/core-application-browser';
 import { ThrowIfError } from '@kbn/shared-ux-error-boundary';
 import type { Mounter } from '../types';
+import type { InactiveHistoryCallHandler, InactiveHistoryMethod } from '../scoped_history';
 import { AppNotFound } from './app_not_found_screen';
+
+/** A call an app made after the user navigated away from it. */
+export type LateAppCall = 'onAppLeave' | 'setHeaderActionMenu' | `history.${InactiveHistoryMethod}`;
 
 interface Props {
   /** Path application is mounted on without the global basePath */
@@ -36,9 +40,13 @@ interface Props {
   appStatus: AppStatus;
   setAppLeaveHandler: (appId: string, handler: AppLeaveHandler) => void;
   setAppActionMenu: (appId: string, mount: MountPoint | undefined) => void;
-  createScopedHistory: (appUrl: string) => ScopedHistory;
+  createScopedHistory: (
+    appUrl: string,
+    onInactiveCall: InactiveHistoryCallHandler
+  ) => ScopedHistory;
   setIsMounting: (isMounting: boolean) => void;
   setAppNotFoundState: (active: boolean) => void;
+  onLateAppCall?: (appId: string, call: LateAppCall) => void;
   showPlainSpinner?: boolean;
 }
 
@@ -52,6 +60,7 @@ export const AppContainer: FC<Props> = ({
   appStatus,
   setIsMounting,
   setAppNotFoundState,
+  onLateAppCall,
   theme$,
   showPlainSpinner,
 }: Props) => {
@@ -82,6 +91,23 @@ export const AppContainer: FC<Props> = ({
     setAppNotFoundState(false);
     setAppNotFound(false);
 
+    let isEffectActive = true;
+    let isMounting = true;
+    const releaseMounting = () => {
+      if (isMounting) {
+        isMounting = false;
+        setIsMounting(false);
+      }
+    };
+
+    const reportedLateCalls = new Set<LateAppCall>();
+    const reportLateCall = (call: LateAppCall) => {
+      if (!reportedLateCalls.has(call)) {
+        reportedLateCalls.add(call);
+        onLateAppCall?.(appId, call);
+      }
+    };
+
     setIsMounting(true);
     if (mounter.unmountBeforeMounting) {
       unmount();
@@ -90,32 +116,54 @@ export const AppContainer: FC<Props> = ({
     const mount = async () => {
       setShowSpinner(true);
       try {
-        unmountRef.current =
-          (await mounter.mount({
-            appBasePath: mounter.appBasePath,
-            history: createScopedHistory(appPath),
-            element: elementRef.current!,
-            theme$,
-            onAppLeave: (handler) => setAppLeaveHandler(appId, handler),
-            setHeaderActionMenu: (menuMount) => setAppActionMenu(appId, menuMount),
-          })) || null;
+        const appUnmount = await mounter.mount({
+          appBasePath: mounter.appBasePath,
+          history: createScopedHistory(appPath, (method) => reportLateCall(`history.${method}`)),
+          element: elementRef.current!,
+          theme$,
+          onAppLeave: (handler) => {
+            if (isEffectActive) {
+              setAppLeaveHandler(appId, handler);
+            } else {
+              reportLateCall('onAppLeave');
+            }
+          },
+          setHeaderActionMenu: (menuMount) => {
+            if (isEffectActive) {
+              setAppActionMenu(appId, menuMount);
+            } else {
+              reportLateCall('setHeaderActionMenu');
+            }
+          },
+        });
+
+        if (isEffectActive) {
+          unmountRef.current = appUnmount || null;
+        } else {
+          appUnmount?.();
+        }
       } catch (e) {
-        setError(e);
+        if (isEffectActive) {
+          setError(e);
+        }
         // eslint-disable-next-line no-console
         console.error(e);
       } finally {
-        if (elementRef.current) {
+        if (isEffectActive && elementRef.current) {
           setShowSpinner(false);
         }
-        setIsMounting(false);
+        releaseMounting();
       }
     };
 
     mount();
 
     return () => {
+      releaseMounting();
       setAppNotFoundState(false);
+      // the app's own unmount may still clear its leave handler and header menu
       unmount();
+      isEffectActive = false;
     };
   }, [
     appId,
@@ -127,6 +175,7 @@ export const AppContainer: FC<Props> = ({
     appPath,
     setIsMounting,
     setAppNotFoundState,
+    onLateAppCall,
     theme$,
   ]);
 
