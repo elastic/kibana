@@ -16,6 +16,7 @@ describe('getRspackDependencyPaths', () => {
     expect(paths).toEqual([
       '/bundles/kbn-ui-shared-deps-npm/kbn-ui-shared-deps-npm.dll.js',
       '/bundles/kbn-ui-shared-deps-src/kbn-ui-shared-deps-src.js',
+      '/bundles/kbn-ui-shared-deps-src/kbn-ui-shared-deps-src-heavy.js',
       '/bundles/chunk-abc.js',
       '/bundles/kibana.bundle.js',
     ]);
@@ -27,6 +28,7 @@ describe('getRspackDependencyPaths', () => {
     expect(paths).toEqual([
       '/bundles/kbn-ui-shared-deps-npm/kbn-ui-shared-deps-npm.dll.js',
       '/bundles/kbn-ui-shared-deps-src/kbn-ui-shared-deps-src.js',
+      '/bundles/kbn-ui-shared-deps-src/kbn-ui-shared-deps-src-heavy.js',
       '/bundles/kibana.bundle.js',
     ]);
   });
@@ -53,11 +55,23 @@ describe('getRspackDependencyPaths', () => {
     expect(paths).toEqual([
       '/bundles/kbn-ui-shared-deps-npm/kbn-ui-shared-deps-npm.dll.js',
       '/bundles/kbn-ui-shared-deps-src/kbn-ui-shared-deps-src.js',
+      '/bundles/kbn-ui-shared-deps-src/kbn-ui-shared-deps-src-heavy.js',
       '/bundles/chunk-1.js',
       '/bundles/chunk-2.js',
       '/bundles/kibana.bundle.js',
       '/plugins/a/a.plugin.js',
       '/plugins/b/b.plugin.js',
+    ]);
+  });
+
+  it('loads the editor dependency stubs instead of the editor dependencies on anonymous pages', () => {
+    const paths = getRspackDependencyPaths('/bundles', [], [], true);
+
+    expect(paths).toEqual([
+      '/bundles/kbn-ui-shared-deps-npm/kbn-ui-shared-deps-npm.dll.js',
+      '/bundles/kbn-ui-shared-deps-src/kbn-ui-shared-deps-src.js',
+      '/bundles/kbn-ui-shared-deps-src/kbn-ui-shared-deps-src-heavy-stub.js',
+      '/bundles/kibana.bundle.js',
     ]);
   });
 });
