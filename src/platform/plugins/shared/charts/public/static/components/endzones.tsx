@@ -10,7 +10,7 @@
 import type { FC } from 'react';
 import React from 'react';
 import type { unitOfTime } from 'moment';
-import moment from 'moment';
+import moment from 'moment-timezone';
 
 import type {
   TooltipValue,
@@ -31,6 +31,10 @@ interface EndzonesProps {
   interval: number;
   domainMin: number;
   domainMax: number;
+  /** Real start of the last bucket for `isFullBin` shading; defaults to `domainMax`. */
+  lastBucketStart?: number;
+  /** Calendar/DST-aware end of the last bucket; defaults to `domainMax + interval`. */
+  lastBucketEnd?: number;
   hideTooltips?: boolean;
   /**
    * used to toggle full bin endzones for multiple non-stacked bars
@@ -45,6 +49,8 @@ export const Endzones: FC<EndzonesProps> = ({
   interval,
   domainMin,
   domainMax,
+  lastBucketStart,
+  lastBucketEnd,
   hideTooltips = true,
   isFullBin = false,
 }) => {
@@ -65,10 +71,11 @@ export const Endzones: FC<EndzonesProps> = ({
     });
   }
 
-  if (domainEnd - interval < domainMax) {
+  const rightBound = lastBucketEnd ?? domainMax + interval;
+  if (domainEnd < rightBound) {
     rectAnnotations.push({
       coordinates: {
-        x0: isFullBin ? domainMax : domainEnd,
+        x0: isFullBin ? (lastBucketStart ?? domainMax) : domainEnd,
       },
     });
   }
@@ -122,7 +129,7 @@ const getIntervalInMs = (
  * @param timeZone
  */
 export const getAdjustedInterval = (
-  xValues: number[],
+  xValues: readonly number[],
   esValue: number,
   esUnit: unitOfTime.Base,
   timeZone: string
