@@ -258,10 +258,11 @@ describe('generateConfigSchema', () => {
       .filter(isConnectorSpec)
       .filter(isDualConnectorSpec);
 
-    it('covers the 5 dual specs', () => {
+    it('covers the 7 dual specs', () => {
       expect(dualSpecs.map((spec) => spec.metadata.id).sort()).toEqual([
         '.datadog',
         '.github',
+        '.grafana',
         '.microsoft-teams',
         '.servicenow_search',
         '.slack2',
