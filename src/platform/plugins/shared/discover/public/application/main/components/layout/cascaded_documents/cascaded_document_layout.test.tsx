@@ -8,7 +8,7 @@
  */
 
 import React, { type ComponentProps, type ForwardedRef, type ReactNode } from 'react';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import type { AggregateQuery } from '@kbn/es-query';
 import { dataViewWithTimefieldMock } from '../../../../../__mocks__/data_view_with_timefield';
 import { CascadedDocumentsProvider } from './cascaded_documents_provider';
@@ -19,6 +19,7 @@ import type { DataTableRecord } from '@kbn/discover-utils';
 import type { ESQLStatsQueryMeta } from '@kbn/esql-utils';
 import type { DataCascade, DataCascadeImplRef } from '@kbn/shared-ux-document-data-cascade';
 import type { ESQLDataGroupNode } from './blocks/types';
+import type { useEsqlDataCascadeRowHeaderComponents } from './blocks';
 import { DiscoverToolkitTestProvider } from '../../../../../__mocks__/test_provider';
 import { createDiscoverServicesMock } from '../../../../../__mocks__/services';
 import { getDiscoverInternalStateMock } from '../../../../../__mocks__/discover_state.mock';
@@ -68,6 +69,18 @@ jest.mock('@kbn/esql-utils', () => ({
   isAggregateFilteringFunction: jest.fn().mockReturnValue(false),
 }));
 
+const mockGetHistogramComparison = jest.fn();
+const mockGetCascadeRowHeaderConfiguration = jest.fn();
+const mockHistogramAccessor = () => mockGetHistogramComparison;
+const mockHeaderAccessor = () => mockGetCascadeRowHeaderConfiguration;
+jest.mock('../../../../../context_awareness/hooks/use_profile_accessor', () => ({
+  useProfileAccessor: (key: string) => {
+    if (key === 'getHistogramComparison') return mockHistogramAccessor;
+    if (key === 'getCascadeRowHeaderConfiguration') return mockHeaderAccessor;
+    return <T,>(base: T) => base;
+  },
+}));
+
 jest.mock('@kbn/esql-utils/src/utils/cascaded_documents_helpers/utils', () => ({
   getStatsCommandToOperateOn: jest.fn().mockReturnValue(null),
 }));
@@ -87,6 +100,9 @@ jest.mock('@kbn/esql-language', () => {
 });
 
 const mockGetESQLStatsQueryMeta = jest.requireMock('@kbn/esql-utils').getESQLStatsQueryMeta;
+const mockUseEsqlDataCascadeRowHeaderComponents: jest.MockedFunction<
+  typeof useEsqlDataCascadeRowHeaderComponents
+> = jest.requireMock('./blocks').useEsqlDataCascadeRowHeaderComponents;
 
 const defaultQueryMeta: ESQLStatsQueryMeta = {
   groupByFields: [{ field: 'category', type: 'column' }],
@@ -134,6 +150,7 @@ const createWrapper = async (overrides?: Partial<CascadedDocumentsContext>) => {
     cascadedLeafDataSource: undefined,
     esqlQuery,
     esqlVariables: undefined,
+    histogramComparisonEnabled: false,
     timeRange: undefined,
     esqlApproximation: false,
     renderViewModeToggle: undefined,
@@ -268,6 +285,71 @@ describe('CascadedDocumentsLayout', () => {
           rowSelection: {},
         })
       );
+    });
+  });
+
+  describe('profile row headers', () => {
+    afterEach(() => {
+      mockGetHistogramComparison.mockReset();
+      mockGetCascadeRowHeaderConfiguration.mockReset();
+    });
+
+    it('passes the profile configuration and updates the active key on selection changes', async () => {
+      const key$ = new BehaviorSubject<string | undefined>(undefined);
+      const configureRow = jest.fn();
+      mockGetHistogramComparison.mockReturnValue({ key$ });
+      mockGetCascadeRowHeaderConfiguration.mockReturnValue(configureRow);
+      const { Wrapper, contextValue } = await createWrapper({ histogramComparisonEnabled: true });
+
+      render(
+        <Wrapper>
+          <CascadedDocumentsLayout {...defaultLayoutProps} />
+        </Wrapper>
+      );
+
+      expect(mockGetCascadeRowHeaderConfiguration).toHaveBeenCalledWith({
+        dataView: defaultLayoutProps.dataView,
+        timeFieldName: defaultLayoutProps.dataView.timeFieldName,
+        query: contextValue.esqlQuery,
+        esqlVariables: contextValue.esqlVariables,
+        isHistogramComparisonAvailable: true,
+      });
+      expect(mockUseEsqlDataCascadeRowHeaderComponents.mock.lastCall?.[4]).toBe(configureRow);
+      for (const key of ['first', 'second', undefined]) {
+        act(() => key$.next(key));
+        expect(mockUseEsqlDataCascadeRowHeaderComponents.mock.lastCall?.[5]).toBe(key);
+      }
+      expect(mockGetCascadeRowHeaderConfiguration).toHaveBeenCalledTimes(1);
+    });
+
+    it('still allows other profile actions when the histogram cannot show a comparison', async () => {
+      const configureRow = jest.fn();
+      mockGetCascadeRowHeaderConfiguration.mockReturnValue(configureRow);
+      const { Wrapper } = await createWrapper({ histogramComparisonEnabled: false });
+
+      render(
+        <Wrapper>
+          <CascadedDocumentsLayout {...defaultLayoutProps} />
+        </Wrapper>
+      );
+
+      expect(mockGetCascadeRowHeaderConfiguration).toHaveBeenCalledWith(
+        expect.objectContaining({ isHistogramComparisonAvailable: false })
+      );
+      expect(mockUseEsqlDataCascadeRowHeaderComponents.mock.lastCall?.[4]).toBe(configureRow);
+    });
+
+    it('does not offer a comparison when the query is not supported', async () => {
+      const { Wrapper } = await createWrapper({ histogramComparisonEnabled: true });
+
+      render(
+        <Wrapper>
+          <CascadedDocumentsLayout {...defaultLayoutProps} />
+        </Wrapper>
+      );
+
+      expect(mockUseEsqlDataCascadeRowHeaderComponents.mock.lastCall?.[4]).toBeUndefined();
+      expect(mockUseEsqlDataCascadeRowHeaderComponents.mock.lastCall?.[5]).toBeUndefined();
     });
   });
 });

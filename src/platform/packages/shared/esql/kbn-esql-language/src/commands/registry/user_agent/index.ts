@@ -27,6 +27,7 @@ export const userAgentCommand = {
   methods: userAgentCommandMethods,
   metadata: {
     docPreserving: true,
+    supportsDocumentRecount: true,
     preview: true,
     description: i18n.translate('esqlLanguage.esql.definitions.userAgentDoc', {
       defaultMessage:

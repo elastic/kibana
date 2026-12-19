@@ -25,6 +25,7 @@ export const whereCommand = {
   methods: whereCommandMethods,
   metadata: {
     docPreserving: true,
+    supportsDocumentRecount: true,
     description: i18n.translate('esqlLanguage.esql.definitions.whereDoc', {
       defaultMessage:
         'Uses "predicate-expressions" to filter search results. A predicate expression, when evaluated, returns TRUE or FALSE. The where command only returns the results that evaluate to TRUE. For example, to filter results for a specific field value',

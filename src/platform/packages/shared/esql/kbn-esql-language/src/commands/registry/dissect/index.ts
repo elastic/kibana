@@ -27,6 +27,7 @@ export const dissectCommand = {
   methods: dissectCommandMethods,
   metadata: {
     docPreserving: true,
+    supportsDocumentRecount: true,
     description: i18n.translate('esqlLanguage.esql.definitions.dissectDoc', {
       defaultMessage:
         'Extracts multiple string values from a single string input, based on a pattern',

@@ -11,6 +11,7 @@ import type { DataView, DataViewField, DataViewSpec } from '@kbn/data-views-plug
 import type { DataSource } from '@kbn/data-source';
 import type { ESQLControlVariable } from '@kbn/esql-types';
 import type { Datatable } from '@kbn/expressions-plugin/common';
+import type { DataCascadeRowProps } from '@kbn/shared-ux-document-data-cascade';
 import type {
   CustomCellRenderer,
   DataGridDensity,
@@ -23,8 +24,10 @@ import type { AppMenuRegistry, DataTableRecord } from '@kbn/discover-utils';
 import type { CellAction, CellActionExecutionContext, CellActionsData } from '@kbn/cell-actions';
 import type { EuiIconType } from '@elastic/eui/src/components/icon/icon';
 import type { AggregateQuery, Filter, ProjectRouting, Query, TimeRange } from '@kbn/es-query';
+import type { Observable } from 'rxjs';
 import type { OmitIndexSignature } from 'type-fest';
 import type { DocViewRenderProps } from '@kbn/unified-doc-viewer/types';
+import type { UnifiedHistogramChartProps } from '@kbn/unified-histogram';
 import type {
   ChartSectionProps,
   UnifiedHistogramTopPanelHeightContext,
@@ -32,7 +35,9 @@ import type {
 import type { TypedLensByValueInput } from '@kbn/lens-plugin/public';
 import type { RestorableStateProviderProps } from '@kbn/restorable-state';
 import type { DiscoverDataSource } from '../../common/data_sources';
+import type { FetchEsqlParams, fetchEsql } from '../application/main/data_fetching/fetch_esql';
 import type { DiscoverAppState } from '../application/main/state_management/redux';
+import type { SparklineComparison } from './profile_providers/common/sparkline_data_source_profile/sparkline_chart';
 
 export type UpdateESQLQueryFn = (queryOrUpdater: string | ((prevQuery: string) => string)) => void;
 
@@ -329,6 +334,10 @@ export interface CellRenderersExtensionParams {
    * True while the grid's primary search is in flight.
    */
   isDataLoading?: boolean;
+  /**
+   * True when the grid offers a histogram comparison for its rows.
+   */
+  histogramComparisonEnabled?: boolean;
 }
 
 /**
@@ -343,7 +352,54 @@ export interface RowControlsExtensionParams {
    * The current query
    */
   query?: DiscoverAppState['query'];
+  /**
+   * ES|QL variables for the current query. Needed to build a comparison filter that matches the grid.
+   */
+  esqlVariables?: ESQLControlVariable[];
+  /**
+   * False when the ungrouped grid should not offer a histogram comparison, for example while the
+   * chart is unavailable, hidden, or replaced, a breakdown is set, or the grouped layout is shown.
+   */
+  histogramComparisonEnabled?: boolean;
 }
+
+export type HistogramComparison = NonNullable<UnifiedHistogramChartProps['comparison']> & {
+  /** Removes only the Inspector requests made by this comparison. */
+  removeRequests: () => void;
+};
+
+export type HistogramComparisonFetchEsql = (
+  params: Omit<FetchEsqlParams, 'data' | 'uiSettings' | 'scopedProfilesManager'>
+) => ReturnType<typeof fetchEsql>;
+
+/** Inputs the chart uses to decide whether the current selection still applies. */
+export interface HistogramComparisonContext {
+  query?: DiscoverAppState['query'];
+  esqlVariables?: ESQLControlVariable[];
+  timeFieldName?: string;
+  isHistogramComparisonAvailable: boolean;
+}
+
+export interface HistogramComparisonController {
+  key$: Observable<string | undefined>;
+  getComparison$: (
+    execute: HistogramComparisonFetchEsql
+  ) => Observable<HistogramComparison | undefined>;
+}
+
+/** Resolves profile actions and sparkline emphasis for a single group header. */
+export type CascadeRowHeaderConfiguration = (row: {
+  id: string;
+  column: string;
+  value: string;
+  isMobile: boolean;
+  comparisonKey?: string;
+}) => {
+  additionalActions?: ReturnType<
+    NonNullable<DataCascadeRowProps<{ id: string }, DataTableRecord>['rowHeaderActions']>
+  >;
+  sparklineComparison?: SparklineComparison;
+};
 
 /**
  * Metadata passed to Discover cell actions
@@ -526,6 +582,13 @@ export interface Profile {
   getChartSectionConfiguration: () => ChartSectionConfiguration;
 
   /**
+   * Provides a count series for the default document-count histogram and its row controls.
+   */
+  getHistogramComparison: (
+    params: HistogramComparisonContext
+  ) => HistogramComparisonController | undefined;
+
+  /**
    * Data grid
    */
 
@@ -553,6 +616,11 @@ export interface Profile {
   getRowAdditionalLeadingControls: (
     params: RowControlsExtensionParams
   ) => UnifiedDataTableProps['rowAdditionalLeadingControls'] | undefined;
+
+  /** Configures group headers once per cascade, before resolving individual rows. */
+  getCascadeRowHeaderConfiguration: (
+    params: HistogramComparisonContext & { dataView: DataView }
+  ) => CascadeRowHeaderConfiguration | undefined;
 
   /**
    * Gets additional cell actions to show within expanded cell popovers in the data grid

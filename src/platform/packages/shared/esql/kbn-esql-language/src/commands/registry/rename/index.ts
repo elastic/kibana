@@ -27,6 +27,7 @@ export const renameCommand = {
   methods: renameCommandMethods,
   metadata: {
     docPreserving: true,
+    supportsDocumentRecount: true,
     description: i18n.translate('esqlLanguage.esql.definitions.renameDoc', {
       defaultMessage: 'Renames an old column to a new one',
     }),

@@ -31,6 +31,7 @@ import {
   EuiWrappingPopover,
   copyToClipboard,
   useEuiTheme,
+  useIsWithinMaxBreakpoint,
 } from '@elastic/eui';
 import { NumberBadge, type DataCascadeRowProps } from '@kbn/shared-ux-document-data-cascade';
 import { FormattedMessage } from '@kbn/i18n-react';
@@ -47,6 +48,7 @@ import type { ESQLControlVariable } from '@kbn/esql-types';
 import type { DataTableRecord } from '@kbn/discover-utils';
 import { getFieldTerminals } from '@kbn/esql-utils/src/utils/esql_fields_utils';
 import { SparklineRenderer } from '../../../../../../context_awareness/profile_providers/common/sparkline_data_source_profile/sparkline_cell_renderer';
+import type { CascadeRowHeaderConfiguration } from '../../../../../../context_awareness/types';
 import { type UpdateESQLQueryFn } from '../../../../../../context_awareness';
 import { MAX_AGGREGATE_FILTER_VALUES } from '../cascaded_documents_provider';
 import { getPatternCellRenderer } from '../../../../../../context_awareness/profile_providers/common/patterns_data_source_profile/pattern_cell_renderer';
@@ -402,10 +404,18 @@ export function useEsqlDataCascadeRowHeaderComponents(
   editorQueryMeta: ESQLStatsQueryMeta,
   selectedColumns: string[],
   togglePopover: ReturnType<typeof useEsqlDataCascadeRowActionHelpers>['togglePopover'],
-  columnTypes: Map<string, 'number' | 'array'>
+  columnTypes: Map<string, 'number' | 'array'>,
+  configureRow?: CascadeRowHeaderConfiguration,
+  comparisonKey?: string
 ) {
   const { euiTheme } = useEuiTheme();
+  const isMobile = useIsWithinMaxBreakpoint('m');
   const services = useDiscoverServices();
+  const getRowConfiguration = useCallback(
+    ({ id, groupColumn, groupValue }: ESQLDataGroupNode) =>
+      configureRow?.({ id, column: groupColumn, value: groupValue, isMobile, comparisonKey }),
+    [comparisonKey, configureRow, isMobile]
+  );
   const aggregateColumnIdentifiers = useMemo(() => {
     return new Set(editorQueryMeta.appliedFunctions.map(({ identifier }) => identifier));
   }, [editorQueryMeta.appliedFunctions]);
@@ -472,7 +482,11 @@ export function useEsqlDataCascadeRowHeaderComponents(
             return (
               <EuiFlexGroup alignItems="stretch" gutterSize="s" responsive={false}>
                 <EuiFlexItem grow={false} css={{ width: '100px', minHeight: euiTheme.size.l }}>
-                  <SparklineRenderer charts={services.charts} values={aggregatedValue} />
+                  <SparklineRenderer
+                    charts={services.charts}
+                    comparison={getRowConfiguration(rowData)?.sparklineComparison}
+                    values={aggregatedValue}
+                  />
                 </EuiFlexItem>
               </EuiFlexGroup>
             );
@@ -523,6 +537,7 @@ export function useEsqlDataCascadeRowHeaderComponents(
       columnTypes,
       editorQueryMeta,
       euiTheme.size.l,
+      getRowConfiguration,
       selectedColumns,
       services.charts,
     ]
@@ -534,21 +549,22 @@ export function useEsqlDataCascadeRowHeaderComponents(
     ({ rowData, nodePath }) => {
       const groupId = nodePath[nodePath.length - 1];
       const groupValue = rowData.groupValue;
+      const contextAction = {
+        iconType: 'boxesVertical',
+        'aria-label': `${rowData.id}-cascade-row-actions`,
+        'data-test-subj': `${rowData.id}-dscCascadeRowContextActionButton`,
+        onClick: togglePopover?.bind({
+          groupId,
+          groupValue,
+          aggregatedValues: rowData.aggregatedValues,
+        }),
+      };
 
-      return [
-        {
-          iconType: 'boxesVertical',
-          'aria-label': `${rowData.id}-cascade-row-actions`,
-          'data-test-subj': `${rowData.id}-dscCascadeRowContextActionButton`,
-          onClick: togglePopover?.bind({
-            groupId,
-            groupValue,
-            aggregatedValues: rowData.aggregatedValues,
-          }),
-        },
-      ];
+      // The cascade moves every action into an overflow menu on mobile, where the unlabeled row menu can't open.
+      const actions = isMobile ? undefined : getRowConfiguration(rowData)?.additionalActions;
+      return actions?.length ? [...actions, contextAction] : [contextAction];
     },
-    [togglePopover]
+    [getRowConfiguration, isMobile, togglePopover]
   );
 
   return useMemo(
