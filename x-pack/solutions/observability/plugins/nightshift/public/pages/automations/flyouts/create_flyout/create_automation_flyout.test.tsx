@@ -41,10 +41,10 @@ const mockUseCreateAutomation = useCreateAutomation as jest.Mock;
 const onClose = jest.fn();
 const onCreated = jest.fn();
 
-const renderFlyout = (props: Partial<React.ComponentProps<typeof CreateAutomationFlyout>> = {}) =>
+const renderFlyout = () =>
   render(
     <I18nProvider>
-      <CreateAutomationFlyout onClose={onClose} onCreated={onCreated} {...props} />
+      <CreateAutomationFlyout onClose={onClose} onCreated={onCreated} />
     </I18nProvider>
   );
 
@@ -130,17 +130,30 @@ describe('CreateAutomationFlyout', () => {
     fireEvent.click(screen.getByTestId('submitAutomation'));
     expect(mutate).toHaveBeenCalledWith(
       expect.objectContaining({
-        trigger: { rows: [{ kind: 'alert', ruleNames: ['Universal CPU'], severities: ['high'] }] },
+        trigger: {
+          rows: [
+            {
+              kind: 'alert',
+              ruleNames: ['Universal CPU'],
+              severities: ['high'],
+            },
+          ],
+        },
       }),
       expect.any(Object)
     );
   });
 
-  it('creates a disabled alert automation with tags, instructions, and daily limit', async () => {
+  it('creates a disabled alert automation filtered to the significant events source', async () => {
     renderFlyout();
     rename('  Alert triage  ');
     addTag('oncall');
     await addTrigger('Alert triggered');
+    fireEvent.click(screen.getByTestId('automationAlertSources'));
+    fireEvent.click(
+      within(screen.getByTestId('automationAlertSourcesInput')).getByRole('combobox')
+    );
+    fireEvent.click(await screen.findByRole('option', { name: 'Significant events' }));
     fireEvent.change(screen.getByTestId('automationInstructions'), {
       target: { value: 'Find the root cause' },
     });
@@ -153,7 +166,15 @@ describe('CreateAutomationFlyout', () => {
           name: 'Alert triage',
           tags: ['oncall'],
           isEnabled: false,
-          trigger: { rows: [{ kind: 'alert' }] },
+          trigger: {
+            rows: [
+              {
+                kind: 'alert',
+                alertSources: ['elastic.significant_events'],
+                alertSourceMode: 'include',
+              },
+            ],
+          },
           execution: { promptTemplate: 'Find the root cause' },
           completions: [],
           runtime: { dailyDispatchLimit: 20 },
@@ -163,6 +184,31 @@ describe('CreateAutomationFlyout', () => {
     );
     mutate.mock.calls[0][1].onSuccess({ id: 'created-1' });
     expect(onCreated).toHaveBeenCalledWith('created-1');
+  });
+
+  it('saves and enables the dedicated significant event trigger from the picker', async () => {
+    renderFlyout();
+    rename('Significant event triage');
+    await addTrigger('Significant event raised');
+
+    expect(screen.queryByTestId('automationRulePicker')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('automationAlertSources')).not.toBeInTheDocument();
+    expect(screen.getByTestId('automationDailyLimit')).toBeInTheDocument();
+    const severity = screen.getByRole('button', { name: 'Significant event severity' });
+    fireEvent.click(severity);
+    expect(screen.queryByRole('option', { name: 'Info' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('option', { name: 'High' }));
+    fireEvent.click(severity);
+    fireEvent.click(screen.getByTestId('submitAndEnableAutomation'));
+
+    expect(mutate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        isEnabled: true,
+        trigger: { rows: [{ kind: 'significant_event', severities: ['high'] }] },
+        runtime: { dailyDispatchLimit: 20 },
+      }),
+      expect.any(Object)
+    );
   });
 
   it('shows missing scheduled instructions and name on save without disabling the buttons', async () => {

@@ -45,7 +45,7 @@ const comboInput = () =>
   within(screen.getByTestId('automationAlertSourcesInput')).getByRole('combobox');
 
 describe('alertSourcePillLabel', () => {
-  it('reads "any source" when nothing is selected', () => {
+  it('shows any source when no sources are selected', () => {
     expect(alertSourcePillLabel(alertTrigger())).toBe('any source');
   });
 
