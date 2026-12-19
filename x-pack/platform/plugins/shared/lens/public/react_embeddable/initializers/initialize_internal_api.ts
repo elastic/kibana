@@ -15,6 +15,7 @@ import type {
   LensInternalApi,
   LensOverrides,
   LensRuntimeState,
+  TypedLensSerializedState,
   VisualizationContext,
   UserMessage,
 } from '@kbn/lens-common';
@@ -76,6 +77,9 @@ export function initializeInternalApi(
     : new BehaviorSubject<ESQLControlVariable[]>([]);
 
   const isEditingInProgress$ = new BehaviorSubject<boolean>(false);
+  const starterConfigRequest$ = new BehaviorSubject<
+    TypedLensSerializedState['attributes'] | undefined
+  >(undefined);
 
   // No need to expose anything at public API right now, that would happen later on
   // where each initializer will pick what it needs and publish it
@@ -91,6 +95,9 @@ export function initializeInternalApi(
     expressionAbortController$,
     renderCount$,
     isNewlyCreated$,
+    starterConfigRequest$,
+    requestStarterConfig: (attributes: TypedLensSerializedState['attributes']) =>
+      starterConfigRequest$.next(attributes),
     dataSources$,
     blockingError$,
     messages$,

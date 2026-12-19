@@ -23,12 +23,18 @@ import type { PanelManagementApi } from './panel_management';
 import { getStateManagementForInlineEditing } from './state_management';
 import { saveUserChartTypeToSessionStorage } from '../../chart_type_session_storage';
 import type { LensEmbeddableStartServices } from '../types';
+import { StarterConfigEditor } from './dsl_create/starter_config_editor';
 
 export function prepareInlineEditPanel(
   initialState: LensRuntimeState,
   getState: GetStateType,
   updateState: (newState: Pick<LensRuntimeState, 'attributes' | 'ref_id'>) => void,
-  { dataLoading$, isNewlyCreated$ }: Pick<LensInternalApi, 'dataLoading$' | 'isNewlyCreated$'>,
+  {
+    dataLoading$,
+    isNewlyCreated$,
+    starterConfigRequest$,
+  }: Pick<LensInternalApi, 'dataLoading$' | 'isNewlyCreated$'> &
+    Partial<Pick<LensInternalApi, 'starterConfigRequest$'>>,
   panelManagementApi: PanelManagementApi,
   inspectorApi: LensInspectorAdapters,
   {
@@ -113,10 +119,10 @@ export function prepareInlineEditPanel(
       panelManagementApi.isEditingEnabled() &&
       navigateToLensEditor;
 
-    return (
+    const renderEditor = (editorAttributes: TypedLensSerializedState['attributes']) => (
       <Component
         closeFlyout={closeFlyout}
-        attributes={attributes}
+        attributes={editorAttributes}
         updateByRefInput={updateByRefInput}
         updatePanelState={updatePanelState}
         updateSuggestion={updateSuggestion}
@@ -166,5 +172,19 @@ export function prepareInlineEditPanel(
         applyButtonLabel={applyButtonLabel}
       />
     );
+
+    if (isNewPanel && initialState.newPanelType === 'dsl') {
+      // The panel empty state can pick a starter config while the editor is open
+      return (
+        <StarterConfigEditor
+          initialAttributes={attributes}
+          starterConfigRequest$={starterConfigRequest$}
+          renderEditor={renderEditor}
+          onConfigSelected={updateSuggestion}
+        />
+      );
+    }
+
+    return renderEditor(attributes);
   };
 }
