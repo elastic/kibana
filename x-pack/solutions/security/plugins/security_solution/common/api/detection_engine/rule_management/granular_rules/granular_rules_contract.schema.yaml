@@ -60,6 +60,8 @@ components:
         - lastRunOutcome
         - isCustomized
         - type
+        - severity
+        - source
 
 
     SearchRulesAggregations:
