@@ -6,7 +6,9 @@
  * your election, the "Elastic License 2.0", the "GNU Affero General Public
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
+import { useState } from 'react';
 import type { monaco } from '@kbn/code-editor';
+import type { OptionsListESQLControlState } from '@kbn/controls-schemas';
 import type { ESQLControlVariable } from '@kbn/esql-types';
 import { ESQLVariableType, VariableNamePrefix } from '@kbn/esql-types';
 import { TIME_SPAN_UNITS } from '@elastic/esql';
@@ -195,4 +197,45 @@ export const checkVariableExistence = (
     }
     return false;
   });
+};
+
+/** Selection a control is saved with: a control that allows "Any" keeps its selection or starts with none, any other selects the first option. */
+export const getSelectedOptions = (
+  availableOptions: string[],
+  allowAny: boolean,
+  singleSelect: boolean,
+  initialState?: OptionsListESQLControlState
+): string[] => {
+  if (!allowAny) {
+    return [availableOptions[0]];
+  }
+  const kept = (initialState?.selected_options ?? []).filter((option) =>
+    availableOptions.includes(option)
+  );
+  return singleSelect ? kept.slice(0, 1) : kept;
+};
+
+/**
+ * State of the "Allow Any" switch of a control form. A control being edited keeps what it was saved with.
+ * @param isSupported Whether the variable type takes "Any" at all.
+ * @param isSupportedInQuery Whether the query the control is created from takes it; `undefined` without a query.
+ */
+export const useAllowAny = ({
+  isSupported,
+  isSupportedInQuery,
+  initialState,
+}: {
+  isSupported: boolean;
+  isSupportedInQuery: boolean | undefined;
+  initialState?: OptionsListESQLControlState;
+}) => {
+  const [isEnabled, setIsEnabled] = useState<boolean>(
+    initialState ? Boolean(initialState.allow_any) : true
+  );
+  const isDisabled = isSupportedInQuery === false;
+  return {
+    allowAny: isSupported && isEnabled && !isDisabled,
+    isAllowAnyDisabled: isDisabled,
+    setAllowAny: setIsEnabled,
+  };
 };

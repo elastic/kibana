@@ -24,6 +24,7 @@ export { getDocumentHighlightItems } from './document_highlight';
 
 // Validation function
 export { validateQuery } from './validation/validation';
+export { isAnySupportedForVariable, getAnyOperatorsText } from './validation/any_param';
 export type { ValidationOptions } from './validation/types';
 
 // Code actions (quick fixes)

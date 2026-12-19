@@ -66,6 +66,16 @@ function getMessageAndTypeFromId<K extends ErrorTypes>({
         type: 'warning',
         underlinedWarning: true,
       };
+    case 'anyParamUnsupported':
+      return {
+        message: i18n.translate('esqlLanguage.esql.validation.anyParamUnsupported', {
+          defaultMessage:
+            'The control for {name} can be cleared, but the query fails here when nothing is selected. Use {operators} in a WHERE command, or turn off {isMultiValue, select, true {Make selections optional} other {Make selection optional}}.',
+          values: { name: out.name, operators: out.operators, isMultiValue: out.isMultiValue },
+        }),
+        type: 'warning',
+        underlinedWarning: true,
+      };
     case 'unknownIndex':
       return {
         message: i18n.translate('esqlLanguage.esql.validation.unknownIndex', {

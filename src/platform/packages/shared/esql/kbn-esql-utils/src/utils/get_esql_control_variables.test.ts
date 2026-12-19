@@ -27,6 +27,31 @@ describe('getESQLControlVariablesFromState', () => {
     ).toEqual([{ key: 'host', value: 'web-1', type: 'values' }]);
   });
 
+  it('publishes the "Any" value for a control that allows it and has no selection', () => {
+    expect(
+      getESQLControlVariablesFromState([
+        { variable_name: 'host', variable_type: 'values', selected_options: [], allow_any: true },
+        {
+          variable_name: 'hosts',
+          variable_type: 'multi_values',
+          selected_options: [],
+          single_select: false,
+          allow_any: true,
+        },
+        {
+          variable_name: 'os',
+          variable_type: 'values',
+          selected_options: ['linux'],
+          allow_any: true,
+        },
+      ])
+    ).toEqual([
+      { key: 'host', value: '__ANY__', type: 'values', meta: { allowsAny: true } },
+      { key: 'hosts', value: '__ANY__', type: 'multi_values', meta: { allowsAny: true } },
+      { key: 'os', value: 'linux', type: 'values', meta: { allowsAny: true } },
+    ]);
+  });
+
   it('treats a control as single-select unless it says otherwise', () => {
     expect(
       getESQLControlVariablesFromState([

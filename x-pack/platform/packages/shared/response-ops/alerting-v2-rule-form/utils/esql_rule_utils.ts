@@ -6,7 +6,7 @@
  */
 
 import { esql, Walker, Parser } from '@elastic/esql';
-import { ESQLVariableType, type ESQLControlVariable } from '@kbn/esql-types';
+import { ESQL_ANY_VALUE, ESQLVariableType, type ESQLControlVariable } from '@kbn/esql-types';
 import { RESERVED_ESQL_PARAMS } from '@kbn/alerting-v2-constants';
 
 type ComposerParamValue = string | number | Array<string | number>;
@@ -29,6 +29,10 @@ export interface InlineEsqlVariablesResult {
  * mode — a string value gets quoted and breaks the query.
  */
 export const esqlControlVariableIsComposerInlinable = (v: ESQLControlVariable): boolean => {
+  // "Any" only has its meaning as a parameter value; inlined it is a plain string that matches nothing
+  if (v.value === ESQL_ANY_VALUE) {
+    return false;
+  }
   switch (v.type) {
     case ESQLVariableType.TIME_LITERAL:
       return false;

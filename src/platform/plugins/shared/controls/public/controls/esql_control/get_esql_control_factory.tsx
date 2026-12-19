@@ -201,14 +201,13 @@ export const getESQLControlFactory = <
         makeSelection(key?: string) {
           if (!key) return;
           const singleSelect = selections.api.singleSelect$.value;
+          const allowAny = selections.api.allowAny$.value;
+          const current = componentApi.selectedOptions$.value || [];
+          const isSelected = current.includes(key);
           if (singleSelect) {
-            selections.internalApi.setSelectedOptions([key]);
+            selections.internalApi.setSelectedOptions(isSelected && allowAny ? [] : [key]);
           } else {
-            // Get current selection state, not initial state
-            const current = componentApi.selectedOptions$.value || [];
-            const isSelected = current.includes(key);
-            // Don't allow empty selections until "ANY" value is supported: https://github.com/elastic/elasticsearch/issues/136735
-            if (isSelected && current.length === 1) {
+            if (isSelected && current.length === 1 && !allowAny) {
               return;
             }
             const newSelection = isSelected ? current.filter((k) => k !== key) : [...current, key];
@@ -237,7 +236,9 @@ export const getESQLControlFactory = <
           selections.internalApi.setSelectedOptions(keys);
         },
         deselectAll: () => {
-          // Don't allow empty selections until "ANY" value is supported: https://github.com/elastic/elasticsearch/issues/136735
+          if (selections.api.allowAny$.value) {
+            selections.internalApi.setSelectedOptions([]);
+          }
         },
       };
 
@@ -247,6 +248,7 @@ export const getESQLControlFactory = <
         api,
         Component: () => {
           const viewMode = useStateFromPublishingSubject(viewMode$);
+          const allowAny = useStateFromPublishingSubject(selections.api.allowAny$);
 
           useEffect(() => {
             return () => {
@@ -265,7 +267,9 @@ export const getESQLControlFactory = <
                   hide_exclude: true,
                   hide_exists: true,
                   hide_sort: true,
-                  placeholder: VariableControlsStrings.emptySelectionPlaceholder,
+                  placeholder: allowAny
+                    ? undefined
+                    : VariableControlsStrings.emptySelectionPlaceholder,
                   isInteractive: viewMode !== 'non-interactive',
                 },
                 customStrings: {
@@ -275,11 +279,7 @@ export const getESQLControlFactory = <
                 },
               }}
             >
-              <OptionsListControl
-                // Don't allow empty selections until "ANY" value is supported: https://github.com/elastic/elasticsearch/issues/136735
-                disableMultiValueEmptySelection={true}
-                isPinned={isPinned}
-              />
+              <OptionsListControl disableMultiValueEmptySelection={!allowAny} isPinned={isPinned} />
             </OptionsListControlContext.Provider>
           );
         },

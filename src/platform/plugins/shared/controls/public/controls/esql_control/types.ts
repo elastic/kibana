@@ -30,11 +30,13 @@ import type { SettersOf, SubjectsOf } from '@kbn/presentation-publishing/state_m
 import type { initializeLabelManager } from '../control_labels';
 import type { TemporaryState } from '../data_controls/options_list_control/temporay_state_manager';
 import type { OptionsListPublishesOptions, OptionsListSelectionsApi } from '../types';
+import type { CanClearSelections } from '../../types';
 
 export type ESQLControlApi<State> = DefaultEmbeddableApi<
   State extends { control_type: 'STATIC_VALUES' } ? StaticESQLControl : QueryESQLControl
 > &
   CanCancelRequests &
+  CanClearSelections &
   PublishesESQLVariable &
   PublishesUnsavedChanges &
   PublishesRelatedPanels &

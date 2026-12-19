@@ -22,6 +22,7 @@ import {
 } from '@kbn/esql-types';
 import type { OptionsListESQLControlState } from '@kbn/controls-schemas';
 import { getValuesFromQueryField } from '@kbn/esql-utils';
+import { isAnySupportedForVariable } from '@kbn/esql-language';
 import { getVariableNamePrefix } from '@kbn/esql-controls-utils';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
 import type { monaco } from '@kbn/code-editor';
@@ -121,6 +122,16 @@ export function ESQLControlsFlyout({
   );
   const [variableName, setVariableName] = useState(suggestedVariableName);
   const [variableType, setVariableType] = useState<ESQLVariableType>(initialVariableType);
+
+  const isAnySupportedInQuery = useMemo(() => {
+    if (isControlInEditMode || !cursorPosition) {
+      return undefined;
+    }
+    return isAnySupportedForVariable(
+      updateQueryStringWithVariable(queryString, variableName, cursorPosition),
+      variableName
+    );
+  }, [cursorPosition, isControlInEditMode, queryString, variableName]);
 
   const [isValid, setIsValid] = useState(false);
   const [controlState, setControlState] = useState<OptionsListESQLControlState | undefined>(
@@ -236,6 +247,7 @@ export function ESQLControlsFlyout({
         valuesRetrieval={valuesField}
         timeRange={timeRange}
         esqlVariables={esqlVariables}
+        isAnySupportedInQuery={isAnySupportedInQuery}
       />
     ) : (
       <IdentifierControlForm

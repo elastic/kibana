@@ -37,6 +37,21 @@ describe('esqlControlVariableIsComposerInlinable', () => {
     ).toBe(true);
   });
 
+  it('returns false for a variable on "Any", which only works as a parameter', () => {
+    expect(
+      esqlControlVariableIsComposerInlinable(
+        makeVar({ type: ESQLVariableType.VALUES, value: '__ANY__' })
+      )
+    ).toBe(false);
+  });
+
+  it('leaves a variable on "Any" unresolved instead of inlining it as a string', () => {
+    const query = 'FROM logs | WHERE host == ?p';
+    expect(
+      inlineEsqlVariables(query, [makeVar({ type: ESQLVariableType.VALUES, value: '__ANY__' })])
+    ).toEqual({ query, unresolved: ['?p'] });
+  });
+
   it('returns true for VALUES with a numeric value', () => {
     expect(
       esqlControlVariableIsComposerInlinable(makeVar({ type: ESQLVariableType.VALUES, value: 42 }))

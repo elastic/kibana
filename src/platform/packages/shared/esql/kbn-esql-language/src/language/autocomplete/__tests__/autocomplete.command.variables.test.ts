@@ -335,6 +335,24 @@ describe('autocomplete.suggest', () => {
       );
     });
 
+    test('suggests a values `Create control` option in an IN list', async () => {
+      const { suggest } = await setup();
+
+      const suggestions = await suggest('FROM index_b | WHERE agent.name IN (/', {
+        callbacks: {
+          canSuggestVariables: () => true,
+          getVariables: () => [],
+          getColumnsFor: () =>
+            Promise.resolve([{ name: 'agent.name', type: 'keyword', userDefined: false }]),
+        },
+      });
+
+      const controlSuggestions = suggestions.filter(({ label }) => label === 'Create control');
+      expect(controlSuggestions.map(({ command }) => command?.id)).toEqual([
+        'esql.control.values.create',
+      ]);
+    });
+
     test('suggests `?value` option', async () => {
       const { suggest } = await setup();
 

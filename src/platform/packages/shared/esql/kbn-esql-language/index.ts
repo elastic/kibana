@@ -61,11 +61,13 @@ export type {
 } from './src/commands';
 
 export {
+  getAnyOperatorsText,
   getDocumentHighlightItems,
   getHoverItem,
   getQuickFixesForMessage,
   getSignatureHelp,
   inlineSuggest,
+  isAnySupportedForVariable,
   suggest,
   validateQuery,
 } from './src/language';
