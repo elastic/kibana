@@ -24,7 +24,7 @@ All routes require: `kbn-xsrf: true`, `x-elastic-internal-origin: kibana`.
 | POST | `/api/security/entity_store/update_api_key` | Re-grant the API key of every Entity Store task (extract, history snapshot, status report, resilience, maintainers) as the caller. Needs install privileges. Body `{}`, returns `{ ok, updated, failed }` |
 | POST | `/api/security/entity_store/uninstall` | Uninstall entity store |
 | GET | `/api/security/entity_store/status` | Status (`?include_components=true`). With the dual-process flag on, the user engine also has a `nonPriority` block for the non-priority process (shape in `server/routes/apis/status.ts`) |
-| PUT | `/api/security/entity_store` | Update `logExtraction` (store-wide, all types), `excludedUserNames` and/or `historySnapshot` (`frequency`, `retentionDays`) config without reinstall. Per-type config goes through internal `PUT /{entityType}` |
+| PUT | `/api/security/entity_store` | Update `logExtraction` (store-wide, all types), `excludedUserNames` and/or `historySnapshot` (`frequency`, `retentionDays`) config without reinstall. `refreshDataViewSources: true` re-reads the Security data view and saves its index patterns as the extraction sources (needs read on every index; extraction reads the saved list, so later data view edits have no effect until the next refresh). Per-type config goes through internal `PUT /{entityType}` |
 | PUT | `/api/security/entity_store/history_snapshot/enable` | Enable history snapshot |
 | PUT | `/api/security/entity_store/history_snapshot/disable` | Disable history snapshot |
 

@@ -159,7 +159,8 @@ describe('handleEngineConfig', () => {
       createRes()
     );
 
-    expect(getPrivileges).toHaveBeenCalledWith(expect.anything(), ['custom-*']);
+    // No Security data view list is passed: the check covers the list extraction reads.
+    expect(getPrivileges).toHaveBeenCalledWith(expect.anything(), ['custom-*'], undefined);
   });
 
   it('returns 403 and does not write when the user lacks index privileges', async () => {

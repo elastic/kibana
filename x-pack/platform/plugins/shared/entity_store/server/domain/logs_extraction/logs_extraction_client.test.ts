@@ -8,6 +8,7 @@
 import { LogsExtractionClient } from './logs_extraction_client';
 import { loggerMock } from '@kbn/logging-mocks';
 import type { ElasticsearchClient } from '@kbn/core/server';
+import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import type { DataViewsService } from '@kbn/data-views-plugin/common';
 import type { ESQLSearchResponse } from '@kbn/es-types';
 import moment from 'moment';
@@ -145,7 +146,12 @@ function createMockGlobalStateClient(
 ): jest.Mocked<
   Pick<
     EntityStoreGlobalStateClient,
-    'find' | 'findOrThrow' | 'findLogExtractionOverrides' | 'update'
+    | 'find'
+    | 'findOrThrow'
+    | 'findLogExtractionOverrides'
+    | 'update'
+    | 'findDataViewIndexPatterns'
+    | 'saveDataViewIndexPatternsIfMissing'
   >
 > {
   const logsExtraction = LogExtractionConfig.parse({
@@ -166,6 +172,9 @@ function createMockGlobalStateClient(
     find: jest.fn().mockResolvedValue(state),
     findOrThrow: jest.fn().mockResolvedValue(state),
     findLogExtractionOverrides: jest.fn().mockResolvedValue(logsExtraction),
+    // No saved list by default, like an install that predates it: the run reads the data view.
+    findDataViewIndexPatterns: jest.fn().mockResolvedValue(undefined),
+    saveDataViewIndexPatternsIfMissing: jest.fn().mockResolvedValue(true),
     update: jest.fn().mockImplementation(async (partial: EntityStoreGlobalStateOverrides) => ({
       ...state,
       logsExtraction: LogExtractionConfig.parse({
@@ -234,6 +243,7 @@ function createTestContext(globalStateOverrides?: GlobalStateLogExtractionOverri
     dataViewsService: mockDataViewsService,
     engineDescriptorClient: mockEngineDescriptorClient as unknown as EngineDescriptorClient,
     globalStateClient: mockGlobalStateClient as unknown as EntityStoreGlobalStateClient,
+    dataViewSourcesReader: mockGlobalStateClient,
   });
 
   return {
@@ -364,6 +374,7 @@ describe('LogsExtractionClient', () => {
         dataViewsService: mockDataViewsService,
         engineDescriptorClient: mockEngineDescriptorClient as unknown as EngineDescriptorClient,
         globalStateClient: mockGlobalStateClient as unknown as EntityStoreGlobalStateClient,
+        dataViewSourcesReader: mockGlobalStateClient,
       });
 
       mockEngineDescriptorClient.findOrThrow.mockResolvedValue(
@@ -589,6 +600,7 @@ describe('LogsExtractionClient', () => {
         dataViewsService: mockDataViewsService,
         engineDescriptorClient: mockEngineDescriptorClient as unknown as EngineDescriptorClient,
         globalStateClient: mockGlobalStateClient as unknown as EntityStoreGlobalStateClient,
+        dataViewSourcesReader: mockGlobalStateClient,
       });
 
       mockEngineDescriptorClient.findOrThrow.mockResolvedValue(
@@ -1843,6 +1855,217 @@ describe('LogsExtractionClient', () => {
     });
   });
 
+  describe('saved Security data view index patterns', () => {
+    const dataViewReturning = (indexPattern: string) =>
+      ({ getIndexPattern: jest.fn().mockReturnValue(indexPattern) }) as any;
+
+    const queriesOfRun = () => mockExecuteEsqlQuery.mock.calls.map(([{ query }]) => query);
+
+    beforeEach(() => {
+      mockEngineDescriptorClient.findOrThrow.mockResolvedValue(
+        createMockEngineDescriptor('user') as Awaited<
+          ReturnType<EngineDescriptorClient['findOrThrow']>
+        >
+      );
+      mockExecuteEsqlQuery.mockResolvedValue(mockLogPaginationCursorProbeEmpty());
+    });
+
+    describe('when a list is saved', () => {
+      beforeEach(() => {
+        mockGlobalStateClient.findDataViewIndexPatterns.mockResolvedValue(['logs-*']);
+      });
+
+      it('extracts only from the saved list when the data view was edited to add more', async () => {
+        mockDataViewsService.get.mockResolvedValue(dataViewReturning('logs-*,restricted-*'));
+
+        await client.extractLogs('user');
+
+        const queries = queriesOfRun();
+        expect(queries.length).toBeGreaterThan(0);
+        expect(queries.some((q) => q.includes('logs-*'))).toBe(true);
+        expect(queries.every((q) => !q.includes('restricted-'))).toBe(true);
+      });
+
+      it('does not read the data view or save anything', async () => {
+        mockDataViewsService.get.mockResolvedValue(dataViewReturning('logs-*,restricted-*'));
+
+        await client.extractLogs('user');
+
+        expect(mockDataViewsService.get).not.toHaveBeenCalled();
+        expect(mockGlobalStateClient.saveDataViewIndexPatternsIfMissing).not.toHaveBeenCalled();
+      });
+
+      it('keeps cluster-prefixed patterns and splits them from local ones', async () => {
+        mockGlobalStateClient.findDataViewIndexPatterns.mockResolvedValue([
+          'logs-*',
+          'remote_cluster:logs-*',
+        ]);
+
+        const { localIndexPatterns, remoteIndexPatterns } =
+          await client.getLocalAndRemoteIndexPatterns();
+
+        expect(localIndexPatterns).toContain('logs-*');
+        expect(remoteIndexPatterns).toContain('remote_cluster:logs-*');
+        expect(mockDataViewsService.get).not.toHaveBeenCalled();
+      });
+
+      it('lets additional index patterns add to the saved list', async () => {
+        const { localIndexPatterns } = await client.getLocalAndRemoteIndexPatterns(['custom-*']);
+
+        expect(localIndexPatterns).toEqual(expect.arrayContaining(['logs-*', 'custom-*']));
+      });
+
+      it('answers the privilege check from the saved list, not the data view', async () => {
+        mockDataViewsService.get.mockResolvedValue(dataViewReturning('logs-*,restricted-*'));
+
+        const indexPatterns = await client.getLocalIndexPatterns();
+
+        expect(indexPatterns).toContain('logs-*');
+        expect(indexPatterns).not.toContain('restricted-*');
+      });
+    });
+
+    describe('when no list is saved yet (an install that predates it)', () => {
+      it('saves the data view patterns once on the first run and uses them', async () => {
+        mockDataViewsService.get.mockResolvedValue(dataViewReturning('logs-*,filebeat-*'));
+
+        await client.extractLogs('user');
+
+        expect(mockGlobalStateClient.saveDataViewIndexPatternsIfMissing).toHaveBeenCalledTimes(1);
+        expect(mockGlobalStateClient.saveDataViewIndexPatternsIfMissing).toHaveBeenCalledWith([
+          'logs-*',
+          'filebeat-*',
+        ]);
+        expect(queriesOfRun().some((q) => q.includes('filebeat-*'))).toBe(true);
+      });
+
+      it('logs the saved patterns so an admin can review them', async () => {
+        mockDataViewsService.get.mockResolvedValue(dataViewReturning('logs-*,filebeat-*'));
+
+        await client.extractLogs('user');
+
+        expect(mockLogger.info).toHaveBeenCalledWith(expect.stringContaining('logs-*, filebeat-*'));
+      });
+
+      it('does not log a save when another run saved its list first, and uses that list', async () => {
+        mockGlobalStateClient.findDataViewIndexPatterns
+          .mockResolvedValueOnce(undefined)
+          .mockResolvedValueOnce(['metrics-*']);
+        mockGlobalStateClient.saveDataViewIndexPatternsIfMissing.mockResolvedValue(false);
+        mockDataViewsService.get.mockResolvedValue(dataViewReturning('logs-*'));
+
+        await client.extractLogs('user');
+
+        expect(mockLogger.info).not.toHaveBeenCalledWith(
+          expect.stringContaining('Saved the Security data view')
+        );
+        const queries = queriesOfRun();
+        expect(queries.some((q) => q.includes('metrics-*'))).toBe(true);
+        expect(queries.every((q) => !q.includes('logs-*'))).toBe(true);
+      });
+
+      it('falls back to logs-* without saving when the data view does not exist', async () => {
+        mockDataViewsService.get.mockRejectedValue(
+          SavedObjectsErrorHelpers.createGenericNotFoundError('index-pattern', 'security-solution')
+        );
+
+        await client.extractLogs('user');
+
+        expect(queriesOfRun().some((q) => q.includes('logs-*'))).toBe(true);
+        expect(mockGlobalStateClient.saveDataViewIndexPatternsIfMissing).not.toHaveBeenCalled();
+      });
+
+      it('falls back to logs-* without saving when reading the data view fails', async () => {
+        mockDataViewsService.get.mockRejectedValue(new Error('es unavailable'));
+
+        await client.extractLogs('user');
+
+        expect(queriesOfRun().some((q) => q.includes('logs-*'))).toBe(true);
+        expect(mockGlobalStateClient.saveDataViewIndexPatternsIfMissing).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('readDataViewIndexPatterns', () => {
+      it('returns the data view patterns', async () => {
+        mockDataViewsService.get.mockResolvedValue(dataViewReturning('logs-*,filebeat-*'));
+
+        await expect(client.readDataViewIndexPatterns()).resolves.toEqual(['logs-*', 'filebeat-*']);
+      });
+
+      it('returns undefined when the data view does not exist', async () => {
+        mockDataViewsService.get.mockRejectedValue(
+          SavedObjectsErrorHelpers.createGenericNotFoundError('index-pattern', 'security-solution')
+        );
+
+        await expect(client.readDataViewIndexPatterns()).resolves.toBeUndefined();
+      });
+
+      it('returns undefined when reading fails', async () => {
+        mockDataViewsService.get.mockRejectedValue(new Error('es unavailable'));
+
+        await expect(client.readDataViewIndexPatterns()).resolves.toBeUndefined();
+      });
+    });
+
+    describe('an explicit list', () => {
+      it('is used instead of both the saved list and the data view', async () => {
+        mockGlobalStateClient.findDataViewIndexPatterns.mockResolvedValue(['saved-*']);
+        mockDataViewsService.get.mockResolvedValue(dataViewReturning('live-*'));
+
+        const indexPatterns = await client.getLocalIndexPatterns([], [], ['checked-*']);
+
+        expect(indexPatterns).toContain('checked-*');
+        expect(indexPatterns).not.toContain('saved-*');
+        expect(indexPatterns).not.toContain('live-*');
+        expect(mockDataViewsService.get).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('when the caller cannot read the global state saved object', () => {
+      it('still answers the privilege check from the saved list through the system reader', async () => {
+        mockGlobalStateClient.findDataViewIndexPatterns.mockRejectedValue(
+          new Error('Unauthorized to get entity-store-global-state')
+        );
+        const dataViewSourcesReader = {
+          findDataViewIndexPatterns: jest.fn().mockResolvedValue(['logs-*']),
+        };
+        mockDataViewsService.get.mockResolvedValue(dataViewReturning('logs-*,restricted-*'));
+        const clientWithReader = new LogsExtractionClient({
+          logger: mockLogger,
+          namespace: 'default',
+          esClient: mockEsClient,
+          dataViewsService: mockDataViewsService,
+          engineDescriptorClient: mockEngineDescriptorClient as unknown as EngineDescriptorClient,
+          globalStateClient: mockGlobalStateClient as unknown as EntityStoreGlobalStateClient,
+          dataViewSourcesReader,
+        });
+
+        const indexPatterns = await clientWithReader.getLocalIndexPatterns();
+
+        expect(indexPatterns).toContain('logs-*');
+        expect(indexPatterns).not.toContain('restricted-*');
+      });
+    });
+
+    describe('updateConfig', () => {
+      it('replaces the saved list when one is given', async () => {
+        await client.updateConfig(undefined, undefined, ['metrics-*']);
+
+        expect(mockGlobalStateClient.update).toHaveBeenCalledWith(
+          expect.objectContaining({ dataViewIndexPatterns: ['metrics-*'] })
+        );
+      });
+
+      it('leaves the saved list out of the update when none is given', async () => {
+        await client.updateConfig({ docsLimit: 5 });
+
+        expect(mockGlobalStateClient.update).toHaveBeenCalledWith(
+          expect.not.objectContaining({ dataViewIndexPatterns: expect.anything() })
+        );
+      });
+    });
+  });
+
   describe('getLocalAndRemoteIndexPatterns', () => {
     it('should split local and cluster-prefixed remote index patterns', async () => {
       const mockDataView = {
@@ -2504,6 +2727,7 @@ function createContextWithMode(mode: ExtractionMode) {
     dataViewsService: mockDataViewsService,
     engineDescriptorClient: mockEngineDescriptorClient as unknown as EngineDescriptorClient,
     globalStateClient: mockGlobalStateClient as unknown as EntityStoreGlobalStateClient,
+    dataViewSourcesReader: mockGlobalStateClient,
     extractionMode: mode,
   });
 
@@ -3052,17 +3276,19 @@ describe('LogsExtractionClient sampling wiring', () => {
       update: jest.fn().mockResolvedValue({}),
     };
 
+    const samplingGlobalStateClient = createMockGlobalStateClient({
+      lookbackPeriod,
+      maxTimeWindowSize: '15m',
+      maxLogsPerWindow: 100_000,
+    });
     const client = new LogsExtractionClient({
       logger: loggerMock.create(),
       namespace: 'default',
       esClient: mockEsClient,
       dataViewsService: mockDataViewsService,
       engineDescriptorClient: mockEngineDescriptorClient as unknown as EngineDescriptorClient,
-      globalStateClient: createMockGlobalStateClient({
-        lookbackPeriod,
-        maxTimeWindowSize: '15m',
-        maxLogsPerWindow: 100_000,
-      }) as unknown as EntityStoreGlobalStateClient,
+      globalStateClient: samplingGlobalStateClient as unknown as EntityStoreGlobalStateClient,
+      dataViewSourcesReader: samplingGlobalStateClient,
       extractionMode: mode,
     });
 

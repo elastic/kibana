@@ -178,7 +178,8 @@ export class AssetManagerClient {
     entityTypes: EntityType[],
     logsExtractionParams?: LogExtractionInstallParams,
     historySnapshotParams?: HistorySnapshotBodyParams,
-    excludedUserNames?: string[]
+    excludedUserNames?: string[],
+    dataViewIndexPatterns?: string[]
   ) {
     // Set once Phase 2 has run, so a partial failure records each engine's own result.
     let engineErrors: Map<EntityType, unknown> | undefined;
@@ -187,10 +188,13 @@ export class AssetManagerClient {
 
       // Phase 1: Install shared ES assets/storage and run independent setup tasks.
       await Promise.all([
+        // `dataViewIndexPatterns` is the list the caller's read access was already checked
+        // against; saving that same list keeps extraction on what was checked.
         this.globalStateClient.init({
           historySnapshot,
           logsExtraction: logsExtractionParams,
           excludedUserNames,
+          dataViewIndexPatterns,
         }),
 
         // V1 cleanup is legacy migration work — run it as the internal user so enabling the
@@ -795,14 +799,23 @@ export class AssetManagerClient {
     return installed;
   }
 
+  /**
+   * `dataViewIndexPatterns` is the Security data view list the caller is about to save. Without
+   * it, the check covers the list extraction reads: the saved one, or the data view when none is
+   * saved yet.
+   */
   public async getPrivileges(
     request: KibanaRequest,
-    additionalIndexPatterns: string[] = []
+    additionalIndexPatterns: string[] = [],
+    dataViewIndexPatterns?: string[]
   ): Promise<CheckPrivilegesResponse> {
     const checkPrivileges = this.security.authz.checkPrivilegesDynamicallyWithRequest(request);
 
-    const sourceIndexPatterns =
-      await this.logsExtractionClient.getLocalIndexPatterns(additionalIndexPatterns);
+    const sourceIndexPatterns = await this.logsExtractionClient.getLocalIndexPatterns(
+      additionalIndexPatterns,
+      [],
+      dataViewIndexPatterns
+    );
 
     const kibanaPrivileges = this.security.authz.actions.savedObject.get(
       EngineDescriptorTypeName,
