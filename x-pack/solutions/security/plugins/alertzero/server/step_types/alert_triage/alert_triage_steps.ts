@@ -37,6 +37,8 @@ import {
 // Matches the engine's 10 MB step output cap, with headroom.
 const MAX_LOADED_ALERT_BYTES = 9 * 1024 * 1024;
 
+const ESQL_COLUMNS_GROUP = 'Esql';
+
 export interface AlertTriageStepDependencies {
   getTaskManager: () => Pick<TaskManagerStartContract, 'aggregate'>;
 }
@@ -181,6 +183,7 @@ export const getTriageLoadAlertsStepDefinition = ({
             alerts: { ids: input.alert_ids, index: `.alerts-security.alerts-${spaceId}` },
             sourceIncludes,
             maxBytes: MAX_LOADED_ALERT_BYTES,
+            literalKeyGroups: [ESQL_COLUMNS_GROUP],
           });
         // The ES|QL columns are the only unbounded part of the load, so a batch over the budget
         // is retried without them rather than failed and tagged for good.

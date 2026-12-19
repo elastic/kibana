@@ -6,6 +6,7 @@
  */
 
 import type { estypes } from '@elastic/elasticsearch';
+import { expandFlattenedAlert } from '@kbn/alerting-plugin/server/alerts_client/lib';
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import { loggerMock } from '@kbn/logging-mocks';
 import { QUERY_RULE_TYPE_ID } from '@kbn/securitysolution-rules';
@@ -204,6 +205,99 @@ describe('loadAlertDocuments', () => {
     });
 
     expect(alerts[0].kibana).toEqual({ alert: { uuid: 'a1', rule: { name: 'My rule' } } });
+  });
+
+  describe('with literal key groups', () => {
+    const loadWithPrefixes = async (source: Record<string, unknown>) => {
+      esClient.search.mockResponseOnce(searchResponse([{ _id: 'a1', _source: source }]));
+      const { alerts } = await loadAlertDocuments({
+        alerts: { ids: ['a1'], index: INDEX },
+        literalKeyGroups: ['Esql'],
+        esClient,
+        ruleTypes: new Map() as AlertRuleTypes,
+        logger,
+      });
+      return alerts[0];
+    };
+
+    // Rule authors name the columns, so two names with a common start are two columns. Merged into
+    // one object they would count as one column and be cut as one value.
+    it('keeps columns whose names share a start as separate entries', async () => {
+      const alert = await loadWithPrefixes({
+        'Esql.session.user_agents': ['curl'],
+        'Esql.session.source_ips': ['10.0.0.1'],
+        'kibana.alert.rule.name': 'My rule',
+      });
+
+      expect(alert.Esql).toEqual({
+        'session.user_agents': ['curl'],
+        'session.source_ips': ['10.0.0.1'],
+      });
+      expect(alert.kibana).toEqual({ alert: { rule: { name: 'My rule' } } });
+    });
+
+    // Security rules register a `formatAlert` that expands dotted keys itself, so the columns have
+    // to be set aside before it runs.
+    it('keeps the columns separate when the rule type formatter expands dotted keys', async () => {
+      const expandingFormatAlert = jest.fn((alert: Record<string, unknown>) =>
+        expandFlattenedAlert(alert)
+      );
+      esClient.search.mockResponseOnce(
+        searchResponse([
+          {
+            _id: 'a1',
+            _source: {
+              'Esql.session.user_agents': ['curl'],
+              'Esql.session.source_ips': ['10.0.0.1'],
+              'kibana.alert.rule.name': 'My rule',
+            },
+          },
+        ])
+      );
+
+      const { alerts } = await loadAlertDocuments({
+        alerts: { ids: ['a1'], index: INDEX },
+        literalKeyGroups: ['Esql'],
+        esClient,
+        ruleTypes: new Map([
+          [QUERY_RULE_TYPE_ID, { alerts: { formatAlert: expandingFormatAlert } }],
+        ]) as unknown as AlertRuleTypes,
+        logger,
+      });
+
+      expect(expandingFormatAlert).toHaveBeenCalledTimes(1);
+      expect(alerts[0].Esql).toEqual({
+        'session.user_agents': ['curl'],
+        'session.source_ips': ['10.0.0.1'],
+      });
+      expect(alerts[0].kibana).toEqual({ alert: { rule: { name: 'My rule' } } });
+    });
+
+    // A rule can name a column anything, and assigning `__proto__` on a plain object sets the
+    // prototype instead of creating the column.
+    it('keeps a column named __proto__ next to the others', async () => {
+      const alert = await loadWithPrefixes({
+        'Esql.__proto__': ['evidence'],
+        'Esql.named': 'value',
+      });
+
+      expect(Object.keys(alert.Esql as object)).toEqual(['__proto__', 'named']);
+      expect(JSON.parse(JSON.stringify(alert.Esql))).toEqual(
+        JSON.parse('{"__proto__":["evidence"],"named":"value"}')
+      );
+    });
+
+    it('adds the columns to an Esql object that is already nested', async () => {
+      const alert = await loadWithPrefixes({ Esql: { nested: 1 }, 'Esql.flat': 2 });
+
+      expect(alert.Esql).toEqual({ nested: 1, flat: 2 });
+    });
+
+    it('does not add an object for a group no key has', async () => {
+      const alert = await loadWithPrefixes({ 'kibana.alert.rule.name': 'My rule' });
+
+      expect(alert).not.toHaveProperty('Esql');
+    });
   });
 
   it('uses the rule type of the document to format it', async () => {
