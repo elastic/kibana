@@ -25,6 +25,7 @@ import { openPointInTime } from './crud';
 import { getAgentsByKuery } from './crud';
 import { getAgentById, getAgents, updateAgent, getAgentPolicyForAgent } from './crud';
 import {
+  getPendingUninstallReset,
   invalidateAPIKeysForAgents,
   UnenrollActionRunner,
   unenrollBatch,
@@ -177,6 +178,7 @@ export async function forceUnenrollAgent(
   await updateAgent(esClient, agent.id, {
     active: false,
     unenrolled_at: new Date().toISOString(),
+    ...getPendingUninstallReset(agent),
     ...(options?.unenrolledReason ? { unenrolled_reason: options.unenrolledReason } : {}),
   });
   await updateActionsForForceUnenroll(esClient, soClient, [agent.id], uuidv4(), 1);

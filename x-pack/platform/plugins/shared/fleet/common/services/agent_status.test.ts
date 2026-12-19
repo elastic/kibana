@@ -51,6 +51,30 @@ describe('hasPendingUnenroll', () => {
     expect(hasPendingUnenroll(agent)).toBe(false);
   });
 
+  it('should return false for an agent that is pending uninstall, which did acknowledge its unenroll', () => {
+    // Fleet Server records the pending state without writing `unenrolled_at`, so the timestamps
+    // alone look like an unacknowledged unenroll.
+    const agent = {
+      active: true,
+      status: 'unenrolling',
+      unenrollment_started_at: '2022-11-21T12:27:24Z',
+      uninstall_pending: true,
+    } as Agent;
+
+    expect(hasPendingUnenroll(agent)).toBe(false);
+  });
+
+  it('should still return true when uninstall_pending is explicitly false', () => {
+    const agent = {
+      active: true,
+      status: 'unenrolling',
+      unenrollment_started_at: '2022-11-21T12:27:24Z',
+      uninstall_pending: false,
+    } as Agent;
+
+    expect(hasPendingUnenroll(agent)).toBe(true);
+  });
+
   it('should not read agent.status, which masks a stalled unenroll', () => {
     // An agent sent an UNENROLL that then goes dark reports `offline`, not `unenrolling`.
     const agent = {

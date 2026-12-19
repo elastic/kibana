@@ -41,16 +41,20 @@ export function getPreviousAgentStatusForOfflineAgents(
  * `inactive`, `updating` and `enrolling` ahead of `unenrolling`, so an agent that was sent an
  * UNENROLL and then went dark — the case this is meant to catch — never reports `unenrolling`.
  *
- * Once #297992 lands this also needs `&& !agent.uninstall_pending`: a remote uninstall sends an
+ * An agent that is pending uninstall did acknowledge its unenroll: a remote uninstall sends an
  * UNENROLL as its first step and Fleet Server records the pending state without writing
- * `unenrolled_at`, so both clauses below hold for an agent that did acknowledge the request.
+ * `unenrolled_at`, so the timestamps alone would wrongly report it as unacknowledged.
  */
 export function hasPendingUnenroll(
   agent: Agent
 ): agent is Agent & { unenrollment_started_at: string } {
-  const { unenrollment_started_at: unenrollmentStartedAt, unenrolled_at: unenrolledAt } = agent;
+  const {
+    unenrollment_started_at: unenrollmentStartedAt,
+    unenrolled_at: unenrolledAt,
+    uninstall_pending: uninstallPending,
+  } = agent;
 
-  return Boolean(unenrollmentStartedAt && !unenrolledAt);
+  return Boolean(unenrollmentStartedAt && !unenrolledAt && !uninstallPending);
 }
 
 export function buildKueryForUnenrolledAgents(): string {

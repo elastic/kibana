@@ -387,6 +387,43 @@ describe('Agent actions', () => {
       );
     });
 
+    it('should cancel an UNINSTALL action without touching the agents', async () => {
+      const esClient = elasticsearchServiceMock.createInternalClient();
+      esClient.search.mockResolvedValue({
+        hits: {
+          hits: [
+            {
+              _source: {
+                type: 'UNINSTALL',
+                action_id: 'uninstall1',
+                agents: ['agent1', 'agent2'],
+                expiration: '2026-12-12T18:16:18.019Z',
+                start_time: '2026-12-11T20:00:00.000Z',
+              },
+            },
+          ],
+        },
+      } as any);
+      const soClient = savedObjectsClientMock.create();
+      mockedBulkUpdateAgents.mockClear();
+
+      await cancelAgentAction(esClient, soClient, 'uninstall1');
+
+      expect(esClient.create).toHaveBeenCalledTimes(1);
+      expect(esClient.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          document: expect.objectContaining({
+            type: 'CANCEL',
+            data: { target_id: 'uninstall1' },
+            agents: ['agent1', 'agent2'],
+            expiration: '2026-12-12T18:16:18.019Z',
+          }),
+        })
+      );
+      // an uninstall has no agent state to roll back, unlike an upgrade
+      expect(mockedBulkUpdateAgents).not.toHaveBeenCalled();
+    });
+
     it('should cancel UPGRADE action', async () => {
       const esClient = elasticsearchServiceMock.createInternalClient();
       esClient.search.mockResolvedValue({

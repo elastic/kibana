@@ -131,6 +131,47 @@ describe('unenroll', () => {
       expect(calledWith[0] as estypes.UpdateRequest).not.toHaveProperty('doc.unenrolled_reason');
     });
 
+    describe('force unenrolling an agent that is pending uninstall', () => {
+      const pendingFields = {
+        uninstall_pending: true,
+        uninstall_pending_since: '2026-12-01T10:00:00.000Z',
+      };
+
+      it('clears the pending-uninstall state along with deactivating the agent', async () => {
+        const { soClient, esClient, agentInRegularDoc } = createClientMock();
+        const pendingDoc = {
+          ...agentInRegularDoc,
+          _source: { ...agentInRegularDoc._source, ...pendingFields },
+        };
+        esClient.search.mockResponse({ hits: { hits: [pendingDoc] } } as any);
+
+        await unenrollAgent(soClient, esClient, pendingDoc._id, { force: true, revoke: true });
+
+        const doc = (esClient.update.mock.calls[0][0] as estypes.UpdateRequest).doc as any;
+        expect(doc).toMatchObject({
+          active: false,
+          uninstall_pending: false,
+          uninstall_pending_since: null,
+        });
+        expect(doc).toHaveProperty('unenrolled_at');
+      });
+
+      it('does not add pending-uninstall fields to an agent that is not pending', async () => {
+        const { soClient, esClient, agentInRegularDoc } = createClientMock();
+        esClient.search.mockResponse({ hits: { hits: [agentInRegularDoc] } } as any);
+
+        await unenrollAgent(soClient, esClient, agentInRegularDoc._id, {
+          force: true,
+          revoke: true,
+        });
+
+        const doc = (esClient.update.mock.calls[0][0] as estypes.UpdateRequest).doc as any;
+        expect(doc).toMatchObject({ active: false });
+        expect(doc).not.toHaveProperty('uninstall_pending');
+        expect(doc).not.toHaveProperty('uninstall_pending_since');
+      });
+    });
+
     it('can unenroll an agentless agent with skipAgentlessValidation=true', async () => {
       const { soClient, esClient, agentInAgentlessDoc } = createClientMock();
       esClient.search.mockResponse({ hits: { hits: [agentInAgentlessDoc] } } as any);
@@ -180,6 +221,61 @@ describe('unenroll', () => {
         expect(doc).toHaveProperty('unenrollment_started_at');
       }
     });
+    it('clears the pending-uninstall state only for revoked agents that are pending uninstall', async () => {
+      const { soClient, esClient, agentInRegularDoc, agentInRegularDoc2 } = createClientMock();
+      const pendingDoc = {
+        ...agentInRegularDoc,
+        _source: {
+          ...agentInRegularDoc._source,
+          uninstall_pending: true,
+          uninstall_pending_since: '2026-12-01T10:00:00.000Z',
+        },
+      };
+      esClient.search.mockReset();
+      esClient.search.mockImplementation(async (request) => {
+        if (request?.index === AGENT_ACTIONS_INDEX) {
+          return { hits: { hits: [] } } as any;
+        }
+        if (request?.index === AGENT_ACTIONS_RESULTS_INDEX) {
+          return { hits: { hits: [] }, aggregations: { agent_ids: { buckets: [] } } } as any;
+        }
+        return { hits: { hits: [pendingDoc, agentInRegularDoc2] } } as any;
+      });
+
+      await unenrollAgents(soClient, esClient, {
+        agentIds: [pendingDoc._id, agentInRegularDoc2._id],
+        revoke: true,
+      });
+
+      const operations = (esClient.bulk.mock.calls[0][0] as estypes.BulkRequest).operations!;
+      const docsById = new Map<string, any>();
+      operations.forEach((operation: any, index) => {
+        if (operation.update) {
+          docsById.set(operation.update._id, (operations[index + 1] as any).doc);
+        }
+      });
+
+      expect(docsById.get(pendingDoc._id)).toMatchObject({
+        active: false,
+        uninstall_pending: false,
+        uninstall_pending_since: null,
+      });
+      expect(docsById.get(agentInRegularDoc2._id)).toMatchObject({ active: false });
+      expect(docsById.get(agentInRegularDoc2._id)).not.toHaveProperty('uninstall_pending');
+    });
+
+    it('does not touch the pending-uninstall state when unenrolling without revoke', async () => {
+      const { soClient, esClient, agentInRegularDoc } = createClientMock();
+      esClient.search.mockResponse({ hits: { hits: [agentInRegularDoc] } } as any);
+
+      await unenrollAgents(soClient, esClient, { agentIds: [agentInRegularDoc._id] });
+
+      const operations = (esClient.bulk.mock.calls[0][0] as estypes.BulkRequest).operations!;
+      const doc = operations.find((operation: any) => operation.doc) as any;
+      expect(doc.doc).toHaveProperty('unenrollment_started_at');
+      expect(doc.doc).not.toHaveProperty('uninstall_pending');
+    });
+
     it('cannot unenroll from a hosted agent policy by default', async () => {
       const { soClient, esClient, agentInHostedDoc, agentInRegularDoc, agentInRegularDoc2 } =
         createClientMock();
