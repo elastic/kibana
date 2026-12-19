@@ -27,7 +27,6 @@ import {
 import { connectedPowerPlug } from '@elastic/eui-illustrations';
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
-import { getNightshiftCapabilities } from '@kbn/nightshift-shared';
 import type { InvestigationSummary } from '@kbn/agentic-investigations-plugin/common';
 import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../../common/ebt_constants';
 import { InvestigationCardActions } from '../../../components/entities/investigation/investigation_card_actions';
@@ -41,14 +40,13 @@ import {
   useRunAutomation,
   type Automation,
 } from '../../../data/automations/use_automations';
-import { useInvestigatorServiceAccount } from '../../../data/service_accounts/use_investigator_service_account';
 import { useKibana } from '../../../hooks/use_kibana';
 import { AutomationDetailFlyout } from '../../automations/detail_flyout/automation_detail_flyout';
-import { CreateAutomationFlyout } from '../../automations/flyouts/create_flyout/create_automation_flyout';
+import { CreateAutomationFlyout } from '../../../components/entities/automation/create_flyout/create_automation_flyout';
 import { useAutomationUsage } from '../../automations/hooks/use_automation_usage';
 import { getDeleteConfirmTitle, listLabels } from '../../automations/list/translations';
 import { toCloneRequestBody } from '../../automations/utils/clone_automation';
-import { MANAGE_SECURITY_REQUIRED_REASON } from '../../automations/utils/edit_permission';
+import { useAutomationPermissions } from '../../../data/automations/edit_permission';
 import { statusLabels } from '../../automations/utils/filter_automations';
 
 const CREATE_AUTOMATION = i18n.translate(
@@ -76,6 +74,12 @@ const AUTOMATION_PITCH = i18n.translate('xpack.nightshift.onboarding.automate.au
 const TRIGGER_ALERT = i18n.translate('xpack.nightshift.onboarding.automate.triggerAlert', {
   defaultMessage: 'alert',
 });
+const TRIGGER_SIGNIFICANT_EVENT = i18n.translate(
+  'xpack.nightshift.onboarding.automate.triggerSignificantEventLabel',
+  {
+    defaultMessage: 'a significant event',
+  }
+);
 const TRIGGER_SLACK = i18n.translate('xpack.nightshift.onboarding.automate.triggerSlack', {
   defaultMessage: 'a Slack message',
 });
@@ -89,6 +93,7 @@ const triggeredByLabel = (automation: Automation): string => {
       automation.trigger.rows.map((row) => {
         if (row.kind === 'slack') return TRIGGER_SLACK;
         if (row.kind === 'schedule') return TRIGGER_SCHEDULE;
+        if (row.kind === 'significant_event') return TRIGGER_SIGNIFICANT_EVENT;
         return TRIGGER_ALERT;
       })
     ),
@@ -122,13 +127,14 @@ export function OnboardingAutomationStep({
   automationsAvailable: boolean;
   onInvestigationClick: (investigation: InvestigationSummary) => void;
 }): React.ReactElement {
+  const createAutomation = useCreateAutomation();
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [editingId, setEditingId] = useState<string>();
   // Owned here so prev/next remounts of the flyout keep Overview vs Run history.
   const [editingRunsTab, setEditingRunsTab] = useState(false);
   // Resolve from the latest list so a save that refreshes automations updates the flyout.
   const editing = automations.find((automation) => automation.id === editingId);
-  const { canManage, editDisabledReason } = useOnboardingAutomationPermissions();
+  const { canManage, editDisabledReason } = useAutomationPermissions();
   const openCreate = () => {
     if (!canManage) return;
     setIsCreateOpen(true);
@@ -190,7 +196,10 @@ export function OnboardingAutomationStep({
       {isCreateOpen && canManage && (
         <CreateAutomationFlyout
           onClose={() => setIsCreateOpen(false)}
-          onCreated={() => setIsCreateOpen(false)}
+          isSaving={createAutomation.isLoading}
+          onSave={(configuration) =>
+            createAutomation.mutate(configuration, { onSuccess: () => setIsCreateOpen(false) })
+          }
         />
       )}
       {editing && (
@@ -211,27 +220,6 @@ export function OnboardingAutomationStep({
 }
 
 /** Same manage_security gate as AutomationsPage: writes bind to the space service account. */
-function useOnboardingAutomationPermissions(): {
-  canManage: boolean;
-  editDisabledReason?: string;
-} {
-  const { application } = useKibana().services;
-  const hasManagePrivilege = getNightshiftCapabilities(
-    application.capabilities.nightshift
-  ).canManage;
-  const { data: serviceAccount } = useInvestigatorServiceAccount();
-  const needsManageSecurity = serviceAccount?.serviceAccountsEnabled === true;
-  const canManage =
-    hasManagePrivilege &&
-    serviceAccount !== undefined &&
-    (!needsManageSecurity || serviceAccount.canModifyBoundWorkflows === true);
-  const editDisabledReason =
-    hasManagePrivilege && needsManageSecurity && !canManage
-      ? MANAGE_SECURITY_REQUIRED_REASON
-      : undefined;
-  return { canManage, editDisabledReason };
-}
-
 function TrialInvestigationCard({
   investigation,
   isSelected = false,

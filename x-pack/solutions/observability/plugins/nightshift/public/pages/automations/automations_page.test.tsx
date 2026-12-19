@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
 import { createMemoryHistory } from 'history';
 import { Route, Router } from '@kbn/shared-ux-router';
@@ -67,8 +67,24 @@ jest.mock('../../data/relay_apps/use_relay_app_bindings', () => ({
   ...jest.requireActual('../../data/relay_apps/use_relay_app_bindings'),
   useAllRelayAppBindings: () => mockConnectedChannels,
 }));
-jest.mock('./flyouts/create_flyout/create_automation_flyout', () => ({
-  CreateAutomationFlyout: () => <div data-test-subj="createAutomationFlyoutStub">new</div>,
+const mockConfiguration = {
+  name: 'Checkout health',
+  trigger: { rows: [{ kind: 'significant_event' as const }] },
+  runtime: {},
+  completions: [],
+  execution: {},
+  isEnabled: true,
+};
+jest.mock('../../components/entities/automation/create_flyout/create_automation_flyout', () => ({
+  CreateAutomationFlyout: ({
+    onSave,
+  }: {
+    onSave: (configuration: typeof mockConfiguration) => void;
+  }) => (
+    <button data-test-subj="createAutomationFlyoutStub" onClick={() => onSave(mockConfiguration)}>
+      Save and enable
+    </button>
+  ),
 }));
 
 const mockUseAutomationRunsInRange = useAutomationRunsInRange as jest.Mock;
@@ -488,13 +504,18 @@ describe('AutomationsPage', () => {
     }
   );
 
-  it('shows the empty state and create action when no automations exist', () => {
-    renderPage();
-
+  it('creates the configuration from the empty state and opens its details', () => {
+    const mutate = jest.fn();
+    mockUseCreateAutomation.mockReturnValue({ mutate, isLoading: false });
+    const { history } = renderPage();
+    const replace = jest.spyOn(history, 'replace');
     expect(screen.getByText('Automations run on triggers you define')).toBeInTheDocument();
     expect(screen.queryByTestId('automationsSearch')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Create custom automation' }));
-    expect(screen.getByTestId('createAutomationFlyoutStub')).toHaveTextContent('new');
+    fireEvent.click(screen.getByTestId('createAutomationFlyoutStub'));
+    expect(mutate).toHaveBeenCalledWith(mockConfiguration, expect.any(Object));
+    act(() => mutate.mock.calls[0][1].onSuccess({ id: 'created-1' }));
+    expect(replace).toHaveBeenCalledWith('/automations/created-1');
   });
 
   it('is read-only for Nightshift managers without manage_security', () => {
@@ -697,7 +718,7 @@ describe('AutomationsPage', () => {
       expect(within(reportRow).queryByTestId('automationLimitReached')).not.toBeInTheDocument();
     });
 
-    it('shows trigger labels, Slack destinations, and the latest run outside the default count range', () => {
+    it('shows trigger icons with tooltips, Slack destinations, and the latest run outside the default count range', async () => {
       const lastRunAt = '2026-10-01T12:00:00.000Z';
       mockConnectedChannels = {
         ...mockConnectedChannels,
@@ -715,6 +736,7 @@ describe('AutomationsPage', () => {
           automations: [
             buildAutomation({
               ...automations[0],
+              trigger: { rows: [{ kind: 'alert' }, { kind: 'significant_event' }] },
               completions: [
                 { action: 'post_to_slack', targetMode: 'channel', destination: 'C12345' },
               ],
@@ -739,18 +761,23 @@ describe('AutomationsPage', () => {
       renderPage();
 
       const alertRow = rowOf('Triage incoming alerts');
-      expect(within(alertRow).getByText('Alert')).toBeVisible();
+      expect(within(alertRow).getByText('Alert')).toHaveAttribute('data-euiicon-type', 'bell');
+      const eventIcon = within(alertRow).getByText('Significant event');
+      expect(eventIcon).toHaveAttribute('data-euiicon-type', 'significantEvents');
+      expect(eventIcon).toHaveAttribute('tabindex', '0');
+      fireEvent.mouseEnter(eventIcon);
+      expect(await screen.findByRole('tooltip')).toHaveTextContent('Significant event');
       expect(within(alertRow).getByText('#payments-oncall')).toBeVisible();
       expect(alertRow.querySelector('time')).toHaveAttribute('datetime', lastRunAt);
 
       const scheduleRow = within(rowOf('Daily report'));
-      expect(scheduleRow.getByText('Scheduled')).toBeVisible();
+      expect(scheduleRow.getByText('Scheduled')).toHaveAttribute('data-euiicon-type', 'calendar');
       const emptyDestination = scheduleRow.getByRole('cell', { name: 'No destination' });
       expect(within(emptyDestination).getByText('—')).toBeVisible();
       expect(scheduleRow.getByText('No runs recorded')).toBeVisible();
 
       const slackRow = within(rowOf('Investigate Slack messages'));
-      expect(slackRow.getByText('Slack')).toBeVisible();
+      expect(slackRow.getByText('Slack')).toHaveAttribute('data-euiicon-type', 'logoSlack');
       expect(slackRow.getByText('Original Slack thread')).toBeVisible();
       expect(slackRow.getByText('No runs recorded')).toBeVisible();
     });

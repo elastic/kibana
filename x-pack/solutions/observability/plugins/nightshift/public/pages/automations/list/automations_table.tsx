@@ -10,7 +10,7 @@ import React, { useEffect, useState } from 'react';
 import {
   Comparators,
   EuiFlexGroup,
-  EuiIcon,
+  EuiIconTip,
   EuiInMemoryTable,
   EuiLoadingSpinner,
   EuiScreenReaderOnly,
@@ -36,8 +36,8 @@ import {
 import { useKibana } from '../../../hooks/use_kibana';
 import type { RunCounts, RunCountStatus } from '../hooks/use_automation_usage';
 import type { AutomationFacets } from '../utils/filter_automations';
-import { getTriggerDisplay } from '../utils/trigger_display';
-import { getUnconnectedSlackChannels } from '../utils/unconnected_slack_channels';
+import { getTriggerDisplay } from '../../../components/entities/automation/trigger_display';
+import { getUnconnectedSlackChannels } from '../../../components/entities/automation/unconnected_slack_channels';
 import { AutomationAuthorCell } from './cells/author_cell';
 import { AutomationNameCell } from './cells/name_cell';
 import { AutomationActions } from './cells/row_actions';
@@ -142,6 +142,7 @@ export const AutomationsTable = ({
     {
       name: listLabels.trigger,
       width: '84px',
+      align: 'center',
       render: ({ trigger }: Automation) => {
         const triggers = new Map(
           trigger.rows.map((row) => {
@@ -150,23 +151,17 @@ export const AutomationsTable = ({
           })
         );
         return (
-          <EuiFlexGroup
-            direction="column"
-            alignItems="flexStart"
-            gutterSize="xs"
-            responsive={false}
-          >
+          <EuiFlexGroup direction="column" alignItems="center" gutterSize="xs" responsive={false}>
             {Array.from(triggers, ([label, icon]) => (
-              <EuiFlexGroup
+              <EuiIconTip
                 key={label}
-                alignItems="center"
-                gutterSize="xs"
-                responsive={false}
-                css={{ whiteSpace: 'nowrap' }}
-              >
-                <EuiIcon type={icon} size="s" aria-hidden css={{ flexShrink: 0 }} />
-                {label}
-              </EuiFlexGroup>
+                type={icon}
+                size="s"
+                aria-label={label}
+                content={label}
+                disableScreenReaderOutput
+                repositionOnScroll
+              />
             ))}
           </EuiFlexGroup>
         );

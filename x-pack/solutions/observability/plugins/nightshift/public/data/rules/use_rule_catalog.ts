@@ -110,11 +110,12 @@ const emptyWhenUnavailable = async (
   }
 };
 
-export const useRuleCatalog = () => {
+export const useRuleCatalog = (enabled = true) => {
   const { http } = useKibana().services;
 
   const query = useQuery({
     queryKey: ['nightshift.ruleCatalog'],
+    enabled,
     queryFn: async ({ signal }): Promise<RuleCatalog> => {
       const [rules, v2Rules] = await Promise.all([
         emptyWhenUnavailable(() => findRules(http, signal), CLASSIC_UNAVAILABLE_STATUSES),

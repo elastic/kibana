@@ -9,6 +9,7 @@ import { stringify } from 'yaml';
 import { IF_CONDITION_MAX_LENGTH } from '@kbn/workflows';
 import { SLACK_MESSAGE_EVENT_ID } from '@kbn/connector-specs';
 import { ELASTIC_APPS_SLACK_CONNECTOR_ID } from '@kbn/elastic-apps-common';
+import { SIGNIFICANT_EVENTS_ALERT_SOURCE } from '@kbn/significant-events-schema';
 import {
   CLASSIC_ALERT_SOURCE,
   EXTERNAL_ALERT_SOURCE,
@@ -20,6 +21,7 @@ import type { NightshiftAutomationAttributes, NightshiftTriggerRow, OverlapPolic
 import {
   getAlertSourceFiltersTooLongMessage,
   getNoAvailableAlertTriggerMessage,
+  getSignificantEventTriggerUnavailableMessage,
   getSlackFiltersTooLongMessage,
 } from '../../routes/error_messages';
 
@@ -76,7 +78,20 @@ export function generateWorkflowYaml({
   /** The account the automation runs as (`settings.run_as`); unbound when omitted. */
   serviceAccountId?: string;
 }): string {
-  const alertRows = automation.trigger.rows.filter((row): row is AlertRow => row.kind === 'alert');
+  const alertRows = automation.trigger.rows.flatMap((row): AlertRow[] => {
+    if (row.kind === 'alert') return [row];
+    if (row.kind === 'significant_event') {
+      if (!universalAlerts) throw new Error(getSignificantEventTriggerUnavailableMessage());
+      return [
+        {
+          kind: 'alert',
+          alertSources: [SIGNIFICANT_EVENTS_ALERT_SOURCE],
+          severities: row.severities,
+        },
+      ];
+    }
+    return [];
+  });
   const slackRows = automation.trigger.rows.filter(isSlackRow);
   const schedule = automation.trigger.rows.find((row) => row.kind === 'schedule');
   const classicRows = alertRows.filter(passesClassic);

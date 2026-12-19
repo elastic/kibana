@@ -20,6 +20,7 @@ export {
   UNIVERSAL_ALERT_SOURCE,
   EXTERNAL_ALERT_SOURCE,
   MAX_AUTOMATION_INSTRUCTIONS_LENGTH,
+  DEFAULT_AUTOMATION_DAILY_LIMIT,
 } from './automation_limits';
 export { isSlackChannelId, parseSlackChannelInput } from './slack_channel';
 export { isScheduleOnlyAutomation } from './automation_run';
