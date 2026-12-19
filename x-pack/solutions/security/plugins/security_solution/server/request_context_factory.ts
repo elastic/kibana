@@ -237,6 +237,7 @@ export class RequestContextFactory implements IRequestContextFactory {
           packageService: startPlugins.fleet?.packageService,
           telemetry: core.analytics,
           experimentalFeatures: options.config.experimentalFeatures,
+          workflowsManagement: plugins.workflowsManagement?.management,
         },
       }),
 
