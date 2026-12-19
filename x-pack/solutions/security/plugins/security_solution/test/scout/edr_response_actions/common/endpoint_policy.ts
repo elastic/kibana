@@ -14,8 +14,8 @@ import {
   deleteIndexedFleetEndpointPolicies,
   indexFleetEndpointPolicy,
   type IndexedFleetEndpointPolicyResponse,
-} from '../../../../../common/endpoint/data_loaders/index_fleet_endpoint_policy';
-import type { PolicyData } from '../../../../../common/endpoint/types';
+} from '../../../../common/endpoint/data_loaders/index_fleet_endpoint_policy';
+import type { PolicyData } from '../../../../common/endpoint/types';
 
 export interface ScoutEndpointPolicyRequestOptions {
   readonly retryRequests?: boolean;
@@ -102,15 +102,16 @@ const fetchDefaultSpaceEndpointPackageVersion = async (kbnClient: KbnClient): Pr
 };
 
 /**
- * Artifact item create/update validates `policy:<id>` tags against Fleet's
- * package-policy saved objects. Browser `page.route` mocks cannot satisfy that
- * server check, so this suite creates one real endpoint package policy (no
- * agents, no Fleet Server).
+ * Creates a real Elastic Defend package policy and its agent policy in `spaceId`
+ * (no agents, no Fleet Server), for specs that need a policy Fleet knows about:
+ * for example artifact `policy:<id>` tags, which the server validates against
+ * Fleet's package-policy saved objects, so browser mocks can't stand in for it.
+ * Delete it with `deleteScoutEndpointPolicy`.
  */
 export const createScoutEndpointPolicy = async (
   kbnClient: KbnClient,
   log: ScoutLogger,
-  name = `Scout artifact tabs ${Date.now()}`,
+  name = `Scout endpoint policy ${Date.now()}`,
   spaceId?: string,
   options?: ScoutEndpointPolicyRequestOptions
 ): Promise<IndexedFleetEndpointPolicyResponse> => {
