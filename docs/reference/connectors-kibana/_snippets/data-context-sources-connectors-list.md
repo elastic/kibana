@@ -109,6 +109,7 @@
 **Email security**
 
 - [Abnormal AI](/reference/connectors-kibana/abnormal-security-action-type.md): Investigate email threats, cases, and reported campaigns, remediate threats, and update case status in Abnormal AI.
+- [Microsoft Exchange Online](/reference/connectors-kibana/microsoft-exchange-online-action-type.md): Search and read mail across Exchange Online mailboxes, move, report or soft-delete messages, and review or disable inbox rules.
 - [Sublime Security](/reference/connectors-kibana/sublime-security-action-type.md): Search flagged email, get verdicts, and quarantine, trash, or restore message groups in Sublime Security.
 
 **Network security**
