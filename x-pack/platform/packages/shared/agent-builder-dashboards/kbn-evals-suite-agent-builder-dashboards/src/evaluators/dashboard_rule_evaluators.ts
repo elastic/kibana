@@ -151,10 +151,11 @@ const isAskedOfEveryPanel = (
 /**
  * Gradient area fills, xy legends outside at the bottom with a visibility set,
  * pie legends left to Lens, metrics that color the value, not the background,
- * and at most one decorated table column, a badge with a color. A categorical
- * color mapping needs explicit values, and a decorated grouping uses one or
- * absolute steps. Panel Edits checks which column
- * to decorate and which colors to use, including the fallback.
+ * and at most one decorated table column: a badge with a color or a progress
+ * bar on a non-grouping column with the default Status palette.
+ * A categorical color mapping needs explicit values, and a decorated grouping
+ * uses one or absolute steps. Panel Edits checks which column to decorate and
+ * which colors to use, including the fallback.
  */
 export const dashboardChartStylingEvaluator = createRuleEvaluator(
   DASHBOARD_CHART_STYLING_EVALUATOR_NAME,

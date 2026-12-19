@@ -141,6 +141,11 @@ describe('chart rules', () => {
     };
     const os = { column: 'os' };
     const requests = { column: 'requests' };
+    const capacityBar = {
+      column: 'cpu',
+      apply_color_to: 'progress_bar',
+      value_range: { type: 'custom', min: 0, max: 100 },
+    };
     const badge = (
       column: string,
       color: Record<string, unknown> = negativeDistributedPalette
@@ -199,9 +204,9 @@ describe('chart rules', () => {
       const [twoBadges] = tableWith([os], [badge('requests'), badge('rate')]);
       expect(twoBadges?.detail).toBe('decorates 2 columns (requests, rate); at most one');
       expect(twoBadges?.path).toBe('metrics[1].apply_color_to');
-      expect(
-        tableWith([os], [badge('rate'), { column: 'bytes', apply_color_to: 'progress_bar' }])
-      ).toHaveLength(1);
+      const [mixed] = tableWith([os], [badge('rate'), capacityBar], `${QUERY} | EVAL cpu = 75.0`);
+      expect(mixed?.detail).toBe('decorates 2 columns (rate, cpu); at most one');
+      expect(mixed?.path).toBe('metrics[1].apply_color_to');
     });
 
     it('accepts a measure placed in rows and counts it with the metrics', () => {
@@ -211,9 +216,9 @@ describe('chart rules', () => {
       );
     });
 
-    it.each(['value', 'background', 'progress_bar'])('flags %s, which is not a badge', (target) => {
+    it.each(['value', 'background'])('flags %s as an unsupported decoration', (target) => {
       const [found] = tableWith([os], [requests, { ...badge('rate'), apply_color_to: target }]);
-      expect(found?.detail).toBe(`"rate" is decorated as ${target}, not a badge`);
+      expect(found?.detail).toBe(`"rate" is decorated as ${target}, not a badge or a progress bar`);
       expect(found?.path).toBe('metrics[1].apply_color_to');
     });
 
@@ -327,6 +332,42 @@ describe('chart rules', () => {
           )
         ).toHaveLength(1);
       });
+    });
+
+    describe('progress bars', () => {
+      const CPU_QUERY = 'FROM metrics | STATS cpu = AVG(usage), requests = COUNT(*) BY os';
+
+      it('accepts omitted, auto and Status colors without prescribing range, fill or steps', () => {
+        const bar = { column: 'cpu', apply_color_to: 'progress_bar' };
+        expect(tableWith([os], [bar], CPU_QUERY)).toEqual([]);
+        expect(tableWith([os], [{ ...bar, color: { type: 'auto' } }], CPU_QUERY)).toEqual([]);
+        const color = { type: 'distributed_palette', palette: 'status', steps: 3 };
+        expect(tableWith([os], [{ ...bar, color, fill_mode: 'solid' }], CPU_QUERY)).toEqual([]);
+      });
+
+      it('checks grouping by query, not by the rows or metrics slot', () => {
+        expect(tableWith([os, capacityBar], [requests], CPU_QUERY)).toEqual([]);
+        expect(
+          tableWith([], [requests, { ...capacityBar, column: 'os' }], CPU_QUERY)
+        ).toMatchObject([
+          {
+            detail: 'progress bar on "os" cannot be used on a grouping',
+            path: 'metrics[1].apply_color_to',
+          },
+        ]);
+      });
+
+      it.each([negativeDistributedPalette, { type: 'from_palette', palette: 'status', index: 0 }])(
+        'flags $type with $palette instead of the Status palette',
+        (color) => {
+          expect(tableWith([os], [{ ...capacityBar, color }], CPU_QUERY)).toMatchObject([
+            {
+              path: 'metrics[0].color',
+              detail: 'progress bar on "cpu" must use the default Status palette',
+            },
+          ]);
+        }
+      );
     });
   });
 
