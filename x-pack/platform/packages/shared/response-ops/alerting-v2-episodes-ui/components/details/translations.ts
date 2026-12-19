@@ -556,6 +556,13 @@ export const RUNBOOK_EMPTY = i18n.translate('xpack.alertingV2EpisodesUi.details.
   defaultMessage: 'No runbook available for this rule.',
 });
 
+export const RUNBOOK_DASHBOARDS_TITLE = i18n.translate(
+  'xpack.alertingV2EpisodesUi.details.runbook.dashboardsTitle',
+  {
+    defaultMessage: 'Dashboards',
+  }
+);
+
 /** --- Runbook section --- */
 export const RUNBOOK_SECTION_LOAD_ERROR = i18n.translate(
   'xpack.alertingV2EpisodesUi.details.runbookSection.loadError',
