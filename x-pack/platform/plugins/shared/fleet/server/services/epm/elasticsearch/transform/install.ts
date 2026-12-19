@@ -62,7 +62,7 @@ import { deleteTransforms } from './remove';
 import { reconcileTransforms } from './reconcile';
 import { getDestinationIndexAliases, isTransform } from './transform_utils';
 import { loadMappingForTransform } from './mappings';
-import { removeRemoteClusterSourceIndicesOnServerless } from './ccs_transform_source';
+import { removeUnusedRemoteClusterSourceIndices } from './ccs_transform_source';
 
 const DEFAULT_TRANSFORM_TEMPLATES_PRIORITY = 250;
 enum TRANSFORM_SPECS_TYPES {
@@ -908,7 +908,7 @@ async function handleTransformInstall({
   startTransform?: boolean;
   secondaryAuth?: SecondaryAuthorizationHeader;
 }): Promise<TransformEsAssetReference> {
-  removeRemoteClusterSourceIndicesOnServerless(transform, logger);
+  await removeUnusedRemoteClusterSourceIndices(transform, logger);
 
   let isUnauthorizedAPIKey = false;
   try {

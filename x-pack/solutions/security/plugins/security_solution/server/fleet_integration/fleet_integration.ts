@@ -93,6 +93,35 @@ const isEndpointPackagePolicy = <T extends { package?: { name: string } }>(
   return packagePolicy.package?.name === 'endpoint';
 };
 
+/**
+ * Invalidates the cached CCS state and requests a metadata transforms check, so that endpoint
+ * reads and the united transform source follow the current remote output usage of Defend policies.
+ */
+const refreshRemoteSearchState = (endpointServices: EndpointAppContextService): void => {
+  endpointServices.resetCcsCache();
+  endpointServices.requestMetadataTransformsCheck();
+};
+
+/** Identifies where an integration sends its data: its output override and its agent policies */
+const getDataDestination = ({
+  output_id: outputId,
+  policy_ids: policyIds,
+}: Pick<NewPackagePolicy, 'output_id' | 'policy_ids'>): string =>
+  JSON.stringify([outputId ?? null, [...new Set(policyIds)].sort()]);
+
+/** Where the integration sends its data once the update is saved; omitted fields are unchanged */
+const getUpdatedDataDestination = (
+  currentPolicy: PackagePolicy,
+  update: NewPackagePolicy
+): string => {
+  const {
+    output_id: outputId = currentPolicy.output_id,
+    policy_ids: policyIds = currentPolicy.policy_ids,
+  } = update;
+
+  return getDataDestination({ output_id: outputId, policy_ids: policyIds });
+};
+
 const getEndpointPolicyForAgentPolicy = async (
   fleetServices: EndpointInternalFleetServicesInterface,
   agentPolicy: AgentPolicy
@@ -501,11 +530,25 @@ export const getPackagePolicyUpdateCallback = (
     }
 
     if (endpointIntegrationData.id) {
+      const currentPolicy = (await getStoredPackagePolicy().catch(catchAndWrapError)) as PolicyData;
+
       await notifyProtectionFeatureUsage(
         endpointIntegrationData,
-        (await getStoredPackagePolicy().catch(catchAndWrapError)) as PolicyData,
+        currentPolicy,
         featureUsageService
       );
+
+      if (currentPolicy) {
+        const dataDestination = getUpdatedDataDestination(currentPolicy, newPackagePolicy);
+        // Fleet saves the update after this callback, so the post-update callback requests the
+        // check once a policy with this data destination is saved
+        if (dataDestination !== getDataDestination(currentPolicy)) {
+          endpointServices.addPendingMetadataTransformsCheck(
+            endpointIntegrationData.id,
+            dataDestination
+          );
+        }
+      }
     }
 
     const newEndpointPackagePolicy = endpointIntegrationData.inputs[0].config?.policy
@@ -576,6 +619,14 @@ export const getPackagePolicyPostUpdateCallback = (
 
     logger.debug(`Processing endpoint integration policy (post update): ${packagePolicy.id}`);
 
+    endpointServices.resetCcsCache();
+    // Only when the update callback recorded a change to the output or agent policies this saved
+    // policy has, so a concurrent unrelated update of the policy cannot consume it
+    endpointServices.requestPendingMetadataTransformsCheck(
+      packagePolicy.id,
+      getDataDestination(packagePolicy)
+    );
+
     // The check below will run in the background - we don't need to wait for it
     createPolicyDataStreamsIfNeeded({
       endpointServices,
@@ -599,7 +650,13 @@ export const getPackagePolicyPostCreateCallback = (
 
   return async (packagePolicy: PackagePolicy): Promise<PackagePolicy> => {
     // We only care about Endpoint package policies
-    if (!exceptionsClient || !isEndpointPackagePolicy(packagePolicy)) {
+    if (!isEndpointPackagePolicy(packagePolicy)) {
+      return packagePolicy;
+    }
+
+    refreshRemoteSearchState(endpointServices);
+
+    if (!exceptionsClient) {
       return packagePolicy;
     }
 
@@ -694,6 +751,8 @@ export const getAgentPolicyPostUpdateCallback = (
 
     logger.debug(`Processing post-update to Fleet agent policy: [${agentPolicy.id}]`);
 
+    refreshRemoteSearchState(endpointServices);
+
     // We don't need to `await` for this function to execute. It can be done in the background
     createPolicyDataStreamsIfNeeded({
       endpointServices,
@@ -717,11 +776,13 @@ export const getPackagePolicyDeleteCallback = (
 
   return async (deletePackagePolicy, _soClient, _esClient, _context, request): Promise<void> => {
     const policiesToRemove: Array<Promise<void>> = [];
+    let hasDeletedEndpointPolicy = false;
     const deletedEndpointPolicyIds: string[] = [];
 
     for (const policy of deletePackagePolicy) {
       if (isEndpointPackagePolicy(policy)) {
         logger.debug(`Processing deleted endpoint policy [${policy.id}]`);
+        hasDeletedEndpointPolicy = true;
 
         policiesToRemove.push(removePolicyFromArtifacts(exceptionsClient, policy, logger));
         policiesToRemove.push(removeProtectionUpdatesNote(endpointServices, policy));
@@ -730,6 +791,10 @@ export const getPackagePolicyDeleteCallback = (
           deletedEndpointPolicyIds.push(policy.id);
         }
       }
+    }
+
+    if (hasDeletedEndpointPolicy) {
+      refreshRemoteSearchState(endpointServices);
     }
 
     // Add processing of setting response actions to orphan for integrations (ex. Crowdstrike,

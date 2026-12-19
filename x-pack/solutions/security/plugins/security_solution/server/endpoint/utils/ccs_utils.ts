@@ -23,6 +23,16 @@ export const hasConnectedRemoteClusters = async (
   return Object.values(response).some((remote) => remote.connected);
 };
 
+/**
+ * Returns `true` when at least one remote cluster is configured, connected or not: a search that
+ * targets a disconnected remote with `skip_unavailable: false` still fails. Rejects if
+ * `remoteInfo()` fails.
+ */
+export const hasRemoteClusters = async (esClient: ElasticsearchClient): Promise<boolean> => {
+  const response = await esClient.cluster.remoteInfo().catch(catchAndWrapError);
+  return Object.keys(response).length > 0;
+};
+
 export const prefixIndexPatternsWithCcs = (indexPattern: string, ccsEnabled: boolean): string => {
   if (!ccsEnabled) {
     return indexPattern;
