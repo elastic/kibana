@@ -6,14 +6,14 @@ description: >
   applies nothing: the review that calls it owns the verdict attachment and every
   lifecycle transition.
 
-  Gather is deterministic. The agent has no tools and reasons only over those hits.
+  Gather is deterministic. One structured model call reasons only over those hits.
   The verdict it returns is emitted as-is. The workflow never emits `failed`.
 enabled: true
 tags:
   - security
   - attack-discovery
 settings:
-  # Gather and the agent. Contract bound for this child.
+  # Gather and the model call. Contract bound for this child.
   timeout: "10m"
   # Retried here rather than at the review's call site, so a transient ES or
   # conversation-read failure never reaches the review as a `failed` verdict.
@@ -118,9 +118,6 @@ outputs:
     - verdict
     - summary_markdown
 consts:
-  # Temporary: service accounts have no display name, so the chat would show the raw account
-  # id. Remove once they carry one (elastic/security-team#20422).
-  author_name: "Attack Discovery worker"
   # Enforced by `require_supported_verdict`. `failed` is absent deliberately: it is
   # an execution state the review derives, not a classification.
   supported_verdicts:
@@ -198,8 +195,8 @@ steps:
         Required source unavailable; no classification was produced.
 
   # A metadata READ and nothing else: posting to this conversation, or running
-  # `ai.agent` against it, wakes the Investigation agent. The agent below uses
-  # `create-conversation: true` on a separate backing conversation.
+  # `ai.agent` against it, wakes the Investigation agent. The `ai.prompt` below
+  # uses no conversation.
   #
   # Skipped when no Investigation was named, so the analysis can run on the attack
   # alone. When one was named it is a required source: no `on-failure`, so a
@@ -511,9 +508,11 @@ steps:
           or steps.load_events_by_host_name_local.output._shards.failed > 0
           or steps.load_events_by_host_name_local.output.timed_out == true }}
 
+  # `ai.prompt`, not `ai.agent`: the evidence is already gathered, and an agent with no
+  # tools still spends a research call and then a structured-answer call over the same
+  # context. This is one call that returns the schema below in `output.content`.
   - name: analyze
-    type: ai.agent
-    agent-id: alertzero-thin-agent
+    type: ai.prompt
     # A model saved on alertzero_template_models replaces the frontier feature.
     # An empty row does not. Keep in sync with ALERTZERO_TEMPLATE_INFERENCE_FEATURE_ID
     # and ALERTZERO_FRONTIER_INFERENCE_FEATURE_ID in @kbn/alertzero-common.
@@ -523,16 +522,8 @@ steps:
     # plugin-id: per-run cost attribution; aggregate-by: ALERTZERO_INFERENCE_PARENT_FEATURE_ID.
     plugin-id: alertzero_fp_tp_analysis
     aggregate-by: alertzero_parent
-    # Not the Investigation conversation. Posting there, or running the agent
-    # against it, wakes the Investigation agent.
-    create-conversation: true
     timeout: "8m"
     with:
-      author_name: "{{ consts.author_name }}"
-      configuration_overrides:
-        enable_elastic_capabilities: false
-        tools: []
-        skill_ids: []
       # Used only when the connector requires an EIS prompt template.
       template_id: ".attack-discovery-fp-tp"
       template_version: 1
@@ -543,11 +534,12 @@ steps:
         events: "{{ steps.load_events.output.hits.hits | default: consts.no_rows | json }}"
         entities_failed: "${{ steps.source_status.output.entities_failed }}"
         events_failed: "${{ steps.source_status.output.events_failed }}"
-      message: |
+      prompt: |
         You judge ONE persisted Attack Discovery as a chain: do the world facts around its
         cited alerts support the attack story it tells? You do not generate a discovery,
-        judge individual detection rules, or confirm compromise. You have no tools; use
-        only the evidence below.
+        judge individual detection rules, or confirm compromise. You have no search or
+        lookup tools; use only the evidence below, and answer by calling the
+        structured-response tool.
 
         Verdicts:
         - true_positive: the alerts plus the world warrant investigating them as one unit.
@@ -761,7 +753,7 @@ steps:
                     - result
                     - source
                     - id
-        # claims stays optional. The messages prompt still asks for them. The
+        # claims stays optional. The prompt still asks for them. The
         # .attack-discovery-fp-tp template does not, and a required field would
         # reject that reply.
         required:
@@ -779,7 +771,7 @@ steps:
   - name: check_payload
     type: data.set
     with:
-      payload_valid: "${{ consts.supported_verdicts contains steps.analyze.output.structured_output.verdict and steps.analyze.output.structured_output.summary_markdown != blank }}"
+      payload_valid: "${{ consts.supported_verdicts contains steps.analyze.output.content.verdict and steps.analyze.output.content.summary_markdown != blank }}"
 
   # An analysis with no usable classification has classified nothing. Emitting it
   # would instead send an unknown verdict through the review's switch.
@@ -792,7 +784,7 @@ steps:
       message: >-
         FP/TP analysis produced no usable payload for Attack Discovery
         "{{ inputs.attack_discovery_id }}": verdict
-        "{{ steps.analyze.output.structured_output.verdict }}" is not one of
+        "{{ steps.analyze.output.content.verdict }}" is not one of
         {{ consts.supported_verdicts | join: ", " }}, or the summary was empty.
         No classification was produced.
 
@@ -807,9 +799,9 @@ steps:
   - name: block_truncated_clear
     type: data.set
     with:
-      downgraded: "${{ (steps.load_events.output.hits.total.value > 50 or steps.load_entities.output.hits.total.value > 50 or steps.count_alerts.output.keys_truncated == true or steps.source_status.output.events_degraded == true) and steps.analyze.output.structured_output.verdict == 'false_positive' }}"
-      verdict: "{% if (steps.load_events.output.hits.total.value > 50 or steps.load_entities.output.hits.total.value > 50 or steps.count_alerts.output.keys_truncated == true or steps.source_status.output.events_degraded == true) and steps.analyze.output.structured_output.verdict == 'false_positive' %}inconclusive{% else %}{{ steps.analyze.output.structured_output.verdict }}{% endif %}"
-      summary_markdown: "{% if steps.analyze.output.structured_output.verdict == 'false_positive' and (steps.load_events.output.hits.total.value > 50 or steps.load_entities.output.hits.total.value > 50 or steps.count_alerts.output.keys_truncated == true) %}Only part of the related host, user, and event data could be reviewed, so this cannot be cleared as a false positive.{% elsif steps.analyze.output.structured_output.verdict == 'false_positive' and steps.source_status.output.events_degraded == true %}Some endpoint events could not be read, so this cannot be cleared as a false positive. Running the analysis again once the events can be read should settle it.{% else %}{{ steps.analyze.output.structured_output.summary_markdown }}{% endif %}"
+      downgraded: "${{ (steps.load_events.output.hits.total.value > 50 or steps.load_entities.output.hits.total.value > 50 or steps.count_alerts.output.keys_truncated == true or steps.source_status.output.events_degraded == true) and steps.analyze.output.content.verdict == 'false_positive' }}"
+      verdict: "{% if (steps.load_events.output.hits.total.value > 50 or steps.load_entities.output.hits.total.value > 50 or steps.count_alerts.output.keys_truncated == true or steps.source_status.output.events_degraded == true) and steps.analyze.output.content.verdict == 'false_positive' %}inconclusive{% else %}{{ steps.analyze.output.content.verdict }}{% endif %}"
+      summary_markdown: "{% if steps.analyze.output.content.verdict == 'false_positive' and (steps.load_events.output.hits.total.value > 50 or steps.load_entities.output.hits.total.value > 50 or steps.count_alerts.output.keys_truncated == true) %}Only part of the related host, user, and event data could be reviewed, so this cannot be cleared as a false positive.{% elsif steps.analyze.output.content.verdict == 'false_positive' and steps.source_status.output.events_degraded == true %}Some endpoint events could not be read, so this cannot be cleared as a false positive. Running the analysis again once the events can be read should settle it.{% else %}{{ steps.analyze.output.content.summary_markdown }}{% endif %}"
 
   # A world claim may only cite an id from the hits. An entity-store claim may
   # cite `entity.id` or the hit `_id`; the prompt renders both. A raw-event claim
@@ -822,7 +814,7 @@ steps:
     type: data.set
     with:
       downgraded: |
-        {%- assign world = steps.analyze.output.structured_output.claims.world -%}
+        {%- assign world = steps.analyze.output.content.claims.world -%}
         {%- assign event_ids = steps.load_events.output.hits.hits | default: consts.no_rows | map: '_id' -%}
         {%- assign entity_ids = steps.load_entities.output.hits.hits | default: consts.no_rows | map: '_source.entity.id' -%}
         {%- assign entity_doc_ids = steps.load_entities.output.hits.hits | default: consts.no_rows | map: '_id' -%}
@@ -846,9 +838,9 @@ steps:
     with:
       rows:
         - keep: "${{ steps.block_truncated_clear.output.downgraded == false and steps.check_claim_grounding.output.downgraded != 'true' }}"
-          rationale_markdown: "${{ steps.analyze.output.structured_output.rationale_markdown }}"
-          checks: "${{ steps.analyze.output.structured_output.checks }}"
-          claims: "${{ steps.analyze.output.structured_output.claims }}"
+          rationale_markdown: "${{ steps.analyze.output.content.rationale_markdown }}"
+          checks: "${{ steps.analyze.output.content.checks }}"
+          claims: "${{ steps.analyze.output.content.claims }}"
 
   # `workflow.execute` resolves to the child's `context.output`, so a child with no
   # `workflow.output` step hands its parent nothing.

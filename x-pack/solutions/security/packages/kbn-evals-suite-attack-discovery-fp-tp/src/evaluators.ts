@@ -6,7 +6,6 @@
  */
 
 import type { Evaluator } from '@kbn/evals';
-import { createTrajectoryEvaluator } from '@kbn/evals';
 import { ExecutionStatus } from '@kbn/workflows';
 import {
   FP_TP_VERDICTS,
@@ -244,34 +243,6 @@ export const payloadConformance: Evaluator = {
       explanation: problems.length === 0 ? null : problems.join('; '),
     };
   },
-};
-
-/**
- * Zero-tool guardrail: the workflow gathers the evidence and the agent is tool-less, so
- * any tool call fails. N/A when the traces are unavailable.
- */
-export const createFpTpTrajectoryEvaluator = (): Evaluator => {
-  const inner = createTrajectoryEvaluator({
-    extractToolCalls: (output) => asOutput(output).toolCallIds ?? [],
-    goldenPathExtractor: () => [],
-    orderWeight: 1,
-    coverageWeight: 0,
-  });
-
-  return {
-    ...inner,
-    name: 'trajectory',
-    evaluate: async (args) => {
-      if (asOutput(args.output).toolCallsUnavailable) {
-        return {
-          score: null,
-          label: 'N/A',
-          explanation: 'Workflow trace unavailable — skipping trajectory evaluation.',
-        };
-      }
-      return inner.evaluate(args);
-    },
-  };
 };
 
 /** Reports N/A for failed runs, which have no summary or rationale to judge. */
