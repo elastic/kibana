@@ -5,12 +5,13 @@
  * 2.0.
  */
 
+import type { AnySourceDescriptor } from '../../server';
 import type { SourceRegistryEntry } from '../classes/sources/source_registry';
 import type { LayerWizard } from '../classes/layers';
 
 export interface MapsSetupApi {
   registerLayerWizard(layerWizard: LayerWizard): void;
-  registerSource<TSourceDescriptor extends object>(
+  registerSource<TSourceDescriptor extends AnySourceDescriptor>(
     entry: SourceRegistryEntry<TSourceDescriptor>
   ): void;
 }

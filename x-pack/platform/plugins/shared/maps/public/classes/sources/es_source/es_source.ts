@@ -49,7 +49,10 @@ export function isSearchSourceAbortError(error: Error) {
   return error.name === 'AbortError';
 }
 
-export class AbstractESSource extends AbstractVectorSource implements IESSource {
+export class AbstractESSource
+  extends AbstractVectorSource<AbstractESSourceDescriptor>
+  implements IESSource
+{
   indexPattern?: DataView;
 
   readonly _descriptor: AbstractESSourceDescriptor;

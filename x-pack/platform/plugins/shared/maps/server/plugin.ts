@@ -31,11 +31,16 @@ import { initRoutes } from './routes';
 import { setupEmbeddable } from './embeddable';
 import { setupSavedObjects } from './saved_objects';
 import { registerIntegrations } from './register_integrations';
-import type { StartDeps, SetupDeps } from './types';
+import type { StartDeps, SetupDeps, MapsServerSetup } from './types';
+import {
+  registerSource,
+  transformRegisteredSourceIn,
+  transformRegisteredSourceOut,
+} from './source_registry/source_registry';
 import { getTransforms } from '../common/embeddable/transforms/get_transforms';
 import { getComparators } from '../common/embeddable/get_comparators';
 
-export class MapsPlugin implements Plugin<void, void, SetupDeps, StartDeps> {
+export class MapsPlugin implements Plugin<MapsServerSetup, void, SetupDeps, StartDeps> {
   readonly _initializerContext: PluginInitializerContext<MapsXPackConfig>;
   private readonly _logger: Logger;
 
@@ -260,12 +265,18 @@ export class MapsPlugin implements Plugin<void, void, SetupDeps, StartDeps> {
 
     plugins.embeddable.registerEmbeddableServerDefinition(MAP_SAVED_OBJECT_TYPE, {
       title: 'Map',
-      getTransforms,
+      getTransforms: (drilldownTransforms) =>
+        getTransforms(
+          drilldownTransforms,
+          transformRegisteredSourceIn,
+          transformRegisteredSourceOut
+        ),
       getComparators,
     });
 
     return {
       config: config$,
+      registerSource,
     };
   }
 

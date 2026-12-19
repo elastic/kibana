@@ -11,6 +11,10 @@ import type { SavedObjectsClientContract } from '@kbn/core/server';
 import { MAP_SAVED_OBJECT_TYPE } from '../../../common';
 import type { StoredMapAttributes } from '../../saved_objects/types';
 import { transformMapAttributesIn } from '../../../common/content_management/transform_map_attributes_in';
+import {
+  transformRegisteredSourceIn,
+  transformRegisteredSourceOut,
+} from '../../source_registry/source_registry';
 import { transformMapAttributesOut } from '../../../common/content_management/transform_map_attributes_out';
 import type { MapUpdateRequestBody, MapUpdateResponseBody } from './types';
 
@@ -23,7 +27,10 @@ export async function update(
   requestBody: MapUpdateRequestBody
 ): Promise<MapUpdateResponseBody> {
   const { state, references: tagReferences } = toStoredTags(requestBody);
-  const { attributes, references: mapReferences } = transformMapAttributesIn(state);
+  const { attributes, references: mapReferences } = transformMapAttributesIn(
+    state,
+    transformRegisteredSourceIn
+  );
 
   await savedObjectsClient.update<StoredMapAttributes>(MAP_SAVED_OBJECT_TYPE, id, attributes, {
     references: [...mapReferences, ...tagReferences],
@@ -36,8 +43,10 @@ export async function update(
   return {
     id: savedObject.id,
     data: {
-      ...transformMapAttributesOut(savedObject.attributes, (targetName) =>
-        references.find(({ name }) => name === targetName)
+      ...transformMapAttributesOut(
+        savedObject.attributes,
+        (targetName) => references.find(({ name }) => name === targetName),
+        transformRegisteredSourceOut
       ),
       ...toAsCodeTags(references),
     },

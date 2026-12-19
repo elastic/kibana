@@ -11,10 +11,14 @@ import type { MapByReferenceState, MapByValueState, MapEmbeddableState } from '.
 import type { StoredMapEmbeddableState } from './types';
 import { MAP_SAVED_OBJECT_TYPE } from '../../constants';
 import { transformMapAttributesIn } from '../../content_management/transform_map_attributes_in';
+import type { TransformRegisteredSourceIn } from '../../content_management/transform_map_attributes_in';
 
 export const MAP_SAVED_OBJECT_REF_NAME = 'savedObjectRef';
 
-export function getTransformIn(transformDrilldownsIn: DrilldownTransforms['transformIn']) {
+export function getTransformIn(
+  transformDrilldownsIn: DrilldownTransforms['transformIn'],
+  transformRegisteredSourceIn: TransformRegisteredSourceIn
+) {
   function transformIn(state: MapEmbeddableState): {
     state: StoredMapEmbeddableState;
     references: SavedObjectReference[];
@@ -42,7 +46,8 @@ export function getTransformIn(transformDrilldownsIn: DrilldownTransforms['trans
     // by value
     if ((storedState as MapByValueState).attributes) {
       const { attributes, references } = transformMapAttributesIn(
-        (storedState as MapByValueState).attributes
+        (storedState as MapByValueState).attributes,
+        transformRegisteredSourceIn
       );
 
       return {

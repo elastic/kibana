@@ -11,6 +11,7 @@ import { i18n } from '@kbn/i18n';
 import type { Map as MbMap } from '@kbn/mapbox-gl';
 import type { Adapters } from '@kbn/inspector-plugin/common/adapters';
 import type { Query } from '@kbn/es-query';
+import type { AnySourceDescriptor } from '../../../server';
 import {
   getWarningsTitle,
   type SearchResponseWarning,
@@ -373,7 +374,7 @@ export class AbstractLayer implements ILayer {
     return this._descriptor.query ? this._descriptor.query : null;
   }
 
-  renderSourceSettingsEditor(sourceEditorArgs: SourceEditorArgs<Record<string, unknown>>) {
+  renderSourceSettingsEditor(sourceEditorArgs: SourceEditorArgs<AnySourceDescriptor>) {
     return this.getSourceForEditing().renderSourceSettingsEditor(sourceEditorArgs);
   }
 

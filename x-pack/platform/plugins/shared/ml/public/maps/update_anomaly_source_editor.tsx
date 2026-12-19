@@ -11,12 +11,12 @@ import { FormattedMessage } from '@kbn/i18n-react';
 import { EuiPanel, EuiSpacer, EuiTitle } from '@elastic/eui';
 import type { OnSourceChangeArgs } from '@kbn/maps-plugin/public';
 import { LayerSelector } from './layer_selector';
-import type { MlAnomalyLayersType } from './util';
-import type { AnomalySourceDescriptor } from './anomaly_source';
+import type { MlAnomalyLayersType } from '../../common/maps/anomaly_source_constants';
+import type { AnomalySourceDescriptor } from '../../server';
 
 interface Props {
   onChange: (
-    ...args: Array<OnSourceChangeArgs<Pick<AnomalySourceDescriptor, 'typicalActual'>>>
+    ...args: Array<OnSourceChangeArgs<Pick<AnomalySourceDescriptor, 'typical_actual'>>>
   ) => void;
   typicalActual: MlAnomalyLayersType;
 }
@@ -40,7 +40,7 @@ export class UpdateAnomalySourceEditor extends Component<Props, State> {
           <LayerSelector
             onChange={(typicalActual: MlAnomalyLayersType) => {
               this.props.onChange({
-                propName: 'typicalActual',
+                propName: 'typical_actual',
                 value: typicalActual,
               });
             }}

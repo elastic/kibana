@@ -45,4 +45,5 @@ export type {
   VectorSourceRequestMeta,
 } from './descriptor_types';
 
+export type { MaybeLegacyCamelCased } from './content_management/types';
 export type { MapEmbeddableState, MapByReferenceState, MapByValueState } from './embeddable/types';

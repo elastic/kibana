@@ -12,6 +12,7 @@ import type { SavedObjectsClientContract } from '@kbn/core/server';
 import { isSavedObjectErrorResult } from '@kbn/core-saved-objects-api-server';
 import { MAP_SAVED_OBJECT_TYPE } from '../../../common';
 import type { StoredMapAttributes } from '../../saved_objects/types';
+import { transformRegisteredSourceOut } from '../../source_registry/source_registry';
 import { transformMapAttributesOut } from '../../../common/content_management/transform_map_attributes_out';
 import type { MapReadResponseBody } from './types';
 
@@ -43,8 +44,10 @@ export async function read(
     body: {
       id: savedObject.id,
       data: {
-        ...transformMapAttributesOut(attributes, (targetName) =>
-          references.find(({ name }) => name === targetName)
+        ...transformMapAttributesOut(
+          attributes,
+          (targetName) => references.find(({ name }) => name === targetName),
+          transformRegisteredSourceOut
         ),
         ...toAsCodeTags(references),
       },

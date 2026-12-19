@@ -7,6 +7,7 @@
 
 import type { MapsSetupApi } from '@kbn/maps-plugin/public';
 import type { MlCoreSetup } from '../plugin';
+import { transformAnomalySourceOut } from '../../common/maps/anomaly_source_transform_out';
 import { AnomalySourceFactory } from './anomaly_source_factory';
 import { AnomalyLayerWizardFactory } from './anomaly_layer_wizard_factory';
 
@@ -26,6 +27,7 @@ export async function registerMapExtension(
   mapsSetupApi.registerSource({
     type: anomalySourceFactory.type,
     ConstructorFunction: await anomalySourceFactory.create(),
+    transformOut: transformAnomalySourceOut,
   });
 
   mapsSetupApi.registerLayerWizard(anomalylayerWizard);
