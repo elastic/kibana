@@ -36,6 +36,10 @@ const rebalanceSchema: RootSchema<PrivateLocationRebalanceEvent> = {
   reason: keyword(
     'Why the event fired: failover, recovery, rebalance, move_failed, no_healthy_agents or error'
   ),
+  errorStage: optionalKeyword(
+    'Stage that failed when reason is error: get_agents or rebalance_writes'
+  ),
+  errorCode: optionalKeyword('Low-cardinality error identifier when reason is error'),
   agentsTotal: count('Agents enrolled in the location'),
   agentsHealthy: count('Agents eligible to run monitors'),
   agentsStale: count('Agents treated as unhealthy this run'),
@@ -57,6 +61,9 @@ const snapshotSchema: RootSchema<PrivateLocationShardingSnapshotEvent> = {
   locationHash,
   agentsTotal: count('Agents enrolled in the location'),
   agentsHealthy: count('Agents eligible to run monitors'),
+  agentsBrowserCapable: count(
+    'Healthy agents running elastic-agent-complete and able to run browser monitors'
+  ),
   agentsWithCapacity: count('Healthy agents reporting host memory, used to weight placement'),
   monitorsTotal: count('Monitors in the location'),
   browserMonitors: count('Browser monitors in the location'),
@@ -65,7 +72,10 @@ const snapshotSchema: RootSchema<PrivateLocationShardingSnapshotEvent> = {
   monitorsPerAgentMax: count('Most monitors on a healthy agent'),
   skewRatio: {
     type: 'double',
-    _meta: { description: 'Max over mean monitors per healthy agent; 1 is perfectly even' },
+    _meta: {
+      description:
+        'Max over max(mean, 1) monitors per healthy agent; 1 is even, 0 when no monitors',
+    },
   },
   stackVersion,
   issuedTo,
