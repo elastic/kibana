@@ -22,6 +22,7 @@ import { indexExplorer } from '../index_explorer';
 import { loadDocumentation } from './documentation';
 import { createRequestDocumentationPromptNoResource } from './prompts';
 import { withPromqlKeyword } from './promql_keyword';
+import { GenerateEsqlError, type GenerateEsqlStage } from './errors';
 
 export const DEFAULT_EXECUTION_TIMEOUT_MS = 30_000;
 
@@ -31,6 +32,14 @@ export class GenerateEsqlNoDataError extends Error {
     super(message);
     this.name = 'GenerateEsqlNoDataError';
   }
+}
+
+/**
+ * Content-free numbers that describe how {@link generateEsql} produced its result.
+ */
+export interface GenerateEsqlPipelineDiagnostics {
+  /** How many times the graph generated a query. */
+  attempts: number;
 }
 
 export interface GenerateEsqlResponse {
@@ -57,6 +66,10 @@ export interface GenerateEsqlResponse {
    * Error message if the query could not be executed
    */
   error?: string;
+  /**
+   * How the result was produced, for logging and telemetry.
+   */
+  pipelineDiagnostics?: GenerateEsqlPipelineDiagnostics;
 }
 
 /**
@@ -207,6 +220,7 @@ export const generateEsql = async ({
       },
     },
     async () => {
+      let stage: GenerateEsqlStage = 'selection';
       try {
         const nlQueryWithContext = additionalContext?.trim()
           ? `${nlQuery.trim()}\n\n${additionalContext.trim()}`
@@ -270,6 +284,7 @@ export const generateEsql = async ({
           precomputedDocAction = docAction;
         }
 
+        stage = 'generation';
         const outState = await graph.invoke(
           {
             nlQuery,
@@ -298,12 +313,16 @@ export const generateEsql = async ({
           answer: outState.answer,
           query: outState.query,
           results: outState.results,
+          pipelineDiagnostics: { attempts: outState.currentTry },
         };
       } catch (e) {
         if (e instanceof GenerateEsqlNoDataError) {
           throw e;
         }
-        throw new Error(`Could not generate ESQL query: ${e.message}`);
+        throw new GenerateEsqlError(`Could not generate ESQL query: ${e.message}`, {
+          stage,
+          cause: e,
+        });
       }
     }
   );

@@ -38,6 +38,7 @@ import {
   ESQL_SUGGESTIONS_WITH_CUSTOM_COMMAND_SHOWN,
   ESQL_VISOR_NL_SUBMITTED,
   ESQL_VISOR_NL_REVIEWED,
+  ESQL_VISOR_NL_COMPLETED,
   ESQL_COMMENT_TO_ESQL_SUBMITTED,
   ESQL_COMMENT_TO_ESQL_REVIEWED,
   ESQL_FIX_WITH_AI_SUBMITTED,
@@ -62,6 +63,16 @@ const getQueryLengthWithoutComments = (query: string): number => {
 export enum AiReviewAction {
   ACCEPT = 'accept',
   REJECT = 'reject',
+}
+
+/** What the user got from a Visor submission. */
+export enum VisorNlOutcome {
+  APPLIED = 'applied',
+  UNCHANGED = 'unchanged',
+  EMPTY = 'empty',
+  FAILED = 'failed',
+  NETWORK_ERROR = 'network_error',
+  ABORTED = 'aborted',
 }
 
 export enum ResourceBrowserType {
@@ -339,6 +350,26 @@ export class ESQLEditorTelemetryService {
       ...(params.generatedQueryLength !== undefined
         ? { generated_query_length: params.generatedQueryLength }
         : {}),
+    });
+  }
+
+  public trackVisorNlCompleted(params: {
+    outcome: VisorNlOutcome;
+    durationMs: number;
+    contextQueryLength: number;
+    status?: string;
+    errorCode?: string;
+    httpStatus?: number;
+    attempts?: number;
+  }) {
+    this._reportEvent(ESQL_VISOR_NL_COMPLETED, {
+      outcome: params.outcome,
+      duration_ms: params.durationMs,
+      context_query_length: params.contextQueryLength,
+      ...(params.status !== undefined ? { status: params.status } : {}),
+      ...(params.errorCode !== undefined ? { error_code: params.errorCode } : {}),
+      ...(params.httpStatus !== undefined ? { http_status: params.httpStatus } : {}),
+      ...(params.attempts !== undefined ? { attempts: params.attempts } : {}),
     });
   }
 

@@ -75,6 +75,14 @@ export {
   ACTION_EDIT_LOOKUP_INDEX,
 } from './src/constants';
 
+export type {
+  NlToEsqlResultStatus,
+  NlToEsqlStage,
+  NlToEsqlCode,
+  NlToEsqlResponse,
+  NlToEsqlErrorAttributes,
+} from './src/nl_to_esql_types';
+
 export { type EditLookupIndexContentContext } from './src/lookup_index_editor_types';
 
 export {
