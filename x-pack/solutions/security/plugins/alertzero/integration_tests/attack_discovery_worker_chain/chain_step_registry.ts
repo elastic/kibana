@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { z } from '@kbn/zod/v4';
+import { z, lazySchema } from '@kbn/zod/v4';
 import { StepCategory } from '@kbn/workflows';
 import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
 import { getConversationMetadataStepCommonDefinition } from '@kbn/agent-builder-plugin/common/workflows/steps/get_conversation_metadata';
@@ -31,16 +31,20 @@ const setAttackStatusStepCommonDefinition = {
   category: StepCategory.KibanaSecurity,
   label: 'Set Attack Status',
   description: 'Change the status of one or multiple attacks to open, acknowledged, or closed.',
-  inputSchema: z.object({
-    ids: z.union([z.string().min(1).max(256), z.array(z.string().min(1).max(256)).min(1)]),
-    status: z.enum(['open', 'acknowledged', 'closed']),
-    reason: z.string().min(1).max(1024).optional(),
-    update_related_alerts: z.boolean().optional().default(false),
-  }),
-  outputSchema: z.object({
-    success: z.boolean(),
-    message: z.string().max(1000).optional(),
-  }),
+  inputSchema: lazySchema(() =>
+    z.object({
+      ids: z.union([z.string().min(1).max(256), z.array(z.string().min(1).max(256)).min(1)]),
+      status: z.enum(['open', 'acknowledged', 'closed']),
+      reason: z.string().min(1).max(1024).optional(),
+      update_related_alerts: z.boolean().optional().default(false),
+    })
+  ),
+  outputSchema: lazySchema(() =>
+    z.object({
+      success: z.boolean(),
+      message: z.string().max(1000).optional(),
+    })
+  ),
 };
 
 /**
@@ -153,7 +157,7 @@ export const createFakeAlertZeroBackend = (): {
         return { error: new Error(`Conversation ${id} already exists (409 conflict)`) };
       }
       const templateDefaults = input.template_id
-        ? CONVERSATION_TEMPLATE_DEFAULT_METADATA[input.template_id] ?? {}
+        ? (CONVERSATION_TEMPLATE_DEFAULT_METADATA[input.template_id] ?? {})
         : {};
       conversations.set(id, {
         id,
