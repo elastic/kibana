@@ -93,6 +93,7 @@
     "@kbn/core-test-helpers-deprecations-getters",
     "@kbn/core-saved-objects-server",
     "@kbn/logging-mocks",
+    "@kbn/shared-ux-router",
   ],
   "exclude": ["target/**/*"]
 }

@@ -21,7 +21,6 @@ import {
   useEuiTheme,
 } from '@elastic/eui';
 import { AppHeader } from '@kbn/app-header';
-import type { IHttpFetchError } from '@kbn/core/public';
 import { i18n } from '@kbn/i18n';
 import { getEbtProps } from '@kbn/ebt-click';
 import { useAbortableAsync } from '@kbn/react-hooks';
@@ -44,6 +43,7 @@ import { useKibanaServices } from '../../hooks/use_kibana_services';
 import { ANONYMOUS_USER, OPEN_IN_DISCOVER_LABEL, SESSIONS_LABEL } from '../../labels';
 import { sessionSignals, shortSessionId, type SessionSignal } from '../../utils/describe_session';
 import { formatSessionDuration } from '../../utils/format_session_duration';
+import { isNotFoundError } from '../../utils/is_not_found_error';
 import type { SessionDetailFocus } from '../../utils/session_detail_focus';
 import { pickSessionsListQuery } from '../../utils/sessions_list_query';
 import {
@@ -229,8 +229,6 @@ const loadingPrompt = (
     }
   />
 );
-
-const isNotFound = (error: Error): boolean => (error as IHttpFetchError).response?.status === 404;
 
 function SessionDetail({
   detail,
@@ -706,7 +704,7 @@ export function SessionDetailPage({
   );
 
   const renderContent = () => {
-    if (error && isNotFound(error)) {
+    if (error && isNotFoundError(error)) {
       return (
         <EuiEmptyPrompt
           data-test-subj="digitalExperienceSessionNotFound"

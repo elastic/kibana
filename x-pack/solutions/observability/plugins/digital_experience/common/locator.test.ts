@@ -149,6 +149,20 @@ describe('DigitalExperienceLocatorDefinition', () => {
     expect(new URLSearchParams(path.split('?')[1]).get('crashGroup')).toBe('abc123');
   });
 
+  it("keeps the mobile Sessions tab's KQL query apart from the Overview's", async () => {
+    const path = await pathOf({
+      serviceName: 'shop-mobile',
+      tab: 'sessions',
+      applicationType: 'mobile',
+      kuery: 'os.name : "Android"',
+      sessionsKuery: 'maya',
+    });
+    const params = new URLSearchParams(path.split('?')[1]);
+
+    expect(params.get('kuery')).toBe('os.name : "Android"');
+    expect(params.get('sessionsKuery')).toBe('maya');
+  });
+
   it("keeps the Crashes tab's KQL query apart from the Overview's", async () => {
     const path = await pathOf({
       serviceName: 'shop-mobile',
