@@ -494,42 +494,7 @@ export async function runUiamContainer(log: ToolingLog, container: UiamContainer
 
   const { stdout: containerId } = await execa('docker', dockerCommand);
 
-  let isHealthy = false;
-  let readyCheckRetries = 0;
-  while (!isHealthy) {
-    let currentStatus;
-    try {
-      const { stdout: statusRaw } = await execa('docker', [
-        'inspect',
-        '-f',
-        '{{.State.Health.Status}}',
-        container.name,
-      ]);
-
-      currentStatus = statusRaw.trim();
-      if (currentStatus === 'healthy') {
-        isHealthy = true;
-        break;
-      }
-    } catch (err) {
-      currentStatus = `error: ${err}`;
-    }
-
-    log.info(chalk.bold(`Waiting for "${container.name}" container (${currentStatus})…`));
-    await setTimeoutAsync(CONTAINER_READY_CHECK_INTERVAL_MS);
-
-    readyCheckRetries++;
-    if (readyCheckRetries >= MAX_CONTAINER_READY_CHECK_RETRIES) {
-      await tryExportLogs(container.name, log);
-      throw new Error(
-        `The "${container.name}" container failed to start within ${
-          CONTAINER_STARTUP_TIMEOUT_MS / 1000
-        } seconds. Last known status: ${currentStatus}. Check the logs with ${chalk.bold(
-          `docker logs -f ${container.name}`
-        )}`
-      );
-    }
-  }
+  await waitForHealthy(log, container.name);
 
   log.indent(4, () =>
     log.info(`The "${container.name}" container is up and ready.
@@ -542,6 +507,45 @@ export async function runUiamContainer(log: ToolingLog, container: UiamContainer
   );
 
   return container.name;
+}
+
+export async function waitForHealthy(log: ToolingLog, name: string) {
+  let isHealthy = false;
+  let readyCheckRetries = 0;
+  while (!isHealthy) {
+    let currentStatus;
+    try {
+      const { stdout: statusRaw } = await execa('docker', [
+        'inspect',
+        '-f',
+        '{{.State.Health.Status}}',
+        name,
+      ]);
+
+      currentStatus = statusRaw.trim();
+      if (currentStatus === 'healthy') {
+        isHealthy = true;
+        break;
+      }
+    } catch (err) {
+      currentStatus = `error: ${err}`;
+    }
+
+    log.info(chalk.bold(`Waiting for "${name}" container (${currentStatus})…`));
+    await setTimeoutAsync(CONTAINER_READY_CHECK_INTERVAL_MS);
+
+    readyCheckRetries++;
+    if (readyCheckRetries >= MAX_CONTAINER_READY_CHECK_RETRIES) {
+      await tryExportLogs(name, log);
+      throw new Error(
+        `The "${name}" container failed to start within ${
+          CONTAINER_STARTUP_TIMEOUT_MS / 1000
+        } seconds. Last known status: ${currentStatus}. Check the logs with ${chalk.bold(
+          `docker logs -f ${name}`
+        )}`
+      );
+    }
+  }
 }
 
 export async function initializeUiamContainers(log: ToolingLog) {

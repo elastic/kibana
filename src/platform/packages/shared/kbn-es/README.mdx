@@ -41,6 +41,11 @@ Run serverless with a specific image tag
 node scripts/es serverless --tag git-fec36430fba2-x86_64
 ```
 
+Run a second serverless cluster next to the default one on port 9200
+```
+node scripts/es serverless --projectType observability --name wt2 --port 9201
+```
+
 Run an official Docker release
 ```
 node scripts/es docker --tag 8.8.2
