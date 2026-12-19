@@ -7,6 +7,7 @@
 
 import type { Rect } from '@xyflow/react';
 import type { ServiceMapNode } from '../../../../common/service_map';
+import { NODE_HEIGHT, NODE_WIDTH } from '../../../../common/service_map/constants';
 import { getServiceMapViewTarget } from './get_service_map_view_target';
 
 const makeNode = (x: number, y: number, overrides: Partial<ServiceMapNode> = {}): ServiceMapNode =>
@@ -58,8 +59,9 @@ describe('getServiceMapViewTarget', () => {
 
     expect(target.kind).toBe('center');
     if (target.kind === 'center') {
-      expect(target.x).toBe(100 + 200 / 2);
-      expect(target.y).toBe(0 + 80 / 2);
+      // Nodes without a size have the size of a layout slot
+      expect(target.x).toBe(100 + NODE_WIDTH / 2);
+      expect(target.y).toBe(0 + NODE_HEIGHT / 2);
     }
   });
 
@@ -78,7 +80,7 @@ describe('getServiceMapViewTarget', () => {
 
     const target = getServiceMapViewTarget({ ...VIEWPORT, visibleNodes, bounds });
 
-    // Median of the four top-level nodes only: x centres 100, 200, 300, 50_100 → 250.
-    expect(target).toEqual({ kind: 'center', x: 250, y: 40 });
+    // Median of the four top-level nodes only: left edges 0, 100, 200, 50_000 → 150.
+    expect(target).toEqual({ kind: 'center', x: 150 + NODE_WIDTH / 2, y: NODE_HEIGHT / 2 });
   });
 });

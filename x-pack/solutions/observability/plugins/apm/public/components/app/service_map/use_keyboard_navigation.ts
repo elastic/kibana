@@ -14,7 +14,8 @@ import {
   type ServiceMapNode,
   type ServiceMapEdge,
 } from '../../../../common/service_map';
-import { DIRECTION_THRESHOLD, NODE_HEIGHT, NODE_WIDTH } from './constants';
+import { NODE_HEIGHT, NODE_WIDTH } from '../../../../common/service_map/constants';
+import { DIRECTION_THRESHOLD } from './constants';
 import { findElementByDataId } from './find_element_by_data_id';
 import { getAbsoluteNodePosition } from './get_absolute_node_position';
 
