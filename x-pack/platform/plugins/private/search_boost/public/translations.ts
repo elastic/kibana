@@ -1137,3 +1137,24 @@ export const formatPeriodBoost = (range: string): string =>
     defaultMessage: '{range} boost',
     values: { range },
   });
+
+/** A min boost shown without its max, which the project keeps private. */
+export const formatMinBoostOnly = (boost: string): string =>
+  i18n.translate('xpack.searchBoost.minBoostOnly', {
+    defaultMessage: 'Min {boost}',
+    values: { boost },
+  });
+
+/** A max boost shown without its min, which the project keeps private. */
+export const formatMaxBoostOnly = (boost: string): string =>
+  i18n.translate('xpack.searchBoost.maxBoostOnly', {
+    defaultMessage: 'Max {boost}',
+    values: { boost },
+  });
+
+/** Such as "Max age 7 days". */
+export const formatPeriodMaxAge = (maxAge: string): string =>
+  i18n.translate('xpack.searchBoost.periodMaxAge', {
+    defaultMessage: 'Max age {maxAge}',
+    values: { maxAge },
+  });

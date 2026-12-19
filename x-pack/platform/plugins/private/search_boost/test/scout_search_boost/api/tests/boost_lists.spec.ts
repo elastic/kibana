@@ -13,9 +13,13 @@ import type {
   GetBoostRulesResponse,
   GetBoostTargetsResponse,
 } from '../../../../common/types';
-import { getBoostTestData } from '../../common/boost_test_data';
 import type { ValidBoosts } from '../../common/elasticsearch';
-import { getEsBoostLimits, getValidBoosts } from '../../common/elasticsearch';
+import { getBoostTestData, getIndicesSettings } from '../../common/boost_test_data';
+import {
+  getEsBoostLimits,
+  getEsProfileFieldAccess,
+  getValidBoosts,
+} from '../../common/elasticsearch';
 import {
   ONLY_READ_BOOST_PROFILES_ROLE,
   ONLY_READ_BOOST_RULES_ROLE,
@@ -55,7 +59,7 @@ apiTest.describe('Search boost list API', { tag: ['@local-serverless-vectordb'] 
     await testData.tearDown(esClient);
   });
 
-  apiTest('lists the profiles', async ({ apiClient }) => {
+  apiTest('lists the profiles', async ({ apiClient, esClient }) => {
     const response = await apiClient.get(PROFILES_PATH, {
       headers: readHeaders,
       responseType: 'json',
@@ -65,12 +69,8 @@ apiTest.describe('Search boost list API', { tag: ['@local-serverless-vectordb'] 
     const { profiles } = response.body as GetBoostProfilesResponse;
     expect(profiles.find(({ name }) => name === testData.indicesProfile)).toMatchObject({
       name: testData.indicesProfile,
-      type: 'indices',
       is_builtin: false,
-      min_boost: indicesBoosts.minBoost,
-      max_boost: indicesBoosts.maxBoost,
-      prewarm: true,
-      pinned: false,
+      ...getIndicesSettings(indicesBoosts, await getEsProfileFieldAccess(esClient)),
     });
     expect(profiles.find(({ name }) => name === testData.dataStreamsProfile)?.type).toBe(
       'data_streams'

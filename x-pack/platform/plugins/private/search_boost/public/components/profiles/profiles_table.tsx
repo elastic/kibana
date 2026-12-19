@@ -12,7 +12,7 @@ import type { ContentListItem } from '@kbn/content-list-provider';
 import { ContentListTable } from '@kbn/content-list';
 import { NameCell } from '../name_cell';
 import type { LinkProps } from '../../types';
-import { formatBoost } from '../format';
+import { formatOptionalBoost } from '../format';
 import {
   MANAGED_PROFILE_BADGE,
   PROFILES_TABLE_CAPTION,
@@ -69,7 +69,7 @@ export const ProfilesTable = ({
         width="9em"
         render={(item) => {
           const profile = getProfile(item);
-          return profile && formatBoost(profile.minBoost);
+          return profile && formatOptionalBoost(profile.minBoost);
         }}
       />
       <Column
@@ -78,7 +78,7 @@ export const ProfilesTable = ({
         width="9em"
         render={(item) => {
           const profile = getProfile(item);
-          return profile && formatBoost(profile.maxBoost);
+          return profile && formatOptionalBoost(profile.maxBoost);
         }}
       />
       <Column

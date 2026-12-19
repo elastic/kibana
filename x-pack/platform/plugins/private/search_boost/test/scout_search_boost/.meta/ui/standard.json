@@ -1,5 +1,5 @@
 {
-  "sha1": "12138527a586128a66677d4b4c9ce45a037e2085",
+  "sha1": "6560df6d7a8cfdf41022557bf9398fd314b2ed1d",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -195,7 +195,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/ui/tests/boost_save.spec.ts",
-        "line": 68,
+        "line": 91,
         "column": 8
       }
     },
@@ -208,7 +208,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/ui/tests/boost_save.spec.ts",
-        "line": 105,
+        "line": 145,
         "column": 13
       }
     },
@@ -221,8 +221,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/ui/tests/boost_save.spec.ts",
-        "line": 138,
-        "column": 28
+        "line": 176,
+        "column": 7
       }
     },
     {
@@ -234,8 +234,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/ui/tests/boost_save.spec.ts",
-        "line": 166,
-        "column": 9
+        "line": 208,
+        "column": 14
       }
     },
     {
@@ -247,8 +247,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/ui/tests/boost_save.spec.ts",
-        "line": 194,
-        "column": 24
+        "line": 236,
+        "column": 9
       }
     },
     {

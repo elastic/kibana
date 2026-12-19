@@ -11,6 +11,11 @@ import userEvent from '@testing-library/user-event';
 import { I18nProvider } from '@kbn/i18n-react';
 import { contentListQueryClient } from '@kbn/content-list-provider';
 import type { DataStreamsBoostProfile } from '../../../../common/types';
+import {
+  ALL_PUBLIC_FIELD_ACCESS,
+  MOCK_INDICES_DEFAULTS,
+  VECTOR_DB_FIELD_ACCESS,
+} from '../../test_utils/mock_boost_data';
 import { getMockProfile, getMockRule, getMockRulesUsing } from '../../test_utils/mock_details_data';
 import type { ProfileDetailsPageProps } from './profile_details_page';
 import { ProfileDetailsPage } from './profile_details_page';
@@ -21,6 +26,8 @@ const renderPage = (props: Partial<ProfileDetailsPageProps> = {}) => {
   const profile = props.profile ?? getMockProfile('catalog-fast');
   const allProps: ProfileDetailsPageProps = {
     profile,
+    fieldAccess: ALL_PUBLIC_FIELD_ACCESS,
+    indicesDefaults: MOCK_INDICES_DEFAULTS,
     rules: getMockRulesUsing(profile.name),
     backLinkProps: linkProps(),
     getRuleLinkProps: linkProps,
@@ -45,10 +52,9 @@ describe('ProfileDetailsPage', () => {
   });
 
   it('shows the settings of an indices profile', () => {
-    renderPage();
+    renderPage({ fieldAccess: VECTOR_DB_FIELD_ACCESS });
 
     expect(getSetting('boost')).toHaveTextContent('2–8.5');
-    // One extra copy is hidden, as for the default flags.
     expect(screen.queryByTestId('searchBoostSetting-oneExtraCopy')).not.toBeInTheDocument();
     expect(getSetting('prewarm')).toHaveTextContent('On');
     expect(getSetting('pinned')).toHaveTextContent('Off');
@@ -127,6 +133,8 @@ describe('ProfileDetailsPage', () => {
 
   it("doesn't carry the rules search over to another profile", async () => {
     const pageProps = {
+      fieldAccess: ALL_PUBLIC_FIELD_ACCESS,
+      indicesDefaults: MOCK_INDICES_DEFAULTS,
       backLinkProps: linkProps(),
       getRuleLinkProps: linkProps,
       getRulesListLinkProps: linkProps,
@@ -242,6 +250,8 @@ describe('ProfileDetailsPage', () => {
       <I18nProvider>
         <ProfileDetailsPage
           rules={[]}
+          fieldAccess={ALL_PUBLIC_FIELD_ACCESS}
+          indicesDefaults={MOCK_INDICES_DEFAULTS}
           backLinkProps={linkProps()}
           getRuleLinkProps={linkProps}
           getRulesListLinkProps={linkProps}

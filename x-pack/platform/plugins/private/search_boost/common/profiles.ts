@@ -5,7 +5,12 @@
  * 2.0.
  */
 
-import type { BoostProfileBase, BoostProfileType } from './types';
+import type {
+  BoostProfile,
+  BoostProfileBase,
+  BoostProfileType,
+  CompleteDataStreamsBoostProfile,
+} from './types';
 
 export const LABELED_PROFILE_NAME = {
   defaultIndices: '_indices_boost_1',
@@ -62,6 +67,20 @@ export const isLabeledProfileName = (name: string): name is LabeledProfileName =
 
 /** Whether Elastic manages the profile, so it can't be edited. */
 export const isManagedProfile = ({ is_builtin: isBuiltin }: BoostProfileBase): boolean => isBuiltin;
+
+/** A data streams profile that came with every period field, so its timeline can be drawn. */
+export const isCompleteDataStreamsProfile = (
+  profile: BoostProfile
+): profile is CompleteDataStreamsBoostProfile =>
+  profile.type === 'data_streams' &&
+  [profile.recent, profile.standard].every(
+    (period) =>
+      period?.min_boost !== undefined &&
+      period.max_boost !== undefined &&
+      period.max_age !== undefined
+  ) &&
+  profile.background?.min_boost !== undefined &&
+  profile.background.max_boost !== undefined;
 
 const CONVERTED_PROFILE_NAME_PREFIX = '_converted';
 

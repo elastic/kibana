@@ -7,13 +7,13 @@
 
 import React from 'react';
 import { EuiSpacer, EuiText } from '@elastic/eui';
-import type { BoostPeriodSizes, DataStreamsBoostProfile } from '../../../common/types';
+import type { BoostPeriodSizes, CompleteDataStreamsBoostProfile } from '../../../common/types';
 import { BoostTimeline } from '../boost_timeline';
 import { DetailsSection } from './details_section';
 import { BOOST_TIMELINE_TITLE } from '../../translations';
 
 export interface BoostTimelineSectionProps {
-  profile: DataStreamsBoostProfile;
+  profile: CompleteDataStreamsBoostProfile;
   hasDataStreams: boolean;
   periodSizes?: BoostPeriodSizes;
   noDataStreamsCaption: string;

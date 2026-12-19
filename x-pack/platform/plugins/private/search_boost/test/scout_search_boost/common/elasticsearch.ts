@@ -16,14 +16,49 @@ import { isDefaultRule } from '../../../common/rules';
 import type {
   BoostLimitsByType,
   BoostProfile,
+  BoostProfileInput,
   BoostProfileType,
   BoostRule,
 } from '../../../common/types';
+import type {
+  ProfileFieldAccess,
+  ProfileFieldPath,
+  ProfileRestrictions,
+} from '../../../common/profile_restrictions';
+import { withPublicFields } from '../../../common/profile_restrictions';
 import { getBoostLimits } from '../../../server/lib/boost_limits';
+import {
+  getProfileFieldAccess,
+  getProfileRestrictions,
+} from '../../../server/lib/profile_restrictions';
 
 /** The boost limits of each type, read from the same settings as Kibana. */
 export const getEsBoostLimits = (esClient: EsClient): Promise<BoostLimitsByType> =>
   getBoostLimits(esClient);
+
+/** Which profile fields the project makes public, read-only or private, as Kibana reads them. */
+export const getEsProfileFieldAccess = (esClient: EsClient): Promise<ProfileFieldAccess> =>
+  getProfileFieldAccess(esClient);
+
+/** The restrictions as Elasticsearch sets them, without the UI hiding pinned when prewarm is private. */
+export const getEsProfileRestrictions = (esClient: EsClient): Promise<ProfileRestrictions> =>
+  getProfileRestrictions(esClient);
+
+/** Elasticsearch returns every field that isn't private, with its default when unset. */
+export const isReturnedByEs = (restrictions: ProfileRestrictions, path: ProfileFieldPath) =>
+  restrictions.public.includes(path) || restrictions.read_only.includes(path);
+
+/** The settings without the fields Elasticsearch would reject, as Kibana leaves them out on save. */
+export const withPublicSettings = <Settings extends Omit<BoostProfileInput, 'name'>>(
+  settings: Settings,
+  fieldAccess: ProfileFieldAccess
+): Pick<Settings, 'type'> & Partial<Settings> => {
+  const { name, ...publicSettings } = withPublicFields(
+    { name: '', ...settings } as BoostProfileInput,
+    fieldAccess
+  );
+  return publicSettings as Pick<Settings, 'type'> & Partial<Settings>;
+};
 
 export interface ValidBoosts {
   minBoost: number;

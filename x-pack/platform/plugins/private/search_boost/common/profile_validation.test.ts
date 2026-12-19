@@ -165,11 +165,19 @@ describe('getHighestAcceptableMaxBoost', () => {
 
 describe('getBoostInputBounds', () => {
   it('steps by 1 between the whole numbers inside integer limits', () => {
-    expect(getBoostInputBounds(true, 1, 19)).toEqual({ min: 1, max: 19, step: 1 });
+    expect(getBoostInputBounds(true, 1, 19)).toEqual({
+      min: 1,
+      max: 19,
+      step: 1,
+    });
   });
 
   it('ceils the minimum and floors the maximum when the limits are fractional', () => {
-    expect(getBoostInputBounds(true, 1.5, 19.8)).toEqual({ min: 2, max: 19, step: 1 });
+    expect(getBoostInputBounds(true, 1.5, 19.8)).toEqual({
+      min: 2,
+      max: 19,
+      step: 1,
+    });
   });
 
   it.each([false, undefined])(
@@ -187,6 +195,42 @@ describe('getBoostInputBounds', () => {
   });
 });
 
+describe('validateMinBoost against a max boost the user cannot change', () => {
+  const limits: BoostLimits = { minBoost: 1, maxBoost: 20, maxRatio: 4 };
+
+  it('rejects a min boost above it', () => {
+    expect(validateMinBoost(12, limits, 10)?.code).toBe('aboveMax');
+  });
+
+  it('rejects a min boost the max boost is more than the ratio above', () => {
+    expect(validateMinBoost(2, limits, 10)?.code).toBe('belowRatio');
+  });
+
+  it('accepts a min boost within both', () => {
+    expect(validateMinBoost(3, limits, 10)).toBeUndefined();
+  });
+});
+
+describe('validateMaxAge against a standard max age the user cannot change', () => {
+  it('rejects a recent max age above it', () => {
+    expect(
+      validateMaxAge({ value: 4, unit: 'd' }, undefined, {
+        value: 3,
+        unit: 'd',
+      })?.code
+    ).toBe('aboveStandard');
+  });
+
+  it('accepts a recent max age up to it', () => {
+    expect(
+      validateMaxAge({ value: 72, unit: 'h' }, undefined, {
+        value: 3,
+        unit: 'd',
+      })
+    ).toBeUndefined();
+  });
+});
+
 describe('validateMaxAge', () => {
   it.each([
     { value: 0, unit: 'h' },
@@ -198,7 +242,10 @@ describe('validateMaxAge', () => {
   });
 
   it('requires an age', () => {
-    expect(validateMaxAge(undefined)).toEqual({ code: 'required', message: 'Enter an age.' });
+    expect(validateMaxAge(undefined)).toEqual({
+      code: 'required',
+      message: 'Enter an age.',
+    });
   });
 
   it.each([

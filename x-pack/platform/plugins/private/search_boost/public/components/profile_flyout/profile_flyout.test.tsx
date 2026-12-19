@@ -9,14 +9,18 @@ import React from 'react';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-import { PROFILE_FIELD_FLAGS } from '../../../common/profile_fields';
-import type { ProfileFieldFlags } from '../../../common/profile_fields';
+import type { ProfileRestrictions } from '../../../common/profile_restrictions';
+import {
+  PROFILE_FIELD_PATHS,
+  resolveProfileFieldAccess,
+} from '../../../common/profile_restrictions';
 import type { BoostLimits, MaxAgeUnit } from '../../../common/profile_validation';
 import type {
   BoostLimitsByType,
   DataStreamsBoostProfile,
   IndicesBoostProfile,
 } from '../../../common/types';
+import { MOCK_INDICES_DEFAULTS, READ_ONLY_INDICES_DEFAULTS } from '../test_utils/mock_boost_data';
 import type { ProfileFlyoutContentProps, ProfileFlyoutProps } from './profile_flyout';
 import { ProfileFlyout, ProfileFlyoutContent } from './profile_flyout';
 
@@ -77,19 +81,28 @@ const dataStreamsProfile: DataStreamsBoostProfile = {
 const onSaveFirst = jest.fn();
 const onSaveSecond = jest.fn();
 
-const ALL_FIELDS_SHOWN: ProfileFieldFlags = {
-  oneExtraCopy: true,
-  prewarm: true,
-  pinned: true,
-};
+const withRestrictions = (restrictions: Partial<ProfileRestrictions>) =>
+  resolveProfileFieldAccess({
+    public: PROFILE_FIELD_PATHS,
+    read_only: [],
+    ...restrictions,
+  });
+
+const publicExcept = (...paths: string[]) =>
+  PROFILE_FIELD_PATHS.filter((path) => !paths.includes(path));
 
 const defaultProps: ProfileFlyoutProps = {
   title: 'Create boost profile',
   limits: bothTypes(LIMITS),
-  fieldFlags: ALL_FIELDS_SHOWN,
+  fieldAccess: withRestrictions({}),
+  indicesDefaults: MOCK_INDICES_DEFAULTS,
   saveButtons: [
     { id: 'save', label: 'Save', onSave: onSaveFirst },
-    { id: 'saveAndCreateRule', label: 'Save and create rule', onSave: onSaveSecond },
+    {
+      id: 'saveAndCreateRule',
+      label: 'Save and create rule',
+      onSave: onSaveSecond,
+    },
   ],
   onClose: jest.fn(),
 };
@@ -317,7 +330,13 @@ describe('ProfileFlyout', () => {
     });
 
     it('describes whole numbers between the stepper bounds when the limits are fractional', () => {
-      renderFlyout({ limits: bothTypes({ minBoost: 1.5, maxBoost: 19.8, integersOnly: true }) });
+      renderFlyout({
+        limits: bothTypes({
+          minBoost: 1.5,
+          maxBoost: 19.8,
+          integersOnly: true,
+        }),
+      });
 
       expect(
         screen.getByText(/The default minimum is 2\. Enter whole numbers from 2 to 19\.$/)
@@ -325,7 +344,9 @@ describe('ProfileFlyout', () => {
     });
 
     it('keeps a whole-number max boost on the step grid when the minimum limit is fractional', () => {
-      renderFlyout({ limits: bothTypes({ minBoost: 1.5, maxBoost: 19, integersOnly: true }) });
+      renderFlyout({
+        limits: bothTypes({ minBoost: 1.5, maxBoost: 19, integersOnly: true }),
+      });
 
       const minBoost = getField('searchBoostProfileFlyoutMinBoost-indices') as HTMLInputElement;
       expect(minBoost).toHaveValue(1.5);
@@ -341,7 +362,9 @@ describe('ProfileFlyout', () => {
     });
 
     it('rejects the fractional default min boost when whole numbers are required', async () => {
-      renderFlyout({ limits: bothTypes({ minBoost: 1.5, maxBoost: 19, integersOnly: true }) });
+      renderFlyout({
+        limits: bothTypes({ minBoost: 1.5, maxBoost: 19, integersOnly: true }),
+      });
 
       await typeName('storefront-search');
       await save();
@@ -407,7 +430,9 @@ describe('ProfileFlyout', () => {
     });
 
     it('makes the boost fields read-only when the limits allow a single value', async () => {
-      renderFlyout({ limits: bothTypes({ minBoost: 1, maxBoost: 1, integersOnly: true }) });
+      renderFlyout({
+        limits: bothTypes({ minBoost: 1, maxBoost: 1, integersOnly: true }),
+      });
 
       expect(screen.getByText(/Boost is fixed at 1 in this project\./)).toBeInTheDocument();
       expect(screen.queryByText(/default minimum/)).not.toBeInTheDocument();
@@ -425,7 +450,9 @@ describe('ProfileFlyout', () => {
     });
 
     it('explains on hover that the read-only boost fields will be editable later', async () => {
-      renderFlyout({ limits: bothTypes({ minBoost: 1, maxBoost: 1, integersOnly: true }) });
+      renderFlyout({
+        limits: bothTypes({ minBoost: 1, maxBoost: 1, integersOnly: true }),
+      });
 
       await userEvent.hover(getField('searchBoostProfileFlyoutMinBoost-indices'));
 
@@ -442,7 +469,9 @@ describe('ProfileFlyout', () => {
     });
 
     it('still sends the fixed boost on save', async () => {
-      renderFlyout({ limits: bothTypes({ minBoost: 1, maxBoost: 1, integersOnly: true }) });
+      renderFlyout({
+        limits: bothTypes({ minBoost: 1, maxBoost: 1, integersOnly: true }),
+      });
 
       await fill('searchBoostProfileFlyoutName', 'fixed-profile');
       await save('save');
@@ -763,7 +792,7 @@ describe('ProfileFlyout', () => {
     });
   });
 
-  describe('field flags', () => {
+  describe('field restrictions', () => {
     const fillAndSave = async () => {
       await typeName('storefront-search');
       await save();
@@ -776,8 +805,12 @@ describe('ProfileFlyout', () => {
       max_boost: 19,
     };
 
-    it('leaves out the hidden fields, as for the default flags', async () => {
-      renderFlyout({ fieldFlags: PROFILE_FIELD_FLAGS });
+    it('leaves out private fields, as Vector DB keeps one extra copy', async () => {
+      renderFlyout({
+        fieldAccess: withRestrictions({
+          public: publicExcept('indices.availability'),
+        }),
+      });
 
       expect(screen.queryByTestId('searchBoostProfileFlyoutOneExtraCopy')).not.toBeInTheDocument();
       expect(getField('searchBoostProfileFlyoutPrewarm')).toBeChecked();
@@ -795,10 +828,57 @@ describe('ProfileFlyout', () => {
       expect(onSaveFirst.mock.calls[0][0]).not.toHaveProperty('availability');
     });
 
-    it('sends only the fields that are shown', async () => {
+    it('shows a read-only option of a new profile disabled, with the default Elasticsearch applies', async () => {
       renderFlyout({
-        fieldFlags: { oneExtraCopy: true, prewarm: false, pinned: false },
+        fieldAccess: withRestrictions({ read_only: ['indices.prewarm'] }),
       });
+
+      expect(getField('searchBoostProfileFlyoutPrewarm')).toBeDisabled();
+      expect(getField('searchBoostProfileFlyoutPrewarm')).toBeChecked();
+      expect(getField('searchBoostProfileFlyoutPinned')).toBeEnabled();
+
+      await userEvent.click(getField('searchBoostProfileFlyoutPinned'));
+      await fillAndSave();
+
+      await waitFor(() =>
+        expect(onSaveFirst).toHaveBeenCalledWith({
+          ...saved,
+          availability: 'base',
+          pinned: false,
+        })
+      );
+    });
+
+    it("hides a read-only boost of a new profile, as the form can't know the default", () => {
+      renderFlyout({
+        fieldAccess: withRestrictions({ read_only: ['indices.min_boost'] }),
+      });
+
+      expect(
+        screen.queryByTestId('searchBoostProfileFlyoutMinBoost-indices')
+      ).not.toBeInTheDocument();
+      expect(getField('searchBoostProfileFlyoutMaxBoost-indices')).toBeEnabled();
+    });
+
+    it('shows the stored value of a read-only field when editing', () => {
+      renderFlyout({
+        ...editProps({ ...indicesProfile, prewarm: false, pinned: false }),
+        fieldAccess: withRestrictions({ read_only: ['indices.prewarm'] }),
+      });
+
+      expect(getField('searchBoostProfileFlyoutPrewarm')).toBeDisabled();
+      expect(getField('searchBoostProfileFlyoutPrewarm')).not.toBeChecked();
+    });
+
+    it('hides pinned along with a private prewarm', async () => {
+      renderFlyout({
+        fieldAccess: withRestrictions({
+          public: publicExcept('indices.prewarm'),
+        }),
+      });
+
+      expect(screen.queryByTestId('searchBoostProfileFlyoutPrewarm')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('searchBoostProfileFlyoutPinned')).not.toBeInTheDocument();
 
       await userEvent.click(getField('searchBoostProfileFlyoutOneExtraCopy'));
       await fillAndSave();
@@ -811,23 +891,11 @@ describe('ProfileFlyout', () => {
       );
     });
 
-    it('hides pinned along with prewarm, whatever its own flag says', async () => {
-      renderFlyout({ fieldFlags: { oneExtraCopy: true, prewarm: false, pinned: true } });
-
-      expect(screen.queryByTestId('searchBoostProfileFlyoutPrewarm')).not.toBeInTheDocument();
-      expect(screen.queryByTestId('searchBoostProfileFlyoutPinned')).not.toBeInTheDocument();
-
-      await userEvent.click(getField('searchBoostProfileFlyoutOneExtraCopy'));
-      await fillAndSave();
-
-      await waitFor(() =>
-        expect(onSaveFirst).toHaveBeenCalledWith({ ...saved, availability: 'one_extra_copy' })
-      );
-    });
-
-    it('leaves out the options section when every field is hidden', async () => {
+    it('leaves out the options section when every option is private', async () => {
       renderFlyout({
-        fieldFlags: { oneExtraCopy: false, prewarm: false, pinned: false },
+        fieldAccess: withRestrictions({
+          public: publicExcept('indices.availability', 'indices.prewarm', 'indices.pinned'),
+        }),
       });
 
       expect(
@@ -837,6 +905,121 @@ describe('ProfileFlyout', () => {
       await fillAndSave();
 
       await waitFor(() => expect(onSaveFirst).toHaveBeenCalledWith(saved));
+    });
+
+    it('shows a read-only boost disabled when editing and leaves it out on save', async () => {
+      renderFlyout({
+        ...editProps(indicesProfile),
+        fieldAccess: withRestrictions({ read_only: ['indices.min_boost'] }),
+      });
+
+      expect(getField('searchBoostProfileFlyoutMinBoost-indices')).toBeDisabled();
+      expect(getField('searchBoostProfileFlyoutMinBoost-indices')).toHaveValue(3);
+      expect(getField('searchBoostProfileFlyoutMaxBoost-indices')).toBeEnabled();
+
+      await save('saveChanges');
+
+      await waitFor(() => expect(onSaveFirst).toHaveBeenCalled());
+      expect(onSaveFirst.mock.calls[0][0]).not.toHaveProperty('min_boost');
+    });
+
+    it('checks the min boost against a read-only max boost', async () => {
+      renderFlyout({
+        ...editProps(indicesProfile),
+        fieldAccess: withRestrictions({ read_only: ['indices.max_boost'] }),
+      });
+
+      await fill('searchBoostProfileFlyoutMinBoost-indices', '16');
+      await save('saveChanges');
+
+      expect(
+        await screen.findByText('Minimum boost must be at most the maximum boost.')
+      ).toBeInTheDocument();
+      expect(onSaveFirst).not.toHaveBeenCalled();
+    });
+
+    it('checks the recent max age against a read-only standard one', async () => {
+      renderFlyout({
+        ...editProps(dataStreamsProfile),
+        fieldAccess: withRestrictions({
+          read_only: ['data_streams.standard.max_age'],
+        }),
+      });
+
+      await fill('searchBoostProfileFlyoutMaxAge-recent', '96');
+      await save('saveChanges');
+
+      expect(
+        await screen.findByText("Must be at most the standard phase's age.")
+      ).toBeInTheDocument();
+      expect(onSaveFirst).not.toHaveBeenCalled();
+    });
+
+    it('hides the private fields of each period and leaves them out on save', async () => {
+      renderFlyout({
+        fieldAccess: withRestrictions({
+          public: publicExcept(
+            'data_streams.recent.max_age',
+            'data_streams.background.min_boost',
+            'data_streams.background.max_boost'
+          ),
+        }),
+      });
+      await typeName('clickstream-recent');
+      await chooseType('data_streams');
+
+      expect(screen.queryByTestId('searchBoostProfileFlyoutMaxAge-recent')).not.toBeInTheDocument();
+      expect(getField('searchBoostProfileFlyoutMaxAge-standard')).toBeInTheDocument();
+      expect(
+        screen.queryByTestId('searchBoostProfileFlyoutPeriod-background')
+      ).not.toBeInTheDocument();
+
+      await save();
+
+      await waitFor(() => expect(onSaveFirst).toHaveBeenCalled());
+      const input = onSaveFirst.mock.calls[0][0];
+      expect(input.recent).not.toHaveProperty('max_age');
+      expect(input).not.toHaveProperty('background');
+    });
+
+    it("doesn't check the max boost against a hidden min boost", async () => {
+      renderFlyout({
+        ...editProps({ ...indicesProfile, min_boost: 15 }),
+        fieldAccess: withRestrictions({
+          public: publicExcept('indices.min_boost'),
+        }),
+      });
+
+      await fill('searchBoostProfileFlyoutMaxBoost-indices', '3');
+      await save('saveChanges');
+
+      await waitFor(() => expect(onSaveFirst).toHaveBeenCalled());
+      expect(onSaveFirst.mock.calls[0][0]).toMatchObject({ max_boost: 3 });
+      expect(onSaveFirst.mock.calls[0][0]).not.toHaveProperty('min_boost');
+    });
+
+    it('leaves out the timeline when a period field is private', () => {
+      renderFlyout({
+        ...editProps(dataStreamsProfile),
+        matches: [{ name: 'clicks-web' }],
+        storageSizeInBytes: GIB,
+        fieldAccess: withRestrictions({
+          public: publicExcept('data_streams.background.min_boost'),
+        }),
+      });
+
+      expect(getField('searchBoostAppliesToCount')).toBeInTheDocument();
+      expect(screen.queryByTestId('searchBoostTimeline')).not.toBeInTheDocument();
+    });
+
+    it('leaves out the boost section when every boost field is private', () => {
+      renderFlyout({
+        fieldAccess: withRestrictions({
+          public: publicExcept('indices.min_boost', 'indices.max_boost'),
+        }),
+      });
+
+      expect(screen.queryByTestId('searchBoostProfileFlyoutBoostSection')).not.toBeInTheDocument();
     });
   });
 
@@ -875,6 +1058,98 @@ describe('ProfileFlyout', () => {
           pinned: false,
         })
       );
+    });
+
+    it('asks before saving when a read-only option would reset to the default', async () => {
+      renderFlyout({
+        ...editProps({ ...indicesProfile, prewarm: false }),
+        indicesDefaults: READ_ONLY_INDICES_DEFAULTS,
+        fieldAccess: withRestrictions({ read_only: ['indices.prewarm'] }),
+      });
+
+      await save('saveChanges');
+
+      const confirm = await screen.findByTestId('searchBoostProfileFlyoutResetConfirm');
+      expect(
+        within(confirm)
+          .getAllByTestId('searchBoostProfileFlyoutResetTableRow')
+          .map((row) => row.textContent)
+      ).toStrictEqual(['PrewarmOffOn']);
+      expect(onSaveFirst).not.toHaveBeenCalled();
+
+      await userEvent.click(within(confirm).getByTestId('searchBoostModalConfirm'));
+
+      expect(onSaveFirst).toHaveBeenCalledWith(
+        expect.not.objectContaining({ prewarm: expect.anything() })
+      );
+    });
+
+    it('resets a read-only option to the default the builtin profile holds', async () => {
+      renderFlyout({
+        ...editProps({ ...indicesProfile, prewarm: true }),
+        indicesDefaults: { ...READ_ONLY_INDICES_DEFAULTS, prewarm: false },
+        fieldAccess: withRestrictions({ read_only: ['indices.prewarm'] }),
+      });
+
+      await save('saveChanges');
+
+      const confirm = await screen.findByTestId('searchBoostProfileFlyoutResetConfirm');
+      expect(
+        within(confirm)
+          .getAllByTestId('searchBoostProfileFlyoutResetTableRow')
+          .map((row) => row.textContent)
+      ).toStrictEqual(['PrewarmOnOff']);
+    });
+
+    it("still asks when the default of a read-only option isn't known", async () => {
+      renderFlyout({
+        ...editProps(indicesProfile),
+        fieldAccess: withRestrictions({ read_only: ['indices.prewarm'] }),
+      });
+
+      await save('saveChanges');
+
+      const confirm = await screen.findByTestId('searchBoostProfileFlyoutResetConfirm');
+      expect(
+        within(confirm)
+          .getAllByTestId('searchBoostProfileFlyoutResetTableRow')
+          .map((row) => row.textContent)
+      ).toStrictEqual(['PrewarmOnUnknown']);
+    });
+
+    it("doesn't save when the reset is cancelled", async () => {
+      renderFlyout({
+        ...editProps(indicesProfile),
+        indicesDefaults: READ_ONLY_INDICES_DEFAULTS,
+        fieldAccess: withRestrictions({
+          read_only: ['indices.availability', 'indices.pinned'],
+        }),
+      });
+
+      await save('saveChanges');
+      const confirm = await screen.findByTestId('searchBoostProfileFlyoutResetConfirm');
+      expect(
+        within(confirm)
+          .getAllByTestId('searchBoostProfileFlyoutResetTableRow')
+          .map((row) => row.textContent)
+      ).toStrictEqual(['One extra copyOnOff', 'PinnedOffOn']);
+      await userEvent.click(within(confirm).getByTestId('searchBoostModalCancel'));
+
+      expect(screen.queryByTestId('searchBoostProfileFlyoutResetConfirm')).not.toBeInTheDocument();
+      expect(onSaveFirst).not.toHaveBeenCalled();
+    });
+
+    it('saves without asking when read-only options hold the default', async () => {
+      renderFlyout({
+        ...editProps(indicesProfile),
+        indicesDefaults: READ_ONLY_INDICES_DEFAULTS,
+        fieldAccess: withRestrictions({ read_only: ['indices.prewarm'] }),
+      });
+
+      await save('saveChanges');
+
+      await waitFor(() => expect(onSaveFirst).toHaveBeenCalled());
+      expect(screen.queryByTestId('searchBoostProfileFlyoutResetConfirm')).not.toBeInTheDocument();
     });
 
     it('shows a saved boost that is not a whole number, and saves once both boosts are', async () => {
@@ -1031,7 +1306,9 @@ describe('ProfileFlyout', () => {
       render(<ProfileFlyoutContent {...props} />);
 
       expect(
-        screen.getByRole('heading', { name: 'Create boost profile for new rule' })
+        screen.getByRole('heading', {
+          name: 'Create boost profile for new rule',
+        })
       ).toHaveAttribute('id', 'ruleFlyoutTitle');
 
       await userEvent.click(getField('searchBoostProfileFlyoutBack'));

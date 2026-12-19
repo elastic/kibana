@@ -8,10 +8,10 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { DataStreamsBoostProfile } from '../../../common/types';
+import type { CompleteDataStreamsBoostProfile } from '../../../common/types';
 import { BoostTimeline } from './boost_timeline';
 
-const profile: DataStreamsBoostProfile = {
+const profile: CompleteDataStreamsBoostProfile = {
   name: 'logs',
   is_builtin: false,
   type: 'data_streams',

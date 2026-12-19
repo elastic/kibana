@@ -38,10 +38,12 @@ export type BoostErrorCode =
   | 'notWholeNumber'
   | 'notPositive'
   | 'belowMin'
-  | 'aboveRatio';
+  | 'aboveRatio'
+  | 'aboveMax'
+  | 'belowRatio';
 export type BoostError = ValidationError<BoostErrorCode>;
 
-export type MaxAgeErrorCode = 'required' | 'outOfRange' | 'belowRecent';
+export type MaxAgeErrorCode = 'required' | 'outOfRange' | 'belowRecent' | 'aboveStandard';
 export type MaxAgeError = ValidationError<MaxAgeErrorCode>;
 
 const HOURS_PER_UNIT: Readonly<Record<MaxAgeUnit, number>> = { h: 1, d: 24 };
@@ -71,6 +73,10 @@ const MAX_BOOST_BELOW_MIN = i18n.translate('xpack.searchBoost.validation.maxBoos
   defaultMessage: 'Maximum boost must be at least the minimum boost.',
 });
 
+const MIN_BOOST_ABOVE_MAX = i18n.translate('xpack.searchBoost.validation.minBoostAboveMax', {
+  defaultMessage: 'Minimum boost must be at most the maximum boost.',
+});
+
 /** Whether the limits allow a single boost value. */
 export const isBoostFixed = ({ minBoost, maxBoost }: BoostLimits): boolean => minBoost === maxBoost;
 
@@ -91,6 +97,13 @@ const getMaxBoostAboveRatioMessage = (maxRatio: number): string =>
     values: { maxRatio },
   });
 
+const getMinBoostBelowRatioMessage = (maxRatio: number): string =>
+  i18n.translate('xpack.searchBoost.validation.minBoostBelowRatio', {
+    defaultMessage:
+      'Minimum boost must be at least the maximum boost divided by {maxRatio, number}.',
+    values: { maxRatio },
+  });
+
 const getMaxAgeMessages = (unit?: MaxAgeUnit): Readonly<Record<MaxAgeErrorCode, string>> => ({
   required: i18n.translate('xpack.searchBoost.validation.maxAgeRequired', {
     defaultMessage: 'Enter an age.',
@@ -108,6 +121,9 @@ const getMaxAgeMessages = (unit?: MaxAgeUnit): Readonly<Record<MaxAgeErrorCode, 
   belowRecent: i18n.translate('xpack.searchBoost.validation.maxAgeBelowRecent', {
     defaultMessage: "Must be at least the recent phase's age.",
   }),
+  aboveStandard: i18n.translate('xpack.searchBoost.validation.maxAgeAboveStandard', {
+    defaultMessage: "Must be at most the standard phase's age.",
+  }),
 });
 
 const isWithinLimits = (boost: number, { minBoost, maxBoost }: BoostLimits): boolean =>
@@ -124,16 +140,28 @@ const validateBoostValue = (boost: number, limits: BoostLimits): BoostError | un
 
 /**
  * Checks a min boost, `undefined` when it's missing: within the boost limits, and a whole number
- * when the limits require one.
+ * when the limits require one. With a max boost the user can't change, it's checked against that
+ * one too, as the max boost otherwise is against the min.
  */
 export const validateMinBoost = (
   minBoost: number | undefined,
-  limits: BoostLimits
+  limits: BoostLimits,
+  fixedMaxBoost?: number
 ): BoostError | undefined => {
   if (minBoost === undefined) {
     return { code: 'required', message: MIN_BOOST_REQUIRED };
   }
-  return validateBoostValue(minBoost, limits);
+  const valueError = validateBoostValue(minBoost, limits);
+  if (valueError || fixedMaxBoost === undefined) {
+    return valueError;
+  }
+  if (minBoost > fixedMaxBoost) {
+    return { code: 'aboveMax', message: MIN_BOOST_ABOVE_MAX };
+  }
+  const { maxRatio } = limits;
+  return maxRatio && fixedMaxBoost > minBoost * maxRatio
+    ? { code: 'belowRatio', message: getMinBoostBelowRatioMessage(maxRatio) }
+    : undefined;
 };
 
 /**
@@ -212,10 +240,12 @@ const maxAgeError = (code: MaxAgeErrorCode, unit?: MaxAgeUnit): MaxAgeError => (
 /**
  * Checks the max age of a period, `undefined` when it's missing: a whole number of hours or days,
  * up to the maximum. A standard max age can't be below the recent one, once that one is valid.
+ * With a standard max age the user can't change, a recent one can't be above it.
  */
 export const validateMaxAge = (
   maxAge: MaxAge | undefined,
-  recentMaxAge?: MaxAge
+  recentMaxAge?: MaxAge,
+  fixedStandardMaxAge?: MaxAge
 ): MaxAgeError | undefined => {
   if (maxAge === undefined) {
     return maxAgeError('required');
@@ -223,8 +253,13 @@ export const validateMaxAge = (
   if (!isValidMaxAge(maxAge)) {
     return maxAgeError('outOfRange', maxAge.unit);
   }
-  return recentMaxAge && isValidMaxAge(recentMaxAge) && toHours(maxAge) < toHours(recentMaxAge)
-    ? maxAgeError('belowRecent')
+  if (recentMaxAge && isValidMaxAge(recentMaxAge) && toHours(maxAge) < toHours(recentMaxAge)) {
+    return maxAgeError('belowRecent');
+  }
+  return fixedStandardMaxAge &&
+    isValidMaxAge(fixedStandardMaxAge) &&
+    toHours(maxAge) > toHours(fixedStandardMaxAge)
+    ? maxAgeError('aboveStandard')
     : undefined;
 };
 

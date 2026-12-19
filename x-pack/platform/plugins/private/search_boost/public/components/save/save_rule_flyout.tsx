@@ -9,8 +9,15 @@ import React, { useMemo, useState } from 'react';
 import useDebounce from 'react-use/lib/useDebounce';
 import { v4 as uuidv4 } from 'uuid';
 import { EuiFlyout, useGeneratedHtmlId } from '@elastic/eui';
+import { getIndicesFieldDefaults } from '../../../common/profile_restrictions';
 import type { BoostRule, SimulateBoostResponse } from '../../../common/types';
-import { useBoostLimits, useBoostLists, useBoostSimulation, useBoostTargets } from '../../api';
+import {
+  useBoostLimits,
+  useBoostLists,
+  useBoostSimulation,
+  useBoostTargets,
+  useProfileFieldAccess,
+} from '../../api';
 import { useSearchBoostServices } from '../../services_context';
 import type { AppliesToStatus } from '../applies_to_footer/applies_to_footer';
 import { FLYOUT_PADDING_SIZE } from '../profile_flyout/form_layout';
@@ -61,6 +68,7 @@ export const SaveRuleFlyout = ({ rule, initialProfileName, onClose }: SaveRuleFl
   const listsQuery = useBoostLists(http);
   const targetsQuery = useBoostTargets(http);
   const limitsQuery = useBoostLimits(http);
+  const fieldAccessQuery = useProfileFieldAccess(http);
   const ruleSave = useRuleSave();
   const { profileForm, openProfileForm, closeProfileForm, saveProfile, ...profileSave } =
     useProfileForm<CreateProfileForRuleContext>();
@@ -108,6 +116,7 @@ export const SaveRuleFlyout = ({ rule, initialProfileName, onClose }: SaveRuleFl
   const { data: lists } = listsQuery;
   const { data: targets } = targetsQuery;
   const { data: limits } = limitsQuery;
+  const { data: fieldAccess } = fieldAccessQuery;
 
   const saveRule = async (input: BoostRuleInput) => {
     if (await ruleSave.save(input, rule === undefined)) {
@@ -123,7 +132,7 @@ export const SaveRuleFlyout = ({ rule, initialProfileName, onClose }: SaveRuleFl
       onClose={onClose}
       data-test-subj="searchBoostRuleFlyout"
     >
-      {lists && targets && limits ? (
+      {lists && targets && limits && fieldAccess ? (
         <>
           <div css={getFormBehindStyles(!profileForm)} data-test-subj="searchBoostRuleFlyoutForm">
             <RuleFlyoutContent
@@ -152,6 +161,8 @@ export const SaveRuleFlyout = ({ rule, initialProfileName, onClose }: SaveRuleFl
               type={profileForm.context.type}
               isTypeFixed={profileForm.context.isRuleTypeLocked}
               limits={limits}
+              fieldAccess={fieldAccess}
+              indicesDefaults={getIndicesFieldDefaults(lists.profiles, fieldAccess.indices)}
               saveButtons={[
                 {
                   id: 'saveAndUse',
@@ -170,7 +181,7 @@ export const SaveRuleFlyout = ({ rule, initialProfileName, onClose }: SaveRuleFl
         <FlyoutLoadState
           title={rule ? getEditTitle(rule.name) : CREATE_TITLE}
           titleId={ruleTitleId}
-          queries={[listsQuery, targetsQuery, limitsQuery]}
+          queries={[listsQuery, targetsQuery, limitsQuery, fieldAccessQuery]}
         />
       )}
     </EuiFlyout>

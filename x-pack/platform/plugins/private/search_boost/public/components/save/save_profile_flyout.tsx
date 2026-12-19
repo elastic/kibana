@@ -7,13 +7,19 @@
 
 import React, { useMemo } from 'react';
 import { EuiFlyout, useGeneratedHtmlId } from '@elastic/eui';
+import { getIndicesFieldDefaults } from '../../../common/profile_restrictions';
 import type {
   BoostProfile,
   BoostProfileInput,
   BoostRuleListItem,
   BoostRuleMatch,
 } from '../../../common/types';
-import { useBoostLimits, useBoostLists, useBoostSimulation } from '../../api';
+import {
+  useBoostLimits,
+  useBoostLists,
+  useBoostSimulation,
+  useProfileFieldAccess,
+} from '../../api';
 import { useSearchBoostServices } from '../../services_context';
 import { SAVE_CHANGES_BUTTON_LABEL } from '../../translations';
 import { FLYOUT_PADDING_SIZE } from '../profile_flyout/form_layout';
@@ -64,7 +70,9 @@ export const SaveProfileFlyout = ({ profile, onCreateRule, onClose }: SaveProfil
   const { http } = useSearchBoostServices();
   const titleId = useGeneratedHtmlId({ prefix: 'searchBoostProfileFlyoutTitle' });
   const limitsQuery = useBoostLimits(http);
-  const { data: lists } = useBoostLists(http);
+  const fieldAccessQuery = useProfileFieldAccess(http);
+  const listsQuery = useBoostLists(http);
+  const { data: lists } = listsQuery;
   const { data: simulation } = useBoostSimulation(http, profile && { profile });
   const { isSaving, isNameTaken, save } = useProfileSave();
   const isNew = profile === undefined;
@@ -109,12 +117,14 @@ export const SaveProfileFlyout = ({ profile, onCreateRule, onClose }: SaveProfil
       onClose={onClose}
       data-test-subj="searchBoostProfileFlyout"
     >
-      {limitsQuery.data ? (
+      {lists && limitsQuery.data && fieldAccessQuery.data ? (
         <ProfileFlyoutContent
           title={title}
           titleId={titleId}
           profile={profile}
           limits={limitsQuery.data}
+          fieldAccess={fieldAccessQuery.data}
+          indicesDefaults={getIndicesFieldDefaults(lists.profiles, fieldAccessQuery.data.indices)}
           matches={appliesTo?.matches}
           storageSizeInBytes={appliesTo?.storageSizeInBytes}
           saveButtons={saveButtons}
@@ -123,7 +133,11 @@ export const SaveProfileFlyout = ({ profile, onCreateRule, onClose }: SaveProfil
           onClose={onClose}
         />
       ) : (
-        <FlyoutLoadState title={title} titleId={titleId} queries={[limitsQuery]} />
+        <FlyoutLoadState
+          title={title}
+          titleId={titleId}
+          queries={[listsQuery, limitsQuery, fieldAccessQuery]}
+        />
       )}
     </EuiFlyout>
   );
