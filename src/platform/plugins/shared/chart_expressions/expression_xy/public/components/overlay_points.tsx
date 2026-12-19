@@ -146,7 +146,7 @@ export const OverlayPoints = ({
               bubbleSeriesStyle={{
                 point: {
                   shape: PointShape.Diamond,
-                  radius: 3.5,
+                  radius: 4,
                   strokeWidth: 1,
                   fill: color,
                   stroke: euiTheme.colors.backgroundBasePlain,
