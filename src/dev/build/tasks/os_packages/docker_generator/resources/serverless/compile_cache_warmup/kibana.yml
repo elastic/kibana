@@ -1,0 +1,14 @@
+# Placeholder settings that only let Kibana boot during the compile cache warm-up (see warmup.sh).
+# Nothing listens on these addresses and the build step runs without network access.
+path.data: /tmp/kibana-compile-cache-warmup/data
+server.host: 127.0.0.1
+elasticsearch.hosts: ['http://127.0.0.1:9']
+elasticsearch.serviceAccountToken: compile-cache-warmup-placeholder
+xpack.encryptedSavedObjects.encryptionKey: compile-cache-warmup-placeholder-key
+xpack.security.encryptionKey: compile-cache-warmup-placeholder-key
+xpack.reporting.encryptionKey: compile-cache-warmup-placeholder-key
+xpack.security.uiam.enabled: true
+xpack.security.uiam.url: https://127.0.0.1:9
+xpack.security.uiam.sharedSecret: compile-cache-warmup-placeholder
+xpack.cloud.serverless.project_id: '00000000000000000000000000000000'
+telemetry.enabled: false
