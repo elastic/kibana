@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { analyticsServiceMock, elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import { loggerMock } from '@kbn/logging-mocks';
 import YAML from 'yaml';
 import { WorkflowRunFixture } from '@kbn/workflows-execution-engine/test_helpers';
@@ -200,11 +201,26 @@ export const createAttackDiscoveryChainFixture = (): AttackDiscoveryChainFixture
     resumeWorkflowExecution: jest.fn(),
   };
 
+  // Upstream's `resolveStepUser` now requires BOTH resolvers: it prefers
+  // `resolveWorkerUser` (service-account display naming) and falls back to
+  // `resolveUser`. Both returning undefined matches the harness's prior
+  // behavior — proposals record no acting user. The service takes the same
+  // `resolveUser`, so a gateless decision is attributed the way a gate one is.
+  const resolveUser = async () => undefined;
+  const resolveWorkerUser = async () => undefined;
+
+  // The chain never deletes proposals in bulk, so the `esClient` the storage
+  // client does not cover is an unused real-shaped client rather than a cast.
   const proposalsService = new ProposalsService({
     storage: proposalsStorageClient,
+    esClient: elasticsearchServiceMock.createElasticsearchClient(),
     logger: loggerMock.create(),
+    analytics: analyticsServiceMock.createAnalyticsServiceStart(),
     getWorkflowsApi: () => workflowsApi as never,
     getAttachmentsClient: async () => ({ create: jest.fn() }) as never,
+    // No test deletes a conversation, so every proposal's conversation exists.
+    conversationExists: async () => true,
+    resolveUser: async () => undefined,
   });
 
   const privileges: ProposalPrivilegesChecker = {
@@ -212,13 +228,6 @@ export const createAttackDiscoveryChainFixture = (): AttackDiscoveryChainFixture
     assertCanRead: async () => undefined,
     canManage: async () => canDecide,
   };
-
-  // Upstream's `resolveStepUser` now requires BOTH resolvers: it prefers
-  // `resolveWorkerUser` (service-account display naming) and falls back to
-  // `resolveUser`. Both returning undefined matches the harness's prior
-  // behavior — proposals record no acting user.
-  const resolveUser = async () => undefined;
-  const resolveWorkerUser = async () => undefined;
 
   const proposalStepDefinitions = [
     getCreateProposalStepDefinition({
