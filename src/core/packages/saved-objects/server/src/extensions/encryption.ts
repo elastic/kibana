@@ -79,4 +79,34 @@ export interface ISavedObjectsEncryptionExtension {
    * @returns the set of encrypted attribute names, or undefined
    */
   getEncryptedAttributes: (type: string) => ReadonlySet<string> | undefined;
+
+  /**
+   * Returns whether two versions of the attributes of the same object are bound to the same
+   * additional authenticated data (AAD). The encrypted attributes of an object stay decryptable
+   * only as long as its AAD does not change.
+   * @param type - the string name of the object type
+   * @param attributes - all attributes of one version of the object
+   * @param otherAttributes - all attributes of the other version of the object
+   * @returns true if both versions produce the same AAD, or if the type is not encryptable
+   */
+  hasSameAAD: (
+    type: string,
+    attributes: Record<string, unknown>,
+    otherAttributes: Record<string, unknown>
+  ) => boolean;
+
+  /**
+   * Given a saved object descriptor and its stored attributes, returns the attributes with every
+   * encrypted attribute decrypted. Nothing is stripped.
+   *
+   * A failed decryption does not throw. It is returned as `error`, together with the attributes as
+   * they were passed in. Any other failure throws.
+   * @param descriptor - an object containing a saved object id, type, and optional namespace.
+   * @param attributes - T, all attributes of the specified object as stored.
+   * @returns the decrypted attributes, or the unchanged attributes and the decryption error
+   */
+  decryptAttributes: <T extends Record<string, unknown>>(
+    descriptor: EncryptedObjectDescriptor,
+    attributes: T
+  ) => Promise<{ attributes: T; error?: Error }>;
 }

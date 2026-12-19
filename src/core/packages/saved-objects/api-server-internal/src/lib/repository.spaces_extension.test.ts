@@ -1357,6 +1357,7 @@ describe('SavedObjectsRepository Spaces Extension', () => {
         expect(client.index).toHaveBeenCalledTimes(1);
         expect(mockEncryptionExt.isEncryptableType).toHaveBeenCalledTimes(2); // (no upsert) optionallyEncryptAttributes, optionallyDecryptAndRedactSingleResult
         expect(mockEncryptionExt.isEncryptableType).toHaveBeenCalledWith(encryptedSO.type);
+        expect(mockEncryptionExt.hasSameAAD).not.toHaveBeenCalled();
         expect(mockEncryptionExt.encryptAttributes).toHaveBeenCalledTimes(1);
         expect(mockEncryptionExt.encryptAttributes).toHaveBeenCalledWith(
           {
@@ -1382,12 +1383,7 @@ describe('SavedObjectsRepository Spaces Extension', () => {
       };
 
       it(`calls encryptAttributes with the current namespace`, async () => {
-        mockEncryptionExt.isEncryptableType.mockReturnValueOnce(false);
-        mockEncryptionExt.isEncryptableType.mockReturnValueOnce(true);
-        mockEncryptionExt.isEncryptableType.mockReturnValueOnce(false);
-        mockEncryptionExt.isEncryptableType.mockReturnValueOnce(false);
-        mockEncryptionExt.isEncryptableType.mockReturnValueOnce(true);
-        mockEncryptionExt.isEncryptableType.mockReturnValueOnce(false);
+        mockEncryptionExt.isEncryptableType.mockImplementation((type) => type === encryptedSO.type);
         await bulkUpdateSuccess(
           client,
           repository,
@@ -1400,13 +1396,12 @@ describe('SavedObjectsRepository Spaces Extension', () => {
         expect(mockSpacesExt.getCurrentNamespace).toHaveBeenCalledTimes(1);
         expect(mockSpacesExt.getCurrentNamespace).toHaveBeenCalledWith(undefined);
         expect(mockSpacesExt.getSearchableNamespaces).not.toHaveBeenCalled();
-        expect(mockEncryptionExt.isEncryptableType).toHaveBeenCalledTimes(6); // (no upsert) optionallyEncryptAttributes, optionallyDecryptAndRedactSingleResult
-        expect(mockEncryptionExt.isEncryptableType).toHaveBeenNthCalledWith(1, obj1.type);
-        expect(mockEncryptionExt.isEncryptableType).toHaveBeenNthCalledWith(2, encryptedSO.type);
-        expect(mockEncryptionExt.isEncryptableType).toHaveBeenNthCalledWith(3, obj2.type);
-        expect(mockEncryptionExt.isEncryptableType).toHaveBeenNthCalledWith(4, obj1.type);
-        expect(mockEncryptionExt.isEncryptableType).toHaveBeenNthCalledWith(5, encryptedSO.type);
-        expect(mockEncryptionExt.isEncryptableType).toHaveBeenNthCalledWith(6, obj2.type);
+        // 3x optionallyEncryptAttributes, 3x optionallyDecryptAndRedactSingleResult
+        expect(mockEncryptionExt.isEncryptableType).toHaveBeenCalledTimes(6);
+        expect(mockEncryptionExt.isEncryptableType).toHaveBeenCalledWith(obj1.type);
+        expect(mockEncryptionExt.isEncryptableType).toHaveBeenCalledWith(encryptedSO.type);
+        expect(mockEncryptionExt.isEncryptableType).toHaveBeenCalledWith(obj2.type);
+        expect(mockEncryptionExt.hasSameAAD).not.toHaveBeenCalled();
         expect(mockEncryptionExt.encryptAttributes).toHaveBeenCalledTimes(1);
         expect(mockEncryptionExt.encryptAttributes).toHaveBeenCalledWith(
           {
