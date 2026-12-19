@@ -9,7 +9,13 @@ import { z } from '@kbn/zod/v4';
 import type { KibanaRequest } from '@kbn/core-http-server';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
 import type { SecurityPluginStart } from '@kbn/security-plugin-types-server';
-import { ToolType, platformCoreTools, createForbiddenError } from '@kbn/agent-builder-common';
+import { isValidDuration, parseDuration } from '@kbn/workflows';
+import {
+  ToolType,
+  platformCoreTools,
+  createForbiddenError,
+  MAX_TOOL_TIMEOUT_SECONDS,
+} from '@kbn/agent-builder-common';
 import type { WorkflowToolConfig } from '@kbn/agent-builder-common/tools';
 import { createErrorResult, getAgentFromRunContext } from '@kbn/agent-builder-server';
 import { WAIT_FOR_COMPLETION_TIMEOUT_SEC } from '@kbn/agent-builder-common/tools/types/workflow';
@@ -115,11 +121,26 @@ export const getWorkflowToolType = ({
           }
           return generateSchema({ workflow });
         },
+        getTimeoutOverride: async () => {
+          const workflow = await workflowsManagement.management.getWorkflow(
+            config.workflow_id,
+            spaceId,
+            schemaRequest
+          );
+          const timeout = workflow?.definition?.settings?.timeout;
+          if (!isValidDuration(timeout)) {
+            return undefined;
+          }
+          return {
+            timeoutMs: Math.min(parseDuration(timeout), MAX_TOOL_TIMEOUT_SECONDS * 1000),
+            label: `workflow settings.timeout (${timeout})`,
+          };
+        },
         getLlmDescription: ({ description }) => {
           const wait = config.wait_for_completion ?? true;
 
           const waitInstruction = wait
-            ? `The tool will execute the workflow and then wait for it to complete up to ${WAIT_FOR_COMPLETION_TIMEOUT_SEC}s, or up to the tool timeout configured for the space`
+            ? `The tool will execute the workflow and then wait for it to complete up to ${WAIT_FOR_COMPLETION_TIMEOUT_SEC}s, or up to the workflow's own timeout or the tool timeout configured for the space`
             : 'The tool will execute the workflow and return immediately without waiting for its completion';
 
           return cleanPrompt(`${description}

@@ -16,6 +16,7 @@ const createMocks = () => {
       getReferencedSecretNames: jest.fn((): string[] => []),
     },
     abortController: new AbortController(),
+    getStepTimeoutMs: jest.fn(),
     node: { configuration: {} },
     startStep: jest.fn(),
     flushEventLogs: jest.fn().mockResolvedValue(undefined),
@@ -627,6 +628,56 @@ describe('ConnectorStepImpl', () => {
       output: { response: 'ok' },
       error: undefined,
     });
+  });
+
+  it('passes the step timeout to the http connector as fetcher.timeout', async () => {
+    const { stepExecutionRuntime, connectorExecutor, workflowRuntime, workflowLogger } =
+      createMocks();
+    stepExecutionRuntime.getStepTimeoutMs.mockReturnValue(300_000);
+    connectorExecutor.executeSystemConnector.mockResolvedValue({
+      status: 'ok',
+      data: { response: 'ok' },
+    });
+
+    const impl = new ConnectorStepImpl(
+      { name: 'http-step', stepId: 'http-step', type: 'http' },
+      stepExecutionRuntime as any,
+      connectorExecutor as any,
+      workflowRuntime as any,
+      workflowLogger as any
+    );
+
+    await (impl as any)._run({});
+
+    expect(connectorExecutor.executeSystemConnector).toHaveBeenCalledWith(
+      expect.objectContaining({
+        input: expect.objectContaining({
+          fetcher: expect.objectContaining({ timeout: 300_000 }),
+        }),
+      })
+    );
+  });
+
+  it('sends no fetcher.timeout to the http connector without a step timeout', async () => {
+    const { stepExecutionRuntime, connectorExecutor, workflowRuntime, workflowLogger } =
+      createMocks();
+    connectorExecutor.executeSystemConnector.mockResolvedValue({
+      status: 'ok',
+      data: { response: 'ok' },
+    });
+
+    const impl = new ConnectorStepImpl(
+      { name: 'http-step', stepId: 'http-step', type: 'http' },
+      stepExecutionRuntime as any,
+      connectorExecutor as any,
+      workflowRuntime as any,
+      workflowLogger as any
+    );
+
+    await (impl as any)._run({});
+
+    const { input } = connectorExecutor.executeSystemConnector.mock.calls[0][0];
+    expect(input.fetcher).not.toHaveProperty('timeout');
   });
 
   it('injects max_content_length for http connector type', async () => {
