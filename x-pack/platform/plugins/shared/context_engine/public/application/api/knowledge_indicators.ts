@@ -10,6 +10,7 @@ import type { HttpStart } from '@kbn/core-http-browser';
 import {
   AI_INDEX_INTERNAL_API_VERSION,
   AI_INDEX_KI_BY_ID_PATH,
+  AI_INDEX_KI_CONNECTIONS_PATH,
   AI_INDEX_KI_HISTOGRAM_PATH,
   AI_INDEX_KI_LIST_PATH,
   AI_INDEX_KI_RESTORE_PATH,
@@ -22,6 +23,7 @@ import type {
   DeleteKiResponse,
   GetKiResponse,
   KiHistogramResponse,
+  ListKiConnectionsResponse,
   ListKiTypeCountsResponse,
   ListKisResponse,
   RestoreKiResponse,
@@ -104,6 +106,24 @@ export const getKi = (
     },
     ...(signal ? { signal } : {}),
   });
+
+interface ListKiConnectionsArgs {
+  aiIndexId: string;
+  kiId: string;
+  signal?: AbortSignal;
+}
+
+export const listKiConnections = (
+  http: HttpStart,
+  { aiIndexId, kiId, signal }: ListKiConnectionsArgs
+): Promise<ListKiConnectionsResponse> =>
+  http.get<ListKiConnectionsResponse>(
+    buildPath(AI_INDEX_KI_CONNECTIONS_PATH, { aiIndexId, kiId }),
+    {
+      version: AI_INDEX_INTERNAL_API_VERSION,
+      ...(signal ? { signal } : {}),
+    }
+  );
 
 interface UpdateKiArgs {
   aiIndexId: string;
