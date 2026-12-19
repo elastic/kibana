@@ -232,27 +232,13 @@ describe('buildInteractionFilters', () => {
       expect(kb('three')).toEqual([]);
     });
 
-    it('filters a column computed under the name of a field on that field, for the whole dashboard', () => {
+    it('filters a column computed under the name of a field with an ES|QL pill, as it holds its own values', () => {
       const query = 'FROM logs | EVAL bytes = bytes * 2 | STATS n = COUNT(*) BY bytes';
       const [filter] = build(
         interaction('bytes', '20', false, [{ query, type: 'long' }]),
         new Map([[query, logs]])
       );
-      expect(filter).toMatchObject({
-        meta: { index: 'logs' },
-        query: { match_phrase: { bytes: 20 } },
-      });
-      expect(filter.meta.kind).toBeUndefined();
-    });
-
-    it('falls back to an ES|QL pill when the field of that name cannot take the value', () => {
-      const query =
-        'FROM logs | EVAL bytes = CONCAT(TO_STRING(bytes), " B") | STATS n = COUNT(*) BY bytes';
-      const [filter] = build(
-        interaction('bytes', '20 B', false, [{ query, type: 'keyword' }]),
-        new Map([[query, logs]])
-      );
-      expect(filter.meta).toMatchObject({ kind: 'esql', key: 'bytes', params: { query: '20 B' } });
+      expect(filter.meta).toMatchObject({ kind: 'esql', key: 'bytes', params: { query: 20 } });
     });
   });
 

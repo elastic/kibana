@@ -21,3 +21,4 @@ export * from './phrases_filter';
 export * from './query_string_filter';
 export * from './range_filter';
 export * from './types';
+export * from './value_filter';
