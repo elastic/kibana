@@ -437,8 +437,11 @@ describe('unenroll', () => {
 
   describe('invalidateAPIKeysForAgents', () => {
     let mockOutputServiceGet: jest.SpyInstance;
+    let esClient: ReturnType<typeof createClientMock>['esClient'];
 
     beforeEach(() => {
+      ({ esClient } = createClientMock());
+      esClient.mget.mockResolvedValue({ docs: [] });
       mockedInvalidateAPIKeys.mockReset();
       mockOutputServiceGet = jest
         .spyOn(outputService, 'get')
@@ -450,7 +453,7 @@ describe('unenroll', () => {
     });
 
     it('revoke all the agents API keys', async () => {
-      await invalidateAPIKeysForAgents([
+      await invalidateAPIKeysForAgents(esClient, [
         {
           id: 'agent1',
           default_api_key_id: 'defaultApiKey1',
@@ -502,7 +505,7 @@ describe('unenroll', () => {
         return { type: 'elasticsearch' } as any;
       });
 
-      await invalidateAPIKeysForAgents([
+      await invalidateAPIKeysForAgents(esClient, [
         {
           id: 'agent1',
           access_api_key_id: 'accessApiKey1',
@@ -524,7 +527,7 @@ describe('unenroll', () => {
     it('treats output as local when outputService.get throws', async () => {
       mockOutputServiceGet.mockRejectedValue(new Error('output not found'));
 
-      await invalidateAPIKeysForAgents([
+      await invalidateAPIKeysForAgents(esClient, [
         {
           id: 'agent1',
           outputs: {
@@ -534,6 +537,79 @@ describe('unenroll', () => {
       ]);
 
       expect(mockedInvalidateAPIKeys).toHaveBeenCalledWith(['outputApiKey1']);
+    });
+
+    it('also revokes keys written after the agents were loaded, using a realtime read', async () => {
+      // The loaded agent comes from a _search that predates the latest output key write.
+      esClient.mget.mockResolvedValue({
+        docs: [
+          {
+            _id: 'agent1',
+            _index: '.fleet-agents',
+            found: true,
+            _source: {
+              access_api_key_id: 'accessApiKey1',
+              outputs: {
+                output1: {
+                  api_key_id: 'newOutputApiKey1',
+                  to_retire_api_key_ids: [{ id: 'oldOutputApiKey1' }],
+                },
+              },
+            },
+          },
+        ],
+      } as any);
+
+      await invalidateAPIKeysForAgents(esClient, [
+        {
+          id: 'agent1',
+          access_api_key_id: 'accessApiKey1',
+          outputs: { output1: { api_key_id: 'oldOutputApiKey1' } },
+        } as any,
+      ]);
+
+      expect(esClient.mget).toHaveBeenCalledWith(
+        expect.objectContaining({ index: '.fleet-agents', ids: ['agent1'] })
+      );
+      // Keys from both reads are revoked once each.
+      expect(mockedInvalidateAPIKeys).toHaveBeenCalledWith([
+        'accessApiKey1',
+        'oldOutputApiKey1',
+        'newOutputApiKey1',
+      ]);
+    });
+
+    it('skips agents that are not found by the realtime read', async () => {
+      esClient.mget.mockResolvedValue({
+        docs: [{ _id: 'agent1', _index: '.fleet-agents', found: false }],
+      } as any);
+
+      await invalidateAPIKeysForAgents(esClient, [
+        { id: 'agent1', access_api_key_id: 'accessApiKey1' } as any,
+      ]);
+
+      expect(mockedInvalidateAPIKeys).toHaveBeenCalledWith(['accessApiKey1']);
+    });
+
+    it('still revokes the loaded agents keys when the realtime read fails', async () => {
+      esClient.mget.mockRejectedValue(new Error('mget failed'));
+
+      await invalidateAPIKeysForAgents(esClient, [
+        { id: 'agent1', access_api_key_id: 'accessApiKey1' } as any,
+      ]);
+
+      expect(mockedInvalidateAPIKeys).toHaveBeenCalledWith(['accessApiKey1']);
+    });
+
+    it('reads agents in chunks of 1000 ids', async () => {
+      const agents = Array.from({ length: 2500 }, (_, i) => ({ id: `agent${i}` }) as any);
+
+      await invalidateAPIKeysForAgents(esClient, agents);
+
+      expect(esClient.mget).toHaveBeenCalledTimes(3);
+      expect(esClient.mget.mock.calls.map(([req]) => (req as any).ids.length)).toEqual([
+        1000, 1000, 500,
+      ]);
     });
   });
 
