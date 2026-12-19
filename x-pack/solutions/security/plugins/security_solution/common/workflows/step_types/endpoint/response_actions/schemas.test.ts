@@ -204,6 +204,7 @@ describe('response action step schemas', () => {
         'DISPATCH_UNCONFIRMED',
         'ACTION_NOT_VISIBLE',
         'STATUS_UNREADABLE_FORBIDDEN',
+        'RESULT_TOO_LARGE',
       ]);
       expect(RESPONSE_ACTION_STEP_EXECUTION_ERROR_CODES).toEqual([
         'INVALID_INPUT',

@@ -67,8 +67,9 @@ endpoint/
 │   └── steps/              # find step common definition
 ├── integration_knowledge/  # security.searchIntegrationKnowledge: .integration_knowledge grounding
 ├── policies/               # typed policy reads, change assessment and apply
-├── response_actions/       # response action steps (security.isolateHost, security.releaseHost, security.killProcess), registered on their own flag and, per step, on the `endpointResponseActions` product feature
+├── response_actions/       # response action steps (security.isolateHost, security.releaseHost, security.killProcess, security.getRunningProcesses), registered on their own flag and, per step, on the `endpointResponseActions` product feature
 │   ├── isolate_host/       # security.isolateHost handler
+│   ├── get_running_processes/ # security.getRunningProcesses handler (retrieve running processes)
 │   ├── kill_process/       # security.killProcess handler (pid / entity_id target, optional kill_descendants)
 │   ├── release_host/       # security.releaseHost handler
 │   ├── shared/             # shared validation, dispatch, polling and outputs
