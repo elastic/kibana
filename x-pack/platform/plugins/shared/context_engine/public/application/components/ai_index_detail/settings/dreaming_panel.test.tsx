@@ -112,7 +112,7 @@ const renderPanel = (
 ) => {
   jest.mocked(useAiIndexDreaming).mockReturnValue({
     dreaming,
-    workflowIds: dreaming?.enabled ? ['wf-dreaming', 'wf-transcripts'] : [],
+    workflowIds: dreaming?.enabled ? ['wf-dreaming', 'wf-relationships'] : [],
     isLoading: false,
     isError: false,
   });
@@ -213,12 +213,12 @@ describe('DreamingPanel', () => {
         ...idle,
         isRunning: true,
         activeExecutionId: 'exec-7',
-        activeWorkflowId: 'wf-transcripts',
+        activeWorkflowId: 'wf-relationships',
       });
       renderPanel(factsOnly);
 
       const href = screen.getByTestId('contextAiIndexDreamingViewRun').getAttribute('href');
-      expect(href).toContain('wf-transcripts');
+      expect(href).toContain('wf-relationships');
       expect(href).toContain('exec-7');
       expect(href).not.toContain('wf-dreaming');
     });
@@ -227,7 +227,7 @@ describe('DreamingPanel', () => {
       mockLatest.mockReturnValue({
         ...idle,
         executions: [],
-        unavailableWorkflowIds: ['wf-dreaming', 'wf-transcripts'],
+        unavailableWorkflowIds: ['wf-dreaming', 'wf-relationships'],
         isError: true,
       });
       renderPanel(factsOnly);
@@ -301,7 +301,7 @@ describe('DreamingPanel', () => {
         ...idle,
         executions: [
           { workflowId: 'wf-dreaming', execution: execution('e1', hoursAgo(1)) },
-          { workflowId: 'wf-transcripts', execution: execution('e2', hoursAgo(3)) },
+          { workflowId: 'wf-relationships', execution: execution('e2', hoursAgo(3)) },
         ],
       });
       renderPanel(
@@ -309,7 +309,7 @@ describe('DreamingPanel', () => {
         normalRunSettings({
           workflows: [
             managedRow('dreaming', { workflow_id: 'wf-dreaming', interval: '24h' }),
-            managedRow('transcript_dreaming', { workflow_id: 'wf-transcripts', interval: '6h' }),
+            managedRow('relationships', { workflow_id: 'wf-relationships', interval: '6h' }),
           ],
         })
       );
@@ -348,7 +348,7 @@ describe('DreamingPanel', () => {
 
       expect(screen.getByTestId('contextAiIndexDreamingStatusBadge')).toHaveTextContent('Failing');
       const callout = screen.getByTestId('contextAiIndexDreamingFailedCallout');
-      expect(callout).toHaveTextContent('The last dreaming (session memories) run failed');
+      expect(callout).toHaveTextContent('The last dreaming run failed');
       expect(callout).toHaveTextContent('Step apply_dream_changes failed');
       expect(screen.getByTestId('contextAiIndexDreamingFailedViewRun')).toHaveAttribute(
         'href',

@@ -31,8 +31,6 @@ import {
   CONTEXT_ENGINE_MAINTENANCE_WORKFLOW_ID,
   CONTEXT_ENGINE_RELATIONSHIPS_BATCH_WORKFLOW_ID,
   CONTEXT_ENGINE_RELATIONSHIPS_WORKFLOW_ID,
-  CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_WORKFLOW_ID,
-  CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW_ID,
   DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW_ID,
   EXAMPLE_MANAGED_WORKFLOW_ID,
   EXAMPLE_SERVICE_ACCOUNT_WORKFLOW_ID,
@@ -51,8 +49,6 @@ import {
 } from './definitions';
 import CONTEXT_ENGINE_DREAMING_YAML from './definitions/context_engine/dreaming.yaml';
 import CONTEXT_ENGINE_DREAMING_BATCH_YAML from './definitions/context_engine/dreaming_batch.yaml';
-import CONTEXT_ENGINE_TRANSCRIPT_DREAMING_YAML from './definitions/context_engine/dreaming_transcripts.yaml';
-import CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_YAML from './definitions/context_engine/dreaming_transcripts_batch.yaml';
 import CONTEXT_ENGINE_MAINTENANCE_YAML from './definitions/context_engine/maintenance.yaml';
 import CONTEXT_ENGINE_RELATIONSHIPS_YAML from './definitions/context_engine/relationships.yaml';
 import CONTEXT_ENGINE_RELATIONSHIPS_BATCH_YAML from './definitions/context_engine/relationships_batch.yaml';
@@ -140,17 +136,6 @@ const templateRepresentativeValuesById: ManagedWorkflowTemplateValuesById = {
     entityTypes: [{ type: 'customer', attributes: ['tier'] }, { type: 'city' }],
     relationshipTypes: [{ type: 'lives_in', description: 'A customer lives in a city.' }],
   },
-  [CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW_ID]: {
-    aiIndexId: 'my-ai-index',
-    instanceKey: 'my-ai-index-0123456789abcdef',
-    memoriesIndex: 'ai-index-idx-my-ai-index',
-    intervalMinutes: 60,
-    connectorId: 'my-connector',
-    instructions: 'Remember what customers "prefer".\nIgnore {{ small talk }}.',
-    factTypes: [{ type: 'preference', description: 'Something a customer wants: a seat.' }],
-    entityTypes: [{ type: 'customer', attributes: ['tier'] }, { type: 'city' }],
-    relationshipTypes: [{ type: 'lives_in', description: 'A customer lives in a city.' }],
-  },
   [CONTEXT_ENGINE_RELATIONSHIPS_WORKFLOW_ID]: {
     aiIndexId: 'my-ai-index',
     instanceKey: 'my-ai-index-0123456789abcdef',
@@ -191,17 +176,6 @@ const templateRepresentativeValuesById: ManagedWorkflowTemplateValuesById = {
     instructions: 'Remember what customers "prefer".\nIgnore {{ small talk }}.',
     maintenanceIntervalMinutes: 1440,
     maintenanceMode: 'report',
-  },
-  [CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_WORKFLOW_ID]: {
-    aiIndexId: 'my-ai-index',
-    instanceKey: 'my-ai-index-0123456789abcdef',
-    memoriesIndex: 'ai-index-idx-my-ai-index',
-    intervalMinutes: 60,
-    connectorId: 'my-connector',
-    instructions: 'Remember what customers "prefer".\nIgnore {{ small talk }}.',
-    factTypes: [{ type: 'preference', description: 'Something a customer wants: a seat.' }],
-    entityTypes: [{ type: 'customer', attributes: ['tier'] }, { type: 'city' }],
-    relationshipTypes: [{ type: 'lives_in', description: 'A customer lives in a city.' }],
   },
   [ALERTZERO_WORKER_FLOOR_ALERT_TRIAGE_WORKFLOW_ID]: {
     settingsVersion: 2,
@@ -465,8 +439,8 @@ function createContentFingerprint(content: string): string {
 }
 
 it.each([
-  [CONTEXT_ENGINE_DREAMING_WORKFLOW_ID, CONTEXT_ENGINE_DREAMING_YAML, '12:06bd4db6'],
-  [CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW_ID, CONTEXT_ENGINE_DREAMING_BATCH_YAML, '4:93ecc19e'],
+  [CONTEXT_ENGINE_DREAMING_WORKFLOW_ID, CONTEXT_ENGINE_DREAMING_YAML, '13:4aa0c12e'],
+  [CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW_ID, CONTEXT_ENGINE_DREAMING_BATCH_YAML, '5:6d6b9429'],
   [CONTEXT_ENGINE_RELATIONSHIPS_WORKFLOW_ID, CONTEXT_ENGINE_RELATIONSHIPS_YAML, '6:5f3b4ef9'],
   [
     CONTEXT_ENGINE_RELATIONSHIPS_BATCH_WORKFLOW_ID,
@@ -474,16 +448,6 @@ it.each([
     '3:a0b77483',
   ],
   [CONTEXT_ENGINE_MAINTENANCE_WORKFLOW_ID, CONTEXT_ENGINE_MAINTENANCE_YAML, '5:64036954'],
-  [
-    CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW_ID,
-    CONTEXT_ENGINE_TRANSCRIPT_DREAMING_YAML,
-    '12:b941e1d3',
-  ],
-  [
-    CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_WORKFLOW_ID,
-    CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_YAML,
-    '10:4911e68d',
-  ],
 ] as const)(
   'requires bumping %s definition.version together with the fingerprint of its render inputs',
   (workflowId, inputs, expectedFingerprint) => {

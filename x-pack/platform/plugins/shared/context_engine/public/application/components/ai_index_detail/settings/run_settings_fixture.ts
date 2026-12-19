@@ -45,11 +45,10 @@ export const normalRunSettings = (
   pause: { paused: false },
   status: 'active',
   dreaming_status: 'active',
-  counts: { active_managed: 5, active_custom: 1, paused: 0 },
+  counts: { active_managed: 4, active_custom: 1, paused: 0 },
   paused_automations: [],
   workflows: [
     managedRow('dreaming'),
-    managedRow('transcript_dreaming'),
     managedRow('relationships'),
     managedRow('tidy_up'),
     managedRow('feedback_analysis'),

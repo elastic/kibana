@@ -15,6 +15,7 @@ import {
   type ManagedAutomationKind,
 } from '../../common/run_settings_model';
 import { parseIntervalMinutes } from '../../common/validation';
+import { legacyTranscriptDreamingWorkflowIdFor } from '../dreaming/schedule';
 import type { WorkflowEnablementApi } from '../feedback_analysis/schedule';
 import { AUTOMATION_TEMPLATE_TAGS } from '../automation_templates/render';
 import { managedKindOfWorkflowId, managedWorkflowIdFor } from './managed_automations';
@@ -56,7 +57,6 @@ const scheduledIntervalOf = (
 
 const INTERVAL_VALUE_KEY: Record<ManagedAutomationKind, string> = {
   dreaming: 'intervalMinutes',
-  transcript_dreaming: 'intervalMinutes',
   relationships: 'intervalMinutes',
   tidy_up: 'maintenanceIntervalMinutes',
   feedback_analysis: 'intervalMinutes',
@@ -114,9 +114,12 @@ export const observeWorkflows = async ({
   );
   observations.push(...managed.filter((observation) => observation !== undefined));
 
+  const legacyTranscriptDreaming = legacyTranscriptDreamingWorkflowIdFor(aiIndex.id, spaceId);
   const attached = aiIndex.automations.filter(
     ({ type, value }) =>
-      type === 'workflow' && managedKindOfWorkflowId(value, aiIndex.id, spaceId) === undefined
+      type === 'workflow' &&
+      value !== legacyTranscriptDreaming &&
+      managedKindOfWorkflowId(value, aiIndex.id, spaceId) === undefined
   );
   const others = await Promise.all(
     attached.map(async ({ value: workflowId }) => {

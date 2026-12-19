@@ -11,7 +11,6 @@ import {
   dreamingWorkflowIdFor,
   maintenanceWorkflowIdFor,
   relationshipsWorkflowIdFor,
-  transcriptDreamingWorkflowIdFor,
 } from '../dreaming/schedule';
 import { feedbackAnalysisWorkflowIdFor } from '../feedback_analysis/schedule';
 
@@ -20,7 +19,6 @@ const WORKFLOW_ID_FOR: Record<
   (aiIndexId: string, spaceId: string) => string
 > = {
   dreaming: dreamingWorkflowIdFor,
-  transcript_dreaming: transcriptDreamingWorkflowIdFor,
   relationships: relationshipsWorkflowIdFor,
   tidy_up: maintenanceWorkflowIdFor,
   feedback_analysis: feedbackAnalysisWorkflowIdFor,

@@ -170,7 +170,7 @@ apiTest.describe(
 
         const settings = await getSettings(apiClient);
         expect(settings.budget).toBe('heavy');
-        for (const kind of ['dreaming', 'transcript_dreaming', 'relationships', 'tidy_up']) {
+        for (const kind of ['dreaming', 'relationships', 'tidy_up']) {
           expect(rowOf(settings.workflows, kind)).toMatchObject({ interval: '6h', enabled: true });
         }
       }
@@ -187,7 +187,7 @@ apiTest.describe(
         const settings = await putSettings(apiClient, { budget: tier });
         expect(settings.budget).toBe(tier);
         expect(rowOf(settings.workflows, 'dreaming')?.interval).toBe(learn);
-        expect(rowOf(settings.workflows, 'transcript_dreaming')?.interval).toBe(learn);
+        expect(rowOf(settings.workflows, 'relationships')?.interval).toBe(learn);
         expect(rowOf(settings.workflows, 'tidy_up')?.interval).toBe(tidy);
       }
     });
@@ -197,11 +197,11 @@ apiTest.describe(
       async ({ apiClient }) => {
         await ensureDreaming(apiClient);
         await putSettings(apiClient, { budget: 'normal' });
-        const transcript = (await getSettings(apiClient)).workflows.find(
-          (row: Row & { workflow_id: string }) => row.kind === 'transcript_dreaming'
+        const relationships = (await getSettings(apiClient)).workflows.find(
+          (row: Row & { workflow_id: string }) => row.kind === 'relationships'
         );
         const response = await apiClient.put(
-          `${runSettingsPath}/workflows/${transcript.workflow_id}`,
+          `${runSettingsPath}/workflows/${relationships.workflow_id}`,
           {
             headers: internal(),
             responseType: 'json',
@@ -214,7 +214,7 @@ apiTest.describe(
         expect(settings.budget).toBe('custom');
         expect(settings.based_on).toBe('normal');
         expect(settings.knobs.learn_every.value).toBe('mixed');
-        expect(rowOf(settings.workflows, 'transcript_dreaming')).toMatchObject({
+        expect(rowOf(settings.workflows, 'relationships')).toMatchObject({
           interval: '12h',
           edited: true,
         });
@@ -290,14 +290,17 @@ apiTest.describe(
       async ({ apiClient }) => {
         await ensureDreaming(apiClient);
         await putSettings(apiClient, { budget: 'normal' });
-        const transcript = (await getSettings(apiClient)).workflows.find(
-          (row: Row & { workflow_id: string }) => row.kind === 'transcript_dreaming'
+        const relationships = (await getSettings(apiClient)).workflows.find(
+          (row: Row & { workflow_id: string }) => row.kind === 'relationships'
         );
-        const disabled = await apiClient.put(`api/workflows/workflow/${transcript.workflow_id}`, {
-          headers: { ...admin.apiKeyHeader, ...API_HEADERS },
-          responseType: 'json',
-          body: { enabled: false },
-        });
+        const disabled = await apiClient.put(
+          `api/workflows/workflow/${relationships.workflow_id}`,
+          {
+            headers: { ...admin.apiKeyHeader, ...API_HEADERS },
+            responseType: 'json',
+            body: { enabled: false },
+          }
+        );
         expect(disabled).toHaveStatusCode(200);
 
         const partly = await getSettings(apiClient);
@@ -312,7 +315,7 @@ apiTest.describe(
         expect(resumed).toHaveStatusCode(200);
         expect(resumed.body.status).toBe('active');
         expect(resumed.body.budget).toBe('normal');
-        expect(rowOf(resumed.body.workflows, 'transcript_dreaming')?.enabled).toBe(true);
+        expect(rowOf(resumed.body.workflows, 'relationships')?.enabled).toBe(true);
       }
     );
 
@@ -361,7 +364,7 @@ apiTest.describe(
           responseType: 'json',
           body: { ...current, enabled: true },
         });
-        expect(on.body.workflow_ids).toHaveLength(3);
+        expect(on.body.workflow_ids).toHaveLength(2);
         const onSettings = await getSettings(apiClient);
         expect(rowOf(onSettings.workflows, 'tidy_up')).toBeDefined();
         expect(rowOf(onSettings.workflows, 'relationships')).toBeDefined();

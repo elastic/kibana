@@ -181,8 +181,7 @@ export const DreamingStatusHeader = ({
     application.getUrlForApp(WORKFLOWS_APP_ID, {
       path: getWorkflowExecutionPath(workflowId, executionId),
     });
-  // The run in progress belongs to whichever automation it is: dreaming, transcript dreaming or
-  // relationships.
+  // The run in progress belongs to whichever automation it is: dreaming or relationships.
   const runningHref =
     latest.activeExecutionId && latest.activeWorkflowId
       ? runHref(latest.activeWorkflowId, latest.activeExecutionId)

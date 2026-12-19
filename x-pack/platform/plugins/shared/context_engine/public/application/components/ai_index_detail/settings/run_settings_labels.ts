@@ -23,10 +23,7 @@ export const customLabel = i18n.translate('xpack.contextEngine.runSettings.tier.
 /** The name a managed automation goes by in the UI. */
 export const managedAutomationLabels: Record<ManagedAutomationKind, string> = {
   dreaming: i18n.translate('xpack.contextEngine.runSettings.automation.dreaming', {
-    defaultMessage: 'Dreaming (session memories)',
-  }),
-  transcript_dreaming: i18n.translate('xpack.contextEngine.runSettings.automation.transcript', {
-    defaultMessage: 'Transcript dreaming',
+    defaultMessage: 'Dreaming',
   }),
   relationships: i18n.translate('xpack.contextEngine.runSettings.automation.relationships', {
     defaultMessage: 'Relationships',

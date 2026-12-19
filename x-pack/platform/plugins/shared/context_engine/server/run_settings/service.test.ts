@@ -10,6 +10,7 @@ import type { PluginScopedManagedWorkflowsApi } from '@kbn/workflows/server/type
 import type { AiIndexItem } from '../../common/http_api/ai_indices';
 import type { AiIndexService, RunSettingsIntentPatch } from '../ai_indices/service';
 import type { DreamingScheduleService, DreamingWorkflowsApi } from '../dreaming/schedule';
+import { legacyTranscriptDreamingWorkflowIdFor } from '../dreaming/schedule';
 import type { FeedbackAnalysisScheduleService } from '../feedback_analysis/schedule';
 import { RunSettingsValidationError, RunSettingsWorkflowNotFoundError } from './errors';
 import { managedWorkflowIdFor } from './managed_automations';
@@ -50,15 +51,10 @@ describe('createRunSettingsService', () => {
       automations: [{ type: 'workflow', value: 'custom-1' }],
     });
     installedManaged = new Map(
-      (
-        [
-          'dreaming',
-          'transcript_dreaming',
-          'relationships',
-          'tidy_up',
-          'feedback_analysis',
-        ] as const
-      ).map((kind) => [managedWorkflowIdFor(kind, 'support', SPACE), 1440])
+      (['dreaming', 'relationships', 'tidy_up', 'feedback_analysis'] as const).map((kind) => [
+        managedWorkflowIdFor(kind, 'support', SPACE),
+        1440,
+      ])
     );
     aiIndexService = {
       get: jest.fn(async () => stored),
@@ -110,20 +106,30 @@ describe('createRunSettingsService', () => {
       'managed',
       'managed',
       'managed',
-      'managed',
       'custom',
     ]);
+  });
+
+  it('leaves out the transcript dreaming workflow an AI index can still list', async () => {
+    const legacyWorkflowId = legacyTranscriptDreamingWorkflowIdFor('support', SPACE);
+    stored = {
+      ...stored,
+      automations: [...stored.automations, { type: 'workflow', value: legacyWorkflowId }],
+    };
+    workflowsManagement.getWorkflow.mockImplementation(async (workflowId: string) =>
+      workflowId === legacyWorkflowId ? null : { name: workflowId, enabled: true, valid: true }
+    );
+
+    const settings = await create().get(params);
+
+    expect(settings.workflows.map(({ workflow_id: id }) => id)).not.toContain(legacyWorkflowId);
+    expect(settings.workflows.every(({ valid }) => valid)).toBe(true);
   });
 
   describe('put', () => {
     it('writes the intent first, then applies it to the dreaming and feedback workflows in intent mode', async () => {
       dreamingSchedule.reconcile.mockImplementation(async () => {
-        for (const kind of [
-          'dreaming',
-          'transcript_dreaming',
-          'relationships',
-          'tidy_up',
-        ] as const) {
+        for (const kind of ['dreaming', 'relationships', 'tidy_up'] as const) {
           installedManaged.set(managedWorkflowIdFor(kind, 'support', SPACE), 360);
         }
         return { installed: [] };
@@ -162,7 +168,7 @@ describe('createRunSettingsService', () => {
       expect(dreamingSchedule.reconcile).toHaveBeenCalledWith(
         expect.objectContaining({
           mode: 'preserve',
-          intervalOverrides: { dreaming: '3h', transcript_dreaming: '3h', relationships: '3h' },
+          intervalOverrides: { dreaming: '3h', relationships: '3h' },
         })
       );
       expect(stored.run_automations).toMatchObject({ budget: 'custom', based_on: 'normal' });
@@ -219,7 +225,7 @@ describe('createRunSettingsService', () => {
   describe('dry run', () => {
     it('lists what the tier overwrites and writes nothing', async () => {
       stored = { ...stored, run_automations: { budget: 'custom', based_on: 'normal' } };
-      installedManaged.set(managedWorkflowIdFor('transcript_dreaming', 'support', SPACE), 360);
+      installedManaged.set(managedWorkflowIdFor('relationships', 'support', SPACE), 360);
 
       const { overwrites } = await create().dryRun({ ...params, body: { budget: 'normal' } });
 
@@ -234,9 +240,7 @@ describe('createRunSettingsService', () => {
       installedManaged.set(managedWorkflowIdFor('tidy_up', 'support', SPACE), 360);
       installedManaged.set(managedWorkflowIdFor('feedback_analysis', 'support', SPACE), 360);
       installedManaged.set(managedWorkflowIdFor('dreaming', 'support', SPACE), 360);
-      for (const kind of ['transcript_dreaming', 'relationships'] as const) {
-        installedManaged.set(managedWorkflowIdFor(kind, 'support', SPACE), 360);
-      }
+      installedManaged.set(managedWorkflowIdFor('relationships', 'support', SPACE), 360);
 
       const { overwrites } = await create().dryRun({ ...params, body: { budget: 'normal' } });
 
@@ -291,7 +295,7 @@ describe('createRunSettingsService', () => {
       });
 
       expect(settings.workflows.map(({ owner }) => owner)).not.toContain('custom');
-      expect(settings.workflows).toHaveLength(5);
+      expect(settings.workflows).toHaveLength(4);
     });
 
     it('shows managed workflows as on unless paused when the caller cannot read them', async () => {
@@ -306,15 +310,14 @@ describe('createRunSettingsService', () => {
         access: { read: false, readManaged: false },
       });
 
-      expect(settings.workflows).toHaveLength(5);
+      expect(settings.workflows).toHaveLength(4);
       expect(settings.workflows.every(({ enabled, valid }) => enabled && valid)).toBe(true);
     });
 
     it('still pauses a custom workflow, and snapshots a managed one disabled outside the page as off, for a caller without read privileges', async () => {
       const enabledById = new Map<string, boolean>([
         [managedWorkflowIdFor('dreaming', 'support', SPACE), true],
-        [managedWorkflowIdFor('transcript_dreaming', 'support', SPACE), false],
-        [managedWorkflowIdFor('relationships', 'support', SPACE), true],
+        [managedWorkflowIdFor('relationships', 'support', SPACE), false],
         [managedWorkflowIdFor('tidy_up', 'support', SPACE), true],
         [managedWorkflowIdFor('feedback_analysis', 'support', SPACE), true],
         ['custom-1', true],
@@ -340,7 +343,7 @@ describe('createRunSettingsService', () => {
       expect(enabledById.get('custom-1')).toBe(false);
       expect(stored.run_automations?.snapshot).toMatchObject({
         'custom-1': true,
-        [managedWorkflowIdFor('transcript_dreaming', 'support', SPACE)]: false,
+        [managedWorkflowIdFor('relationships', 'support', SPACE)]: false,
         [managedWorkflowIdFor('dreaming', 'support', SPACE)]: true,
       });
 
@@ -351,9 +354,7 @@ describe('createRunSettingsService', () => {
       });
 
       expect(enabledById.get('custom-1')).toBe(true);
-      expect(enabledById.get(managedWorkflowIdFor('transcript_dreaming', 'support', SPACE))).toBe(
-        false
-      );
+      expect(enabledById.get(managedWorkflowIdFor('relationships', 'support', SPACE))).toBe(false);
     });
 
     it('records different users for pause and resume', async () => {
@@ -382,7 +383,6 @@ describe('createRunSettingsService', () => {
     beforeEach(() => {
       enabledById = new Map([
         [idOf('dreaming'), true],
-        [idOf('transcript_dreaming'), true],
         [idOf('relationships'), true],
         [idOf('tidy_up'), false],
         [idOf('feedback_analysis'), true],
@@ -408,20 +408,13 @@ describe('createRunSettingsService', () => {
       expect(pause.paused_at).toEqual(expect.any(String));
       expect(stored.run_automations?.snapshot).toEqual({
         [idOf('dreaming')]: true,
-        [idOf('transcript_dreaming')]: true,
         [idOf('relationships')]: true,
         [idOf('tidy_up')]: false,
         [idOf('feedback_analysis')]: true,
         'custom-1': true,
       });
       expect(disabledIds().sort()).toEqual(
-        [
-          idOf('dreaming'),
-          idOf('transcript_dreaming'),
-          idOf('relationships'),
-          idOf('feedback_analysis'),
-          'custom-1',
-        ].sort()
+        [idOf('dreaming'), idOf('relationships'), idOf('feedback_analysis'), 'custom-1'].sort()
       );
     });
 
@@ -456,13 +449,7 @@ describe('createRunSettingsService', () => {
       expect(stored.run_automations?.snapshot).toBeUndefined();
       expect(enabledIds()).not.toContain(idOf('tidy_up'));
       expect(enabledIds().sort()).toEqual(
-        [
-          idOf('dreaming'),
-          idOf('transcript_dreaming'),
-          idOf('relationships'),
-          idOf('feedback_analysis'),
-          'custom-1',
-        ].sort()
+        [idOf('dreaming'), idOf('relationships'), idOf('feedback_analysis'), 'custom-1'].sort()
       );
       for (const [, , , callRequest] of workflowsManagement.updateWorkflow.mock.calls) {
         expect(callRequest).toBe(request);
@@ -500,14 +487,14 @@ describe('createRunSettingsService', () => {
     });
 
     it('resumes all: enables what was disabled outside the page, custom included', async () => {
-      enabledById.set(idOf('transcript_dreaming'), false);
+      enabledById.set(idOf('relationships'), false);
       enabledById.set('custom-1', false);
 
       const { status } = await create().resume({ ...params, userName: 'ben' });
 
       expect(status).toBe('active');
       expect(enabledIds().sort()).toEqual(
-        [idOf('tidy_up'), idOf('transcript_dreaming'), 'custom-1'].sort()
+        [idOf('tidy_up'), idOf('relationships'), 'custom-1'].sort()
       );
     });
 
@@ -538,14 +525,14 @@ describe('createRunSettingsService', () => {
     it('reschedules one managed automation through the schedule service', async () => {
       await create().setWorkflowSchedule({
         ...params,
-        workflowId: managedWorkflowIdFor('transcript_dreaming', 'support', SPACE),
+        workflowId: managedWorkflowIdFor('relationships', 'support', SPACE),
         interval: '6h',
       });
 
       expect(dreamingSchedule.reconcile).toHaveBeenCalledWith(
         expect.objectContaining({
-          intervalOverrides: { transcript_dreaming: '6h' },
-          onlyKinds: ['transcript_dreaming'],
+          intervalOverrides: { relationships: '6h' },
+          onlyKinds: ['relationships'],
         })
       );
       expect(aiIndexService.updateRunSettings).not.toHaveBeenCalled();

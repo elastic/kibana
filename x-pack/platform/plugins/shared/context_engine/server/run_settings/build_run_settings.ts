@@ -29,12 +29,7 @@ import {
 } from '../../common/run_settings_model';
 import { intervalOfObservation, type WorkflowObservation } from './workflow_state';
 
-const DREAMING_KINDS: readonly ManagedAutomationKind[] = [
-  'dreaming',
-  'transcript_dreaming',
-  'relationships',
-  'tidy_up',
-];
+const DREAMING_KINDS: readonly ManagedAutomationKind[] = ['dreaming', 'relationships', 'tidy_up'];
 
 /** The interval the settings say a managed automation runs at. */
 const intentIntervalOf = (kind: ManagedAutomationKind, values: KnobValues): string | undefined => {

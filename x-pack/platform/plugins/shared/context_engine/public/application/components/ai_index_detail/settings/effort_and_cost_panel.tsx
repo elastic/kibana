@@ -194,7 +194,7 @@ const Knobs = ({ runSettings, draft, isDisabled }: KnobProps) => {
           fullWidth
           helpText={i18n.translate('xpack.contextEngine.runSettings.knob.dreamingHelp', {
             defaultMessage:
-              'Off removes dreaming, transcript dreaming, relationships and tidy up. Their settings are kept for when it is on again.',
+              'Off removes dreaming, relationships and tidy up. Their settings are kept for when it is on again.',
           })}
           hasChildLabel={false}
         >
@@ -215,7 +215,7 @@ const Knobs = ({ runSettings, draft, isDisabled }: KnobProps) => {
           label={knobTitles.learn_every}
           fullWidth
           helpText={i18n.translate('xpack.contextEngine.runSettings.knob.learnEveryHelp', {
-            defaultMessage: 'Sets dreaming, transcript dreaming and relationships.',
+            defaultMessage: 'Sets dreaming and relationships.',
           })}
         >
           {knobs.learnEvery === MIXED ? (
