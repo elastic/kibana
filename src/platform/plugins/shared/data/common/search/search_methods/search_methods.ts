@@ -14,6 +14,7 @@ import { buildEsQuery, isOfQueryType, type EsQueryConfig } from '@kbn/es-query';
 import {
   appendEsqlFiltersToESQLQuery,
   fixESQLQueryWithVariables,
+  getColumnsFromDescribeResponse,
   getEsqlInspectorStats,
   getNamedParams,
 } from '@kbn/esql-utils';
@@ -147,12 +148,21 @@ export class SearchMethodsService implements ISearchMethods {
       // `error` key (as an error carrying `attributes`) before it resolves, so such a body lands in
       // the catch below and never reaches the stats or the normalization.
 
+      // A schema-only response describes the columns as rows: read them back as the columns, with no rows
+      const esResponse: IEsqlSearchResult['rawResponse'] = params.schemaOnly
+        ? {
+            ...response.rawResponse,
+            columns: getColumnsFromDescribeResponse(response.rawResponse),
+            values: [],
+          }
+        : response.rawResponse;
+
       // An all-empty `values` (e.g. every column dropped) is reported as no rows
-      const rawResponse: IEsqlSearchResult['rawResponse'] = response.rawResponse.values?.every(
+      const rawResponse: IEsqlSearchResult['rawResponse'] = esResponse.values?.every(
         (row: unknown) => Array.isArray(row) && row.length === 0
       )
-        ? { ...response.rawResponse, values: [] }
-        : response.rawResponse;
+        ? { ...esResponse, values: [] }
+        : esResponse;
 
       // A response that resolves after an abort is a partial result the user asked for (cancel),
       // and callers read its warnings and cluster details from this entry, so it is always logged.
@@ -550,16 +560,18 @@ export class SearchMethodsService implements ISearchMethods {
   // ============================================================================
 
   private buildEsqlRequest(params: IEsqlSearchParams): IKibanaSearchRequest<ESQLSearchParams> {
+    const { schemaOnly } = params;
     return {
       params: {
-        query: params.query,
+        // `DESCRIBE` goes on a line of its own, as the query may end with a line comment
+        query: schemaOnly ? `${params.query}\n| DESCRIBE` : params.query,
         params: params.params as any,
         filter: params.filter as any,
         time_zone: params.timeZone,
         locale: params.locale,
-        dropNullColumns: params.dropNullColumns,
+        dropNullColumns: schemaOnly ? undefined : params.dropNullColumns,
         include_execution_metadata: params.includeExecutionMetadata,
-        ...(params.columnMetadata ? { settings: { column_metadata: true } } : {}),
+        ...(params.columnMetadata && !schemaOnly ? { settings: { column_metadata: true } } : {}),
         ...(params.profile ? { profile: true } : {}),
       },
     };

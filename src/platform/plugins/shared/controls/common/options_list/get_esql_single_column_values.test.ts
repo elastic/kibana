@@ -102,6 +102,25 @@ describe('getESQLSingleColumnValues', () => {
     `);
   });
 
+  it('returns the column of a query without values when asked for the schema only', async () => {
+    esqlMock.mockResolvedValueOnce({
+      rawResponse: { columns: [{ name: 'column', type: 'keyword' }], values: [] },
+    });
+
+    const result = await getESQLSingleColumnValues({
+      query: 'FROM index | STATS BY column',
+      search: { esql: esqlMock },
+      esqlVariables: [],
+      schemaOnly: true,
+    });
+
+    expect(esqlMock).toHaveBeenCalledWith(
+      expect.objectContaining({ query: 'FROM index | STATS BY column', schemaOnly: true }),
+      expect.anything()
+    );
+    expect(result).toMatchObject({ values: [], column: { name: 'column', type: 'keyword' } });
+  });
+
   it('passes timeRange successfully', async () => {
     const timeRange = { from: 'now-10m', to: 'now' };
     await getESQLSingleColumnValues({

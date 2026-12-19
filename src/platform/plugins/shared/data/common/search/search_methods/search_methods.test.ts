@@ -219,6 +219,70 @@ describe('SearchMethodsService', () => {
       expect(result.datatable).toMatchObject({ type: 'datatable', columns: [], rows: [] });
     });
 
+    describe('schemaOnly', () => {
+      /** The response of `<query> | DESCRIBE`: one row per column of the query. */
+      const describeResponse = {
+        columns: ['name', 'type', 'role', 'origin'].map((name) => ({ name, type: 'keyword' })),
+        values: [
+          ['bytes', 'long', 'numeric', 'mapped'],
+          ['count', 'long', null, 'computed'],
+        ],
+      };
+
+      beforeEach(() => {
+        mockSearch.mockReturnValue(createMockResponse(describeResponse));
+      });
+
+      it('describes the query on a line of its own, without the flags that need data', async () => {
+        await service.esql({
+          query: 'FROM logs | STATS count = COUNT(*) BY bytes // by size',
+          schemaOnly: true,
+          dropNullColumns: true,
+          columnMetadata: true,
+        });
+
+        const [{ params }] = mockSearch.mock.calls[0];
+        expect(params).toMatchObject({
+          query: 'FROM logs | STATS count = COUNT(*) BY bytes // by size\n| DESCRIBE',
+          dropNullColumns: undefined,
+        });
+        expect(params).not.toHaveProperty('settings');
+      });
+
+      it('returns the described columns with their metadata, and no rows', async () => {
+        const { rawResponse } = await service.esql({ query: 'FROM logs', schemaOnly: true });
+
+        expect(rawResponse).toEqual({
+          columns: [
+            { name: 'bytes', type: 'long', _meta: { role: 'numeric', origin: 'mapped' } },
+            { name: 'count', type: 'long', _meta: { origin: 'computed' } },
+          ],
+          values: [],
+        });
+      });
+
+      it('maps the described columns to the datatable of the query', async () => {
+        const { datatable } = await service.esql(
+          { query: 'FROM logs | STATS count = COUNT(*) BY bytes', schemaOnly: true },
+          { includeDataTable: true }
+        );
+
+        expect(datatable?.rows).toEqual([]);
+        expect(datatable?.columns).toMatchObject([
+          {
+            id: 'bytes',
+            meta: {
+              type: 'number',
+              esType: 'long',
+              esMeta: { role: 'numeric', origin: 'mapped' },
+              sourceParams: { indexPattern: 'logs', sourceField: 'bytes' },
+            },
+          },
+          { id: 'count', meta: { type: 'number', esType: 'long' }, isComputedColumn: true },
+        ]);
+      });
+    });
+
     it('does not compute the datatable by default', async () => {
       const mockResponse = { columns: [], values: [] };
       mockSearch.mockReturnValue(createMockResponse(mockResponse));

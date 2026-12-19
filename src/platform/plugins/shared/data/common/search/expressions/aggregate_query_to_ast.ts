@@ -19,12 +19,14 @@ export const aggregateQueryToAst = ({
   titleForInspector,
   descriptionForInspector,
   ignoreGlobalFilters,
+  schemaOnly,
 }: {
   query: AggregateQuery;
   timeField?: string;
   titleForInspector?: string;
   descriptionForInspector?: string;
   ignoreGlobalFilters?: boolean;
+  schemaOnly?: boolean;
 }): undefined | ExpressionAstFunction => {
   return buildExpressionFunction<EsqlExpressionFunctionDefinition>('esql', {
     query: query.esql,
@@ -33,5 +35,6 @@ export const aggregateQueryToAst = ({
     titleForInspector,
     descriptionForInspector,
     ignoreGlobalFilters,
+    schemaOnly,
   }).toAst();
 };

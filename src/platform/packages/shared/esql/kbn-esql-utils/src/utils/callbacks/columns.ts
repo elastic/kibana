@@ -58,7 +58,6 @@ export const getEsqlColumns = async ({
       const columns = await getESQLQueryColumnsRaw({
         esqlQuery,
         search,
-        dropNullColumns: true,
         variables: variables ?? [],
         signal,
         timeRange,
