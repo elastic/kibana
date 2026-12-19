@@ -156,6 +156,11 @@ export const buildSecurityApi = ({
             }
           : null,
       },
+      uiam: config.uiam?.enabled
+        ? {
+            getEphemeralToken: (request) => getAuthc().getUiamEphemeralToken(request),
+          }
+        : null,
     },
     authz: {
       ols: config.authz?.ols?.enabled

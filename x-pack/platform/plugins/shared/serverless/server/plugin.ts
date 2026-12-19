@@ -5,9 +5,16 @@
  * 2.0.
  */
 
-import type { CoreSetup, CoreStart, Plugin } from '@kbn/core/server';
-
+import type {
+  CoreSetup,
+  CoreStart,
+  Logger,
+  Plugin,
+  PluginInitializerContext,
+} from '@kbn/core/server';
 import { ALL_COMMON_SETTINGS } from '@kbn/serverless-common-settings';
+
+import { defineListServerlessProjectsRoute } from './routes/list_projects';
 import type {
   ServerlessServerSetup,
   ServerlessServerStart,
@@ -22,6 +29,7 @@ export class ServerlessPlugin implements Plugin<
   ServerlessServerStartDependencies
 > {
   private projectSettingsAdded: boolean = false;
+  private readonly logger: Logger;
 
   private setupProjectSettings(core: CoreSetup, keys: string[]): void {
     const settings = [...ALL_COMMON_SETTINGS].concat(keys);
@@ -29,9 +37,17 @@ export class ServerlessPlugin implements Plugin<
     this.projectSettingsAdded = true;
   }
 
-  constructor() {}
+  constructor(initializerContext: PluginInitializerContext) {
+    this.logger = initializerContext.logger.get();
+  }
 
-  public setup(core: CoreSetup) {
+  public setup(core: CoreSetup<ServerlessServerStartDependencies, ServerlessServerSetup>) {
+    defineListServerlessProjectsRoute({
+      router: core.http.createRouter(),
+      logger: this.logger,
+      getStartServices: () => core.getStartServices(),
+    });
+
     return {
       setupProjectSettings: (keys: string[]) => this.setupProjectSettings(core, keys),
     };

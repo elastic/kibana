@@ -20,8 +20,8 @@ import type {
   Logger,
   LoggerFactory,
 } from '@kbn/core/server';
-import type { APIKeysType, UiamOAuthType } from '@kbn/core-security-server';
-import { HTTPAuthorizationHeader } from '@kbn/core-security-server';
+import type { APIKeysType, UiamEphemeralTokenResult, UiamOAuthType } from '@kbn/core-security-server';
+import { HTTPAuthorizationHeader, isUiamCredential } from '@kbn/core-security-server';
 import type { UserActivityServiceStart } from '@kbn/core-user-activity-server';
 import type { KibanaFeature } from '@kbn/features-plugin/server';
 import { i18n as i18nLib } from '@kbn/i18n';
@@ -115,6 +115,11 @@ export interface InternalAuthenticationServiceStart extends AuthenticationServic
   logout: (request: KibanaRequest) => Promise<DeauthenticationResult>;
   acknowledgeAccessAgreement: (request: KibanaRequest) => Promise<void>;
   getCurrentUser: (request: KibanaRequest) => AuthenticatedUser | null;
+  /**
+   * Mints a short-lived UIAM token for the user on this request. The session access token is not
+   * returned. Core exposes this as `security.authc.uiam.getEphemeralToken`.
+   */
+  getUiamEphemeralToken(request: KibanaRequest): Promise<UiamEphemeralTokenResult>;
 }
 
 export class AuthenticationService {
@@ -625,6 +630,67 @@ export class AuthenticationService {
        * @param request
        */
       getCurrentUser,
+
+      getUiamEphemeralToken: (request) =>
+        createUiamEphemeralTokenForRequest(session, uiam, request, getCurrentUser),
     };
   }
+}
+
+type ReadUiamSessionAccessTokenResult =
+  | { status: 'unauthenticated' }
+  | { status: 'missing' }
+  | { status: 'present'; accessToken: string };
+
+export async function readUiamSessionAccessToken(
+  session: PublicMethodsOf<Session>,
+  request: KibanaRequest
+): Promise<ReadUiamSessionAccessTokenResult> {
+  const { value } = await session.get(request);
+  if (!value) {
+    return { status: 'unauthenticated' };
+  }
+
+  const state = value.state;
+  const accessToken =
+    state && typeof state === 'object' && 'accessToken' in state ? state.accessToken : undefined;
+  if (typeof accessToken !== 'string' || !isUiamCredential(accessToken)) {
+    return { status: 'missing' };
+  }
+
+  return { status: 'present', accessToken };
+}
+
+export async function createUiamEphemeralTokenForRequest(
+  session: PublicMethodsOf<Session>,
+  uiam:
+    | Pick<UiamServicePublic, 'exchangeSessionAccessToken' | 'createProvenanceAssertion'>
+    | undefined,
+  request: KibanaRequest,
+  getCurrentUser: (request: KibanaRequest) => AuthenticatedUser | null
+): Promise<UiamEphemeralTokenResult> {
+  const user = getCurrentUser(request);
+  // HTTP authentication sets http_authentication_scheme. A session cookie on the same request
+  // must not mint a token for a different user's session. Fake requests have no browser session.
+  if (request.isFakeRequest || !user || user.http_authentication_scheme !== null) {
+    return { status: 'unauthenticated' };
+  }
+
+  const result = await readUiamSessionAccessToken(session, request);
+  if (result.status !== 'present') {
+    return result;
+  }
+  if (!uiam) {
+    throw new Error('UIAM is not configured, so Kibana cannot mint an ephemeral token');
+  }
+
+  const token = await uiam.exchangeSessionAccessToken(result.accessToken);
+  if (!isUiamCredential(token) || token === result.accessToken) {
+    throw new Error('UIAM did not return an ephemeral token');
+  }
+  return {
+    status: 'present',
+    token,
+    clientAuthentication: uiam.createProvenanceAssertion(token),
+  };
 }
