@@ -2327,7 +2327,7 @@
     "mochawesome": "8.1.1",
     "mochawesome-merge": "5.1.1",
     "mock-fs": "5.5.0",
-    "msw": "3.0.8",
+    "msw": "3.0.9",
     "nock": "14.0.17",
     "node-stdlib-browser": "1.3.1",
     "openapi-types": "12.1.3",
