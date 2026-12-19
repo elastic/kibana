@@ -18,7 +18,7 @@ import type {
 import { SavedObjectsUtils } from '@kbn/core/server';
 import { EARS_AUTH_ID } from '@kbn/connector-specs';
 import { retryIfConflicts } from './retry_if_conflicts';
-import { revokeEarsCredentials } from './ears/revoke_ears_credentials';
+import { revokeEarsCredentialsBatch } from './ears/revoke_ears_credentials';
 import { getEarsErrorLogFields, logEarsEvent } from './ears/log_ears_event';
 import type {
   UserConnectorToken,
@@ -33,7 +33,6 @@ import type { ActionsConfigurationUtilities } from '../actions_config';
 
 export const MAX_TOKENS_RETURNED = 1;
 const MAX_RETRY_ATTEMPTS = 3;
-const REVOKE_CONCURRENCY = 10;
 const DECRYPT_CONCURRENCY = 10;
 const TOKEN_LOOKUP_PAGE_SIZE = 100;
 
@@ -613,26 +612,20 @@ export class UserConnectorTokenClient {
           credentialsList = await this.listOAuthTokensForConnector({ connectorId });
         }
 
-        const limit = pLimit(REVOKE_CONCURRENCY);
-        const results = await Promise.allSettled(
-          credentialsList.map(({ credentials }) =>
-            limit(() =>
-              revokeEarsCredentials({
-                provider,
-                credentials,
-                configurationUtilities: this.configurationUtilities,
-                logger: this.logger,
-              })
-            )
-          )
-        );
+        if (credentialsList.length === 0) {
+          return;
+        }
 
-        for (const [i, result] of results.entries()) {
+        const results = await revokeEarsCredentialsBatch({
+          provider,
+          credentialsList: credentialsList.map(({ credentials }) => credentials),
+          configurationUtilities: this.configurationUtilities,
+          logger: this.logger,
+        });
+
+        for (const [i, { errors, earsRequestIds }] of results.entries()) {
           const tokenProfileUid = credentialsList[i].profileUid;
-          const { error, earsRequestIds } =
-            result.status === 'rejected'
-              ? { error: result.reason, earsRequestIds: [] }
-              : { error: result.value.errors[0], earsRequestIds: result.value.earsRequestIds };
+          const [error] = errors;
           const logFields = {
             step: 'revoke',
             connectorId,
@@ -651,7 +644,7 @@ export class UserConnectorTokenClient {
 
           const userContext = tokenProfileUid ? `, profileUid "${tokenProfileUid}"` : '';
           this.logger.error(
-            `Failed to revoke EARS OAuth token for connectorId "${connectorId}"${userContext}: ${error?.message}`
+            `Failed to revoke EARS OAuth token for connectorId "${connectorId}"${userContext}: ${error instanceof Error ? error.message : String(error)}`
           );
           const errorFields = getEarsErrorLogFields(error);
           logEarsEvent(this.logger, {
