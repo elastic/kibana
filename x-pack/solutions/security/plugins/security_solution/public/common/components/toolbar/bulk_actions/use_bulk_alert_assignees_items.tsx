@@ -28,6 +28,8 @@ import { useSetAlertAssignees } from './use_set_alert_assignees';
 export interface UseBulkAlertAssigneesItemsProps {
   onAssigneesUpdate?: () => void;
   alertAssignments?: string[];
+  /** Builds the query of the current table filter. When set, the actions support select all. */
+  getSelectAllQuery?: () => Record<string, unknown>;
 }
 
 export interface UseBulkAlertAssigneesPanel {
@@ -41,6 +43,7 @@ export interface UseBulkAlertAssigneesPanel {
 export const useBulkAlertAssigneesItems = ({
   onAssigneesUpdate,
   alertAssignments,
+  getSelectAllQuery,
 }: UseBulkAlertAssigneesItemsProps) => {
   const isPlatinumPlus = useLicense().isPlatinumPlus();
 
@@ -50,9 +53,9 @@ export const useBulkAlertAssigneesItems = ({
   const handleOnAlertAssigneesSubmit = useCallback<
     BulkAlertAssigneesPanelComponentProps['onSubmit']
   >(
-    async (assignees, ids, onSuccess, setIsLoading) => {
+    async (assignees, target, onSuccess, setIsLoading) => {
       if (setAlertAssignees) {
-        await setAlertAssignees(assignees, ids, onSuccess, setIsLoading);
+        await setAlertAssignees(assignees, target, onSuccess, setIsLoading);
       }
     },
     [setAlertAssignees]
@@ -79,7 +82,7 @@ export const useBulkAlertAssigneesItems = ({
         remove: assignedUserIds,
       };
       if (setAlertAssignees) {
-        await setAlertAssignees(assignees, ids, onSuccess, setAlertLoading);
+        await setAlertAssignees(assignees, { ids }, onSuccess, setAlertLoading);
       }
     },
     [onSuccess, setAlertAssignees]
@@ -95,7 +98,7 @@ export const useBulkAlertAssigneesItems = ({
               name: i18n.ALERT_ASSIGNEES_CONTEXT_MENU_ITEM_TITLE,
               panel: 2,
               label: i18n.ALERT_ASSIGNEES_CONTEXT_MENU_ITEM_TITLE,
-              disableOnQuery: true,
+              disableOnQuery: !getSelectAllQuery,
               disable: false,
               icon: 'users' as const,
               groupId: 'assignees' as const,
@@ -105,6 +108,7 @@ export const useBulkAlertAssigneesItems = ({
               'data-test-subj': 'remove-alert-assignees-menu-item',
               name: i18n.REMOVE_ALERT_ASSIGNEES_CONTEXT_MENU_TITLE,
               label: i18n.REMOVE_ALERT_ASSIGNEES_CONTEXT_MENU_TITLE,
+              // The assignees of unloaded alerts are unknown, so there is nothing to remove by query
               disableOnQuery: true,
               onClick: onRemoveAllAssignees,
               disable: alertAssignments ? isEmpty(alertAssignments) : false,
@@ -113,7 +117,7 @@ export const useBulkAlertAssigneesItems = ({
             },
           ]
         : [],
-    [alertAssignments, hasAlertsUpdate, isPlatinumPlus, onRemoveAllAssignees]
+    [alertAssignments, getSelectAllQuery, hasAlertsUpdate, isPlatinumPlus, onRemoveAllAssignees]
   );
 
   const TitleContent = useMemo(
@@ -128,6 +132,7 @@ export const useBulkAlertAssigneesItems = ({
   const renderContent = useCallback(
     ({
       alertItems,
+      isAllSelected,
       refresh,
       setIsBulkActionsLoading,
       clearSelection,
@@ -143,9 +148,10 @@ export const useBulkAlertAssigneesItems = ({
         clearSelection={clearSelection}
         closePopoverMenu={closePopoverMenu}
         onSubmit={handleOnAlertAssigneesSubmit}
+        target={isAllSelected && getSelectAllQuery ? { query: getSelectAllQuery() } : undefined}
       />
     ),
-    [handleOnAlertAssigneesSubmit, onSuccess]
+    [getSelectAllQuery, handleOnAlertAssigneesSubmit, onSuccess]
   );
 
   const alertAssigneesPanels: UseBulkAlertAssigneesPanel[] = useMemo(

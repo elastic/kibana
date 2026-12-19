@@ -9,34 +9,44 @@ import { useCallback, useEffect, useRef } from 'react';
 import type { AlertAssignees } from '../../../../../common/api/detection_engine';
 import { useAppToasts } from '../../../hooks/use_app_toasts';
 import * as i18n from './translations';
+import type { AlertAssigneesTarget } from '../../../containers/alert_assignees/api';
 import { setAlertAssignees } from '../../../containers/alert_assignees/api';
 
 export type SetAlertAssigneesFunc = (
   assignees: AlertAssignees,
-  ids: string[],
+  target: AlertAssigneesTarget,
   onSuccess: () => void,
   setTableLoading: (param: boolean) => void
 ) => Promise<void>;
 export type ReturnSetAlertAssignees = SetAlertAssigneesFunc | null;
 
 /**
- * Update alert assignees by query
+ * Update alert assignees by ids or by query
  *
  * @param assignees to add and/or remove from a batch of alerts
- * @param ids alert ids that will be used to create the update query.
+ * @param target alert ids, or a query matching the alerts to update
  * @param onSuccess a callback function that will be called on successful api response
  * @param setTableLoading a function that sets the alert table in a loading state for bulk actions
  *
  * @throws An error if response is not OK
  */
 export const useSetAlertAssignees = (): ReturnSetAlertAssignees => {
-  const { addSuccess, addError } = useAppToasts();
+  const { addSuccess, addError, addWarning } = useAppToasts();
 
   const abortCtrl = useRef<AbortController>(new AbortController());
 
   const onUpdateSuccess = useCallback(
-    (updated: number = 0) => addSuccess(i18n.UPDATE_ALERT_ASSIGNEES_SUCCESS_TOAST(updated)),
-    [addSuccess]
+    (updated: number = 0, conflicts: number = 0) => {
+      if (conflicts > 0) {
+        addWarning({
+          title: i18n.UPDATE_ALERT_ASSIGNEES_CONFLICTS_TOAST(conflicts),
+          text: i18n.UPDATE_ALERT_ASSIGNEES_CONFLICTS_DETAILED(updated, conflicts),
+        });
+        return;
+      }
+      addSuccess(i18n.UPDATE_ALERT_ASSIGNEES_SUCCESS_TOAST(updated));
+    },
+    [addSuccess, addWarning]
   );
 
   const onUpdateFailure = useCallback(
@@ -47,17 +57,17 @@ export const useSetAlertAssignees = (): ReturnSetAlertAssignees => {
   );
 
   const onSetAlertAssignees: SetAlertAssigneesFunc = useCallback(
-    async (assignees, ids, onSuccess, setTableLoading) => {
+    async (assignees, target, onSuccess, setTableLoading) => {
       try {
         setTableLoading(true);
         const response = await setAlertAssignees({
           assignees,
-          ids,
+          target,
           signal: abortCtrl.current.signal,
         });
         onSuccess();
         setTableLoading(false);
-        onUpdateSuccess(response.updated);
+        onUpdateSuccess(response.updated, response.version_conflicts);
       } catch (error) {
         setTableLoading(false);
         onUpdateFailure(error);

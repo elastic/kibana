@@ -84,11 +84,13 @@ export const useBulkActionsByTableType = (
   const filters = useMemo(() => {
     return getFiltersForDSLQuery(query);
   }, [query]);
+  const getSelectAllQuery = useCallback(() => tableQuery, [tableQuery]);
   const assigneeProps = useMemo(() => {
     return {
       onAssigneesUpdate: refresh,
+      getSelectAllQuery,
     };
-  }, [refresh]);
+  }, [getSelectAllQuery, refresh]);
 
   const { alertAssigneesItems, alertAssigneesPanels } = useBulkAlertAssigneesItems(assigneeProps);
 
