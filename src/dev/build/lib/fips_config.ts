@@ -8,4 +8,4 @@
  */
 
 export const FIPS_BASE_IMAGE =
-  'docker.elastic.co/wolfi/chainguard-base-fips:latest@sha256:6b241193807becea3e424518214c6df3de81e0947b59461dc4b9ae1a21488302';
+  'docker.elastic.co/wolfi/chainguard-base-fips:latest@sha256:615c8485b73aa3c9f632e4225c561f5d0fd5819b56a0fb0a2067d678b7b14785';
