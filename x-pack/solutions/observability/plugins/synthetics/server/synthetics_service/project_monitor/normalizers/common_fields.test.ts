@@ -12,6 +12,7 @@ import {
   getMaxAttempts,
   getMonitorSchedule,
   getNormalizeCommonFields,
+  normalizeYamlConfig,
   getUrlsField,
   InvalidScheduleError,
   isValidURL,
@@ -78,6 +79,17 @@ describe('getMaxAttempts', () => {
 });
 
 describe('normalizeYamlConfig', () => {
+  it('keeps processors as an array of objects', () => {
+    const processors = [{ add_fields: { target: 'host', fields: { environment: 'test' } } }];
+    const { yamlConfig, unsupportedKeys } = normalizeYamlConfig({
+      type: 'http',
+      processors,
+    } as NormalizedProjectProps['monitor']);
+
+    expect(yamlConfig.processors).toEqual(processors);
+    expect(unsupportedKeys).toEqual([]);
+  });
+
   it('does not continue flattening when encountering an array', () => {
     const array = ['value1', 'value2'];
     const supportedKeys: string[] = [];
@@ -310,6 +322,19 @@ describe('getNormalizeCommonFields - maintenance windows', () => {
     { id: 'mw-id-1', title: 'Weekend window' },
     { id: 'mw-id-2', title: 'Nightly Deploy' },
   ];
+
+  it('keeps processors in common fields', () => {
+    const processors = [{ add_fields: { target: 'host', fields: { environment: 'test' } } }];
+    const config = {
+      ...baseConfig,
+      monitor: { ...baseMonitor, processors },
+    };
+    const { normalizedFields } = getNormalizeCommonFields(
+      config as unknown as NormalizedProjectProps
+    );
+
+    expect(normalizedFields.processors).toEqual(processors);
+  });
 
   it('keeps valid maintenance window ids', () => {
     const config = {

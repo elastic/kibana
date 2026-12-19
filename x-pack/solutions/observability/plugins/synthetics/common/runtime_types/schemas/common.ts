@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { z } from '@kbn/zod';
+import { z, lazySchema } from '@kbn/zod';
 import { isValidNamespace } from '@kbn/fleet-plugin/common';
 import {
   inlineScriptIsFullJourneyMessage,
@@ -14,6 +14,70 @@ import {
   invalidNamespaceMessage,
   nonEmptyFieldMessage,
 } from '../validation_messages';
+
+export type JsonValue =
+  | string
+  | number
+  | boolean
+  | null
+  | JsonValue[]
+  | { [key: string]: JsonValue };
+
+const MAX_JSON_VALUE_DEPTH = 10;
+const MAX_JSON_VALUE_STRING_LENGTH = 1_000_000;
+const MAX_JSON_VALUE_ARRAY_SIZE = 1_000;
+const MAX_JSON_VALUE_OBJECT_SIZE = 1_000;
+const MAX_JSON_VALUE_KEY_LENGTH = 4_096;
+
+const isJsonObject = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype;
+
+const isBoundedJsonValue = (value: unknown, depth = 0): value is JsonValue => {
+  if (typeof value === 'string') {
+    return value.length <= MAX_JSON_VALUE_STRING_LENGTH;
+  }
+  if (typeof value === 'number') {
+    return Number.isFinite(value);
+  }
+  if (value === null || typeof value === 'boolean') {
+    return true;
+  }
+  if (depth >= MAX_JSON_VALUE_DEPTH) {
+    return false;
+  }
+  if (Array.isArray(value)) {
+    return (
+      value.length <= MAX_JSON_VALUE_ARRAY_SIZE &&
+      value.every((item) => isBoundedJsonValue(item, depth + 1))
+    );
+  }
+  if (isJsonObject(value)) {
+    const keys = Object.keys(value);
+    return (
+      keys.length <= MAX_JSON_VALUE_OBJECT_SIZE &&
+      keys.every(
+        (key) =>
+          key.length <= MAX_JSON_VALUE_KEY_LENGTH && isBoundedJsonValue(value[key], depth + 1)
+      )
+    );
+  }
+  return false;
+};
+
+const JSON_VALUE_ERROR = 'Expected a JSON value within the size and nesting limits.';
+
+export const JsonValueCodec: z.ZodType<JsonValue> = lazySchema(() =>
+  z.custom<JsonValue>((value) => isBoundedJsonValue(value), { error: JSON_VALUE_ERROR })
+);
+
+export const JsonObjectCodec: z.ZodType<Record<string, JsonValue>> = lazySchema(() =>
+  z
+    .custom<Record<string, JsonValue>>(
+      (value) => isJsonObject(value) && JsonValueCodec.safeParse(value).success,
+      { error: JSON_VALUE_ERROR }
+    )
+    .meta({ id: 'syntheticsProcessor', type: 'object', additionalProperties: true })
+);
 
 /** Applies Fleet namespace rules, not merely `typeof === 'string'`. */
 export const NameSpaceString = z.string().superRefine((input, ctx) => {

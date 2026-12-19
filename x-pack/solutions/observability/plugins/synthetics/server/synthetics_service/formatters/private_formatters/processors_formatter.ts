@@ -7,22 +7,17 @@
 
 import { isEmpty } from 'lodash';
 import type { ProcessorFields } from './format_synthetics_policy';
-import type { HeartbeatFields, MonitorFields } from '../../../../common/runtime_types';
+import type { MonitorFields } from '../../../../common/runtime_types';
 import { ConfigKey } from '../../../../common/runtime_types';
 import { periodToSeconds } from '../../../routes/overview_status/utils';
-
-interface FieldProcessor {
-  add_fields: {
-    target: string;
-    fields: HeartbeatFields;
-  };
-}
 
 export const processorsFormatter = (config: MonitorFields & ProcessorFields) => {
   const labels = config[ConfigKey.LABELS] ?? {};
   const kSpaces = config[ConfigKey.KIBANA_SPACES] ?? [];
   const spaces = Array.from(new Set([config.space_id, ...kSpaces]));
-  const processors: FieldProcessor[] = [
+  const processors = [
+    ...(config[ConfigKey.PROCESSORS] ?? []),
+    // Keep Kibana-owned metadata last so a user processor cannot overwrite it.
     {
       add_fields: {
         fields: {

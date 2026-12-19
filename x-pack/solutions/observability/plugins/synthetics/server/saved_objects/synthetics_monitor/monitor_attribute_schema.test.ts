@@ -16,7 +16,9 @@ import {
 import {
   MONITOR_ATTRIBUTE_KEYS,
   monitorCreateSchema,
+  monitorCreateSchemaV1,
   monitorForwardCompatibilitySchema,
+  monitorForwardCompatibilitySchemaV1,
 } from './monitor_attribute_schema';
 
 const storedMonitors = {
@@ -83,6 +85,11 @@ describe('monitor attribute schema', () => {
         schedule_interval_seconds: 10,
       })
     ).toThrow(/schedule_interval_seconds/);
+  });
+
+  it('keeps processors out of the shipped v1 schema', () => {
+    expect(() => monitorCreateSchemaV1.validate({ processors: [] })).toThrow(/processors/);
+    expect(monitorForwardCompatibilitySchemaV1.validate({ processors: [] })).toEqual({});
   });
 
   it('forwardCompatibility drops attributes added by a later version and keeps the rest', () => {

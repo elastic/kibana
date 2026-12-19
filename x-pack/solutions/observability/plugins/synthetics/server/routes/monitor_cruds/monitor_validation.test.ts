@@ -984,8 +984,40 @@ describe('validateMonitor', () => {
       }
     );
 
+    it('rejects custom processors on a public location', () => {
+      const result = validateMonitor(
+        {
+          ...buildMonitor({}, [publicLocation]),
+          [ConfigKey.PROCESSORS]: [
+            { add_fields: { target: 'host', fields: { environment: 'test' } } },
+          ],
+        },
+        'default'
+      );
+
+      expect(result).toMatchObject({
+        valid: false,
+        reason: "Couldn't save or update monitor because of an invalid configuration.",
+        details: 'Custom processors can only be used with private locations.',
+      });
+    });
+
     it.each(authCases)('validates %s on private locations only', (_name, auth) => {
       const result = validateMonitor(buildMonitor(auth, [privateLocation]), 'default');
+      expect(result).toMatchObject({ valid: true, reason: '', details: '' });
+    });
+
+    it('allows custom processors on private locations', () => {
+      const result = validateMonitor(
+        {
+          ...buildMonitor({}, [privateLocation]),
+          [ConfigKey.PROCESSORS]: [
+            { add_fields: { target: 'host', fields: { environment: 'test' } } },
+          ],
+        },
+        'default'
+      );
+
       expect(result).toMatchObject({ valid: true, reason: '', details: '' });
     });
 
@@ -1322,6 +1354,7 @@ describe('validateMonitor', () => {
           schedule: 5,
           privateLocations: ['My Private'],
           content: 'apiJourney("orders", () => {})',
+          processors: [{ add_fields: { target: 'host', fields: { environment: 'test' } } }],
         },
         [],
         [
@@ -1338,6 +1371,36 @@ describe('validateMonitor', () => {
         valid: true,
         reason: '',
         details: '',
+      });
+    });
+
+    it('when a project monitor uses custom processors on a public location', () => {
+      const result = validateProjectMonitor(
+        {
+          type: MonitorTypeEnum.HTTP,
+          id: 'http-1',
+          name: 'HTTP monitor',
+          schedule: 5,
+          locations: ['us_central'],
+          urls: ['https://example.com'],
+          processors: [{ add_fields: { target: 'host', fields: { env: 'test' } } }],
+        },
+        [
+          {
+            id: 'us_central',
+            label: 'US Central',
+            isServiceManaged: true,
+            geo: { lat: 0, lon: 0 },
+            url: 'https://example.com',
+          },
+        ],
+        []
+      );
+
+      expect(result).toMatchObject({
+        valid: false,
+        reason: "Couldn't save or update monitor because of an invalid configuration.",
+        details: 'Custom processors can only be used with private locations.',
       });
     });
 
@@ -1388,6 +1451,14 @@ describe('normalizeAPIConfig', () => {
       formattedConfig: {
         type: 'http',
       },
+    });
+  });
+
+  it('keeps processors when it normalizes a monitor update', () => {
+    const processors = [{ add_fields: { target: 'host', fields: { environment: 'test' } } }];
+
+    expect(normalizeAPIConfig({ type: 'http', processors } as any)).toEqual({
+      formattedConfig: { type: 'http', processors },
     });
   });
 
