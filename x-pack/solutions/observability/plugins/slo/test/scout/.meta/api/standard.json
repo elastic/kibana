@@ -1,5 +1,5 @@
 {
-  "sha1": "e8022093a095640a6a8606666e2758923bbf67ad",
+  "sha1": "b34bb4f50889d68f48867702bdd922568a3877df",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -2369,8 +2369,24 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/slo/test/scout/api/tests/slo_rollup_writes.spec.ts",
-        "line": 67,
-        "column": 25
+        "line": 68,
+        "column": 78
+      }
+    },
+    {
+      "id": "4a65a263ed043c7-85098be883d9608",
+      "title": "SLO routes deleting rollup data POST _delete_instances keeps all rollup data when every instance excludes it",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/slo/test/scout/api/tests/slo_rollup_writes.spec.ts",
+        "line": 125,
+        "column": 13
       }
     },
     {
@@ -2385,8 +2401,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/slo/test/scout/api/tests/slo_rollup_writes.spec.ts",
-        "line": 124,
-        "column": 20
+        "line": 201,
+        "column": 34
       }
     },
     {
