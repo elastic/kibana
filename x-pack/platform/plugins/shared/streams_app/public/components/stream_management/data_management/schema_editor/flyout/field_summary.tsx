@@ -26,6 +26,7 @@ import { FieldFormType } from './field_form_type';
 import { ChildrenAffectedCallout } from './children_affected_callout';
 import { EMPTY_CONTENT } from '../constants';
 import type { SchemaField } from '../types';
+import { SemanticCatalogDetails } from './semantic_catalog_details';
 
 const title = i18n.translate('xpack.streams.streamDetailSchemaEditorFieldSummaryTitle', {
   defaultMessage: 'Field summary',
@@ -269,6 +270,7 @@ export const FieldSummary = (props: FieldSummaryProps) => {
           <EuiHorizontalRule margin="xs" />
         </EuiFlexGroup>
       </InfoPanel>
+      <SemanticCatalogDetails fieldName={field.name} />
       {isEditing &&
       Streams.WiredStream.Definition.is(stream) &&
       stream.ingest.wired.routing.length > 0 ? (

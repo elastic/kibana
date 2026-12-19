@@ -8,6 +8,7 @@
  */
 
 import { getIndexSourcesFromQuery, suggest } from '@kbn/esql-language';
+import { i18n } from '@kbn/i18n';
 import { monaco, isCancellationError } from '../../../../../monaco_imports';
 import { createCancellableCallbacks, createMonacoProvider } from './providers_factory';
 import { wrapAsMonacoSuggestions } from '../converters/suggestions';
@@ -113,6 +114,35 @@ export function getSuggestionProvider(
           const strippedFieldName = removeKeywordSuffix(item.label);
           const { streamNames } = context;
           const documentationParts: string[] = [];
+
+          if (fieldsMetadataClient.findSemanticDefinitions) {
+            const prefix = ['resource.attributes.', 'attributes.'].find((candidate) =>
+              strippedFieldName.startsWith(candidate)
+            );
+            const fieldNames = prefix
+              ? [strippedFieldName, strippedFieldName.slice(prefix.length)]
+              : [strippedFieldName];
+            const catalog = await fieldsMetadataClient.findSemanticDefinitions(fieldNames);
+            const semanticDescriptions = catalog.definitions.flatMap(
+              ({ registryId, kind, name, definition }) =>
+                typeof definition.brief === 'string'
+                  ? [
+                      i18n.translate('monaco.esql.semanticCatalog.definitionDescription', {
+                        defaultMessage: '{registry} ({kind}, {name}): {description}',
+                        values: { registry: registryId, kind, name, description: definition.brief },
+                      }),
+                    ]
+                  : []
+            );
+            if (semanticDescriptions.length) {
+              documentationParts.push(
+                i18n.translate('monaco.esql.semanticCatalog.documentationLabel', {
+                  defaultMessage: 'Semantic catalog',
+                }),
+                semanticDescriptions.join('\n\n')
+              );
+            }
+          }
 
           // 1. ECS description
           if (fullEcsMetadataList && Object.hasOwn(fullEcsMetadataList.fields, strippedFieldName)) {

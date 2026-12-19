@@ -2,7 +2,8 @@
 set -euo pipefail
 
 OTEL_PACKAGE_DIR="src/platform/packages/shared/kbn-otel-semantic-conventions"
-GIT_SCOPE="$OTEL_PACKAGE_DIR/assets/resolved-semconv.yaml $OTEL_PACKAGE_DIR/src/generated/resolved-semconv.ts"
+CATALOG_DIR="x-pack/platform/plugins/shared/fields_metadata"
+GIT_SCOPE="$OTEL_PACKAGE_DIR/assets/resolved-semconv.yaml $OTEL_PACKAGE_DIR/src/generated/resolved-semconv.ts $CATALOG_DIR/server/services/fields_metadata/otel_registry.json"
 
 clone_otel_repository() {
   echo "--- Cloning OpenTelemetry semantic conventions repository"
@@ -29,6 +30,18 @@ generate_resolved_yaml() {
     registry resolve \
     --registry=/home/weaver/source \
     --output=/home/weaver/out/resolved_semconv.yaml
+
+  docker run --rm \
+    --user $(id -u):$(id -g) \
+    --env HOME=/tmp \
+    --mount type=bind,source=./model,target=/home/weaver/source,readonly \
+    --mount type=bind,source=./weaver_output,target=/home/weaver/out \
+    docker.io/otel/weaver@sha256:5857bb81d8cc7ed608cdcae37c4b459eb020f21dd4acade35f7933cd6762fbcc \
+    registry package --registry=/home/weaver/source --v2 \
+    --resolved-registry-uri=https://example.invalid/otel-resolved-v2.json \
+    --output=/home/weaver/out/v2
+
+  cp ./weaver_output/v2/resolved.yaml ./resolved_v2.yaml
 
   # Debug: Check what files were generated
   echo "--- Debug: Checking generated files"
@@ -65,6 +78,7 @@ generate_typescript() {
   # Generate TypeScript file
   echo "--- Running TypeScript generation"
   node scripts/generate_otel_semconv.js
+  node "$CATALOG_DIR/scripts/generate_otel_registry.js" "$PARENT_DIR/otel-semconv/resolved_v2.yaml"
 
   echo "--- Formatting generated files with oxfmt"
   node scripts/oxfmt "$OTEL_PACKAGE_DIR/src/generated/" || true
@@ -164,6 +178,7 @@ create_pull_request() {
   # Add the changed files
   git add "$OTEL_PACKAGE_DIR/assets/resolved-semconv.yaml"
   git add "$OTEL_PACKAGE_DIR/src/generated/resolved-semconv.ts"
+  git add "$CATALOG_DIR/server/services/fields_metadata/otel_registry.json"
 
   # Create commit with descriptive message
   git commit -m "Update OpenTelemetry semantic conventions

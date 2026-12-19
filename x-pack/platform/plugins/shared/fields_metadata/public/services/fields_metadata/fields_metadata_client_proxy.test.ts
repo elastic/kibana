@@ -15,9 +15,21 @@ describe('FieldsMetadataClient - client-side proxy support', () => {
   beforeEach(() => {
     httpMock = {
       get: jest.fn(),
+      post: jest.fn(),
     } as unknown as jest.Mocked<HttpStart>;
 
     fieldsMetadataClient = new FieldsMetadataClient(httpMock);
+  });
+
+  it('requests semantic definitions without changing field lookup behavior', async () => {
+    httpMock.post.mockResolvedValue({ definitions: [] });
+    await expect(fieldsMetadataClient.findSemanticDefinitions(['service.name'])).resolves.toEqual({
+      definitions: [],
+    });
+    expect(httpMock.post).toHaveBeenCalledWith('/internal/fields_metadata/semantic_catalog', {
+      version: '1',
+      body: JSON.stringify({ fieldNames: ['service.name'] }),
+    });
   });
 
   it('should allow accessing base fields from find() result', async () => {

@@ -23,6 +23,7 @@ const createFieldsMetadataServerSetupMock = (): jest.Mocked<FieldsMetadataServer
 
 const createFieldsMetadataServerStartMock = (): jest.Mocked<FieldsMetadataServerStart> => ({
   getClient: createFieldsMetadataServiceStartMock().getClient,
+  findSemanticDefinitions: jest.fn().mockReturnValue({ definitions: [] }),
 });
 
 export const fieldsMetadataPluginServerMock = {

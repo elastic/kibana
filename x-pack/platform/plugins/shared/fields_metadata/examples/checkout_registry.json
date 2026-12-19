@@ -1,0 +1,34 @@
+{
+  "file_format": "resolved/2.0",
+  "schema_url": "https://example.com/schemas/checkout/1.0.0",
+  "attribute_catalog": [
+    {
+      "key": "checkout.id",
+      "type": "string",
+      "brief": "Identifies a checkout.",
+      "stability": "development"
+    },
+    {
+      "key": "service.name",
+      "type": "string",
+      "brief": "The service processing a checkout.",
+      "stability": "development"
+    },
+    {
+      "key": "service.name",
+      "type": "string",
+      "brief": "A context-specific checkout service.",
+      "stability": "development"
+    }
+  ],
+  "registry": {
+    "attributes": [0, 1, 2],
+    "entities": [
+      {
+        "type": "checkout",
+        "identity": [0],
+        "description": [{ "base": 1, "requirement_level": "recommended" }]
+      }
+    ]
+  }
+}
