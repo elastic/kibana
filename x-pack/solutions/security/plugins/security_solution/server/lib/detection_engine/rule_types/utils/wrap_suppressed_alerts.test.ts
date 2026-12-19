@@ -177,6 +177,8 @@ describe('wrapSuppressedAlerts', () => {
         [ALERT_SUPPRESSION_START]: new Date(expectedTimestamp),
         [ALERT_SUPPRESSION_END]: new Date(expectedTimestamp),
         [ALERT_SUPPRESSION_DOCS_COUNT]: 0,
+        // Captured with object-hash 3.0.0 before removal. Changing it breaks suppression on upgrade.
+        [ALERT_INSTANCE_ID]: 'a0536c0f708bc93d65b1bde46e8cd94987794534',
         'mock-props': true,
       })
     );

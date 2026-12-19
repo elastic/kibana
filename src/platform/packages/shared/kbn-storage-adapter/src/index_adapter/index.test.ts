@@ -225,6 +225,63 @@ describe('StorageIndexAdapter - transport options forwarding', () => {
     );
   });
 
+  describe('schema versions during a rolling upgrade', () => {
+    // Captured with object-hash 3.0.0 over the stable JSON for storageSettings.schema.properties.
+    const version = 'f18ba576ba6e6125d9b6d5009d67d6c0964eea8e';
+
+    beforeEach(() => {
+      (esClient.indices.get as jest.Mock).mockResolvedValue({
+        'test_index-000001': {
+          mappings: { _meta: { version } },
+          aliases: { test_index: { is_write_index: true } },
+        },
+      });
+    });
+
+    it('keeps the existing version on reads and writes when the schema is unchanged', async () => {
+      const client = new StorageIndexAdapter(esClient, loggerMock, storageSettings).getClient();
+      await client.get({ id: 'doc1' });
+      expect(esClient.indices.putIndexTemplate).not.toHaveBeenCalled();
+
+      await client.index({ id: 'doc1', document: { foo: 'bar' } });
+      expect(esClient.indices.putIndexTemplate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          _meta: { version },
+          template: expect.objectContaining({
+            mappings: expect.objectContaining({ _meta: { version } }),
+          }),
+        })
+      );
+      expect(esClient.indices.simulateIndexTemplate).not.toHaveBeenCalled();
+      expect(esClient.indices.putMapping).not.toHaveBeenCalled();
+      expect(esClient.indices.create).not.toHaveBeenCalled();
+    });
+
+    it('updates the write index in place when a field is added', async () => {
+      const properties = { ...storageSettings.schema.properties, bar: { type: 'text' as const } };
+      const updatedVersion = '721809260b8d2fbbf20a3526dcb630aec393a1c2';
+      const mappings = { _meta: { version: updatedVersion }, properties };
+      (esClient.indices.simulateIndexTemplate as jest.Mock).mockResolvedValue({
+        template: { mappings },
+      });
+      const client = new StorageIndexAdapter(esClient, loggerMock, {
+        ...storageSettings,
+        schema: { properties },
+      }).getClient();
+
+      await client.index({ id: 'doc1', document: { foo: 'bar', bar: 'text' } });
+
+      expect(esClient.indices.putIndexTemplate).toHaveBeenCalledWith(
+        expect.objectContaining({ _meta: { version: updatedVersion } })
+      );
+      expect(esClient.indices.putMapping).toHaveBeenCalledWith({
+        index: 'test_index-000001',
+        ...mappings,
+      });
+      expect(esClient.indices.create).not.toHaveBeenCalled();
+    });
+  });
+
   it('includes settings in the index template', async () => {
     const adapter = new StorageIndexAdapter(esClient, loggerMock, storageSettings);
     const client = adapter.getClient();

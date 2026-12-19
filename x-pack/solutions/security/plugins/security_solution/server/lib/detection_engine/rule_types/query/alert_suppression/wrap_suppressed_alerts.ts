@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import objectHash from 'object-hash';
+import { legacyObjectId } from '@kbn/object-id-compat';
 import type { estypes } from '@elastic/elasticsearch';
 import {
   ALERT_SUPPRESSION_TERMS,
@@ -40,7 +40,7 @@ export const createSuppressedAlertInstanceId = ({
   ruleId: string;
   spaceId: string;
 }): string => {
-  return objectHash([terms, ruleId, spaceId]);
+  return legacyObjectId([terms, ruleId, spaceId]);
 };
 
 export const wrapSuppressedAlerts = ({
@@ -54,7 +54,7 @@ export const wrapSuppressedAlerts = ({
 }): Array<WrappedAlert<DetectionAlertLatest & SuppressionFieldsLatest>> => {
   const { completeRule, spaceId } = sharedParams;
   return suppressionBuckets.map((bucket) => {
-    const id = objectHash([
+    const id = legacyObjectId([
       bucket.event._index,
       bucket.event._id,
       String(bucket.event._version),

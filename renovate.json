@@ -1330,7 +1330,6 @@
         "@elastic/react-search-ui",
         "@elastic/react-search-ui-views",
         "@elastic/search-ui",
-        "@elastic/search-ui-app-search-connector",
         "@elastic/search-ui-engines-connector"
       ],
       "reviewers": ["team:search-ml-ux"],
@@ -1909,14 +1908,12 @@
         "knip",
         "magic-bytes.js",
         "minimist",
-        "object-hash",
         "tough-cookie",
         "xml-crypto",
         "@elastic/node-crypto",
         "@types/lodash",
         "@types/minimist",
-        "@types/node-forge",
-        "@types/object-hash"
+        "@types/node-forge"
       ],
       "reviewers": ["team:kibana-security"],
       "matchBaseBranches": ["main"],

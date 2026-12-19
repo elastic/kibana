@@ -17,6 +17,7 @@ import { LazySavedSearchComponent } from '@kbn/saved-search-component';
 import { sharePluginMock } from '@kbn/share-plugin/public/mocks';
 import { renderWithKibanaRenderContext } from '@kbn/test-jest-helpers';
 import '@testing-library/jest-dom';
+import { waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { type LogCategoriesDependencies } from '../log_categories';
@@ -229,19 +230,25 @@ describe('LogsOverview', () => {
     });
 
     it('allows switching to the pattern view and back', async () => {
-      const { findByTestId } = renderWithKibanaRenderContext(
+      const { findByTestId, getByLabelText } = renderWithKibanaRenderContext(
         <LogsOverview {...defaultProps} featureFlags={{ isPatternsEnabled: true }} />
       );
 
-      // Select the pattern view option
-      await userEvent.click(await findByTestId('logsOverviewGroupingSelector'));
-      await userEvent.click(await findByTestId('logsOverviewGroupingSelectorCategories'));
+      const selectGrouping = async (option: 'Categories' | 'None') => {
+        await userEvent.click(await findByTestId('logsOverviewGroupingSelector'));
+        // The options appear before the popover accepts clicks.
+        await waitFor(() =>
+          expect(getByLabelText('Select grouping option')).not.toHaveStyle({
+            pointerEvents: 'none',
+          })
+        );
+        await userEvent.click(await findByTestId(`logsOverviewGroupingSelector${option}`));
+      };
 
+      await selectGrouping('Categories');
       expect(await findByTestId('logsOverviewLogCategories')).toBeInTheDocument();
 
-      // Switch back to the log events view
-      await userEvent.click(await findByTestId('logsOverviewGroupingSelector'));
-      await userEvent.click(await findByTestId('logsOverviewGroupingSelectorNone'));
+      await selectGrouping('None');
 
       expect(await findByTestId('embeddedSavedSearchMock')).toBeInTheDocument();
     });

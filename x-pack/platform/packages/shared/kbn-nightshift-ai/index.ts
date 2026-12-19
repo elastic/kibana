@@ -53,6 +53,7 @@ export {
   type SearchSimilarFeaturesArguments,
   type SimilarFeatureHit,
 } from './src/significant_events/features/identify_features';
+export { computeFeatureUuid } from './src/significant_events/features/compute_feature_uuid';
 export { featuresPrompt } from './src/significant_events/features/prompt';
 export { buildFeatureIdentificationUserMessage } from './src/significant_events/features/build_feature_identification_user_message';
 export {

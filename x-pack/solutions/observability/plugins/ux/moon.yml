@@ -60,6 +60,8 @@ dependsOn:
   - '@kbn/scout-oblt'
   - '@kbn/app-header'
   - '@kbn/core-chrome-app-menu-components'
+  - '@kbn/crypto-browser'
+  - '@kbn/std'
 tags:
   - plugin
   - prod

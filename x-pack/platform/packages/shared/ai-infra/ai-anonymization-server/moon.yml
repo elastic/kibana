@@ -28,6 +28,7 @@ dependsOn:
   - '@kbn/logging'
   - '@kbn/logging-mocks'
   - '@kbn/repo-info'
+  - '@kbn/object-id-compat'
   - '@kbn/setup-node-env'
 tags:
   - shared-server

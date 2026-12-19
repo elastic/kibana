@@ -91,6 +91,7 @@ dependsOn:
   - '@kbn/core-http-server-mocks'
   - '@kbn/std'
   - '@kbn/task-manager-plugin'
+  - '@kbn/object-id-compat'
 tags:
   - plugin
   - prod

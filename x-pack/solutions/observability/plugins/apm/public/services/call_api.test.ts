@@ -161,6 +161,42 @@ describe('callApi', () => {
         expect(core.http.get).toHaveBeenCalledTimes(1);
       });
 
+      it('should return cached response even if order of nested properties change', async () => {
+        await callApi(core, {
+          pathname: `/api/kibana`,
+          query: { start: '2009', end: '2010' },
+          headers: { 'x-first': 'a', 'x-second': 'b' },
+          body: { filters: { service: 'a', environment: 'b' } },
+        });
+        await callApi(core, {
+          pathname: `/api/kibana`,
+          query: { start: '2009', end: '2010' },
+          headers: { 'x-second': 'b', 'x-first': 'a' },
+          body: { filters: { environment: 'b', service: 'a' } },
+        });
+
+        expect(core.http.get).toHaveBeenCalledTimes(1);
+      });
+
+      it('distinguishes API versions and clearing the default Content-Type', async () => {
+        const request = { pathname: '/api/kibana', isCachable: true, version: '1', headers: {} };
+        await callApi(core, request);
+        await callApi(core, { ...request, headers: { 'Content-Type': undefined } });
+        await callApi(core, { ...request, version: '2' });
+
+        expect(core.http.get).toHaveBeenCalledTimes(3);
+      });
+
+      it('should not return cached response if headers or body change', async () => {
+        const query = { start: '2009', end: '2010' };
+        await callApi(core, { pathname: `/api/kibana`, query, headers: { 'x-test': 'a' } });
+        await callApi(core, { pathname: `/api/kibana`, query, headers: { 'x-test': 'b' } });
+        await callApi(core, { pathname: `/api/kibana`, query, body: { value: 1 } });
+        await callApi(core, { pathname: `/api/kibana`, query, body: { value: '1' } });
+
+        expect(core.http.get).toHaveBeenCalledTimes(4);
+      });
+
       it('should not return cached response with `isCachable: false` option', async () => {
         await callApi(core, {
           isCachable: false,

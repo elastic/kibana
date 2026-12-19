@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import objectHash from 'object-hash';
+import { legacyObjectId } from '@kbn/object-id-compat';
 import { sortBy } from 'lodash';
 
 import type { SuppressionFieldsLatest } from '@kbn/rule-registry-plugin/common/schemas';
@@ -60,9 +60,9 @@ export const wrapSuppressedThresholdALerts = ({
 
     const suppressedValues = sortBy(Object.entries(bucket.key).map(([_, value]) => value));
 
-    const id = objectHash([hit._index, hit._id, `${spaceId}:${completeRule.alertId}`]);
+    const id = legacyObjectId([hit._index, hit._id, `${spaceId}:${completeRule.alertId}`]);
 
-    const instanceId = objectHash([suppressedValues, completeRule.alertId, spaceId]);
+    const instanceId = legacyObjectId([suppressedValues, completeRule.alertId, spaceId]);
 
     const baseAlert: DetectionAlertLatest = transformHitToAlert({
       sharedParams,

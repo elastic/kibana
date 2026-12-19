@@ -84,6 +84,45 @@ describe('buildActionGroups', () => {
     expect(groups1[0].id).toBe(groups2[0].id);
   });
 
+  // Captured with object-hash 3.0.0. Notification history uses these IDs, so they must not change.
+  it.each([
+    ['per_alert', { mode: 'per_alert' as const }, {}, '596b08ce4a60ea1e1be80abd61fa738285b64c6b'],
+    ['all', { mode: 'all' as const }, {}, '90b734c197fbb48994e3476da2f1badc82a18ecd'],
+    [
+      'per_field',
+      { mode: 'per_field' as const, fields: ['data.host.name', 'data.region'] },
+      { host: { name: 'host-a' } },
+      'b1d1d9cd6e522a36a12debb9630705abdd761225',
+    ],
+  ])('keeps existing %s group IDs', (_, grouping, data, expectedId) => {
+    const [group] = buildActionGroups([
+      createMatchedPair({
+        alert: createAlert({ rule_id: 'r1', group_hash: 'h1', alert_id: 'e1', data }),
+        policy: createActionPolicy({ id: 'p1', grouping }),
+      }),
+    ]);
+
+    expect(group.id).toBe(expectedId);
+  });
+
+  it('treats inherited fields as missing without dropping real fields with the same name', () => {
+    const policy = createActionPolicy({
+      grouping: { mode: 'per_field', fields: ['data.toString', 'data.constructor', 'data.region'] },
+    });
+    const groups = buildActionGroups([
+      createMatchedPair({ alert: createAlert({ data: { region: 'west' } }), policy }),
+      createMatchedPair({
+        alert: createAlert({ data: { toString: 'label', constructor: 'type', region: 'west' } }),
+        policy,
+      }),
+    ]);
+
+    expect(groups.map(({ groupKey }) => groupKey)).toEqual([
+      { 'data.toString': null, 'data.constructor': null, 'data.region': 'west' },
+      { 'data.toString': 'label', 'data.constructor': 'type', 'data.region': 'west' },
+    ]);
+  });
+
   it('groups alerts by a single data field', () => {
     const policy = createActionPolicy({
       id: 'p1',

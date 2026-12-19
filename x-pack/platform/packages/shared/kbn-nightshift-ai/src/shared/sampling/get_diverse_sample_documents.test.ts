@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import objectHash from 'object-hash';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
 import type { Logger } from '@kbn/logging';
 import { getDiverseSampleDocuments, selectStratifiedWindow } from './get_diverse_sample_documents';
@@ -226,8 +225,9 @@ describe('getDiverseSampleDocuments', () => {
     const firstSource = { '@timestamp': '2026-06-18T00:00:00Z', message: 'error one' };
     const secondSource = { '@timestamp': '2026-06-18T00:01:00Z', message: 'warn two' };
     expect(result.hits).toEqual([
-      { _index: '', _id: objectHash(firstSource), _source: firstSource },
-      { _index: '', _id: objectHash(secondSource), _source: secondSource },
+      // Captured with object-hash 3.0.0.
+      { _index: '', _id: '4b3c5ca22838de52f6a143fec00d7dff7c23e334', _source: firstSource },
+      { _index: '', _id: '1a7fe64360d4eb64f5dfbfcc6acc7cbd3faa0e05', _source: secondSource },
     ]);
   });
 

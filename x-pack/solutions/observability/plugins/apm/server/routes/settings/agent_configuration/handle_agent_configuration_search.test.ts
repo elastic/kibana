@@ -133,6 +133,28 @@ describe('handleAgentConfigurationSearch', () => {
     });
   });
 
+  it('marks as applied if an agent reports an ETag stored by an older Kibana version', async () => {
+    // Older versions stored 40-character object-hash ETags. They are compared as opaque strings.
+    const legacyEtag = 'eb88a8997666cc4b33745ef355a1bbd7c4782f2d';
+    const mockConfiguration = {
+      _id: 'config-id',
+      _source: { etag: legacyEtag, applied_by_agent: false },
+    };
+    (searchConfigurations as jest.Mock).mockResolvedValue(mockConfiguration);
+
+    await handleAgentConfigurationSearch({
+      params: { ...baseParams, etag: legacyEtag },
+      internalESClient: mockInternalESClient,
+      logger: mockLogger,
+    });
+
+    expect(mockInternalESClient.index).toHaveBeenCalledWith('mark_configuration_applied_by_agent', {
+      index: '.apm-agent-configuration',
+      id: mockConfiguration._id,
+      body: { etag: legacyEtag, applied_by_agent: true, error: undefined },
+    });
+  });
+
   it('marks as applied if mark_as_applied_by_agent is true', async () => {
     const mockConfiguration = {
       _id: 'config-id',

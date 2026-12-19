@@ -30,7 +30,8 @@ export const robustGet = ({
   key: string;
   document: Record<string, unknown>;
 }): SearchTypes => {
-  const fastPathValue = document[key];
+  // Only own properties are event fields, including at each nested path segment.
+  const fastPathValue = Object.hasOwn(document, key) ? document[key] : undefined;
   if (fastPathValue != null) {
     return fastPathValue;
   }
@@ -40,7 +41,7 @@ export const robustGet = ({
     if (i > 0) {
       tempKey += `.${splitKey[i]}`;
     }
-    const value = document[tempKey];
+    const value = Object.hasOwn(document, tempKey) ? document[tempKey] : undefined;
     if (value != null && isObjectTypeGuard(value)) {
       const nestedValue = robustGet({ key: splitKey.slice(i + 1).join('.'), document: value });
       if (nestedValue != null) {

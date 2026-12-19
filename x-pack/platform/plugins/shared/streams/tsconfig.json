@@ -87,6 +87,7 @@
     "@kbn/server-http-tools",
     "@kbn/task-manager-plugin",
     "@kbn/core-logging-server-mocks",
-    "@kbn/data-plugin"
+    "@kbn/data-plugin",
+    "@kbn/object-id-compat"
   ]
 }

@@ -10,7 +10,7 @@ import type {
 } from '@kbn/content-packs-schema';
 import type { IStorageClient, IndexStorageSettings } from '@kbn/storage-adapter';
 import { types } from '@kbn/storage-adapter';
-import objectHash from 'object-hash';
+import { legacyObjectId } from '@kbn/object-id-compat';
 import { CONTENT_NAME, STREAM_NAME } from './fields';
 
 export const contentStorageSettings = {
@@ -37,6 +37,10 @@ export interface StoredContentPack {
   dashboards: SavedObjectLinkWithReferences[];
 }
 
+// Existing content pack documents are stored and looked up by this ID.
+const getStoredContentPackId = (streamName: string, contentName: string): string =>
+  legacyObjectId({ streamName, contentName });
+
 export class ContentClient {
   constructor(
     private readonly clients: {
@@ -59,7 +63,7 @@ export class ContentClient {
   }
 
   async getStoredContentPack(streamName: string, contentName: string) {
-    const id = objectHash({ streamName, contentName });
+    const id = getStoredContentPackId(streamName, contentName);
     const response = await this.clients.storageClient.get({ id });
     return response._source!;
   }
@@ -68,7 +72,7 @@ export class ContentClient {
     streamName: string,
     content: { name: string } & ContentPackSavedObjectLinks
   ) {
-    const id = objectHash({ streamName, contentName: content.name });
+    const id = getStoredContentPackId(streamName, content.name);
     await this.clients.storageClient.index({
       id,
       document: {

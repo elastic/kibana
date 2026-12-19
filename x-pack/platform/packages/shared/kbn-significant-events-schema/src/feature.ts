@@ -7,8 +7,6 @@
 
 import { lazySchema, z, isoDateTime } from '@kbn/zod/v4';
 import { isEqual, uniq } from 'lodash';
-import objectHash from 'object-hash';
-import { v5 } from 'uuid';
 import { conditionSchema, type Condition } from '@kbn/streamlang';
 import { MAX_ID_LENGTH, MAX_TEXT_LENGTH, MAX_TITLE_LENGTH } from './significant_events/constants';
 
@@ -150,16 +148,6 @@ export function normalizeFeatureSlugForMatching(id: string): string {
   }
 
   return normalized;
-}
-
-/**
- * Computes a deterministic, stable uuid for a feature from its identifying
- * pair (slug, source_id). The slug is normalized via `normalizeFeatureSlug`.
- * Used as the storage document id and for delete/exclude/restore operations.
- */
-export function computeFeatureUuid(feature: Pick<Feature, 'id' | 'source_id'>): string {
-  const slug = normalizeFeatureSlug(feature.id);
-  return v5(objectHash([feature.source_id, slug]), v5.DNS);
 }
 
 export function isFeatureWithFilter(feature: unknown): feature is FeatureWithFilter {

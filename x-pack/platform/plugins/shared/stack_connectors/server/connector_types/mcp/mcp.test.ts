@@ -362,6 +362,30 @@ describe('McpConnector', () => {
       expect(fakeClient.listTools).toHaveBeenCalledTimes(1);
     });
 
+    it('keys the cache by a SHA-256 hash that hides auth header values', async () => {
+      mockedBuildHeadersFromSecrets.mockReturnValue({ Authorization: 'Bearer secret-token' });
+      fakeClient.listTools.mockResolvedValue(toolsResult);
+
+      await createConnector().listTools({}, connectorUsageCollector);
+
+      const [cacheKey] = Array.from(listToolsCache.keys());
+      expect(cacheKey).toMatch(/^test-connector-1:[a-f0-9]{64}$/);
+      expect(cacheKey).not.toContain('secret-token');
+    });
+
+    it('isolates the cache by auth headers', async () => {
+      fakeClient.listTools.mockResolvedValue(toolsResult);
+      mockedBuildHeadersFromSecrets.mockReturnValueOnce({ Authorization: 'Bearer token-1' });
+      const connector1 = createConnector();
+      mockedBuildHeadersFromSecrets.mockReturnValueOnce({ Authorization: 'Bearer token-2' });
+      const connector2 = createConnector();
+
+      await connector1.listTools({}, connectorUsageCollector);
+      await connector2.listTools({}, connectorUsageCollector);
+
+      expect(listToolsCache.size).toBe(2);
+    });
+
     it('does not cache results on error', async () => {
       fakeClient.listTools
         .mockRejectedValueOnce(new Error('Failed to list tools'))

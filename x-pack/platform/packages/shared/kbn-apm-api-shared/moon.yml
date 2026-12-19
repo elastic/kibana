@@ -32,6 +32,8 @@ dependsOn:
   - '@kbn/apm-types-shared'
   - '@kbn/zod'
   - '@kbn/zod-helpers'
+  - '@kbn/crypto-browser'
+  - '@kbn/std'
 tags:
   - shared-common
   - package

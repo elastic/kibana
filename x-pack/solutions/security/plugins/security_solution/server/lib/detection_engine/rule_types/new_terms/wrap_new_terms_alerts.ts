@@ -6,7 +6,7 @@
  */
 
 import type { estypes } from '@elastic/elasticsearch';
-import objectHash from 'object-hash';
+import { legacyObjectId } from '@kbn/object-id-compat';
 import type {
   DetectionAlertLatest,
   NewTermsAlertLatest,
@@ -30,7 +30,7 @@ export const wrapNewTermsAlerts = ({
   eventsAndTerms: EventsAndTerms[];
 }): Array<WrappedAlert<NewTermsAlertLatest>> => {
   return eventsAndTerms.map((eventAndTerms) => {
-    const id = objectHash([
+    const id = legacyObjectId([
       eventAndTerms.event._index,
       eventAndTerms.event._id,
       String(eventAndTerms.event._version),

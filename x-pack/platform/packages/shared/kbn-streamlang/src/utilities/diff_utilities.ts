@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import objectHash from 'object-hash';
+import { isEqual } from 'lodash';
 import type {
   StreamlangDSL,
   StreamlangDSLWithUpdatedAt,
@@ -219,7 +219,7 @@ const diffStepsForAdditions = (
 
     // Any difference in the "shape" of the persisted step (whether action or where)
     // means the change is not purely additive.
-    if (objectHash(prevComparable) !== objectHash(nextComparable)) {
+    if (!isEqual(prevComparable, nextComparable)) {
       return { isPurelyAdditive: false };
     }
 
@@ -248,7 +248,7 @@ const diffStepsForAdditions = (
       }
 
       elseDiff.newStepIds.forEach((id) => newStepIds.add(id));
-    } else if (objectHash(previousStep) !== objectHash(nextStep)) {
+    } else if (!isEqual(previousStep, nextStep)) {
       // Non-where steps must be identical
       return { isPurelyAdditive: false };
     }

@@ -6,7 +6,7 @@
  */
 
 import type { estypes } from '@elastic/elasticsearch';
-import objectHash from 'object-hash';
+import { legacyObjectId } from '@kbn/object-id-compat';
 import { TIMESTAMP } from '@kbn/rule-data-utils';
 import type { SuppressionFieldsLatest } from '@kbn/rule-registry-plugin/common/schemas';
 import type {
@@ -42,9 +42,9 @@ export const wrapSuppressedNewTermsAlerts = ({
       input: event.fields,
     });
 
-    const instanceId = objectHash([suppressionTerms, completeRule.alertId, spaceId]);
+    const instanceId = legacyObjectId([suppressionTerms, completeRule.alertId, spaceId]);
 
-    const id = objectHash([
+    const id = legacyObjectId([
       eventAndTerms.event._index,
       eventAndTerms.event._id,
       String(eventAndTerms.event._version),

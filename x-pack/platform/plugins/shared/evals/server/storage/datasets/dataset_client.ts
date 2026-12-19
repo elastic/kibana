@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import objectHash from 'object-hash';
+import { legacyObjectId } from '@kbn/object-id-compat';
 import { isEmpty, omitBy } from 'lodash';
 import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
 import type {
@@ -270,7 +270,8 @@ export class DatasetClient {
     datasetId: string;
     example: DatasetExampleInput;
   }): string {
-    return objectHash({
+    // Existing example documents use this ID for lookups and duplicate detection.
+    return legacyObjectId({
       dataset_id: datasetId,
       ...normalizeExample(example),
     });

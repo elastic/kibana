@@ -6,7 +6,7 @@
  */
 
 import type { Feature, FeatureUpsert } from '@kbn/significant-events-schema';
-import { computeFeatureUuid } from '@kbn/significant-events-schema';
+import { computeFeatureUuid } from '@kbn/nightshift-ai';
 
 const normalizeIdPart = (value: string): string =>
   value

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import objectHash from 'object-hash';
+import { legacyObjectId } from '@kbn/object-id-compat';
 import type {
   SavedObject,
   SavedObjectBulkResult,
@@ -26,7 +26,8 @@ import type {
 import { ATTACHMENT_ID, ATTACHMENT_TYPE, ATTACHMENT_UUID, STREAM_NAMES } from './storage_settings';
 
 export function getAttachmentLinkUuid(attachment: AttachmentLink): string {
-  return objectHash({
+  // Existing attachment link documents are stored and looked up by this UUID.
+  return legacyObjectId({
     [ATTACHMENT_ID]: attachment.id,
     [ATTACHMENT_TYPE]: attachment.type,
   });

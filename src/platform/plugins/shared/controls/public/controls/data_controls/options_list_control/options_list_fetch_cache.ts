@@ -8,9 +8,9 @@
  */
 
 import { LRUCache } from 'lru-cache';
-import hash from 'object-hash';
 
 import dateMath from '@kbn/datemath';
+import { stableStringify } from '@kbn/std';
 
 import type { KibanaExecutionContext } from '@kbn/core/public';
 import type { TimeRange } from '@kbn/es-query';
@@ -90,7 +90,7 @@ export class OptionsListFetchCache {
     });
   }
 
-  private getRequestHash = (request: OptionsListUnifiedFetchBody) => {
+  private getRequestKey = (request: OptionsListUnifiedFetchBody) => {
     // round timeRange to the minute to avoid cache misses
     const roundedTimeRange = (timeRange?: TimeRange) =>
       timeRange
@@ -115,7 +115,7 @@ export class OptionsListFetchCache {
         projectRouting,
       } = request;
 
-      return hash({
+      return stableStringify({
         kind: request.kind,
         index,
         selectedOptions,
@@ -144,7 +144,7 @@ export class OptionsListFetchCache {
       projectRouting,
     } = request;
 
-    return hash({
+    return stableStringify({
       kind: request.kind,
       esql,
       timeRange: roundedTimeRange(timeRange),
@@ -165,9 +165,9 @@ export class OptionsListFetchCache {
     executionContext?: KibanaExecutionContext,
     searchSessionId?: string
   ): Promise<OptionsListResponse> {
-    const requestHash = this.getRequestHash(request);
-    if (!request.isReload && this.cache.has(requestHash)) {
-      return Promise.resolve(this.cache.get(requestHash)!);
+    const requestKey = this.getRequestKey(request);
+    if (!request.isReload && this.cache.has(requestKey)) {
+      return Promise.resolve(this.cache.get(requestKey)!);
     }
 
     const result =
@@ -180,7 +180,7 @@ export class OptionsListFetchCache {
         : await fetchDslSuggestions(request, { signal: abortSignal, executionContext });
 
     if (!optionsListResponseWasFailure(result)) {
-      this.cache.set(requestHash, result);
+      this.cache.set(requestKey, result);
     }
     return result;
   }

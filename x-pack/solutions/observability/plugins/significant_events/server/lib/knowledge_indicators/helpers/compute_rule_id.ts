@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import objectHash from 'object-hash';
+import { legacyObjectId } from '@kbn/object-id-compat';
 import { v5 } from 'uuid';
 
 /**
@@ -19,6 +19,7 @@ export function computeRuleId(
   queryId: string,
   esqlQuery: string
 ): string {
-  const queryHash = objectHash([spaceId, sourceId, queryId, esqlQuery]);
+  // Keep the object-hash format so that upgrades find the rules that already exist.
+  const queryHash = legacyObjectId([spaceId, sourceId, queryId, esqlQuery]);
   return v5(queryHash, v5.DNS);
 }

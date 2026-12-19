@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import objectHash from 'object-hash';
+import { legacyObjectId } from '@kbn/object-id-compat';
 import { generateToken } from './generate_token';
 
 /**
@@ -15,8 +15,8 @@ import { generateToken } from './generate_token';
  * uses HMAC-SHA256 for deterministic, salted tokenization that is stable
  * within a space and prevents cross-space correlation.
  *
- * When no salt is provided (fallback mode), uses the legacy object-hash
- * approach for backwards compatibility with existing behavior.
+ * When no salt is provided (fallback mode), uses the legacy object ID
+ * so tokens stay the same as in existing conversations.
  *
  * @param entity - The entity to mask (class_name + value, optional field)
  * @param salt - Per-space secret material (optional; from AnonymizationPolicyService)
@@ -30,10 +30,8 @@ export function getEntityMask(
     return generateToken(salt, entity.class_name, entity.field ?? entity.class_name, entity.value);
   }
 
-  // Legacy fallback: unsalted object-hash (for when anonymization plugin is unavailable)
-  // NOTE: Do not add `field` here — it would change the hash output for existing
-  // flag=false deployments. The HMAC path (above) includes field for new tokens.
-  const hash = objectHash({
+  // Only the salted path includes `field`. Adding it here would change existing tokens.
+  const hash = legacyObjectId({
     value: entity.value,
     class_name: entity.class_name,
   });

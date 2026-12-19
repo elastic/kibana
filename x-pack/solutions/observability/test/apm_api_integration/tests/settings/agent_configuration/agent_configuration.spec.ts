@@ -185,7 +185,7 @@ export default function agentConfigurationTests({ getService }: FtrProviderConte
                 service: {},
                 settings: { transaction_sample_rate: '0.55' },
                 applied_by_agent: false,
-                etag: 'eb88a8997666cc4b33745ef355a1bbd7c4782f2d',
+                etag: '41d8186860921bac6043b467bd79235386c26b38b8c1229b43e0fcfa8cee44cb',
               },
             ]);
           });
@@ -272,31 +272,31 @@ export default function agentConfigurationTests({ getService }: FtrProviderConte
               service: {},
               settings: { transaction_sample_rate: '0.1' },
               applied_by_agent: false,
-              etag: '0758cb18817de60cca29e07480d472694239c4c3',
+              etag: '8e7b768b2fe26fb4f5b15f508a8716ea2f6f6eccfb00ede7bf105cb229bdf8a1',
             },
             {
               service: { name: 'my_service' },
               settings: { transaction_sample_rate: '0.2' },
               applied_by_agent: false,
-              etag: 'e04737637056fdf1763bf0ef0d3fcb86e89ae5fc',
+              etag: '533a24192c3f710eda3ecdacbfab862568f704593f14e2d271199a74d147e3fd',
             },
             {
               service: { name: 'my_service', environment: 'development' },
               settings: { transaction_sample_rate: '0.3' },
               applied_by_agent: false,
-              etag: 'af4dac62621b6762e6281481d1f7523af1124120',
+              etag: '4a46b7bb7fe3e591ad9ccddbc481047df57349e4ad3a14d9727671b48e31dbd1',
             },
             {
               service: { environment: 'production' },
               settings: { transaction_sample_rate: '0.4' },
               applied_by_agent: false,
-              etag: '8d1bf8e6b778b60af351117e2cf53fb1ee570068',
+              etag: 'd0eae8b9c5996bc36536ebbcb1f253fc1d92ada17a64100f08f4a08b1441e83c',
             },
             {
               service: { environment: 'development' },
               settings: { transaction_sample_rate: '0.5' },
               applied_by_agent: false,
-              etag: '4ce40da57e3c71daca704121c784b911ec05ae81',
+              etag: '9fdf028116a86cee714377a88ab49f720af0257c9abf5f2696a9f9a37bd56cd3',
             },
           ]);
         });
@@ -532,7 +532,7 @@ export default function agentConfigurationTests({ getService }: FtrProviderConte
                 service: {},
                 settings: { transaction_sample_rate: '0.55' },
                 applied_by_agent: false,
-                etag: 'eb88a8997666cc4b33745ef355a1bbd7c4782f2d',
+                etag: '41d8186860921bac6043b467bd79235386c26b38b8c1229b43e0fcfa8cee44cb',
               },
             ]);
           });
@@ -619,31 +619,31 @@ export default function agentConfigurationTests({ getService }: FtrProviderConte
               service: {},
               settings: { transaction_sample_rate: '0.1' },
               applied_by_agent: false,
-              etag: '0758cb18817de60cca29e07480d472694239c4c3',
+              etag: '8e7b768b2fe26fb4f5b15f508a8716ea2f6f6eccfb00ede7bf105cb229bdf8a1',
             },
             {
               service: { name: 'my_service' },
               settings: { transaction_sample_rate: '0.2' },
               applied_by_agent: false,
-              etag: 'e04737637056fdf1763bf0ef0d3fcb86e89ae5fc',
+              etag: '533a24192c3f710eda3ecdacbfab862568f704593f14e2d271199a74d147e3fd',
             },
             {
               service: { name: 'my_service', environment: 'development' },
               settings: { transaction_sample_rate: '0.3' },
               applied_by_agent: false,
-              etag: 'af4dac62621b6762e6281481d1f7523af1124120',
+              etag: '4a46b7bb7fe3e591ad9ccddbc481047df57349e4ad3a14d9727671b48e31dbd1',
             },
             {
               service: { environment: 'production' },
               settings: { transaction_sample_rate: '0.4' },
               applied_by_agent: false,
-              etag: '8d1bf8e6b778b60af351117e2cf53fb1ee570068',
+              etag: 'd0eae8b9c5996bc36536ebbcb1f253fc1d92ada17a64100f08f4a08b1441e83c',
             },
             {
               service: { environment: 'development' },
               settings: { transaction_sample_rate: '0.5' },
               applied_by_agent: false,
-              etag: '4ce40da57e3c71daca704121c784b911ec05ae81',
+              etag: '9fdf028116a86cee714377a88ab49f720af0257c9abf5f2696a9f9a37bd56cd3',
             },
           ]);
         });
