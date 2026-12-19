@@ -5,8 +5,12 @@
  * 2.0.
  */
 
-import { getQuerySummary } from '@kbn/esql-utils';
-import { getDecoratedTableColumns, getPanelQueries, isRecord } from '../dashboard_panels';
+import {
+  getDecoratedTableColumns,
+  getGroupByColumns,
+  getPanelQueries,
+  isRecord,
+} from '../dashboard_panels';
 import { panelRule, type DashboardRule } from './rule_model';
 
 /**
@@ -112,12 +116,19 @@ const computesPercentAsHundreds = (queries: string[], column: string): boolean =
     /\b100(\.0*)?\s*\*|\*\s*100(\.0*)?\b/.test(getAssignedExpression(query, column) ?? '')
   );
 
-/**
- * Columns any `STATS … BY` of the query groups by: the assigned name, else the expression text.
- * It reads every `STATS`, not only the last one.
- */
-const getGroupByColumns = (query: string): string[] =>
-  Array.from(getQuerySummary(query).grouping ?? [], ({ field }) => field);
+const isCategoricalColorMapping = (color: unknown): color is Record<string, unknown> =>
+  isRecord(color) && color.mode === 'categorical';
+
+// Lens assigns an entry with empty values by position, even alongside explicit mappings.
+const hasExplicitMappings = ({ mapping }: Record<string, unknown>): boolean =>
+  Array.isArray(mapping) &&
+  mapping.length > 0 &&
+  mapping.every(
+    (entry) => isRecord(entry) && Array.isArray(entry.values) && entry.values.length > 0
+  );
+
+const isAbsoluteSteps = (color: unknown): boolean =>
+  isRecord(color) && color.type === 'dynamic' && color.range === 'absolute';
 
 const hasAreaLayer = (config: Record<string, unknown>): boolean =>
   Array.isArray(config.layers) &&
@@ -232,16 +243,6 @@ export const CHART_RULES: Record<ChartRuleId, DashboardRule<ChartRuleId>> = {
       if (decorated.length === 0) {
         return undefined;
       }
-      // Fields an earlier `STATS` groups by are harmless here: a later `STATS` drops them unless
-      // it groups by them again, so they name no column a decoration could sit on.
-      const groupedBy = new Set(getPanelQueries(panel).flatMap(getGroupByColumns));
-      const grouped = decorated.find(({ name }) => groupedBy.has(name));
-      if (grouped) {
-        return {
-          detail: `decorates "${grouped.name}", which the query groups by`,
-          path: `${grouped.path}.apply_color_to`,
-        };
-      }
       if (decorated.length > 1) {
         return {
           detail: `decorates ${decorated.length} columns (${decorated
@@ -250,20 +251,41 @@ export const CHART_RULES: Record<ChartRuleId, DashboardRule<ChartRuleId>> = {
           path: `${decorated[1].path}.apply_color_to`,
         };
       }
+      const [{ name, path, entry }] = decorated;
+      const { apply_color_to: applyColorTo, color } = entry;
+      if (applyColorTo !== 'badge') {
+        return {
+          detail: `"${name}" is decorated as ${String(applyColorTo)}, not a badge`,
+          path: `${path}.apply_color_to`,
+        };
+      }
       // `color` may be omitted, and a decorated column without a palette is exported as `auto`.
       // Both leave the colors to Lens's defaults.
-      // Progress bars are left out: the table guidance has no rule for their color yet.
-      const uncolored = decorated.find(
-        ({ entry: { apply_color_to: applyColorTo, color } }) =>
-          applyColorTo !== 'progress_bar' &&
-          (color === undefined || (isRecord(color) && color.type === 'auto'))
-      );
-      return uncolored
-        ? {
-            detail: `"${uncolored.name}" is decorated without a color, so Lens applies its default palette`,
-            path: `${uncolored.path}.apply_color_to`,
-          }
-        : undefined;
+      if (color === undefined || (isRecord(color) && color.type === 'auto')) {
+        return {
+          detail: `"${name}" is decorated without a color, so Lens applies its default palette`,
+          path: `${path}.apply_color_to`,
+        };
+      }
+      if (isCategoricalColorMapping(color) && !hasExplicitMappings(color)) {
+        return {
+          detail: `categorical color mapping on "${name}" requires explicit values in every entry`,
+          path: `${path}.color`,
+        };
+      }
+      // A grouping has no direction or threshold, so only a color per value fits it: a value
+      // mapping, or absolute steps on numeric codes.
+      if (
+        getGroupByColumns(panel).has(name) &&
+        !isCategoricalColorMapping(color) &&
+        !isAbsoluteSteps(color)
+      ) {
+        return {
+          detail: `grouping "${name}" must be colored by value mappings or absolute steps`,
+          path: `${path}.color`,
+        };
+      }
+      return undefined;
     },
   }),
   legacy_palette: panelRule('legacy_palette', {

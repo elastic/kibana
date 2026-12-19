@@ -600,4 +600,18 @@ export namespace StreamsUnit {
     line?: number;
     details?: Record<string, DiagnosticDetail>;
   }
+  export type RemoteDestinationUnverifiedReason = 'unexpected_status' | 'timeout' | 'unreachable';
+  /** A new or changed remote Elasticsearch destination the save check could not reach or read. */
+  export interface RemoteDestinationUnverified {
+    destination_id: string;
+    host: string;
+    reason: RemoteDestinationUnverifiedReason;
+    status?: number;
+  }
+  /** `POST /internal/streams/unit/{id}/_validate`: the checks of a unit save, without the write. */
+  export interface ValidateResponse {
+    valid: boolean;
+    diagnostics: Diagnostic[];
+    remote_destinations_unverified?: RemoteDestinationUnverified[];
+  }
 }

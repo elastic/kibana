@@ -168,6 +168,43 @@ describe('AlertingV2RulesLocatorDefinition', () => {
       });
       expect(loc.path).toBe('/rules/v2/abc-123');
     });
+
+    it('resolves list filtered by tags', async () => {
+      const loc = await locator.getLocation({
+        tags: ['digital-experience', 'app:checkout'],
+        host: OBSERVABILITY_HOST.rules,
+      });
+      expect(new URLSearchParams(loc.path.split('?')[1]).get('q')).toBe(
+        'tag:"digital-experience" tag:"app:checkout"'
+      );
+    });
+
+    it('escapes quotes and backslashes and ignores blank tags', async () => {
+      const loc = await locator.getLocation({
+        tags: ['  ', 'a"b\\c', ''],
+        host: OBSERVABILITY_HOST.rules,
+      });
+      expect(new URLSearchParams(loc.path.split('?')[1]).get('q')).toBe('tag:"a\\"b\\\\c"');
+    });
+
+    it('combines derivedFromTemplateId and tags filters', async () => {
+      const loc = await locator.getLocation({
+        derivedFromTemplateId: 'nginx-error-rate',
+        tags: ['digital-experience'],
+        host: OBSERVABILITY_HOST.rules,
+      });
+      expect(new URLSearchParams(loc.path.split('?')[1]).get('q')).toBe(
+        'template:"nginx-error-rate" tag:"digital-experience"'
+      );
+    });
+
+    it('omits query params when tags list is empty or blank', async () => {
+      const loc = await locator.getLocation({
+        tags: ['', '   '],
+        host: OBSERVABILITY_HOST.rules,
+      });
+      expect(loc.path).toBe('/rules/v2');
+    });
   });
 
   describe('search host', () => {

@@ -105,7 +105,7 @@ export class Join extends Component<Props, State> {
 
   _onLeftFieldChange = (leftField: string) => {
     this.props.onChange({
-      leftField,
+      left_field: leftField,
       right: this.props.join.right,
     });
   };
@@ -125,7 +125,7 @@ export class Join extends Component<Props, State> {
     }
 
     this.props.onChange({
-      leftField: this.props.join.leftField,
+      left_field: this.props.join.left_field,
       right: {
         ...sourceDescriptor,
       },
@@ -134,7 +134,7 @@ export class Join extends Component<Props, State> {
 
   _onMetricsChange = (metrics: AggDescriptor[]) => {
     this.props.onChange({
-      leftField: this.props.join.leftField,
+      left_field: this.props.join.left_field,
       right: {
         ...this.props.join.right,
         metrics,
@@ -144,7 +144,7 @@ export class Join extends Component<Props, State> {
 
   _onWhereQueryChange = (whereQuery?: Query) => {
     this.props.onChange({
-      leftField: this.props.join.leftField,
+      left_field: this.props.join.left_field,
       right: {
         ...this.props.join.right,
         where_query: whereQuery,
@@ -154,7 +154,7 @@ export class Join extends Component<Props, State> {
 
   _onApplyGlobalQueryChange = (applyGlobalQuery: boolean) => {
     this.props.onChange({
-      leftField: this.props.join.leftField,
+      left_field: this.props.join.left_field,
       right: {
         ...this.props.join.right,
         apply_global_query: applyGlobalQuery,
@@ -164,7 +164,7 @@ export class Join extends Component<Props, State> {
 
   _onApplyGlobalTimeChange = (applyGlobalTime: boolean) => {
     this.props.onChange({
-      leftField: this.props.join.leftField,
+      left_field: this.props.join.left_field,
       right: {
         ...this.props.join.right,
         apply_global_time: applyGlobalTime,
@@ -181,12 +181,12 @@ export class Join extends Component<Props, State> {
     let joinExpression;
     if (right.type === SOURCE_TYPES.ES_TERM_SOURCE) {
       isJoinConfigComplete =
-        join.leftField !== undefined &&
+        join.left_field !== undefined &&
         isTermSourceComplete(right as Partial<ESTermSourceDescriptor>);
       joinExpression = (
         <TermJoinExpression
           leftSourceName={leftSourceName}
-          leftValue={join.leftField}
+          leftValue={join.left_field}
           leftFields={leftFields}
           onLeftFieldChange={this._onLeftFieldChange}
           sourceDescriptor={right as Partial<ESTermSourceDescriptor>}
@@ -196,7 +196,7 @@ export class Join extends Component<Props, State> {
       );
     } else if (isSpatialJoin(this.props.join)) {
       isJoinConfigComplete =
-        join.leftField !== undefined &&
+        join.left_field !== undefined &&
         isSpatialSourceComplete(right as Partial<ESDistanceSourceDescriptor>);
       joinExpression = (
         <SpatialJoinExpression

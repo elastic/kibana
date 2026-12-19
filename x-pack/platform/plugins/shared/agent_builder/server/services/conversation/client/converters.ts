@@ -51,7 +51,7 @@ import type {
 } from '../../../../common/http_api/conversations';
 import {
   hasConversationDeleteAccess,
-  hasConversationOwnerAccess,
+  hasConversationFeedbackAccess,
   hasConversationRenameAccess,
   hasConversationUpdateAccessControlAccess,
 } from '../access_control';
@@ -326,6 +326,24 @@ export const fromEs = (
   return { ...conversation, events };
 };
 
+export const withThreadPermissions = <T extends Pick<ConversationWithoutRounds, 'user'>>({
+  conversation,
+  parent,
+  user,
+}: {
+  conversation: T;
+  parent: ConversationWithoutRounds;
+  user: CurrentUser;
+}): T & { permissions: ConversationPermissions } => ({
+  ...conversation,
+  permissions: {
+    rename: hasConversationRenameAccess({ conversation: parent, user }),
+    delete: false,
+    update_access_control: false,
+    feedback: hasConversationFeedbackAccess({ conversation, user }),
+  },
+});
+
 const withPermissions = <T extends ConversationWithoutRounds>({
   conversation,
   user,
@@ -335,23 +353,21 @@ const withPermissions = <T extends ConversationWithoutRounds>({
   user: CurrentUser;
   authorizingConversation?: ConversationWithoutRounds;
 }): T & { permissions: ConversationPermissions } => {
-  const rename = hasConversationRenameAccess({ conversation: authorizingConversation, user });
-  const feedback = hasConversationOwnerAccess({ conversation, user });
-
   if (isThread(conversation)) {
-    return {
-      ...conversation,
-      permissions: { rename, delete: false, update_access_control: false, feedback },
-    };
+    return withThreadPermissions({
+      conversation,
+      parent: authorizingConversation,
+      user,
+    });
   }
 
   return {
     ...conversation,
     permissions: {
-      rename,
+      rename: hasConversationRenameAccess({ conversation: authorizingConversation, user }),
       delete: hasConversationDeleteAccess({ conversation, user }),
       update_access_control: hasConversationUpdateAccessControlAccess({ conversation, user }),
-      feedback,
+      feedback: hasConversationFeedbackAccess({ conversation, user }),
     },
   };
 };

@@ -8,6 +8,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Locator, ScoutPage } from '@kbn/scout-oblt';
 import { expect } from '@kbn/scout-oblt/ui';
+import { SCORED_SESSIONS_TIME_RANGE } from '../../common/fixtures/sessions_data';
 import { JS_ERROR_APP, JS_ERROR_TIME_RANGE } from '../../common/fixtures/js_error_data';
 import { test, testData } from '../fixtures';
 import { DIGITAL_EXPERIENCE_TAGS } from '../../tags';
@@ -21,9 +22,10 @@ const filtersWith = (key: string, params: string, negate = false) =>
   new RegExp(`key:${key},negate:!${negate ? 't' : 'f'},params:${params}`);
 
 const WIDE_VIEWPORT = { width: 1800, height: 900 };
-// The room the toolbar has depends on the navigation beside the page, which is wider on
-// serverless, so the narrow window is sized by the width of the page's content.
-const NARROW_CONTENT_WIDTH = 1220;
+// The room the row has depends on the navigation beside the page, which is wider on serverless, so
+// the narrow window is sized by the width of the page's content. Narrower than the room the whole
+// row of filters takes, but wide enough for the query bar and date picker together.
+const NARROW_CONTENT_WIDTH = 900;
 const NARROW_HEIGHT = 760;
 
 // EDOT Browser applications need no ux plugin, so these run on serverless too.
@@ -56,11 +58,69 @@ test.describe(
       await expect(digitalExperience.otelOverviewTopPages).toContainText('1.20 s');
       await expect(digitalExperience.otelOverviewBreakdowns).toContainText('Safari');
       await expect(digitalExperience.otelOverviewBreakdowns).toContainText('iPhone');
-      // The fixture's page loads are from Germany and France, by their ISO codes, listed in the
-      // map's panel once the list is picked.
-      await digitalExperience.otelOverviewAudienceListView.click();
+      // The fixture's page loads are from Germany and France, by their ISO codes. At this width
+      // the map's panel lists the countries beside the map.
       await expect(digitalExperience.otelOverviewCountries).toContainText('Germany');
       await expect(digitalExperience.otelOverviewTopClicks).toContainText('#add-to-cart');
+    });
+
+    test('shows the Session Apdex tile, with its target and no page-load Apdex, and lets a user with the privilege change its target', async ({
+      browserAuth,
+      kbnClient,
+      pageObjects: { digitalExperience },
+    }) => {
+      // Changing T needs the privilege to edit the settings: the viewer only reads them.
+      await browserAuth.loginAsAdmin();
+      const thresholdPath = `/internal/digital_experience/applications/${testData.OTEL_APPS.shop}/apdex_threshold`;
+      try {
+        // The sessions are summarized from the last day, so the 2021 range of the events can't be rated.
+        await digitalExperience.gotoApplication(testData.OTEL_APPS.shop, {
+          ...SCORED_SESSIONS_TIME_RANGE,
+          source: 'otel',
+        });
+
+        await test.step('shows the Session Apdex with the default target and its trend', async () => {
+          await expect(digitalExperience.otelOverviewExperienceScore).toContainText(/\d\.\d{2}/);
+          // The Apdex of the page loads is per page, in Top pages: the tile has none.
+          await expect(digitalExperience.otelOverviewExperienceScore).not.toContainText(
+            'page loads'
+          );
+          await expect(digitalExperience.otelOverviewApdexThreshold).toHaveText(
+            'T = 3 s (default)'
+          );
+          await expect(digitalExperience.otelOverviewExperienceScoreTrend).toContainText(
+            'Session Apdex'
+          );
+        });
+
+        await test.step('names the new target once it is changed to 2 s', async () => {
+          await digitalExperience.apdexThresholdEdit.click();
+          await digitalExperience.apdexThresholdInput.fill('2');
+          await digitalExperience.apdexThresholdSave.click();
+
+          await expect(digitalExperience.otelOverviewApdexThreshold).toHaveText('T = 2 s');
+          await expect(digitalExperience.otelOverviewExperienceScore).toContainText(/\d\.\d{2}/);
+          await expect(digitalExperience.otelOverviewExperienceScoreTrend).toContainText('T = 2 s');
+        });
+
+        await test.step('shows the Apdex of the top pages', async () => {
+          await digitalExperience.gotoApplication(testData.OTEL_APPS.shop, {
+            ...testData.TIME_RANGE,
+            source: 'otel',
+          });
+
+          await expect(digitalExperience.otelOverviewTopPages).toContainText('Apdex');
+          // The page loads of /products took 1.2 s, within both the default T of 3 s and 2 s.
+          await expect(digitalExperience.topPageApdexOf('/products')).toHaveText('1.00');
+        });
+      } finally {
+        await kbnClient.request({
+          method: 'PUT',
+          path: thresholdPath,
+          headers: { 'x-elastic-internal-origin': 'kibana' },
+          body: { thresholdMs: null },
+        });
+      }
     });
 
     test('lists the frustrated elements, linking to the sessions that hit them', async ({
@@ -234,11 +294,12 @@ test.describe(
       await test.step('lists each browser with its page loads', async () => {
         await digitalExperience.overviewFilter('browser').click();
 
-        await expect(digitalExperience.overviewFilterOption('browser', 'Chrome')).toContainText(
-          testData.OTEL_SHOP_CHROME_PAGE_LOADS
+        const list = digitalExperience.overviewFilterList('browser');
+        await expect(list).toContainText(
+          new RegExp(`Chrome\\s*${testData.OTEL_SHOP_CHROME_PAGE_LOADS}`)
         );
-        await expect(digitalExperience.overviewFilterOption('browser', 'Safari')).toContainText(
-          testData.OTEL_SHOP_SAFARI_PAGE_LOADS
+        await expect(list).toContainText(
+          new RegExp(`Safari\\s*${testData.OTEL_SHOP_SAFARI_PAGE_LOADS}`)
         );
         await page.keyboard.press('Escape');
       });
@@ -265,18 +326,20 @@ test.describe(
       });
 
       await test.step('lists the values of the other filters among that browser only', async () => {
-        await digitalExperience.overviewFilter('os').click();
+        await digitalExperience.overviewAllFilters.click();
+        await digitalExperience.overviewFiltersOverlay.click();
+        await digitalExperience.expandOverviewFilter('OS');
 
-        await expect(digitalExperience.overviewFilterOption('os', 'iOS')).toContainText('1');
-        await expect(digitalExperience.overviewFilterOption('os', 'macOS')).toBeHidden();
-        await page.keyboard.press('Escape');
+        await expect(digitalExperience.overviewFlyoutValues('os')).toContainText(/iOS\s*1/);
+        await expect(digitalExperience.overviewFlyoutOption('os', 'macOS')).toBeHidden();
+        await digitalExperience.overviewFiltersCancel.click();
       });
 
       await test.step('lists the other browsers still, as a filter ignores its own selection', async () => {
         await digitalExperience.overviewFilter('browser').click();
 
-        await expect(digitalExperience.overviewFilterOption('browser', 'Chrome')).toContainText(
-          testData.OTEL_SHOP_CHROME_PAGE_LOADS
+        await expect(digitalExperience.overviewFilterList('browser')).toContainText(
+          new RegExp(`Chrome\\s*${testData.OTEL_SHOP_CHROME_PAGE_LOADS}`)
         );
         await page.keyboard.press('Escape');
       });
@@ -287,9 +350,7 @@ test.describe(
         await expect(digitalExperience.otelOverviewPageLoads).toContainText(
           testData.OTEL_SHOP_SAFARI_PAGE_LOADS
         );
-        await expect
-          .poll(() => filtersParam(page))
-          .toMatch(filtersWith('browser', '\\(query:Safari\\)'));
+        await expect(digitalExperience.overviewPill('browser')).toContainText('Browser: Safari');
       });
 
       await test.step('keeps the filters on the Errors tab, which they narrow too', async () => {
@@ -349,17 +410,13 @@ test.describe(
         Number(testData.OTEL_SHOP_PAGE_LOADS) - Number(testData.OTEL_SHOP_SAFARI_PAGE_LOADS)
       );
 
-      await test.step('leaves out the page loads of an excluded browser, applied as the popover closes', async () => {
-        await digitalExperience.overviewFilter('browser').click();
-        const safari = digitalExperience.overviewFilterOption('browser', 'Safari');
-        await safari.click();
-        await expect(safari).toBeChecked();
-        // The include on the way to the exclusion narrows nothing.
-        expect(filtersParam(page)).toBe('');
-        await safari.click();
-        await page.keyboard.press('Escape');
+      await test.step('leaves out the page loads of an excluded browser', async () => {
+        await digitalExperience.excludeOverviewFilter('browser', 'Safari');
 
         await expect(digitalExperience.otelOverviewPageLoads).toContainText(withoutSafari);
+        await expect(digitalExperience.overviewPill('browser', { exclude: true })).toContainText(
+          'NOT Browser: Safari'
+        );
         await expect
           .poll(() => filtersParam(page))
           .toMatch(filtersWith('browser', '\\(query:Safari\\)', true));
@@ -368,36 +425,38 @@ test.describe(
       await test.step('lists the excluded value still, so it can be included again', async () => {
         await digitalExperience.overviewFilter('browser').click();
 
-        await expect(digitalExperience.overviewFilterOption('browser', 'Safari')).toContainText(
-          'Excluded option'
+        await expect(digitalExperience.overviewFilterOption('browser', 'Safari')).toBeVisible();
+        await expect(digitalExperience.overviewFilterExclude('browser', 'Safari')).toHaveAttribute(
+          'aria-pressed',
+          'true'
         );
         await page.keyboard.press('Escape');
       });
 
-      await test.step('does not carry an exclusion over to the Sessions tab, which has no exclusions', async () => {
+      await test.step('keeps the browser exclusion on Sessions and back on Overview', async () => {
         await digitalExperience.sessionsTab.click();
 
         await expect(page).toHaveURL(/\/sessions/);
-        await expect(page).not.toHaveURL(/browser=/);
+        await expect(
+          page.getByTestId('digitalExperienceSessionsPill-browser-excluded')
+        ).toContainText('NOT Browser: Safari');
 
         await digitalExperience.overviewTab.click();
-        await expect(digitalExperience.otelOverviewPageLoads).toContainText(
-          testData.OTEL_SHOP_PAGE_LOADS
-        );
-        await expect.poll(() => filtersParam(page)).toBe('');
-        await digitalExperience.excludeOverviewFilter('browser', 'Safari');
+        await expect
+          .poll(() => filtersParam(page))
+          .toMatch(filtersWith('browser', '\\(query:Safari\\)', true));
         await expect(digitalExperience.otelOverviewPageLoads).toContainText(withoutSafari);
       });
 
       await test.step('applies the picks of all the filters together from the flyout', async () => {
         await digitalExperience.overviewAllFilters.click();
+        await digitalExperience.overviewFiltersOverlay.click();
         await expect(digitalExperience.overviewFiltersApply).toBeDisabled();
 
-        // The excluded Safari becomes included, next to Chrome and macOS: an excluded value is taken
-        // off by a click, and included by the next.
-        await digitalExperience.overviewFlyoutOption('browser', 'Safari').click();
+        // The excluded Safari becomes included, next to Chrome and macOS.
         await digitalExperience.overviewFlyoutOption('browser', 'Safari').click();
         await digitalExperience.overviewFlyoutOption('browser', 'Chrome').click();
+        await digitalExperience.expandOverviewFilter('OS');
         await digitalExperience.overviewFlyoutOption('os', 'macOS').click();
         await expect
           .poll(() => filtersParam(page))
@@ -409,19 +468,22 @@ test.describe(
         await expect(digitalExperience.otelOverviewPageLoads).toContainText(
           testData.OTEL_SHOP_CHROME_PAGE_LOADS
         );
+        await expect(digitalExperience.overviewPill('browser')).toContainText(
+          'Browser: Safari, Chrome'
+        );
+        await expect(digitalExperience.overviewPill('os')).toContainText('OS: macOS');
         await expect
           .poll(() => filtersParam(page))
           .toMatch(filtersWith('browser', '!\\(Safari,Chrome\\)'));
         await expect.poll(() => filtersParam(page)).toMatch(filtersWith('os', '\\(query:macOS\\)'));
       });
 
-      await test.step('takes off the values of one filter with Clear selection', async () => {
-        await digitalExperience.overviewFilter('os').click();
-        await digitalExperience.overviewFilterClear('os').click();
-        await page.keyboard.press('Escape');
+      await test.step('removes the values of a filter with its pill', async () => {
+        await digitalExperience.overviewPill('os').getByRole('button').click();
 
+        await expect(digitalExperience.overviewPill('os')).toBeHidden();
         await expect.poll(() => filtersParam(page)).not.toContain('key:os');
-        await expect.poll(() => filtersParam(page)).toContain('key:browser');
+        await expect(digitalExperience.overviewPill('browser')).toBeVisible();
       });
 
       await test.step('removes every filter with Clear all', async () => {
@@ -437,7 +499,6 @@ test.describe(
     });
 
     test('filters by a row of the breakdowns or the top pages, and takes the filter off when it is clicked again', async ({
-      page,
       pageObjects: { digitalExperience },
     }) => {
       await digitalExperience.gotoApplication(testData.OTEL_APPS.shop, {
@@ -454,9 +515,7 @@ test.describe(
         await expect(digitalExperience.otelOverviewPageLoads).toContainText(
           testData.OTEL_SHOP_SAFARI_PAGE_LOADS
         );
-        await expect
-          .poll(() => filtersParam(page))
-          .toMatch(filtersWith('browser', '\\(query:Safari\\)'));
+        await expect(digitalExperience.overviewPill('browser')).toContainText('Browser: Safari');
         await expect(
           digitalExperience.overviewBreakdownFilter('browser', 'Safari')
         ).toHaveAttribute('aria-pressed', 'true');
@@ -465,7 +524,7 @@ test.describe(
       await test.step('takes the filter off when the row is clicked again', async () => {
         await digitalExperience.overviewBreakdownFilter('browser', 'Safari').click();
 
-        await expect.poll(() => filtersParam(page)).toBe('');
+        await expect(digitalExperience.overviewPill('browser')).toBeHidden();
         await expect(digitalExperience.otelOverviewPageLoads).toContainText(
           testData.OTEL_SHOP_PAGE_LOADS
         );
@@ -474,15 +533,14 @@ test.describe(
       await test.step('narrows the page loads to a page of the top pages', async () => {
         await digitalExperience.overviewTopPageFilter('/products').click();
 
-        await expect
-          .poll(() => filtersParam(page))
-          .toMatch(filtersWith('pageUrl', "\\(query:'https://otel-shop.example.com/products'\\)"));
+        await expect(digitalExperience.overviewPill('pageUrl')).toContainText(
+          'Page: https://otel-shop.example.com/products'
+        );
         await expect(digitalExperience.otelOverviewPageLoads).toContainText('2');
       });
     });
 
     test('narrows the Overview by the version of the application', async ({
-      page,
       pageObjects: { digitalExperience },
     }) => {
       await digitalExperience.gotoApplication(testData.OTEL_APPS.shop, {
@@ -494,19 +552,20 @@ test.describe(
       );
 
       await digitalExperience.overviewAllFilters.click();
+      await expect(digitalExperience.overviewFiltersAutoApply).toBeChecked();
+      await digitalExperience.expandOverviewFilter('App version');
       // Two of the page loads have version 1.2.0, the other three 1.3.0.
       await expect(digitalExperience.overviewFlyoutOption('appVersion', '1.3.0')).toBeVisible();
       await digitalExperience.overviewFlyoutOption('appVersion', '1.2.0').click();
-      await digitalExperience.overviewFiltersApply.click();
 
       await expect(digitalExperience.otelOverviewPageLoads).toContainText('2');
-      await expect
-        .poll(() => filtersParam(page))
-        .toMatch(filtersWith('appVersion', "\\(query:'1.2.0'\\)"));
+      await expect(digitalExperience.overviewFiltersFlyout).toBeVisible();
+      await expect(digitalExperience.overviewPill('appVersion')).toContainText(
+        'App version: 1.2.0'
+      );
     });
 
     test('narrows the page loads by text the URL contains, and by text it does not', async ({
-      page,
       pageObjects: { digitalExperience },
     }) => {
       await digitalExperience.gotoApplication(testData.OTEL_APPS.shop, {
@@ -519,26 +578,27 @@ test.describe(
 
       await test.step('keeps the page loads whose URL contains the text, whatever its case', async () => {
         await digitalExperience.overviewAllFilters.click();
+        await digitalExperience.overviewFiltersOverlay.click();
+        await digitalExperience.expandOverviewFilter('URL contains');
         await digitalExperience.addOverviewFlyoutText('PRODUCTS');
         await digitalExperience.overviewFiltersApply.click();
 
         // Two of the page loads are of /products.
         await expect(digitalExperience.otelOverviewPageLoads).toContainText('2');
-        await expect
-          .poll(() => filtersParam(page))
-          .toMatch(filtersWith('pageContains', '\\(query:PRODUCTS\\)'));
+        await expect(digitalExperience.overviewPill('pageContains')).toContainText(
+          'URL contains: PRODUCTS'
+        );
       });
 
       await test.step('leaves out the page loads whose URL contains the text when it is excluded', async () => {
         await digitalExperience.overviewAllFilters.click();
-        // The included text is excluded by a click.
-        await digitalExperience.overviewFlyoutOption('pageContains', 'PRODUCTS').click();
+        await digitalExperience.overviewFlyoutExclude('pageContains', 'PRODUCTS').click();
         await digitalExperience.overviewFiltersApply.click();
 
         await expect(digitalExperience.otelOverviewPageLoads).toContainText('3');
-        await expect
-          .poll(() => filtersParam(page))
-          .toMatch(filtersWith('pageContains', '\\(query:PRODUCTS\\)', true));
+        await expect(
+          digitalExperience.overviewPill('pageContains', { exclude: true })
+        ).toContainText('NOT URL contains: PRODUCTS');
       });
     });
 
@@ -591,39 +651,47 @@ test.describe(
         await views.click();
         await apply.click();
 
-        await expect
-          .poll(() => filtersParam(page))
-          .toMatch(filtersWith('browser', '\\(query:Safari\\)'));
+        await expect(digitalExperience.overviewPill('browser')).toContainText('Browser: Safari');
         await expect(digitalExperience.otelOverviewPageLoads).toContainText(
           testData.OTEL_SHOP_SAFARI_PAGE_LOADS
         );
       });
 
-      await test.step('lists the view for someone who can only read it, without a way to change it', async () => {
-        await browserAuth.loginAsViewer();
-        await digitalExperience.gotoApplication(testData.OTEL_APPS.shop, {
-          ...testData.TIME_RANGE,
-          source: 'otel',
-        });
-        await views.click();
-
-        await expect(apply).toBeVisible();
-        await expect(page.getByTestId('digitalExperienceSavedViewName')).toBeHidden();
-        await expect(page.getByTestId(`digitalExperienceSavedViewDelete-${name}`)).toBeHidden();
-      });
-
       await test.step('deletes the view after asking', async () => {
-        await browserAuth.loginAsAdmin();
-        await digitalExperience.gotoApplication(testData.OTEL_APPS.shop, {
-          ...testData.TIME_RANGE,
-          source: 'otel',
-        });
         await views.click();
         await page.getByTestId(`digitalExperienceSavedViewDelete-${name}`).click();
         await page.getByTestId(`digitalExperienceSavedViewConfirmDelete-${name}`).click();
 
         await expect(apply).toBeHidden();
       });
+    });
+
+    test('lists a saved view for a viewer without offering to change it', async ({
+      kbnClient,
+      page,
+      pageObjects: { digitalExperience },
+    }) => {
+      const name = `Shared view ${Date.now()}`;
+      const path = '/internal/digital_experience/views';
+      const headers = { 'x-elastic-internal-origin': 'kibana' };
+      const { data } = await kbnClient.request<{ id: string }>({
+        method: 'POST',
+        path,
+        headers,
+        body: { name },
+      });
+      try {
+        await digitalExperience.gotoApplication(testData.OTEL_APPS.shop, {
+          ...testData.TIME_RANGE,
+          source: 'otel',
+        });
+        await page.getByTestId('digitalExperienceOverviewSavedViews').click();
+        await expect(page.getByTestId(`digitalExperienceSavedViewApply-${name}`)).toBeVisible();
+        await expect(page.getByTestId('digitalExperienceSavedViewName')).toBeHidden();
+        await expect(page.getByTestId(`digitalExperienceSavedViewDelete-${name}`)).toBeHidden();
+      } finally {
+        await kbnClient.request({ method: 'DELETE', path: `${path}/${data.id}`, headers });
+      }
     });
 
     test('shows the load time at the percentile picked, and keeps it in the URL', async ({
@@ -682,7 +750,11 @@ test.describe(
       });
 
       await test.step('works together with a filter', async () => {
-        await digitalExperience.excludeOverviewFilter('os', 'macOS');
+        await digitalExperience.overviewAllFilters.click();
+        await digitalExperience.overviewFiltersOverlay.click();
+        await digitalExperience.expandOverviewFilter('OS');
+        await digitalExperience.overviewFlyoutExclude('os', 'macOS').click();
+        await digitalExperience.overviewFiltersApply.click();
 
         await expect(digitalExperience.otelOverviewPageLoads).toContainText('0');
       });
@@ -717,8 +789,84 @@ test.describe(
       });
     });
 
-    test('puts the query and the date picker on the first row, and every filter on the row below', async ({
+    test('keeps the query and date picker together when quick filters move to another row', async ({
       page,
+      pageObjects: { digitalExperience },
+    }) => {
+      await digitalExperience.gotoApplication(testData.OTEL_APPS.shop, {
+        ...testData.TIME_RANGE,
+        source: 'otel',
+        // A link written by hand: one phrase filter, as Kibana filters in rison.
+        filters:
+          "!((meta:(key:pageUrl,negate:!f,params:(query:'https://otel-shop.example.com/'),type:phrase)))",
+      });
+      // The page narrows the page loads, so only the end of the loading is waited for.
+      await expect(digitalExperience.otelOverviewPageLoads).not.toContainText('--');
+
+      const rowOf = async (locator: Locator): Promise<number> =>
+        Math.round((await locator.boundingBox())?.y ?? -1);
+
+      await test.step('keeps exact pages in All filters even when there is room', async () => {
+        await expect(digitalExperience.overviewFilter('browser')).toBeVisible();
+        await expect(digitalExperience.overviewFilter('pageUrl')).toBeHidden();
+        expect(await rowOf(digitalExperience.overviewDatePicker)).toBeLessThan(
+          (await rowOf(digitalExperience.overviewKuery)) + 20
+        );
+      });
+
+      await test.step('moves the quick filters below the query when narrow', async () => {
+        const wideContent = await digitalExperience.otelOverviewKpis.boundingBox();
+        await page.setViewportSize({
+          width: Math.round(WIDE_VIEWPORT.width - (wideContent?.width ?? 0) + NARROW_CONTENT_WIDTH),
+          height: NARROW_HEIGHT,
+        });
+
+        await expect(digitalExperience.overviewFilter('browser')).toBeVisible();
+        await expect
+          .poll(async () => {
+            const picker = await rowOf(digitalExperience.overviewDatePicker);
+            const query = await rowOf(digitalExperience.overviewKuery);
+            const browser = await rowOf(digitalExperience.overviewFilter('browser'));
+            return Math.abs(picker - query) < 20 && browser > query + 20;
+          })
+          .toBe(true);
+
+        // The query bar stays inside the page, instead of spilling over the navigation.
+        const query = await digitalExperience.overviewKuery.boundingBox();
+        const kpis = await digitalExperience.otelOverviewKpis.boundingBox();
+        expect(query?.x ?? -1).toBeGreaterThanOrEqual((kpis?.x ?? 0) - 1);
+      });
+
+      await test.step('keeps what a hidden filter selects as a pill, and in the flyout', async () => {
+        await expect(digitalExperience.overviewPill('pageUrl')).toContainText(
+          'Page: https://otel-shop.example.com/'
+        );
+        await expect(digitalExperience.overviewAllFilters).toBeVisible();
+
+        await digitalExperience.overviewAllFilters.click();
+        await digitalExperience.overviewFiltersOverlay.click();
+        await expect(
+          digitalExperience.overviewFlyoutOption('pageUrl', 'https://otel-shop.example.com/')
+        ).toBeChecked();
+        await digitalExperience.overviewFiltersCancel.click();
+      });
+
+      await test.step('brings the filter buttons back onto the same row when the window grows', async () => {
+        await page.setViewportSize(WIDE_VIEWPORT);
+
+        await expect(digitalExperience.overviewFilter('browser')).toBeVisible();
+        await expect
+          .poll(async () =>
+            Math.abs(
+              (await rowOf(digitalExperience.overviewFilter('browser'))) -
+                (await rowOf(digitalExperience.overviewKuery))
+            )
+          )
+          .toBeLessThan(20);
+      });
+    });
+
+    test('expands the KQL bar over the row while it has the focus, and gives the row back after', async ({
       pageObjects: { digitalExperience },
     }) => {
       await digitalExperience.gotoApplication(testData.OTEL_APPS.shop, {
@@ -728,40 +876,42 @@ test.describe(
       await expect(digitalExperience.otelOverviewPageLoads).toContainText(
         testData.OTEL_SHOP_PAGE_LOADS
       );
+      const widthOf = async (locator: Locator): Promise<number> =>
+        Math.round((await locator.boundingBox())?.width ?? 0);
+      const resting = await widthOf(digitalExperience.overviewKuery);
 
-      const rowOf = async (locator: Locator): Promise<number> =>
-        Math.round((await locator.boundingBox())?.y ?? -1);
-      const expectTwoRows = async () => {
-        const query = await rowOf(digitalExperience.overviewKuery);
+      await test.step('takes the width of the row, over the filters and the date picker', async () => {
+        await digitalExperience.overviewKuery.click();
+
         await expect
-          .poll(async () => Math.abs((await rowOf(digitalExperience.overviewDatePicker)) - query))
-          .toBeLessThan(20);
-        for (const filter of [
-          digitalExperience.environmentFilter,
-          digitalExperience.overviewFilter('browser'),
-          digitalExperience.overviewFilter('pageUrl'),
-          digitalExperience.overviewAllFilters,
-        ]) {
-          await expect(filter).toBeVisible();
-          expect(await rowOf(filter)).toBeGreaterThan(query + 20);
-        }
-      };
-
-      await test.step('when there is room', async () => {
-        await expectTwoRows();
+          .poll(() => widthOf(digitalExperience.overviewKuery))
+          .toBeGreaterThan(resting + 400);
+        const bar = await digitalExperience.overviewKuery.boundingBox();
+        const picker = await digitalExperience.overviewDatePicker.boundingBox();
+        expect((bar?.x ?? 0) + (bar?.width ?? 0)).toBeGreaterThanOrEqual(
+          (picker?.x ?? Infinity) + (picker?.width ?? 0) - 1
+        );
       });
 
-      await test.step('when narrow, keeping the query bar inside the page', async () => {
-        const wideContent = await digitalExperience.otelOverviewKpis.boundingBox();
-        await page.setViewportSize({
-          width: Math.round(WIDE_VIEWPORT.width - (wideContent?.width ?? 0) + NARROW_CONTENT_WIDTH),
-          height: NARROW_HEIGHT,
-        });
+      await test.step('goes back to its place when the focus leaves', async () => {
+        // The suggestions it opened cover the page, so the focus is taken away directly.
+        await digitalExperience.overviewKuery.blur();
 
-        await expectTwoRows();
-        const query = await digitalExperience.overviewKuery.boundingBox();
-        const kpis = await digitalExperience.otelOverviewKpis.boundingBox();
-        expect(query?.x ?? -1).toBeGreaterThanOrEqual((kpis?.x ?? 0) - 1);
+        // Placed by its neighbours rather than a width: the row's other controls can still change
+        // width as the page loads, and the bar takes what they leave. The row wraps, so a bar left
+        // too wide shows as the date picker falling to a second row.
+        await expect
+          .poll(async () => {
+            const bar = await digitalExperience.overviewKuery.boundingBox();
+            const environment = await digitalExperience.environmentFilter.boundingBox();
+            const picker = await digitalExperience.overviewDatePicker.boundingBox();
+            const endsBeforeEnvironment =
+              (bar?.x ?? 0) + (bar?.width ?? Infinity) <= (environment?.x ?? 0) + 1;
+            const pickerOnItsRow = Math.abs((picker?.y ?? Infinity) - (bar?.y ?? 0)) < 20;
+            return endsBeforeEnvironment && pickerOnItsRow;
+          })
+          .toBe(true);
+        await expect(digitalExperience.overviewFilter('browser')).toBeVisible();
       });
     });
 

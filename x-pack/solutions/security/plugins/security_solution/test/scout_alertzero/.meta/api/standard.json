@@ -1,5 +1,5 @@
 {
-  "sha1": "9ae6ef0cb511e4678510e29f6287272f9fdc804b",
+  "sha1": "029f1fafa992508518f3c653a07a259d351b28fe",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -406,6 +406,136 @@
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout_alertzero/api/tests/report_ingest.spec.ts",
         "line": 86,
         "column": 74
+      }
+    },
+    {
+      "id": "07cfec2b8049f16-38250d20352f10f",
+      "title": "Rule Coverage review - end to end - assisted approving the drafted rule creates the rule",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout_alertzero/api/tests/rule_coverage_review_assisted_e2e.spec.ts",
+        "line": 47,
+        "column": 7
+      }
+    },
+    {
+      "id": "07cfec2b8049f16-fdf686bf585a0bc",
+      "title": "Rule Coverage review - end to end - assisted dismissing the drafted rule creates no rule",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout_alertzero/api/tests/rule_coverage_review_assisted_e2e.spec.ts",
+        "line": 68,
+        "column": 54
+      }
+    },
+    {
+      "id": "07cfec2b8049f16-f392e8fa6e7217f",
+      "title": "Rule Coverage review - end to end - assisted a gap with no data to detect it creates no rule and is not retried",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout_alertzero/api/tests/rule_coverage_review_assisted_e2e.spec.ts",
+        "line": 91,
+        "column": 19
+      }
+    },
+    {
+      "id": "07cfec2b8049f16-966379dc385bd4f",
+      "title": "Rule Coverage review - end to end - assisted an incomplete draft creates no rule and leaves the gap for the next sweep",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout_alertzero/api/tests/rule_coverage_review_assisted_e2e.spec.ts",
+        "line": 113,
+        "column": 55
+      }
+    },
+    {
+      "id": "07cfec2b8049f16-f85f62317713988",
+      "title": "Rule Coverage review - end to end - assisted a draft that cannot be copied onto the investigation is not proposed",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout_alertzero/api/tests/rule_coverage_review_assisted_e2e.spec.ts",
+        "line": 132,
+        "column": 48
+      }
+    },
+    {
+      "id": "07cfec2b8049f16-1376f72ec96482d",
+      "title": "Rule Coverage review - end to end - assisted a failed rule proposal fails the review and leaves the gap for the next sweep",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout_alertzero/api/tests/rule_coverage_review_assisted_e2e.spec.ts",
+        "line": 143,
+        "column": 72
+      }
+    },
+    {
+      "id": "945ae41cdb99aa8-7f123a5d083487b",
+      "title": "Rule Coverage review - end to end - manual dismissing the entry gate ends the review before the coverage check and creates no rule",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout_alertzero/api/tests/rule_coverage_review_manual_e2e.spec.ts",
+        "line": 42,
+        "column": 7
+      }
+    },
+    {
+      "id": "945ae41cdb99aa8-ca78c29638422ee",
+      "title": "Rule Coverage review - end to end - manual approving the entry gate and the drafted rule creates the rule",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout_alertzero/api/tests/rule_coverage_review_manual_e2e.spec.ts",
+        "line": 60,
+        "column": 35
+      }
+    },
+    {
+      "id": "945ae41cdb99aa8-6c7384b7b248e4c",
+      "title": "Rule Coverage review - end to end - manual approving the entry gate and dismissing the drafted rule creates no rule",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout_alertzero/api/tests/rule_coverage_review_manual_e2e.spec.ts",
+        "line": 85,
+        "column": 65
+      }
+    },
+    {
+      "id": "502968b7a64f775-39672dfe4897202",
+      "title": "Rule Tuning sweep - aborting stale proposals - end to end aborts a pending tuning proposal once its rule changes, and says why in the investigation",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout_alertzero/api/tests/rule_tuning_abort_e2e.spec.ts",
+        "line": 78,
+        "column": 29
       }
     },
     {

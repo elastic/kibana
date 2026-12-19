@@ -41,7 +41,11 @@ const errorOptions = (options: ApplicationRequestOptions, searchParams: Overview
  */
 export const useApplicationErrors = (
   serviceName: string,
-  { includeImpact = false } = {}
+  {
+    includeImpact = false,
+    includeFilterOptions = false,
+    errorFacets,
+  }: { includeImpact?: boolean; includeFilterOptions?: boolean; errorFacets?: string } = {}
 ): ApplicationErrors => {
   const searchParams = useOverviewSearchParams();
   const request = useMemo<ApplicationRequest<ApplicationErrorsResponse>>(
@@ -52,10 +56,18 @@ export const useApplicationErrors = (
       } = errorOptions(options, searchParams);
       return apiClient.fetch('GET /internal/digital_experience/applications/{serviceName}/errors', {
         signal,
-        params: { path, query: includeImpact ? { ...query, includeImpact: true } : query },
+        params: {
+          path,
+          query: {
+            ...query,
+            ...(includeImpact && { includeImpact }),
+            ...(includeFilterOptions && { includeFilterOptions: 'true' as const }),
+            ...(errorFacets && { errorFacets }),
+          },
+        },
       });
     },
-    [searchParams, includeImpact]
+    [searchParams, includeImpact, includeFilterOptions, errorFacets]
   );
   return useApplicationData(serviceName, request);
 };
