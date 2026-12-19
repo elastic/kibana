@@ -1,0 +1,215 @@
+[
+  {
+    "id": "delimiter",
+    "valueType": "string",
+    "fieldSet": "common",
+    "label": "Delimiter",
+    "helpText": "{defaultValue} by default",
+    "infoText": "The character that separates fields. If your delimiter is not available, create a custom one.",
+    "placeholder": "Select or enter a delimiter",
+    "defaultValue": ",",
+    "validator": "delimiter",
+    "trim": false,
+    "options": [
+      {
+        "id": "comma",
+        "value": ",",
+        "label": "Comma (,)"
+      },
+      {
+        "id": "tab",
+        "value": "\t",
+        "label": "Tab (\\t)"
+      },
+      {
+        "id": "semicolon",
+        "value": ";",
+        "label": "Semicolon (;)"
+      },
+      {
+        "id": "pipe",
+        "value": "|",
+        "label": "Pipe (|)"
+      }
+    ]
+  },
+  {
+    "id": "mode",
+    "valueType": "string",
+    "fieldSet": "common",
+    "label": "Quote mode",
+    "helpText": "{defaultValue} by default",
+    "infoText": "How quoting and escaping are handled while reading fields.",
+    "placeholder": "Select quote mode",
+    "defaultValue": "quoted",
+    "validator": "mode",
+    "restrictToOptions": true,
+    "options": [
+      {
+        "value": "quoted",
+        "label": "Quoted",
+        "description": "Fields may be wrapped in quote characters."
+      },
+      {
+        "value": "escaped",
+        "label": "Escaped",
+        "description": "Special characters are escaped within fields."
+      },
+      {
+        "value": "plain",
+        "label": "Plain",
+        "description": "Fields are read without quoting rules."
+      }
+    ]
+  },
+  {
+    "id": "header_row",
+    "valueType": "boolean",
+    "fieldSet": "common",
+    "label": "Header row",
+    "helpText": "{defaultValue} by default",
+    "infoText": "Whether the first row holds column names rather than data.",
+    "placeholder": "Select header row",
+    "defaultValue": "true",
+    "options": [
+      {
+        "value": "true",
+        "description": "First row holds column names."
+      },
+      {
+        "value": "false",
+        "description": "First row has data."
+      }
+    ]
+  },
+  {
+    "id": "skip_rows",
+    "valueType": "number",
+    "fieldSet": "common",
+    "label": "Skip rows",
+    "helpText": "{defaultValue} by default",
+    "infoText": "Number of leading rows to skip before reading data. Blank and comment lines do not count.",
+    "placeholder": "e.g. 0",
+    "defaultValue": "0",
+    "min": 0,
+    "max": 1000,
+    "step": 1,
+    "validator": "skipRows"
+  },
+  {
+    "id": "datetime_format",
+    "valueType": "string",
+    "fieldSet": "common",
+    "label": "Date and time format",
+    "helpText": "{defaultValue} by default (ISO-8601)",
+    "infoText": "Pattern used to parse date and time values. If your datetime format is not available, create a custom one.",
+    "placeholder": "Select or enter a datetime format",
+    "defaultValue": "strict_date_optional_time",
+    "options": [
+      {
+        "value": "strict_date_optional_time"
+      },
+      {
+        "value": "yyyy-MM-dd"
+      },
+      {
+        "value": "yyyy-MM-dd HH:mm:ss"
+      }
+    ]
+  },
+  {
+    "id": "null_value",
+    "valueType": "string",
+    "fieldSet": "common",
+    "label": "Null value",
+    "helpText": "{defaultValue} by default",
+    "infoText": "The string treated as null, for example NULL or NA. If your null value is not available, create a custom one.",
+    "placeholder": "Select or enter a null value",
+    "defaultValue": "",
+    "options": [
+      {
+        "value": "NULL"
+      },
+      {
+        "value": "NA"
+      }
+    ]
+  },
+  {
+    "id": "encoding",
+    "valueType": "string",
+    "fieldSet": "common",
+    "label": "Encoding",
+    "helpText": "{defaultValue} by default",
+    "infoText": "Character encoding of the file. If your encoding is not available, create a custom one.",
+    "placeholder": "Select or enter an encoding",
+    "defaultValue": "UTF-8",
+    "options": [
+      {
+        "value": "UTF-8",
+        "label": "UTF-8"
+      },
+      {
+        "value": "UTF-16",
+        "label": "UTF-16"
+      },
+      {
+        "value": "ISO-8859-1",
+        "label": "ISO-8859-1"
+      },
+      {
+        "value": "US-ASCII",
+        "label": "US-ASCII"
+      },
+      {
+        "value": "windows-1252",
+        "label": "windows-1252"
+      }
+    ]
+  },
+  {
+    "id": "quote",
+    "valueType": "string",
+    "fieldSet": "advanced",
+    "label": "Quote character",
+    "helpText": "{defaultValue} by default",
+    "infoText": "Character that surrounds field values. Enter 'none' to turn off quoting. Overrides Quote mode in Common settings.",
+    "placeholder": "Enter a quote character",
+    "defaultValue": "\"",
+    "maxLength": 4,
+    "validator": "quote"
+  },
+  {
+    "id": "escape",
+    "valueType": "string",
+    "fieldSet": "advanced",
+    "label": "Escape character",
+    "helpText": "{defaultValue} by default",
+    "infoText": "Character used to escape special characters. Enter 'none' to turn off escaping. Overrides Quote mode in Common settings.",
+    "placeholder": "Enter an escape character",
+    "defaultValue": "\\",
+    "maxLength": 4,
+    "validator": "escape",
+    "escapeSequences": true
+  },
+  {
+    "id": "column_prefix",
+    "valueType": "string",
+    "fieldSet": "advanced",
+    "label": "Column prefix",
+    "helpText": "{defaultValue} by default",
+    "infoText": "Prefix for generated column names when no header row is present.",
+    "placeholder": "Enter a column prefix",
+    "defaultValue": "col"
+  },
+  {
+    "id": "trim_spaces",
+    "valueType": "boolean",
+    "fieldSet": "advanced",
+    "label": "Trim whitespace",
+    "helpText": "{defaultValue} by default",
+    "infoText": "Remove surrounding ASCII whitespace from string field values.",
+    "placeholder": "Select trim spaces",
+    "defaultValue": "false"
+  }
+]

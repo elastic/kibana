@@ -269,7 +269,11 @@ test.describe(
           value: settings.datetimeFormat,
         });
 
-        await page.getByTestId('createDatasetSettingsNullValue').fill(settings.nullValue);
+        await selectComboBoxOption({
+          page,
+          comboBoxTestSubj: 'createDatasetSettingsNullValue',
+          optionText: settings.nullValue,
+        });
 
         await createComboBoxCustomOption({
           page,

@@ -1,0 +1,109 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { DatasetFieldsService, type FieldDefinitionJson } from './dataset_fields_service';
+
+const field = (id: string, valueType = 'string'): FieldDefinitionJson[number] => ({
+  id,
+  valueType,
+  label: id,
+  infoText: id,
+});
+
+const createService = () =>
+  new DatasetFieldsService(
+    {
+      csv: [field('delimiter'), field('header_row', 'boolean')],
+      tsv: [field('delimiter'), field('skip_rows', 'number')],
+      ndjson: [field('mode')],
+    },
+    [field('file_exclusions', 'stringList')]
+  );
+
+const ids = (definitions: ReadonlyArray<{ id: string }>) => definitions.map(({ id }) => id);
+
+describe('DatasetFieldsService', () => {
+  it('returns the file type fields followed by the universal fields', () => {
+    const service = createService();
+
+    expect(ids(service.getFieldDefinitions('csv'))).toEqual([
+      'delimiter',
+      'header_row',
+      'file_exclusions',
+    ]);
+    expect(ids(service.getFieldDefinitions('tsv'))).toEqual([
+      'delimiter',
+      'skip_rows',
+      'file_exclusions',
+    ]);
+    expect(ids(service.getFieldDefinitions('ndjson'))).toEqual(['mode', 'file_exclusions']);
+  });
+
+  it('returns only the universal fields for file types without their own fields', () => {
+    const service = createService();
+
+    expect(ids(service.getFieldDefinitions('parquet'))).toEqual(['file_exclusions']);
+    expect(ids(service.getFieldDefinitions(''))).toEqual(['file_exclusions']);
+  });
+
+  it('returns the same list on every call', () => {
+    const service = createService();
+
+    expect(service.getFieldDefinitions('csv')).toBe(service.getFieldDefinitions('csv'));
+  });
+
+  it('returns file type fields without the universal fields', () => {
+    const service = createService();
+
+    expect(ids(service.getFileTypeFieldDefinitions('tsv'))).toEqual(['delimiter', 'skip_rows']);
+    expect(service.getFileTypeFieldDefinitions('parquet')).toEqual([]);
+    expect(ids(service.getUniversalFieldDefinitions())).toEqual(['file_exclusions']);
+  });
+
+  it('looks up a file type field definition by id', () => {
+    const service = createService();
+
+    expect(service.getFileTypeFieldDefinition('tsv', 'skip_rows').valueType).toBe('number');
+    expect(() => service.getFileTypeFieldDefinition('csv', 'skip_rows')).toThrow(
+      'Unknown csv field definition: skip_rows'
+    );
+  });
+
+  it('returns one definition per field id across file types', () => {
+    expect(ids(createService().getAllFieldDefinitions())).toEqual([
+      'delimiter',
+      'header_row',
+      'skip_rows',
+      'mode',
+      'file_exclusions',
+    ]);
+  });
+
+  it('throws when a field has an unknown value type', () => {
+    expect(
+      () => new DatasetFieldsService({ csv: [field('delimiter', 'date')], tsv: [], ndjson: [] }, [])
+    ).toThrow('Field definition delimiter has unknown value type date');
+  });
+
+  it('throws when a field has an unknown validator', () => {
+    expect(
+      () =>
+        new DatasetFieldsService(
+          { csv: [{ ...field('delimiter'), validator: 'unknown' }], tsv: [], ndjson: [] },
+          []
+        )
+    ).toThrow('Field definition delimiter has unknown validator unknown');
+  });
+
+  it('loads the bundled field definition files by default', () => {
+    const service = new DatasetFieldsService();
+
+    expect(service.getFileTypeFieldDefinitions('csv').length).toBeGreaterThan(0);
+    expect(service.getFileTypeFieldDefinitions('ndjson').length).toBeGreaterThan(0);
+    expect(service.getUniversalFieldDefinitions().length).toBeGreaterThan(0);
+  });
+});

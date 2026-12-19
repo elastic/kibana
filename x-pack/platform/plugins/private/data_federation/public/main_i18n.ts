@@ -164,34 +164,16 @@ export const mainTranslations = {
     }),
   },
 
-  confirmDeleteDataSource: {
-    title: i18n.translate('xpack.dataFederation.confirmDeleteDataSource.title', {
-      defaultMessage: 'Delete data source',
-    }),
-    prompt: i18n.translate('xpack.dataFederation.confirmDeleteDataSource.prompt', {
-      defaultMessage: 'Are you sure you want to delete this data source?',
-    }),
-    warning: i18n.translate('xpack.dataFederation.confirmDeleteDataSource.warning', {
-      defaultMessage: 'This action cannot be undone.',
-    }),
-    cancelButton: i18n.translate('xpack.dataFederation.confirmDeleteDataSource.cancelButton', {
-      defaultMessage: 'Cancel',
-    }),
-    confirmButton: i18n.translate('xpack.dataFederation.confirmDeleteDataSource.confirmButton', {
-      defaultMessage: 'Delete',
-    }),
-    errorTitle: i18n.translate('xpack.dataFederation.confirmDeleteDataSource.errorTitle', {
-      defaultMessage: 'Delete failed',
-    }),
-  },
-
   confirmDeleteDataSources: {
-    title: i18n.translate('xpack.dataFederation.confirmDeleteDataSources.title', {
-      defaultMessage: 'Delete data sources',
-    }),
+    title: (count: number) =>
+      i18n.translate('xpack.dataFederation.confirmDeleteDataSources.title', {
+        defaultMessage: '{count, plural, one {Delete data source} other {Delete data sources}}',
+        values: { count },
+      }),
     prompt: (count: number) =>
       i18n.translate('xpack.dataFederation.confirmDeleteDataSources.prompt', {
-        defaultMessage: 'Are you sure you want to delete {count} data sources?',
+        defaultMessage:
+          '{count, plural, one {Are you sure you want to delete this data source?} other {Are you sure you want to delete # data sources?}}',
         values: { count },
       }),
     countLabel: (count: number) =>
@@ -220,34 +202,16 @@ export const mainTranslations = {
     ),
   },
 
-  confirmDeleteDataSet: {
-    title: i18n.translate('xpack.dataFederation.confirmDeleteDataSet.title', {
-      defaultMessage: 'Delete dataset',
-    }),
-    prompt: i18n.translate('xpack.dataFederation.confirmDeleteDataSet.prompt', {
-      defaultMessage: 'Are you sure you want to delete this dataset?',
-    }),
-    warning: i18n.translate('xpack.dataFederation.confirmDeleteDataSet.warning', {
-      defaultMessage: 'This action cannot be undone.',
-    }),
-    cancelButton: i18n.translate('xpack.dataFederation.confirmDeleteDataSet.cancelButton', {
-      defaultMessage: 'Cancel',
-    }),
-    confirmButton: i18n.translate('xpack.dataFederation.confirmDeleteDataSet.confirmButton', {
-      defaultMessage: 'Delete',
-    }),
-    errorTitle: i18n.translate('xpack.dataFederation.confirmDeleteDataSet.errorTitle', {
-      defaultMessage: 'Delete failed',
-    }),
-  },
-
   confirmDeleteDataSets: {
-    title: i18n.translate('xpack.dataFederation.confirmDeleteDataSets.title', {
-      defaultMessage: 'Delete datasets',
-    }),
+    title: (count: number) =>
+      i18n.translate('xpack.dataFederation.confirmDeleteDataSets.title', {
+        defaultMessage: '{count, plural, one {Delete dataset} other {Delete datasets}}',
+        values: { count },
+      }),
     prompt: (count: number) =>
       i18n.translate('xpack.dataFederation.confirmDeleteDataSets.prompt', {
-        defaultMessage: 'Are you sure you want to delete {count} datasets?',
+        defaultMessage:
+          '{count, plural, one {Are you sure you want to delete this dataset?} other {Are you sure you want to delete # datasets?}}',
         values: { count },
       }),
     warning: i18n.translate('xpack.dataFederation.confirmDeleteDataSets.warning', {

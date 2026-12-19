@@ -57,6 +57,7 @@ fileGroups:
   src:
     - common/**/*
     - public/**/*
+    - public/**/*.json
     - server/**/*
     - .storybook/**/*
     - test/scout_data_federation/api/**/*
