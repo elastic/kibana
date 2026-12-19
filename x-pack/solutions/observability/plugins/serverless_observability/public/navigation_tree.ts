@@ -23,7 +23,7 @@ import {
 } from '@kbn/observability-plugin/public';
 
 export function filterForFeatureAvailability<
-  T extends RootNodeDefinition<AppDeepLinkId> | PanelOpenerChildDefinition<AppDeepLinkId>
+  T extends RootNodeDefinition<AppDeepLinkId> | PanelOpenerChildDefinition<AppDeepLinkId>,
 >(node: T, featureFlag: boolean = false): T[] {
   if (!featureFlag) {
     return [];
@@ -39,6 +39,7 @@ export const createNavigationTree = ({
   genAiSettingsAvailable = true,
   isCasesAvailable = true,
   showAiAssistant = true,
+  entityInventoryNavGroup,
 }: {
   core: CoreStart;
   significantEventsAvailable?: boolean;
@@ -47,6 +48,7 @@ export const createNavigationTree = ({
   genAiSettingsAvailable?: boolean;
   isCasesAvailable?: boolean;
   showAiAssistant?: boolean;
+  entityInventoryNavGroup?: PanelOpenerChildDefinition;
 }): NavigationTreeDefinition => {
   return {
     body: [
@@ -229,11 +231,18 @@ export const createNavigationTree = ({
               { link: 'metrics:settings', sideNavStatus: 'hidden' },
             ],
           },
+          ...(entityInventoryNavGroup ? [entityInventoryNavGroup] : []),
           {
             id: 'profiling',
             title: i18n.translate('xpack.serverlessObservability.nav.profiling', {
               defaultMessage: 'Profiling',
             }),
+            // The "add data instructions" and "profiling not enabled" pages are shown instead of the
+            // links below when there is no profiling data (or profiling is disabled). They are not
+            // nav deep links, so without this the parent panel would close on them.
+            getIsActive: ({ pathNameSerialized, prepend }) =>
+              pathNameSerialized.startsWith(prepend('/app/profiling/add-data-instructions')) ||
+              pathNameSerialized.startsWith(prepend('/app/profiling/profiling-not-enabled')),
             children: [
               {
                 title: i18n.translate(

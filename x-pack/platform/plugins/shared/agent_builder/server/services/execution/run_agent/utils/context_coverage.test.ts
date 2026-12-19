@@ -19,6 +19,7 @@ import {
   ToolResultType,
 } from '@kbn/agent-builder-common';
 import {
+  attachmentEventFixture,
   eventsNativeConversation,
   pauseState,
   pausedRoundTimeline,
@@ -42,6 +43,7 @@ import {
   resolveVisibility,
   translateLegacySummary,
   unitAnchor,
+  visibleNoticeEvents,
   type ContextUnit,
 } from './context_coverage';
 
@@ -68,7 +70,7 @@ const standaloneMessage = (id: string): ProcessedTimelineEvent =>
     created_at: new Date(0).toISOString(),
     actor: { type: EventActorType.user, id: 'u1', username: 'user1' },
     data: { message: 'standalone', attachments: [] },
-  } as unknown as ProcessedTimelineEvent);
+  }) as unknown as ProcessedTimelineEvent;
 
 const conversationOf = (timeline: ProcessedTimelineEvent[]): ProcessedConversation =>
   ({
@@ -76,7 +78,7 @@ const conversationOf = (timeline: ProcessedTimelineEvent[]): ProcessedConversati
     nextInput: { message: 'next', attachments: [] },
     attachments: [],
     attachmentTypes: [],
-  } as unknown as ProcessedConversation);
+  }) as unknown as ProcessedConversation;
 
 const input = (message: string) => ({ message, attachments: [] });
 
@@ -118,7 +120,12 @@ describe('groupStepCycles', () => {
       call('c2', 'g1'),
       reasoning('second', 'g2'),
       call('c3', 'g2'),
-      { type: ConversationRoundStepType.updateTodos, todos: [] },
+      {
+        type: ConversationRoundStepType.compaction,
+        summarized_cycle_count: 1,
+        token_count_before: 10,
+        token_count_after: 5,
+      },
     ];
     expect(groupStepCycles(steps)).toEqual([
       { start: 0, end: 2 },
@@ -171,11 +178,10 @@ describe('historyView', () => {
   });
 
   it('only marks the paused calls interrupted, not calls that returned nothing', () => {
-    const paused = pausedRoundTimeline('p', ['c0', 'c1']).map(
-      (event): TimelineEvent =>
-        event.type === TimelineEventType.executionTerminated
-          ? { ...event, data: { ...event.data, state: pauseState(['c1']) } }
-          : event
+    const paused = pausedRoundTimeline('p', ['c0', 'c1']).map((event): TimelineEvent =>
+      event.type === TimelineEventType.executionTerminated
+        ? { ...event, data: { ...event.data, state: pauseState(['c1']) } }
+        : event
     );
     const [, round] = historyView(conversationOf(pausedTimeline(paused))).entries.filter(
       isTimelineRound
@@ -276,13 +282,13 @@ describe('listVisibleUnits', () => {
   const describeUnit = (unit: ContextUnit) =>
     unit.kind === 'message'
       ? 'message'
-      : unit.kind === 'custom_event'
-      ? `event:${unit.entry.event.id}`
-      : unit.kind === 'round_cycle'
-      ? `${unit.round.id}:${unit.range?.start ?? '-'}:${unit.first ? 'first' : ''}${
-          unit.last ? 'last' : ''
-        }`
-      : `current:${unit.range.start}`;
+      : unit.kind === 'standalone_event'
+        ? `event:${unit.entry.event.id}`
+        : unit.kind === 'round_cycle'
+          ? `${unit.round.id}:${unit.range?.start ?? '-'}:${unit.first ? 'first' : ''}${
+              unit.last ? 'last' : ''
+            }`
+          : `current:${unit.range.start}`;
 
   it('lists history cycles, standalone messages and current cycles in render order', () => {
     const { entries } = fixture();
@@ -469,5 +475,127 @@ describe('translateLegacySummary', () => {
         legacyEligibleIds: new Set(),
       })
     ).toEqual(legacy);
+  });
+});
+
+describe('visibleNoticeEvents', () => {
+  /**
+   * Round `a` (two cycles) with `att-a1` after its first call, `att-a2` after its second, `att-ao`
+   * after its outcome and `att-ar` after the first call again, through a resume anchor; then a
+   * standalone `att-s` and round `b` with `att-b`.
+   */
+  const fixtureWithAttachments = () => {
+    // the rounds' events are at the epoch; entries sharing it keep their timeline order
+    const createdAt = new Date(0).toISOString();
+    const events: ProcessedTimelineEvent[] = [
+      ...timelineFromRounds([{ id: 'a', input: input('first'), steps: [call('a1'), call('a2')] }]),
+      attachmentEventFixture({
+        id: 'att-a1',
+        executionId: 'a::execution',
+        toolCallId: 'a1',
+        createdAt,
+      }),
+      attachmentEventFixture({
+        id: 'att-a2',
+        attachmentId: 'att-2',
+        executionId: 'a::execution',
+        toolCallId: 'a2',
+        createdAt,
+      }),
+      attachmentEventFixture({
+        id: 'att-ao',
+        attachmentId: 'att-3',
+        executionId: 'a::execution',
+        createdAt,
+      }),
+      attachmentEventFixture({
+        id: 'att-ar',
+        attachmentId: 'att-4',
+        executionId: 'a::execution',
+        source: 'chat_input',
+        triggerEventId: 'resume-a',
+        createdAt,
+      }),
+      attachmentEventFixture({ id: 'att-s', attachmentId: 'att-5', createdAt }),
+      ...timelineFromRounds([{ id: 'b', input: input('second'), steps: [call('b1')] }]),
+      attachmentEventFixture({
+        id: 'att-b',
+        executionId: 'b::execution',
+        toolCallId: 'b1',
+        createdAt,
+      }),
+    ];
+    const { entries } = historyView(conversationOf(events));
+    const resumeAnchors = new Map([
+      ['resume-a', [{ type: 'tool_call' as const, tool_call_id: 'a1' }]],
+    ]);
+    return { events, entries, resumeAnchors };
+  };
+
+  const visibleIds = (cursor?: Parameters<typeof resolveVisibility>[0]['cursor']) => {
+    const { events, entries, resumeAnchors } = fixtureWithAttachments();
+    const visibility = resolveVisibility({ entries, roundId: 'c', steps: [], cursor });
+    return visibleNoticeEvents({ events, entries, visibility, resumeAnchors }).map(
+      (event) => event.id
+    );
+  };
+
+  it('keeps every attachment event without a cursor', () => {
+    expect(visibleIds()).toEqual(['att-a1', 'att-a2', 'att-ao', 'att-ar', 'att-s', 'att-b']);
+  });
+
+  it('leaves out the events of the entries the cursor hides whole', () => {
+    // the standalone event after round `a` is still rendered
+    expect(visibleIds({ round_id: 'a', tool_call_id: 'a2' })).toEqual(['att-s', 'att-b']);
+    expect(visibleIds({ round_id: 'b', tool_call_id: 'b1' })).toEqual([]);
+  });
+
+  it('leaves out the events a partially hidden round renders after its hidden steps', () => {
+    // `att-a1` and `att-ar` render after call `a1`, which the cursor hides; the rest of the round
+    // still renders: its second cycle and its outcome
+    expect(visibleIds({ round_id: 'a', tool_call_id: 'a1' })).toEqual([
+      'att-a2',
+      'att-ao',
+      'att-s',
+      'att-b',
+    ]);
+  });
+
+  it('leaves out the legacy events the renderer skips, keeping the standalone ones it renders', () => {
+    // legacy refs cover the events of an execution and the inputs of a message; a legacy event
+    // outside any execution, as an API change, is still rendered standalone
+    const createdAt = new Date(0).toISOString();
+    const events: ProcessedTimelineEvent[] = [
+      ...timelineFromRounds([{ id: 'a', input: input('first'), steps: [call('a1')] }]),
+      attachmentEventFixture({
+        id: 'legacy-exec',
+        executionId: 'a::execution',
+        toolCallId: 'a1',
+        legacy: true,
+        createdAt,
+      }),
+      attachmentEventFixture({
+        id: 'legacy-input',
+        attachmentId: 'att-2',
+        source: 'chat_input',
+        legacy: true,
+        createdAt,
+      }),
+      attachmentEventFixture({
+        id: 'legacy-api',
+        attachmentId: 'att-3',
+        source: 'http_api',
+        legacy: true,
+        createdAt,
+      }),
+      attachmentEventFixture({ id: 'current-api', attachmentId: 'att-4', createdAt }),
+    ];
+    const { entries } = historyView(conversationOf(events));
+    const visibility = resolveVisibility({ entries, roundId: 'b', steps: [] });
+
+    expect(visibleNoticeEvents({ events, entries, visibility }).map((e) => e.id)).toEqual([
+      'legacy-api',
+      'current-api',
+    ]);
   });
 });

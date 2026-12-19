@@ -20,6 +20,7 @@ export {
   buildEsqlSourceCacheKey,
 } from './utils/get_source_info';
 export type { ESQLSourceInfo, ESQLSourceInfoColumn } from './utils/get_source_info';
+export { getColumnsFromDescribeResponse } from './utils/get_columns_from_describe';
 export { getInitialESQLQuery } from './utils/get_initial_esql_query';
 export { getESQLWithSafeLimit } from './utils/get_esql_with_safe_limit';
 export {
@@ -50,7 +51,9 @@ export {
   getChangePointOutputColumnNames,
   getChangePointSeriesColumns,
   getChangePointByColumns,
+  getChangePointTableColumns,
   buildChangePointLineDataQuery,
+  narrowChangePointEsqlToEntity,
   appendEntityFiltersToChangePointLineEsql,
   formatEsqlIdentifier,
   formatEsqlLiteral,
@@ -64,6 +67,7 @@ export {
   getAnySourceCommandFromESQLQuery,
 } from './utils/get_index_pattern_from_query';
 export type { ESQLIndexPatterns } from './utils/get_index_pattern_from_query';
+export { formatEsqlSources } from './utils/format_esql_sources';
 export { classifyESQLSource, isSingleSource } from './utils/classify_esql_source';
 export type { ESQLSourceKind } from './utils/classify_esql_source';
 export { queryCannotBeSampled } from './utils/query_cannot_be_sampled';
@@ -77,16 +81,23 @@ export { appendWhereClauseToESQLQuery } from './utils/append_to_query/append_whe
 export { appendLimitToQuery } from './utils/append_to_query/append_limit';
 export { buildMetricsInfoQuery } from './utils/append_to_query/append_metrics_info';
 
+export { getESQLControlVariablesFromState } from './utils/get_esql_control_variables';
+export { castESQLValue } from './utils/cast_esql_value';
 export {
   getESQLQueryColumns,
   getESQLQueryColumnsRaw,
-  getESQLResults,
   formatESQLColumns,
   getStartEndParams,
   hasStartEndParams,
   getNamedParams,
-  getEsqlSearchParams,
 } from './utils/run_query';
+export {
+  hasGeotilePrecisionParam,
+  hasGeohexPrecisionParam,
+  hasGeohashPrecisionParam,
+  getGeoPrecisionParamValues,
+  type GeoPrecisionParams,
+} from './utils/geo_precision_params';
 export {
   isESQLColumnSortable,
   isESQLColumnGroupable,
@@ -100,16 +111,26 @@ export { extractCategorizeTokens } from './utils/extract_categorize_tokens';
 export { getLookupIndicesFromQuery } from './utils/get_lookup_indices';
 export {
   type ESQLStatsQueryMeta,
+  type ESQLStatsQueryMetaExclusionReason,
+  type NodeAggregatedValues,
   getESQLStatsQueryMeta,
   constructCascadeQuery,
   appendFilteringWhereClauseForCascadeLayout,
+  isAggregateFilteringFunction,
+  type SkippedAggregateFilter,
+  type SkippedAggregateFilterReason,
 } from './utils/cascaded_documents_helpers';
 export {
   getStatsGroupFieldType,
   getFieldParamDefinition,
 } from './utils/cascaded_documents_helpers/utils';
 export { getProjectRoutingFromEsqlQuery } from './utils/set_instructions_helpers';
-export { isComputedColumn, getQuerySummary, resolveSourceField } from './utils/get_query_summary';
+export {
+  isComputedColumn,
+  getQuerySummary,
+  getComputedColumnsInOutput,
+  resolveSourceField,
+} from './utils/get_query_summary';
 export {
   createEsqlViewsManagementClient,
   ESQL_VIEW_ALREADY_EXISTS_ERROR_TYPE,
@@ -128,7 +149,11 @@ export {
   type ESQLHighlightTags,
 } from './utils/get_columns_with_highlights';
 export { buildRenameSourceFieldMap } from './utils/build_rename_source_field_map';
-export { convertFiltersToESQLExpression } from './utils/convert_filters_to_esql';
+export {
+  convertFiltersToESQLExpression,
+  convertEsqlFiltersToESQLExpression,
+} from './utils/convert_filters_to_esql';
+export { appendEsqlFiltersToESQLQuery } from './utils/append_to_query/append_esql_filters';
 export { convertQueryToESQLExpression } from './utils/convert_query_to_esql';
 export { injectWhereClauseAfterSourceCommand } from './utils/inject_where_after_source';
 

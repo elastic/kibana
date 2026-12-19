@@ -20,8 +20,6 @@ import type {
   AiIndexResolver,
 } from '@kbn/agent-builder-server/agents';
 import { chatAgentTypeId } from '@kbn/agent-builder-common';
-import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
-import { defaultAiIndices } from './default_ai_indices';
 import { createConfigurationResolver } from './resolve_configuration';
 import { getCurrentSpaceId } from '../../utils/spaces';
 import type {
@@ -33,6 +31,8 @@ import type {
 } from './types';
 import type { AgentsUsingSkillsResult, AgentsUsingToolsResult } from './persisted/types';
 import type { ToolsServiceStart } from '../tools';
+import { AvailabilityCache } from '../common/availability_cache';
+import type { PrincipalKeyResolver } from '../common/principal_key';
 import {
   createBuiltinAgentRegistry,
   createBuiltinProviderFn,
@@ -49,11 +49,12 @@ export interface AgentsServiceSetupDeps {
 
 export interface AgentsServiceStartDeps {
   security: SecurityServiceStart;
-  spaces?: SpacesPluginStart;
   elasticsearch: ElasticsearchServiceStart;
   uiSettings: UiSettingsServiceStart;
   savedObjects: SavedObjectsServiceStart;
   toolsService: ToolsServiceStart;
+  /** Identifies the caller for availability results cached per principal. */
+  getPrincipalKey: PrincipalKeyResolver;
 }
 
 export class AgentsService {
@@ -75,10 +76,7 @@ export class AgentsService {
   setup(setupDeps: AgentsServiceSetupDeps): AgentsServiceSetup {
     this.setupDeps = setupDeps;
 
-    this.typeRegistry.register({
-      id: chatAgentTypeId,
-      baseConfiguration: { ai_indices: Object.keys(defaultAiIndices) },
-    });
+    this.typeRegistry.register({ id: chatAgentTypeId, baseConfiguration: {} });
 
     return {
       register: (agent) => {
@@ -116,7 +114,8 @@ export class AgentsService {
     }
 
     const { logger } = this.setupDeps;
-    const { security, elasticsearch, spaces, toolsService, uiSettings, savedObjects } = startDeps;
+    const { security, elasticsearch, toolsService, uiSettings, savedObjects, getPrincipalKey } =
+      startDeps;
 
     this.validateAgentTypes();
 
@@ -125,7 +124,14 @@ export class AgentsService {
       logger,
     });
 
-    const builtinProviderFn = createBuiltinProviderFn({ registry: this.builtinRegistry });
+    // Created once per service start, so that availability results are reused across requests.
+    // Both providers share it: `ensure` rejects a persisted agent that uses a built-in agent's id.
+    const availabilityCache = new AvailabilityCache({ getPrincipalKey });
+
+    const builtinProviderFn = createBuiltinProviderFn({
+      registry: this.builtinRegistry,
+      availabilityCache,
+    });
     const persistedProviderFn = createPersistedProviderFn({
       elasticsearch,
       security,
@@ -133,10 +139,11 @@ export class AgentsService {
       logger,
       availabilityByAgentId: this.availabilityByAgentId,
       hiddenByAgentId: this.hiddenByAgentId,
+      availabilityCache,
     });
 
     const getAgentClient = async ({ request }: { request: KibanaRequest }) => {
-      const space = getCurrentSpaceId({ request, spaces });
+      const space = getCurrentSpaceId({ request });
       return createClient({
         elasticsearch,
         logger,
@@ -148,7 +155,7 @@ export class AgentsService {
     };
 
     const getRegistry = async ({ request }: { request: KibanaRequest }) => {
-      const space = getCurrentSpaceId({ request, spaces });
+      const space = getCurrentSpaceId({ request });
       return createAgentRegistry({
         request,
         spaceId: space,
@@ -190,7 +197,7 @@ export class AgentsService {
       agent,
       request,
     }) => {
-      const spaceId = getCurrentSpaceId({ request, spaces });
+      const spaceId = getCurrentSpaceId({ request });
       return configurationResolver.resolveConfig({
         agentType: agent.type,
         configuration: agent.configuration,
@@ -202,7 +209,7 @@ export class AgentsService {
       agentType,
       request,
     }) => {
-      const spaceId = getCurrentSpaceId({ request, spaces });
+      const spaceId = getCurrentSpaceId({ request });
       return configurationResolver.resolveBase(agentType, { request, spaceId });
     };
 

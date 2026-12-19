@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { useReducer } from 'react';
+import { useEffect, useReducer } from 'react';
 
 import { i18n } from '@kbn/i18n';
 
@@ -17,6 +17,7 @@ import type { DeepReadonly } from '@kbn/ml-common-types/common';
 import { useMlApi, useMlKibana } from '../../../../../contexts/kibana';
 
 import { useRefreshAnalyticsList } from '../../../../common';
+import { useCanCreateDataView } from '../../../analytics_creation/hooks/use_can_create_data_view';
 import { extractCloningConfig, isAdvancedConfig } from '../../components/action_clone';
 
 import type { ActionDispatchers } from './actions';
@@ -50,11 +51,19 @@ export const useCreateAnalyticsForm = (): CreateAnalyticsFormProps => {
     },
   } = useMlKibana();
   const mlApi = useMlApi();
-  const [state, dispatch] = useReducer(reducer, getInitialState());
+  const canCreateDataView = useCanCreateDataView();
+  const [state, dispatch] = useReducer(reducer, canCreateDataView, getInitialState);
   const { refresh } = useRefreshAnalyticsList();
 
   const { form, jobConfig, isAdvancedEditorEnabled } = state;
   const { createDataView, jobId } = form;
+
+  // Resetting or cloning can turn the option back on, so keep it off for users who can't create data views.
+  useEffect(() => {
+    if (canCreateDataView === false && createDataView === true) {
+      dispatch({ type: ACTION.SET_FORM_STATE, payload: { createDataView: false } });
+    }
+  }, [canCreateDataView, createDataView]);
 
   const addRequestMessage = (requestMessage: FormMessage) =>
     dispatch({ type: ACTION.ADD_REQUEST_MESSAGE, requestMessage });
@@ -98,7 +107,7 @@ export const useCreateAnalyticsForm = (): CreateAnalyticsFormProps => {
       const creationResp = await mlApi.dataFrameAnalytics.createDataFrameAnalytics(
         jobId,
         analyticsJobConfig,
-        createDataView,
+        createDataView && canCreateDataView,
         form.timeFieldName
       );
 

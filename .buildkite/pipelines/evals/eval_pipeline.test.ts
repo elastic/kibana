@@ -12,6 +12,7 @@ import {
   getEvalPipeline,
   getEvalTriggerStep,
   getForwardablePrLabels,
+  getRunnableEvalSuites,
   shouldRunEvals,
 } from './eval_pipeline.ts';
 
@@ -46,6 +47,39 @@ const SUITES = {
       serverConfigSet: 'evals_nightshift_investigations',
       scoutArch: 'serverless',
       scoutDomain: 'observability_complete',
+    },
+    {
+      id: 'opt-out',
+      name: 'Opt Out',
+      ciLabels: ['evals:opt-out'],
+      configPath: 'x-pack/opt-out/playwright.config.ts',
+      defaultModelGroups: ['eis/openai-gpt-6-sol', 'eis/anthropic-claude-5-opus'],
+      excludeFromEvalsAll: true,
+    },
+    {
+      id: 'pinned-judge',
+      name: 'Pinned Judge',
+      ciLabels: ['evals:pinned-judge'],
+      configPath: 'x-pack/pinned-judge/playwright.config.ts',
+      defaultJudge: 'eis-abc-1',
+    },
+    {
+      id: 'gated',
+      name: 'Gated',
+      ciLabels: ['evals:gated'],
+      configPath: 'x-pack/gated/playwright.config.ts',
+      defaultModelGroups: ['eis/anthropic-claude-5.5-sonnet'],
+      requireDecisionOnPaths: {
+        include: ['x-pack/gated/server/**'],
+        exclude: ['**/*.test.ts'],
+      },
+      regressionGate: {
+        dataset: 'golden',
+        evaluator: 'goal_pass',
+        minAbsoluteDrop: 0.1,
+        alpha: 0.05,
+        maxBaselineAgeDays: 3,
+      },
     },
   ],
 };
@@ -93,16 +127,72 @@ describe('eval_pipeline', () => {
       expect(getEvalTriggerStep('evals:smoke-tests')).not.toBeNull();
     });
 
+    it('leaves an `excludeFromEvalsAll` suite out of `evals:all`, with or without `models:*`', () => {
+      expect(getEvalPipeline('evals:all') as string).not.toContain('kbn-evals-opt-out');
+      expect(getEvalPipeline('evals:all,models:eis/openai-gpt-5.4') as string).not.toContain(
+        'kbn-evals-opt-out'
+      );
+    });
+
+    it('still runs an `excludeFromEvalsAll` suite on its own label, alongside `evals:all` too', () => {
+      expect(getEvalPipeline('evals:opt-out') as string).toContain('kbn-evals-opt-out');
+      expect(getEvalPipeline('evals:all,evals:opt-out') as string).toContain('kbn-evals-opt-out');
+    });
+
     it('runs evals when both `evals:*` and `models:*` labels are present', () => {
       expect(shouldRunEvals('evals:agent-builder,models:eis/openai-gpt-5.4')).toBe(true);
     });
 
-    it('maps `models:judge:openrouter/<provider>-<model>` to an openrouter-* connector id', () => {
+    it('maps `models:judge:llm-gateway/<provider>-<model>` to an llm-gateway-* connector id', () => {
       const yaml = getEvalPipeline(
-        'evals:agent-builder,models:openrouter/openai-gpt-5.4,models:judge:openrouter/anthropic-claude-sonnet-4.6'
+        'evals:agent-builder,models:llm-gateway/openai-gpt-5.4,models:judge:llm-gateway/anthropic-claude-sonnet-4.6'
       ) as string;
 
-      expect(yaml).toContain('EVAL_CONNECTOR_ID: "openrouter-anthropic-claude-sonnet-4-6"');
+      expect(yaml).toContain('EVAL_CONNECTOR_ID: "llm-gateway-anthropic-claude-sonnet-4-6"');
+    });
+
+    describe('the suite `defaultJudge`', () => {
+      const LABELS = 'evals:pinned-judge,models:llm-gateway/openai-gpt-5.4';
+
+      const suiteEnvs = (labels: string): Record<string, Record<string, string>> =>
+        Object.fromEntries(
+          (parseStep(getEvalPipeline(labels) as string).steps as Array<Record<string, any>>).map(
+            (step) => [step.key, step.env]
+          )
+        );
+
+      it('sets EVAL_CONNECTOR_ID and EIS models for a suite that pins an EIS judge', () => {
+        const env = suiteEnvs(LABELS)['kbn-evals-pinned-judge'];
+
+        expect(env.EVAL_CONNECTOR_ID).toBe('eis-abc-1');
+        expect(env.EVAL_INCLUDE_EIS_MODELS).toBe('1');
+      });
+
+      it('lets a `models:judge:` label win over the pin', () => {
+        const env = suiteEnvs(`${LABELS},models:judge:llm-gateway/openai-gpt-5.4`)[
+          'kbn-evals-pinned-judge'
+        ];
+
+        expect(env.EVAL_CONNECTOR_ID).toBe('llm-gateway-openai-gpt-5-4');
+        expect(env).not.toHaveProperty('EVAL_INCLUDE_EIS_MODELS');
+      });
+
+      it('leaves EVAL_CONNECTOR_ID to the Vault default for a suite without a pin', () => {
+        const env = suiteEnvs('evals:agent-builder,models:eis/openai-gpt-5.4')[
+          'kbn-evals-agent-builder'
+        ];
+
+        expect(env).not.toHaveProperty('EVAL_CONNECTOR_ID');
+      });
+
+      it('applies the pin per suite, not to the other selected suites', () => {
+        const envs = suiteEnvs(
+          'evals:pinned-judge,evals:agent-builder,models:llm-gateway/openai-gpt-5.4'
+        );
+
+        expect(envs['kbn-evals-pinned-judge'].EVAL_CONNECTOR_ID).toBe('eis-abc-1');
+        expect(envs['kbn-evals-agent-builder']).not.toHaveProperty('EVAL_CONNECTOR_ID');
+      });
     });
 
     it('does not trigger when the only model label is dropped by forwarding (gate parity)', () => {
@@ -148,6 +238,98 @@ describe('eval_pipeline', () => {
       expect(getForwardablePrLabels('evals:smoke-tests,evals:skip-smoke-tests')).toBe(
         'evals:smoke-tests,evals:skip-smoke-tests'
       );
+    });
+  });
+
+  describe('the generic skip label (`evals:skip`)', () => {
+    it('drops a suite that requires a decision, even alongside its run label', () => {
+      expect(shouldRunEvals('evals:gated,evals:skip')).toBe(false);
+      expect(getEvalPipeline('evals:gated,evals:skip')).toBeNull();
+    });
+
+    it('leaves suites that do not require a decision running', () => {
+      const yaml = getEvalPipeline('evals:smoke-tests,evals:skip') as string;
+      expect(yaml).toContain('kbn-evals-smoke-tests');
+    });
+
+    it('drops decision suites from `evals:all` too', () => {
+      const yaml = getEvalPipeline('evals:all,models:eis/openai-gpt-5.4,evals:skip') as string;
+      expect(yaml).toContain('kbn-evals-agent-builder');
+      expect(yaml).not.toContain('kbn-evals-gated');
+    });
+
+    it('short-circuits before reading suite metadata when it is the only eval label', () => {
+      expect(shouldRunEvals('evals:skip')).toBe(false);
+      expect(readFileSync).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('the judge of a suite with a regression gate', () => {
+    const env = (labels: string, key: string): Record<string, string> =>
+      (parseStep(getEvalPipeline(labels) as string).steps as Array<Record<string, any>>).find(
+        (step) => step.key === key
+      )?.env;
+
+    it('ignores a `models:judge:` label, which would score against a different baseline', () => {
+      expect(
+        env('evals:gated,models:judge:llm-gateway/openai-gpt-5.4', 'kbn-evals-gated')
+      ).not.toHaveProperty('EVAL_CONNECTOR_ID');
+    });
+
+    it('still applies the label to ungated suites in the same run', () => {
+      expect(
+        env(
+          'evals:gated,evals:smoke-tests,models:judge:llm-gateway/openai-gpt-5.4',
+          'kbn-evals-smoke-tests'
+        ).EVAL_CONNECTOR_ID
+      ).toBe('llm-gateway-openai-gpt-5-4');
+    });
+  });
+
+  describe('model groups of a suite with a regression gate', () => {
+    const modelGroups = (labels: string, key: string): string =>
+      (parseStep(getEvalPipeline(labels) as string).steps as Array<Record<string, any>>).find(
+        (step) => step.key === key
+      )?.env.EVAL_MODEL_GROUPS;
+
+    it('keeps the default (gate) model when a `models:*` label adds another', () => {
+      expect(modelGroups('evals:gated,models:eis/openai-gpt-5.4', 'kbn-evals-gated')).toBe(
+        'eis/anthropic-claude-5.5-sonnet,eis/openai-gpt-5.4'
+      );
+    });
+
+    it('still lets a `models:*` label replace the defaults of an ungated suite', () => {
+      expect(
+        modelGroups('evals:smoke-tests,models:eis/openai-gpt-5.4', 'kbn-evals-smoke-tests')
+      ).toBe('eis/openai-gpt-5.4');
+    });
+  });
+
+  describe('getRunnableEvalSuites', () => {
+    it('returns the suites that would run, without skipped ones', () => {
+      expect(getRunnableEvalSuites('evals:gated,evals:smoke-tests').map(({ id }) => id)).toEqual([
+        'smoke-tests',
+        'gated',
+      ]);
+      expect(getRunnableEvalSuites('evals:gated,evals:skip')).toEqual([]);
+    });
+  });
+
+  describe('getEvalTriggerStep with changed files', () => {
+    it('emits the trigger without eval labels when a decision path changed', () => {
+      expect(getEvalTriggerStep('', ['x-pack/gated/server/prompt.md.text'])).not.toBeNull();
+      // Reads the config but skips the per-suite `git ls-tree` that label selection runs.
+      expect(execFileSync).not.toHaveBeenCalled();
+    });
+
+    it('does not emit the trigger for unrelated or excluded files', () => {
+      expect(
+        getEvalTriggerStep('', ['x-pack/gated/server/a.test.ts', 'x-pack/other/index.ts'])
+      ).toBeNull();
+    });
+
+    it('emits the trigger when GitHub capped the file list, since decision paths may be missing', () => {
+      expect(getEvalTriggerStep('', ['x-pack/other/index.ts'], true)).not.toBeNull();
     });
   });
 
@@ -253,6 +435,14 @@ describe('eval_pipeline', () => {
       // A single generic retry is still allowed.
       expect(yaml).toContain("exit_status: '*'");
     });
+  });
+
+  it('waits for pre_build as well as build, which is skipped when the PR artifact is reused', () => {
+    const group = parseStep(
+      getEvalPipeline('evals:agent-builder,models:eis/openai-gpt-5.4') as string
+    );
+
+    expect(group.depends_on).toEqual(['pre_build', 'build']);
   });
 
   describe('getEvalPipeline Scout arch/domain', () => {

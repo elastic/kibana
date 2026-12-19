@@ -43,13 +43,14 @@ export const SentryListIssuesInputSchema = lazySchema(() =>
       .optional()
       .describe('Filter to a single environment, e.g. "production".'),
     sort: z
-      .enum(['date', 'new', 'priority', 'freq', 'user'])
+      .enum(['date', 'new', 'trends', 'freq', 'user', 'recommended'])
       .optional()
       .describe(
-        'Sort order: date (last seen), new (first seen), priority, freq (event count), user (user count).'
+        'Sort order: date (last seen), new (first seen), trends, freq (event count), user (user count), recommended.'
       ),
     cursor: z
       .string()
+      .min(1)
       .max(MAX_CURSOR_LENGTH)
       .optional()
       .describe(
@@ -154,6 +155,7 @@ export const SentryListIssueEventsInputSchema = lazySchema(() =>
       .describe('The Sentry issue ID to list events for.'),
     cursor: z
       .string()
+      .min(1)
       .max(MAX_CURSOR_LENGTH)
       .optional()
       .describe(
@@ -178,9 +180,9 @@ export const SentryGetEventInputSchema = lazySchema(() =>
       .describe('The project slug the event belongs to.'),
     eventId: z
       .string()
-      .min(1)
-      .max(MAX_ID_LENGTH)
-      .describe('The Sentry event ID, returned by listIssueEvents.'),
+      .max(32)
+      .regex(/^[0-9a-f]{32}$/)
+      .describe('The 32-character hexadecimal Sentry event ID, returned by listIssueEvents.'),
   })
 );
 export type SentryGetEventInput = z.infer<typeof SentryGetEventInputSchema>;
@@ -194,10 +196,10 @@ export const SentryBulkUpdateIssuesInputSchema = lazySchema(() =>
         .max(MAX_SLUG_LENGTH)
         .describe('The project slug the issues belong to.'),
       issueIds: z
-        .array(z.string().max(MAX_ID_LENGTH))
+        .array(z.string().max(MAX_ID_LENGTH).regex(/^\d+$/))
         .min(1)
         .max(100)
-        .describe('Issue IDs to update in one call (1-100).'),
+        .describe('Numeric issue IDs to update in one call (1-100).'),
       status: z
         .enum(['resolved', 'resolvedInNextRelease', 'unresolved', 'ignored'])
         .optional()
@@ -220,6 +222,7 @@ export const SentryListProjectsInputSchema = lazySchema(() =>
   z.object({
     cursor: z
       .string()
+      .min(1)
       .max(MAX_CURSOR_LENGTH)
       .optional()
       .describe(
@@ -229,98 +232,207 @@ export const SentryListProjectsInputSchema = lazySchema(() =>
 );
 export type SentryListProjectsInput = z.infer<typeof SentryListProjectsInputSchema>;
 
-export const SentryListIssueAlertRulesInputSchema = lazySchema(() =>
+// The issue events an alert can fire on, from the workflows API's trigger conditions.
+export const SENTRY_ALERT_TRIGGERS = [
+  'first_seen_event',
+  'regression_event',
+  'reappeared_event',
+  'issue_resolved_trigger',
+  'every_event',
+] as const;
+
+// Where an alert can notify, from the workflows API's action types.
+export const SENTRY_ALERT_ACTION_TYPES = [
+  'email',
+  'slack',
+  'msteams',
+  'discord',
+  'pagerduty',
+  'opsgenie',
+  'webhook',
+  'sentry_app',
+  'jira',
+  'jira_server',
+  'github',
+  'github_enterprise',
+] as const;
+
+// Minutes an alert waits before firing again for the same issue, as the workflows API accepts.
+export const SENTRY_ALERT_FREQUENCIES = [0, 5, 10, 30, 60, 180, 720, 1440, 10080, 43200] as const;
+
+const alertProjectSchema = lazySchema(() =>
+  z
+    .string()
+    .min(1)
+    .max(MAX_SLUG_LENGTH)
+    .describe(
+      "The project slug. The alert watches the project's issue stream, as a project's issue alert rule did."
+    )
+);
+
+const monitorIdsSchema = lazySchema(() =>
+  z
+    .array(z.string().max(MAX_ID_LENGTH).regex(/^\d+$/))
+    .min(1)
+    .max(MAX_RULE_ITEMS)
+    .describe(
+      'IDs of the monitors (detectors) the alert watches, for alerts on monitors other than a project issue stream.'
+    )
+);
+
+const alertTriggersSchema = lazySchema(() =>
+  z
+    .array(z.enum(SENTRY_ALERT_TRIGGERS))
+    .min(1)
+    .max(SENTRY_ALERT_TRIGGERS.length)
+    .describe(
+      'The issue events the alert fires on, any of them: first_seen_event (a new issue), regression_event (a resolved issue comes back), reappeared_event (an archived issue comes back), issue_resolved_trigger, or every_event.'
+    )
+);
+
+const alertFrequencySchema = lazySchema(() =>
+  z
+    .union(SENTRY_ALERT_FREQUENCIES.map((minutes) => z.literal(minutes)))
+    .describe(
+      'Minutes to wait before the alert fires again for the same issue: 0, 5, 10, 30, 60, 180, 720, 1440, 10080 or 43200.'
+    )
+);
+
+const alertFilterMatchSchema = lazySchema(() =>
+  z
+    .enum(['all', 'any', 'none'])
+    .describe('Whether all, any, or none of the filters must match for the actions to run.')
+);
+
+const alertFiltersSchema = lazySchema(() =>
+  z
+    .array(
+      z.looseObject({
+        type: z
+          .string()
+          .min(1)
+          .max(200)
+          .describe('The filter type, e.g. "issue_priority_greater_or_equal" or "tagged_event".'),
+        comparison: z
+          .unknown()
+          .describe('What the filter compares against; its shape depends on the type.'),
+      })
+    )
+    .max(MAX_RULE_ITEMS)
+    .describe(
+      "Conditions an issue must meet for the actions to run, in the workflows API's condition format. See Sentry's alerts API docs for the filter types."
+    )
+);
+
+const alertActionsSchema = lazySchema(() =>
+  z
+    .array(
+      z.object({
+        type: z.enum(SENTRY_ALERT_ACTION_TYPES).describe('Where to send the notification.'),
+        integrationId: z
+          .string()
+          .max(MAX_ID_LENGTH)
+          .regex(/^\d+$/)
+          .optional()
+          .describe('The ID of the Sentry integration to notify through. Not needed for email.'),
+        config: z
+          .record(z.string().max(200), z.unknown())
+          .describe(
+            'The action target, e.g. {"targetType": "issue_owners"} for email to issue owners, or {"targetType": "specific", "targetIdentifier": "C0123", "targetDisplay": "#alerts"} for a Slack channel.'
+          ),
+        data: z
+          .record(z.string().max(200), z.unknown())
+          .default({})
+          .describe(
+            'Extra settings of the action type, e.g. {"fallthroughType": "ActiveMembers"} for email.'
+          ),
+      })
+    )
+    .min(1)
+    .max(MAX_RULE_ITEMS)
+    .describe(
+      "The notifications to send when the alert fires, in the workflows API's action format."
+    )
+);
+
+export const SentryListAlertsInputSchema = lazySchema(() =>
   z.object({
     project: z
       .string()
       .min(1)
       .max(MAX_SLUG_LENGTH)
-      .describe('The project slug to list issue alert rules for.'),
+      .optional()
+      .describe('Only list the alerts of this project slug. Omit to list every alert.'),
+    query: z
+      .string()
+      .min(1)
+      .max(MAX_QUERY_LENGTH)
+      .optional()
+      .describe('Search the alerts, e.g. by name.'),
     cursor: z
       .string()
+      .min(1)
       .max(MAX_CURSOR_LENGTH)
       .optional()
-      .describe(
-        'Pagination cursor from a previous listIssueAlertRules response. Omit for the first page.'
-      ),
+      .describe('Pagination cursor from a previous listAlerts response. Omit for the first page.'),
   })
 );
-export type SentryListIssueAlertRulesInput = z.infer<typeof SentryListIssueAlertRulesInputSchema>;
+export type SentryListAlertsInput = z.infer<typeof SentryListAlertsInputSchema>;
 
-export const SentryCreateIssueAlertRuleInputSchema = lazySchema(() =>
-  z.object({
-    project: z
-      .string()
-      .min(1)
-      .max(MAX_SLUG_LENGTH)
-      .describe('The project slug to create the alert rule in.'),
-    name: z.string().min(1).max(200).describe('Display name for the alert rule.'),
-    actionMatch: z
-      .enum(['all', 'any', 'none'])
-      .default('all')
-      .describe('Whether all, any, or none of the conditions must match to trigger the rule.'),
-    conditions: z
-      .array(z.record(z.string().max(200), z.unknown()))
-      .min(1)
-      .max(MAX_RULE_ITEMS)
-      .describe(
-        'Sentry condition objects, e.g. [{"id": "sentry.rules.conditions.first_seen_event.FirstSeenEventCondition"}]. See Sentry\'s issue alert rule docs for the full condition/action id catalog.'
-      ),
-    actions: z
-      .array(z.record(z.string().max(200), z.unknown()))
-      .min(1)
-      .max(MAX_RULE_ITEMS)
-      .describe(
-        'Sentry action objects, e.g. [{"id": "sentry.rules.actions.notify_event.NotifyEventAction"}]. See Sentry\'s issue alert rule docs for the full condition/action id catalog.'
-      ),
-    frequency: z
-      .number()
-      .int()
-      .min(5)
-      .optional()
-      .describe(
-        'Minutes to wait before the rule can trigger again for the same issue. Defaults to 30.'
-      ),
-  })
+export const SentryCreateAlertInputSchema = lazySchema(() =>
+  z
+    .object({
+      name: z.string().min(1).max(256).describe('Display name for the alert.'),
+      project: alertProjectSchema.optional(),
+      monitorIds: monitorIdsSchema.optional(),
+      triggers: alertTriggersSchema,
+      actions: alertActionsSchema,
+      filterMatch: alertFilterMatchSchema.default('all'),
+      filters: alertFiltersSchema.default([]),
+      frequency: alertFrequencySchema.default(30),
+      environment: z
+        .string()
+        .min(1)
+        .max(MAX_SLUG_LENGTH)
+        .optional()
+        .describe('Only fire for events in this environment. Omit for every environment.'),
+      enabled: z.boolean().default(true).describe('Whether the alert is enabled.'),
+    })
+    .refine(({ project, monitorIds }) => (project === undefined) !== (monitorIds === undefined), {
+      message: 'Give either project or monitorIds',
+    })
 );
-export type SentryCreateIssueAlertRuleInput = z.infer<typeof SentryCreateIssueAlertRuleInputSchema>;
+export type SentryCreateAlertInput = z.infer<typeof SentryCreateAlertInputSchema>;
 
-export const SentryUpdateIssueAlertRuleInputSchema = lazySchema(() =>
+export const SentryUpdateAlertInputSchema = lazySchema(() =>
   z.object({
-    project: z
-      .string()
-      .min(1)
-      .max(MAX_SLUG_LENGTH)
-      .describe('The project slug the alert rule belongs to.'),
-    ruleId: z
+    alertId: z
       .string()
       .min(1)
       .max(MAX_ID_LENGTH)
-      .describe('The alert rule ID, returned by listIssueAlertRules.'),
-    name: z.string().max(200).optional().describe('New display name for the alert rule.'),
-    actionMatch: z
-      .enum(['all', 'any', 'none'])
+      .regex(/^\d+$/)
+      .describe('The alert ID, returned by listAlerts or createAlert.'),
+    name: z.string().min(1).max(256).optional().describe('New display name.'),
+    triggers: alertTriggersSchema.optional(),
+    actions: alertActionsSchema
       .optional()
-      .describe('Whether all, any, or none of the conditions must match to trigger the rule.'),
-    conditions: z
-      .array(z.record(z.string().max(200), z.unknown()))
-      .max(MAX_RULE_ITEMS)
+      .describe(
+        "New notifications. Replaces the alert's actions and filters with one group of these actions and the given filters."
+      ),
+    filterMatch: alertFilterMatchSchema.optional(),
+    filters: alertFiltersSchema.optional(),
+    frequency: alertFrequencySchema.optional(),
+    environment: z
+      .string()
+      .min(1)
+      .max(MAX_SLUG_LENGTH)
+      .nullable()
       .optional()
-      .describe('Replacement set of Sentry condition objects. Omit to leave conditions unchanged.'),
-    actions: z
-      .array(z.record(z.string().max(200), z.unknown()))
-      .max(MAX_RULE_ITEMS)
-      .optional()
-      .describe('Replacement set of Sentry action objects. Omit to leave actions unchanged.'),
-    frequency: z
-      .number()
-      .int()
-      .min(5)
-      .optional()
-      .describe('Minutes to wait before the rule can trigger again for the same issue.'),
+      .describe('Only fire for events in this environment, or null for every environment.'),
+    enabled: z.boolean().optional().describe('Enable or disable the alert.'),
   })
 );
-export type SentryUpdateIssueAlertRuleInput = z.infer<typeof SentryUpdateIssueAlertRuleInputSchema>;
+export type SentryUpdateAlertInput = z.infer<typeof SentryUpdateAlertInputSchema>;
 
 export interface SentryIssue {
   id: string;

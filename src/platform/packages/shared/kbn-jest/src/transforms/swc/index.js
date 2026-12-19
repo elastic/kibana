@@ -34,8 +34,12 @@ const { parseSync } = require('@swc/core');
 const { createTransformer } = require('@swc/jest');
 const { getJestSwcConfig } = require('@kbn/swc-config/jest');
 const { getNodeRegisterParserConfig } = require('@kbn/swc-config/node_register');
+const { getLazyImportSources, getLazyRequireOption } = require('./lazy_imports');
 
-const THIS_FILE = Fs.readFileSync(__filename);
+// The transform's output depends on this file and the lazy import selection it delegates to.
+const TRANSFORM_SOURCES = [__filename, require.resolve('./lazy_imports')].map((path) =>
+  Fs.readFileSync(path)
+);
 const DEPENDENCY_VERSIONS = [
   ['@swc/core', require('@swc/core/package.json').version],
   ['@swc/jest', require('@swc/jest/package.json').version],
@@ -63,15 +67,46 @@ const TYPE_ONLY_KEYS = new Set([
   'implements',
 ]);
 
-const swcTransformers = new Map(
-  ['.js', '.mjs', '.ts', '.tsx'].map((extension) => [
-    extension,
-    createTransformer(getJestSwcConfig(`/__kbn_jest_transformer__${extension}`)),
-  ])
-);
+// The Emotion plugin only changes files that use Emotion and costs about twice the rest of the
+// SWC transform, so files that can't use it skip it.
+const EMOTION_USAGE = /@emotion|\bcss\b|styled|keyframes/;
 
-function getSwcTransformer(sourcePath) {
-  return swcTransformers.get(Path.extname(sourcePath)) ?? swcTransformers.get('.js');
+const SWC_EXTENSIONS = ['.js', '.mjs', '.ts', '.tsx'];
+
+function getSwcConfig(extension, withEmotion, lazy) {
+  const config = getJestSwcConfig(`/__kbn_jest_transformer__${extension}`);
+  const { experimental } = config.jsc;
+  return {
+    ...config,
+    jsc: withEmotion
+      ? config.jsc
+      : { ...config.jsc, experimental: { ...experimental, plugins: [] } },
+    ...(lazy ? { module: { ...config.module, lazy } } : {}),
+  };
+}
+
+const createSwcTransformers = (withEmotion) =>
+  new Map(
+    SWC_EXTENSIONS.map((extension) => [
+      extension,
+      createTransformer(getSwcConfig(extension, withEmotion)),
+    ])
+  );
+
+const swcTransformers = createSwcTransformers(true);
+const swcTransformersWithoutEmotion = createSwcTransformers(false);
+
+function getSwcTransformer(sourcePath, code, lazyRequire) {
+  const withEmotion = EMOTION_USAGE.test(code);
+  const sourceExtension = Path.extname(sourcePath);
+  const extension = SWC_EXTENSIONS.includes(sourceExtension) ? sourceExtension : '.js';
+  const lazyImportSources = getLazyImportSources(code, sourcePath, lazyRequire);
+
+  if (lazyImportSources) {
+    return createTransformer(getSwcConfig(extension, withEmotion, lazyImportSources));
+  }
+
+  return (withEmotion ? swcTransformers : swcTransformersWithoutEmotion).get(extension);
 }
 
 // --- AST helpers -------------------------------------------------------------------------------
@@ -645,7 +680,8 @@ function forEachStatementList(ast, callback) {
   callback(ast.body, ast);
 
   visitAst(ast, (node) => {
-    if (node.type === 'BlockStatement') {
+    // @swc/core >= 1.16 parses function bodies as FunctionBody rather than BlockStatement.
+    if (node.type === 'BlockStatement' || node.type === 'FunctionBody') {
       callback(node.stmts, node);
     }
   });
@@ -932,7 +968,9 @@ const LAZY_OBJECT_CALL = /\blazyObject\s*\(/;
 const DEFAULT_EXPORT = /\bexport\s+default\b|\bas\s+default\b|\bexport\s*\{[^}]*\bdefault\b/;
 
 function prepareSource(sourceText, sourcePath) {
-  const normalizeJsx = JSX_MULTILINE_STRING_ATTRIBUTE.test(sourceText);
+  // .ts files can't contain JSX
+  const normalizeJsx =
+    Path.extname(sourcePath) !== '.ts' && JSX_MULTILINE_STRING_ATTRIBUTE.test(sourceText);
   const inlineEnums = ENUM_KEYWORD.test(sourceText);
   const rewriteMocks = JEST_MOCK_CALL.test(sourceText);
   const rewriteLazy = sourceText.includes(LAZY_OBJECT_MODULE) && LAZY_OBJECT_CALL.test(sourceText);
@@ -1041,9 +1079,27 @@ function isEmotionModuleName(value) {
   return value === '@emotion/react' || value === '@emotion/css';
 }
 
+// The module name of `require('x')`, also when wrapped in an interop helper call.
+function getRequiredModuleName(expression) {
+  const call = unwrapExpression(expression);
+  if (call?.type !== 'CallExpression') {
+    return undefined;
+  }
+
+  const argument = call.arguments[0]?.expression;
+  if (call.callee.type === 'Identifier' && call.callee.value === 'require') {
+    return argument?.type === 'StringLiteral' ? argument.value : undefined;
+  }
+
+  return getRequiredModuleName(argument);
+}
+
 function getEmotionCssBindings(ast) {
   const directBindings = new Set();
   const namespaceBindings = new Set();
+  // Lazy requires load a module through `function _x() { const data = require('x'); ... }` and
+  // read it as `_x().css`.
+  const lazyNamespaceBindings = new Set();
 
   for (const item of ast.body) {
     if (item.type === 'ImportDeclaration' && isEmotionModuleName(item.source.value)) {
@@ -1060,26 +1116,32 @@ function getEmotionCssBindings(ast) {
       continue;
     }
 
+    if (item.type === 'FunctionDeclaration') {
+      const [first] = item.body?.stmts ?? [];
+      if (
+        first?.type === 'VariableDeclaration' &&
+        isEmotionModuleName(getRequiredModuleName(first.declarations[0]?.init))
+      ) {
+        lazyNamespaceBindings.add(getIdentifierKey(item.identifier));
+      }
+      continue;
+    }
+
     if (item.type !== 'VariableDeclaration') {
       continue;
     }
 
     for (const declaration of item.declarations) {
-      const initializer = unwrapExpression(declaration.init);
       if (
         declaration.id.type === 'Identifier' &&
-        initializer?.type === 'CallExpression' &&
-        initializer.callee.type === 'Identifier' &&
-        initializer.callee.value === 'require' &&
-        initializer.arguments[0]?.expression.type === 'StringLiteral' &&
-        isEmotionModuleName(initializer.arguments[0].expression.value)
+        isEmotionModuleName(getRequiredModuleName(declaration.init))
       ) {
         namespaceBindings.add(getIdentifierKey(declaration.id));
       }
     }
   }
 
-  return { directBindings, namespaceBindings };
+  return { directBindings, namespaceBindings, lazyNamespaceBindings };
 }
 
 function isEmotionCssCallee(callee, bindings) {
@@ -1088,12 +1150,24 @@ function isEmotionCssCallee(callee, bindings) {
     return bindings.directBindings.has(getIdentifierKey(unwrapped));
   }
 
+  if (
+    unwrapped?.type !== 'MemberExpression' ||
+    unwrapped.property.type !== 'Identifier' ||
+    unwrapped.property.value !== 'css'
+  ) {
+    return false;
+  }
+
+  // SWC 1.16 prints a lazy namespace read as `(_x()).css`.
+  const object = unwrapCallee(unwrapped.object);
+  if (object.type === 'Identifier') {
+    return bindings.namespaceBindings.has(getIdentifierKey(object));
+  }
+
   return (
-    unwrapped?.type === 'MemberExpression' &&
-    unwrapped.object.type === 'Identifier' &&
-    bindings.namespaceBindings.has(getIdentifierKey(unwrapped.object)) &&
-    unwrapped.property.type === 'Identifier' &&
-    unwrapped.property.value === 'css'
+    object.type === 'CallExpression' &&
+    object.callee.type === 'Identifier' &&
+    bindings.lazyNamespaceBindings.has(getIdentifierKey(object.callee))
   );
 }
 
@@ -1164,7 +1238,13 @@ const MATERIALIZING_SETTER =
 const TDZ_SAFE_GETTER =
   '((getter) => function() { try { return getter(); } ' +
   'catch (error) { if (error instanceof ReferenceError) return undefined; throw error; } })';
-const BINDING_EXPRESSION = String.raw`[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*`;
+const IDENTIFIER = String.raw`[A-Za-z_$][\w$]*`;
+const PROPERTY_ACCESS = String.raw`(?:\.${IDENTIFIER})`;
+// Lazy requires read re-exports through the loader function: SWC 1.15 prints `_dep().name`,
+// SWC 1.16 `(_dep()).name`.
+const BINDING_EXPRESSION =
+  String.raw`(?:${IDENTIFIER}${PROPERTY_ACCESS}*|` +
+  String.raw`(?:${IDENTIFIER}\(\)|\(${IDENTIFIER}\(\)\))${PROPERTY_ACCESS}+)`;
 const SINGLE_EXPORT = new RegExp(
   String.raw`^Object\.defineProperty\(exports, ("(?:[^"\\\n]|\\.)+"), \{\n` +
     String.raw`    enumerable: true,\n` +
@@ -1197,10 +1277,6 @@ const EXPORT_STAR_HELPER_DESCRIPTOR =
 
 function getExportName(rawName) {
   return rawName.startsWith('"') ? JSON.parse(rawName) : rawName;
-}
-
-function escapeRegExp(value) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 function republishMutableLocalExports(code, mutableLocalExports) {
@@ -1368,10 +1444,13 @@ function makeExportsReplaceable(code) {
   // Babel exposed local bindings as data properties. Materialize the immutable ones once the
   // module has initialized so Sinon can wrap them, keeping `let`/`var` exports as live getters.
   // SWC prints class declarations as `let Name = class Name`, which are still immutable.
-  const isMutableBinding = (binding) =>
-    new RegExp(String.raw`^(?:let|var) ${escapeRegExp(binding)}(?![\w$])(?! = class\b)`, 'm').test(
-      rewritten
-    );
+  const mutableBindings = new Set(
+    Array.from(
+      rewritten.matchAll(/^(?:let|var) ([\w$]+)(?![\w$])(?! = class\b)/gm),
+      (match) => match[1]
+    )
+  );
+  const isMutableBinding = (binding) => mutableBindings.has(binding);
   const mutableLocalExports = localExports.filter(({ binding }) => isMutableBinding(binding));
   const localExportNames = localExports
     .filter(({ name, binding }) => name !== 'default' && !isMutableBinding(binding))
@@ -1507,18 +1586,22 @@ const transformer = {
 
   process(sourceText, sourcePath, transformOptions) {
     const prepared = prepareSource(sourceText, sourcePath);
-    const result = getSwcTransformer(sourcePath).process(
-      prepared.code,
+    const result = getSwcTransformer(
       sourcePath,
-      transformOptions
-    );
+      prepared.code,
+      getLazyRequireOption(transformOptions)
+    ).process(prepared.code, sourcePath, transformOptions);
 
     return finalizeResult(result, prepared, transformOptions);
   },
 
   async processAsync(sourceText, sourcePath, transformOptions) {
     const prepared = prepareSource(sourceText, sourcePath);
-    const swcTransformer = getSwcTransformer(sourcePath);
+    const swcTransformer = getSwcTransformer(
+      sourcePath,
+      prepared.code,
+      getLazyRequireOption(transformOptions)
+    );
     // @swc/jest's async transform always emits ESM, so only use it when Jest asked for ESM.
     const result = transformOptions?.supportsStaticESM
       ? await swcTransformer.processAsync(prepared.code, sourcePath, transformOptions)
@@ -1533,7 +1616,7 @@ const transformer = {
     const hash = Crypto.createHash('sha256');
 
     for (const part of [
-      THIS_FILE,
+      ...TRANSFORM_SOURCES,
       DEPENDENCY_VERSIONS,
       JSON.stringify(getJestSwcConfig(sourcePath)),
       serializeJestTransformConfig(config),
@@ -1542,6 +1625,7 @@ const transformer = {
       transformOptions?.instrument ? 'instrument' : 'no-instrument',
       transformOptions?.supportsStaticESM ? 'esm' : 'commonjs',
       process.env.NODE_ENV ?? '',
+      getLazyRequireOption(transformOptions),
       process.version,
       sourceText,
     ]) {

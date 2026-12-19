@@ -47,7 +47,7 @@ export interface EditAssigneeActionDeps {
  * value across the selection.
  */
 const getCurrentAssigneeUid = (episodes: AlertEpisode[]): string | null =>
-  episodes.length === 1 ? episodes[0].last_assignee_uid ?? null : null;
+  episodes.length === 1 ? (episodes[0].last_assignee_uid ?? null) : null;
 
 const applyAssignee = async (
   deps: EditAssigneeActionDeps,
@@ -73,6 +73,7 @@ const applyAssignee = async (
 export const createEditAssigneeAction = (deps: EditAssigneeActionDeps): EpisodeAction => ({
   id: EDIT_EPISODE_ASSIGNEE_ACTION_ID,
   order: 50,
+  enforcesOwnPrivileges: false,
   displayName: i18n.EDIT_ASSIGNEE,
   iconType: 'user',
   isCompatible: ({ episodes }: EpisodeActionContext) => episodes.some(episodeSupportsActions),

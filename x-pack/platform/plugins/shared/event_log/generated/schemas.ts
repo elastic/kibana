@@ -115,6 +115,12 @@ export const EventSchema = schema.maybe(
                 uuid: ecsString(),
               })
             ),
+            event_loop: schema.maybe(
+              schema.object({
+                max_delay: ecsStringOrNumber(),
+                blocked_duration: ecsStringOrNumber(),
+              })
+            ),
             data: ecsFlattened(),
           })
         ),
@@ -339,6 +345,8 @@ export const EventSchema = schema.maybe(
                 action_group_ids: ecsStringMulti(),
                 workflow_ids: ecsStringMulti(),
                 workflow_execution_ids: ecsStringMulti(),
+                grouping_mode: ecsString(),
+                throttle_strategy: ecsString(),
                 execution: schema.maybe(
                   schema.object({
                     uuid: ecsString(),

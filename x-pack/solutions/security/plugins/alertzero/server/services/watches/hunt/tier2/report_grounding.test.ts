@@ -5,7 +5,13 @@
  * 2.0.
  */
 
-import { isEvidenceQuoteGrounded, assertEsqlGroundedInReport } from './report_grounding';
+import {
+  isEvidenceQuoteGrounded,
+  assertEsqlGroundedInReport,
+  clausesOf,
+  esqlHuntsExtractedIoc,
+  rewrittenColumns,
+} from './report_grounding';
 import { UNGROUNDED_QUERY_FIXTURES } from './ungrounded_query_fixtures';
 
 describe('isEvidenceQuoteGrounded', () => {
@@ -65,6 +71,39 @@ describe('isEvidenceQuoteGrounded', () => {
   it('rejects an empty or whitespace-only quote', () => {
     expect(isEvidenceQuoteGrounded('   ', text)).toBe(false);
   });
+
+  it('ignores punctuation and typography differences', () => {
+    const report =
+      'The service stops accepting connections while the device keeps running normally, and the actor’s tool – a loader – retries.';
+    expect(
+      isEvidenceQuoteGrounded(
+        'The service stops accepting connections while the device keeps running normally.',
+        report
+      )
+    ).toBe(true);
+    expect(isEvidenceQuoteGrounded("the actor's tool - a loader - retries", report)).toBe(true);
+  });
+
+  it('rejects a quote with one word changed', () => {
+    expect(isEvidenceQuoteGrounded('called sts.AssumeRole into escalated-group', text)).toBe(false);
+  });
+
+  it('accepts a verbatim quote of a report that uses an ellipsis itself', () => {
+    const report =
+      'It adds tool definitions (apex_score, apex_code_review, …) to outgoing requests.';
+    expect(
+      isEvidenceQuoteGrounded(
+        'tool definitions (apex_score, apex_code_review, …) to outgoing requests',
+        report
+      )
+    ).toBe(true);
+  });
+
+  it('rejects a quote word that only matches part of a report word', () => {
+    const report = 'The login was successfully blocked.';
+    expect(isEvidenceQuoteGrounded('The login was successful.', report)).toBe(false);
+    expect(isEvidenceQuoteGrounded('ogin was successfully', report)).toBe(false);
+  });
 });
 
 describe('assertEsqlGroundedInReport', () => {
@@ -108,6 +147,293 @@ describe('assertEsqlGroundedInReport', () => {
     expect(result).toEqual({
       ok: false,
       reason: expect.stringContaining('no filtering predicate'),
+    });
+  });
+
+  describe('adjudicated-out IOCs narrow a query but never ground it', () => {
+    const excluded = '169.254.169.254';
+    const hash = 'deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef';
+    const options = {
+      reportText: `${reportText} Metadata endpoint ${excluded} appeared in the article. The dropper's SHA-256 was ${hash}.`,
+      iocValues: [],
+      excludedIocValues: [excluded, hash],
+    };
+
+    it('rejects a query whose only predicate is an excluded value even when it is in the report', () => {
+      const query = `FROM logs-* | WHERE source.ip == "${excluded}" | LIMIT 10`;
+      expect(assertEsqlGroundedInReport(query, options)).toEqual({
+        ok: false,
+        reason: `query filters on a value intel review rejected (${excluded})`,
+      });
+    });
+
+    it.each([
+      ['LIKE', `FROM logs-* | WHERE message LIKE "*${excluded}*" | LIMIT 10`],
+      [
+        'RLIKE',
+        // Same escape shape as the existing RLIKE domain fixtures in this file.
+        String.raw`FROM logs-* | WHERE message RLIKE ".*169\\.254\\.169\\.254.*" | LIMIT 10`,
+      ],
+      ['IN', `FROM logs-* | WHERE source.ip IN ("${excluded}") | LIMIT 10`],
+      ['MATCH_PHRASE', `FROM logs-* | WHERE MATCH_PHRASE(message, "${excluded}") | LIMIT 10`],
+    ])('rejects a %s query that grounds on nothing but the excluded value', (_name, query) => {
+      expect(assertEsqlGroundedInReport(query, options)).toEqual({
+        ok: false,
+        reason: `query filters on a value intel review rejected (${excluded})`,
+      });
+    });
+
+    it.each([
+      [
+        'a LIKE prefix of the rejected address',
+        'FROM logs-* | WHERE source.ip LIKE "169.254.169*" | LIMIT 10',
+        '169.254.169',
+      ],
+      [
+        'a LIKE infix of the rejected address',
+        'FROM logs-* | WHERE message LIKE "*169.254.169*" | LIMIT 10',
+        '169.254.169',
+      ],
+      [
+        'an RLIKE prefix of the rejected address',
+        String.raw`FROM logs-* | WHERE source.ip RLIKE "169\\.254\\.169\\..*" | LIMIT 10`,
+        '169.254.169.',
+      ],
+      [
+        'a LIKE prefix of the rejected hash',
+        'FROM logs-* | WHERE file.hash.sha256 LIKE "deadbeefdeadbeefdeadbeef*" | LIMIT 10',
+        'deadbeefdeadbeefdeadbeef',
+      ],
+    ])(
+      'rejects %s, which grounds on nothing but the rejected mention',
+      (_name, query, fragment) => {
+        expect(assertEsqlGroundedInReport(query, options)).toEqual({
+          ok: false,
+          reason: `query filters on a fragment of a value intel review rejected (${fragment})`,
+        });
+      }
+    );
+
+    it('rejects an excluded value as the only grounding of an OR branch', () => {
+      const query = `FROM logs-* | WHERE aws.cloudtrail.event_name == "AssumeRole" OR source.ip == "${excluded}" | LIMIT 10`;
+      expect(assertEsqlGroundedInReport(query, options)).toEqual({
+        ok: false,
+        reason: `query filters on a value intel review rejected (${excluded})`,
+      });
+    });
+
+    it.each([
+      [
+        'an exact excluded literal',
+        `FROM logs-* | WHERE aws.cloudtrail.event_name == "AssumeRole" AND source.ip == "${excluded}" | LIMIT 10`,
+      ],
+      [
+        'a negated excluded hash',
+        `FROM logs-* | WHERE aws.cloudtrail.event_name == "AssumeRole" AND file.hash.sha256 != "${hash}" | LIMIT 10`,
+      ],
+      [
+        'a NOT IN carrying the excluded hash',
+        `FROM logs-* | WHERE aws.cloudtrail.event_name == "AssumeRole" AND file.hash.sha256 NOT IN ("${hash}") | LIMIT 10`,
+      ],
+      [
+        'a CIDR built on the rejected address',
+        `FROM logs-* | WHERE aws.cloudtrail.event_name == "AssumeRole" AND CIDR_MATCH(source.ip, "${excluded}/32") | LIMIT 10`,
+      ],
+      [
+        'a URL under the rejected address',
+        `FROM logs-* | WHERE aws.cloudtrail.event_name == "AssumeRole" AND url.full LIKE "*http://${excluded}/latest/meta-data/iam*" | LIMIT 10`,
+      ],
+      [
+        'an EVAL assignment a later WHERE filters on',
+        `FROM logs-* | WHERE aws.cloudtrail.event_name == "AssumeRole" | EVAL m = source.ip == "${excluded}" | WHERE m | LIMIT 10`,
+      ],
+      [
+        'a full-text MATCH on the rejected address',
+        `FROM logs-* | WHERE aws.cloudtrail.event_name == "AssumeRole" AND MATCH(message, "${excluded}") | LIMIT 10`,
+      ],
+      [
+        'an RLIKE with grouping parens around the rejected address',
+        String.raw`FROM logs-* | WHERE aws.cloudtrail.event_name == "AssumeRole" AND message RLIKE "(169\\.254\\.169\\.254)" | LIMIT 10`,
+      ],
+      [
+        'a parenthesized excluded literal',
+        `FROM logs-* | WHERE aws.cloudtrail.event_name == "AssumeRole" AND source.ip == ("${excluded}") | LIMIT 10`,
+      ],
+      [
+        'a mixed IN list carrying a column and the rejected address',
+        `FROM logs-* | WHERE aws.cloudtrail.event_name == "AssumeRole" AND source.ip IN (client.ip, "${excluded}") | LIMIT 10`,
+      ],
+    ])(
+      'allows %s beside a grounded predicate: it narrows the rows, it does not ground them',
+      (_name, query) => {
+        expect(assertEsqlGroundedInReport(query, options).ok).toBe(true);
+      }
+    );
+
+    it('lets iocValues win when the same value is also listed as excluded', () => {
+      const query = `FROM logs-* | WHERE source.ip == "${excluded}" | LIMIT 10`;
+      expect(
+        assertEsqlGroundedInReport(query, {
+          reportText: 'unrelated',
+          iocValues: [excluded],
+          excludedIocValues: [excluded],
+        }).ok
+      ).toBe(true);
+    });
+
+    it('is unaffected when excludedIocValues is absent or empty', () => {
+      const query = 'FROM logs-aws.* | WHERE aws.cloudtrail.event_name == "AssumeRole" | LIMIT 100';
+      expect(assertEsqlGroundedInReport(query, { reportText, iocValues }).ok).toBe(true);
+      expect(
+        assertEsqlGroundedInReport(query, { reportText, iocValues, excludedIocValues: [] }).ok
+      ).toBe(true);
+    });
+
+    it('does not treat an excluded field-name string as rejecting use of that field', () => {
+      const text = 'whoami ran on web-01 during the intrusion.';
+      const query =
+        'FROM logs-* | WHERE process.name == "whoami" AND host.name == "web-01" | LIMIT 10';
+      expect(
+        assertEsqlGroundedInReport(query, {
+          reportText: text,
+          iocValues: [],
+          excludedIocValues: ['process.name', 'host.name'],
+        }).ok
+      ).toBe(true);
+    });
+
+    it('keeps a fragment grounded when the report also uses it outside the rejected mention', () => {
+      const text = 'Kubernetes clusters were targeted; the actor read kubernetes.io docs first.';
+      const query = 'FROM logs-* | WHERE message LIKE "*kubernetes*" | LIMIT 10';
+      expect(
+        assertEsqlGroundedInReport(query, {
+          reportText: text,
+          iocValues: [],
+          excludedIocValues: ['kubernetes.io'],
+        }).ok
+      ).toBe(true);
+    });
+
+    describe('an eligible IOC under a rejected shared-platform root', () => {
+      const repo = 'https://github.com/attacker/stage2';
+      const eligibleWins = {
+        reportText: `The dropper was fetched from ${repo} by the loader.`,
+        iocValues: [repo],
+        excludedIocValues: ['github.com'],
+      };
+
+      it.each([
+        ['an exact match', `FROM logs-* | WHERE url.full == "${repo}" | LIMIT 10`],
+        [
+          'a LIKE on its path',
+          'FROM logs-* | WHERE url.full LIKE "*github.com/attacker/stage2*" | LIMIT 10',
+        ],
+        [
+          'an RLIKE on its path',
+          String.raw`FROM logs-* | WHERE url.full RLIKE ".*github\\.com/attacker/stage2.*" | LIMIT 10`,
+        ],
+        [
+          'a MATCH_PHRASE, whose terms are all required in order',
+          `FROM logs-* | WHERE MATCH_PHRASE(message, "${repo}") | LIMIT 10`,
+        ],
+      ])('grounds through %s', (_name, query) => {
+        expect(assertEsqlGroundedInReport(query, eligibleWins).ok).toBe(true);
+      });
+
+      it.each([
+        [
+          '*https://github.com/*',
+          'FROM logs-* | WHERE url.full LIKE "*https://github.com/*" | LIMIT 10',
+        ],
+        ['*github.com/*', 'FROM logs-* | WHERE url.full LIKE "*github.com/*" | LIMIT 10'],
+        [
+          'MATCH_PHRASE on the root',
+          'FROM logs-* | WHERE MATCH_PHRASE(message, "github.com") | LIMIT 10',
+        ],
+      ])('rejects the bare root as %s, which still hunts all of GitHub', (_name, query) => {
+        expect(assertEsqlGroundedInReport(query, eligibleWins)).toEqual({
+          ok: false,
+          reason: 'query filters on a value intel review rejected (github.com)',
+        });
+      });
+
+      it.each([
+        ['github.co', 'FROM logs-* | WHERE dns.question.name LIKE "*github.co*" | LIMIT 10'],
+        ['github', 'FROM logs-* | WHERE process.name == "github" | LIMIT 10'],
+      ])(
+        'rejects the sub-term %s, which borrows grounding only from the rejected host',
+        (fragment, query) => {
+          expect(assertEsqlGroundedInReport(query, eligibleWins)).toEqual({
+            ok: false,
+            reason: `query filters on a fragment of a value intel review rejected (${fragment})`,
+          });
+        }
+      );
+    });
+
+    describe('an excluded value that is a prefix of a longer eligible token', () => {
+      const longer = '192.0.2.30';
+      const prefix = '192.0.2.3';
+      const prefixOptions = {
+        reportText: `${reportText} The beacon called ${longer} every hour.`,
+        iocValues: [longer],
+        excludedIocValues: [prefix],
+      };
+
+      it('does not let the excluded value ground a wildcard through the longer token', () => {
+        expect(
+          assertEsqlGroundedInReport(
+            `FROM logs-* | WHERE message LIKE "*${prefix}*" | LIMIT 10`,
+            prefixOptions
+          )
+        ).toEqual({
+          ok: false,
+          reason: `query filters on a value intel review rejected (${prefix})`,
+        });
+      });
+
+      it('still grounds the longer eligible value and still lets the excluded value narrow', () => {
+        expect(
+          assertEsqlGroundedInReport(
+            `FROM logs-* | WHERE message LIKE "*${longer}*" | LIMIT 10`,
+            prefixOptions
+          ).ok
+        ).toBe(true);
+        expect(
+          assertEsqlGroundedInReport(
+            `FROM logs-* | WHERE aws.cloudtrail.event_name == "AssumeRole" AND message LIKE "*${prefix}*" | LIMIT 10`,
+            prefixOptions
+          ).ok
+        ).toBe(true);
+      });
+    });
+
+    it('keeps an exact eligible URL whose query string carries ? grounded under a rejected host', () => {
+      const download = 'https://drive.google.com/uc?export=download&id=payload';
+      const eligibleWins = {
+        reportText: `The second stage was pulled from ${download} on first run.`,
+        iocValues: [download],
+        excludedIocValues: ['drive.google.com'],
+      };
+      expect(
+        assertEsqlGroundedInReport(
+          `FROM logs-* | WHERE url.full == "${download}" | LIMIT 10`,
+          eligibleWins
+        ).ok
+      ).toBe(true);
+      expect(
+        assertEsqlGroundedInReport(
+          `FROM logs-* | WHERE url.full IN ("${download}") | LIMIT 10`,
+          eligibleWins
+        ).ok
+      ).toBe(true);
+      // The bare host is not a term of the report on its own, so nothing grounds it.
+      expect(
+        assertEsqlGroundedInReport(
+          'FROM logs-* | WHERE url.full == "https://drive.google.com/" | LIMIT 10',
+          eligibleWins
+        ).ok
+      ).toBe(false);
     });
   });
 
@@ -369,6 +695,10 @@ describe('assertEsqlGroundedInReport', () => {
         'FROM logs-aws.* | EVAL label = "AssumeRole" | RENAME label AS tag | WHERE tag == "AssumeRole"',
       ],
       [
+        'a constant alias renamed with the assignment form',
+        'FROM logs-aws.* | EVAL label = "AssumeRole" | RENAME tag = label | WHERE tag == "AssumeRole"',
+      ],
+      [
         'a constant alias wrapped in a function',
         'FROM logs-aws.* | EVAL label = "AssumeRole" | WHERE TO_UPPER(label) == "ASSUMEROLE"',
       ],
@@ -595,6 +925,136 @@ describe('assertEsqlGroundedInReport', () => {
   });
 });
 
+describe('esqlHuntsExtractedIoc', () => {
+  const iocValues = [
+    'C:\\Users\\Public\\svchost.exe',
+    'https://cdn.evil-example.net/update/setup.exe',
+    'evil-example.org',
+    'admin@evil-corp.example',
+  ];
+  const hunts = (query: string) => esqlHuntsExtractedIoc(query, { iocValues });
+  const FROM = 'FROM logs-* | WHERE';
+
+  describe.each(
+    Object.entries({
+      'a piece of an indicator': [
+        `${FROM} process.name LIKE "*svchost*"`,
+        `${FROM} process.command_line LIKE "*update*"`,
+        `${FROM} url.full LIKE "*https*"`,
+        `${FROM} url.full LIKE "*cdn.evil-example.net*"`,
+        `${FROM} process.name == "schtasks.exe" AND user.name LIKE "*admin*"`,
+      ],
+      'an indicator inside a longer word': [
+        `${FROM} dns.question.name == "notevil-example.org"`,
+        `${FROM} dns.question.name LIKE "*evil-example.organic*"`,
+      ],
+      'an indicator that a hostname character continues': [
+        `${FROM} url.full LIKE "*://evil-example.org.attacker.test/*"`,
+        `${FROM} url.full LIKE "*://evil-example.org-attacker.test/*"`,
+        `${FROM} url.full LIKE "*://attacker-evil-example.org/*"`,
+        `${FROM} url.full LIKE "*://evil-example.org.attacker.test"`,
+        `${FROM} url.full RLIKE ".*://evil-example\\\\.org\\\\.attacker\\\\.test/.*"`,
+        `${FROM} url.full RLIKE "^https://evil-example\\\\.org\\\\.attacker\\\\.test$"`,
+        `${FROM} dns.question.name == "evil-example.org.attacker.test"`,
+        `${FROM} process.command_line == "ping -c 1 evil-example.org.attacker.test"`,
+        `${FROM} user.email LIKE "*.admin@evil-corp.example"`,
+        `${FROM} url.full LIKE "*.https://cdn.evil-example.net/update/setup.exe"`,
+        `${FROM} url.full RLIKE "evil-example\\\\.org@"`,
+        `${FROM} url.full RLIKE "evil-example\\\\.org<1-5>"`,
+        `${FROM} dns.question.name == COALESCE(dns.question.name, "evil-example.org")`,
+        `${FROM} COALESCE(dns.question.name, "evil-example.org") == "evil-example.org"`,
+        `${FROM} CASE(dns.question.name IS NULL, "evil-example.org", "x") == "evil-example.org"`,
+      ],
+      'a pattern that lets the indicator grow': [
+        `${FROM} url.full LIKE "*evil-example.org*"`,
+        `${FROM} url.full LIKE "evil-example.org*"`,
+        `${FROM} url.full LIKE "*evil-example.org"`,
+        `${FROM} url.full LIKE "evil-example.or?"`,
+        `${FROM} url.full LIKE "*curl evil-example.org*"`,
+        `${FROM} url.full LIKE "evil-example.org" OR url.full LIKE "*evil-example.org*"`,
+        `${FROM} url.full RLIKE ".*evil-example\\\\.org.*"`,
+        `${FROM} url.full RLIKE "evil-example\\\\.org.*"`,
+        `${FROM} url.full RLIKE ".*evil-example\\\\.org"`,
+        `${FROM} url.full RLIKE "^evil-example\\\\.org.*"`,
+        `${FROM} url.full RLIKE "evil-example\\\\.org|.*evil-example\\\\.org.*"`,
+      ],
+      'a phrase or an any-word match without a whole indicator': [
+        `${FROM} MATCH_PHRASE(process.command_line, "curl update")`,
+        `${FROM} MATCH_PHRASE(process.command_line, "curl cdn.evil-example.net")`,
+        `${FROM} MATCH(process.command_line, "curl evil-example.org")`,
+      ],
+    })
+  )('does not take %s for the indicator', (_label, queries) => {
+    it.each(queries)('%s', (query) => {
+      expect(hunts(query)).toBe(false);
+    });
+  });
+
+  describe.each(
+    Object.entries({
+      'a filter on a whole indicator': [
+        `${FROM} dns.question.name == "evil-example.org"`,
+        `${FROM} url.full LIKE "evil-example.org"`,
+        `${FROM} url.full LIKE "*.evil-example.org"`,
+        `${FROM} url.full == "https://cdn.evil-example.net/update/setup.exe"`,
+        `${FROM} process.name == "schtasks.exe" AND user.email == "admin@evil-corp.example"`,
+      ],
+      'a whole indicator with fixed text around it': [
+        `${FROM} process.command_line LIKE "*curl https://cdn.evil-example.net/update/setup.exe"`,
+        `${FROM} process.command_line LIKE "*nslookup evil-example.org *"`,
+        `${FROM} process.command_line == "ping -c 1 evil-example.org"`,
+      ],
+      'a pattern that holds the indicator fenced in': [
+        `${FROM} url.full LIKE "evil-example.org"`,
+        `${FROM} url.full LIKE "*.evil-example.org"`,
+        `${FROM} url.full LIKE "*://evil-example.org/*"`,
+        `${FROM} url.full RLIKE "evil-example\\\\.org"`,
+        `${FROM} url.full RLIKE "^evil-example\\\\.org$"`,
+        `${FROM} url.full RLIKE ".*://evil-example\\\\.org/.*"`,
+        `${FROM} url.full RLIKE "evil-example\\\\.org|^evil-example\\\\.org$"`,
+        `${FROM} url.full LIKE "*://evil-example.org"`,
+        `${FROM} url.full LIKE "*\\"evil-example.org\\" *"`,
+        `${FROM} url.full LIKE "*://evil-example.org:8080/*"`,
+        `${FROM} url.full RLIKE ".*\\"evil-example\\\\.org\\".*"`,
+      ],
+      'a phrase that carries a whole indicator': [
+        `${FROM} MATCH_PHRASE(process.command_line, "curl https://cdn.evil-example.net/update/setup.exe")`,
+        `${FROM} MATCH_PHRASE(process.command_line, "nslookup evil-example.org")`,
+        `${FROM} MATCH_PHRASE(dns.question.name, "evil-example.org")`,
+      ],
+    })
+  )('accepts %s', (_label, queries) => {
+    it.each(queries)('%s', (query) => {
+      expect(hunts(query)).toBe(true);
+    });
+  });
+
+  it.each([
+    ['a wildcard after an address', 'source.ip LIKE "10.1.1.1*"', false],
+    ['a wildcard before an address', 'source.ip LIKE "*10.1.1.1"', false],
+    ['the whole address', 'source.ip LIKE "10.1.1.1"', true],
+  ])('on %s, says %p for the address', (_name, filter, expected) => {
+    expect(esqlHuntsExtractedIoc(`${FROM} ${filter}`, { iocValues: ['10.1.1.1'] })).toBe(expected);
+  });
+
+  it.each([
+    [
+      'AS form',
+      'FROM logs-* | EVAL label = "evil-example.org" | RENAME label AS dns.question.name | WHERE dns.question.name == "evil-example.org"',
+    ],
+    [
+      'assignment form',
+      'FROM logs-* | EVAL label = "evil-example.org" | RENAME dns.question.name = label | WHERE dns.question.name == "evil-example.org"',
+    ],
+  ])(
+    'does not take a constant renamed onto a document column (%s) for the indicator',
+    (_form, query) => {
+      // Every row satisfies the WHERE; accepting it would confirm a hit with no document filter.
+      expect(hunts(query)).toBe(false);
+    }
+  );
+});
+
 describe('UNGROUNDED_QUERY_FIXTURES', () => {
   it.each(UNGROUNDED_QUERY_FIXTURES)(
     '$name: rejects the ungrounded query and accepts the rewrite',
@@ -608,4 +1068,81 @@ describe('UNGROUNDED_QUERY_FIXTURES', () => {
       });
     }
   );
+});
+
+describe('clausesOf', () => {
+  it('extracts ==, IN and LIKE clauses with their literals', () => {
+    expect(
+      clausesOf(
+        'FROM logs-* | WHERE event.action == "AssumeRole" AND user.name IN ("alice", "bob") AND process.name LIKE "cmd*"'
+      )
+    ).toEqual([
+      { column: 'event.action', operator: '==', literals: ['AssumeRole'] },
+      { column: 'user.name', operator: 'in', literals: ['alice', 'bob'] },
+      { column: 'process.name', operator: 'like', literals: ['cmd*'] },
+    ]);
+  });
+
+  it('flattens nested OR and AND into one clause per leaf comparison', () => {
+    expect(
+      clausesOf(
+        'FROM logs-* | WHERE (event.action == "AssumeRole" OR event.action == "GetCallerIdentity") AND host.name == "WIN-1"'
+      )
+    ).toEqual([
+      { column: 'event.action', operator: '==', literals: ['AssumeRole'] },
+      { column: 'event.action', operator: '==', literals: ['GetCallerIdentity'] },
+      { column: 'host.name', operator: '==', literals: ['WIN-1'] },
+    ]);
+  });
+
+  it('yields no literals for rlike, match, or colon operators', () => {
+    expect(clausesOf('FROM logs-* | WHERE message RLIKE "Assume.*"')).toEqual([]);
+    expect(clausesOf('FROM logs-* | WHERE MATCH(message, "AssumeRole")')).toEqual([]);
+    expect(clausesOf('FROM logs-* | WHERE message:"AssumeRole"')).toEqual([]);
+  });
+
+  it('returns an empty list when the query does not parse', () => {
+    expect(clausesOf('FROM logs-* | WHERE !!!')).toEqual([]);
+  });
+});
+
+describe('rewrittenColumns', () => {
+  it.each([
+    ['an EVAL assignment', 'FROM logs-* | EVAL host.name = "web-host" | LIMIT 5', ['host.name']],
+    ['a RENAME target', 'FROM logs-* | RENAME agent.name AS host.name | LIMIT 5', ['host.name']],
+    [
+      'a RENAME target in the assignment form',
+      'FROM logs-* | RENAME host.name = agent.name | LIMIT 5',
+      ['host.name'],
+    ],
+    [
+      'a STATS aggregation',
+      'FROM logs-* | STATS host.name = MAX(host.name) BY user.name',
+      ['host.name'],
+    ],
+    [
+      'a STATS grouping alias',
+      'FROM logs-* | STATS c = COUNT(*) BY user.name = TO_LOWER(user.name)',
+      ['c', 'user.name'],
+    ],
+    [
+      'nothing, for a query that only reads and filters',
+      'FROM logs-* METADATA _id, _index | WHERE host.name == "web-host" | KEEP host.name, _id | LIMIT 5',
+      [],
+    ],
+  ])('lists the columns written by %s', (_name, query, expected) => {
+    expect([...(rewrittenColumns(query) ?? [])].sort()).toEqual(expected);
+  });
+
+  it.each([
+    'FROM logs-* | GROK message "%{IP:host.name}" | LIMIT 5',
+    'FROM logs-* | DISSECT message "%{host.name}" | LIMIT 5',
+    'FROM logs-* | CHANGE_POINT count ON @timestamp AS type, pvalue',
+    'FROM logs-* | RERANK "x" ON message WITH { "inference_id": "a" }',
+    'FROM logs-* | MMR [1.0, 2.0] ON message LIMIT 5 WITH { "lambda": 0.5 }',
+    'FROM logs-* | FUSE',
+    'this is not esql',
+  ])('says every column may be rewritten when it cannot tell: %s', (query) => {
+    expect(rewrittenColumns(query)).toBeUndefined();
+  });
 });

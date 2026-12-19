@@ -9,7 +9,11 @@
 
 import fs from 'fs';
 import { execSync } from 'child_process';
-import { isAllowedArchiveUrl, isAllowedGcsObjectUrl } from './archive_url.ts';
+import {
+  isAllowedArchiveUrl,
+  isAllowedGcsObjectUrl,
+  isSafeArchiveFilename,
+} from './archive_url.ts';
 import { BASE_BUCKET_DAILY, BASE_BUCKET_PERMANENT } from './bucket_config.ts';
 
 const ALLOWED_MANIFEST_URL_PREFIX = `https://storage.googleapis.com/${BASE_BUCKET_DAILY}/`;
@@ -63,9 +67,19 @@ function getExpectedSnapshotBucket(version: string, id: string) {
     if (!ES_BRANCH_PATTERN.test(branch)) {
       throw Error(`Invalid branch: ${branch}`);
     }
-    for (const { url } of archives) {
+    for (const { url, filename } of archives) {
       if (!isAllowedArchiveUrl(url, bucket)) {
         throw Error(`Unexpected archive url: ${url}`);
+      }
+      // Cloud image entries omit filename (create_manifest.ts); GCS archives must have one.
+      if (filename == null) {
+        if (isAllowedGcsObjectUrl(url, bucket)) {
+          throw Error(`Missing archive filename for ${url}`);
+        }
+        continue;
+      }
+      if (!isSafeArchiveFilename(filename)) {
+        throw Error(`Unsafe archive filename: ${filename}`);
       }
     }
 
@@ -80,12 +94,11 @@ function getExpectedSnapshotBucket(version: string, id: string) {
     execSync(
       `
       set -euo pipefail
-      ${projectRoot}/.buildkite/scripts/common/activate_service_account.sh ${BASE_BUCKET_DAILY}
+      # Recursive archive copy can outlive the 60-minute shared token; gcloud refreshes it.
+      ${projectRoot}/.buildkite/scripts/common/activate_service_account.sh --auto-refresh kibana-ci-es-snapshot-promote
       cp manifest.json manifest-latest-verified.json
       gcloud storage cp --cache-control="no-cache, max-age=0, no-transform" manifest-latest-verified.json gs://${BASE_BUCKET_DAILY}/${version}/
       rm manifest.json
-      # Recursive archive copy can outlive the 60-minute shared token; impersonation refreshes it.
-      ${projectRoot}/.buildkite/scripts/common/activate_service_account.sh --auto-refresh ${BASE_BUCKET_PERMANENT}
       cp manifest-permanent.json manifest.json
       gcloud storage cp --recursive gs://${bucket}/* gs://${BASE_BUCKET_PERMANENT}/${version}/
       gcloud storage cp --cache-control="no-cache, max-age=0, no-transform" manifest.json gs://${BASE_BUCKET_PERMANENT}/${version}/

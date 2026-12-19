@@ -8,7 +8,7 @@
  */
 import { errors as EsErrors } from '@elastic/elasticsearch';
 import type { Logger } from '@kbn/logging';
-import pRetry from 'p-retry';
+import { retryTransientEsErrors } from '@kbn/core-elasticsearch-server-utils';
 
 const retryResponseStatuses = [
   401, // AuthorizationException
@@ -73,40 +73,58 @@ function getRequestDescription(error: EsErrors.ResponseError) {
 export interface RetryEsOptions {
   logger?: Logger;
   dataStreamName?: string;
+  /** Allows bounded retries for caller-identified response validation errors. */
+  retryOnError?: (error: Error) => boolean;
 }
 
+const isTooManyRequests = (error: Error): error is EsErrors.ResponseError =>
+  error instanceof EsErrors.ResponseError && error.statusCode === 429;
+
+const warnRetryingTooManyRequests = (
+  error: EsErrors.ResponseError,
+  retry: number,
+  { logger, dataStreamName }: RetryEsOptions
+) => {
+  const retryDelay = getExponentialDelayMs(retry - 1);
+  const dataStream = dataStreamName ? ` for data stream [${dataStreamName}]` : '';
+  const errorType = error.body?.error?.type ?? error.name;
+
+  logger?.warn(
+    `${getRequestDescription(
+      error
+    )} call failed with retryable error ${errorType}${dataStream}. This operation will be retried indefinitely because this is a transient ES state. Retrying attempt ${retry} in at least ${
+      retryDelay / 1_000
+    } seconds.`
+  );
+};
+
 export function retryEs<R>(fn: () => Promise<R>, options: RetryEsOptions = {}) {
-  return pRetry(fn, {
-    forever: true,
-    minTimeout: minTimeoutMs,
-    factor: 2,
-    maxTimeout: maxRetryDelayMs,
-    onFailedAttempt: (error) => {
-      if (!isRetryableEsClientError(error)) {
-        throw error;
+  let retryOnErrorAttempts = 0;
+  let retryableEsErrorAttempts = 0;
+
+  return retryTransientEsErrors(fn, {
+    maxRetries: Infinity,
+    initialDelayMs: minTimeoutMs,
+    maxDelayMs: maxRetryDelayMs,
+    isRetryable: (error, retry) => {
+      const isRetryableEsError = isRetryableEsClientError(error);
+      const shouldRetryOnError = !isRetryableEsError && (options.retryOnError?.(error) ?? false);
+      if (!isRetryableEsError && !shouldRetryOnError) {
+        return false;
       }
 
-      if (error instanceof EsErrors.ResponseError && error.statusCode === 429) {
-        const retryDelay = getExponentialDelayMs(error.attemptNumber - 1);
-        const dataStream = options.dataStreamName
-          ? ` for data stream [${options.dataStreamName}]`
-          : '';
-        const errorType = error.body?.error?.type ?? error.name;
-
-        options.logger?.warn(
-          `${getRequestDescription(
-            error
-          )} call failed with retryable error ${errorType}${dataStream}. This operation will be retried indefinitely because this is a transient ES state. Retrying attempt ${
-            error.attemptNumber
-          } in ${retryDelay / 1_000} seconds.`
-        );
-
-        return;
+      if (isTooManyRequests(error)) {
+        warnRetryingTooManyRequests(error, retry, options);
+        return true;
       }
 
-      if (error.attemptNumber > boundedRetryAttempts) {
-        throw error;
+      if (shouldRetryOnError) {
+        retryOnErrorAttempts++;
+        return retryOnErrorAttempts <= boundedRetryAttempts;
       }
+
+      retryableEsErrorAttempts++;
+      return retryableEsErrorAttempts <= boundedRetryAttempts;
     },
   });
 }

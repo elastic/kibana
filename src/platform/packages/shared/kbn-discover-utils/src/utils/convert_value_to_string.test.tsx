@@ -9,7 +9,7 @@
 
 import { MISSING_TOKEN } from '@kbn/field-formats-common';
 import { fieldFormatsMock } from '@kbn/field-formats-plugin/common/mocks';
-import { convertValueToString } from './convert_value_to_string';
+import { convertValueToString, serializeCell } from './convert_value_to_string';
 import { formatFieldValueText } from './format_value';
 import type { DataView, DataViewField } from '@kbn/data-views-plugin/common';
 import { buildDataViewMock } from '../__mocks__';
@@ -172,6 +172,45 @@ describe('convertValueToString', () => {
 
         expect(result.formattedString).toBe('-, value2');
       });
+    });
+  });
+});
+
+describe('serializeCell', () => {
+  it('joins parts and tracks formulas with CSV escaping when compatibleWithCSV is true', () => {
+    const result = serializeCell(
+      ['=SUM(A1)', 'safe, value'],
+      (value, escapeText) => escapeText(value),
+      { compatibleWithCSV: true }
+    );
+
+    expect(result).toEqual({
+      formattedString: '"\'=SUM(A1)", "safe, value"',
+      withFormula: true,
+    });
+  });
+
+  it('keeps unescaped placeholders returned directly without calling escapeText', () => {
+    const result = serializeCell(
+      [null, '=1+1'],
+      (value, escapeText) => (value == null ? '-' : escapeText(value)),
+      { compatibleWithCSV: true }
+    );
+
+    expect(result).toEqual({
+      formattedString: '-, "\'=1+1"',
+      withFormula: true,
+    });
+  });
+
+  it('sets withFormula to false when compatibleWithMarkdown is true', () => {
+    const result = serializeCell(['=SUM(A1)'], (value, escapeText) => escapeText(value), {
+      compatibleWithMarkdown: true,
+    });
+
+    expect(result).toEqual({
+      formattedString: '=SUM(A1)',
+      withFormula: false,
     });
   });
 });

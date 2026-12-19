@@ -11,6 +11,8 @@ projects:
     - packages/**/moon.yml
   sources:
     kibana-buildkite: .buildkite
+    jest-tooling: .moon/projects/jest-tooling
+    registry-checks: .moon/projects/registry-checks
 vcs:
   defaultBranch: main
   client: git

@@ -11,10 +11,10 @@ import { internals } from '../internals';
 import { Type } from './type';
 
 export class LiteralType<T> extends Type<T> {
-  private expectedValue: T;
+  public readonly expectedValue: T;
 
   constructor(value: T) {
-    super(internals.any().valid(value));
+    super(() => internals.any().valid(value));
     this.expectedValue = value;
   }
 

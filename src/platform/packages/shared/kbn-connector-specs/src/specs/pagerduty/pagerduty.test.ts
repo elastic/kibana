@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import axios from 'axios';
 import type { ActionContext } from '../../connector_spec';
 import { PagerdutyConnector } from './pagerduty';
 
@@ -55,7 +56,6 @@ const REST_ACTIONS = [
   'updateIncident',
   'listServices',
   'addResponders',
-  'runResponsePlay',
 ];
 
 describe('PagerdutyConnector', () => {
@@ -135,7 +135,7 @@ describe('PagerdutyConnector', () => {
         urgencies: ['high'],
         since: '2026-09-01T00:00:00Z',
         service_ids: ['PSVC01'],
-        limit: 25,
+        limit: 20,
       };
       const input = parse('browseIncidents', { request });
       await PagerdutyConnector.actions.browseIncidents.handler(mockContext, input as never);
@@ -176,6 +176,22 @@ describe('PagerdutyConnector', () => {
     it('rejects an unknown action and an out-of-range limit', () => {
       expect(() => parse('browseServices', { request: { action: 'delete' } })).toThrow();
       expect(() => parse('browseServices', { request: { action: 'list', limit: 500 } })).toThrow();
+    });
+
+    it('caps limit at the 20 results the MCP tools return', () => {
+      expect(() =>
+        parse('browseServices', { request: { action: 'list', limit: 20 } })
+      ).not.toThrow();
+      expect(() => parse('browseServices', { request: { action: 'list', limit: 21 } })).toThrow();
+    });
+
+    it('requires ISO 8601 date-times with a time zone', () => {
+      const list = (since: string) =>
+        parse('browseIncidents', { request: { action: 'list', since } });
+      expect(() => list('2026-09-01T00:00:00Z')).not.toThrow();
+      expect(() => list('2026-09-01T00:00:00+02:00')).not.toThrow();
+      expect(() => list('2026-09-01')).toThrow();
+      expect(() => list('yesterday')).toThrow();
     });
 
     it('rejects a request without an action', () => {
@@ -368,6 +384,48 @@ describe('PagerdutyConnector', () => {
         })
       ).not.toThrow();
     });
+
+    describe('alert grouping config', () => {
+      const create = (setting: Record<string, unknown>) =>
+        parse('manageAlertGrouping', {
+          request: {
+            action: 'create',
+            create_model: { alert_grouping_setting: { services: [{ id: 'PSVC01' }], ...setting } },
+          },
+        });
+
+      it('accepts the config each grouping type takes', () => {
+        expect(() =>
+          create({
+            type: 'content_based',
+            config: { aggregate: 'all', fields: ['summary'], time_window: 86400 },
+          })
+        ).not.toThrow();
+        expect(() => create({ type: 'intelligent', config: { time_window: 300 } })).not.toThrow();
+        expect(() => create({ type: 'time', config: { timeout: 60 } })).not.toThrow();
+      });
+
+      it("rejects a config that doesn't fit the grouping type", () => {
+        expect(() => create({ type: 'content_based', config: { time_window: 300 } })).toThrow();
+        expect(() => create({ type: 'time', config: {} })).toThrow();
+        expect(() =>
+          create({
+            type: 'content_based_intelligent',
+            config: { aggregate: 'any', fields: ['summary'], time_window: 86400 },
+          })
+        ).toThrow();
+      });
+
+      it('allows one service for content based intelligent grouping', () => {
+        expect(() =>
+          create({
+            type: 'content_based_intelligent',
+            config: { aggregate: 'any', fields: ['summary'], time_window: 3600 },
+            services: [{ id: 'PSVC01' }, { id: 'PSVC02' }],
+          })
+        ).toThrow();
+      });
+    });
   });
 
   // REST actions (call api.pagerduty.com directly)
@@ -517,7 +575,7 @@ describe('PagerdutyConnector', () => {
         expect.objectContaining({
           params: { query: 'production' },
           headers: { Accept: 'application/vnd.pagerduty+json;version=2' },
-          paramsSerializer: { indexes: null },
+          paramsSerializer: { indexes: false },
         })
       );
       expect(result).toEqual({ services: [{ id: 'PSVC01', name: 'Prod DB' }] });
@@ -531,8 +589,12 @@ describe('PagerdutyConnector', () => {
         'https://api.pagerduty.com/services',
         expect.objectContaining({
           params: { 'team_ids[]': ['T1', 'T2'] },
-          paramsSerializer: { indexes: null },
+          paramsSerializer: { indexes: false },
         })
+      );
+      const [url, config] = mockClientGet.mock.lastCall;
+      expect(decodeURIComponent(axios.getUri({ url, ...config }))).toBe(
+        'https://api.pagerduty.com/services?team_ids[]=T1&team_ids[]=T2'
       );
     });
   });
@@ -599,29 +661,6 @@ describe('PagerdutyConnector', () => {
           message: 'Help',
         })
       ).toThrow();
-    });
-  });
-
-  describe('runResponsePlay action', () => {
-    it('posts to /response_plays/{id}/run with incident and requester', async () => {
-      mockClientPost.mockResolvedValueOnce({ data: {} });
-      const input = parse('runResponsePlay', {
-        from: 'user@example.com',
-        incident_id: 'Q1A2B3C4D5E6F7',
-        response_play_id: 'PABCDEF',
-        requester_id: 'P123ABC',
-      });
-      const result = await PagerdutyConnector.actions.runResponsePlay.handler(mockContext, input);
-
-      expect(mockClientPost).toHaveBeenCalledWith(
-        'https://api.pagerduty.com/response_plays/PABCDEF/run',
-        {
-          incident: { id: 'Q1A2B3C4D5E6F7', type: 'incident_reference' },
-          requester: { id: 'P123ABC', type: 'user_reference' },
-        },
-        expect.objectContaining({ headers: expect.objectContaining({ From: 'user@example.com' }) })
-      );
-      expect(result).toEqual({});
     });
   });
 

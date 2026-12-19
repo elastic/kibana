@@ -9,13 +9,7 @@ import type {
   AttachmentVersionRef,
   VersionedAttachment,
 } from '@kbn/agent-builder-common/attachments';
-import {
-  ATTACHMENT_REF_ACTOR,
-  ATTACHMENT_REF_OPERATION,
-  hashContent,
-  getLatestVersion,
-  getVersion,
-} from '@kbn/agent-builder-common/attachments';
+import { hashContent, getLatestVersion, getVersion } from '@kbn/agent-builder-common/attachments';
 import {
   createAttachmentStateManager,
   type AttachmentStateManager,
@@ -746,67 +740,6 @@ describe('AttachmentStateManager', () => {
     });
   });
 
-  describe('access tracking', () => {
-    it('records created when adding', async () => {
-      const attachment = await manager.add({
-        id: 'att-1',
-        type: 'text',
-        data: { content: 'test' },
-      });
-
-      expect(manager.getAccessedRefs()).toEqual([
-        {
-          attachment_id: attachment.id,
-          version: 1,
-          operation: ATTACHMENT_REF_OPERATION.created,
-          actor: ATTACHMENT_REF_ACTOR.system,
-        },
-      ]);
-    });
-
-    it('records updated on update and does not override created', async () => {
-      await manager.add({ id: 'att-1', type: 'text', data: { content: 'v1' } });
-      await manager.update('att-1', { data: { content: 'v2' } });
-
-      expect(manager.getAccessedRefs()).toEqual([
-        {
-          attachment_id: 'att-1',
-          version: 1,
-          operation: ATTACHMENT_REF_OPERATION.created,
-          actor: ATTACHMENT_REF_ACTOR.system,
-        },
-        {
-          attachment_id: 'att-1',
-          version: 2,
-          operation: ATTACHMENT_REF_OPERATION.updated,
-          actor: ATTACHMENT_REF_ACTOR.system,
-        },
-      ]);
-    });
-
-    it('records read via get() with actor', async () => {
-      await manager.add({ id: 'att-1', type: 'text', data: { content: 'v1' } });
-      manager.clearAccessTracking();
-
-      const latest = manager.get('att-1', { actor: ATTACHMENT_REF_ACTOR.agent });
-      const v1 = manager.get('att-1', { version: 1, actor: ATTACHMENT_REF_ACTOR.agent });
-
-      expect(latest?.version).toBe(1);
-      expect(v1?.version).toBe(1);
-      // After get() calls with actor, read tracking should be recorded
-      expect(manager.getAccessedRefs().length).toBeGreaterThanOrEqual(1);
-    });
-
-    it('clears access tracking', async () => {
-      await manager.add({ id: 'att-1', type: 'text', data: { content: 'v1' } });
-      expect(manager.getAccessedRefs()).toHaveLength(1);
-
-      manager.clearAccessTracking();
-
-      expect(manager.getAccessedRefs()).toHaveLength(0);
-    });
-  });
-
   describe('change log', () => {
     it('records added with current_version 1 on add()', async () => {
       const created = await manager.add({ type: 'text', data: { content: 'a' } });
@@ -890,14 +823,106 @@ describe('AttachmentStateManager', () => {
       expect(manager.drainChanges()).toEqual([]);
     });
 
-    it('records nothing on restore(), rename() and updateOrigin()', async () => {
-      const created = await manager.add({ type: 'text', data: { content: 'a' } });
+    it('records restored on restore(), and nothing on rename() and updateOrigin()', async () => {
+      const created = await manager.add({ type: 'text', data: { content: 'a' }, description: 'd' });
       manager.delete(created.id);
       manager.clearChanges();
       manager.restore(created.id);
       manager.rename(created.id, 'new name');
       await manager.updateOrigin(created.id, 'origin-1');
-      expect(manager.drainChanges()).toEqual([]);
+      expect(manager.drainChanges()).toEqual([
+        {
+          kind: 'restored',
+          attachment_id: created.id,
+          attachment_type: 'text',
+          current_version: 1,
+          description: 'd',
+        },
+      ]);
+    });
+
+    it('flags changes of hidden attachments instead of skipping them', async () => {
+      const hidden = await manager.add({ type: 'text', data: { content: 'a' }, hidden: true });
+      await manager.update(hidden.id, { data: { content: 'b' } });
+      manager.delete(hidden.id);
+      expect(manager.drainChanges()).toEqual([
+        {
+          kind: 'added',
+          attachment_id: hidden.id,
+          attachment_type: 'text',
+          current_version: 1,
+          hidden: true,
+        },
+        {
+          kind: 'updated',
+          attachment_id: hidden.id,
+          attachment_type: 'text',
+          previous_version: 1,
+          current_version: 2,
+          hidden: true,
+        },
+        {
+          kind: 'deleted',
+          attachment_id: hidden.id,
+          attachment_type: 'text',
+          hard_delete: false,
+          hidden: true,
+        },
+      ]);
+    });
+
+    it('snapshots the description set in the same update as the content', async () => {
+      const created = await manager.add({
+        type: 'text',
+        data: { content: 'a' },
+        description: 'old',
+      });
+      manager.clearChanges();
+      await manager.update(created.id, { data: { content: 'b' }, description: 'new' });
+      expect(manager.drainChanges()).toEqual([
+        expect.objectContaining({ kind: 'updated', description: 'new' }),
+      ]);
+    });
+
+    it('never puts a description on a deletion', async () => {
+      const created = await manager.add({ type: 'text', data: { content: 'a' }, description: 'd' });
+      manager.clearChanges();
+      manager.delete(created.id);
+      expect(manager.drainChanges()[0]).not.toHaveProperty('description');
+    });
+
+    it('stamps the tool call id on changes recorded through forToolCall, over shared state', async () => {
+      const view = manager.forToolCall('call-1');
+      const created = await view.add({ type: 'text', data: { content: 'a' } });
+      await manager.update(created.id, { data: { content: 'b' } });
+      expect(manager.getAttachmentRecord(created.id)?.current_version).toBe(2);
+      expect(view.hasChanges()).toBe(true);
+      expect(manager.drainChanges().map((change) => change.tool_call_id)).toEqual([
+        'call-1',
+        undefined,
+      ]);
+    });
+
+    it('records one change per mutation when a call adds then updates the same attachment', async () => {
+      const view = manager.forToolCall('call-1');
+      const created = await view.add({ type: 'text', data: { content: 'a' } });
+      await view.update(created.id, { data: { content: 'b' } });
+      expect(manager.drainChanges().map((change) => [change.kind, change.tool_call_id])).toEqual([
+        ['added', 'call-1'],
+        ['updated', 'call-1'],
+      ]);
+    });
+
+    it('drains only the changes matching the filter and keeps the rest in order', async () => {
+      await manager.forToolCall('call-1').add({ id: 'a', type: 'text', data: { content: 'a' } });
+      await manager.forToolCall('call-2').add({ id: 'b', type: 'text', data: { content: 'b' } });
+      await manager.add({ id: 'c', type: 'text', data: { content: 'c' } });
+      expect(
+        manager
+          .drainChanges((change) => change.tool_call_id === 'call-2')
+          .map((c) => c.attachment_id)
+      ).toEqual(['b']);
+      expect(manager.drainChanges().map((c) => c.attachment_id)).toEqual(['a', 'c']);
     });
 
     it('preserves insertion order across mixed mutations', async () => {
@@ -905,23 +930,6 @@ describe('AttachmentStateManager', () => {
       await manager.update(a.id, { data: { content: 'b' } });
       manager.delete(a.id);
       expect(manager.drainChanges().map((c) => c.kind)).toEqual(['added', 'updated', 'deleted']);
-    });
-
-    it('records nothing for hidden attachments (add / update / soft delete / permanentDelete)', async () => {
-      const hidden = await manager.add({ type: 'text', data: { content: 'a' }, hidden: true });
-      expect(manager.drainChanges()).toEqual([]);
-
-      await manager.update(hidden.id, { data: { content: 'b' } });
-      expect(manager.drainChanges()).toEqual([]);
-
-      manager.delete(hidden.id);
-      expect(manager.drainChanges()).toEqual([]);
-
-      // Re-create and try permanentDelete on an active hidden attachment.
-      const hidden2 = await manager.add({ type: 'text', data: { content: 'a' }, hidden: true });
-      manager.clearChanges();
-      manager.permanentDelete(hidden2.id);
-      expect(manager.drainChanges()).toEqual([]);
     });
 
     it('records a change if the update also unhides the attachment', async () => {
@@ -1166,6 +1174,125 @@ describe('AttachmentStateManager', () => {
       const mgr = createAttachmentStateManager(initial, { getTypeDefinition });
 
       expect(mgr.hasChanges()).toBe(false);
+    });
+  });
+
+  describe('with parent attachments', () => {
+    const parentAttachment: VersionedAttachment = {
+      id: 'parent-1',
+      type: 'text',
+      active: true,
+      description: 'Parent notes',
+      current_version: 2,
+      versions: [
+        {
+          version: 1,
+          data: { content: 'parent v1' },
+          created_at: '2026-01-01T00:00:00.000Z',
+          content_hash: 'hash-v1',
+          estimated_tokens: 10,
+        },
+        {
+          version: 2,
+          data: { content: 'parent v2' },
+          created_at: '2026-01-02T00:00:00.000Z',
+          content_hash: 'hash-v2',
+          estimated_tokens: 10,
+        },
+      ],
+    };
+
+    const createThreadManager = (
+      parentConversationAttachments: VersionedAttachment[] = [parentAttachment]
+    ) => createAttachmentStateManager([], { getTypeDefinition, parentConversationAttachments });
+
+    it("reads the parent's attachments", () => {
+      const mgr = createThreadManager();
+
+      expect(mgr.get('parent-1')?.data.data).toEqual({ content: 'parent v2' });
+      expect(mgr.get('parent-1', { version: 1 })?.data.data).toEqual({ content: 'parent v1' });
+      expect(mgr.getDiff('parent-1', 1, 2)?.change_type).toBe('update');
+      expect(mgr.resolveRefs([{ attachment_id: 'parent-1', version: 1 }])).toEqual([
+        expect.objectContaining({
+          id: 'parent-1',
+          version: expect.objectContaining({ data: { content: 'parent v1' } }),
+        }),
+      ]);
+      expect(mgr.forToolCall('call-1').get('parent-1')?.data.data).toEqual({
+        content: 'parent v2',
+      });
+    });
+
+    it('keeps them out of what the thread holds', () => {
+      const mgr = createThreadManager();
+
+      expect(mgr.getAll()).toEqual([]);
+      expect(mgr.getActive()).toEqual([]);
+      expect(mgr.getAttachmentRecord('parent-1')).toBeUndefined();
+      expect(mgr.getTotalTokenEstimate()).toBe(0);
+      expect(mgr.hasChanges()).toBe(false);
+    });
+
+    it('exposes them as read-only records, skipping the deleted ones in the active list', () => {
+      const mgr = createThreadManager([
+        parentAttachment,
+        { ...parentAttachment, id: 'parent-deleted', active: false },
+      ]);
+
+      expect(
+        mgr.getAttachmentRecord('parent-1', { includeParentConversation: true })
+      ).toMatchObject({ id: 'parent-1', readonly: true });
+      expect(
+        mgr.getAttachmentRecord('parent-deleted', { includeParentConversation: true })
+      ).toMatchObject({ active: false });
+      expect(mgr.getActive({ includeParentConversation: true }).map(({ id }) => id)).toEqual([
+        'parent-1',
+      ]);
+      expect(mgr.getAll({ includeParentConversation: true }).map(({ id }) => id)).toEqual([
+        'parent-1',
+        'parent-deleted',
+      ]);
+    });
+
+    it('refuses every write to them', async () => {
+      const mgr = createThreadManager();
+      const readOnly = /belongs to the parent conversation and is read-only/;
+
+      await expect(mgr.update('parent-1', { data: { content: 'changed' } })).rejects.toThrow(
+        readOnly
+      );
+      await expect(mgr.updateOrigin('parent-1', 'origin')).rejects.toThrow(readOnly);
+      expect(() => mgr.delete('parent-1')).toThrow(readOnly);
+      expect(() => mgr.restore('parent-1')).toThrow(readOnly);
+      expect(() => mgr.permanentDelete('parent-1')).toThrow(readOnly);
+      expect(() => mgr.rename('parent-1', 'Renamed')).toThrow(readOnly);
+
+      expect(
+        mgr.getAttachmentRecord('parent-1', { includeParentConversation: true })
+      ).toMatchObject({ description: 'Parent notes', current_version: 2 });
+      expect(mgr.getAll()).toEqual([]);
+      expect(mgr.hasChanges()).toBe(false);
+    });
+
+    it("prefers the thread's own attachment when the id is in both", async () => {
+      const mgr = createThreadManager();
+
+      await mgr.add({ id: 'parent-1', type: 'text', data: { content: 'thread' } });
+
+      expect(mgr.get('parent-1')?.data.data).toEqual({ content: 'thread' });
+      expect(mgr.getAll().map(({ id }) => id)).toEqual(['parent-1']);
+      expect(mgr.getAttachmentRecord('parent-1', { includeParentConversation: true })).toBe(
+        mgr.getAttachmentRecord('parent-1')
+      );
+      expect(mgr.getAll({ includeParentConversation: true })).toEqual(mgr.getAll());
+    });
+
+    it('does not mutate the attachments it was given', () => {
+      const parentConversationAttachments = [structuredClone(parentAttachment)];
+
+      createThreadManager(parentConversationAttachments);
+
+      expect(parentConversationAttachments).toEqual([parentAttachment]);
     });
   });
 });

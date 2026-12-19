@@ -6,7 +6,6 @@
  */
 
 import type { Reference } from '@kbn/content-management-utils';
-import type { SavedObjectCommon } from '@kbn/saved-objects-finder-plugin/common';
 import type { HttpStart } from '@kbn/core/public';
 import type {
   SharingSavedObjectProps,
@@ -14,17 +13,6 @@ import type {
   LensAttributesService,
 } from '@kbn/lens-common';
 import { LensDocumentService } from './persistence';
-
-export const savedObjectToEmbeddableAttributes = (
-  savedObject: SavedObjectCommon<LensSavedObjectAttributes>
-): LensSavedObjectAttributes => {
-  return {
-    ...savedObject.attributes,
-    visualizationType: savedObject.attributes.visualizationType ?? null,
-    state: savedObject.attributes.state as LensSavedObjectAttributes['state'],
-    references: savedObject.references,
-  };
-};
 
 export function getLensAttributeService(http: HttpStart): LensAttributesService {
   const lensDocumentService = new LensDocumentService(http);

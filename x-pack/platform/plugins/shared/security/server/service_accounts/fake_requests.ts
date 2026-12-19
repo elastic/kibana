@@ -11,6 +11,21 @@ import type { FakeRawRequest, Headers, KibanaRequest, Logger } from '@kbn/core/s
 import { kibanaRequestFactory } from '@kbn/core-http-server-utils';
 import { brandSpaceId, DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 
+import { ServiceAccountCredentialRefusedError } from './credential_refused_error';
+import type {
+  ServiceAccountCredentialRefreshErrorType,
+  ServiceAccountCredentialRefreshResult,
+  ServiceAccountCredentialRefreshTrigger,
+  ServiceAccountMetricsWorkload,
+  ServiceAccountsBackendType,
+  ServiceAccountsMetrics,
+  ServiceAccountTokenExchangeTrigger,
+} from './metrics';
+import {
+  getBindingCheckErrorType,
+  getTokenExchangeErrorType,
+  serviceAccountsMetrics,
+} from './metrics';
 import { ServiceAccountTokenExchangeError } from './token_exchange_error';
 
 /**
@@ -20,6 +35,15 @@ import { ServiceAccountTokenExchangeError } from './token_exchange_error';
  * that keeps failing right after minting is never re-minted in a tight loop.
  */
 export const SERVICE_ACCOUNT_TOKEN_RETRY_REUSE_MS = 10_000;
+
+/**
+ * Before a Kibana self call, a token younger than this share of its lifetime is reused even when it
+ * expires before the call's timeout. A timeout as long as a token lives (`kibana.request` and UIAM
+ * both use five minutes) would otherwise re-mint once every
+ * {@link SERVICE_ACCOUNT_TOKEN_RETRY_REUSE_MS}. The handler still gets at least the rest of the
+ * lifetime, four minutes of a UIAM token.
+ */
+export const SERVICE_ACCOUNT_TOKEN_SELF_CALL_REUSE_SHARE = 0.2;
 
 /**
  * After a transient mint failure, further mint attempts are suppressed
@@ -39,11 +63,26 @@ export const SERVICE_ACCOUNT_MINT_FAILURE_BACKOFF_MS = 5_000;
  */
 export type ServiceAccountMintInterceptor = (mint: () => Promise<string>) => Promise<string>;
 
+/** A credential minted for a service account bound fake request. */
+export interface ServiceAccountMintedToken {
+  token: string;
+  /**
+   * How long the token stays valid after it was minted, as reported by the backend that issued it.
+   * Omitted when the backend does not say.
+   */
+  expiresInMs?: number;
+}
+
 /** What a backend is told about the request it mints a credential for. */
 export interface ServiceAccountMintOptions {
   /** See {@link CreateServiceAccountFakeRequestParams.boundAt}. */
   boundAt?: string;
+  /** Why the credential is minted. Backends record it on their token exchange metrics. */
+  trigger: ServiceAccountTokenExchangeTrigger;
 }
+
+/** Why a bound request's credential is replaced. */
+export type ServiceAccountRefreshTrigger = ServiceAccountCredentialRefreshTrigger;
 
 export interface CreateServiceAccountFakeRequestParams {
   /** The ID of the service account the request should be bound to. */
@@ -70,6 +109,11 @@ export interface CreateServiceAccountFakeRequestParams {
    * made for it.
    */
   boundAt?: string;
+  /**
+   * The registered workload type the request runs, for the renewal and exchange metrics only. It
+   * is never sent upstream.
+   */
+  workload?: ServiceAccountMetricsWorkload;
 }
 
 /**
@@ -106,18 +150,46 @@ export const isTerminalMintFailure = (
   return false;
 };
 
+/**
+ * Classifies a renewal's final failure: by the exchange when the exchange threw it, else by the
+ * binding check the interceptor ran.
+ */
+const getRefreshErrorType = (
+  err: unknown,
+  { raisedByInterceptor, terminal }: { raisedByInterceptor: boolean; terminal: boolean }
+): ServiceAccountCredentialRefreshErrorType =>
+  raisedByInterceptor
+    ? getBindingCheckErrorType(err, { terminal })
+    : getTokenExchangeErrorType(err);
+
+/** Which metrics the registry records, so tests can give it their own. */
+type FakeRequestsMetrics = Pick<
+  ServiceAccountsMetrics,
+  'recordCredentialRefresh' | 'recordExchangeAttempts'
+>;
+
 interface ServiceAccountFakeRequestEntry {
   serviceAccountId: string;
   token: string;
   createdAt: number;
   mintedAt: number;
+  /** When {@link token} expires upstream, or `undefined` when its backend did not say. */
+  expiresAt?: number;
   /** Single-flight mint: concurrent refreshes await the same exchange instead of stampeding UIAM. */
   inflight?: Promise<string>;
   retryAt?: number;
   nonRetryableError?: Error;
+  /**
+   * Whether {@link nonRetryableError} is a renewal's refusal, which later callers count as
+   * `latched`, rather than the end of the request's lease.
+   */
+  refused?: boolean;
   maxLifetimeMs: number;
   mintInterceptor?: ServiceAccountMintInterceptor;
   boundAt?: string;
+  workload?: ServiceAccountMetricsWorkload;
+  /** Token exchanges started for the request so far, the initial mint and its retry included. */
+  exchangeAttempts: number;
 }
 
 /**
@@ -150,8 +222,10 @@ export class ServiceAccountFakeRequests {
     private readonly mintToken: (
       serviceAccountId: string,
       options: ServiceAccountMintOptions
-    ) => Promise<string>,
-    private readonly requestLifetimeMs: number
+    ) => Promise<ServiceAccountMintedToken>,
+    private readonly requestLifetimeMs: number,
+    private readonly backend: ServiceAccountsBackendType,
+    private readonly metrics: FakeRequestsMetrics = serviceAccountsMetrics
   ) {}
 
   async create({
@@ -160,6 +234,7 @@ export class ServiceAccountFakeRequests {
     maxLifetimeMs,
     mintInterceptor,
     boundAt,
+    workload,
   }: CreateServiceAccountFakeRequestParams): Promise<KibanaRequest> {
     if (maxLifetimeMs !== undefined && !(maxLifetimeMs > 0)) {
       throw new Error(
@@ -175,7 +250,17 @@ export class ServiceAccountFakeRequests {
       );
     }
 
-    const token = await this.mintWithInterceptor(serviceAccountId, { boundAt }, mintInterceptor);
+    let exchangeAttempts = 0;
+    const { token, expiresAt } = await this.mintWithInterceptor(
+      serviceAccountId,
+      { boundAt, trigger: 'initial' },
+      mintInterceptor,
+      {
+        onAttempt: () => {
+          exchangeAttempts++;
+        },
+      }
+    );
 
     // The lowercase `authorization` key is load-bearing: the ES client derives a fake request's
     // credential by picking exact lowercased keys off its headers, so any other casing would
@@ -196,9 +281,12 @@ export class ServiceAccountFakeRequests {
       token,
       createdAt: now,
       mintedAt: now,
+      expiresAt,
       maxLifetimeMs: maxLifetimeMs ?? this.requestLifetimeMs,
       mintInterceptor,
       boundAt,
+      workload,
+      exchangeAttempts,
     });
 
     this.logger.debug(`Created a fake request bound to service account ${serviceAccountId}`);
@@ -207,6 +295,15 @@ export class ServiceAccountFakeRequests {
 
   isServiceAccountRequest(request: KibanaRequest): boolean {
     return this.registry.has(request);
+  }
+
+  /**
+   * Whether the request is registered and its `authorization` header still carries the token this
+   * registry issued for it. Only then may its credential be replaced or vouched for.
+   */
+  carriesIssuedToken(request: KibanaRequest): boolean {
+    const entry = this.registry.get(request);
+    return entry !== undefined && hasIssuedToken(request, entry);
   }
 
   /**
@@ -222,7 +319,7 @@ export class ServiceAccountFakeRequests {
 
     // The headers are mutable in place, so a swapped credential would otherwise still be vouched
     // for as the service account while Elasticsearch authenticates someone else.
-    if (request.headers.authorization !== `Bearer ${entry.token}`) {
+    if (!hasIssuedToken(request, entry)) {
       this.logger.error(
         `Authorization header on a fake request bound to service account [${entry.serviceAccountId}] ` +
           `was replaced; refusing to identify the request as that service account.`
@@ -238,62 +335,92 @@ export class ServiceAccountFakeRequests {
    * the current token is older, a replacement is minted (single-flight) and the request's
    * `authorization` header is updated in place. Throws when the request is not bound to a service
    * account, when its lease has expired, when minting fails, or while mint failures are being
-   * backed off.
+   * backed off. `trigger` says why the caller needs the token, for the token exchange metrics.
    */
-  async ensureFreshToken(request: KibanaRequest, maxAgeMs: number): Promise<string> {
+  async ensureFreshToken(
+    request: KibanaRequest,
+    maxAgeMs: number,
+    trigger: ServiceAccountRefreshTrigger
+  ): Promise<string> {
     const entry = this.registry.get(request);
     if (!entry) {
       throw new Error('The provided request is not bound to a service account.');
     }
+    const record = (
+      result: ServiceAccountCredentialRefreshResult,
+      errorType?: ServiceAccountCredentialRefreshErrorType
+    ) => this.recordRefresh(entry, trigger, result, errorType);
 
     if (entry.nonRetryableError) {
+      // An expired lease is not a renewal's outcome, so a caller that hits it is not counted.
+      if (entry.refused) {
+        record('latched');
+      }
       throw entry.nonRetryableError;
     }
 
     this.ensureWithinLifetime(entry);
 
     if (entry.inflight) {
+      // Counted once, however the renewal it waits on ends. The caller that started it counts that.
+      record('joined');
       return await entry.inflight;
     }
 
     const now = Date.now();
     if (entry.retryAt !== undefined && now < entry.retryAt) {
+      record('backoff');
       throw new Error(
         'A recent attempt to mint a service account token failed; refusing to retry yet.'
       );
     }
 
     if (now - entry.mintedAt < maxAgeMs) {
+      record('reused');
       return entry.token;
     }
 
     // Remembers the exchange's own failure, if any, so the interceptor's failures can be told
     // apart from it below: the two are retried under different rules.
     let exchangeFailure: { error: unknown } | undefined;
+    // A lease that ends while the replacement is minted fails the renewal, but is not its outcome.
+    let leaseExpired = false;
 
     entry.inflight = this.mintWithInterceptor(
       entry.serviceAccountId,
-      { boundAt: entry.boundAt },
+      { boundAt: entry.boundAt, trigger },
       entry.mintInterceptor,
       {
         onExchangeFailure: (error) => {
           exchangeFailure = { error };
         },
+        // A workload that ended while the first try was out needs no new credential.
+        canRetry: () => this.registry.get(request) === entry,
+        onAttempt: () => {
+          entry.exchangeAttempts++;
+        },
       }
     )
-      .then((token) => {
+      .then(({ token, expiresAt }) => {
         this.ensureStillRegistered(request, entry);
-        this.ensureWithinLifetime(entry);
+        try {
+          this.ensureWithinLifetime(entry);
+        } catch (err) {
+          leaseExpired = true;
+          throw err;
+        }
 
         // Registry-owned fake requests share mutable raw headers, so subsequent scoped clients
         // observe this replacement despite KibanaRequest exposing the headers as readonly.
         (request.headers as Record<string, string>).authorization = `Bearer ${token}`;
         entry.token = token;
         entry.mintedAt = Date.now();
+        entry.expiresAt = expiresAt;
         entry.retryAt = undefined;
         this.logger.debug(
           `Replaced the token of a fake request bound to service account ${entry.serviceAccountId}`
         );
+        record('minted');
         return token;
       })
       .catch((err) => {
@@ -307,7 +434,8 @@ export class ServiceAccountFakeRequests {
           entry.mintInterceptor !== undefined &&
           !(exchangeFailure !== undefined && err === exchangeFailure.error);
 
-        if (isTerminalMintFailure(err, { raisedByInterceptor })) {
+        const terminal = isTerminalMintFailure(err, { raisedByInterceptor });
+        if (terminal) {
           entry.nonRetryableError =
             err instanceof Error
               ? err
@@ -317,6 +445,13 @@ export class ServiceAccountFakeRequests {
             err instanceof ServiceAccountTokenExchangeError ? err.retryAfterMs : 0;
           entry.retryAt =
             Date.now() + Math.max(SERVICE_ACCOUNT_MINT_FAILURE_BACKOFF_MS, retryAfterMs);
+        }
+        if (!leaseExpired) {
+          entry.refused = terminal;
+          record(
+            terminal ? 'refused' : 'failed',
+            getRefreshErrorType(err, { raisedByInterceptor, terminal })
+          );
         }
         this.logger.warn(
           `Failed to replace the token of a fake request bound to service account ${
@@ -333,32 +468,147 @@ export class ServiceAccountFakeRequests {
   }
 
   /**
+   * Refreshes a token before it is handed to a caller that cannot renew it, aiming to cover
+   * `validForMs` without promising validity beyond the token's own lifetime.
+   *
+   * A token is reused while it is younger than {@link SERVICE_ACCOUNT_TOKEN_SELF_CALL_REUSE_SHARE}
+   * of its lifetime, and never for less than {@link SERVICE_ACCOUNT_TOKEN_RETRY_REUSE_MS}. An older
+   * token is reused only when its reported expiry covers the call. A token of unknown lifetime only
+   * gets the shorter window, since there is no lifetime to take a share of.
+   *
+   * A token that is reused is returned without any other check, even when the request can no
+   * longer mint: an issued token keeps its upstream expiry. Otherwise, throws
+   * {@link ServiceAccountCredentialRefusedError} when the request will never get a replacement or
+   * was released while one was minted, and whatever {@link ensureFreshToken} throws when a
+   * replacement failed for now.
+   */
+  async refreshTokenBeforeUse(request: KibanaRequest, validForMs: number): Promise<string> {
+    const entry = this.registry.get(request);
+    if (!entry) {
+      throw new Error('The provided request is not bound to a service account.');
+    }
+
+    const now = Date.now();
+    const reuseWindowMs =
+      entry.expiresAt === undefined
+        ? SERVICE_ACCOUNT_TOKEN_RETRY_REUSE_MS
+        : Math.max(
+            SERVICE_ACCOUNT_TOKEN_RETRY_REUSE_MS,
+            (entry.expiresAt - entry.mintedAt) * SERVICE_ACCOUNT_TOKEN_SELF_CALL_REUSE_SHARE
+          );
+    if (
+      now - entry.mintedAt <= reuseWindowMs ||
+      (entry.expiresAt !== undefined && entry.expiresAt - now >= validForMs)
+    ) {
+      this.recordRefresh(entry, 'self_call', 'reused');
+      return entry.token;
+    }
+
+    let token: string;
+    try {
+      // The reuse window has elapsed, and the token's lifetime is insufficient or unknown.
+      token = await this.ensureFreshToken(request, 0, 'self_call');
+    } catch (err) {
+      if (this.registry.get(request) !== entry || entry.nonRetryableError) {
+        throw new ServiceAccountCredentialRefusedError();
+      }
+      throw err;
+    }
+
+    // A release strips the credential the call was started with. Sending the call anyway would
+    // run it with no credential at all, so it fails instead.
+    if (this.registry.get(request) !== entry) {
+      throw new ServiceAccountCredentialRefusedError();
+    }
+    return token;
+  }
+
+  /**
    * Drops the request from the registry and strips its credential.
    * Idempotent; returns whether the request was registered.
    */
   release(request: KibanaRequest): boolean {
-    const released = this.registry.delete(request);
-    if (released) {
-      // Same shared raw headers as the refresh path writes to, so every scoped client derived from
-      // this request loses the credential at once.
-      delete (request.headers as Record<string, string>).authorization;
-      this.logger.debug('Released a service account bound fake request');
+    const entry = this.registry.get(request);
+    if (!entry) {
+      return false;
     }
-    return released;
+
+    this.registry.delete(request);
+    // Same shared raw headers as the refresh path writes to, so every scoped client derived from
+    // this request loses the credential at once.
+    delete (request.headers as Record<string, string>).authorization;
+    this.logger.debug('Released a service account bound fake request');
+    // Recorded once the credential is gone, so a failure to record cannot keep it in place.
+    this.metrics.recordExchangeAttempts({
+      backend: this.backend,
+      workload: entry.workload,
+      attempts: entry.exchangeAttempts,
+    });
+    return true;
   }
 
-  private mintWithInterceptor(
+  private async mintWithInterceptor(
     serviceAccountId: string,
     options: ServiceAccountMintOptions,
     mintInterceptor?: ServiceAccountMintInterceptor,
-    { onExchangeFailure }: { onExchangeFailure?: (error: unknown) => void } = {}
-  ): Promise<string> {
-    const mint = () =>
-      this.mintToken(serviceAccountId, options).catch((error) => {
+    {
+      onExchangeFailure,
+      canRetry = () => true,
+      onAttempt,
+    }: {
+      onExchangeFailure?: (error: unknown) => void;
+      canRetry?: () => boolean;
+      /** Called as each exchange starts, the immediate retry included. */
+      onAttempt?: () => void;
+    } = {}
+  ): Promise<{ token: string; expiresAt?: number }> {
+    // The interceptor contract deals in plain tokens, so the expiry of the one it returns is kept
+    // aside rather than threaded through it.
+    let minted: { token: string; expiresAt?: number } | undefined;
+    const mint = async () => {
+      // The lifetime is counted from before the exchange was sent, not from when it answered: the
+      // token was issued somewhere in between, and erring early never overstates what is left.
+      const requestedAt = Date.now();
+      onAttempt?.();
+      try {
+        const { token, expiresInMs } = await this.mintToken(serviceAccountId, options);
+        minted = { token, expiresAt: toExpiresAt(requestedAt, expiresInMs) };
+        return token;
+      } catch (error) {
         onExchangeFailure?.(error);
         throw error;
-      });
-    return mintInterceptor ? mintInterceptor(mint) : mint();
+      }
+    };
+
+    const attempt = () => (mintInterceptor ? mintInterceptor(mint) : mint());
+    // A connection that Kibana could not open, for example after a blocked event loop, usually
+    // works on a second try. The retry goes through the interceptor again, so a binding that
+    // changed in the meantime is still checked.
+    const token = await attempt().catch((error) => {
+      if (!(error instanceof ServiceAccountTokenExchangeError && error.notSent && canRetry())) {
+        throw error;
+      }
+      this.logger.debug(
+        `Retrying the token exchange for service account ${serviceAccountId} that was not sent`
+      );
+      return attempt();
+    });
+    return { token, expiresAt: token === minted?.token ? minted.expiresAt : undefined };
+  }
+
+  private recordRefresh(
+    { workload }: ServiceAccountFakeRequestEntry,
+    trigger: ServiceAccountRefreshTrigger,
+    result: ServiceAccountCredentialRefreshResult,
+    errorType?: ServiceAccountCredentialRefreshErrorType
+  ): void {
+    this.metrics.recordCredentialRefresh({
+      backend: this.backend,
+      workload,
+      trigger,
+      result,
+      errorType,
+    });
   }
 
   private ensureStillRegistered(
@@ -388,3 +638,9 @@ export class ServiceAccountFakeRequests {
     }
   }
 }
+
+const toExpiresAt = (requestedAt: number, expiresInMs: number | undefined): number | undefined =>
+  expiresInMs !== undefined && expiresInMs > 0 ? requestedAt + expiresInMs : undefined;
+
+const hasIssuedToken = (request: KibanaRequest, entry: ServiceAccountFakeRequestEntry): boolean =>
+  request.headers.authorization === `Bearer ${entry.token}`;

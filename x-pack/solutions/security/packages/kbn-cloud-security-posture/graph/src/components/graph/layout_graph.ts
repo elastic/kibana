@@ -9,7 +9,7 @@ import { graphlib, layout } from '@dagrejs/dagre';
 import type { Node, Edge } from '@xyflow/react';
 import type { EdgeViewModel, NodeViewModel, Size } from '../types';
 import { getStackNodeStyle } from '../node/styles';
-import { isEntityNode, isConnectorNode, isStackNode, isStackedLabel } from '../utils';
+import { isEntityNode, isConnectorNode, isStackNode, isOutsideConnectorGroup } from '../utils';
 import {
   GRID_SIZE,
   STACK_NODE_VERTICAL_PADDING,
@@ -103,14 +103,18 @@ export const layoutGraph = (
 
   layout(g);
 
+  const dagreY = new Map(g.nodes().map((id) => [id, (g.node(id) as DagrePositionedNode).y]));
+
   alignNodesCenterInPlace(
     g,
     (nodeId: string) => {
       const node = nodesById[nodeId].data;
-      return node && isStackedLabel(node);
+      return node && isOutsideConnectorGroup(node);
     },
     nodesById
   );
+
+  separateNodesInColumns(g, dagreY);
 
   const layoutedNodes = nodes.map((node) => {
     // For stacked nodes, we want to keep the original position relative to the parent
@@ -426,16 +430,18 @@ const handleMultipleParents = (
  * vertically centered on the parent.
  */
 const handleSingleParent = (helpers: GraphHelpers, currNode: string, parent: string): void => {
-  const { g, filter, Y, Height, setY, prevNodeY } = helpers;
+  const { g, filter, Y, setY, prevNodeY } = helpers;
   const currY = Y(currNode);
   const siblings = getFilteredSuccessors(g, parent, filter);
 
   if (siblings.length > 1) {
     prevNodeY[currNode] = currY;
   } else {
-    const newY = Y(parent) - Height(currNode) / 2;
+    // Dagre's y is the node centre, so aligning on the parent's y centres the node on it.
+    // Subtracting half the node height here shifted the whole single-child chain above it up,
+    // which could pull a fan-out target into its sibling.
     prevNodeY[currNode] = currY;
-    setY(currNode, snapped(newY));
+    setY(currNode, snapped(Y(parent)));
   }
 };
 
@@ -473,6 +479,37 @@ const alignNodesCenterInPlace = (
       handleSingleChild(helpers, currNode, children[0]);
     } else {
       handleNoChildren(helpers, currNode);
+    }
+  }
+};
+
+/**
+ * Pushes apart nodes of the same column (rank) that alignment moved closer than their heights.
+ *
+ * Alignment centres each node on its children or parents without looking at the other nodes of
+ * its column, so it can move a node onto its neighbour. Nodes keep Dagre's top-to-bottom order,
+ * and each one is moved down only as far as needed to clear the one above it.
+ */
+const separateNodesInColumns = (g: graphlib.Graph, dagreY: ReadonlyMap<string, number>): void => {
+  const node = (id: string) => g.node(id) as DagrePositionedNode;
+  const columns = new Map<number, string[]>();
+
+  for (const id of g.nodes()) {
+    const { x } = node(id);
+    columns.set(x, [...(columns.get(x) ?? []), id]);
+  }
+
+  for (const column of columns.values()) {
+    column.sort((a, b) => (dagreY.get(a) ?? node(a).y) - (dagreY.get(b) ?? node(b).y));
+
+    for (let index = 1; index < column.length; index++) {
+      const above = node(column[index - 1]);
+      const current = node(column[index]);
+      const minY = above.y + (above.height + current.height) / 2 + GRID_SIZE_OFFSET;
+
+      if (current.y < minY) {
+        current.y = snapped(minY, 'ceil');
+      }
     }
   }
 };
@@ -535,6 +572,6 @@ function analyzeSiblings(
   return { lastSiblingInfo, firstSiblingInfo };
 }
 
-const snapped = (value: number, method: 'round' | 'floor' = 'round'): number => {
+const snapped = (value: number, method: 'round' | 'floor' | 'ceil' = 'round'): number => {
   return Math[method](value / GRID_SIZE_OFFSET) * GRID_SIZE_OFFSET;
 };

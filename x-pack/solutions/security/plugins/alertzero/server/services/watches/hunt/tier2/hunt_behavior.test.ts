@@ -10,10 +10,17 @@ import type { ElasticsearchClient } from '@kbn/core/server';
 import type { ScopedModel } from '@kbn/agent-builder-server';
 import { executeEsql, generateEsql } from '@kbn/agent-builder-genai-utils';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
+import { HUNT_HIT_NAME_MAX, HuntBehaviorResponse } from '@kbn/alertzero-common';
 import type { HuntBehaviorModels } from '../types';
 import { huntBehavior } from './hunt_behavior';
+import {
+  HUNT_EXTRACTION_ENVIRONMENT_CONTEXT_MAX_CHARS,
+  HUNT_EXTRACTION_REPORT_TEXT_MAX_CHARS,
+} from '../common/hunt_prompt_templates';
 import { ESQL_GENERATION_INSTRUCTIONS } from './extraction_contract';
 import { buildMitreCatalog } from './mitre_catalog';
+import { getPendingTechniqueIds } from './pending_technique_ids';
+import { getSearchedTechniqueIds } from './searched_technique_ids';
 import { UNGROUNDED_QUERY_FIXTURES } from './ungrounded_query_fixtures';
 
 /**
@@ -59,7 +66,7 @@ const generateEsqlMock = generateEsql as jest.MockedFunction<typeof generateEsql
 const executeEsqlMock = executeEsql as jest.MockedFunction<typeof executeEsql>;
 
 const GROUNDED_ESQL =
-  'FROM logs-aws.cloudtrail-*\n| WHERE aws.cloudtrail.event_name == "AssumeRole"\n| KEEP host.name, user.name\n| LIMIT 100';
+  'FROM logs-aws.cloudtrail-*\n| WHERE aws.cloudtrail.event_name == "AssumeRole" AND source.ip == "203.0.113.7"\n| KEEP host.name, user.name\n| LIMIT 100';
 const T1566_ESQL = 'FROM logs-aws.*\n| WHERE email.from.address == "evil@example.com"\n| LIMIT 10';
 
 // Report text the fixtures' quotes and generated-query literals are drawn from, so the
@@ -114,11 +121,51 @@ const executeParams = {
   row_limit: 25,
 };
 
+const linkedExecuteParams = {
+  ...executeParams,
+  iocs: [
+    { type: 'ip', value: '203.0.113.7' },
+    { type: 'email', value: 'evil@example.com' },
+  ],
+};
+
 describe('huntBehavior', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     generateByTechnique({ 'T1078.004': GROUNDED_ESQL, T1566: T1566_ESQL });
     executeEsqlMock.mockResolvedValue({ columns: [], values: [] });
+  });
+
+  it('clamps extraction template variables to the gateway bounds', async () => {
+    const chatComplete = jest.fn().mockResolvedValue({ content: '{"candidates":[]}' });
+    const extraction = {
+      chatModel: { withStructuredOutput: jest.fn() },
+      inferenceClient: { chatComplete },
+      connector: {
+        connectorId: 'daybreak',
+        metadata: { capabilities: { templates: { policy: 'required' } } },
+      },
+    } as unknown as ScopedModel;
+    const esql = {
+      chatModel: { withStructuredOutput: jest.fn() },
+      inferenceClient: { chatComplete: jest.fn() },
+      connector: { connectorId: 'frontier', metadata: {} },
+    } as unknown as ScopedModel;
+
+    await huntBehavior({ extraction, esql }, logger, {
+      text: 'A'.repeat(HUNT_EXTRACTION_REPORT_TEXT_MAX_CHARS + 50),
+      article_context: {
+        sample_events: ['E'.repeat(HUNT_EXTRACTION_ENVIRONMENT_CONTEXT_MAX_CHARS)],
+      },
+    });
+
+    const variables = chatComplete.mock.calls[0][0].template.variables;
+    expect(variables.report_text).toHaveLength(HUNT_EXTRACTION_REPORT_TEXT_MAX_CHARS);
+    expect(variables.environment_context.length).toBeLessThanOrEqual(
+      HUNT_EXTRACTION_ENVIRONMENT_CONTEXT_MAX_CHARS
+    );
+    expect(variables.environment_context).toContain('E');
+    expect(chatComplete.mock.calls[0][0].template.id).toBe('.hunt-behavior-extraction');
   });
 
   it('returns no_behaviors_found when LLM extracts nothing', async () => {
@@ -171,6 +218,24 @@ describe('huntBehavior', () => {
     );
   });
 
+  it('marks absent technique IDs as catalog_unavailable when catalog is degraded', async () => {
+    const { getMitreCatalog } = jest.requireMock('./mitre_catalog');
+    getMitreCatalog.mockResolvedValueOnce({ ...enterpriseCatalog, degraded: true });
+    const model = buildMockModel([
+      { technique_id: 'T1566', evidence_quote: 'spear phishing used', llm_confidence: 0.9 },
+      { technique_id: 'T9999', evidence_quote: 'fictional', llm_confidence: 0.9 },
+    ]);
+    const result = await huntBehavior(model, logger, { text: REPORT_TEXT });
+    expect(result.incomplete).toContainEqual(
+      expect.objectContaining({
+        reason: 'catalog_unavailable',
+        technique_id: 'T9999',
+        detail: expect.stringContaining('degraded'),
+      })
+    );
+    expect(result.incomplete?.some((i) => i.reason === 'unknown_technique_id')).toBe(false);
+  });
+
   it('skips extraction and reports one report-level catalog_unavailable gap when the catalog is empty', async () => {
     const { getMitreCatalog } = jest.requireMock('./mitre_catalog');
     getMitreCatalog.mockResolvedValueOnce({
@@ -192,6 +257,26 @@ describe('huntBehavior', () => {
     ]);
     expect(result.incomplete?.[0].technique_id).toBeUndefined();
     expect(warnMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports catalog_disabled when the MITRE data client is not available', async () => {
+    const { getMitreCatalog } = jest.requireMock('./mitre_catalog');
+    getMitreCatalog.mockResolvedValueOnce({
+      techniqueById: new Map(),
+      subtechniqueById: new Map(),
+      unavailableReason: 'no_client',
+    });
+    const model = buildMockModel([
+      { technique_id: 'T1566', evidence_quote: 'spear phishing used', llm_confidence: 0.9 },
+    ]);
+    const result = await huntBehavior(model, logger, { text: REPORT_TEXT });
+    expect(model.extraction.chatModel.withStructuredOutput).not.toHaveBeenCalled();
+    expect(result.status).toBe('no_behaviors_validated');
+    expect(result.behaviors).toHaveLength(0);
+    expect(result.incomplete).toEqual([
+      expect.objectContaining({ reason: 'catalog_disabled', detail: expect.any(String) }),
+    ]);
+    expect(result.incomplete?.[0].technique_id).toBeUndefined();
   });
 
   it('loads the catalog before calling the extraction model', async () => {
@@ -411,6 +496,49 @@ describe('huntBehavior', () => {
     expect(additionalContext).toContain('the report body');
   });
 
+  it('includes an ADJUDICATED OUT block only when excluded_iocs is non-empty', async () => {
+    await huntBehavior(
+      buildMockModel([t1078Candidate]),
+      logger,
+      { text: REPORT_TEXT, iocs: [{ type: 'ip', value: '203.0.113.7' }] },
+      esClient
+    );
+    expect(generateEsqlMock.mock.calls[0][0].additionalContext).not.toContain('ADJUDICATED OUT');
+
+    generateEsqlMock.mockClear();
+    generateByTechnique({ 'T1078.004': GROUNDED_ESQL });
+    await huntBehavior(
+      buildMockModel([t1078Candidate]),
+      logger,
+      {
+        text: REPORT_TEXT,
+        iocs: [{ type: 'hash', value: 'abc12345' }],
+        excluded_iocs: [{ type: 'ip', value: '169.254.169.254' }],
+      },
+      esClient
+    );
+    const { additionalContext } = generateEsqlMock.mock.calls[0][0];
+    expect(additionalContext).toContain('--- ADJUDICATED OUT (do not hunt these values) ---');
+    expect(additionalContext).toContain('ip: 169.254.169.254');
+  });
+
+  it('caps the ADJUDICATED OUT block at 30 excluded IOCs', async () => {
+    const excludedIocs = Array.from({ length: 40 }, (_, i) => ({
+      type: 'ip',
+      value: `203.0.113.${i}`,
+    }));
+    await huntBehavior(
+      buildMockModel([t1078Candidate]),
+      logger,
+      { text: REPORT_TEXT, excluded_iocs: excludedIocs },
+      esClient
+    );
+    const { additionalContext } = generateEsqlMock.mock.calls[0][0];
+    expect(additionalContext).toContain('ip: 203.0.113.0');
+    expect(additionalContext).toContain('ip: 203.0.113.29');
+    expect(additionalContext).not.toContain('ip: 203.0.113.30');
+  });
+
   it('bounds the sample-events section in aggregate at the schema max of 50 events', async () => {
     // Each event is independently capped at 2048 chars by the schema (`max_tier2_sample_events`'s
     // own ceiling); unbounded in aggregate, 50 of them is ~100 KB repeated into every one of up
@@ -516,6 +644,535 @@ describe('huntBehavior', () => {
     expect(result.behaviors[0].execution).toEqual({ executed: false, row_count: 0, hit: false });
   });
 
+  describe('report link', () => {
+    type Behavior = Awaited<ReturnType<typeof huntBehavior>>['behaviors'][number];
+    type EsqlResponse = Awaited<ReturnType<typeof executeEsql>>;
+
+    const INDEX = 'logs-aws.cloudtrail-default';
+    const hostUserColumns = [col('_id'), col('_index'), col('host.name'), col('user.name')];
+    const row = (id: string, host: string | null, user: string | null) => [id, INDEX, host, user];
+    const matchedRows = {
+      columns: hostUserColumns,
+      values: [row('doc-1', 'build-host', 'svc-deploy'), row('doc-2', 'web-host', 'alice')],
+    };
+    const onIndicatorHost = { columns: hostUserColumns, values: [row('doc-9', 'db-host', 'root')] };
+    const noRows = { columns: [], values: [] };
+    const idOnly = (id: string) => ({
+      columns: [col('_id'), col('_index')],
+      values: [[id, INDEX]],
+    });
+    const emailIoc = { type: 'email', value: 'evil@example.com' };
+    const indicatorHost = { article_context: { indicator_hosts: ['db-host'] } };
+    const secondLookFails = new Error('second look failed');
+
+    const hunt = (params: Record<string, unknown> = {}, candidate = t1078Candidate) =>
+      huntBehavior(buildMockModel([candidate]), logger, { ...executeParams, ...params }, esClient);
+    const tied = (rowCount: number, extra = {}) => ({
+      executed: true,
+      row_count: rowCount,
+      hit: true,
+      ...extra,
+    });
+    const untied = (rowCount = 2, extra = {}) => ({
+      executed: true,
+      row_count: rowCount,
+      hit: false,
+      inconclusive_reason: 'unlinked_to_report',
+      ...extra,
+    });
+    const hitIds = ({ hits }: Behavior) => hits?.map(({ id }) => id);
+    const reasonsOf = (result: Awaited<ReturnType<typeof huntBehavior>>) =>
+      result.incomplete?.map(({ reason }) => reason);
+
+    const isNarrowed = (filter: unknown) => JSON.stringify(filter).includes('host.name');
+    /** Answers the query as written with `all`, and the one held to indicator assets with `narrowed`. */
+    const answer = (all: EsqlResponse, narrowed: EsqlResponse | Error) =>
+      executeEsqlMock.mockImplementation(async ({ filter }) => {
+        if (!isNarrowed(filter)) return all;
+        if (narrowed instanceof Error) throw narrowed;
+        return narrowed;
+      });
+
+    it('records a match nothing ties to the report as a gap to retry, not a hit', async () => {
+      executeEsqlMock.mockResolvedValue(matchedRows);
+      const result = await hunt();
+      const [behavior] = result.behaviors;
+
+      expect(behavior.execution).toEqual(untied());
+      expect(result.has_hit).toBe(false);
+      expect(behavior.affected_hosts).toBeUndefined();
+      expect(behavior.affected_users).toBeUndefined();
+      expect(behavior.hits).toBeUndefined();
+      expect(result.incomplete).toContainEqual(
+        expect.objectContaining({ reason: 'unlinked_to_report', technique_id: 'T1078.004' })
+      );
+      expect(getSearchedTechniqueIds(result)).toEqual([]);
+      expect(getPendingTechniqueIds(result)).toEqual(['T1078.004']);
+      expect(behavior.unlinked_match).toEqual({
+        hosts: ['build-host', 'web-host'],
+        users: ['svc-deploy', 'alice'],
+        hits: [
+          { id: 'doc-1', index: INDEX, host: 'build-host', user: 'svc-deploy', fields: {} },
+          { id: 'doc-2', index: INDEX, host: 'web-host', user: 'alice', fields: {} },
+        ],
+      });
+    });
+
+    it('does not end a retry with no gap for a match an earlier run could not tie to the report', async () => {
+      // The earlier run left T1078.004 not tied and another technique retryable. This run's
+      // extraction names only the other one.
+      const result = await hunt({ pending_technique_ids: ['T1078.004', 'T1566'] }, t1566Candidate);
+      expect(result.incomplete).toEqual([expect.objectContaining({ technique_id: 'T1078.004' })]);
+    });
+
+    it.each([
+      {
+        name: 'a query that filters on only a piece of an extracted IOC',
+        params: { iocs: [emailIoc] },
+        query:
+          'FROM logs-aws.cloudtrail-*\n| WHERE aws.cloudtrail.event_name == "AssumeRole" AND user.name LIKE "*evil*"\n| KEEP host.name, user.name\n| LIMIT 100',
+      },
+      {
+        name: 'rows on a host or user IOC Hunt saw without an indicator match',
+        params: {
+          article_context: { affected_hosts: ['WEB-HOST'], affected_users: ['svc-deploy'] },
+        },
+        query: GROUNDED_ESQL,
+      },
+      {
+        name: 'rows by an indicator user on a host IOC Hunt did not match',
+        params: { article_context: { indicator_users: ['svc-deploy', 'alice'] } },
+        query: GROUNDED_ESQL,
+      },
+    ])('does not count the hit for $name', async ({ params, query }) => {
+      generateByTechnique({ 'T1078.004': query });
+      executeEsqlMock.mockResolvedValue(matchedRows);
+      const result = await hunt(params);
+
+      expect(result.behaviors[0].execution).toEqual(untied());
+      expect(result.has_hit).toBe(false);
+    });
+
+    it.each([
+      {
+        name: 'the query filters on an extracted IOC',
+        candidate: t1566Candidate,
+        rows: matchedRows,
+        params: { iocs: [emailIoc] },
+        execution: tied(2),
+        ids: ['doc-1', 'doc-2'],
+        hosts: ['build-host', 'web-host'],
+      },
+      {
+        name: 'a host IOC Hunt matched an indicator on, and only its rows',
+        candidate: t1078Candidate,
+        rows: matchedRows,
+        params: {
+          article_context: {
+            affected_hosts: ['WEB-HOST', 'build-host'],
+            indicator_hosts: ['WEB-HOST'],
+          },
+        },
+        execution: tied(1),
+        ids: ['doc-2'],
+        hosts: ['web-host'],
+      },
+      {
+        name: 'an indicator host alone ties one row',
+        candidate: t1078Candidate,
+        rows: matchedRows,
+        params: { article_context: { indicator_hosts: ['WEB-HOST'] } },
+        execution: tied(1),
+        ids: ['doc-2'],
+        hosts: ['web-host'],
+      },
+      {
+        name: 'a row with no host is by a user IOC Hunt matched an indicator on',
+        candidate: t1078Candidate,
+        rows: {
+          columns: hostUserColumns,
+          values: [row('doc-1', null, 'svc-deploy'), row('doc-2', 'web-host', 'alice')],
+        },
+        params: { article_context: { indicator_users: ['svc-deploy'] } },
+        execution: tied(1),
+        ids: ['doc-1'],
+        hosts: undefined,
+      },
+    ])('counts the hit and records no unlinked rows when $name', async (c) => {
+      executeEsqlMock.mockResolvedValue(c.rows);
+      const result = await hunt(c.params, c.candidate);
+      const [behavior] = result.behaviors;
+
+      expect(behavior.execution).toEqual(c.execution);
+      expect(result.has_hit).toBe(true);
+      expect(hitIds(behavior)).toEqual(c.ids);
+      expect(behavior.affected_hosts).toEqual(c.hosts);
+      expect(behavior.unlinked_match).toBeUndefined();
+    });
+
+    describe('when the returned rows cannot settle the link', () => {
+      it.each([
+        {
+          name: 'looks past the row cap for a match on a host IOC Hunt matched',
+          all: matchedRows,
+          narrowed: onIndicatorHost,
+          params: { ...indicatorHost, row_limit: 2 },
+          hosts: ['db-host'],
+        },
+        {
+          name: 'finds the match when the query returns no host or user column',
+          all: idOnly('doc-1'),
+          narrowed: idOnly('doc-9'),
+          params: indicatorHost,
+          hosts: undefined,
+        },
+      ])('$name', async ({ all, narrowed, params, hosts }) => {
+        answer(all, narrowed);
+        const [behavior] = (await hunt(params)).behaviors;
+
+        expect(behavior.execution).toEqual(tied(1));
+        expect(hitIds(behavior)).toEqual(['doc-9']);
+        expect(behavior.affected_hosts).toEqual(hosts);
+      });
+
+      it('holds the second look to the hosts and host-less users IOC Hunt matched', async () => {
+        answer(matchedRows, noRows);
+        await hunt({
+          article_context: { indicator_hosts: ['db-host'], indicator_users: ['svc-deploy'] },
+          row_limit: 2,
+        });
+        const filters = executeEsqlMock.mock.calls.map(([{ filter }]) => filter);
+        expect(filters).toHaveLength(2);
+        expect(filters[1]).toEqual({
+          bool: {
+            filter: [
+              filters[0],
+              {
+                bool: {
+                  should: [
+                    { term: { 'host.name': { value: 'db-host', case_insensitive: true } } },
+                    {
+                      bool: {
+                        must_not: [{ exists: { field: 'host.name' } }],
+                        should: [
+                          {
+                            term: { 'user.name': { value: 'svc-deploy', case_insensitive: true } },
+                          },
+                        ],
+                        minimum_should_match: 1,
+                      },
+                    },
+                  ],
+                  minimum_should_match: 1,
+                },
+              },
+            ],
+          },
+        });
+      });
+
+      it('reports the match as not tied when no host IOC Hunt matched has one', async () => {
+        answer(matchedRows, noRows);
+        const result = await hunt({ ...indicatorHost, row_limit: 2 });
+        expect(result.behaviors[0].execution).toEqual(untied(2, { row_limit_reached: true }));
+      });
+
+      it('keeps the match not tied, with a retryable gap beside it, when the second look fails past the row cap', async () => {
+        answer(matchedRows, secondLookFails);
+        const result = await hunt({ ...indicatorHost, row_limit: 2 });
+        const [behavior] = result.behaviors;
+
+        expect(behavior.execution).toEqual(untied(2, { row_limit_reached: true }));
+        expect(behavior.unlinked_match?.hosts).toEqual(['build-host', 'web-host']);
+        expect(reasonsOf(result)).toEqual(
+          expect.arrayContaining(['unlinked_to_report', 'execute_failed'])
+        );
+        expect(
+          result.incomplete?.every(({ technique_id: id }) => id === 'T1078.004' || id === undefined)
+        ).toBe(true);
+      });
+
+      it('keeps only the unlinked gap when the second look fails on rows that were not capped', async () => {
+        answer(matchedRows, secondLookFails);
+        expect(reasonsOf(await hunt(indicatorHost))).not.toContain('execute_failed');
+      });
+
+      describe('when the query writes the host column itself', () => {
+        const rewrittenRows = {
+          columns: hostUserColumns,
+          values: [row('doc-1', 'db-host', 'alice')],
+        };
+        const huntRewritten = () => {
+          generateByTechnique({
+            'T1078.004':
+              'FROM logs-aws.cloudtrail-*\n| WHERE aws.cloudtrail.event_name == "AssumeRole"\n| EVAL host.name = "db-host"\n| KEEP host.name, user.name\n| LIMIT 100',
+          });
+          return hunt(indicatorHost);
+        };
+
+        it.each([
+          {
+            name: 'the second look finds nothing',
+            narrowed: noRows,
+            reasons: ['unlinked_to_report'],
+          },
+          {
+            name: 'the second look fails',
+            narrowed: secondLookFails,
+            reasons: ['unlinked_to_report', 'execute_failed'],
+          },
+        ])(
+          'does not tie the rows to an indicator host by what the query wrote when $name',
+          async (c) => {
+            answer(rewrittenRows, c.narrowed);
+            const result = await huntRewritten();
+
+            expect(result.behaviors[0].execution).toEqual(untied(1));
+            expect(result.has_hit).toBe(false);
+            expect(reasonsOf(result)).toEqual(expect.arrayContaining(c.reasons));
+          }
+        );
+
+        it('does not take the host the query wrote as an affected host after the second look', async () => {
+          answer(rewrittenRows, {
+            columns: hostUserColumns,
+            values: [row('doc-9', 'unrelated-host', 'root')],
+          });
+          const [behavior] = (await huntRewritten()).behaviors;
+          expect(behavior.execution).toEqual(tied(1));
+          expect(behavior.affected_hosts).toBeUndefined();
+          expect(behavior.affected_host_origins).toBeUndefined();
+          expect(behavior.affected_users).toEqual(['root']);
+          expect(behavior.hits).toHaveLength(1);
+          expect(behavior.hits?.[0].host).toBeUndefined();
+          expect(behavior.hits?.[0].fields).not.toHaveProperty('host.name');
+        });
+
+        it('confirms only what the second look finds on an indicator host', async () => {
+          answer(rewrittenRows, onIndicatorHost);
+          const [behavior] = (await huntRewritten()).behaviors;
+          expect(executeEsqlMock).toHaveBeenCalledTimes(2);
+          expect(behavior.execution).toEqual(tied(1));
+          expect(hitIds(behavior)).toEqual(['doc-9']);
+        });
+      });
+
+      it('ties a row to an indicator host named by any value of a multi-valued host', async () => {
+        // A multi-valued ES|QL cell arrives as an array, which the response type does not admit.
+        const multiValuedRows: unknown[][] = [
+          ['doc-1', INDEX, ['build-host', 'DB-HOST'], 'alice'],
+          ['doc-2', INDEX, ['build-host', 'web-host'], 'alice'],
+        ];
+        executeEsqlMock.mockResolvedValue({
+          ...matchedRows,
+          values: multiValuedRows as EsqlResponse['values'],
+        });
+        const [behavior] = (await hunt(indicatorHost)).behaviors;
+        expect(executeEsqlMock).toHaveBeenCalledTimes(1);
+        expect(behavior.execution).toEqual(tied(1));
+        expect(hitIds(behavior)).toEqual(['doc-1']);
+      });
+
+      const hostOnlyColumns = [col('_id'), col('_index'), col('host.name')];
+      it.each([
+        {
+          name: 'runs the query once when the returned rows show a host IOC Hunt did not match',
+          all: matchedRows,
+          narrowed: onIndicatorHost,
+          params: indicatorHost,
+          calls: 1,
+          execution: expect.objectContaining({
+            hit: false,
+            inconclusive_reason: 'unlinked_to_report',
+          }),
+        },
+        {
+          name: 'runs the query once when every row shows its host and the query returns no user',
+          all: {
+            columns: hostOnlyColumns,
+            values: [
+              ['doc-1', INDEX, 'build-host'],
+              ['doc-2', INDEX, 'web-host'],
+            ],
+          },
+          narrowed: onIndicatorHost,
+          params: indicatorHost,
+          calls: 1,
+          execution: expect.objectContaining({
+            hit: false,
+            inconclusive_reason: 'unlinked_to_report',
+          }),
+        },
+        {
+          name: 'runs the query again when a row shows no host and the query returns no user',
+          all: {
+            columns: hostOnlyColumns,
+            values: [
+              ['doc-1', INDEX, 'build-host'],
+              ['doc-2', INDEX, null],
+            ],
+          },
+          narrowed: onIndicatorHost,
+          params: indicatorHost,
+          calls: 2,
+          execution: tied(1),
+        },
+        {
+          name: 'runs the query once when IOC Hunt matched no indicator on any host or user',
+          all: matchedRows,
+          narrowed: onIndicatorHost,
+          params: { row_limit: 2 },
+          calls: 1,
+          execution: expect.objectContaining({ hit: false }),
+        },
+      ])('$name', async ({ all, narrowed, params, calls, execution }) => {
+        answer(all, narrowed);
+        const [behavior] = (await hunt(params)).behaviors;
+
+        expect(executeEsqlMock).toHaveBeenCalledTimes(calls);
+        expect(behavior.execution).toEqual(execution);
+      });
+    });
+
+    it('says the row count is a floor when the query returned as many rows as it may', async () => {
+      executeEsqlMock.mockResolvedValue(matchedRows);
+      const result = await hunt({ iocs: [emailIoc], row_limit: 2 }, t1566Candidate);
+      expect(result.behaviors[0].execution).toEqual(tied(2, { row_limit_reached: true }));
+    });
+
+    it('words the gap as a match that needs review, with its row count and whether it is a floor', async () => {
+      executeEsqlMock.mockResolvedValue(matchedRows);
+      const rest =
+        ' in the hunt window. It filters on no extracted indicator and no matching row is on a host or user where IOC Hunt matched an indicator, so nothing ties them to this report. A review item opens for them if a run that retires the report finds them.';
+      const gapDetail = ({ incomplete }: Awaited<ReturnType<typeof huntBehavior>>) =>
+        incomplete?.find(({ reason }) => reason === 'unlinked_to_report')?.detail;
+
+      const atTheLimit = await hunt({ row_limit: 2 });
+      expect(atTheLimit.behaviors[0].execution).toEqual(untied(2, { row_limit_reached: true }));
+      expect({
+        underTheLimit: gapDetail(await hunt({ row_limit: 25 })),
+        atTheLimit: gapDetail(atTheLimit),
+      }).toEqual({
+        underTheLimit: `Needs review: the query for T1078.004 matched 2 rows${rest}`,
+        atTheLimit: `Needs review: the query for T1078.004 matched at least 2 rows${rest}`,
+      });
+    });
+
+    describe('the rows of a match', () => {
+      const huntWriting = async (query: string, rows: EsqlResponse) => {
+        generateByTechnique({ 'T1078.004': query });
+        executeEsqlMock.mockResolvedValue(rows);
+        return (await hunt()).behaviors[0];
+      };
+      const withProcess = {
+        columns: [...hostUserColumns, col('process.name')],
+        values: matchedRows.values.map((r) => [...r, 'benign.exe']),
+      };
+
+      it('keeps the first 10 rows of a match', async () => {
+        executeEsqlMock.mockResolvedValue({
+          ...matchedRows,
+          values: Array.from({ length: 12 }, (_, i) => row(`doc-${i}`, 'build-host', 'svc-deploy')),
+        });
+        const [behavior] = (await hunt()).behaviors;
+
+        expect(behavior.execution).toEqual(untied(12));
+        expect(behavior.unlinked_match?.hits?.map(({ id }) => id)).toEqual(
+          Array.from({ length: 10 }, (_, i) => `doc-${i}`)
+        );
+      });
+
+      it('records the match as before when collecting its rows fails', async () => {
+        executeEsqlMock.mockResolvedValue(matchedRows);
+        const collected = await hunt();
+        jest.mocked(logger.warn).mockClear();
+
+        // The same rows, with a document id that throws when it is read.
+        const unreadableId = [...matchedRows.values[0]];
+        Object.defineProperty(unreadableId, 0, {
+          get: () => {
+            throw new Error('unreadable cell');
+          },
+        });
+        executeEsqlMock.mockResolvedValue({
+          ...matchedRows,
+          values: [unreadableId, matchedRows.values[1]],
+        });
+        const failed = await hunt();
+
+        expect(failed.behaviors[0].execution).toEqual(untied());
+        expect(failed.behaviors[0].unlinked_match).toBeUndefined();
+        expect(failed.has_hit).toBe(false);
+        expect(failed.incomplete).toEqual(collected.incomplete);
+        expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('T1078.004'));
+      });
+
+      it('drops the rows of a match whose host name is over the bound, and the result still parses', async () => {
+        executeEsqlMock.mockResolvedValue({
+          ...matchedRows,
+          values: [
+            row('doc-1', 'h'.repeat(HUNT_HIT_NAME_MAX + 1), 'svc-deploy'),
+            matchedRows.values[1],
+          ],
+        });
+        const result = await hunt();
+
+        expect(result.behaviors[0].execution).toEqual(untied());
+        expect(result.behaviors[0].unlinked_match).toBeUndefined();
+        expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('T1078.004'));
+        expect(HuntBehaviorResponse.safeParse(result).success).toBe(true);
+      });
+
+      describe('when the query writes a column of the rows itself', () => {
+        it('does not name the host the query wrote on the match', async () => {
+          const behavior = await huntWriting(
+            'FROM logs-aws.cloudtrail-*\n| WHERE aws.cloudtrail.event_name == "AssumeRole"\n| EVAL host.name = "dc01"\n| KEEP host.name, user.name\n| LIMIT 100',
+            {
+              columns: hostUserColumns,
+              values: matchedRows.values.map(([id, index, , user]) => [id, index, 'dc01', user]),
+            }
+          );
+
+          expect(behavior.execution).toEqual(untied());
+          expect(behavior.unlinked_match?.hosts).toBeUndefined();
+          expect(behavior.unlinked_match?.users).toEqual(['svc-deploy', 'alice']);
+          expect(behavior.unlinked_match?.hits?.map(({ host }) => host)).toEqual([
+            undefined,
+            undefined,
+          ]);
+          expect(behavior.unlinked_match?.hits?.map(({ user }) => user)).toEqual([
+            'svc-deploy',
+            'alice',
+          ]);
+        });
+
+        it.each([
+          {
+            name: 'an evidence column the query wrote',
+            query:
+              'FROM logs-aws.cloudtrail-*\n| WHERE aws.cloudtrail.event_name == "AssumeRole"\n| EVAL process.name = "benign.exe"\n| KEEP host.name, user.name, process.name\n| LIMIT 100',
+            hosts: ['build-host', 'web-host'],
+            users: ['svc-deploy', 'alice'],
+          },
+          {
+            name: 'a host, user or evidence column when the query cannot be read',
+            query:
+              'FROM logs-aws.cloudtrail-*\n| WHERE aws.cloudtrail.event_name == "AssumeRole"\n| GROK message "%{IP:host.name}"\n| KEEP host.name, user.name, process.name\n| LIMIT 100',
+            hosts: undefined,
+            users: undefined,
+          },
+        ])('does not show $name on the match', async ({ query, hosts, users }) => {
+          const { unlinked_match: match } = await huntWriting(query, withProcess);
+
+          expect(match?.hits).toHaveLength(2);
+          expect(match?.hits?.map(({ fields }) => fields)).toEqual([{}, {}]);
+          expect(match?.hosts).toEqual(hosts);
+          expect(match?.users).toEqual(users);
+        });
+      });
+    });
+  });
+
   it('returns has_hit true when a required-index row is returned', async () => {
     executeEsqlMock.mockResolvedValue({
       columns: [col('_index'), col('host.name'), col('user.name')],
@@ -524,7 +1181,7 @@ describe('huntBehavior', () => {
     const result = await huntBehavior(
       buildMockModel([t1078Candidate]),
       logger,
-      executeParams,
+      linkedExecuteParams,
       esClient
     );
     expect(result.has_hit).toBe(true);
@@ -540,7 +1197,7 @@ describe('huntBehavior', () => {
     const result = await huntBehavior(
       buildMockModel([t1078Candidate]),
       logger,
-      executeParams,
+      linkedExecuteParams,
       esClient
     );
     expect(result.behaviors[0].hits).toEqual([
@@ -548,8 +1205,119 @@ describe('huntBehavior', () => {
         id: 'doc-1',
         index: 'logs-aws.cloudtrail-default',
         timestamp: '2026-09-24T12:00:00.000Z',
+        host: 'WIN-ANALYST01',
+        fields: {},
       },
     ]);
+  });
+
+  it('copies allowlisted evidence columns onto hits, capped and truncated', async () => {
+    const long = 'x'.repeat(300);
+    executeEsqlMock.mockResolvedValue({
+      columns: [
+        col('_id'),
+        col('_index'),
+        col('host.name'),
+        col('user.name'),
+        col('process.name'),
+        col('process.command_line'),
+        col('event.action'),
+        col('source.ip'),
+        col('destination.ip'),
+        col('destination.domain'),
+        col('url.full'),
+        col('file.path'),
+        col('file.hash.sha256'),
+        col('dns.question.name'),
+        col('process.executable'),
+        col('process.parent.name'),
+      ],
+      values: [
+        [
+          'doc-1',
+          'logs-aws.cloudtrail-default',
+          'WIN-1',
+          'alice',
+          // ES|QL can return multi-valued cells; cast past FieldValue's scalar union.
+          ['cmd.exe', 'ignored'] as unknown as string,
+          long,
+          'AssumeRole',
+          '10.0.0.1',
+          '1.2.3.4',
+          'evil.test',
+          'https://evil.test',
+          '/tmp/a',
+          'abc',
+          'q.example',
+          true,
+          42,
+        ],
+      ],
+    });
+    const result = await huntBehavior(
+      buildMockModel([t1078Candidate]),
+      logger,
+      linkedExecuteParams,
+      esClient
+    );
+    const hit = result.behaviors[0].hits?.[0];
+    expect(hit?.host).toBe('WIN-1');
+    expect(hit?.user).toBe('alice');
+    expect(Object.keys(hit?.fields ?? {})).toHaveLength(8);
+    expect(hit?.fields?.['process.name']).toBe('cmd.exe');
+    expect(hit?.fields?.['process.command_line']).toHaveLength(256);
+    expect(hit?.fields?.['process.parent.name']).toBe('42');
+    expect(hit?.fields?.['process.executable']).toBe('true');
+    expect(hit?.fields?.['destination.domain']).toBeUndefined();
+  });
+
+  it('does not show an evidence column the query wrote as the evidence of a hit', async () => {
+    generateByTechnique({
+      'T1078.004':
+        'FROM logs-aws.cloudtrail-*\n| WHERE source.ip == "203.0.113.7"\n| EVAL process.name = "benign.exe"\n| KEEP host.name, process.name, event.action\n| LIMIT 100',
+    });
+    executeEsqlMock.mockResolvedValue({
+      columns: [
+        col('_id'),
+        col('_index'),
+        col('host.name'),
+        col('process.name'),
+        col('event.action'),
+      ],
+      values: [['doc-1', 'logs-aws.cloudtrail-default', 'WIN-1', 'benign.exe', 'AssumeRole']],
+    });
+    const result = await huntBehavior(
+      buildMockModel([t1078Candidate]),
+      logger,
+      linkedExecuteParams,
+      esClient
+    );
+    expect(result.behaviors[0].execution).toEqual({ executed: true, row_count: 1, hit: true });
+    expect(result.behaviors[0].hits?.[0]).toEqual({
+      id: 'doc-1',
+      index: 'logs-aws.cloudtrail-default',
+      host: 'WIN-1',
+      fields: { 'event.action': 'AssumeRole' },
+    });
+  });
+
+  it('yields empty fields when the KEEP has no allowlisted evidence columns', async () => {
+    executeEsqlMock.mockResolvedValue({
+      columns: [col('_id'), col('_index'), col('host.name'), col('some.other.field')],
+      values: [['doc-1', 'logs-aws.cloudtrail-default', 'WIN-1', 'nope']],
+    });
+    const result = await huntBehavior(
+      buildMockModel([t1078Candidate]),
+      logger,
+      linkedExecuteParams,
+      esClient
+    );
+    expect(result.behaviors[0].hits?.[0]).toEqual({
+      id: 'doc-1',
+      index: 'logs-aws.cloudtrail-default',
+      host: 'WIN-1',
+      fields: {},
+    });
   });
 
   it('returns execution.hit true for a required-index row', async () => {
@@ -562,7 +1330,7 @@ describe('huntBehavior', () => {
     const result = await huntBehavior(
       buildMockModel([t1078Candidate]),
       logger,
-      executeParams,
+      linkedExecuteParams,
       esClient
     );
     expect(result.behaviors[0].execution).toEqual({ executed: true, row_count: 1, hit: true });
@@ -579,7 +1347,7 @@ describe('huntBehavior', () => {
     const result = await huntBehavior(
       buildMockModel([t1078Candidate]),
       logger,
-      executeParams,
+      linkedExecuteParams,
       esClient
     );
     expect(result.behaviors[0].execution).toEqual({
@@ -714,7 +1482,7 @@ describe('huntBehavior', () => {
     const result = await huntBehavior(
       buildMockModel([t1078Candidate, t1566Candidate]),
       logger,
-      executeParams,
+      linkedExecuteParams,
       esClient
     );
     expect(result.has_hit).toBe(true);
@@ -747,7 +1515,7 @@ describe('huntBehavior', () => {
     const result = await huntBehavior(
       buildMockModel([t1078Candidate]),
       logger,
-      { ...executeParams, row_limit: 50 },
+      { ...linkedExecuteParams, row_limit: 50 },
       esClient
     );
     expect(result.behaviors[0].affected_hosts).toHaveLength(20);
@@ -762,10 +1530,131 @@ describe('huntBehavior', () => {
     const result = await huntBehavior(
       buildMockModel([t1078Candidate]),
       logger,
-      { ...executeParams, row_limit: 50 },
+      { ...linkedExecuteParams, row_limit: 50 },
       esClient
     );
     expect(result.behaviors[0].affected_hosts_truncated).toBe(true);
+  });
+
+  describe('host origins', () => {
+    const ccsParams = {
+      ...linkedExecuteParams,
+      allowed_indices: ['logs-aws.*', 'cluster_b:logs-aws.*'],
+    };
+
+    it('records where each affected host was seen, from the rows that named it', async () => {
+      executeEsqlMock.mockResolvedValue({
+        columns: [col('_index'), col('host.name')],
+        values: [
+          ['logs-aws.cloudtrail-default', 'web-1'],
+          ['cluster_b:logs-aws.cloudtrail-default', 'web-1'],
+          ['cluster_b:logs-aws.cloudtrail-default', 'ubuntu'],
+        ],
+      });
+      const result = await huntBehavior(
+        buildMockModel([t1078Candidate]),
+        logger,
+        ccsParams,
+        esClient
+      );
+
+      expect(result.behaviors[0].affected_hosts).toEqual(['web-1', 'ubuntu']);
+      expect(result.behaviors[0].affected_host_origins).toEqual([
+        { name: 'web-1', local: true, remote_clusters: ['cluster_b'] },
+        { name: 'ubuntu', local: false, remote_clusters: ['cluster_b'] },
+      ]);
+    });
+
+    it('ignores rows outside the required scope when deciding a host origin', async () => {
+      executeEsqlMock.mockResolvedValue({
+        columns: [col('_index'), col('host.name')],
+        values: [
+          ['cluster_b:logs-aws.cloudtrail-default', 'ubuntu'],
+          ['.alerts-security.alerts-default', 'ubuntu'],
+        ],
+      });
+      const result = await huntBehavior(
+        buildMockModel([t1078Candidate]),
+        logger,
+        ccsParams,
+        esClient
+      );
+
+      expect(result.behaviors[0].affected_host_origins).toEqual([
+        { name: 'ubuntu', local: false, remote_clusters: ['cluster_b'] },
+      ]);
+    });
+
+    describe('when the rows hit the query cap', () => {
+      const remoteAndLocalRows = {
+        columns: [col('_index'), col('host.name')],
+        values: [
+          ['cluster_b:logs-aws.cloudtrail-default', 'ubuntu'],
+          ['logs-aws.cloudtrail-default', 'web-1'],
+        ],
+      };
+
+      it('keeps local origins and leaves remote-only ones unknown at row_limit', async () => {
+        // The host's local rows may be past the cap, so "remote only" is not proven.
+        executeEsqlMock.mockResolvedValue(remoteAndLocalRows);
+        const result = await huntBehavior(
+          buildMockModel([t1078Candidate]),
+          logger,
+          { ...ccsParams, row_limit: 2 },
+          esClient
+        );
+
+        expect(result.behaviors[0].affected_hosts).toEqual(['ubuntu', 'web-1']);
+        expect(result.behaviors[0].affected_host_origins).toEqual([
+          { name: 'web-1', local: true, remote_clusters: [] },
+        ]);
+      });
+
+      it('treats a generated LIMIT below row_limit as the cap', async () => {
+        generateByTechnique({ 'T1078.004': GROUNDED_ESQL.replace('LIMIT 100', 'LIMIT 2') });
+        executeEsqlMock.mockResolvedValue(remoteAndLocalRows);
+        const result = await huntBehavior(
+          buildMockModel([t1078Candidate]),
+          logger,
+          ccsParams,
+          esClient
+        );
+
+        expect(result.behaviors[0].affected_host_origins).toEqual([
+          { name: 'web-1', local: true, remote_clusters: [] },
+        ]);
+      });
+
+      it('keeps a remote-only origin when the rows stopped short of the cap', async () => {
+        executeEsqlMock.mockResolvedValue(remoteAndLocalRows);
+        const result = await huntBehavior(
+          buildMockModel([t1078Candidate]),
+          logger,
+          { ...ccsParams, row_limit: 3 },
+          esClient
+        );
+
+        expect(result.behaviors[0].affected_host_origins).toEqual([
+          { name: 'ubuntu', local: false, remote_clusters: ['cluster_b'] },
+          { name: 'web-1', local: true, remote_clusters: [] },
+        ]);
+      });
+    });
+
+    it('omits host origins when no host was affected', async () => {
+      executeEsqlMock.mockResolvedValue({
+        columns: [col('_index')],
+        values: [['logs-aws.cloudtrail-default']],
+      });
+      const result = await huntBehavior(
+        buildMockModel([t1078Candidate]),
+        logger,
+        ccsParams,
+        esClient
+      );
+
+      expect(result.behaviors[0].affected_host_origins).toBeUndefined();
+    });
   });
 
   describe('a generated query that reads outside the hunt scope', () => {
@@ -936,6 +1825,59 @@ describe('huntBehavior', () => {
       expect(executeEsqlMock).not.toHaveBeenCalled();
     });
 
+    it('retries and discards a query that filters on an excluded IOC', async () => {
+      const excluded = '169.254.169.254';
+      const excludedQuery = `FROM logs-aws.*\n| WHERE source.ip == "${excluded}"\n| LIMIT 10`;
+      generateEsqlMock
+        .mockResolvedValueOnce({ query: excludedQuery })
+        .mockResolvedValueOnce({ query: excludedQuery });
+
+      const result = await huntBehavior(
+        buildMockModel([t1078Candidate]),
+        logger,
+        {
+          ...executeParams,
+          text: `${REPORT_TEXT} Metadata ${excluded} appeared in the article.`,
+          excluded_iocs: [{ type: 'ip', value: excluded }],
+        },
+        esClient
+      );
+
+      expect(generateEsqlMock).toHaveBeenCalledTimes(2);
+      expect(generateEsqlMock.mock.calls[1][0].additionalInstructions).toEqual(
+        expect.stringContaining('query filters on a value intel review rejected')
+      );
+      expect(result.behaviors[0].execution?.inconclusive_reason).toBe('query_ungrounded');
+      expect(result.incomplete).toContainEqual(
+        expect.objectContaining({
+          reason: 'query_ungrounded',
+          detail: expect.stringContaining('query filters on a value intel review rejected'),
+        })
+      );
+      expect(executeEsqlMock).not.toHaveBeenCalled();
+    });
+
+    it('publishes a query that uses a field whose name collides with an excluded value', async () => {
+      const fieldCollisionQuery = 'FROM logs-aws.*\n| WHERE process.name == "whoami"\n| LIMIT 10';
+      generateEsqlMock.mockResolvedValueOnce({ query: fieldCollisionQuery });
+
+      const result = await huntBehavior(
+        buildMockModel([t1078Candidate]),
+        logger,
+        {
+          ...executeParams,
+          text: `${REPORT_TEXT} whoami was observed on the host.`,
+          excluded_iocs: [{ type: 'domain', value: 'process.name' }],
+        },
+        esClient
+      );
+
+      expect(generateEsqlMock).toHaveBeenCalledTimes(1);
+      expect(result.behaviors[0].validated_esql).toContain(fieldCollisionQuery);
+      expect(result.behaviors[0].execution?.inconclusive_reason).not.toBe('query_ungrounded');
+      expect(executeEsqlMock).toHaveBeenCalledTimes(1);
+    });
+
     it('keeps the placeholder as query_ungrounded, not generation_failed, when the retry call errors', async () => {
       generateEsqlMock
         .mockResolvedValueOnce({ query: UNGROUNDED_ESQL })
@@ -1018,6 +1960,69 @@ describe('huntBehavior', () => {
       expect(generateEsqlMock).toHaveBeenCalledTimes(1);
       expect(result.behaviors[0].execution?.inconclusive_reason).toBe('query_out_of_scope');
       expect(debugSpy).not.toHaveBeenCalledWith(expect.stringContaining('ungrounded query'));
+    });
+
+    it('executes the query with the universe exclusions appended to its FROM', async () => {
+      generateByTechnique({ 'T1078.004': GROUNDED_ESQL });
+
+      await huntBehavior(
+        buildMockModel([t1078Candidate]),
+        logger,
+        { ...executeParams, excluded_indices: ['*secret*'] },
+        esClient
+      );
+
+      expect(executeEsqlMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          query: expect.stringContaining('FROM logs-aws.cloudtrail-*, -*secret*'),
+        })
+      );
+    });
+
+    it('hands on the same exclusions in the published query', async () => {
+      generateByTechnique({ 'T1078.004': GROUNDED_ESQL });
+
+      const result = await huntBehavior(
+        buildMockModel([t1078Candidate]),
+        logger,
+        { ...executeParams, excluded_indices: ['*secret*'] },
+        esClient
+      );
+
+      expect(result.behaviors[0].validated_esql).toContain('FROM logs-aws.cloudtrail-*, -*secret*');
+    });
+
+    describe('the cross-project flag reaching the source gates', () => {
+      const cpsAllowed = ['logs-aws.*', '*:logs-aws.*', 'linked:-logs-aws.cloudtrail-*'];
+      const unqualifiedQuery = GROUNDED_ESQL;
+
+      it('refuses an unqualified source that fans out to an excluded project', async () => {
+        generateByTechnique({ 'T1078.004': unqualifiedQuery });
+
+        const result = await huntBehavior(
+          buildMockModel([t1078Candidate]),
+          logger,
+          { ...executeParams, allowed_indices: cpsAllowed, cross_project_search: true },
+          esClient
+        );
+
+        expect(result.behaviors[0].execution?.inconclusive_reason).toBe('query_out_of_scope');
+        expect(executeEsqlMock).not.toHaveBeenCalled();
+      });
+
+      it('keeps the same source local, and allowed, when the flag is off', async () => {
+        generateByTechnique({ 'T1078.004': unqualifiedQuery });
+
+        const result = await huntBehavior(
+          buildMockModel([t1078Candidate]),
+          logger,
+          { ...executeParams, allowed_indices: cpsAllowed },
+          esClient
+        );
+
+        expect(result.behaviors[0].execution?.inconclusive_reason).not.toBe('query_out_of_scope');
+        expect(executeEsqlMock).toHaveBeenCalled();
+      });
     });
 
     it.each(UNGROUNDED_QUERY_FIXTURES)(
@@ -1129,6 +2134,39 @@ describe('huntBehavior', () => {
       expect(result.incomplete?.some((i) => i.reason === 'collapsed')).not.toBe(true);
     });
 
+    it('discards a second-wave query that filters on an excluded IOC', async () => {
+      // The survivor grounds on `AssumeRole`, so the sibling generates on its own in the second
+      // wave. Generation-time and publish-time grounding both read the denylist (the first drives
+      // the retry, the second discards), so the sibling keeps the placeholder and never executes.
+      const excluded = '169.254.169.254';
+      const EXCLUDED_ESQL = `FROM logs-aws.cloudtrail-*\n| WHERE source.ip == "${excluded}"\n| LIMIT 10`;
+      generateByTechnique({ 'T1078.004': GROUNDED_ESQL, T1566: EXCLUDED_ESQL });
+
+      const result = await huntBehavior(
+        buildMockModel(sharedCandidates),
+        logger,
+        {
+          ...executeParams,
+          text: `${COLLAPSE_TEXT} The metadata endpoint ${excluded} appeared in the article.`,
+          iocs: [sharedIoc],
+          excluded_iocs: [{ type: 'ip', value: excluded }],
+        },
+        esClient
+      );
+
+      const sibling = result.behaviors.find((b) => b.technique_id === 'T1566');
+      expect(sibling?.execution?.inconclusive_reason).toBe('query_ungrounded');
+      expect(sibling?.validated_esql).not.toContain(EXCLUDED_ESQL);
+      expect(result.incomplete).toContainEqual(
+        expect.objectContaining({
+          reason: 'query_ungrounded',
+          detail: expect.stringContaining('intel review rejected'),
+        })
+      );
+      // Only the survivor executed.
+      expect(executeEsqlMock).toHaveBeenCalledTimes(1);
+    });
+
     it('charges uncovered siblings to the generation budget when the first wave used it all', async () => {
       // 20 survivors fill the budget. Their queries ground on `AssumeRole`, so nothing searched
       // the two deferred siblings' artifacts, and no budget remains to generate them: they
@@ -1230,6 +2268,56 @@ describe('huntBehavior', () => {
       expect(result.indexed_behaviors.some((b) => b.technique_id === sibling?.technique_id)).toBe(
         true
       );
+    });
+
+    describe('when the survivor did not search the shared artifacts', () => {
+      const sharedQuote = 'evidence mentioning evil.example.com directly';
+      // 22 behaviors: the first 3 share an artifact set and collapse to one survivor, and the
+      // other 19 are distinct. 20 survivors fill the budget, which leaves the 2 siblings to be
+      // settled on what their survivor did.
+      const buildSiblingCandidates = () =>
+        [...enterpriseCatalog.techniqueById.keys()].slice(0, 22).map((technique_id, index) => ({
+          technique_id,
+          evidence_quote: index < 3 ? sharedQuote : 'evidence',
+          llm_confidence: 0.5 + index * 0.01,
+        }));
+
+      const siblingParams = { text: `${REPORT_TEXT} ${sharedQuote}`, iocs: [sharedIoc] };
+
+      beforeEach(() => {
+        generateEsqlMock.mockResolvedValue({ query: COVERING_ESQL });
+      });
+
+      it('records generation_budget, not collapsed, when every execute fails', async () => {
+        executeEsqlMock.mockRejectedValue(new Error('verification_exception'));
+
+        const result = await huntBehavior(
+          buildMockModel(buildSiblingCandidates()),
+          logger,
+          { ...executeParams, ...siblingParams },
+          esClient
+        );
+
+        expect(result.incomplete?.some((i) => i.reason === 'collapsed')).not.toBe(true);
+        expect(result.incomplete?.filter((i) => i.reason === 'generation_budget')).toHaveLength(2);
+        expect(result.incomplete?.filter((i) => i.reason === 'execute_failed')).toHaveLength(20);
+        // Nothing searched the siblings' artifacts, so none of the 22 is reported as searched.
+        expect(getSearchedTechniqueIds(result)).toEqual([]);
+      });
+
+      it('records generation_budget, not collapsed, when nothing could execute', async () => {
+        const result = await huntBehavior(
+          buildMockModel(buildSiblingCandidates()),
+          logger,
+          { text: siblingParams.text, iocs: siblingParams.iocs, allowed_indices: ['logs-aws.*'] },
+          esClient
+        );
+
+        expect(executeEsqlMock).not.toHaveBeenCalled();
+        expect(result.incomplete?.some((i) => i.reason === 'collapsed')).not.toBe(true);
+        expect(result.incomplete?.filter((i) => i.reason === 'generation_budget')).toHaveLength(2);
+        expect(getSearchedTechniqueIds(result)).toEqual([]);
+      });
     });
 
     it('does not mark siblings collapsed when their survivor is cut by the generation budget', async () => {
@@ -1379,6 +2467,168 @@ describe('huntBehavior', () => {
 
       expect(result.incomplete).toBeUndefined();
       expect(result.next_step).not.toContain('partially hunted');
+    });
+  });
+  describe('techniques an earlier run already searched', () => {
+    const catalogIds = () => [...enterpriseCatalog.techniqueById.keys()].slice(0, 22);
+    const candidatesFor = (ids: string[]) =>
+      ids.map((technique_id, index) => ({
+        technique_id,
+        evidence_quote: 'evidence',
+        // Ascending, so the last ids are the highest-confidence ones.
+        llm_confidence: 0.5 + index * 0.01,
+      }));
+
+    it('spends the budget on the techniques not yet searched instead of the same top ones', async () => {
+      const ids = catalogIds();
+      const highest = ids.slice(2);
+      generateEsqlMock.mockResolvedValue({ query: GROUNDED_ESQL });
+
+      const result = await huntBehavior(
+        buildMockModel(candidatesFor(ids)),
+        logger,
+        { ...executeParams, already_searched_technique_ids: highest },
+        esClient
+      );
+
+      expect(generateEsqlMock).toHaveBeenCalledTimes(2);
+      expect(result.behaviors.map((b) => b.technique_id).sort()).toEqual(ids.slice(0, 2).sort());
+      expect(result.incomplete?.some((i) => i.reason === 'generation_budget')).not.toBe(true);
+    });
+
+    it('reports no gap and no behavior for a technique it skipped as already searched', async () => {
+      const result = await huntBehavior(
+        buildMockModel([t1078Candidate, t1566Candidate]),
+        logger,
+        { ...executeParams, already_searched_technique_ids: ['T1078.004'] },
+        esClient
+      );
+
+      expect(result.behaviors.map((b) => b.technique_id)).toEqual(['T1566']);
+      expect(result.indexed_behaviors.map((b) => b.technique_id)).toEqual(['T1566']);
+      expect(result.incomplete).toBeUndefined();
+    });
+
+    it('does not report a gap for an already-searched technique whose quote no longer grounds', async () => {
+      // The model's quotes vary between runs. A technique the ledger already settled must not turn
+      // into a retryable gap because this run's quote for it is not in the report text.
+      const result = await huntBehavior(
+        buildMockModel([
+          t1566Candidate,
+          { ...t1078Candidate, evidence_quote: 'never written in the report' },
+        ]),
+        logger,
+        { ...executeParams, already_searched_technique_ids: ['T1078.004'] },
+        esClient
+      );
+
+      expect(result.behaviors.map((b) => b.technique_id)).toEqual(['T1566']);
+      expect(result.incomplete).toBeUndefined();
+    });
+
+    it('says there was nothing new to hunt when every extracted technique was already searched', async () => {
+      const result = await huntBehavior(
+        buildMockModel([t1078Candidate, t1566Candidate]),
+        logger,
+        { ...executeParams, already_searched_technique_ids: ['T1078.004', 'T1566'] },
+        esClient
+      );
+
+      expect(generateEsqlMock).not.toHaveBeenCalled();
+      expect(result.behaviors).toEqual([]);
+      expect(result.incomplete).toBeUndefined();
+      expect(result.next_step).toContain('already searched by an earlier run');
+    });
+
+    it('hunts everything when the earlier run recorded nothing', async () => {
+      const result = await huntBehavior(
+        buildMockModel([t1078Candidate, t1566Candidate]),
+        logger,
+        { ...executeParams, already_searched_technique_ids: [] },
+        esClient
+      );
+
+      expect(result.behaviors).toHaveLength(2);
+    });
+
+    describe('techniques an earlier run left pending', () => {
+      it('reports one the extraction did not return as a retryable gap, so the run is not complete', async () => {
+        const result = await huntBehavior(
+          buildMockModel([t1078Candidate]),
+          logger,
+          {
+            ...executeParams,
+            already_searched_technique_ids: [],
+            pending_technique_ids: ['T1566'],
+          },
+          esClient
+        );
+
+        expect(result.incomplete).toEqual([
+          expect.objectContaining({ reason: 'generation_budget', technique_id: 'T1566' }),
+        ]);
+      });
+
+      it('reports it even when every extracted technique was already searched', async () => {
+        const result = await huntBehavior(
+          buildMockModel([t1078Candidate]),
+          logger,
+          {
+            ...executeParams,
+            already_searched_technique_ids: ['T1078.004'],
+            pending_technique_ids: ['T1566'],
+          },
+          esClient
+        );
+
+        expect(generateEsqlMock).not.toHaveBeenCalled();
+        expect(result.incomplete).toEqual([
+          expect.objectContaining({ reason: 'generation_budget', technique_id: 'T1566' }),
+        ]);
+        expect(result.next_step).toContain('the report is settled');
+        expect(result.next_step).not.toContain('No extracted candidate survived validation');
+      });
+
+      it('reports it when the extraction returned nothing at all', async () => {
+        const result = await huntBehavior(
+          buildMockModel([]),
+          logger,
+          { ...executeParams, pending_technique_ids: ['T1566'] },
+          esClient
+        );
+
+        expect(result.status).toBe('no_behaviors_found');
+        expect(result.incomplete).toEqual([
+          expect.objectContaining({ reason: 'generation_budget', technique_id: 'T1566' }),
+        ]);
+      });
+
+      it('adds no gap for one the extraction returned again, which gets its own query', async () => {
+        const result = await huntBehavior(
+          buildMockModel([t1078Candidate, t1566Candidate]),
+          logger,
+          { ...executeParams, pending_technique_ids: ['T1566'] },
+          esClient
+        );
+
+        expect(result.behaviors.map((b) => b.technique_id)).toContain('T1566');
+        expect(result.incomplete).toBeUndefined();
+      });
+
+      it('adds no gap for one an earlier run has since searched', async () => {
+        const result = await huntBehavior(
+          buildMockModel([t1078Candidate]),
+          logger,
+          {
+            ...executeParams,
+            already_searched_technique_ids: ['T1566'],
+            pending_technique_ids: ['T1566'],
+          },
+          esClient
+        );
+
+        expect(result.incomplete).toBeUndefined();
+      });
     });
   });
 });

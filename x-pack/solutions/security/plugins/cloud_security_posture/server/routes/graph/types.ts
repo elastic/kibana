@@ -72,7 +72,8 @@ export interface AssetCriticalityCount {
 
 /**
  * Represents an event/alert edge after TypeScript regrouping by
- * (action, actorType, actorSubType, targetType, targetSubType, isOrigin, isOriginAlert, pinned).
+ * (action, actorType, actorSubType, targetType, targetSubType, isOrigin, isOriginAlert,
+ * pinnedEvent, pinnedActor, pinnedTarget).
  * This is the post-regroup shape returned to the API caller.
  */
 export interface EventEdge extends GraphEdge {
@@ -87,21 +88,23 @@ export interface EventEdge extends GraphEdge {
   sourceIps?: string[] | string;
   sourceCountryCodes?: string[] | string;
   /**
-   * Unique identifier for the label node based on document IDs.
-   * This ensures that label nodes are deduplicated by documents, not by actor-target pairs.
+   * Unique identifier for the event node based on document IDs.
+   * This ensures that event nodes are deduplicated by documents, not by actor-target pairs.
    * When a single document expands via MV_EXPAND into multiple rows with different entity types,
-   * they should share the same label node because they originate from the same document(s).
+   * they should share the same event node because they originate from the same document(s).
    */
-  labelNodeId: string;
-  pinned?: string | null;
+  eventNodeId: string;
+  pinnedEvent?: string | null;
+  pinnedActor?: string | null;
+  pinnedTarget?: string | null;
 }
 
 /**
  * Row returned by the events ES|QL query AFTER in-query STATS pre-aggregation.
- * One row per (action × actorEntityId × targetEntityId × isOrigin × isOriginAlert × pinned)
- * group. Multi-value aggregate columns (docs, docIds, sourceIps, …) collapse the many raw
- * documents that share that key. regroupEvents performs the final merge by entity type/sub-type
- * (which is only known after the follow-up enrichment query).
+ * One row per (action × actorEntityId × targetEntityId × isOrigin × isOriginAlert × pinnedEvent
+ * × pinnedActor × pinnedTarget) group. Multi-value aggregate columns (docs, docIds, sourceIps, …)
+ * collapse the many raw documents that share that key. regroupEvents performs the final merge by
+ * entity type/sub-type (which is only known after the follow-up enrichment query).
  */
 export interface EventEsqlRow {
   action: string;
@@ -110,7 +113,9 @@ export interface EventEsqlRow {
   isOrigin: boolean;
   isOriginAlert: boolean;
   isAlert: boolean;
-  pinned: string | null;
+  pinnedEvent: string | null;
+  pinnedActor: string | null;
+  pinnedTarget: string | null;
   badge: number;
   docs: string | string[];
   docIds: string | string[] | null;
@@ -124,7 +129,7 @@ export interface EventEsqlRow {
    * Per-target → source-document mapping, one entry per (target, doc) pair, encoded as
    * "<targetEntityId>\n<_id>". Lets regroupEvents attribute each target to the document(s)
    * that referenced it after the STATS pre-aggregation drops targetEntityId from the group key,
-   * so label nodes stay split by document just as they would be if grouping by targetEntityId.
+   * so event nodes stay split by document just as they would be if grouping by targetEntityId.
    */
   targetDocMap: string | string[];
 }
@@ -146,11 +151,11 @@ export interface RelationshipEdge extends GraphEdge {
 
 /**
  * Row returned by the relationships ES|QL query AFTER in-query STATS pre-aggregation.
- * One row per (actorEntityType × actorEntitySubType × relationship × pinned) group — same-type
- * actors are already merged here (`actorIds`) and every target the group points at is collected
- * in `targetIds` (multi-value). `badge` is the count of raw FORK/MV_EXPAND rows collapsed into
- * the row. regroupRelationships performs the final split/merge by target type/sub-type (only
- * known after the follow-up enrichment query).
+ * One row per (actorEntityType × actorEntitySubType × relationship × pinnedActor × pinnedTarget)
+ * group — same-type actors are already merged here (`actorIds`) and every target the group points
+ * at is collected in `targetIds` (multi-value). `badge` is the count of raw FORK/MV_EXPAND rows
+ * collapsed into the row. regroupRelationships performs the final split/merge by target
+ * type/sub-type (only known after the follow-up enrichment query).
  */
 export interface RelationshipEsqlRow {
   actorIds: string | string[];
@@ -170,7 +175,8 @@ export interface RelationshipEsqlRow {
    * actors point at different target sets.
    */
   actorTargetMap: string | string[];
-  pinned?: string | null;
+  pinnedActor?: string | null;
+  pinnedTarget?: string | null;
   badge: number;
 }
 

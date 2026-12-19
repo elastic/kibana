@@ -106,7 +106,7 @@ export function buildMapKeySuggestion(
   });
 }
 
-export type ConstantPlaceholderType = 'value' | 'number' | 'config' | 'default';
+type ConstantPlaceholderType = 'value' | 'number' | 'config' | 'default';
 
 export const PLACEHOLDER_CONFIG: Record<
   ConstantPlaceholderType,
@@ -270,16 +270,6 @@ export const promqlRangeSelectorItem: ISuggestionItem = withAutoSuggest({
   category: SuggestionCategory.PROMQL_METRIC_QUALIFIER,
 });
 
-export const promqlOpenParensCompleteItem: ISuggestionItem = withAutoSuggest({
-  label: '()',
-  text: '($0) ',
-  asSnippet: true,
-  kind: 'Snippet',
-  detail: i18n.translate('esqlLanguage.esql.autocomplete.promql.addFunctionArguments', {
-    defaultMessage: 'Add function arguments',
-  }),
-});
-
 export const byCompleteItem: ISuggestionItem = withAutoSuggest({
   label: 'BY',
   text: 'BY ',
@@ -380,7 +370,7 @@ export const mmrLambdaValueSuggestion: ISuggestionItem = {
 
 export type MapValueType = 'string' | 'number' | 'boolean' | 'map' | 'array';
 
-export const MAP_VALUE_SNIPPETS: Record<MapValueType, string> = {
+const MAP_VALUE_SNIPPETS: Record<MapValueType, string> = {
   string: '"$0"',
   number: '',
   boolean: '',
@@ -388,7 +378,7 @@ export const MAP_VALUE_SNIPPETS: Record<MapValueType, string> = {
   array: '[ $0 ]',
 };
 
-export interface MapKeySuggestionOptions {
+interface MapKeySuggestionOptions {
   filterText?: string;
   replacementRangeStrategy?: ISuggestionItem['replacementRangeStrategy'];
 }
@@ -454,6 +444,17 @@ export const getNewUserDefinedColumnSuggestion = (label: string): ISuggestionIte
   });
 };
 
+export const getNewNamedSubquerySuggestion = (label: string): ISuggestionItem => {
+  return withAutoSuggest({
+    label,
+    text: `${label} = `,
+    kind: 'Variable',
+    detail: i18n.translate('esqlLanguage.esql.autocomplete.newNamedSubqueryDoc', {
+      defaultMessage: 'Define a new subquery',
+    }),
+  });
+};
+
 export const assignCompletionItem: ISuggestionItem = withAutoSuggest({
   detail: i18n.translate('esqlLanguage.esql.autocomplete.newVarDoc', {
     defaultMessage: 'Define a new column',
@@ -489,6 +490,15 @@ export const semiColonCompleteItem = buildCharCompleteItem(
   }),
   { quoted: true, advanceCursorAndOpenSuggestions: true }
 );
+
+/** `=` after the name declared by a header command, e.g. `SET <setting> =`. */
+export const headerAssignCompleteItem: ISuggestionItem = { ...assignCompletionItem, detail: '' };
+
+/** `;` that ends a header command; the next instruction starts in the line below. */
+export const headerSemiColonCompleteItem: ISuggestionItem = {
+  ...semiColonCompleteItem,
+  text: ';\n',
+};
 
 export const listCompleteItem: ISuggestionItem = withAutoSuggest({
   label: '( ... )',
@@ -714,7 +724,7 @@ export const getTimeseriesDateHistogramCompletionItem: (
     category: SuggestionCategory.CUSTOM_ACTION,
   });
 
-export function createResourceBrowserSuggestion(options: {
+function createResourceBrowserSuggestion(options: {
   label: string;
   description: string;
   commandId: string;

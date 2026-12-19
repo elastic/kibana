@@ -13,6 +13,21 @@ import { STACK_MANAGEMENT_NAV_ID } from '@kbn/deeplinks-management';
 import { createDefinition } from './navigation_tree';
 import type { ObservabilityPublicPluginsStart } from './plugin';
 
+const getInfrastructureSectionChildren = async (
+  entityInventoryApp?: ObservabilityPublicPluginsStart['entityInventoryApp']
+): Promise<NodeDefinition[]> => {
+  const coreStart = coreMock.createStart();
+  coreStart.settings.client.get$ = jest.fn().mockReturnValue(of(AIChatExperience.Classic));
+
+  const definition = createDefinition(coreStart, {
+    entityInventoryApp,
+  } as unknown as ObservabilityPublicPluginsStart);
+
+  const { body } = (await firstValueFrom(definition.navigationTree$)) as NavigationTreeDefinition;
+  const metricsSection = body?.find((item) => item.id === 'metrics') as NodeDefinition | undefined;
+  return (metricsSection?.children as NodeDefinition[]) ?? [];
+};
+
 const getStackManagementSectionLinks = async (
   sectionId: string,
   alertingV2Enabled = false
@@ -25,7 +40,7 @@ const getStackManagementSectionLinks = async (
 
   const definition = createDefinition(coreStart, {
     streams: { navigationStatus$: of({ status: 'disabled' as const }) },
-    ingestHub: { navigationAvailable$: of(false) },
+    fleet: { ingestHub: { navigationAvailable$: of(false) } },
     cloud: { isCloudEnabled: false },
   } as unknown as ObservabilityPublicPluginsStart);
 
@@ -69,5 +84,95 @@ describe('Observability solution navigation tree', () => {
     const securityLinks = await getStackManagementSectionLinks('security');
 
     expect(securityLinks).toContain('management:service_accounts');
+  });
+
+  describe('Entity Inventory navigation group', () => {
+    it('does not include the Entity Inventory group when the plugin is absent', async () => {
+      const children = await getInfrastructureSectionChildren(undefined);
+
+      const entityGroup = children.find((item) => item.title === 'Entity Inventory');
+      expect(entityGroup).toBeUndefined();
+    });
+
+    it('includes the group provided by the plugin, with its three links, when it is present', async () => {
+      const navTreeGroup: NodeDefinition = {
+        title: 'Entity Inventory',
+        children: [
+          { link: 'entityInventoryApp:allResources' as const },
+          { link: 'entityInventoryApp:hosts' as const },
+          { link: 'entityInventoryApp:kubernetes' as const },
+        ],
+      };
+
+      const children = await getInfrastructureSectionChildren({
+        navTreeGroup,
+      } as unknown as ObservabilityPublicPluginsStart['entityInventoryApp']);
+
+      expect(children).toContainEqual(navTreeGroup);
+    });
+
+    it('keeps the original Infrastructure links regardless of entity inventory plugin state', async () => {
+      const children = await getInfrastructureSectionChildren(undefined);
+
+      const infraGroup = children[0] as NodeDefinition;
+      const infraLinks = (infraGroup?.children as NodeDefinition[])?.map((item) => item.link);
+      expect(infraLinks).toContain('metrics:inventory');
+      expect(infraLinks).toContain('metrics:hosts');
+      expect(infraLinks).toContain('metrics:metrics-explorer');
+    });
+  });
+
+  describe('Profiling navigation group', () => {
+    const getProfilingGroup = async (): Promise<NodeDefinition> => {
+      const children = await getInfrastructureSectionChildren(undefined);
+      const profiling = children.find((item) => item.id === 'profiling');
+      if (!profiling) {
+        throw new Error('Profiling navigation group not found');
+      }
+      return profiling;
+    };
+
+    const isActive = (group: NodeDefinition, pathname: string, basePath = '') =>
+      group.getIsActive?.({
+        pathNameSerialized: pathname,
+        location: {} as never,
+        prepend: (path) => `${basePath}${path}`,
+      });
+
+    it('keeps the links to the three Profiling pages', async () => {
+      const profiling = await getProfilingGroup();
+
+      expect((profiling.children as NodeDefinition[]).map((item) => item.link)).toEqual([
+        'profiling:stacktraces',
+        'profiling:flamegraphs',
+        'profiling:functions',
+      ]);
+    });
+
+    it('stays active on the pages shown when there is no profiling data or profiling is disabled', async () => {
+      const profiling = await getProfilingGroup();
+
+      expect(isActive(profiling, '/app/profiling/add-data-instructions')).toBe(true);
+      expect(isActive(profiling, '/app/profiling/profiling-not-enabled')).toBe(true);
+    });
+
+    it('takes the space base path into account', async () => {
+      const profiling = await getProfilingGroup();
+
+      expect(
+        isActive(profiling, '/s/obs-space/app/profiling/add-data-instructions', '/s/obs-space')
+      ).toBe(true);
+      expect(isActive(profiling, '/app/profiling/add-data-instructions', '/s/obs-space')).toBe(
+        false
+      );
+    });
+
+    it('leaves the regular Profiling pages and other apps to the default matching', async () => {
+      const profiling = await getProfilingGroup();
+
+      expect(isActive(profiling, '/app/profiling/stacktraces')).toBe(false);
+      expect(isActive(profiling, '/app/profiling/flamegraphs')).toBe(false);
+      expect(isActive(profiling, '/app/metrics/hosts')).toBe(false);
+    });
   });
 });

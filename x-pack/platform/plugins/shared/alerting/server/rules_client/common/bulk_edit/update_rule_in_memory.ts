@@ -20,6 +20,7 @@ import {
   API_KEY_ATTRIBUTES_TO_STRIP,
 } from '..';
 import { createNewAPIKeySet, extractReferences, updateMeta } from '../../lib';
+import type { ConnectorsById } from '../../lib/prefetch_connectors';
 import type {
   BulkOperationError,
   NormalizedAlertActionWithGeneratedValues,
@@ -61,6 +62,8 @@ export interface UpdateRuleInMemoryOpts<Params extends RuleParams> {
   shouldInvalidateApiKeys: boolean;
   paramsModifier?: ParamsModifier<Params>;
   shouldIncrementRevision?: ShouldIncrementRevision<Params>;
+  hasMigratedLegacyActions?: boolean;
+  connectors?: ConnectorsById;
 }
 
 export async function updateRuleInMemory<Params extends RuleParams>(
@@ -77,6 +80,8 @@ export async function updateRuleInMemory<Params extends RuleParams>(
     profileUid,
     shouldInvalidateApiKeys,
     shouldIncrementRevision = () => true,
+    hasMigratedLegacyActions = false,
+    connectors,
   }: UpdateRuleInMemoryOpts<Params>
 ): Promise<void> {
   context.logger.info(`Updating rule in memory for rule: ${rule.id}`);
@@ -139,7 +144,8 @@ export async function updateRuleInMemory<Params extends RuleParams>(
 
   // If neither attributes nor parameters were updated, mark
   // the rule as skipped and continue to the next rule.
-  if (isAttributesUpdateSkipped && isParamsUpdateSkipped) {
+  // A rule with migrated legacy actions is never skipped: it has to be saved to persist them.
+  if (isAttributesUpdateSkipped && isParamsUpdateSkipped && !hasMigratedLegacyActions) {
     skipped.push({
       id: rule.id,
       name: rule.attributes.name,
@@ -170,7 +176,8 @@ export async function updateRuleInMemory<Params extends RuleParams>(
     ruleType,
     updatedRuleActions as NormalizedAlertActionWithGeneratedValues[],
     validatedMutatedAlertTypeParams,
-    ruleArtifacts ?? {}
+    ruleArtifacts ?? {},
+    connectors
   );
 
   const ruleAttributes = transformRuleDomainToRuleAttributes({

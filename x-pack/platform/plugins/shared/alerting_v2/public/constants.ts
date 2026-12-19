@@ -45,8 +45,10 @@ export {
   ALERTING_V2_ACTION_POLICY_EXECUTION_HISTORY_API_PATH,
   ALERTING_V2_EXECUTION_HISTORY_RULES_API_PATH,
   ALERTING_V2_INTERNAL_RULE_TEMPLATE_API_PATH,
+  ALERTING_V2_INTERNAL_EXTERNAL_SOURCE_API_PATH,
   CREATE_WITH_AGENT_INITIAL_PROMPT,
   CREATE_ACTION_POLICY_WITH_AGENT_INITIAL_PROMPT,
+  getCreateRuleWithAgentPrompt,
 } from '@kbn/alerting-v2-constants';
 
 export interface AlertEpisodesListLinkOptions {
@@ -73,7 +75,6 @@ export const paths = {
   ruleList: ALERTING_V2_RULES_BASE_PATH,
   ruleLibraryCreateFromTemplate: (templateId: string) =>
     `${ALERTING_V2_RULE_LIBRARY_BASE_PATH}?templateId=${encodeURIComponent(templateId)}`,
-  sequenceRuleCreate: `${ALERTING_V2_RULES_BASE_PATH}/sequence/create`,
   actionPolicyCreate: `${ALERTING_V2_ACTION_POLICIES_BASE_PATH}/create`,
   actionPolicyEdit: (id: string) =>
     `${ALERTING_V2_ACTION_POLICIES_BASE_PATH}/edit/${encodeURIComponent(id)}`,

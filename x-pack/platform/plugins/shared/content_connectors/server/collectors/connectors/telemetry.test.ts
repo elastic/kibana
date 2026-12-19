@@ -5,15 +5,8 @@
  * 2.0.
  */
 
-import { registerTelemetryUsageCollector } from './telemetry';
-import { createCollectorFetchContextMock } from '@kbn/usage-collection-plugin/server/mocks';
+import { registerTelemetryUsageCollector } from './register_telemetry';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
-import { collectConnectorStats } from '@kbn/search-connectors';
-import type { ConnectorStats } from '@kbn/search-connectors';
-
-jest.mock('@kbn/search-connectors', () => ({
-  collectConnectorStats: jest.fn(),
-}));
 
 const mockLogger = loggingSystemMock.createLogger().get();
 
@@ -37,36 +30,6 @@ describe('Connectors Serverless Telemetry Usage Collector', () => {
       expect(makeUsageCollectorStub).toHaveBeenCalledTimes(1);
       expect(makeUsageCollectorStub.mock.calls[0][0].type).toBe('connectors_serverless');
       expect(makeUsageCollectorStub.mock.calls[0][0].isReady()).toBe(true);
-    });
-  });
-
-  describe('fetchTelemetryMetrics', () => {
-    it('should return telemetry data', async () => {
-      const connectorStats: ConnectorStats = {
-        id: '1',
-        isDeleted: false,
-      };
-      (collectConnectorStats as jest.Mock).mockImplementation(() => [connectorStats]);
-      registerTelemetryUsageCollector(usageCollectionMock, mockLogger);
-      const telemetryMetrics = await makeUsageCollectorStub.mock.calls[0][0].fetch(
-        createCollectorFetchContextMock()
-      );
-
-      expect(telemetryMetrics).toEqual({
-        connectors: [connectorStats],
-      });
-    });
-    it('should return default telemetry when collectConnectorStats raises error', async () => {
-      (collectConnectorStats as jest.Mock).mockImplementation(() => {
-        throw new Error();
-      });
-      registerTelemetryUsageCollector(usageCollectionMock, mockLogger);
-      const telemetryMetrics = await makeUsageCollectorStub.mock.calls[0][0].fetch(
-        createCollectorFetchContextMock()
-      );
-      expect(telemetryMetrics).toEqual({
-        connectors: [],
-      });
     });
   });
 });

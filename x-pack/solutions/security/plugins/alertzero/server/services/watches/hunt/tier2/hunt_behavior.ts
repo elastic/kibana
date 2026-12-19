@@ -6,19 +6,29 @@
  */
 
 import pMap from 'p-map';
+import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import type { ScopedModel } from '@kbn/agent-builder-server';
 import { executeEsql, generateEsql } from '@kbn/agent-builder-genai-utils';
-import type { z } from '@kbn/zod/v4';
 import type {
   HuntBehaviorArticleContext,
   HuntBehaviorIoc,
+  HostOrigin,
   HuntForThreatHit,
   HuntIncompleteness,
   HuntIncompleteReason,
 } from '@kbn/alertzero-common';
+import {
+  HUNT_EVIDENCE_FIELD_KEYS,
+  HUNT_EVIDENCE_FIELDS_MAX_KEYS,
+  HUNT_EVIDENCE_FIELD_VALUE_MAX,
+  HUNT_HIT_NAME_MAX,
+  HuntUnlinkedMatch,
+} from '@kbn/alertzero-common';
 import type { MitreAttackDataClient } from '@kbn/mitre-attack-plugin/server';
 import type { HuntBehaviorModels } from '../types';
+import { isIndexExclusion } from '../../../../../common/remote_cluster';
+import { originOfIndices } from '../common/host_origin';
 import { buildMatchesRequired } from '../common/matches_required';
 import {
   huntBehaviorLlmExtractionSchema,
@@ -31,8 +41,21 @@ import { toIndexedBehaviors } from './indexed_behaviors';
 import { getMitreCatalog } from './mitre_catalog';
 import { assertEsqlSourcesAllowed } from './assert_esql_sources_allowed';
 import { scopedEsqlProbeClient } from './scoped_esql_probe_client';
-import { assertEsqlGroundedInReport, isEvidenceQuoteGrounded } from './report_grounding';
-import { prepareEsqlForExecute } from './prepare_esql_for_execute';
+import {
+  assertEsqlGroundedInReport,
+  esqlHuntsExtractedIoc,
+  isEvidenceQuoteGrounded,
+  rewrittenColumns,
+} from './report_grounding';
+import { invokeHuntStructured } from '../common/invoke_hunt_structured';
+import {
+  HUNT_BEHAVIOR_EXTRACTION_TEMPLATE_ID,
+  HUNT_EXTRACTION_ENVIRONMENT_CONTEXT_MAX_CHARS,
+  HUNT_EXTRACTION_REPORT_TEXT_MAX_CHARS,
+  HUNT_PROMPT_TEMPLATE_VERSION,
+  clampHuntTemplateString,
+} from '../common/hunt_prompt_templates';
+import { addFromExclusions, prepareEsqlForExecute } from './prepare_esql_for_execute';
 import type {
   BehaviorExecution,
   HuntBehaviorParams,
@@ -42,8 +65,12 @@ import type {
 } from './types';
 
 const MAX_AFFECTED_ENTITIES = 20;
+/** `HostOrigin.name` schema cap. */
+const MAX_ORIGIN_NAME_LENGTH = 512;
 /** Cap Tier 2 Discover refs to match SSE `events[]` / `alerts[]` max. */
 const MAX_HITS = 50;
+/** `HuntUnlinkedMatch.hits` max. */
+const MAX_UNLINKED_MATCH_HITS = 10;
 
 /**
  * A behavior with no execution result. `reason` is omitted only where nothing went
@@ -185,6 +212,41 @@ const DEFAULT_GENERATION_INDEX = 'logs-*';
 const columnIndex = (columns: Array<{ name: string }> | undefined, name: string): number =>
   columns?.findIndex((c) => c.name === name) ?? -1;
 
+const cellAsString = (value: unknown): string | undefined => {
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const str = cellAsString(item);
+      if (str !== undefined) return str;
+    }
+    return undefined;
+  }
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  return undefined;
+};
+
+/** Allowlisted evidence columns present on a row, less the columns the query wrote itself. */
+const evidenceFieldsFromRow = (
+  row: unknown[],
+  columns: Array<{ name: string }>,
+  withheld: ReadonlySet<string>
+): Record<string, string> => {
+  const fields: Record<string, string> = {};
+  for (const key of HUNT_EVIDENCE_FIELD_KEYS) {
+    if (Object.keys(fields).length >= HUNT_EVIDENCE_FIELDS_MAX_KEYS) break;
+    if (withheld.has(key)) continue;
+    const col = columnIndex(columns, key);
+    if (col < 0) continue;
+    const str = cellAsString(row[col]);
+    if (str === undefined) continue;
+    fields[key] =
+      str.length > HUNT_EVIDENCE_FIELD_VALUE_MAX
+        ? str.slice(0, HUNT_EVIDENCE_FIELD_VALUE_MAX)
+        : str;
+  }
+  return fields;
+};
+
 const uniqueTrimmed = (values: unknown[], max: number): { items: string[]; truncated: boolean } => {
   const seen = new Set<string>();
   for (const value of values) {
@@ -201,10 +263,234 @@ const uniqueTrimmed = (values: unknown[], max: number): { items: string[]; trunc
 };
 
 /**
- * Execute a generated query in the hunt window. Hit bar counts only rows
- * whose `_index` matches a required pattern. Per-behavior errors record
- * `executed: false` and do not fail the tier.
+ * Where each kept host was seen, from the `_index` of the rows that named it. Every row here
+ * already passed the required-index check, so `_index` is always a string. A name longer than
+ * the origin schema allows gets no origin, which packaging reads as unknown. When the rows hit
+ * the query's cap, a host's local rows may be past it, so only local origins are kept.
  */
+const hostOriginsOf = (
+  rows: unknown[][],
+  hostCol: number,
+  indexCol: number,
+  hosts: string[],
+  saturated: boolean
+): HostOrigin[] => {
+  const indicesByHost = new Map(
+    hosts
+      .filter((name) => name.length <= MAX_ORIGIN_NAME_LENGTH)
+      .map((name) => [name, new Set<string>()])
+  );
+  for (const row of rows) {
+    const host = row[hostCol];
+    const index = row[indexCol];
+    if (typeof host !== 'string' || typeof index !== 'string') continue;
+    indicesByHost.get(host.trim())?.add(index);
+  }
+  return [...indicesByHost].flatMap(([name, indices]) => {
+    const origin = originOfIndices(indices);
+    return origin && (origin.local || !saturated) ? [{ name, ...origin }] : [];
+  });
+};
+
+/**
+ * The most rows the executed query could return: `executeEsql` keeps `min(N, limit)` for a
+ * trailing `LIMIT N`, and a `LIMIT` earlier in the pipeline caps it too. A `LIMIT` inside a
+ * string literal only lowers the cap, which leaves more origins unknown.
+ */
+const rowCapOf = (query: string, limit: number): number =>
+  Math.min(limit, ...[...query.matchAll(/\bLIMIT\s+(\d+)/gi)].map(([, n]) => Number(n)));
+
+interface ReportLink {
+  queryHuntsIoc: boolean;
+  iocHuntHosts: string[];
+  iocHuntUsers: string[];
+}
+
+const loweredNames = (names: string[]): ReadonlySet<string> =>
+  new Set(names.map((name) => name.trim().toLowerCase()).filter((name) => name.length > 0));
+
+type EsqlRows = Awaited<ReturnType<typeof executeEsql>>;
+
+/** One response of the hunt query: its rows, and where the columns the hunt reads sit in them. */
+interface RowView {
+  columns: NonNullable<EsqlRows['columns']>;
+  values: unknown[][];
+  indexCol: number;
+  idCol: number;
+  hostCol: number;
+  userCol: number;
+  tsCol: number;
+  /** The rows from an index the hunt confirms on. */
+  requiredRows: unknown[][];
+}
+
+const viewRows = (response: EsqlRows, matchesRequired: (index: string) => boolean): RowView => {
+  const columns = response.columns ?? [];
+  const values: unknown[][] = response.values ?? [];
+  const indexCol = columnIndex(columns, '_index');
+  return {
+    columns,
+    values,
+    indexCol,
+    idCol: columnIndex(columns, '_id'),
+    hostCol: columnIndex(columns, 'host.name'),
+    userCol: columnIndex(columns, 'user.name'),
+    tsCol: columnIndex(columns, '@timestamp'),
+    requiredRows: values.filter((row) => {
+      const indexValue = indexCol >= 0 ? row[indexCol] : undefined;
+      return typeof indexValue === 'string' && matchesRequired(indexValue);
+    }),
+  };
+};
+
+/** Every value of a cell, lowercased, so a multi-valued field is read whole. */
+const loweredValues = (row: unknown[], column: number): string[] => {
+  if (column < 0) return [];
+  const cell = row[column];
+  return (Array.isArray(cell) ? cell : [cell]).flatMap((value) => {
+    const text = cellAsString(value)?.trim().toLowerCase();
+    return text ? [text] : [];
+  });
+};
+
+/** Which of the returned columns still hold the document's own value, not one the query wrote. */
+interface TrustedColumns {
+  host: boolean;
+  user: boolean;
+}
+
+/**
+ * Whether a row is on a host where IOC Hunt matched an indicator, or has no host and a user it
+ * matched one on. A user does not tie a row on another host (`root` is on every machine), and a
+ * column the query wrote itself ties nothing.
+ */
+const isOnIndicatorAsset = (
+  row: unknown[],
+  { hostCol, userCol }: RowView,
+  hosts: ReadonlySet<string>,
+  users: ReadonlySet<string>,
+  trusted: TrustedColumns
+): boolean => {
+  if (hostCol < 0 || !trusted.host) return false;
+  const rowHosts = loweredValues(row, hostCol);
+  if (rowHosts.length > 0) return rowHosts.some((host) => hosts.has(host));
+  if (!trusted.user) return false;
+  return loweredValues(row, userCol).some((user) => users.has(user));
+};
+
+const nameTerm = (field: string, value: string): QueryDslQueryContainer => ({
+  term: { [field]: { value, case_insensitive: true } },
+});
+
+const nonEmpty = (names: string[]): string[] =>
+  names.map((name) => name.trim()).filter((name) => name.length > 0);
+
+/** {@link isOnIndicatorAsset} as a query filter; an empty `host.name` counts as a host here. */
+const onIndicatorAssetFilter = ({
+  iocHuntHosts,
+  iocHuntUsers,
+}: ReportLink): QueryDslQueryContainer => {
+  const users = nonEmpty(iocHuntUsers);
+  return {
+    bool: {
+      should: [
+        ...nonEmpty(iocHuntHosts).map((host) => nameTerm('host.name', host)),
+        ...(users.length > 0
+          ? [
+              {
+                bool: {
+                  must_not: [{ exists: { field: 'host.name' } }],
+                  should: users.map((user) => nameTerm('user.name', user)),
+                  minimum_should_match: 1,
+                },
+              },
+            ]
+          : []),
+      ],
+      minimum_should_match: 1,
+    },
+  };
+};
+
+/** Discover refs for the first `max` rows that carry a document id and index. */
+const hitRefsOf = (
+  rows: unknown[][],
+  { columns, idCol, indexCol, tsCol, hostCol, userCol }: RowView,
+  max: number,
+  withheld: ReadonlySet<string>
+): HuntForThreatHit[] => {
+  const hits: HuntForThreatHit[] = [];
+  if (idCol < 0 || indexCol < 0) return hits;
+  for (const row of rows) {
+    if (hits.length >= max) break;
+    const id = row[idCol];
+    const index = row[indexCol];
+    if (typeof id !== 'string' || id.length === 0) continue;
+    if (typeof index !== 'string' || index.length === 0) continue;
+    const timestamp = tsCol >= 0 ? row[tsCol] : undefined;
+    // The wire schema caps both names; a longer computed value would fail the envelope.
+    const hostRaw =
+      hostCol >= 0 && !withheld.has('host.name')
+        ? cellAsString(row[hostCol])?.slice(0, HUNT_HIT_NAME_MAX)
+        : undefined;
+    const userRaw =
+      userCol >= 0 && !withheld.has('user.name')
+        ? cellAsString(row[userCol])?.slice(0, HUNT_HIT_NAME_MAX)
+        : undefined;
+    const fields = evidenceFieldsFromRow(row, columns, withheld);
+    hits.push({
+      id,
+      index,
+      ...(typeof timestamp === 'string' && timestamp.length > 0 ? { timestamp } : {}),
+      ...(hostRaw && hostRaw.length > 0 ? { host: hostRaw } : {}),
+      ...(userRaw && userRaw.length > 0 ? { user: userRaw } : {}),
+      fields,
+    });
+  }
+  return hits;
+};
+
+/**
+ * The hosts, users and first rows of a match. A value out of bounds, or a failed collection,
+ * drops them with a warning because the stored result is validated whole.
+ */
+const unlinkedMatchOf = (
+  view: RowView,
+  techniqueId: string,
+  logger: Logger,
+  withheld: ReadonlySet<string>
+): HuntUnlinkedMatch | undefined => {
+  try {
+    const { requiredRows, hostCol, userCol } = view;
+    const namesIn = (column: number): string[] =>
+      column >= 0
+        ? uniqueTrimmed(
+            requiredRows.map((row) => row[column]),
+            MAX_AFFECTED_ENTITIES
+          ).items
+        : [];
+    const hosts = withheld.has('host.name') ? [] : namesIn(hostCol);
+    const users = withheld.has('user.name') ? [] : namesIn(userCol);
+    const hits = hitRefsOf(requiredRows, view, MAX_UNLINKED_MATCH_HITS, withheld);
+    const parsed = HuntUnlinkedMatch.safeParse({
+      ...(hosts.length > 0 ? { hosts } : {}),
+      ...(users.length > 0 ? { users } : {}),
+      ...(hits.length > 0 ? { hits } : {}),
+    });
+    if (parsed.success) return parsed.data;
+    logger.warn(
+      `[hunt:esql] the rows matched for ${techniqueId} fall outside the bounds a finding stores, ` +
+        `so the match is recorded without them. ${parsed.error.message.slice(0, 300)}`
+    );
+  } catch (err) {
+    logger.warn(
+      `[hunt:esql] collecting the rows matched for ${techniqueId} failed, so the match is ` +
+        `recorded without them. ${((err as Error).message ?? '').slice(0, 300)}`
+    );
+  }
+  return undefined;
+};
+
 const executeValidatedEsql = async ({
   esClient,
   logger,
@@ -213,6 +499,9 @@ const executeValidatedEsql = async ({
   window,
   row_limit,
   allowedIndices,
+  crossProjectSearch,
+  excludedIndices,
+  reportLink,
 }: {
   esClient: ElasticsearchClient;
   logger: Logger;
@@ -221,19 +510,28 @@ const executeValidatedEsql = async ({
   window: { from: string; to: string };
   row_limit: number;
   allowedIndices: string[];
+  crossProjectSearch: boolean;
+  excludedIndices: string[];
+  reportLink: ReportLink;
 }): Promise<{
   execution: BehaviorExecution;
   affected_hosts?: string[];
   affected_users?: string[];
+  affected_host_origins?: HostOrigin[];
   affected_hosts_truncated?: boolean;
   affected_users_truncated?: boolean;
   hits?: HuntForThreatHit[];
+  unlinked_match?: HuntUnlinkedMatch;
+  /** The second look at the rows failed, so nothing checked whether they sit on an indicator host. */
+  second_look_failed?: boolean;
 }> => {
   const matchesRequired = buildMatchesRequired(allowedIndices);
 
   try {
-    const prepared = prepareEsqlForExecute(esql);
-    const sourcesAllowed = assertEsqlSourcesAllowed(prepared, allowedIndices);
+    const prepared = prepareEsqlForExecute(esql, { excludedIndices });
+    const sourcesAllowed = assertEsqlSourcesAllowed(prepared, allowedIndices, {
+      crossProjectSearch,
+    });
     if (!sourcesAllowed.ok) {
       logger.warn(
         `[hunt:esql] execute for ${techniqueId} refused — ${sourcesAllowed.reason}. ` +
@@ -242,88 +540,140 @@ const executeValidatedEsql = async ({
       return { execution: notExecuted('query_out_of_scope') };
     }
 
-    const response = await executeEsql({
-      esClient,
-      query: prepared,
-      limit: row_limit,
-      filter: {
-        range: {
-          // Exclusive `to`, matching `IndexScopeWindow` and Tier 1.
-          '@timestamp': { gte: window.from, lt: window.to },
-        },
-      },
-    });
+    // Exclusive `to`, matching `IndexScopeWindow` and Tier 1.
+    const inWindow: QueryDslQueryContainer = {
+      range: { '@timestamp': { gte: window.from, lt: window.to } },
+    };
+    const run = async (filter: QueryDslQueryContainer): Promise<RowView> =>
+      viewRows(
+        await executeEsql({ esClient, query: prepared, limit: row_limit, filter }),
+        matchesRequired
+      );
+    const rowCap = rowCapOf(prepared, row_limit);
 
-    const columns = response.columns ?? [];
-    const values = response.values ?? [];
-    const indexCol = columnIndex(columns, '_index');
-    const idCol = columnIndex(columns, '_id');
-    const hostCol = columnIndex(columns, 'host.name');
-    const userCol = columnIndex(columns, 'user.name');
-    const tsCol = columnIndex(columns, '@timestamp');
+    const asWritten = await run(inWindow);
 
     // Aggregating pipelines (STATS, etc.) drop METADATA columns. Rows existed but
     // the required-index hit bar cannot evaluate them, so the `hit: false` below is
     // "could not tell", not "nothing there" — the two have to stay distinguishable
     // because only one of them is evidence of a clean environment.
-    const rowsUnclassifiable = values.length > 0 && indexCol < 0;
+    const rowsUnclassifiable = asWritten.values.length > 0 && asWritten.indexCol < 0;
     if (rowsUnclassifiable) {
       logger.warn(
-        `[hunt:esql] execute for ${techniqueId} returned ${values.length} row(s) with no _index ` +
+        `[hunt:esql] execute for ${techniqueId} returned ${asWritten.values.length} row(s) with no _index ` +
           `column (query may aggregate away METADATA). Treating as hit: false.`
       );
     }
 
-    const requiredRows: unknown[][] = [];
-    for (const row of values) {
-      if (!Array.isArray(row)) continue;
-      const indexValue = indexCol >= 0 ? row[indexCol] : undefined;
-      if (typeof indexValue === 'string' && matchesRequired(indexValue)) {
-        requiredRows.push(row);
+    // A column the query wrote itself (`EVAL host.name = ...`) is not the document's.
+    const rewritten = rewrittenColumns(prepared);
+    const trusted: TrustedColumns = {
+      host: rewritten !== undefined && !rewritten.has('host.name'),
+      user: rewritten !== undefined && !rewritten.has('user.name'),
+    };
+    // An unreadable query may have written any column.
+    const withheld: ReadonlySet<string> = new Set(
+      rewritten ?? ['host.name', 'user.name', ...HUNT_EVIDENCE_FIELD_KEYS]
+    );
+    let secondLookFailed = false;
+    let linked = { view: asWritten, rows: asWritten.requiredRows };
+    if (!reportLink.queryHuntsIoc) {
+      const iocHuntHosts = loweredNames(reportLink.iocHuntHosts);
+      const iocHuntUsers = loweredNames(reportLink.iocHuntUsers);
+      linked = {
+        view: asWritten,
+        rows: asWritten.requiredRows.filter((row) =>
+          isOnIndicatorAsset(row, asWritten, iocHuntHosts, iocHuntUsers, trusted)
+        ),
+      };
+      // The rows settle it only when they are all the matches and each shows its own host (or user
+      // when it has none). Otherwise the query runs again held to the IOC Hunt hosts and users.
+      const everyRowShowsItsHost = asWritten.requiredRows.every(
+        (row) => loweredValues(row, asWritten.hostCol).length > 0
+      );
+      const rowsSettleIt =
+        asWritten.hostCol >= 0 &&
+        trusted.host &&
+        (everyRowShowsItsHost || (asWritten.userCol >= 0 && trusted.user)) &&
+        asWritten.values.length < rowCap;
+      if (
+        asWritten.requiredRows.length > 0 &&
+        linked.rows.length === 0 &&
+        iocHuntHosts.size + iocHuntUsers.size > 0 &&
+        !rowsSettleIt
+      ) {
+        // A failed second look keeps the match untied rather than losing it.
+        try {
+          const narrowed = await run({
+            bool: { filter: [inWindow, onIndicatorAssetFilter(reportLink)] },
+          });
+          linked = { view: narrowed, rows: narrowed.requiredRows };
+        } catch (err) {
+          secondLookFailed = true;
+          logger.warn(
+            `[hunt:esql] the second look at ${techniqueId} held to the hosts and users IOC Hunt ` +
+              `matched failed, so the match stays not tied to the report. ` +
+              `${((err as Error).message ?? '').slice(0, 300)}`
+          );
+        }
       }
     }
 
+    if (asWritten.requiredRows.length > 0 && linked.rows.length === 0) {
+      logger.info(
+        `[hunt:esql] execute for ${techniqueId} matched ${asWritten.requiredRows.length} ` +
+          `required-index row(s), none tied to the report (no extracted IOC in the query, no ` +
+          `host or user IOC Hunt matched). Treating as hit: false.`
+      );
+      const unlinkedMatch = unlinkedMatchOf(asWritten, techniqueId, logger, withheld);
+      return {
+        execution: {
+          executed: true,
+          row_count: asWritten.requiredRows.length,
+          hit: false,
+          inconclusive_reason: 'unlinked_to_report',
+          ...(asWritten.values.length >= rowCap ? { row_limit_reached: true } : {}),
+        },
+        ...(unlinkedMatch ? { unlinked_match: unlinkedMatch } : {}),
+        ...(secondLookFailed ? { second_look_failed: true } : {}),
+      };
+    }
+
+    const {
+      view: { values, indexCol, hostCol, userCol },
+      rows: linkedRows,
+    } = linked;
+    const saturated = values.length >= rowCap;
+
     const hosts =
-      hostCol >= 0
+      hostCol >= 0 && trusted.host
         ? uniqueTrimmed(
-            requiredRows.map((row) => row[hostCol]),
+            linkedRows.map((row) => row[hostCol]),
             MAX_AFFECTED_ENTITIES
           )
         : undefined;
     const users =
-      userCol >= 0
+      userCol >= 0 && trusted.user
         ? uniqueTrimmed(
-            requiredRows.map((row) => row[userCol]),
+            linkedRows.map((row) => row[userCol]),
             MAX_AFFECTED_ENTITIES
           )
         : undefined;
+    const hostOrigins = hosts
+      ? hostOriginsOf(linkedRows, hostCol, indexCol, hosts.items, saturated)
+      : [];
 
     // `prepareEsqlForExecute` injects `METADATA _id`/`_index` but deliberately does
     // not undo a `DROP _id` the model wrote, so a query can keep `_index` — enough to
     // confirm required-index rows — while losing the ids the refs are built from. The
     // hit stands, since rows really did match; what it cannot do is show its work, so
     // downstream event attachment needs to hear that rather than render nothing.
-    const hits: HuntForThreatHit[] = [];
-    if (idCol >= 0 && indexCol >= 0) {
-      for (const row of requiredRows) {
-        if (hits.length >= MAX_HITS) break;
-        const id = row[idCol];
-        const index = row[indexCol];
-        if (typeof id !== 'string' || id.length === 0) continue;
-        if (typeof index !== 'string' || index.length === 0) continue;
-        const timestamp = tsCol >= 0 ? row[tsCol] : undefined;
-        hits.push({
-          id,
-          index,
-          ...(typeof timestamp === 'string' && timestamp.length > 0 ? { timestamp } : {}),
-        });
-      }
-    }
+    const hits = hitRefsOf(linkedRows, linked.view, MAX_HITS, withheld);
 
-    const refsUnavailable = requiredRows.length > 0 && hits.length === 0;
+    const refsUnavailable = linkedRows.length > 0 && hits.length === 0;
     if (refsUnavailable) {
       logger.warn(
-        `[hunt:esql] execute for ${techniqueId} confirmed ${requiredRows.length} required-index ` +
+        `[hunt:esql] execute for ${techniqueId} confirmed ${linkedRows.length} required-index ` +
           `row(s) but produced no document refs (the query dropped _id), so the confirmed hit ` +
           `carries no evidence to show.`
       );
@@ -332,17 +682,19 @@ const executeValidatedEsql = async ({
     return {
       execution: {
         executed: true,
-        row_count: requiredRows.length,
-        hit: requiredRows.length > 0,
+        row_count: linkedRows.length,
+        hit: linkedRows.length > 0,
+        ...(saturated && linkedRows.length > 0 ? { row_limit_reached: true } : {}),
         ...(rowsUnclassifiable
           ? { inconclusive_reason: 'rows_unclassifiable' as const }
           : refsUnavailable
-          ? { inconclusive_reason: 'refs_unavailable' as const }
-          : {}),
+            ? { inconclusive_reason: 'refs_unavailable' as const }
+            : {}),
       },
       ...(hosts && hosts.items.length > 0
         ? {
             affected_hosts: hosts.items,
+            ...(hostOrigins.length > 0 ? { affected_host_origins: hostOrigins } : {}),
             ...(hosts.truncated ? { affected_hosts_truncated: true } : {}),
           }
         : {}),
@@ -374,7 +726,7 @@ const executeValidatedEsql = async ({
  */
 const resolveGenerationIndex = (allowedIndices: string[]): string => {
   // Exclusion entries (`-logs-elastic_agent*`) belong to the search, not to a FROM.
-  const positives = allowedIndices.filter((pattern) => !pattern.startsWith('-'));
+  const positives = allowedIndices.filter((pattern) => !isIndexExclusion(pattern));
   return positives.length > 0 ? positives.join(',') : DEFAULT_GENERATION_INDEX;
 };
 
@@ -400,10 +752,12 @@ const boundSampleEvents = (events: string[], maxChars: number): string[] => {
 const buildGenerationContext = ({
   text,
   iocs,
+  excludedIocs,
   articleContext,
 }: {
   text: string;
   iocs?: HuntBehaviorIoc[];
+  excludedIocs?: HuntBehaviorIoc[];
   articleContext?: HuntBehaviorArticleContext;
 }): string => {
   const sections: string[] = [];
@@ -415,6 +769,14 @@ const buildGenerationContext = ({
     sections.push(
       `--- SAMPLE MATCHED ENVIRONMENT EVENTS ---\n${boundedEvents
         .map((evt) => `- ${evt}`)
+        .join('\n')}`
+    );
+  }
+  if (excludedIocs?.length) {
+    sections.push(
+      `--- ADJUDICATED OUT (do not hunt these values) ---\n${excludedIocs
+        .slice(0, MAX_ESQL_PROMPT_IOCS)
+        .map((ioc) => `- ${ioc.type}: ${ioc.value}`)
         .join('\n')}`
     );
   }
@@ -461,8 +823,11 @@ const generateGroundedEsql = async ({
   behaviors,
   text,
   iocs,
+  excludedIocs,
   articleContext,
   allowedIndices,
+  crossProjectSearch,
+  excludedIndices,
   rowLimit,
 }: {
   esqlModel: ScopedModel;
@@ -471,17 +836,24 @@ const generateGroundedEsql = async ({
   behaviors: ValidatedBehavior[];
   text: string;
   iocs?: HuntBehaviorIoc[];
+  excludedIocs?: HuntBehaviorIoc[];
   articleContext?: HuntBehaviorArticleContext;
   allowedIndices: string[];
+  crossProjectSearch: boolean;
+  excludedIndices: string[];
   rowLimit: number;
 }): Promise<{ generated: Map<string, string>; ungrounded: Map<string, string> }> => {
   const index = resolveGenerationIndex(allowedIndices);
-  const additionalContext = buildGenerationContext({ text, iocs, articleContext });
+  const additionalContext = buildGenerationContext({ text, iocs, excludedIocs, articleContext });
   // The schema probe runs the model's FROM before the publish/execute scope gate, so gate the
   // client it runs on with the same allowlist — an out-of-scope probe is refused before it
   // reaches Elasticsearch, and generation falls back to the non-executable placeholder.
-  const probeClient = scopedEsqlProbeClient(esClient, allowedIndices);
+  const probeClient = scopedEsqlProbeClient(esClient, allowedIndices, {
+    crossProjectSearch,
+    excludedIndices,
+  });
   const iocValues = (iocs ?? []).map((ioc) => ioc.value);
+  const excludedIocValues = (excludedIocs ?? []).map((ioc) => ioc.value);
 
   const entries = await pMap(
     behaviors,
@@ -524,13 +896,18 @@ const generateGroundedEsql = async ({
         // `query_out_of_scope` exactly as today.
         const sourcesAllowed = assertEsqlSourcesAllowed(
           prepareEsqlForExecute(esql),
-          allowedIndices
+          allowedIndices,
+          { crossProjectSearch }
         );
         if (!sourcesAllowed.ok) {
           return { outcome: 'generated', techniqueId: behavior.technique_id, esql };
         }
         // Raw `query.trim()`, the same input the outer grounding gate uses today.
-        const grounded = assertEsqlGroundedInReport(esql, { reportText: text, iocValues });
+        const grounded = assertEsqlGroundedInReport(esql, {
+          reportText: text,
+          iocValues,
+          excludedIocValues,
+        });
         if (grounded.ok) {
           return { outcome: 'generated', techniqueId: behavior.technique_id, esql };
         }
@@ -572,6 +949,7 @@ const generateGroundedEsql = async ({
           const retryGrounded = assertEsqlGroundedInReport(retryEsql, {
             reportText: text,
             iocValues,
+            excludedIocValues,
           });
           if (retryGrounded.ok) {
             return { outcome: 'generated', techniqueId: behavior.technique_id, esql: retryEsql };
@@ -653,7 +1031,7 @@ const renderArticleContext = (context: HuntBehaviorArticleContext | undefined): 
     }
   }
   if (atomicRules?.length) {
-    lines.push('- Proposed atomic rules (already drafted from Tier 1 IOC hits):');
+    lines.push('- Proposed atomic rules (already drafted from IOC Hunt hits):');
     for (const rule of atomicRules.slice(0, 10)) {
       lines.push(`    • ${rule.rule_name}  [${rule.ioc_type}=${rule.ioc_value}]`);
     }
@@ -662,7 +1040,9 @@ const renderArticleContext = (context: HuntBehaviorArticleContext | undefined): 
     }
   }
   if (lines.length === 0) return '';
-  return `\n\n--- ENVIRONMENT CONTEXT (Tier 1 hits) ---\n${CONTEXT_PREAMBLE}\n${lines.join('\n')}`;
+  return `\n\n--- ENVIRONMENT CONTEXT (IOC Hunt hits) ---\n${CONTEXT_PREAMBLE}\n${lines.join(
+    '\n'
+  )}`;
 };
 
 export const huntBehavior = async (
@@ -677,12 +1057,33 @@ export const huntBehavior = async (
     report_id: reportId,
     llm_confidence_threshold: llmThreshold = 0.5,
     iocs,
+    excluded_iocs: excludedIocs,
     article_context: articleContext,
     window,
     size,
     row_limit: rowLimitFromParams,
     allowed_indices: allowedIndices = [],
+    cross_project_search: crossProjectSearch = false,
+    excluded_indices: excludedIndices = [],
+    already_searched_technique_ids: alreadySearchedIds = [],
+    pending_technique_ids: pendingIds = [],
   } = params;
+  const alreadySearched = new Set(alreadySearchedIds);
+  // A technique an earlier run left for this one that nothing in this run accounts for: the model
+  // did not name it this time (or named it below the threshold), so it was never searched. Reported
+  // as a gap so the report does not read as complete because extraction varied. The coordinator
+  // gives up on it after this one run: only an extracted technique is ever searched, so a technique
+  // the model never names again would otherwise be re-reported every sweep.
+  const pendingGaps = (accountedFor: ReadonlySet<string>): HuntIncompleteness[] =>
+    [...new Set(pendingIds)]
+      .filter((techniqueId) => !alreadySearched.has(techniqueId) && !accountedFor.has(techniqueId))
+      .map((technique_id) => ({
+        reason: 'generation_budget' as const,
+        technique_id,
+        detail:
+          `${technique_id} was left open by an earlier run and this run's extraction did not ` +
+          `return it, so this run did not search it and it gets no further run.`,
+      }));
 
   const rowLimit = size ?? rowLimitFromParams;
   const canExecute =
@@ -693,17 +1094,20 @@ export const huntBehavior = async (
 
   // Load the catalog first so a run without one pays for no model call. An empty catalog is a
   // deployment-side gap (population failed or data missing), not evidence the model invented ids.
-  const { techniqueById, subtechniqueById } = await getMitreCatalog({
+  const catalog = await getMitreCatalog({
     mitreDataClient,
     logger,
   });
+  const { techniqueById, subtechniqueById } = catalog;
   if (techniqueById.size === 0 && subtechniqueById.size === 0) {
+    const isDisabled =
+      catalog.unavailableReason === 'disabled' || catalog.unavailableReason === 'no_client';
+    const reason = isDisabled ? 'catalog_disabled' : 'catalog_unavailable';
     logger.warn(
-      '[hunt:extract] the managed MITRE ATT&CK data is unavailable; extraction was skipped and ' +
-        'no technique was verified or hunted.'
+      `[hunt:extract] the managed MITRE ATT&CK data is ${
+        isDisabled ? 'disabled' : 'temporarily unavailable'
+      }; extraction was skipped and ` + 'no technique was verified or hunted.'
     );
-    // Nothing was extracted, so there is no per-technique gap to name: one report-level
-    // entry (no technique_id), retryable by `completeness.ts`.
     return {
       status: 'no_behaviors_validated',
       report_id: reportId,
@@ -712,26 +1116,43 @@ export const huntBehavior = async (
       has_hit: false,
       incomplete: [
         {
-          reason: 'catalog_unavailable',
-          detail:
-            'The managed MITRE ATT&CK data is unavailable (mitreAttack plugin disabled, ' +
-            'population failed, or data missing), so no technique could be extracted or ' +
-            'verified and the report was not hunted.',
+          reason,
+          detail: isDisabled
+            ? 'The mitreAttack plugin is disabled or its managed source is off. ' +
+              'This is a permanent configuration; retrying cannot resolve it.'
+            : 'The managed MITRE ATT&CK data is temporarily unavailable (population failed ' +
+              'or data missing), so no technique could be extracted or verified and the report ' +
+              'was not hunted.',
         },
       ],
-      next_step:
-        'Managed MITRE ATT&CK data is unavailable; retry the hunt once the mitreAttack plugin ' +
-        'has populated its data.',
+      next_step: isDisabled
+        ? 'The mitreAttack plugin is disabled; enable it to allow technique extraction and hunting.'
+        : 'Managed MITRE ATT&CK data is temporarily unavailable; retry the hunt once the mitreAttack plugin ' +
+          'has populated its data.',
     };
   }
 
-  const structured = models.extraction.chatModel.withStructuredOutput(
-    huntBehaviorLlmExtractionSchema
-  );
   const contextBlock = renderArticleContext(articleContext);
-  const result = (await structured.invoke(
-    `${EXTRACTION_PROMPT}${contextBlock}\n\n--- REPORT TEXT ---\n${text}`
-  )) as z.infer<typeof huntBehaviorLlmExtractionSchema>;
+  const result = await invokeHuntStructured({
+    model: models.extraction,
+    // ES|QL stays on a messages model when extraction's connector requires a
+    // template, so it can take the call if the gateway rejects that template.
+    messagesFallback: models.esql,
+    schema: huntBehaviorLlmExtractionSchema,
+    prompt: `${EXTRACTION_PROMPT}${contextBlock}\n\n--- REPORT TEXT ---\n${text}`,
+    logger,
+    template: {
+      id: HUNT_BEHAVIOR_EXTRACTION_TEMPLATE_ID,
+      version: HUNT_PROMPT_TEMPLATE_VERSION,
+      variables: {
+        environment_context: clampHuntTemplateString(
+          contextBlock,
+          HUNT_EXTRACTION_ENVIRONMENT_CONTEXT_MAX_CHARS
+        ),
+        report_text: clampHuntTemplateString(text, HUNT_EXTRACTION_REPORT_TEXT_MAX_CHARS),
+      },
+    },
+  });
   const candidates = (result.candidates ?? [])
     .map((c) => ({
       technique_id: c.technique_id.toUpperCase().trim(),
@@ -741,23 +1162,33 @@ export const huntBehavior = async (
     .filter((c) => c.llm_confidence >= llmThreshold);
 
   if (candidates.length === 0) {
+    const leftPending = pendingGaps(new Set());
     return {
       status: 'no_behaviors_found',
       report_id: reportId,
       behaviors: [],
       indexed_behaviors: [],
       has_hit: false,
+      ...(leftPending.length > 0 && { incomplete: leftPending }),
       message:
         'No behavioral candidates passed the LLM-confidence threshold. ' +
         'The report may be IOC-only or describe known/already-covered techniques.',
       next_step:
-        'Lower `llm_confidence_threshold` or fall back to IOC matching if the report is IOC-only.',
+        'Lower `llm_confidence_threshold` or fall back to IOC matching if the report is IOC-only.' +
+        (leftPending.length > 0
+          ? ` ${leftPending.length} technique${
+              leftPending.length === 1 ? '' : 's'
+            } an earlier run left unsearched ${
+              leftPending.length === 1 ? 'was' : 'were'
+            } not returned either, so they were not searched and the report is settled.`
+          : ''),
     };
   }
 
   const validated: ValidatedBehavior[] = [];
   const droppedIds: string[] = [];
   const ungroundedQuoteIds: string[] = [];
+  const skippedAsSearched = new Set<string>();
 
   for (const candidate of candidates) {
     const technique = techniqueById.get(candidate.technique_id);
@@ -765,6 +1196,16 @@ export const huntBehavior = async (
     const entry = technique ?? subtechnique;
     if (!entry) {
       droppedIds.push(candidate.technique_id);
+      continue;
+    }
+    // A revoked id resolves to its live successor; carry the live id forward so
+    // the hunt query and the indexed projection never cite a retired technique.
+    const techniqueId = entry.id;
+    // An earlier run already searched this technique. Dropped here, before the quote check and any
+    // generation, so it takes no slot of the budget and is not reported as a gap: it was covered,
+    // not missed, and a quote that does not ground this time must not undo that.
+    if (alreadySearched.has(techniqueId)) {
+      skippedAsSearched.add(techniqueId);
       continue;
     }
     // The extraction contract promises a verbatim quote, but only the technique id is
@@ -775,9 +1216,6 @@ export const huntBehavior = async (
       ungroundedQuoteIds.push(candidate.technique_id);
       continue;
     }
-    // A revoked id resolves to its live successor; carry the live id forward so
-    // the hunt query and the indexed projection never cite a retired technique.
-    const techniqueId = entry.id;
     // One behavior per live technique id. The LLM can emit the same id twice
     // (or a revoked id alongside its successor); generation, execution, and the
     // indexed `reportId:techniqueId` projection are all keyed by that id, so a
@@ -820,6 +1258,13 @@ export const huntBehavior = async (
     });
   }
 
+  if (skippedAsSearched.size > 0) {
+    logger.info(
+      `[hunt:extract] skipped ${skippedAsSearched.size} technique(s) an earlier run on this ` +
+        `report already searched: ${[...skippedAsSearched].join(', ')}.`
+    );
+  }
+
   if (ungroundedQuoteIds.length > 0) {
     logger.warn(
       `[hunt:extract] dropped ${ungroundedQuoteIds.length} candidate(s) whose evidence_quote ` +
@@ -833,9 +1278,13 @@ export const huntBehavior = async (
   // optional field is one more a caller can miss and read silence as coverage.
   const incomplete: HuntIncompleteness[] = [
     ...droppedIds.map((technique_id) => ({
-      reason: 'unknown_technique_id' as const,
+      reason: catalog.degraded
+        ? ('catalog_unavailable' as const)
+        : ('unknown_technique_id' as const),
       technique_id,
-      detail: `${technique_id} is not in the ATT&CK catalog, so it was never searched for.`,
+      detail: catalog.degraded
+        ? `${technique_id} is absent from a degraded ATT&CK catalog; it may exist once population completes.`
+        : `${technique_id} is not in the ATT&CK catalog, so it was never searched for.`,
     })),
     ...ungroundedQuoteIds.map((technique_id) => ({
       reason: 'quote_ungrounded' as const,
@@ -848,6 +1297,13 @@ export const huntBehavior = async (
   const gap = (technique_id: string, reason: HuntIncompleteReason, detail: string): void => {
     incomplete.push({ reason, technique_id, detail });
   };
+  const leftPending = pendingGaps(
+    new Set([
+      ...validated.map(({ technique_id: techniqueId }) => techniqueId),
+      ...incomplete.map(({ technique_id: techniqueId }) => techniqueId ?? ''),
+    ])
+  );
+  incomplete.push(...leftPending);
 
   if (validated.length > 0 && !esClient) {
     logger.debug(
@@ -943,7 +1399,9 @@ export const huntBehavior = async (
       // as one — it keeps the non-executable placeholder instead. The allowlist is
       // the one generation was steered by; an empty one allows nothing, so a caller
       // that passed no scope cannot reach `.kibana-*` or `*`.
-      const sourcesAllowed = assertEsqlSourcesAllowed(prepareEsqlForExecute(esql), allowedIndices);
+      const sourcesAllowed = assertEsqlSourcesAllowed(prepareEsqlForExecute(esql), allowedIndices, {
+        crossProjectSearch,
+      });
       if (!sourcesAllowed.ok) {
         logger.warn(
           `[hunt:esql] discarding the generated query for ${behavior.technique_id} — ` +
@@ -963,9 +1421,12 @@ export const huntBehavior = async (
       // LIMIT 1`) clears the gate above, executes, returns an arbitrary row, and sets
       // `has_confirmed_hit` — a corroboration grounded in nothing. Require a literal
       // drawn from the report, or keep the non-executable placeholder.
+      const iocValues = (iocs ?? []).map((ioc) => ioc.value);
+      const excludedIocValues = (excludedIocs ?? []).map((ioc) => ioc.value);
       const groundedInReport = assertEsqlGroundedInReport(esql, {
         reportText: text,
-        iocValues: (iocs ?? []).map((ioc) => ioc.value),
+        iocValues,
+        excludedIocValues,
       });
       if (!groundedInReport.ok) {
         logger.warn(
@@ -981,8 +1442,10 @@ export const huntBehavior = async (
         );
         return undefined;
       }
-      behavior.validated_esql = `${buildGroundedEsqlHeader(behavior)}\n${esql}`;
-      if (!canExecute) return esql;
+      // The hunt reads with the universe's exclusions, so the query handed on carries them too.
+      const published = addFromExclusions(esql, excludedIndices);
+      behavior.validated_esql = `${buildGroundedEsqlHeader(behavior)}\n${published}`;
+      if (!canExecute) return published;
       const executed = await executeValidatedEsql({
         esClient,
         logger,
@@ -991,10 +1454,36 @@ export const huntBehavior = async (
         window: window!,
         row_limit: rowLimit!,
         allowedIndices,
+        crossProjectSearch,
+        excludedIndices,
+        reportLink: {
+          queryHuntsIoc: esqlHuntsExtractedIoc(esql, { iocValues, excludedIocValues }),
+          iocHuntHosts: articleContext?.indicator_hosts ?? [],
+          iocHuntUsers: articleContext?.indicator_users ?? [],
+        },
       });
       behavior.execution = executed.execution;
       const executeReason = executed.execution.inconclusive_reason;
-      if (executeReason) {
+      if (executeReason === 'unlinked_to_report') {
+        const { row_count: rowCount, row_limit_reached: rowLimitReached } = executed.execution;
+        gap(
+          behavior.technique_id,
+          executeReason,
+          `Needs review: the query for ${behavior.technique_id} matched ` +
+            `${rowLimitReached ? 'at least ' : ''}${rowCount} row${rowCount === 1 ? '' : 's'} ` +
+            `in the hunt window. It filters on no extracted indicator and no matching row is on ` +
+            `a host or user where IOC Hunt matched an indicator, so nothing ties them to this ` +
+            `report. A review item opens for them if a run that retires the report finds them.`
+        );
+        if (executed.second_look_failed) {
+          gap(
+            behavior.technique_id,
+            'execute_failed',
+            `The second look at ${behavior.technique_id} held to the hosts and users IOC Hunt ` +
+              `matched failed, so a match tied to the report may exist that the rows could not show.`
+          );
+        }
+      } else if (executeReason) {
         gap(
           behavior.technique_id,
           executeReason,
@@ -1006,11 +1495,15 @@ export const huntBehavior = async (
         );
       }
       if (executed.affected_hosts) behavior.affected_hosts = executed.affected_hosts;
+      if (executed.affected_host_origins) {
+        behavior.affected_host_origins = executed.affected_host_origins;
+      }
       if (executed.affected_users) behavior.affected_users = executed.affected_users;
       if (executed.affected_hosts_truncated) behavior.affected_hosts_truncated = true;
       if (executed.affected_users_truncated) behavior.affected_users_truncated = true;
       if (executed.hits) behavior.hits = executed.hits;
-      return esql;
+      if (executed.unlinked_match) behavior.unlinked_match = executed.unlinked_match;
+      return published;
     };
 
     const firstWave = await generateGroundedEsql({
@@ -1020,8 +1513,11 @@ export const huntBehavior = async (
       behaviors: generationTargets,
       text,
       iocs,
+      excludedIocs,
       articleContext,
       allowedIndices,
+      crossProjectSearch,
+      excludedIndices,
       rowLimit: rowLimit ?? DEFAULT_HUNT_QUERY_LIMIT,
     });
     const published = new Map<string, string>();
@@ -1039,8 +1535,11 @@ export const huntBehavior = async (
     // filter on the shared artifacts and still not express what the sibling's technique does
     // with them. So every deferred sibling gets its own generation while budget remains. Only
     // one that loses to the budget is settled on what its survivor did: `collapsed` when the
-    // survivor published a query seen to filter on every shared artifact, since the artifacts
-    // were at least searched, and `generation_budget` otherwise, since nothing searched them.
+    // survivor published a query seen to filter on every shared artifact and that query executed
+    // with a result that says something about the environment, since the artifacts were then
+    // searched, and `generation_budget` otherwise, since nothing searched them. A survivor whose
+    // query failed, returned an inconclusive result, or never ran (no window or client) searched
+    // nothing, and recording its siblings as searched would skip them on every later run.
     const remainingBudget = Math.max(0, MAX_GENERATED_BEHAVIORS - generationTargets.length);
     const secondWave = deferredSiblings
       .map(({ behavior }) => behavior)
@@ -1052,8 +1551,10 @@ export const huntBehavior = async (
     for (const { behavior, survivor, key } of deferredSiblings) {
       if (secondWaveIds.has(behavior.technique_id)) continue;
       const survivorEsql = published.get(survivor.technique_id);
+      const survivorSearched =
+        survivor.execution?.executed === true && !survivor.execution.inconclusive_reason;
       const sharedValues = key.split('\u0000').join(', ');
-      if (survivorEsql && queryHuntsArtifacts(survivorEsql, key)) {
+      if (survivorEsql && survivorSearched && queryHuntsArtifacts(survivorEsql, key)) {
         collapsedCount += 1;
         behavior.execution = notExecuted('collapsed');
         gap(
@@ -1094,8 +1595,11 @@ export const huntBehavior = async (
         behaviors: secondWave,
         text,
         iocs,
+        excludedIocs,
         articleContext,
         allowedIndices,
+        crossProjectSearch,
+        excludedIndices,
         rowLimit: rowLimit ?? DEFAULT_HUNT_QUERY_LIMIT,
       });
       for (const behavior of validated) {
@@ -1127,13 +1631,21 @@ export const huntBehavior = async (
     has_hit: hasHit,
     ...(incomplete.length > 0 && { incomplete }),
     next_step:
-      validated.length === 0
-        ? 'No extracted candidate survived validation: each was either absent from the ' +
-          'canonical ATT&CK catalog or offered a quote the report does not contain. ' +
-          'Consider lowering the LLM threshold or falling back to IOC matching for this ' +
-          `report.${partialSuffix}`
-        : hasHit
-        ? `Behaviors proposed; at least one grounded query hit a required index.${partialSuffix}`
-        : `Behaviors proposed for Investigation staging.${partialSuffix}`,
+      validated.length === 0 && skippedAsSearched.size > 0 && incomplete.length === 0
+        ? 'Every extracted technique was already searched by an earlier run on this report, so ' +
+          'there was nothing new to hunt.'
+        : validated.length === 0 &&
+            leftPending.length > 0 &&
+            incomplete.length === leftPending.length
+          ? 'Nothing new was extracted to hunt, and the techniques an earlier run left unsearched ' +
+            `were not returned either, so they were not searched and the report is settled.${partialSuffix}`
+          : validated.length === 0
+            ? 'No extracted candidate survived validation: each was either absent from the ' +
+              'canonical ATT&CK catalog or offered a quote the report does not contain. ' +
+              'Consider lowering the LLM threshold or falling back to IOC matching for this ' +
+              `report.${partialSuffix}`
+            : hasHit
+              ? `Behaviors proposed; at least one grounded query matched required-index rows tied to the report.${partialSuffix}`
+              : `Behaviors proposed for Investigation staging.${partialSuffix}`,
   };
 };

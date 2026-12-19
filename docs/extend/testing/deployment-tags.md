@@ -18,7 +18,7 @@ Where:
 
 ## Use the `tags` helper [scout-deployment-tags-using]
 
-Use the `tags` helper (see the full list below) to declare where your tests should run. By default, each helper expands to **both** `@local-*` and `@cloud-*` targets:
+Use the `tags` helper (see the full list below) to declare where your tests should run. The `tags.stateful.*` and `tags.serverless.*` helpers expand to **both** `@local-*` and `@cloud-*` targets:
 
 ```ts
 test.describe(
@@ -37,12 +37,13 @@ This is equivalent to assigning all of these tags:
 - `@local-serverless-security_complete` (local serverless)
 - `@cloud-serverless-security_complete` (Elastic Cloud)
 
-To restrict a test to **local environments** only, write the tag strings explicitly:
+To restrict a test to **local environments** only, use the matching [`tags.local.*`](#scout-deployment-tags-local) helpers:
 
 ```ts
 test.describe(
   'My suite',
-  { tag: ['@local-stateful-classic', '@local-serverless-security_complete'] },
+  // This suite needs server settings that cannot be changed on Cloud.
+  { tag: [...tags.local.stateful.classic, ...tags.local.serverless.security.complete] },
   () => {
     // ...
   }
@@ -61,6 +62,7 @@ Pick the narrowest scope that's still correct for the feature under test, as eve
 | A solution feature                               | `tags.stateful.classic` + `tags.serverless.<solution>` (use `.complete` when the solution has tiers)                 |
 | Behavior specific to one serverless project tier | The explicit tier tag, e.g. `tags.serverless.security.essentials` or `tags.serverless.observability.logs_essentials` |
 | Behavior that only exists on stateful            | `tags.stateful.classic` alone                                                                                        |
+| Behavior that needs local server settings        | The matching [`tags.local.*`](#scout-deployment-tags-local) helpers                                                   |
 | Behavior that depends on FIPS mode               | The deployment tags above plus a [limit tag](#scout-deployment-tags-limit), for example `tags.limit.only.fips`       |
 
 ::::::{warning}
@@ -83,6 +85,36 @@ VectorDB is excluded because it has no stateful counterpart.
 ::::{warning}
 `tags.deploymentAgnostic` runs your test across all solutions, which is expensive. If your test lives in a solution module, use explicit targets instead (e.g. `[...tags.stateful.classic, ...tags.serverless.observability.complete]`).
 ::::
+
+### Local targets [scout-deployment-tags-local]
+
+Use `tags.local.*` when a suite depends on a local Kibana server and cannot run against Elastic Cloud. For example, a custom server configuration may need startup arguments that a Cloud deployment does not accept. Each helper selects one `@local-*` target:
+
+| Helper                                                | Target                                  |
+| ----------------------------------------------------- | --------------------------------------- |
+| `tags.local.stateful.classic`                         | Local stateful classic                  |
+| `tags.local.serverless.search`                        | Local serverless Search                 |
+| `tags.local.serverless.observability.complete`        | Local serverless Observability Complete |
+| `tags.local.serverless.observability.logs_essentials` | Local serverless Logs Essentials        |
+| `tags.local.serverless.security.complete`             | Local serverless Security Complete      |
+| `tags.local.serverless.security.essentials`           | Local serverless Security Essentials    |
+| `tags.local.serverless.security.ease`                 | Local serverless Security EASE          |
+| `tags.local.serverless.vectordb`                      | Local serverless VectorDB               |
+
+List the targets the suite supports explicitly. You can combine local and regular helpers when only one architecture needs a local server:
+
+```ts
+test.describe(
+  'My suite',
+  // The serverless setup requires a local-only server configuration.
+  { tag: [...tags.stateful.classic, ...tags.local.serverless.observability.complete] },
+  () => {
+    // ...
+  }
+);
+```
+
+Add a short comment explaining why a suite uses local targets, so its Cloud coverage can be revisited when that restriction is removed. Use the typed helpers instead of writing raw `@local-*` strings.
 
 ### Stateful [scout-deployment-tags-stateful]
 
@@ -160,10 +192,16 @@ Tags follow this shape:
 
 These are the available tags:
 
-| Helper                   | Use when the test…                                                                                                  |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------- |
-| `tags.limit.only.fips`   | is designed for [FIPS mode](../contributing/ci-and-build/debugging-fips-test-failures.md) (skipped everywhere else) |
-| `tags.limit.except.fips` | is relevant everywhere except in FIPS mode (skipped there)                                                          |
+| Helper                               | Use when the test…                                                                                                  |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| `tags.limit.only.fips`               | is designed for [FIPS mode](../contributing/ci-and-build/debugging-fips-test-failures.md) (skipped everywhere else) |
+| `tags.limit.except.fips`             | is relevant everywhere except in FIPS mode (skipped there)                                                          |
+| `tags.limit.only.upgradeAssistant`   | needs a stack upgrade environment for Upgrade Assistant (skipped everywhere else)                                   |
+| `tags.limit.except.upgradeAssistant` | is relevant everywhere except in that upgrade environment (skipped there)                                           |
+
+::::::{note}
+No CI pipeline declares `upgradeAssistant` yet, so `tags.limit.only.upgradeAssistant` suites don't run on CI. Use it instead of `.skip` for Upgrade Assistant suites that wait on that environment.
+::::::
 
 If a test would need more `except` tags than there are environments it actually applies to, it's an `only` test.
 
@@ -197,3 +235,14 @@ On CI, attributes are declared automatically from the build. Locally, pass them 
 ::::::{note}
 Use tags to **include** suites where they make sense, instead of skipping suites after the fact.
 ::::::
+
+## Lint rules for tags [scout-deployment-tags-lint]
+
+These lint rules check how Scout suites are tagged:
+
+| Rule                                    | What it does                                                                                                                                                                        |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@kbn/eslint/scout_no_deprecated_tags`  | Rejects deprecated string tags such as `@ess` and `@svlOblt`, and per-solution stateful domain tags.                                                                                  |
+| `@kbn/eslint/scout_prefer_both_arch_tags` | Warns when a suite targets only stateful or only serverless. It also understands `tags.local.*`. Enabled for Observability, except for the single-architecture plugins.               |
+| `@kbn/eslint/scout_require_tags`        | Requires every root-level `describe` to declare `tag`. A suite without a `tag` passes if its tests are tagged individually. Enabled for Observability only.                           |
+

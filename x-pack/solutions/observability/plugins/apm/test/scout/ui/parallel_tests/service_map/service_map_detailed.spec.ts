@@ -13,6 +13,7 @@ import {
   DEPENDENCY_POSTGRESQL,
   EDGE_OPBEANS_JAVA_TO_POSTGRESQL,
   EXTENDED_TIMEOUT,
+  PRODUCT_TRANSACTION_NAME,
   SERVICE_MAP_KUERY_OPBEANS,
   SERVICE_OPBEANS_JAVA,
   SERVICE_OPBEANS_NODE,
@@ -86,6 +87,30 @@ test.describe(
         timeout: EXTENDED_TIMEOUT,
       });
 
+      // The flyout width differs per deployment, so sparklines may or may not fit here, but the
+      // transaction name must always keep its space.
+      await expect(serviceFlyoutPage.getTransactionName(PRODUCT_TRANSACTION_NAME)).toBeVisible({
+        timeout: EXTENDED_TIMEOUT,
+      });
+    });
+
+    test('shows sparklines in the flyout transactions table on a wide viewport', async ({
+      page,
+      pageObjects: { serviceMapPage, serviceFlyoutPage },
+    }) => {
+      // The sparklines are shown when the flyout table is at least 680px wide, which this viewport
+      // gives the flyout on every deployment.
+      await page.setViewportSize({ width: 1920, height: 1200 });
+      await serviceMapPage.clickFitView();
+      await serviceMapPage.waitForServiceNodeToLoad(SERVICE_OPBEANS_JAVA);
+      await serviceMapPage.openServiceNodeFlyout(SERVICE_OPBEANS_JAVA);
+
+      await expect(serviceFlyoutPage.transactionsSection).toBeVisible({
+        timeout: EXTENDED_TIMEOUT,
+      });
+      await expect(serviceFlyoutPage.getTransactionName(PRODUCT_TRANSACTION_NAME)).toBeVisible({
+        timeout: EXTENDED_TIMEOUT,
+      });
       await expect(serviceFlyoutPage.transactionSparklines).toHaveCount(3, {
         timeout: EXTENDED_TIMEOUT,
       });
@@ -103,16 +128,35 @@ test.describe(
       await expect(serviceFlyoutPage.flyout).toBeHidden();
     });
 
-    test('shows popover when clicking on an edge', async ({ pageObjects: { serviceMapPage } }) => {
+    test('opens the request flyout when clicking on an edge', async ({
+      pageObjects: { serviceMapPage },
+      page,
+    }) => {
       await serviceMapPage.clickFitView();
       await serviceMapPage.waitForEdgeToLoad(EDGE_OPBEANS_JAVA_TO_POSTGRESQL);
-      await serviceMapPage.openEdgePopover(EDGE_OPBEANS_JAVA_TO_POSTGRESQL);
-      await expect(serviceMapPage.serviceMapPopoverContent).toBeVisible();
-      await expect(serviceMapPage.serviceMapEdgeExploreTracesButton).toBeVisible();
-      await expect(serviceMapPage.serviceMapEdgeExploreTracesButton).toHaveText('Explore traces');
+      await serviceMapPage.openEdgeFlyout(EDGE_OPBEANS_JAVA_TO_POSTGRESQL);
 
-      const popoverTitle = await serviceMapPage.getPopoverTitle();
-      expect(popoverTitle).toContain(`${SERVICE_OPBEANS_JAVA} → ${DEPENDENCY_POSTGRESQL}`);
+      await expect(serviceMapPage.requestFlyoutTitle).toHaveText(
+        `${SERVICE_OPBEANS_JAVA} → ${DEPENDENCY_POSTGRESQL}`
+      );
+
+      // The operations table loads the fixture's PostgreSQL operation and opens its child flyout.
+      const operationLink = page.testSubj
+        .locator('requestFlyoutOperationNameLink')
+        .filter({ hasText: 'SELECT * FROM product' });
+      await expect(operationLink).toBeVisible({ timeout: EXTENDED_TIMEOUT });
+      await operationLink.click();
+      await expect(page.testSubj.locator('requestFlyoutOperationDetailHeader')).toContainText(
+        'SELECT * FROM product',
+        { timeout: EXTENDED_TIMEOUT }
+      );
+
+      // The first Escape closes the operation child only, the second the request flyout itself.
+      await page.keyboard.press('Escape');
+      await expect(page.testSubj.locator('requestFlyoutOperationDetailHeader')).toBeHidden();
+      await expect(serviceMapPage.requestFlyout).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(serviceMapPage.requestFlyout).toBeHidden();
     });
 
     test('shows popover when clicking on a dependency node', async ({

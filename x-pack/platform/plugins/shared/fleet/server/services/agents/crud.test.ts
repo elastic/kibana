@@ -66,9 +66,12 @@ jest.mock('./versions', () => {
   };
 });
 jest.mock('../spaces/helpers');
-jest.mock('timers/promises', () => ({
-  setTimeout: jest.fn().mockResolvedValue(undefined),
-}));
+
+/** Flushes p-retry's backoff without sleeping on the real clock. */
+const settleRetries = async <T>(promise: Promise<T>): Promise<T> => {
+  const [result] = await Promise.all([promise, jest.runAllTimersAsync()]);
+  return result;
+};
 
 const mockedAuditLoggingService = auditLoggingService as jest.Mocked<typeof auditLoggingService>;
 const isSpaceAwarenessEnabledMock = _isSpaceAwarenessEnabled as jest.Mock;
@@ -225,6 +228,20 @@ describe('Agents CRUD test', () => {
       const calledQuery = searchMock.mock.calls.at(-1)[0].query;
       expect(JSON.stringify(calledQuery)).not.toContain('finance');
     });
+
+    it('should search free text terms in the kuery on agent fields only', async () => {
+      searchMock.mockResolvedValueOnce({
+        aggregations: { tags: { buckets: [] } },
+      });
+
+      await getAgentTags(soClientMock, esClientMock, { showInactive: true, kuery: 'host*' });
+
+      const serializedQuery = JSON.stringify(searchMock.mock.calls.at(-1)[0].query);
+      expect(serializedQuery).not.toMatch(/"query_string":\{"query"/);
+      expect(serializedQuery).toContain(
+        '{"query_string":{"fields":["local_metadata.host.hostname"],"query":"host*"}}'
+      );
+    });
   });
 
   describe('filterAgentIdsByNamespace', () => {
@@ -277,6 +294,79 @@ describe('Agents CRUD test', () => {
   });
 
   describe('getAgentsByKuery', () => {
+    it.each(['default_api_key', 'access_api_key', 'not_a_field'])(
+      'rejects sorting by the field %s, which is not in the agent mappings, before searching',
+      async (sortField) => {
+        await expect(
+          getAgentsByKuery(esClientMock, soClientMock, {
+            showAgentless: true,
+            showInactive: false,
+            sortField,
+          })
+        ).rejects.toThrow(/is not supported/);
+        expect(searchMock).not.toHaveBeenCalled();
+      }
+    );
+
+    it.each([
+      'default_api_key:d*',
+      'agent.id:1 and access_api_key:a*',
+      'agent.id:1 and default_api*:d*',
+      'not_a_field:abc',
+      'fleet-agents.default_api_key:abc*',
+      'fleet-agents.attributes.default_api_key > "a"',
+      'agent.id:1 and default_api_key:*',
+      'agent.id:1 and true:x',
+    ])(
+      'rejects a kuery with a field not in the agent mappings (%s) before searching',
+      async (kuery) => {
+        await expect(
+          getAgentsByKuery(esClientMock, soClientMock, {
+            showAgentless: true,
+            showInactive: false,
+            kuery,
+          })
+        ).rejects.toThrow(/is not supported/);
+        expect(searchMock).not.toHaveBeenCalled();
+      }
+    );
+
+    it('allows a prefixed mapped field, a field-less kuery term and a mapped sort field', async () => {
+      searchMock.mockResolvedValueOnce(getEsResponse(['1'], 1, 'online'));
+      await expect(
+        getAgentsByKuery(esClientMock, soClientMock, {
+          showAgentless: true,
+          showInactive: false,
+          sortField: 'local_metadata.host.hostname.keyword',
+          kuery: 'fleet-agents.agent.id:1 and d*',
+        })
+      ).resolves.toBeDefined();
+      expect(searchMock).toHaveBeenCalled();
+    });
+
+    it('allows the agent search kuery the Osquery agent picker sends', async () => {
+      // Composed by `/internal/osquery/fleet_wrapper/agents` from `buildAgentSearchKuery('web')`,
+      // once its `policy_name` clause is resolved to policy ids.
+      const policyScope = 'policy_id:("policy-1" or policy-1#*)';
+      const kuery = [
+        '((local_metadata.host.hostname.keyword:*web* or local_metadata.host.hostname.keyword:*WEB*',
+        'or local_metadata.host.name.keyword:*web* or local_metadata.host.hostname:*web*',
+        'or local_metadata.host.hostname:"web" or local_metadata.elastic.agent.id:*web*',
+        `or policy_id: *web* or local_metadata.os.platform: *web*) or (${policyScope}))`,
+        `and (${policyScope})`,
+      ].join(' ');
+      searchMock.mockResolvedValueOnce(getEsResponse(['1'], 1, 'online'));
+
+      await expect(
+        getAgentsByKuery(esClientMock, soClientMock, {
+          showAgentless: true,
+          showInactive: false,
+          kuery,
+        })
+      ).resolves.toBeDefined();
+      expect(searchMock).toHaveBeenCalled();
+    });
+
     it('should roll forward PIT id from search responses', async () => {
       searchMock.mockResolvedValueOnce(getEsResponse(['1'], 1, 'online', () => ({}), 'pit-2'));
 
@@ -690,40 +780,47 @@ describe('Agents CRUD test', () => {
       });
 
       it('should retry on transient es errors', async () => {
-        const errorWithShardException = new Error('no_shard_available_action_exception: null');
+        jest.useFakeTimers();
+        try {
+          const errorWithShardException = new Error('no_shard_available_action_exception: null');
 
-        searchMock
-          .mockRejectedValueOnce(errorWithShardException)
-          .mockResolvedValueOnce(getEsResponse(['1', '2'], 2, 'online'));
+          searchMock
+            .mockRejectedValueOnce(errorWithShardException)
+            .mockResolvedValueOnce(getEsResponse(['1', '2'], 2, 'online'));
 
-        const result = await getAgentsByKuery(esClientMock, soClientMock, {
-          showAgentless: true,
-          showInactive: false,
-        });
+          const result = await settleRetries(
+            getAgentsByKuery(esClientMock, soClientMock, {
+              showAgentless: true,
+              showInactive: false,
+            })
+          );
 
-        expect(searchMock).toHaveBeenCalledTimes(2);
+          expect(searchMock).toHaveBeenCalledTimes(2);
 
-        expect(result).toEqual({
-          agents: [
-            {
-              access_api_key: undefined,
-              id: '1',
-              packages: [],
-              policy_revision: undefined,
-              status: 'online',
-            },
-            {
-              access_api_key: undefined,
-              id: '2',
-              packages: [],
-              policy_revision: undefined,
-              status: 'online',
-            },
-          ],
-          page: 1,
-          perPage: 20,
-          total: 2,
-        });
+          expect(result).toEqual({
+            agents: [
+              {
+                access_api_key: undefined,
+                id: '1',
+                packages: [],
+                policy_revision: undefined,
+                status: 'online',
+              },
+              {
+                access_api_key: undefined,
+                id: '2',
+                packages: [],
+                policy_revision: undefined,
+                status: 'online',
+              },
+            ],
+            page: 1,
+            perPage: 20,
+            total: 2,
+          });
+        } finally {
+          jest.useRealTimers();
+        }
       });
 
       it('should not retry on non-transient errors', async () => {
@@ -760,13 +857,44 @@ describe('Agents CRUD test', () => {
       it('should not replace identifying_attributes in kuery', async () => {
         await getAgentsByKuery(esClientMock, soClientMock, {
           showInactive: true,
-          kuery: 'agent.identifying_attributes.agent.id:agent1',
+          kuery: 'identifying_attributes.service.name:agent1',
         });
 
         const query = searchMock.mock.calls.at(-1)[0].query;
         expect(query.bool.filter[0].bool.should[0].match).toEqual({
-          'agent.identifying_attributes.agent.id': 'agent1',
+          'identifying_attributes.service.name': 'agent1',
         });
+      });
+    });
+
+    describe('free text kuery', () => {
+      beforeEach(() => {
+        searchMock.mockImplementationOnce(() => Promise.resolve(getEsResponse([], 0, 'online')));
+      });
+
+      it('should search free text terms on agent fields only', async () => {
+        await getAgentsByKuery(esClientMock, soClientMock, {
+          showInactive: true,
+          kuery: 'agent.id:agent1 and host*',
+        });
+
+        const serializedQuery = JSON.stringify(searchMock.mock.calls.at(-1)[0].query);
+        expect(serializedQuery).not.toContain('multi_match');
+        expect(serializedQuery).not.toMatch(/"query_string":\{"query"/);
+        expect(serializedQuery).toContain(
+          '{"query_string":{"fields":["local_metadata.host.hostname"],"query":"host*"}}'
+        );
+      });
+
+      it('should search a plain free text term on agent fields only', async () => {
+        await getAgentsByKuery(esClientMock, soClientMock, {
+          showInactive: true,
+          kuery: 'my-host',
+        });
+
+        const serializedQuery = JSON.stringify(searchMock.mock.calls.at(-1)[0].query);
+        expect(serializedQuery).not.toContain('multi_match');
+        expect(serializedQuery).toContain('{"match":{"local_metadata.host.hostname":"my-host"}}');
       });
     });
 
@@ -806,6 +934,7 @@ describe('Agents CRUD test', () => {
         const query = searchMock.mock.calls.at(-1)[0].query;
         expect(query.bool.must_not).toEqual([
           buildPolicyBaseIdsWithFallbackEsFilter(agentlessPolicyIds),
+          { term: { unenrolled_reason: 'agentless' } },
         ]);
         // Verify the other filters (active + enrolled) are still applied via the filter branch.
         const filterStr = JSON.stringify(query.bool.filter);
@@ -857,6 +986,7 @@ describe('Agents CRUD test', () => {
         const query = searchMock.mock.calls.at(-1)[0].query;
         expect(query.bool.must_not).toEqual([
           buildPolicyBaseIdsWithFallbackEsFilter(crossSpacePolicyIds),
+          { term: { unenrolled_reason: 'agentless' } },
         ]);
       });
 
@@ -892,6 +1022,26 @@ describe('Agents CRUD test', () => {
         const queryStr = JSON.stringify(searchMock.mock.calls.at(-1)[0].query);
         expect(queryStr).not.toContain('policy_base_id');
         expect(queryStr).not.toContain('policy_id');
+      });
+
+      it('excludes agents of deleted agentless policies by their unenrolled reason', async () => {
+        await getAgentsByKuery(esClientMock, soClientMock, {
+          showAgentless: false,
+          showInactive: false,
+        });
+
+        const query = searchMock.mock.calls.at(-1)[0].query;
+        expect(query.bool.must_not).toEqual([{ term: { unenrolled_reason: 'agentless' } }]);
+      });
+
+      it('does not exclude agents by unenrolled reason when showing agentless agents', async () => {
+        await getAgentsByKuery(esClientMock, soClientMock, {
+          showAgentless: true,
+          showInactive: false,
+        });
+
+        const queryStr = JSON.stringify(searchMock.mock.calls.at(-1)[0].query);
+        expect(queryStr).not.toContain('unenrolled_reason');
       });
     });
   });

@@ -10,6 +10,7 @@
 import { omit } from 'lodash';
 import { GraphBuildError } from './graph_build_error';
 import { isHitlWaitStepType } from '../../common/hitl';
+import { getIfGuardStepId } from '../../common/if_guard_step_id';
 import { DEFAULT_WAIT_FOR_APPROVAL_TIMEOUT } from '../../common/wait_for_approval';
 import { DEFAULT_LOOP_MAX_ITERATIONS } from '../../spec/schema';
 import type {
@@ -33,6 +34,7 @@ import type {
   WaitForInputStep,
   WaitStep,
   WhileStep,
+  WorkflowAwaitExecutionsStep,
   WorkflowExecuteAsyncStep,
   WorkflowExecuteStep,
   WorkflowFailStep,
@@ -249,6 +251,10 @@ function visitTypedAbstractStep(
     return visitWorkflowExecuteAsyncStep(currentStep as WorkflowExecuteAsyncStep, context);
   }
 
+  if (currentStep.type === 'workflow.awaitExecutions') {
+    return visitWorkflowAwaitExecutionsStep(currentStep as WorkflowAwaitExecutionsStep, context);
+  }
+
   if (currentStep.type === 'workflow.output') {
     return visitWorkflowOutputStep(currentStep, context);
   }
@@ -272,6 +278,7 @@ type LeafNodeType =
   | 'data.set'
   | 'workflow.execute'
   | 'workflow.executeAsync'
+  | 'workflow.awaitExecutions'
   | `elasticsearch.${string}`
   | `kibana.${string}`;
 
@@ -391,6 +398,13 @@ export function visitWorkflowExecuteAsyncStep(
   return createLeafStepGraph(currentStep, context, 'workflow.executeAsync');
 }
 
+export function visitWorkflowAwaitExecutionsStep(
+  currentStep: WorkflowAwaitExecutionsStep,
+  context: GraphBuildContext
+): WorkflowGraphType {
+  return createLeafStepGraph(currentStep, context, 'workflow.awaitExecutions');
+}
+
 export function visitWorkflowOutputStep(
   currentStep: BaseStep,
   context: GraphBuildContext
@@ -502,7 +516,7 @@ function createIfGraphForIfStepLevel(
   context: GraphBuildContext
 ) {
   const stepId = getStepId(stepWithIfCondition as BaseStep, context);
-  const generatedStepId = `if_${stepId}`;
+  const generatedStepId = getIfGuardStepId(stepId);
   const ifStep: IfStep = {
     name: generatedStepId,
     type: 'if',

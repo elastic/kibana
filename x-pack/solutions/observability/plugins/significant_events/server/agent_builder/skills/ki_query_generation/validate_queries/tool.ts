@@ -22,13 +22,17 @@ import {
   validateKIQueries,
   type ValidatedKIQuery,
 } from '@kbn/nightshift-ai';
+import { timeoutSignal } from '@kbn/std';
 import { z, lazySchema } from '@kbn/zod/v4';
 import { SIGNIFICANT_EVENTS_VALIDATE_QUERIES_TOOL_ID } from '../../../../../common/constants';
 import type { GetScopedClients } from '../../../../routes/types';
 import { assertCanReadSignificantEvents } from '../../../../routes/utils/assert_can_manage_significant_events';
 import type { SignificantEventsServer } from '../../../../types';
+import type { EbtTelemetryClient } from '../../../../lib/telemetry/ebt';
+import { reportToolFailure } from '../../../tools/tool_failure';
 import { getRequestAbortSignal } from '../../../../routes/utils/get_request_abort_signal';
 import { sourceToAnalysisTarget } from '../../../../lib/significant_events/source_to_analysis_target';
+import { toExistingQuerySummaries } from '../../../../lib/significant_events/to_existing_query_summaries';
 import {
   loadSourceCatalog,
   resolveSourcesBySlugOrId,
@@ -47,12 +51,6 @@ const TOOL_EXECUTION_TIMEOUT_MS = 240_000;
 
 const candidateQuerySchema = lazySchema(() =>
   z.object({
-    type: z
-      .enum(['match', 'stats'])
-      .optional()
-      .describe(
-        'Hint for query type. "match" for WHERE-only filters, "stats" for aggregation queries. The system derives the authoritative type from ES|QL content.'
-      ),
     esql: z.string().max(MAX_TEXT_LENGTH).describe('The ES|QL detection query.'),
     title: z.string().max(MAX_TITLE_LENGTH).describe('Short human-readable name for the query.'),
     description: z
@@ -117,10 +115,12 @@ export const createValidateQueriesTool = ({
   getScopedClients,
   server,
   logger,
+  telemetry,
 }: {
   getScopedClients: GetScopedClients;
   server: Pick<SignificantEventsServer, 'security'>;
   logger: Logger;
+  telemetry: EbtTelemetryClient;
 }): BuiltinSkillBoundedTool<typeof validateQueriesSchema> => {
   return {
     id: SIGNIFICANT_EVENTS_VALIDATE_QUERIES_TOOL_ID,
@@ -167,58 +167,62 @@ export const createValidateQueriesTool = ({
           }),
           kiClient.getSourceToQueryLinksMap([target.id]),
         ]);
-        const existingQueries = existingLinks.map(({ query }) => ({
-          id: query.id,
-          title: query.title,
-          type: query.type,
-          severity_score: query.severity_score,
-          description: query.description,
-          esql: query.esql.query,
-        }));
-        const signal = AbortSignal.any([
-          getRequestAbortSignal(context.request),
-          AbortSignal.timeout(TOOL_EXECUTION_TIMEOUT_MS),
-        ]);
-        const validationContext = await createQueryValidationContext({
-          sources: target.sources,
-          esClient: scopedClients.streamDataEsClient,
-          existingQueries,
-          signal,
-          logger,
-        });
-        const { results, acceptedQueries } = await validateKIQueries({
-          queries,
-          features,
-          context: validationContext,
-          esClient: scopedClients.streamDataEsClient,
-          signal,
-          logger,
-          queryValidationTimeoutMs: scopedClients.tuningConfig.query_validation_timeout_ms,
-          collectQueryAttempts: true,
-        });
+        const existingQueries = toExistingQuerySummaries(existingLinks);
+        const deadline = timeoutSignal(TOOL_EXECUTION_TIMEOUT_MS);
+        try {
+          const signal = AbortSignal.any([getRequestAbortSignal(context.request), deadline]);
+          const validationContext = await createQueryValidationContext({
+            sources: target.sources,
+            esClient: scopedClients.streamDataEsClient,
+            existingQueries,
+            signal,
+            logger,
+          });
+          const { results, acceptedQueries } = await validateKIQueries({
+            queries,
+            features,
+            context: validationContext,
+            esClient: scopedClients.streamDataEsClient,
+            signal,
+            logger,
+            queryValidationTimeoutMs: scopedClients.tuningConfig.query_validation_timeout_ms,
+            collectQueryAttempts: true,
+          });
 
-        const validatedQueries: AcceptedQuery[] = acceptedQueries.map(({ esql, ...query }) => ({
-          ...query,
-          esql: { query: esql },
-        }));
-        const finalized = results.every(({ valid }) => valid === true);
+          const validatedQueries: AcceptedQuery[] = acceptedQueries.map(({ esql, ...query }) => ({
+            ...query,
+            esql: { query: esql },
+          }));
+          const finalized = results.every(({ valid }) => valid === true);
 
-        return {
-          results: [
-            {
-              type: ToolResultType.other,
-              data: {
-                ...toSourceRef(source),
-                queries: results,
-                finalized,
-                ...(finalized ? { finalized_queries: validatedQueries } : {}),
+          return {
+            results: [
+              {
+                type: ToolResultType.other,
+                data: {
+                  ...toSourceRef(source),
+                  queries: results,
+                  finalized,
+                  ...(finalized ? { finalized_queries: validatedQueries } : {}),
+                },
               },
-            },
-          ],
-        };
+            ],
+          };
+        } finally {
+          deadline.dispose();
+        }
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        logger.warn(`KI query validation failed: ${message}`);
+        reportToolFailure({
+          error,
+          toolId: SIGNIFICANT_EVENTS_VALIDATE_QUERIES_TOOL_ID,
+          errorLogMessage: `KI query validation failed: ${message}`,
+          errorLogLevel: 'warn',
+          logger,
+          telemetry,
+          request: context.request,
+          runContext: context.runContext,
+        });
         return {
           results: [{ type: ToolResultType.error, data: { message } }],
         };

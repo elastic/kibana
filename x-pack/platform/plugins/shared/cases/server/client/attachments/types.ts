@@ -11,6 +11,7 @@ import type { ReplaySubject } from 'rxjs';
 import type { AttachmentType } from '../../../common';
 import type { UnifiedAttachmentsFindQueryParams } from '../../../common/types/api';
 import type { UnifiedAttachmentPayload } from '../../../common/types/domain/attachment/v2';
+import type { UnifiedOnlyAttachmentType } from '../../services/attachments/types';
 
 /**
  * The arguments needed for creating a new attachment to a case.
@@ -26,10 +27,10 @@ export interface AddArgs {
    */
   comment: UnifiedAttachmentPayload;
   /**
-   * Optional pre-generated saved object id. The internal POST /attachments route
-   * supplies this so it can locate the created attachment in the returned case.
+   * Overrides the attachmentType reported on the cases.attachmentsAdded workflow trigger.
+   * Defaults to the type of `comment`.
    */
-  id?: string;
+  triggerAttachmentType?: string;
 }
 
 export interface BulkCreateArgs {
@@ -152,6 +153,15 @@ export interface BulkGetArgs {
    * The saved object ids of the attachments
    */
   savedObjectIds: string[];
+}
+
+export interface GetAttachedUnifiedOnlyIdsArgs {
+  caseId: string;
+  type: UnifiedOnlyAttachmentType;
+  /**
+   * The ids to look for; the result holds the ones already attached to the case.
+   */
+  attachmentIds: string[];
 }
 
 export interface GetAllDocumentsAttachedToCase {

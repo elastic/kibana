@@ -106,7 +106,7 @@ const createContext = (
     rawInput: input,
     stepId: 'report_run_completed',
     stepType: ReportWorkerOutcomeStepId,
-  } as unknown as StepHandlerContext<never, never>);
+  }) as unknown as StepHandlerContext<never, never>;
 
 const createManagedWorkflowState = (): jest.Mocked<ManagedWorkflowStateApi> => ({
   getInstalledWorkflowState: jest.fn(async (_workflowId: string, spaceId: string) =>
@@ -541,6 +541,19 @@ describe('alertzero.reportWorkerOutcome step', () => {
         },
       ],
       [
+        ALERTZERO_TELEMETRY_EVENTS.AlertTriageBatchGrouped,
+        SYSTEM_SECURITY_WORKER_FLOOR_ALERT_TRIAGE_ID,
+        {
+          alerts_with_strict_key: '36',
+          conversation_created: 'false',
+          event: 'alert_triage_batch_grouped',
+          fp_candidates_on_fallback: '',
+          grouping: 'on',
+          strict_keys: 12,
+          wide_keys: 8,
+        },
+      ],
+      [
         ALERTZERO_TELEMETRY_EVENTS.AlertTriageClosureResolved,
         SYSTEM_SECURITY_WORKER_FLOOR_ALERT_TRIAGE_ID,
         {
@@ -625,14 +638,12 @@ describe('alertzero.reportWorkerOutcome step', () => {
     );
 
     it.each<SkipCase>([
-      ...ITEM_EVENTS.map(
-        ([eventType, , input]): SkipCase => ({
-          input,
-          level: 'warn',
-          reason: 'wrong_worker',
-          title: `reports nothing, at warn level, for a ${eventType} payload from the Attack Discovery Worker`,
-        })
-      ),
+      ...ITEM_EVENTS.map(([eventType, , input]): SkipCase => ({
+        input,
+        level: 'warn',
+        reason: 'wrong_worker',
+        title: `reports nothing, at warn level, for a ${eventType} payload from the Attack Discovery Worker`,
+      })),
       {
         arrange: () => ({
           overrides: rootedAt(SYSTEM_SECURITY_WORKER_HUNT_CONTINUOUS_THREAT_HUNT_ID),

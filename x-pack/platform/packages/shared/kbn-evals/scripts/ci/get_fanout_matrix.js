@@ -7,8 +7,10 @@
  */
 
 // Builds the fanout matrix for `run_suite.sh`: one JSON object per line (JSONL) on stdout, each
-// `{ connectorId, shardId, specFiles }` (`specFiles` is an array). `run_suite.sh` reads the fields
-// with `jq`, so there is no positional/tab parsing that could mangle an empty shard id.
+// `{ connectorId, shardId, specFiles }` (`specFiles` is an array), plus `judge` when the shard pins
+// its evaluation connector and `concurrencyGroup` when it runs in one of the suite's named groups.
+// `run_suite.sh` reads the fields with `jq`, so there is no positional/tab parsing that could
+// mangle an empty shard id.
 //
 // Weekly (`KBN_EVALS_WEEKLY`) + `specModelGroups[]` with models: for each shard (or one virtual
 // batch of `specModelGroups[].files` when there are no shards), each connector matching
@@ -18,6 +20,9 @@
 //
 // Otherwise (PR, on-demand, grep, or no `specModelGroups` overrides): every requested connector runs
 // every spec, batched by `shards` when present, else the whole suite.
+//
+// An empty EVAL_MODEL_GROUPS (an on-demand run that named no models) falls back to the suite's
+// `defaultModelGroups`, the same models a label-only PR run gets from `eval_pipeline.ts`.
 
 const { parseMaybeBase64Json } = require('./ai_connectors');
 const {
@@ -89,17 +94,48 @@ const assertListedModelsHaveConnectors = (connectors, groups) => {
   }
 };
 
+// The suite concurrency group with the lowest limit, or '' when the suite defines none.
+const tightestConcurrencyGroup = (concurrencyGroups) => {
+  const [tightest] = Object.entries(
+    concurrencyGroups && typeof concurrencyGroups === 'object' ? concurrencyGroups : {}
+  ).sort(([, left], [, right]) => left - right);
+  return tightest ? tightest[0] : '';
+};
+
+// A shard's `judge` pins the evaluation connector of its steps; otherwise the suite-wide judge applies.
+// A shard's `concurrencyGroup` names the suite group its steps share a concurrency limit in.
+// A step that isn't one shard (a grep run, or a suite without shards) can run any spec, so it takes
+// the suite's tightest group rather than the suite-wide limit.
+const shardConcurrencyGroup = (shard, concurrencyGroups) => {
+  const named = typeof shard?.concurrencyGroup === 'string' ? shard.concurrencyGroup.trim() : '';
+  if (named) return named;
+  if (shard?.id) return '';
+  return tightestConcurrencyGroup(concurrencyGroups);
+};
+
+const shardFields = (shard, concurrencyGroups) => {
+  const judge = typeof shard?.judge === 'string' ? shard.judge.trim() : '';
+  const concurrencyGroup = shardConcurrencyGroup(shard, concurrencyGroups);
+  return { ...(judge ? { judge } : {}), ...(concurrencyGroup ? { concurrencyGroup } : {}) };
+};
+
 // Connector x shard: every requested connector runs every spec file in each shard, or the whole
 // suite (one step per connector, empty specFiles) when there are no shards.
-function buildConnectorShardMatrix({ connectors, shards, requestedModelGroups }) {
+function buildConnectorShardMatrix({
+  connectors,
+  shards,
+  requestedModelGroups,
+  concurrencyGroups,
+}) {
   const connectorIds = assertRequestedConnectors(connectors, requestedModelGroups);
   const effectiveShards = shards.length === 0 ? [{ id: '', specFiles: [] }] : shards;
   const rows = [];
   for (const shard of effectiveShards) {
     const shardId = shard.id || '';
     const specFiles = Array.isArray(shard.specFiles) ? shard.specFiles : [];
+    const fields = shardFields(shard, concurrencyGroups);
     for (const connectorId of connectorIds) {
-      rows.push({ connectorId, shardId, specFiles });
+      rows.push({ connectorId, shardId, specFiles, ...fields });
     }
   }
   return rows;
@@ -110,19 +146,24 @@ function buildConnectorShardMatrix({ connectors, shards, requestedModelGroups })
  *
  * @param {object} params
  * @param {object} params.connectors           parsed KIBANA_TESTING_INFERENCE_ENDPOINTS map
- * @param {object} params.suiteInfo            get_suite_info.js output (shards, specModelGroups, weeklyEisModelGroups)
- * @param {string[]} params.requestedModelGroups  EVAL_MODEL_GROUPS (the provisioned universe)
+ * @param {object} params.suiteInfo            get_suite_info.js output (shards, specModelGroups, weeklyEisModelGroups, defaultModelGroups)
+ * @param {string[]} params.requestedModelGroups  EVAL_MODEL_GROUPS (the provisioned universe); empty falls back to defaultModelGroups
  * @param {boolean} params.perSpec            weekly run (`KBN_EVALS_WEEKLY`); apply `specModelGroups` overrides
  * @param {boolean} params.grepOverride       whether EVAL_GREP / EVAL_GREP_INVERT is set
- * @returns {Array<{connectorId: string, shardId: string, specFiles: string[]}>}
+ * @returns {Array<{connectorId: string, shardId: string, specFiles: string[], judge?: string, concurrencyGroup?: string}>}
  */
 function buildFanoutMatrix({
   connectors,
   suiteInfo,
-  requestedModelGroups,
+  requestedModelGroups: operatorModelGroups,
   perSpec: perSpecFlag,
   grepOverride,
 }) {
+  const suiteDefaultModelGroups = Array.isArray(suiteInfo.defaultModelGroups)
+    ? suiteInfo.defaultModelGroups
+    : [];
+  const requestedModelGroups =
+    operatorModelGroups.length > 0 ? operatorModelGroups : suiteDefaultModelGroups;
   const specModelGroups = Array.isArray(suiteInfo.specModelGroups) ? suiteInfo.specModelGroups : [];
   const suiteWeeklyModelGroups = Array.isArray(suiteInfo.weeklyEisModelGroups)
     ? suiteInfo.weeklyEisModelGroups
@@ -134,7 +175,12 @@ function buildFanoutMatrix({
 
   if (!perSpec) {
     const shards = grepOverride ? [] : configuredShards;
-    return buildConnectorShardMatrix({ connectors, shards, requestedModelGroups });
+    return buildConnectorShardMatrix({
+      connectors,
+      shards,
+      requestedModelGroups,
+      concurrencyGroups: suiteInfo.concurrencyGroups,
+    });
   }
 
   const connectorIds = assertRequestedConnectors(connectors, requestedModelGroups);
@@ -161,6 +207,7 @@ function buildFanoutMatrix({
   for (const batch of batches) {
     const shardId = batch.id || '';
     const batchFiles = Array.isArray(batch.specFiles) ? batch.specFiles : [];
+    const fields = shardFields(batch, suiteInfo.concurrencyGroups);
     for (const connectorId of connectorIds) {
       const connector = connectors[connectorId];
       const specFiles = batchFiles.filter((file) =>
@@ -169,7 +216,7 @@ function buildFanoutMatrix({
           .some((group) => connectorMatchesModelGroup(connectorId, connector, group))
       );
       if (specFiles.length > 0) {
-        rows.push({ connectorId, shardId, specFiles });
+        rows.push({ connectorId, shardId, specFiles, ...fields });
       }
     }
   }
@@ -189,8 +236,14 @@ function buildFanoutMatrix({
 // or specFiles array round-trips unambiguously (no tab collapsing).
 function formatFanoutMatrix(rows) {
   return rows
-    .map(({ connectorId, shardId, specFiles }) =>
-      JSON.stringify({ connectorId, shardId: shardId || '', specFiles })
+    .map(({ connectorId, shardId, specFiles, judge, concurrencyGroup }) =>
+      JSON.stringify({
+        connectorId,
+        shardId: shardId || '',
+        specFiles,
+        ...(judge ? { judge } : {}),
+        ...(concurrencyGroup ? { concurrencyGroup } : {}),
+      })
     )
     .join('\n');
 }

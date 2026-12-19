@@ -5,60 +5,111 @@
  * 2.0.
  */
 
-import type { AppUpdater, PluginInitializerContext } from '@kbn/core/public';
-import { catchError, from, map, of } from 'rxjs';
-import type { BehaviorSubject, Subscription } from 'rxjs';
+import React from 'react';
+import type {
+  AppUpdater,
+  ApplicationStart,
+  ChromeStart,
+  PluginInitializerContext,
+} from '@kbn/core/public';
+import { NIGHTSHIFT_INVESTIGATION_AGENT_ID } from '@kbn/nightshift-investigations-plugin/common';
+import { getNightshiftCapabilities } from '@kbn/nightshift-shared';
+import { catchError, from, map, of, Subscription, tap, type BehaviorSubject } from 'rxjs';
+import type { FocusedSignificantEventService } from './chat/focused_significant_event_service';
 import type { NightshiftStartDependencies } from './types';
 
-/** Registers optional attachments and updates app visibility from the detection availability API. */
+const LazySlackDeliveryFailureCallout = React.lazy(async () => {
+  const { SlackDeliveryFailureCallout } =
+    await import('./components/entities/investigation/slack_delivery_failure_callout');
+  return { default: SlackDeliveryFailureCallout };
+});
+
+/** Starts focused-event auto-attach and updates app visibility from the detection availability API. */
 export const startNightshiftServices = ({
   pluginsStart,
   appUpdater$,
   context,
+  chrome,
+  application,
+  focusedSignificantEventService,
+  onAvailabilityChange,
 }: {
   pluginsStart: NightshiftStartDependencies;
   appUpdater$: BehaviorSubject<AppUpdater>;
   context: PluginInitializerContext;
+  chrome: ChromeStart;
+  application: ApplicationStart;
+  focusedSignificantEventService: FocusedSignificantEventService;
+  onAvailabilityChange: (isAvailable: boolean) => void;
 }): Subscription => {
-  const { agentBuilder } = pluginsStart;
-  if (agentBuilder) {
-    void import('./chat/agent_builder/significant_event_attachments')
-      .then(({ registerNightshiftAgentBuilderAttachments }) => {
-        registerNightshiftAgentBuilderAttachments({ agentBuilder });
-      })
-      .catch((error) => {
-        context.logger
-          .get('nightshiftAgentBuilderAttachments')
-          .error(`Failed to register agent builder attachments: ${error}`);
-      });
+  const subscription = new Subscription();
+  const { agenticInvestigations, nightshiftInvestigations } = pluginsStart;
+  const { canShow } = getNightshiftCapabilities(application.capabilities.nightshift);
+  if (agenticInvestigations && nightshiftInvestigations && canShow) {
+    subscription.add(
+      agenticInvestigations.registerInvestigationOverviewCallout(
+        NIGHTSHIFT_INVESTIGATION_AGENT_ID,
+        ({ investigationId }) =>
+          React.createElement(
+            React.Suspense,
+            { fallback: null },
+            React.createElement(LazySlackDeliveryFailureCallout, {
+              investigationId,
+              investigationsClient: nightshiftInvestigations.investigationsClient,
+              getUrlForApp: application.getUrlForApp,
+            })
+          )
+      )
+    );
   }
 
   // Single source of truth: aggregates rollout flag, project type, pricing tier, license and
   // required plugins. The flag alone would surface the app where the feature cannot run.
-  return from(
-    pluginsStart.significantEvents.significantEventsRepositoryClient.fetch(
-      'GET /internal/significant_events/availability',
-      { signal: null }
-    )
-  )
-    .pipe(
-      map(({ available }) => available),
-      catchError((error) => {
-        context.logger
-          .get('nightshiftAvailability')
-          .error(`Failed to fetch Significant Events availability: ${error}`);
-        return of(false);
-      }),
-      map(
-        (isAvailable): AppUpdater =>
-          (app) => ({
-            visibleIn: isAvailable ? ['globalSearch', 'projectSideNav'] : [],
-            deepLinks: (app.deepLinks ?? []).map((link) => ({
-              ...link,
-              visibleIn: isAvailable ? ['globalSearch'] : [],
-            })),
-          })
+  subscription.add(
+    from(
+      pluginsStart.significantEvents.significantEventsRepositoryClient.fetch(
+        'GET /internal/significant_events/availability',
+        { signal: null }
       )
     )
-    .subscribe(appUpdater$);
+      .pipe(
+        map(({ available }) => available),
+        catchError((error) => {
+          context.logger
+            .get('nightshiftAvailability')
+            .error(`Failed to fetch Significant Events availability: ${error}`);
+          return of(false);
+        }),
+        tap(onAvailabilityChange),
+        map((isAvailable): AppUpdater => (app) => ({
+          visibleIn: isAvailable ? ['globalSearch', 'projectSideNav'] : [],
+          deepLinks: (app.deepLinks ?? []).map((link) => ({
+            ...link,
+            visibleIn: isAvailable ? ['globalSearch'] : [],
+          })),
+        }))
+      )
+      .subscribe(appUpdater$)
+  );
+
+  const { agentBuilder } = pluginsStart;
+  if (agentBuilder) {
+    const logger = context.logger.get('nightshiftAgentBuilderAttachments');
+    void import('./chat/agent_builder/significant_event_attachments')
+      .then(({ registerNightshiftAgentBuilderAttachments }) => {
+        const cleanup = registerNightshiftAgentBuilderAttachments({
+          agentBuilder,
+          chrome,
+          share: pluginsStart.share,
+          focusedSignificantEventService,
+          logger,
+        });
+        subscription.add(cleanup);
+      })
+      .catch((error) => {
+        logger.error(`Failed to register agent builder attachments: ${error}`);
+      });
+  }
+
+  return subscription;
 };

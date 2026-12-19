@@ -39,7 +39,7 @@ describe('createQueryKnowledgeIndicatorToolHandler', () => {
         id: 'provided-id',
         title: 'Suspicious query',
         description: 'Find suspicious events',
-        esql: { query: 'FROM logs.test, logs.test.* | stats c = count()' },
+        esql: { query: 'FROM logs.test, logs.test.* | WHERE level == "error"' },
         severity_score: 70,
       },
       logger,
@@ -47,17 +47,16 @@ describe('createQueryKnowledgeIndicatorToolHandler', () => {
 
     expect(result).toEqual({ id: 'provided-id' });
     expect(validateEsqlQueryForSourceOrThrow).toHaveBeenCalledWith({
-      esqlQuery: 'FROM logs.test, logs.test.* | stats c = count()',
+      esqlQuery: 'FROM logs.test, logs.test.* | WHERE level == "error"',
       viewName: source.view_name,
     });
     expect(kiClient.upsertQuery).toHaveBeenCalledWith(
       source.id,
       expect.objectContaining({
         id: 'provided-id',
-        type: 'stats',
         title: 'Suspicious query',
         description: 'Find suspicious events',
-        esql: { query: 'FROM logs.test, logs.test.* | stats c = count()' },
+        esql: { query: 'FROM logs.test, logs.test.* | WHERE level == "error"' },
         severity_score: 70,
       })
     );
@@ -105,6 +104,30 @@ describe('createQueryKnowledgeIndicatorToolHandler', () => {
         logger,
       })
     ).rejects.toThrow('MATCH_PHRASE');
+
+    expect(kiClient.upsertQuery).not.toHaveBeenCalled();
+  });
+
+  it('rejects a cast inside a full-text predicate', async () => {
+    const kiClient = {
+      upsertQuery: jest.fn().mockResolvedValue(undefined),
+    };
+
+    await expect(
+      createQueryKnowledgeIndicatorToolHandler({
+        kiClient: kiClient as never,
+        source,
+        queryInput: {
+          title: 'Cast in MATCH_PHRASE',
+          description: 'Union-typed field',
+          esql: {
+            query:
+              'FROM logs.test, logs.test.* | WHERE MATCH_PHRASE(exception.message::keyword, "i/o timeout")',
+          },
+        },
+        logger,
+      })
+    ).rejects.toThrow('not a field from an index mapping');
 
     expect(kiClient.upsertQuery).not.toHaveBeenCalled();
   });

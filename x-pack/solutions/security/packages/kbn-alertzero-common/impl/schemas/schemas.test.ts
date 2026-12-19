@@ -12,8 +12,10 @@ import type { Watch } from '.';
 import {
   CandidatesRequestBody,
   GetWatchResponse,
+  HuntBehaviorRequestBody,
+  HuntBehaviorResponse,
+  HuntCoordinatorResult,
   ListWatchesResponse,
-  RuleTuningWorkerExtras,
   UpdateWorkerRequestBody,
   Worker,
   WorkerSettings,
@@ -69,6 +71,7 @@ describe('AlertZero schema smoke tests', () => {
       },
       settingsRevision: null,
       workflowId: null,
+      workflowOutdated: false,
       blockingReasons: [],
     };
     const worker = Worker.parse(workerBody);
@@ -109,50 +112,6 @@ describe('AlertZero schema smoke tests', () => {
     expect(WorkerSettingsWrite.safeParse({ extras: { anything: true } }).success).toBe(true);
   });
 
-  it('closes the Detection-owned Rule Tuning extras', () => {
-    expect(RuleTuningWorkerExtras.safeParse({}).success).toBe(false);
-    expect(
-      RuleTuningWorkerExtras.safeParse({ ...RULE_TUNING_DEFAULT_EXTRAS, extra: 1 }).success
-    ).toBe(false);
-    expect(RuleTuningWorkerExtras.safeParse(RULE_TUNING_DEFAULT_EXTRAS).success).toBe(true);
-  });
-
-  it.each(['analysisWindowDays', 'fpCountThreshold', 'fpRateThresholdPct'] as const)(
-    'rejects Rule Tuning extras missing %s',
-    (missing) => {
-      const incomplete: Record<string, number> = { ...RULE_TUNING_DEFAULT_EXTRAS };
-      delete incomplete[missing];
-
-      expect(RuleTuningWorkerExtras.safeParse(incomplete).success).toBe(false);
-    }
-  );
-
-  // Each field: a non-integer, one below its floor, one above its ceiling.
-  it.each([
-    ['analysisWindowDays', [7.5, 0, 31]],
-    ['fpCountThreshold', [1.5, 1, 101]],
-    ['fpRateThresholdPct', [50.5, -1, 101]],
-  ] as const)('rejects out-of-range %s', (field, values) => {
-    for (const value of values) {
-      expect(
-        RuleTuningWorkerExtras.safeParse({ ...RULE_TUNING_DEFAULT_EXTRAS, [field]: value }).success
-      ).toBe(false);
-    }
-  });
-
-  it.each([
-    [2, 100],
-    [100, 0],
-  ])('accepts fpCountThreshold %s and fpRateThresholdPct %s at the bounds', (count, rate) => {
-    expect(
-      RuleTuningWorkerExtras.safeParse({
-        ...RULE_TUNING_DEFAULT_EXTRAS,
-        fpCountThreshold: count,
-        fpRateThresholdPct: rate,
-      }).success
-    ).toBe(true);
-  });
-
   it('rejects leftover top-level settings fields on the update body', () => {
     expect(
       UpdateWorkerRequestBody.safeParse({
@@ -166,5 +125,190 @@ describe('AlertZero schema smoke tests', () => {
         settings: { autonomy: 'assisted' },
       }).success
     ).toBe(true);
+  });
+});
+
+describe('HuntBehaviorRequestBody excluded_iocs', () => {
+  it('parses an optional excluded_iocs array', () => {
+    expect(
+      HuntBehaviorRequestBody.parse({
+        text: 'report body',
+        excluded_iocs: [{ type: 'ip', value: '169.254.169.254' }],
+      }).excluded_iocs
+    ).toEqual([{ type: 'ip', value: '169.254.169.254' }]);
+  });
+});
+
+describe('HuntCoordinatorResult excluded_report_iocs', () => {
+  const baseResult = {
+    status: 'tier1_only' as const,
+    run_id: 'run-1',
+    index_patterns: ['logs-*'],
+    tier2_targets: [],
+    tier2_target_sources: [],
+    report_intent_targets: [],
+    actionable_indices: [],
+    tier1: {
+      tier: 1 as const,
+      status: 'no_environment_hits' as const,
+      has_confirmed_hit: false,
+      searched_iocs: 0,
+      searched_techniques: 0,
+      resolved_iocs: [],
+      resolved_techniques: [],
+      time_range: { from: 'now-24h', to: 'now' },
+      counts: {
+        total_hits: 0,
+        returned_hits: 0,
+        affected_hosts: 0,
+        affected_users: 0,
+      },
+      hits: [],
+      affected_assets: { hosts: [], users: [], services: [] },
+      per_index: [],
+    },
+    message: 'ok',
+    next_step: 'none',
+    has_confirmed_hit: false,
+    completeness: 'complete' as const,
+    completed_successfully: true,
+    headline: 'headline',
+    narrative: 'narrative',
+  };
+
+  it('parses excluded_report_iocs with a positive count', () => {
+    expect(
+      HuntCoordinatorResult.parse({
+        ...baseResult,
+        excluded_report_iocs: { count: 7 },
+      }).excluded_report_iocs
+    ).toEqual({ count: 7 });
+  });
+
+  // The result is validated whole when it is stored, so a bound on a gap string would turn one
+  // long gap into a failed hunt. Gap text is truncated where it is rendered instead.
+  it('accepts a gap whose technique_id is a long string the model emitted', () => {
+    const techniqueId =
+      'T1059.001 - COMMAND AND SCRIPTING INTERPRETER: POWERSHELL (ENCODED COMMAND)';
+    expect(techniqueId.length).toBeGreaterThan(64);
+    expect(
+      HuntCoordinatorResult.safeParse({
+        ...baseResult,
+        completeness: 'incomplete_final',
+        incomplete: [
+          {
+            reason: 'unknown_technique_id',
+            technique_id: techniqueId,
+            detail: `${techniqueId} is not in the ATT&CK catalog, so it was never searched for.`,
+          },
+        ],
+      }).success
+    ).toBe(true);
+  });
+
+  it('accepts a gap whose detail embeds a long report artifact', () => {
+    expect(
+      HuntCoordinatorResult.safeParse({
+        ...baseResult,
+        completeness: 'incomplete_final',
+        incomplete: [
+          {
+            reason: 'collapsed',
+            technique_id: 'T1105',
+            detail: `its report artifacts (https://example.test/${'a'.repeat(
+              2048
+            )}) were searched by the query for T1071`,
+          },
+        ],
+      }).success
+    ).toBe(true);
+  });
+
+  // Both route results carry a behavior's unlinked_match with the bounds the finding stores, so
+  // the hunt drops one outside them before the stored result is validated whole.
+  describe("a behavior's unlinked_match", () => {
+    const unlinkedMatch = {
+      hosts: ['build-host'],
+      users: ['svc-deploy'],
+      hits: [{ id: 'doc-1', index: 'logs-endpoint.events.process-default', fields: {} }],
+    };
+    const tier2With = (match: unknown) => ({
+      status: 'behaviors_proposed' as const,
+      behaviors: [
+        {
+          technique_id: 'T1053.005',
+          evidence_quote: 'a scheduled task',
+          llm_confidence: 0.8,
+          confidence: 0.8,
+          technique_name: 'Scheduled Task',
+          reference: 'https://attack.mitre.org/techniques/T1053/005/',
+          tactic_ids: ['TA0003'],
+          validated_esql: 'FROM logs-* | WHERE true',
+          title: 'Hunt: Scheduled Task (T1053.005)',
+          severity: 'medium' as const,
+          risk_score: 47,
+          execution: {
+            executed: true,
+            row_count: 1,
+            hit: false,
+            inconclusive_reason: 'unlinked_to_report' as const,
+          },
+          unlinked_match: match,
+        },
+      ],
+      indexed_behaviors: [],
+      next_step: 'none',
+      has_hit: false,
+    });
+    const routeResults = [
+      [
+        'hunt coordinator',
+        (match: unknown) => {
+          const parsed = HuntCoordinatorResult.safeParse({
+            ...baseResult,
+            tier2: { ...tier2With(match), tier: 2 },
+          });
+          return { success: parsed.success, behavior: parsed.data?.tier2?.behaviors[0] };
+        },
+      ],
+      [
+        'Behavior Hunt',
+        (match: unknown) => {
+          const parsed = HuntBehaviorResponse.safeParse(tier2With(match));
+          return { success: parsed.success, behavior: parsed.data?.behaviors[0] };
+        },
+      ],
+    ] as const;
+
+    it.each(routeResults)(
+      'on the %s result, keeps it and bounds hosts and rows',
+      (_route, parse) => {
+        expect({
+          kept: parse(unlinkedMatch).behavior?.unlinked_match,
+          hostNameOver512: parse({ hosts: ['h'.repeat(513)] }).success,
+          moreThan10Rows: parse({
+            hits: Array.from({ length: 11 }, (_, i) => ({ id: `doc-${i}`, index: 'logs-x' })),
+          }).success,
+        }).toEqual({ kept: unlinkedMatch, hostNameOver512: false, moreThan10Rows: false });
+      }
+    );
+  });
+
+  describe('unconfirmed_sse', () => {
+    const entries = (count: number) =>
+      Array.from({ length: count }, (_, i) => ({
+        attachment_id: `sse-${i}`,
+        data: { unconfirmed_technique_id: `T10${i}` },
+      }));
+
+    const parseWith = (count: number) =>
+      HuntCoordinatorResult.safeParse({ ...baseResult, unconfirmed_sse: entries(count) });
+
+    it('keeps 20 entries and rejects a 21st', () => {
+      expect({
+        kept: parseWith(20).data?.unconfirmed_sse,
+        twentyFirstAccepted: parseWith(21).success,
+      }).toEqual({ kept: entries(20), twentyFirstAccepted: false });
+    });
   });
 });

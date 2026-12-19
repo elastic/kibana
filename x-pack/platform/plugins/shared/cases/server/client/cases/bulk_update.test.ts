@@ -6,7 +6,7 @@
  */
 
 import type { SavedObjectsFindResult } from '@kbn/core/server';
-import type { AttachmentAttributes } from '../../../common/types/domain';
+import type { AttachmentAttributes, Observable } from '../../../common/types/domain';
 import { CustomFieldTypes, CaseStatuses, CaseSeverity } from '../../../common/types/domain';
 import { stringify as yamlStringify } from 'yaml';
 import {
@@ -21,16 +21,24 @@ import {
   MAX_CUSTOM_FIELDS_PER_CASE,
   CASE_ATTACHMENT_SAVED_OBJECT,
 } from '../../../common/constants';
-import { SECURITY_SOLUTION_OWNER, OBSERVABILITY_OWNER } from '../../../common/constants/owners';
+import {
+  GENERAL_CASES_OWNER,
+  SECURITY_SOLUTION_OWNER,
+  OBSERVABILITY_OWNER,
+} from '../../../common/constants/owners';
 import { usageCollectionPluginMock } from '@kbn/usage-collection-plugin/server/mocks';
 import type { CaseSavedObjectTransformed } from '../../common/types/case';
+import type { CasesPatchRequest } from '../../../common/types/api';
+import type { CaseError } from '../../common/error';
 import {
   SECURITY_ATTACK_ATTACHMENT_TYPE,
   SECURITY_ENTITY_ATTACHMENT_TYPE,
 } from '../../../common/constants/attachments';
 import { mockCaseComments, mockCases } from '../../mocks';
 import { createCasesClientMock, createCasesClientMockArgs } from '../mocks';
+import { mockObservablesPreviewSearchFailure } from '../../services/mocks';
 import { Operations } from '../../authorization';
+import type { UserActionEvent } from '../../services/user_actions/types';
 import { bulkUpdate, getOperationsToAuthorize } from './bulk_update';
 
 describe('update', () => {
@@ -46,6 +54,123 @@ describe('update', () => {
 
   const casesClientMock = createCasesClientMock();
   casesClientMock.configure.get = jest.fn().mockResolvedValue([]);
+
+  describe('observables', () => {
+    const fieldObservable: Observable = {
+      id: 'field-1',
+      typeKey: 'observable-type-ipv4',
+      value: '10.0.0.1',
+      description: null,
+      createdAt: '2026-11-06T09:30:00.000Z',
+      updatedAt: null,
+    };
+    const typeObservable: Observable = { ...fieldObservable, id: 'type-1', value: '10.0.0.2' };
+    const caseWithObservables: CaseSavedObjectTransformed = {
+      ...mockCases[0],
+      attributes: {
+        ...mockCases[0].attributes,
+        observables: [fieldObservable],
+        total_observables: 1,
+      },
+    };
+    const titleUpdate: CasesPatchRequest = {
+      cases: [
+        {
+          id: caseWithObservables.id,
+          version: caseWithObservables.version ?? '',
+          title: 'New title',
+        },
+      ],
+    };
+    const clientArgs = createCasesClientMockArgs();
+
+    beforeEach(() => {
+      jest.clearAllMocks();
+      clientArgs.services.caseService.getCases.mockResolvedValue({
+        saved_objects: [caseWithObservables],
+      });
+      clientArgs.services.caseService.getAllCaseComments.mockResolvedValue({
+        saved_objects: [],
+        total: 0,
+        per_page: 10,
+        page: 1,
+      });
+      clientArgs.services.caseService.patchCases.mockResolvedValue({
+        saved_objects: [{ ...caseWithObservables, attributes: { title: 'New title' } }],
+      });
+      clientArgs.services.attachmentService.getter.getCaseAttatchmentStats.mockResolvedValue(
+        new Map()
+      );
+      clientArgs.services.userActionService.getMultipleCasesUserActionsTotal.mockResolvedValue({
+        [caseWithObservables.id]: 0,
+      });
+      clientArgs.services.observableService.getter.getPreviews.mockResolvedValue(
+        new Map([[caseWithObservables.id, { count: 3, oldest: [typeObservable] }]])
+      );
+    });
+
+    it('lists the field first, then the oldest objects, and counts both stores', async () => {
+      const [updatedCase] = await bulkUpdate(titleUpdate, clientArgs, casesClientMock);
+
+      expect(updatedCase).toMatchObject({
+        title: 'New title',
+        observables: [fieldObservable, typeObservable],
+        total_observables: 4,
+      });
+      expect(clientArgs.services.observableService.getter.getPreviews).toHaveBeenCalledWith(
+        [{ id: caseWithObservables.id, observables: [fieldObservable] }],
+        { ignoreErrors: true }
+      );
+    });
+
+    it('does not write observables to the case', async () => {
+      await bulkUpdate(titleUpdate, clientArgs, casesClientMock);
+
+      const patchArgs = clientArgs.services.caseService.patchCases.mock.calls[0][0];
+      expect(patchArgs.cases[0].updatedAttributes).not.toHaveProperty('observables');
+      expect(patchArgs.cases[0].updatedAttributes).not.toHaveProperty('total_observables');
+    });
+
+    it('requests the previews alongside the attachment totals', async () => {
+      let totalsResolved = false;
+      let previewsRequestedBeforeTotals = false;
+      clientArgs.services.attachmentService.getter.getCaseAttatchmentStats.mockImplementation(
+        async () => {
+          await new Promise(setImmediate);
+          totalsResolved = true;
+          return new Map();
+        }
+      );
+      clientArgs.services.observableService.getter.getPreviews.mockImplementation(async () => {
+        previewsRequestedBeforeTotals = !totalsResolved;
+        return new Map();
+      });
+
+      await bulkUpdate(titleUpdate, clientArgs, casesClientMock);
+
+      expect(previewsRequestedBeforeTotals).toBe(true);
+    });
+
+    /*
+     * FAILURE SCENARIO: the preview search fails after the cases are patched.
+     * Symptom: the update succeeds and its response lists the case field's observables only.
+     * Log signature: `Failed to get the observables previews of 1 cases` (error, from the service).
+     * Trigger: Elasticsearch rejects or times out the search on `.kibana_alerting_cases`.
+     * Recovery: none needed; user actions, notifications and events still run, and the next read
+     *   lists both stores.
+     */
+    it('records the user actions and emits the update when the preview fails', async () => {
+      mockObservablesPreviewSearchFailure(clientArgs.services.observableService);
+
+      const [updatedCase] = await bulkUpdate(titleUpdate, clientArgs, casesClientMock);
+
+      expect(updatedCase).toMatchObject({ observables: [fieldObservable], total_observables: 1 });
+      expect(
+        clientArgs.services.userActionService.creator.bulkCreateUpdateCase
+      ).toHaveBeenCalledTimes(1);
+      expect(clientArgs.casesEventBus.emitCaseUpdated).toHaveBeenCalledTimes(1);
+    });
+  });
 
   describe('assignee identity population', () => {
     const clientArgs = createCasesClientMockArgs();
@@ -692,6 +817,57 @@ describe('update', () => {
           ]),
         })
       );
+    });
+  });
+
+  describe('server-owned extract_observables_source', () => {
+    const clientArgs = createCasesClientMockArgs();
+
+    beforeEach(() => {
+      jest.clearAllMocks();
+      clientArgs.services.caseService.getCases.mockResolvedValue({ saved_objects: mockCases });
+    });
+
+    it('rejects a top-level extract_observables_source', async () => {
+      await expect(
+        bulkUpdate(
+          {
+            cases: [
+              {
+                id: mockCases[0].id,
+                version: mockCases[0].version ?? '',
+                extract_observables_source: 'rule',
+              },
+            ],
+          } as unknown as CasesPatchRequest,
+          clientArgs,
+          casesClientMock
+        )
+      ).rejects.toThrow('Excess keys are not allowed');
+      expect(clientArgs.services.caseService.patchCases).not.toHaveBeenCalled();
+    });
+
+    it('rejects settings.extractObservablesSource', async () => {
+      await expect(
+        bulkUpdate(
+          {
+            cases: [
+              {
+                id: mockCases[0].id,
+                version: mockCases[0].version ?? '',
+                settings: {
+                  syncAlerts: true,
+                  extractObservables: true,
+                  extractObservablesSource: 'rule',
+                },
+              },
+            ],
+          } as unknown as CasesPatchRequest,
+          clientArgs,
+          casesClientMock
+        )
+      ).rejects.toThrow('Excess keys are not allowed');
+      expect(clientArgs.services.caseService.patchCases).not.toHaveBeenCalled();
     });
   });
 
@@ -2624,6 +2800,30 @@ describe('update', () => {
     });
 
     describe('Validate max user actions per page', () => {
+      const createUserAction = (
+        type: string,
+        payload: Record<string, unknown> = {}
+      ): UserActionEvent => ({
+        parameters: {
+          attributes: {
+            action: 'update',
+            type,
+            payload,
+            created_at: '2026-10-28T00:00:00.000Z',
+            created_by: { username: 'elastic', full_name: null, email: null },
+            owner: SECURITY_SOLUTION_OWNER,
+          },
+          references: [],
+        },
+        eventDetails: {
+          getMessage: () => 'message',
+          action: 'update',
+          descriptiveAction: 'case_user_action_update',
+          savedObjectId: mockCases[0].id,
+          savedObjectType: 'cases',
+        },
+      });
+
       beforeEach(() => {
         jest.clearAllMocks();
         clientArgsMock.services.caseService.getCases.mockResolvedValue({
@@ -2644,9 +2844,8 @@ describe('update', () => {
           }
         );
 
-        // @ts-ignore: only the array length matters here
         clientArgsMock.services.userActionService.creator.buildUserActions.mockReturnValue({
-          [mockCases[0].id]: [1],
+          [mockCases[0].id]: [createUserAction('title')],
         });
 
         clientArgsMock.services.caseService.patchCases.mockResolvedValue({
@@ -2677,9 +2876,12 @@ describe('update', () => {
           }
         );
 
-        // @ts-ignore: only the array length matters here
         clientArgsMock.services.userActionService.creator.buildUserActions.mockReturnValue({
-          [mockCases[0].id]: [1, 2, 3],
+          [mockCases[0].id]: [
+            createUserAction('title'),
+            createUserAction('tags'),
+            createUserAction('description'),
+          ],
         });
 
         await expect(
@@ -2709,10 +2911,13 @@ describe('update', () => {
           }
         );
 
-        // @ts-ignore: only the array length matters here
         clientArgsMock.services.userActionService.creator.buildUserActions.mockReturnValue({
-          [mockCases[0].id]: [1, 2, 3],
-          [mockCases[1].id]: [1],
+          [mockCases[0].id]: [
+            createUserAction('title'),
+            createUserAction('tags'),
+            createUserAction('description'),
+          ],
+          [mockCases[1].id]: [createUserAction('title')],
         });
 
         await expect(
@@ -2731,6 +2936,100 @@ describe('update', () => {
                   title: 'This is supposed to pass',
                 },
               ],
+            },
+            clientArgsMock,
+            casesClientMock
+          )
+        ).rejects.toThrow(
+          `Error: The case with case id ${mockCases[0].id} has reached the limit of ${MAX_USER_ACTIONS_PER_CASE} user actions.`
+        );
+      });
+
+      it.each([MAX_USER_ACTIONS_PER_CASE, MAX_USER_ACTIONS_PER_CASE + 5])(
+        'closes a case that has %s user actions',
+        async (totalUserActions) => {
+          clientArgsMock.services.userActionService.getMultipleCasesUserActionsTotal.mockResolvedValue(
+            { [mockCases[0].id]: totalUserActions }
+          );
+
+          clientArgsMock.services.userActionService.creator.buildUserActions.mockReturnValue({
+            [mockCases[0].id]: [
+              createUserAction('status', {
+                status: CaseStatuses.closed,
+                closeReason: 'false_positive',
+              }),
+            ],
+          });
+
+          clientArgsMock.services.caseService.patchCases.mockResolvedValue({
+            saved_objects: [{ ...mockCases[0] }],
+          });
+
+          await expect(
+            bulkUpdate(
+              {
+                cases: [
+                  {
+                    id: mockCases[0].id,
+                    version: mockCases[0].version ?? '',
+                    status: CaseStatuses.closed,
+                  },
+                ],
+              },
+              clientArgsMock,
+              casesClientMock
+            )
+          ).resolves.not.toThrow();
+        }
+      );
+
+      it('throws when closing a case at the limit also changes another field', async () => {
+        clientArgsMock.services.userActionService.getMultipleCasesUserActionsTotal.mockResolvedValue(
+          { [mockCases[0].id]: MAX_USER_ACTIONS_PER_CASE }
+        );
+
+        clientArgsMock.services.userActionService.creator.buildUserActions.mockReturnValue({
+          [mockCases[0].id]: [
+            createUserAction('status', { status: CaseStatuses.closed }),
+            createUserAction('title'),
+          ],
+        });
+
+        await expect(
+          bulkUpdate(
+            {
+              cases: [
+                {
+                  id: mockCases[0].id,
+                  version: mockCases[0].version ?? '',
+                  status: CaseStatuses.closed,
+                  title: 'This is a test case!!',
+                },
+              ],
+            },
+            clientArgsMock,
+            casesClientMock
+          )
+        ).rejects.toThrow(
+          `Error: The case with case id ${mockCases[0].id} has reached the limit of ${MAX_USER_ACTIONS_PER_CASE} user actions.`
+        );
+      });
+
+      it('throws when moving a case at the limit to in progress', async () => {
+        const status = CaseStatuses['in-progress'];
+
+        clientArgsMock.services.userActionService.getMultipleCasesUserActionsTotal.mockResolvedValue(
+          { [mockCases[0].id]: MAX_USER_ACTIONS_PER_CASE }
+        );
+
+        clientArgsMock.services.userActionService.creator.buildUserActions.mockReturnValue({
+          [mockCases[0].id]: [createUserAction('status', { status })],
+        });
+
+        await expect(
+          bulkUpdate(
+            {
+              cases: [{ id: mockCases[0].id, version: mockCases[0].version ?? '', status }],
             },
             clientArgsMock,
             casesClientMock
@@ -4580,6 +4879,294 @@ describe('update', () => {
       expect(updatedAttributes.customFields).toEqual(
         expect.arrayContaining([{ key: 'priority', type: CustomFieldTypes.TEXT, value: null }])
       );
+    });
+  });
+
+  describe('extractObservables owner rule', () => {
+    const clientArgs = createCasesClientMockArgs();
+    const blockedOwners = [GENERAL_CASES_OWNER, OBSERVABILITY_OWNER];
+
+    const getStoredCase = ({
+      id = mockCases[0].id,
+      version = mockCases[0].version,
+      owner,
+      extractObservables,
+    }: {
+      id?: string;
+      version?: string;
+      owner: string;
+      extractObservables?: boolean;
+    }): CaseSavedObjectTransformed => ({
+      ...mockCases[0],
+      id,
+      version,
+      attributes: {
+        ...mockCases[0].attributes,
+        owner,
+        settings: {
+          syncAlerts: true,
+          ...(extractObservables === undefined ? {} : { extractObservables }),
+        },
+      },
+    });
+
+    const mockStoredCases = (storedCases: CaseSavedObjectTransformed[]) => {
+      clientArgs.services.caseService.getCases.mockResolvedValue({ saved_objects: storedCases });
+      clientArgs.services.caseService.patchCases.mockResolvedValue({
+        saved_objects: storedCases,
+      });
+    };
+
+    const getRejection = async (promise: Promise<unknown>): Promise<CaseError> => {
+      try {
+        await promise;
+      } catch (error) {
+        return error;
+      }
+      throw new Error('Expected the update to be rejected');
+    };
+
+    beforeEach(() => {
+      jest.clearAllMocks();
+      clientArgs.services.caseService.getAllCaseComments.mockResolvedValue({
+        saved_objects: [],
+        total: 0,
+        per_page: 10,
+        page: 1,
+      });
+      clientArgs.services.attachmentService.getter.getCaseAttatchmentStats.mockResolvedValue(
+        new Map()
+      );
+    });
+
+    it.each(blockedOwners)(
+      'rejects a change from false to true with a 400 for the %s owner',
+      async (owner) => {
+        mockStoredCases([getStoredCase({ owner, extractObservables: false })]);
+
+        const error = await getRejection(
+          bulkUpdate(
+            {
+              cases: [
+                {
+                  id: mockCases[0].id,
+                  version: mockCases[0].version ?? '',
+                  settings: { syncAlerts: true, extractObservables: true },
+                },
+              ],
+            },
+            clientArgs,
+            casesClientMock
+          )
+        );
+
+        expect(error.message).toContain(
+          `Setting extractObservables to true is not allowed for the "${owner}" owner`
+        );
+        expect(error.boomify().output.statusCode).toBe(400);
+        expect(clientArgs.services.caseService.patchCases).not.toHaveBeenCalled();
+      }
+    );
+
+    it('rejects true when the stored case has no extractObservables value', async () => {
+      mockStoredCases([getStoredCase({ owner: GENERAL_CASES_OWNER })]);
+
+      const error = await getRejection(
+        bulkUpdate(
+          {
+            cases: [
+              {
+                id: mockCases[0].id,
+                version: mockCases[0].version ?? '',
+                settings: { syncAlerts: true, extractObservables: true },
+              },
+            ],
+          },
+          clientArgs,
+          casesClientMock
+        )
+      );
+
+      expect(error.boomify().output.statusCode).toBe(400);
+      expect(clientArgs.services.caseService.patchCases).not.toHaveBeenCalled();
+    });
+
+    it.each(blockedOwners)(
+      'accepts an update that keeps a stored true for the %s owner',
+      async (owner) => {
+        mockStoredCases([getStoredCase({ owner, extractObservables: true })]);
+
+        await bulkUpdate(
+          {
+            cases: [
+              {
+                id: mockCases[0].id,
+                version: mockCases[0].version ?? '',
+                // syncAlerts changes, so the settings object is sent, with the stored true.
+                settings: { syncAlerts: false, extractObservables: true },
+              },
+            ],
+          },
+          clientArgs,
+          casesClientMock
+        );
+
+        expect(clientArgs.services.caseService.patchCases).toHaveBeenCalledTimes(1);
+      }
+    );
+
+    it.each(blockedOwners)(
+      'accepts a change from true to false for the %s owner',
+      async (owner) => {
+        mockStoredCases([getStoredCase({ owner, extractObservables: true })]);
+
+        await bulkUpdate(
+          {
+            cases: [
+              {
+                id: mockCases[0].id,
+                version: mockCases[0].version ?? '',
+                settings: { syncAlerts: true, extractObservables: false },
+              },
+            ],
+          },
+          clientArgs,
+          casesClientMock
+        );
+
+        const { updatedAttributes } =
+          clientArgs.services.caseService.patchCases.mock.calls[0][0].cases[0];
+        expect(updatedAttributes.settings?.extractObservables).toBe(false);
+      }
+    );
+
+    it.each(blockedOwners)(
+      'accepts an update that does not send extractObservables for the %s owner',
+      async (owner) => {
+        mockStoredCases([getStoredCase({ owner, extractObservables: false })]);
+
+        await bulkUpdate(
+          {
+            cases: [
+              {
+                id: mockCases[0].id,
+                version: mockCases[0].version ?? '',
+                title: 'A new title',
+              },
+            ],
+          },
+          clientArgs,
+          casesClientMock
+        );
+
+        expect(clientArgs.services.caseService.patchCases).toHaveBeenCalledTimes(1);
+      }
+    );
+
+    it('keeps the identical-fields 406 when true is sent for a stored true', async () => {
+      mockStoredCases([getStoredCase({ owner: GENERAL_CASES_OWNER, extractObservables: true })]);
+
+      await expect(
+        bulkUpdate(
+          {
+            cases: [
+              {
+                id: mockCases[0].id,
+                version: mockCases[0].version ?? '',
+                settings: { syncAlerts: true, extractObservables: true },
+              },
+            ],
+          },
+          clientArgs,
+          casesClientMock
+        )
+      ).rejects.toThrow('All update fields are identical to current version.');
+    });
+
+    it('accepts a change from false to true for the Security owner', async () => {
+      mockStoredCases([
+        getStoredCase({ owner: SECURITY_SOLUTION_OWNER, extractObservables: false }),
+      ]);
+
+      await bulkUpdate(
+        {
+          cases: [
+            {
+              id: mockCases[0].id,
+              version: mockCases[0].version ?? '',
+              settings: { syncAlerts: true, extractObservables: true },
+            },
+          ],
+        },
+        clientArgs,
+        casesClientMock
+      );
+
+      const { updatedAttributes } =
+        clientArgs.services.caseService.patchCases.mock.calls[0][0].cases[0];
+      expect(updatedAttributes.settings?.extractObservables).toBe(true);
+    });
+
+    it('accepts a change from false to true for an unknown owner', async () => {
+      mockStoredCases([
+        getStoredCase({ owner: 'securitySolutionFixture', extractObservables: false }),
+      ]);
+
+      await bulkUpdate(
+        {
+          cases: [
+            {
+              id: mockCases[0].id,
+              version: mockCases[0].version ?? '',
+              settings: { syncAlerts: true, extractObservables: true },
+            },
+          ],
+        },
+        clientArgs,
+        casesClientMock
+      );
+
+      expect(clientArgs.services.caseService.patchCases).toHaveBeenCalledTimes(1);
+    });
+
+    it('rejects the whole request and writes no case when one case is rejected', async () => {
+      mockStoredCases([
+        getStoredCase({
+          id: mockCases[0].id,
+          owner: SECURITY_SOLUTION_OWNER,
+          extractObservables: false,
+        }),
+        getStoredCase({
+          id: mockCases[1].id,
+          version: mockCases[1].version,
+          owner: GENERAL_CASES_OWNER,
+          extractObservables: false,
+        }),
+      ]);
+
+      const error = await getRejection(
+        bulkUpdate(
+          {
+            cases: [
+              {
+                id: mockCases[0].id,
+                version: mockCases[0].version ?? '',
+                settings: { syncAlerts: true, extractObservables: true },
+              },
+              {
+                id: mockCases[1].id,
+                version: mockCases[1].version ?? '',
+                settings: { syncAlerts: true, extractObservables: true },
+              },
+            ],
+          },
+          clientArgs,
+          casesClientMock
+        )
+      );
+
+      expect(error.boomify().output.statusCode).toBe(400);
+      expect(clientArgs.services.caseService.patchCases).not.toHaveBeenCalled();
     });
   });
 });

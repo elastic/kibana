@@ -30,6 +30,7 @@
     "@kbn/storybook",
     "@kbn/std",
     "@kbn/dev-utils",
+    "@kbn/oxfmt",
     "@kbn/utils",
     "@kbn/rspack-optimizer",
     "@kbn/peggy",
@@ -53,5 +54,7 @@
     "@kbn/swc-register",
     "@kbn/dev-validation-runner",
     "@kbn/test",
+    "@kbn/product-doc-common",
+    "@kbn/inference-common",
   ]
 }

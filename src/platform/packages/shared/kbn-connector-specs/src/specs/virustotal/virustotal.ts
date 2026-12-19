@@ -35,14 +35,14 @@ const VIRUSTOTAL_URL_SCHEMA = lazySchema(() =>
   })
 );
 
-// VirusTotal accepts direct file uploads up to 32 MB; base64 encoding inflates that by 4/3.
-const VIRUSTOTAL_MAX_FILE_BASE64_LENGTH = 4 * Math.ceil((32 * 1024 * 1024) / 3);
+// VirusTotal accepts direct file uploads up to 32 MB: https://docs.virustotal.com/reference/files-scan
+const VIRUSTOTAL_MAX_FILE_MB = 32;
+const VIRUSTOTAL_MAX_FILE_BYTES = VIRUSTOTAL_MAX_FILE_MB * 1024 * 1024;
+// VirusTotal documents no URL length limit; URLs beyond 2048 characters are legal.
+const MAX_URL_LENGTH = 8192;
 
 type VirusTotalResourceType = (typeof VIRUSTOTAL_RESOURCE_TYPES)[number];
 
-/**
- * Common error handling for VirusTotal API responses
- */
 interface AxiosError {
   response?: {
     status?: number;
@@ -75,7 +75,7 @@ const isValidDomain = (value: string): boolean =>
   VIRUSTOTAL_DOMAIN_SCHEMA.safeParse(normalizeDomain(value)).success;
 
 const urlOrDomainSchema = lazySchema(() =>
-  z.xor([VIRUSTOTAL_URL_SCHEMA.max(2048), VIRUSTOTAL_DOMAIN_SCHEMA.max(253)])
+  z.xor([VIRUSTOTAL_URL_SCHEMA.max(MAX_URL_LENGTH), VIRUSTOTAL_DOMAIN_SCHEMA.max(253)])
 );
 
 const getVirusTotalUrlIdentifier = (urlOrId: string): string => {
@@ -109,43 +109,37 @@ const getVirusTotalResourcePath = (resourceType: VirusTotalResourceType, id: str
   }
 };
 
-function handleVirusTotalError(error: unknown, options: ErrorHandlerOptions): ErrorResult | never {
-  // Only handle axios errors with response
-  if (
-    error &&
-    typeof error === 'object' &&
-    'response' in error &&
-    error.response &&
-    typeof error.response === 'object'
-  ) {
-    const axiosError = error as AxiosError;
-    const response = axiosError.response;
-    if (!response) {
-      throw error;
-    }
-    const status = response.status;
-    const isNotFound = status === 404;
+// VirusTotal's error body is `{ error: { code, message } }`.
+const vendorMessageOf = (details: unknown): string | undefined => {
+  if (!details || typeof details !== 'object') return undefined;
+  const { code, message } = details as { code?: unknown; message?: unknown };
+  const parts = [code, message].filter((part): part is string => typeof part === 'string');
+  return parts.length > 0 ? parts.join(': ') : undefined;
+};
 
-    // If failOnError is true, throw descriptive error
-    if (options.failOnError) {
-      const errorMessage = isNotFound
-        ? `${options.notFoundMessage} (HTTP ${status})`
-        : `${options.genericMessage} (HTTP ${status})`;
-      throw new Error(errorMessage);
-    }
-
-    // Return error information instead of throwing
+/**
+ * Returns a result when VirusTotal has no such resource (HTTP 404), unless failOnError is set.
+ * Every other failure throws the HTTP error itself, so Workflows and Agent Builder see its status
+ * and when to retry; its message says what failed.
+ */
+function handleVirusTotalError(error: unknown, options: ErrorHandlerOptions): ErrorResult {
+  const response = (error as AxiosError | undefined)?.response;
+  const status = response?.status;
+  if (!(error instanceof Error) || status === undefined) {
+    throw error;
+  }
+  const isNotFound = status === 404;
+  const details = response?.data?.error;
+  if (isNotFound && !options.failOnError) {
     return {
       id: null,
-      error: {
-        status,
-        message: isNotFound ? options.notFoundMessage : options.genericMessage,
-        details: response.data?.error,
-      },
+      error: { status, message: options.notFoundMessage, details },
     };
   }
-
-  // For non-axios errors, always throw
+  const vendorMessage = vendorMessageOf(details);
+  error.message = `${isNotFound ? options.notFoundMessage : options.genericMessage} (HTTP ${status})${
+    vendorMessage ? `: ${vendorMessage}` : ''
+  }`;
   throw error;
 }
 
@@ -184,7 +178,7 @@ export const VirusTotalConnector: ConnectorSpec = {
             .optional()
             .default(false)
             .describe(
-              'If true, throw error on API failures. If false (default), return error details'
+              'If true, also throw when VirusTotal has no such resource (HTTP 404). If false (default), a 404 returns error details. Other API errors always throw.'
             ),
         })
       ),
@@ -222,7 +216,7 @@ export const VirusTotalConnector: ConnectorSpec = {
             .optional()
             .default(false)
             .describe(
-              'If true, throw error on API failures. If false (default), return error details'
+              'If true, also throw when VirusTotal has no such resource (HTTP 404). If false (default), a 404 returns error details. Other API errors always throw.'
             ),
         })
       ),
@@ -283,7 +277,7 @@ export const VirusTotalConnector: ConnectorSpec = {
             .string()
             .trim()
             .min(1)
-            .max(2048)
+            .max(MAX_URL_LENGTH)
             .describe('VirusTotal analysis ID, URL, domain, IP address, or file hash'),
           resourceType: z
             .enum(VIRUSTOTAL_RESOURCE_TYPES)
@@ -295,7 +289,7 @@ export const VirusTotalConnector: ConnectorSpec = {
             .optional()
             .default(false)
             .describe(
-              'If true, throw error on API failures. If false (default), return error details'
+              'If true, also throw when VirusTotal has no such resource (HTTP 404). If false (default), a 404 returns error details. Other API errors always throw.'
             ),
         })
       ),
@@ -332,14 +326,17 @@ export const VirusTotalConnector: ConnectorSpec = {
 
     submitFile: {
       isTool: true,
-      description:
-        'Upload a file (base64-encoded, up to 32 MB) to VirusTotal for scanning. Use this only when scanFileHash reports the hash as not found. Returns the analysis ID and links; pass the ID to getAnalysisResults to retrieve the verdict once the analysis completes.',
+      description: `Upload a file (base64-encoded, up to ${VIRUSTOTAL_MAX_FILE_MB} MB) to VirusTotal for scanning. Use this only when scanFileHash reports the hash as not found. Returns the analysis ID and links; pass the ID to getAnalysisResults to retrieve the verdict once the analysis completes.`,
       scope: 'write',
       input: lazySchema(() =>
         z.object({
           file: z
             .string()
-            .max(VIRUSTOTAL_MAX_FILE_BASE64_LENGTH)
+            .max(Math.ceil(VIRUSTOTAL_MAX_FILE_BYTES / 3) * 4)
+            .refine(
+              (value) => Buffer.from(value, 'base64').byteLength <= VIRUSTOTAL_MAX_FILE_BYTES,
+              { message: `File must not exceed ${VIRUSTOTAL_MAX_FILE_MB} MB once decoded` }
+            )
             .describe('Base64-encoded file content'),
           filename: z.string().max(255).optional().describe('Original filename'),
           failOnError: z
@@ -347,7 +344,7 @@ export const VirusTotalConnector: ConnectorSpec = {
             .optional()
             .default(false)
             .describe(
-              'If true, throw error on API failures. If false (default), return error details'
+              'If true, also throw when VirusTotal has no such resource (HTTP 404). If false (default), a 404 returns error details. Other API errors always throw.'
             ),
         })
       ),
@@ -377,17 +374,19 @@ export const VirusTotalConnector: ConnectorSpec = {
     getIpReport: {
       isTool: true,
       description:
-        'Get the VirusTotal reputation report for an IPv4 address. Use this to assess whether an IP is associated with malicious activity. Returns the IP attributes, including reputation score, country, and last_analysis_stats.',
+        'Get the VirusTotal reputation report for an IPv4 or IPv6 address. Use this to assess whether an IP is associated with malicious activity. Returns the IP attributes, including reputation score, country, and last_analysis_stats.',
       scope: 'read',
       input: lazySchema(() =>
         z.object({
-          ip: z.ipv4().max(15).describe('IP address'),
+          ip: z
+            .union([z.ipv4().max(15), z.ipv6().max(45)])
+            .describe('IPv4 or IPv6 address, e.g. "8.8.8.8" or "2001:4860:4860::8888"'),
           failOnError: z
             .boolean()
             .optional()
             .default(false)
             .describe(
-              'If true, throw error on API failures. If false (default), return error details'
+              'If true, also throw when VirusTotal has no such resource (HTTP 404). If false (default), a 404 returns error details. Other API errors always throw.'
             ),
         })
       ),

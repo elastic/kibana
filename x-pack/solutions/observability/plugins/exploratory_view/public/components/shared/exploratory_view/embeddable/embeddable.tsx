@@ -111,9 +111,7 @@ export default function Embeddable(props: ExploratoryEmbeddableComponentProps) {
     analytics,
   } = props;
   const LensComponent = lens?.EmbeddableComponent;
-  const LensSaveModalComponent = lens?.SaveModalComponent;
 
-  const [isSaveOpen, setIsSaveOpen] = useState(false);
   const [isAddToCaseOpen, setAddToCaseOpen] = useState(false);
 
   const series = Object.entries(attributes)[0]?.[1];
@@ -129,18 +127,17 @@ export default function Embeddable(props: ExploratoryEmbeddableComponentProps) {
     queryName: series
       ? `${series.dataType}_${series.name}`
       : typeof title === 'string'
-      ? title
-      : 'Exp View embeddable query',
+        ? title
+        : 'Exp View embeddable query',
   });
 
   const actions = useActions({
     withActions,
     attributes,
     reportType,
-    setIsSaveOpen,
     setAddToCaseOpen,
-    lensAttributes: attributesJSON,
-    timeRange,
+    title: attributesJSON?.title,
+    lens,
   });
 
   if (!attributesJSON) {
@@ -236,15 +233,6 @@ export default function Embeddable(props: ExploratoryEmbeddableComponentProps) {
           onLoad?.(loading);
         }}
       />
-      {isSaveOpen && attributesJSON && (
-        <LensSaveModalComponent
-          initialInput={{ attributes: attributesJSON }}
-          onClose={() => setIsSaveOpen(false)}
-          // if we want to do anything after the viz is saved
-          // right now there is no action, so an empty function
-          onSave={() => {}}
-        />
-      )}
       <AddToCaseAction
         lensAttributes={attributesJSON}
         timeRange={customTimeRange ?? series?.time}
@@ -281,8 +269,8 @@ const Wrapper = styled.div<{
           props.align === 'left'
             ? `flex-start;`
             : props.align === 'right'
-            ? `flex-end;`
-            : 'center;'};
+              ? `flex-end;`
+              : 'center;'};
       }
       justify-content: flex-end;
       &__container {

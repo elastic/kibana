@@ -8,7 +8,9 @@
 import type { VersionedAttachment } from '@kbn/agent-builder-common';
 import type { significantSecurityEventAttachmentDataSchema } from '../../../../../common/significant_security_event_schema';
 import { significantSecurityEventAttachmentReadSchema } from '../../../../../common/significant_security_event_schema';
+import { splitRemoteCluster } from '../../../../../common/remote_cluster';
 import type { ResolveHostEnrollment } from '../../../fleet/resolve_host_enrollment';
+import { HostOrigins, toEntityOrigin } from '../common/host_origin';
 import { buildMatchesRequired } from '../common/matches_required';
 import type { RehydrateProcessSelectors } from './rehydrate_process_selectors';
 import type {
@@ -101,6 +103,46 @@ const currentVersionData = (attachment: VersionedAttachment): unknown => {
   return version?.data;
 };
 
+/** Every SSE attachment of this run and report that parses, confirmed and "Needs review" alike. */
+const readCurrentRunFindings = ({
+  attachments,
+  reportId,
+  runId,
+}: {
+  attachments: VersionedAttachment[] | undefined;
+  reportId: string;
+  runId: string;
+}): ParsedSse[] =>
+  (attachments ?? []).flatMap((attachment) => {
+    if (attachment.type !== SSE_ATTACHMENT_TYPE) {
+      return [];
+    }
+    const parsed = significantSecurityEventAttachmentReadSchema.safeParse(
+      currentVersionData(attachment)
+    );
+    return parsed.success && parsed.data.run_id === runId && parsed.data.report_id === reportId
+      ? [parsed.data]
+      : [];
+  });
+
+/** The host names on each current-run "Needs review" finding, keyed by its technique. */
+export const readUnconfirmedFindingHosts = (args: {
+  attachments: VersionedAttachment[] | undefined;
+  reportId: string;
+  runId: string;
+}): Record<string, string[]> => {
+  const hosts: Record<string, string[]> = {};
+  for (const sse of readCurrentRunFindings(args)) {
+    const techniqueId = sse.unconfirmed_technique_id;
+    if (techniqueId === undefined) {
+      continue;
+    }
+    const names = sse.entities.filter((e) => e.field === 'host.name').map((e) => e.value);
+    hosts[techniqueId] = [...new Set([...(hosts[techniqueId] ?? []), ...names])];
+  }
+  return hosts;
+};
+
 /**
  * Structured Tier 1 / Tier 2 evidence for the current run, extracted once from
  * `hunt_result` rather than quoting each SSE's `evidence_for`/`evidence_against` verbatim
@@ -160,8 +202,8 @@ const extractHuntWindow = (
 };
 
 /**
- * Reads current-run SSE attachments from a conversation and builds packaging state.
- * Returns undefined when no current-run SSE is present (run_incomplete).
+ * Reads the current run's confirmed SSE attachments and builds packaging state from them.
+ * Returns undefined when no confirmed current-run SSE is present.
  */
 export const readCurrentRunState = async ({
   attachments,
@@ -176,24 +218,9 @@ export const readCurrentRunState = async ({
   resolveHostEnrollment: ResolveHostEnrollment;
   rehydrateProcessSelectors: RehydrateProcessSelectors;
 }): Promise<CurrentRunState | undefined> => {
-  const sseAttachments = (attachments ?? []).filter((a) => a.type === SSE_ATTACHMENT_TYPE);
-  const currentRun: Array<ReturnType<typeof significantSecurityEventAttachmentReadSchema.parse>> =
-    [];
-
-  for (const attachment of sseAttachments) {
-    const raw = currentVersionData(attachment);
-    const parsed = significantSecurityEventAttachmentReadSchema.safeParse(raw);
-    if (!parsed.success) {
-      continue;
-    }
-    if (parsed.data.run_id !== runId) {
-      continue;
-    }
-    if (parsed.data.report_id !== reportId) {
-      continue;
-    }
-    currentRun.push(parsed.data);
-  }
+  const currentRun = readCurrentRunFindings({ attachments, reportId, runId }).filter(
+    (sse) => sse.unconfirmed_technique_id === undefined
+  );
 
   if (currentRun.length === 0) {
     return undefined;
@@ -250,9 +277,59 @@ export const readCurrentRunState = async ({
     )
   );
 
+  const alertRefs = currentRun.flatMap((sse) => sse.alerts ?? []);
+  const eventRefs = currentRun.flatMap((sse) => sse.events ?? []);
+
+  // Enrollment is resolved by host name against this deployment's Fleet, so a remote host
+  // sharing a name with a local agent (`ubuntu`, `ip-10-0-0-12`) would resolve to that
+  // unrelated agent. The run-wide cut resolves only on positive local evidence: an alert ref
+  // (always local), a local hit index, or a truncated `per_index` that may hide one. A run
+  // with no hit index has nothing to back an action. A host's own origin only narrows that
+  // cut, never widens it: whoever writes an SSE can set `local` (and `hunt_result`, so Tier
+  // 2's origins can't be trusted either). A host the hunt saw locally almost always comes
+  // with local evidence; the exception, Tier 2 rows whose `_id` was dropped in a run whose
+  // Tier 1 hits were all remote, fails closed. A host seen only on remote clusters is
+  // never resolved; one with no origin (an older SSE, an agent-written entity, a source
+  // breakdown that was cut off) follows the run-wide cut.
+  //
+  // Origins are read off `host.name` only, which is the field the mapper writes them on. A
+  // `host.hostname` entity of the same value would otherwise merge in as an unknown
+  // sighting and undo a known one.
+  const hostOrigins = new HostOrigins();
+  for (const sse of currentRun) {
+    for (const entity of sse.entities) {
+      if (entity.field === 'host.name') hostOrigins.add(entity.value, toEntityOrigin(entity));
+    }
+  }
+
+  const hitIndices = [
+    ...currentRun.flatMap((sse) =>
+      (sse.hunt_result?.tier1.per_index ?? [])
+        .filter((entry) => entry.hit_count > 0)
+        .map((entry) => entry.index)
+    ),
+    ...eventRefs.map((e) => e.source_index),
+  ];
+  const hasLocalEvidence =
+    alertRefs.length > 0 ||
+    currentRun.some((sse) => sse.hunt_result?.tier1.per_index_truncated === true) ||
+    hitIndices.some((index) => splitRemoteCluster(index).cluster === undefined);
+
   const hosts: CurrentRunHost[] = [];
   for (const name of hostNames) {
-    const enrollment = await resolveHostEnrollment(name);
+    const origin = hostOrigins.originOf(name);
+    if (origin && !origin.local) {
+      hosts.push({
+        name,
+        enrolled: false,
+        capabilities: [],
+        remoteClusters: origin.remote_clusters,
+      });
+      continue;
+    }
+    const enrollment = hasLocalEvidence
+      ? await resolveHostEnrollment(name)
+      : { enrolled: false as const };
     if (enrollment.enrolled) {
       hosts.push({
         name,
@@ -266,8 +343,6 @@ export const readCurrentRunState = async ({
     }
   }
 
-  const alertRefs = currentRun.flatMap((sse) => sse.alerts ?? []);
-  const eventRefs = currentRun.flatMap((sse) => sse.events ?? []);
   const processSelectors = await rehydrateProcessSelectors({
     alerts: alertRefs.map((a) => ({ alert_id: a.alert_id, index: a.index })),
     events: eventRefs.map((e) => {
@@ -290,9 +365,15 @@ export const readCurrentRunState = async ({
   // that carry `process.entity_id` or `process.pid`) on each SSE, so packaging reads the
   // evidence against what the customer's mappings say rather than a seed list. An empty
   // list means nothing in this run is host-scoped, which is the right reading when the
-  // customer has no process telemetry.
+  // customer has no process telemetry. Remote (`<cluster>:`) patterns are left out: a
+  // remote host has no local Fleet agent to act on, so its evidence is never host-scoped
+  // here, even though Tier 2 still hunts those streams.
   const matchesActionable = buildMatchesRequired([
-    ...new Set(currentRun.flatMap((sse) => sse.hunt_result?.actionable_indices ?? [])),
+    ...new Set(
+      currentRun
+        .flatMap((sse) => sse.hunt_result?.actionable_indices ?? [])
+        .filter((pattern) => splitRemoteCluster(pattern).cluster === undefined)
+    ),
   ]);
   const allEventsActionable = eventRefs.every((e) => matchesActionable(e.source_index));
   const hasProcessBearingEvent = eventRefs.some((e) => matchesActionable(e.source_index));

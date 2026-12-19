@@ -24,6 +24,7 @@ export type { ScoutPlaywrightOptions, ScoutTestOptions } from './types';
 // Fixtures and Page Objects (can be extended with solution-specific logic)
 export type {
   BrowserAuthFixture,
+  GotoAppOptions,
   ScoutPage,
   PageObjects, // can be extended with solution specific Page Objects
 } from './fixtures/scope/test';
@@ -82,8 +83,11 @@ export * from './ui_components';
 // Page-object wrappers and helpers for shared Kibana surfaces.
 export {
   AppMenu,
+  CasesComponent,
   ContentListWrapper,
   EmbeddableAlertsTablePage,
   InspectorPage,
   ListingTable,
+  PanelActions,
 } from './page_objects';
+export type { CasesComponentOptions } from './page_objects';

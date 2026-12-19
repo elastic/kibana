@@ -5,13 +5,11 @@
  * 2.0.
  */
 
-import { firstValueFrom } from 'rxjs';
 import type { AppDeepLinkId, NavigationTreeDefinition } from '@kbn/core-chrome-browser';
 import { AIChatExperience } from '@kbn/ai-assistant-common';
 import { SecurityGroupName, SecurityPageName } from '@kbn/security-solution-navigation';
 import { i18nStrings, securityLink } from '@kbn/security-solution-navigation/links';
 import { defaultNavigationTree } from '@kbn/security-solution-navigation/navigation_tree';
-import { AGENT_BUILDER_NAV_AT_TOP_FLAG } from '@kbn/navigation-plugin/public';
 import { getWorkflowsNavPanel } from '@kbn/deeplinks-workflows';
 
 import { type Services } from '../common/services';
@@ -19,12 +17,11 @@ import { createManagementFooterItemsTree } from './management_footer_items';
 
 export const createNavigationTree = async (
   services: Services,
-  chatExperience: AIChatExperience = AIChatExperience.Classic
+  chatExperience: AIChatExperience = AIChatExperience.Classic,
+  alertZeroEnabled: boolean = false,
+  isEntityAnalyticsNewNavigationEnabled: boolean = false
 ): Promise<NavigationTreeDefinition> => {
   const showAgentBuilder = chatExperience === AIChatExperience.Agent;
-  const agentBuilderNavAtTop = await firstValueFrom(
-    services.featureFlags.getBooleanValue$(AGENT_BUILDER_NAV_AT_TOP_FLAG, false)
-  );
   const agentBuilderLink = {
     icon: 'productAgent',
     link: 'agent_builder' as AppDeepLinkId,
@@ -36,23 +33,22 @@ export const createNavigationTree = async (
 
   return {
     body: [
-      ...(showAgentBuilder && agentBuilderNavAtTop ? [agentBuilderLink] : []),
-      // Context Engine follows Agent Builder wherever it renders; it no longer has a
-      // fixed top position.
-      ...(showAgentBuilder && agentBuilderNavAtTop ? [contextEngineLink] : []),
-      ...(!showAgentBuilder ? [contextEngineLink] : []),
-      {
-        link: 'inbox' as AppDeepLinkId,
-        icon: 'mail',
-      },
-      // AlertZero body (nodes omitted when securitySolution:enableAlertZero is off)
-      ...defaultNavigationTree.alertZero(),
+      // With AlertZero off, keep the original order: Context Engine stays at the top without Agents, and
+      // Agents and Context Engine follow Workflows. With AlertZero on, Agents sits between Escalations
+      // and Watches, and Context Engine follows Workflows.
+      ...(!alertZeroEnabled && !showAgentBuilder ? [contextEngineLink] : []),
+      ...(alertZeroEnabled
+        ? [
+            ...defaultNavigationTree.alertZero(),
+            ...(showAgentBuilder ? [agentBuilderLink] : []),
+            ...defaultNavigationTree.alertZeroSecondary(),
+          ]
+        : []),
       {
         link: 'discover',
         icon: 'productDiscover',
       },
       defaultNavigationTree.dashboards(),
-      ...defaultNavigationTree.alertZeroSecondary(),
       defaultNavigationTree.rules(),
       services.experimentalFeatures.enableAlertsAndAttacksAlignment
         ? defaultNavigationTree.alertDetections()
@@ -62,9 +58,8 @@ export const createNavigationTree = async (
             link: securityLink(SecurityPageName.alerts),
           },
       ...getWorkflowsNavPanel(services),
-      // TODO: remove this item when agentBuilderNavAtTop is enabled by default and the Agent Builder link is always at the top of the nav
-      ...(showAgentBuilder && !agentBuilderNavAtTop ? [agentBuilderLink] : []),
-      ...(showAgentBuilder && !agentBuilderNavAtTop ? [contextEngineLink] : []),
+      ...(!alertZeroEnabled && showAgentBuilder ? [agentBuilderLink] : []),
+      ...(alertZeroEnabled || showAgentBuilder ? [contextEngineLink] : []),
       {
         id: SecurityPageName.attackDiscovery,
         icon: 'bolt',
@@ -76,7 +71,7 @@ export const createNavigationTree = async (
         link: securityLink(SecurityPageName.cloudSecurityPostureFindings),
       },
       defaultNavigationTree.cases(),
-      defaultNavigationTree.entityAnalytics(),
+      defaultNavigationTree.entityAnalytics(isEntityAnalyticsNewNavigationEnabled),
       defaultNavigationTree.explore(),
       defaultNavigationTree.investigations(),
       {
@@ -136,6 +131,10 @@ export const createNavigationTree = async (
               {
                 id: SecurityPageName.siemMigrationsDashboards,
                 link: securityLink(SecurityPageName.siemMigrationsDashboards),
+              },
+              {
+                id: SecurityPageName.siemMigrationsWorkflows,
+                link: securityLink(SecurityPageName.siemMigrationsWorkflows),
               },
             ],
           },

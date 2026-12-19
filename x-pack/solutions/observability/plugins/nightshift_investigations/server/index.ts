@@ -16,9 +16,12 @@ export async function plugin(initializerContext: PluginInitializerContext) {
 }
 
 export type {
+  AlertContextProvider,
+  AlertContextProviderInput,
   NightshiftInvestigationsServerSetup,
   NightshiftInvestigationsServerStart,
 } from './types';
+export type { DetectionSnapshotKnowledgeCounts } from './telemetry/detection_snapshot_event';
 
 export {
   alertSnapshotSchema,

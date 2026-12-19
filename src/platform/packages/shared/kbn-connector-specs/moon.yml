@@ -28,6 +28,7 @@ dependsOn:
   - '@kbn/std'
   - '@kbn/logging-mocks'
   - '@kbn/repo-info'
+  - '@kbn/connector-topics'
 tags:
   - shared-common
   - package

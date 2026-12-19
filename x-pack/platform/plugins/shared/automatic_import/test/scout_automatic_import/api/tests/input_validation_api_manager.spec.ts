@@ -17,10 +17,11 @@
  * - Raw JSON `__proto__` on PUT is sent as a string body only (avoid client-side prototype hazards).
  * - `originalSource.sourceValue` accepts arbitrary non-empty strings (including “odd” extensions /
  *   path-like names); uploads are not gated on file extension.
+ * - POST .../upload rejects sample content that is clearly not logs (binary data, shebang scripts).
  *
  * Payload size / abuse guards (see OpenAPI + Zod in `common/model/`): e.g. upload `samples` max
  * 1000 lines; create `dataStreams` max 50; approve `categories` required, min 1 / max 50;
- * PATCH pipeline string max 10MB and object `processors` max 10000 (validated in `data_stream_routes`).
+ * PUT .../edits pipeline string max 4MiB, object `processors` max 10000, and `changes` max 1000.
  */
 
 import { tags } from '@kbn/scout';
@@ -272,6 +273,34 @@ apiTest.describe(
     );
 
     apiTest(
+      'POST .../upload: rejects samples that are clearly not logs (binary content, shebang script)',
+      async ({ apiClient }) => {
+        const cases = [
+          {
+            samples: ['\u0000\u0000JFIF\u0000\u0000\u0000\u0001'],
+            message: /binary data/i,
+          },
+          {
+            samples: ['#!/usr/bin/env python', 'import os'],
+            message: /script/i,
+          },
+        ];
+        for (const { samples, message } of cases) {
+          const response = await apiClient.post(`${dsBasePath}/${VALIDATION_DS_ID}/upload`, {
+            headers: { ...COMMON_API_HEADERS, ...cookieHeader },
+            body: {
+              samples,
+              originalSource: { sourceType: 'file', sourceValue: 'not-logs.log' },
+            },
+            responseType: 'json',
+          });
+          expect(response).toHaveStatusCode(400);
+          expect(scoutApiErrorText(response.body)).toMatch(message);
+        }
+      }
+    );
+
+    apiTest(
       'POST .../upload: rejects unknown top-level keys (strict schema)',
       async ({ apiClient }) => {
         const response = await apiClient.post(`${dsBasePath}/${VALIDATION_DS_ID}/upload`, {
@@ -300,6 +329,20 @@ apiTest.describe(
       });
       expect(response).toHaveStatusCode(400);
       expectZodBadRequest(response.body);
+    });
+
+    apiTest('PUT .../edits: rejects more than 1000 field type changes', async ({ apiClient }) => {
+      const response = await apiClient.put(`${dsBasePath}/${VALIDATION_DS_ID}/edits`, {
+        headers: { ...COMMON_API_HEADERS, ...cookieHeader },
+        body: {
+          ingest_pipeline: { processors: [] },
+          changes: Array.from({ length: 1001 }, (_, i) => ({ name: `field_${i}`, type: 'long' })),
+          version: 'WzEsMV0=',
+        },
+        responseType: 'json',
+      });
+      expect(response).toHaveStatusCode(400);
+      expect(scoutApiErrorText(response.body)).toContain('changes');
     });
 
     apiTest('PUT /integrations: rejects more than 50 data streams', async ({ apiClient }) => {

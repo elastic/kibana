@@ -49,6 +49,8 @@ export {
 export {
   REGISTRY_EXTENSIONS_ROUTE,
   SOURCES_AUTOCOMPLETE_ROUTE,
+  SOURCES_AUTOCOMPLETE_PATHS,
+  SOURCES_BY_NAME_ROUTE,
   JOIN_INDICES_AUTOCOMPLETE_ROUTE,
   TIMESERIES_INDICES_AUTOCOMPLETE_ROUTE,
   TIMEFIELD_ROUTE,
@@ -59,6 +61,9 @@ export {
   ESQL_VIEWS_CAPABILITIES,
   NL_TO_ESQL_ROUTE,
   SUGGEST_FIX_ROUTE,
+  OPTIMIZE_QUERY_ROUTE,
+  EXPLAIN_ERROR_ROUTE,
+  NO_AI_CONNECTOR_ERROR_CODE,
   SOURCE_INFO_ROUTE,
   FIX_WITH_AI_COMMAND_ID,
   SOURCES_TYPES,
@@ -67,7 +72,10 @@ export {
   LOOKUP_INDEX_RECREATE_ROUTE,
   LOOKUP_INDEX_PRIVILEGES_ROUTE,
   LOOKUP_INDEX_UPDATE_MAPPINGS_ROUTE,
+  ACTION_EDIT_LOOKUP_INDEX,
 } from './src/constants';
+
+export { type EditLookupIndexContentContext } from './src/lookup_index_editor_types';
 
 export {
   type ESQLTelemetryCallbacks,
@@ -77,6 +85,8 @@ export {
   type TelemetryQuerySubmittedProps,
   type TelemetryLatencyProps,
 } from './src/esql_telemetry_types';
+
+export type { OptimizeQueryResponse } from './src/optimize_query_types';
 
 export { type ESQLQueryStats, type ESQLControlsContext } from './src/editor_types';
 export {

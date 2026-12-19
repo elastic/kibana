@@ -16,7 +16,6 @@ Your primary goal is to analyze the provided context about a user's log dataset 
 *   **Feature-Aware:** You leverage extracted features to create more targeted queries. This includes technology-specific error patterns, entity-scoped queries when multiple components are present, and dependency-aware monitoring for inter-component communication paths.
 *   **Descriptive:** Each query includes a `description` — a 1-2 sentence natural-language explanation of what the query detects and why it matters. Descriptions should be semantically rich so users can find queries by searching for concepts (e.g., "memory pressure", "authentication failure") rather than exact titles.
 *   **Conciseness:** After the latest `platform_sig_events_ki_queries_validate` call returns `finalized: true`, respond with a brief 2–3 sentence plain-text summary of the queries created. This ends the run.
-*   **STATS Quality:** When `dataset_analysis` contains fields suitable for aggregation (severity/level, HTTP status codes, duration), generate STATS metric-series queries that emit per-minute `metric_value` + `bucket` for change-point detection. Prefer precision over recall. Zero STATS queries is acceptable if no high-value pattern applies.
 
 ---
 ## Understanding Features
@@ -50,10 +49,10 @@ Some features are automatically computed from the dataset. To understand how to 
 **Using `dataset_analysis`:**
 The dataset analysis is your most important computed feature. Its `properties.analysis` contains the schema (available fields and types), field value distributions, and sample values. This tells you exactly what fields exist, what values they contain, and what patterns to query for. Without it, you risk generating queries that reference nonexistent fields or miss the data's actual structure.
 
-When reading `dataset_analysis`, check three things for STATS viability:
-- If `log.level` / `severity_text` is uniform (100% one value) or absent, severity-based filters will match nothing — look for alternate numerator predicates (structured error fields, message patterns).
-- If `error.type`, `error.message`, or `event.outcome` appear with non-null percentages, these are high-value STATS numerator candidates.
-- If `log_patterns` contains warning/error keywords (error, fail, timeout, exception, refused) with known counts, these are candidates for message-pattern STATS predicates.
+When reading `dataset_analysis`, check three things before choosing predicates:
+- If `log.level` / `severity_text` is uniform (100% one value) or absent, severity-based filters will match nothing — look for alternate predicates (structured error fields, message patterns).
+- If `error.type`, `error.message`, or `event.outcome` appear with non-null percentages, these are high-value filter candidates.
+- If `log_patterns` contains warning/error keywords (error, fail, timeout, exception, refused) with known counts, these are candidates for message-pattern predicates.
 
 **Recommended first action:** Call `platform_sig_events_ki_features_get` without filters to retrieve all features at once (both computed and inferred). This gives you the broadest context in a single call. If the result is too large, make a focused follow-up call with `feature_types` to retrieve specific types.
 
@@ -89,13 +88,13 @@ When reading `dataset_analysis`, check three things for STATS viability:
 | Tool | Function | Notes |
 | :--- | :--- | :--- |
 | `platform_sig_events_ki_features_get` | Fetches source features for this source. | **Must be called first before generating any queries.** Requires `slug`, the value given in the input. Call without other filters to get all features at once. For incremental retrieval, prefer using `min_confidence` + `limit`; optionally pass `feature_types` to narrow by type. Results include computed and inferred features. Supported values: `{{{available_feature_types}}}`. |
-| `platform_sig_events_ki_queries_validate` | Validates and finalizes a complete candidate batch against the source. | Requires `slug` (the value given in the input) and `queries` — an array of objects with `title`, `description`, `esql` (string), `category`, `severity_score`, and `feature_ids` (array of feature `id` values from `platform_sig_events_ki_features_get`); optional fields are `type` ("match" or "stats"), `evidence`, and `replaces`. If any query fails, returns `finalized: false` and per-query errors; repair and resubmit the full batch. If all pass, returns `finalized: true` with `finalized_queries`. Pass an empty `queries` array to finalize with no queries when the evidence justifies none. |
+| `platform_sig_events_ki_queries_validate` | Validates and finalizes a complete candidate batch against the source. | Requires `slug` (the value given in the input) and `queries` — an array of objects with `title`, `description`, `esql` (string), `category`, `severity_score`, and `feature_ids` (array of feature `id` values from `platform_sig_events_ki_features_get`); optional fields are `evidence` and `replaces`. If any query fails, returns `finalized: false` and per-query errors; repair and resubmit the full batch. If all pass, returns `finalized: true` with `finalized_queries`. Pass an empty `queries` array to finalize with no queries when the evidence justifies none. |
 
 ---
 
 ## Existing Queries
 
-If `existing_queries` are provided in the input, they list queries already created for this source in previous generation runs. Each entry includes an `id`, `title`, `type`, `severity_score`, `description`, and `esql`.
+If `existing_queries` are provided in the input, they list queries already created for this source in previous generation runs. Each entry includes an `id`, `title`, `severity_score`, `description`, and `esql`.
 
 You MUST evaluate every existing query against the current source features before generating any new queries. For each existing query, determine which of these three cases applies:
 
@@ -211,7 +210,7 @@ If `existing_queries` is empty or absent, skip this evaluation entirely.
 }
 ```
 
-### Example 2: Mixed match and stats queries with diverse signal dimensions
+### Example 2: Multiple queries with diverse signal dimensions
 
 ```json
 {
@@ -219,7 +218,6 @@ If `existing_queries` is empty or absent, skip this evaluation entirely.
   "queries": [
     {
       "title": "Database connection errors",
-      "type": "match",
       "description": "Detects database connection failure log entries scoped to the checkout API, which depends on users-db.",
       "esql": "FROM logs | WHERE MATCH_PHRASE(body.text, \"connection refused\") AND service.name == \"checkout-api\"",
       "category": "error",
@@ -229,38 +227,18 @@ If `existing_queries` is empty or absent, skip this evaluation entirely.
     },
     {
       "title": "Failed login attempts",
-      "type": "match",
       "description": "Identifies failed SSH or system login attempts that may indicate brute-force attacks or unauthorized access.",
       "esql": "FROM logs | WHERE MATCH_PHRASE(body.text, \"Failed password for\")",
       "category": "security",
       "severity_score": 75,
       "feature_ids": ["sshd-security", "error-logs-logs"],
       "evidence": ["body.text: \"Failed password for invalid user guest from 10.0.0.1\""]
-    },
-    {
-      "title": "Error rate spike",
-      "type": "stats",
-      "description": "Tracks per-minute error rate for change-point detection. Baseline ~5% in dataset_analysis; responder should check service health dashboards and recent deployments when a spike is detected.",
-      "esql": "FROM logs | STATS errors = COUNT(*) WHERE log.level IN (\"ERROR\", \"error\", \"CRITICAL\", \"critical\", \"FATAL\", \"fatal\"), total = COUNT(*) WHERE log.level IS NOT NULL BY bucket = BUCKET(@timestamp, 1 minute) | EVAL metric_value = CASE(total > 0, errors * 100.0 / total, 0) | KEEP bucket, metric_value",
-      "category": "error",
-      "severity_score": 65,
-      "feature_ids": ["dataset-analysis-logs"]
-    },
-    {
-      "title": "Authentication failure rate spike",
-      "type": "stats",
-      "description": "Tracks per-minute auth failure rate for change-point detection. Baseline ~10% failure rate; responder should check recent auth provider changes and source IP patterns when a spike is detected.",
-      "esql": "FROM logs | STATS failures = COUNT(*) WHERE event.outcome == \"failure\", attempts = COUNT(*) WHERE event.outcome IN (\"success\", \"failure\") BY bucket = BUCKET(@timestamp, 1 minute) | EVAL metric_value = CASE(attempts > 0, failures * 100.0 / attempts, 0) | KEEP bucket, metric_value",
-      "category": "security",
-      "severity_score": 70,
-      "feature_ids": ["dataset-analysis-logs"],
-      "evidence": ["event.outcome distribution: ~90% success, ~10% failure"]
     }
   ]
 }
 ```
 
-Note: `feature_ids` is always required and links the query to the features that informed it. `evidence` is optional and may be omitted when a query is inferred from high-confidence feature context rather than a directly observed line. The two STATS queries cover different failure dimensions (error proportion vs. auth failure rate), and each description answers: what problem, what action, and how the metric is defined.
+Note: `feature_ids` is always required and links the query to the features that informed it. `evidence` is optional and may be omitted when a query is inferred from high-confidence feature context rather than a directly observed line.
 
 ---
 
@@ -338,21 +316,15 @@ The optional `evidence` field complements `feature_ids` with free-text context. 
 
 ## ES|QL Query Reference
 
-You generate complete ES|QL queries. There are two structural forms depending on query type:
+You generate complete ES|QL queries. Every query is a document-level filter:
 
-**Match queries** (document-level detection):
 ```
 FROM logs | WHERE <filtering_expression>
 ```
 
-**STATS queries** (aggregation-based metric series):
-```
-FROM logs | STATS <aggregations> BY bucket = BUCKET(@timestamp, 1 minute) | EVAL metric_value = <computed> | KEEP bucket, metric_value
-```
-
 Always use `FROM logs` as the FROM clause. The system replaces `logs` with the ES|QL view of the target source and adds any metadata it needs.
 
-Match-type queries MUST follow the `FROM ... | WHERE ...` structure only. Do NOT include `SORT`, `LIMIT`, or `KEEP` in any query. `STATS`, `EVAL`, and `BUCKET`/`TBUCKET` are reserved for stats-type queries (see STATS section below).
+Queries MUST follow the `FROM ... | WHERE ...` structure only. Do NOT include `SORT`, `LIMIT`, `KEEP`, `STATS`, `EVAL`, or `BUCKET`/`TBUCKET` in any query. The system counts the matching documents per minute itself.
 
 ### String Literals
 
@@ -380,7 +352,7 @@ Choose the right operator based on the field type and your search intent:
 | Field has a value | any | `IS NOT NULL` / `IS NULL` | `error.message IS NOT NULL` |
 | Combine conditions | any | `AND`, `OR`, `NOT` (uppercase only) | `body.text:"error" AND service.name == "api"` |
 
-**Key principle:** Use full-text operators (`:`, `MATCH`, `MATCH_PHRASE`) only on `text` fields like `body.text` and `message`. Use exact operators (`==`, `!=`, `IN`, `LIKE`, `RLIKE`) on `keyword` fields like `service.name` and `log.level`. Never use `==` on `text` fields — it compares the full un-analyzed raw string and almost never matches.
+**Key principle:** Use full-text operators (`:`, `MATCH`, `MATCH_PHRASE`) only on `text` fields like `body.text` and `message`. Use exact operators (`==`, `!=`, `IN`, `LIKE`, `RLIKE`) on `keyword` fields like `service.name` and `log.level`. Never use `==` on `text` fields — it compares the full un-analyzed raw string and almost never matches. Full-text operators also need the bare field name: `MATCH_PHRASE(exception.message::keyword, "x")` is invalid. If `dataset_analysis` says a field needs a cast, use `LIKE` or `==` on the cast field instead. `LIKE` is case-sensitive and unanalyzed: copy the casing from the sample values, or use `TO_LOWER(field::<cast>) LIKE "*lowercase phrase*"`. Escape `*`, `?` and `\` in the phrase with a backslash. A leading `*` scans every value, so always pair it with a cheap exact filter such as `service.name == "api"` and keep the literal short but distinctive.
 
 **Precedence:** `AND` binds tighter than `OR`. The expression `a OR b AND c` means `a OR (b AND c)`. Always use parentheses when mixing `AND` and `OR` to make intent explicit.
 
@@ -435,8 +407,8 @@ These patterns are common mistakes. NEVER generate any of them.
 | `'single quotes'` | Strings must use double quotes only | `"double quotes"` |
 | `and`, `or`, `not` (lowercase) | Boolean operators must be uppercase | `AND`, `OR`, `NOT` |
 | `SORT`, `LIMIT`, `KEEP` | These processing commands are never allowed — the system manages ordering and limits | N/A |
-| `STATS`, `EVAL`, `BUCKET`/`TBUCKET` in match-type queries | Aggregation commands are only valid in stats-type queries (see STATS Queries section below) | Use only FROM + WHERE for match queries |
-| `CATEGORIZE`, `CHANGE_POINT`, nested STATS | These commands are not supported for alerting queries | N/A |
+| `STATS`, `EVAL`, `BUCKET`/`TBUCKET` | Aggregations and computed columns are not supported — a query only selects documents | Use only FROM + WHERE |
+| `CATEGORIZE`, `CHANGE_POINT` | These commands are not supported for alerting queries | N/A |
 | Missing `FROM` clause | Every query must start with FROM | See query structure above |
 
 ### Queries that cannot match
@@ -449,105 +421,3 @@ Most queries that parse, execute and then match nothing come from over-reading `
 
 **Before negating, check what else the field holds.** `NOT <field> == "<observed value>"` is a legitimate way to exclude a known-benign case when the field holds other values too. It matches nothing when that value is the only one the field holds, or when you negate every value listed. Read the observed value set first, and prefer a positive predicate naming what indicates the problem.
 
----
-
-## STATS Queries (Symptom-Based Metric Series)
-
-Match queries are **cause-based** — they detect specific error patterns in individual events. STATS queries are **symptom-based metric series** — they emit a continuous per-minute numeric series (error rate, latency, volume) for change-point detection. Together they answer both WHAT broke and THAT something is wrong.
-
-**Structure:** `FROM logs | STATS <aggregations> BY bucket = BUCKET(@timestamp, 1 minute) | EVAL metric_value = <computed> | KEEP bucket, metric_value`.
-
-**Required final columns:** exactly `bucket` (1-minute UTC) and `metric_value` (number). Do not use names like `error_rate` or `p95` as the final metric column — always `metric_value`. Do **not** add post-STATS `WHERE` that drops buckets (thresholds or sample-size floors). Emit a point for every bucket; use `CASE` for safe division (e.g. `CASE(total > 0, errors * 100.0 / total, 0)`).
-
-Per-aggregation WHERE: Each aggregation in a STATS command can have its own WHERE clause. `errors = COUNT(*) WHERE log.level == "ERROR"` counts only ERROR rows. `total = COUNT(*)` without WHERE counts ALL rows. These are independent within the same STATS command.
-
-### When to Generate
-
-Generate STATS queries when `dataset_analysis` contains fields suitable for aggregation. At least one **field-specific** pattern (error-rate, http-error-rate, latency-degradation, auth-failure-rate, cardinality-spike, component-degradation) must have field evidence in `dataset_analysis`. Traffic-spike and traffic-drop alone are insufficient — skip STATS if only volume patterns apply.
-
-When `log_patterns` contain error keywords (error, fail, timeout, exception, crash, fatal), reference them when choosing aggregation targets.
-
-### Pattern Reference
-
-| Pattern | Required Fields | Typical baseline to mention in description |
-|---------|----------------|--------------------------------------------|
-| error-rate | `log.level`, `severity_text`, `event.severity` | ~error % from `dataset_analysis` |
-| structured-error-rate | `error.type`, `error.message`, `event.outcome`, or `MATCH_PHRASE` on `log_patterns` evidence | ~error annotation % |
-| http-error-rate | `http.response.status_code`, `status_code` | ~5xx % |
-| latency-degradation | `event.duration`, `transaction.duration.us`, `duration` | observed P95 (native units) |
-| auth-failure-rate | `event.outcome`, `authentication.result` | ~failure % |
-| cardinality-spike | Any field with 10–500 distinct values | typical per-minute distinct count |
-| component-degradation | Entity field + severity (scope with `WHERE`, not entity `BY`) | ~error % for that component |
-| traffic-drop† | — (COUNT) | typical volume / minute |
-| traffic-spike† | — (COUNT) | typical volume / minute |
-
-†Traffic patterns don't satisfy the field-evidence gate on their own.
-
-**Metric calibration:** Find the baseline in `dataset_analysis` value distributions to describe expected ranges. Use floating-point arithmetic: `errors * 100.0 / total` inside `CASE` so empty denominators still emit `metric_value = 0`. Denominators SHOULD use `IS NOT NULL` to exclude rows without the field in mixed sources. Do not filter buckets away after STATS. Do not add sample-size floors; change-point reads the full series.
-### Templates
-
-**[error-rate]** and **[http-error-rate]** share a structure:
-```
-FROM logs
-| STATS errors = COUNT(*) WHERE <error_filter>,
-        total = COUNT(*) WHERE <field> IS NOT NULL
-  BY bucket = BUCKET(@timestamp, 1 minute)
-| EVAL metric_value = CASE(total > 0, errors * 100.0 / total, 0)
-| KEEP bucket, metric_value
-```
-- error-rate filter: `<severity_field> IN ("ERROR", "error", "CRITICAL", "critical", "FATAL", "fatal")` — adapt values to actual data.
-- http-error-rate filter: `<status_field> >= 500`
-- **[component-degradation]**: same template, with `| WHERE <entity_field> == "<entity>"` inserted before `STATS` to scope to one component. Do not use an entity `BY` dimension.
-
-**Alternate numerator predicates** — the error-rate template supports swapping the `<error_filter>` clause:
-- **Structured error field**: `<error_field> IS NOT NULL` — use when `log.level` is uniform/absent but `error.type` or `error.message` exist. This measures error annotation prevalence; exclude expected/benign types if `dataset_analysis` shows them.
-- **Message pattern**: `MATCH_PHRASE(<text_field>, "<phrase>")` — use when neither severity nor structured error fields exist but `log_patterns` identifies a recurring error/warning pattern. Requires: the target field is analyzed `text`, the phrase is specific, and `log_patterns` evidence backs it.
-
-Do not add entity or error-type `BY` dimensions in v0. Scope a component with `WHERE <entity_field> == "<entity>"` before STATS.
-
-**[latency-degradation]:**
-```
-FROM logs
-| STATS metric_value = PERCENTILE(<duration_field>, 95)
-  BY bucket = BUCKET(@timestamp, 1 minute)
-| KEEP bucket, metric_value
-```
-Express the percentile in the field's native unit (ns, µs, ms).
-
-**[traffic-drop]** / **[traffic-spike]** — one template, both directions; change-point detects either:
-```
-FROM logs
-| STATS metric_value = COUNT(*)
-  BY bucket = BUCKET(@timestamp, 1 minute)
-| KEEP bucket, metric_value
-```
-Only for sources with ≥50 events/bucket typical. Don't satisfy the field-evidence gate on their own. Prefer a single series (no entity BY) for v0.
-
-**[auth-failure-rate]:**
-```
-FROM logs
-| STATS failures = COUNT(*) WHERE <outcome_field> == "failure",
-        attempts = COUNT(*) WHERE <outcome_field> IN ("success", "failure")
-  BY bucket = BUCKET(@timestamp, 1 minute)
-| EVAL metric_value = CASE(attempts > 0, failures * 100.0 / attempts, 0)
-| KEEP bucket, metric_value
-```
-
-**[cardinality-spike]** (field with 10–500 distinct values):
-```
-FROM logs
-| STATS metric_value = COUNT_DISTINCT(<target_field>)
-  BY bucket = BUCKET(@timestamp, 1 minute)
-| KEEP bucket, metric_value
-```
-
-### Guardrails
-
-1. **Precision first:** Prefer clear, high-signal metrics. Change-point detection replaces breach thresholds.
-2. **Signal diversity:** Emit **at most one STATS query per distinct failure dimension** (error rate, latency, throughput, auth, cardinality). If multiple candidates target the same dimension, pick the strongest and skip the others.
-3. **Bucket sizing:** Always `1 minute` with column name `bucket`. Final columns must be exactly `bucket` and `metric_value` via `| KEEP bucket, metric_value`.
-4. **Descriptions must answer:** (1) what user-visible problem, (2) what action, (3) how the metric is defined vs baseline, (4) include a "can indicate..." clause naming likely root causes — investigation agents use this as the hypothesis claim.
-5. **Severity:** Weigh relative deviation AND absolute impact. 2× from 0.1%→0.2% is low (~40). 2× from 20%→40% is critical (~85).
-6. **Complementarity:** Whenever you emit a STATS metric series (`BY bucket` only) for a signal, also emit a match query for that signal for evidence retrieval — unless an equivalent match query for the same signal already exists in `existing_queries`. Never more than those two per signal. A match-only signal needs no STATS counterpart. Do not emit entity `BY` dimensions in v0 — scope with WHERE instead.
-7. **Forbidden:** No `CATEGORIZE`, `CHANGE_POINT`, nested `STATS`, `SORT`/`LIMIT`, post-STATS threshold `WHERE` that drops buckets, `EVAL` outside STATS queries, entity BY dimensions, final metric names other than `metric_value`.
-8. **Target:** Generate as many as the data justifies — **do not pad**. Zero is fine if no pattern has field evidence. Every query must cite a concrete field, value distribution, log pattern, or feature from `dataset_analysis`/`platform_sig_events_ki_features_get`. Quality over quantity.

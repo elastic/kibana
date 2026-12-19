@@ -6,6 +6,7 @@
  */
 
 import type { AttachmentTypeDefinition } from '@kbn/agent-builder-server/attachments';
+import { findingMatchStatus, isUnlinkedExecution } from '@kbn/alertzero-common';
 import { ALERTZERO_ATTACHMENT_TYPES } from '../../../common/constants';
 import {
   significantSecurityEventAttachmentDataSchema,
@@ -29,6 +30,8 @@ export const SIGNIFICANT_SECURITY_EVENT_ATTACHMENT_ID =
  * Sized so the sum of all sections, plus one over-budget item each and the fixed header,
  * stays inside `maxContentLength`. Real payloads carry short items and never reach it.
  */
+const HIT_SOURCE_LABELS = { tier1: 'IOC Hunt', tier2: 'Behavior Hunt' } as const;
+
 const SECTION_CHAR_BUDGET = 8_000;
 
 /**
@@ -60,11 +63,12 @@ const pushBoundedSection = <T>(
 const truncationNote = (truncated: boolean | undefined): string =>
   truncated ? ' (truncated by the producer: not the complete set)' : '';
 
-const formatBehaviorExecution = (
-  execution: NonNullable<
-    NonNullable<SignificantSecurityEventAttachmentData['hunt_result']>['tier2']
-  >['behaviors'][number]['execution']
-): string => {
+type HuntResult = NonNullable<SignificantSecurityEventAttachmentData['hunt_result']>;
+type HuntBehavior = NonNullable<HuntResult['tier2']>['behaviors'][number];
+
+const isMatchRow = ({ execution }: HuntBehavior): boolean => isUnlinkedExecution(execution);
+
+const formatBehaviorExecution = (execution: HuntBehavior['execution']): string => {
   // Absence is not a verdict: the producer reported no result for this behavior, which must
   // not read as "did not run".
   if (!execution) {
@@ -74,7 +78,14 @@ const formatBehaviorExecution = (
     return ' — not executed';
   }
   if (execution.hit) {
-    return ` — executed, hit (${execution.row_count} row(s) in required indices)`;
+    return ` — executed, hit (${execution.row_limit_reached ? 'at least ' : ''}${
+      execution.row_count
+    } row(s) in required indices)`;
+  }
+  if (isUnlinkedExecution(execution)) {
+    return `, needs review: executed and matched ${execution.row_limit_reached ? 'at least ' : ''}${
+      execution.row_count
+    } row(s) in required indices, none tied to this report (unlinked_to_report). This is not evidence the environment is clean.`;
   }
   // `hit: false` with a reason means nothing was learned, not that nothing is there. Said
   // plainly, because only the reasonless case is evidence of a clean environment.
@@ -83,47 +94,115 @@ const formatBehaviorExecution = (
     : ` — executed, no rows in required indices (clean)`;
 };
 
+/** A match line names only the technique and tactics, not the extraction confidence. */
+const formatBehavior = (behavior: HuntBehavior): string => {
+  const tactics = behavior.tactic_ids.join(', ');
+  const meta = isMatchRow(behavior)
+    ? tactics
+      ? ` (${tactics})`
+      : ''
+    : ` (${tactics}, confidence ${behavior.confidence})`;
+  return `  ${behavior.technique_id}${meta}: ${behavior.title}${formatBehaviorExecution(
+    behavior.execution
+  )}`;
+};
+
+const formatIocHuntLine = (tier1: HuntResult['tier1'], needsReview: boolean): string => {
+  const { counts } = tier1;
+  const returned =
+    counts.returned_hits < counts.total_hits ? ` (${counts.returned_hits} returned)` : '';
+  const figures = `${counts.total_hits} total hits${returned}, ${counts.affected_hosts} affected hosts, ${counts.affected_users} affected users`;
+  if (needsReview) {
+    return `IOC Hunt, for the whole report: ${tier1.status}, ${figures}.${
+      counts.total_hits > 0 ? ' None of them is tied to this match.' : ''
+    }`;
+  }
+  return `IOC Hunt: ${tier1.status} — ${figures}`;
+};
+
 const formatSignificantSecurityEventForAgent = (
   data: SignificantSecurityEventAttachmentData
 ): string => {
+  const needsReview =
+    data.hunt_result !== undefined && findingMatchStatus(data.hunt_result) === 'needs_review';
+  const matchTechniques = new Set(
+    (data.hunt_result?.tier2?.behaviors ?? [])
+      .filter(isMatchRow)
+      .map(({ technique_id: techniqueId }) => techniqueId)
+  );
   const lines: string[] = [
     `Significant security event: ${data.title}`,
-    `Severity: ${data.severity} (confidence ${data.confidence})`,
+    ...(needsReview
+      ? [
+          'Finding: needs review. A Behavior Hunt query matched rows that nothing ties to this report, so nothing here is confirmed yet.',
+        ]
+      : []),
+    // A review finding's confidence is a placeholder.
+    needsReview
+      ? `Severity: ${data.severity}`
+      : `Severity: ${data.severity} (confidence ${data.confidence})`,
     `Status: ${data.status}`,
     `Source watch: ${data.source_watch} / Capability: ${data.capability} / Run: ${data.run_id}`,
     `Threat report: ${data.report_id}`,
     '',
     `Hypothesis tested: ${data.hypothesis_tested}`,
-    '',
-    'Timeline:',
   ];
 
-  if (data.timeline.length === 0) {
-    lines.push('  no timeline entries recorded');
-  } else {
-    pushBoundedSection(lines, data.timeline, (entry) => `  ${entry.at} — ${entry.what}`);
+  // The hit-centric fields are what the card leads with; the agent reads the same story.
+  if (data.summary) {
+    lines.push(`Summary: ${data.summary}`);
+  }
+  if (data.basis) {
+    lines.push(`Basis: ${data.basis}`);
+  }
+  if (data.detections && data.detections.length > 0) {
+    lines.push('', 'Detections (what matched):');
+    pushBoundedSection(lines, data.detections, (detection) => {
+      const what =
+        detection.kind === 'behavior'
+          ? `behavior ${detection.technique_id ?? ''}${
+              detection.technique_name ? ` ${detection.technique_name}` : ''
+            }`
+          : `ioc ${detection.matched_on[0]?.value ?? detection.id}${
+              detection.field ? ` on ${detection.field}` : ''
+            }`;
+      const scope = [
+        `${detection.total} event(s)`,
+        detection.host_count !== undefined
+          ? `${detection.host_count}${detection.hosts_truncated ? '+' : ''} host(s)`
+          : undefined,
+        detection.user_count !== undefined
+          ? `${detection.user_count}${detection.users_truncated ? '+' : ''} user(s)`
+          : undefined,
+        detection.from_sample ? 'from sampled hits' : undefined,
+      ]
+        .filter((part): part is string => part !== undefined)
+        .join(', ');
+      return `  - ${what} [${detection.basis}]: ${scope}`;
+    });
   }
 
   if (data.hunt_result) {
     const { tier1, tier2, hit_sources: hitSources } = data.hunt_result;
+    const outcome = data.hunt_result.has_confirmed_hit
+      ? 'confirmed hit'
+      : needsReview
+        ? 'needs review'
+        : 'no confirmed hit';
     lines.push(
       '',
-      `Hunt result: ${data.hunt_result.has_confirmed_hit ? 'confirmed hit' : 'no confirmed hit'} (${
-        data.hunt_result.time_range.from
-      } to ${data.hunt_result.time_range.to})`,
+      `Hunt result: ${outcome} (${data.hunt_result.time_range.from} to ${data.hunt_result.time_range.to})`,
       // Which tier confirmed *this* finding. The tier statuses below are report-scoped, so a
       // Tier 1 status of `environment_hits_found` can accompany a finding Tier 1 never
       // corroborated; without this line the model attributes the hit to the wrong tier.
       `Confirmed by: ${
-        hitSources.length > 0 ? hitSources.join(', ') : 'nothing (no confirmed hit)'
+        hitSources.length > 0
+          ? hitSources.map((source) => HIT_SOURCE_LABELS[source]).join(', ')
+          : needsReview
+            ? 'nothing yet (needs review)'
+            : 'nothing (no confirmed hit)'
       }`,
-      `Tier 1: ${tier1.status} — ${tier1.counts.total_hits} total hits${
-        tier1.counts.returned_hits < tier1.counts.total_hits
-          ? ` (${tier1.counts.returned_hits} returned)`
-          : ''
-      }, ${tier1.counts.affected_hosts} affected hosts, ${
-        tier1.counts.affected_users
-      } affected users`
+      formatIocHuntLine(tier1, needsReview)
     );
     if (tier1.per_index.length > 0) {
       lines.push(`  Per index${truncationNote(tier1.per_index_truncated)}:`);
@@ -134,20 +213,14 @@ const formatSignificantSecurityEventForAgent = (
           `    ${entry.index}: ${entry.hit_count} hit(s)${entry.required ? ' (required)' : ''}`
       );
     }
-    if (tier1.resolved_iocs.length > 0) {
+    const resolvedIocs = tier1.resolved_iocs ?? [];
+    if (resolvedIocs.length > 0) {
       lines.push(`  Resolved IOCs${truncationNote(tier1.resolved_iocs_truncated)}:`);
-      pushBoundedSection(lines, tier1.resolved_iocs, (ioc) => `    ${ioc.type}: ${ioc.value}`);
+      pushBoundedSection(lines, resolvedIocs, (ioc) => `    ${ioc.type}: ${ioc.value}`);
     }
     if (tier2) {
-      lines.push(`Tier 2: ${tier2.status}${truncationNote(tier2.behaviors_truncated)}`);
-      pushBoundedSection(
-        lines,
-        tier2.behaviors,
-        (behavior) =>
-          `  ${behavior.technique_id} (${behavior.tactic_ids.join(', ')}, confidence ${
-            behavior.confidence
-          }): ${behavior.title}${formatBehaviorExecution(behavior.execution)}`
-      );
+      lines.push(`Behavior Hunt: ${tier2.status}${truncationNote(tier2.behaviors_truncated)}`);
+      pushBoundedSection(lines, tier2.behaviors, formatBehavior);
     }
   }
 
@@ -156,14 +229,18 @@ const formatSignificantSecurityEventForAgent = (
     lines.push('  no indicators recorded');
   } else {
     pushBoundedSection(lines, data.security_knowledge_indicators, (indicator) => {
+      const isMatchTechnique =
+        indicator.technique_id !== undefined && matchTechniques.has(indicator.technique_id);
       const confidence =
-        indicator.confidence != null ? ` (confidence ${indicator.confidence})` : '';
+        indicator.confidence != null && !isMatchTechnique
+          ? ` (confidence ${indicator.confidence})`
+          : '';
       const detail =
         indicator.type === 'technique' && indicator.technique_id
           ? ` [${indicator.technique_id}]`
           : indicator.type === 'ioc' && indicator.ioc
-          ? ` [${indicator.ioc.type}: ${indicator.ioc.value}]`
-          : '';
+            ? ` [${indicator.ioc.type}: ${indicator.ioc.value}]`
+            : '';
       return `  ${indicator.type}: ${indicator.value}${detail}${confidence}`;
     });
   }
@@ -191,8 +268,8 @@ const formatSignificantSecurityEventForAgent = (
             event.matched.ioc
               ? `ioc ${event.matched.ioc.value}`
               : event.matched.technique_id
-              ? `technique ${event.matched.technique_id}`
-              : 'unspecified'
+                ? `technique ${event.matched.technique_id}`
+                : 'unspecified'
           } on ${event.matched.field}]`
         : '';
       return `  ${event.event_id} (${event.source_index})${matched}`;
@@ -213,40 +290,9 @@ const formatSignificantSecurityEventForAgent = (
     pushBoundedSection(lines, data.evidence_against, (item) => `  - ${item}`);
   }
 
-  if (data.maps_to_proposal) {
-    const proposal = data.maps_to_proposal;
-    lines.push('', 'Maps to proposal:');
-    if (proposal.category) {
-      lines.push(`  Category: ${proposal.category}`);
-    }
-    if (proposal.impact) {
-      lines.push(`  Impact: ${proposal.impact}`);
-    }
-    if (proposal.confidence != null) {
-      lines.push(`  Confidence: ${proposal.confidence}`);
-    }
-    if (proposal.actionWorkflowId) {
-      lines.push(`  Action workflow: ${proposal.actionWorkflowId}`);
-    }
-    if (proposal.actionInput) {
-      const inputEntries = Object.entries(proposal.actionInput);
-      if (inputEntries.length > 0) {
-        lines.push('  Action input:');
-        pushBoundedSection(
-          lines,
-          inputEntries,
-          ([key, value]) =>
-            `    ${key}: ${typeof value === 'string' ? value : JSON.stringify(value)}`
-        );
-      }
-    }
-    if (proposal.manual_remediation && proposal.manual_remediation.length > 0) {
-      lines.push('  Manual remediation:');
-      pushBoundedSection(lines, proposal.manual_remediation, (step) => `    - ${step}`);
-    }
+  if (data.evaluation_record_ref) {
+    lines.push('', `Evaluation record: ${data.evaluation_record_ref}`);
   }
-
-  lines.push('', `Evaluation record: ${data.evaluation_record_ref}`);
 
   if (data.truncated) {
     lines.push(
@@ -265,19 +311,19 @@ const describePayload = `This attachment carries a Hunt-owned Significant Securi
 The payload contains:
 - title, severity, confidence, status: the headline classification of the event
 - source_watch, capability, run_id, report_id: provenance of the hunt run that produced this event; report_id names the triggering threat report
+- unconfirmed_technique_id: set only on a "Needs review" finding, whose technique's query matched rows that nothing ties to the report. Nothing on it is confirmed, and its rows still need review
 - security_knowledge_indicators: typed taxonomy labels (technology/threat/risk/technique/ioc); technique entries carry technique_id, ioc entries carry a typed ioc value.
   These are NOT Discover IOCs by default (technology/threat/risk labels). Do not invent logs-* field mappings from \`type\`.
 - entities: ECS \`{ field, value }\` refs (allowlisted entity fields only)
 - alerts: \`{ alert_id, index, timestamp? }\` — always include the concrete alerts index
 - events: \`{ event_id, source_index, timestamp?, matched? }\` — matched names the IOC or technique that produced the hit; source_index must be the hit's concrete _index (the .ds-... backing name for a data stream), never the data stream or alias searched
-- timeline: an ordered sequence of (at, what) entries describing what happened
-- hunt_result: structured Tier 1 / Tier 2 findings (status, counts, per-index hit detail, resolved IOCs, Tier 2 behaviors). Prefer these numbers over evidence_for/evidence_against when both are present.
-  "Confirmed by" names the tier(s) that corroborated this finding; the tier statuses are report-scoped, so attribute the hit to that line and not to a tier status. A Tier 2 behavior with "no verdict" learned nothing and is not evidence of a clean environment.
+- summary, basis, detections: the hit-centric headline, the graded basis for the hit (ioc_strong, ioc_weak, behavior_only, ioc_and_behavior) and one entry per IOC or behavior that matched, with the field it matched on and its event/host/user scope. Old payloads may lack them.
+- hunt_result: structured IOC Hunt / Behavior Hunt findings (status, counts, per-index hit detail, resolved IOCs, derived behaviors). Prefer these numbers over evidence_for/evidence_against when both are present.
+  "Confirmed by" names the hunt(s) that corroborated this finding; the hunt statuses are report-scoped, so attribute the hit to that line and not to a hunt status. A behavior with "no verdict" learned nothing and is not evidence of a clean environment.
 - hypothesis_tested, evidence_for, evidence_against: the hunt's working hypothesis and its analyst narrative on top of hunt_result
-- maps_to_proposal, evaluation_record_ref: optional links into the proposal/evaluation subsystem
+- evaluation_record_ref: link into the evaluation subsystem
 
-Quote the \`what\` field of timeline entries verbatim rather than re-classifying or summarizing
-them into different categories.`;
+Rendering this attachment inline displays the finding as a card: the headline with its basis, what matched and where, the hosts and users involved, related events with links to Discover, and the hypothesis with its evidence for and against.`;
 
 export const createSignificantSecurityEventAttachmentType = (): AttachmentTypeDefinition =>
   createReadonlyAttachmentType({
@@ -286,7 +332,6 @@ export const createSignificantSecurityEventAttachmentType = (): AttachmentTypeDe
     readSchema: significantSecurityEventAttachmentReadSchema,
     formatForAgent: formatSignificantSecurityEventForAgent,
     describePayload,
-    renderNoun: 'event card',
     // Backstop only. The real bound is `SECTION_CHAR_BUDGET` per list section, which keeps a
     // payload at the schema's caps inside this limit; reaching it here would mean a section
     // grew unbounded, and the cut drops whole sections without saying so.

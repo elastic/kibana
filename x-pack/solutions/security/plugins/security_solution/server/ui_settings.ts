@@ -35,6 +35,8 @@ import { DefaultClosingReasonSchema } from '../common/types';
 import {
   APP_ID,
   DATA_STREAM_NAMESPACES_DEFAULT_SETTING,
+  DEFEND_CONFIGURATION_TROUBLESHOOTING_UNIVERSAL_SKILL_SETTING,
+  DEFEND_POLICY_MANAGEMENT_UNIVERSAL_SKILL_SETTING,
   DEFAULT_ALERT_TAGS_KEY,
   DEFAULT_ALERT_TAGS_VALUE,
   DEFAULT_ANOMALY_SCORE,
@@ -42,6 +44,7 @@ import {
   DEFAULT_APP_TIME_RANGE,
   DEFAULT_DETECTIONS_CLOSE_REASONS_KEY,
   DEFAULT_DETECTIONS_CLOSE_REASONS_VALUE,
+  DEFAULT_FIELD_FORMATS_VERSION_KEY,
   DEFAULT_FROM,
   DEFAULT_INDEX_KEY,
   DEFAULT_INDEX_PATTERN,
@@ -58,7 +61,6 @@ import {
   ENABLE_CLOUD_CONNECTOR_SETTING,
   ENABLE_SIEM_READINESS_SETTING,
   ENABLE_DE_HEALTH_UI_SETTING,
-  ENABLE_NEW_FLYOUT_SETTING,
   ENABLE_NEWS_FEED_SETTING,
   ENABLE_RULE_CHANGES_HISTORY_SETTING,
   EXCLUDE_COLD_AND_FROZEN_TIERS_IN_ANALYZER,
@@ -370,27 +372,6 @@ export const initUiSettings = (
         technicalPreview: true,
       },
     }),
-    ...(!experimentalFeatures.newFlyoutSystemDisabled && {
-      [ENABLE_NEW_FLYOUT_SETTING]: {
-        name: i18n.translate('xpack.securitySolution.uiSettings.enableNewFlyoutLabel', {
-          defaultMessage: 'Enable new flyout',
-        }),
-        description: i18n.translate(
-          'xpack.securitySolution.uiSettings.enableNewFlyoutDescription',
-          {
-            defaultMessage:
-              '<p>Enables the new flyout system for document details in Security Solution.</p>',
-            values: { p: (chunks) => `<p>${chunks}</p>` },
-          }
-        ),
-        type: 'boolean',
-        value: true,
-        category: [APP_ID],
-        requiresPageReload: true,
-        schema: schema.boolean(),
-        solutionViews: ['classic', 'security'],
-      },
-    }),
     // TODO(rule-changes-history GA): remove this setting and its call sites (including alerting `log_rule_changes.ts`)
     ...(experimentalFeatures.ruleChangesHistoryEnabled && {
       [ENABLE_RULE_CHANGES_HISTORY_SETTING]: {
@@ -618,6 +599,72 @@ export const initUiSettings = (
         { maxSize: Object.values(gapReasonType).length }
       ),
     },
+    [DEFAULT_FIELD_FORMATS_VERSION_KEY]: {
+      name: i18n.translate('xpack.securitySolution.uiSettings.defaultFieldFormatsVersionLabel', {
+        defaultMessage: 'Default field formats version',
+      }),
+      description: i18n.translate(
+        'xpack.securitySolution.uiSettings.defaultFieldFormatsVersionDescription',
+        {
+          defaultMessage:
+            'Latest version of default field formatters added to the Security solution default data view.',
+        }
+      ),
+      type: 'number',
+      value: 0,
+      requiresPageReload: false,
+      readonly: true,
+      readonlyMode: 'strict',
+      schema: schema.number({ min: 0 }),
+    },
+    ...(experimentalFeatures.automaticTroubleshootingUniversalSkill && {
+      [DEFEND_CONFIGURATION_TROUBLESHOOTING_UNIVERSAL_SKILL_SETTING]: {
+        name: i18n.translate(
+          'xpack.securitySolution.uiSettings.defendConfigurationTroubleshootingUniversalSkillLabel',
+          {
+            defaultMessage: 'Automatic Troubleshooting universal skill',
+          }
+        ),
+        description: i18n.translate(
+          'xpack.securitySolution.uiSettings.defendConfigurationTroubleshootingUniversalSkillDescription',
+          {
+            defaultMessage:
+              'Makes the Automatic Troubleshooting universal skill available in Agent Builder. Controlled by a feature flag.',
+          }
+        ),
+        type: 'boolean',
+        value: true,
+        readonly: true,
+        readonlyMode: 'ui',
+        category: [APP_ID],
+        schema: schema.boolean(),
+        solutionViews: ['classic', 'security'],
+      },
+    }),
+    ...(experimentalFeatures.elasticDefendPolicyManagementUniversalSkill && {
+      [DEFEND_POLICY_MANAGEMENT_UNIVERSAL_SKILL_SETTING]: {
+        name: i18n.translate(
+          'xpack.securitySolution.uiSettings.defendPolicyManagementUniversalSkillLabel',
+          {
+            defaultMessage: 'Elastic Defend Policy Management universal skill',
+          }
+        ),
+        description: i18n.translate(
+          'xpack.securitySolution.uiSettings.defendPolicyManagementUniversalSkillDescription',
+          {
+            defaultMessage:
+              'Makes the Elastic Defend Policy Management universal skill available in Agent Builder. Controlled by a feature flag.',
+          }
+        ),
+        type: 'boolean',
+        value: true,
+        readonly: true,
+        readonlyMode: 'ui',
+        category: [APP_ID],
+        schema: schema.boolean(),
+        solutionViews: ['classic', 'security'],
+      },
+    }),
     ...getAlertAnalysisWorkflowSettings(),
     ...getDefaultValueReportSettings(),
     ...(experimentalFeatures.extendedRuleExecutionLoggingEnabled

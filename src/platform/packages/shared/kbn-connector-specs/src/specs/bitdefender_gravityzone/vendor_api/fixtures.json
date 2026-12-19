@@ -1,0 +1,130 @@
+{
+  "_test": {
+    "config": {
+      "accessUrl": "https://cloudap.gravityzone.bitdefender.com/api"
+    }
+  },
+  "addToBlocklist": {
+    "config": {
+      "accessUrl": "https://cloudap.gravityzone.bitdefender.com/api"
+    },
+    "input": {
+      "hashType": 1,
+      "hashList": [
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      ],
+      "sourceInfo": "SOAR automated blocklist"
+    }
+  },
+  "deleteQuarantineItem": {
+    "config": {
+      "accessUrl": "https://cloudap.gravityzone.bitdefender.com/api"
+    },
+    "input": {
+      "quarantineItemsIds": [
+        "63f5a1b2c3d4e5f6a7b8c9d0"
+      ]
+    }
+  },
+  "getBlocklistItems": {
+    "config": {
+      "accessUrl": "https://cloudap.gravityzone.bitdefender.com/api"
+    }
+  },
+  "getEndpoint": {
+    "config": {
+      "accessUrl": "https://cloudap.gravityzone.bitdefender.com/api"
+    },
+    "input": {
+      "endpointId": "5a6b7c8d9e0f1a2b3c4d5e6f"
+    }
+  },
+  "getTask": {
+    "config": {
+      "accessUrl": "https://cloudap.gravityzone.bitdefender.com/api"
+    },
+    "input": {
+      "taskId": "5a6b7c8d9e0f1a2b3c4d5e70"
+    }
+  },
+  "isolateEndpoint": {
+    "config": {
+      "accessUrl": "https://cloudap.gravityzone.bitdefender.com/api"
+    },
+    "input": {
+      "endpointIds": [
+        "5a6b7c8d9e0f1a2b3c4d5e6f"
+      ]
+    }
+  },
+  "listGroups": {
+    "config": {
+      "accessUrl": "https://cloudap.gravityzone.bitdefender.com/api"
+    }
+  },
+  "listPolicies": {
+    "config": {
+      "accessUrl": "https://cloudap.gravityzone.bitdefender.com/api"
+    }
+  },
+  "listQuarantineItems": {
+    "config": {
+      "accessUrl": "https://cloudap.gravityzone.bitdefender.com/api"
+    }
+  },
+  "quarantineFile": {
+    "config": {
+      "accessUrl": "https://cloudap.gravityzone.bitdefender.com/api"
+    },
+    "input": {
+      "endpointIds": [
+        "5a6b7c8d9e0f1a2b3c4d5e6f"
+      ],
+      "filePath": "/tmp/suspicious.sh"
+    }
+  },
+  "removeFromBlocklist": {
+    "config": {
+      "accessUrl": "https://cloudap.gravityzone.bitdefender.com/api"
+    },
+    "input": {
+      "hashItemId": "5a6b7c8d9e0f1a2b3c4d5e71"
+    }
+  },
+  "restoreEndpointFromIsolation": {
+    "config": {
+      "accessUrl": "https://cloudap.gravityzone.bitdefender.com/api"
+    },
+    "input": {
+      "endpointIds": [
+        "5a6b7c8d9e0f1a2b3c4d5e6f"
+      ]
+    }
+  },
+  "restoreQuarantineItem": {
+    "config": {
+      "accessUrl": "https://cloudap.gravityzone.bitdefender.com/api"
+    },
+    "input": {
+      "quarantineItemsIds": [
+        "63f5a1b2c3d4e5f6a7b8c9d0"
+      ]
+    }
+  },
+  "scanEndpoint": {
+    "config": {
+      "accessUrl": "https://cloudap.gravityzone.bitdefender.com/api"
+    },
+    "input": {
+      "targetIds": [
+        "5a6b7c8d9e0f1a2b3c4d5e6f"
+      ],
+      "type": 1
+    }
+  },
+  "searchEndpoints": {
+    "config": {
+      "accessUrl": "https://cloudap.gravityzone.bitdefender.com/api"
+    }
+  }
+}

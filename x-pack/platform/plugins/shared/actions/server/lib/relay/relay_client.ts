@@ -10,9 +10,12 @@ import type { AxiosResponse } from 'axios';
 import type { Logger } from '@kbn/core/server';
 import type { SystemIdentity } from '@kbn/security-plugin-types-server';
 import type { ActionsConfigurationUtilities } from '../../actions_config';
+import type { AgentBuilderRunContext } from '../action_execution_source';
 import { request } from '../axios_utils';
 import { RelayRequestError } from './relay_error';
 import type {
+  RelayAvailableChannel,
+  RelayAvailableChannelsPage,
   RelayBinding,
   RelayBindingsPage,
   RelayCallbackResponse,
@@ -23,6 +26,10 @@ import type {
   RelayInstallResponse,
   RelayServiceAccountInstallRequest,
   RelayListBindingsOptions,
+  RelayReadMessage,
+  RelayReadMessagesInput,
+  RelayReadResponse,
+  RelayReadThreadInput,
   RelayTriggerInput,
   RelayTriggerResponse,
 } from './types';
@@ -44,10 +51,15 @@ export interface RelayClientOptions {
    * derived from. Either is a misconfiguration when `useSystemIdentity` is on.
    */
   getSystemIdentity: () => SystemIdentity | undefined;
+  runContext?: AgentBuilderRunContext;
 }
+
+const CONVERSATION_ID_HEADER = 'x-elastic-conversation-id';
 
 /** Largest page size the Relay accepts on its cursor-paginated list endpoints. */
 const RELAY_MAX_PAGE_LIMIT = 200;
+
+const RELAY_NOT_BOUND_REASON = 'not_bound';
 
 interface RelayErrorResponse {
   message?: string;
@@ -73,6 +85,38 @@ interface RelayTriggerResponseBody {
   origin?: { external_conversation_id?: string };
 }
 
+/** Raw shape of the channel and thread read response body. */
+interface RelayReadResponseBody {
+  channel?: { id?: string; name?: string };
+  messages?: Array<{
+    ts: string;
+    thread_ts?: string;
+    reply_count?: number;
+    author?: { id?: string; name?: string; is_bot?: boolean };
+    text?: string;
+  }>;
+  truncated?: boolean;
+}
+
+const parseRetryAfterSeconds = (value: unknown): number | undefined => {
+  const seconds = Number(Array.isArray(value) ? value[0] : value);
+  return Number.isFinite(seconds) && seconds >= 0 ? seconds : undefined;
+};
+
+const toHeaders = (axiosHeaders: Record<string, unknown> = {}): Headers => {
+  const headers = new Headers();
+
+  for (const [name, value] of Object.entries(axiosHeaders)) {
+    for (const item of Array.isArray(value) ? value : [value]) {
+      if (item !== undefined && item !== null) {
+        headers.append(name, String(item));
+      }
+    }
+  }
+
+  return headers;
+};
+
 export class RelayClient implements RelayClientContract {
   private readonly axios = axios.create();
   private readonly baseUrl: URL;
@@ -80,24 +124,26 @@ export class RelayClient implements RelayClientContract {
   private readonly logger: Logger;
   private readonly useSystemIdentity: boolean;
   private readonly getSystemIdentity: RelayClientOptions['getSystemIdentity'];
+  private readonly options: RelayClientOptions;
 
   /** `xpack.actions.relay.uiam.enabled`. */
   public get uiamEnabled(): boolean {
     return this.useSystemIdentity;
   }
 
-  constructor({
-    baseUrl,
-    configurationUtilities,
-    logger,
-    useSystemIdentity,
-    getSystemIdentity,
-  }: RelayClientOptions) {
+  constructor(options: RelayClientOptions) {
+    const { baseUrl, configurationUtilities, logger, useSystemIdentity, getSystemIdentity } =
+      options;
+    this.options = options;
     this.baseUrl = new URL(baseUrl);
     this.configurationUtilities = configurationUtilities;
     this.logger = logger;
     this.useSystemIdentity = useSystemIdentity;
     this.getSystemIdentity = getSystemIdentity;
+  }
+
+  withRunContext(runContext: AgentBuilderRunContext): RelayClient {
+    return new RelayClient({ ...this.options, runContext });
   }
 
   async startInstall(body: RelayInstallRequest): Promise<RelayInstallResponse> {
@@ -127,6 +173,10 @@ export class RelayClient implements RelayClientContract {
       ...(typeof claim?.tenant_name === 'string' ? { tenant_name: claim.tenant_name } : {}),
       ...(typeof claim?.tenant_url === 'string' ? { tenant_url: claim.tenant_url } : {}),
     };
+  }
+
+  async cancelInstall(claimId: string): Promise<void> {
+    await this.post('/v1/slack/install/cancel', { claim_id: claimId });
   }
 
   /** Unbind a single workspace binding identified by its tenant key. */
@@ -181,6 +231,47 @@ export class RelayClient implements RelayClientContract {
     return { bindings, nextCursor: body?.next_cursor };
   }
 
+  async isChannelBound(tenantKey: string, channelId: string): Promise<boolean> {
+    try {
+      await this.get(
+        `/v1/slack/tenants/${encodeURIComponent(tenantKey)}/bindings/${encodeURIComponent(
+          channelId
+        )}`
+      );
+      return true;
+    } catch (error) {
+      if (
+        error instanceof RelayRequestError &&
+        error.statusCode === 404 &&
+        error.reason === RELAY_NOT_BOUND_REASON
+      ) {
+        return false;
+      }
+      throw error;
+    }
+  }
+
+  async listAvailableChannels(tenantKey: string): Promise<RelayAvailableChannelsPage> {
+    const path = `/v1/slack/tenants/${encodeURIComponent(tenantKey)}/channels`;
+    const response = await this.get(`${path}?status=available`);
+    const body = response.data as
+      | { channels?: RelayAvailableChannel[]; truncated?: boolean }
+      | undefined;
+
+    if (!Array.isArray(body?.channels)) {
+      throw new RelayRequestError(
+        path,
+        response.status,
+        'Relay invalid response format missing expected `channels` array'
+      );
+    }
+
+    return {
+      channels: body.channels.map(({ scope_id, display_name }) => ({ scope_id, display_name })),
+      truncated: body.truncated === true,
+    };
+  }
+
   /** Claim an unclaimed channel (put-if-absent). The caller must hold a registration for the tenant. */
   async bind(tenantKey: string, channelId: string): Promise<void> {
     await this.put(
@@ -209,12 +300,14 @@ export class RelayClient implements RelayClientContract {
     threadTs,
     messageTs,
   }: RelayTriggerInput): Promise<RelayTriggerResponse> {
+    const executionId = this.options.runContext?.executionId;
     const response = await this.post('/v1/slack/trigger', {
       tenant_key: tenantKey,
       channel,
       message,
       ...(blocks && blocks.length > 0 ? { blocks } : {}),
       ...(messageTs ? { message_ts: messageTs } : threadTs ? { thread_ts: threadTs } : {}),
+      ...(executionId ? { execution_id: executionId } : {}),
     });
 
     const body = response.data as RelayTriggerResponseBody | undefined;
@@ -232,6 +325,65 @@ export class RelayClient implements RelayClientContract {
       ...(typeof externalConversationId === 'string' && externalConversationId.length > 0
         ? { externalConversationId }
         : {}),
+    };
+  }
+
+  /** Read a window of a bound public channel. */
+  async readMessages(input: RelayReadMessagesInput): Promise<RelayReadResponse> {
+    return this.read(
+      `/v1/slack/tenants/${encodeURIComponent(input.tenantKey)}/channels/${encodeURIComponent(
+        input.channelId
+      )}/messages`,
+      input
+    );
+  }
+
+  /** Read one thread of a bound public channel. */
+  async readThread(input: RelayReadThreadInput): Promise<RelayReadResponse> {
+    return this.read(
+      `/v1/slack/tenants/${encodeURIComponent(input.tenantKey)}/channels/${encodeURIComponent(
+        input.channelId
+      )}/threads/${encodeURIComponent(input.threadTs)}`,
+      input
+    );
+  }
+
+  private async read(
+    path: string,
+    { oldest, latest, limit }: RelayReadMessagesInput
+  ): Promise<RelayReadResponse> {
+    const executionId = this.options.runContext?.executionId;
+    const query = new URLSearchParams();
+    if (executionId) query.set('execution_id', executionId);
+    if (oldest) query.set('oldest', oldest);
+    if (latest) query.set('latest', latest);
+    if (limit !== undefined) query.set('limit', String(limit));
+    const search = query.toString();
+
+    const response = await this.get(search ? `${path}?${search}` : path);
+    const body = response.data as RelayReadResponseBody | undefined;
+    if (!Array.isArray(body?.messages) || typeof body?.channel?.id !== 'string') {
+      throw new RelayRequestError(
+        path,
+        response.status,
+        'Relay invalid response format missing expected `channel` or `messages`'
+      );
+    }
+
+    const messages: RelayReadMessage[] = body.messages.map(
+      ({ ts, thread_ts: threadTs, reply_count: replyCount, author, text }) => ({
+        ts,
+        ...(threadTs ? { threadTs } : {}),
+        ...(replyCount !== undefined ? { replyCount } : {}),
+        author: { id: author?.id, name: author?.name, isBot: author?.is_bot === true },
+        text: text ?? '',
+      })
+    );
+
+    return {
+      channel: { id: body.channel.id, name: body.channel.name ?? body.channel.id },
+      messages,
+      truncated: body.truncated === true,
     };
   }
 
@@ -253,7 +405,7 @@ export class RelayClient implements RelayClientContract {
     }
 
     const response = await this.sendRequest(url, body, 'post', signal);
-    return { status: response.status };
+    return { status: response.status, headers: toHeaders(response.headers) };
   }
 
   private async post(path: string, body: unknown): Promise<AxiosResponse> {
@@ -288,7 +440,8 @@ export class RelayClient implements RelayClientContract {
       path,
       response.status,
       relayMessage,
-      typeof reason === 'string' ? reason : undefined
+      typeof reason === 'string' ? reason : undefined,
+      parseRetryAfterSeconds(response.headers?.['retry-after'])
     );
   }
 
@@ -323,6 +476,9 @@ export class RelayClient implements RelayClientContract {
       headers: {
         'Content-Type': 'application/json',
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(this.options.runContext?.conversationId
+          ? { [CONVERSATION_ID_HEADER]: this.options.runContext.conversationId }
+          : {}),
       },
       configurationUtilities: this.configurationUtilities,
       sslOverrides: this.configurationUtilities.getRelaySSLSettings(),

@@ -142,6 +142,22 @@ export default function (providerContext: FtrProviderContext) {
           .expect(400);
       });
 
+      it('should return 400 when role_arn is not an IAM role ARN for AWS', async () => {
+        const { body } = await supertest
+          .post(`/api/fleet/cloud_connectors`)
+          .set('kbn-xsrf', 'xxxx')
+          .send({
+            name: 'test-connector-malformed-role-arn',
+            cloudProvider: 'aws',
+            vars: {
+              role_arn: { value: '123456', type: 'text' },
+            },
+          })
+          .expect(400);
+
+        expect(body.message).to.match(/role_arn must be an IAM role ARN/);
+      });
+
       it('should return 400 when tenant_id is missing for Azure', async () => {
         await supertest
           .post(`/api/fleet/cloud_connectors`)
@@ -894,7 +910,7 @@ export default function (providerContext: FtrProviderContext) {
         expect(body).to.have.property('id', createdAwsConnectorId);
 
         // Verify connector is deleted
-        await supertest.get(`/api/fleet/cloud_connectors/${createdAwsConnectorId}`).expect(400);
+        await supertest.get(`/api/fleet/cloud_connectors/${createdAwsConnectorId}`).expect(404);
       });
 
       it('should delete Azure cloud connector successfully with force=false when packagePolicyCount is 0', async () => {
@@ -915,7 +931,7 @@ export default function (providerContext: FtrProviderContext) {
         expect(body).to.have.property('id', createdAzureConnectorId);
 
         // Verify connector is deleted
-        await supertest.get(`/api/fleet/cloud_connectors/${createdAzureConnectorId}`).expect(400);
+        await supertest.get(`/api/fleet/cloud_connectors/${createdAzureConnectorId}`).expect(404);
       });
 
       it('should delete AWS cloud connector successfully with force=true', async () => {
@@ -935,7 +951,7 @@ export default function (providerContext: FtrProviderContext) {
         expect(body).to.have.property('id', createdAwsConnectorId);
 
         // Verify connector is deleted
-        await supertest.get(`/api/fleet/cloud_connectors/${createdAwsConnectorId}`).expect(400);
+        await supertest.get(`/api/fleet/cloud_connectors/${createdAwsConnectorId}`).expect(404);
       });
 
       it('should delete Azure cloud connector successfully with force=true', async () => {
@@ -955,7 +971,7 @@ export default function (providerContext: FtrProviderContext) {
         expect(body).to.have.property('id', createdAzureConnectorId);
 
         // Verify connector is deleted
-        await supertest.get(`/api/fleet/cloud_connectors/${createdAzureConnectorId}`).expect(400);
+        await supertest.get(`/api/fleet/cloud_connectors/${createdAzureConnectorId}`).expect(404);
       });
 
       it('should delete AWS cloud connector successfully without force parameter when packagePolicyCount is 0', async () => {
@@ -968,7 +984,7 @@ export default function (providerContext: FtrProviderContext) {
         expect(body).to.have.property('id', createdAwsConnectorId);
 
         // Verify connector is deleted
-        await supertest.get(`/api/fleet/cloud_connectors/${createdAwsConnectorId}`).expect(400);
+        await supertest.get(`/api/fleet/cloud_connectors/${createdAwsConnectorId}`).expect(404);
       });
 
       it('should handle force parameter as string "true" for AWS', async () => {
@@ -981,7 +997,7 @@ export default function (providerContext: FtrProviderContext) {
         expect(body).to.have.property('id', createdAwsConnectorId);
 
         // Verify connector is deleted
-        await supertest.get(`/api/fleet/cloud_connectors/${createdAwsConnectorId}`).expect(400);
+        await supertest.get(`/api/fleet/cloud_connectors/${createdAwsConnectorId}`).expect(404);
       });
 
       it('should treat force=false as allowing delete when packagePolicyCount is 0', async () => {
@@ -994,7 +1010,7 @@ export default function (providerContext: FtrProviderContext) {
         expect(body).to.have.property('id', createdAwsConnectorId);
 
         // Verify connector is deleted
-        await supertest.get(`/api/fleet/cloud_connectors/${createdAwsConnectorId}`).expect(400);
+        await supertest.get(`/api/fleet/cloud_connectors/${createdAwsConnectorId}`).expect(404);
       });
 
       afterEach(async () => {
@@ -1063,7 +1079,7 @@ export default function (providerContext: FtrProviderContext) {
         expect(body).to.have.property('id', createdGcpConnectorId);
 
         // Verify connector is deleted
-        await supertest.get(`/api/fleet/cloud_connectors/${createdGcpConnectorId}`).expect(400);
+        await supertest.get(`/api/fleet/cloud_connectors/${createdGcpConnectorId}`).expect(404);
       });
 
       it('should delete GCP cloud connector successfully with force=true', async () => {
@@ -1081,7 +1097,7 @@ export default function (providerContext: FtrProviderContext) {
         expect(body).to.have.property('id', createdGcpConnectorId);
 
         // Verify connector is deleted
-        await supertest.get(`/api/fleet/cloud_connectors/${createdGcpConnectorId}`).expect(400);
+        await supertest.get(`/api/fleet/cloud_connectors/${createdGcpConnectorId}`).expect(404);
       });
 
       it('should delete GCP cloud connector successfully without force parameter when packagePolicyCount is 0', async () => {
@@ -1093,7 +1109,7 @@ export default function (providerContext: FtrProviderContext) {
         expect(body).to.have.property('id', createdGcpConnectorId);
 
         // Verify connector is deleted
-        await supertest.get(`/api/fleet/cloud_connectors/${createdGcpConnectorId}`).expect(400);
+        await supertest.get(`/api/fleet/cloud_connectors/${createdGcpConnectorId}`).expect(404);
       });
 
       afterEach(async () => {
@@ -1233,21 +1249,21 @@ export default function (providerContext: FtrProviderContext) {
         );
       });
 
-      it('should return 400 for non-existent cloud connector id', async () => {
+      it('should return 404 for non-existent cloud connector id', async () => {
         const nonExistentId = 'non-existent-connector-id';
         const { body } = await supertest
           .get(`/api/fleet/cloud_connectors/${nonExistentId}`)
-          .expect(400);
+          .expect(404);
 
         expect(body).to.have.property('message');
-        expect(body.message).to.match(/Failed to get cloud connector/);
+        expect(body.message).to.match(/cloud connector non-existent-connector-id not found/);
       });
 
-      it('should return 400 for invalid cloud connector id format', async () => {
+      it('should return 404 for invalid cloud connector id format', async () => {
         const invalidId = 'invalid-id-format!@#$%';
         const { body } = await supertest
           .get(`/api/fleet/cloud_connectors/${invalidId}`)
-          .expect(400);
+          .expect(404);
 
         expect(body).to.have.property('message');
       });
@@ -1669,6 +1685,16 @@ export default function (providerContext: FtrProviderContext) {
 
         expect(body).to.have.property('message');
         expect(body.message).to.match(/Package policy must contain role_arn variable/);
+      });
+
+      it('should validate that role_arn is an IAM role ARN when updating vars', async () => {
+        const { body } = await supertest
+          .put(`/api/fleet/cloud_connectors/${createdAwsConnectorId}`)
+          .set('kbn-xsrf', 'xxxx')
+          .send({ vars: { role_arn: { value: '123456', type: 'text' } } })
+          .expect(400);
+
+        expect(body.message).to.match(/role_arn must be an IAM role ARN/);
       });
 
       it('should validate that tenant_id is required when updating Azure vars', async () => {

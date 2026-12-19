@@ -5,15 +5,18 @@
  * 2.0.
  */
 
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   EuiButtonEmpty,
+  EuiCallOut,
   EuiContextMenu,
   EuiFlexGroup,
   EuiFlexItem,
+  EuiHorizontalRule,
   EuiPopover,
   EuiSpacer,
   EuiText,
+  EuiTitle,
   useEuiTheme,
   type EuiContextMenuPanelDescriptor,
 } from '@elastic/eui';
@@ -25,7 +28,7 @@ import { isNoneGroup } from '@kbn/grouping';
 import { EntityType, useEntityStoreEuidApi } from '@kbn/entity-store/public';
 import useUpdateEffect from 'react-use/lib/useUpdateEffect';
 import { PageLoader } from '../../common/components/page_loader';
-import { SecurityPageName } from '../../app/types';
+import type { SecurityPageName } from '../../app/types';
 import { SecuritySolutionPageWrapper } from '../../common/components/page_wrapper';
 import { EntitySearchBar } from '../components/home/entity_search_bar';
 import { SpyRoute } from '../../common/utils/route/spy_routes';
@@ -35,13 +38,10 @@ import { useEntityStoreDataView } from '../components/home/use_entity_store_data
 import { DataViewErrorComponent } from '../../common/components/data_view_error';
 import { useEntityStoreStatus } from '../components/entity_store/hooks/use_entity_store';
 import { EntityStoreDisabledEmptyPrompt } from './entity_store_disabled_empty_prompt';
-import { useMissingRiskEnginePrivileges } from '../hooks/use_missing_risk_engine_privileges';
 import { useEntityEnginePrivileges } from '../components/entity_store/hooks/use_entity_engine_privileges';
-import { useAnomalyPrivileges } from '../api/hooks/use_anomaly_privileges';
 import { EntityAnalyticsReadPrivilegesCallout } from '../components/entity_analytics_read_privileges_callout';
 import { NoPrivileges } from '../../common/components/no_privileges';
 import { useUserPrivileges } from '../../common/components/user_privileges';
-import { useAlertsPrivileges } from '../../detections/containers/detection_engine/alerts/use_alerts_privileges';
 import { useGetWatchlists } from '../api/hooks/use_get_watchlists';
 import { useErrorToast } from '../../common/hooks/use_error_toast';
 import { useAppToasts } from '../../common/hooks/use_app_toasts';
@@ -54,13 +54,18 @@ import {
   INDIVIDUAL_ROWS_COLUMNS,
   RESOLVED_ROWS_COLUMNS,
   getEntityId,
+  getNumber,
   getString,
   ENTITY_TYPE_FIELD,
+  RISK_SCORE_NORM_FIELD,
 } from '../components/home/entities_grid';
 import { toDsl, toEsql } from '../components/home/entities_grid/active_filters';
 import type { ActiveFilters } from '../components/home/entities_grid/active_filters';
 import { useEntityFilterOverrides } from '../components/home/entities_grid/hooks/use_entity_grid_data';
-import { isFilteringByGroupValue } from '../components/home/entities_grid/queries/resolved_entities';
+import {
+  applyResolvedEntityFilterOverridesToQuery,
+  isFilteringByGroupValue,
+} from '../components/home/entities_grid/queries/resolved_entities';
 import type {
   RowActions,
   CellHandlers,
@@ -84,30 +89,18 @@ import { EntityAnalyticsHomeHeader } from './entity_analytics_home_header';
 import { usePinnedBarsHeight } from '../components/home/use_pinned_bars_height';
 import { GenerateAiBriefButton } from '../components/home/ai_brief/generate_ai_brief_button';
 import { useKibana } from '../../common/lib/kibana';
-import { APP_ID, SecurityAgentBuilderAttachments } from '../../../common/constants';
+import { getRiskLevel } from '../../../common/entity_analytics/risk_engine/risk_levels';
+import { useInvalidateEntityGrid } from '../components/home/entities_grid/hooks/use_invalidate_entity_grid';
+import { useCanAttachToCase } from '../../cases/attachments/hooks/use_can_attach_to_case';
+import { generateEntityAttachmentsWithoutOwner } from '../../cases/attachments/entity';
+import { useIsExperimentalFeatureEnabled } from '../../common/hooks/use_experimental_features';
+import { SecurityAgentBuilderAttachments } from '../../../common/constants';
 import { ENTITY_PROMPT } from '../../agent_builder/components/prompts';
 import { useAgentBuilderAvailability } from '../../agent_builder/hooks/use_agent_builder_availability';
 import { useReportAddToChat } from '../../agent_builder/hooks/use_report_add_to_chat';
-import {
-  useAlertBasedTiles,
-  useAlertBasedTilesDelta,
-  useAlertBasedTilesSeries,
-  useEntitiesWithAnomaliesCount,
-  useEntitiesWithAnomaliesDelta,
-  useEntitiesWithAnomaliesSeries,
-  useNewEntityCount,
-  useNewEntityDelta,
-  useNewEntitySeries,
-  useNewlyHighCriticalCount,
-  useNewlyHighCriticalDelta,
-  useRiskMoversCount,
-  useRiskMoversDelta,
-  useRiskTilesSeries,
-  useTilesLoadTelemetry,
-  useTilesTimeoutNotice,
-  TILE_TIMEOUT_MESSAGE,
-} from '../components/home/needs_attention_tiles/hooks';
-import { RISK_MOVER_MIN_SCORE_CHANGE } from '../components/home/needs_attention_tiles/queries/risk_history';
+import { useSearchedTileEntityIds } from '../components/home/needs_attention_tiles/hooks';
+import { useNeedsAttentionSignals } from '../components/needs_attention/use_needs_attention_signals';
+import { useNeedsAttentionAccess } from '../components/needs_attention/use_needs_attention_access';
 import { SignalCards } from '../components/home/needs_attention_tiles/signal_cards';
 import { getEntityAnalyticsNewHomeScopeId } from '../common/scope_time_ranges';
 import { HuntWithAiButton } from '../components/home/hunt_with_ai_button';
@@ -136,12 +129,17 @@ const hiddenCss = css`
 const isStoreEntityType = (value: unknown): value is EntityType =>
   EntityType.safeParse(value).success;
 
-/** Host and user keep their type; every other entity type opens as generic. */
+/** Host, user and service keep their type; every other entity type opens as generic. */
 const toSecurityEntityType = (
   rawType: string | undefined
-): SecurityEntityType.host | SecurityEntityType.user | SecurityEntityType.generic => {
+):
+  | SecurityEntityType.host
+  | SecurityEntityType.user
+  | SecurityEntityType.service
+  | SecurityEntityType.generic => {
   if (rawType === 'host') return SecurityEntityType.host;
   if (rawType === 'user') return SecurityEntityType.user;
+  if (rawType === 'service') return SecurityEntityType.service;
   return SecurityEntityType.generic;
 };
 
@@ -160,6 +158,19 @@ const getRowEntity = (row: Row) => {
 /** A resolved row stands for its whole group, so its flyouts show the group too. */
 const getEntityViewMode = (rowsMode: RowsMode): EntityViewMode =>
   rowsMode === 'resolved' ? 'resolved' : 'single';
+
+const MAIN_ENTITY_ONLY_TITLE = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.home.entitiesGrid.searchMainEntityOnlyTitle',
+  { defaultMessage: 'This search matches main entities only' }
+);
+
+const MAIN_ENTITY_ONLY_TEXT = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.home.entitiesGrid.searchMainEntityOnlyText',
+  {
+    defaultMessage:
+      "Resolved entities are matched by their main entity's own values. Switch to Individual records to search all of an entity's records.",
+  }
+);
 
 const ROWS_OPTIONS: ReadonlyArray<LabeledOption<RowsMode>> = [
   {
@@ -213,73 +224,32 @@ const ROWS_SELECTOR_TITLE = i18n.translate(
   { defaultMessage: 'Rows' }
 );
 
-const PAGE_TITLE = i18n.translate('xpack.securitySolution.entityAnalytics.homePage.pageTitle', {
-  defaultMessage: 'Entity analytics',
-});
-
-const ML_GET_JOBS_PRIVILEGE = 'ui:ml/canGetJobs';
-
-const NO_ALERTS_ACCESS_MESSAGE = i18n.translate(
-  'xpack.securitySolution.entityAnalytics.home.tiles.noAlertsAccess',
-  { defaultMessage: 'Requires read access to alerts' }
-);
-const NO_ANOMALIES_ACCESS_MESSAGE = i18n.translate(
-  'xpack.securitySolution.entityAnalytics.home.tiles.noAnomaliesAccess',
-  { defaultMessage: 'Requires read access to ML anomalies' }
-);
-const NO_RISK_ACCESS_MESSAGE = i18n.translate(
-  'xpack.securitySolution.entityAnalytics.home.tiles.noRiskAccess',
-  { defaultMessage: 'Requires read access to risk scores' }
+const NEEDS_ATTENTION_TITLE = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.home.tiles.needsAttentionTitle',
+  { defaultMessage: 'Entities that need your attention' }
 );
 
-const getReadAccess = ({
-  isLoading,
-  isError,
-  canRead,
-}: {
-  isLoading: boolean;
-  isError: boolean;
-  canRead: boolean | undefined;
-}): boolean | undefined => {
-  if (isError) return true;
-  return isLoading ? undefined : canRead;
-};
+interface EntityAnalyticsNewHomePageProps {
+  pageName: SecurityPageName;
+  title: string;
+}
 
-export const EntityAnalyticsNewHomePage: React.FC = () => {
-  const riskEngineReadPrivileges = useMissingRiskEnginePrivileges({ readonly: true });
+export const EntityAnalyticsNewHomePage: React.FC<EntityAnalyticsNewHomePageProps> = ({
+  pageName,
+  title,
+}) => {
   const entityEnginePrivilegesQuery = useEntityEnginePrivileges();
-  const anomalyPrivilegesQuery = useAnomalyPrivileges();
   const {
-    detectionEnginePrivileges: { error: alertsPrivilegesError, result: alertsPrivilegesResult },
+    readAccess: dataSourceAccess,
+    riskEngineReadPrivileges,
+    anomalyPrivilegesQuery,
+    alertsIndexPrivileges,
+    alertsFeatureMissing,
+  } = useNeedsAttentionAccess();
+  const {
+    timelinePrivileges: { read: canReadTimeline },
   } = useUserPrivileges();
-  const { hasIndexRead: hasAlertsIndexRead, loading: isAlertsPrivilegesLoading } =
-    useAlertsPrivileges();
-  const { cases } = useKibana().services;
-
-  const alerts = getReadAccess({
-    isLoading: isAlertsPrivilegesLoading,
-    isError: alertsPrivilegesError != null,
-    canRead: hasAlertsIndexRead ?? undefined,
-  });
-  const risk = getReadAccess({
-    isLoading: riskEngineReadPrivileges.isLoading,
-    isError: riskEngineReadPrivileges.isError ?? false,
-    canRead:
-      !riskEngineReadPrivileges.isLoading && riskEngineReadPrivileges.hasAllRequiredPrivileges,
-  });
-  const anomalies = getReadAccess({
-    isLoading: anomalyPrivilegesQuery.isLoading,
-    isError: anomalyPrivilegesQuery.isError,
-    canRead:
-      anomalyPrivilegesQuery.data?.has_read_permissions === true &&
-      anomalyPrivilegesQuery.data.privileges.kibana?.[ML_GET_JOBS_PRIVILEGE] !== false,
-  });
-  // Users who can't read Security cases get no case counts: no Cases column, not zeros.
-  const canReadCases = cases.helpers.canUseCases([APP_ID]).read;
-  const readAccess = useMemo(
-    (): ReadAccess => ({ alerts, risk, anomalies, cases: canReadCases }),
-    [alerts, risk, anomalies, canReadCases]
-  );
+  const { euiTheme } = useEuiTheme();
 
   const isRiskEngineReadPrivilegesLoading =
     riskEngineReadPrivileges.isLoading && !riskEngineReadPrivileges.isError;
@@ -293,35 +263,54 @@ export const EntityAnalyticsNewHomePage: React.FC = () => {
 
   return (
     <>
-      <EntityAnalyticsReadPrivilegesCallout
-        riskEngineReadPrivileges={riskEngineReadPrivileges}
-        entityEnginePrivileges={entityEnginePrivilegesQuery.data}
-        anomalyPrivileges={anomalyPrivilegesQuery.data}
-        alertsIndexPrivileges={alertsPrivilegesResult?.index}
-        id="entity-analytics-home"
-      />
+      <div
+        data-test-subj="entityAnalyticsPrivilegesCalloutWrapper"
+        css={css`
+          padding: ${euiTheme.size.base} ${euiTheme.size.base} 0;
+          &:empty {
+            display: none;
+          }
+        `}
+      >
+        <EntityAnalyticsReadPrivilegesCallout
+          riskEngineReadPrivileges={riskEngineReadPrivileges}
+          entityEnginePrivileges={entityEnginePrivilegesQuery.data}
+          anomalyPrivileges={anomalyPrivilegesQuery.data}
+          alertsIndexPrivileges={alertsIndexPrivileges}
+          alertsFeatureMissing={alertsFeatureMissing}
+          id="entity-analytics-home"
+        />
+      </div>
       {noPrivileges ? (
         <>
           <SecuritySolutionPageWrapper data-test-subj="entityAnalyticsNewHomePage">
             <NoPrivileges
-              pageName={PAGE_TITLE.toLowerCase()}
+              pageName={title.toLowerCase()}
               docLinkSelector={(docLinks) =>
                 docLinks.securitySolution.entityAnalytics.riskScorePrerequisites
               }
             />
           </SecuritySolutionPageWrapper>
-          <SpyRoute pageName={SecurityPageName.entityAnalyticsHomePage} />
+          <SpyRoute pageName={pageName} />
         </>
       ) : (
-        <EntityAnalyticsNewHomePageContent readAccess={readAccess} />
+        <EntityAnalyticsNewHomePageContent
+          dataSourceAccess={dataSourceAccess}
+          canReadTimeline={canReadTimeline}
+          pageName={pageName}
+          pageTitle={title}
+        />
       )}
     </>
   );
 };
 
-const EntityAnalyticsNewHomePageContent: React.FC<{ readAccess: ReadAccess }> = ({
-  readAccess,
-}) => {
+const EntityAnalyticsNewHomePageContent: React.FC<{
+  dataSourceAccess: ReadAccess;
+  canReadTimeline: boolean;
+  pageName: SecurityPageName;
+  pageTitle: string;
+}> = ({ dataSourceAccess, canReadTimeline, pageName, pageTitle }) => {
   const spaceId = useSpaceId();
   const {
     dataView,
@@ -339,7 +328,15 @@ const EntityAnalyticsNewHomePageContent: React.FC<{ readAccess: ReadAccess }> = 
   } = useFlyoutApi();
   const { investigateInTimeline } = useInvestigateInTimeline();
   const euidApi = useEntityStoreEuidApi();
-  const { agentBuilder } = useKibana().services;
+  const { agentBuilder, cases } = useKibana().services;
+  const invalidateEntityGrid = useInvalidateEntityGrid();
+  const selectCaseModal = cases.hooks.useCasesAddToExistingCaseModal({
+    onSuccess: invalidateEntityGrid,
+  });
+  const entityAttachmentsEnabled = useIsExperimentalFeatureEnabled('entityAttachmentsEnabled');
+  const canAttachToCase = useCanAttachToCase();
+  const canAddToCase =
+    entityAttachmentsEnabled && cases.config.attachmentsEnabled && canAttachToCase;
   const { isAgentChatExperienceEnabled } = useAgentBuilderAvailability();
   const reportAddToChat = useReportAddToChat();
   const {
@@ -347,6 +344,8 @@ const EntityAnalyticsNewHomePageContent: React.FC<{ readAccess: ReadAccess }> = 
     setTimeRange,
     entityFilters,
     setEntityFilters,
+    groupsSelected,
+    setGroupsSelected,
     rowsMode,
     setRowsMode,
     sortField,
@@ -397,7 +396,7 @@ const EntityAnalyticsNewHomePageContent: React.FC<{ readAccess: ReadAccess }> = 
         openEntityAlertsInsights({
           entityType,
           value:
-            entityType === SecurityEntityType.generic ? entity.entityId : entity.entityName ?? '',
+            entityType === SecurityEntityType.generic ? entity.entityId : (entity.entityName ?? ''),
           entityId: entity.entityId,
           scopeId,
           mode: getEntityViewMode(rowMode),
@@ -406,7 +405,12 @@ const EntityAnalyticsNewHomePageContent: React.FC<{ readAccess: ReadAccess }> = 
       onAnomalyCountClick: (row, rowMode) => {
         const entity = getRowEntity(row);
         const entityType = toSecurityEntityType(entity?.entityType);
-        if (!entity || entityType === SecurityEntityType.generic) return;
+        if (
+          !entity ||
+          entityType === SecurityEntityType.generic ||
+          entityType === SecurityEntityType.service
+        )
+          return;
         openEntityAnomalyInsights({
           entityType,
           value: entity.entityName ?? '',
@@ -427,25 +431,27 @@ const EntityAnalyticsNewHomePageContent: React.FC<{ readAccess: ReadAccess }> = 
 
   const rowActions = useMemo<RowActions>(
     () => ({
-      onInvestigateInTimeline: (row) => {
-        const entity = getRowEntity(row);
-        if (!entity?.entityName || !isStoreEntityType(entity.entityType)) return;
-        const kqlFilter = euidApi?.euid.kql.getEuidFilterBasedOnDocument(
-          euidApi.getBuiltInEntityDefinition(entity.entityType),
-          row
-        );
-        if (kqlFilter) {
-          investigateInTimeline({ query: { query: kqlFilter, language: 'kuery' } });
-          return;
-        }
-        const field = EntityTypeToIdentifierField[entity.entityType] ?? 'entity.id';
-        const dataProviders = createDataProviders({
-          contextId: scopeId,
-          field,
-          values: entity.entityName,
-        });
-        if (dataProviders?.length) investigateInTimeline({ dataProviders });
-      },
+      onInvestigateInTimeline: canReadTimeline
+        ? (row) => {
+            const entity = getRowEntity(row);
+            if (!entity?.entityName || !isStoreEntityType(entity.entityType)) return;
+            const kqlFilter = euidApi?.euid.kql.getEuidFilterBasedOnDocument(
+              euidApi.getBuiltInEntityDefinition(entity.entityType),
+              row
+            );
+            if (kqlFilter) {
+              investigateInTimeline({ query: { query: kqlFilter, language: 'kuery' } });
+              return;
+            }
+            const field = EntityTypeToIdentifierField[entity.entityType] ?? 'entity.id';
+            const dataProviders = createDataProviders({
+              contextId: scopeId,
+              field,
+              values: entity.entityName,
+            });
+            if (dataProviders?.length) investigateInTimeline({ dataProviders });
+          }
+        : undefined,
       onOpenEntityGraph: (row) => {
         const entity = getRowEntity(row);
         if (!entity) return;
@@ -453,6 +459,7 @@ const EntityAnalyticsNewHomePageContent: React.FC<{ readAccess: ReadAccess }> = 
           entityId: entity.entityId,
           entityName: entity.entityName ?? '',
           scopeId,
+          entryPoint: 'entity_data_grid',
           onShowEntity: ({ engineType, entityId: relatedId, entityName: relatedName }) => {
             openEntityFlyout({
               engineType,
@@ -488,9 +495,31 @@ const EntityAnalyticsNewHomePageContent: React.FC<{ readAccess: ReadAccess }> = 
             });
           }
         : undefined,
+      onAddToCase: canAddToCase
+        ? (row) => {
+            const entity = getRowEntity(row);
+            if (!entity?.entityName || !isStoreEntityType(entity.entityType)) return;
+            const { entityId, entityName, entityType } = entity;
+            // The same payload the entity flyouts attach, risk included.
+            const riskScore = getNumber(row, RISK_SCORE_NORM_FIELD);
+            selectCaseModal.open({
+              getAttachments: () =>
+                generateEntityAttachmentsWithoutOwner({
+                  id: entityId,
+                  name: entityName,
+                  type: entityType,
+                  riskScore,
+                  riskLevel: riskScore != null ? getRiskLevel(riskScore) : undefined,
+                }),
+            });
+          }
+        : undefined,
     }),
     [
       agentBuilder,
+      canAddToCase,
+      selectCaseModal,
+      canReadTimeline,
       euidApi,
       investigateInTimeline,
       isAgentChatExperienceEnabled,
@@ -501,8 +530,55 @@ const EntityAnalyticsNewHomePageContent: React.FC<{ readAccess: ReadAccess }> = 
     ]
   );
 
-  const { filterQuery: esFilter } = useGlobalFilterQuery({ dataView });
-  const searchExpression = useSearchBarExpression();
+  const {
+    searchExpression,
+    searchOverrides,
+    isSearchOverridesPending,
+    mainEntityOnlySearch,
+    applicableFilters,
+    ignoredFields: ignoredFilterFields,
+    rawSearchExpression,
+  } = useSearchBarExpression(rowsMode, isDataViewLoading ? undefined : dataView);
+  // The DSL query takes the same filters as the ES|QL one: a filter on a field the entity docs lack
+  // matches nothing in DSL, which would empty the counts and the grouped views.
+  const { filterQuery: esFilter } = useGlobalFilterQuery({
+    dataView,
+    filtersOverride: applicableFilters,
+  });
+  // The callout stays hidden until a field it did not list is ignored.
+  const [dismissedFields, setDismissedFields] = useState<string[]>([]);
+  useEffect(() => {
+    // Forget the fields no longer ignored, so they show again if they come back.
+    setDismissedFields((prev) => {
+      const stillIgnored = prev.filter((field) => ignoredFilterFields.includes(field));
+      return stillIgnored.length === prev.length ? prev : stillIgnored;
+    });
+  }, [ignoredFilterFields]);
+  const isIgnoredFiltersCalloutVisible = ignoredFilterFields.some(
+    (field) => !dismissedFields.includes(field)
+  );
+  const dismissIgnoredFiltersCallout = useCallback(
+    () => setDismissedFields(ignoredFilterFields),
+    [ignoredFilterFields]
+  );
+
+  useEffect(() => {
+    if (!mainEntityOnlySearch) return;
+
+    addWarning({ title: MAIN_ENTITY_ONLY_TITLE, text: MAIN_ENTITY_ONLY_TEXT });
+  }, [mainEntityOnlySearch, addWarning]);
+  // Group by and the dropdown counts use the patched search, as the grid does.
+  const searchDsl = useMemo(
+    () =>
+      esFilter && searchOverrides
+        ? {
+            bool: {
+              filter: applyResolvedEntityFilterOverridesToQuery([esFilter], searchOverrides),
+            },
+          }
+        : esFilter,
+    [esFilter, searchOverrides]
+  );
 
   const { data: watchlistsData, error: watchlistsError } = useGetWatchlists();
   useErrorToast(
@@ -519,7 +595,6 @@ const EntityAnalyticsNewHomePageContent: React.FC<{ readAccess: ReadAccess }> = 
     return map;
   }, [watchlistsData]);
 
-  const [groupsSelected, setGroupsSelected] = useState<string[]>(['none']);
   const [groupingPageIndex, setGroupingPageIndex] = useState(0);
   const [groupingPageSize, setGroupingPageSize] = useState(25);
 
@@ -537,255 +612,17 @@ const EntityAnalyticsNewHomePageContent: React.FC<{ readAccess: ReadAccess }> = 
     !spaceId || entityStoreStatusLoading || entityStoreDisabled || entityStoreInstalling;
 
   const resolvedSpaceId = spaceId ?? 'default';
-  const skipAlertTiles = skipTileQueries || !readAccess.alerts;
-  const skipAnomaliesTile = skipTileQueries || !readAccess.anomalies;
-  const skipRiskTiles = skipTileQueries || !readAccess.risk;
-  const canReadAlerts = readAccess.alerts !== false;
-  const canReadAnomalies = readAccess.anomalies !== false;
-  const canReadRisk = readAccess.risk !== false;
-
   const {
-    severeAlertsCount,
-    severeAlertsEntityIds,
-    watchlistedCount,
-    watchlistedEntityIds,
-    isLoading: alertBasedLoading,
-    isCountPending: alertBasedPending,
-    isTimedOut: alertBasedTimedOut,
-    error: alertBasedError,
-  } = useAlertBasedTiles({
+    cards: signalCards,
+    tileEntityIds,
+    isAnySignalCountPending,
+  } = useNeedsAttentionSignals({
+    page: 'all_entities',
     spaceId: resolvedSpaceId,
     timeRange,
     entityFilters,
-    skip: skipAlertTiles,
-  });
-  const {
-    count: anomaliesCount,
-    entityIds: anomaliesEntityIds,
-    isLoading: anomaliesLoading,
-    isMissingJobs: anomaliesMissingJobs,
-    isCountPending: anomaliesPending,
-    isTimedOut: anomaliesTimedOut,
-    error: anomaliesError,
-  } = useEntitiesWithAnomaliesCount({
-    spaceId: resolvedSpaceId,
-    timeRange,
-    entityFilters,
-    skip: skipAnomaliesTile,
-  });
-  const {
-    count: newEntityCount,
-    entityIds: newEntityEntityIds,
-    isLoading: newEntityLoading,
-    isCountPending: newEntityPending,
-    isTimedOut: newEntityTimedOut,
-    error: newEntityError,
-  } = useNewEntityCount({
-    spaceId: resolvedSpaceId,
-    timeRange,
-    entityFilters,
+    readAccess: dataSourceAccess,
     skip: skipTileQueries,
-  });
-  const {
-    count: riskMoversCount,
-    entityIds: riskMoversEntityIds,
-    isLoading: riskMoversLoading,
-    isMissingIndex: riskMoversMissingIndex,
-    isCountPending: riskMoversPending,
-    isTimedOut: riskMoversTimedOut,
-    error: riskMoversError,
-  } = useRiskMoversCount({
-    spaceId: resolvedSpaceId,
-    timeRange,
-    entityFilters,
-    skip: skipRiskTiles,
-  });
-  const {
-    count: newlyHCCount,
-    entityIds: newlyHCEntityIds,
-    isLoading: newlyHCLoading,
-    isMissingIndex: newlyHCMissingIndex,
-    isCountPending: newlyHCPending,
-    isTimedOut: newlyHCTimedOut,
-    error: newlyHCError,
-  } = useNewlyHighCriticalCount({
-    spaceId: resolvedSpaceId,
-    timeRange,
-    entityFilters,
-    skip: skipRiskTiles,
-  });
-
-  // Count first, then each tile on its own: a tile's delta starts once its own count has loaded (a
-  // count whose query cannot run is not waited for), so a slow count delays only its own tile.
-  const deltaOptions = {
-    spaceId: resolvedSpaceId,
-    timeRange,
-    entityFilters,
-    skip: skipTileQueries,
-  };
-  const {
-    severeAlertsDelta: alertsDelta,
-    watchlistedDelta,
-    isDeltaLoading,
-    isHistoryMissing: alertBasedHistoryMissing,
-    reachesBack: alertBasedReachesBack,
-  } = useAlertBasedTilesDelta({
-    ...deltaOptions,
-    isReady: !alertBasedPending,
-    skip: skipAlertTiles,
-    severeAlertsCount,
-    watchlistedCount,
-  });
-  const {
-    delta: anomaliesDelta,
-    isDeltaLoading: anomaliesDeltaLoading,
-    isHistoryMissing: anomaliesHistoryMissing,
-    reachesBack: anomaliesReachesBack,
-  } = useEntitiesWithAnomaliesDelta({
-    ...deltaOptions,
-    isReady: !anomaliesPending,
-    skip: skipAnomaliesTile,
-    count: anomaliesCount,
-  });
-  const {
-    delta: newEntityDelta,
-    isDeltaLoading: newEntityDeltaLoading,
-    isHistoryMissing: newEntityHistoryMissing,
-    reachesBack: newEntityReachesBack,
-  } = useNewEntityDelta({ ...deltaOptions, isReady: !newEntityPending, count: newEntityCount });
-  const {
-    delta: riskMoversDelta,
-    isDeltaLoading: riskMoversDeltaLoading,
-    isHistoryMissing: riskMoversHistoryMissing,
-    reachesBack: riskMoversReachesBack,
-  } = useRiskMoversDelta({
-    ...deltaOptions,
-    skip: skipRiskTiles,
-    isReady: !riskMoversPending,
-    count: riskMoversCount,
-  });
-  const {
-    delta: newlyHCDelta,
-    isDeltaLoading: newlyHCDeltaLoading,
-    isHistoryMissing: newlyHCHistoryMissing,
-    reachesBack: newlyHCReachesBack,
-  } = useNewlyHighCriticalDelta({
-    ...deltaOptions,
-    skip: skipRiskTiles,
-    isReady: !newlyHCPending,
-    count: newlyHCCount,
-  });
-
-  // The sparklines follow the deltas: each starts once its own counts and deltas have settled, and
-  // only for a tile whose history reaches back twice the range, so they never delay them.
-  const {
-    alertsTrend,
-    watchlistedTrend,
-    isTrendLoading: alertBasedTrendLoading,
-  } = useAlertBasedTilesSeries({
-    ...deltaOptions,
-    skip: skipAlertTiles,
-    isReady: !alertBasedPending && !isDeltaLoading,
-    reachesBack: alertBasedReachesBack,
-    severeAlertsCount,
-    watchlistedCount,
-  });
-  const { trend: anomaliesTrend, isTrendLoading: anomaliesTrendLoading } =
-    useEntitiesWithAnomaliesSeries({
-      ...deltaOptions,
-      skip: skipAnomaliesTile,
-      isReady: !anomaliesPending && !anomaliesDeltaLoading,
-      reachesBack: anomaliesReachesBack,
-      count: anomaliesCount,
-    });
-  const { trend: newEntityTrend, isTrendLoading: newEntityTrendLoading } = useNewEntitySeries({
-    ...deltaOptions,
-    isReady: !newEntityPending && !newEntityDeltaLoading,
-    reachesBack: newEntityReachesBack,
-    count: newEntityCount,
-  });
-  // The two risk tiles read the same risk score history, so one query serves both sparklines: it
-  // waits for both risk tiles.
-  const {
-    riskMoversTrend,
-    newlyHighCriticalTrend: newlyHCTrend,
-    isTrendLoading: riskTrendLoading,
-  } = useRiskTilesSeries({
-    ...deltaOptions,
-    skip: skipRiskTiles,
-    isReady:
-      !riskMoversPending && !newlyHCPending && !riskMoversDeltaLoading && !newlyHCDeltaLoading,
-    riskMoversReachesBack,
-    newlyHighCriticalReachesBack: newlyHCReachesBack,
-    riskMoversCount,
-    newlyHighCriticalCount: newlyHCCount,
-  });
-
-  // A new range or filter is a new page load for the timeout notice and the load telemetry.
-  const tilesRunKey = `${timeRange}:${JSON.stringify(entityFilters)}`;
-  useTilesTimeoutNotice(
-    alertBasedTimedOut ||
-      anomaliesTimedOut ||
-      newEntityTimedOut ||
-      riskMoversTimedOut ||
-      newlyHCTimedOut,
-    tilesRunKey
-  );
-  const tileLoadState = (
-    countPending: boolean,
-    deltaLoading: boolean,
-    trendLoading: boolean,
-    timedOut: boolean,
-    error: unknown
-  ) => ({
-    isCountPending: countPending,
-    isDeltaLoading: deltaLoading,
-    isTrendLoading: trendLoading,
-    isTimedOut: timedOut,
-    hasError: Boolean(error),
-  });
-  useTilesLoadTelemetry({
-    skip: skipTileQueries,
-    runKey: tilesRunKey,
-    timeRange,
-    hasEntityFilters: Object.values(entityFilters).some((values) => values.length > 0),
-    tiles: {
-      alerts: tileLoadState(
-        alertBasedPending,
-        isDeltaLoading,
-        alertBasedTrendLoading,
-        alertBasedTimedOut,
-        alertBasedError
-      ),
-      anomalies: tileLoadState(
-        anomaliesPending,
-        anomaliesDeltaLoading,
-        anomaliesTrendLoading,
-        anomaliesTimedOut,
-        anomaliesError
-      ),
-      newEntity: tileLoadState(
-        newEntityPending,
-        newEntityDeltaLoading,
-        newEntityTrendLoading,
-        newEntityTimedOut,
-        newEntityError
-      ),
-      riskMovers: tileLoadState(
-        riskMoversPending,
-        riskMoversDeltaLoading,
-        riskTrendLoading,
-        riskMoversTimedOut,
-        riskMoversError
-      ),
-      newlyHighCritical: tileLoadState(
-        newlyHCPending,
-        newlyHCDeltaLoading,
-        riskTrendLoading,
-        newlyHCTimedOut,
-        newlyHCError
-      ),
-    },
   });
 
   const handleFilterForCard = useCallback(
@@ -795,49 +632,42 @@ const EntityAnalyticsNewHomePageContent: React.FC<{ readAccess: ReadAccess }> = 
     [activeTile, setActiveTile]
   );
 
-  const selectedEntityIds = useMemo(() => {
-    if (!activeTile) {
-      return EMPTY_ENTITY_IDS;
-    }
-    switch (activeTile) {
-      case 'entitiesWithAlerts':
-        return severeAlertsEntityIds;
-      case 'entitiesWithAnomalies':
-        return anomaliesEntityIds;
-      case 'riskMovers':
-        return riskMoversEntityIds;
-      case 'newlyHighCritical':
-        return newlyHCEntityIds;
-      case 'watchlisted':
-        return watchlistedEntityIds;
-      case 'newEntity':
-        return newEntityEntityIds;
-      default:
-        return EMPTY_ENTITY_IDS;
-    }
-  }, [
-    activeTile,
-    severeAlertsEntityIds,
-    anomaliesEntityIds,
-    riskMoversEntityIds,
-    newlyHCEntityIds,
-    watchlistedEntityIds,
-    newEntityEntityIds,
-  ]);
+  // A tile stands for groups, and individual rows show their aliases, which the search matches on
+  // their own, so only resolved rows narrow the tiles.
+  const tileSearchExpression = rowsMode === 'resolved' ? searchExpression : undefined;
+  const { searchedTileEntityIds, isPending: isTilesSearchPending } = useSearchedTileEntityIds({
+    spaceId: resolvedSpaceId,
+    searchExpression: tileSearchExpression,
+    isReady: !isSearchOverridesPending && !isAnySignalCountPending,
+    tileEntityIds,
+  });
+
+  const shownTileEntityIds = searchedTileEntityIds ?? tileEntityIds;
+  const selectedEntityIds = activeTile ? shownTileEntityIds[activeTile] : EMPTY_ENTITY_IDS;
 
   const cappedTileEntityIds = useMemo(
     () => (activeTile ? getCappedTileEntityIds(selectedEntityIds) : null),
     [activeTile, selectedEntityIds]
   );
+  // The tile counts entities, so only the table of resolved entities can say how many of them it
+  // shows; individual records are a different count.
+  const selectedEntityCount = selectedEntityIds.length;
+  const cappedTile = useMemo(
+    () =>
+      rowsMode === 'resolved' && selectedEntityCount > MAX_TILE_FILTER_ENTITY_IDS
+        ? { total: selectedEntityCount, limit: MAX_TILE_FILTER_ENTITY_IDS }
+        : undefined,
+    [rowsMode, selectedEntityCount]
+  );
 
   const activeFilters = useMemo(
     (): ActiveFilters => ({
-      search: { esql: searchExpression, dsl: esFilter },
+      search: { esql: searchExpression, dsl: searchDsl },
       entityFilters,
       tileEntityIds: cappedTileEntityIds,
       rowsMode,
     }),
-    [searchExpression, esFilter, entityFilters, cappedTileEntityIds, rowsMode]
+    [searchExpression, searchDsl, entityFilters, cappedTileEntityIds, rowsMode]
   );
   // Strings, so a tile refetch with the same entities doesn't reset the pages below.
   const { searchExpression: gridSearchExpression, entityExpression: gridEntityExpression } =
@@ -848,8 +678,9 @@ const EntityAnalyticsNewHomePageContent: React.FC<{ readAccess: ReadAccess }> = 
     entityExpression: gridEntityExpression,
   });
   const isGroupingQueryReady =
-    !isFilteringByGroupValue({ rowsMode, entityExpression: gridEntityExpression }) ||
-    entityFilterOverrides != null;
+    !isSearchOverridesPending &&
+    (!isFilteringByGroupValue({ rowsMode, entityExpression: gridEntityExpression }) ||
+      entityFilterOverrides != null);
   const groupingQuery = useMemo(
     () => toDsl(activeFilters, entityFilterOverrides),
     [activeFilters, entityFilterOverrides]
@@ -887,7 +718,10 @@ const EntityAnalyticsNewHomePageContent: React.FC<{ readAccess: ReadAccess }> = 
         'xpack.securitySolution.entityAnalytics.home.tiles.cardFilterLimitTitle',
         {
           defaultMessage: 'Table shows {limit} of {count} entities',
-          values: { limit: MAX_TILE_FILTER_ENTITY_IDS, count: selectedEntityIds.length },
+          values: {
+            limit: MAX_TILE_FILTER_ENTITY_IDS.toLocaleString(),
+            count: selectedEntityIds.length.toLocaleString(),
+          },
         }
       ),
       text: i18n.translate(
@@ -895,318 +729,75 @@ const EntityAnalyticsNewHomePageContent: React.FC<{ readAccess: ReadAccess }> = 
         {
           defaultMessage:
             'The table is limited to {limit} entities from this tile. Narrow the time range or filters to see a smaller set.',
-          values: { limit: MAX_TILE_FILTER_ENTITY_IDS },
+          values: { limit: MAX_TILE_FILTER_ENTITY_IDS.toLocaleString() },
         }
       ),
     });
   }, [activeTile, selectedEntityIds.length, addWarning]);
 
-  const signalCards = useMemo(
-    (): SignalCardData[] => [
-      {
-        id: 'entitiesWithAlerts',
-        title: i18n.translate(
-          'xpack.securitySolution.entityAnalytics.home.tiles.entitiesWithAlerts.title',
-          {
-            defaultMessage: 'Severely alerting',
-          }
-        ),
-        value: severeAlertsCount,
-        delta: alertsDelta,
-        isDeltaLoading,
-        isDeltaUnavailable: alertBasedHistoryMissing,
-        trend: alertsTrend,
-        isLoading: alertBasedLoading,
-        entityIds: severeAlertsEntityIds,
-        isUnavailable: Boolean(alertBasedError),
-        noDataMessage: !canReadAlerts
-          ? NO_ALERTS_ACCESS_MESSAGE
-          : alertBasedTimedOut
-          ? TILE_TIMEOUT_MESSAGE
-          : undefined,
-        description: i18n.translate(
-          'xpack.securitySolution.entityAnalytics.home.tiles.entitiesWithAlerts.description',
-          {
-            defaultMessage: 'Have at least one high- or critical-severity alert',
-          }
-        ),
-        filterLabel: i18n.translate(
-          'xpack.securitySolution.entityAnalytics.home.tiles.entitiesWithAlerts.filterLabel',
-          {
-            defaultMessage: 'Entities with alerts ({timeRange})',
-            values: { timeRange },
-          }
-        ),
-      },
-      {
-        id: 'entitiesWithAnomalies',
-        title: i18n.translate(
-          'xpack.securitySolution.entityAnalytics.home.tiles.entitiesWithAnomalies.title',
-          {
-            defaultMessage: 'Anomalous',
-          }
-        ),
-        value: anomaliesCount,
-        delta: anomaliesDelta,
-        isDeltaLoading: anomaliesDeltaLoading,
-        isDeltaUnavailable: anomaliesHistoryMissing,
-        trend: anomaliesTrend,
-        isLoading: anomaliesLoading,
-        entityIds: anomaliesEntityIds,
-        // Without ML jobs the tile shows 0, which isn't a real count.
-        isUnavailable: Boolean(anomaliesError) || anomaliesMissingJobs,
-        noDataMessage: !canReadAnomalies
-          ? NO_ANOMALIES_ACCESS_MESSAGE
-          : anomaliesTimedOut
-          ? TILE_TIMEOUT_MESSAGE
-          : anomaliesMissingJobs
-          ? i18n.translate(
-              'xpack.securitySolution.entityAnalytics.home.tiles.entitiesWithAnomalies.noJobs',
-              { defaultMessage: 'Requires anomaly detection jobs' }
-            )
-          : undefined,
-        description: i18n.translate(
-          'xpack.securitySolution.entityAnalytics.home.tiles.entitiesWithAnomalies.description',
-          {
-            defaultMessage: 'Flagged by at least one ML anomaly',
-          }
-        ),
-        filterLabel: i18n.translate(
-          'xpack.securitySolution.entityAnalytics.home.tiles.entitiesWithAnomalies.filterLabel',
-          {
-            defaultMessage: 'Entities with anomalies ({timeRange})',
-            values: { timeRange },
-          }
-        ),
-      },
-      {
-        id: 'riskMovers',
-        title: i18n.translate(
-          'xpack.securitySolution.entityAnalytics.home.tiles.riskMovers.title',
-          {
-            defaultMessage: 'Risk movers',
-          }
-        ),
-        value: riskMoversCount,
-        delta: riskMoversDelta,
-        isDeltaLoading: riskMoversDeltaLoading,
-        isDeltaUnavailable: riskMoversHistoryMissing,
-        trend: riskMoversTrend,
-        isLoading: riskMoversLoading,
-        entityIds: riskMoversEntityIds,
-        isUnavailable: Boolean(riskMoversError),
-        noDataMessage: !canReadRisk
-          ? NO_RISK_ACCESS_MESSAGE
-          : riskMoversTimedOut
-          ? TILE_TIMEOUT_MESSAGE
-          : riskMoversMissingIndex
-          ? i18n.translate('xpack.securitySolution.entityAnalytics.home.tiles.riskMovers.noData', {
-              defaultMessage: 'Requires risk score history data',
-            })
-          : undefined,
-        description: i18n.translate(
-          'xpack.securitySolution.entityAnalytics.home.tiles.riskMovers.description',
-          {
-            defaultMessage: 'Risk score up by {points} or more',
-            values: { points: RISK_MOVER_MIN_SCORE_CHANGE },
-          }
-        ),
-        filterLabel: i18n.translate(
-          'xpack.securitySolution.entityAnalytics.home.tiles.riskMovers.filterLabel',
-          {
-            defaultMessage: 'Risk movers',
-          }
-        ),
-      },
-      {
-        id: 'newlyHighCritical',
-        title: i18n.translate(
-          'xpack.securitySolution.entityAnalytics.home.tiles.newlyHighCritical.title',
-          {
-            defaultMessage: 'Newly high-risk',
-          }
-        ),
-        value: newlyHCCount,
-        delta: newlyHCDelta,
-        isDeltaLoading: newlyHCDeltaLoading,
-        isDeltaUnavailable: newlyHCHistoryMissing,
-        trend: newlyHCTrend,
-        isLoading: newlyHCLoading,
-        entityIds: newlyHCEntityIds,
-        isUnavailable: Boolean(newlyHCError),
-        noDataMessage: !canReadRisk
-          ? NO_RISK_ACCESS_MESSAGE
-          : newlyHCTimedOut
-          ? TILE_TIMEOUT_MESSAGE
-          : newlyHCMissingIndex
-          ? i18n.translate(
-              'xpack.securitySolution.entityAnalytics.home.tiles.newlyHighCritical.noData',
-              {
-                defaultMessage: 'Requires risk score history data',
-              }
-            )
-          : undefined,
-        description: i18n.translate(
-          'xpack.securitySolution.entityAnalytics.home.tiles.newlyHighCritical.description',
-          {
-            defaultMessage: 'Risk level climbed to high or critical',
-          }
-        ),
-        filterLabel: i18n.translate(
-          'xpack.securitySolution.entityAnalytics.home.tiles.newlyHighCritical.filterLabel',
-          {
-            defaultMessage: 'Newly high/critical',
-          }
-        ),
-      },
-      {
-        id: 'watchlisted',
-        title: i18n.translate(
-          'xpack.securitySolution.entityAnalytics.home.tiles.watchlisted.title',
-          {
-            defaultMessage: 'Watchlisted & alerting',
-          }
-        ),
-        value: watchlistedCount,
-        delta: watchlistedDelta,
-        isDeltaLoading,
-        isDeltaUnavailable: alertBasedHistoryMissing,
-        trend: watchlistedTrend,
-        isLoading: alertBasedLoading,
-        entityIds: watchlistedEntityIds,
-        isUnavailable: Boolean(alertBasedError),
-        noDataMessage: !canReadAlerts
-          ? NO_ALERTS_ACCESS_MESSAGE
-          : alertBasedTimedOut
-          ? TILE_TIMEOUT_MESSAGE
-          : undefined,
-        description: i18n.translate(
-          'xpack.securitySolution.entityAnalytics.home.tiles.watchlisted.description',
-          {
-            defaultMessage: 'On a watchlist with at least one alert in this period',
-          }
-        ),
-        filterLabel: i18n.translate(
-          'xpack.securitySolution.entityAnalytics.home.tiles.watchlisted.filterLabel',
-          {
-            defaultMessage: 'Watchlisted',
-          }
-        ),
-      },
-      {
-        id: 'newEntity',
-        title: i18n.translate('xpack.securitySolution.entityAnalytics.home.tiles.newEntity.title', {
-          defaultMessage: 'New & alerting',
-        }),
-        value: newEntityCount,
-        delta: newEntityDelta,
-        isDeltaLoading: newEntityDeltaLoading,
-        isDeltaUnavailable: newEntityHistoryMissing,
-        trend: newEntityTrend,
-        isLoading: newEntityLoading,
-        entityIds: newEntityEntityIds,
-        isUnavailable: Boolean(newEntityError),
-        noDataMessage: newEntityTimedOut ? TILE_TIMEOUT_MESSAGE : undefined,
-        description: i18n.translate(
-          'xpack.securitySolution.entityAnalytics.home.tiles.newEntity.description',
-          {
-            defaultMessage: 'First seen in this period with at least one alert',
-          }
-        ),
-        filterLabel: i18n.translate(
-          'xpack.securitySolution.entityAnalytics.home.tiles.newEntity.filterLabel',
-          {
-            defaultMessage: 'New entity (last {timeRange})',
-            values: { timeRange },
-          }
-        ),
-      },
-    ],
+  // The search can't narrow a tile's delta and sparkline (counts over time), so a search hides them.
+  const shownSignalCards = useMemo(
+    (): SignalCardData[] =>
+      tileSearchExpression
+        ? signalCards.map((card) => ({
+            ...card,
+            value: shownTileEntityIds[card.id].length,
+            entityIds: shownTileEntityIds[card.id],
+            isLoading: card.isLoading || isTilesSearchPending,
+            delta: undefined,
+            isDeltaLoading: false,
+            isDeltaUnavailable: false,
+            deltaFailure: undefined,
+            trend: undefined,
+            isTrendLoading: false,
+          }))
+        : signalCards,
+    [signalCards, tileSearchExpression, shownTileEntityIds, isTilesSearchPending]
+  );
+
+  // Only the flat grid reports its loads; the grids of Group by don't. A load is what the user asked
+  // for: its key leaves out the search overrides and the tile's entity ids that the page resolves
+  // for it, and the load waits for them, so it is timed whole and reported once.
+  const isActiveTileLoading = Boolean(
+    activeTile && shownSignalCards.find(({ id }) => id === activeTile)?.isLoading
+  );
+  const gridLoadTelemetry = useMemo(
+    () => ({
+      runKey: JSON.stringify([
+        rowsMode,
+        sortField,
+        sortDirection,
+        rawSearchExpression,
+        entityFilters,
+        activeTile,
+        timeRange,
+      ]),
+      isFilterPending: isSearchOverridesPending || isActiveTileLoading,
+      hasTileFilter: Boolean(activeTile),
+      hasEntityFilters: Object.values(entityFilters).some((values) => values.length > 0),
+    }),
     [
-      severeAlertsEntityIds,
-      anomaliesEntityIds,
-      riskMoversEntityIds,
-      newlyHCEntityIds,
-      watchlistedEntityIds,
-      newEntityEntityIds,
-      alertBasedError,
-      anomaliesError,
-      riskMoversError,
-      newlyHCError,
-      newEntityError,
-      canReadAlerts,
-      canReadAnomalies,
-      canReadRisk,
-      severeAlertsCount,
-      alertsDelta,
-      alertsTrend,
-      alertBasedLoading,
-      alertBasedTimedOut,
-      isDeltaLoading,
-      alertBasedHistoryMissing,
-      anomaliesCount,
-      anomaliesDelta,
-      anomaliesTrend,
-      anomaliesDeltaLoading,
-      anomaliesHistoryMissing,
-      anomaliesLoading,
-      anomaliesTimedOut,
-      anomaliesMissingJobs,
-      riskMoversCount,
-      riskMoversDelta,
-      riskMoversTrend,
-      riskMoversDeltaLoading,
-      riskMoversHistoryMissing,
-      riskMoversLoading,
-      riskMoversTimedOut,
-      newlyHCCount,
-      newlyHCDelta,
-      newlyHCTrend,
-      newlyHCDeltaLoading,
-      newlyHCHistoryMissing,
-      newlyHCLoading,
-      newlyHCTimedOut,
-      newlyHCMissingIndex,
-      watchlistedCount,
-      watchlistedDelta,
-      watchlistedTrend,
-      newEntityCount,
-      newEntityDelta,
-      newEntityTrend,
-      newEntityDeltaLoading,
-      newEntityHistoryMissing,
-      newEntityLoading,
-      newEntityTimedOut,
-      riskMoversMissingIndex,
+      rowsMode,
+      sortField,
+      sortDirection,
+      rawSearchExpression,
+      entityFilters,
+      activeTile,
       timeRange,
+      isSearchOverridesPending,
+      isActiveTileLoading,
     ]
   );
 
-  const onGroupChange = useCallback((key: string) => {
-    // Grouping unmounts the grid, and EUI doesn't report leaving full screen when it unmounts.
-    if (key !== 'none') setIsGridFullScreen(false);
-    setGroupsSelected((prev) => {
-      if (key === 'none') return ['none'];
-      const cleaned = prev.filter((g) => g !== 'none');
-      if (cleaned.includes(key)) {
-        const next = cleaned.filter((g) => g !== key);
-        return next.length ? next : ['none'];
-      }
-      return [...cleaned, key];
-    });
-  }, []);
-
-  const onRowsModeChange = useCallback(
-    (next: RowsMode) => {
-      setRowsMode(next);
-      if (next === 'resolved') {
-        setGroupsSelected((prev) => {
-          const filtered = prev.filter((g) => g !== ENTITY_GROUPING_OPTIONS.RESOLUTION);
-          return filtered.length ? filtered : ['none'];
-        });
-      }
+  const onGroupChange = useCallback(
+    (key: string) => {
+      if (key === 'none') return setGroupsSelected(['none']);
+      const cleaned = groupsSelected.filter((g) => g !== 'none');
+      setGroupsSelected(
+        cleaned.includes(key) ? cleaned.filter((g) => g !== key) : [...cleaned, key]
+      );
     },
-    [setRowsMode]
+    [groupsSelected, setGroupsSelected]
   );
 
   const groupByOptions = useMemo(() => {
@@ -1233,7 +824,7 @@ const EntityAnalyticsNewHomePageContent: React.FC<{ readAccess: ReadAccess }> = 
             title={ROWS_SELECTOR_TITLE}
             options={ROWS_OPTIONS}
             selectedKey={rowsMode}
-            onChange={onRowsModeChange}
+            onChange={setRowsMode}
             data-test-subj={ROWS_MODE_SELECTOR_TEST_ID}
           />
         </EuiFlexItem>
@@ -1251,8 +842,14 @@ const EntityAnalyticsNewHomePageContent: React.FC<{ readAccess: ReadAccess }> = 
         </EuiFlexItem>
       </EuiFlexGroup>
     ),
-    [rowsMode, onRowsModeChange, groupsSelected, onGroupChange, groupByOptions, groupByFields]
+    [rowsMode, setRowsMode, groupsSelected, onGroupChange, groupByOptions, groupByFields]
   );
+
+  const headerActionCss = css`
+    block-size: ${euiTheme.size.l};
+    overflow: visible;
+    justify-content: center;
+  `;
 
   const dataViewContextValue = useMemo(
     () => ({ dataView, dataViewIsLoading: isDataViewLoading }),
@@ -1261,18 +858,20 @@ const EntityAnalyticsNewHomePageContent: React.FC<{ readAccess: ReadAccess }> = 
 
   if (isDataViewLoading || entityStoreStatusLoading || entityStoreInstalling) return <PageLoader />;
   if (isDataViewError) return <DataViewErrorComponent />;
-  if (entityStoreDisabled) return <EntityStoreDisabledEmptyPrompt />;
+  if (entityStoreDisabled) return <EntityStoreDisabledEmptyPrompt title={pageTitle} />;
 
   return (
     <>
       {/* Unwrapped: a wrapper would stop the header from sticking. */}
-      {!isGridFullScreen && <EntityAnalyticsHomeHeader onStartTour={productTour.startTour} />}
+      {!isGridFullScreen && (
+        <EntityAnalyticsHomeHeader title={pageTitle} onStartTour={productTour.startTour} />
+      )}
       <SecuritySolutionPageWrapper noPadding data-test-subj="entityAnalyticsNewHomePage">
         <div
           className="entityAnalyticsSearchSection"
           css={[
             css`
-              padding-block-start: ${euiTheme.size.s};
+              padding-block-start: ${euiTheme.size.base};
               padding-inline: ${euiTheme.size.base};
               display: flex;
               flex-direction: column;
@@ -1282,26 +881,44 @@ const EntityAnalyticsNewHomePageContent: React.FC<{ readAccess: ReadAccess }> = 
           ]}
         >
           {productTour.isBannerVisible && (
-            <>
+            <div
+              css={css`
+                margin-block-end: ${euiTheme.size.base};
+              `}
+            >
               <ProductTourBanner
                 onStartTour={productTour.startTour}
                 onDismiss={productTour.dismissBanner}
               />
-              <EuiSpacer size="m" />
-            </>
+            </div>
           )}
-          {/* SiemSearchBar has internal left padding; pull it left so its content aligns with the page edge */}
-          <div
-            css={css`
-              margin-inline-start: -${euiTheme.size.s};
-            `}
-          >
-            <EntitySearchBar
-              dataView={dataView}
-              timeRange={timeRange}
-              onTimeRangeChange={setTimeRange}
+          <EntitySearchBar
+            dataView={dataView}
+            timeRange={timeRange}
+            onTimeRangeChange={setTimeRange}
+          />
+
+          {isIgnoredFiltersCalloutVisible && (
+            <EuiCallOut
+              announceOnMount
+              size="s"
+              color="warning"
+              iconType="warning"
+              onDismiss={dismissIgnoredFiltersCallout}
+              data-test-subj="entity-analytics-ignored-filters-callout"
+              title={i18n.translate(
+                'xpack.securitySolution.entityAnalytics.home.filters.ignoredTitle',
+                {
+                  defaultMessage:
+                    'Entities have no {count, plural, one {field} other {fields}} {fields}, so the filters with {count, plural, one {it} other {them}} were ignored.',
+                  values: {
+                    count: ignoredFilterFields.length,
+                    fields: ignoredFilterFields.join(', '),
+                  },
+                }
+              )}
             />
-          </div>
+          )}
 
           <EuiSpacer size="s" />
 
@@ -1310,30 +927,65 @@ const EntityAnalyticsNewHomePageContent: React.FC<{ readAccess: ReadAccess }> = 
             onFiltersChange={setEntityFilters}
             spaceId={spaceId}
             rowsMode={rowsMode}
-            esFilter={esFilter}
+            esFilter={searchDsl}
+            searchExpression={searchExpression}
+            isSearchOverridesPending={isSearchOverridesPending}
             watchlistNames={watchlistNames}
           />
 
-          <EuiSpacer size="m" />
+          {/*
+            Design spacing: 16px above the divider, 16px below it (its 12px margin plus 4px on the
+            header row) and 16px from the header row to the tiles. The divider spans the page
+            edges, so it cancels the page's 16px side padding.
+          */}
+          <EuiHorizontalRule
+            margin="s"
+            css={css`
+              margin-block-start: ${euiTheme.size.base};
+              margin-inline: -${euiTheme.size.base};
+              inline-size: calc(100% + ${euiTheme.size.base} * 2);
+            `}
+          />
 
           <div>
-            <EuiFlexGroup justifyContent="flexEnd" gutterSize="s" responsive={false}>
-              <EuiFlexItem grow={false}>
+            <EuiFlexGroup
+              alignItems="center"
+              gutterSize="s"
+              responsive={false}
+              css={css`
+                padding-block-start: ${euiTheme.size.xs};
+                margin-block-end: ${euiTheme.size.base};
+              `}
+            >
+              <EuiFlexItem grow>
+                <EuiTitle size="xs">
+                  <h4
+                    data-test-subj="eaFaceliftNeedsAttentionTitle"
+                    css={css`
+                      padding-inline-start: ${euiTheme.size.xs};
+                    `}
+                  >
+                    {NEEDS_ATTENTION_TITLE}
+                  </h4>
+                </EuiTitle>
+              </EuiFlexItem>
+              {/* The buttons are taller than the heading; keep the row as tall as the heading. */}
+              <EuiFlexItem grow={false} css={headerActionCss}>
                 <GenerateAiBriefButton
-                  cards={signalCards}
+                  cards={shownSignalCards}
                   timeRange={timeRange}
                   entityFilters={entityFilters}
                   focusTileId={activeTile ?? undefined}
                 />
               </EuiFlexItem>
-              <EuiFlexItem grow={false}>
+              <EuiFlexItem grow={false} css={headerActionCss}>
                 <HuntWithAiButton />
               </EuiFlexItem>
             </EuiFlexGroup>
-            <EuiSpacer size="s" />
             <SignalCards
               activeTile={activeTile}
-              cards={signalCards}
+              cards={shownSignalCards}
+              timeRange={timeRange}
               onFilterForCard={handleFilterForCard}
             />
           </div>
@@ -1360,13 +1012,14 @@ const EntityAnalyticsNewHomePageContent: React.FC<{ readAccess: ReadAccess }> = 
                 timeRange={timeRange}
                 watchlistNames={watchlistNames}
                 rowsMode={rowsMode}
+                columns={activeColumns}
                 searchExpression={gridSearchExpression}
                 entityExpression={gridEntityExpression}
                 isQueryReady={isGroupingQueryReady}
                 groupSelectorComponent={tableControls}
                 cellHandlers={cellHandlers}
                 rowActions={rowActions}
-                readAccess={readAccess}
+                readAccess={dataSourceAccess}
               />
             ) : (
               <EntitiesGrid
@@ -1376,14 +1029,17 @@ const EntityAnalyticsNewHomePageContent: React.FC<{ readAccess: ReadAccess }> = 
                 watchlistNames={watchlistNames}
                 searchExpression={gridSearchExpression}
                 entityExpression={gridEntityExpression}
+                isSearchOverridesPending={isSearchOverridesPending}
                 cellHandlers={cellHandlers}
                 rowActions={rowActions}
-                readAccess={readAccess}
+                readAccess={dataSourceAccess}
                 toolbarControls={tableControls}
+                cappedTile={cappedTile}
                 sortField={sortField}
                 sortDirection={sortDirection}
                 onSortChange={setSort}
                 onFullScreenChange={setIsGridFullScreen}
+                loadTelemetry={gridLoadTelemetry}
               />
             )}
           </DataViewContext.Provider>
@@ -1398,7 +1054,7 @@ const EntityAnalyticsNewHomePageContent: React.FC<{ readAccess: ReadAccess }> = 
           onEnd={productTour.endTour}
         />
       )}
-      <SpyRoute pageName={SecurityPageName.entityAnalyticsHomePage} />
+      <SpyRoute pageName={pageName} />
     </>
   );
 };

@@ -28,8 +28,10 @@
       "agenticInvestigations",
       "cps",
       "nightshiftInvestigations",
+      "searchInferenceEndpoints",
       "serverless",
-      "spaces"
+      "spaces",
+      "triggersActionsUi"
     ],
     "requiredBundles": ["esql", "kibanaReact", "nightshiftInvestigations", "stackConnectors"]
   }

@@ -37,6 +37,7 @@ dependsOn:
   - '@kbn/scout-reporting'
   - '@kbn/scout-info'
   - '@kbn/apm-utils'
+  - '@kbn/jest'
 tags:
   - shared-common
   - package
@@ -44,6 +45,7 @@ tags:
   - group-platform
   - shared
   - jest-unit-tests
+  - jest-integration-tests
 fileGroups:
   src:
     - '**/*.ts'

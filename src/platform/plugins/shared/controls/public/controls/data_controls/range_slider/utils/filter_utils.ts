@@ -9,28 +9,31 @@
 
 import { type Filter, type RangeFilterParams, buildRangeFilter } from '@kbn/es-query';
 import type { RangeSliderControlState } from '@kbn/controls-schemas';
-import type { DataView } from '@kbn/data-views-plugin/common';
+import type { FilterableSource } from '@kbn/data-source';
+
+/** a range only produces a filter when at least one of its bounds is numeric */
+export const hasSelection = (value: RangeSliderControlState['value']): boolean =>
+  Boolean(value?.some((bound) => !isNaN(parseFloat(bound ?? ''))));
 
 export const buildFilter = (
-  dataView: DataView,
+  dataSource: FilterableSource,
   controlId: string,
   filterState: Pick<RangeSliderControlState, 'field_name' | 'value'> & { sectionId?: string }
 ) => {
   let rangeFilter: Filter | undefined;
-  const fieldName =
-    dataView && filterState.field_name
-      ? dataView.getFieldByName(filterState.field_name)
-      : undefined;
+  const field = filterState.field_name
+    ? dataSource.getFieldByName(filterState.field_name)
+    : undefined;
   const gte = parseFloat(filterState.value?.[0] ?? '');
   const lte = parseFloat(filterState.value?.[1] ?? '');
 
-  if (filterState.value && dataView && fieldName && (!isNaN(gte) || !isNaN(lte))) {
+  if (field && hasSelection(filterState.value)) {
     const params = {
       gte: !isNaN(gte) ? gte : -Infinity,
       lte: !isNaN(lte) ? lte : Infinity,
     } as RangeFilterParams;
 
-    rangeFilter = buildRangeFilter(fieldName, params, dataView);
+    rangeFilter = buildRangeFilter(field, params, dataSource);
     if (rangeFilter) {
       rangeFilter.meta.key = filterState.field_name;
       rangeFilter.meta.type = 'range';

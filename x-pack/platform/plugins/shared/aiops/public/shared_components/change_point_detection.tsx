@@ -16,6 +16,7 @@ import { pick } from 'lodash';
 import React, { useEffect, useMemo, useState, type FC } from 'react';
 import type { Observable } from 'rxjs';
 import { BehaviorSubject, combineLatest, distinctUntilChanged, map } from 'rxjs';
+import type { RequestCancellationManager } from '@kbn/ml-cancellable-search';
 import type { PublishesFilters } from '@kbn/presentation-publishing';
 import {
   ChangePointDetectionControlsContextProvider,
@@ -42,6 +43,7 @@ export interface ChangePointDetectionProps {
   viewType?: ChangePointDetectionViewType;
   dataViewId: string;
   timeRange: TimeRange;
+  searchSessionId?: string;
   fn: ChangePointAggregationFunction;
   metricField: string;
   splitField?: string;
@@ -61,10 +63,12 @@ export interface ChangePointDetectionProps {
   lastReloadRequestTime?: number;
   /** Origin of the embeddable instance */
   embeddingOrigin?: string;
-  onLoading: (isLoading: boolean) => void;
+  onLoading?: (isLoading: boolean) => void;
   onRenderComplete: () => void;
   onError: (error: Error) => void;
   filtersApi?: PublishesFilters;
+  /** Optional manager used by dashboard panels to cancel in-flight and pending requests */
+  requestCancellationManager?: RequestCancellationManager;
   parentApi: unknown;
 }
 
@@ -81,12 +85,14 @@ const ChangePointDetectionWrapper: FC<ChangePointDetectionPropsWithDeps> = ({
   partitions,
   maxSeriesToPlot,
   timeRange,
+  searchSessionId,
   onLoading,
   onError,
   onRenderComplete,
   embeddingOrigin,
   lastReloadRequestTime,
   filtersApi,
+  requestCancellationManager,
   parentApi,
 }) => {
   const deps = useMemo(() => {
@@ -114,9 +120,10 @@ const ChangePointDetectionWrapper: FC<ChangePointDetectionPropsWithDeps> = ({
   const aiopsAppContextValue = useMemo<AiopsAppContextValue>(() => {
     return {
       embeddingOrigin: embeddingOrigin ?? AIOPS_EMBEDDABLE_ORIGIN.DEFAULT,
+      searchSessionId,
       ...deps,
     };
-  }, [deps, embeddingOrigin]);
+  }, [deps, embeddingOrigin, searchSessionId]);
 
   const [manualReload$] = useState<BehaviorSubject<number>>(
     new BehaviorSubject<number>(lastReloadRequestTime ?? Date.now())
@@ -165,6 +172,7 @@ const ChangePointDetectionWrapper: FC<ChangePointDetectionPropsWithDeps> = ({
                     onLoading={onLoading}
                     onRenderComplete={onRenderComplete}
                     onError={onError}
+                    requestCancellationManager={requestCancellationManager}
                     parentApi={parentApi}
                   />
                 </ChangePointDetectionControlsContextProvider>

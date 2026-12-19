@@ -15,11 +15,12 @@ import type { DefaultEmbeddableApi, EmbeddablePackageState } from '@kbn/embeddab
 import type { Filter, ProjectRouting, Query, TimeRange } from '@kbn/es-query';
 import type { ESQLControlVariable, PublishesESQLVariables } from '@kbn/esql-types';
 import type { GridLayoutData } from '@kbn/grid-layout';
-import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-plugin/public';
+import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
 import type {
   CanExpandPanels,
   CanIndicateRelatedChildren,
   CanPinPanels,
+  CanSelectPanels,
   EmbeddableAppContext,
   HasAppContext,
   HasExecutionContext,
@@ -30,12 +31,13 @@ import type {
   HasUniqueId,
   PresentationContainer,
   PublishesDataLoading,
-  PublishesDataViews,
+  PublishesDataSources,
   PublishesDescription,
   PublishesEditablePauseFetch,
   PublishesHideBorder,
   PublishesProjectRouting,
   PublishesReload,
+  PublishesResolvedTimeRange,
   PublishesSavedObjectId,
   PublishesSearchSession,
   PublishesSettings,
@@ -88,8 +90,6 @@ export interface DashboardSetStateOptions {
    */
   changedBy?: DashboardChangeSource[];
 }
-
-export const ReservedLayoutItemTypes: readonly string[] = ['section'] as const;
 
 export type DashboardInitializationState = Partial<
   DashboardState & { references?: Reference[]; viewMode?: ViewMode }
@@ -170,6 +170,7 @@ export interface DashboardCreationOptions {
 export type DashboardApi = CanExpandPanels &
   CanIndicateRelatedChildren &
   CanPinPanels &
+  CanSelectPanels &
   HasSections &
   HasAppContext &
   HasExecutionContext &
@@ -179,11 +180,12 @@ export type DashboardApi = CanExpandPanels &
   HasUniqueId &
   PresentationContainer &
   PublishesDataLoading &
-  PublishesDataViews &
+  PublishesDataSources &
   PublishesDescription &
   PublishesHideBorder &
   Pick<PublishesTitle, 'title$' | 'hideTitle$'> &
   PublishesReload &
+  PublishesResolvedTimeRange &
   PublishesSavedObjectId &
   PublishesESQLVariables &
   PublishesSearchSession &
@@ -230,7 +232,20 @@ export type DashboardApi = CanExpandPanels &
     isManaged: boolean;
     locator?: Pick<LocatorPublic<DashboardLocatorParams>, 'navigate' | 'getRedirectUrl'>;
     runInteractiveSave: (redirectTo?: DashboardRedirect) => Promise<{ id: string } | undefined>;
-    runQuickSave: () => Promise<void>;
+    /**
+     * Saves the current dashboard state without showing the save modal.
+     * Set `restored` when the state was already saved by a restore.
+     * The save event is published without saving again.
+     * Never throws. Save failures are reported to the user with a toast,
+     * and failures while publishing the save event are logged as warnings.
+     */
+    runQuickSave: (options?: { restored?: boolean }) => Promise<void>;
+    /** Adds the given panels to the current selection */
+    addPanelsToSelection: (panelIds: string[]) => void;
+    /** Removes several panels from the layout in a single state update */
+    removePanels: (panelIds: string[]) => void;
+    /** Moves several panels into a new collapsible section at the bottom of the dashboard */
+    groupPanelsInSection: (panelIds: string[]) => void;
     scrollToPanel: (panelRef: HTMLDivElement) => void;
     scrollToPanelId$: PublishingSubject<string | undefined>;
     scrollToTop: () => void;
@@ -246,10 +261,12 @@ export type DashboardApi = CanExpandPanels &
     setSettings: (settings: Partial<DashboardSettings>) => void;
     setTags: (tags: string[]) => void;
     setTimeRange: (timeRange?: TimeRange | undefined) => void;
-    setState: (state: DashboardState, options?: DashboardSetStateOptions) => void;
+    setState: (state: DashboardState, options?: DashboardSetStateOptions) => Promise<void>;
 
+    /** `true` while a required pinned panel has no published filter; the grid is replaced by the awaiting screen */
+    awaitingRequiredFilters$: PublishingSubject<boolean>;
     publishedChildFilters$: PublishingSubject<Filter[] | undefined>;
-    unpublishedChildFilters$: PublishingSubject<Filter[] | undefined>;
+    hasUnpublishedFilters$: Observable<boolean>;
     publishFilters: () => void;
 
     publishedTimeslice$: PublishingSubject<TimeSlice | undefined>;
@@ -284,12 +301,17 @@ export type DashboardInternalApi = ReturnType<
     isSectionCollapsed: (sectionId?: string) => boolean;
     dashboardContainerRef$: BehaviorSubject<HTMLElement | null>;
     setDashboardContainerRef: (ref: HTMLElement | null) => void;
+    /** IDs of the pinned panels that are required to output a filter; `undefined` until every pinned panel has mounted */
+    requiredChildIds$: PublishingSubject<string[] | undefined>;
     publishedEsqlVariables$: PublishingSubject<ESQLControlVariable[]>;
+    /** When the replayed session's responses were fetched; undefined unless the load is a replay. */
+    replayCacheLastFetched$: BehaviorSubject<string | undefined>;
     unpublishedEsqlVariables$: PublishingSubject<ESQLControlVariable[]>;
     publishVariables: () => void;
   };
 
 export interface DashboardUser {
   uid: string;
+  name?: string;
   hasGlobalAccessControlPrivilege: boolean;
 }

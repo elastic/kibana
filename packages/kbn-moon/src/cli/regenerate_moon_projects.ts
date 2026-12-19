@@ -16,13 +16,18 @@ import deepmerge from 'deepmerge';
 import { REPO_ROOT } from '@kbn/repo-info';
 import { run } from '@kbn/dev-cli-runner';
 import type { Package } from '@kbn/repo-packages';
-import type { PackageManifestBaseFields } from '@kbn/repo-packages/modern/types';
+import type { KibanaPackageManifest } from '@kbn/repo-packages/modern/types';
 import { getPackages } from '@kbn/repo-packages';
 import type { ToolingLog } from '@kbn/tooling-log';
 
 import { createFailError } from '@kbn/dev-cli-errors';
 
-import { KIBANA_JSONC_FILENAME, MOON_CONFIG_KEY_ORDER, MOON_CONST } from '../const';
+import {
+  KIBANA_JSONC_FILENAME,
+  MOON_CONFIG_KEY_ORDER,
+  MOON_CONST,
+  REGISTRY_PUBLISHER_TAGS,
+} from '../const';
 import type { MoonProjectConfig } from './moon_project_type';
 import { findNestedProjects } from './nested_projects';
 import {
@@ -30,7 +35,6 @@ import {
   filterPackages,
   readFile,
   readJsonWithComments,
-  resolveFirstExisting,
   sortObjectByKeyPriority,
   writeYaml,
   yamlMatchesFile,
@@ -86,7 +90,6 @@ export function regenerateMoonProjects() {
     const allPackages = getPackages(REPO_ROOT);
     const packages: Package[] = filter?.length ? filterPackages(allPackages, filter) : allPackages;
     const allPackageIds = allPackages.map((pkg) => pkg.name);
-
     const nestedProjects = findNestedProjects(
       allPackages.map((pkg) => pkg.normalizedRepoRelativeDir)
     );
@@ -111,7 +114,7 @@ export function regenerateMoonProjects() {
 
       applyPackageJsonSettings(projectConfig, pathInPackage('package.json'));
 
-      applyJestTaskConfig(projectConfig);
+      applyTestTaskTags(projectConfig);
 
       projectConfig = applyDevOverrides(
         projectConfig,
@@ -164,7 +167,7 @@ const getGeneratedPreambleForProject = (projectId: string) =>
 function buildBaseProjectConfig(
   projectConfigTemplate: string,
   pkg: Package,
-  kibanaJsonc: PackageManifestBaseFields
+  kibanaJsonc: KibanaPackageManifest
 ): MoonProjectConfig {
   const projectConfig: MoonProjectConfig = parse(projectConfigTemplate) as any;
   const mainOwner = Array.isArray(kibanaJsonc.owner) ? kibanaJsonc.owner[0] : kibanaJsonc.owner;
@@ -190,12 +193,21 @@ function buildBaseProjectConfig(
         kibanaJsonc.devOnly ? MOON_CONST.TAG_DEV : MOON_CONST.TAG_PROD,
         `${MOON_CONST.TAG_GROUP}-${kibanaJsonc.group}`,
         kibanaJsonc.visibility,
+        ...registryPublisherTags(kibanaJsonc),
       ].filter(Boolean)
     ),
   ];
 
   return projectConfig;
 }
+
+const registryPublisherTags = (kibanaJsonc: KibanaPackageManifest): string[] => {
+  if (kibanaJsonc.type !== 'plugin') return [];
+  const { requiredPlugins = [], optionalPlugins = [] } = kibanaJsonc.plugin;
+  return [...requiredPlugins, ...optionalPlugins].flatMap((pluginId) =>
+    Object.hasOwn(REGISTRY_PUBLISHER_TAGS, pluginId) ? [REGISTRY_PUBLISHER_TAGS[pluginId]] : []
+  );
+};
 
 interface ApplyTsConfigParams {
   tsConfigPath: string;
@@ -285,29 +297,26 @@ function applyTsConfigSettings(
   }
 }
 
-function applyJestTaskConfig(projectConfig: MoonProjectConfig) {
+function applyTestTaskTags(projectConfig: MoonProjectConfig) {
   if (!hasSourceRoot(projectConfig)) {
-    logger.warning('Skipping jest task config - no sourceRoot found in project config');
+    logger.warning('Skipping test task tags - no sourceRoot found in project config');
     return;
   }
 
-  const jestConfigName = resolveFirstExisting(
-    projectConfig.project.sourceRoot,
-    MOON_CONST.JEST_CONFIG_FILES
-  );
+  const sourceRoot = projectConfig.project.sourceRoot;
+  const hasConfig = (pattern: string) =>
+    fs.globSync(pattern, {
+      cwd: sourceRoot,
+      exclude: (filePath) => filePath.includes('__fixtures__'),
+    }).length > 0;
+  const tags = [
+    hasConfig('**/jest.config.{js,cjs,json}') && MOON_CONST.TAG_JEST_UNIT,
+    hasConfig('**/jest.integration.config.{js,cjs,json}') && MOON_CONST.TAG_JEST_INTEGRATION,
+    hasConfig('**/test/scout*/**/*playwright.config.ts') && MOON_CONST.TAG_SCOUT,
+  ].filter((tag): tag is string => Boolean(tag));
 
-  if (jestConfigName && jestConfigName !== 'jest.config.js') {
-    throw createFailError(
-      `Unsupported Jest config ${jestConfigName} for ${projectConfig.id}. Moon Jest tasks require jest.config.js.`
-    );
-  }
-
-  if (!jestConfigName) {
-    logger.warning(
-      `Could not find jest config for ${projectConfig.id} @ ${projectConfig.project.sourceRoot}`
-    );
-  } else {
-    projectConfig.tags = (projectConfig.tags || []).concat([MOON_CONST.TAG_JEST_UNIT]);
+  if (tags.length > 0) {
+    projectConfig.tags = [...new Set([...(projectConfig.tags || []), ...tags])];
   }
 }
 

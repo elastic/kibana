@@ -6,24 +6,34 @@
  */
 import React, { useContext, useRef, useMemo } from 'react';
 import { createActorContext } from '@xstate/react';
+import type { SnapshotFrom } from 'xstate';
 import type { XYPosition } from '@xyflow/react';
+import type { StreamsUnit } from '@kbn/streams-schema';
 import type { Unit } from '../../../../../services/unit_repository';
+import type { RoutingDiagnostic } from '../../../../../services/unit_diagnostics';
+import {
+  diffUnits,
+  type RoutingSignalEdits,
+  type UnitChange,
+} from '../../../../../services/unit_changes';
+import type { ProcessingNodeRef, UnitLine } from '../../../../../services/unit_graph';
+import type { RoutingFlyoutTarget } from '../../../../stream_routing_flyout/state_management/routing_flyout_machine';
+import type { ProcessingStepPosition } from '../../../../stream_processing_flyout/state_management/processing_flyout_machine';
 import type {
   CanvasCreateHistoryHandlers,
   CanvasFlyoutKind,
   CanvasStateServiceDeps,
-  RouteEditModes,
 } from './types';
 import { canvasStateMachine, createCanvasMachineImplementations } from './canvas_state_machine';
+import { getUnitSaveRequest, type UnitSaveRequest } from './unit_save_request';
 
 const CanvasStateContext = createActorContext(canvasStateMachine);
 const CanvasCreateHistoryContext =
   React.createContext<React.MutableRefObject<CanvasCreateHistoryHandlers> | null>(null);
 
 const noopCreateHistory: CanvasCreateHistoryHandlers = {
-  hold: () => {},
+  record: () => {},
   reset: () => {},
-  discard: () => {},
 };
 
 const useCanvasStateSelector = CanvasStateContext.useSelector;
@@ -64,8 +74,46 @@ export const useCanvasUnitDefinition = () => {
   return useCanvasStateSelector((state) => state.context.nextUnit);
 };
 
-export const useCanvasHasUnsavedChanges = () => {
-  return useCanvasStateSelector((state) => state.context.unit !== state.context.nextUnit);
+/** The unit as it was last loaded or saved, without unsaved edits. Stats describe this one. */
+export const useCanvasPersistedUnit = () => {
+  return useCanvasStateSelector((state) => state.context.unit);
+};
+
+export const useCanvasRoutingSignalEdits = (): RoutingSignalEdits | undefined =>
+  useCanvasStateSelector((state) => state.context.routingSignalEdits);
+
+export const useCanvasUnitChanges = (): UnitChange[] => {
+  const unit = useCanvasStateSelector((state) => state.context.unit);
+  const nextUnit = useCanvasStateSelector((state) => state.context.nextUnit);
+  const routingSignalEdits = useCanvasRoutingSignalEdits();
+  return useMemo(
+    () => diffUnits(unit, nextUnit, { routingSignalEdits }),
+    [unit, nextUnit, routingSignalEdits]
+  );
+};
+
+/** The unit and secrets a Save would send now. */
+export const useCanvasUnitSaveRequest = (): UnitSaveRequest => {
+  const nextUnit = useCanvasStateSelector((state) => state.context.nextUnit);
+  const draftDestinations = useCanvasStateSelector((state) => state.context.draftDestinations);
+  return useMemo(
+    () => getUnitSaveRequest({ nextUnit, draftDestinations }),
+    [nextUnit, draftDestinations]
+  );
+};
+
+export const useCanvasSaveError = (): Error | undefined =>
+  useCanvasStateSelector((state) =>
+    state.matches({ ready: { unit: 'saveFailed' } }) ? state.context.error : undefined
+  );
+
+export const useCanvasSaveDiagnostics = (): string[] => {
+  const routing = useCanvasStateSelector((state) => state.context.routingDiagnostics);
+  const processing = useCanvasStateSelector((state) => state.context.processingDiagnostics);
+  return useMemo(
+    () => [...(routing ?? []), ...(processing ?? [])].map(({ message }) => message),
+    [routing, processing]
+  );
 };
 
 export const useCanvasIsSaving = () => {
@@ -75,6 +123,17 @@ export const useCanvasIsSaving = () => {
       state.matches({ ready: { unit: 'persisting' } })
   );
 };
+
+export const selectIsDiscardRunning = (state: SnapshotFrom<typeof canvasStateMachine>): boolean =>
+  state.matches({ ready: { unit: 'discarding' } });
+
+export const useCanvasIsDiscarding = (): boolean => useCanvasStateSelector(selectIsDiscardRunning);
+
+export const useCanvasDiscardError = (): Error | undefined =>
+  useCanvasStateSelector((state) => state.context.discardError);
+
+export const useCanvasFlyoutStagedUnit = (): Unit | undefined =>
+  useCanvasStateSelector((state) => state.context.flyoutStagedUnit);
 
 export const useCanvasIsInitializing = () => {
   return useCanvasStateSelector(
@@ -99,7 +158,17 @@ export const useCanvasNodePositions = () => {
 };
 
 export const useCanvasRoutingFlyout = () => {
-  return useCanvasStateSelector((state) => state.context.editingRoute);
+  return useCanvasStateSelector((state) => state.context.routingFlyout);
+};
+
+const NO_ROUTING_DIAGNOSTICS: RoutingDiagnostic[] = [];
+
+/** Diagnostics of the last failed save that point at routing nodes. */
+export const useCanvasRoutingDiagnostics = (): RoutingDiagnostic[] =>
+  useCanvasStateSelector((state) => state.context.routingDiagnostics ?? NO_ROUTING_DIAGNOSTICS);
+
+export const useCanvasProcessingFlyout = () => {
+  return useCanvasStateSelector((state) => state.context.processingFlyout);
 };
 
 export const useCanvasEvents = () => {
@@ -123,17 +192,48 @@ export const useCanvasEvents = () => {
       updateNodePositions: (positions: Record<string, XYPosition>) => {
         service.send({ type: 'nodes.positions.change', positions });
       },
-      saveUnit: () => {
+      restoreNodePositions: (positions: Record<string, XYPosition>) => {
+        service.send({ type: 'nodes.positions.restore', positions });
+      },
+      /** Returns whether the Map started saving. `canSaveUnit` can refuse. */
+      saveUnit: (): boolean => {
         service.send({ type: 'unit.save' });
+        return service.getSnapshot().matches({ ready: { unit: 'validating' } });
+      },
+      /** Returns whether the Map discarded locally or started loading the stored unit. */
+      discardUnit: (): boolean => {
+        const before = service.getSnapshot().context;
+        service.send({ type: 'unit.discard' });
+        const after = service.getSnapshot();
+        // Only an edited Map changes when it discards locally.
+        const discardedLocally =
+          before.nextUnit !== before.unit && after.context.nextUnit === after.context.unit;
+        return after.matches({ ready: { unit: 'discarding' } }) || discardedLocally;
+      },
+      markCheckDiagnostics: (diagnostics: StreamsUnit.Diagnostic[]) => {
+        service.send({ type: 'unit.check.invalid', diagnostics });
       },
       changeUnitConnection: (unitDefinition: Unit) => {
         service.send({ type: 'unit.stage', unitDefinition });
       },
-      openRoutingFlyout: (edgeId: string, mode: RouteEditModes) => {
-        service.send({ type: 'routing.edit.open', edgeId, mode });
+      restoreUnit: (unitDefinition: Unit, routingSignalEdits?: RoutingSignalEdits) => {
+        service.send({ type: 'unit.restore', unitDefinition, routingSignalEdits });
+      },
+      /** `readOnly` opens the rules without editing, for users who cannot manage the stream. */
+      openRoutingFlyout: (target: RoutingFlyoutTarget, readOnly = false) => {
+        service.send({ type: 'routing.open', target, readOnly });
       },
       closeRoutingFlyout: () => {
-        service.send({ type: 'routing.edit.close' });
+        service.send({ type: 'routing.close' });
+      },
+      openProcessingFlyout: (slot: ProcessingNodeRef, position?: ProcessingStepPosition) => {
+        service.send({ type: 'processing.open', slot, position });
+      },
+      openLineProcessingFlyout: (line: UnitLine) => {
+        service.send({ type: 'processing.open', line });
+      },
+      closeProcessingFlyout: () => {
+        service.send({ type: 'processing.close' });
       },
     }),
     [service]

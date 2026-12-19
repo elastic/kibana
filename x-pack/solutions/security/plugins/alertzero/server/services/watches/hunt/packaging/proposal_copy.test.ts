@@ -6,12 +6,20 @@
  */
 
 import type { ActionCatalogEntry } from '@kbn/alertzero-common';
+import { MAX_COMMENT_LENGTH } from '@kbn/proposals-common';
 import {
+  buildMatchReviewComment,
   buildProposalComment,
   buildProposalTitle,
   buildRecommendationComment,
 } from './proposal_copy';
-import type { CurrentRunHost, CurrentRunState, ProcessSelector, Subject } from './types';
+import type {
+  CurrentRunHost,
+  CurrentRunState,
+  ProcessSelector,
+  Subject,
+  UnconfirmedMatch,
+} from './types';
 
 const host: CurrentRunHost = {
   name: 'WIN-ANALYST01',
@@ -178,7 +186,7 @@ describe('buildProposalComment', () => {
     );
     expect(comment).toContain('**Why**');
     expect(comment).toContain(
-      "Observed during the report's confirmed hunt window (Tier 1 matched 4 events)."
+      "Observed during the report's confirmed hunt window (IOC Hunt matched 4 events)."
     );
     expect(comment).toContain('`powershell.exe` (PID 4212) last seen 2026-09-27T16:34:41.000Z');
     expect(comment).toContain('Killing it stops execution immediately.');
@@ -258,7 +266,7 @@ describe('buildProposalComment', () => {
     expect(isolateComment).toContain('Isolating the host cuts off its network access');
   });
 
-  it('includes exactly one Tier 1 line even when three SSEs carried the same evidence', () => {
+  it('includes exactly one IOC Hunt line even when three SSEs carried the same evidence', () => {
     const state = baseState({
       titles: ['Hunt: PowerShell (T1059.001) [ti-repor]'],
       evidence: { tier1HitCount: 4, tier2Confirmed: [] },
@@ -268,7 +276,7 @@ describe('buildProposalComment', () => {
       subject: processSubject(withPid),
       state,
     });
-    const tier1Lines = comment.split('\n').filter((line) => line.includes('Tier 1 matched'));
+    const tier1Lines = comment.split('\n').filter((line) => line.includes('IOC Hunt matched'));
     expect(tier1Lines).toHaveLength(1);
   });
 
@@ -283,7 +291,7 @@ describe('buildProposalComment', () => {
     expect(comment).not.toContain('hunt_result');
   });
 
-  it('summarizes confirmed Tier 2 techniques on a host-scoped proposal when present', () => {
+  it('summarizes confirmed Behavior Hunt techniques on a host-scoped proposal when present', () => {
     const state = baseState({
       evidence: {
         tier1HitCount: 4,
@@ -298,10 +306,10 @@ describe('buildProposalComment', () => {
       subject: hostSubject,
       state,
     });
-    expect(comment).toContain('Tier 2 confirmed T1059.001 (3 rows) and T1078.004 (4 rows)');
+    expect(comment).toContain('Behavior Hunt confirmed T1059.001 (3 rows) and T1078.004 (4 rows)');
   });
 
-  it('falls back to the plain technique list on a host-scoped proposal when no Tier 2 behavior is confirmed', () => {
+  it('falls back to the plain technique list on a host-scoped proposal when no behavior is confirmed', () => {
     const state = baseState({ techniques: ['T1078.004'], evidence: { tier2Confirmed: [] } });
     const comment = buildProposalComment({
       entry: isolateHost,
@@ -372,7 +380,7 @@ describe('buildRecommendationComment', () => {
     expect(comment).toContain('**Recommended steps**');
     expect(comment).toContain('- Rotate credentials for role X.');
     expect(comment).toContain(
-      'Hunt Watch confirmed *Shadow admin AssumeRole*; Tier 1 matched 12 events.'
+      'Hunt Watch confirmed *Shadow admin AssumeRole*; IOC Hunt matched 12 events.'
     );
   });
 
@@ -402,5 +410,48 @@ describe('buildRecommendationComment', () => {
     );
     expect(comment.indexOf('**Why**')).toBeLessThan(comment.indexOf('**Held back**'));
     expect(comment.indexOf('**Held back**')).toBeLessThan(comment.indexOf('**Recommended steps**'));
+  });
+});
+
+describe('buildMatchReviewComment', () => {
+  const match = (index: number): UnconfirmedMatch => ({
+    techniqueId: `T${1000 + index}`,
+    techniqueName: `Technique number ${index} with a fairly long descriptive name`,
+    rowCount: index + 1,
+    rowLimitReached: false,
+    hosts: ['host-a', 'host-b', 'host-c'],
+  });
+
+  it('lists every match on its own line when they fit', () => {
+    const comment = buildMatchReviewComment([match(1), match(2)]);
+
+    expect(comment.split('\n').filter((line) => line.includes('Needs review,'))).toEqual([
+      '- Technique number 1 with a fairly long descriptive name (T1001): Needs review, 2 rows on host-a, host-b, host-c.',
+      '- Technique number 2 with a fairly long descriptive name (T1002): Needs review, 3 rows on host-a, host-b, host-c.',
+    ]);
+    expect(comment).not.toContain('more match');
+  });
+
+  it('keeps whole lines and counts the matches it leaves out when they do not fit', () => {
+    const matches = Array.from({ length: 150 }, (_, index) => match(index));
+    const comment = buildMatchReviewComment(matches);
+    const lines = comment.split('\n');
+    const listed = lines.filter((line) => line.includes('Needs review,'));
+
+    expect(comment.length).toBeLessThanOrEqual(MAX_COMMENT_LENGTH);
+    expect(listed.length).toBeGreaterThan(0);
+    expect(listed.length).toBeLessThan(matches.length);
+    expect(listed.every((line) => line.endsWith('.'))).toBe(true);
+    expect(lines[lines.length - 1]).toBe(`- and ${matches.length - listed.length} more matches.`);
+  });
+
+  it('says "1 more match" when a single match is left out', () => {
+    const matches = Array.from({ length: 150 }, (_, index) => match(index));
+    const fitting = buildMatchReviewComment(matches)
+      .split('\n')
+      .filter((line) => line.includes('Needs review,')).length;
+    const comment = buildMatchReviewComment(matches.slice(0, fitting + 1));
+
+    expect(comment.split('\n').pop()).toBe('- and 1 more match.');
   });
 });

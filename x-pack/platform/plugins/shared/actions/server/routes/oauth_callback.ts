@@ -9,6 +9,7 @@ import { schema } from '@kbn/config-schema';
 import type { CoreSetup, IRouter, KibanaResponseFactory, Logger } from '@kbn/core/server';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { i18n } from '@kbn/i18n';
+import { isConnectorOutboundActionsEnabled } from '@kbn/connector-specs';
 import Boom from '@hapi/boom';
 import { escape } from 'lodash';
 import { OAuthAuthorizationService } from '../lib';
@@ -26,9 +27,12 @@ import { DEFAULT_ACTION_ROUTE_SECURITY } from './constants';
 import { verifyAccessAndContext } from './verify_access_and_context';
 import { OAUTH_API_TAG } from '../feature';
 import { OAuthStateClient } from '../lib/oauth_state_client';
+import { OUTBOUND_ACTIONS_DISABLED_MESSAGE } from '../lib/outbound_actions_enabled';
 import { requestOAuthAuthorizationCodeToken } from '../lib/request_oauth_authorization_code_token';
 import { buildTokenResponseOptions } from '../lib/request_oauth_token';
 import { requestEarsToken } from '../lib/ears/request_ears_token';
+import type { EarsLogEvent } from '../lib/ears/log_ears_event';
+import { getEarsErrorLogFields, logEarsEvent } from '../lib/ears/log_ears_event';
 import type { OAuthRateLimiter } from '../lib/oauth_rate_limiter';
 import { UserConnectorTokenClient } from '../lib/user_connector_token_client';
 import { getConnectorAuthType, recordConnectorAuth } from '../lib/connector_metrics';
@@ -264,6 +268,10 @@ function generateOAuthCallbackPage({
 const GENERIC_OAUTH_ERROR = i18n.translate('xpack.actions.oauthCallback.error.generic', {
   defaultMessage: 'OAuth authorization failed',
 });
+const OAUTH_CALLBACK_HEADERS = {
+  'cache-control': 'no-store',
+  'referrer-policy': 'no-referrer',
+};
 
 const buildOAuthReturnUrl = ({
   kibanaReturnUrl,
@@ -304,6 +312,7 @@ const respondWithError = (
   if (returnUrl) {
     return res.redirected({
       headers: {
+        ...OAUTH_CALLBACK_HEADERS,
         location: buildOAuthReturnUrl({
           kibanaReturnUrl: returnUrl,
           connectorId,
@@ -315,7 +324,7 @@ const respondWithError = (
     });
   }
   return res.ok({
-    headers: { 'content-type': 'text/html' },
+    headers: { ...OAUTH_CALLBACK_HEADERS, 'content-type': 'text/html' },
     body: generateOAuthCallbackPage({
       title: i18n.translate('xpack.actions.oauthCallback.page.errorTitle', {
         defaultMessage: 'OAuth Authorization Failed',
@@ -355,6 +364,7 @@ const respondWithSuccess = (
   if (returnUrl) {
     return res.redirected({
       headers: {
+        ...OAUTH_CALLBACK_HEADERS,
         location: buildOAuthReturnUrl({
           kibanaReturnUrl: returnUrl,
           connectorId,
@@ -365,7 +375,7 @@ const respondWithSuccess = (
     });
   }
   return res.ok({
-    headers: { 'content-type': 'text/html' },
+    headers: { ...OAUTH_CALLBACK_HEADERS, 'content-type': 'text/html' },
     body: generateOAuthCallbackPage({
       title: i18n.translate('xpack.actions.oauthCallback.page.successTitle', {
         defaultMessage: 'OAuth Authorization Successful',
@@ -409,7 +419,9 @@ export const oauthCallbackRoute = (
         },
       },
       options: {
+        spaceIsolated: false,
         access: 'public',
+        httpResponseLogRedact: true,
         availability: {
           since: '9.4.0',
         },
@@ -456,7 +468,7 @@ export const oauthCallbackRoute = (
         const currentUser = core.security.authc.getCurrentUser();
         if (!currentUser) {
           return res.unauthorized({
-            headers: { 'content-type': 'text/html' },
+            headers: { ...OAUTH_CALLBACK_HEADERS, 'content-type': 'text/html' },
             body: generateOAuthCallbackPage({
               title: i18n.translate('xpack.actions.oauthCallback.page.authRequiredTitle', {
                 defaultMessage: 'Authorization Failed',
@@ -540,6 +552,30 @@ export const oauthCallbackRoute = (
 
         const { connectorId: stateConnectorId, kibanaReturnUrl } = oauthState;
 
+        if (kibanaReturnUrl) {
+          let validReturnUrl = false;
+          try {
+            const returnUrl = new URL(kibanaReturnUrl);
+            const publicBaseUrl = coreStart.http.basePath.publicBaseUrl;
+            validReturnUrl =
+              !!publicBaseUrl &&
+              ['http:', 'https:'].includes(returnUrl.protocol) &&
+              !returnUrl.username &&
+              !returnUrl.password &&
+              returnUrl.origin === new URL(publicBaseUrl).origin;
+          } catch {
+            validReturnUrl = false;
+          }
+          if (!validReturnUrl) {
+            routeLogger.warn(`Invalid OAuth return URL for connector ${stateConnectorId}`);
+            recordConnectorAuth({ phase: 'authorize', authType: 'unknown', errorType: 'invalid' });
+            return respondWithError(res, {
+              statusCode: 400,
+              details: 'Invalid OAuth return URL.',
+            });
+          }
+        }
+
         if (!oauthState.createdBy || oauthState.createdBy !== profileUid) {
           routeLogger.warn(
             `OAuth callback user mismatch for connector ${stateConnectorId}: expected ${
@@ -571,7 +607,7 @@ export const oauthCallbackRoute = (
           const details = errorDescription
             ? `${providerError}\n\n${errorDescription}`
             : providerError;
-          routeLogger.error(`OAuth provider error for connector ${stateConnectorId}: ${details}`);
+          routeLogger.error(`OAuth provider error for connector ${stateConnectorId}`);
           recordConnectorAuth({
             phase: 'authorize',
             authType: 'unknown',
@@ -584,6 +620,23 @@ export const oauthCallbackRoute = (
             returnUrl: kibanaReturnUrl,
           });
         }
+
+        let isEarsFlow = false;
+        let earsProvider: string | undefined;
+        let earsRequestId: string | undefined;
+        const logEarsTokenExchange = (
+          fields: Pick<EarsLogEvent, 'outcome' | 'earsRequestId' | 'status' | 'extra'>
+        ) => {
+          if (!isEarsFlow) return;
+          logEarsEvent(routeLogger, {
+            step: 'token_exchange',
+            connectorId: stateConnectorId,
+            provider: earsProvider,
+            profileUid,
+            spaceId: oauthState.spaceId,
+            ...fields,
+          });
+        };
 
         let connectorTypeId: string | undefined;
         let connectorAuthType = 'unknown';
@@ -598,19 +651,33 @@ export const oauthCallbackRoute = (
           const rawAction = await connectorEncryptedClient.getDecryptedAsInternalUser<{
             actionTypeId: string;
             name: string;
-            config: OAuthConnectorConfig;
+            // The index signature lets the outbound check read the reserved config key.
+            config: OAuthConnectorConfig & Record<string, unknown>;
             secrets: OAuthConnectorSecrets;
           }>('action', stateConnectorId, { namespace });
 
           const config = rawAction.attributes.config;
           const secrets = rawAction.attributes.secrets;
-          const authType = secrets.authType || config?.authType;
+          // Set before the check, so a rejection is still recorded with its connector type.
           connectorTypeId = rawAction.attributes.actionTypeId;
+          // A connector with outbound off gets no token. The check uses the connector read above,
+          // because this route has no space in its URL, so a request scoped client cannot read it.
+          if (
+            !isConnectorOutboundActionsEnabled({
+              actionTypeId: rawAction.attributes.actionTypeId,
+              config,
+            })
+          ) {
+            throw Boom.badRequest(OUTBOUND_ACTIONS_DISABLED_MESSAGE);
+          }
+          const authType = secrets.authType || config?.authType;
           connectorAuthType = getConnectorAuthType({ config, secrets });
           const provider = secrets.provider;
 
           let tokenResult;
           if (authType === 'ears') {
+            isEarsFlow = true;
+            earsProvider = provider;
             if (!provider) {
               throw new Error('Connector missing required OAuth configuration (provider)');
             }
@@ -624,6 +691,7 @@ export const oauthCallbackRoute = (
               },
               configurationUtilities
             );
+            earsRequestId = tokenResult.earsRequestId;
           } else {
             const clientId = secrets.clientId || config?.clientId;
             const clientSecret = secrets.clientSecret;
@@ -700,6 +768,9 @@ export const oauthCallbackRoute = (
 
           await oauthStateClient.delete(oauthState.id);
 
+          // after the delete, so a failure there is logged once, as a failure
+          logEarsTokenExchange({ outcome: 'success', earsRequestId });
+
           recordConnectorAuth({
             phase: 'authorize',
             authType: connectorAuthType,
@@ -712,6 +783,12 @@ export const oauthCallbackRoute = (
         } catch (err) {
           // Log the underlying cause for operators; return a generic message to the client.
           routeLogger.error(`OAuth callback failed: ${getErrorMessage(err)}`);
+          // keep the id of an exchange that succeeded before a later step failed
+          logEarsTokenExchange({
+            outcome: 'failure',
+            earsRequestId,
+            ...getEarsErrorLogFields(err),
+          });
           if (err instanceof Error && err.stack) {
             routeLogger.debug(`OAuth callback error stack: ${err.stack}`);
           }
@@ -775,7 +852,9 @@ export const oauthCallbackScriptRoute = (router: IRouter<ActionsRequestHandlerCo
       path: OAUTH_CALLBACK_SCRIPT_PATH,
       security: DEFAULT_ACTION_ROUTE_SECURITY,
       options: {
+        spaceIsolated: false,
         access: 'public',
+        httpResponseLogRedact: true,
         availability: {
           since: '9.4.0',
         },

@@ -28,8 +28,10 @@ import type {
   HealthDiagnosticQueryStats,
 } from '../diagnostic/health_diagnostic_service.types';
 
+import { RISK_SCORE_PERFORMANCE_EVENT } from '../../entity_analytics/risk_score/maintainer/instrumentation/events';
 import { ENTITY_ANALYTICS_EVENTS } from './events/entity_analytics';
 import { SIEM_MIGRATIONS_EVENTS } from './events/siem_migrations';
+import { ENDPOINT_CONFIGURATION_TROUBLESHOOTING_DIAGNOSE_RUN_EVENT } from './events/endpoint_configuration_troubleshooting';
 import type {
   RuleBulkUpgradeTelemetry,
   RuleUpgradeTelemetry,
@@ -461,7 +463,7 @@ export type RiskScoreMaintainerSkipReason =
   | 'feature_disabled'
   | 'risk_engine_disabled'
   | 'reset_to_zero_disabled'
-  | 'lookup_empty'
+  | 'no_alias_groups'
   | 'resolution_disabled'
   | 'phase_not_available';
 export type RiskScoreMaintainerErrorKind =
@@ -477,6 +479,7 @@ export type RiskScoreMaintainerStage =
   | 'reset_to_zero';
 
 interface StageSummaryBase {
+  calculationRunId?: string;
   namespace: string;
   entityType: string;
   status: RiskScoreMaintainerStatus;
@@ -593,25 +596,39 @@ const riskScoreDistributionSchema = (
   };
 };
 
-export const RISK_SCORE_MAINTAINER_RUN_SUMMARY_EVENT: EventTypeOpts<{
+export interface RiskScoreRunSummaryEvent {
+  calculationRunId?: string;
   namespace: string;
   entityType: string;
   status: RiskScoreMaintainerStatus;
   skipReason?: RiskScoreMaintainerSkipReason;
   errorKind?: RiskScoreMaintainerErrorKind;
   durationMs: number;
+  totalWallTimeMs?: number;
   scoresWrittenTotal: number;
   scoresWrittenBase: number;
   scoresWrittenResolution: number;
   scoresWrittenResetToZero: number;
   pagesProcessed: number;
   lookupPrunedDocs: number;
+  resolutionTargetsCount?: number;
+  resolutionAliasesCount?: number;
   idBasedRiskScoringEnabled: boolean;
   baseScoreDistribution?: RiskScoreDistribution;
   resolutionScoreDistribution?: RiskScoreDistribution;
-}> = {
+}
+
+export const RISK_SCORE_MAINTAINER_RUN_SUMMARY_EVENT: EventTypeOpts<RiskScoreRunSummaryEvent> = {
   eventType: 'risk_score_maintainer_run_summary',
   schema: {
+    calculationRunId: {
+      type: 'keyword',
+      _meta: {
+        optional: true,
+        description:
+          'Correlation ID linking run_summary, stage_summary, and performance events from the same maintainer execution',
+      },
+    },
     namespace: { type: 'keyword', _meta: { description: 'Kibana space where scoring ran' } },
     entityType: { type: 'keyword', _meta: { description: 'Entity type scored (e.g. host, user)' } },
     status: { type: 'keyword', _meta: { description: 'Run outcome status' } },
@@ -624,6 +641,13 @@ export const RISK_SCORE_MAINTAINER_RUN_SUMMARY_EVENT: EventTypeOpts<{
       _meta: { optional: true, description: 'Bounded error category when status is error' },
     },
     durationMs: { type: 'long', _meta: { description: 'Run duration in milliseconds' } },
+    totalWallTimeMs: {
+      type: 'long',
+      _meta: {
+        optional: true,
+        description: 'Elapsed milliseconds from maintainer run start until this summary',
+      },
+    },
     scoresWrittenTotal: { type: 'long', _meta: { description: 'Total risk score docs written' } },
     scoresWrittenBase: {
       type: 'long',
@@ -645,6 +669,20 @@ export const RISK_SCORE_MAINTAINER_RUN_SUMMARY_EVENT: EventTypeOpts<{
       type: 'long',
       _meta: { description: 'Lookup docs pruned after reset-to-zero cleanup' },
     },
+    resolutionTargetsCount: {
+      type: 'long',
+      _meta: {
+        optional: true,
+        description: 'Number of resolved target entities considered during resolution scoring',
+      },
+    },
+    resolutionAliasesCount: {
+      type: 'long',
+      _meta: {
+        optional: true,
+        description: 'Number of alias entities considered during resolution scoring',
+      },
+    },
     idBasedRiskScoringEnabled: {
       type: 'boolean',
       _meta: { description: 'Whether Entity Store dual-write was enabled' },
@@ -658,6 +696,14 @@ export const RISK_SCORE_MAINTAINER_STAGE_SUMMARY_EVENT: EventTypeOpts<RiskScoreM
   {
     eventType: 'risk_score_maintainer_stage_summary',
     schema: {
+      calculationRunId: {
+        type: 'keyword',
+        _meta: {
+          optional: true,
+          description:
+            'Correlation ID linking run_summary, stage_summary, and performance events from the same maintainer execution',
+        },
+      },
       namespace: { type: 'keyword', _meta: { description: 'Kibana space where scoring ran' } },
       entityType: {
         type: 'keyword',
@@ -2092,7 +2138,7 @@ export const createAssetCriticalityProcessedFileEvent = ({
   endTime,
 }: CreateAssetCriticalityProcessedFileEvent): [
   string,
-  AssetCriticalitySystemProcessedAssignmentFileEvent
+  AssetCriticalitySystemProcessedAssignmentFileEvent,
 ] => {
   const status = getUploadStatus(result);
 
@@ -2707,6 +2753,7 @@ export const events = [
   RISK_SCORE_EXECUTION_SUCCESS_EVENT,
   RISK_SCORE_EXECUTION_ERROR_EVENT,
   RISK_SCORE_EXECUTION_CANCELLATION_EVENT,
+  RISK_SCORE_PERFORMANCE_EVENT,
   RISK_SCORE_MAINTAINER_RUN_SUMMARY_EVENT,
   RISK_SCORE_MAINTAINER_STAGE_SUMMARY_EVENT,
   ASSET_CRITICALITY_SYSTEM_PROCESSED_ASSIGNMENT_FILE_EVENT,
@@ -2719,6 +2766,7 @@ export const events = [
   ENDPOINT_WORKFLOW_INSIGHTS_SCAN_TRIGGERED_EVENT,
   ENDPOINT_WORKFLOW_INSIGHTS_CREATED_EVENT,
   ENDPOINT_WORKFLOW_INSIGHTS_DISMISSED_EVENT,
+  ENDPOINT_CONFIGURATION_TROUBLESHOOTING_DIAGNOSE_RUN_EVENT,
   ANALYZER_CROSS_PROJECT_RENDER_EVENT,
   FIELD_RETENTION_ENRICH_POLICY_EXECUTION_EVENT,
   ENTITY_STORE_DATA_VIEW_REFRESH_EXECUTION_EVENT,

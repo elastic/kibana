@@ -14,14 +14,18 @@ import {
   EuiPopover,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
+import { BadgeLoadingLabel } from './badge_loading_label';
 import { getEmptyValue } from '../helpers';
 import { SEVERITY_COLORS, SEVERITY_LABELS, type InvestigationSeverityLevel } from './severity';
 
-const CHANGE_SEVERITY_LABEL = i18n.translate('xpack.alertzero.severityPicker.changeSeverity', {
-  defaultMessage: 'Change severity',
-});
+const CHANGE_SEVERITY_LABEL = i18n.translate(
+  'xpack.agenticInvestigations.severityPicker.changeSeverity',
+  {
+    defaultMessage: 'Change severity',
+  }
+);
 
-const NOT_SET_LABEL = i18n.translate('xpack.alertzero.severityPicker.notSet', {
+const NOT_SET_LABEL = i18n.translate('xpack.agenticInvestigations.severityPicker.notSet', {
   defaultMessage: 'Not set',
 });
 
@@ -90,15 +94,19 @@ export const SeverityPicker: React.FC<SeverityPickerProps> = ({
 
   const badge = (
     <EuiBadge
-      iconType="chevronSingleDown"
+      iconType={isLoading ? undefined : 'chevronSingleDown'}
       iconSide="right"
-      onClick={isLoading ? () => {} : togglePopover}
+      onClick={togglePopover}
       onClickAriaLabel={CHANGE_SEVERITY_LABEL}
       color={color}
       data-test-subj={dataTestSubj}
-      style={isLoading ? { cursor: 'default', pointerEvents: 'none' } : undefined}
+      // Disabled while the change is applied: the shown value is not saved yet.
+      isDisabled={isLoading}
+      aria-busy={isLoading}
     >
-      {label}
+      <BadgeLoadingLabel isLoading={isLoading} data-test-subj={`${dataTestSubj}Loading`}>
+        {label}
+      </BadgeLoadingLabel>
     </EuiBadge>
   );
 

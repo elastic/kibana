@@ -8,188 +8,164 @@
 import type { estypes } from '@elastic/elasticsearch';
 import type { TransformPutTransformRequest } from '@elastic/elasticsearch/lib/api/types';
 import type { SyntheticsAvailabilityIndicator } from '@kbn/slo-schema';
-import { ALL_VALUE, is, syntheticsAvailabilityIndicatorSchemaZod } from '@kbn/slo-schema';
-import { getElasticsearchQueryOrThrow, TransformGenerator } from '.';
-import {
-  getSLOPipelineId,
-  getSLOTransformId,
-  SLI_DESTINATION_INDEX_NAME,
-  SYNTHETICS_DEFAULT_GROUPINGS,
-  SYNTHETICS_INDEX_PATTERN,
-} from '../../../common/constants';
-import { getSLOTransformTemplate } from '../../assets/transform_templates/slo_transform_template';
+import { ALL_VALUE, is, syntheticsAvailabilityIndicatorSchema } from '@kbn/slo-schema';
+import { SYNTHETICS_DEFAULT_GROUPINGS, SYNTHETICS_INDEX_PATTERN } from '../../../common/constants';
 import type { SLODefinition } from '../../domain/models';
 import { InvalidTransformError } from '../../errors';
-import { getFilterRange, getTimesliceTargetComparator } from './common';
+import { getElasticsearchQueryOrThrow, getFilterRange } from './common';
+import type { RollupTransformContext } from './transform_generator';
+import {
+  buildCommonGroupBy,
+  buildCommonRuntimeMappings,
+  buildIsGoodSliceAgg,
+  buildRollupTransform,
+  getIndicatorDataView,
+} from './transform_generator';
 
-export class SyntheticsAvailabilityTransformGenerator extends TransformGenerator {
-  public async getTransformParams(slo: SLODefinition): Promise<TransformPutTransformRequest> {
-    if (!is(syntheticsAvailabilityIndicatorSchemaZod, slo.indicator)) {
-      throw new InvalidTransformError(`Cannot handle SLO of indicator type: ${slo.indicator.type}`);
-    }
-
-    return getSLOTransformTemplate(
-      this.buildTransformId(slo),
-      this.buildDescription(slo),
-      await this.buildSource(slo, slo.indicator),
-      this.buildDestination(slo),
-      this.buildGroupBy(slo, slo.indicator),
-      this.buildAggregations(slo),
-      this.buildSettings(slo, this.isServerless ? '@timestamp' : 'event.ingested'),
-      slo,
-      this.getProjectRouting(slo)
-    );
+export const generateSyntheticsAvailabilityTransform = async (
+  slo: SLODefinition,
+  ctx: RollupTransformContext
+): Promise<TransformPutTransformRequest> => {
+  if (!is(syntheticsAvailabilityIndicatorSchema, slo.indicator)) {
+    throw new InvalidTransformError(`Cannot handle SLO of indicator type: ${slo.indicator.type}`);
   }
 
-  private buildTransformId(slo: SLODefinition): string {
-    return getSLOTransformId(slo.id, slo.revision);
-  }
+  return buildRollupTransform(slo, ctx, {
+    source: await buildSource(slo, slo.indicator, ctx),
+    groupBy: buildGroupBy(slo, slo.indicator),
+    aggregations: buildAggregations(slo),
+    syncFallbackField: ctx.isServerless ? '@timestamp' : 'event.ingested',
+  });
+};
 
-  private buildGroupBy(slo: SLODefinition, indicator: SyntheticsAvailabilityIndicator) {
-    // These are the group by fields that will be used in `groupings` key
-    // in the summary and rollup documents. For Synthetics, we want to use the
-    // user-readable `monitor.name` and `observer.geo.name` fields by default,
-    // unless otherwise specified by the user.
-    const flattenedGroupBy = [slo.groupBy].flat().filter((value) => !!value);
-    const groupings =
-      flattenedGroupBy.length && !flattenedGroupBy.includes(ALL_VALUE)
-        ? slo.groupBy
-        : SYNTHETICS_DEFAULT_GROUPINGS;
+const buildGroupBy = (slo: SLODefinition, indicator: SyntheticsAvailabilityIndicator) => {
+  // These are the group by fields that will be used in `groupings` key
+  // in the summary and rollup documents. For Synthetics, we want to use the
+  // user-readable `monitor.name` and `observer.geo.name` fields by default,
+  // unless otherwise specified by the user.
+  const flattenedGroupBy = [slo.groupBy].flat().filter((value) => !!value);
+  const groupings =
+    flattenedGroupBy.length && !flattenedGroupBy.includes(ALL_VALUE)
+      ? slo.groupBy
+      : SYNTHETICS_DEFAULT_GROUPINGS;
 
-    const hasTags =
-      !indicator.params.tags?.find((param) => param.value === ALL_VALUE) &&
-      indicator.params.tags?.length;
-    const hasProjects =
-      !indicator.params.projects?.find((param) => param.value === ALL_VALUE) &&
-      indicator.params.projects?.length;
-    const hasMonitorIds =
-      !indicator.params.monitorIds?.find((param) => param.value === ALL_VALUE) &&
-      indicator.params.monitorIds?.length;
-    const includesDefaultGroupings =
-      groupings.includes('monitor.name') && groupings.includes('observer.geo.name');
-    // These groupBy fields must match the fields from the source query, otherwise
-    // the transform will create permutations for each value present in the source.
-    // E.g. if environment is not specified in the source query, but we include it in the groupBy,
-    // we'll output documents for each environment value
-    const extraGroupByFields = {
-      /* additional fields needed to hyperlink back to the Synthetics app when
-       * grouping by monitor.name and observer.geo.name.
-       * `monitor.name` and `observer.geo.name` are the labels, while
-       * observer.name and config_id are the values. We need the values
-       * to build a URL back to Synthetics */
-      ...(includesDefaultGroupings && {
-        'observer.name': { terms: { field: 'observer.name' } },
-        'observer.geo.name': { terms: { field: 'observer.geo.name' } },
-        'monitor.config_id': { terms: { field: 'config_id' } },
-        'monitor.name': { terms: { field: 'monitor.name' } },
-      }),
-      ...(hasMonitorIds && { 'monitor.id': { terms: { field: 'monitor.id' } } }),
-      ...(hasTags && {
-        tags: { terms: { field: 'tags' } },
-      }),
-      ...(hasProjects && {
-        'monitor.project.id': { terms: { field: 'monitor.project.id' } },
-      }),
-    };
+  const hasTags =
+    !indicator.params.tags?.find((param) => param.value === ALL_VALUE) &&
+    indicator.params.tags?.length;
+  const hasProjects =
+    !indicator.params.projects?.find((param) => param.value === ALL_VALUE) &&
+    indicator.params.projects?.length;
+  const hasMonitorIds =
+    !indicator.params.monitorIds?.find((param) => param.value === ALL_VALUE) &&
+    indicator.params.monitorIds?.length;
+  const includesDefaultGroupings =
+    groupings.includes('monitor.name') && groupings.includes('observer.geo.name');
+  // These groupBy fields must match the fields from the source query, otherwise
+  // the transform will create permutations for each value present in the source.
+  // E.g. if environment is not specified in the source query, but we include it in the groupBy,
+  // we'll output documents for each environment value
+  const extraGroupByFields = {
+    /* additional fields needed to hyperlink back to the Synthetics app when
+     * grouping by monitor.name and observer.geo.name.
+     * `monitor.name` and `observer.geo.name` are the labels, while
+     * observer.name and config_id are the values. We need the values
+     * to build a URL back to Synthetics */
+    ...(includesDefaultGroupings && {
+      'observer.name': { terms: { field: 'observer.name' } },
+      'observer.geo.name': { terms: { field: 'observer.geo.name' } },
+      'monitor.config_id': { terms: { field: 'config_id' } },
+      'monitor.name': { terms: { field: 'monitor.name' } },
+    }),
+    ...(hasMonitorIds && { 'monitor.id': { terms: { field: 'monitor.id' } } }),
+    ...(hasTags && {
+      tags: { terms: { field: 'tags' } },
+    }),
+    ...(hasProjects && {
+      'monitor.project.id': { terms: { field: 'monitor.project.id' } },
+    }),
+  };
 
-    return this.buildCommonGroupBy(
-      { ...slo, groupBy: groupings },
-      '@timestamp',
-      extraGroupByFields
-    );
-  }
+  return buildCommonGroupBy({ ...slo, groupBy: groupings }, '@timestamp', extraGroupByFields);
+};
 
-  private async buildSource(slo: SLODefinition, indicator: SyntheticsAvailabilityIndicator) {
-    const dataView = await this.getIndicatorDataView(indicator.params.dataViewId);
-    const queryFilter: estypes.QueryDslQueryContainer[] = [
-      { term: { 'summary.final_attempt': true } },
-      { term: { 'meta.space_id': this.spaceId } },
-      getFilterRange(slo, '@timestamp', this.isServerless),
-    ];
-    const { monitorIds, tags, projects } = buildParamValues({
-      monitorIds: indicator.params.monitorIds || [],
-      tags: indicator.params.tags || [],
-      projects: indicator.params.projects || [],
+const buildSource = async (
+  slo: SLODefinition,
+  indicator: SyntheticsAvailabilityIndicator,
+  ctx: RollupTransformContext
+) => {
+  const dataView = await getIndicatorDataView(ctx.dataViewsService, indicator.params.dataViewId);
+  const queryFilter: estypes.QueryDslQueryContainer[] = [
+    { term: { 'summary.final_attempt': true } },
+    { term: { 'meta.space_id': ctx.spaceId } },
+    getFilterRange(slo, '@timestamp', ctx.isServerless),
+  ];
+  const { monitorIds, tags, projects } = buildParamValues({
+    monitorIds: indicator.params.monitorIds || [],
+    tags: indicator.params.tags || [],
+    projects: indicator.params.projects || [],
+  });
+
+  if (!monitorIds.includes(ALL_VALUE) && monitorIds.length) {
+    queryFilter.push({
+      terms: {
+        'monitor.id': monitorIds,
+      },
     });
-
-    if (!monitorIds.includes(ALL_VALUE) && monitorIds.length) {
-      queryFilter.push({
-        terms: {
-          'monitor.id': monitorIds,
-        },
-      });
-    }
-
-    if (!tags.includes(ALL_VALUE) && tags.length) {
-      queryFilter.push({
-        terms: {
-          tags,
-        },
-      });
-    }
-
-    if (!projects.includes(ALL_VALUE) && projects.length) {
-      queryFilter.push({
-        terms: {
-          'monitor.project.id': projects,
-        },
-      });
-    }
-
-    if (!!indicator.params.filter) {
-      queryFilter.push(getElasticsearchQueryOrThrow(indicator.params.filter, dataView));
-    }
-
-    return {
-      index: SYNTHETICS_INDEX_PATTERN,
-      runtime_mappings: this.buildCommonRuntimeMappings(dataView),
-      query: {
-        bool: {
-          filter: queryFilter,
-        },
-      },
-    };
   }
 
-  private buildDestination(slo: SLODefinition) {
-    return {
-      pipeline: getSLOPipelineId(slo.id, slo.revision),
-      index: SLI_DESTINATION_INDEX_NAME,
-    };
+  if (!tags.includes(ALL_VALUE) && tags.length) {
+    queryFilter.push({
+      terms: {
+        tags,
+      },
+    });
   }
 
-  private buildAggregations(slo: SLODefinition) {
-    return {
-      'slo.numerator': {
-        filter: {
-          term: {
-            'monitor.status': 'up',
-          },
-        },
+  if (!projects.includes(ALL_VALUE) && projects.length) {
+    queryFilter.push({
+      terms: {
+        'monitor.project.id': projects,
       },
-      'slo.denominator': {
-        filter: {
-          term: {
-            'summary.final_attempt': true,
-          },
-        },
-      },
-      ...(slo.budgetingMethod === 'timeslices' && {
-        'slo.isGoodSlice': {
-          bucket_script: {
-            buckets_path: {
-              goodEvents: 'slo.numerator>_count',
-              totalEvents: 'slo.denominator>_count',
-            },
-            script: `if (params.totalEvents == 0) { return 1 } else { return params.goodEvents / params.totalEvents ${getTimesliceTargetComparator(
-              slo.objective.timesliceTarget!
-            )} ${slo.objective.timesliceTarget} ? 1 : 0 }`,
-          },
-        },
-      }),
-    };
+    });
   }
-}
+
+  if (!!indicator.params.filter) {
+    queryFilter.push(getElasticsearchQueryOrThrow(indicator.params.filter, dataView));
+  }
+
+  return {
+    index: SYNTHETICS_INDEX_PATTERN,
+    runtime_mappings: buildCommonRuntimeMappings(dataView),
+    query: {
+      bool: {
+        filter: queryFilter,
+      },
+    },
+  };
+};
+
+const buildAggregations = (slo: SLODefinition) => {
+  return {
+    'slo.numerator': {
+      filter: {
+        term: {
+          'monitor.status': 'up',
+        },
+      },
+    },
+    'slo.denominator': {
+      filter: {
+        term: {
+          'summary.final_attempt': true,
+        },
+      },
+    },
+    ...buildIsGoodSliceAgg(slo, {
+      goodEventsPath: 'slo.numerator>_count',
+      totalEventsPath: 'slo.denominator>_count',
+    }),
+  };
+};
 
 export const buildParamValues = (
   params: Record<string, Array<{ label: string; value: string }>>

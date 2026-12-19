@@ -8,6 +8,7 @@
  */
 
 export { runCheckJestConfigsCli } from './src/run_check_jest_configs_cli';
+export { runJestImportReportCli } from './src/import_report/run_jest_import_report_cli';
 
 export { runJest } from './src/run';
 export {
@@ -20,6 +21,7 @@ export {
 export type { JestConfigResult, JestValidationResult } from './src/run_contract';
 
 export { runJestAll } from './src/run_all';
+export { runMoonJestProject } from './src/run_moon_project';
 
 export { runJestNegative, NEGATIVE_SCENARIOS, evaluateScenario } from './src/run_negative';
 export type { NegativeScenario, ScenarioEvaluation, ScenarioOutcome } from './src/run_negative';
@@ -31,3 +33,6 @@ export {
   JEST_CONFIG_NAMES,
 } from './src/run_jest_via_moon';
 export type { MoonJestResult, MoonJestTaskResult, JestFailedTest } from './src/run_jest_via_moon';
+
+export { escapeCdata, XmlElement } from './src/xml';
+export { getJunitReportPath, getUniqueJunitReportPath } from './src/report_path';

@@ -67,10 +67,10 @@ node scripts/evals init
 
 #### Loading datasets from Golden Cluster
 
-Use `--datasets-profile` when dataset credentials should come from the shared golden cluster:
+Use `--evaluations-kbn-profile` when the Kibana holding datasets, scores and results should come from the shared golden cluster:
 
 ```bash
-node scripts/evals start --suite agent-builder --datasets-profile dev-vault
+node scripts/evals start --suite agent-builder --evaluations-kbn-profile dev-vault
 ```
 
 #### Filtering, model selection, judge, repetitions, concurrency
@@ -85,7 +85,7 @@ node scripts/evals start --suite agent-builder --concurrency 8
 
 `--concurrency` (or `EVAL_CONCURRENCY`) sets how many examples each experiment runs at once. It falls back to the `concurrency` passed to `createPlaywrightEvalsConfig`, then 5. A spec that passes its own `concurrency` to `runExperiment` still wins, and the run logs a warning when that overrides the value you asked for. Server-side limits such as Task Manager capacity stay with the suite's Scout config set.
 
-> **Rate limits:** Concurrent LLM calls are roughly workers × concurrency. Connectors such as EIS and OpenRouter enforce requests-per-minute limits, so a high `--concurrency` can cause 429 (rate limit) errors. If they occur, reduce `--concurrency` or set `KBN_EVALS_HTTP_RETRIES` to retry `fetch` requests (off by default).
+> **Rate limits:** Concurrent LLM calls are roughly workers × concurrency. Connectors such as EIS and the LLM Gateway enforce requests-per-minute limits, so a high `--concurrency` can cause 429 (rate limit) errors. If they occur, reduce `--concurrency` or set `KBN_EVALS_HTTP_RETRIES` to retry `fetch` requests (off by default).
 
 #### Advanced options
 
@@ -190,13 +190,27 @@ Add GitHub labels to trigger evals in PR CI:
 | Label                         | Effect                                                            |
 | ----------------------------- | ----------------------------------------------------------------- |
 | `evals:<suite-id>`            | Run a specific suite                                              |
-| `evals:all`                   | Run all suites                                                    |
+| `evals:all`                   | Run all suites, except those with `"excludeFromEvalsAll": true`   |
 | `models:<model-group>`        | Select model(s) to evaluate (required -- evals skip without this) |
 | `models:judge:<connector-id>` | Override the judge connector                                      |
 | `models:weekly-eis-models`    | Per-suite EIS model alias (resolves from `evals.suites.json`)     |
 | `evals:skip-<suite-id>`       | Skip a suite, e.g. `evals:skip-smoke-tests`                       |
+| `evals:skip`                  | Skip every suite that [requires an evals decision](#requiring-an-evals-decision-on-prs) |
+| `evals:accept-regression`     | Merge despite a [regression gate](#regression-gate) failure       |
 
-Model groups follow the pattern `eis/<modelId>` for EIS or `openrouter/<provider>-<model>` for OpenRouter.
+Model groups follow the pattern `eis/<modelId>` for EIS or `llm-gateway/<model>` for the LLM Gateway (a `/` in the model name becomes `-`).
+
+A step that uses an LLM Gateway model or judge gets one gateway token when it starts, and the token lasts about an hour. When the step runs longer than that, the gateway requests fail with `401`.
+
+A suite whose results are only comparable under one fixed judge (e.g. one scored against a pinned baseline) can set `defaultJudge` to a judge connector id in its `evals.suites.json` entry:
+
+```json
+"defaultJudge": "eis-abc-1"
+```
+
+The judge is resolved in this order: `models:judge:` label (locally `--evaluation-connector-id`, then `EVAL_CONNECTOR_ID`), then the suite's `defaultJudge`, then the Vault `evaluationConnectorId`.
+
+`defaultJudge` applies to PR (label-triggered) runs and the local CLI. Weekly and on-demand runs go straight to `run_suite.sh`, where the Vault default is already exported, so they use `EVAL_CONNECTOR_ID` or the Vault default and ignore the `defaultJudge`.
 
 PRs touching the eval framework get `evals:smoke-tests` automatically
 ([`.github/paths-labeller.yml`](../../../../../.github/paths-labeller.yml)). Add
@@ -206,6 +220,110 @@ When the labels match, PR CI triggers the dedicated
 [`kibana-evals-pr-llm-evals`](https://buildkite.com/elastic/kibana-evals-pr-llm-evals) pipeline. Results
 surface on the PR as a separate `kibana-evals` commit status — open its build for per-suite/per-model
 results and triage.
+
+Every run logs a link to its experiments in the evals UI
+(`/app/management/ai/evals/experiments/<experiment-id>?execution_id=<execution-id>`) after the
+score table. The link points at the Kibana that received the scores: `EVAL_KBN_URL` when set
+(by CI, `--evaluations-kbn-url`, or the evaluations-kbn profile's `evaluationsKbn.url`; `dev-vault` and a
+synced `config.json` point it at the golden cluster), otherwise the Kibana Scout ran against. On Buildkite (PR, weekly and on-demand builds) the same
+links are added to a `kbn-evals-experiments-<suite>` build annotation, one row per model and
+shard, so they show at the top of the build. Logged URLs never include credentials.
+
+#### Requiring an evals decision on PRs
+
+A suite can make PRs that touch its code decide whether to run its evals. Add
+`requireDecisionOnPaths` and `defaultModelGroups` to its
+[`evals.suites.json`](../../../../../.buildkite/pipelines/evals/evals.suites.json) entry:
+
+```json
+"defaultModelGroups": ["eis/anthropic-claude-5.5-sonnet"],
+"requireDecisionOnPaths": {
+  "include": ["x-pack/solutions/my_solution/plugins/my_plugin/server/**"],
+  "exclude": ["**/*.test.ts", "x-pack/solutions/my_solution/plugins/my_plugin/server/routes/**"]
+}
+```
+
+A matching PR gets a failing `evals gate` check until it has `evals:<suite-id>` (run) or
+`evals:skip` (skip every gated suite; doesn't affect `smoke-tests`). A run label counts if it's added
+before the PR's Kibana build finishes; after that, push or comment `/ci`.
+
+Include whole plugins and exclude only folders that don't change agent behaviour, so new folders are
+gated by default. Config tests fail if an include matches nothing or an exclude hides a prompt file.
+`**` skips dot folders and dotfiles, so list those separately. When you opt in, add a few real paths
+to [`evals_gate_scenarios.test.ts`](../../../../../.buildkite/pipelines/evals/evals_gate_scenarios.test.ts).
+See [Nightshift Investigations](../../../../solutions/observability/packages/kbn-evals-suite-nightshift-investigations/README.md#pr-evals-gate)
+for a worked example.
+
+##### Regression gate
+
+To also block merging on a regression, add `regressionGate` with one pre-registered metric:
+
+```json
+"regressionGate": {
+  "dataset": "my-golden-dataset",
+  "evaluator": "goal_pass",
+  "minAbsoluteDrop": 0.1,
+  "alpha": 0.05,
+  "maxBaselineAgeDays": 3
+}
+```
+
+The run is compared with the latest `main` baseline for the suite's first default model. It fails the
+`evals gate` check only if the metric drops by at least `minAbsoluteDrop` with p < `alpha`; fix it or
+add `evals:accept-regression` (`evals:skip` doesn't clear a regression on the same commit). A missing
+or stale baseline, too few examples, or an infra failure counts as inconclusive and never fails it.
+Other evaluators stay advisory. The check isn't required yet, so a failing verdict doesn't stop a
+merge on its own.
+
+A gated suite runs on every push, and the check only accepts a verdict measured on the head commit.
+`models:*` labels add to the default model rather than replace it.
+
+##### Pinned-baseline regression report
+
+> **Experimental**: `regressionReportGates` and `--report-gates` are a temporary path and
+> will be replaced by an extended `regressionGate`
+> ([elastic/search-team#17503](https://github.com/elastic/search-team/issues/17503)). Do not
+> adopt them in new suites; a suite cannot carry both configs. `--baseline-pinned` and the
+> pinning workflow below are not affected by that change.
+
+A regression suite can compare PR runs against a pinned baseline instead of the latest run on
+`main`: an immutable snapshot of one blessed execution's scores, stored on the evaluations
+cluster. Set `pinnedBaseline` on the suite entry, and optionally `regressionReportGates` to
+supply the report thresholds (without it the CLI's built-in placeholders apply):
+
+```json
+"pinnedBaseline": true,
+"regressionReportGates": {
+  "defaults": { "failRelativeChange": 0.15, "warnRelativeChange": 0.08, "alpha": 0.05 },
+  "evaluators": { "Factuality": { "warnRelativeChange": 0.05 } }
+}
+```
+
+The PR comment then opens with a report-only verdict over every (dataset, evaluator) slice:
+fail on a significant worsening of at least `failRelativeChange` of the baseline mean, warn at
+`warnRelativeChange` or on any significant worsening. Unlike the merge gate above, the report
+never blocks a PR. The thresholds are placeholders until the suite's noise floor is measured.
+
+**Who pins, and how.** A baseline exists per (suite, task model) and is only created or moved
+deliberately:
+
+- The scheduled baseline pipeline runs the suite with `EVAL_PIN_BASELINE=1`, which pins the
+  run's scores after a clean export (`run_suite.sh` refuses filtered, sharded, or
+  export-incomplete runs).
+- A suite owner can pin a specific green run by hand:
+  `node scripts/evals ext pin-baseline --suite <suite-id> --execution-id <bk-BUILD::suite::model> --reason "..."`
+  (needs `EVAL_KBN_URL`/`EVAL_KBN_API_KEY` for the evaluations cluster and the `manage_evals`
+  privilege). Pass `--expect-scores <n>` to refuse the pin unless the baseline holds exactly
+  that many scores.
+- Pinning an already-pinned execution re-promotes its stored snapshot: that is the rollback
+  path after a bad pin.
+
+Until a baseline is pinned for each of the suite's models, a PR that runs the suite (its
+own label, or `evals:all`) gets an informational "No pinned baseline" note instead of a
+comparison. Seed the baselines before flipping `pinnedBaseline` on; `agent-builder-regression`
+shipped with the flag on accepting that window, because the owner seeds its baselines as
+soon as the registry routes deploy and nothing consumes the suite's comparisons until the
+suite is announced.
 
 #### Per-spec model groups
 
@@ -229,20 +347,34 @@ fewer models, list it under `specModelGroups` in
 - Every model in `specModelGroups` must be in `weeklyEisModelGroups`, and every model there must
   be in the weekly step's `EVAL_MODEL_GROUPS` in `llm_evals.yml`. Both are checked in PR CI. The
   weekly run requests `EVAL_MODEL_GROUPS`; EIS provisions every model it discovers.
-- `shards` are unrelated. They decide which specs share a CI step, not which models run.
+- `shards` are unrelated. They decide which specs share a CI step, not which models run. A shard
+  can also set `judge` to an evaluation connector id (for example `"judge": "eis-openai-gpt-5-4"`)
+  to pin the judge for its steps only; shards without one keep the suite-wide judge.
 - Only the weekly run (`KBN_EVALS_WEEKLY=1`) applies this. PR and on-demand runs still run every
   model against every spec.
+
+On every run, a suite's fanout steps share one Buildkite concurrency group across builds, limited
+to `fanoutConcurrency` steps at once (4 when unset):
+
+- A shard can set `concurrencyGroup` to a key of the suite's `concurrencyGroups` (for example
+  `"concurrencyGroups": { "sandbox-heavy": 2 }`) to count against that limit instead, so expensive
+  shards can be capped without holding back the rest. A step that runs every spec (a grep run, or a
+  suite without shards) takes the group with the lowest limit.
+- `stepTimeoutInMinutes` bounds each fanout step (120 when unset); `shardStepTimeoutInMinutes`, when
+  set, bounds a one-shard step instead.
+- A shard id of the form `<base>-<index>-of-<count>` marks slices of one shard. Every slice lists
+  the same spec files, and the suite reads its part from the id.
 
 `spec_model_groups.test.js` fails PR CI if an entry points at a missing file, lists a file twice,
 names a model outside the weekly list, or leaves a spec on disk unlisted.
 
 **Preview the fanout locally.** `get_fanout_matrix.js` prints one `{ connectorId, shardId,
-specFiles }` line per CI step. It needs an endpoint for every weekly model, so fake them from the
+specFiles, judge?, concurrencyGroup? }` line per CI step. It needs an endpoint for every weekly model, so fake them from the
 suite config. Drop `KBN_EVALS_WEEKLY=1` to see the PR / on-demand fanout.
 
 ```bash
 CI=x-pack/platform/packages/shared/kbn-evals/scripts/ci
-export EVAL_SUITE_INFO="$(node $CI/get_suite_info.js significant-events)"
+export EVAL_SUITE_INFO="$(node $CI/get_suite_info.js nightshift-investigations)"
 export EVAL_MODEL_GROUPS="$(jq -r '.weeklyEisModelGroups | join(",")' <<<"$EVAL_SUITE_INFO")"
 export KIBANA_TESTING_INFERENCE_ENDPOINTS="$(jq -c '[.weeklyEisModelGroups[] | ltrimstr("eis/")]
   | map({ key: ("eis-" + gsub("[^a-zA-Z0-9]+"; "-")), value: { provider: "elastic", providerConfig: { model_id: . } } })
@@ -251,10 +383,10 @@ KBN_EVALS_WEEKLY=1 node $CI/get_fanout_matrix.js
 ```
 
 **Run it on real agents.** Start an [on-demand build](#13-on-demand-evals-buildkite) with
-`KBN_EVALS_WEEKLY=1` in the build environment. `KBN_EVALS_WEEKLY` also makes the notify step post
-to the suite's team Slack channel, so build from a branch name in `elastic/kibana` (not
-`refs/pull/<N>/head`) and leave `EVAL_SLACK_NOTIFICATION_CHANNEL` unset. Then no notify step is
-created.
+`KBN_EVALS_WEEKLY=1` in the build environment, from any branch other than `main`. On `main`,
+`KBN_EVALS_WEEKLY` makes the notify step post to the suite's team Slack channel, whether the run
+passes or fails. A build on another branch never posts to Slack; on `refs/pull/<N>/head` a failure
+is still posted as a comment on that PR.
 
 ---
 
@@ -269,7 +401,7 @@ Run a suite on any branch without a PR:
 | Variable                          | Required           | Description                                                                                                  |
 | --------------------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------ |
 | `EVAL_SUITE_ID`                   | yes                | Suite id from `evals.suites.json`. Comma-separate to run several suites                                      |
-| `EVAL_MODEL_GROUPS`               | yes                | Comma-separated model groups, e.g. `eis/openai-gpt-5.4,openrouter/openai-gpt-5.4`                            |
+| `EVAL_MODEL_GROUPS`               | yes                | Comma-separated model groups, e.g. `eis/openai-gpt-5.4,llm-gateway/gemini-3.7-flash`                         |
 | `EVAL_INCLUDE_EIS_MODELS`         | for `eis/*` models | Set to `1` when using EIS models or an EIS judge                                                             |
 | `EVAL_CONNECTOR_ID`               | no                 | LLM-as-judge connector override                                                                              |
 | `EVAL_SERVER_CONFIG_SET`          | some suites        | From `serverConfigSet` in `evals.suites.json`                                                                |
@@ -349,7 +481,7 @@ Give the suite its own Vault secret with `vaultSecret`, so rotating its credenti
 | No `vaultSecret` (any place) | The general config (`--profile` config locally, `KBN_EVALS_CONFIG_B64` in CI)                 |
 
 CI forwards the initial hook input as `KBN_EVALS_SCOUT_HOOK_CONFIG_B64`. The native `evals run`
-command reuses it when no datasets profile is selected, so both hook invocations see the same
+command reuses it when no evaluations-kbn profile is selected, so both hook invocations see the same
 suite secret without another Vault read. Explicit profiles retain their own configuration.
 
 Manage the secret with the Vault scripts' `--suite` flag, which keeps the local copy in a gitignored `vault/config.json` next to the suite's `playwright.config.ts` (copy `vault/config.example.json` to start):
@@ -509,11 +641,15 @@ You can use these as-is or build your own directly in the suite.
 
 #### LLM-as-a-judge
 
-Set `--judge` to select which model judges results. Judge evaluators receive the judge connector automatically.
+Judge evaluators receive the judge connector automatically. Without `--judge`, the [default judge](#default-judge) is used; set `--judge` to pick another model.
 
 ```bash
 node scripts/evals start --suite agent-builder --judge eis-claude-4-5-sonnet
 ```
+
+#### Default judge
+
+Without `--judge` / `EVAL_CONNECTOR_ID`, the judge comes from `evaluationConnectorId` in the profile config (`dev-vault`, or a `config.<profile>.json` synced from Vault). Profiles without it, such as `local`, still prompt (or fail without a TTY).
 
 #### Selecting evaluators at runtime
 
@@ -568,6 +704,8 @@ const result = await replaySnapshot({
 
 Set `GCS_CREDENTIALS` (full JSON service account string) before starting Scout so Elasticsearch can access GCS repositories.
 
+To read a single file from GCS in the eval itself, such as judge reference material that is not a dataset of examples, use `readGcsObject('gs://<bucket>/<object>')`. It reads with the same `GCS_CREDENTIALS` service account (read-only scope) and returns the object as text; pin and validate what you read, as the Nightshift ORCA rubrics do (`orca/rubrics.ts` in `kbn-evals-suite-nightshift-investigations`).
+
 ### Dataplex (optional)
 
 Register snapshot datasets in Dataplex for discoverability. Aspects YAML files live in `snapshots/dataplex/<team>/`.
@@ -599,16 +737,16 @@ Model definitions come from two sources:
     "taskType": "chat_completion",
     "providerConfig": { "model_id": "anthropic-claude-sonnet-4-6" }
   },
-  "openrouter-openai-gpt-4o": {
-    "name": "OpenRouter openai/gpt-4o",
-    "inferenceId": "openrouter-openai-gpt-4o",
+  "llm-gateway-gemini-3-7-flash": {
+    "name": "LLM Gateway gemini-3.7-flash",
+    "inferenceId": "llm-gateway-gemini-3-7-flash",
     "provider": "openai",
     "taskType": "chat_completion",
     "providerConfig": {
-      "model_id": "openai/gpt-4o",
-      "url": "https://openrouter.ai/api/v1/chat/completions"
+      "model_id": "gemini-3.7-flash",
+      "url": "https://llm.idea.elastichosting.ai/v1/chat/completions"
     },
-    "secrets": { "providerSecrets": { "api_key": "<api key>" } }
+    "secrets": { "providerSecrets": { "api_key": "<gateway token>" } }
   }
 }
 ```
@@ -617,35 +755,35 @@ Model definitions come from two sources:
 
 **deprecated `.gen-ai` stack connector**, `.gen-ai` definitions are no longer recognized as LLM definitions.
 
-Preferred replacement: an inference endpoint definition in `KIBANA_TESTING_INFERENCE_ENDPOINTS` (see the `openrouter-openai-gpt-4o` entry above). If you would rather keep the model in `kibana.dev.yml`, use a preconfigured `.inference` stack connector, Kibana creates the underlying endpoint at startup and evals reuses the preconfigured connector:
+Preferred replacement: an inference endpoint definition in `KIBANA_TESTING_INFERENCE_ENDPOINTS` (see the `llm-gateway-gemini-3-7-flash` entry above). If you would rather keep the model in `kibana.dev.yml`, use a preconfigured `.inference` stack connector, Kibana creates the underlying endpoint at startup and evals reuses the preconfigured connector:
 
 ```yaml
 # Before
 xpack.actions.preconfigured:
-  my-gpt:
-    name: My GPT
+  my-haiku:
+    name: My Haiku
     actionTypeId: .gen-ai
     config:
-      apiUrl: https://openrouter.ai/api/v1/chat/completions
-      defaultModel: openai/gpt-4o
+      apiUrl: https://llm.idea.elastichosting.ai/v1/chat/completions
+      defaultModel: gemini-3.7-flash
     secrets:
       apiKey: '<api key>'
 
 # After
 xpack.actions.preconfigured:
-  openrouter-openai-gpt-4o:
-    name: OpenRouter openai/gpt-4o
+  llm-gateway-gemini-3-7-flash:
+    name: LLM Gateway gemini-3.7-flash
     actionTypeId: .inference
     config:
       provider: openai
       taskType: chat_completion
-      inferenceId: openrouter-openai-gpt-4o
+      inferenceId: llm-gateway-gemini-3-7-flash
       providerConfig:
-        model_id: openai/gpt-4o
-        url: https://openrouter.ai/api/v1/chat/completions
+        model_id: gemini-3.7-flash
+        url: https://llm.idea.elastichosting.ai/v1/chat/completions
     secrets:
       providerSecrets:
-        api_key: '<api key>'
+        api_key: '<gateway token>'
 ```
 
 ### Automated label sync
@@ -656,6 +794,8 @@ xpack.actions.preconfigured:
 - **On demand** -- add `ci:sync-model-labels` label to any PR
 
 Stale labels are renamed to `deprecated:models:*` (kept for historical record).
+
+The LLM Gateway labels (`models:llm-gateway/*` and `models:judge:llm-gateway/*`) only sync from the weekly pipeline. Listing gateway models needs a token, and the identity provider only gives one to the `kibana-evals` pipelines, not to `kibana-pull-request`. In a sync started with `ci:sync-model-labels` the token request is rejected and the log shows the error. The sync then updates the EIS labels only and does not rename stale labels, so existing gateway labels are kept.
 
 ### CI ops
 
@@ -674,6 +814,8 @@ Update Vault config:
 | `dev`     | `secret/kibana-issues/dev/kbn-evals/golden` | `--profile dev-vault`   |
 
 Log in to the matching Vault first; the scripts print the login command if your token is missing or expired. `--vault ci-prod` ignores `VAULT_ADDR`; set `KBN_EVALS_CI_PROD_VAULT_ADDR` to override its address.
+
+`llmGateway.models` lists the LLM Gateway model ids evals support. To run a new gateway model, add its id here first and upload the config. A requested model that is not in the list is skipped with a warning.
 
 ```bash
 # Sync scripts/vault/config.json from Vault, edit it, then upload it:

@@ -27,7 +27,6 @@ dependsOn:
   - '@kbn/observability-shared-plugin'
   - '@kbn/kibana-react-plugin'
   - '@kbn/shared-ux-link-redirect-app'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/slo-schema'
   - '@kbn/zod'
   - '@kbn/slo-shared-plugin'
@@ -36,6 +35,8 @@ dependsOn:
   - '@kbn/embeddable-plugin'
   - '@kbn/lens-plugin'
   - '@kbn/es-query'
+  - '@kbn/esql-utils'
+  - '@kbn/nightshift-investigations-plugin'
   - '@kbn/react-kibana-mount'
   - '@kbn/cases-plugin'
   - '@kbn/data-plugin'
@@ -134,6 +135,7 @@ dependsOn:
   - '@kbn/observability-agent-builder-plugin'
   - '@kbn/agent-builder-browser'
   - '@kbn/core-analytics-browser'
+  - '@kbn/core-http-common'
   - '@kbn/inspector-plugin'
   - '@kbn/zod-helpers'
   - '@kbn/core-spaces-common'
@@ -144,12 +146,15 @@ dependsOn:
   - '@kbn/app-header'
   - '@kbn/ui-callout'
   - '@kbn/slo-constants'
+  - '@kbn/kibana-utils-browser'
 tags:
   - plugin
   - prod
   - group-observability
   - private
   - jest-unit-tests
+  - jest-integration-tests
+  - scout-tests
 fileGroups:
   src:
     - common/**/*

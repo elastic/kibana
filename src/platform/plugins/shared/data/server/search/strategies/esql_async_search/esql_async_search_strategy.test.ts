@@ -7,8 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { firstValueFrom } from 'rxjs';
-import { KbnServerError } from '@kbn/kibana-utils-plugin/server';
+import { firstValueFrom, lastValueFrom, tap, toArray } from 'rxjs';
+import { KbnServerError } from '@kbn/kibana-utils-server';
 import { KbnSearchError } from '../../report_search_error';
 import { errors } from '@elastic/elasticsearch';
 import indexNotFoundException from '../../../../common/search/test_data/index_not_found_exception.json';
@@ -121,17 +121,16 @@ describe('ES|QL async search strategy', () => {
         expect(request).toHaveProperty('keep_alive', '60000ms');
       });
 
-      it('allows overriding keep_alive and wait_for_completion_timeout', async () => {
+      it('allows overriding keep_alive, and wait_for_completion_timeout via pollLength', async () => {
         mockAsyncQueryGet.mockResolvedValueOnce(mockAsyncResponse);
 
         const params = {
           query: 'from logs* | limit 10',
-          wait_for_completion_timeout: '10s',
           keep_alive: '5m',
         };
         const esSearch = await esqlAsyncSearchStrategyProvider(mockSearchConfig, mockLogger);
 
-        await esSearch.search({ id: 'foo', params }, {}, mockDeps).toPromise();
+        await esSearch.search({ id: 'foo', params }, { pollLength: '10s' }, mockDeps).toPromise();
 
         expect(mockAsyncQueryGet).toHaveBeenCalled();
         const request = mockAsyncQueryGet.mock.calls[0][0];
@@ -261,6 +260,109 @@ describe('ES|QL async search strategy', () => {
         expect(mockAsyncQuery).toHaveBeenCalled();
         expect(err).not.toBeUndefined();
         expect(mockAsyncQuery).toHaveBeenCalled();
+      });
+    });
+
+    describe('cancelOnAbort', () => {
+      const params = { query: 'from logs* | limit 10' };
+      const runningResponse = {
+        ...mockAsyncResponse,
+        body: { ...mockAsyncResponse.body, is_running: true },
+      };
+
+      it('deletes the query when aborted while polling', async () => {
+        mockAsyncQuery.mockResolvedValueOnce(runningResponse);
+        const esSearch = await esqlAsyncSearchStrategyProvider(mockSearchConfig, mockLogger);
+        const abortController = new AbortController();
+
+        const search$ = esSearch.search(
+          { params },
+          { abortSignal: abortController.signal, cancelOnAbort: true },
+          mockDeps
+        );
+        // Abort once the first response says that the query is still running
+        await expect(
+          lastValueFrom(search$.pipe(tap(() => abortController.abort())))
+        ).rejects.toThrow();
+
+        expect(mockAsyncQueryGet).not.toHaveBeenCalled();
+        expect(mockAsyncQueryDelete).toHaveBeenCalledTimes(1);
+        expect(mockAsyncQueryDelete).toHaveBeenCalledWith({ id: 'foo' }, expect.anything());
+      });
+
+      it('deletes the query when aborted while it is being submitted', async () => {
+        let resolveSubmit: (response: typeof runningResponse) => void = () => {};
+        mockAsyncQuery.mockReturnValueOnce(
+          new Promise((resolve) => {
+            resolveSubmit = resolve;
+          })
+        );
+        const esSearch = await esqlAsyncSearchStrategyProvider(mockSearchConfig, mockLogger);
+        const abortController = new AbortController();
+
+        const search = firstValueFrom(
+          esSearch.search(
+            { params },
+            { abortSignal: abortController.signal, cancelOnAbort: true },
+            mockDeps
+          )
+        );
+        const aborted = expect(search).rejects.toThrow();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        // The submit is not aborted, as the id it returns is needed to delete the query
+        expect(mockAsyncQuery).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.objectContaining({ signal: undefined })
+        );
+
+        abortController.abort();
+        await aborted;
+        expect(mockAsyncQueryDelete).not.toHaveBeenCalled();
+
+        resolveSubmit(runningResponse);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(mockAsyncQueryDelete).toHaveBeenCalledTimes(1);
+        expect(mockAsyncQueryDelete).toHaveBeenCalledWith({ id: 'foo' }, expect.anything());
+      });
+
+      it('aborts the polling requests', async () => {
+        mockAsyncQueryGet.mockResolvedValueOnce(mockAsyncResponse);
+        const esSearch = await esqlAsyncSearchStrategyProvider(mockSearchConfig, mockLogger);
+        const { signal } = new AbortController();
+
+        await lastValueFrom(
+          esSearch.search(
+            { id: 'foo', params },
+            { abortSignal: signal, cancelOnAbort: true },
+            mockDeps
+          )
+        );
+
+        expect(mockAsyncQueryGet).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.objectContaining({ signal })
+        );
+      });
+
+      it('keeps polling the query when aborted without it', async () => {
+        mockAsyncQuery.mockResolvedValueOnce(runningResponse);
+        mockAsyncQueryGet.mockResolvedValueOnce(mockAsyncResponse);
+        const esSearch = await esqlAsyncSearchStrategyProvider(mockSearchConfig, mockLogger);
+        const abortController = new AbortController();
+
+        const responses = await lastValueFrom(
+          esSearch.search({ params }, { abortSignal: abortController.signal }, mockDeps).pipe(
+            tap(() => abortController.abort()),
+            toArray()
+          )
+        );
+
+        expect(responses).toHaveLength(2);
+        expect(mockAsyncQueryGet).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.objectContaining({ signal: undefined })
+        );
+        expect(mockAsyncQueryDelete).not.toHaveBeenCalled();
       });
     });
 

@@ -5,24 +5,35 @@
  * 2.0.
  */
 
+import { get } from 'lodash';
 import type { ToastsStart } from '@kbn/core/public';
 import { i18n } from '@kbn/i18n';
 import { isHttpFetchError } from '@kbn/server-route-repository-client';
-import { STREAMS_DEFAULT_UNIT_ID } from '@kbn/streams-plugin/common';
-import type { StreamsRepositoryClient } from '@kbn/streams-plugin/public/api';
+import {
+  STREAMS_DEFAULT_UNIT_ID,
+  UNIT_REJECTED_BEFORE_WRITE_CODE,
+} from '@kbn/streams-plugin/common';
+import type { APIReturnType, StreamsRepositoryClient } from '@kbn/streams-plugin/public/api';
 import type { StreamsUnit } from '@kbn/streams-schema';
+import { DEFAULT_SUPPORTED_TELEMETRY, PIPELINE_ENTRY } from './unit_pipeline';
+import { toPublishedUnit } from './unit_connections';
 
 export type Unit = StreamsUnit.GetResponse;
 
 export interface UnitRepository {
   load: () => Promise<Unit>;
-  persist: (unit: Unit) => Promise<Unit>;
+  persist: (unit: Unit, secrets?: StreamsUnit.Secrets) => Promise<Unit>;
+  /** Runs the checks of a Save on the server without storing anything. */
+  validate: (
+    unit: Unit,
+    secrets: StreamsUnit.Secrets,
+    signal: AbortSignal
+  ) => Promise<StreamsUnit.ValidateResponse>;
 }
 
 const DEFAULT_SOURCE_ID = 'nop-input';
 const DEFAULT_DESTINATION_ID = 'debug-out';
 const DEFAULT_PIPELINE_ID = 'main';
-const DEFAULT_SUPPORTED_TELEMETRY = ['logs', 'metrics', 'traces'] as const;
 
 /**
  * Temporary client-side default until the backend ships a canonical unit.
@@ -54,8 +65,8 @@ export const createDefaultUnit = (): Unit => ({
         id: DEFAULT_PIPELINE_ID,
         supported_telemetry: [...DEFAULT_SUPPORTED_TELEMETRY],
         config: [
-          { name: 'sources', value: [DEFAULT_SOURCE_ID] },
-          { name: 'destinations', value: [DEFAULT_DESTINATION_ID] },
+          { name: PIPELINE_ENTRY.sources, value: [DEFAULT_SOURCE_ID] },
+          { name: PIPELINE_ENTRY.destinations, value: [DEFAULT_DESTINATION_ID] },
         ],
       },
     ],
@@ -65,11 +76,11 @@ export const createDefaultUnit = (): Unit => ({
 
 export const createUnitRepository = ({
   streamsRepositoryClient,
-  unitId = STREAMS_DEFAULT_UNIT_ID,
+  unitId,
   toasts,
 }: {
   streamsRepositoryClient: StreamsRepositoryClient;
-  unitId?: string;
+  unitId: string;
   toasts?: ToastsStart;
 }): UnitRepository => ({
   load: async () => {
@@ -79,31 +90,26 @@ export const createUnitRepository = ({
         signal: null,
       });
     } catch (error) {
-      if (isNotFoundError(error)) {
+      // Only the default unit may be missing before its first save, any other id is not found.
+      if (isNotFoundError(error) && unitId === STREAMS_DEFAULT_UNIT_ID) {
         return createDefaultUnit();
       }
       throw error;
     }
   },
-  persist: async (unit) => {
+  persist: async (stagedUnit, secrets) => {
+    // Lines may be unhooked in the staged unit, so only its published form is sent and returned.
+    const unit = toPublishedUnit(stagedUnit);
     const response = await streamsRepositoryClient.fetch('PUT /internal/streams/unit/{id}', {
       params: {
         path: { id: unitId },
-        body: unit,
+        body: secrets ? { ...unit, secrets } : unit,
       },
       signal: null,
     });
 
-    if (response.api_keys_may_remain) {
-      toasts?.addWarning({
-        title: i18n.translate('xpack.streams.unitRepository.apiKeysMayRemainTitle', {
-          defaultMessage: 'Some API keys may still be active',
-        }),
-        text: i18n.translate('xpack.streams.unitRepository.apiKeysMayRemainText', {
-          defaultMessage:
-            "Not all API keys for the removed sources or destinations could be revoked, for example keys created by other users. Revoke any that remain in Stack Management's API keys page.",
-        }),
-      });
+    if (response.api_keys_may_remain && toasts) {
+      notifyApiKeysMayRemain(toasts);
     }
 
     if (response.ui_metadata_not_persisted) {
@@ -118,9 +124,111 @@ export const createUnitRepository = ({
       });
     }
 
+    for (const unverified of response.remote_destinations_unverified ?? []) {
+      toasts?.addWarning({
+        title: i18n.translate('xpack.streams.unitRepository.remoteClusterUnverifiedTitle', {
+          defaultMessage: 'Could not verify the remote cluster',
+        }),
+        text: getRemoteClusterUnverifiedText(unverified),
+      });
+    }
+
     return unit;
   },
+  validate: async (stagedUnit, secrets, signal) =>
+    streamsRepositoryClient.fetch('POST /internal/streams/unit/{id}/_validate', {
+      params: {
+        path: { id: unitId },
+        body: { ...toPublishedUnit(stagedUnit), secrets },
+      },
+      signal,
+    }),
 });
 
-const isNotFoundError = (error: unknown): boolean =>
+const notifyApiKeysMayRemain = (toasts: ToastsStart): void => {
+  toasts.addWarning({
+    title: i18n.translate('xpack.streams.unitRepository.apiKeysMayRemainTitle', {
+      defaultMessage: 'Some API keys may still be active',
+    }),
+    text: i18n.translate('xpack.streams.unitRepository.apiKeysMayRemainText', {
+      defaultMessage:
+        "Not all unused API keys could be revoked, for example keys created by other users. A replaced key has the same name as the one in use, so check which is which before you revoke any in Stack Management's API keys page.",
+    }),
+  });
+};
+
+type RemoteDestinationUnverified = NonNullable<
+  APIReturnType<'PUT /internal/streams/unit/{id}'>['remote_destinations_unverified']
+>[number];
+
+const getRemoteClusterUnverifiedText = (
+  { host, reason, status }: RemoteDestinationUnverified,
+  { saved }: { saved: boolean } = { saved: true }
+): string => {
+  switch (reason) {
+    case 'unexpected_status':
+      return saved
+        ? i18n.translate('xpack.streams.unitRepository.remoteClusterUnverifiedStatusText', {
+            defaultMessage:
+              'The destination was saved, but {host} answered with HTTP {status}. Check that the cluster is reachable and the API key can write.',
+            values: { host, status },
+          })
+        : i18n.translate('xpack.streams.unitRepository.remoteClusterUncheckedStatusText', {
+            defaultMessage:
+              '{host} answered with HTTP {status}. Check that the cluster is reachable and the API key can write.',
+            values: { host, status },
+          });
+    case 'timeout':
+      return saved
+        ? i18n.translate('xpack.streams.unitRepository.remoteClusterUnverifiedTimeoutText', {
+            defaultMessage:
+              'The destination was saved, but {host} did not answer in time. Check that the cluster is reachable and the API key can write.',
+            values: { host },
+          })
+        : i18n.translate('xpack.streams.unitRepository.remoteClusterUncheckedTimeoutText', {
+            defaultMessage:
+              '{host} did not answer in time. Check that the cluster is reachable and the API key can write.',
+            values: { host },
+          });
+    case 'unreachable':
+      return saved
+        ? i18n.translate('xpack.streams.unitRepository.remoteClusterUnverifiedUnreachableText', {
+            defaultMessage:
+              'The destination was saved, but {host} could not be reached. Check that the cluster is reachable and the API key can write.',
+            values: { host },
+          })
+        : i18n.translate('xpack.streams.unitRepository.remoteClusterUncheckedUnreachableText', {
+            defaultMessage:
+              '{host} could not be reached. Check that the cluster is reachable and the API key can write.',
+            values: { host },
+          });
+  }
+};
+
+/** The unverified-remote text for a check before Save, which has saved nothing. */
+export const getRemoteClusterUncheckedText = (unverified: RemoteDestinationUnverified): string =>
+  getRemoteClusterUnverifiedText(unverified, { saved: false });
+
+// A proxy can answer with these while Kibana still handles the request.
+const GATEWAY_ERROR_STATUSES = new Set([502, 503, 504]);
+
+/**
+ * Kibana answered with an error, so the request has finished. Lost responses and gateway errors
+ * don't count, unless Kibana marked the gateway status as sent before any write.
+ */
+export const isKibanaErrorResponse = (error: unknown): boolean => {
+  if (!isHttpFetchError(error)) {
+    return false;
+  }
+  const statusCode = error.body?.statusCode;
+  if (typeof statusCode !== 'number') {
+    return false;
+  }
+  return (
+    !GATEWAY_ERROR_STATUSES.has(statusCode) ||
+    get(error.body, 'attributes.data.code') === UNIT_REJECTED_BEFORE_WRITE_CODE
+  );
+};
+
+export const isNotFoundError = (error: unknown): boolean =>
   isHttpFetchError(error) && error.body?.statusCode === 404;

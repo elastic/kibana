@@ -15,8 +15,13 @@ import { moduleMigrationRule } from './module_migration.mts';
 const HOOK_FORM_LIB_DEPRECATION =
   '`hook_form_lib` is deprecated and will no longer be supported. Consider using `react-hook-form` for new and existing forms.';
 
+const TABLE_LIST_VIEW_DEPRECATION =
+  'TableListView components are deprecated. Use Content List from `@kbn/content-list` for new listings.';
+
 export const kibanaRules: DummyRuleMap = {
   '@kbn/eslint/no_async_promise_body': 'error',
+  '@kbn/eslint/no_abort_signal_timeout': 'error',
+  '@kbn/eslint/no_uncleared_race_timeout': 'error',
   '@kbn/eslint/no_async_foreach': 'error',
   '@kbn/eslint/require_kibana_feature_privileges_naming': 'warn',
   '@kbn/eslint/no_trailing_import_slash': 'error',
@@ -28,6 +33,7 @@ export const kibanaRules: DummyRuleMap = {
   '@kbn/eslint/no_unsafe_dynamic_http_path': 'warn',
   '@kbn/eslint/no_wrapped_error_in_logger': 'error',
   '@kbn/eslint/no_npx_playwright': 'error',
+  '@kbn/eslint/no_redundant_link_navigation': 'warn',
   '@kbn/eslint/no_feature_flag_snapshot': [
     'error',
     {
@@ -43,7 +49,8 @@ export const kibanaOverrides: OxlintOverride[] = [
   {
     files: ['**/*.{js,mjs,ts,tsx}'],
     rules: {
-      'no-restricted-imports': [
+      // A separate rule, so these stay warnings next to the error-level `no-restricted-imports`.
+      '@kbn/eslint/no_deprecated_imports': [
         'warn',
         {
           paths: [
@@ -55,6 +62,21 @@ export const kibanaOverrides: OxlintOverride[] = [
             {
               name: '@kbn/es-ui-shared-plugin/static/forms/hook_form_lib',
               message: HOOK_FORM_LIB_DEPRECATION,
+            },
+            {
+              name: '@kbn/content-management-table-list-view',
+              importNames: ['TableListView'],
+              message: TABLE_LIST_VIEW_DEPRECATION,
+            },
+            {
+              name: '@kbn/content-management-table-list-view-table',
+              importNames: ['TableListViewTable', 'TableListViewProvider', 'TableListViewKibanaProvider'],
+              message: TABLE_LIST_VIEW_DEPRECATION,
+            },
+            {
+              name: '@kbn/content-management-tabbed-table-list-view',
+              importNames: ['TabbedTableListView'],
+              message: TABLE_LIST_VIEW_DEPRECATION,
             },
           ],
           patterns: [
@@ -88,7 +110,9 @@ export const kibanaOverrides: OxlintOverride[] = [
       '**/json_schemas/**',
       'src/platform/plugins/shared/telemetry/**',
       'x-pack/solutions/security/packages/test-api-clients/**',
+      'x-pack/solutions/security/packages/kbn-alertzero-perf/**',
       'x-pack/solutions/security/packages/kbn-security-evals-matrix/**',
+      'x-pack/solutions/security/packages/kbn-test-suites-xpack-security-endpoint/**',
       'x-pack/platform/plugins/shared/automatic_import/**',
     ],
     rules: {
@@ -137,6 +161,7 @@ export const kibanaOverrides: OxlintOverride[] = [
       'src/platform/packages/shared/kbn-lens-common/**/*',
       'src/platform/packages/shared/kbn-lens-common-2/**/*',
       'src/platform/packages/shared/kbn-coloring/**/*',
+      'src/platform/packages/shared/kbn-coloring-components/**/*',
       'src/platform/packages/shared/kbn-chart-icons/**/*',
       'src/platform/packages/shared/kbn-event-annotation-common/**/*',
       'src/platform/packages/shared/kbn-event-annotation-components/**/*',
@@ -178,7 +203,36 @@ export const kibanaOverrides: OxlintOverride[] = [
       'src/platform/packages/shared/kbn-zod/**',
     ],
     rules: {
-      '@kbn/eslint/require_lazy_zod_schema': 'warn',
+      '@kbn/eslint/require_lazy_zod_schema': 'error',
+    },
+  },
+  {
+    files: ['**/*.{ts,tsx}'],
+    excludeFiles: [
+      '**/*.test.{ts,tsx}',
+      '**/*.test_helpers.{ts,tsx}',
+      '**/*.spec.{ts,tsx}',
+      '**/*.mock.{ts,tsx}',
+      '**/*.mocks.{ts,tsx}',
+      '**/*.stories.{ts,tsx}',
+      '**/__tests__/**',
+      '**/__mocks__/**',
+      '**/__fixtures__/**',
+      '**/integration_tests/**',
+      '**/test/**',
+      '**/tests/**',
+      '**/test_utils/**',
+      '**/*test_utils.{ts,tsx}',
+      '**/test_fixtures.{ts,tsx}',
+      '**/mocks/**',
+      '**/scripts/**',
+      '**/cypress/**',
+      '**/e2e/**',
+      '**/ftr_e2e/**',
+      '**/.storybook/**',
+    ],
+    rules: {
+      '@kbn/eslint/no_kibana_request_literal': 'error',
     },
   },
   {
@@ -191,6 +245,71 @@ export const kibanaOverrides: OxlintOverride[] = [
     ],
     rules: {
       '@kbn/eslint/no_export_all': 'error',
+    },
+  },
+  {
+    // Browser-only UI libraries must not load in the Kibana server process: a
+    // single value import of the @elastic/eui barrel pulls 1,100+ modules of
+    // React components into Node.js. Type-only imports are allowed (erased at
+    // runtime); pure color/token values are available from
+    // @elastic/eui-theme-common and @elastic/eui-theme-borealis.
+    files: [
+      'src/**/server/**/*.{ts,tsx}',
+      'x-pack/**/server/**/*.{ts,tsx}',
+      'packages/**/server/**/*.{ts,tsx}',
+      'examples/**/server/**/*.{ts,tsx}',
+    ],
+    excludeFiles: [
+      '**/*.{test,spec,stories}.{ts,tsx}',
+      '**/test/**',
+      '**/tests/**',
+      '**/integration_tests/**',
+      '**/__tests__/**',
+      '**/__mocks__/**',
+      '**/__fixtures__/**',
+      '**/mocks/**',
+      '**/test_helpers/**',
+      '**/scripts/**',
+    ],
+    rules: {
+      '@kbn/eslint/no_browser_imports_in_server': [
+        'error',
+        {
+          patterns: [
+            {
+              group: [
+                '@elastic/eui',
+                '@elastic/eui/**',
+                'react',
+                'react-dom',
+                'react-dom/**',
+                'react-intl',
+                'react-use',
+                'react-use/**',
+                'react-redux',
+                'redux',
+                '@reduxjs/toolkit',
+                '@reduxjs/toolkit/**',
+                '@emotion/react',
+                '@emotion/css',
+                '@emotion/styled',
+                'refractor',
+                'refractor/**',
+                'prismjs',
+                'prismjs/**',
+                '@elastic/apm-rum',
+                '@elastic/apm-rum-core',
+                '@kbn/i18n-react',
+              ],
+              allowTypeImports: true,
+              message:
+                'Browser-only UI libraries must not load in the Kibana server process. ' +
+                'Use type-only imports, pure modules (e.g. @elastic/eui-theme-common for color palettes), ' +
+                'or move the UI code to public/.',
+            },
+          ],
+        },
+      ],
     },
   },
 ];

@@ -9,7 +9,7 @@ import { EuiButtonIcon, EuiLink, EuiToolTip } from '@elastic/eui';
 import type { EuiBasicTableColumn, EuiTableDataType } from '@elastic/eui';
 import { omit } from 'lodash/fp';
 import React from 'react';
-import styled from 'styled-components';
+import styled from '@emotion/styled';
 import { ACTION_COLUMN_WIDTH } from './common_styles';
 import { isUntitled } from '../helpers';
 import { NotePreviews } from '../note_previews';
@@ -78,7 +78,7 @@ export const getCommonColumns = ({
     dataType: 'string' as EuiTableDataType,
     field: 'title',
     name:
-      timelineType === TimelineTypeEnum.default ? i18n.TIMELINE_NAME : i18n.TIMELINE_TEMPLATE_NAME,
+      timelineType === TimelineTypeEnum.template ? i18n.TIMELINE_TEMPLATE_NAME : i18n.TIMELINE_NAME,
     render: (title: string, timelineResult: OpenTimelineResult) =>
       timelineResult.savedObjectId != null ? (
         <EuiLink

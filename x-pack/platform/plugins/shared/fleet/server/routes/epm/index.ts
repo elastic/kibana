@@ -179,6 +179,7 @@ export const registerRoutes = (router: FleetAuthzRouter, config: FleetConfigType
   router.versioned
     .get({
       path: EPM_API_ROUTES.CATEGORIES_PATTERN,
+      spaceIsolated: false,
       security: READ_PACKAGE_INFO_SECURITY,
       summary: `Get package categories`,
       description: `Get a list of integration categories.`,
@@ -212,6 +213,7 @@ export const registerRoutes = (router: FleetAuthzRouter, config: FleetConfigType
   router.versioned
     .get({
       path: EPM_API_ROUTES.LIST_PATTERN,
+      spaceIsolated: false,
       security: READ_PACKAGE_INFO_SECURITY,
       summary: `Get packages`,
       description: `Get a list of integration packages available in the registry.`,
@@ -245,6 +247,7 @@ export const registerRoutes = (router: FleetAuthzRouter, config: FleetConfigType
   router.versioned
     .get({
       path: EPM_API_ROUTES.INSTALLED_LIST_PATTERN,
+      spaceIsolated: false,
       security: READ_PACKAGE_INFO_SECURITY,
       summary: `Get installed packages`,
       description: `Get a list of all currently installed integration packages.`,
@@ -278,6 +281,7 @@ export const registerRoutes = (router: FleetAuthzRouter, config: FleetConfigType
   router.versioned
     .get({
       path: EPM_API_ROUTES.LIMITED_LIST_PATTERN,
+      spaceIsolated: false,
       security: READ_PACKAGE_INFO_SECURITY,
       summary: `Get a limited package list`,
       description: `Get the list of packages that cannot be uninstalled (e.g. elastic_agent, fleet_server).`,
@@ -311,6 +315,7 @@ export const registerRoutes = (router: FleetAuthzRouter, config: FleetConfigType
   router.versioned
     .get({
       path: EPM_API_ROUTES.STATS_PATTERN,
+      spaceIsolated: false,
       security: READ_PACKAGE_INFO_SECURITY,
       summary: `Get package stats`,
       description: `Get usage statistics for a specific package, such as the number of agent policies using it.`,
@@ -344,6 +349,7 @@ export const registerRoutes = (router: FleetAuthzRouter, config: FleetConfigType
   router.versioned
     .get({
       path: EPM_API_ROUTES.DEPENDENCIES_PATTERN,
+      spaceIsolated: false,
       security: READ_PACKAGE_INFO_SECURITY,
       summary: `Get package dependencies`,
       description: `Get the list of packages that a specific package depends on.`,
@@ -418,6 +424,7 @@ export const registerRoutes = (router: FleetAuthzRouter, config: FleetConfigType
   router.versioned
     .get({
       path: EPM_API_ROUTES.INPUTS_PATTERN,
+      spaceIsolated: false,
       security: READ_PACKAGE_INFO_SECURITY,
       summary: `Get an inputs template`,
       description: `Get an inputs template for a package, used to pre-populate package policy forms.`,
@@ -451,6 +458,7 @@ export const registerRoutes = (router: FleetAuthzRouter, config: FleetConfigType
   router.versioned
     .get({
       path: EPM_API_ROUTES.FILEPATH_PATTERN,
+      spaceIsolated: false,
       security: READ_PACKAGE_INFO_SECURITY,
       summary: `Get a package file`,
       description: `Get the contents of a specific file from a package.`,
@@ -485,6 +493,7 @@ export const registerRoutes = (router: FleetAuthzRouter, config: FleetConfigType
     // @ts-ignore TODO move to kibana authz https://github.com/elastic/kibana/issues/203170
     .get({
       path: EPM_API_ROUTES.INFO_WITHOUT_VERSION_PATTERN,
+      spaceIsolated: false,
       fleetAuthz: (fleetAuthz: FleetAuthz): boolean =>
         calculateRouteAuthz(
           fleetAuthz,
@@ -523,6 +532,7 @@ export const registerRoutes = (router: FleetAuthzRouter, config: FleetConfigType
     // @ts-ignore TODO move to kibana authz https://github.com/elastic/kibana/issues/203170
     .get({
       path: EPM_API_ROUTES.INFO_PATTERN,
+      spaceIsolated: false,
       fleetAuthz: (fleetAuthz: FleetAuthz): boolean =>
         calculateRouteAuthz(fleetAuthz, getRouteRequiredAuthz('get', EPM_API_ROUTES.INFO_PATTERN))
           .granted,
@@ -665,6 +675,7 @@ export const registerRoutes = (router: FleetAuthzRouter, config: FleetConfigType
   router.versioned
     .post({
       path: EPM_API_ROUTES.REVIEW_UPGRADE_PATTERN,
+      spaceIsolated: false,
       security: INSTALL_PACKAGES_SECURITY,
       summary: `Review a pending policy upgrade for a package with deprecations`,
       description: `Review and accept or reject a pending policy upgrade for a package that contains deprecations.`,
@@ -937,6 +948,7 @@ export const registerRoutes = (router: FleetAuthzRouter, config: FleetConfigType
   router.versioned
     .post({
       path: EPM_API_ROUTES.BULK_UNINSTALL_PATTERN,
+      spaceIsolated: false,
       security: INSTALL_PACKAGES_SECURITY,
       summary: `Bulk uninstall packages`,
       description: `Uninstall multiple packages in a single operation.`,
@@ -1047,6 +1059,7 @@ export const registerRoutes = (router: FleetAuthzRouter, config: FleetConfigType
     router.versioned
       .get({
         path: EPM_API_ROUTES.BULK_ROLLBACK_INFO_PATTERN,
+        spaceIsolated: false,
         security: INSTALL_PACKAGES_SECURITY,
         summary: `Get Bulk rollback packages details`,
         description: `Get the status and results of a bulk package rollback operation.`,
@@ -1232,6 +1245,7 @@ export const registerRoutes = (router: FleetAuthzRouter, config: FleetConfigType
   router.versioned
     .get({
       path: EPM_API_ROUTES.BULK_UNINSTALL_INFO_PATTERN,
+      spaceIsolated: false,
       security: INSTALL_PACKAGES_SECURITY,
       summary: `Get Bulk uninstall packages details`,
       description: `Get the status and results of a bulk package uninstall operation.`,
@@ -1266,6 +1280,7 @@ export const registerRoutes = (router: FleetAuthzRouter, config: FleetConfigType
   router.versioned
     .get({
       path: EPM_API_ROUTES.BULK_UPGRADE_INFO_PATTERN,
+      spaceIsolated: false,
       security: INSTALL_PACKAGES_SECURITY,
       summary: `Get Bulk upgrade packages details`,
       description: `Get the status and results of a bulk package upgrade operation.`,
@@ -1346,15 +1361,19 @@ export const registerRoutes = (router: FleetAuthzRouter, config: FleetConfigType
       summary: `Install a package by upload`,
       description: `Install a package by uploading a .zip or .tar.gz archive (max 100MB).
 
-Archives that contain Kibana assets requiring additional privileges are subject to a preflight authorization check before the package is installed. Privileges are checked in every space the package will be installed into.
+Fleet installs the assets of an uploaded package on the caller's behalf, so the caller needs the privileges to write every asset the archive contains. Fleet checks these privileges before it installs anything. Kibana privileges are checked in every space the package will be installed into, and the check also covers the assets of a previous installation that an upgrade replaces.
 
-The following asset types require the corresponding Kibana API privilege:
+The following asset types require the corresponding privilege:
 
-- \`security_rule\`: \`rules-all\`
+- \`security_rule\`: the \`rules-all\` Kibana API privilege
 - \`security_rule\` with type \`machine_learning\`: \`rules-all\` and \`ml:canCreateJob\`
-- \`security_ai_prompt\`: \`elasticAssistant\`
+- \`security_ai_prompt\`: the \`elasticAssistant\` Kibana API privilege
+- \`ml_module\`: the \`ml:canCreateJob\` Kibana API privilege
+- \`ilm_policy\`: the \`manage_ilm\` cluster privilege
+- \`ml_model\`: the \`manage_ml\` cluster privilege
+- Any other Kibana asset, such as dashboards, visualizations, data views, tags, and osquery objects: write access to its saved object type, which the feature's All privilege grants (for example, Dashboard: All)
 
-If any required privilege is missing, the request returns 403 and no assets are written. To learn more, refer to [Upload an integration to Kibana](https://www.elastic.co/docs/extend/integrations/upload-new-integration).`,
+If any required privilege is missing, the request returns 403, the response lists the missing privileges, and no assets are written. To learn more, refer to [Upload an integration to Kibana](https://www.elastic.co/docs/extend/integrations/upload-new-integration).`,
     })
     .addVersion(
       {
@@ -1504,6 +1523,7 @@ If any required privilege is missing, the request returns 403 and no assets are 
   router.versioned
     .get({
       path: EPM_API_ROUTES.VERIFICATION_KEY_ID,
+      spaceIsolated: false,
       security: READ_PACKAGE_INFO_SECURITY,
       summary: `Get a package signature verification key ID`,
       description: `Get the GPG key ID used to verify the signatures of packages from the Elastic Package Registry.`,
@@ -1537,6 +1557,7 @@ If any required privilege is missing, the request returns 403 and no assets are 
   router.versioned
     .get({
       path: EPM_API_ROUTES.DATA_STREAMS_PATTERN,
+      spaceIsolated: false,
       security: READ_PACKAGE_INFO_SECURITY,
       summary: `Get data streams`,
       description: `Get a list of data streams created by installed integration packages.`,
@@ -1606,6 +1627,7 @@ If any required privilege is missing, the request returns 403 and no assets are 
     // @ts-ignore TODO move to kibana authz https://github.com/elastic/kibana/issues/203170
     .post({
       path: EPM_API_ROUTES.REAUTHORIZE_TRANSFORMS,
+      spaceIsolated: false,
       fleetAuthz: {
         ...INSTALL_PACKAGES_AUTHZ,
         packagePrivileges: {
@@ -1691,6 +1713,7 @@ If any required privilege is missing, the request returns 403 and no assets are 
   router.versioned
     .delete({
       path: EPM_API_ROUTES.PACKAGES_DATASTREAM_ASSETS,
+      spaceIsolated: false,
       security: INSTALL_PACKAGES_SECURITY,
       summary: `Delete assets for a package`,
       description: `Delete datastream assets for a specific package, by data stream name.`,

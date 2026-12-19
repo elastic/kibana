@@ -15,12 +15,16 @@ import type {
 import { OccWriter, isElasticsearchWriteConflict } from '@kbn/occ';
 import type { Logger, ElasticsearchClient } from '@kbn/core/server';
 import type {
+  ConversationGetOptions,
+  ConversationListOptions,
+  ConversationListResult,
   ConversationOrigin,
   ConversationRoundAuthor,
   ConversationRoundAuthorDecoration,
   ConversationUpdatedTriggerEvent,
   ConversationWriteSource,
   FeedbackChipId,
+  ThreadListResult,
 } from '@kbn/agent-builder-common';
 import {
   type ActivityEvent,
@@ -39,20 +43,35 @@ import {
   ConversationAccessControlMode,
   isConversationAccessControlRole,
   isPublicConversation,
+  isSteerMessageEvent,
   normalizeConversationAccessControl,
+  createBackgroundExecutionAlreadyReportedError,
   createBadRequestError,
   createConversationAlreadyExistsError,
+  createConversationAwaitingPromptError,
+  createConversationBusyError,
   createConversationNotFoundError,
+  createConversationNotSteerableError,
   createConversationWriteConflictError,
   createInternalError,
+  createNoActiveExecutionError,
+  createTooManyPendingSteersError,
   isAgentNotFoundError,
   isAgentUnavailableError,
   isAttachmentEvent,
   isConversationNotFoundError,
   isExecutionTerminalEvent,
+  pendingSteersFor,
+  STEERS_PER_RUN_MAX,
+  TimelineEventType,
+  ConversationParentRelation,
+  isThread,
+  type UserMessageEvent,
 } from '@kbn/agent-builder-common';
+import type { ConversationInternalState } from '@kbn/agent-builder-common/chat';
 import type {
   ConversationSearchOptions,
+  ConversationWithoutRounds,
   SerializedMetadataValue,
   MetadataFieldValue,
 } from '@kbn/agent-builder-common';
@@ -60,14 +79,17 @@ import type { ReportConversationFieldsChangedParams } from '@kbn/agent-builder-c
 import type {
   ConversationWithPermissions,
   ConversationWithoutRoundsWithPermissions,
+  ListThreadsResponse,
   UpdateConversationAccessControlRequestBody,
 } from '../../../../common/http_api/conversations';
 import type { AgentRegistry } from '../../agents/agent_registry';
 import {
+  buildOwnedConversationFilter,
   buildPinnedFilter,
   buildReadAccessFilter,
   hasConversationConverseAccess,
   hasConversationDeleteAccess,
+  hasConversationFeedbackAccess,
   hasConversationOwnerAccess,
   hasConversationRenameAccess,
   hasConversationUpdateAccessControlAccess,
@@ -75,16 +97,31 @@ import {
 } from '../access_control';
 import type {
   AppendEventsRequest,
+  AppendSteerRequest,
+  AppendSteerResult,
+  ConversationWithVersion,
+  ActiveExecutionUpdate,
   ConversationCreateRequest,
   ConversationUpdatableFields,
   ConversationUpdateRequest,
-  ConversationListOptions,
   ConversationWriteOptions,
   NormalizedConversation,
   ReplaceRoundEventsRequest,
-  ConversationListResult,
+  CreateThreadRequest,
 } from './types';
 import { createSpaceDslFilter, isDefaultSpace } from '../../../utils/spaces';
+import { SteerSignal } from './steer_signals';
+import {
+  ConversationBusySignal,
+  applyActiveExecutionUpdate,
+  isAcquireActiveExecution,
+  isActiveExecutionUpdateNoop,
+  isExecutionStale,
+  readHeldExecution,
+  toActiveExecution,
+} from './active_execution';
+import { getPendingResumeRound } from '../../execution/utils/pending_round';
+import type { AgentExecutionClient } from '../../execution/persistence';
 import {
   MAX_CONVERSATIONS_PER_PAGE,
   MAX_CONVERSATION_SEARCH_PER_PAGE,
@@ -110,9 +147,9 @@ export type { ActivityContext } from './activity_events';
 import { getTemplate } from '../templates/registry';
 import { validateTemplateDefaults, validateMetadataUpdate } from '../templates/validation';
 import { serializeMetadataValue, buildMetadataFromTemplate } from '../templates/serialize';
-import { reconcileAttachments } from './round_writes';
-import { updateReadBy } from './read_by';
-import { updatePinnedBy } from './pinned_by';
+import { keepStoredAgentMessages, reconcileAttachments } from './round_writes';
+import { applyReadByUpdate, isReadByUser, updateReadBy } from './read_by';
+import { isPinnedByUser, updatePinnedBy } from './pinned_by';
 import { buildSearchSort, compileConversationFilter } from '../search';
 import {
   fromEs,
@@ -123,11 +160,27 @@ import {
   createRequestToEs,
   isConversationDocument,
   toResponseConversation,
-  toResponseConversationWithoutRounds,
   updateConversation,
   type Document,
+  toConversationListResult,
 } from './converters';
 import { currentUserActor } from './rounds_to_events';
+import {
+  buildThreadsOfParentConversationsFilter,
+  copyForThread,
+  excludeThreadsFilter,
+  assertIsNotThread,
+  threadCreatedEvent,
+  threadLimitError,
+  threadStartedEvent,
+  toThread,
+  toThreadSummary,
+  THREAD_SOURCE_FIELDS,
+  THREAD_SUMMARY_SOURCE_FIELDS,
+  THREADS_PER_LIST_ROW_MAX,
+  THREADS_PER_PARENT_MAX,
+  threadWithoutParentHistory,
+} from './threads';
 import type {
   ConversationMetadataPatchedPayload,
   ScopedConversationEventEmitter,
@@ -152,19 +205,36 @@ type ConversationWriteEmission =
   | { emit: false; source?: never };
 
 export interface ConversationClient {
-  get(conversationId: string): Promise<ConversationWithPermissions>;
+  get(
+    conversationId: string,
+    options?: ConversationGetOptions
+  ): Promise<ConversationWithPermissions>;
+  getWithVersion(conversationId: string): Promise<ConversationWithVersion>;
+  peekVersion(conversationId: string): Promise<{ seqNo: number; primaryTerm: number }>;
+  /** Atomically validates the active execution and appends an idempotent steer. */
+  appendSteer(
+    request: AppendSteerRequest,
+    options: ConversationWriteOptions
+  ): Promise<AppendSteerResult>;
   exists(conversationId: string): Promise<boolean>;
   getByOrigin(origin: ConversationOrigin): Promise<Conversation | undefined>;
   create(
     conversation: ConversationCreateRequest,
     options: ConversationWriteOptions & { activity?: ActivityContext }
   ): Promise<ConversationWithPermissions>;
+  createThread(
+    request: CreateThreadRequest,
+    options: ConversationWriteOptions
+  ): Promise<ConversationWithPermissions>;
+  listThreads(parentConversationId: string): Promise<ListThreadsResponse>;
   update(
     conversation: ConversationUpdateRequest,
     options: ConversationWriteOptions & {
       access?: ConversationAccess;
       retryOnConflict?: boolean;
       activity?: ActivityContext;
+      /** Changes the active execution in the same write. */
+      activeExecution?: ActiveExecutionUpdate;
     }
   ): Promise<Conversation>;
   appendEvents(
@@ -230,7 +300,11 @@ export interface ConversationClient {
   patchMetadata(
     conversationId: string,
     updates: Record<string, unknown>,
-    options: ConversationWriteOptions & { access?: ConversationAccess; activity?: ActivityContext }
+    options: ConversationWriteOptions & {
+      access?: ConversationAccess;
+      activity?: ActivityContext;
+      refresh?: Refresh;
+    }
   ): Promise<{ conversation: Conversation; changedFields: string[] }>;
   getUser(): CurrentUser;
   getAuthor(
@@ -279,25 +353,15 @@ const CONVERSATION_BULK_GET_SOURCE_FIELDS = [
   'parent_conversation',
 ];
 
-/**
- * Minimal shape relied on when mapping a list/search response to `ConversationListResult`:
- * `hits.total` in either its numeric or `{ value }` form, and hits loose enough to satisfy
- * `isConversationDocument`'s `Partial<Document>` guard.
- */
-interface ConversationListEsResponse {
-  hits: {
-    total?: number | { value: number };
-    hits: Array<Partial<Document>>;
-  };
-}
-
 export type OnConversationCreated = (params: { conversationId: string; agentId: string }) => void;
 
 export const createClient = ({
   space,
   logger,
   esClient,
+  executionClient,
   user,
+  runAs,
   agentRegistry,
   conversationEvents,
   eventEmitter,
@@ -307,7 +371,10 @@ export const createClient = ({
   space: string;
   logger: Logger;
   esClient: ElasticsearchClient;
+  executionClient: AgentExecutionClient;
   user: CurrentUser;
+  /** Service account the execution runs as; see `GetAgentOptions.runAs`. */
+  runAs?: string;
   agentRegistry: AgentRegistry;
   conversationEvents: ConversationEventsServiceStart;
   eventEmitter?: ScopedConversationEventEmitter;
@@ -318,7 +385,9 @@ export const createClient = ({
   return new ConversationClientImpl({
     storage,
     esClient,
+    executionClient,
     user,
+    runAs,
     space,
     agentRegistry,
     conversationEvents,
@@ -349,6 +418,41 @@ const skipWrite = (current: NormalizedConversation): WriteSkipped => ({
 });
 const isWriteSkipped = (value: unknown): value is WriteSkipped =>
   typeof value === 'object' && value !== null && WRITE_SKIPPED in value;
+
+// Thrown from inside an OCC `fields` callback; the 409 error it becomes would be retried as a conflict.
+const BACKGROUND_EXECUTION_NOT_PENDING = Symbol('background execution not pending');
+interface BackgroundExecutionNotPending {
+  [BACKGROUND_EXECUTION_NOT_PENDING]: true;
+  executionId: string;
+}
+const backgroundExecutionNotPending = (executionId: string): BackgroundExecutionNotPending => ({
+  [BACKGROUND_EXECUTION_NOT_PENDING]: true,
+  executionId,
+});
+const isBackgroundExecutionNotPending = (value: unknown): value is BackgroundExecutionNotPending =>
+  typeof value === 'object' && value !== null && BACKGROUND_EXECUTION_NOT_PENDING in value;
+
+const consumeBackgroundExecution = (
+  current: NormalizedConversation,
+  executionId: string,
+  acquiring: boolean
+): ConversationInternalState | undefined => {
+  const { state: stored, active_execution: held, execution } = current;
+  // A live holder may report this child itself and writes its in-memory state back when it ends,
+  // so it answers busy, through the acquire when there is one.
+  if (held && !acquiring && !isExecutionStale(execution)) {
+    throw new ConversationBusySignal(held.execution_id);
+  }
+  if (!stored?.background_executions?.[executionId]) {
+    // A held conversation has not stored its state yet; a dead holder's state is never coming.
+    if (held) {
+      return undefined;
+    }
+    throw backgroundExecutionNotPending(executionId);
+  }
+  const { [executionId]: consumed, ...remaining } = stored.background_executions;
+  return { ...stored, background_executions: remaining };
+};
 
 /** True when the stored events already end `executionId` with a terminal lifecycle event. */
 const hasTerminalEventFor = (current: NormalizedConversation, executionId: string): boolean =>
@@ -389,7 +493,9 @@ class ConversationClientImpl implements ConversationClient {
   private readonly space: string;
   private readonly storage: ConversationStorage;
   private readonly esClient: ElasticsearchClient;
+  private readonly executionClient: AgentExecutionClient;
   private readonly user: CurrentUser;
+  private readonly runAs?: string;
   private readonly agentRegistry: AgentRegistry;
   private readonly conversationEvents: ConversationEventsServiceStart;
   private readonly logger: Logger;
@@ -400,7 +506,9 @@ class ConversationClientImpl implements ConversationClient {
   constructor({
     storage,
     esClient,
+    executionClient,
     user,
+    runAs,
     space,
     agentRegistry,
     conversationEvents,
@@ -411,7 +519,9 @@ class ConversationClientImpl implements ConversationClient {
   }: {
     storage: ConversationStorage;
     esClient: ElasticsearchClient;
+    executionClient: AgentExecutionClient;
     user: CurrentUser;
+    runAs?: string;
     space: string;
     agentRegistry: AgentRegistry;
     conversationEvents: ConversationEventsServiceStart;
@@ -422,7 +532,9 @@ class ConversationClientImpl implements ConversationClient {
   }) {
     this.storage = storage;
     this.esClient = esClient;
+    this.executionClient = executionClient;
     this.user = user;
+    this.runAs = runAs;
     this.space = space;
     this.agentRegistry = agentRegistry;
     this.conversationEvents = conversationEvents;
@@ -481,7 +593,9 @@ class ConversationClientImpl implements ConversationClient {
     if (!this.eventEmitter) {
       return;
     }
-    const attachmentEvents = writtenEvents.filter(isAttachmentEvent);
+    const attachmentEvents = writtenEvents
+      .filter(isAttachmentEvent)
+      .filter((event) => !event.data.hidden);
     if (attachmentEvents.length === 0) {
       return;
     }
@@ -567,6 +681,7 @@ class ConversationClientImpl implements ConversationClient {
       perPage = MAX_CONVERSATIONS_PER_PAGE,
       sortOrder = 'desc',
       pinned,
+      includeThreads = false,
     } = options;
 
     const agentIds = await this.resolveAccessibleAgentIds(agentId);
@@ -591,7 +706,25 @@ class ConversationClientImpl implements ConversationClient {
       },
     });
 
-    return this.mapListResponse(response);
+    const { results, total } = toConversationListResult({
+      response,
+      user: this.getUser(),
+      resolveTemplate: getTemplate,
+    });
+
+    if (!includeThreads || results.length === 0) {
+      return { results, total };
+    }
+
+    const threadsByParentConversation = await this.searchThreadsOfParentConversations(results);
+
+    return {
+      results: results.map((conversation) => ({
+        ...conversation,
+        threads: threadsByParentConversation.get(conversation.id) ?? { results: [], total: 0 },
+      })),
+      total,
+    };
   }
 
   async bulkGet(ids: string[]): Promise<Map<string, ConversationWithoutRoundsWithPermissions>> {
@@ -615,13 +748,18 @@ class ConversationClientImpl implements ConversationClient {
         bool: {
           filter: [
             ...this.buildBaseFilters(agentIds, { includeSubAgentConversations: true }),
+            excludeThreadsFilter,
             idsFilter,
           ],
         },
       },
     });
 
-    const { results } = this.mapListResponse(response);
+    const { results } = toConversationListResult({
+      response,
+      user: this.getUser(),
+      resolveTemplate: getTemplate,
+    });
 
     return new Map(results.map((conversation) => [conversation.id, conversation]));
   }
@@ -692,7 +830,11 @@ class ConversationClientImpl implements ConversationClient {
       },
     });
 
-    return this.mapListResponse(response);
+    return toConversationListResult({
+      response,
+      user: this.getUser(),
+      resolveTemplate: getTemplate,
+    });
   }
 
   /**
@@ -727,19 +869,159 @@ class ConversationClientImpl implements ConversationClient {
     ];
   }
 
-  async get(conversationId: string): Promise<ConversationWithPermissions> {
-    const document = await this.getDocumentWithAccess({ conversationId, access: 'converse' });
-    const conversation = await toResponseConversation({
+  async get(
+    conversationId: string,
+    { excludeThreadParentHistory = false }: ConversationGetOptions = {}
+  ): Promise<ConversationWithPermissions> {
+    const { document, authorizingConversation } = await this.getDocumentWithAccess({
+      conversationId,
+      access: 'converse',
+    });
+
+    const conversation = toResponseConversation({
       document,
       user: this.getUser(),
       resolveTemplate: getTemplate,
+      authorizingConversation,
     });
-    const isOwner = hasConversationOwnerAccess({ conversation, user: this.getUser() });
-    if (!isOwner) {
-      const { feedback: _feedback, ...conversationWithoutFeedback } = conversation;
-      return conversationWithoutFeedback;
+
+    if (!excludeThreadParentHistory || !isThread(conversation)) {
+      return conversation;
     }
-    return conversation;
+
+    return threadWithoutParentHistory(conversation);
+  }
+
+  async getWithVersion(conversationId: string): Promise<ConversationWithVersion> {
+    const { document } = await this.getDocumentWithAccess({ conversationId, access: 'converse' });
+    return {
+      conversation: toConversationResponseFromDocument({
+        document,
+        user: this.getUser(),
+        resolveTemplate: getTemplate,
+      }),
+      seqNo: document._seq_no,
+      primaryTerm: document._primary_term,
+    };
+  }
+
+  async peekVersion(conversationId: string): Promise<{ seqNo: number; primaryTerm: number }> {
+    let response: GetResponse<Pick<ConversationProperties, 'space'>>;
+    try {
+      response = await this.esClient.get<Pick<ConversationProperties, 'space'>>({
+        index: conversationIndexName,
+        id: conversationId,
+        _source_includes: ['space'],
+      });
+    } catch (err) {
+      if (err?.meta?.statusCode === 404 || err?.statusCode === 404) {
+        throw createConversationNotFoundError({ conversationId });
+      }
+      throw err;
+    }
+    const docSpace = response._source?.space;
+    const spaceMatches = isDefaultSpace(this.space)
+      ? docSpace === undefined || docSpace === this.space
+      : docSpace === this.space;
+    if (
+      !response.found ||
+      !spaceMatches ||
+      response._seq_no === undefined ||
+      response._primary_term === undefined
+    ) {
+      throw createConversationNotFoundError({ conversationId });
+    }
+    return { seqNo: response._seq_no, primaryTerm: response._primary_term };
+  }
+
+  async appendSteer(
+    { id: conversationId, message, eventId, actor }: AppendSteerRequest,
+    { source }: ConversationWriteOptions
+  ): Promise<AppendSteerResult> {
+    let written: UserMessageEvent | undefined;
+
+    try {
+      await this.writeConversation({
+        conversationId,
+        access: 'converse',
+        source,
+        peekHeld: true,
+        fields: (current) => {
+          if (isPublicConversation(current.access_control)) {
+            throw new SteerSignal({ kind: 'not_steerable' });
+          }
+          // A retry is answered first, whatever the run has done since: paused on a prompt or ended.
+          const currentEvents = current.events ?? [];
+          const stored = currentEvents.find((event) => event.id === eventId);
+          if (stored) {
+            if (!isSteerMessageEvent(stored) || stored.actor.id !== actor.id) {
+              throw new SteerSignal({ kind: 'event_id_taken' });
+            }
+            throw new SteerSignal({ kind: 'already_stored', event: stored });
+          }
+          // A live holder is checked first: a resume holds the lock while the stored events still
+          // end in the pause it answers. The lock is free only while a round waits on a prompt.
+          // The stamp is the holder's timeline id, the one its events carry, so settlement can
+          // join the two.
+          const held = current.active_execution?.timeline_execution_id;
+          if (!held || isExecutionStale(current.execution)) {
+            throw new SteerSignal({
+              kind:
+                getPendingResumeRound(current) !== undefined
+                  ? 'awaiting_prompt'
+                  : 'no_active_execution',
+            });
+          }
+          // Five per run in total, read or not: what the run has read is in the execution document.
+          if (pendingSteersFor(currentEvents, held).length >= STEERS_PER_RUN_MAX) {
+            throw new SteerSignal({ kind: 'too_many_pending' });
+          }
+          written = {
+            id: eventId,
+            type: TimelineEventType.userMessage,
+            created_at: new Date().toISOString(),
+            actor,
+            data: { message, steer: { execution_id: held } },
+          };
+          const appended = [...currentEvents, written];
+          return {
+            events: appended,
+            rounds: eventsToRounds(appended),
+            schema_version: CONVERSATION_SCHEMA_VERSION,
+            // The author has read their own message; everyone else sees the conversation as unread.
+            read_by: applyReadByUpdate(current.read_by, { keepForUserId: actor.id }),
+          };
+        },
+      });
+    } catch (error) {
+      if (!(error instanceof SteerSignal)) {
+        throw error;
+      }
+      const { outcome } = error;
+      switch (outcome.kind) {
+        case 'already_stored':
+          return { event: outcome.event, alreadyStored: true };
+        case 'not_steerable':
+          throw createConversationNotSteerableError({ conversationId });
+        case 'awaiting_prompt':
+          throw createConversationAwaitingPromptError({ conversationId });
+        case 'no_active_execution':
+          throw createNoActiveExecutionError({ conversationId });
+        case 'too_many_pending':
+          throw createTooManyPendingSteersError({ conversationId });
+        case 'event_id_taken':
+          throw createBadRequestError(
+            `event_id "${eventId}" already names an event that is not a message of yours.`
+          );
+      }
+    }
+
+    if (!written) {
+      throw createInternalError(
+        `Steer ${eventId} on conversation ${conversationId} was not written`
+      );
+    }
+    return { event: written, alreadyStored: false };
   }
 
   async updateRoundFeedback(
@@ -749,7 +1031,7 @@ class ConversationClientImpl implements ConversationClient {
   ): Promise<void> {
     await this.writeConversation({
       conversationId,
-      access: 'owner',
+      access: 'feedback',
       emit: false,
       fields: (current) => {
         const existing = current.feedback ?? {};
@@ -795,6 +1077,7 @@ class ConversationClientImpl implements ConversationClient {
           filter: [
             createSpaceDslFilter(this.space),
             { term: { 'origin.external_conversation_id': origin.external_conversation_id } },
+            buildOwnedConversationFilter({ user: this.getUser() }),
           ],
         },
       },
@@ -811,7 +1094,7 @@ class ConversationClientImpl implements ConversationClient {
     }
 
     try {
-      const document = await this.getDocumentWithAccess({
+      const { document } = await this.getDocumentWithAccess({
         conversationId: hit._id,
         access: 'converse',
       });
@@ -833,10 +1116,13 @@ class ConversationClientImpl implements ConversationClient {
     conversation: ConversationCreateRequest,
     { source, activity }: ConversationWriteOptions & { activity?: ActivityContext }
   ): Promise<ConversationWithPermissions> {
-    const now = new Date();
     const id = conversation.id ?? uuidv4();
 
-    const { template_id: templateId, ...conversationWithoutTemplateId } = conversation;
+    const {
+      template_id: templateId,
+      activeExecution,
+      ...conversationWithoutTemplateId
+    } = conversation;
 
     let resolvedMetadata = conversationWithoutTemplateId.metadata;
     let resolvedTemplateId: string | undefined;
@@ -886,24 +1172,12 @@ class ConversationClientImpl implements ConversationClient {
         }
       : undefined;
 
-    // The chat path stamps its first `user_message` before calling `create`, so the document and
-    // its creation event take the earliest caller timestamp: the event stays first in any
-    // `created_at`-ordered view and never predates the conversation itself.
-    const callerTimestamps = (conversation.events ?? []).map((event) => event.created_at);
-    const createdAt = [now.toISOString(), ...callerTimestamps].sort()[0];
-    const createdEvent = conversationCreatedEvent(
-      {
-        agent_id: conversation.agent_id,
-        access_mode: normalizeConversationAccessControl(normalizedAccessControl).access_mode,
-        ...(resolvedTemplateId ? { template_id: resolvedTemplateId } : {}),
-        ...(conversation.parent_conversation
-          ? { parent_conversation_id: conversation.parent_conversation.id }
-          : {}),
-      },
-      // A sub-agent child is attributed to the parent execution that spawned it; otherwise to its
-      // owner.
-      this.activityEnvelope(activity, createdAt, conversation.user ?? this.getUser())
-    );
+    const { createdAt, events, leadingEvents } = this.creationTimeline(conversation, {
+      id,
+      accessControl: normalizedAccessControl,
+      templateId: resolvedTemplateId,
+      activity,
+    });
 
     const attributes = createRequestToEs({
       conversation: {
@@ -914,11 +1188,13 @@ class ConversationClientImpl implements ConversationClient {
         ...(resolvedTemplateVersion !== undefined
           ? { template_version: resolvedTemplateVersion }
           : {}),
+        active_execution: activeExecution && toActiveExecution(activeExecution),
+        events,
       },
       currentUser: this.getUser(),
       creationDate: new Date(createdAt),
       space: this.space,
-      leadingEvents: [createdEvent],
+      leadingEvents,
     });
 
     let indexed: { _seq_no?: number; _primary_term?: number };
@@ -941,7 +1217,11 @@ class ConversationClientImpl implements ConversationClient {
       throw createInternalError(`Conversation ${id} was indexed without version metadata`);
     }
 
-    this.notifyAttachmentEvents(id, conversation.events ?? []);
+    // A thread's events are copied from its parent, so none of their attachments are new.
+    if (!isThread(conversation)) {
+      this.notifyAttachmentEvents(id, events ?? []);
+    }
+
     const seqNo = indexed._seq_no;
     const primaryTerm = indexed._primary_term;
     const readCreated = () =>
@@ -968,6 +1248,77 @@ class ConversationClientImpl implements ConversationClient {
     return this.get(id);
   }
 
+  async createThread(
+    { parentConversationId, threadId, cutEventId, title }: CreateThreadRequest,
+    { source }: ConversationWriteOptions
+  ): Promise<ConversationWithPermissions> {
+    const { document } = await this.getDocumentWithAccess({
+      conversationId: parentConversationId,
+      access: 'converse',
+    });
+    const parentConversation = fromEs(document, this.getUser());
+
+    assertIsNotThread(parentConversation);
+
+    const { total } = (await this.searchThreads(parentConversationId, 0)).hits;
+    const threadCount = typeof total === 'number' ? total : (total?.value ?? 0);
+
+    if (threadCount >= THREADS_PER_PARENT_MAX) {
+      throw threadLimitError(parentConversationId);
+    }
+
+    const copy = copyForThread(parentConversation, cutEventId);
+
+    const thread = await this.create(
+      {
+        id: threadId,
+        agent_id: parentConversation.agent_id,
+        title: title ?? '',
+        rounds: copy.rounds,
+        events: copy.events,
+        parent_conversation: {
+          id: parentConversationId,
+          relation: ConversationParentRelation.thread,
+        },
+        ...(copy.compactionSummary
+          ? { state: { compaction_summary: copy.compactionSummary } }
+          : {}),
+      },
+      { source }
+    );
+
+    const threadCreated = threadCreatedEvent(
+      {
+        conversation_id: thread.id,
+        ...(copy.cutEventId ? { cut_event_id: copy.cutEventId } : {}),
+      },
+      { created_at: thread.created_at, actor: currentUserActor(this.getUser()) }
+    );
+
+    const { id: userId } = this.getUser();
+
+    try {
+      await this.appendEvents(
+        {
+          id: parentConversationId,
+          events: [threadCreated],
+          ...(userId ? { readBy: { keepForUserId: userId } } : {}),
+        },
+        { source, access: 'converse', refresh: false }
+      );
+    } catch (error) {
+      await this.deleteDocument(thread.id).catch((deleteError) => {
+        this.logger.error(
+          `Failed to delete thread ${thread.id} after it could not be recorded on conversation ${parentConversationId}: ${deleteError}`
+        );
+      });
+
+      throw error;
+    }
+
+    return threadWithoutParentHistory(thread);
+  }
+
   async update(
     conversationUpdate: ConversationUpdateRequest,
     {
@@ -975,21 +1326,33 @@ class ConversationClientImpl implements ConversationClient {
       retryOnConflict = false,
       source,
       activity,
+      activeExecution,
     }: ConversationWriteOptions & {
       access?: ConversationAccess;
       retryOnConflict?: boolean;
       activity?: ActivityContext;
+      activeExecution?: ActiveExecutionUpdate;
     }
   ): Promise<Conversation> {
     const { id: conversationId, ...fields } = conversationUpdate;
     const envelope = this.activityEnvelope(activity);
 
+    // An update without fields changes no conversation content, so it emits no
+    // `ai.conversation.updated`, and writes only to change the active execution.
+    const hasFields = Object.keys(fields).length > 0;
+    const emission: ConversationWriteEmission = hasFields ? { source } : { emit: false };
+
     const result = await this.writeConversation({
       conversationId,
       access,
-      source,
+      ...emission,
       ...(retryOnConflict ? {} : { maxRetries: 0 }),
+      activeExecution,
       fields: (current) => {
+        if (!hasFields && isActiveExecutionUpdateNoop(current, activeExecution)) {
+          throw skipWrite(current);
+        }
+
         const bounded = withBoundedTitle(fields);
         const activityEvents: ActivityEvent[] = [
           ...(bounded.title !== undefined
@@ -1051,6 +1414,9 @@ class ConversationClientImpl implements ConversationClient {
       attachments,
       workspaceId,
       skipIfTerminalExistsFor,
+      activeExecution,
+      consumeBackgroundExecution: backgroundExecutionToConsume,
+      readBy,
     } = request;
     const createdAt = new Date().toISOString();
 
@@ -1062,10 +1428,21 @@ class ConversationClientImpl implements ConversationClient {
       access,
       source,
       refresh,
+      activeExecution,
+      peekHeld: Boolean(backgroundExecutionToConsume),
       fields: (current) => {
         if (skipIfTerminalExistsFor && hasTerminalEventFor(current, skipIfTerminalExistsFor)) {
           throw skipWrite(current);
         }
+        const nextState =
+          state ??
+          (backgroundExecutionToConsume
+            ? consumeBackgroundExecution(
+                current,
+                backgroundExecutionToConsume,
+                isAcquireActiveExecution(activeExecution)
+              )
+            : undefined);
         const currentEvents = current.events ?? [];
         const existingIds = new Set(currentEvents.map((event) => event.id));
         const newEvents = events.filter((event) => !existingIds.has(event.id));
@@ -1087,7 +1464,7 @@ class ConversationClientImpl implements ConversationClient {
           schema_version: CONVERSATION_SCHEMA_VERSION,
           ...(title !== undefined ? { title } : {}),
           ...(status ? { status } : {}),
-          ...(state ? { state } : {}),
+          ...(nextState ? { state: nextState } : {}),
           ...(attachments
             ? {
                 attachments: reconcileAttachments({
@@ -1099,8 +1476,7 @@ class ConversationClientImpl implements ConversationClient {
               }
             : {}),
           ...(workspaceId && !current.workspace_id ? { workspace_id: workspaceId } : {}),
-          read_by: [],
-          read: false,
+          read_by: applyReadByUpdate(current.read_by, readBy),
         };
       },
     });
@@ -1123,6 +1499,7 @@ class ConversationClientImpl implements ConversationClient {
       attachments,
       workspaceId,
       skipIfTerminalExistsFor,
+      activeExecution,
     } = request;
     const roundPrefix = `${roundId}::`;
     const createdAt = new Date().toISOString();
@@ -1133,6 +1510,7 @@ class ConversationClientImpl implements ConversationClient {
       conversationId,
       access,
       source,
+      activeExecution,
       fields: (current) => {
         if (skipIfTerminalExistsFor && hasTerminalEventFor(current, skipIfTerminalExistsFor)) {
           throw skipWrite(current);
@@ -1142,7 +1520,10 @@ class ConversationClientImpl implements ConversationClient {
         const existingIds = new Set(nonRoundEvents.map((event) => event.id));
         // Round-derived events for this round were just wiped, so they always pass; additive ids
         // collide only when a caller re-inserts an existing uuid, which we drop.
-        const eventsToWrite = events.filter((event) => !existingIds.has(event.id));
+        const eventsToWrite = keepStoredAgentMessages(
+          currentEvents.filter((event) => event.id.startsWith(roundPrefix)),
+          events.filter((event) => !existingIds.has(event.id))
+        );
         writtenEvents = eventsToWrite;
         const firstRoundIndex = currentEvents.findIndex((event) =>
           event.id.startsWith(roundPrefix)
@@ -1181,7 +1562,6 @@ class ConversationClientImpl implements ConversationClient {
             : {}),
           ...(workspaceId && !current.workspace_id ? { workspace_id: workspaceId } : {}),
           read_by: [],
-          read: false,
         };
       },
     });
@@ -1200,8 +1580,7 @@ class ConversationClientImpl implements ConversationClient {
         updateReadBy({
           userId: this.getUser().id,
           readBy: current.read_by,
-          currentRead: current.read ?? false,
-          nextRead: read,
+          read,
         }),
     });
   }
@@ -1216,33 +1595,9 @@ class ConversationClientImpl implements ConversationClient {
         updatePinnedBy({
           userId: this.getUser().id,
           pinnedBy: current.pinned_by,
-          currentPinned: current.pinned ?? false,
-          nextPinned: pinned,
+          pinned,
         }),
     });
-  }
-
-  /** Maps a list/search ES response to the shared `{ results, total }` shape. */
-  private mapListResponse(response: ConversationListEsResponse): ConversationListResult {
-    const hitsTotal = response.hits.total;
-    const total = Math.min(
-      typeof hitsTotal === 'number' ? hitsTotal : hitsTotal?.value ?? 0,
-      MAX_RESULT_WINDOW
-    );
-
-    const results = response.hits.hits.map((hit) => {
-      if (!isConversationDocument(hit)) {
-        throw createInternalError('Conversation list search returned an incomplete hit');
-      }
-
-      return toResponseConversationWithoutRounds({
-        document: hit,
-        user: this.getUser(),
-        resolveTemplate: getTemplate,
-      });
-    });
-
-    return { results, total };
   }
 
   async delete(conversationId: string): Promise<boolean> {
@@ -1256,28 +1611,46 @@ class ConversationClientImpl implements ConversationClient {
     }
     visited.add(conversationId);
 
-    await this.getDocumentWithAccess({ conversationId, access: 'delete' });
+    const { document } = await this.getDocumentWithAccess({ conversationId, access: 'delete' });
 
-    // Cascade — find children (persistent sub-agent conversations), delete them
+    assertIsNotThread(fromEsWithoutRounds(document, this.getUser()));
+
+    // Cascade — find children (persistent sub-agent conversations and threads), delete them
     // concurrently (best-effort per child; the `visited` guard is race-free
     // because its has/add pair runs synchronously with no `await` between).
-    const childIds = (await this.findChildConversationIds(conversationId)).filter(
-      (id) => id !== conversationId && !visited.has(id)
+    // A thread has no children and its access is its parent's, so it is deleted directly.
+    const children = (await this.findChildConversations(conversationId)).filter(
+      ({ id }) => id !== conversationId && !visited.has(id)
     );
     await Promise.all(
-      childIds.map((childId) =>
-        this.deleteWithCascade(childId, visited).catch((err) => {
+      children.map(async (child) => {
+        const { id: childId } = child;
+
+        try {
+          if (isThread(child)) {
+            return await this.deleteDocument(childId);
+          }
+
+          return await this.deleteWithCascade(childId, visited);
+        } catch (err) {
           this.logger.warn(
             `Failed to cascade-delete child conversation ${childId} of ${conversationId}: ${
               (err as Error)?.message ?? String(err)
             }`
           );
-        })
-      )
+        }
+      })
     );
 
+    return this.deleteDocument(conversationId);
+  }
+
+  private async deleteDocument(conversationId: string): Promise<boolean> {
     try {
       const { result } = await this.storage.getClient().delete({ id: conversationId });
+      if (result === 'deleted') {
+        await this.eventEmitter?.emitConversationDeleted({ conversationId, spaceId: this.space });
+      }
       return result === 'deleted';
     } catch (err) {
       if (err?.statusCode === 404) {
@@ -1299,6 +1672,8 @@ class ConversationClientImpl implements ConversationClient {
       access: 'updateAccessControl',
       source,
       fields: (current) => {
+        assertIsNotThread(current);
+
         const previous = normalizeConversationAccessControl(current.access_control);
         const next = this.buildAccessControlUpdate({ current, update });
         return {
@@ -1327,6 +1702,8 @@ class ConversationClientImpl implements ConversationClient {
       access,
       source,
       fields: (current) => {
+        assertIsNotThread(current);
+
         // Public conversations use access_mode filtering; ACL entries are not valid on them.
         if (isPublicConversation(current.access_control)) {
           throw skipWrite(current);
@@ -1394,6 +1771,8 @@ class ConversationClientImpl implements ConversationClient {
       access,
       source,
       fields: (current) => {
+        assertIsNotThread(current);
+
         // Public conversations use access_mode filtering; ACL entries are not relevant.
         if (isPublicConversation(current.access_control)) {
           throw skipWrite(current);
@@ -1452,6 +1831,8 @@ class ConversationClientImpl implements ConversationClient {
       access: 'owner',
       source,
       fields: (current) => {
+        assertIsNotThread(current);
+
         // Reject switching to a different template — one template per conversation.
         // Re-applying the same template is the explicit version-migration action.
         if (current.template_id && current.template_id !== templateId) {
@@ -1504,7 +1885,12 @@ class ConversationClientImpl implements ConversationClient {
       access = 'converse',
       source,
       activity,
-    }: ConversationWriteOptions & { access?: ConversationAccess; activity?: ActivityContext }
+      refresh,
+    }: ConversationWriteOptions & {
+      access?: ConversationAccess;
+      activity?: ActivityContext;
+      refresh?: Refresh;
+    }
   ): Promise<{ conversation: Conversation; changedFields: string[] }> {
     let changedFields: string[] = [];
     const envelope = this.activityEnvelope(activity);
@@ -1513,7 +1899,10 @@ class ConversationClientImpl implements ConversationClient {
       conversationId,
       access,
       source,
+      refresh,
       fields: (current) => {
+        assertIsNotThread(current);
+
         if (!current.template_id) {
           throw createBadRequestError(
             `Conversation "${conversationId}" has no template — apply a template before writing metadata`
@@ -1630,17 +2019,123 @@ class ConversationClientImpl implements ConversationClient {
     return response as Document;
   }
 
-  private async findChildConversationIds(parentId: string): Promise<string[]> {
+  async listThreads(parentConversationId: string): Promise<ListThreadsResponse> {
+    const { document } = await this.getDocumentWithAccess({
+      conversationId: parentConversationId,
+      access: 'converse',
+    });
+
+    const user = this.getUser();
+    const parent = fromEsWithoutRounds(document, user);
+    assertIsNotThread(parent);
+
+    const response = await this.searchThreads(parentConversationId);
+
+    return {
+      results: response.hits.hits.flatMap(({ _id: id, _source: source }) =>
+        id && source ? [toThreadSummary({ id, source, user, parent })] : []
+      ),
+    };
+  }
+
+  /**
+   * The newest threads of each parent conversation, newest first, and how many each has. Threads inherit
+   * their parent conversation's access, so the ids must be of conversations the caller can already read:
+   * the query carries no access filter.
+   */
+  private async searchThreadsOfParentConversations(
+    parentConversations: ConversationWithoutRounds[]
+  ): Promise<Map<string, ThreadListResult>> {
+    const parentsById = new Map(
+      parentConversations.map((conversation) => [conversation.id, conversation])
+    );
+    const parentConversationIds = Array.from(parentsById.keys());
+
+    const response = await this.storage.getClient().search({
+      size: 0,
+      track_total_hits: false,
+      query: {
+        bool: {
+          filter: [
+            createSpaceDslFilter(this.space),
+            ...buildThreadsOfParentConversationsFilter(parentConversationIds),
+          ],
+        },
+      },
+      aggs: {
+        by_parent_conversation: {
+          terms: { field: 'parent_conversation.id', size: parentConversationIds.length },
+          aggs: {
+            threads: {
+              top_hits: {
+                size: THREADS_PER_LIST_ROW_MAX,
+                sort: [{ created_at: { order: 'desc' as const } }],
+                _source: THREAD_SOURCE_FIELDS,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    const user = this.getUser();
+
+    return new Map(
+      (response.aggregations?.by_parent_conversation.buckets ?? []).flatMap((bucket) => {
+        const parentId = String(bucket.key);
+        const parent = parentsById.get(parentId);
+        if (!parent) {
+          return [];
+        }
+
+        return [
+          [
+            parentId,
+            {
+              results: bucket.threads.hits.hits.flatMap(({ _id: id, _source: source }) =>
+                id && source ? [toThread({ id, source, user, parent })] : []
+              ),
+              total: bucket.doc_count,
+            },
+          ],
+        ];
+      })
+    );
+  }
+
+  /**
+   * Threads inherit their parent conversation's access, so the caller checks the parent before searching.
+   * The total is counted up to `THREADS_PER_PARENT_MAX`; `size: 0` only counts.
+   */
+  private async searchThreads(parentConversationId: string, size = THREADS_PER_PARENT_MAX) {
+    return this.storage.getClient().search({
+      size,
+      track_total_hits: THREADS_PER_PARENT_MAX,
+      _source: THREAD_SUMMARY_SOURCE_FIELDS,
+      query: {
+        bool: {
+          filter: [
+            createSpaceDslFilter(this.space),
+            ...buildThreadsOfParentConversationsFilter([parentConversationId]),
+          ],
+        },
+      },
+    });
+  }
+
+  private async findChildConversations(
+    parentId: string
+  ): Promise<Array<Pick<Conversation, 'id' | 'parent_conversation'>>> {
     // Paginate through all children
     const PAGE_SIZE = 500;
-    const ids: string[] = [];
+    const children: Array<Pick<Conversation, 'id' | 'parent_conversation'>> = [];
     let searchAfter: SortResults | undefined;
 
     while (true) {
       const response = await this.storage.getClient().search({
         size: PAGE_SIZE,
         track_total_hits: false,
-        _source: false,
+        _source: ['parent_conversation.id', 'parent_conversation.relation'],
         // `_doc` sort is the cheapest ES sort — no scoring, no field access and stable for search_after paging.
         sort: ['_doc'],
         ...(searchAfter ? { search_after: searchAfter } : {}),
@@ -1656,21 +2151,37 @@ class ConversationClientImpl implements ConversationClient {
 
       const hits = response.hits.hits;
       for (const hit of hits) {
-        if (hit._id) ids.push(hit._id);
+        const { _id: id, _source: source } = hit;
+
+        if (!id) {
+          continue;
+        }
+
+        const parentConversation = source?.parent_conversation;
+
+        children.push({
+          id,
+          ...(parentConversation
+            ? {
+                parent_conversation: {
+                  id: parentConversation.id,
+                  relation: parentConversation.relation as ConversationParentRelation,
+                },
+              }
+            : {}),
+        });
       }
 
       if (hits.length < PAGE_SIZE) break;
       searchAfter = hits[hits.length - 1].sort;
     }
 
-    return ids;
+    return children;
   }
 
   /**
-   * Fetches a conversation and applies the requested access gate. Converse access
-   * requires current use access to the underlying agent even for conversation
-   * owners; all denials are masked as not-found responses so callers cannot
-   * distinguish inaccessible conversations.
+   * Fetches a conversation and checks the requested access, masking every denial as not found.
+   * A thread's access follows its parent, returned as `authorizingConversation`.
    */
   private async getDocumentWithAccess({
     conversationId,
@@ -1678,23 +2189,37 @@ class ConversationClientImpl implements ConversationClient {
   }: {
     conversationId: string;
     access: ConversationAccess;
-  }): Promise<Document> {
+  }): Promise<{
+    document: Document;
+    authorizingConversation: ConversationWithoutRounds;
+  }> {
     const document = await this.getDocument(conversationId);
 
     if (!document) {
       throw createConversationNotFoundError({ conversationId });
     }
 
+    const user = this.getUser();
+    const conversation = fromEsWithoutRounds(document, user);
+
+    const authorizingConversation = await this.getAuthorizingConversation(conversation);
+
+    if (!authorizingConversation) {
+      throw createConversationNotFoundError({ conversationId });
+    }
+
     let allowed = false;
-    const conversation = fromEsWithoutRounds(document, this.getUser());
 
     switch (access) {
       case 'converse':
-        allowed = hasConversationConverseAccess({ conversation, user: this.getUser() });
+        allowed = hasConversationConverseAccess({ conversation: authorizingConversation, user });
 
         if (allowed) {
           try {
-            await this.agentRegistry.get(conversation.agent_id, { access: 'use' });
+            await this.agentRegistry.get(conversation.agent_id, {
+              access: 'use',
+              ...(this.runAs !== undefined ? { runAs: this.runAs } : {}),
+            });
           } catch (error) {
             if (
               !isAgentNotFoundError(error) &&
@@ -1709,19 +2234,28 @@ class ConversationClientImpl implements ConversationClient {
         break;
 
       case 'owner':
-        allowed = hasConversationOwnerAccess({ conversation, user: this.getUser() });
+        allowed = hasConversationOwnerAccess({ conversation: authorizingConversation, user });
+        break;
+
+      case 'feedback':
+        allowed =
+          hasConversationFeedbackAccess({ conversation, user }) &&
+          hasConversationConverseAccess({ conversation: authorizingConversation, user });
         break;
 
       case 'rename':
-        allowed = hasConversationRenameAccess({ conversation, user: this.getUser() });
+        allowed = hasConversationRenameAccess({ conversation: authorizingConversation, user });
         break;
 
       case 'delete':
-        allowed = hasConversationDeleteAccess({ conversation, user: this.getUser() });
+        allowed = hasConversationDeleteAccess({ conversation: authorizingConversation, user });
         break;
 
       case 'updateAccessControl':
-        allowed = hasConversationUpdateAccessControlAccess({ conversation, user: this.getUser() });
+        allowed = hasConversationUpdateAccessControlAccess({
+          conversation: authorizingConversation,
+          user,
+        });
         break;
     }
 
@@ -1729,7 +2263,52 @@ class ConversationClientImpl implements ConversationClient {
       throw createConversationNotFoundError({ conversationId });
     }
 
-    return document;
+    if (!isThread(conversation) || !document._source) {
+      return { document, authorizingConversation };
+    }
+
+    // Threads have no access control of their own, so use the parent's.
+    return {
+      document: {
+        ...document,
+        _source: { ...document._source, access_control: authorizingConversation.access_control },
+      },
+      authorizingConversation,
+    };
+  }
+
+  /** Returns the parent of a thread, or the conversation itself otherwise. */
+  private async getAuthorizingConversation(
+    conversation: ConversationWithoutRounds
+  ): Promise<ConversationWithoutRounds | undefined> {
+    if (!isThread(conversation)) {
+      return conversation;
+    }
+
+    const parentConversation = await this.getDocument(conversation.parent_conversation.id);
+
+    if (!parentConversation) {
+      return undefined;
+    }
+
+    return fromEsWithoutRounds(parentConversation, this.getUser());
+  }
+
+  /** Writes that only change per-user fields (read, pinned, feedback) keep `updated_at`. */
+  private resolveUpdateDate({
+    current,
+    changes,
+  }: {
+    current: NormalizedConversation;
+    changes: Omit<ConversationUpdatableFields, 'id'>;
+  }): Date {
+    const perUserFields: ReadonlySet<string> = new Set<keyof ConversationUpdatableFields>([
+      'read_by',
+      'pinned_by',
+      'feedback',
+    ]);
+    const changesContent = Object.keys(changes).some((key) => !perUserFields.has(key));
+    return changesContent ? new Date() : new Date(current.updated_at);
   }
 
   /**
@@ -1742,6 +2321,8 @@ class ConversationClientImpl implements ConversationClient {
     fields,
     maxRetries = 5,
     refresh,
+    activeExecution,
+    peekHeld,
     ...emission
   }: {
     conversationId: string;
@@ -1749,8 +2330,10 @@ class ConversationClientImpl implements ConversationClient {
     fields: (current: NormalizedConversation) => Omit<ConversationUpdatableFields, 'id'>;
     maxRetries?: number;
     refresh?: Refresh;
+    activeExecution?: ActiveExecutionUpdate;
+    peekHeld?: boolean;
   } & ConversationWriteEmission): Promise<Conversation> {
-    const writer = this.createWriter({ access, maxRetries, refresh });
+    const writer = this.createWriter({ access, maxRetries, refresh, activeExecution, peekHeld });
     // `mutate` may run more than once on OCC retry; the last run is the one that was written.
     // Typed through `as` so the assignment inside the closure does not narrow it to `undefined`.
     let before = undefined as NormalizedConversation | undefined;
@@ -1760,10 +2343,15 @@ class ConversationClientImpl implements ConversationClient {
         id: conversationId,
         mutate: (current) => {
           before = current;
+          const changes = fields(current);
           return updateConversation({
             conversation: current,
-            update: { id: conversationId, ...fields(current) },
-            updateDate: new Date(),
+            update: {
+              id: conversationId,
+              ...changes,
+              ...(activeExecution && applyActiveExecutionUpdate(current, activeExecution)),
+            },
+            updateDate: this.resolveUpdateDate({ current, changes }),
             space: this.space,
           });
         },
@@ -1784,12 +2372,30 @@ class ConversationClientImpl implements ConversationClient {
           })
         );
       }
-      return toConversationResponse({ conversation: document, resolveTemplate: getTemplate });
+      const user = this.getUser();
+      const read = isReadByUser(document.read_by, user);
+      const pinned = isPinnedByUser(document.pinned_by, user);
+
+      return toConversationResponse({
+        conversation: { ...document, read, pinned },
+        resolveTemplate: getTemplate,
+      });
     } catch (error) {
       if (isWriteSkipped(error)) {
         return toConversationResponse({
           conversation: error.current,
           resolveTemplate: getTemplate,
+        });
+      }
+      if (error instanceof ConversationBusySignal) {
+        const { activeExecutionId } = error;
+
+        throw createConversationBusyError({ conversationId, activeExecutionId });
+      }
+      if (isBackgroundExecutionNotPending(error)) {
+        throw createBackgroundExecutionAlreadyReportedError({
+          conversationId,
+          executionId: error.executionId,
         });
       }
       // retries are exhausted
@@ -1809,18 +2415,28 @@ class ConversationClientImpl implements ConversationClient {
     access,
     maxRetries,
     refresh,
+    activeExecution,
+    peekHeld,
   }: {
     access: ConversationAccess;
     maxRetries: number;
     refresh?: Refresh;
+    activeExecution?: ActiveExecutionUpdate;
+    peekHeld?: boolean;
   }): OccWriter<NormalizedConversation> {
     return new OccWriter<NormalizedConversation>({
       get: async (id) => {
-        const document = await this.getDocumentWithAccess({ conversationId: id, access });
+        const { document } = await this.getDocumentWithAccess({ conversationId: id, access });
+        const execution = await readHeldExecution({
+          document,
+          update: activeExecution,
+          executionClient: this.executionClient,
+          peekHeld,
+        });
 
         return {
           id,
-          source: fromEs(document, this.getUser()),
+          source: fromEs(document, this.getUser(), execution),
           occ: { seqNo: document._seq_no, primaryTerm: document._primary_term },
         };
       },
@@ -1871,6 +2487,67 @@ class ConversationClientImpl implements ConversationClient {
       access_mode: accessMode,
       entries: validateAccessControlEntries({ entries, ownerId, addedAtById }),
     };
+  }
+
+  /**
+   * When a new conversation was created, its events, and the events written before them. A thread
+   * is created now and ends its copied events with `thread_started` instead of starting with
+   * `conversation_created`.
+   */
+  private creationTimeline(
+    conversation: ConversationCreateRequest,
+    {
+      id,
+      accessControl,
+      templateId,
+      activity,
+    }: {
+      id: string;
+      accessControl: ConversationAccessControl | undefined;
+      templateId: string | undefined;
+      activity: ActivityContext | undefined;
+    }
+  ): {
+    createdAt: string;
+    events: ConversationEvent[] | undefined;
+    leadingEvents: ConversationEvent[];
+  } {
+    const now = new Date().toISOString();
+
+    if (isThread(conversation)) {
+      const threadStarted = threadStartedEvent(id, {
+        created_at: now,
+        actor: currentUserActor(this.getUser()),
+      });
+
+      return {
+        createdAt: now,
+        events: [...(conversation.events ?? []), threadStarted],
+        leadingEvents: [],
+      };
+    }
+
+    // The chat path stamps its first `user_message` before calling `create`, so the document and
+    // its creation event take the earliest caller timestamp: the event stays first in any
+    // `created_at`-ordered view and never predates the conversation itself.
+    const eventTimestamps = (conversation.events ?? []).map((event) => event.created_at);
+    const createdAt = [now, ...eventTimestamps].sort()[0];
+
+    const conversationCreated = conversationCreatedEvent(
+      {
+        agent_id: conversation.agent_id,
+        access_mode: normalizeConversationAccessControl(accessControl).access_mode,
+        ...(templateId ? { template_id: templateId } : {}),
+        ...(conversation.parent_conversation
+          ? { parent_conversation_id: conversation.parent_conversation.id }
+          : {}),
+      },
+      // A sub-agent child is attributed to the parent execution that spawned it; otherwise to its
+      // owner.
+      this.activityEnvelope(activity, createdAt, conversation.user ?? this.getUser())
+    );
+
+    return { createdAt, events: conversation.events, leadingEvents: [conversationCreated] };
   }
 }
 

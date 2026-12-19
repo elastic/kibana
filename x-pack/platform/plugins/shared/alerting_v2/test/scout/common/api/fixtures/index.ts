@@ -43,11 +43,14 @@ export {
   ALERTING_V2_RULES_ALL_ROLE,
   ALERTING_V2_RULES_READ_ROLE,
   ALERTING_V2_ALERTS_ALL_ROLE,
+  ALERTING_V2_ALERTS_AND_CONNECTORS_ALL_ROLE,
   ALERTING_V2_ALERTS_READ_ROLE,
   ALERTING_V2_ACTION_POLICIES_ALL_ROLE,
   ALERTING_V2_ACTION_POLICIES_READ_ROLE,
+  ALERTING_V2_ACTION_POLICIES_READ_AND_WORKFLOW_EXECUTE_ROLE,
   ALERTING_V2_ACTION_POLICIES_ALL_AND_RULES_READ_ROLE,
   ALERTING_V2_ACTION_POLICY_DISPATCH_ROLE,
+  ALERTING_V2_ACTION_POLICY_CONNECTOR_DISPATCH_ROLE,
   ALERTING_V2_EXECUTION_HISTORY_ALL_ROLE,
   ALERTING_V2_EXECUTION_HISTORY_READ_ROLE,
 } from '../../roles';
@@ -58,13 +61,19 @@ export {
   buildSeriesId,
   buildCreateRuleData,
   buildCreateActionPolicyData,
+  buildExternalSourceAttributes,
+  buildCreateExternalSourceData,
   buildRuleTemplateData,
   buildV1RuleTemplateAttributes,
   buildWorkflowYaml,
+  buildHttpConnectorWorkflowYaml,
+  buildDefaultEmailWorkflowYaml,
   getSnoozeDate,
 } from '../../builders';
 export {
   getActionPolicyUrl,
+  getExternalSourceUrl,
+  getListExternalSourcesUrl,
   getSnoozeSeriesActionUrl,
   getUnsnoozeSeriesActionUrl,
   getTagEpisodeActionUrl,
@@ -104,6 +113,8 @@ export {
   getRuleTemplateTagsUrl,
   getRuleTemplateUrl,
   getInstallRuleTemplateUrl,
+  getConnectorUrl,
+  getConnectorsUrl,
 } from '../../urls';
 export {
   ACTION_POLICY_PER_PAGE_MAX,

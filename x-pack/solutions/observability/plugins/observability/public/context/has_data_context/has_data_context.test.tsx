@@ -9,6 +9,11 @@ import React from 'react';
 import { waitFor, renderHook } from '@testing-library/react';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import { coreMock } from '@kbn/core/public/mocks';
+import { expressionsPluginMock } from '@kbn/expressions-plugin/public/mocks';
+import { spacesPluginMock } from '@kbn/spaces-plugin/public/mocks';
+import { asSpaceId } from '@kbn/core-spaces-common';
+import type { HttpFetchOptionsWithPath } from '@kbn/core/public';
+import { ALERTING_V2_RULE_API_PATH } from '@kbn/alerting-v2-constants';
 import { registerDataHandler, unregisterDataHandler } from './data_handler';
 import { useHasData } from '../../hooks/use_has_data';
 import type { HasData, ObservabilityFetchDataPlugins } from '../../typings/fetch_overview_data';
@@ -16,10 +21,24 @@ import { HasDataContextProvider } from './has_data_context';
 import { Router } from '@kbn/shared-ux-router';
 import { createMemoryHistory } from 'history';
 import type { ApmIndicesConfig } from '../../../common/typings';
+import { hasUniversalAlertingAlerts } from './has_universal_alerting_alerts';
+
+jest.mock('./has_universal_alerting_alerts', () => ({
+  hasUniversalAlertingAlerts: jest.fn(),
+}));
+
+const hasUniversalAlertingAlertsMock = jest.mocked(hasUniversalAlertingAlerts);
 
 const sampleAPMIndices = { transaction: 'apm-*' } as ApmIndicesConfig;
 
+const NO_CLASSIC_ALERTS = { hits: { hits: [] } };
+const CLASSIC_ALERTS = { hits: { hits: [{ _id: 'alert-1' }] } };
+
+const createForbiddenError = () =>
+  Object.assign(new Error('Forbidden'), { response: { status: 403 } });
+
 const core = coreMock.createStart();
+core.http.post.mockResolvedValue(NO_CLASSIC_ALERTS);
 
 function wrapper({ children }: React.PropsWithChildren) {
   const history = createMemoryHistory();
@@ -46,7 +65,7 @@ function registerApps<T extends ObservabilityFetchDataPlugins>(
   apps.forEach(({ appName, hasData }) => {
     registerDataHandler({
       appName,
-      fetchData: () => ({} as any),
+      fetchData: () => ({}) as any,
       hasData,
     });
   });
@@ -548,6 +567,311 @@ describe('HasDataContextProvider', () => {
           onRefreshTimeRange: expect.any(Function),
         })
       );
+    });
+  });
+
+  describe('without the rules read privilege', () => {
+    beforeEach(() => {
+      unregisterAll();
+      core.http.get.mockRejectedValue(createForbiddenError());
+    });
+
+    afterEach(() => {
+      core.http.get.mockReset();
+      core.http.post.mockReset();
+      core.http.post.mockResolvedValue(NO_CLASSIC_ALERTS);
+    });
+
+    it('reports alert data when classic alerts exist', async () => {
+      core.http.post.mockResolvedValue(CLASSIC_ALERTS);
+
+      const { result } = renderHook(() => useHasData(), { wrapper });
+
+      await waitFor(() =>
+        expect(result.current.hasDataMap.alert).toEqual({ hasData: true, status: 'success' })
+      );
+      expect(result.current.hasAnyData).toBe(true);
+    });
+
+    it('reports no alert data when no classic alerts exist', async () => {
+      const { result } = renderHook(() => useHasData(), { wrapper });
+
+      await waitFor(() =>
+        expect(result.current.hasDataMap.alert).toEqual({ hasData: false, status: 'success' })
+      );
+    });
+
+    it('reports no alert data when the alerts request is also forbidden', async () => {
+      core.http.post.mockRejectedValue(createForbiddenError());
+
+      const { result } = renderHook(() => useHasData(), { wrapper });
+
+      await waitFor(() =>
+        expect(result.current.hasDataMap.alert).toEqual({ hasData: false, status: 'success' })
+      );
+    });
+
+    it('reports failure when the alerts request fails for another reason', async () => {
+      core.http.post.mockRejectedValue(new Error('Boom'));
+
+      const { result } = renderHook(() => useHasData(), { wrapper });
+
+      await waitFor(() =>
+        expect(result.current.hasDataMap.alert).toEqual({
+          hasData: undefined,
+          status: 'failure',
+        })
+      );
+    });
+  });
+
+  describe('when universal alerting is enabled', () => {
+    const universalCore = coreMock.createStart();
+
+    const isUniversalRulesRequest = (path: string | HttpFetchOptionsWithPath) =>
+      (typeof path === 'string' ? path : path.path) === ALERTING_V2_RULE_API_PATH;
+
+    const expressions = expressionsPluginMock.createStartContract();
+    const spaces = spacesPluginMock.createStartContract();
+
+    function universalWrapper({ children }: React.PropsWithChildren) {
+      const history = createMemoryHistory();
+      return (
+        <KibanaContextProvider
+          services={{
+            ...universalCore,
+            expressions,
+            spaces,
+            alertingVTwo: { AlertsProvider: () => null, createAlertingV2HostApp: jest.fn() },
+          }}
+        >
+          <Router history={history}>
+            <HasDataContextProvider>{children}</HasDataContextProvider>
+          </Router>
+        </KibanaContextProvider>
+      );
+    }
+
+    beforeEach(() => {
+      unregisterAll();
+      universalCore.settings.globalClient.isDeclared.mockReturnValue(true);
+      universalCore.settings.globalClient.get.mockReturnValue(true);
+      universalCore.settings.client.get.mockReturnValue(false);
+      universalCore.application.capabilities = {
+        ...universalCore.application.capabilities,
+        alerting_v2_rules: { read: true },
+        alerting_v2_alerts: { read: false },
+      };
+      universalCore.http.post.mockResolvedValue(NO_CLASSIC_ALERTS);
+      spaces.getActiveSpace.mockResolvedValue({
+        id: asSpaceId('my-space'),
+        name: 'My space',
+        disabledFeatures: [],
+      });
+    });
+
+    afterEach(() => {
+      universalCore.http.get.mockReset();
+      universalCore.http.post.mockReset();
+      hasUniversalAlertingAlertsMock.mockReset();
+    });
+
+    it('reports alert data from universal rules when no classic rules exist', async () => {
+      universalCore.http.get.mockImplementation(async (path) =>
+        isUniversalRulesRequest(path) ? { total: 1 } : { data: [] }
+      );
+
+      const { result } = renderHook(() => useHasData(), { wrapper: universalWrapper });
+
+      await waitFor(() =>
+        expect(result.current.hasDataMap.alert).toEqual({ hasData: true, status: 'success' })
+      );
+      expect(result.current.hasAnyData).toBe(true);
+    });
+
+    it('reports no alert data when neither classic nor universal rules exist', async () => {
+      universalCore.http.get.mockImplementation(async (path) =>
+        isUniversalRulesRequest(path) ? { total: 0 } : { data: [] }
+      );
+
+      const { result } = renderHook(() => useHasData(), { wrapper: universalWrapper });
+
+      await waitFor(() =>
+        expect(result.current.hasDataMap.alert).toEqual({ hasData: false, status: 'success' })
+      );
+    });
+
+    it('keeps classic alert data when the universal rules request fails', async () => {
+      universalCore.http.get.mockImplementation(async (path) => {
+        if (isUniversalRulesRequest(path)) {
+          throw new Error('forbidden');
+        }
+        return { data: [{ id: 1, consumer: 'apm' }] };
+      });
+
+      const { result } = renderHook(() => useHasData(), { wrapper: universalWrapper });
+
+      await waitFor(() =>
+        expect(result.current.hasDataMap.alert).toEqual({ hasData: true, status: 'success' })
+      );
+    });
+
+    it('reports alert data from universal rules when the classic request fails', async () => {
+      universalCore.http.get.mockImplementation(async (path) => {
+        if (isUniversalRulesRequest(path)) {
+          return { total: 1 };
+        }
+        throw new Error('forbidden');
+      });
+
+      const { result } = renderHook(() => useHasData(), { wrapper: universalWrapper });
+
+      await waitFor(() =>
+        expect(result.current.hasDataMap.alert).toEqual({ hasData: true, status: 'success' })
+      );
+    });
+
+    it('reports failure when no classic rules exist and the universal rules request fails', async () => {
+      universalCore.http.get.mockImplementation(async (path) => {
+        if (isUniversalRulesRequest(path)) {
+          throw new Error('forbidden');
+        }
+        return { data: [] };
+      });
+
+      const { result } = renderHook(() => useHasData(), { wrapper: universalWrapper });
+
+      await waitFor(() =>
+        expect(result.current.hasDataMap.alert).toEqual({
+          hasData: undefined,
+          status: 'failure',
+        })
+      );
+    });
+
+    it('reports failure when both the classic and universal requests fail', async () => {
+      universalCore.http.get.mockImplementation(async () => {
+        throw new Error('forbidden');
+      });
+
+      const { result } = renderHook(() => useHasData(), { wrapper: universalWrapper });
+
+      await waitFor(() =>
+        expect(result.current.hasDataMap.alert).toEqual({
+          hasData: undefined,
+          status: 'failure',
+        })
+      );
+    });
+
+    it('still requests universal rules when the space opts into the classic alerts table', async () => {
+      universalCore.settings.client.get.mockReturnValue(true);
+      universalCore.http.get.mockImplementation(async (path) =>
+        isUniversalRulesRequest(path) ? { total: 1 } : { data: [] }
+      );
+
+      const { result } = renderHook(() => useHasData(), { wrapper: universalWrapper });
+
+      await waitFor(() =>
+        expect(result.current.hasDataMap.alert).toEqual({ hasData: true, status: 'success' })
+      );
+    });
+
+    it('does not request universal rules without the rules read capability', async () => {
+      universalCore.application.capabilities = {
+        ...universalCore.application.capabilities,
+        alerting_v2_rules: { read: false },
+      };
+      universalCore.http.get.mockImplementation(async () => ({ data: [] }));
+
+      const { result } = renderHook(() => useHasData(), { wrapper: universalWrapper });
+
+      await waitFor(() =>
+        expect(result.current.hasDataMap.alert).toEqual({ hasData: false, status: 'success' })
+      );
+      expect(universalCore.http.get).not.toHaveBeenCalledWith(
+        ALERTING_V2_RULE_API_PATH,
+        expect.anything()
+      );
+    });
+
+    it('does not check universal alerts without the alerts read capability', async () => {
+      universalCore.http.get.mockImplementation(async (path) =>
+        isUniversalRulesRequest(path) ? { total: 0 } : { data: [] }
+      );
+
+      const { result } = renderHook(() => useHasData(), { wrapper: universalWrapper });
+
+      await waitFor(() =>
+        expect(result.current.hasDataMap.alert).toEqual({ hasData: false, status: 'success' })
+      );
+      expect(hasUniversalAlertingAlertsMock).not.toHaveBeenCalled();
+    });
+
+    describe('with the alerts read capability but not the rules read capability', () => {
+      beforeEach(() => {
+        universalCore.application.capabilities = {
+          ...universalCore.application.capabilities,
+          alerting_v2_rules: { read: false },
+          alerting_v2_alerts: { read: true },
+        };
+        universalCore.http.get.mockRejectedValue(createForbiddenError());
+      });
+
+      it('reports alert data from universal alerts in the active space', async () => {
+        hasUniversalAlertingAlertsMock.mockResolvedValue(true);
+
+        const { result } = renderHook(() => useHasData(), { wrapper: universalWrapper });
+
+        await waitFor(() =>
+          expect(result.current.hasDataMap.alert).toEqual({ hasData: true, status: 'success' })
+        );
+        expect(hasUniversalAlertingAlertsMock).toHaveBeenCalledWith({
+          expressions,
+          spaceId: 'my-space',
+        });
+        expect(universalCore.http.get).not.toHaveBeenCalledWith(
+          ALERTING_V2_RULE_API_PATH,
+          expect.anything()
+        );
+      });
+
+      it('reports no alert data when neither classic nor universal alerts exist', async () => {
+        hasUniversalAlertingAlertsMock.mockResolvedValue(false);
+
+        const { result } = renderHook(() => useHasData(), { wrapper: universalWrapper });
+
+        await waitFor(() =>
+          expect(result.current.hasDataMap.alert).toEqual({ hasData: false, status: 'success' })
+        );
+      });
+
+      it('reports no alert data when the universal alerts query hits a security exception', async () => {
+        hasUniversalAlertingAlertsMock.mockRejectedValue(
+          Object.assign(new Error('security_exception'), {
+            original: Object.assign(new Error('security_exception'), {
+              attributes: { error: { type: 'security_exception' } },
+            }),
+          })
+        );
+
+        const { result } = renderHook(() => useHasData(), { wrapper: universalWrapper });
+
+        await waitFor(() =>
+          expect(result.current.hasDataMap.alert).toEqual({ hasData: false, status: 'success' })
+        );
+      });
+
+      it('reports alert data from classic alerts when the universal alerts query fails', async () => {
+        universalCore.http.post.mockResolvedValue(CLASSIC_ALERTS);
+        hasUniversalAlertingAlertsMock.mockRejectedValue(new Error('Boom'));
+
+        const { result } = renderHook(() => useHasData(), { wrapper: universalWrapper });
+
+        await waitFor(() =>
+          expect(result.current.hasDataMap.alert).toEqual({ hasData: true, status: 'success' })
+        );
+      });
     });
   });
 });
