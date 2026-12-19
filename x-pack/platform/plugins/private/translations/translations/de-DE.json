@@ -65106,8 +65106,6 @@
     "xpack.spaces.management.copyToSpace.copyModeControl.createNewCopies.disabledTitle": "Nach vorhandenen Objekten suchen",
     "xpack.spaces.management.copyToSpace.copyModeControl.createNewCopies.enabledText": "Verwenden Sie diese Option, um eine oder mehrere Kopien des Objekts im selben Space zu erstellen.",
     "xpack.spaces.management.copyToSpace.copyModeControl.createNewCopies.enabledTitle": "Erstellen Sie neue Objekte mit zufälligen IDs",
-    "xpack.spaces.management.copyToSpace.copyModeControl.includeRelated.text": "Kopieren Sie dieses Objekt und seine zugehörigen Objekte. Für Dashboards werden auch zugehörige Visualisierungen, Datenansichten und gespeicherte Discover-Sitzungen kopiert.",
-    "xpack.spaces.management.copyToSpace.copyModeControl.includeRelated.title": "Verwandte Objekte einbeziehen",
     "xpack.spaces.management.copyToSpace.copyModeControl.overwrite.disabledLabel": "Maßnahmen bei Konflikten anfordern",
     "xpack.spaces.management.copyToSpace.copyModeControl.overwrite.enabledLabel": "Konflikte automatisch überschreiben",
     "xpack.spaces.management.copyToSpace.copyModeControl.relationshipOptionsTitle": "Beziehung",

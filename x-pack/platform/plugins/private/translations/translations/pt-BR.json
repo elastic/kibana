@@ -65289,8 +65289,6 @@
     "xpack.spaces.management.copyToSpace.copyModeControl.createNewCopies.disabledTitle": "Verifique se há objetos existentes",
     "xpack.spaces.management.copyToSpace.copyModeControl.createNewCopies.enabledText": "Use esta opção para criar uma ou mais cópias do objeto no mesmo espaço.",
     "xpack.spaces.management.copyToSpace.copyModeControl.createNewCopies.enabledTitle": "Criar novos objetos com IDs aleatórios",
-    "xpack.spaces.management.copyToSpace.copyModeControl.includeRelated.text": "Copie este objeto e seus objetos relacionados. Para painéis, visualizações relacionadas, visualizações de dados e sessões salvas do Discover também são copiadas.",
-    "xpack.spaces.management.copyToSpace.copyModeControl.includeRelated.title": "Incluir objetos relacionados",
     "xpack.spaces.management.copyToSpace.copyModeControl.overwrite.disabledLabel": "Solicite ação em caso de conflito",
     "xpack.spaces.management.copyToSpace.copyModeControl.overwrite.enabledLabel": "Substituir conflitos automaticamente",
     "xpack.spaces.management.copyToSpace.copyModeControl.relationshipOptionsTitle": "Relacionamento",
