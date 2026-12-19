@@ -20,6 +20,7 @@ import type {
 } from './types';
 import { registerContextEngineAgentBuilderIntegration } from './register_agent_builder_integration';
 import { registerContextEngineInferenceFeatures } from './register_inference_features';
+import { createProposalsProvider } from './proposals_provider';
 
 export class ContextEngineAgentBuilderPlugin implements Plugin<
   ContextEngineAgentBuilderPluginSetup,
@@ -49,6 +50,19 @@ export class ContextEngineAgentBuilderPlugin implements Plugin<
 
     if (setupDeps.searchInferenceEndpoints) {
       registerContextEngineInferenceFeatures(setupDeps.searchInferenceEndpoints);
+    }
+
+    // Proposals is optional: it is off by default in serverless.
+    if (setupDeps.proposals) {
+      setupDeps.contextEngine.registerProposalsProvider(
+        createProposalsProvider(async () => {
+          const [, startDeps] = await coreSetup.getStartServices();
+          if (!startDeps.proposals) {
+            throw new Error('The proposals plugin is not available');
+          }
+          return startDeps.proposals;
+        })
+      );
     }
 
     return {};
