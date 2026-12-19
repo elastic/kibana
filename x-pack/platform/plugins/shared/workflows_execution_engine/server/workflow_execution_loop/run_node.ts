@@ -82,6 +82,12 @@ export async function runNode(params: WorkflowExecutionLoopParams): Promise<void
   let contextStarted = false;
 
   if (!node) {
+    if (params.workflowExecutionState.getWorkflowExecution().cancelRequested) {
+      params.workflowExecutionState.updateWorkflowExecution({
+        status: ExecutionStatus.CANCELLED,
+      });
+      workflowExecutionCursor.stop();
+    }
     return;
   }
 

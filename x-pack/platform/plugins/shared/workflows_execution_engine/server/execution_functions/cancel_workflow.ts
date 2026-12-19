@@ -8,9 +8,9 @@
 import type { KibanaRequest, Logger } from '@kbn/core/server';
 import { ExecutionStatus, isTerminalStatus } from '@kbn/workflows';
 import { WorkflowExecutionNotFoundError } from '@kbn/workflows/common/errors';
+import { finalizeCancelledExecution } from './finalize_cancelled_execution';
 import { drainConcurrencyQueueSlots } from '../concurrency/concurrency_queue_drainer';
 import type { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
-import { publishFinishedWorkflowExecution } from '../topics/publish_finished_workflow_execution';
 import type { WorkflowTaskManager } from '../workflow_task_manager/workflow_task_manager';
 
 /**
@@ -72,28 +72,36 @@ export const cancelWorkflow = async ({
     });
   }
 
-  const cancelledAt = new Date().toISOString();
-  await workflowExecutionRepository.updateWorkflowExecution(
-    {
-      id: workflowExecution.id,
-      ...(freesConcurrencySlotImmediately ? { status: ExecutionStatus.CANCELLED } : {}),
-      cancelRequested: true,
-      cancellationReason: 'Cancelled by user',
-      cancelledAt,
-      cancelledBy: 'system',
-    },
-    shouldRefreshBeforeQueueDrain ? { refresh: 'wait_for' } : {}
-  );
+  // Preserve the original cancellation timestamp on repeated cancel calls so retries
+  // do not keep resetting the grace window for taking over an orphaned running execution.
+  const cancelledAt =
+    workflowExecution.cancelRequested && workflowExecution.cancelledAt
+      ? workflowExecution.cancelledAt
+      : new Date().toISOString();
 
-  // Pending and queued have no execution loop to publish the terminal status.
+  // Pending and queued have no execution loop to observe cancelRequested or publish terminal status.
   if (freesConcurrencySlotImmediately) {
-    await publishFinishedWorkflowExecution(workflowExecution, {
-      status: ExecutionStatus.CANCELLED,
-      cancelRequested: true,
-      cancellationReason: 'Cancelled by user',
-      cancelledAt,
-      cancelledBy: 'system',
+    await finalizeCancelledExecution({
+      execution: workflowExecution,
+      workflowExecutionRepository,
+      cancelMetadata: {
+        cancellationReason: 'Cancelled by user',
+        cancelledAt,
+        cancelledBy: 'system',
+      },
+      refreshForQueueDrain: Boolean(shouldRefreshBeforeQueueDrain),
     });
+  } else {
+    await workflowExecutionRepository.updateWorkflowExecution(
+      {
+        id: workflowExecution.id,
+        cancelRequested: true,
+        cancellationReason: 'Cancelled by user',
+        cancelledAt,
+        cancelledBy: 'system',
+      },
+      {}
+    );
   }
 
   // QUEUED: dormant task was removed above — forceRunIdleTasks would runSoon that id and throw not-found.

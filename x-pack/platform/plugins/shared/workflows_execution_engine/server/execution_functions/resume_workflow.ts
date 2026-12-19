@@ -8,6 +8,7 @@
 import type { KibanaRequest, Logger } from '@kbn/core/server';
 import { ExecutionStatus, isTerminalStatus } from '@kbn/workflows';
 import { completeStartFailureCleanup } from './complete_start_failure_cleanup';
+import { finalizeCancelledExecution } from './finalize_cancelled_execution';
 import { finalizeWorkflowStartFailure } from './finalize_workflow_start_failure';
 import { handlePostExecutionLoop } from './handle_post_execution_loop';
 import { setupDependencies } from './setup_dependencies';
@@ -163,6 +164,43 @@ async function resumeWorkflowWithRequest({
       // A notification is not approval. Keep HITL parked until input, cancellation, or a deadline.
       if (!Number.isFinite(nextRunAt)) return {};
       return { retryAt: new Date(nextRunAt) };
+    }
+  }
+
+  // An execution interrupted before persisting a resumable checkpoint cannot enter
+  // `workflowRuntime.resume()`. When cancellation was requested, finalize CANCELLED
+  // through the shared direct finalizer so the resume task does not throw and flip to FAILED.
+  if (loadedExecution.cancelRequested) {
+    const canResumeCheckpoint =
+      typeof loadedExecution.currentNodeId === 'string' &&
+      loadedExecution.currentNodeId.length > 0 &&
+      Boolean(workflowExecutionGraph.getNode(loadedExecution.currentNodeId)) &&
+      Array.isArray(loadedExecution.stepExecutionIds);
+    if (!canResumeCheckpoint) {
+      workflowExecutionCursor.stop();
+      await finalizeCancelledExecution({
+        execution: loadedExecution,
+        workflowExecutionRepository,
+        stepExecutionRepository,
+        cancelChildExecution: (childExecutionId) =>
+          workflowsExecutionEngine.cancelWorkflowExecution(childExecutionId, spaceId, fakeRequest),
+        refreshForQueueDrain:
+          Boolean(loadedExecution.concurrencyGroupKey) &&
+          loadedExecution.workflowDefinition?.settings?.concurrency?.strategy === 'queue',
+      });
+      await eventQueue.flush({ signal });
+      await handlePostExecutionLoop({
+        workflowRunId,
+        spaceId,
+        logger,
+        workflowExecutionRepository,
+        stepExecutionRepository,
+        internalResumeWorkflowExecution,
+        workflowTaskManager,
+        meteringService,
+        cloudSetup: dependencies.cloudSetup,
+      });
+      return {};
     }
   }
 

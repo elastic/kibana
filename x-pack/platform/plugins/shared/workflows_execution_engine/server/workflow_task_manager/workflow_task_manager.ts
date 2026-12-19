@@ -6,7 +6,8 @@
  */
 
 import { v4 } from 'uuid';
-import { type KibanaRequest, SavedObjectsErrorHelpers } from '@kbn/core/server';
+import { type KibanaRequest, type Logger, SavedObjectsErrorHelpers } from '@kbn/core/server';
+import type { LockManagerService } from '@kbn/lock-manager';
 import {
   type ConcreteTaskInstance,
   type RunSoonOptions,
@@ -48,6 +49,112 @@ const cloneApiKeyOptions = (
   request && !getWorkflowTaskRunAs(request)
     ? { request: getWorkflowOriginalRequest(request), cloneApiKey: true, ...options }
     : undefined;
+
+/**
+ * Grace window after `cancelledAt` before a `workflow:resume` runner takes over
+ * cancelling a `running` execution that has no active `workflow:run` or
+ * `workflow:scheduled` task. Protects final in-flight flushes and rolling-upgrade
+ * inline runs (until elastic/kibana#293717 removes inline runs) while giving the
+ * 500ms `refreshCancelState` loop ample time to observe `cancelRequested` and
+ * finalize cancellation itself.
+ */
+export const ORPHANED_RUNNING_CANCEL_GRACE_MS = 30_000;
+
+/**
+ * Task statuses that can still execute or be claimed by Task Manager.
+ * Terminal/retained statuses (`Failed`, `DeadLetter`, `ShouldDelete`, `Unrecognized`)
+ * can never run again and must not block cancellation of an orphaned execution.
+ */
+const RUNNABLE_TASK_STATUSES = new Set<TaskStatus>([
+  TaskStatus.Idle,
+  TaskStatus.Claiming,
+  TaskStatus.Running,
+]);
+
+export type InlineExecutionLockManager = Pick<LockManagerService, 'withLock' | 'getLock'>;
+
+export const inlineExecutionLockId = (executionId: string): string =>
+  `workflow-inline-execution:${executionId}`;
+
+const activeInlineExecutions = new Map<string, number>();
+
+/**
+ * Tracks an inline `runWorkflow` invocation running in-process (outside a
+ * `workflow:*` Task Manager task) so a co-located `workflow:resume` task will
+ * never take over ownership while the inline runner is still alive.
+ */
+export const trackActiveInlineExecution = (executionId: string): (() => void) => {
+  activeInlineExecutions.set(executionId, (activeInlineExecutions.get(executionId) ?? 0) + 1);
+  let released = false;
+  return () => {
+    if (released) {
+      return;
+    }
+    released = true;
+    const remaining = (activeInlineExecutions.get(executionId) ?? 1) - 1;
+    if (remaining <= 0) {
+      activeInlineExecutions.delete(executionId);
+    } else {
+      activeInlineExecutions.set(executionId, remaining);
+    }
+  };
+};
+
+/**
+ * Runs an inline `runWorkflow` invocation under both a same-node process tracker
+ * and a cross-node `@kbn/lock-manager` lease so a `workflow:resume` task on any
+ * Kibana node can observe that the inline runner is still alive past the grace
+ * window. Falls back to local tracking if acquiring the lease fails before `fn`
+ * starts so lock-index issues never block workflow execution.
+ */
+export const withInlineExecutionLease = async <T>(
+  executionId: string,
+  fn: () => Promise<T>,
+  options?: {
+    lockManager?: Pick<InlineExecutionLockManager, 'withLock'>;
+    logger?: Pick<Logger, 'warn'>;
+  }
+): Promise<T> => {
+  const releaseLocal = trackActiveInlineExecution(executionId);
+  try {
+    if (!options?.lockManager) {
+      return await fn();
+    }
+    let fnStarted = false;
+    const runFn = () => {
+      fnStarted = true;
+      return fn();
+    };
+    try {
+      return await options.lockManager.withLock(inlineExecutionLockId(executionId), runFn);
+    } catch (error) {
+      if (!fnStarted) {
+        options.logger?.warn(
+          `Failed to acquire cross-node inline execution lease for ${executionId}; falling back to local tracking: ${
+            error instanceof Error ? error.message : String(error)
+          }`
+        );
+        return await fn();
+      }
+      throw error;
+    }
+  } finally {
+    releaseLocal();
+  }
+};
+
+const isActiveInlineExecution = (executionId: string): boolean =>
+  (activeInlineExecutions.get(executionId) ?? 0) > 0;
+
+const getScheduledWorkflowTaskId = (workflowId: string): string =>
+  `workflow:${workflowId}:scheduled`;
+
+type ActiveInitialRunnerExecution = Pick<
+  EsWorkflowExecution,
+  'id' | 'workflowId' | 'triggeredBy' | 'cancelRequested' | 'cancelledAt'
+> & {
+  taskRunAt?: string | null;
+};
 
 /** How long after a person answers a managed workflow's wait its chain keeps requesting claims. */
 export const FAST_RESUME_WINDOW_MS = 60_000;
@@ -672,6 +779,106 @@ export class WorkflowTaskManager {
       },
     });
     return docs.length > 0;
+  }
+
+  /**
+   * True when the initial runner for a `RUNNING` execution may still own its
+   * checkpoint — either in-process, via a runnable `workflow:run` task, the
+   * matching tick of `workflow:scheduled`, within the post-cancel grace window,
+   * or holding a cross-node `@kbn/lock-manager` inline execution lease.
+   * Non-cancel resumes always defer so they never collide with an initial run.
+   */
+  async hasActiveInitialRunner(
+    execution: ActiveInitialRunnerExecution,
+    options: {
+      nowMs?: number;
+      lockManager?: Pick<InlineExecutionLockManager, 'getLock'>;
+    } = {}
+  ): Promise<boolean> {
+    if (!execution.cancelRequested) {
+      return true;
+    }
+
+    if (execution.id && isActiveInlineExecution(execution.id)) {
+      return true;
+    }
+
+    const triggeredBy = execution.triggeredBy || 'manual';
+
+    // Always check the execution-scoped `workflow:run` task first — including for
+    // scheduled executions promoted from a concurrency queue (`workflow:<execId>:scheduled`).
+    if (execution.id && (await this.hasRunnableRunTask(execution.id, triggeredBy))) {
+      return true;
+    }
+
+    // Inline scheduled executions run inside the recurring `workflow:<workflowId>:scheduled` task.
+    // Only defer when that recurring task is currently executing *this* tick (matched via `taskRunAt`).
+    if (
+      triggeredBy === 'scheduled' &&
+      execution.workflowId &&
+      (await this.isScheduledTaskRunningThisTick(execution.workflowId, execution.taskRunAt))
+    ) {
+      return true;
+    }
+
+    const nowMs = options.nowMs ?? Date.now();
+    const cancelledAtMs = execution.cancelledAt ? Date.parse(execution.cancelledAt) : NaN;
+    if (
+      Number.isFinite(cancelledAtMs) &&
+      nowMs - cancelledAtMs < ORPHANED_RUNNING_CANCEL_GRACE_MS
+    ) {
+      return true;
+    }
+
+    if (execution.id && (await this.hasActiveInlineLease(execution.id, options.lockManager))) {
+      return true;
+    }
+
+    return false;
+  }
+
+  private async hasRunnableRunTask(executionId: string, triggeredBy: string): Promise<boolean> {
+    try {
+      const runTask = await this.taskManager.get(getWorkflowRunTaskId(executionId, triggeredBy));
+      return RUNNABLE_TASK_STATUSES.has(runTask.status);
+    } catch (error) {
+      // Fail safe: if Task Manager cannot be read, assume the initial runner may still be alive.
+      return !SavedObjectsErrorHelpers.isNotFoundError(error);
+    }
+  }
+
+  private async isScheduledTaskRunningThisTick(
+    workflowId: string,
+    executionTaskRunAt: string | null | undefined
+  ): Promise<boolean> {
+    try {
+      const scheduledTask = await this.taskManager.get(getScheduledWorkflowTaskId(workflowId));
+      const isActive =
+        scheduledTask.status === TaskStatus.Running || scheduledTask.status === TaskStatus.Claiming;
+      if (!isActive) {
+        return false;
+      }
+      const scheduledRunAt = scheduledTask.runAt?.toISOString();
+      return !executionTaskRunAt || !scheduledRunAt || scheduledRunAt === executionTaskRunAt;
+    } catch (error) {
+      return !SavedObjectsErrorHelpers.isNotFoundError(error);
+    }
+  }
+
+  private async hasActiveInlineLease(
+    executionId: string,
+    lockManager?: Pick<InlineExecutionLockManager, 'getLock'>
+  ): Promise<boolean> {
+    if (!lockManager) {
+      return false;
+    }
+    try {
+      const lock = await lockManager.getLock(inlineExecutionLockId(executionId));
+      return Boolean(lock);
+    } catch {
+      // Fail safe: if the lock store cannot be read, assume a cross-node inline runner may still be alive.
+      return true;
+    }
   }
 
   async forceRunIdleTasks(

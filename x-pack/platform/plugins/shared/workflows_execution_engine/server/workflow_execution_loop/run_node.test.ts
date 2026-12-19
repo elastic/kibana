@@ -544,5 +544,24 @@ describe('runNode', () => {
       expect(mockStepExecutionRuntime.contextManager.prepareContext).not.toHaveBeenCalled();
       expect(mockStepExecutionRuntime.contextManager.releaseContext).not.toHaveBeenCalled();
     });
+
+    it('marks execution CANCELLED and stops cursor when currentNode is missing but cancelRequested is true', async () => {
+      workflowExecution.cancelRequested = true;
+      const updateWorkflowExecution = jest.fn();
+      mockParams.workflowExecutionState.updateWorkflowExecution = updateWorkflowExecution;
+      mockParams.workflowExecutionCursor = createMockWorkflowExecutionCursor({
+        currentNode: undefined,
+        currentStackFrames: mockParams.workflowExecutionCursor.currentStackFrames,
+        isExecuting: true,
+      });
+
+      await runNode(mockParams);
+
+      expect(updateWorkflowExecution).toHaveBeenCalledWith({
+        status: ExecutionStatus.CANCELLED,
+      });
+      expect(mockParams.workflowExecutionCursor.stop).toHaveBeenCalled();
+      expect(mockNodeImplementation.run).not.toHaveBeenCalled();
+    });
   });
 });

@@ -7,7 +7,7 @@
 
 import type { KibanaRequest, Logger } from '@kbn/core/server';
 import { elasticsearchServiceMock, loggingSystemMock } from '@kbn/core/server/mocks';
-import { ExecutionStatus } from '@kbn/workflows';
+import { ExecutionStatus, isTerminalStatus, WORKFLOW_EXECUTE_STEP_TYPE } from '@kbn/workflows';
 import { WORKFLOW_EXECUTION_FAILED_TRIGGER_ID } from '@kbn/workflows-extensions/server';
 
 import { mockContextDependencies } from './__mock__/context_dependencies';
@@ -229,6 +229,304 @@ describe('resumeWorkflow', () => {
       expect(loadSecrets).not.toHaveBeenCalled();
       expect(resume).not.toHaveBeenCalled();
       expect(mockWorkflowExecutionLoop).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      {
+        label: 'stepExecutionIds is absent (interrupted before first step)',
+        execution: {
+          id: workflowRunId,
+          workflowId: 'wf-1',
+          spaceId,
+          status: ExecutionStatus.RUNNING,
+          cancelRequested: true,
+          cancellationReason: 'User cancelled',
+          startedAt: '2025-06-01T12:00:00.000Z',
+          currentNodeId: 'step_1',
+          stepExecutionIds: undefined,
+        },
+        persistedSteps: [],
+      },
+      {
+        label: 'currentNodeId is absent with persisted non-terminal step',
+        execution: {
+          id: workflowRunId,
+          workflowId: 'wf-1',
+          spaceId,
+          status: ExecutionStatus.RUNNING,
+          cancelRequested: true,
+          cancellationReason: 'User cancelled',
+          startedAt: '2025-06-01T12:00:00.000Z',
+          currentNodeId: undefined,
+          stepExecutionIds: ['step-exec-1', 'step-exec-2'],
+        },
+        persistedSteps: [
+          { id: 'step-exec-1', status: ExecutionStatus.COMPLETED },
+          { id: 'step-exec-2', status: ExecutionStatus.RUNNING },
+        ],
+      },
+    ])(
+      'finalizes CANCELLED directly without calling resume() or overwriting currentNodeId when cancelled and $label',
+      async ({ execution, persistedSteps }) => {
+        const resume = jest.fn().mockRejectedValue(new Error('should not be called'));
+        const saveState = jest.fn().mockResolvedValue(undefined);
+        const cursorStop = jest.fn();
+        const eventQueueFlush = jest.fn().mockResolvedValue(undefined);
+        const loadSecrets = jest.fn().mockResolvedValue(true);
+        const callOrder: string[] = [];
+        const updateWorkflowExecution = jest.fn().mockImplementation(async () => {
+          callOrder.push('updateWorkflowExecution');
+        });
+        const getNonTerminalStepExecutionsByWorkflowExecution = jest
+          .fn()
+          .mockResolvedValue(persistedSteps.filter((step) => !isTerminalStatus(step.status)));
+        const bulkUpsertSteps = jest.fn().mockImplementation(async () => {
+          callOrder.push('bulkUpsertSteps');
+        });
+
+        mockSetupDependencies.mockResolvedValue({
+          workflowRuntime: {
+            ...nonFailedRuntimeMethods(),
+            resume,
+            saveState,
+            getCurrentNode: () =>
+              execution.currentNodeId ? { id: execution.currentNodeId } : null,
+            getWorkflowExecution: () => execution,
+          },
+          workflowExecutionCursor: { stop: cursorStop },
+          stepExecutionRuntimeFactory: {},
+          workflowExecutionState: {
+            getWorkflowExecution: () => execution,
+          },
+          eventQueue: { flush: eventQueueFlush },
+          workflowLogger: {},
+          nodesFactory: {},
+          workflowExecutionGraph: {
+            getNode: (id: string) => (id === 'step_1' ? { id: 'step_1' } : undefined),
+          },
+          esClient: {},
+          workflowTaskManager: {
+            removeTasksForExecution: jest.fn().mockResolvedValue(undefined),
+          },
+          workflowExecutionRepository: {},
+          loadSecrets,
+        } as never);
+
+        await resumeWorkflow({
+          workflowRunId,
+          spaceId,
+          signal: new AbortController().signal,
+          dependencies,
+          logger: logger as Logger,
+          config: { logging: { console: false } } as never,
+          fakeRequest,
+          workflowsExecutionEngine: mockWorkflowExecutionEngine,
+          workflowExecutionRepository: {
+            ...mockWorkflowExecutionRepositoryForResume,
+            updateWorkflowExecution,
+          } as any,
+          stepExecutionRepository: {
+            ...mockStepExecutionRepositoryForResume,
+            getNonTerminalStepExecutionsByWorkflowExecution,
+            bulkUpsert: bulkUpsertSteps,
+          } as any,
+        });
+
+        expect(resume).not.toHaveBeenCalled();
+        expect(loadSecrets).not.toHaveBeenCalled();
+        expect(mockWorkflowExecutionLoop).not.toHaveBeenCalled();
+        expect(saveState).not.toHaveBeenCalled();
+        expect(cursorStop).toHaveBeenCalled();
+        expect(getNonTerminalStepExecutionsByWorkflowExecution).toHaveBeenCalledWith(
+          workflowRunId,
+          execution.stepExecutionIds
+        );
+
+        if (persistedSteps.length > 0) {
+          expect(bulkUpsertSteps).toHaveBeenCalledWith([
+            {
+              id: 'step-exec-2',
+              status: ExecutionStatus.CANCELLED,
+              error: {
+                type: 'WorkflowCancelled',
+                message: 'User cancelled',
+              },
+              finishedAt: expect.any(String),
+            },
+          ]);
+          expect(callOrder).toEqual(['bulkUpsertSteps', 'updateWorkflowExecution']);
+        } else {
+          expect(bulkUpsertSteps).not.toHaveBeenCalled();
+        }
+
+        expect(updateWorkflowExecution).toHaveBeenCalledWith(
+          {
+            id: workflowRunId,
+            status: ExecutionStatus.CANCELLED,
+            finishedAt: expect.any(String),
+            duration: expect.any(Number),
+          },
+          {}
+        );
+        expect(updateWorkflowExecution.mock.calls[0][0]).not.toHaveProperty('currentNodeId');
+        expect(eventQueueFlush).toHaveBeenCalled();
+      }
+    );
+
+    it('cancels a persisted synchronous workflow.execute child before closing steps and publishing parent cancellation', async () => {
+      const execution = {
+        id: workflowRunId,
+        workflowId: 'wf-1',
+        spaceId,
+        status: ExecutionStatus.RUNNING,
+        cancelRequested: true,
+        cancellationReason: 'Parent cancelled',
+        startedAt: '2025-06-01T12:00:00.000Z',
+        currentNodeId: undefined,
+        stepExecutionIds: ['step-child-1'],
+      };
+      const callOrder: string[] = [];
+      const cancelWorkflowExecution = jest.fn().mockImplementation(async () => {
+        callOrder.push('cancelChild');
+      });
+      const bulkUpsertSteps = jest.fn().mockImplementation(async () => {
+        callOrder.push('bulkUpsertSteps');
+      });
+      const updateWorkflowExecution = jest.fn().mockImplementation(async () => {
+        callOrder.push('updateWorkflowExecution');
+      });
+
+      mockSetupDependencies.mockResolvedValue({
+        workflowRuntime: {
+          ...nonFailedRuntimeMethods(),
+          resume: jest.fn().mockRejectedValue(new Error('should not be called')),
+          saveState: jest.fn(),
+          getCurrentNode: () => null,
+          getWorkflowExecution: () => execution,
+        },
+        workflowExecutionCursor: { stop: jest.fn() },
+        stepExecutionRuntimeFactory: {},
+        workflowExecutionState: { getWorkflowExecution: () => execution },
+        eventQueue: { flush: jest.fn().mockResolvedValue(undefined) },
+        workflowLogger: {},
+        nodesFactory: {},
+        workflowExecutionGraph: { getNode: () => undefined },
+        esClient: {},
+        workflowTaskManager: {
+          removeTasksForExecution: jest.fn().mockResolvedValue(undefined),
+        },
+        workflowExecutionRepository: {},
+        loadSecrets: jest.fn().mockResolvedValue(true),
+      } as never);
+
+      await resumeWorkflow({
+        workflowRunId,
+        spaceId,
+        signal: new AbortController().signal,
+        dependencies,
+        logger: logger as Logger,
+        config: { logging: { console: false } } as never,
+        fakeRequest,
+        workflowsExecutionEngine: {
+          ...mockWorkflowExecutionEngine,
+          cancelWorkflowExecution,
+        } as any,
+        workflowExecutionRepository: {
+          ...mockWorkflowExecutionRepositoryForResume,
+          updateWorkflowExecution,
+        } as any,
+        stepExecutionRepository: {
+          ...mockStepExecutionRepositoryForResume,
+          getNonTerminalStepExecutionsByWorkflowExecution: jest.fn().mockResolvedValue([
+            {
+              id: 'step-child-1',
+              stepType: WORKFLOW_EXECUTE_STEP_TYPE,
+              status: ExecutionStatus.WAITING_FOR_CHILD,
+              state: { executionId: 'child-exec-1' },
+            },
+          ]),
+          bulkUpsert: bulkUpsertSteps,
+        } as any,
+      });
+
+      expect(cancelWorkflowExecution).toHaveBeenCalledWith('child-exec-1', spaceId, fakeRequest);
+      expect(callOrder).toEqual(['cancelChild', 'bulkUpsertSteps', 'updateWorkflowExecution']);
+    });
+
+    it('propagates transient child cancellation errors without closing parent steps or publishing parent CANCELLED', async () => {
+      const execution = {
+        id: workflowRunId,
+        workflowId: 'wf-1',
+        spaceId,
+        status: ExecutionStatus.RUNNING,
+        cancelRequested: true,
+        cancellationReason: 'Parent cancelled',
+        startedAt: '2025-06-01T12:00:00.000Z',
+        currentNodeId: undefined,
+        stepExecutionIds: ['step-child-1'],
+      };
+      const cancelWorkflowExecution = jest.fn().mockRejectedValue(new Error('transient ES error'));
+      const bulkUpsertSteps = jest.fn().mockResolvedValue(undefined);
+      const updateWorkflowExecution = jest.fn().mockResolvedValue(undefined);
+
+      mockSetupDependencies.mockResolvedValue({
+        workflowRuntime: {
+          ...nonFailedRuntimeMethods(),
+          resume: jest.fn().mockRejectedValue(new Error('should not be called')),
+          saveState: jest.fn(),
+          getCurrentNode: () => null,
+          getWorkflowExecution: () => execution,
+        },
+        workflowExecutionCursor: { stop: jest.fn() },
+        stepExecutionRuntimeFactory: {},
+        workflowExecutionState: { getWorkflowExecution: () => execution },
+        eventQueue: { flush: jest.fn().mockResolvedValue(undefined) },
+        workflowLogger: {},
+        nodesFactory: {},
+        workflowExecutionGraph: { getNode: () => undefined },
+        esClient: {},
+        workflowTaskManager: {
+          removeTasksForExecution: jest.fn().mockResolvedValue(undefined),
+        },
+        workflowExecutionRepository: {},
+        loadSecrets: jest.fn().mockResolvedValue(true),
+      } as never);
+
+      await expect(
+        resumeWorkflow({
+          workflowRunId,
+          spaceId,
+          signal: new AbortController().signal,
+          dependencies,
+          logger: logger as Logger,
+          config: { logging: { console: false } } as never,
+          fakeRequest,
+          workflowsExecutionEngine: {
+            ...mockWorkflowExecutionEngine,
+            cancelWorkflowExecution,
+          } as any,
+          workflowExecutionRepository: {
+            ...mockWorkflowExecutionRepositoryForResume,
+            updateWorkflowExecution,
+          } as any,
+          stepExecutionRepository: {
+            ...mockStepExecutionRepositoryForResume,
+            getNonTerminalStepExecutionsByWorkflowExecution: jest.fn().mockResolvedValue([
+              {
+                id: 'step-child-1',
+                stepType: WORKFLOW_EXECUTE_STEP_TYPE,
+                status: ExecutionStatus.WAITING_FOR_CHILD,
+                state: { executionId: 'child-exec-1' },
+              },
+            ]),
+            bulkUpsert: bulkUpsertSteps,
+          } as any,
+        })
+      ).rejects.toThrow('transient ES error');
+
+      expect(cancelWorkflowExecution).toHaveBeenCalledWith('child-exec-1', spaceId, fakeRequest);
+      expect(bulkUpsertSteps).not.toHaveBeenCalled();
+      expect(updateWorkflowExecution).not.toHaveBeenCalled();
     });
 
     it.each([undefined, '10s'])(

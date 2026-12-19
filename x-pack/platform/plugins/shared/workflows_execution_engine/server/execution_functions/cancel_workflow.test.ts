@@ -266,4 +266,31 @@ describe('cancelWorkflow', () => {
       workflowExecutionRepository.countExecutionsByConcurrencyGroupAndStatuses
     ).toHaveBeenCalled();
   });
+
+  it('preserves the original cancelledAt timestamp on repeated cancel requests', async () => {
+    const originalCancelledAt = '2026-12-16T07:00:00.000Z';
+    const workflowExecutionRepository = buildRepository(
+      buildExecution({
+        status: ExecutionStatus.RUNNING,
+        cancelRequested: true,
+        cancelledAt: originalCancelledAt,
+      })
+    );
+    const workflowTaskManager = buildTaskManager();
+
+    await cancelWorkflow(buildCancelParams({ workflowExecutionRepository, workflowTaskManager }));
+
+    expect(workflowExecutionRepository.updateWorkflowExecution).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: workflowExecutionId,
+        cancelRequested: true,
+        cancelledAt: originalCancelledAt,
+      }),
+      {}
+    );
+    expect(workflowTaskManager.forceRunIdleTasks).toHaveBeenCalledWith(workflowExecutionId, {
+      spaceId,
+      fakeRequest: schedulingRequest,
+    });
+  });
 });

@@ -8,6 +8,7 @@
 import type { KibanaRequest } from '@kbn/core/server';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { coreMock, httpServerMock, securityServiceMock } from '@kbn/core/server/mocks';
+import { LockAcquisitionError } from '@kbn/lock-manager';
 import type {
   ConcreteTaskInstance,
   TaskManagerStartContract,
@@ -23,6 +24,11 @@ import {
   getWorkflowGlobalTimeoutResumeTaskId,
   getWorkflowImmediateResumeTaskId,
   getWorkflowWakeTaskId,
+  inlineExecutionLockId,
+  type InlineExecutionLockManager,
+  ORPHANED_RUNNING_CANCEL_GRACE_MS,
+  trackActiveInlineExecution,
+  withInlineExecutionLease,
   WorkflowTaskManager,
 } from './workflow_task_manager';
 import { withWorkflowExecutionIdentity } from '../service_account_execution';
@@ -1764,6 +1770,396 @@ describe('WorkflowTaskManager', () => {
       });
 
       expect(mockTaskManager.removeIfExists).toHaveBeenCalledWith('workflow:exec-1:manual');
+    });
+  });
+
+  describe('hasActiveInitialRunner', () => {
+    const nowMs = Date.parse('2026-12-16T08:00:00.000Z');
+    const staleCancelledAt = new Date(
+      nowMs - ORPHANED_RUNNING_CANCEL_GRACE_MS - 1000
+    ).toISOString();
+    const recentCancelledAt = new Date(nowMs - 1000).toISOString();
+
+    const createInMemoryLockManager = (): InlineExecutionLockManager => {
+      const heldLocks = new Map<
+        string,
+        { createdAt: string; expiresAt: string; metadata: Record<string, any>; token: string }
+      >();
+      return {
+        withLock: jest.fn(async (lockId, callback, options) => {
+          if (heldLocks.has(lockId)) {
+            throw new LockAcquisitionError(`Lock "${lockId}" not acquired`);
+          }
+          heldLocks.set(lockId, {
+            createdAt: new Date().toISOString(),
+            expiresAt: new Date(Date.now() + 30_000).toISOString(),
+            metadata: options?.metadata ?? {},
+            token: 'test-token',
+          });
+          try {
+            return await callback();
+          } finally {
+            heldLocks.delete(lockId);
+          }
+        }),
+        getLock: jest.fn(async (lockId) => heldLocks.get(lockId)),
+      };
+    };
+
+    it('always returns true when cancelRequested is not set without querying Task Manager', async () => {
+      const result = await workflowTaskManager.hasActiveInitialRunner(
+        {
+          id: 'exec-1',
+          workflowId: 'wf-1',
+          triggeredBy: 'manual',
+          cancelRequested: false,
+        },
+        { nowMs }
+      );
+
+      expect(result).toBe(true);
+      expect(mockTaskManager.get).not.toHaveBeenCalled();
+    });
+
+    it('returns true for a cancelled execution while its workflow:run task is runnable', async () => {
+      mockTaskManager.get.mockResolvedValue({
+        ...taskManagerMock.createTask(),
+        id: 'workflow:exec-1:manual',
+        status: TaskStatus.Running,
+      });
+
+      const result = await workflowTaskManager.hasActiveInitialRunner(
+        {
+          id: 'exec-1',
+          workflowId: 'wf-1',
+          triggeredBy: 'manual',
+          cancelRequested: true,
+          cancelledAt: staleCancelledAt,
+        },
+        { nowMs }
+      );
+
+      expect(result).toBe(true);
+      expect(mockTaskManager.get).toHaveBeenCalledWith('workflow:exec-1:manual');
+    });
+
+    it.each([TaskStatus.Failed, TaskStatus.DeadLetter, TaskStatus.ShouldDelete])(
+      'returns false when the workflow:run task is retained in non-runnable status %s',
+      async (status) => {
+        mockTaskManager.get.mockResolvedValue({
+          ...taskManagerMock.createTask(),
+          id: 'workflow:exec-failed-task:manual',
+          status,
+        });
+
+        const result = await workflowTaskManager.hasActiveInitialRunner(
+          {
+            id: 'exec-failed-task',
+            workflowId: 'wf-1',
+            triggeredBy: 'manual',
+            cancelRequested: true,
+            cancelledAt: staleCancelledAt,
+          },
+          { nowMs }
+        );
+
+        expect(result).toBe(false);
+      }
+    );
+
+    it('returns true when workflow:run is missing but cancelledAt is within grace window', async () => {
+      mockTaskManager.get.mockRejectedValue(SavedObjectsErrorHelpers.createGenericNotFoundError());
+
+      const result = await workflowTaskManager.hasActiveInitialRunner(
+        {
+          id: 'exec-inline',
+          workflowId: 'wf-1',
+          triggeredBy: 'manual',
+          cancelRequested: true,
+          cancelledAt: recentCancelledAt,
+        },
+        { nowMs }
+      );
+
+      expect(result).toBe(true);
+    });
+
+    it('returns true while an inline execution is tracked in-process even past the grace window', async () => {
+      mockTaskManager.get.mockRejectedValue(SavedObjectsErrorHelpers.createGenericNotFoundError());
+
+      const release = trackActiveInlineExecution('exec-inline-stalled');
+      try {
+        const whileActive = await workflowTaskManager.hasActiveInitialRunner(
+          {
+            id: 'exec-inline-stalled',
+            workflowId: 'wf-1',
+            triggeredBy: 'manual',
+            cancelRequested: true,
+            cancelledAt: staleCancelledAt,
+          },
+          { nowMs }
+        );
+        expect(whileActive).toBe(true);
+        expect(mockTaskManager.get).not.toHaveBeenCalled();
+      } finally {
+        release();
+      }
+
+      const afterRelease = await workflowTaskManager.hasActiveInitialRunner(
+        {
+          id: 'exec-inline-stalled',
+          workflowId: 'wf-1',
+          triggeredBy: 'manual',
+          cancelRequested: true,
+          cancelledAt: staleCancelledAt,
+        },
+        { nowMs }
+      );
+      expect(afterRelease).toBe(false);
+    });
+
+    it('returns false for an orphaned cancelled execution once workflow:run is missing and grace window elapsed', async () => {
+      mockTaskManager.get.mockRejectedValue(SavedObjectsErrorHelpers.createGenericNotFoundError());
+
+      const result = await workflowTaskManager.hasActiveInitialRunner(
+        {
+          id: 'exec-orphan',
+          workflowId: 'wf-1',
+          triggeredBy: 'manual',
+          cancelRequested: true,
+          cancelledAt: staleCancelledAt,
+        },
+        { nowMs }
+      );
+
+      expect(result).toBe(false);
+      expect(mockTaskManager.get).toHaveBeenCalledWith('workflow:exec-orphan:manual');
+    });
+
+    it('returns true for a promoted queued scheduled execution while its execution-scoped task is active even if recurring task is idle', async () => {
+      mockTaskManager.get.mockImplementation(async (id) => {
+        if (id === 'workflow:exec-promoted:scheduled') {
+          return {
+            ...taskManagerMock.createTask(),
+            id,
+            status: TaskStatus.Running,
+          };
+        }
+        return {
+          ...taskManagerMock.createTask(),
+          id,
+          status: TaskStatus.Idle,
+        };
+      });
+
+      const result = await workflowTaskManager.hasActiveInitialRunner(
+        {
+          id: 'exec-promoted',
+          workflowId: 'wf-alertzero',
+          triggeredBy: 'scheduled',
+          cancelRequested: true,
+          cancelledAt: staleCancelledAt,
+          taskRunAt: '2026-12-16T07:00:00.000Z',
+        },
+        { nowMs }
+      );
+
+      expect(result).toBe(true);
+      expect(mockTaskManager.get).toHaveBeenCalledWith('workflow:exec-promoted:scheduled');
+    });
+
+    it('returns true for a cancelled scheduled execution while workflow:scheduled is running the matching tick', async () => {
+      const tickRunAt = new Date('2026-12-16T07:55:00.000Z');
+      mockTaskManager.get.mockImplementation(async (id) => {
+        if (id === 'workflow:wf-alertzero:scheduled') {
+          return {
+            ...taskManagerMock.createTask(),
+            id,
+            status: TaskStatus.Running,
+            runAt: tickRunAt,
+          };
+        }
+        throw SavedObjectsErrorHelpers.createGenericNotFoundError();
+      });
+
+      const result = await workflowTaskManager.hasActiveInitialRunner(
+        {
+          id: 'exec-sched-1',
+          workflowId: 'wf-alertzero',
+          triggeredBy: 'scheduled',
+          cancelRequested: true,
+          cancelledAt: staleCancelledAt,
+          taskRunAt: tickRunAt.toISOString(),
+        },
+        { nowMs }
+      );
+
+      expect(result).toBe(true);
+      expect(mockTaskManager.get).toHaveBeenCalledWith('workflow:exec-sched-1:scheduled');
+      expect(mockTaskManager.get).toHaveBeenCalledWith('workflow:wf-alertzero:scheduled');
+    });
+
+    it('returns false for an older orphaned scheduled execution when workflow:scheduled is running a newer tick', async () => {
+      const olderTick = '2026-12-16T07:00:00.000Z';
+      const newerTick = new Date('2026-12-16T07:59:00.000Z');
+      mockTaskManager.get.mockImplementation(async (id) => {
+        if (id === 'workflow:wf-alertzero:scheduled') {
+          return {
+            ...taskManagerMock.createTask(),
+            id,
+            status: TaskStatus.Running,
+            runAt: newerTick,
+          };
+        }
+        throw SavedObjectsErrorHelpers.createGenericNotFoundError();
+      });
+
+      const result = await workflowTaskManager.hasActiveInitialRunner(
+        {
+          id: 'exec-sched-old-orphan',
+          workflowId: 'wf-alertzero',
+          triggeredBy: 'scheduled',
+          cancelRequested: true,
+          cancelledAt: staleCancelledAt,
+          taskRunAt: olderTick,
+        },
+        { nowMs }
+      );
+
+      expect(result).toBe(false);
+    });
+
+    it('fails safe and returns true when Task Manager get throws a non-404 error', async () => {
+      mockTaskManager.get.mockRejectedValue(new Error('ES unavailable'));
+
+      const result = await workflowTaskManager.hasActiveInitialRunner(
+        {
+          id: 'exec-1',
+          workflowId: 'wf-1',
+          triggeredBy: 'manual',
+          cancelRequested: true,
+          cancelledAt: staleCancelledAt,
+        },
+        { nowMs }
+      );
+
+      expect(result).toBe(true);
+    });
+
+    it('defers on Node B while an inline execution holds the cross-node lease on Node A past the grace window', async () => {
+      mockTaskManager.get.mockRejectedValue(SavedObjectsErrorHelpers.createGenericNotFoundError());
+      const sharedLockManager = createInMemoryLockManager();
+
+      let nodeA!: typeof import('./workflow_task_manager');
+      let nodeB!: typeof import('./workflow_task_manager');
+      jest.isolateModules(() => {
+        nodeA = require('./workflow_task_manager');
+      });
+      jest.isolateModules(() => {
+        nodeB = require('./workflow_task_manager');
+      });
+
+      let finishNodeA!: () => void;
+      const nodeARunning = new Promise<void>((resolve) => {
+        finishNodeA = resolve;
+      });
+      let nodeAStarted!: () => void;
+      const waitForNodeAStart = new Promise<void>((resolve) => {
+        nodeAStarted = resolve;
+      });
+
+      const nodeAPromise = nodeA.withInlineExecutionLease(
+        'exec-inline-cross-node',
+        async () => {
+          nodeAStarted();
+          await nodeARunning;
+        },
+        { lockManager: sharedLockManager }
+      );
+
+      await waitForNodeAStart;
+
+      const nodeBTaskManager = new nodeB.WorkflowTaskManager(mockTaskManager);
+      const whileActiveOnNodeA = await nodeBTaskManager.hasActiveInitialRunner(
+        {
+          id: 'exec-inline-cross-node',
+          workflowId: 'wf-1',
+          triggeredBy: 'manual',
+          cancelRequested: true,
+          cancelledAt: staleCancelledAt,
+        },
+        { nowMs, lockManager: sharedLockManager }
+      );
+      expect(whileActiveOnNodeA).toBe(true);
+      expect(sharedLockManager.getLock).toHaveBeenCalledWith(
+        inlineExecutionLockId('exec-inline-cross-node')
+      );
+
+      finishNodeA();
+      await nodeAPromise;
+
+      const afterNodeAFinished = await nodeBTaskManager.hasActiveInitialRunner(
+        {
+          id: 'exec-inline-cross-node',
+          workflowId: 'wf-1',
+          triggeredBy: 'manual',
+          cancelRequested: true,
+          cancelledAt: staleCancelledAt,
+        },
+        { nowMs, lockManager: sharedLockManager }
+      );
+      expect(afterNodeAFinished).toBe(false);
+    });
+
+    it('fails safe and returns true when checking the cross-node inline lease throws', async () => {
+      mockTaskManager.get.mockRejectedValue(SavedObjectsErrorHelpers.createGenericNotFoundError());
+      const lockManager: Pick<InlineExecutionLockManager, 'getLock'> = {
+        getLock: jest.fn().mockRejectedValue(new Error('lock index unavailable')),
+      };
+
+      const result = await workflowTaskManager.hasActiveInitialRunner(
+        {
+          id: 'exec-lock-read-error',
+          workflowId: 'wf-1',
+          triggeredBy: 'manual',
+          cancelRequested: true,
+          cancelledAt: staleCancelledAt,
+        },
+        { nowMs, lockManager }
+      );
+
+      expect(result).toBe(true);
+    });
+
+    it('falls back to executing locally once if acquiring the inline lease fails before fn starts', async () => {
+      const logger = { warn: jest.fn() };
+      const lockManager: Pick<InlineExecutionLockManager, 'withLock'> = {
+        withLock: jest.fn().mockRejectedValue(new LockAcquisitionError('lock unavailable')),
+      };
+      const fn = jest.fn().mockResolvedValue('ok');
+
+      const result = await withInlineExecutionLease('exec-lock-acquire-fail', fn, {
+        lockManager,
+        logger,
+      });
+
+      expect(result).toBe('ok');
+      expect(fn).toHaveBeenCalledTimes(1);
+      expect(logger.warn).toHaveBeenCalledTimes(1);
+    });
+
+    it('propagates errors from fn without retrying when inline execution throws after acquiring the lease', async () => {
+      const sharedLockManager = createInMemoryLockManager();
+      const fn = jest.fn().mockRejectedValue(new Error('step failed'));
+
+      await expect(
+        withInlineExecutionLease('exec-fn-throws', fn, { lockManager: sharedLockManager })
+      ).rejects.toThrow('step failed');
+
+      expect(fn).toHaveBeenCalledTimes(1);
+      expect(
+        await sharedLockManager.getLock(inlineExecutionLockId('exec-fn-throws'))
+      ).toBeUndefined();
     });
   });
 });

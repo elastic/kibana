@@ -73,6 +73,17 @@ export class StepExecutionRepositoryMock implements Required<StepExecutionReposi
     return this.searchStepExecutionsByExecutionId(workflowExecutionId);
   }
 
+  public async getNonTerminalStepExecutionsByWorkflowExecution(
+    workflowExecutionId: string,
+    stepExecutionIds?: string[]
+  ): Promise<EsWorkflowStepExecution[]> {
+    const steps = await this.getStepExecutionsByWorkflowExecution(
+      workflowExecutionId,
+      stepExecutionIds
+    );
+    return steps.filter((step) => !isTerminalStatus(step.status));
+  }
+
   public async markNonTerminalStepsFailed(
     workflowExecutionId: string,
     error: SerializedError
