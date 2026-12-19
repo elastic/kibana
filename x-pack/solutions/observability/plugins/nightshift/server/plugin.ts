@@ -14,6 +14,7 @@ import type {
   PluginInitializerContext,
 } from '@kbn/core/server';
 import { NIGHTSHIFT_ENABLED_FLAG } from '@kbn/nightshift-shared';
+import { pageContextAttachmentType } from './agent_builder/page_context_attachment_type';
 import { registerNightshiftFeature } from './register_feature';
 import { registerNightshiftInferenceFeatures } from './register_inference_features';
 import type {
@@ -41,6 +42,7 @@ export class NightshiftServerPlugin implements Plugin<
     plugins: NightshiftServerSetupDependencies
   ): NightshiftServerSetup {
     registerNightshiftFeature(plugins.features);
+    plugins.agentBuilder?.attachments.registerType(pageContextAttachmentType);
     return {};
   }
 

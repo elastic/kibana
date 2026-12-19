@@ -99,6 +99,7 @@ export const startNightshiftServices = ({
       .then(({ registerNightshiftAgentBuilderAttachments }) => {
         const cleanup = registerNightshiftAgentBuilderAttachments({
           agentBuilder,
+          application,
           chrome,
           share: pluginsStart.share,
           focusedSignificantEventService,

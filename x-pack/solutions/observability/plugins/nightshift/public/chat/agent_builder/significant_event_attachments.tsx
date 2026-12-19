@@ -12,7 +12,7 @@ import {
   type AttachmentUIDefinition,
 } from '@kbn/agent-builder-browser/attachments';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-plugin/public';
-import type { ChromeStart } from '@kbn/core/public';
+import type { ApplicationStart, ChromeStart } from '@kbn/core/public';
 import { i18n } from '@kbn/i18n';
 import type { Logger } from '@kbn/logging';
 import type { SharePluginStart } from '@kbn/share-plugin/public';
@@ -29,6 +29,7 @@ import {
   getStatusColor,
   SIGNIFICANT_EVENT_STATUS_LABELS,
 } from '../../components/entities/significant_event/significant_event_status';
+import { registerPageContextAutoAttach } from './page_context_auto_attach';
 import { registerSignificantEventAutoAttach } from './significant_event_auto_attach';
 import { SignificantEventCanvas } from './significant_event_canvas';
 
@@ -113,12 +114,14 @@ export const createSignificantEventAttachmentDefinition = ({
 
 export const registerNightshiftAgentBuilderAttachments = ({
   agentBuilder,
+  application,
   chrome,
   share,
   focusedSignificantEventService,
   logger,
 }: {
   agentBuilder: AgentBuilderPluginStart;
+  application: ApplicationStart;
   chrome: ChromeStart;
   share: SharePluginStart;
   focusedSignificantEventService: FocusedSignificantEventService;
@@ -152,9 +155,19 @@ export const registerNightshiftAgentBuilderAttachments = ({
     )
   );
 
-  return registerSignificantEventAutoAttach({
+  const cleanupSignificantEventAutoAttach = registerSignificantEventAutoAttach({
     agentBuilder,
     chrome,
     focusedSignificantEventService,
   });
+  const cleanupPageContextAutoAttach = registerPageContextAutoAttach({
+    agentBuilder,
+    application,
+    chrome,
+  });
+
+  return () => {
+    cleanupSignificantEventAutoAttach();
+    cleanupPageContextAutoAttach();
+  };
 };

@@ -23,6 +23,7 @@ dependsOn:
   - '@kbn/agent-builder-common'
   - '@kbn/agent-builder-elastic-ai-index-ki-types'
   - '@kbn/agent-builder-plugin'
+  - '@kbn/agent-builder-server'
   - '@kbn/alerts-ui-shared'
   - '@kbn/connector-specs'
   - '@kbn/app-header'
@@ -102,6 +103,7 @@ dependsOn:
   - '@kbn/shared-ux-utility'
   - '@kbn/alerting-v2-constants'
   - '@kbn/alerting-v2-schemas'
+  - '@kbn/zod'
 tags:
   - plugin
   - prod

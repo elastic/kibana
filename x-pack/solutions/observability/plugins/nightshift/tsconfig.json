@@ -12,6 +12,7 @@
     "@kbn/agent-builder-common",
     "@kbn/agent-builder-elastic-ai-index-ki-types",
     "@kbn/agent-builder-plugin",
+    "@kbn/agent-builder-server",
     "@kbn/alerts-ui-shared",
     "@kbn/connector-specs",
     "@kbn/app-header",
@@ -90,6 +91,7 @@
     "@kbn/user-profile-components",
     "@kbn/shared-ux-utility",
     "@kbn/alerting-v2-constants",
-    "@kbn/alerting-v2-schemas"
+    "@kbn/alerting-v2-schemas",
+    "@kbn/zod"
   ]
 }
