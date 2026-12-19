@@ -8,7 +8,14 @@
 import type { FC } from 'react';
 import React, { memo, useCallback, useMemo } from 'react';
 import { noop } from 'lodash/fp';
-import { EuiFlyoutHeader, EuiFlyoutBody, EuiSpacer, EuiFlyoutFooter } from '@elastic/eui';
+import {
+  EuiFlyoutHeader,
+  EuiFlyoutBody,
+  EuiSpacer,
+  EuiFlyoutFooter,
+  useEuiTheme,
+} from '@elastic/eui';
+import { css } from '@emotion/react';
 import type { DataTableRecord } from '@kbn/discover-utils';
 import { FF_ENABLE_ENTITY_STORE_V2, useEntityStoreEuidApi } from '@kbn/entity-store/public';
 import { useUpdateAssetCriticality } from '../../../../entity_analytics/api/hooks/use_update_asset_criticality';
@@ -278,17 +285,25 @@ export const User: FC<UserProps> = memo(function User({
   const noEntityInStore =
     entityStoreV2Enabled && !entityFromStoreResult.isLoading && !observedUser.entityRecord;
 
+  const { euiTheme } = useEuiTheme();
   const { tabs, selectedTabId, setSelectedTabId } = useEntityPanelTabs({
     entityRecord: observedUser.entityRecord ?? null,
     isGroupView,
   });
 
   const tabsNode = tabs ? (
-    <EntityPanelHeaderTabs
-      tabs={tabs}
-      selectedTabId={selectedTabId}
-      setSelectedTabId={setSelectedTabId}
-    />
+    <div
+      css={css`
+        margin-inline: -${euiTheme.size.base};
+      `}
+    >
+      <EntityPanelHeaderTabs
+        tabs={tabs}
+        selectedTabId={selectedTabId}
+        setSelectedTabId={setSelectedTabId}
+        contentPadding={euiTheme.size.base}
+      />
+    </div>
   ) : undefined;
 
   const onOpenUser = useCallback(() => {
@@ -470,7 +485,7 @@ export const User: FC<UserProps> = memo(function User({
 
   return (
     <>
-      <EuiFlyoutHeader hasBorder>
+      <EuiFlyoutHeader hasBorder={!tabs}>
         <Header
           userName={userName}
           managedUser={managedUser}
@@ -485,19 +500,27 @@ export const User: FC<UserProps> = memo(function User({
           scopeId={scopeId}
           showEntityAnalyticsCopyLink
         />
+        {observedUser.entityRecord && (
+          <>
+            <EuiSpacer size="m" />
+            <EntitySummaryGrid
+              layout="divided"
+              entityRecord={observedUser.entityRecord}
+              aliasRecords={aliasRecords}
+              criticalityLevel={entityFromStoreResult.entityRecord?.asset?.criticality}
+              onCriticalitySave={onCriticalitySave}
+            />
+          </>
+        )}
+        {tabsNode && (
+          <>
+            <EuiSpacer size="m" />
+            {tabsNode}
+          </>
+        )}
       </EuiFlyoutHeader>
       <EuiFlyoutBody>
-        {observedUser.entityRecord && (
-          <EntitySummaryGrid
-            entityRecord={observedUser.entityRecord}
-            aliasRecords={aliasRecords}
-            criticalityLevel={entityFromStoreResult.entityRecord?.asset?.criticality}
-            onCriticalitySave={onCriticalitySave}
-          />
-        )}
         {isGroupView && !tabs && <EuiSpacer size="l" />}
-        {tabsNode}
-        {tabs && <EuiSpacer size="l" />}
         {tabs && selectedTabId === TABLE_TAB_ID && observedUser.entityRecord ? (
           <EntityStoreTableTab entityRecord={observedUser.entityRecord} />
         ) : (
