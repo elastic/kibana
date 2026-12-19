@@ -131,6 +131,10 @@ export { fromConnectorSpecSchema } from './src/lib/deserialize_connector_spec';
 export { getSchemaForAuthType } from './src/lib/get_schema_for_auth_type';
 export type { ConnectorZodSchema } from './src/lib/deserialize_connector_spec';
 export { narrowSecretsSchemaForAuthMode } from './src/lib/narrow_secrets_schema_for_auth_mode';
+export {
+  getAuthFieldsPersistedInConfig,
+  getAuthFieldsPersistedInConfigFromSpec,
+} from './src/lib/auth_fields_persisted_in_config';
 export type {
   ClientTypeSpec,
   BuildContext,

@@ -63,10 +63,10 @@ interface GetAxiosInstanceOpts {
 
 type ValidatedSecrets = Record<string, unknown>;
 
-/** Auth resolution deliberately excludes `cloud`: it has no bearing on how a connector authenticates. */
+/** `cloud` takes part only through its workload identity issuer client, which federated auth types exchange for credentials. */
 type ConnectorAuthDeps = Pick<
   GetAxiosInstanceOpts,
-  'authTypeRegistry' | 'configurationUtilities' | 'logger'
+  'authTypeRegistry' | 'cloud' | 'configurationUtilities' | 'logger'
 >;
 
 interface ConnectorAuthOpts {
@@ -94,7 +94,7 @@ const getAuthTypeId = (secrets: ValidatedSecrets): string =>
  * acquisition and refresh cannot diverge between the axios path and a native client.
  */
 const resolveConnectorAuth = (
-  { authTypeRegistry, configurationUtilities, logger }: ConnectorAuthDeps,
+  { authTypeRegistry, cloud, configurationUtilities, logger }: ConnectorAuthDeps,
   {
     connectorId,
     connectorTypeId,
@@ -117,6 +117,7 @@ const resolveConnectorAuth = (
     configurationUtilities,
     authMode,
     profileUid,
+    workloadIdentity: cloud?.workloadIdentity,
   };
   const authCtx: AuthContext = {
     getCustomHostSettings: (url: string) => configurationUtilities.getCustomHostSettings(url),
@@ -268,6 +269,7 @@ export type GetCredentialFn = (opts: GetCredentialFnOpts) => CredentialAccessor;
 
 export const getCredentialWithAuth = ({
   authTypeRegistry,
+  cloud,
   configurationUtilities,
   logger,
 }: GetAxiosInstanceOpts): GetCredentialFn => {
@@ -280,7 +282,7 @@ export const getCredentialWithAuth = ({
     profileUid,
   }: GetCredentialFnOpts): CredentialAccessor => {
     const { authType, authTypeId, authCtx } = resolveConnectorAuth(
-      { authTypeRegistry, configurationUtilities, logger },
+      { authTypeRegistry, cloud, configurationUtilities, logger },
       { connectorId, connectorTypeId, secrets, connectorTokenClient, authMode, profileUid }
     );
 
@@ -325,7 +327,7 @@ export const getAxiosInstanceWithAuth = ({
       authTypeId = getAuthTypeId(secrets);
 
       const { authType, strategy, strategyDeps, authCtx } = resolveConnectorAuth(
-        { authTypeRegistry, configurationUtilities, logger },
+        { authTypeRegistry, cloud, configurationUtilities, logger },
         { connectorId, connectorTypeId, secrets, connectorTokenClient, authMode, profileUid }
       );
 

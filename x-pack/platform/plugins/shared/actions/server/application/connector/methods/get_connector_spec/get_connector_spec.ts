@@ -20,6 +20,7 @@ export async function getConnectorSpecAsJsonSchema({
   id,
   specVersion,
   configurationUtilities = context.actionTypeRegistry.getUtils(),
+  awsIdentityFederation,
 }: GetConnectorSpecParams): Promise<GetConnectorSpecResult> {
   try {
     await context.authorization.ensureAuthorized({ operation: 'get' });
@@ -51,7 +52,7 @@ export async function getConnectorSpecAsJsonSchema({
   }
 
   const { spec } = registered;
-  const detail = serializeSpecDetail(registered, configurationUtilities);
+  const detail = serializeSpecDetail(registered, configurationUtilities, { awsIdentityFederation });
 
   return {
     metadata: { ...spec.metadata, specVersion: resolvedSpec?.resolvedSpecVersion },
