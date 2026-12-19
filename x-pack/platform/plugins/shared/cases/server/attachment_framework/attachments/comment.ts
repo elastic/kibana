@@ -18,8 +18,6 @@ export const commentAttachmentType: UnifiedAttachmentTypeSetup = {
   schema: CommentAttachmentPayloadSchema,
 };
 
-export type { CommentAttachmentData };
-
 /** Decodes the `data` slice for SO transformer / read paths that don't have the full payload. */
 export const decodeCommentAttachmentData = (data: unknown): CommentAttachmentData => {
   const result = CommentAttachmentDataSchema.safeParse(data);

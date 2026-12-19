@@ -8,7 +8,7 @@ import type { MutableRefObject } from 'react';
 import type { CasesTimelineIntegration } from '../timeline_context';
 import type { CaseViewRefreshPropInterface, CaseUI } from '../../../common';
 
-export interface CaseViewBaseProps {
+interface CaseViewBaseProps {
   onComponentInitialized?: () => void;
   /**
    * A React `Ref` that Exposes data refresh callbacks.

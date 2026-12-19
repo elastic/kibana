@@ -14,13 +14,13 @@ import type {
 } from '../../../../common/types/api/template/v1';
 import { PAGE_SIZE_OPTIONS } from '../constants';
 
-export interface UseTemplatesPagination {
+interface UseTemplatesPagination {
   queryParams: TemplatesFindRequest;
   setQueryParams: (params: Partial<TemplatesFindRequest>) => void;
   totalItemCount: number;
 }
 
-export type TemplatesPagination = Required<Pick<Pagination, 'pageIndex' | 'pageSize'>> &
+type TemplatesPagination = Required<Pick<Pagination, 'pageIndex' | 'pageSize'>> &
   Pick<Pagination, 'totalItemCount' | 'pageSizeOptions'>;
 
 export const useTemplatesPagination = ({

@@ -19,19 +19,19 @@ import { getEbtOwner } from '../get_ebt_owner';
  * The legacy case view is deprecated and is deliberately not instrumented, so its apply-template
  * modal has no entry point here. Only the redesigned case view reports, and it is the default.
  */
-export type TemplateApplyEntryPoint = 'create_form' | 'case_view_sidebar';
+type TemplateApplyEntryPoint = 'create_form' | 'case_view_sidebar';
 
 /**
  * Re-applying the template a case already has is not a reportable mode, because the redesigned
  * sidebar returns early when the selection matches the applied template.
  */
-export type TemplateApplyMode = 'initial' | 'replacement';
+type TemplateApplyMode = 'initial' | 'replacement';
 
 /**
  * A template can only be chosen before the case exists in the create form. Narrowed so the reporter
  * cannot send an entry point the UI has no way to reach.
  */
-export type TemplateCreateEntryPoint = Extract<TemplateApplyEntryPoint, 'create_form'>;
+type TemplateCreateEntryPoint = Extract<TemplateApplyEntryPoint, 'create_form'>;
 
 /**
  * A case that already exists is changed from the redesigned sidebar, never from the create form,
@@ -44,7 +44,7 @@ export type TemplateChangeEntryPoint = Extract<TemplateApplyEntryPoint, 'case_vi
  * mode. Kept separate from the change entry point, because the two express different UI rules and
  * will diverge as surfaces are added.
  */
-export type TemplateClearEntryPoint = Extract<TemplateApplyEntryPoint, 'case_view_sidebar'>;
+type TemplateClearEntryPoint = Extract<TemplateApplyEntryPoint, 'case_view_sidebar'>;
 
 /**
  * Events Based Tracking for a case created from a template. Report this only once the server confirms

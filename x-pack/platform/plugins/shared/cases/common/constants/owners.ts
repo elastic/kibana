@@ -25,7 +25,7 @@ export const SERVERLESS_PROJECT_TYPES = [
   OBSERVABILITY_PROJECT_TYPE_ID,
 ] as const;
 
-export interface OwnerCaseFeatures {
+interface OwnerCaseFeatures {
   alerts: { sync: boolean };
   observables: { enabled: boolean; autoExtractDefault: boolean };
 }

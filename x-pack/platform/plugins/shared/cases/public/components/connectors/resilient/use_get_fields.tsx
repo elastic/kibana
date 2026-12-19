@@ -84,5 +84,3 @@ export const useGetFields = ({ http, connector }: Props) => {
     }
   );
 };
-
-export type UseGetIncidentTypes = ReturnType<typeof useGetFields>;

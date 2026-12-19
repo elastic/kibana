@@ -7,7 +7,7 @@
 
 import { i18n } from '@kbn/i18n';
 
-export interface AttachmentTypeRegistryBaseItem {
+interface AttachmentTypeRegistryBaseItem {
   id: string;
 }
 

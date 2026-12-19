@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { z } from '@kbn/zod/v4';
+import { z, lazySchema } from '@kbn/zod/v4';
 import {
   MAX_ATTACHMENT_ID_LENGTH,
   MAX_ATTACHMENT_JSON_DEPTH,
@@ -141,13 +141,15 @@ export const BulkGetUnifiedAttachmentsRequestSchema = z.object({
   }),
 });
 
-export const BulkGetAttachmentErrorsSchema = z.array(
-  z.object({
-    error: z.string().max(32000),
-    message: z.string().max(32000),
-    status: z.number().optional(),
-    savedObjectId: z.string().max(512),
-  })
+const BulkGetAttachmentErrorsSchema = lazySchema(() =>
+  z.array(
+    z.object({
+      error: z.string().max(32000),
+      message: z.string().max(32000),
+      status: z.number().optional(),
+      savedObjectId: z.string().max(512),
+    })
+  )
 );
 
 export const BulkGetUnifiedAttachmentsResponseSchema = z.object({
@@ -191,9 +193,6 @@ export type UnifiedAttachmentPutRouteRequest = z.infer<
 export type UnifiedAttachmentPutRequest = z.infer<typeof UnifiedAttachmentPutRequestSchema>;
 export type BulkCreateUnifiedAttachmentsRequest = z.infer<
   typeof BulkCreateUnifiedAttachmentsRequestSchema
->;
-export type BulkCreateUnifiedAttachmentsRouteRequest = z.infer<
-  typeof BulkCreateUnifiedAttachmentsRouteRequestSchema
 >;
 export type UnifiedAttachmentsFindQueryParams = z.infer<
   typeof UnifiedAttachmentsFindQueryParamsSchema

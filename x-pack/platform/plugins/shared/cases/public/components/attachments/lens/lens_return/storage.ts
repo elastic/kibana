@@ -12,7 +12,7 @@ import { PENDING_LENS_ATTACH_STORAGE_ID } from './constants';
 // Persisted across the navigation to Lens and back. Scoped to a single
 // in-flight attach; the consumer must clear it on success or when the user
 // returns without saving (the state-transfer consume call drains the package).
-export interface PendingLensAttach {
+interface PendingLensAttach {
   caseId: string;
   caseOwner: string;
   savedObjectId: string;

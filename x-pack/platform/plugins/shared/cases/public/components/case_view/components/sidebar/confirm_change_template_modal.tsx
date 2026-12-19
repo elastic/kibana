@@ -25,7 +25,7 @@ import { FormattedMessage } from '@kbn/i18n-react';
 import * as commonI18n from '../../../../common/translations';
 import * as redesignI18n from '../../translations';
 
-export interface TemplateFieldSummary {
+interface TemplateFieldSummary {
   name: string;
   label: string;
 }
@@ -35,7 +35,7 @@ export interface TemplateSummary {
   fieldDefinitions?: TemplateFieldSummary[];
 }
 
-export interface ConfirmChangeTemplateModalProps {
+interface ConfirmChangeTemplateModalProps {
   /** The template currently applied to the case, if any. */
   oldTemplate?: TemplateSummary;
   /** The template the user picked, if any (omitted when the user is clearing the selection). */

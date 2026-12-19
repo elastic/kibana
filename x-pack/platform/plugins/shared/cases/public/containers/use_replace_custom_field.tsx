@@ -68,5 +68,3 @@ export const useReplaceCustomField = () => {
     }
   );
 };
-
-export type UseReplaceCustomField = ReturnType<typeof useReplaceCustomField>;

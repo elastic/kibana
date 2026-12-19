@@ -26,7 +26,7 @@ import {
 } from '../../../analytics/use_attach_button_ebt';
 import * as i18n from './translations';
 
-export interface CaseViewAttachButtonProps {
+interface CaseViewAttachButtonProps {
   caseData: CaseUI;
   attachLocation: AttachLocation;
   fill?: boolean;

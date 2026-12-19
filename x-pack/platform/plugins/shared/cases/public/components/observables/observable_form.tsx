@@ -24,11 +24,11 @@ import * as i18n from './translations';
 import { fieldsConfig, normalizeValueType } from './fields_config';
 import { getDynamicValueField } from './builder';
 
-export interface ObservableFormFieldsProps {
+interface ObservableFormFieldsProps {
   observable?: Observable;
 }
 
-export const ObservableFormFields = memo(({ observable }: ObservableFormFieldsProps) => {
+const ObservableFormFields = memo(({ observable }: ObservableFormFieldsProps) => {
   const { data, isLoading } = useGetCaseConfiguration();
   const [selectedTypeKey, setSelectedTypeKey] = useState<string>(observable?.typeKey ?? '');
 

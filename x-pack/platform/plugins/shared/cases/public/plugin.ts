@@ -17,7 +17,6 @@ import { APP_TITLE, APP_DESC } from './common/translations';
 import { registerCasesSteps, registerCasesWorkflowTriggers } from './workflows';
 import { useCasesAddToExistingCaseModal } from './components/all_cases/selector_modal/use_cases_add_to_existing_case_modal';
 import { useCasesAddToNewCaseFlyout } from './components/create/flyout/use_cases_add_to_new_case_flyout';
-import { useIsAddToCaseOpen } from './components/cases_context/state/use_is_add_to_case_open';
 import { createClientAPI } from './client/api';
 import { canUseCases } from './client/helpers/can_use_cases';
 import { getRuleIdFromEvent } from './client/helpers/get_rule_id_from_event';
@@ -176,10 +175,7 @@ export class CasesUiPlugin implements Plugin<
 
     return {
       config: {
-        templatesEnabled: config?.templates?.enabled ?? false,
         attachmentsEnabled: config?.attachments?.enabled ?? false,
-        chatEnabled: config?.chat?.enabled ?? false,
-        runWorkflowsEnabled: config?.runWorkflows?.enabled ?? false,
       },
       api: createClientAPI({ http: core.http }),
       ui: {
@@ -207,7 +203,6 @@ export class CasesUiPlugin implements Plugin<
       hooks: {
         useCasesAddToNewCaseFlyout,
         useCasesAddToExistingCaseModal,
-        useIsAddToCaseOpen,
       },
       helpers: {
         canUseCases: canUseCases(core.application.capabilities),

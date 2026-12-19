@@ -43,7 +43,7 @@ export const buildSavedObjectMetadataSchema = <SoType extends string>(soType: So
  * payload carries the SO id in `attachmentId`, plus title and `soType` in
  * metadata.
  */
-export const buildSavedObjectPayloadSchema = <AttachmentType extends string, SoType extends string>(
+const buildSavedObjectPayloadSchema = <AttachmentType extends string, SoType extends string>(
   attachmentType: AttachmentType,
   soType: SoType
 ) =>

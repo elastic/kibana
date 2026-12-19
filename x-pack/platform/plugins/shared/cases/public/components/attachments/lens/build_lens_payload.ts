@@ -15,7 +15,7 @@ import type {
 } from '../../../../common/types/domain/attachment/lens/v2';
 import { fitsSnapshotBudget } from '../common/saved_object/helpers';
 
-export type LensPayload = Omit<LensSavedObjectAttachmentPayload, 'owner'>;
+type LensPayload = Omit<LensSavedObjectAttachmentPayload, 'owner'>;
 
 interface LensContentManagementGetResult {
   item?: {

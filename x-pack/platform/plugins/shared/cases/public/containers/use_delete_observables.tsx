@@ -37,5 +37,3 @@ export const useDeleteObservable = (caseId: string, observableId: string) => {
     }
   );
 };
-
-export type UseDeleteObservables = ReturnType<typeof useDeleteObservable>;

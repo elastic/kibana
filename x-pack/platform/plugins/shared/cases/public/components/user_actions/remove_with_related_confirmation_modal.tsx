@@ -25,7 +25,7 @@ import type {
 import { CANCEL_BUTTON } from './property_actions/translations';
 import { useFocusButtonTrap } from '../use_focus_button';
 
-export const REMOVE_WITH_RELATED_MODAL_TEST_ID = 'remove-with-related-modal';
+const REMOVE_WITH_RELATED_MODAL_TEST_ID = 'remove-with-related-modal';
 const REMOVE_WITH_RELATED_BUTTON_TEST_ID = `${REMOVE_WITH_RELATED_MODAL_TEST_ID}-remove-with-related`;
 
 interface Props {

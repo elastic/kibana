@@ -25,7 +25,7 @@ enum ItemState {
   UNCHECKED = 'unchecked',
 }
 
-export enum Actions {
+enum Actions {
   CHECK_ITEM,
   UNCHECK_ITEM,
   SET_NEW_STATE,
@@ -203,7 +203,7 @@ const getSelectionIcon = (itemState: ItemState): ICONS => {
   return stateToIconMap[itemState];
 };
 
-export const getSelectedAndUnselectedItems = (
+const getSelectedAndUnselectedItems = (
   newOptions: ItemSelectableOption[],
   items: State['items']
 ) => {
@@ -349,5 +349,3 @@ export const useItemsState = ({
     [onChange, onSelectAll, onSelectNone, options, resetItems, state, totalSelectedItems]
   );
 };
-
-export type UseItemsState = ReturnType<typeof useItemsState>;

@@ -5,18 +5,12 @@
  * 2.0.
  */
 
-import type { IconType } from '@elastic/eui';
 import type React from 'react';
 
 import type { ConnectorTypeFields } from '../../../common/types/domain';
 import type { CaseActionConnector } from '../types';
 
 export type { ConnectorMappingTarget } from '../../../common/types/domain';
-
-export interface ConnectorConfiguration {
-  name: string;
-  logo: IconType;
-}
 
 export interface CaseConnector<UIProps = unknown> {
   id: string;

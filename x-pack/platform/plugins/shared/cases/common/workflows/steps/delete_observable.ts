@@ -25,8 +25,6 @@ const OutputSchema = z.object({
 type DeleteObservableStepInputSchema = typeof InputSchema;
 type DeleteObservableStepOutputSchema = typeof OutputSchema;
 
-export type DeleteObservableStepInput = z.infer<typeof InputSchema>;
-
 export const deleteObservableStepCommonDefinition: CommonStepDefinition<
   DeleteObservableStepInputSchema,
   DeleteObservableStepOutputSchema

@@ -86,7 +86,7 @@ export type CaseTransformedAttributesWithAttachmentStats = CaseAttributes & {
 
 export const CaseTransformedAttributesSchema = CaseAttributesSchema;
 
-export const ExtractObservablesSourceSchema = lazySchema(() =>
+const ExtractObservablesSourceSchema = lazySchema(() =>
   z.enum(['explicit', 'template', 'space_default', 'rule'])
 );
 
@@ -116,7 +116,6 @@ export const getPartialCaseTransformedAttributesSchema = () =>
     total_events: z.number().optional(),
   });
 
-export type CaseSavedObject = SavedObject<CasePersistedAttributes>;
 export type CaseSavedObjectTransformed = SavedObject<CaseTransformedAttributes>;
 
 export const OwnerSchema = z.object({ owner: z.string() });

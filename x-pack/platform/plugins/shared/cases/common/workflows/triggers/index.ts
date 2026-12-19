@@ -468,8 +468,6 @@ const observablesAddedEventSchema = baseCaseEventSchema
   })
   .strict();
 
-export type ObservablesAddedPayload = z.infer<typeof observablesAddedEventSchema>;
-
 export const observablesAddedTriggerCommonDefinition: CommonTriggerDefinition = {
   id: ObservablesAddedTriggerId,
   stability: 'stable',

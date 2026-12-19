@@ -74,7 +74,7 @@ type PersistedTemplatesConfiguration = Array<{
   caseFields?: CaseFieldsAttributes | null;
 }>;
 
-export interface CaseFieldsAttributes {
+interface CaseFieldsAttributes {
   title?: string;
   assignees?: UserProfile[];
   connector?: CaseConnector;

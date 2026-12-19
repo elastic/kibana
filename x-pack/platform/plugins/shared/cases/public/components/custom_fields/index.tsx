@@ -21,7 +21,7 @@ import type { CustomFieldsConfiguration } from '../../../common/types/domain';
 import { MAX_CUSTOM_FIELDS_PER_CASE } from '../../../common/constants';
 import { CustomFieldsList } from './custom_fields_list';
 
-export interface Props {
+interface Props {
   customFields: CustomFieldsConfiguration;
   disabled: boolean;
   isLoading: boolean;

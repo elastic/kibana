@@ -37,5 +37,3 @@ export const useTagsAction = ({ onAction, onActionSuccess, isDisabled }: UseActi
 
   return { getAction, isFlyoutOpen, onFlyoutClosed, onSaveTags: onSaveItems };
 };
-
-export type UseTagsAction = ReturnType<typeof useTagsAction>;

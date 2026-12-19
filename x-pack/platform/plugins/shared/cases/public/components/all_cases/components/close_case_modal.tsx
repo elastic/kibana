@@ -27,7 +27,7 @@ export interface CloseReasonOption {
   key?: string;
 }
 
-export interface CloseCaseModalProps {
+interface CloseCaseModalProps {
   closeReasonOptions: Array<EuiSelectableOption<CloseReasonOption>>;
   onClose: () => void;
   onSubmit: () => void;

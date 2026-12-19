@@ -21,5 +21,3 @@ export const useIsUserTyping = () => {
 
   return { isUserTyping, setIsUserTyping, onDebounce, onContentChange };
 };
-
-export type UseIsUserTyping = ReturnType<typeof useIsUserTyping>;

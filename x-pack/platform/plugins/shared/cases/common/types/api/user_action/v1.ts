@@ -93,7 +93,6 @@ export const UserActionFindResponseSchema = z.object({
   total: z.number(),
 });
 
-export type CaseUserActionStats = z.infer<typeof CaseUserActionStatsSchema>;
 export type CaseUserActionStatsResponse = z.infer<typeof CaseUserActionStatsResponseSchema>;
 export type UserActionFindRequest = z.infer<typeof UserActionFindRequestSchema>;
 

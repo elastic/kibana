@@ -26,7 +26,7 @@ const BoundedObservableDescriptionSchema = lazySchema(() =>
   z.string().max(MAX_OBSERVABLE_DESCRIPTION_LENGTH).nullable()
 );
 
-export const ObservablePostSchema = lazySchema(() =>
+const ObservablePostSchema = lazySchema(() =>
   CaseObservableBaseSchema.extend({
     value: BoundedObservableValueSchema,
     description: BoundedObservableDescriptionSchema,
@@ -38,7 +38,7 @@ export const ObservablePostSchema = lazySchema(() =>
 const OBSERVABLE_PATCH_FIELD_UNBOUNDED_REASON =
   'Length is enforced by validateChangedObservableLengths on the fields a patch changes; unchanged fields match the stored observable';
 
-export const ObservablePatchSchema = lazySchema(() =>
+const ObservablePatchSchema = lazySchema(() =>
   z.object({
     value: unboundedString({ reason: OBSERVABLE_PATCH_FIELD_UNBOUNDED_REASON }),
     description: unboundedString({ reason: OBSERVABLE_PATCH_FIELD_UNBOUNDED_REASON }).nullable(),

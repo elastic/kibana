@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { z } from '@kbn/zod/v4';
+import { z, lazySchema } from '@kbn/zod/v4';
 
 export enum CaseMetricsFeature {
   ALERTS_COUNT = 'alerts.count',
@@ -17,19 +17,23 @@ export enum CaseMetricsFeature {
   STATUS = 'status',
 }
 
-export const SingleCaseMetricsFeatureFieldSchema = z.union([
-  z.literal(CaseMetricsFeature.ALERTS_COUNT),
-  z.literal(CaseMetricsFeature.ALERTS_USERS),
-  z.literal(CaseMetricsFeature.ALERTS_HOSTS),
-  z.literal(CaseMetricsFeature.CONNECTORS),
-  z.literal(CaseMetricsFeature.LIFESPAN),
-]);
+const SingleCaseMetricsFeatureFieldSchema = lazySchema(() =>
+  z.union([
+    z.literal(CaseMetricsFeature.ALERTS_COUNT),
+    z.literal(CaseMetricsFeature.ALERTS_USERS),
+    z.literal(CaseMetricsFeature.ALERTS_HOSTS),
+    z.literal(CaseMetricsFeature.CONNECTORS),
+    z.literal(CaseMetricsFeature.LIFESPAN),
+  ])
+);
 
-export const CasesMetricsFeatureFieldSchema = z.union([
-  SingleCaseMetricsFeatureFieldSchema,
-  z.literal(CaseMetricsFeature.MTTR),
-  z.literal(CaseMetricsFeature.STATUS),
-]);
+const CasesMetricsFeatureFieldSchema = lazySchema(() =>
+  z.union([
+    SingleCaseMetricsFeatureFieldSchema,
+    z.literal(CaseMetricsFeature.MTTR),
+    z.literal(CaseMetricsFeature.STATUS),
+  ])
+);
 
 const StatusInfoSchema = z.object({
   /**
@@ -180,8 +184,6 @@ export type SingleCaseMetricsRequest = z.infer<typeof SingleCaseMetricsRequestSc
 export type CasesMetricsRequest = z.infer<typeof CasesMetricsRequestSchema>;
 export type SingleCaseMetricsResponse = z.infer<typeof SingleCaseMetricsResponseSchema>;
 export type CasesMetricsResponse = z.infer<typeof CasesMetricsResponseSchema>;
-export type AlertHostsMetrics = z.infer<typeof AlertHostsMetricsSchema>;
-export type AlertUsersMetrics = z.infer<typeof AlertUsersMetricsSchema>;
 export type StatusInfo = z.infer<typeof StatusInfoSchema>;
 export type SingleCaseMetricsFeatureField = z.infer<typeof SingleCaseMetricsFeatureFieldSchema>;
 export type CasesMetricsFeatureField = z.infer<typeof CasesMetricsFeatureFieldSchema>;

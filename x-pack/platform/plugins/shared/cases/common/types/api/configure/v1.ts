@@ -85,7 +85,7 @@ export const NumberCustomFieldConfigurationSchema =
 /**
  * @deprecated Custom fields are superseded by the field library and the case `extended_fields`.
  */
-export const CustomFieldsConfigurationSchema = limitedArraySchema({
+const CustomFieldsConfigurationSchema = limitedArraySchema({
   codec: z.union([
     TextCustomFieldConfigurationSchema,
     ToggleCustomFieldConfigurationSchema,
@@ -167,7 +167,7 @@ export const ObservableTypeSettingsConfigurationSchema = limitedArraySchema({
   ),
 });
 
-export const WorkflowTagsConfigurationSchema = limitedArraySchema({
+const WorkflowTagsConfigurationSchema = limitedArraySchema({
   codec: limitedStringSchema({
     fieldName: 'workflow tag',
     min: 1,
@@ -222,7 +222,7 @@ export const TemplateConfigurationSchema = z.object({
  * @deprecated Configuration-embedded templates are superseded by the case templates system
  * (`GET /api/cases/templates`); their fields are applied via the case `extended_fields`.
  */
-export const TemplatesConfigurationSchema = limitedArraySchema({
+const TemplatesConfigurationSchema = limitedArraySchema({
   codec: TemplateConfigurationSchema,
   min: 0,
   max: MAX_TEMPLATES_LENGTH,
@@ -286,4 +286,3 @@ export type GetConfigurationFindRequest = z.infer<typeof GetConfigurationFindReq
 export type GetConfigureResponse = Configurations;
 export type CreateConfigureResponse = Configuration;
 export type UpdateConfigureResponse = Configuration;
-export type WorkflowTagsConfiguration = z.infer<typeof WorkflowTagsConfigurationSchema>;

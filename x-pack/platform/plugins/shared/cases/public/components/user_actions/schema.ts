@@ -12,7 +12,7 @@ import * as i18n from '../../common/translations';
 import { MAX_COMMENT_LENGTH } from '../../../common/constants';
 
 const { emptyField, maxLengthField } = fieldValidators;
-export interface Content {
+interface Content {
   content: string;
 }
 export const schema: FormSchema<Content> = {

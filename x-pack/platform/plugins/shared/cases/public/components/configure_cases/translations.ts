@@ -38,10 +38,6 @@ export const CONNECTOR_DROPDOWN_LABEL = i18n.translate(
   }
 );
 
-export const ADD_NEW_CONNECTOR = i18n.translate('xpack.cases.configureCases.addNewConnector', {
-  defaultMessage: 'Add new connector',
-});
-
 export const ADD_CONNECTOR = i18n.translate('xpack.cases.configureCases.addConnector', {
   defaultMessage: 'Add connector',
 });
@@ -58,20 +54,6 @@ export const CASE_CLOSURE_OPTIONS_DESC = i18n.translate(
   {
     defaultMessage:
       'Define how to close your cases. Automatic closures require an established connection to an external incident management system.',
-  }
-);
-
-export const CASE_CLOSURE_OPTIONS_LABEL = i18n.translate(
-  'xpack.cases.configureCases.caseClosureOptionsLabel',
-  {
-    defaultMessage: 'Case closure options',
-  }
-);
-
-export const CASE_CLOSURE_OPTIONS_MANUAL = i18n.translate(
-  'xpack.cases.configureCases.caseClosureOptionsManual',
-  {
-    defaultMessage: 'Manually close cases',
   }
 );
 
@@ -136,10 +118,6 @@ export const WARNING_NO_CONNECTOR_TITLE = i18n.translate(
   }
 );
 
-export const COMMENT = i18n.translate('xpack.cases.configureCases.commentMapping', {
-  defaultMessage: 'Comments',
-});
-
 export const UPDATE_SELECTED_CONNECTOR = (connectorName: string): string =>
   i18n.translate('xpack.cases.configureCases.updateSelectedConnector', {
     values: { connectorName },
@@ -159,10 +137,6 @@ export const DEPRECATED_TOOLTIP_CONTENT = i18n.translate(
     defaultMessage: 'This connector is deprecated. Update it, or create a new one.',
   }
 );
-
-export const CONFIGURE_CASES_PAGE_TITLE = i18n.translate('xpack.cases.configureCases.headerTitle', {
-  defaultMessage: 'Settings',
-});
 
 export const CASES_WEBHOOK_MAPPINGS = i18n.translate(
   'xpack.cases.configureCases.casesWebhookMappings',
@@ -205,13 +179,6 @@ export const EDIT_OBSERVABLE_TYPE = i18n.translate(
   'xpack.cases.configureCases.observableTypes.editObservableType',
   {
     defaultMessage: 'Edit observable type',
-  }
-);
-
-export const SHOW_ALL_TEMPLATES = i18n.translate(
-  'xpack.cases.configureCases.templates.showAllTemplates',
-  {
-    defaultMessage: 'Show all templates',
   }
 );
 

@@ -12,7 +12,7 @@ import { AI_CHAT_EXPERIENCE_TYPE } from '@kbn/management-settings-ids';
 import { useKibana } from '../common/lib/kibana';
 import { useLicense } from '../common/use_license';
 
-export interface UseAgentBuilderAvailability {
+interface UseAgentBuilderAvailability {
   isAgentBuilderAvailable: boolean;
   hasAgentBuilderPrivilege: boolean;
   isAgentChatExperienceEnabled: boolean;

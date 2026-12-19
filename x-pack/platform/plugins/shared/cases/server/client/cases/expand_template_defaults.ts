@@ -26,7 +26,7 @@ import { resolveTemplateConnector } from './resolve_template_connector';
 /**
  * A template resolved and prepared for expansion into a create-case request.
  */
-export interface ResolvedCreateTemplate {
+interface ResolvedCreateTemplate {
   /** The pinned identity persisted on the case — version is always concrete, even when the request omitted it. */
   template: { id: string; version: number };
   parsed: ParsedTemplate;

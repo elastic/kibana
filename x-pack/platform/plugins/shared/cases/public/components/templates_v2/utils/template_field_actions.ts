@@ -180,7 +180,7 @@ export const hasTemplateParseErrors = (yaml: string): boolean => {
   }
 };
 
-export interface InsertFieldResult {
+interface InsertFieldResult {
   yaml: string;
   changed: boolean;
   /** Why an insert did not apply, when `changed` is false. */
@@ -272,9 +272,9 @@ const uniquifyName = (base: string, existing: ReadonlySet<string>): string => {
   return `${base}_${counter}`;
 };
 
-export type ApplyFieldBlockStatus = 'applied' | 'no-field' | 'exists' | 'invalid';
+type ApplyFieldBlockStatus = 'applied' | 'no-field' | 'exists' | 'invalid';
 
-export interface ApplyFieldBlockResult {
+interface ApplyFieldBlockResult {
   yaml: string;
   status: ApplyFieldBlockStatus;
   fieldName?: string;

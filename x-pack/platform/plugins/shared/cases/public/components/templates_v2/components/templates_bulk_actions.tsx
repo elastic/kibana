@@ -15,7 +15,7 @@ import { useBulkExportTemplates } from '../hooks/use_bulk_export_templates';
 import { DeleteConfirmationModal } from '../../configure_cases/delete_confirmation_modal';
 import { useTemplateDeletedEBT } from '../../../analytics/templates';
 
-export interface TemplatesBulkActionsProps {
+interface TemplatesBulkActionsProps {
   selectedTemplates: Template[];
   onActionSuccess?: () => void;
 }

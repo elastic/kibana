@@ -50,7 +50,7 @@ import { CONNECTOR_ID_REFERENCE_NAME } from '../../common/constants';
  * referenced via `CasePersistedAttributes['<field>']` so the two stay in
  * lockstep without inheritance (see `template` below).
  */
-export interface CaseAnalyticsDoc {
+interface CaseAnalyticsDoc {
   '@timestamp': string;
   // Top-level scoping fields for implicit-privileges DLS. `space_id` is
   // singular (cases are space-isolated); `owner` carries the solution

@@ -11,9 +11,7 @@ import type { ConnectorExecutorResult } from '../rewrite_response_to_camel_case'
 import { rewriteResponseToCamelCase } from '../rewrite_response_to_camel_case';
 import type { ResilientFieldMetadata } from './types';
 
-export const BASE_ACTION_API_PATH = '/api/actions';
-
-export interface Props {
+interface Props {
   http: HttpSetup;
   connectorId: string;
   signal?: AbortSignal;

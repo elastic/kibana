@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { z } from '@kbn/zod/v4';
+import { z, lazySchema } from '@kbn/zod/v4';
 import { limitedStringSchema, mimeTypeString, jsonValueSchema } from '../../../schema';
 import { UserSchema } from '../user/v1';
 import { MAX_FILENAME_LENGTH } from '../../../constants';
@@ -75,8 +75,6 @@ export const UserCommentAttachmentSchema = UserCommentAttachmentAttributesSchema
 
 export type UserCommentAttachmentPayload = z.infer<typeof UserCommentAttachmentPayloadSchema>;
 export type UserCommentAttachmentAttributes = z.infer<typeof UserCommentAttachmentAttributesSchema>;
-export type UserCommentAttachment = z.infer<typeof UserCommentAttachmentSchema>;
-
 /**
  * Generic event
  */
@@ -114,32 +112,19 @@ export const AlertAttachmentSchema = AlertAttachmentAttributesSchema.extend({
   version: z.string(),
 });
 
-export const EventAttachmentSchema = EventAttachmentAttributesSchema.extend({
-  id: z.string(),
-  version: z.string(),
-});
+const EventAttachmentSchema = lazySchema(() =>
+  EventAttachmentAttributesSchema.extend({
+    id: z.string(),
+    version: z.string(),
+  })
+);
 
 export type AlertAttachmentPayload = z.infer<typeof AlertAttachmentPayloadSchema>;
 export type AlertAttachmentAttributes = z.infer<typeof AlertAttachmentAttributesSchema>;
 export type AlertAttachment = z.infer<typeof AlertAttachmentSchema>;
 
 export type EventAttachmentPayload = z.infer<typeof EventAttachmentPayloadSchema>;
-export type EventAttachmentAttributes = z.infer<typeof EventAttachmentAttributesSchema>;
 export type EventAttachment = z.infer<typeof EventAttachmentSchema>;
-
-export const DocumentAttachmentAttributesSchema = z.union([
-  AlertAttachmentAttributesSchema,
-  EventAttachmentAttributesSchema,
-]);
-export type DocumentAttachmentAttributes = z.infer<typeof DocumentAttachmentAttributesSchema>;
-
-/**
- * Actions
- */
-export enum IsolateHostActionType {
-  isolate = 'isolate',
-  unisolate = 'unisolate',
-}
 
 export const ActionsAttachmentPayloadSchema = z.object({
   type: z.literal(AttachmentType.actions),
@@ -166,9 +151,6 @@ export const ActionsAttachmentSchema = ActionsAttachmentAttributesSchema.extend(
 });
 
 export type ActionsAttachmentPayload = z.infer<typeof ActionsAttachmentPayloadSchema>;
-export type ActionsAttachmentAttributes = z.infer<typeof ActionsAttachmentAttributesSchema>;
-export type ActionsAttachment = z.infer<typeof ActionsAttachmentSchema>;
-
 /**
  * External reference
  */
@@ -200,20 +182,23 @@ export const ExternalReferenceSOAttachmentPayloadSchema =
     externalReferenceStorage: ExternalReferenceStorageSOSchema,
   });
 
-export const ExternalReferenceSOWithoutRefsAttachmentPayloadSchema =
+const ExternalReferenceSOWithoutRefsAttachmentPayloadSchema = lazySchema(() =>
   ExternalReferenceBaseAttachmentPayloadSchema.extend({
     externalReferenceStorage: ExternalReferenceStorageSOSchema,
-  });
+  })
+);
 
 export const ExternalReferenceAttachmentPayloadSchema = z.union([
   ExternalReferenceNoSOAttachmentPayloadSchema,
   ExternalReferenceSOAttachmentPayloadSchema,
 ]);
 
-export const ExternalReferenceWithoutRefsAttachmentPayloadSchema = z.union([
-  ExternalReferenceNoSOAttachmentPayloadSchema,
-  ExternalReferenceSOWithoutRefsAttachmentPayloadSchema,
-]);
+const ExternalReferenceWithoutRefsAttachmentPayloadSchema = lazySchema(() =>
+  z.union([
+    ExternalReferenceNoSOAttachmentPayloadSchema,
+    ExternalReferenceSOWithoutRefsAttachmentPayloadSchema,
+  ])
+);
 
 const ExternalReferenceAttachmentAttributesSchema = ExternalReferenceAttachmentPayloadSchema.and(
   AttachmentAttributesBasicSchema
@@ -359,6 +344,5 @@ export const AttachmentPatchAttributesSchema = z
 export type AttachmentAttributes = z.infer<typeof AttachmentAttributesSchema>;
 export type AttachmentAttributesNoSO = z.infer<typeof AttachmentAttributesNoSOSchema>;
 export type AttachmentAttributesWithoutRefs = z.infer<typeof AttachmentAttributesWithoutRefsSchema>;
-export type AttachmentPatchAttributes = z.infer<typeof AttachmentPatchAttributesSchema>;
 export type Attachment = z.infer<typeof AttachmentSchema>;
 export type Attachments = z.infer<typeof AttachmentsSchema>;

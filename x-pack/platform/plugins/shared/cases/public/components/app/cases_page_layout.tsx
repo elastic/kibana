@@ -18,9 +18,9 @@ interface CasesPageLayoutProps {
   basePath: string;
 }
 
-export type CasesPageLayoutVariant = 'compact' | 'fullHeight';
+type CasesPageLayoutVariant = 'compact' | 'fullHeight';
 
-export interface CasesPageLayoutContextValue {
+interface CasesPageLayoutContextValue {
   variant: CasesPageLayoutVariant;
 }
 

@@ -12,7 +12,7 @@ import type { Template } from '../../../../common/types/domain/template/v1';
 import { TemplatesBulkActions } from './templates_bulk_actions';
 import * as i18n from '../translations';
 
-export interface TemplatesTableSettingsProps {
+interface TemplatesTableSettingsProps {
   rangeStart: number;
   rangeEnd: number;
   totalTemplates: number;

@@ -28,7 +28,7 @@ const STATUS_FILTER_OPTIONS = [
   { key: 'false', label: i18n.TEMPLATE_DISABLED },
 ];
 
-export interface TemplatesTableFiltersProps {
+interface TemplatesTableFiltersProps {
   queryParams: TemplatesFindRequest;
   onQueryParamsChange: (params: Partial<TemplatesFindRequest>) => void;
   onRefresh: () => void;

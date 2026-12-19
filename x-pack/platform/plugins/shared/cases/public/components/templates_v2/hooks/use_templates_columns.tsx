@@ -161,7 +161,7 @@ ActionColumnComponent.displayName = 'ActionColumnComponent';
 
 const ActionColumn = React.memo(ActionColumnComponent);
 
-export interface UseTemplatesColumnsProps {
+interface UseTemplatesColumnsProps {
   onEdit: (template: Template) => void;
   onClone: (template: Template) => void;
   onExport: (template: Template) => void;

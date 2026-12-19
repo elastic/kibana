@@ -36,5 +36,3 @@ export const useGetCaseConfigurationsQuery = <T,>({
     }
   );
 };
-
-export type UseGetAllCaseConfigurations = ReturnType<typeof useGetCaseConfigurationsQuery>;

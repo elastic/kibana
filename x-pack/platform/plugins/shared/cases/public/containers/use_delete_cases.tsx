@@ -36,5 +36,3 @@ export const useDeleteCases = () => {
     },
   });
 };
-
-export type UseDeleteCases = ReturnType<typeof useDeleteCases>;

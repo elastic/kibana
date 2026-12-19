@@ -42,7 +42,7 @@ interface CustomFieldValidationParams {
  * resolveApplicableFields) — shared by write-time and close-time validation so a
  * template `$ref` to a global library field is not validated twice.
  */
-export const excludeTemplateFieldsCollidingWithGlobal = (
+const excludeTemplateFieldsCollidingWithGlobal = (
   templateFields: readonly InlineField[],
   globalFields: readonly InlineField[]
 ): InlineField[] => {
@@ -264,18 +264,6 @@ export const resolveGlobalFieldsWithoutStaleMirrorRequired = async (
     }
     return [{ ...field, validation: omit(field.validation, 'required') }];
   });
-};
-
-/**
- * @deprecated Use `resolveGlobalFields` instead (returns the full InlineField array so
- * values can be validated against each field's definition).
- */
-export const resolveGlobalFieldKeys = async (
-  owner: string,
-  fieldDefinitionsService: FieldDefinitionsService
-): Promise<Set<string>> => {
-  const inlineFields = await resolveGlobalFields(owner, fieldDefinitionsService);
-  return new Set(inlineFields.map((f) => getFieldSnakeKey(f.name, f.type)));
 };
 
 /**

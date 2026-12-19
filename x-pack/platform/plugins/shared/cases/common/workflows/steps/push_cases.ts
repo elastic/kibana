@@ -28,8 +28,6 @@ const OutputSchema = z.object({
 type PushCasesStepInputSchema = typeof InputSchema;
 type PushCasesStepOutputSchema = typeof OutputSchema;
 
-export type PushCasesStepInput = z.infer<typeof InputSchema>;
-
 export const pushCasesStepCommonDefinition: CommonStepDefinition<
   PushCasesStepInputSchema,
   PushCasesStepOutputSchema

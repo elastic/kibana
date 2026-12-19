@@ -33,5 +33,3 @@ export const useCopyIDAction = ({ onActionSuccess }: UseCopyIDActionProps) => {
 
   return { getAction };
 };
-
-export type UseCopyIDAction = ReturnType<typeof useCopyIDAction>;

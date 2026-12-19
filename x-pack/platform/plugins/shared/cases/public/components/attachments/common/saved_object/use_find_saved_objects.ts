@@ -14,7 +14,7 @@ import * as i18n from './translations';
 
 const FIND_URL = '/api/kibana/management/saved_objects/_find';
 
-export interface UseFindSavedObjectsArgs {
+interface UseFindSavedObjectsArgs {
   /** Restrict the result set to these SO types (e.g. all supported types or a single filter). */
   types: SupportedSavedObjectType[];
   /** Raw query string from the search input; an empty string disables the search clause. */
@@ -24,7 +24,7 @@ export interface UseFindSavedObjectsArgs {
   perPage: number;
 }
 
-export interface UseFindSavedObjectsResult {
+interface UseFindSavedObjectsResult {
   items: FoundSavedObject[];
   total: number;
   pageCount: number;

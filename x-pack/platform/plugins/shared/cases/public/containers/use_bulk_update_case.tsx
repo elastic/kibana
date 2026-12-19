@@ -83,5 +83,3 @@ export const useUpdateCases = () => {
     }
   );
 };
-
-export type UseUpdateCases = ReturnType<typeof useUpdateCases>;

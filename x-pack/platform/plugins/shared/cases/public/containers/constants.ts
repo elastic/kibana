@@ -111,10 +111,6 @@ export const casesMutationsKeys = {
   changeAppliedTemplate: ['change-applied-template'] as const,
 };
 
-export const inferenceKeys = {
-  getConnectors: () => ['get-inference-connectors'] as const,
-};
-
 const DEFAULT_SEARCH_FIELDS = [
   'cases.title',
   'cases.description',

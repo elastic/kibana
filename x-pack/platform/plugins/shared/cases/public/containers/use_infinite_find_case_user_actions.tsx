@@ -58,5 +58,3 @@ export const useInfiniteFindCaseUserActions = (
     }
   );
 };
-
-export type UseInfiniteFindCaseUserActions = ReturnType<typeof useInfiniteFindCaseUserActions>;

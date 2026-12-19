@@ -36,13 +36,6 @@ export const OBSERVABLES_TABLE = i18n.translate(
   }
 );
 
-export const SEARCH_PLACEHOLDER = i18n.translate(
-  'xpack.cases.caseView.observables.searchPlaceholder',
-  {
-    defaultMessage: 'Search observables',
-  }
-);
-
 export const DATE_ADDED = i18n.translate('xpack.cases.caseView.observables.dateAdded', {
   defaultMessage: 'Date added',
 });
@@ -106,12 +99,6 @@ export const SAVE_OBSERVABLE = i18n.translate('xpack.cases.caseView.observables.
   defaultMessage: 'Save observable',
 });
 
-export const ADDED = (type: string, value: string) =>
-  i18n.translate('xpack.cases.caseView.observables.added', {
-    defaultMessage: 'observable value "{value}" of type {type} added',
-    values: { type, value },
-  });
-
 export const PLATINUM_NOTICE = i18n.translate('xpack.cases.caseView.observables.platinumNotice', {
   defaultMessage:
     'In order to assign observables to cases, you must be subscribed to an Elastic Platinum license',
@@ -123,10 +110,6 @@ export const REQUIRED_VALUE = i18n.translate('xpack.cases.caseView.observables.r
 
 export const INVALID_VALUE = i18n.translate('xpack.cases.caseView.observables.invalidValue', {
   defaultMessage: 'Value is invalid',
-});
-
-export const INVALID_EMAIL = i18n.translate('xpack.cases.caseView.observables.invalidEmail', {
-  defaultMessage: 'Value should be a valid email',
 });
 
 export const FIELD_LABEL_VALUE = i18n.translate('xpack.cases.caseView.observables.labelValue', {

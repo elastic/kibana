@@ -39,7 +39,7 @@ import type {
 } from '../observable_types/observable_type_rows';
 import * as i18n from './translations';
 
-export interface ConfigureCasesFlyout<ExtraFlyoutType extends string = never> {
+interface ConfigureCasesFlyout<ExtraFlyoutType extends string = never> {
   type: 'addConnector' | 'editConnector' | 'observableTypes' | ExtraFlyoutType;
   visible: boolean;
 }
@@ -520,5 +520,3 @@ export const useConfigureCasesController = <ExtraFlyoutType extends string = nev
     AddOrEditObservableTypeFlyout,
   };
 };
-
-export type UseConfigureCasesController = ReturnType<typeof useConfigureCasesController>;

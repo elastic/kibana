@@ -6,11 +6,6 @@
  */
 
 import type { ContextShape } from '@elastic/eui/src/components/markdown_editor/markdown_context';
-export interface CursorPosition {
-  start: number;
-  end: number;
-}
-
 export interface MarkdownEditorRef {
   textarea: HTMLTextAreaElement | null;
   replaceNode: ContextShape['replaceNode'];

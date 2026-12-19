@@ -16,7 +16,6 @@ import type { KueryNode } from '@kbn/es-query';
 import type { AuditLogger } from '@kbn/security-plugin/server';
 import type {
   UserActionAction,
-  CaseUserActionWithoutReferenceIds,
   CommentUserAction,
   ConnectorUserAction,
   PushedUserAction,
@@ -145,7 +144,7 @@ export interface CreateUserAction<T extends keyof BuilderParameters> {
 export type UserActionParameters<T extends keyof BuilderParameters> =
   BuilderParameters[T]['parameters'] & CommonArguments;
 
-export interface CommonArguments {
+interface CommonArguments {
   user: User;
   caseId: string;
   owner: string;
@@ -153,15 +152,6 @@ export interface CommonArguments {
   savedObjectType?: AttachmentSavedObjectType;
   connectorId?: string;
   action?: UserActionAction;
-}
-
-export interface Attributes {
-  action: UserActionAction;
-  created_at: string;
-  created_by: User;
-  owner: string;
-  type: UserActionType;
-  payload: Record<string, unknown>;
 }
 
 export interface SavedObjectParameters {
@@ -220,11 +210,6 @@ export type CaseConnectorFields = Map<string, UserActionSavedObjectTransformed>;
 export interface PushInfo {
   date: Date;
   connectorId: string;
-}
-
-export interface UserActionItem {
-  attributes: CaseUserActionWithoutReferenceIds;
-  references: SavedObjectReference[];
 }
 
 export interface TopHits {

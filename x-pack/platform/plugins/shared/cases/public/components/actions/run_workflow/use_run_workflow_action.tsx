@@ -15,7 +15,7 @@ import * as i18n from './translations';
 import { RUN_WORKFLOW } from '../../workflows/translations';
 import type { RunCaseWorkflowModalProps } from './types';
 
-export interface UseRunWorkflowActionResult {
+interface UseRunWorkflowActionResult {
   /** Per-row or per-selection menu item descriptor. */
   getAction: (selectedCases: CasesUI) => EuiContextMenuPanelItemDescriptor;
   /** Whether the current user is allowed to run workflows. */
@@ -100,5 +100,3 @@ export const useRunWorkflowAction = ({
     modalProps,
   };
 };
-
-export type UseRunWorkflowAction = ReturnType<typeof useRunWorkflowAction>;

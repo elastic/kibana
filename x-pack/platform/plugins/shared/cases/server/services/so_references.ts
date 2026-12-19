@@ -60,7 +60,7 @@ export const getAttachmentSOExtractor = (
  * references. Self-heals rows persisted before unified writes kept the
  * attribute in place; for new rows the inject is a no-op.
  */
-export const getAttachmentInjectSOExtractor = (
+const getAttachmentInjectSOExtractor = (
   attachment: Partial<AttachmentRequestAttributes>
 ): SOReferenceExtractor => {
   const fieldsToExtract = [];

@@ -116,5 +116,3 @@ export const useSeverityAction = ({
 
   return { getActions, canUpdateSeverity };
 };
-
-export type UseSeverityAction = ReturnType<typeof useSeverityAction>;

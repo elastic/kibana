@@ -40,7 +40,6 @@ import {
   isPersistableType,
   resolveUnifiedAttachmentType,
   isUnifiedOnlyAttachmentType,
-  toLegacyAttachmentType,
   toLegacyTypeMatches,
   toUnifiedAttachmentType,
 } from './migration_utils';
@@ -209,18 +208,6 @@ describe('migration_utils', () => {
     });
   });
 
-  describe('toLegacyAttachmentType', () => {
-    it('maps the unified file type back to externalReference (top-level type)', () => {
-      expect(toLegacyAttachmentType(FILE_ATTACHMENT_TYPE)).toBe(AttachmentType.externalReference);
-    });
-
-    it('maps the unified security.endpoint type back to externalReference (top-level type)', () => {
-      expect(toLegacyAttachmentType(SECURITY_ENDPOINT_ATTACHMENT_TYPE)).toBe(
-        AttachmentType.externalReference
-      );
-    });
-  });
-
   describe('toLegacyTypeMatches', () => {
     it('maps comment to the user type on comments SO', () => {
       expect(toLegacyTypeMatches(COMMENT_ATTACHMENT_TYPE)).toEqual([{ type: AttachmentType.user }]);
@@ -269,22 +256,6 @@ describe('migration_utils', () => {
     it('returns empty for unified-only types', () => {
       expect(toLegacyTypeMatches(SECURITY_ENTITY_ATTACHMENT_TYPE)).toEqual([]);
       expect(toLegacyTypeMatches(DASHBOARD_ATTACHMENT_TYPE)).toEqual([]);
-    });
-  });
-
-  describe('toLegacyAttachmentType - osquery', () => {
-    it('maps the unified osquery type back to externalReference (top-level type)', () => {
-      expect(toLegacyAttachmentType(OSQUERY_ATTACHMENT_TYPE)).toBe(
-        AttachmentType.externalReference
-      );
-    });
-  });
-
-  describe('toLegacyAttachmentType - indicator', () => {
-    it('maps the unified indicator type back to externalReference (top-level type)', () => {
-      expect(toLegacyAttachmentType(INDICATOR_ATTACHMENT_TYPE)).toBe(
-        AttachmentType.externalReference
-      );
     });
   });
 

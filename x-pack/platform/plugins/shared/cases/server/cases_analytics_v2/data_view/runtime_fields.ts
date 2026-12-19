@@ -191,7 +191,7 @@ export const buildPainlessSource = (snakeKey: string, runtimeType: RuntimeType):
 };
 
 /** A runtime field ready to merge into a data view's `runtimeFieldMap`. */
-export interface RuntimeFieldEntry {
+interface RuntimeFieldEntry {
   /** Published name in the data view — a direct child of `case`, e.g. `case.score_as_long`. */
   fieldName: string;
   spec: RuntimeFieldSpec;

@@ -46,5 +46,3 @@ export const useBulkDeleteObservables = (
     }
   );
 };
-
-export type UseBulkDeleteObservables = ReturnType<typeof useBulkDeleteObservables>;

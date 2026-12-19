@@ -12,7 +12,7 @@ import type { ConfigType } from '../../config';
 import { createCaseErrorFromSOError, isSOError } from '../error';
 import type { SOWithErrors } from '../types';
 
-export type ResolvedAttachmentSavedObjectType =
+type ResolvedAttachmentSavedObjectType =
   | typeof CASE_ATTACHMENT_SAVED_OBJECT
   | typeof CASE_COMMENT_SAVED_OBJECT
   | null;

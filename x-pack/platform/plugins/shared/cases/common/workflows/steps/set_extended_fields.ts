@@ -15,9 +15,9 @@ import {
 } from './shared';
 import * as i18n from '../translations';
 
-export const SetExtendedFieldsStepTypeId = 'cases.setExtendedFields';
+const SetExtendedFieldsStepTypeId = 'cases.setExtendedFields';
 
-export const InputSchema = CasesStepCaseIdVersionSchema.extend({
+const InputSchema = CasesStepCaseIdVersionSchema.extend({
   /**
    * Map of extended-field storage key (`<name>_as_<type>`) to value. Values are strings in the
    * canonical storage format; multi-value controls take a JSON-encoded array string. Merged into
@@ -31,7 +31,7 @@ export const InputSchema = CasesStepCaseIdVersionSchema.extend({
   fields: z.record(z.string().min(1), z.string()),
 });
 
-export const OutputSchema = CasesStepSingleCaseOutputSchema;
+const OutputSchema = CasesStepSingleCaseOutputSchema;
 
 type SetExtendedFieldsStepInputSchema = typeof InputSchema;
 type SetExtendedFieldsStepOutputSchema = typeof OutputSchema;

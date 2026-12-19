@@ -49,13 +49,12 @@ import { eventAttachmentTransformer } from './event';
 import { actionsAttachmentTransformer } from './actions';
 import { alertAttachmentTransformer } from './alert';
 
-export { getCommentContentFromUnifiedPayload, commentAttachmentTransformer } from './comment';
+export { commentAttachmentTransformer } from './comment';
 export { actionsAttachmentTransformer } from './actions';
 export {
   getAttachmentSavedObjectType,
   resolveAttachmentSavedObjectTypes,
 } from './saved_object_type';
-export type { ResolvedAttachmentSavedObjectType } from './saved_object_type';
 // Re-exported so existing server call sites keep their `from '.'` import path.
 export { getAttachmentTypeFromAttributes } from '../../../common/utils/attachments';
 

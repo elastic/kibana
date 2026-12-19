@@ -5,17 +5,7 @@
  * 2.0.
  */
 
-import React, { useContext } from 'react';
+import React from 'react';
 import type { CasesContextState } from './cases_context_reducer';
 
 export const CasesStateContext = React.createContext<CasesContextState | undefined>(undefined);
-
-export const useCasesStateContext = () => {
-  const casesStateContext = useContext(CasesStateContext);
-  if (!casesStateContext) {
-    throw new Error(
-      'useCasesStateContext must be used within a CasesProvider and have a defined value. See https://github.com/elastic/kibana/blob/main/x-pack/platform/plugins/shared/cases/README.md#cases-ui'
-    );
-  }
-  return casesStateContext;
-};

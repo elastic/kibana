@@ -17,12 +17,6 @@ export type CloseReasonValidator = (
   closeReason: string,
   request: KibanaRequest
 ) => Promise<boolean>;
-import type {
-  ActionTypeConfig,
-  ActionTypeSecrets,
-  ActionTypeParams,
-  ActionType,
-} from '@kbn/actions-plugin/server/types';
 import type { FilesSetup, FilesStart } from '@kbn/files-plugin/server';
 import type { SecurityPluginSetup, SecurityPluginStart } from '@kbn/security-plugin/server';
 import type {
@@ -104,7 +98,7 @@ export interface CasesServerStartDependencies {
   dataViews?: DataViewsServerPluginStart;
 }
 
-export interface CaseRequestContext {
+interface CaseRequestContext {
   getCasesClient: () => Promise<CasesClient>;
 }
 
@@ -115,15 +109,6 @@ export type CasesRequestHandlerContext = CustomRequestHandlerContext<{
 }>;
 
 export type CasesRouter = IRouter<CasesRequestHandlerContext>;
-
-export type RegisterActionType = <
-  Config extends ActionTypeConfig = ActionTypeConfig,
-  Secrets extends ActionTypeSecrets = ActionTypeSecrets,
-  Params extends ActionTypeParams = ActionTypeParams,
-  ExecutorResultData = void,
->(
-  actionType: ActionType<Config, Secrets, Params, ExecutorResultData>
-) => void;
 
 /**
  * Cases server exposed contract for interacting with cases entities.

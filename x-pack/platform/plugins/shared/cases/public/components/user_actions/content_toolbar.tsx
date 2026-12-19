@@ -10,7 +10,7 @@ import { EuiFlexGroup, EuiFlexItem } from '@elastic/eui';
 
 import { UserActionCopyLink } from './copy_link';
 
-export interface UserActionContentToolbarProps {
+interface UserActionContentToolbarProps {
   id: string;
   children: React.ReactNode;
   withCopyLinkAction?: boolean;

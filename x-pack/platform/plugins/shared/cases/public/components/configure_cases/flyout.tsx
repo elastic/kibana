@@ -31,7 +31,7 @@ export interface FlyOutBodyProps<T extends FormData = FormData, I extends FormDa
   onChange: (state: FormState<T, I>) => void;
 }
 
-export interface FlyoutProps<T extends FormData = FormData, I extends FormData = T> {
+interface FlyoutProps<T extends FormData = FormData, I extends FormData = T> {
   disabled: boolean;
   isLoading: boolean;
   onCloseFlyout: () => void;

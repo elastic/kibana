@@ -17,7 +17,7 @@ import { getAttachmentAuthorKey } from '../components/helpers';
  * reloads. Kept separate from the activity-tab filters (different key + shape).
  * The free-text search term is intentionally excluded.
  */
-export interface AttachmentTabFilters {
+interface AttachmentTabFilters {
   selectedAttachmentTypes: string[];
   selectedAuthors: string[];
 }
@@ -27,7 +27,7 @@ const DEFAULT_ATTACHMENT_TAB_FILTERS: AttachmentTabFilters = {
   selectedAuthors: [],
 };
 
-export interface CaseViewFiltersParams {
+interface CaseViewFiltersParams {
   selectedAttachmentTypes: string[];
   setSelectedAttachmentTypes: (next: string[]) => void;
   selectedAuthors: string[];

@@ -33,7 +33,7 @@ interface UseFilterConfigProps {
   tags: string[];
 }
 
-export const getSystemFilterConfig = ({
+const getSystemFilterConfig = ({
   availableSolutions,
   caseAssignmentAuthorized,
   categories,

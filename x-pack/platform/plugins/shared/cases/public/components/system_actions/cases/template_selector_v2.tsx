@@ -26,7 +26,7 @@ import {
 } from '../../create/translations';
 
 /** Minimal legacy (v1) template shape needed to bridge a stored legacy key to its migrated name. */
-export interface LegacyTemplateRef {
+interface LegacyTemplateRef {
   key: string;
   name: string;
 }

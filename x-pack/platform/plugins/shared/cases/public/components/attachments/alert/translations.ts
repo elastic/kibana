@@ -47,13 +47,6 @@ export const DELETE_ALERTS_SUCCESS_TOAST = (totalAlerts: number) =>
     values: { totalAlerts },
   });
 
-export const SHOW_ALERT_TOOLTIP = i18n.translate(
-  'xpack.cases.attachments.stackAlert.showAlertTooltip',
-  {
-    defaultMessage: 'Show alert details',
-  }
-);
-
 export const ALERTS_EMPTY_DESCRIPTION = i18n.translate(
   'xpack.cases.attachments.stackAlert.emptyDescription',
   { defaultMessage: 'No alerts have been added to this case.' }

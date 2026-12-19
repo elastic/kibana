@@ -19,7 +19,7 @@ import {
 import { resetReconciliationTask } from '.';
 
 /** Inputs for `runFullReset`. */
-export interface RunFullResetDeps {
+interface RunFullResetDeps {
   /** Internal (no request scope) SO client. Same one the periodic task uses. */
   savedObjectsClient: SavedObjectsClientContract;
   /** Cases-surface writer. Real instance, not the noop. */

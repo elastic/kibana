@@ -11,7 +11,7 @@ import type { ConnectorMappingsAttributes } from '../../../common/types/domain';
 import type { SavedObjectFindOptionsKueryNode } from '../../common/types';
 import type { IndexRefresh } from '../types';
 
-export interface ClientArgs {
+interface ClientArgs {
   unsecuredSavedObjectsClient: SavedObjectsClientContract;
 }
 export interface FindConnectorMappingsArgs extends ClientArgs {

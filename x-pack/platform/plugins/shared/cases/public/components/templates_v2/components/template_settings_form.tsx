@@ -23,7 +23,7 @@ import { TemplateConnectorForm } from './template_connector_form';
 import * as commonI18n from '../../../common/translations';
 import * as i18n from '../translations';
 
-export interface TemplateSettingsFormProps {
+interface TemplateSettingsFormProps {
   settings?: TemplateSettings;
   connector?: CaseConnectorWithoutName;
   onSettingsChange: (settings: TemplateSettings) => void;

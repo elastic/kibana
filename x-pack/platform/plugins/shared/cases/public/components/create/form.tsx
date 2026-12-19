@@ -59,7 +59,7 @@ type FormFieldsWithFormContextProps = Pick<
   onSelectedOwner: (owner: string) => void;
 };
 
-export const FormFieldsWithFormContext: React.FC<FormFieldsWithFormContextProps> = React.memo(
+const FormFieldsWithFormContext: React.FC<FormFieldsWithFormContextProps> = React.memo(
   ({
     currentConfiguration,
     isLoadingCaseConfiguration,

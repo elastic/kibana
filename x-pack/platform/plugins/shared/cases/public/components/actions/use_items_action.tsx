@@ -107,5 +107,3 @@ export const useItemsAction = <T,>({
 
   return { isFlyoutOpen, onFlyoutClosed, onSaveItems, openFlyout, isActionDisabled };
 };
-
-export type UseItemsAction = ReturnType<typeof useItemsAction>;

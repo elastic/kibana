@@ -15,7 +15,7 @@ import { TagBadges } from './tag_badges';
 import type { FoundSavedObject } from './types';
 import * as i18n from './translations';
 
-export interface SavedObjectRowProps {
+interface SavedObjectRowProps {
   savedObject: FoundSavedObject;
   /** Display title; falls back to the SO id when no `meta.title` is set. */
   title: string;

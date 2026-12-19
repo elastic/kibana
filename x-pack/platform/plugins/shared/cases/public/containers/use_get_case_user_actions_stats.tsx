@@ -26,5 +26,3 @@ export const useGetCaseUserActionsStats = (caseId: string) => {
     }
   );
 };
-
-export type UseGetCaseUserActionsStats = ReturnType<typeof useGetCaseUserActionsStats>;

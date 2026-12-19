@@ -5,8 +5,6 @@
  * 2.0.
  */
 
-import type { SavedObjectsClientContract } from '@kbn/core/server';
-
 export { CasesService } from './cases';
 export { CaseConfigureService } from './configure';
 export { CaseUserActionService } from './user_actions';
@@ -17,7 +15,3 @@ export { UserProfileService } from './user_profiles';
 export { TemplatesService } from './templates';
 export { FieldDefinitionsService } from './field_definitions';
 export { ObservableService } from './observables';
-
-export interface ClientArgs {
-  unsecuredSavedObjectsClient: SavedObjectsClientContract;
-}

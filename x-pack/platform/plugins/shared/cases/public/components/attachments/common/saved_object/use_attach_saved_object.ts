@@ -25,13 +25,13 @@ import { SO_TYPE_TO_ATTACHMENT_TYPE, type SupportedSavedObjectType } from './hel
 import type { FoundSavedObject } from './types';
 import * as i18n from './translations';
 
-export interface UseAttachSavedObjectArgs {
+interface UseAttachSavedObjectArgs {
   caseId: string;
   caseOwner: string;
   onAttached: () => void;
 }
 
-export interface UseAttachSavedObjectResult {
+interface UseAttachSavedObjectResult {
   attach: (object: FoundSavedObject) => Promise<void>;
   attachmentId: string | null;
   /** True while any attach request from this hook (or its dependencies) is in flight. */

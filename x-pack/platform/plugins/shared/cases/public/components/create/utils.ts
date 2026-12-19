@@ -94,7 +94,7 @@ export const createFormDeserializer = (data: CasePostRequest): CaseFormFieldsSch
   };
 };
 
-export interface CreateFormSerializerOptions {
+interface CreateFormSerializerOptions {
   /**
    * When false (templates v2 on + legacy switch off), omit legacy custom fields from the
    * POST payload even if stale values remain in form state.

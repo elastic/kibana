@@ -13,7 +13,7 @@ interface CorrelationValues {
 }
 
 // ServiceNow SIR
-export interface ServiceNowSIRFieldsType extends CorrelationValues {
+interface ServiceNowSIRFieldsType extends CorrelationValues {
   dest_ip: string[] | null;
   source_ip: string[] | null;
   category: string | null;
@@ -31,7 +31,7 @@ export type AlertFieldMappingAndValues = Record<
 >;
 
 // ServiceNow ITSM
-export interface ServiceNowITSMFieldsTypeConnector extends CorrelationValues {
+interface ServiceNowITSMFieldsTypeConnector extends CorrelationValues {
   impact: string | null;
   severity: string | null;
   urgency: string | null;

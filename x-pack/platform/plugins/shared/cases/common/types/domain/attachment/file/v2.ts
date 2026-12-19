@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { z } from '@kbn/zod/v4';
+import { z, lazySchema } from '@kbn/zod/v4';
 import { FILE_SO_TYPE } from '@kbn/files-plugin/common';
 import { FILE_ATTACHMENT_TYPE } from '../../../../constants/attachments';
 import { MAX_TITLE_LENGTH } from '../../../../constants';
@@ -21,12 +21,13 @@ export const FileAttachmentMetadataSchema = z
   .strict();
 export type FileAttachmentMetadata = z.infer<typeof FileAttachmentMetadataSchema>;
 
-export const FileAttachmentPayloadSchema = z
-  .object({
-    type: z.literal(FILE_ATTACHMENT_TYPE),
-    owner: z.string().max(MAX_TITLE_LENGTH),
-    attachmentId: z.string().max(MAX_TITLE_LENGTH),
-    metadata: FileAttachmentMetadataSchema,
-  })
-  .strict();
-export type FileAttachmentPayload = z.infer<typeof FileAttachmentPayloadSchema>;
+export const FileAttachmentPayloadSchema = lazySchema(() =>
+  z
+    .object({
+      type: z.literal(FILE_ATTACHMENT_TYPE),
+      owner: z.string().max(MAX_TITLE_LENGTH),
+      attachmentId: z.string().max(MAX_TITLE_LENGTH),
+      metadata: FileAttachmentMetadataSchema,
+    })
+    .strict()
+);

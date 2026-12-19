@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-export interface CasesSubActionParamsUI {
+interface CasesSubActionParamsUI {
   timeWindow: string;
   reopenClosedCases: boolean;
   groupingBy: string[];

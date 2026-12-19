@@ -26,7 +26,7 @@ import { getCaseUrls } from './attachments/route_helpers';
 import { SUMMARIZE_CASE_PROMPT } from './translations';
 import { useAgentBuilderAvailability } from './use_agent_builder_availability';
 
-export const getCaseAttachmentData = (
+const getCaseAttachmentData = (
   theCase: CaseUI,
   application: ApplicationStart
 ): CaseAttachmentData => {
@@ -56,7 +56,7 @@ export const getCaseAttachmentData = (
   };
 };
 
-export const getCaseAttachment = (
+const getCaseAttachment = (
   theCase: CaseUI,
   application: ApplicationStart
 ): AttachmentInput<typeof CASE_ATTACHMENT_TYPE, CaseAttachmentData> => ({

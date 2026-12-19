@@ -25,27 +25,6 @@ export const NO_TEMPLATES = i18n.translate('xpack.cases.templates.noTemplates', 
   defaultMessage: 'You do not have any templates yet',
 });
 
-export const CREATE_TEMPLATE = i18n.translate('xpack.cases.templates.createTemplate', {
-  defaultMessage: 'Create template',
-});
-
-export const CREATE_NEW_TEMPLATE_DESCRIPTION = i18n.translate(
-  'xpack.cases.templates.createNewTemplateDescription',
-  {
-    defaultMessage: 'Create a new template',
-  }
-);
-
-export const EDITING_TEMPLATE = (templateId: string) =>
-  i18n.translate('xpack.cases.templates.editingTemplate', {
-    values: { templateId },
-    defaultMessage: 'Editing template: {templateId}',
-  });
-
-export const REQUIRED = i18n.translate('xpack.cases.templates.required', {
-  defaultMessage: 'Required',
-});
-
 export const REQUIRED_FIELD = (fieldName: string): string =>
   i18n.translate('xpack.cases.templates.requiredField', {
     values: { fieldName },

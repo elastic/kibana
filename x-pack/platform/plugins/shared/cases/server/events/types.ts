@@ -31,7 +31,7 @@ export interface CaseUpdatedEventPayload extends BaseCaseEventPayload {
 /**
  * Event: case status changed
  */
-export interface CaseStatusChangedEventPayload extends BaseCaseEventPayload {
+interface CaseStatusChangedEventPayload extends BaseCaseEventPayload {
   readonly caseId: string;
   readonly previousStatus: string;
   readonly status: string;

@@ -17,8 +17,8 @@ import { CasesIncrementalIdService } from '../../services/incremental_id';
 import type { ConfigType } from '../../config';
 import type { CasesAnalyticsV2WriterContract } from '../../cases_analytics_v2/writer';
 
-export const CASES_INCREMENTAL_ID_SYNC_TASK_TYPE = 'cases_incremental_id_assignment';
-export const CASES_INCREMENTAL_ID_SYNC_TASK_ID = `cases:${CASES_INCREMENTAL_ID_SYNC_TASK_TYPE}`;
+const CASES_INCREMENTAL_ID_SYNC_TASK_TYPE = 'cases_incremental_id_assignment';
+const CASES_INCREMENTAL_ID_SYNC_TASK_ID = `cases:${CASES_INCREMENTAL_ID_SYNC_TASK_TYPE}`;
 
 export class IncrementalIdTaskManager {
   private config: ConfigType['incrementalId'];

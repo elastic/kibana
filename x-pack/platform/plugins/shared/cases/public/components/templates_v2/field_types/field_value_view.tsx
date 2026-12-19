@@ -29,7 +29,7 @@ interface FieldValueViewProps {
   onEdit?: () => void;
 }
 
-export interface FieldValueRowProps {
+interface FieldValueRowProps {
   /** Used to build this row's `data-test-subj`s and its edit button's accessible name. */
   name: string;
   label: string;

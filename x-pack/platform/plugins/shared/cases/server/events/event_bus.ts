@@ -21,25 +21,26 @@ import type {
 import type { Case } from '../../common';
 import type { CaseSavedObjectTransformed } from '../common/types/case';
 
-export const CASE_CREATED_EVENT = 'caseCreated';
-export const CASE_UPDATED_EVENT = 'caseUpdated';
-export const ATTACHMENTS_ADDED_EVENT = 'attachmentsAdded';
-export const ATTACHMENTS_DELETED_EVENT = 'attachmentsDeleted';
-export const OBSERVABLES_ADDED_EVENT = 'observablesAdded';
-export const CASE_STATUS_CHANGED_EVENT = 'caseStatusChanged';
-export const ALERT_STATUS_CHANGED_EVENT = 'alertStatusChanged';
+const CASE_CREATED_EVENT = 'caseCreated';
+const CASE_UPDATED_EVENT = 'caseUpdated';
+const ATTACHMENTS_ADDED_EVENT = 'attachmentsAdded';
+const ATTACHMENTS_DELETED_EVENT = 'attachmentsDeleted';
+const OBSERVABLES_ADDED_EVENT = 'observablesAdded';
+const ALERT_STATUS_CHANGED_EVENT = 'alertStatusChanged';
 
 interface CaseUpdatedExtraInfo {
   previousCase?: CaseSavedObjectTransformed;
   updatedCase?: Case;
 }
 
-export type CasesEventBusListener<TType extends CasesDomainEventType = CasesDomainEventType> = (
+type CasesEventBusListener<TType extends CasesDomainEventType = CasesDomainEventType> = (
   event: CasesEventPayload<TType>
 ) => void | Promise<void>;
 
-export type CaseUpdatedEventBusListener<TType extends CasesDomainEventType = CasesDomainEventType> =
-  (event: CasesEventPayload<TType>, extraInfo: CaseUpdatedExtraInfo) => void | Promise<void>;
+type CaseUpdatedEventBusListener<TType extends CasesDomainEventType = CasesDomainEventType> = (
+  event: CasesEventPayload<TType>,
+  extraInfo: CaseUpdatedExtraInfo
+) => void | Promise<void>;
 
 /**
  * Typed internal event bus for Cases domain events.

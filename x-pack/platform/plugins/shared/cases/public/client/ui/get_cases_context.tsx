@@ -10,7 +10,7 @@ import type { ReactNode, PropsWithChildren } from 'react';
 import React, { lazy, Suspense } from 'react';
 import type { CasesContextProps } from '../../components/cases_context';
 
-export type GetCasesContextPropsInternal = CasesContextProps;
+type GetCasesContextPropsInternal = CasesContextProps;
 export type GetCasesContextProps = Omit<
   CasesContextProps,
   'unifiedAttachmentTypeRegistry' | 'getFilesClient'

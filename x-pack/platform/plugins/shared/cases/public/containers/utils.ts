@@ -57,8 +57,6 @@ export const covertToSnakeCase = (obj: Record<string, unknown>) =>
     acc[camelKey] = isObject(value) ? covertToSnakeCase(value as Record<string, unknown>) : value;
   });
 
-export const createToasterPlainError = (message: string) => new ToasterError([message]);
-
 export const decodeWithToasterError = <T>(schema: ZodType<T>, value: unknown): T => {
   const result = schema.safeParse(value);
   if (result.success) return result.data;
@@ -109,7 +107,7 @@ export const valueToUpdateIsStatus = (
   value: UpdateByKey['updateValue']
 ): value is CasePatchRequest['status'] => key === 'status';
 
-export class ToasterError extends Error {
+class ToasterError extends Error {
   public readonly messages: string[];
 
   constructor(messages: string[]) {
@@ -231,7 +229,7 @@ export const constructCustomFieldsFilter = (
     : {};
 };
 
-export interface ParsedExtendedFieldSearch {
+interface ParsedExtendedFieldSearch {
   extendedFieldFilters: ExtendedFieldFilter[];
   freeText: string;
 }

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { z } from '@kbn/zod/v4';
+import { z, lazySchema } from '@kbn/zod/v4';
 import * as i18n from './translations';
 
 export const FieldType = {
@@ -30,38 +30,42 @@ export const ConditionRuleSchema = z.object({
   value: z.union([z.string(), z.number(), z.boolean()]).optional(),
 });
 
-export const CompoundConditionSchema = z.object({
-  combine: z.enum(['all', 'any']).default('all'),
-  rules: z.array(ConditionRuleSchema).min(1),
-});
+const CompoundConditionSchema = lazySchema(() =>
+  z.object({
+    combine: z.enum(['all', 'any']).default('all'),
+    rules: z.array(ConditionRuleSchema).min(1),
+  })
+);
 
-export const ConditionSchema = z.union([ConditionRuleSchema, CompoundConditionSchema]);
+const ConditionSchema = lazySchema(() => z.union([ConditionRuleSchema, CompoundConditionSchema]));
 
-export const DisplaySchema = z.object({
-  show_when: ConditionSchema.optional(),
-});
+const DisplaySchema = lazySchema(() =>
+  z.object({
+    show_when: ConditionSchema.optional(),
+  })
+);
 
-export const ValidationSchema = z.object({
-  required: z.boolean().optional(),
-  required_when: ConditionSchema.optional(),
-  /** When true, the field must be filled in before a case can be moved to closed status. */
-  required_on_close: z.boolean().optional(),
-  pattern: z
-    .object({
-      regex: z.string(),
-      message: z.string().optional(),
-    })
-    .optional(),
-  min: z.number().optional(),
-  max: z.number().optional(),
-  min_length: z.number().optional(),
-  max_length: z.number().optional(),
-});
+const ValidationSchema = lazySchema(() =>
+  z.object({
+    required: z.boolean().optional(),
+    required_when: ConditionSchema.optional(),
+    /** When true, the field must be filled in before a case can be moved to closed status. */
+    required_on_close: z.boolean().optional(),
+    pattern: z
+      .object({
+        regex: z.string(),
+        message: z.string().optional(),
+      })
+      .optional(),
+    min: z.number().optional(),
+    max: z.number().optional(),
+    min_length: z.number().optional(),
+    max_length: z.number().optional(),
+  })
+);
 
 export type ConditionRule = z.infer<typeof ConditionRuleSchema>;
 export type CompoundCondition = z.infer<typeof CompoundConditionSchema>;
-export type Condition = z.infer<typeof ConditionSchema>;
-export type Display = z.infer<typeof DisplaySchema>;
 export type Validation = z.infer<typeof ValidationSchema>;
 
 /**

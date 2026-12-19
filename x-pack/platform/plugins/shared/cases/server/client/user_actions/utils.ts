@@ -194,7 +194,7 @@ const SEARCHABLE_CONTENT_EXTRACTORS: Partial<Record<UserActionType, SearchableCo
   ),
 };
 
-export const getSearchableContent = (attributes: UserActionTransformedAttributes): string[] => {
+const getSearchableContent = (attributes: UserActionTransformedAttributes): string[] => {
   const payload = attributes.payload as Record<string, unknown>;
   const extractor = SEARCHABLE_CONTENT_EXTRACTORS[attributes.type];
   return extractor ? extractor(payload) : [];

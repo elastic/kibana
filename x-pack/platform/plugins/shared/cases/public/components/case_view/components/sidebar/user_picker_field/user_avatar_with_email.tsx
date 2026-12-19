@@ -14,7 +14,7 @@ import * as caseViewI18n from '../../../translations';
 import { CaseUserAvatar } from '../../../../user_profiles/user_avatar';
 import type { UserInfoWithAvatar } from '../../../../user_profiles/types';
 
-export interface UserAvatarWithEmailProps {
+interface UserAvatarWithEmailProps {
   userInfo?: UserInfoWithAvatar;
   caseId: string;
   caseTitle: string;

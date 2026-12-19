@@ -15,7 +15,7 @@ import * as i18n from './translations';
  * reports whether it has anything to collapse and whether it is currently fully collapsed or fully
  * expanded, so the shared control can aggregate across all of them.
  */
-export interface ActivityCollapseParticipant {
+interface ActivityCollapseParticipant {
   canCollapse: boolean;
   allCollapsed: boolean;
   allExpanded: boolean;

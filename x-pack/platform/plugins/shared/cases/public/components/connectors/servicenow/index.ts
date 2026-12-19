@@ -13,7 +13,6 @@ import type {
   ServiceNowSIRFieldsType,
 } from '../../../../common/types/domain';
 import { ConnectorTypes } from '../../../../common/types/domain';
-import * as i18n from './translations';
 
 export const getServiceNowITSMCaseConnector = (): CaseConnector<ServiceNowITSMFieldsType> => ({
   id: ConnectorTypes.serviceNowITSM,
@@ -26,9 +25,3 @@ export const getServiceNowSIRCaseConnector = (): CaseConnector<ServiceNowSIRFiel
   fieldsComponent: lazy(() => import('./servicenow_sir_case_fields')),
   previewComponent: lazy(() => import('./servicenow_sir_case_fields_preview')),
 });
-
-export const serviceNowITSMFieldLabels = {
-  impact: i18n.IMPACT,
-  severity: i18n.SEVERITY,
-  urgency: i18n.URGENCY,
-};

@@ -12,7 +12,7 @@ import { UserAvatar } from '@kbn/user-profile-components';
 import { CaseUnknownUserAvatar } from './unknown_user';
 import type { UserInfoWithAvatar } from './types';
 
-export interface CaseUserAvatarProps {
+interface CaseUserAvatarProps {
   size: UserAvatarProps['size'];
   userInfo?: UserInfoWithAvatar;
 }

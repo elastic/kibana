@@ -42,5 +42,3 @@ export const useDeleteComment = () => {
     }
   );
 };
-
-export type UseDeleteComment = ReturnType<typeof useDeleteComment>;

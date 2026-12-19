@@ -7,13 +7,6 @@
 
 import { i18n } from '@kbn/i18n';
 
-export const ADD_TO_CASE_SUCCESS = i18n.translate(
-  'xpack.cases.visualizationActions.addToExistingCaseSuccessContent',
-  {
-    defaultMessage: 'Successfully added visualization to the case',
-  }
-);
-
 export const ADD_TO_EXISTING_CASE_DISPLAYNAME = i18n.translate(
   'xpack.cases.actions.visualizationActions.addToExistingCase.displayName',
   {

@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import { get } from 'lodash/fp';
 import React from 'react';
 import type { UseEuiTheme } from '@elastic/eui';
 
@@ -18,11 +17,6 @@ export const getEmptyString = () => `(${i18n.EMPTY_STRING})`;
 
 export const getEmptyCellValue = () => <span css={emptyWrapperCss}>{getEmptyValue()}</span>;
 export const getEmptyStringTag = () => <span css={emptyWrapperCss}>{getEmptyString()}</span>;
-
-export const getOrEmptyTag = (path: string, item: unknown): JSX.Element => {
-  const text = get(path, item);
-  return getOrEmptyTagFromValue(text);
-};
 
 export const getOrEmptyTagFromValue = (value: string | number | null | undefined): JSX.Element => {
   if (value == null) {
