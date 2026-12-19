@@ -447,7 +447,7 @@ is the group of preconfigured connectors one Scout stack starts with:
 
 | Set         | Kibana config                                                          | Connectors                                     | Credentials (Vault / profile JSON)         |
 | ----------- | ---------------------------------------------------------------------- | ---------------------------------------------- | ------------------------------------------ |
-| `default`   | [`scout/connector_sets/default.yml`](scout/connector_sets/default.yml) | `elasticsearch` (`.elasticsearch`)             | `nightshift.telemetry.{url,apiKey}`        |
+| `default`   | [`scout/connector_sets/default.yml`](scout/connector_sets/default.yml) | `elasticsearch` (`.elasticsearch`), `github` (`.github`) | `nightshift.telemetry.{url,apiKey}`, `nightshift.github.token` |
 | `orcabench` | none                                                                   | `orcabench-es` (`.elasticsearch`), by the eval | `nightshiftOrcaEs.{url,username,password}` |
 
 To add a connector to a set, declare it in the set's YAML and add its id to `CONNECTOR_SETS`. The
@@ -460,15 +460,20 @@ settings. Without a connector set, nothing is saved. One stack runs one set; the
 switch connectors per example. `orcabench` preconfigures nothing: the eval creates its one
 connector and puts each cutoff's key on it in turn (see [telemetry cutoff](#telemetry-cutoff)).
 
-The `default` set's credentials keep the Vault field name `nightshift.telemetry`:
+The `default` set's credentials keep the Vault field name `nightshift.telemetry`, next to the
+GitHub token:
 
 ```json
 "nightshift": {
-  "telemetry": { "url": "https://es.example.com", "apiKey": "..." }
+  "telemetry": { "url": "https://es.example.com", "apiKey": "..." },
+  "github": { "token": "..." }
 }
 ```
 
-`url` and `apiKey` are required together, and a connector set requires sandbox credentials.
+`url` and `apiKey` are required together, and a connector set requires sandbox credentials. The
+`default` set also requires the GitHub token: a read-only token for the repositories the examples
+need. The `github` connector exposes the same read-only actions as the Customer-0 investigator's
+GitHub connector.
 Profile values take precedence over these shell fallbacks, which replace the former
 `NIGHTSHIFT_SANDBOX_ELASTICSEARCH_URL` and `NIGHTSHIFT_SANDBOX_ELASTICSEARCH_API_KEY`:
 
@@ -476,12 +481,15 @@ Profile values take precedence over these shell fallbacks, which replace the for
 | ----------------------- | --------------------------------------------------------------------------------- |
 | `NIGHTSHIFT_ES_URL`     | Elasticsearch endpoint, without embedded credentials. Requires the API key below. |
 | `NIGHTSHIFT_ES_API_KEY` | Encoded restricted API key, without the `ApiKey` prefix. Requires the URL above.  |
+| `NIGHTSHIFT_GITHUB_TOKEN` | GitHub token for the `github` connector, when the profile has no `nightshift.github.token`. |
 | `NIGHTSHIFT_ES_URL_OVERRIDE`, `NIGHTSHIFT_ES_API_KEY_OVERRIDE` | Set both to use your own endpoint and key for one run instead of the profile's `nightshift.telemetry` block, which the plain variables above never override. Stop the Scout stack first, since it reads the key only when it starts. |
 
 A `readableIndices` field left in Vault is ignored.
 
-Restrict each Elasticsearch API key to `read` and `view_index_metadata` on the patterns the
-examples need, with only the cluster privileges required for discovery. Keep endpoints and keys in
+Restrict each Elasticsearch API key to `read` and `view_index_metadata`, with only the cluster
+privileges required for discovery. The `default` set's key gets the same index privileges as the
+Customer-0 production connector's key, on every index and remote cluster, so evals see what
+production sees. Keep endpoints and keys in
 Vault (or a private local profile JSON), and customer example files private and uncommitted. The
 existing credential resolver authorizes connector access and execution, checks the agent's
 allow-list, and exposes the API key only to the requesting sandbox command.
@@ -513,7 +521,10 @@ replace them, next to their custom context, with the rules the dataset needs
 repositories that context points at, `elastic/kibana` and `elastic/elasticsearch` for Customer-0
 and recovery cases and `open-telemetry/opentelemetry-demo` for ORCA. Only `git clone` and
 `git fetch` get through, so the rest of github.com, including issues and pull requests, stays
-blocked. Other investigation datasets run with no rules. Investigation runs and live reinforcement
+blocked. Other investigation datasets run with no rules. With the `default` connector set, the `github`
+connector also opens github.com, its API and the GitHub MCP server to the sandbox, as production's
+connector does, so these rules don't limit those runs; the guardrails below are what rule out later
+issues and pull requests. Investigation runs and live reinforcement
 runs snapshot the space's custom context and rules before setup and restore both when they end, so
 a run on an existing stack leaves them as it found them; a failed restore fails the run. The
 reinforcement replay and trace-file modes don't restore, so they leave setup's prefix rules in
@@ -1465,7 +1476,7 @@ as `nightshift-investigations`.
   | `reinforcement`              | The committed [reinforcement replays](#reinforcement-micro-eval) | `eis-openai-gpt-6-sol` |
 
   The suite's ci-prod secret,
-  `kv/ci-shared/kbn-evals/nightshift`, must hold the `sandbox` block, and `nightshift.telemetry` for the Customer-0 shards;
+  `kv/ci-shared/kbn-evals/nightshift`, must hold the `sandbox` block, and `nightshift.telemetry` and `nightshift.github.token` for the Customer-0 and reinforcement shards;
   `.buildkite/scripts/steps/evals/run_suite.sh` reads it and runs the suite's `scoutHook` on it
   before starting Scout (failing the step if it cannot be read), and Buildkite agents must be able
   to reach the sandbox-api host.
