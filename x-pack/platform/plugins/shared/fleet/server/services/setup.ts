@@ -22,8 +22,13 @@ import { MessageSigningError } from '../../common/errors';
 
 import { AUTO_UPDATE_PACKAGES } from '../../common/constants';
 import type { PreconfigurationError } from '../../common/constants';
-import type { DefaultPackagesInstallationError } from '../../common/types';
+import type {
+  DefaultPackagesInstallationError,
+  FleetSetupRunStatus,
+  PreconfiguredPackage,
+} from '../../common/types';
 import { scheduleSetupTask } from '../tasks/setup/schedule';
+import { scheduleUpgradeLatestPackagesTask } from '../tasks/upgrade_latest_packages/schedule';
 
 import { appContextService } from './app_context';
 import { ensurePreconfiguredPackagesAndPolicies } from './preconfiguration';
@@ -86,7 +91,15 @@ export interface SetupStatus {
   >;
 }
 
-export async function _runSetupWithLock(setupFn: () => Promise<SetupStatus>) {
+export interface FleetSetupRunResult {
+  status: FleetSetupRunStatus;
+  nonFatalErrors: Array<{ name: string; message: string }>;
+}
+
+/**
+ * Runs the given function under the `fleet-setup` lock, waiting up to 5 minutes to acquire it.
+ */
+export async function runWithSetupLock<T>(setupFn: () => Promise<T>): Promise<T> {
   return await pRetry(
     () => appContextService.getLockManagerService()!.withLock('fleet-setup', () => setupFn()),
     {
@@ -99,6 +112,58 @@ export async function _runSetupWithLock(setupFn: () => Promise<SetupStatus>) {
     }
   );
 }
+
+let lastSetupResult: FleetSetupRunResult = { status: 'in_progress', nonFatalErrors: [] };
+
+/**
+ * Returns the outcome of the last Fleet setup run that finished on this Kibana instance,
+ * or `in_progress` when no run has finished yet.
+ */
+export const getLastSetupResult = (): FleetSetupRunResult => lastSetupResult;
+
+/**
+ * Returns the packages from the Kibana config, plus the installed packages that Fleet
+ * keeps up to date even when they're left out of the config.
+ */
+export async function getPreconfiguredAndAutoUpdatePackages(
+  soClient: SavedObjectsClientContract
+): Promise<PreconfiguredPackage[]> {
+  const preconfiguredPackages = appContextService.getConfig()?.packages ?? [];
+  const preconfiguredPackageNames = new Set(preconfiguredPackages.map(({ name }) => name));
+
+  const autoUpdateablePackages = compact(
+    await Promise.all(
+      AUTO_UPDATE_PACKAGES.map((pkg) =>
+        isPackageInstalled({
+          savedObjectsClient: soClient,
+          pkgName: pkg.name,
+        }).then((installed) => (installed ? pkg : undefined))
+      )
+    )
+  );
+
+  return [
+    ...preconfiguredPackages,
+    ...autoUpdateablePackages.filter(({ name }) => !preconfiguredPackageNames.has(name)),
+  ];
+}
+
+const runSetupAndStoreResult = async (
+  soClient: SavedObjectsClientContract,
+  esClient: ElasticsearchClient
+): Promise<SetupStatus> => {
+  try {
+    const setupStatus = await createSetupSideEffects(soClient, esClient);
+    lastSetupResult = {
+      status: 'completed',
+      nonFatalErrors: formatNonFatalErrors(setupStatus.nonFatalErrors),
+    };
+    return setupStatus;
+  } catch (error) {
+    lastSetupResult = { status: 'failed', nonFatalErrors: [] };
+    throw error;
+  }
+};
 
 export async function setupFleet(
   soClient: SavedObjectsClientContract,
@@ -118,11 +183,11 @@ export async function setupFleet(
       const t = apm.startTransaction('fleet-setup', 'fleet');
       try {
         if (options.useLock) {
-          return _runSetupWithLock(() =>
-            awaitIfPending(async () => createSetupSideEffects(soClient, esClient))
+          return runWithSetupLock(() =>
+            awaitIfPending(async () => runSetupAndStoreResult(soClient, esClient))
           );
         } else {
-          return await awaitIfPending(async () => createSetupSideEffects(soClient, esClient));
+          return await awaitIfPending(async () => runSetupAndStoreResult(soClient, esClient));
         }
       } catch (error) {
         apm.captureError(error);
@@ -146,10 +211,7 @@ async function createSetupSideEffects(
 
   await ensureFleetDirectories();
 
-  const { agentPolicies: policiesOrUndefined, packages: packagesOrUndefined } =
-    appContextService.getConfig() ?? {};
-  const policies = policiesOrUndefined ?? [];
-  let packages = packagesOrUndefined ?? [];
+  const policies = appContextService.getConfig()?.agentPolicies ?? [];
 
   logger.debug('Setting Fleet server config');
   await migrateSettingsToFleetServerHost(soClient, esClient);
@@ -209,24 +271,7 @@ async function createSetupSideEffects(
   );
   stepSpan?.end();
 
-  // Ensure that required packages are always installed even if they're left out of the config
-  const preconfiguredPackageNames = new Set(packages.map((pkg) => pkg.name));
-
-  const autoUpdateablePackages = compact(
-    await Promise.all(
-      AUTO_UPDATE_PACKAGES.map((pkg) =>
-        isPackageInstalled({
-          savedObjectsClient: soClient,
-          pkgName: pkg.name,
-        }).then((installed) => (installed ? pkg : undefined))
-      )
-    )
-  );
-
-  packages = [
-    ...packages,
-    ...autoUpdateablePackages.filter((pkg) => !preconfiguredPackageNames.has(pkg.name)),
-  ];
+  const packages = await getPreconfiguredAndAutoUpdatePackages(soClient);
 
   logger.debug('Setting up initial Fleet packages');
 
@@ -350,6 +395,7 @@ async function createSetupSideEffects(
 
   logger.info('Scheduling async setup tasks');
   await scheduleSetupTask(appContextService.getTaskManagerStart()!);
+  await scheduleUpgradeLatestPackagesTask(appContextService.getTaskManagerStart()!);
 
   if (rawNonFatalErrors.length > 0) {
     logger.info('Encountered non fatal errors during Fleet setup');

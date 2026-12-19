@@ -176,4 +176,45 @@ describe('FleetPlugin start', () => {
     license$.next(licensingMock.createLicense());
     expect(licenseService.getLicenseInformation()).toBe(upgradedLicense);
   });
+
+  describe('isInitialized', () => {
+    const startPluginWithFleetStatus = (getImplementation: () => Promise<unknown>) => {
+      const started = startPlugin();
+      const { http } = started.coreStart;
+      (http.fetch as jest.Mock).mockResolvedValue({ success: true });
+      (http.get as jest.Mock).mockImplementation(getImplementation);
+      (http.post as jest.Mock).mockResolvedValue({ isInitialized: true, nonFatalErrors: [] });
+      return started;
+    };
+
+    it('does not run setup when the last setup run completed without non-fatal errors', async () => {
+      const { fleetStart, coreStart } = startPluginWithFleetStatus(async () => ({
+        isReady: true,
+        setup: { status: 'completed', non_fatal_errors: [] },
+      }));
+
+      await expect(fleetStart.isInitialized()).resolves.toBe(true);
+      expect(coreStart.http.post).not.toHaveBeenCalled();
+    });
+
+    it('runs setup when the last setup run did not complete', async () => {
+      const { fleetStart, coreStart } = startPluginWithFleetStatus(async () => ({
+        isReady: true,
+        setup: { status: 'failed', non_fatal_errors: [] },
+      }));
+
+      await expect(fleetStart.isInitialized()).resolves.toBe(true);
+      expect(coreStart.http.post).toHaveBeenCalledWith('/api/fleet/setup', expect.anything());
+    });
+
+    it('runs setup and rejects with its error when the status request fails', async () => {
+      const { fleetStart, coreStart } = startPluginWithFleetStatus(async () => {
+        throw new Error('Not Found');
+      });
+      const setupError = new Error('Internal Server Error');
+      (coreStart.http.post as jest.Mock).mockRejectedValue(setupError);
+
+      await expect(fleetStart.isInitialized()).rejects.toBe(setupError);
+    });
+  });
 });

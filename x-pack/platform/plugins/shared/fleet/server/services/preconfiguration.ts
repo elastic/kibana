@@ -14,6 +14,7 @@ import apm from 'elastic-apm-node';
 
 import type {
   AgentPolicy,
+  BulkInstallPackageInfo,
   Installation,
   Output,
   DownloadSource,
@@ -56,18 +57,23 @@ interface PreconfigurationResult {
   nonFatalErrors: Array<PreconfigurationError | UpgradeManagedPackagePoliciesResult>;
 }
 
-export async function ensurePreconfiguredPackagesAndPolicies(
-  defaultSoClient: SavedObjectsClientContract,
+/**
+ * Installs the given packages, resolving `latest` against the registry, and upgrades the ones
+ * that are installed at an older version. Packages that were rolled back are skipped.
+ */
+export async function ensurePreconfiguredPackages(
+  soClient: SavedObjectsClientContract,
   esClient: ElasticsearchClient,
-  policies: PreconfiguredAgentPolicy[] = [],
-  packages: PreconfiguredPackage[] = [],
-  defaultOutput: Output,
-  defaultDownloadSource: DownloadSource,
+  packages: PreconfiguredPackage[],
   spaceId: string
-): Promise<PreconfigurationResult> {
+): Promise<{
+  fulfilledPackages: BulkInstallPackageInfo[];
+  rejectedPackages: PreconfigurationError[];
+}> {
   const logger = appContextService.getLogger();
 
-  // Validate configured packages to ensure there are no version conflicts
+  // Reject duplicate names: bulkInstallPackages installs each name once, so its results would no
+  // longer line up with the packages, and the config would be ambiguous
   const packageNames = groupBy(packages, (pkg) => pkg.name);
   const duplicatePackages = Object.entries(packageNames).filter(
     ([, versions]) => versions.length > 1
@@ -90,60 +96,77 @@ export async function ensurePreconfiguredPackagesAndPolicies(
     );
   }
 
-  const packagesToInstall = packages.map((pkg) =>
-    pkg.version === PRECONFIGURATION_LATEST_KEYWORD
-      ? {
-          name: pkg.name,
-          prerelease: pkg.prerelease,
-          skipDataStreamRollover: pkg.skipDataStreamRollover,
-        }
-      : pkg
-  );
+  const packagesNotRolledBack: PreconfiguredPackage[] = [];
 
-  const rolledBackPackages: string[] = [];
-  const packagesToInstallNotRolledBack: typeof packagesToInstall = [];
-
-  for (const packageToInstall of packagesToInstall) {
+  for (const pkg of packages) {
     const installation = await getInstallation({
-      savedObjectsClient: defaultSoClient,
-      pkgName: packageToInstall.name,
+      savedObjectsClient: soClient,
+      pkgName: pkg.name,
     });
     if (installation?.rolled_back) {
-      rolledBackPackages.push(packageToInstall.name);
-      logger.info(`Skip installing ${packageToInstall.name} because it was rolled back`);
+      logger.info(`Skip installing ${pkg.name} because it was rolled back`);
     } else {
-      packagesToInstallNotRolledBack.push(packageToInstall);
+      packagesNotRolledBack.push(pkg);
     }
   }
 
-  // Preinstall packages specified in Kibana config
-  const preconfiguredPackages = await bulkInstallPackages({
-    savedObjectsClient: defaultSoClient,
+  const installResults = await bulkInstallPackages({
+    savedObjectsClient: soClient,
     esClient,
-    packagesToInstall: packagesToInstallNotRolledBack,
+    packagesToInstall: packagesNotRolledBack.map((pkg) =>
+      pkg.version === PRECONFIGURATION_LATEST_KEYWORD
+        ? {
+            name: pkg.name,
+            prerelease: pkg.prerelease,
+            skipDataStreamRollover: pkg.skipDataStreamRollover,
+          }
+        : pkg
+    ),
     force: true, // Always force outdated packages to be installed if a later version isn't installed
     skipIfInstalled: true, // force flag alone would reinstall packages that are already installed
     spaceId,
     backoffAfterAssetVerificationFailure: true,
   });
 
-  const fulfilledPackages = [];
+  const fulfilledPackages: BulkInstallPackageInfo[] = [];
   const rejectedPackages: PreconfigurationError[] = [];
 
-  for (let i = 0; i < preconfiguredPackages.length; i++) {
-    const packageResult = preconfiguredPackages[i];
+  // Results are in the same order as the packages that were sent to install
+  for (let i = 0; i < installResults.length; i++) {
+    const packageResult = installResults[i];
+    const { name, version } = packagesNotRolledBack[i];
     if ('error' in packageResult) {
-      logger.warn(
-        `Failed installing package [${packages[i].name}] due to error: [${packageResult.error}]`
-      );
+      logger.warn(`Failed installing package [${name}] due to error: [${packageResult.error}]`);
       rejectedPackages.push({
-        package: { name: packages[i].name, version: packages[i].version },
+        package: { name, version },
         error: packageResult.error,
       });
     } else {
       fulfilledPackages.push(packageResult);
     }
   }
+
+  return { fulfilledPackages, rejectedPackages };
+}
+
+export async function ensurePreconfiguredPackagesAndPolicies(
+  defaultSoClient: SavedObjectsClientContract,
+  esClient: ElasticsearchClient,
+  policies: PreconfiguredAgentPolicy[] = [],
+  packages: PreconfiguredPackage[] = [],
+  defaultOutput: Output,
+  defaultDownloadSource: DownloadSource,
+  spaceId: string
+): Promise<PreconfigurationResult> {
+  const logger = appContextService.getLogger();
+
+  // Preinstall packages specified in Kibana config
+  const { fulfilledPackages, rejectedPackages } = await ensurePreconfiguredPackages(
+    defaultSoClient,
+    esClient,
+    packages,
+    spaceId
+  );
 
   // Keeping this outside of the Promise.all because it introduces a race condition.
   // If one of the required packages fails to install/upgrade it might get stuck in the installing state.
