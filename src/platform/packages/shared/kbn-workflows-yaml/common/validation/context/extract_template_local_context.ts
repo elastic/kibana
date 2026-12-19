@@ -95,8 +95,16 @@ export function parseAssignRhs(args: string): string | null {
 /** Matches a single Liquid identifier (not a dotted workflow path). */
 const SINGLE_IDENTIFIER_REGEX = /^[a-zA-Z_$][a-zA-Z0-9_$]*$/;
 
-/** Liquid for-loop range literal, e.g. `(1..3)`. */
-export const LIQUID_RANGE_LITERAL_REGEX = /^\(\s*\d+\s*\.\.\s*\d+\s*\)$/;
+/**
+ * Liquid for-loop range literal. Either endpoint may be a number or an
+ * identifier, including a dotted path: `(1..3)`, `(1..n)`, `(0..last_index)`.
+ * `{% assign %}` is not executed during validation, so a variable endpoint is
+ * still a range and must not be parsed as a collection path.
+ */
+const LIQUID_RANGE_ENDPOINT = String.raw`\d+|[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*`;
+export const LIQUID_RANGE_LITERAL_REGEX = new RegExp(
+  `^\\(\\s*(?:${LIQUID_RANGE_ENDPOINT})\\s*\\.\\.\\s*(?:${LIQUID_RANGE_ENDPOINT})\\s*\\)$`
+);
 
 const QUOTED_OR_PIPE = /"[^"]*"|'[^']*'|(\|)/g;
 
