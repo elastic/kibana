@@ -5,10 +5,24 @@
  * 2.0.
  */
 
-import React, { useCallback, useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { EuiComboBoxOptionOption } from '@elastic/eui';
-import { EuiCallOut, EuiComboBox, EuiFormRow, EuiSpacer, EuiText, EuiTitle } from '@elastic/eui';
+import {
+  EuiBadge,
+  EuiButtonGroup,
+  EuiCallOut,
+  EuiComboBox,
+  EuiFormRow,
+  EuiSpacer,
+  EuiText,
+  EuiTitle,
+} from '@elastic/eui';
 import { getExceptionBuilderComponentLazy } from '@kbn/lists-plugin/public';
+import {
+  EXCEPTION_APPLIES_TO,
+  isRuleResultFieldsItem,
+} from '@kbn/securitysolution-exceptions-common/rule_result_fields';
+import type { ExceptionAppliesTo } from '@kbn/securitysolution-exceptions-common/rule_result_fields';
 import type {
   CreateRuleExceptionListItemSchema,
   CreateExceptionListItemSchema,
@@ -24,12 +38,14 @@ import type {
   ExceptionsBuilderExceptionItem,
   ExceptionsBuilderReturnExceptionItem,
 } from '@kbn/securitysolution-list-utils';
+import { containsValueListEntry } from '@kbn/securitysolution-list-utils';
 import type { DataViewBase } from '@kbn/es-query';
 import styled from '@emotion/styled';
 import { ENDPOINT_ARTIFACT_LISTS } from '@kbn/securitysolution-list-constants';
 import { hasEqlSequenceQuery } from '../../../../../../common/detection_engine/utils';
 import type { Rule } from '../../../../rule_management/logic/types';
 import { useKibana } from '../../../../../common/lib/kibana';
+import { useEsqlOutputColumnOptions } from '../../../logic/use_esql_output_column_options';
 import * as i18n from './translations';
 import * as sharedI18n from '../../../utils/translations';
 import { ShowValueListModal } from '../../../../../value_list/components/show_value_list_modal';
@@ -57,7 +73,55 @@ const SectionHeader = styled(EuiTitle)`
   font-weight: ${({ theme }) => theme.euiTheme.font.weight.semiBold};
 `;
 
+/** The radio button of an item without `applies_to`, which applies to the fields of the source documents. */
+const SOURCE_DOCUMENT_FIELDS_OPTION_ID = 'source_document_fields';
+
+/**
+ * The items with what they apply to changed. The entries stay as the user typed them, because they have the same shape for both
+ * choices. A nested entry stays too, and the builder shows it with its error on the computed columns.
+ */
+const withAppliesTo = (
+  items: ExceptionsBuilderExceptionItem[],
+  appliesTo: ExceptionAppliesTo | undefined
+): ExceptionsBuilderExceptionItem[] =>
+  items.map((item) => {
+    const { applies_to: _previousAppliesTo, ...itemWithoutAppliesTo } = item;
+    return appliesTo === undefined
+      ? itemWithoutAppliesTo
+      : { ...itemWithoutAppliesTo, applies_to: appliesTo };
+  });
+
+const getComputedColumnsTooltip = ({
+  isComputedColumnsAvailable,
+  hasValueListEntry,
+}: {
+  isComputedColumnsAvailable: boolean;
+  hasValueListEntry: boolean;
+}): string | undefined => {
+  if (!isComputedColumnsAvailable) return i18n.APPLIES_TO_COMPUTED_COLUMNS_UNAVAILABLE;
+  if (hasValueListEntry) return i18n.APPLIES_TO_COMPUTED_COLUMNS_VALUE_LIST_UNAVAILABLE;
+  return undefined;
+};
+
+const AppliesToList = styled.dl`
+  display: flex;
+  align-items: center;
+  gap: ${({ theme }) => theme.euiTheme.size.s};
+
+  dt {
+    font-weight: ${({ theme }) => theme.euiTheme.font.weight.bold};
+  }
+
+  dd {
+    margin: 0;
+  }
+`;
+
 interface ExceptionsFlyoutConditionsComponentProps {
+  /* What the item applies to. An item that does not say applies to the source documents. */
+  appliesTo?: ExceptionAppliesTo;
+  /* Offers the choice of what the item applies to, when adding or editing an item, except for Endpoint exceptions */
+  onAppliesToChange?: (appliesTo: ExceptionAppliesTo | undefined) => void;
   /* Exception list item field value for "name" */
   exceptionItemName: string;
   /* Not all rule types support large value lists */
@@ -68,6 +132,10 @@ interface ExceptionsFlyoutConditionsComponentProps {
   indexPatterns: DataViewBase;
   /* Exception items can be added to zero (just being added to a shared list), one or more rules */
   rules: Rule[] | null;
+  /* The rules that the item is added to, when the user can choose them. They take the place of `rules` to know if the computed columns are available */
+  selectedRulesToAddTo?: Rule[];
+  /* The item is added to shared exception lists and not to the exception list of the rule. No rule gives column suggestions then */
+  isAddedToSharedLists?: boolean;
   /* OS options required for endpoint exceptions */
   showOsTypeOptions: boolean;
   /* Selected OS option required for endpoint exceptions */
@@ -89,11 +157,15 @@ interface ExceptionsFlyoutConditionsComponentProps {
 }
 
 const ExceptionsConditionsComponent: React.FC<ExceptionsFlyoutConditionsComponentProps> = ({
+  appliesTo,
+  onAppliesToChange,
   exceptionItemName,
   allowLargeValueLists,
   exceptionListItems,
   indexPatterns,
   rules,
+  selectedRulesToAddTo,
+  isAddedToSharedLists = false,
   exceptionListType,
   showOsTypeOptions,
   selectedOs,
@@ -142,20 +214,42 @@ const ExceptionsConditionsComponent: React.FC<ExceptionsFlyoutConditionsComponen
     return isEdit ? exceptionListItems[0].namespace_type : defaultValue;
   }, [exceptionListItems, isEdit, isEndpointException]);
 
+  // What the builder shows, which includes the entries that the user has not completed. It becomes the entries of the builder that
+  // starts again when what the item applies to changes.
+  const itemsOnScreen = useRef<ExceptionsBuilderExceptionItem[]>([]);
+  const [itemsAfterAppliesToChange, setItemsAfterAppliesToChange] = useState<
+    ExceptionsBuilderExceptionItem[] | undefined
+  >();
+  const [hasValueListEntry, setHasValueListEntry] = useState<boolean>(false);
+
   const handleBuilderOnChange = useCallback(
     ({
       exceptionItems,
+      exceptionItemsOnScreen = [],
       errorExists,
     }: {
       exceptionItems: Array<
         ExceptionListItemSchema | CreateExceptionListItemSchema | CreateRuleExceptionListItemSchema
       >;
+      exceptionItemsOnScreen?: ExceptionsBuilderExceptionItem[];
       errorExists: boolean;
     }) => {
+      itemsOnScreen.current = exceptionItemsOnScreen;
+      setHasValueListEntry(containsValueListEntry(exceptionItemsOnScreen));
       onExceptionItemAdd(exceptionItems);
       onSetErrorExists(errorExists);
     },
     [onSetErrorExists, onExceptionItemAdd]
+  );
+
+  const changeAppliesTo = useCallback(
+    (value: ExceptionAppliesTo | undefined): void => {
+      // The builder has reported its items once it has started, and the entries that the user sees are those
+      const items = withAppliesTo(itemsOnScreen.current, value);
+      setItemsAfterAppliesToChange(items.length > 0 ? items : undefined);
+      onAppliesToChange?.(value);
+    },
+    [onAppliesToChange]
   );
 
   const handleOSSelectionChange = useCallback(
@@ -201,6 +295,59 @@ const ExceptionsConditionsComponent: React.FC<ExceptionsFlyoutConditionsComponen
     return isEdit ? i18n.EDIT_EXCEPTION_SEQUENCE_WARNING : i18n.ADD_EXCEPTION_SEQUENCE_WARNING;
   }, [isEdit]);
 
+  const isRuleResultFields = isRuleResultFieldsItem({ applies_to: appliesTo });
+  const { options: ruleResultFields, isLoading: isLoadingRuleResultFields } =
+    useEsqlOutputColumnOptions({ rules: isAddedToSharedLists ? null : rules, appliesTo });
+  // Only known when the rules are. A shared list has none. An empty list means that no rule is chosen yet
+  const rulesToCheck = isAddedToSharedLists ? null : selectedRulesToAddTo ?? rules;
+  const isComputedColumnsAvailable =
+    rulesToCheck == null ||
+    rulesToCheck.length === 0 ||
+    rulesToCheck.some(({ type }) => type === 'esql');
+  const appliesToOptions = useMemo(
+    () => [
+      {
+        id: SOURCE_DOCUMENT_FIELDS_OPTION_ID,
+        label: i18n.APPLIES_TO_SOURCE_DOCUMENTS,
+        'data-test-subj': 'exceptionAppliesToSourceDocuments',
+      },
+      {
+        id: EXCEPTION_APPLIES_TO.RULE_RESULT_FIELDS,
+        label: i18n.APPLIES_TO_COMPUTED_COLUMNS,
+        'data-test-subj': 'exceptionAppliesToComputedColumns',
+        isDisabled: !isComputedColumnsAvailable || hasValueListEntry,
+        toolTipContent: getComputedColumnsTooltip({
+          isComputedColumnsAvailable,
+          hasValueListEntry,
+        }),
+      },
+    ],
+    [isComputedColumnsAvailable, hasValueListEntry]
+  );
+  useEffect(() => {
+    // An item that is edited keeps what it applies to: the user changes it, because it holds the entries of the item
+    if (!isEdit && !isComputedColumnsAvailable && isRuleResultFields) {
+      changeAppliesTo(undefined);
+    }
+  }, [isEdit, isComputedColumnsAvailable, isRuleResultFields, changeAppliesTo]);
+  const handleAppliesToChange = useCallback(
+    (id: string): void => {
+      changeAppliesTo(
+        id === EXCEPTION_APPLIES_TO.RULE_RESULT_FIELDS
+          ? EXCEPTION_APPLIES_TO.RULE_RESULT_FIELDS
+          : undefined
+      );
+    },
+    [changeAppliesTo]
+  );
+
+  // The items on the screen before the change of what the item applies to, else the items of the form. A new item on computed columns starts empty.
+  const itemsForBuilder = useMemo(
+    (): ExceptionsBuilderExceptionItem[] =>
+      itemsAfterAppliesToChange ?? (isRuleResultFields && !isEdit ? [] : exceptionListItems),
+    [itemsAfterAppliesToChange, isRuleResultFields, isEdit, exceptionListItems]
+  );
+
   const osTypes = useMemo((): OsTypeArray => {
     return (isEdit ? exceptionListItems[0].os_types : selectedOs) ?? [];
   }, [exceptionListItems, isEdit, selectedOs]);
@@ -218,6 +365,50 @@ const ExceptionsConditionsComponent: React.FC<ExceptionsFlyoutConditionsComponen
             title={eqlCalloutWarning}
           />
           <EuiSpacer />
+        </>
+      )}
+      {onAppliesToChange != null && (
+        <>
+          <EuiSpacer size="s" />
+          <EuiFormRow label={i18n.APPLIES_TO_LABEL}>
+            <EuiButtonGroup
+              legend={i18n.APPLIES_TO_LEGEND}
+              options={appliesToOptions}
+              idSelected={appliesTo ?? SOURCE_DOCUMENT_FIELDS_OPTION_ID}
+              onChange={handleAppliesToChange}
+              data-test-subj="exceptionAppliesTo"
+            />
+          </EuiFormRow>
+        </>
+      )}
+      {onAppliesToChange == null && isRuleResultFields && (
+        <>
+          <EuiSpacer size="s" />
+          <EuiText size="s" data-test-subj="exceptionItemAppliesTo">
+            <AppliesToList>
+              <dt>{i18n.APPLIES_TO_LABEL}</dt>
+              <dd>
+                <EuiBadge color="primary" data-test-subj="exceptionItemAppliesToBadge">
+                  {i18n.APPLIES_TO_COMPUTED_COLUMNS}
+                </EuiBadge>
+              </dd>
+            </AppliesToList>
+          </EuiText>
+        </>
+      )}
+      {isRuleResultFields && (
+        <>
+          <EuiSpacer size="s" />
+          <EuiCallOut
+            announceOnMount
+            color="warning"
+            iconType="warning"
+            size="s"
+            title={i18n.COMPUTED_COLUMNS_WARNING_TITLE}
+            data-test-subj="exceptionComputedColumnsWarning"
+          >
+            {i18n.COMPUTED_COLUMNS_WARNING_BODY}
+          </EuiCallOut>
         </>
       )}
       <EuiSpacer size="s" />
@@ -250,28 +441,34 @@ const ExceptionsConditionsComponent: React.FC<ExceptionsFlyoutConditionsComponen
           <EuiSpacer />
         </>
       )}
-      {getExceptionBuilderComponentLazy({
-        allowLargeValueLists,
-        httpService: http,
-        autocompleteService: kql.autocomplete,
-        exceptionListItems,
-        listType: exceptionListType,
-        osTypes,
-        listId: listIdToUse,
-        listNamespaceType,
-        exceptionItemName,
-        indexPatterns,
-        isOrDisabled: isExceptionBuilderFormDisabled,
-        isAndDisabled: isExceptionBuilderFormDisabled,
-        isNestedDisabled: isExceptionBuilderFormDisabled,
-        dataTestSubj: 'alertExceptionBuilder',
-        idAria: 'alertExceptionBuilder',
-        onChange: handleBuilderOnChange,
-        isDisabled: isExceptionBuilderFormDisabled,
-        allowCustomFieldOptions: !isEndpointException,
-        getExtendedFields,
-        showValueListModal: ShowValueListModal,
-      })}
+      {/* The builder starts again when what the item applies to changes, because it takes the fields and the operators from what the item applies to. The entries stay. */}
+      <React.Fragment key={appliesTo ?? SOURCE_DOCUMENT_FIELDS_OPTION_ID}>
+        {getExceptionBuilderComponentLazy({
+          allowLargeValueLists,
+          appliesTo,
+          ruleResultFields,
+          isLoadingRuleResultFields,
+          httpService: http,
+          autocompleteService: kql.autocomplete,
+          exceptionListItems: itemsForBuilder,
+          listType: exceptionListType,
+          osTypes,
+          listId: listIdToUse,
+          listNamespaceType,
+          exceptionItemName,
+          indexPatterns,
+          isOrDisabled: isExceptionBuilderFormDisabled,
+          isAndDisabled: isExceptionBuilderFormDisabled,
+          isNestedDisabled: isExceptionBuilderFormDisabled,
+          dataTestSubj: 'alertExceptionBuilder',
+          idAria: 'alertExceptionBuilder',
+          onChange: handleBuilderOnChange,
+          isDisabled: isExceptionBuilderFormDisabled,
+          allowCustomFieldOptions: !isEndpointException,
+          getExtendedFields,
+          showValueListModal: ShowValueListModal,
+        })}
+      </React.Fragment>
     </>
   );
 };

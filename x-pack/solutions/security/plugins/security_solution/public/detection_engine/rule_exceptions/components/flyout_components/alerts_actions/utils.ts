@@ -7,6 +7,7 @@
 
 import type { DataViewBase, DataViewFieldBase } from '@kbn/es-query';
 import { ES_FIELD_TYPES, KBN_FIELD_TYPES } from '@kbn/field-types';
+import type { EsqlOutputColumnOption } from '@kbn/lists-plugin/public';
 import type { Entry } from '@kbn/securitysolution-io-ts-list-types';
 import { ListOperatorTypeEnum } from '@kbn/securitysolution-io-ts-list-types';
 import type {
@@ -15,6 +16,11 @@ import type {
   ExceptionsBuilderReturnExceptionItem,
 } from '@kbn/securitysolution-list-utils';
 import { getOperatorType } from '@kbn/securitysolution-list-utils';
+import type { InferredRuntimeType } from '@kbn/securitysolution-exceptions-common/rule_result_fields';
+import {
+  inferRuntimeType,
+  isRuleResultFieldsItem,
+} from '@kbn/securitysolution-exceptions-common/rule_result_fields';
 import type { RuntimeFieldType } from '../../../../../../common/api/detection_engine/model/runtime_field_mapping.gen';
 import { RuntimeFieldTypeEnum } from '../../../../../../common/api/detection_engine/model/runtime_field_mapping.gen';
 
@@ -166,6 +172,48 @@ export const mapDataViewFieldToRuntimeType = (field: DataViewFieldBase): Runtime
 };
 
 /**
+ * The runtime field type of a computed column, from the ES|QL type that the rule query outputs for it. Only an address (and a CIDR
+ * block) and a date have a runtime type of their own. The other types are compared as text, which is how a `keyword` runtime
+ * field reads a string, a number or a boolean. `ip` and `date` are used only when every entry that has a value reads as that type.
+ * An `ip` field fails the whole request for a value that is not an address. A `date` field cannot compare a value that
+ * is not a date (see `inferRuntimeType`). An `exists` entry has no value and does not decide.
+ */
+export const getComputedColumnRuntimeType = (
+  entries: Array<Pick<Entry, 'type'> & { value?: unknown }>,
+  esType: string
+): RuntimeFieldType => {
+  const entriesWithValues = entries.filter(({ type }) => type !== ListOperatorTypeEnum.EXISTS);
+  const columnType = getInferredTypeOfEsqlType(esType);
+  const fitsColumnType =
+    entriesWithValues.length > 0 &&
+    entriesWithValues.every((entry) => inferRuntimeType(entry) === columnType);
+  switch (fitsColumnType ? columnType : 'keyword') {
+    case 'ip':
+      return RuntimeFieldTypeEnum.ip;
+    case 'date':
+      return RuntimeFieldTypeEnum.date;
+    default:
+      return RuntimeFieldTypeEnum.keyword;
+  }
+};
+
+/**
+ * The kind of runtime field that a column of the query is read as, from the ES|QL type that the query outputs for it. Only the
+ * types that a runtime field can match by more than text have their own kind: an address (with its CIDR block) and a date.
+ */
+const getInferredTypeOfEsqlType = (esType: string): InferredRuntimeType => {
+  switch (esType) {
+    case 'ip':
+      return 'ip';
+    case 'date':
+    case 'date_nanos':
+      return 'date';
+    default:
+      return 'keyword';
+  }
+};
+
+/**
  * Build the `runtimeFields` map the bulk-close endpoint expects.
  *
  * For each exception entry whose field is **not** present on the alerts
@@ -178,22 +226,40 @@ export const mapDataViewFieldToRuntimeType = (field: DataViewFieldBase): Runtime
  * that's true (typical case: rule has been reconfigured since the alerts
  * were created and the field is no longer on the current source indices).
  *
+ * An entry in an item that applies to the output columns of an ES|QL rule
+ * is on a computed column: the field is not on the source indices, so its
+ * type comes from the columns of the rule query (`ruleResultFields`). A
+ * column that is not among them falls back to `keyword` and sets
+ * `hasUntypedFields`, as a field that the source indices lost does. A column
+ * that only has `exists` entries has no value to compare. It is not
+ * counted as untyped.
+ *
  * ECS fields (those already present on the alerts index) are skipped —
  * they don't need synthesis on the server side.
  */
 export const collectRuntimeFieldTypes = (
   exceptionItems: ExceptionsBuilderReturnExceptionItem[],
   sourceIndexPatterns: DataViewBase,
-  alertsIndexPatterns: DataViewBase
+  alertsIndexPatterns: DataViewBase,
+  ruleResultFields?: EsqlOutputColumnOption[]
 ): { runtimeFields: Record<string, RuntimeFieldType>; hasUntypedFields: boolean } => {
   const alertsFieldNames = new Set(alertsIndexPatterns.fields.map((field) => field.name));
   const sourceFieldByName = new Map(sourceIndexPatterns.fields.map((field) => [field.name, field]));
+  const esTypeByColumn = new Map((ruleResultFields ?? []).map(({ name, type }) => [name, type]));
 
   const runtimeFields: Record<string, RuntimeFieldType> = {};
+  const computedColumnEntries = new Map<string, Entry[]>();
   let hasUntypedFields = false;
 
-  const visit = (entry: Entry | EmptyListEntry | EmptyEntry) => {
+  const visit = (entry: Entry | EmptyListEntry | EmptyEntry, isComputedColumn: boolean) => {
     if (!entry.field || alertsFieldNames.has(entry.field)) return;
+    if (isComputedColumn) {
+      computedColumnEntries.set(entry.field, [
+        ...(computedColumnEntries.get(entry.field) ?? []),
+        entry as Entry,
+      ]);
+      return;
+    }
     if (entry.field in runtimeFields) return;
     const sourceField = sourceFieldByName.get(entry.field);
     if (sourceField) {
@@ -208,11 +274,26 @@ export const collectRuntimeFieldTypes = (
       hasUntypedFields = true;
     }
   };
-  exceptionItems.forEach(({ entries }) => {
-    entries.forEach((entry) => {
+  exceptionItems.forEach((item) => {
+    const isComputedColumn = isRuleResultFieldsItem(item);
+    item.entries.forEach((entry) => {
       const leaves = entry.type === 'nested' ? entry.entries : [entry];
-      leaves.forEach(visit);
+      leaves.forEach((leaf) => visit(leaf, isComputedColumn));
     });
+  });
+
+  computedColumnEntries.forEach((entries, field) => {
+    // A name that a source field already uses keeps the type of the source field
+    if (field in runtimeFields) return;
+    const esType = esTypeByColumn.get(field);
+    if (esType != null) {
+      runtimeFields[field] = getComputedColumnRuntimeType(entries, esType);
+      return;
+    }
+    runtimeFields[field] = RuntimeFieldTypeEnum.keyword;
+    if (entries.some(({ type }) => type !== ListOperatorTypeEnum.EXISTS)) {
+      hasUntypedFields = true;
+    }
   });
 
   return { runtimeFields, hasUntypedFields };

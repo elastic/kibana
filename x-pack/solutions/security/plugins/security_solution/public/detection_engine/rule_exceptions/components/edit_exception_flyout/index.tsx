@@ -42,6 +42,8 @@ import {
 
 import type { Moment } from 'moment';
 import moment from 'moment';
+import type { ExceptionAppliesTo } from '@kbn/securitysolution-exceptions-common/rule_result_fields';
+import { isRuleResultFieldsItem } from '@kbn/securitysolution-exceptions-common/rule_result_fields';
 import { useUserPrivileges } from '../../../../common/components/user_privileges';
 import {
   isEqlRule,
@@ -57,6 +59,7 @@ import { ExceptionsLinkedToLists } from '../flyout_components/linked_to_list';
 import { ExceptionsLinkedToRule } from '../flyout_components/linked_to_rule';
 import { ExceptionItemsFlyoutAlertsActions } from '../flyout_components/alerts_actions';
 import { useRuntimeFieldsForBulkClose } from '../flyout_components/alerts_actions/use_runtime_fields_for_bulk_close';
+import { useEsqlOutputColumnOptions } from '../../logic/use_esql_output_column_options';
 import { useSignalIndexPatterns } from '../flyout_components/alerts_actions/use_signal_index_patterns';
 import { ExceptionsConditions } from '../flyout_components/item_conditions';
 
@@ -70,6 +73,7 @@ import { useEditExceptionItems } from './use_edit_exception';
 
 import * as i18n from './translations';
 import { RULE_EXCEPTION, ENDPOINT_EXCEPTION } from '../../utils/translations';
+import type { ExceptionListItemToUpdate } from '../../utils/helpers';
 import { ExceptionsExpireTime } from '../flyout_components/expire_time';
 import {
   ArtifactConfirmModal,
@@ -99,6 +103,23 @@ const FlyoutBodySection = styled(EuiFlyoutBody)`
 const SectionHeader = styled(EuiTitle)`
   font-weight: ${({ theme }) => theme.euiTheme.font.weight.semiBold};
 `;
+
+/**
+ * An item changes to the source fields only with an explicit null, because an update without `applies_to` is refused for an item
+ * that applies to the computed columns.
+ */
+const getItemsToUpdate = ({
+  items,
+  appliesTo,
+  savedAppliesTo,
+}: {
+  items: ExceptionListItemSchema[];
+  appliesTo: ExceptionAppliesTo | undefined;
+  savedAppliesTo: ExceptionAppliesTo | undefined;
+}): ExceptionListItemToUpdate[] =>
+  appliesTo === savedAppliesTo
+    ? items
+    : items.map((item) => ({ ...item, applies_to: appliesTo ?? null }));
 
 const EditExceptionFlyoutComponent: React.FC<EditExceptionFlyoutProps> = ({
   list,
@@ -159,6 +180,9 @@ const EditExceptionFlyoutComponent: React.FC<EditExceptionFlyoutProps> = ({
     malformedMatchesFields: [],
   });
 
+  const savedAppliesTo = itemToEdit.applies_to ?? undefined;
+  const [appliesTo, setAppliesTo] = useState<ExceptionAppliesTo | undefined>(savedAppliesTo);
+
   const {
     isSignalIndexLoading,
     signalIndexNames,
@@ -167,6 +191,13 @@ const EditExceptionFlyoutComponent: React.FC<EditExceptionFlyoutProps> = ({
     areSignalIndexPatternsReady,
   } = useSignalIndexPatterns();
 
+  // The type of a computed column, to match the alerts that hold it. It is read from the query of the rule, which the form has already asked for.
+  const { options: ruleResultFields, isLoading: isRuleResultFieldsLoading } =
+    useEsqlOutputColumnOptions({
+      rules: bulkCloseAlerts ? rules : null,
+      appliesTo: exceptionItems.some(isRuleResultFieldsItem) ? 'rule_result_fields' : undefined,
+    });
+
   const runtimeFieldsResolution = useRuntimeFieldsForBulkClose({
     exceptionListItems: exceptionItems,
     shouldBulkCloseAlert: bulkCloseAlerts,
@@ -174,6 +205,8 @@ const EditExceptionFlyoutComponent: React.FC<EditExceptionFlyoutProps> = ({
     isSourceIndexPatternsLoading: isLoading,
     alertsIndexPatterns: signalIndexPatterns,
     areAlertsIndexPatternsReady: areSignalIndexPatternsReady,
+    ruleResultFields,
+    isRuleResultFieldsLoading,
   });
 
   const allowLargeValueLists = useMemo((): boolean => {
@@ -353,8 +386,9 @@ const EditExceptionFlyoutComponent: React.FC<EditExceptionFlyoutProps> = ({
       });
 
       if (areItemsReadyForUpdate(items)) {
+        const itemsToUpdate = getItemsToUpdate({ items, appliesTo, savedAppliesTo });
         await submitEditExceptionItems({
-          itemsToUpdate: items,
+          itemsToUpdate,
         });
 
         const ruleDefaultRule = rule != null ? [rule.rule_id] : [];
@@ -399,6 +433,8 @@ const EditExceptionFlyoutComponent: React.FC<EditExceptionFlyoutProps> = ({
     runtimeFieldsResolution.runtimeFields,
     onCancel,
     expireTime,
+    appliesTo,
+    savedAppliesTo,
   ]);
 
   const handleOnSubmit = useCallback(() => {
@@ -486,6 +522,8 @@ const EditExceptionFlyoutComponent: React.FC<EditExceptionFlyoutProps> = ({
         />
         <EuiHorizontalRule />
         <ExceptionsConditions
+          appliesTo={appliesTo}
+          onAppliesToChange={listType === ExceptionListTypeEnum.ENDPOINT ? undefined : setAppliesTo}
           exceptionItemName={exceptionItemName}
           allowLargeValueLists={allowLargeValueLists}
           exceptionListItems={[itemToEdit]}

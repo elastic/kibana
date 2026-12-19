@@ -12,11 +12,12 @@ import type {
 } from '@kbn/securitysolution-io-ts-list-types';
 import { useApi } from '@kbn/securitysolution-list-hooks';
 
+import type { ExceptionListItemToUpdate } from '../utils/helpers';
 import { formatExceptionItemForUpdate } from '../utils/helpers';
 import { useKibana } from '../../../common/lib/kibana';
 
 export type CreateOrUpdateExceptionItemsFunc = (
-  args: Array<ExceptionListItemSchema | CreateExceptionListItemSchema>
+  args: Array<ExceptionListItemSchema | ExceptionListItemToUpdate | CreateExceptionListItemSchema>
 ) => Promise<ExceptionListItemSchema[]>;
 
 export type ReturnUseCreateOrUpdateException = [boolean, CreateOrUpdateExceptionItemsFunc | null];
@@ -39,7 +40,7 @@ export const useCreateOrUpdateException = (): ReturnUseCreateOrUpdateException =
       try {
         setIsLoading(true);
         const itemsAdded = await Promise.all(
-          items.map((item: ExceptionListItemSchema | CreateExceptionListItemSchema) => {
+          items.map((item) => {
             if ('id' in item && item.id != null) {
               const formattedExceptionItem = formatExceptionItemForUpdate(item);
               return updateExceptionListItem({
