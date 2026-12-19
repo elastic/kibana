@@ -21,7 +21,11 @@ import { testHashiCorpVault } from './vault_client';
 import { AFFECTED_MONITORS_TIMEOUT_MS } from './affected_monitors';
 import { SECRET_CONNECTION_WRITE_API } from '../../../feature';
 import { SECRET_REENTRY_REQUIRED_MESSAGE } from './credential_guard';
-import { hostNotAllowedMessage, LOOPBACK_NOT_TESTABLE_MESSAGE } from './address_guard';
+import {
+  hostNotAllowedMessage,
+  LOOPBACK_NOT_TESTABLE_MESSAGE,
+  TLS_SKIP_VERIFY_NON_LOOPBACK_MESSAGE,
+} from './address_guard';
 import { connectionInUseMessage, SECRET_CONNECTIONS_DISABLED_MESSAGE } from './connection_utils';
 
 jest.mock('./vault_client', () => ({
@@ -114,7 +118,6 @@ describe('secret connection routes', () => {
 
     it.each([
       ['the address changed', { ...storedConfig, address: 'https://attacker.example' }],
-      ['TLS verification is turned off', { ...storedConfig, tlsSkipVerify: true }],
       ['the auth method changed', { ...storedConfig, authMethod: 'approle', roleId: 'role' }],
     ])('does not send the stored secret anywhere when %s', async (_label, config) => {
       const { routeContext } = setup({
@@ -125,6 +128,20 @@ describe('secret connection routes', () => {
       const result = await runTest(routeContext);
 
       expect(result).toEqual({ ok: false, message: SECRET_REENTRY_REQUIRED_MESSAGE });
+      expect(testHashiCorpVault).not.toHaveBeenCalled();
+    });
+
+    it('rejects tlsSkipVerify on a non-loopback address without contacting Vault', async () => {
+      const { routeContext } = setup({
+        body: {
+          config: { ...storedConfig, tlsSkipVerify: true },
+          secrets: { token: 't' },
+        },
+      });
+
+      const result = await runTest(routeContext);
+
+      expect(result).toEqual({ ok: false, message: TLS_SKIP_VERIFY_NON_LOOPBACK_MESSAGE });
       expect(testHashiCorpVault).not.toHaveBeenCalled();
     });
 
@@ -223,6 +240,56 @@ describe('secret connection routes', () => {
       });
       expect(create).not.toHaveBeenCalled();
       expect(asyncGlobalParamsPropagation).not.toHaveBeenCalled();
+    });
+
+    it('writes nothing when tlsSkipVerify is enabled on a non-loopback address', async () => {
+      const { routeContext, create, response } = setup({
+        body: {
+          name: 'prod',
+          config: { ...storedConfig, tlsSkipVerify: true },
+          secrets: { token: 't' },
+        },
+      });
+
+      await save(routeContext);
+
+      expect(response.badRequest).toHaveBeenCalledWith({
+        body: { message: TLS_SKIP_VERIFY_NON_LOOPBACK_MESSAGE },
+      });
+      expect(create).not.toHaveBeenCalled();
+      expect(asyncGlobalParamsPropagation).not.toHaveBeenCalled();
+    });
+
+    it('allows tlsSkipVerify on a loopback address', async () => {
+      const { routeContext, create } = setup({
+        body: {
+          name: 'local',
+          config: { ...storedConfig, address: 'https://localhost:8200', tlsSkipVerify: true },
+          secrets: { token: 't' },
+        },
+      });
+
+      await save(routeContext);
+
+      expect(create).toHaveBeenCalledTimes(1);
+    });
+
+    it('requires secret re-entry when turning on tlsSkipVerify for a saved loopback connection', async () => {
+      const loopbackConfig: HashiCorpVaultConfig = {
+        ...storedConfig,
+        address: 'https://localhost:8200',
+      };
+      const { routeContext, create, response } = setup({
+        body: { name: 'prod', config: { ...loopbackConfig, tlsSkipVerify: true } },
+        stored: { config: loopbackConfig, secrets: { token: 'stored-token' } },
+      });
+
+      await save(routeContext);
+
+      expect(response.badRequest).toHaveBeenCalledWith({
+        body: { message: SECRET_REENTRY_REQUIRED_MESSAGE },
+      });
+      expect(create).not.toHaveBeenCalled();
     });
 
     it('writes nothing when a re-pointed connection keeps the stored secret', async () => {
