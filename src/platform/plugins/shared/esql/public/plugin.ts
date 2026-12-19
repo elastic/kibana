@@ -31,6 +31,7 @@ import { ACTION_CREATE_ESQL_CONTROL, ACTION_UPDATE_ESQL_QUERY } from './triggers
 import { setKibanaServices } from './kibana_services';
 import { EsqlVariablesService } from './variables_service';
 import { EnricherService } from './enricher_service';
+import { createNlToEsqlAvailability } from './nl_to_esql_availability';
 
 interface EsqlPluginStartDependencies {
   uiActions: UiActionsStart;
@@ -136,11 +137,14 @@ export class EsqlPlugin implements Plugin<EsqlPluginSetup, EsqlPluginStart> {
 
     let telemetryServicePromise: Promise<ESQLEditorTelemetryService> | undefined;
 
+    const getLicense = async () => await licensing?.getLicense();
+
     const start = {
       isServerless,
       variablesService,
+      getLicense,
       isInferenceAvailable: Boolean(inference),
-      getLicense: async () => await licensing?.getLicense(),
+      ...createNlToEsqlAvailability(getLicense, core.http),
       enrichSources: (sources: ESQLSourceResult[]) => this.sourceEnricherService.enrich(sources),
       enrichViews: (views: EsqlView[]) => this.viewEnricherService.enrich(views),
       getTelemetryService: () => {

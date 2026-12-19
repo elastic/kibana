@@ -53,6 +53,7 @@
     "@kbn/licensing-plugin",
     "@kbn/field-formats-common",
     "@kbn/kibana-utils-browser",
+    "@kbn/ui-ai-components",
   ],
   "exclude": ["target/**/*"]
 }
