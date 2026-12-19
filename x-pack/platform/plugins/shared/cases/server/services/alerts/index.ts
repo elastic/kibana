@@ -8,7 +8,7 @@
 import Boom from '@hapi/boom';
 import pMap from 'p-map';
 import pRetry from 'p-retry';
-import { isEmpty } from 'lodash';
+import { castArray, isEmpty } from 'lodash';
 
 import type { ElasticsearchClient, KibanaRequest, Logger } from '@kbn/core/server';
 import { isNonLocalIndexName } from '@kbn/es-query';
@@ -47,6 +47,7 @@ import type { CasesEventBus } from '../../events/event_bus';
 export class AlertService {
   constructor(
     private readonly scopedClusterClient: ElasticsearchClient,
+    private readonly internalClusterClient: ElasticsearchClient,
     private readonly logger: Logger,
     private readonly alertsClient: PublicMethodsOf<AlertsClient>,
     private readonly casesEventBus?: CasesEventBus,
@@ -451,7 +452,18 @@ export class AlertService {
     }
   }
 
-  public async ensureAlertsAuthorized({ alerts }: { alerts: AlertInfo[] }): Promise<void> {
+  /**
+   * Authorizes alert attachments through alerting RBAC and rejects alerts whose space ids exclude
+   * the case's space, which the case's alerts table would never show even though they count
+   * towards its total.
+   */
+  public async ensureAlertsAuthorized({
+    alerts,
+    spaceId,
+  }: {
+    alerts: AlertInfo[];
+    spaceId: string;
+  }): Promise<void> {
     try {
       const nonEmptyAlerts = this.getNonEmptyAlerts(alerts);
 
@@ -460,16 +472,158 @@ export class AlertService {
       }
 
       this.rejectNonLocalIndices(nonEmptyAlerts, 'an alert');
+      AlertService.rejectIndexPatterns(nonEmptyAlerts);
 
       await this.alertsClient.ensureAllAlertsAuthorizedRead({
         alerts: nonEmptyAlerts,
       });
+
+      await this.rejectAlertsOutsideSpace(nonEmptyAlerts, spaceId);
     } catch (error) {
       throw createCaseError({
         message: `Failed to authorize alerts: ${error}`,
         error,
         logger: this.logger,
       });
+    }
+  }
+
+  /**
+   * Rejects alerts whose `kibana.space_ids` lists neither the case's space nor `*` (all spaces).
+   *
+   * Reads, with the internal client and a realtime `mget`, the exact pairs rule_registry's
+   * authorization check just read, so callers without index privileges cannot skip the check and
+   * unrefreshed alerts are still seen.
+   *
+   * References `mget` cannot resolve (e.g. an alias spanning several indices) fall back to an
+   * internal `search` of `kibana.space_ids`. rule_registry skips those, so every hit is authorized
+   * on its concrete `_index` before its space is used; otherwise the response would reveal the space
+   * of an alert the caller cannot read. That search is not realtime, which only affects these
+   * references. Missing alerts and alerts without space ids are left alone, as in rule_registry.
+   */
+  private async rejectAlertsOutsideSpace(alerts: AlertInfo[], spaceId: string): Promise<void> {
+    const pairs = new Map<string, AlertInfo>();
+
+    for (const { id, index } of alerts) {
+      pairs.set(JSON.stringify([index, id]), { id, index });
+    }
+
+    const requested = Array.from(pairs.values());
+    const { docs } = await this.internalClusterClient.mget<AlertSpaceFields>({
+      docs: requested.map(({ id, index }) => ({ _id: id, _index: index })),
+      _source: [SPACE_IDS],
+    });
+
+    const outsideSpaceIds = new Set<string>();
+    const unresolvedIdsByIndex = new Map<string, Set<string>>();
+
+    docs.forEach((doc, position) => {
+      if ('error' in doc) {
+        // The response does not always echo the requested index (e.g. an alias), so use the request.
+        const { id, index } = requested[position];
+        const ids = unresolvedIdsByIndex.get(index) ?? new Set<string>();
+        ids.add(id);
+        unresolvedIdsByIndex.set(index, ids);
+        return;
+      }
+
+      if (doc.found && AlertService.isOutsideSpace(doc._source, spaceId)) {
+        outsideSpaceIds.add(doc._id);
+      }
+    });
+
+    const hitsByIndex = await pMap(
+      Array.from(unresolvedIdsByIndex.entries()),
+      async ([index, idSet]): Promise<FallbackHit[]> => {
+        const ids = Array.from(idSet);
+
+        try {
+          const { hits, _shards: shards } =
+            await this.internalClusterClient.search<AlertSpaceFields>({
+              index,
+              // Not `ids.length`: a document id can exist in several backing indices, and every copy
+              // must come back. 10000 is the default `max_result_window`; ids per case are capped far below.
+              size: 10000,
+              query: { bool: { filter: [{ ids: { values: ids } }] } },
+              _source: [SPACE_IDS],
+              track_total_hits: false,
+              ignore_unavailable: true,
+              allow_no_indices: true,
+            });
+
+          // A failed shard may hold one of the alerts; skipping it would skip the check.
+          if ((shards?.failed ?? 0) > 0) {
+            throw new Error(
+              `The space check search failed on ${shards.failed} shard(s) of ${index}`
+            );
+          }
+
+          return hits.hits.flatMap(({ _id: id, _index: concreteIndex, _source: source }) =>
+            id != null ? [{ id, index: concreteIndex, source }] : []
+          );
+        } catch (error) {
+          if (!AlertService.isRejectedIndexName(error)) {
+            throw error;
+          }
+
+          this.logger.debug(
+            `Skipping the space check of the alerts referenced through ${index}: ${ids.join(', ')}`
+          );
+
+          return [];
+        }
+      },
+      { concurrency: MAX_CONCURRENT_SEARCHES }
+    );
+
+    const fallbackHits = new Map<string, FallbackHit>();
+
+    for (const hit of hitsByIndex.flat()) {
+      fallbackHits.set(JSON.stringify([hit.index, hit.id]), hit);
+    }
+
+    if (fallbackHits.size > 0) {
+      await this.alertsClient.ensureAllAlertsAuthorizedRead({
+        alerts: Array.from(fallbackHits.values()).map(({ id, index }) => ({ id, index })),
+      });
+
+      fallbackHits.forEach(({ id, source }) => {
+        if (AlertService.isOutsideSpace(source, spaceId)) {
+          outsideSpaceIds.add(id);
+        }
+      });
+    }
+
+    if (outsideSpaceIds.size > 0) {
+      throw Boom.badRequest(
+        `Referenced alert(s) do not belong to space ${spaceId}: ${Array.from(outsideSpaceIds).join(
+          ', '
+        )}`
+      );
+    }
+  }
+
+  /** Alerts without space ids pass: the document does not decide their visibility. */
+  private static isOutsideSpace(source: AlertSpaceFields | undefined, spaceId: string): boolean {
+    const spaceIds = castArray(source?.[SPACE_IDS] ?? []);
+
+    return spaceIds.length > 0 && !spaceIds.includes(spaceId) && !spaceIds.includes('*');
+  }
+
+  /**
+   * Rejects wildcard, comma-separated and `_all` index references: the space check falls back to an
+   * internal search of the referenced index, which must not reach indices the reference only
+   * matches by pattern.
+   */
+  private static rejectIndexPatterns(alerts: AlertInfo[]): void {
+    const patternAlert = alerts.find(
+      ({ index }) => index.includes('*') || index.includes(',') || index === '_all'
+    );
+
+    if (patternAlert != null) {
+      throw Boom.badRequest(
+        `Cannot attach an alert through an index pattern: ${patternAlert.index}`
+      );
     }
   }
 
@@ -503,7 +657,7 @@ export class AlertService {
 
   /**
    * Authorizes attack attachments, rejecting references that are missing, not attack discoveries,
-   * or in another space, all of which `ensureAlertsAuthorized` silently accepts.
+   * or in another space. Unlike `ensureAlertsAuthorized`, a missing reference is an error.
    */
   public async ensureAttacksAuthorized({
     attacks,
@@ -947,6 +1101,16 @@ export interface Alert {
   _id: string;
   _index: string;
   _source: Record<string, unknown>;
+}
+
+/** The only `_source` field `ensureAlertsAuthorized` reads back from the referenced alert. */
+interface AlertSpaceFields {
+  [SPACE_IDS]?: string | string[];
+}
+
+/** A document the fallback search returned, keyed by its concrete backing index. */
+interface FallbackHit extends AlertInfo {
+  source: AlertSpaceFields | undefined;
 }
 
 /** The only `_source` fields `ensureAttacksAuthorized` reads back from the referenced document. */

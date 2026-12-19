@@ -73,6 +73,8 @@ import type {
 } from '../cases_analytics_v2';
 
 interface CasesClientFactoryArgs {
+  /** Reads alert space ids for the space check without depending on the caller's index privileges. */
+  internalClusterClient: ElasticsearchClient;
   securityPluginSetup: SecurityPluginSetup;
   securityPluginStart: SecurityPluginStart;
   securityServiceStart: SecurityServiceStart;
@@ -389,6 +391,7 @@ export class CasesClientFactory {
       fieldDefinitionsService,
       alertsService: new AlertService(
         esClient,
+        this.options.internalClusterClient,
         this.logger,
         alertsClient,
         this.options.casesEventBus,
