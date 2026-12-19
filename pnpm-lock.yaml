@@ -10069,7 +10069,6 @@ importers:
 
   x-pack/solutions/security/packages/kbn-evals-suite-alerts-rag: {}
 
-
   x-pack/solutions/security/packages/kbn-evals-suite-attack-discovery: {}
 
   x-pack/solutions/security/packages/kbn-evals-suite-attack-discovery-agent-builder: {}

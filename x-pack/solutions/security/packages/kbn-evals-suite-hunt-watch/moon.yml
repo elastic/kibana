@@ -18,6 +18,7 @@ project:
   sourceRoot: x-pack/solutions/security/packages/kbn-evals-suite-hunt-watch
 dependsOn:
   - '@kbn/evals'
+  - '@kbn/kbn-client'
   - '@kbn/tooling-log'
   - '@kbn/workflows'
   - '@kbn/core'
