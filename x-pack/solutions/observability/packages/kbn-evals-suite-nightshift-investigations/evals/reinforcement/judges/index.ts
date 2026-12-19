@@ -22,17 +22,59 @@ import {
   submissionsForTree,
   submissionsForTrees,
 } from '../arguments';
+import {
+  checkCausalPathDeclared,
+  checkMergesDeclared,
+  checkReinforcementDetected,
+  checkStructurePreserved,
+  checkWellFormedTrees,
+  gradedTrees,
+} from '../checks';
+import type { CheckContext, CheckResult } from '../checks';
 import type { ReinforcementTaskOutput } from '../types';
 
 export const SUBMIT_ARGUMENTS_EVALUATOR = 'submit_arguments_consistent';
 export const MERGED_NODES_EVALUATOR = 'merged_nodes_and_paths';
+export const WELL_FORMED_TREES_EVALUATOR = 'well_formed_trees';
+export const CAUSAL_PATH_DECLARED_EVALUATOR = 'causal_path_declared';
+export const STRUCTURE_PRESERVED_EVALUATOR = 'structure_preserved';
+export const REINFORCEMENT_DETECTED_EVALUATOR = 'reinforcement_detected';
+export const MERGES_DECLARED_EVALUATOR = 'merges_declared';
+
+/** The #573 prompt checks and the merge gate; every scored run must pass each one. */
+export const PROMPT_CHECK_EVALUATORS = [
+  WELL_FORMED_TREES_EVALUATOR,
+  CAUSAL_PATH_DECLARED_EVALUATOR,
+  STRUCTURE_PRESERVED_EVALUATOR,
+  REINFORCEMENT_DETECTED_EVALUATOR,
+  MERGES_DECLARED_EVALUATOR,
+] as const;
 
 interface ReinforcementEvalExample {
-  input: { question: string; response?: string; prior_tree?: { tree_id?: string } };
-  metadata?: { case_id?: string; require_merge?: boolean };
+  input: {
+    question: string;
+    response?: string;
+    prior_tree?: { tree_id?: string };
+    follow_up?: { causal_confirmed: boolean };
+  };
+  metadata?: { case_id?: string; require_merge?: boolean; causal_end_node_ids?: string[] };
 }
 
 type ReinforcementEvaluator = Evaluator<ReinforcementEvalExample, ReinforcementTaskOutput>;
+
+const responseOf = (
+  input: ReinforcementEvalExample['input'],
+  output: ReinforcementTaskOutput
+): string => output.response || input.response || '';
+
+/** The round's causal verdict: what the task recorded, else the follow-up input, else the response. */
+const causalConfirmedFor = (
+  input: ReinforcementEvalExample['input'],
+  output: ReinforcementTaskOutput
+): boolean =>
+  output.causal_confirmed ??
+  input.follow_up?.causal_confirmed ??
+  confirmsCause(responseOf(input, output));
 
 const scoreTool = { function: 'score' } as ToolChoice;
 
@@ -44,6 +86,7 @@ const judgePrompt = createPrompt({
     z.object({
       question: z.string(),
       response: z.string(),
+      causal_confirmed: z.string(),
       prior_tree: z.string(),
       submitted_tree: z.string(),
       arguments: z.string(),
@@ -55,16 +98,19 @@ const judgePrompt = createPrompt({
       mustache: {
         template: `You grade the decision-tree reinforcement submits for a round.
 
-The agent was given an investigation round and the prior tree. It may edit the tree and must call the submit tool, sometimes more than once. You get its calls in order, and the submitted tree shows what was saved. When the round touched several trees, the calls are keyed by tree id, matching the tree headings. A merge or causal_path counts from any call the submitted tree reflects, and a later call without one does not undo it. Each call has:
+The agent was given an investigation round and the prior tree, or no tree when it had to create one. It may edit the tree and must call the submit tool, sometimes more than once. You get its calls in order, and the submitted tree shows what was saved. When the round touched several trees, the calls are keyed by tree id, matching the tree headings. A merge or causal_path counts from any call the submitted tree reflects, and a later call without one does not undo it. Each call has:
 - symptom_trees[].merged_nodes: nodes it folded together. from nodes should be near-duplicates it removed. into is the node that absorbed them. An empty list means it merged nothing.
 - traversals[].visited_path: node ids the investigation followed, in order. An object {"id","condition"} is used only when several edges join the previous node to that one.
-- traversals[].causal_path: the same walk from the symptom to the confirmed end. Empty when the response does not confirm a cause. Those edges should be the ones marked taken in the submitted tree.
+- traversals[].causal_path: the walk from the symptom node to the end node of the confirmed cause. Empty when the round confirms no cause.
 
-Score how well the arguments match the round:
-- arguments_ok: paths exist for the right reason, and causal_path is present only when the response confirms a cause.
+Edge labels carry no marks. Ignore any ✅ in a tree: it is an older mark with no meaning.
+
+Judge three things:
+- arguments_ok: paths exist for the right reason, and causal_path is present only when the round confirms a cause.
 - merges_ok: declared merges collapse nodes that mean the same thing, and a near-duplicate that the round shows is the same event is not left as two causes. Empty merges are correct when nothing overlapped.
+- causal_path_ok: when the round confirms a cause, causal_path runs through the steps that established it to the end node naming that cause, not through a branch the evidence ruled out. When it confirms no cause, every causal_path is empty.
 
-Score 1 when both are ok, 0.5 when one is ok, 0 when neither is. Cite the node ids you used.`,
+Cite the node ids you used.`,
       },
     },
     template: {
@@ -74,6 +120,9 @@ Score 1 when both are ok, 0.5 when one is ok, 0 when neither is. Cite the node i
 
 ## Investigator response
 {{{response}}}
+
+## Root cause confirmed this round
+{{{causal_confirmed}}}
 
 ## Prior tree
 {{{prior_tree}}}
@@ -89,16 +138,17 @@ Call the score tool.`,
     },
     tools: {
       score: {
-        description: 'Return whether the paths and merged nodes match the investigation.',
+        description:
+          'Return whether the paths, merged nodes and causal path match the investigation.',
         schema: {
           type: 'object',
           properties: {
-            score: { type: 'number', description: '1, 0.5, or 0.' },
             arguments_ok: { type: 'boolean' },
             merges_ok: { type: 'boolean' },
+            causal_path_ok: { type: 'boolean' },
             reasoning: { type: 'string' },
           },
-          required: ['score', 'arguments_ok', 'merges_ok', 'reasoning'],
+          required: ['arguments_ok', 'merges_ok', 'causal_path_ok', 'reasoning'],
         },
       },
     },
@@ -113,16 +163,9 @@ export const submitArgumentsEvaluator: ReinforcementEvaluator = {
     if (output.execution_error) {
       return { score: 0, explanation: output.execution_error };
     }
-    const response = output.response || input.response || '';
-    const trees: NonNullable<ReinforcementTaskOutput['trees']> = output.trees?.length
-      ? output.trees
-      : [
-          {
-            tree_id: output.tree_id,
-            prior_mermaid: output.prior_mermaid,
-            submitted_mermaid: output.submitted_mermaid,
-          },
-        ];
+    const response = responseOf(input, output);
+    const confirmed = causalConfirmedFor(input, output);
+    const trees = gradedTrees(output);
     // The round's merge and causal-path rules describe the seeded tree, not every tree it visited.
     const graded = trees.map((tree) => {
       const seeded = isSeededTree(input.prior_tree?.tree_id, tree.tree_id);
@@ -133,12 +176,24 @@ export const submitArgumentsEvaluator: ReinforcementEvaluator = {
         response,
         requireMerge: seeded && metadata?.require_merge === true,
         requireCausalPath: seeded,
+        causalConfirmed: confirmed,
         written: tree.written,
         reinforced: tree.reinforced,
       });
     });
-    // A live run seeds no tree, so a confirmed cause must reinforce some tree it named.
-    if (!input.prior_tree?.tree_id && confirmsCause(response)) {
+    if (trees.length === 0) {
+      graded.push(
+        gradeSubmissions({
+          submissions: output.submissions,
+          prior: undefined,
+          submitted: undefined,
+          response,
+          causalConfirmed: confirmed,
+        })
+      );
+    }
+    // A round with no seed creates trees, so a confirmed cause must reinforce some tree it named.
+    if (!input.prior_tree?.tree_id && confirmed) {
       const causal = trees.some((tree) =>
         reinforcesTree(
           submissionsForTree(output.submissions, tree.tree_id),
@@ -149,7 +204,7 @@ export const submitArgumentsEvaluator: ReinforcementEvaluator = {
       if (!causal) {
         graded.push({
           score: 0,
-          explanation: 'The response confirms a cause, but the run reinforced no tree.',
+          explanation: 'The round confirms a cause, but the run reinforced no tree.',
         });
       }
     }
@@ -166,6 +221,49 @@ export const submitArgumentsEvaluator: ReinforcementEvaluator = {
     };
   },
 };
+
+const checkEvaluator = (
+  name: string,
+  check: (context: CheckContext) => CheckResult,
+  { onlyWhenMergeRequired = false }: { onlyWhenMergeRequired?: boolean } = {}
+): ReinforcementEvaluator => ({
+  name,
+  kind: 'CODE',
+  direction: 'maximize',
+  evaluate: async ({ input, output, metadata }) => {
+    // An unfinished run is already a miss on the submit-arguments rate; it says nothing here.
+    if (output.execution_error) {
+      return { score: null, label: 'not_run', explanation: output.execution_error };
+    }
+    if (onlyWhenMergeRequired && metadata?.require_merge !== true) {
+      return { score: null, label: 'not_run', explanation: 'The round requires no merge.' };
+    }
+    const { score, explanation } = check({
+      output,
+      seededTreeId: input.prior_tree?.tree_id,
+      causalConfirmed: causalConfirmedFor(input, output),
+      causalEndNodeIds: metadata?.causal_end_node_ids,
+    });
+    return {
+      score,
+      label: score === 1 ? 'pass' : 'fail',
+      explanation,
+      metadata: { case_id: metadata?.case_id },
+    };
+  },
+});
+
+/**
+ * Code evaluators for the four #573 micro-evals on the causal path and the tree structure, plus
+ * the merge a `require_merge` round must declare.
+ */
+export const promptCheckEvaluators: ReinforcementEvaluator[] = [
+  checkEvaluator(WELL_FORMED_TREES_EVALUATOR, checkWellFormedTrees),
+  checkEvaluator(CAUSAL_PATH_DECLARED_EVALUATOR, checkCausalPathDeclared),
+  checkEvaluator(STRUCTURE_PRESERVED_EVALUATOR, checkStructurePreserved),
+  checkEvaluator(REINFORCEMENT_DETECTED_EVALUATOR, checkReinforcementDetected),
+  checkEvaluator(MERGES_DECLARED_EVALUATOR, checkMergesDeclared, { onlyWhenMergeRequired: true }),
+];
 
 interface JudgeDeps {
   inferenceClient: BoundInferenceClient;
@@ -212,7 +310,7 @@ export const judgeInputs = (
   }
   const treeId = trees[0]?.tree_id ?? (output.tree_id || seededId);
   return {
-    priorTree: output.prior_mermaid,
+    priorTree: output.prior_mermaid ?? '',
     submittedTree: output.submitted_mermaid ?? '',
     calls: submissionsForTrees(output.submissions, treeId ? [treeId] : []),
   };
@@ -246,8 +344,9 @@ export const createMergedNodesEvaluator = ({
               prompt: judgePrompt,
               input: {
                 question: input.question,
-                response: output.response || input.response || '',
-                prior_tree: priorTree,
+                response: responseOf(input, output),
+                causal_confirmed: causalConfirmedFor(input, output) ? 'yes' : 'no',
+                prior_tree: priorTree || '(none: the round created a new tree)',
                 submitted_tree: submittedTree,
                 arguments: JSON.stringify(calls),
               },
@@ -256,10 +355,10 @@ export const createMergedNodesEvaluator = ({
             const toolCall = response.toolCalls[0];
             if (!toolCall) throw new Error('No tool call returned by the merged-nodes judge');
             return toolCall.function.arguments as {
-              score: number;
-              arguments_ok: boolean;
-              merges_ok: boolean;
-              reasoning: string;
+              arguments_ok?: boolean;
+              merges_ok?: boolean;
+              causal_path_ok?: boolean;
+              reasoning?: string;
             };
           },
           {
@@ -272,12 +371,19 @@ export const createMergedNodesEvaluator = ({
           }
         )
     );
-    const score = Math.max(0, Math.min(1, judged.score));
+    // The score is the share of passed criteria, not a number the model picks.
+    const verdicts = {
+      arguments_ok: judged.arguments_ok === true,
+      merges_ok: judged.merges_ok === true,
+      causal_path_ok: judged.causal_path_ok === true,
+    };
+    const values = Object.values(verdicts);
+    const passed = values.filter(Boolean).length;
     return {
-      score,
-      label: judged.merges_ok && judged.arguments_ok ? 'pass' : 'fail',
-      explanation: judged.reasoning,
-      metadata: { arguments_ok: judged.arguments_ok, merges_ok: judged.merges_ok },
+      score: passed / values.length,
+      label: passed === values.length ? 'pass' : 'fail',
+      explanation: judged.reasoning ?? '',
+      metadata: verdicts,
     };
   },
 });

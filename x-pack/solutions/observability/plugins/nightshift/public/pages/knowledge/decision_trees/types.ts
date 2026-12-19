@@ -5,7 +5,12 @@
  * 2.0.
  */
 
-import type { DecisionTreeDiff, LearningRecord } from '@kbn/nightshift-decision-trees';
+import type {
+  DecisionEdgeCounts,
+  DecisionTreeCounts,
+  DecisionTreeDiff,
+  LearningRecord,
+} from '@kbn/nightshift-decision-trees';
 
 /**
  * Client mirrors of the decision-tree route responses. Kept local, like the Wiki types, so the
@@ -17,6 +22,11 @@ export const DECISION_TREE_STATUSES = ['established', 'tentative', 'archived'] a
 export type DecisionTreeStatus = (typeof DECISION_TREE_STATUSES)[number];
 
 export type DecisionTreeStatusFilter = 'all' | DecisionTreeStatus;
+
+export type DecisionTreeEdgeRef = Pick<
+  DecisionEdgeCounts,
+  'source_node_id' | 'target_node_id' | 'condition'
+>;
 
 export interface DecisionTreeSummary {
   tree_id: string;
@@ -35,6 +45,7 @@ export interface DecisionTreeDetail extends DecisionTreeSummary {
   mermaid: string;
   evidence_gatherer_metadata: string[];
   learnings: LearningRecord[];
+  counts: DecisionTreeCounts;
 }
 
 export interface DecisionTreeVersionSummary {
@@ -54,6 +65,9 @@ export interface DecisionTreeVersionDetail extends DecisionTreeVersionSummary {
   mermaid: string;
   evidence_gatherer_metadata: string[];
   learnings: LearningRecord[];
+  counts: DecisionTreeCounts;
+  /** Edges this version's reinforcement confirmed as causal. */
+  edges_reinforced: DecisionTreeEdgeRef[];
   diff?: DecisionTreeDiff;
 }
 

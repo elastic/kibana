@@ -532,42 +532,49 @@ or path the rules leave out.
 
 ## Reinforcement micro-eval
 
-`NIGHTSHIFT_DATASETS=reinforcement` replays four Customer-0 rounds through the reinforcement
-agent (`system-nightshift-agent-optimize`). Each round seeds its prior tree and includes the
-investigator's view of that file, so the agent merges into an existing tree instead of creating one.
-The run is started with `replay: true` under a fresh synthetic conversation id, so the reinforcement
-step builds the round from the supplied tool calls and results instead of reading a conversation.
-Afterward the eval rolls back only the trees that replay owns: the seeded tree and every tree whose
-commit or counts carry its conversation id. A tree another investigation writes in the same space
-meanwhile is left alone, even when a submit named it.
-The first prior tree has both "Pod restarted" and "Pod deleted" for one pod-loss event, and the LLM
-judge scores whether the agent folds them. No committed round sets `metadata.require_merge` yet,
-which would make an empty `merged_nodes` list score 0, because the prompt doesn't ask for merges. The question and conclusion are the published
-`customer0-eql-slo-burn-rate-2026-09-14` label. The gateway and proxy rounds are the two symptoms
-that label names. The fourth round is a proxy round that confirms no cause, so a causal path on it
-scores 0. It is not part of the label. Each `view_file` result is the prior tree, and each sandbox
-command is an ES|QL query. In the first three rounds its rows restate the label. The rounds are not
-a captured cluster transcript.
+`NIGHTSHIFT_DATASETS=reinforcement` replays seven Customer-0 rounds through the reinforcement
+agent (`system-nightshift-agent-optimize`). The run is started with `replay: true` under a fresh
+synthetic conversation id, so the reinforcement step builds the round from the supplied tool calls
+and results instead of reading a conversation. Afterward the eval rolls back only what that replay
+owns: the seeded tree, every tree whose commit or counts carry its conversation id, and every
+learning stamped with that id. A tree another investigation writes in the same space meanwhile is
+left alone, even when a submit named it.
 
-A code evaluator checks that the submit includes a traversal for each tree it names, that the visit
-path is non-empty and resolves on the submitted tree, that a causal path is present only when the
-investigator response confirms a cause and those edges carry ✅, and that declared `merged_nodes`
-agree with the tree before the run and the tree after it. Whether the run wrote and reinforced a tree comes
-from its stored head: the run wrote it, and reinforced an edge after it started. So a tree the run
-never wrote fails, a rejected submit does not count, and a later submit without a causal path does
-not undo an earlier one. Paths are read from the last submit that walked the tree, and a merge or
-causal path from an earlier submit is checked against the submitted tree too. An LLM judge scores
-whether those merges and paths match the investigation. It gets every submit, keyed by tree id
-when the round touched several trees. A run passes when its reinforce step finishes with a code score
-of 1, and the spec fails when fewer than 75% of runs pass: one miss in four replays passes, two
-fail. A replay that throws is a failed run rather than a failed experiment. A failed rollback
-also fails the spec outright once the scores are recorded, since it leaves trees for later
-replays. It is not part of an unset or `all` run: selecting it exports
-`NIGHTSHIFT_DECISION_TREES`, which enables decision trees without turning Wiki on. It cannot be
-combined with other dataset ids or with `NIGHTSHIFT_KNOWLEDGE`. Restart Scout when switching to or
-from it. Each example's trace is the reinforcement agent's Agent Builder trace, which shows the system prompt and the submit tool schema. It is not the eval task span.
-The system prompt does not yet ask the agent to report traversals; those fields are on the submit
-tool. Asking for them in the prompt is a follow-up.
+The first three rounds restate the published `customer0-eql-slo-burn-rate-2026-09-14` label; the
+other four are reduced rounds written for the micro-eval. Each `view_file` result is the prior tree
+and each sandbox command is an ES|QL query; they are not a captured cluster transcript.
+
+- Four first rounds merge into a seeded tree. The first tree has both "Pod restarted" and "Pod
+  deleted" for one pod-loss event, so that round sets `metadata.require_merge` and an empty
+  `merged_nodes` scores 0. The gateway and proxy rounds are the two symptoms the label names. The
+  fourth is a proxy round that confirms no cause.
+- Two follow-up rounds set `follow_up.causal_confirmed`, which the replay passes as
+  `replay_causal_confirmed` so the round runs as a follow-up with that causal verdict instead of
+  the LLM check. The confirmed one gets the reinforce script on a gateway tree with branches it
+  does not walk; the unconfirmed one gets the extend script.
+- One first round seeds no tree and confirms no cause, so the agent creates a tree with no causal path.
+
+A round confirms a cause when its follow-up verdict says so, or, on a first round, when the
+investigator response marks a hypothesis `confirmed`. Seven evaluators grade each run:
+
+| Evaluator | Checks | Pass bar |
+| --- | --- | --- |
+| `submit_arguments_consistent` (code) | The submit has a traversal for each tree it names, the paths resolve, and declared `merged_nodes` agree with the two trees. The run must have written each tree it names, and reinforced it only when the round confirms a cause; both come from the stored head, so a rejected submit doesn't count and a later submit without a causal path doesn't undo an earlier one. Paths come from the last submit that walked the tree, and an earlier merge or causal path counts when the submitted tree reflects it. | At least 75% of runs. A model still slips on a long submit now and then; unfinished runs count as misses. |
+| `well_formed_trees` (code) | Every graded tree parses, and every tree the round created or edited has a symptom, evidence, decision and end node. The submit tool strips ✅ from edge labels before it saves, so no evaluator grades ✅. | Every scored run. These four are the #573 acceptance checks for the prompt. |
+| `causal_path_declared` (code) | On the seeded tree, or any written tree when none was seeded: a confirmed round gives a causal path from a symptom to an end node whose every step is an edge of the tree, ending at the round's `causal_end_node_ids` or at an end node the run added; an unconfirmed round gives no causal path on any tree. | Every scored run. |
+| `structure_preserved` (code) | Every node of the seeded tree that the round did not walk or merge keeps its id, type, and label, and every edge keeps its nodes and condition, moved through the merges the submitted tree carries out. Edges a merge moves onto one node pair may be combined under a new condition. An edge the round walked may be relabelled when it is the only edge between its nodes, or gain verified steps when the branch still reaches its old target. | Every scored run. |
+| `reinforcement_detected` (code) | A confirmed round on a seeded tree is applied as a `reinforce` write; a round that confirms no cause reinforces no tree. | Every scored run. |
+| `merges_declared` (code) | On a `require_merge` round, the last submit naming the seeded tree declares a `merged_nodes` entry with `from` and `into` set. Other rounds are unscored. | Every scored run. A round that must fold duplicates fails on an empty merge, not only through the submit rate. |
+| `merged_nodes_and_paths` (LLM) | Whether the paths, the merges and the causal path fit the investigation, judged from every submit (keyed by tree id when the round touched several trees). The score is the share of its three verdicts that pass. | Mean of at least 0.75. An LLM grade is noisier than the code checks. |
+
+A run that throws is a failed run rather than a failed experiment. The four prompt checks and
+`merges_declared` leave it unscored (`not_run`), since the submit rate already counts it. A failed rollback fails the spec
+outright once the scores are recorded, since it leaves trees for later replays. The micro-eval is
+not part of an unset or `all` run: selecting it exports `NIGHTSHIFT_DECISION_TREES`, which enables
+decision trees without turning Wiki on. It cannot be combined with other dataset ids or with
+`NIGHTSHIFT_KNOWLEDGE`. Restart Scout when switching to or from it. Each example's trace is the
+reinforcement agent's Agent Builder trace, which shows the system prompt and the submit tool schema.
+It is not the eval task span.
 
 ```bash
 NIGHTSHIFT_DATASETS=reinforcement \
@@ -589,10 +596,10 @@ defaults to 3). That grades the optimize submit the investigation already produc
 
 To replay a private export of full rounds instead, set `NIGHTSHIFT_REINFORCEMENT_TRACES_FILE` to a
 JSON file `{"examples":[...]}` whose examples carry `input.question`, `input.response`,
-`input.tool_calls`, `input.tool_results`, `input.prior_tree`, and `metadata.case_id`. Set
-`metadata.require_merge` when that round must fold nodes. A missing traversal, an empty visit path,
-a causal path that disagrees with the response, or a merge that does not match the two trees scores
-0. The judge's explanation is what shows whether the arguments and merged nodes look right.
+`input.tool_calls`, `input.tool_results`, and `metadata.case_id`. Add `input.prior_tree` to seed a
+tree, `input.follow_up` to replay a follow-up, `metadata.require_merge` when that round must
+fold nodes, and `metadata.causal_end_node_ids` to name the prior tree's end nodes that hold a
+confirmed cause. The same evaluators and pass bars apply.
 
 ## Knowledge switches
 
