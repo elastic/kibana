@@ -34,15 +34,16 @@ import {
   mixParamsWithGlobalParams,
 } from '../synthetics_service/formatters/public_formatters/format_configs';
 import {
-  getParamsForSpace,
+  getParamsForSpaces,
   monitorUsesGlobalParams,
 } from '../synthetics_service/formatters/param_utils';
 
 /** A formatted monitor config with the params its fields resolve against. */
 interface SyncConfig {
   config: HeartbeatConfig;
-  /** The space's global params merged with the monitor's own params, monitor wins. */
+  /** The monitor spaces' global params merged with the monitor's own params, monitor wins. */
   globalParams: Record<string, string>;
+  spaces?: readonly string[];
 }
 
 /** What is needed to strip a deleted maintenance window from a monitor saved object. */
@@ -256,11 +257,13 @@ export class DeployPrivateLocationMonitors {
     encryptedSavedObjects,
     soClient,
     spaceIdToSync,
+    spaceIdsToSync,
     modifiedParamKeys,
     privateLocationId,
   }: {
     privateLocationId?: string;
     spaceIdToSync?: string;
+    spaceIdsToSync?: string[];
     soClient: SavedObjectsClientContract;
     allPrivateLocations: PrivateLocationAttributes[];
     encryptedSavedObjects: EncryptedSavedObjectsPluginStart;
@@ -277,6 +280,7 @@ export class DeployPrivateLocationMonitors {
         soClient,
         privateLocationId,
         spaceId: spaceIdToSync,
+        spaceIds: spaceIdsToSync,
         modifiedParamKeys,
       });
 
@@ -323,6 +327,7 @@ export class DeployPrivateLocationMonitors {
   }) {
     const { privateLocationAPI } = this.syntheticsMonitorClient;
     const failedCreatesBySpace: FailedCreatesBySpace[] = [];
+    let firstError: unknown;
 
     for (const spaceId of monitorSpaceIds) {
       const privateConfigs: Array<SyncConfig> = [];
@@ -335,7 +340,12 @@ export class DeployPrivateLocationMonitors {
         const { privateLocations } = this.parseLocations(syncConfig.config);
 
         if (privateLocations.length > 0) {
-          privateConfigs.push(syncConfig);
+          privateConfigs.push({
+            ...syncConfig,
+            spaces:
+              syncConfig.spaces ??
+              (syncConfig.config.spaces?.length ? syncConfig.config.spaces : [spaceId]),
+          });
         }
       }
       if (privateConfigs.length > 0) {
@@ -344,20 +354,34 @@ export class DeployPrivateLocationMonitors {
             `monitors: [${privateConfigs.map(({ config }) => config.id).join(', ')}]`
         );
 
-        const result = await privateLocationAPI.editMonitors(
-          privateConfigs,
-          allPrivateLocations,
-          spaceId,
-          maintenanceWindows,
-          deferredBumps
-        );
+        try {
+          // Keep the logical `spaceId` (including `*`) here so Vault connection
+          // resolution stays isolated; PackagePolicyService maps `*` to `default`
+          // solely for Fleet saved-object writes.
+          const result = await privateLocationAPI.editMonitors(
+            privateConfigs,
+            allPrivateLocations,
+            spaceId,
+            maintenanceWindows,
+            deferredBumps
+          );
 
-        if (result?.failedCreates && result.failedCreates.length > 0) {
-          failedCreatesBySpace.push({ spaceId, count: result.failedCreates.length });
-        }
+          if (result?.failedCreates && result.failedCreates.length > 0) {
+            failedCreatesBySpace.push({ spaceId, count: result.failedCreates.length });
+          }
 
-        if (result?.failedUpdates && result.failedUpdates.length > 0) {
-          this.serverSetup.logger.error(formatFailedUpdates(spaceId, result.failedUpdates));
+          if (result?.failedUpdates && result.failedUpdates.length > 0) {
+            this.serverSetup.logger.error(formatFailedUpdates(spaceId, result.failedUpdates));
+          }
+        } catch (error) {
+          this.serverSetup.logger.error(
+            `[DeployPrivateLocationMonitors] Failed to sync private configs for spaceId ${spaceId}: ${
+              error instanceof Error ? error.message : String(error)
+            }`
+          );
+          if (firstError === undefined) {
+            firstError = error;
+          }
         }
       } else {
         this.debugLog(`No privateConfigs to sync for spaceId: ${spaceId}`);
@@ -372,6 +396,10 @@ export class DeployPrivateLocationMonitors {
       this.serverSetup.logger.error(formatFailedCreates(failedCreatesBySpace));
     }
 
+    if (firstError !== undefined) {
+      throw firstError;
+    }
+
     return failedCreatesBySpace;
   }
 
@@ -379,24 +407,34 @@ export class DeployPrivateLocationMonitors {
     soClient,
     encryptedSavedObjects,
     spaceId = ALL_SPACES_ID,
+    spaceIds,
     modifiedParamKeys,
     privateLocationId,
   }: {
     soClient: SavedObjectsClientContract;
     encryptedSavedObjects: EncryptedSavedObjectsPluginStart;
     spaceId?: string;
+    spaceIds?: string[];
     modifiedParamKeys?: string[];
     privateLocationId?: string;
   }) {
-    const paramsBySpacePromise = this.syntheticsMonitorClient.getSyntheticsParams({ spaceId });
-    const maintenanceWindowsPromise = this.syntheticsMonitorClient.getMaintenanceWindows(spaceId);
+    const targetSpaces = spaceIds?.length ? [...new Set(spaceIds)] : [spaceId];
+    // Multi-space monitors matched in `targetSpaces` can reference params or
+    // maintenance windows belonging to their other spaces, so load both across
+    // all spaces before resolving per monitor.
+    const paramsBySpacePromise = this.syntheticsMonitorClient.getSyntheticsParams({
+      spaceId: ALL_SPACES_ID,
+    });
+    const maintenanceWindowsPromise =
+      this.syntheticsMonitorClient.getMaintenanceWindows(ALL_SPACES_ID);
     const monitorConfigRepository = new MonitorConfigRepository(
       soClient,
       encryptedSavedObjects.getClient()
     );
 
     const monitorsPromise = monitorConfigRepository.findDecryptedMonitors({
-      spaceId,
+      ...(targetSpaces.length === 1 ? { spaceId: targetSpaces[0] } : {}),
+      spaceIds: targetSpaces,
       ...(privateLocationId && {
         filter: `${syntheticsMonitorAttributes}.locations.id:"${privateLocationId}"`,
       }),
@@ -434,8 +472,9 @@ export class DeployPrivateLocationMonitors {
     let skippedMonitorsCount = 0;
 
     for (const monitor of monitors) {
-      const spaceId = monitor.namespaces?.[0];
-      if (!spaceId) {
+      const monitorSpaces = monitor.namespaces;
+      const spaceId = monitorSpaces?.[0];
+      if (!spaceId || !monitorSpaces) {
         continue;
       }
 
@@ -450,7 +489,7 @@ export class DeployPrivateLocationMonitors {
       // Lightweight monitors only get their params through `globalParams`, so keep the
       // merged map: dropping it leaves `${key}` unresolved for monitor-level params.
       const { str: paramsString, params } = mixParamsWithGlobalParams(
-        getParamsForSpace(paramsBySpace, spaceId),
+        getParamsForSpaces(paramsBySpace, monitorSpaces),
         normalizedMonitor
       );
 
@@ -469,6 +508,7 @@ export class DeployPrivateLocationMonitors {
           paramsString
         ),
         globalParams: params,
+        spaces: monitorSpaces,
       });
     }
 

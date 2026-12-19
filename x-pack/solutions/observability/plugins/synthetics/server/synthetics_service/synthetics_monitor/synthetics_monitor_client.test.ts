@@ -416,5 +416,267 @@ describe('SyntheticsMonitorClient', () => {
 
       expect(result).toBeUndefined();
     });
+
+    it('resolves params across trusted saved monitor namespaces (test_now_monitor)', async () => {
+      const multiSpaceServer = {
+        ...serverMock,
+        encryptedSavedObjects: mockEncryptedSO({
+          params: [
+            { attributes: { key: 'def_key', value: 'def_val' }, namespaces: ['default'] },
+            { attributes: { key: 's1_key', value: 's1_val' }, namespaces: ['space1'] },
+            { attributes: { key: 's2_key', value: 's2_val' }, namespaces: ['space2'] },
+            { attributes: { key: 'global_key', value: 'global_val' }, namespaces: ['*'] },
+          ],
+        }),
+      } as unknown as SyntheticsServerSetup;
+      const client = new SyntheticsMonitorClient(serviceManagedLocations, multiSpaceServer);
+      const createPackagePolicies = jest.fn().mockResolvedValue({ created: [], failed: [] });
+      client.privateLocationAPI.createPackagePolicies = createPackagePolicies;
+      serviceManagedLocations.runMonitorOnce = jest.fn().mockResolvedValue(undefined);
+
+      const browserMonitor = {
+        ...monitor,
+        type: 'browser',
+        locations: [{ ...privateLocations[0] }],
+        spaces: ['default', 'space1'],
+      } as unknown as MonitorFields;
+
+      await client.testNowConfigs(
+        {
+          monitor: browserMonitor,
+          id: 'mon-a',
+          testRunId: 'run-1',
+          namespaces: ['default', 'space1'],
+        },
+        privateLocations,
+        'default'
+      );
+
+      const [configs] = createPackagePolicies.mock.calls[0];
+      expect(JSON.parse(configs[0].config.params)).toEqual({
+        def_key: 'def_val',
+        s1_key: 's1_val',
+        global_key: 'global_val',
+      });
+      expect(configs[0].globalParams).toEqual({
+        def_key: 'def_val',
+        s1_key: 's1_val',
+        global_key: 'global_val',
+      });
+    });
+
+    it('restricts run-once (untrusted draft without namespaces) to the active request space', async () => {
+      const multiSpaceServer = {
+        ...serverMock,
+        encryptedSavedObjects: mockEncryptedSO({
+          params: [
+            { attributes: { key: 'def_key', value: 'def_val' }, namespaces: ['default'] },
+            { attributes: { key: 'secret_other_space', value: 'leaked!' }, namespaces: ['space1'] },
+            { attributes: { key: 'global_key', value: 'global_val' }, namespaces: ['*'] },
+          ],
+        }),
+      } as unknown as SyntheticsServerSetup;
+      const client = new SyntheticsMonitorClient(serviceManagedLocations, multiSpaceServer);
+      const createPackagePolicies = jest.fn().mockResolvedValue({ created: [], failed: [] });
+      client.privateLocationAPI.createPackagePolicies = createPackagePolicies;
+      serviceManagedLocations.runMonitorOnce = jest.fn().mockResolvedValue(undefined);
+
+      const untrustedDraft = {
+        ...monitor,
+        type: 'browser',
+        locations: [{ ...privateLocations[0] }],
+        // User-supplied draft claims access to space1, but caller only checked default
+        spaces: ['default', 'space1'],
+      } as unknown as MonitorFields;
+
+      await client.testNowConfigs(
+        { monitor: untrustedDraft, id: 'draft-1', testRunId: 'run-2' },
+        privateLocations,
+        'default',
+        true
+      );
+
+      const [configs] = createPackagePolicies.mock.calls[0];
+      expect(JSON.parse(configs[0].config.params)).toEqual({
+        def_key: 'def_val',
+        global_key: 'global_val',
+      });
+      expect(configs[0].globalParams).not.toHaveProperty('secret_other_space');
+    });
+  });
+
+  describe('multi-space global param resolution', () => {
+    const buildMultiSpaceClient = () => {
+      const multiSpaceServer = {
+        ...serverMock,
+        encryptedSavedObjects: mockEncryptedSO({
+          params: [
+            { attributes: { key: 'def_key', value: 'def_val' }, namespaces: ['default'] },
+            { attributes: { key: 's1_key', value: 's1_val' }, namespaces: ['space1'] },
+            { attributes: { key: 's2_key', value: 's2_val' }, namespaces: ['space2'] },
+            { attributes: { key: 'global_key', value: 'global_val' }, namespaces: ['*'] },
+          ],
+        }),
+      } as unknown as SyntheticsServerSetup;
+      const client = new SyntheticsMonitorClient(serviceManagedLocations, multiSpaceServer);
+      client.getMaintenanceWindows = jest.fn().mockResolvedValue([]);
+      return client;
+    };
+
+    it('resolves params across all spaces of a monitor on addMonitors', async () => {
+      const client = buildMultiSpaceClient();
+      const createPackagePolicies = jest.fn().mockResolvedValue({ created: [], failed: [] });
+      client.privateLocationAPI.createPackagePolicies = createPackagePolicies;
+      serviceManagedLocations.addMonitors = jest.fn().mockResolvedValue(undefined);
+
+      const browserMonitor = {
+        ...monitor,
+        type: 'browser',
+        locations: [{ ...privateLocations[0] }],
+        spaces: ['default', 'space1'],
+      } as unknown as MonitorFields;
+
+      await client.addMonitors(
+        [{ monitor: browserMonitor, id: 'mon-a' }],
+        privateLocations,
+        'default'
+      );
+
+      const [configs] = createPackagePolicies.mock.calls[0];
+      expect(JSON.parse(configs[0].config.params)).toEqual({
+        def_key: 'def_val',
+        s1_key: 's1_val',
+        global_key: 'global_val',
+      });
+      expect(configs[0].globalParams).toEqual({
+        def_key: 'def_val',
+        s1_key: 's1_val',
+        global_key: 'global_val',
+      });
+    });
+
+    it('resolves per-monitor params across each monitors spaces on batch editMonitors and isolates (*) monitors', async () => {
+      const client = buildMultiSpaceClient();
+      const editMonitors = jest.fn().mockResolvedValue({ failedUpdates: [] });
+      client.privateLocationAPI.editMonitors = editMonitors;
+      serviceManagedLocations.editMonitors = jest.fn().mockResolvedValue(undefined);
+
+      const monitorA = {
+        ...monitor,
+        id: 'mon-a',
+        type: 'browser',
+        locations: [{ ...privateLocations[0] }],
+        spaces: ['default', 'space1'],
+      } as unknown as MonitorFields;
+      const monitorB = {
+        ...monitor,
+        id: 'mon-b',
+        type: 'browser',
+        locations: [{ ...privateLocations[0] }],
+        // spaces omitted on payload: should fall back to decryptedPreviousMonitor.namespaces
+        spaces: undefined,
+      } as unknown as MonitorFields;
+      const monitorStar = {
+        ...monitor,
+        id: 'mon-star',
+        type: 'browser',
+        locations: [{ ...privateLocations[0] }],
+        spaces: ['*'],
+      } as unknown as MonitorFields;
+
+      await client.editMonitors(
+        [
+          {
+            monitor: monitorA,
+            id: 'mon-a',
+            decryptedPreviousMonitor: { ...previousMonitor, namespaces: ['default', 'space1'] },
+          },
+          {
+            monitor: monitorB,
+            id: 'mon-b',
+            decryptedPreviousMonitor: { ...previousMonitor, namespaces: ['default', 'space2'] },
+          },
+          {
+            monitor: monitorStar,
+            id: 'mon-star',
+            decryptedPreviousMonitor: { ...previousMonitor, namespaces: ['*'] },
+          },
+        ],
+        privateLocations,
+        'default'
+      );
+
+      const [sentConfigs] = editMonitors.mock.calls[0];
+      const byId = Object.fromEntries(sentConfigs.map((c: any) => [c.config.id, c]));
+
+      expect(JSON.parse(byId['mon-a'].config.params)).toEqual({
+        def_key: 'def_val',
+        s1_key: 's1_val',
+        global_key: 'global_val',
+      });
+      expect(JSON.parse(byId['mon-b'].config.params)).toEqual({
+        def_key: 'def_val',
+        s2_key: 's2_val',
+        global_key: 'global_val',
+      });
+      expect(JSON.parse(byId['mon-star'].config.params)).toEqual({
+        global_key: 'global_val',
+      });
+    });
+
+    it('resolves params across monitor namespaces on addPrivateLocationPackagePolicies', async () => {
+      const client = buildMultiSpaceClient();
+      const createPackagePolicies = jest.fn().mockResolvedValue({ created: [], failed: [] });
+      client.privateLocationAPI.createPackagePolicies = createPackagePolicies;
+
+      const browserMonitor = {
+        ...monitor,
+        type: 'browser',
+        locations: [{ ...privateLocations[0] }],
+      } as unknown as MonitorFields;
+
+      await client.addPrivateLocationPackagePolicies({
+        monitors: [{ monitor: browserMonitor, id: 'mon-a', namespaces: ['default', 'space1'] }],
+        locationId: privateLocations[0].id,
+        allPrivateLocations: privateLocations,
+        spaceId: 'default',
+      });
+
+      const [configs] = createPackagePolicies.mock.calls[0];
+      expect(JSON.parse(configs[0].config.params)).toEqual({
+        def_key: 'def_val',
+        s1_key: 's1_val',
+        global_key: 'global_val',
+      });
+    });
+
+    it('keeps inspectMonitor strictly scoped to the active request space to prevent secret exfiltration', async () => {
+      const client = buildMultiSpaceClient();
+      const inspectPackagePolicy = jest.fn().mockResolvedValue(null);
+      client.privateLocationAPI.inspectPackagePolicy = inspectPackagePolicy;
+      serviceManagedLocations.inspectMonitor = jest.fn().mockResolvedValue(null);
+
+      const browserMonitor = {
+        ...monitor,
+        type: 'browser',
+        locations: [{ ...privateLocations[0] }],
+        spaces: ['default', 'space1'],
+      } as unknown as MonitorFields;
+
+      await client.inspectMonitor(
+        { monitor: browserMonitor, id: 'mon-a' },
+        privateLocations,
+        'default',
+        false,
+        true
+      );
+
+      const [{ privateConfig }] = inspectPackagePolicy.mock.calls[0];
+      expect(JSON.parse(privateConfig.config.params)).toEqual({
+        def_key: 'def_val',
+        global_key: 'global_val',
+      });
+      expect(privateConfig.globalParams).not.toHaveProperty('s1_key');
+    });
   });
 });
