@@ -32,6 +32,7 @@ A link to a GitHub issue with the `failed-test` label is required. If none is pr
   - _Why it matters:_ custom server configurations are a common source of flakiness — they diverge from the configurations used by the broader test suite, so issues affecting only them won't surface elsewhere. They also tend to be less actively maintained.
 - **For Scout, which lane and neighbors shared servers with the failure?** Scout configs in the same Playwright lane share Kibana/Elasticsearch test servers — state can leak between configs. Map the job's `step_key` (e.g. `scout_test_lane_4`) to its config list by downloading `.scout/test_lane_loads.json` from the build's `Scout Test Run Builder` job (`step_key: build_scout_tests`). The same key is scheduled separately per `<arch>/<server-config>`; the job `name` (e.g. "Scout Lane #4 - stateful-classic / default") disambiguates the physical lane. Parallel configs (`parallel.playwright.config.ts`, `workers > 1`) also have multiple workers competing for the same servers, which can surface as transient timeouts under load.
   - _Why it matters:_ if the same neighbor configs and arch/server-config combo recur across failing builds, suspect lane pollution rather than a test bug. Resource pressure in parallel configs can look test-specific but isn't on its own a reason to drop `workers` to 1.
+  - A neighbor can leave work behind, not only data. The config that ran right before may have started server work that is still running, such as Fleet package installs. The first tests of the next config then time out and pass on retry. A test that fails before it touches any data doesn't rule this out.
 
 ### Inspect the failure artifacts
 
@@ -41,7 +42,7 @@ For every failure, try to retrieve:
 
 - **Screenshot at the failure point.** What is actually on the page? Is the awaited element present but the selector wrong? Is a loading indicator still visible? Is there an error toast or unexpected modal? Is the page blank (app crash) or on a different route than expected?
 - **DOM / HTML snapshot at the failure point.** Confirms whether the element the test was looking for actually existed in the DOM (selector issue vs. rendering issue vs. product missing the element entirely).
-- **Server logs.** Cross-reference the failure timestamp with any server errors — a 500 or unexpected warning is strong evidence of a product bug, not a test bug. Where these logs live depends on the runner (see **Where the Kibana & Elasticsearch logs live** below), and they are captured at **INFO level and above only**.
+- **Server logs.** Cross-reference the failure timestamp with any server errors — a 500 or unexpected warning is strong evidence of a product bug, not a test bug. Where these logs live depends on the runner (see **Where the Kibana & Elasticsearch logs live** below), and they are captured at **INFO level and above only**. When the first tests of a Scout config are slow or time out, also read what the servers were doing in the minutes before the test started, from every plugin and not only the routes the test calls.
 - **Full session trace** when the framework supports it (Scout / Playwright). Lets you scrub through every step, locator query, network call, and DOM snapshot.
 
 Things to specifically check in the artifacts before forming a root-cause hypothesis:
@@ -66,8 +67,10 @@ Some runs ship server logs, others don't — and they're **INFO+ only** (no `deb
 | Test type | Kibana logs | Elasticsearch logs |
 | --- | --- | --- |
 | **FTR** | In the test stdout (`target/test_failures/*.log`, `proc [kibana]` lines) | None |
-| **Scout stateful** | `.scout/server.log` | Startup lines only in `.scout/server.log` |
-| **Scout serverless** | `.scout/server.log` | None (runs in Docker) |
+| **Scout stateful** | `.scout/server_*.log` (e.g. `.scout/server_0_default.log`) | Warnings and errors, in the same file |
+| **Scout serverless** | `.scout/server_*.log` | None (runs in Docker) |
+
+A Scout lane uploads its server log only when a config in the job failed or the servers didn't start. A job where every failed test passed on retry has none. Look for a failed job with the same lane order instead.
 
 ### Understand the scope
 
@@ -103,7 +106,7 @@ Check the test against these best practices — the ones flaky tests most often 
 - **Wait for complex UI to finish rendering** (`docs/extend/testing/ui-best-practices#wait-for-complex-components-to-fully-render`).
 - **Don't use manual retry loops** (`docs/extend/testing/ui-best-practices#dont-use-manual-retry-loops`): if a click or type only works "sometimes", don't re-issue it in a retry — that hides an actionability bug a real user would hit. Fix the interaction or wait on a stable readiness signal instead (see the fix guidelines below).
 - **Expect a shared test environment** (`docs/extend/testing/scout-best-practices#expect-a-shared-test-environment`): tests can't assume a clean deployment — other suites leave objects behind, and Cloud ships preinstalled content (Fleet dashboards, prebuilt detection rules, preconfigured connectors). Assertions over lists must tolerate entries the test didn't create: narrow queries to the test's own data, address objects by identity (not position), assert containment (not totality), and never assert that data is absent cluster-wide (empty prompts, "no data" redirects).
-- **Don't leak state into the next suite** (`docs/extend/testing/scout-best-practices#dont-leak-state-into-the-next-suite`): whatever a suite creates or changes is still there for the suites that run after it on the same servers. Namespace resource names per run, use a suite-unique time window for fixed-timestamp data, tear down the underlying resource (not just the saved object tracking it), and revert behavior-changing state (settings, feature flags, index templates).
+- **Don't leak state into the next suite** (`docs/extend/testing/scout-best-practices#dont-leak-state-into-the-next-suite`): whatever a suite creates or changes is still there for the suites that run after it on the same servers. Namespace resource names per run, use a suite-unique time window for fixed-timestamp data, tear down the underlying resource (not just the saved object tracking it), revert behavior-changing state (settings, feature flags, index templates), and don't leave server work running (package installs).
 
 Scout and FTR tests should also follow the general best practices in `docs/extend/testing/scout-best-practices.md`, the UI best practices in `docs/extend/testing/ui-best-practices.md`, and the API best practices in `docs/extend/testing/api-best-practices.md`.
 
