@@ -1,118 +1,71 @@
 // Jest Snapshot v1, https://goo.gl/fbAQLP
 
 exports[`MetricVisComponent should render correct structure for multi-value metrics 1`] = `
-Array [
-  <MetricVisValue
-    colorFullBackground={false}
-    key="0"
-    labelConfig={
-      Object {
-        "position": "bottom",
-        "show": true,
-        "style": Object {
-          "css": "",
-          "spec": Object {},
-          "type": "style",
-        },
-      }
-    }
-    metric={
-      Object {
-        "bgColor": undefined,
-        "colIndex": 0,
-        "color": undefined,
-        "label": "1st percentile of bytes",
-        "lightText": false,
-        "rowIndex": 0,
-        "value": 182,
-      }
-    }
-    onFilter={[Function]}
-    style={
-      Object {
-        "bgColor": false,
-        "css": "",
-        "labelColor": false,
-        "spec": Object {},
-        "type": "style",
-      }
-    }
-  />,
-  <MetricVisValue
-    colorFullBackground={false}
-    key="1"
-    labelConfig={
-      Object {
-        "position": "bottom",
-        "show": true,
-        "style": Object {
-          "css": "",
-          "spec": Object {},
-          "type": "style",
-        },
-      }
-    }
-    metric={
-      Object {
-        "bgColor": undefined,
-        "colIndex": 1,
-        "color": undefined,
-        "label": "99th percentile of bytes",
-        "lightText": false,
-        "rowIndex": 0,
-        "value": 445842.4634666484,
-      }
-    }
-    renderComplete={[MockFunction]}
-    style={
-      Object {
-        "bgColor": false,
-        "css": "",
-        "labelColor": false,
-        "spec": Object {},
-        "type": "style",
-      }
-    }
-  />,
-]
+<DocumentFragment>
+  <button
+    class="css-ouu2tz-order"
+    data-test-subj="metric_value_button"
+    title="Click to filter by field"
+  >
+    <div
+      class="legacyMtrVis__container legacyMtrVis__container-isfilterable css-131w2a9-legacyMtrVisContainer"
+    >
+      <div
+        class="legacyMtrVis__value css-1nif7c6-legacyMtrVisValue"
+        data-test-subj="metric_value"
+      >
+        182
+      </div>
+      <div
+        data-test-subj="metric_label"
+        style="order: 2;"
+      >
+        1st percentile of bytes
+      </div>
+    </div>
+  </button>
+  <div
+    class="legacyMtrVis__container css-131w2a9-legacyMtrVisContainer"
+  >
+    <div
+      class="legacyMtrVis__value css-1nif7c6-legacyMtrVisValue"
+      data-test-subj="metric_value"
+    >
+      445842.4634666484
+    </div>
+    <div
+      data-test-subj="metric_label"
+      style="order: 2;"
+    >
+      99th percentile of bytes
+    </div>
+  </div>
+</DocumentFragment>
 `;
 
 exports[`MetricVisComponent should render correct structure for single metric 1`] = `
-<MetricVisValue
-  colorFullBackground={false}
-  key="0"
-  labelConfig={
-    Object {
-      "position": "bottom",
-      "show": true,
-      "style": Object {
-        "css": "",
-        "spec": Object {},
-        "type": "style",
-      },
-    }
-  }
-  metric={
-    Object {
-      "bgColor": undefined,
-      "colIndex": 0,
-      "color": undefined,
-      "label": "Count",
-      "lightText": false,
-      "rowIndex": 0,
-      "value": 4301021,
-    }
-  }
-  onFilter={[Function]}
-  renderComplete={[MockFunction]}
-  style={
-    Object {
-      "bgColor": false,
-      "css": "",
-      "labelColor": false,
-      "spec": Object {},
-      "type": "style",
-    }
-  }
-/>
+<DocumentFragment>
+  <button
+    class="css-ouu2tz-order"
+    data-test-subj="metric_value_button"
+    title="Click to filter by field"
+  >
+    <div
+      class="legacyMtrVis__container legacyMtrVis__container-isfilterable css-131w2a9-legacyMtrVisContainer"
+    >
+      <div
+        class="legacyMtrVis__value css-1nif7c6-legacyMtrVisValue"
+        data-test-subj="metric_value"
+      >
+        4301021
+      </div>
+      <div
+        data-test-subj="metric_label"
+        style="order: 2;"
+      >
+        Count
+      </div>
+    </div>
+  </button>
+</DocumentFragment>
 `;

@@ -33,6 +33,7 @@ dependsOn:
   - '@kbn/visualizations-common'
   - '@kbn/visualizations-components'
   - '@kbn/kibana-utils-browser'
+  - '@kbn/test-jest-helpers'
 tags:
   - plugin
   - prod

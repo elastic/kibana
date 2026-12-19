@@ -19,6 +19,7 @@
     "@kbn/utility-types",
     "@kbn/i18n",
     "@kbn/test-jest-helpers",
+    "@kbn/chart-test-jest-helpers",
     "@kbn/i18n-react",
     "@kbn/analytics",
     "@kbn/chart-icons",
