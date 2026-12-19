@@ -32,6 +32,7 @@ import {
   validateActions,
   migrateLegacyLastRunOutcomeMsg,
 } from '../../../../rules_client/lib';
+import type { ConnectorsById } from '../../../../rules_client/lib/prefetch_connectors';
 import { RULE_SAVED_OBJECT_TYPE } from '../../../../saved_objects';
 import type { RawRule } from '../../../../types';
 import type { RuleParams } from '../../types';
@@ -89,6 +90,7 @@ export const prepareUpdate = async <Params extends RuleParams>({
   allowMissingConnectorSecrets,
   apiKeys,
   invalidKeys,
+  connectorsById,
 }: {
   context: RulesClientContext;
   actionsClient: Awaited<ReturnType<RulesClientContext['getActionsClient']>>;
@@ -99,6 +101,7 @@ export const prepareUpdate = async <Params extends RuleParams>({
   allowMissingConnectorSecrets?: boolean;
   apiKeys: Map<string, ApiKeyEntry>;
   invalidKeys: ApiKeyEntry[];
+  connectorsById?: ConnectorsById;
 }): Promise<{ prepared?: PreparedUpdate; error?: BulkOperationError }> => {
   const { id, data: initialData } = item;
   const originalRule = original.attributes;
@@ -130,13 +133,15 @@ export const prepareUpdate = async <Params extends RuleParams>({
       request: context.request,
       previousParams: originalRule.params,
     });
-    await validateActions(context, ruleType, data, allowMissingConnectorSecrets);
+
+    await validateActions(context, ruleType, data, allowMissingConnectorSecrets, connectorsById);
     await validateAndAuthorizeSystemActions({
       actionsClient,
       actionsAuthorization: context.actionsAuthorization,
       connectorAdapterRegistry: context.connectorAdapterRegistry,
       systemActions: data.systemActions,
       rule: { consumer: originalRule.consumer, producer: ruleType.producer },
+      connectors: connectorsById,
     });
 
     const intervalInMs = parseDuration(data.schedule.interval);
@@ -169,7 +174,8 @@ export const prepareUpdate = async <Params extends RuleParams>({
       ruleType,
       allActions as NormalizedAlertActionWithGeneratedValues[],
       validatedRuleTypeParams,
-      artifacts
+      artifacts,
+      connectorsById
     );
 
     const revision = incrementRevision<Params>({
