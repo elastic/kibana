@@ -7,7 +7,7 @@
 
 import { EuiHorizontalRule, EuiPageTemplate, EuiSpacer } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import { useKibana } from '@kbn/kibana-react-plugin/public';
+import { reactRouterNavigate, useKibana } from '@kbn/kibana-react-plugin/public';
 import React, { useCallback } from 'react';
 import { useSearchParams } from '@kbn/shared-ux-router';
 import { useHistory } from 'react-router-dom';
@@ -24,7 +24,7 @@ import { useObservabilityDocsLinks } from '../add_data_page/observability_docs_l
 import { ObservabilitySearchResults } from '../add_data_page/observability_search_results';
 import { useAddDataSearchUrlSync } from '../add_data_page/use_add_data_search_url_sync';
 import { ApiEndpoints } from '../api_endpoints/api_endpoints';
-import { LandingHeader } from '../header';
+import { LandingHeader, type LandingHeaderTab } from '../header';
 import { OnboardingFlowForm } from '../onboarding_flow_form/onboarding_flow_form';
 import { PageTemplate } from './template';
 
@@ -33,7 +33,52 @@ const ObservabilityDocsLinksSection = () => {
   return <DocsLinksSection items={items} />;
 };
 
-const AddDataPageV2 = () => {
+export type AddDataTab = 'integrations' | 'endpoints';
+
+const useAddDataTabs = ({ selectedTab }: { selectedTab: AddDataTab }): LandingHeaderTab[] => {
+  const history = useHistory();
+  return [
+    {
+      label: i18n.translate('xpack.observability_onboarding.addDataPageV2.allIntegrationsTab', {
+        defaultMessage: 'All integrations',
+      }),
+      isSelected: selectedTab === 'integrations',
+      'data-test-subj': 'observabilityOnboardingAddDataTab-integrations',
+      ...reactRouterNavigate(history, '/'),
+    },
+    {
+      label: i18n.translate('xpack.observability_onboarding.addDataPageV2.endpointsTab', {
+        defaultMessage: 'Endpoints',
+      }),
+      isSelected: selectedTab === 'endpoints',
+      'data-test-subj': 'observabilityOnboardingAddDataTab-endpoints',
+      ...reactRouterNavigate(history, '/endpoints'),
+    },
+  ];
+};
+
+const EndpointsTabContent = () => (
+  <EuiPageTemplate.Section paddingSize="xl" restrictWidth>
+    <ApiEndpoints titleTag="h2" showTopRule={false} stacked />
+  </EuiPageTemplate.Section>
+);
+
+const AddDataPageV2 = ({ selectedTab }: { selectedTab: AddDataTab }) => {
+  const tabs = useAddDataTabs({ selectedTab });
+
+  if (selectedTab === 'endpoints') {
+    return (
+      <EuiPageTemplate paddingSize="none" data-test-subj="addDataPageV2">
+        <LandingHeader tabs={tabs} />
+        <EndpointsTabContent />
+      </EuiPageTemplate>
+    );
+  }
+
+  return <AllIntegrationsTab tabs={tabs} />;
+};
+
+const AllIntegrationsTab = ({ tabs }: { tabs: LandingHeaderTab[] }) => {
   const [searchValue, setSearchValue] = useAddDataSearchUrlSync();
   const searchTerm = searchValue.trim();
   const [searchParams] = useSearchParams();
@@ -61,7 +106,7 @@ const AddDataPageV2 = () => {
 
   return (
     <EuiPageTemplate paddingSize="none" data-test-subj="addDataPageV2">
-      <LandingHeader />
+      <LandingHeader tabs={tabs} />
       <EuiPageTemplate.Section paddingSize="xl" restrictWidth>
         <AddDataSearchBar
           value={searchValue}
@@ -90,7 +135,6 @@ const AddDataPageV2 = () => {
             onClose={closeCollection}
           />
         </FleetCardsProvider>
-        <ApiEndpoints titleTag="h2" />
         <EuiHorizontalRule margin="xl" />
         <ObservabilityDocsLinksSection />
       </EuiPageTemplate.Section>
@@ -98,7 +142,7 @@ const AddDataPageV2 = () => {
   );
 };
 
-export const LandingPage = () => {
+export const LandingPage = ({ tab = 'integrations' }: { tab?: AddDataTab }) => {
   const {
     services: { featureFlags },
   } = useKibana<ObservabilityOnboardingAppServices>();
@@ -108,7 +152,7 @@ export const LandingPage = () => {
   );
 
   if (isAddDataPageV2Enabled) {
-    return <AddDataPageV2 />;
+    return <AddDataPageV2 selectedTab={tab} />;
   }
 
   return (

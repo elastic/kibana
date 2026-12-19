@@ -13,10 +13,17 @@ interface Props {
   url?: string;
   isLoading: boolean;
   label?: string;
+  helpText?: string;
   dataTestSubjSuffix?: string;
 }
 
-export const EndpointField = ({ url, isLoading, label, dataTestSubjSuffix = '' }: Props) => {
+export const EndpointField = ({
+  url,
+  isLoading,
+  label,
+  helpText,
+  dataTestSubjSuffix = '',
+}: Props) => {
   const resolvedLabel =
     label ??
     i18n.translate('xpack.observability_onboarding.apiEndpoints.endpointLabel', {
@@ -24,7 +31,7 @@ export const EndpointField = ({ url, isLoading, label, dataTestSubjSuffix = '' }
     });
 
   return (
-    <EuiFormRow fullWidth label={resolvedLabel}>
+    <EuiFormRow fullWidth label={resolvedLabel} helpText={helpText}>
       <EuiFieldText
         fullWidth
         isLoading={isLoading}
