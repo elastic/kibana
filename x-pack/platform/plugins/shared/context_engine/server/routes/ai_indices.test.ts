@@ -402,7 +402,6 @@ describe('ai indices routes', () => {
     await callRoute('GET', AI_INDEX_KI_HISTOGRAM_PATH, { params: { aiIndexId: 'a' } });
     await callRoute('GET', AI_INDEX_KI_BY_ID_PATH, {
       params: { aiIndexId: 'a', kiId: 'ki-1' },
-      query: { index: kiBackingIndex },
     });
     await callRoute('GET', AI_INDEX_KI_CONNECTIONS_PATH, {
       params: { aiIndexId: 'a', kiId: 'ki-1' },
@@ -1816,15 +1815,11 @@ describe('ai indices routes', () => {
       getQuerySchema('GET', AI_INDEX_KI_BY_ID_PATH).validate(query);
 
     it('rejects expired lifecycle_status', () => {
-      expect(() =>
-        validateGetKiQuery({ index: kiBackingIndex, lifecycle_status: 'expired' })
-      ).toThrow();
+      expect(() => validateGetKiQuery({ lifecycle_status: 'expired' })).toThrow();
     });
 
     it('accepts scalar lifecycle_status as sent by ?lifecycle_status=deleted', () => {
-      expect(() =>
-        validateGetKiQuery({ index: kiBackingIndex, lifecycle_status: 'deleted' })
-      ).not.toThrow();
+      expect(() => validateGetKiQuery({ lifecycle_status: 'deleted' })).not.toThrow();
     });
 
     it('returns a deleted KI when lifecycle_status is a single query value', async () => {
@@ -1847,7 +1842,7 @@ describe('ai indices routes', () => {
 
       await callRoute('GET', AI_INDEX_KI_BY_ID_PATH, {
         params: { aiIndexId: 'customer_support', kiId: 'ki-1' },
-        query: { index: kiBackingIndex, lifecycle_status: 'deleted' },
+        query: { lifecycle_status: 'deleted' },
       });
 
       expect(response.ok).toHaveBeenCalledWith({
@@ -1883,7 +1878,6 @@ describe('ai indices routes', () => {
 
       await callRoute('GET', AI_INDEX_KI_BY_ID_PATH, {
         params: { aiIndexId: 'customer_support', kiId: 'ki-1' },
-        query: { index: kiBackingIndex },
       });
 
       expect(esSearch).toHaveBeenCalledWith(
@@ -1962,7 +1956,6 @@ describe('ai indices routes', () => {
 
       await callRoute('GET', AI_INDEX_KI_BY_ID_PATH, {
         params: { aiIndexId: 'customer_support', kiId: 'relationship-1' },
-        query: { index: kiBackingIndex },
       });
 
       expect(esSearch).toHaveBeenLastCalledWith(
@@ -2031,7 +2024,6 @@ describe('ai indices routes', () => {
 
       await callRoute('GET', AI_INDEX_KI_BY_ID_PATH, {
         params: { aiIndexId: 'customer_support', kiId: 'relationship-1' },
-        query: { index: kiBackingIndex },
       });
 
       expect(response.ok).toHaveBeenCalledWith({
@@ -2082,7 +2074,6 @@ describe('ai indices routes', () => {
 
       await callRoute('GET', AI_INDEX_KI_BY_ID_PATH, {
         params: { aiIndexId: 'customer_support', kiId: 'relationship-1' },
-        query: { index: kiBackingIndex },
       });
 
       expect(response.ok).toHaveBeenCalledWith({
@@ -2124,7 +2115,7 @@ describe('ai indices routes', () => {
 
       await callRoute('GET', AI_INDEX_KI_BY_ID_PATH, {
         params: { aiIndexId: 'customer_support', kiId: 'ki-1' },
-        query: { index: kiBackingIndex, lifecycle_status: ['deleted'] },
+        query: { lifecycle_status: ['deleted'] },
       });
 
       expect(response.ok).toHaveBeenCalledWith({
@@ -2156,7 +2147,7 @@ describe('ai indices routes', () => {
 
       await callRoute('GET', AI_INDEX_KI_BY_ID_PATH, {
         params: { aiIndexId: 'customer_support', kiId: 'ki-1' },
-        query: { index: kiBackingIndex, lifecycle_status: ['deleted'] },
+        query: { lifecycle_status: ['deleted'] },
       });
 
       expect(response.notFound).toHaveBeenCalledWith({
@@ -2174,29 +2165,10 @@ describe('ai indices routes', () => {
 
       await callRoute('GET', AI_INDEX_KI_BY_ID_PATH, {
         params: { aiIndexId: 'customer_support', kiId: 'missing' },
-        query: { index: kiBackingIndex },
       });
 
       expect(response.notFound).toHaveBeenCalledWith({
         body: { message: new KiNotFoundError('customer_support', 'missing').message },
-      });
-    });
-
-    it('returns 404 when the index is outside the AI Index dest', async () => {
-      aiIndexService.get.mockResolvedValue(aiIndexItem);
-      esSearch.mockResolvedValue({
-        hits: {
-          hits: [],
-        },
-      });
-
-      await callRoute('GET', AI_INDEX_KI_BY_ID_PATH, {
-        params: { aiIndexId: 'customer_support', kiId: 'ki-1' },
-        query: { index: 'logs-*' },
-      });
-
-      expect(response.notFound).toHaveBeenCalledWith({
-        body: { message: new KiNotFoundError('customer_support', 'ki-1').message },
       });
     });
 
@@ -2205,7 +2177,6 @@ describe('ai indices routes', () => {
 
       await callRoute('GET', AI_INDEX_KI_BY_ID_PATH, {
         params: { aiIndexId: 'missing', kiId: 'ki-1' },
-        query: { index: kiBackingIndex },
       });
 
       expect(response.notFound).toHaveBeenCalled();
@@ -2440,27 +2411,6 @@ describe('ai indices routes', () => {
       ).toThrow(/user_id/);
     });
 
-    it('passes the index query param as backingIndex to updateKi', async () => {
-      aiIndexService.get.mockResolvedValue(aiIndexItem);
-      jest.mocked(updateKi).mockResolvedValue({ id: 'ki-1', result: 'updated' });
-
-      await callRoute('PATCH', AI_INDEX_KI_BY_ID_PATH, {
-        params: { aiIndexId: 'customer_support', kiId: 'ki-1' },
-        query: { index: kiBackingIndex },
-        body: { ki: { content: 'Updated content' } },
-      });
-
-      expect(updateKi).toHaveBeenCalledWith(
-        expect.objectContaining({ search: esSearch }),
-        expect.objectContaining({
-          aiIndexId: 'customer_support',
-          dest: aiIndexItem.dest,
-          kiId: 'ki-1',
-          backingIndex: kiBackingIndex,
-        })
-      );
-    });
-
     it('returns 404 when the KI does not exist', async () => {
       aiIndexService.get.mockResolvedValue(aiIndexItem);
       jest.mocked(updateKi).mockRejectedValue(new KiNotFoundError('customer_support', 'missing'));
@@ -2576,26 +2526,6 @@ describe('ai indices routes', () => {
       expect(response.ok).toHaveBeenCalledWith({ body: { id: 'ki-1' } });
     });
 
-    it('passes the index query param as backingIndex to softDeleteKi', async () => {
-      aiIndexService.get.mockResolvedValue(aiIndexItem);
-      jest.mocked(softDeleteKi).mockResolvedValue({ id: 'ki-1', deletedRelationshipIds: [] });
-
-      await callRoute('DELETE', AI_INDEX_KI_BY_ID_PATH, {
-        params: { aiIndexId: 'customer_support', kiId: 'ki-1' },
-        query: { index: kiBackingIndex },
-      });
-
-      expect(softDeleteKi).toHaveBeenCalledWith(
-        expect.objectContaining({ search: esSearch }),
-        expect.objectContaining({
-          aiIndexId: 'customer_support',
-          dest: aiIndexItem.dest,
-          kiId: 'ki-1',
-          backingIndex: kiBackingIndex,
-        })
-      );
-    });
-
     it('returns 404 when the KI does not exist', async () => {
       aiIndexService.get.mockResolvedValue(aiIndexItem);
       jest
@@ -2665,26 +2595,6 @@ describe('ai indices routes', () => {
         })
       );
       expect(response.ok).toHaveBeenCalledWith({ body: { id: 'ki-1' } });
-    });
-
-    it('passes the index query param as backingIndex to restoreKi', async () => {
-      aiIndexService.get.mockResolvedValue(aiIndexItem);
-      jest.mocked(restoreKi).mockResolvedValue({ id: 'ki-1' });
-
-      await callRoute('POST', AI_INDEX_KI_RESTORE_PATH, {
-        params: { aiIndexId: 'customer_support', kiId: 'ki-1' },
-        query: { index: kiBackingIndex },
-      });
-
-      expect(restoreKi).toHaveBeenCalledWith(
-        expect.objectContaining({ search: esSearch }),
-        expect.objectContaining({
-          aiIndexId: 'customer_support',
-          dest: aiIndexItem.dest,
-          kiId: 'ki-1',
-          backingIndex: kiBackingIndex,
-        })
-      );
     });
 
     it('returns 404 when the KI does not exist', async () => {

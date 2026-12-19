@@ -227,7 +227,7 @@ describe('KiTreeView', () => {
     const docs = within(getTypeItem('entity.service')).getAllByTestId('contextKiTreeDoc');
     fireEvent.click(docs[1]);
 
-    expect(history.location.pathname).toBe(`/ai_index/sample-ki/knowledge_documents/${INDEX}`);
+    expect(history.location.pathname).toBe('/ai_index/sample-ki/knowledge_documents');
     expect(history.location.search).toBe('?doc=entity.service-2');
     await waitFor(() => expect(docs[1]).toHaveAttribute('aria-selected', 'true'));
     expect(docs[0]).toHaveAttribute('aria-selected', 'false');
@@ -237,7 +237,7 @@ describe('KiTreeView', () => {
   });
 
   it('opens the type of a deep-linked document and highlights it', async () => {
-    renderView(`/ai_index/sample-ki/knowledge_documents/${INDEX}?doc=entity.service-3`);
+    renderView('/ai_index/sample-ki/knowledge_documents?doc=entity.service-3');
 
     await waitFor(() =>
       expect(getTypeItem('entity.service')).toHaveAttribute('aria-expanded', 'true')
@@ -259,7 +259,7 @@ describe('KiTreeView', () => {
         },
       })
     );
-    renderView(`/ai_index/sample-ki/knowledge_documents/${INDEX}?doc=entity.service-3`);
+    renderView('/ai_index/sample-ki/knowledge_documents?doc=entity.service-3');
 
     expect(await screen.findByTestId('contextKiViewerBreadcrumb')).toHaveTextContent(
       'Entities / Service'

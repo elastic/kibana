@@ -25841,8 +25841,6 @@
     "xpack.contextEngine.viewKi.metadata.provenanceByOnly": "作者：{writer}",
     "xpack.contextEngine.viewKi.metadata.tags": "标签",
     "xpack.contextEngine.viewKi.metadata.updated": "已更新",
-    "xpack.contextEngine.viewKi.missingIndex.body": "从知识指标列表中打开此页面。",
-    "xpack.contextEngine.viewKi.missingIndex.title": "缺少索引参数",
     "xpack.contextEngine.viewKi.writerProvenance.agentTooltip": "代理 {agentId}",
     "xpack.contextEngine.viewKi.writerProvenance.agentWithWriterDetail": "代理 {agent} 与 {writer}",
     "xpack.contextEngine.viewKi.writerProvenance.schemeTooltip": "{scheme} {identifier}",

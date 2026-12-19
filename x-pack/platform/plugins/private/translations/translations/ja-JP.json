@@ -25843,8 +25843,6 @@
     "xpack.contextEngine.viewKi.metadata.provenanceByOnly": "作成者 {writer}",
     "xpack.contextEngine.viewKi.metadata.tags": "タグ",
     "xpack.contextEngine.viewKi.metadata.updated": "更新済み",
-    "xpack.contextEngine.viewKi.missingIndex.body": "ナレッジインジケーターの一覧からこのページを開いてください。",
-    "xpack.contextEngine.viewKi.missingIndex.title": "インデックスパラメーターがありません",
     "xpack.contextEngine.viewKi.writerProvenance.agentTooltip": "エージェント {agentId}",
     "xpack.contextEngine.viewKi.writerProvenance.agentWithWriterDetail": "エージェント{agent}と{writer}",
     "xpack.contextEngine.viewKi.writerProvenance.schemeTooltip": "{scheme} {identifier}",
