@@ -45,7 +45,7 @@ const MyOverflowContainer = styled(EuiFlexItem)`
   width: 100%;
 `;
 
-interface BuilderExceptionListItemProps {
+export interface BuilderExceptionListItemProps {
   allowLargeValueLists: boolean;
   httpService: HttpStart;
   autocompleteService: AutocompleteStart;

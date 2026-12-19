@@ -6,6 +6,8 @@
  */
 
 import { v4 as uuidv4 } from 'uuid';
+import { isRuleResultFieldsItem } from '@kbn/securitysolution-exceptions-common/rule_result_fields';
+import type { ExceptionAppliesTo } from '@kbn/securitysolution-exceptions-common/rule_result_fields';
 import {
   addIdToItem,
   removeIdFromItem,
@@ -53,6 +55,7 @@ import {
   doesNotMatchOperator,
   ALL_OPERATORS_SANS_MATCHES,
 } from '../autocomplete_operators';
+import { isEsqlOutputColumnEntryComplete } from '../rule_result_fields';
 
 import type {
   BuilderEntry,
@@ -75,7 +78,12 @@ export const filterExceptionItems = (
   exceptions: ExceptionsBuilderExceptionItem[]
 ): ExceptionsBuilderReturnExceptionItem[] => {
   return exceptions.reduce<ExceptionsBuilderReturnExceptionItem[]>((acc, exception) => {
+    const appliesToRuleResultFields = isRuleResultFieldsItem(exception);
     const entries = exception.entries.reduce<BuilderEntry[]>((nestedAcc, singleEntry) => {
+      // The entries of an item on the ES|QL output columns need a column type, and are only the ones that the API accepts
+      if (appliesToRuleResultFields && !isEsqlOutputColumnEntryComplete(singleEntry)) {
+        return nestedAcc;
+      }
       const strippedSingleEntry = removeIdFromItem(singleEntry);
       if (entriesNested.is(strippedSingleEntry)) {
         const nestedEntriesArray = strippedSingleEntry.entries.filter((singleNestedEntry) => {
@@ -146,12 +154,16 @@ export const getNewExceptionItem = ({
   listId,
   namespaceType,
   name,
+  appliesTo,
 }: {
   listId: string | undefined;
   namespaceType: NamespaceType | undefined;
   name: string;
+  /** What the item applies to. An item that does not say applies to the fields of the source documents. */
+  appliesTo?: ExceptionAppliesTo;
 }): CreateExceptionListItemBuilderSchema => {
   return {
+    ...(appliesTo !== undefined ? { applies_to: appliesTo } : {}),
     comments: [],
     description: `Exception list item`,
     entries: addIdToEntries([

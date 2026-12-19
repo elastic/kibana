@@ -11,6 +11,8 @@ import { EuiFlexGroup, EuiFlexItem } from '@elastic/eui';
 import styled from '@emotion/styled';
 import type { HttpStart } from '@kbn/core/public';
 import { addIdToItem } from '@kbn/securitysolution-utils';
+import { isRuleResultFieldsItem } from '@kbn/securitysolution-exceptions-common/rule_result_fields';
+import type { ExceptionAppliesTo } from '@kbn/securitysolution-exceptions-common/rule_result_fields';
 import type {
   ExceptionListItemSchema,
   ExceptionListType,
@@ -24,6 +26,7 @@ import {
   exceptionListItemSchema,
 } from '@kbn/securitysolution-io-ts-list-types';
 import type {
+  BuilderEntry,
   CreateExceptionListItemBuilderSchema,
   DataViewField,
   ExceptionsBuilderExceptionItem,
@@ -43,8 +46,12 @@ import deepEqual from 'fast-deep-equal';
 
 import { AndOrBadge } from '../and_or_badge';
 
+import { BuilderEsqlOutputColumnExceptionItem } from './esql_output_column_item_renderer';
+import type { EsqlOutputColumnOption } from './esql_output_column_option';
 import { BuilderExceptionListItemComponent } from './exception_item_renderer';
 import { BuilderLogicButtons } from './logic_buttons';
+import type { NestedEntryEditorProps } from './nested_entry_not_supported';
+import { BuilderNestedEntryNotSupported } from './nested_entry_not_supported';
 import { getTotalErrorExist } from './selectors';
 import type { EntryFieldError, State } from './reducer';
 import { exceptionsBuilderReducer } from './reducer';
@@ -78,13 +85,19 @@ const initialState: State = {
 export interface OnChangeProps {
   errorExists: boolean;
   exceptionItems: ExceptionsBuilderReturnExceptionItem[];
+  /** The items as the builder shows them, with the entries that the user has not completed yet and the nested entries of an item on computed columns. */
+  exceptionItemsOnScreen: ExceptionsBuilderExceptionItem[];
   exceptionsToDelete: ExceptionListItemSchema[];
   warningExists: boolean;
 }
 
 export interface ExceptionBuilderProps {
   allowLargeValueLists: boolean;
+  /** What the items of the builder apply to. The items that apply to the ES|QL output columns have typed fields and column types, and no nested entries. */
+  appliesTo?: ExceptionAppliesTo;
   autocompleteService: AutocompleteStart;
+  /** The columns that the query of the rule returns, offered for the field of the items that apply to the ES|QL output columns. Without this prop the field is a plain text box. With it, even empty, the field is a combo box that takes any name. */
+  ruleResultFields?: readonly EsqlOutputColumnOption[];
   exceptionListItems: ExceptionsBuilderExceptionItem[];
   httpService: HttpStart;
   osTypes?: OsTypeArray;
@@ -93,6 +106,8 @@ export interface ExceptionBuilderProps {
   isNestedDisabled: boolean;
   isOrDisabled: boolean;
   isOrHidden?: boolean;
+  /** The columns of the rule query are being loaded. */
+  isLoadingRuleResultFields?: boolean;
   listId: string | undefined;
   listNamespaceType: NamespaceType | undefined;
   listType: ExceptionListType;
@@ -108,7 +123,9 @@ export interface ExceptionBuilderProps {
 
 export const ExceptionBuilderComponent = ({
   allowLargeValueLists,
+  appliesTo,
   autocompleteService,
+  ruleResultFields,
   exceptionListItems,
   httpService,
   indexPatterns,
@@ -116,6 +133,7 @@ export const ExceptionBuilderComponent = ({
   isNestedDisabled,
   isOrDisabled,
   isOrHidden = false,
+  isLoadingRuleResultFields = false,
   listId,
   listNamespaceType,
   listType,
@@ -149,6 +167,7 @@ export const ExceptionBuilderComponent = ({
   } = state;
 
   const errorExists = getTotalErrorExist(state);
+  const isRuleResultFields = isRuleResultFieldsItem({ applies_to: appliesTo });
 
   const setErrorsExist = useCallback(
     (error: EntryFieldError): void => {
@@ -299,13 +318,22 @@ export const ExceptionBuilderComponent = ({
     // empty `entries` array. Thought about appending an entry item to one, but that
     // would then be arbitrary, decided to just create a new exception list item
     const newException = getNewExceptionItem({
+      appliesTo,
       listId,
       name: exceptionItemName ?? `${ruleName ?? 'Rule'} - Exception item`,
       namespaceType: listNamespaceType,
     });
 
     setUpdateExceptions([...exceptions, { ...newException }]);
-  }, [setUpdateExceptions, exceptions, listId, listNamespaceType, ruleName, exceptionItemName]);
+  }, [
+    setUpdateExceptions,
+    exceptions,
+    listId,
+    listNamespaceType,
+    ruleName,
+    exceptionItemName,
+    appliesTo,
+  ]);
 
   // The builder can have existing exception items, or new exception items that have yet
   // to be created (and thus lack an id), this was creating some React bugs with relying
@@ -382,10 +410,11 @@ export const ExceptionBuilderComponent = ({
     onChange({
       errorExists: errorExists > 0,
       exceptionItems: memoExceptionItems,
+      exceptionItemsOnScreen: exceptions,
       exceptionsToDelete,
       warningExists: warningExists > 0,
     });
-  }, [onChange, exceptionsToDelete, memoExceptionItems, errorExists, warningExists]);
+  }, [onChange, exceptions, exceptionsToDelete, memoExceptionItems, errorExists, warningExists]);
 
   // Defaults builder to never be sans entry, instead
   // always falls back to an empty entry if user deletes all
@@ -431,6 +460,50 @@ export const ExceptionBuilderComponent = ({
       setUpdateExceptions(exceptionListItems);
   }, [areAllEntriesDeleted, exceptionListItems, exceptions, setUpdateExceptions]);
 
+  // A nested entry that an item has on computed columns, after a change of what the item applies to, is shown in its editor without the option to change it
+  const nestedEntryEditorProps = useMemo(
+    (): NestedEntryEditorProps => ({
+      allowCustomOptions: allowCustomFieldOptions,
+      allowLargeValueLists,
+      autocompleteService,
+      getExtendedFields,
+      httpService,
+      indexPattern: indexPatterns,
+      listType,
+      operatorsList,
+      osTypes,
+      setErrorsExist,
+      setWarningsExist,
+      showValueListModal,
+    }),
+    [
+      allowCustomFieldOptions,
+      allowLargeValueLists,
+      autocompleteService,
+      getExtendedFields,
+      httpService,
+      indexPatterns,
+      listType,
+      operatorsList,
+      osTypes,
+      setErrorsExist,
+      setWarningsExist,
+      showValueListModal,
+    ]
+  );
+  const renderNestedEntry = useCallback(
+    (args: {
+      entry: BuilderEntry;
+      entryIndex: number;
+      exceptionItem: ExceptionsBuilderExceptionItem;
+      exceptionItemIndex: number;
+      onDeleteExceptionItem: (item: ExceptionsBuilderExceptionItem, index: number) => void;
+    }): JSX.Element => (
+      <BuilderNestedEntryNotSupported {...args} editorProps={nestedEntryEditorProps} />
+    ),
+    [nestedEntryEditorProps]
+  );
+
   return (
     <EuiFlexGroup gutterSize="s" direction="column" data-test-subj="exceptionsBuilderWrapper">
       {exceptions.map((exceptionListItem, index) => (
@@ -454,29 +527,45 @@ export const ExceptionBuilderComponent = ({
                 </EuiFlexItem>
               ))}
             <EuiFlexItem grow={false}>
-              <BuilderExceptionListItemComponent
-                allowLargeValueLists={allowLargeValueLists}
-                andLogicIncluded={andLogicIncluded}
-                autocompleteService={autocompleteService}
-                exceptionItem={exceptionListItem}
-                exceptionItemIndex={index}
-                httpService={httpService}
-                indexPattern={indexPatterns}
-                isOnlyItem={exceptions.length === 1}
-                key={getExceptionListItemId(exceptionListItem, index)}
-                listType={listType}
-                onChangeExceptionItem={handleExceptionItemChange}
-                onDeleteExceptionItem={handleDeleteExceptionItem}
-                onlyShowListOperators={containsValueListEntry(exceptions)}
-                setErrorsExist={setErrorsExist}
-                setWarningsExist={setWarningsExist}
-                osTypes={osTypes}
-                isDisabled={isDisabled}
-                operatorsList={operatorsList}
-                allowCustomOptions={allowCustomFieldOptions}
-                getExtendedFields={getExtendedFields}
-                showValueListModal={showValueListModal}
-              />
+              {isRuleResultFields ? (
+                <BuilderEsqlOutputColumnExceptionItem
+                  andLogicIncluded={andLogicIncluded}
+                  exceptionItem={exceptionListItem}
+                  exceptionItemIndex={index}
+                  ruleResultFields={ruleResultFields}
+                  isDisabled={isDisabled}
+                  isLoadingRuleResultFields={isLoadingRuleResultFields}
+                  isOnlyItem={exceptions.length === 1}
+                  key={getExceptionListItemId(exceptionListItem, index)}
+                  onChangeExceptionItem={handleExceptionItemChange}
+                  onDeleteExceptionItem={handleDeleteExceptionItem}
+                  renderNestedEntry={renderNestedEntry}
+                />
+              ) : (
+                <BuilderExceptionListItemComponent
+                  allowLargeValueLists={allowLargeValueLists}
+                  andLogicIncluded={andLogicIncluded}
+                  autocompleteService={autocompleteService}
+                  exceptionItem={exceptionListItem}
+                  exceptionItemIndex={index}
+                  httpService={httpService}
+                  indexPattern={indexPatterns}
+                  isOnlyItem={exceptions.length === 1}
+                  key={getExceptionListItemId(exceptionListItem, index)}
+                  listType={listType}
+                  onChangeExceptionItem={handleExceptionItemChange}
+                  onDeleteExceptionItem={handleDeleteExceptionItem}
+                  onlyShowListOperators={containsValueListEntry(exceptions)}
+                  setErrorsExist={setErrorsExist}
+                  setWarningsExist={setWarningsExist}
+                  osTypes={osTypes}
+                  isDisabled={isDisabled}
+                  operatorsList={operatorsList}
+                  allowCustomOptions={allowCustomFieldOptions}
+                  getExtendedFields={getExtendedFields}
+                  showValueListModal={showValueListModal}
+                />
+              )}
             </EuiFlexItem>
           </EuiFlexGroup>
         </EuiFlexItem>
@@ -496,7 +585,7 @@ export const ExceptionBuilderComponent = ({
               isAndDisabled={isAndDisabled ? isAndDisabled : disableAnd}
               isNestedDisabled={isNestedDisabled ? isNestedDisabled : disableNested}
               isNested={addNested}
-              showNestedButton
+              showNestedButton={!isRuleResultFields}
               onOrClicked={handleAddNewExceptionItem}
               onAndClicked={handleAddClick}
               onNestedClicked={handleAddNestedClick}

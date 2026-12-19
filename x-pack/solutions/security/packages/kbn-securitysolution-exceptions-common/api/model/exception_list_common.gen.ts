@@ -191,6 +191,16 @@ export const ExceptionListItemType = lazySchema(() => z.literal('simple'));
 export type ExceptionListItemType = z.infer<typeof ExceptionListItemType>;
 
 /**
+  * What the exception item applies to. The property is optional and has one value:
+* `rule_result_fields`: the fields of the rows that the rule query produces, before they become alerts. For an ES|QL rule these are the output columns of the query. The value of each entry is written for the type that the query outputs for its column, when the rule runs. Only ES|QL rules apply these items, and no other rule type does.
+An item without `applies_to` applies to the fields of the documents of the source indices, before the query of the rule runs. This is how every exception works today.
+An update can change it: send `rule_result_fields`, or `null` to make the item apply to the source document fields. An update that does not send `applies_to` is refused for an item that applies to `rule_result_fields`, because a client that does not know the property would drop it and change what the item excludes.
+
+  */
+export const ExceptionListItemAppliesTo = lazySchema(() => z.literal('rule_result_fields'));
+export type ExceptionListItemAppliesTo = z.infer<typeof ExceptionListItemAppliesTo>;
+
+/**
  * Exception list name.
  */
 export const ExceptionListItemName = lazySchema(() =>
@@ -1005,6 +1015,7 @@ export const ExceptionListItem = lazySchema(() =>
     item_id: ExceptionListItemHumanId,
     list_id: ExceptionListHumanId,
     type: ExceptionListItemType,
+    applies_to: ExceptionListItemAppliesTo.optional(),
     name: ExceptionListItemName,
     description: ExceptionListItemDescription,
     entries: ExceptionListItemEntryArray,
@@ -1056,6 +1067,7 @@ export const ExceptionListSO = lazySchema(() =>
     list_type: z.enum(['item', 'list']),
     immutable: z.boolean().optional(),
     type: ExceptionListItemType,
+    applies_to: ExceptionListItemAppliesTo.optional(),
     name: ExceptionListItemName,
     description: ExceptionListItemDescription,
     entries: ExceptionListItemEntryArray.optional(),

@@ -11,6 +11,7 @@ import { ListOperatorTypeEnum } from '@kbn/securitysolution-io-ts-list-types';
 import { ES_FIELD_TYPES, KBN_FIELD_TYPES } from '@kbn/field-types';
 import {
   collectRuntimeFieldTypes,
+  getComputedColumnRuntimeType,
   entryHasNonEcsType,
   entryHasListType,
   mapDataViewFieldToRuntimeType,
@@ -228,6 +229,42 @@ describe('alerts_actions#utils', () => {
     });
   });
 
+  describe('#getComputedColumnRuntimeType', () => {
+    const match = (value: string) => ({ type: 'match', value });
+    const matchAny = (value: string[]) => ({ type: 'match_any', value });
+
+    it.each([
+      ['keyword', 'a day', [match('2026-09-30')], 'keyword'],
+      ['text', 'a day', [match('2026-09-30')], 'keyword'],
+      ['date', 'a day', [match('2026-09-30')], 'date'],
+      ['date_nanos', 'a day', [match('2026-09-30')], 'date'],
+      ['date', 'a month, which is compared as text', [match('2026-09')], 'keyword'],
+      ['ip', 'a CIDR block', [match('10.0.0.0/24')], 'ip'],
+      ['ip', 'a value that is not an address', [match('unknown')], 'keyword'],
+      ['keyword', 'an address, which the keyword compares as text', [match('10.0.0.1')], 'keyword'],
+      ['long', 'a number', [match('42')], 'keyword'],
+      ['boolean', 'a boolean', [match('true')], 'keyword'],
+    ] as const)('reads a column of type %s with %s as %s', (esType, _, entries, expected) => {
+      expect(getComputedColumnRuntimeType([...entries], esType)).toBe(expected);
+    });
+
+    it('reads the column as text when its entries do not agree, because one runtime type serves every entry', () => {
+      expect(getComputedColumnRuntimeType([match('10.0.0.1'), match('web-01')], 'ip')).toBe(
+        'keyword'
+      );
+      expect(getComputedColumnRuntimeType([match('2026-09-30'), match('web-01')], 'date')).toBe(
+        'keyword'
+      );
+    });
+
+    it('does not let an exists entry decide the type', () => {
+      expect(getComputedColumnRuntimeType([{ type: 'exists' }, match('2026-09-30')], 'date')).toBe(
+        'date'
+      );
+      expect(getComputedColumnRuntimeType([{ type: 'exists' }], 'date')).toBe('keyword');
+    });
+  });
+
   describe('#collectRuntimeFieldTypes', () => {
     const getAlertsDataView = (names: string[]): DataViewBase =>
       ({ title: 'alerts', fields: names.map((name) => ({ name })) } as DataViewBase);
@@ -347,6 +384,143 @@ describe('alerts_actions#utils', () => {
         'orphan.field': RuntimeFieldTypeEnum.keyword,
       });
       expect(result.hasUntypedFields).toBe(true);
+    });
+
+    it('reads a computed column as keyword and counts it as untyped when the columns of the rule query are not known', () => {
+      const items = [
+        {
+          ...getExceptionItem([
+            { field: 'c_ip', operator: 'included', type: 'match_any', value: ['10.0.0.0/24'] },
+            { field: 'c_day', operator: 'included', type: 'match', value: '2026-09-30' },
+            { field: 'c_kw', operator: 'included', type: 'exists' },
+          ] as EntriesArray),
+          applies_to: 'rule_result_fields' as const,
+        },
+      ];
+      const result = collectRuntimeFieldTypes(items, getSourceDataView([]), getAlertsDataView([]));
+      expect(result.runtimeFields).toEqual({
+        c_ip: RuntimeFieldTypeEnum.keyword,
+        c_day: RuntimeFieldTypeEnum.keyword,
+        c_kw: RuntimeFieldTypeEnum.keyword,
+      });
+      expect(result.hasUntypedFields).toBe(true);
+    });
+
+    it('does not count a computed column that only has exists entries as untyped', () => {
+      const items = [
+        {
+          ...getExceptionItem([
+            { field: 'c_kw', operator: 'included', type: 'exists' },
+          ] as EntriesArray),
+          applies_to: 'rule_result_fields' as const,
+        },
+      ];
+      const result = collectRuntimeFieldTypes(items, getSourceDataView([]), getAlertsDataView([]));
+      expect(result.runtimeFields).toEqual({ c_kw: RuntimeFieldTypeEnum.keyword });
+      expect(result.hasUntypedFields).toBe(false);
+    });
+
+    it('reads a computed column as the type of the column instead of the type of a source field that has the same name', () => {
+      const items = [
+        {
+          ...getExceptionItem([
+            { field: 'c_ip', operator: 'included', type: 'match', value: '10.0.0.1' },
+          ] as EntriesArray),
+          applies_to: 'rule_result_fields' as const,
+        },
+      ];
+      const result = collectRuntimeFieldTypes(
+        items,
+        getSourceDataView([{ name: 'c_ip', esTypes: [ES_FIELD_TYPES.KEYWORD] }]),
+        getAlertsDataView([]),
+        [{ name: 'c_ip', type: 'ip', supported: true }]
+      );
+      expect(result.runtimeFields).toEqual({ c_ip: RuntimeFieldTypeEnum.ip });
+    });
+
+    it('reads the type of the source field for an item on the source fields, which read the type of the field', () => {
+      const items = [
+        getExceptionItem([
+          { field: 'src_ip', operator: 'included', type: 'match', value: '10.0.0.1' },
+        ] as EntriesArray),
+      ];
+      const result = collectRuntimeFieldTypes(
+        items,
+        getSourceDataView([{ name: 'src_ip', esTypes: [ES_FIELD_TYPES.KEYWORD] }]),
+        getAlertsDataView([])
+      );
+      expect(result.runtimeFields).toEqual({ src_ip: RuntimeFieldTypeEnum.keyword });
+    });
+
+    describe('with the columns of the rule query', () => {
+      const computedItem = (entries: EntriesArray) => ({
+        ...getExceptionItem(entries),
+        applies_to: 'rule_result_fields' as const,
+      });
+      const column = (name: string, type: string) => ({ name, type, supported: true });
+
+      it('reads a keyword column that holds a day as text as keyword instead of a date', () => {
+        const result = collectRuntimeFieldTypes(
+          [
+            computedItem([
+              { field: 'c_day', operator: 'excluded', type: 'match', value: '2026-09-30' },
+            ] as EntriesArray),
+          ],
+          getSourceDataView([]),
+          getAlertsDataView([]),
+          [column('c_day', 'keyword')]
+        );
+        expect(result.runtimeFields).toEqual({ c_day: RuntimeFieldTypeEnum.keyword });
+      });
+
+      it('reads a date column as a date and an address column as an ip', () => {
+        const result = collectRuntimeFieldTypes(
+          [
+            computedItem([
+              { field: 'c_seen', operator: 'included', type: 'match', value: '2026-09-30' },
+              { field: 'c_ip', operator: 'included', type: 'match', value: '10.0.0.0/24' },
+            ] as EntriesArray),
+          ],
+          getSourceDataView([]),
+          getAlertsDataView([]),
+          [column('c_seen', 'date'), column('c_ip', 'ip')]
+        );
+        expect(result.runtimeFields).toEqual({
+          c_seen: RuntimeFieldTypeEnum.date,
+          c_ip: RuntimeFieldTypeEnum.ip,
+        });
+      });
+
+      it('reads a column that the query does not list as keyword and counts it as untyped', () => {
+        const result = collectRuntimeFieldTypes(
+          [
+            computedItem([
+              { field: 'c_ip', operator: 'included', type: 'match', value: '10.0.0.1' },
+            ] as EntriesArray),
+          ],
+          getSourceDataView([]),
+          getAlertsDataView([]),
+          [column('c_day', 'keyword')]
+        );
+        expect(result.runtimeFields).toEqual({ c_ip: RuntimeFieldTypeEnum.keyword });
+        expect(result.hasUntypedFields).toBe(true);
+      });
+
+      it('reads a column as keyword when two entries on it do not agree and does not fail the request with an ip field', () => {
+        const result = collectRuntimeFieldTypes(
+          [
+            computedItem([
+              { field: 'c_kw', operator: 'excluded', type: 'match', value: '10.0.0.1' },
+              { field: 'c_kw', operator: 'included', type: 'match', value: 'web-01' },
+            ] as EntriesArray),
+          ],
+          getSourceDataView([]),
+          getAlertsDataView([]),
+          [column('c_kw', 'ip')]
+        );
+        expect(result.runtimeFields).toEqual({ c_kw: RuntimeFieldTypeEnum.keyword });
+        expect(result.hasUntypedFields).toBe(false);
+      });
     });
   });
 });

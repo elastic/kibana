@@ -909,4 +909,184 @@ describe('When the edit exception modal is opened', () => {
       expect(screen.queryByTestId('bulkCloseAlertOnAddExceptionCheckbox')).not.toBeInTheDocument();
     });
   });
+
+  describe('an item that applies to the computed columns of an ES|QL rule', () => {
+    const itemToEdit = {
+      ...getExceptionListItemSchemaMock(),
+      applies_to: 'rule_result_fields' as const,
+    };
+
+    const renderFlyout = (item = itemToEdit) =>
+      render(
+        <TestProviders>
+          <EditExceptionFlyout
+            list={{
+              ...getExceptionListSchemaMock(),
+              type: 'rule_default',
+              namespace_type: 'single',
+              list_id: 'my_list_id',
+              id: '1234',
+            }}
+            rule={
+              {
+                ...getRulesSchemaMock(),
+                id: '345',
+                name: 'My rule',
+                rule_id: 'my_rule_id',
+                type: 'esql',
+                exceptions_list: [
+                  {
+                    id: '1234',
+                    list_id: 'my_list_id',
+                    type: 'rule_default',
+                    namespace_type: 'single',
+                  },
+                ],
+              } as unknown as Rule
+            }
+            itemToEdit={item}
+            showAlertCloseOptions
+            onCancel={jest.fn()}
+            onConfirm={jest.fn()}
+          />
+        </TestProviders>
+      );
+
+    beforeEach(() => {
+      mockUseFindExceptionListReferences.mockImplementation(() => [false, false, {}, jest.fn()]);
+    });
+
+    it('shows the choice of what the item applies to, with the computed columns selected, and the warning', () => {
+      renderFlyout();
+
+      expect(screen.getByTestId('exceptionAppliesTo')).toBeInTheDocument();
+      expect(screen.queryByTestId('exceptionItemAppliesTo')).toBeNull();
+      expect(screen.getByTestId('exceptionComputedColumnsWarning')).toBeInTheDocument();
+    });
+
+    const lastBuilderProps = () => {
+      const { calls } = mockGetExceptionBuilderComponentLazy.mock;
+      return calls[calls.length - 1][0];
+    };
+
+    const entriesOnScreen = [
+      { id: 'e1', field: 'host.name', type: 'match', operator: 'included', value: 'a' },
+      { id: 'e2', field: '', type: 'match', operator: 'included', value: '' },
+    ];
+    const showEntriesOnScreen = async (item: unknown) => {
+      await act(async () => {
+        lastBuilderProps().onChange({
+          exceptionItems: [],
+          exceptionItemsOnScreen: [{ ...(item as object), entries: entriesOnScreen }],
+          errorExists: false,
+        });
+      });
+    };
+
+    it('keeps the entries on the screen when the user changes the item to the source fields', async () => {
+      renderFlyout();
+      await showEntriesOnScreen(itemToEdit);
+
+      fireEvent.click(screen.getByTestId('exceptionAppliesToSourceDocuments'));
+
+      const { appliesTo, exceptionListItems } = lastBuilderProps();
+      expect(appliesTo).toBeUndefined();
+      expect(exceptionListItems).toHaveLength(1);
+      expect(exceptionListItems[0]).not.toHaveProperty('applies_to');
+      expect(exceptionListItems[0]).toEqual(
+        expect.objectContaining({ id: itemToEdit.id, item_id: itemToEdit.item_id })
+      );
+      expect(exceptionListItems[0].entries).toEqual(entriesOnScreen);
+    });
+
+    it('keeps the entries on the screen when the user changes it back', async () => {
+      renderFlyout();
+      await showEntriesOnScreen(itemToEdit);
+
+      fireEvent.click(screen.getByTestId('exceptionAppliesToSourceDocuments'));
+      await showEntriesOnScreen({ ...itemToEdit, applies_to: undefined });
+      fireEvent.click(screen.getByTestId('exceptionAppliesToComputedColumns'));
+
+      expect(lastBuilderProps()).toEqual(
+        expect.objectContaining({
+          appliesTo: 'rule_result_fields',
+          exceptionListItems: [
+            expect.objectContaining({ applies_to: 'rule_result_fields', entries: entriesOnScreen }),
+          ],
+        })
+      );
+    });
+
+    it('updates the item with applies_to null when the user changes it to the source fields', async () => {
+      const updateItems = jest.fn().mockResolvedValue([]);
+      mockUseAddOrUpdateException.mockImplementation(() => [false, updateItems]);
+      renderFlyout();
+
+      fireEvent.click(screen.getByTestId('exceptionAppliesToSourceDocuments'));
+      const { onChange, exceptionListItems } = lastBuilderProps();
+      await act(async () => {
+        onChange({
+          exceptionItems: [
+            { ...exceptionListItems[0], entries: getExceptionListItemSchemaMock().entries },
+          ],
+          errorExists: false,
+        });
+      });
+      fireEvent.click(screen.getByTestId('editExceptionConfirmButton'));
+
+      await waitFor(() =>
+        expect(updateItems).toHaveBeenCalledWith([
+          expect.objectContaining({ id: itemToEdit.id, applies_to: null }),
+        ])
+      );
+    });
+
+    it('updates the item with what it applies to when the user keeps it', async () => {
+      const updateItems = jest.fn().mockResolvedValue([]);
+      mockUseAddOrUpdateException.mockImplementation(() => [false, updateItems]);
+      renderFlyout();
+
+      const { onChange, exceptionListItems } = lastBuilderProps();
+      await act(async () => {
+        onChange({ exceptionItems: [...exceptionListItems], errorExists: false });
+      });
+      fireEvent.click(screen.getByTestId('editExceptionConfirmButton'));
+
+      await waitFor(() =>
+        expect(updateItems).toHaveBeenCalledWith([
+          expect.objectContaining({ id: itemToEdit.id, applies_to: 'rule_result_fields' }),
+        ])
+      );
+    });
+
+    it('gives the builder the item and what it applies to', () => {
+      renderFlyout();
+
+      const { calls } = mockGetExceptionBuilderComponentLazy.mock;
+      expect(calls[calls.length - 1][0]).toEqual(
+        expect.objectContaining({
+          appliesTo: 'rule_result_fields',
+          exceptionListItems: [itemToEdit],
+        })
+      );
+    });
+
+    it('offers to close alerts, as for any other item', async () => {
+      renderFlyout();
+      const callProps = mockGetExceptionBuilderComponentLazy.mock.calls[0][0];
+      await waitFor(() =>
+        callProps.onChange({ exceptionItems: [...callProps.exceptionListItems] })
+      );
+
+      expect(screen.getByTestId('bulkCloseAlertOnAddExceptionCheckbox')).toBeInTheDocument();
+    });
+
+    it('shows the choice, with the source fields selected, and no warning for an item that does not say what it applies to', () => {
+      renderFlyout(getExceptionListItemSchemaMock());
+
+      expect(screen.getByTestId('exceptionAppliesTo')).toBeInTheDocument();
+      expect(screen.queryByTestId('exceptionItemAppliesTo')).toBeNull();
+      expect(screen.queryByTestId('exceptionComputedColumnsWarning')).toBeNull();
+    });
+  });
 });

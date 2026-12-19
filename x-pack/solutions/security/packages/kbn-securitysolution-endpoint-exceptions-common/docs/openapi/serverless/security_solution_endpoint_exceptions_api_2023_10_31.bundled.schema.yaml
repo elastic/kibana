@@ -950,6 +950,8 @@ components:
             retrieved. Use it ensure updates are done against the latest
             version.
           type: string
+        applies_to:
+          $ref: '#/components/schemas/ExceptionListItemAppliesTo'
         comments:
           $ref: '#/components/schemas/ExceptionListItemCommentArray'
         created_at:
@@ -1009,6 +1011,29 @@ components:
         - created_by
         - updated_at
         - updated_by
+    ExceptionListItemAppliesTo:
+      description: >
+        What the exception item applies to. The property is optional and has one
+        value:
+
+        * `rule_result_fields`: the fields of the rows that the rule query
+        produces, before they become alerts. For an ES|QL rule these are the
+        output columns of the query. The value of each entry is written for the
+        type that the query outputs for its column, when the rule runs. Only
+        ES|QL rules apply these items, and no other rule type does.
+
+        An item without `applies_to` applies to the fields of the documents of
+        the source indices, before the query of the rule runs. This is how every
+        exception works today.
+
+        An update can change it: send `rule_result_fields`, or `null` to make
+        the item apply to the source document fields. An update that does not
+        send `applies_to` is refused for an item that applies to
+        `rule_result_fields`, because a client that does not know the property
+        would drop it and change what the item excludes.
+      enum:
+        - rule_result_fields
+      type: string
     ExceptionListItemComment:
       type: object
       properties:
