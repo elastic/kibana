@@ -31,6 +31,13 @@ export const SCOUT_TEST_EVENTS_DATA_STREAM_NAME =
 // fixture (@kbn/scout) to Scout reporters (@kbn/scout-reporting).
 export const BROWSER_CONSOLE_ERRORS_ATTACHMENT = 'browser-console-errors';
 
+/**
+ * Playwright annotation added by @kbn/scout when a request failed on infrastructure and a
+ * retry recovered it, so the test passed. The run stays green, and Scout reporters still
+ * carry the annotation, which keeps a Cloud blip visible instead of silently swallowed.
+ */
+export const INFRA_RETRY_ANNOTATION = 'infra-retry';
+
 export enum ScoutTestRunConfigCategory {
   UI_TEST = 'ui-test',
   API_TEST = 'api-test',

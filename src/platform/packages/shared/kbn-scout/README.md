@@ -886,6 +886,17 @@ so far, so the budget is not spent on an attempt that cannot finish. The `ech` a
 allow tests 180 seconds (60 seconds for the test plus the two minute login budget), `local` keeps
 the 60 second default.
 
+The `apiClient` fixture resends a request when the host refused the connection (`ECONNREFUSED`),
+twice by default, backing off a second and then two with some spread. Set
+`SCOUT_API_CONNECTION_RETRIES` to change the count, `0` turns it off. Only a refused connection is
+resent: it fails while the socket is being opened, so nothing reached Kibana and even a
+non-idempotent request cannot have been applied twice. `ECONNRESET`, `EPIPE` and `ETIMEDOUT` carry
+no such guarantee and are left alone. Once a request has used up its attempts the host counts as
+unreachable, and later requests in that worker fail on the first refusal until one of them gets a
+response, so a crashed Kibana or a real Cloud outage still fails fast. A request that only
+succeeded on a retry adds an `infra-retry` annotation to the test, which Scout reporters carry into
+the test events, so a green run still shows the blip.
+
 **Using Playwright CLI:**
 
 ```bash
