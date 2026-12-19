@@ -125,6 +125,22 @@ describe('buildServerESQLCallbacks.getSources', () => {
 
     expect(errors).toEqual([expect.objectContaining({ code: 'unknownDataSource' })]);
   });
+
+  it('forwards the project routing when listing sources', async () => {
+    const resolveIndex = resolveIndexWith(['logs-test']);
+    const { getSources } = buildServerESQLCallbacks({
+      esClient: asScoped(makeClient(resolveIndex, nodesInfoWithRoles(['data']))),
+      logger,
+      projectRouting: '_alias:_origin',
+    });
+
+    await getSources?.();
+
+    expect(resolveIndex).toHaveBeenCalledWith(
+      expect.objectContaining({ project_routing: '_alias:_origin' }),
+      { signal: undefined }
+    );
+  });
 });
 
 describe('buildServerESQLCallbacks.getSourcesByName', () => {
