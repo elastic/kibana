@@ -6,6 +6,7 @@
  */
 
 import { act, waitFor, renderHook } from '@testing-library/react';
+import { focusManager } from '@kbn/react-query';
 
 import { useInfiniteFindCaseUserActions } from './use_infinite_find_case_user_actions';
 import type { CaseUserActionTypeWithAll } from '../../common/ui/types';
@@ -300,6 +301,153 @@ describe('UseInfiniteFindCaseUserActions', () => {
 
     // total 30 / perPage 10 => page 3 is the separately fetched last page, so page 2 is the end.
     expect(result.current.hasNextPage).toBe(false);
+  });
+
+  it('fetches through the last page as well when showAll is set', async () => {
+    const spy = jest
+      .spyOn(api, 'findCaseUserActions')
+      .mockImplementation(async (_caseId, requestParams) => ({
+        ...findCaseUserActionsResponse,
+        total: 250,
+        perPage: requestParams.perPage,
+        page: requestParams.page,
+      }));
+
+    const { result } = renderHook(
+      () =>
+        useInfiniteFindCaseUserActions(
+          basicCase.id,
+          { ...params, perPage: 100, showAll: true },
+          isEnabled
+        ),
+      { wrapper: TestProviders }
+    );
+
+    // total: 250, perPage: 100 => 3 total pages
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(result.current.hasNextPage).toBe(true);
+
+    act(() => {
+      result.current.fetchNextPage();
+    });
+    await waitFor(() => expect(result.current.data?.pages).toHaveLength(2));
+    // With showAll, page 2 isn't treated as the last fetchable page.
+    expect(result.current.hasNextPage).toBe(true);
+
+    act(() => {
+      result.current.fetchNextPage();
+    });
+    await waitFor(() => expect(result.current.data?.pages).toHaveLength(3));
+
+    expect(spy).toHaveBeenCalledWith(
+      basicCase.id,
+      expect.objectContaining({ page: 3, perPage: 100 }),
+      expect.any(AbortSignal)
+    );
+    expect(result.current.hasNextPage).toBe(false);
+  });
+
+  describe('switching to show all', () => {
+    type QueryParams = Parameters<typeof useInfiniteFindCaseUserActions>[1];
+    const pagedParams: QueryParams = params;
+    const showAllParams: QueryParams = { ...params, perPage: 100, showAll: true };
+
+    // Answers page-size-10 requests at once and holds every other request until `release` runs.
+    const mockHeldShowAllResponse = () => {
+      let release = () => {};
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      jest.spyOn(api, 'findCaseUserActions').mockImplementation(async (_caseId, requestParams) => {
+        if (requestParams.perPage !== 10) {
+          await held;
+        }
+        return {
+          ...findCaseUserActionsResponse,
+          total: 30,
+          perPage: requestParams.perPage,
+          page: requestParams.page,
+        };
+      });
+      return () => release();
+    };
+
+    const renderAndLoad = async () => {
+      const { result, rerender } = renderHook(
+        ({ queryParams }) => useInfiniteFindCaseUserActions(basicCase.id, queryParams, isEnabled),
+        { wrapper: TestProviders, initialProps: { queryParams: pagedParams } }
+      );
+      await waitFor(() => expect(result.current.isSuccess).toBe(true));
+      return { result, rerender };
+    };
+
+    it('keeps the rows on screen until the first show-all page arrives', async () => {
+      const release = mockHeldShowAllResponse();
+      const { result, rerender } = await renderAndLoad();
+
+      rerender({ queryParams: showAllParams });
+
+      expect(result.current.isLoading).toBe(false);
+      expect(result.current.isPreviousData).toBe(true);
+      expect(result.current.data?.pages[0].perPage).toBe(10);
+
+      release();
+      await waitFor(() => expect(result.current.isPreviousData).toBe(false));
+      expect(result.current.data?.pages[0].perPage).toBe(100);
+    });
+
+    it('does not keep the rows when a filter changes too', async () => {
+      mockHeldShowAllResponse();
+      const { result, rerender } = await renderAndLoad();
+
+      rerender({ queryParams: { ...showAllParams, search: 'foo' } });
+
+      expect(result.current.isLoading).toBe(true);
+      expect(result.current.data).toBeUndefined();
+    });
+  });
+
+  describe('returning to the browser tab', () => {
+    const returnToTab = () =>
+      act(() => {
+        focusManager.setFocused(false);
+        focusManager.setFocused(true);
+      });
+
+    afterEach(() => {
+      focusManager.setFocused(undefined);
+    });
+
+    it.each([
+      ['refetches the paged feed', params, 2],
+      [
+        'does not refetch the whole feed with show all',
+        { ...params, perPage: 100, showAll: true },
+        1,
+      ],
+      ['refetches a searched feed', { ...params, search: 'foo' }, 2],
+    ])('%s', async (_, queryParams, expectedCalls) => {
+      const spy = jest
+        .spyOn(api, 'findCaseUserActions')
+        .mockImplementation(async (_caseId, requestParams) => ({
+          ...findCaseUserActionsResponse,
+          total: 30,
+          perPage: requestParams.perPage,
+          page: requestParams.page,
+        }));
+      const { result } = renderHook(
+        () => useInfiniteFindCaseUserActions(basicCase.id, queryParams, isEnabled),
+        { wrapper: TestProviders }
+      );
+      await waitFor(() => expect(result.current.isSuccess).toBe(true));
+      expect(spy).toHaveBeenCalledTimes(1);
+
+      returnToTab();
+
+      await waitFor(() => expect(spy).toHaveBeenCalledTimes(expectedCalls));
+      await waitFor(() => expect(result.current.isFetching).toBe(false));
+      expect(spy).toHaveBeenCalledTimes(expectedCalls);
+    });
   });
 
   it('returns hasNextPage correctly', async () => {

@@ -193,6 +193,32 @@ describe('useLastPage', () => {
     });
   });
 
+  it('returns 1 when showAll is set, regardless of stats', async () => {
+    const { result } = renderHook(() =>
+      useLastPage({
+        userActionsStats: {
+          total: 250,
+          totalDeletions: 0,
+          totalHiddenCommentUpdates: 0,
+          totalComments: 200,
+          totalCommentDeletions: 0,
+          totalCommentCreations: 200,
+          totalOtherActions: 50,
+          totalOtherActionDeletions: 0,
+        },
+        userActivityQueryParams: {
+          ...userActivityQueryParams,
+          perPage: 100,
+          showAll: true,
+        },
+      })
+    );
+
+    expect(result.current).toEqual({
+      lastPage: 1,
+    });
+  });
+
   it('returns 1 when multiple authors are selected, regardless of stats', async () => {
     const { result } = renderHook(() =>
       useLastPage({
