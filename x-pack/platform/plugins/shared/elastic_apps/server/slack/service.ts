@@ -524,21 +524,26 @@ export class SlackAppService {
     return { bindings, nextCursor: page.nextCursor };
   }
 
-  async listAvailableChannels(request: KibanaRequest): Promise<SlackAppAvailableChannelsResponse> {
+  async listAvailableChannels(
+    request: KibanaRequest,
+    { autojoin }: { autojoin?: boolean } = {}
+  ): Promise<SlackAppAvailableChannelsResponse> {
     const { relayClient, tenantKey } = await this.requireConnectedTenant(request);
     let page;
     try {
-      page = await relayClient.listAvailableChannels(tenantKey);
+      page = await relayClient.listAvailableChannels(tenantKey, { autojoin });
     } catch (error) {
       this.logger.warn(`Failed to list available channels from Relay: ${toErrorMessage(error)}`);
       throw error;
     }
     return {
-      channels: page.channels.map(({ scope_id, display_name }) => ({
+      channels: page.channels.map(({ scope_id, display_name, requires_join }) => ({
         channel: scope_id,
         displayName: display_name,
+        ...(requires_join ? { requiresJoin: true } : {}),
       })),
       truncated: page.truncated,
+      ...(page.can_autojoin ? { canAutojoin: true } : {}),
     };
   }
 
@@ -579,9 +584,13 @@ export class SlackAppService {
     }
   }
 
-  async bindChannel(request: KibanaRequest, channelId: string): Promise<void> {
+  async bindChannel(
+    request: KibanaRequest,
+    channelId: string,
+    { autojoin }: { autojoin?: boolean } = {}
+  ): Promise<void> {
     const { relayClient, tenantKey } = await this.requireConnectedTenant(request);
-    await relayClient.bind(tenantKey, channelId);
+    await relayClient.bind(tenantKey, channelId, { autojoin });
   }
 
   async unbindChannel(request: KibanaRequest, channelId: string): Promise<void> {

@@ -22,6 +22,12 @@ import { createServerRoute } from '../routes/create_server_route';
 import type { ElasticAppsProvider } from '../types';
 import { SlackAppService } from './service';
 
+const autojoinQuery = () =>
+  z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true');
+
 function throwRelayError(error: RelayRequestError): never {
   const msg = error.relayMessage ?? error.message;
   // Boom `data` becomes the response's `attributes.data`, where the UI reads `reason`.
@@ -185,10 +191,12 @@ export const createSlackRoutes = ({
         requiredPrivileges: [manage, configure],
       },
     },
-    params: lazySchema(() => z.object({})),
-    handler: async ({ request, server }): Promise<SlackAppAvailableChannelsResponse> => {
+    params: lazySchema(() => z.object({ query: z.strictObject({ autojoin: autojoinQuery() }) })),
+    handler: async ({ params, request, server }): Promise<SlackAppAvailableChannelsResponse> => {
       try {
-        return await new SlackAppService(server).listAvailableChannels(request);
+        return await new SlackAppService(server).listAvailableChannels(request, {
+          autojoin: params.query.autojoin,
+        });
       } catch (error) {
         if (error instanceof RelayRequestError) throwRelayError(error);
         throw error;
@@ -212,11 +220,14 @@ export const createSlackRoutes = ({
     params: lazySchema(() =>
       z.object({
         path: z.object({ channelId: z.string().max(32) }),
+        query: z.strictObject({ autojoin: autojoinQuery() }),
       })
     ),
     handler: async ({ params, request, server }): Promise<SlackAppBindChannelResponse> => {
       try {
-        await new SlackAppService(server).bindChannel(request, params.path.channelId);
+        await new SlackAppService(server).bindChannel(request, params.path.channelId, {
+          autojoin: params.query.autojoin,
+        });
       } catch (error) {
         if (error instanceof RelayRequestError) throwRelayError(error);
         throw error;

@@ -71,6 +71,7 @@ export const NIGHTSHIFT_EBT_ACTIONS = {
   REFRESH_SLACK_CHANNELS: 'refreshSlackChannels',
   REJECT_SLACK_WORKSPACE: 'rejectSlackWorkspace',
   TOGGLE_SANDBOX_CONNECTOR: 'toggleSandboxConnector',
+  TOGGLE_SLACK_AUTOJOIN: 'toggleSlackAutojoin',
   DELETE_AUTOMATION: 'deleteAutomation',
   DELETE_INVESTIGATION: 'deleteInvestigation',
   DELETE_RULES: 'deleteRules',
