@@ -6,7 +6,6 @@
  */
 
 import { createSloServerRoute } from './utils/create_slo_server_route';
-import { assertPlatinumLicense } from './utils/assert_platinum_license';
 
 export const getSLOSuggestionsRoute = createSloServerRoute({
   endpoint: 'GET /internal/observability/slos/suggestions',
@@ -16,8 +15,7 @@ export const getSLOSuggestionsRoute = createSloServerRoute({
       requiredPrivileges: ['slo_read'],
     },
   },
-  handler: async ({ request, logger, plugins, getScopedClients }) => {
-    await assertPlatinumLicense(plugins);
+  handler: async ({ request, logger, getScopedClients }) => {
     const { repository } = await getScopedClients({
       request,
       logger,

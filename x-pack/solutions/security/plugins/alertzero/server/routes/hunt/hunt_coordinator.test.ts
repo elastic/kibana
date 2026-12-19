@@ -31,7 +31,14 @@ import type {
 import { SECURITY_SOLUTION_DEFAULT_INDEX_ID } from '@kbn/management-settings-ids';
 import type { RouteDependencies } from '../register_routes';
 import type { HuntCoordinatorResultAttachment } from '../../../common/hunt_coordinator_result_attachment_schema';
-import { buildSseAttachmentId } from '../../services/watches/hunt/common/sse_mapper';
+import {
+  buildSseAttachmentId,
+  buildUnconfirmedSseData,
+} from '../../services/watches/hunt/common/sse_mapper';
+import {
+  MATCH_RUN_SHAPES,
+  withoutMatchRows,
+} from '../../services/watches/hunt/common/match_run_shapes.fixture';
 import { InvalidHuntWindowError } from '../../services/watches/hunt/common/assert_hunt_window';
 import { registerHuntCoordinatorRoute } from './hunt_coordinator';
 import { resolveScopedModel } from './lib/scoped_model';
@@ -44,9 +51,16 @@ jest.mock('./lib/scoped_model', () => ({
   resolveConfiguredScopedModel: jest.fn().mockResolvedValue(undefined),
 }));
 jest.mock('../../services/watches/hunt/hunt_coordinator', () => ({ huntCoordinator: jest.fn() }));
+jest.mock('../../services/watches/hunt/common/sse_mapper', () => {
+  const actual = jest.requireActual('../../services/watches/hunt/common/sse_mapper');
+  return { ...actual, buildUnconfirmedSseData: jest.fn(actual.buildUnconfirmedSseData) };
+});
 
 const resolveScopedModelMock = resolveScopedModel as jest.MockedFunction<typeof resolveScopedModel>;
 const huntCoordinatorMock = huntCoordinator as jest.MockedFunction<typeof huntCoordinator>;
+const buildUnconfirmedSseDataMock = buildUnconfirmedSseData as jest.MockedFunction<
+  typeof buildUnconfirmedSseData
+>;
 
 const model = { connector: { id: 'gpt' } } as unknown as ScopedModel;
 
@@ -1001,6 +1015,115 @@ describe('registerHuntCoordinatorRoute', () => {
       expect(resultOf(attachmentsClient).impacted_entities).toBeUndefined();
       expect(envelopeOf(attachmentsClient)).not.toHaveProperty('report_id');
     });
+  });
+
+  describe('"Needs review" findings on the stored result', () => {
+    const store = async (result: HuntCoordinatorResult, request = requestFor()) => {
+      huntCoordinatorMock.mockResolvedValue(result);
+      const { handler, context, attachmentsClient, logger } = makeDeps();
+      await handler(context, request, httpServerMock.createResponseFactory());
+      await flushJob();
+      const envelope = envelopeOf(attachmentsClient);
+      if (envelope.state !== 'completed') {
+        throw new Error(`expected a completed envelope, got ${envelope.state}`);
+      }
+      return { stored: envelope.result, logger };
+    };
+    const shapes = MATCH_RUN_SHAPES.map(
+      ({ name, result, unconfirmedTechniqueIds }) =>
+        [
+          name,
+          { ...result, headline: 'h', narrative: 'n' } as HuntCoordinatorResult,
+          unconfirmedTechniqueIds,
+        ] as const
+    );
+    /** A confirmed entry keeps the match's rows on its behavior row, and nowhere else. */
+    const withoutRows = (value: unknown): unknown =>
+      value === undefined
+        ? undefined
+        : JSON.parse(
+            JSON.stringify(value, (key, field) => (key === 'unlinked_match' ? undefined : field))
+          );
+
+    afterEach(() => {
+      buildUnconfirmedSseDataMock.mockClear();
+    });
+
+    it.each(shapes)(
+      'stores one entry per uncorroborated match and leaves sse and the impact list as for the same run without the rows, on %s',
+      async (_name, result, unconfirmedTechniqueIds) => {
+        const { stored } = await store(result);
+        const { stored: today } = await store(withoutMatchRows(result) as HuntCoordinatorResult);
+
+        expect({
+          sse: withoutRows(stored.sse),
+          impacted: stored.impacted_entities,
+        }).toEqual({ sse: today.sse, impacted: today.impacted_entities });
+        expect(
+          stored.unconfirmed_sse?.map(({ attachment_id: id, data }) => ({
+            id,
+            technique: data.unconfirmed_technique_id,
+          }))
+        ).toEqual(
+          unconfirmedTechniqueIds.length > 0
+            ? unconfirmedTechniqueIds.map((techniqueId) => ({
+                id: buildSseAttachmentId({
+                  spaceId: 'default',
+                  reportId: 'report-1',
+                  techniqueId,
+                  kind: 'unconfirmed',
+                }),
+                technique: techniqueId,
+              }))
+            : undefined
+        );
+      }
+    );
+
+    it('stores neither sse nor an impact list on a run with matches only', async () => {
+      const [[, matchesOnly]] = shapes;
+      const { stored } = await store(matchesOnly);
+
+      expect({ sse: stored.sse, impacted: stored.impacted_entities }).toEqual({
+        sse: undefined,
+        impacted: undefined,
+      });
+    });
+
+    it('stores none for an ad hoc hunt, which has no report to attach to', async () => {
+      const [[, matchesOnly]] = shapes;
+      const { stored } = await store(
+        matchesOnly,
+        httpServerMock.createKibanaRequest({
+          body: { text: 'ad hoc hunt', conversation_id: 'conv-1' },
+        })
+      );
+
+      expect(stored.unconfirmed_sse).toBeUndefined();
+    });
+
+    it.each(shapes.filter(([, , unconfirmed]) => unconfirmed.length > 0))(
+      'stores sse and the impact list as usual and warns once when the build throws, on %s',
+      async (_name, result) => {
+        const { stored: usual } = await store(result);
+        buildUnconfirmedSseDataMock.mockImplementationOnce(() => {
+          throw new Error('cannot build');
+        });
+        const { stored, logger } = await store(result);
+
+        expect({
+          sse: stored.sse,
+          impacted: stored.impacted_entities,
+          unconfirmed: stored.unconfirmed_sse,
+          warnings: logger.warn.mock.calls.map(([message]) => message),
+        }).toEqual({
+          sse: usual.sse,
+          impacted: usual.impacted_entities,
+          unconfirmed: undefined,
+          warnings: [expect.stringContaining('cannot build')],
+        });
+      }
+    );
   });
 
   // The hunt-once evidence write is its own route (`write_hunt_evidence.ts`), called by hunt.yaml
