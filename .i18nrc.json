@@ -309,6 +309,10 @@
     "src/platform/plugins/shared/developer_toolbar": {
       "extraction": "skip",
       "reason": "devOnly package, not shipped"
+    },
+    "x-pack/platform/packages/shared/ai-infra/anonymization-ui": {
+      "extraction": "skip",
+      "reason": "pre-GA: its only consumer keeps it off with a hard-coded feature switch"
     }
   },
   "translations": []
