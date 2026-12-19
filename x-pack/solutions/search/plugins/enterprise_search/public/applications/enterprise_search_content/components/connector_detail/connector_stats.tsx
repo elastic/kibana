@@ -25,16 +25,12 @@ import {
   EuiTitle,
   EuiToolTip,
 } from '@elastic/eui';
-import type { Filter } from '@kbn/es-query';
-import { FILTERS, FilterStateStore } from '@kbn/es-query';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
-import { useKibana } from '@kbn/kibana-react-plugin/public';
 
 import type { Connector, ElasticsearchIndex } from '@kbn/search-connectors';
 import { ConnectorStatus } from '@kbn/search-connectors';
 
-import type { KibanaDeps } from '../../../../../common/types';
 import { generateEncodedPath } from '../../../shared/encode_path_params';
 import { HttpLogic } from '../../../shared/http';
 import { KibanaLogic } from '../../../shared/kibana';
@@ -121,31 +117,12 @@ const noPolicyLabel = i18n.translate(
   }
 );
 
-const LOGS_DATA_VIEW_ID = 'logs-*';
-
-const buildLogsPhraseFilter = (key: string, value: string): Filter => ({
-  meta: {
-    alias: null,
-    disabled: false,
-    index: LOGS_DATA_VIEW_ID,
-    key,
-    negate: false,
-    params: { query: value },
-    type: FILTERS.PHRASE,
-  },
-  query: { match_phrase: { [key]: value } },
-  $state: { store: FilterStateStore.APP_STATE },
-});
-
 export const ConnectorStats: React.FC<ConnectorStatsProps> = ({
   connector,
   indexData,
   agentlessOverview,
 }) => {
   const { connectorTypes } = useValues(KibanaLogic);
-  const {
-    services: { discover },
-  } = useKibana<KibanaDeps>();
   const { http } = useValues(HttpLogic);
   // TODO service_type === "" is considered unknown/custom connector multiple places replace all of them with a better solution
   const CUSTOM_CONNECTOR = useMemo(
@@ -159,21 +136,6 @@ export const ConnectorStats: React.FC<ConnectorStatsProps> = ({
 
   const agnetlessPolicyExists = !!agentlessOverview?.policy;
   const agentlessAgentExists = !!agentlessOverview?.agent;
-
-  const navigateToDiscoverPayload = agentlessAgentExists
-    ? {
-        dataViewId: LOGS_DATA_VIEW_ID,
-        filters: [
-          buildLogsPhraseFilter('labels.connector_id', connector.id),
-          buildLogsPhraseFilter('elastic_agent.id', agentlessOverview.agent.id),
-        ],
-        timeRange: {
-          from: 'now-6h',
-          to: 'now',
-        },
-        columns: ['message', 'log.level', 'labels.sync_job_id'],
-      }
-    : {};
 
   return (
     <EuiFlexGrid columns={columns} direction="row">
@@ -444,25 +406,6 @@ export const ConnectorStats: React.FC<ConnectorStatsProps> = ({
             }
             footer={
               <EuiFlexGroup justifyContent="spaceBetween" alignItems="center">
-                <EuiFlexItem grow={false}>
-                  <EuiButtonEmpty
-                    data-test-subj="connectorStatsViewLogsButton"
-                    aria-label={i18n.translate(
-                      'xpack.enterpriseSearch.connectors.connectorStats.viewLogsButtonLabel',
-                      { defaultMessage: 'View logs' }
-                    )}
-                    disabled={!agentlessAgentExists}
-                    iconType="discoverApp"
-                    onClick={() => {
-                      discover.locator?.navigate(navigateToDiscoverPayload);
-                    }}
-                  >
-                    {i18n.translate(
-                      'xpack.enterpriseSearch.connectors.connectorStats.viewLogsButtonLabel',
-                      { defaultMessage: 'View logs' }
-                    )}
-                  </EuiButtonEmpty>
-                </EuiFlexItem>
                 <EuiFlexItem grow={false}>
                   {agentlessAgentExists && (
                     <EuiButtonEmpty
