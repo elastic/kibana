@@ -51,6 +51,39 @@ export type ActivityRow =
     }
   | { type: 'event'; key: string; startMs: number; endMs: number; event: SessionTimelineEvent };
 
+/** The issues a page's badges lead to: a failed request, an error, a frustration signal. */
+export type IssueKind = 'failed' | 'error' | 'frustration';
+
+/** Where an issue is among the rows of a page: its row, and for a run of repeated requests, which. */
+export interface IssueTarget {
+  key: string;
+  /** The position of the row, which tells whether it is past the rows shown at first. */
+  index: number;
+  /** The request of a repeated run that failed. */
+  innerIndex?: number;
+}
+
+/**
+ * The rows with an issue of a kind, in time order: one for each failed request, error or
+ * frustration signal, so a badge can lead to each of them in turn.
+ */
+export const findIssueTargets = (rows: ActivityRow[], kind: IssueKind): IssueTarget[] =>
+  rows.flatMap((row, index): IssueTarget[] => {
+    const { key } = row;
+    if (row.type === 'event') {
+      return row.event.kind === kind ? [{ key, index }] : [];
+    }
+    if (kind !== 'failed') {
+      return [];
+    }
+    if (row.type === 'request') {
+      return row.request.failed ? [{ key, index }] : [];
+    }
+    return row.requests.flatMap((request, innerIndex) =>
+      request.failed ? [{ key, index, innerIndex }] : []
+    );
+  });
+
 export interface LoadMilestone {
   id: 'first_byte' | 'dom_content_loaded' | 'load';
   label: string;

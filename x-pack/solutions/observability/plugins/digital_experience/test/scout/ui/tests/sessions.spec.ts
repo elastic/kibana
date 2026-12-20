@@ -276,6 +276,29 @@ test.describe('Digital Experience sessions', { tag: DIGITAL_EXPERIENCE_TAGS }, (
       await expect(digitalExperience.sessionSummary).toContainText(DETAILED_SESSION.id);
     });
 
+    await test.step('leads from the failed badge of a page to its failed request', async () => {
+      const cart = digitalExperience.sessionPageVisits.filter({
+        hasText: DETAILED_SESSION.pages[2],
+      });
+      const failed = cart
+        .getByTestId('digitalExperienceActivityRequest')
+        .filter({ hasText: 'POST' });
+      // Fold the request first, so the badge has to open it again.
+      await failed.getByRole('button', { name: /POST/ }).click();
+      await expect(failed.getByRole('button', { name: /POST/ })).toHaveAttribute(
+        'aria-expanded',
+        'false'
+      );
+
+      await cart.getByTestId('digitalExperienceVisitFailed').click();
+      await expect(failed).toHaveAttribute('data-highlighted', 'true');
+      await expect(failed.getByRole('button', { name: /POST/ })).toHaveAttribute(
+        'aria-expanded',
+        'true'
+      );
+      await expect(failed).toBeInViewport();
+    });
+
     await test.step('goes back to the list with its filters and time range', async () => {
       // The header's back, not the breadcrumb: serverless renders breadcrumbs in its project
       // header. Both lead back to the same list; unit tests cover the breadcrumb's link.

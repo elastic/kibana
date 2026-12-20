@@ -11,6 +11,7 @@ import React, {
   useEffect,
   useMemo,
   useRef,
+  useState,
   type ReactNode,
   type RefObject,
 } from 'react';
@@ -38,7 +39,12 @@ import { UNKNOWN_PAGE } from '../../../labels';
 import { formatBytes } from '../../../utils/format_bytes';
 import { formatSessionDuration } from '../../../utils/format_session_duration';
 import type { VisitDetailsState } from '../hooks/use_visit_details';
-import { buildVisitActivity, formatElapsed, type ActivityFilters } from '../utils/visit_activity';
+import {
+  buildVisitActivity,
+  formatElapsed,
+  type ActivityFilters,
+  type IssueKind,
+} from '../utils/visit_activity';
 import {
   AUTO_COLLAPSE_ABOVE_VISITS,
   VIRTUALIZE_ABOVE_VISITS,
@@ -50,7 +56,7 @@ import { visibleRangeOf, type VisibleRangeStore } from '../utils/visible_range';
 const RANGE_TRACKING_INTERVAL_MS = 100;
 import { JOURNEY_TOOLBAR_HEIGHT_PX, STICKY_TOP, TOOLBAR_HEIGHT_VAR } from './journey_toolbar';
 import { VirtualList } from './virtual_list';
-import { VisitActivity } from './visit_activity';
+import { VisitActivity, type ActivityFocus } from './visit_activity';
 
 const IN_APP_NAVIGATION_LABEL = i18n.translate(
   'xpack.digitalExperience.sessionDetail.journey.inAppNavigation',
@@ -58,7 +64,14 @@ const IN_APP_NAVIGATION_LABEL = i18n.translate(
 );
 
 /** The visit's numbers: how it loaded, its requests, clicks and errors, which the session already counts. */
-function VisitBadges({ visit }: { visit: SessionPageVisit }) {
+function VisitBadges({
+  visit,
+  onGoToIssue,
+}: {
+  visit: SessionPageVisit;
+  /** Opens the visit and shows its next issue of a kind. */
+  onGoToIssue: (kind: IssueKind) => void;
+}) {
   const { failedRequestCount: failed, transferSize: transferred, requestCount } = visit;
   return (
     <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
@@ -98,7 +111,20 @@ function VisitBadges({ visit }: { visit: SessionPageVisit }) {
       </EuiFlexItem>
       {failed > 0 && (
         <EuiFlexItem grow={false}>
-          <EuiBadge color="danger" iconType="warning">
+          <EuiBadge
+            color="danger"
+            iconType="warning"
+            onClick={() => onGoToIssue('failed')}
+            onClickAriaLabel={i18n.translate(
+              'xpack.digitalExperience.sessionDetail.journey.goToFailedRequest',
+              {
+                defaultMessage:
+                  '{count, plural, one {Show the failed request} other {Show the next of # failed requests}}',
+                values: { count: failed },
+              }
+            )}
+            data-test-subj="digitalExperienceVisitFailed"
+          >
             {i18n.translate('xpack.digitalExperience.sessionDetail.journey.failedRequests', {
               defaultMessage: '{count} failed',
               values: { count: failed },
@@ -116,7 +142,20 @@ function VisitBadges({ visit }: { visit: SessionPageVisit }) {
       </EuiFlexItem>
       {visit.errorCount > 0 && (
         <EuiFlexItem grow={false}>
-          <EuiBadge color="danger" iconType="error">
+          <EuiBadge
+            color="danger"
+            iconType="error"
+            onClick={() => onGoToIssue('error')}
+            onClickAriaLabel={i18n.translate(
+              'xpack.digitalExperience.sessionDetail.journey.goToError',
+              {
+                defaultMessage:
+                  '{count, plural, one {Show the error} other {Show the next of # errors}}',
+                values: { count: visit.errorCount },
+              }
+            )}
+            data-test-subj="digitalExperienceVisitErrors"
+          >
             {i18n.translate('xpack.digitalExperience.sessionDetail.journey.errorsLabel', {
               defaultMessage: '{count, plural, one {# error} other {# errors}}',
               values: { count: visit.errorCount },
@@ -129,6 +168,15 @@ function VisitBadges({ visit }: { visit: SessionPageVisit }) {
           <EuiBadge
             color="danger"
             iconType="faceSad"
+            onClick={() => onGoToIssue('frustration')}
+            onClickAriaLabel={i18n.translate(
+              'xpack.digitalExperience.sessionDetail.journey.goToFrustration',
+              {
+                defaultMessage:
+                  '{count, plural, one {Show the frustration signal} other {Show the next of # frustration signals}}',
+                values: { count: visit.frustrationCount },
+              }
+            )}
             data-test-subj="digitalExperienceVisitFrustration"
           >
             {i18n.translate('xpack.digitalExperience.sessionDetail.journey.frustrationLabel', {
@@ -197,6 +245,28 @@ const VisitCard = memo(function VisitCard({
   );
   const retryDetails = useCallback(() => onRetryDetails(startTime), [onRetryDetails, startTime]);
   const toggle = useCallback(() => onToggle(index), [onToggle, index]);
+  // The issue a badge led to: opening the card shows it once its activity has loaded.
+  const [focus, setFocus] = useState<ActivityFocus>();
+  const goToIssue = useCallback(
+    (kind: IssueKind) => {
+      if (!isOpen) {
+        onToggle(index);
+      }
+      setFocus((current) => ({
+        kind,
+        // Each click on the same badge goes to the next issue of its kind.
+        ordinal: current?.kind === kind ? current.ordinal + 1 : 0,
+        id: (current?.id ?? 0) + 1,
+      }));
+    },
+    [isOpen, onToggle, index]
+  );
+  // A card the user closes shows its issues no more when it opens again.
+  useEffect(() => {
+    if (!isOpen) {
+      setFocus(undefined);
+    }
+  }, [isOpen]);
   // A card that is open and has nothing loaded asks for it, as it is drawn: a windowed journey
   // only draws the cards near the screen, so the ones that load are the ones that are looked at.
   const needsDetails = isOpen && details === undefined;
@@ -293,7 +363,7 @@ const VisitCard = memo(function VisitCard({
             <EuiSpacer size="s" />
           </>
         )}
-        <VisitActivity activity={activity} pageUrl={visit.url} />
+        <VisitActivity activity={activity} pageUrl={visit.url} focus={focus} />
       </>
     );
   };
@@ -349,7 +419,7 @@ const VisitCard = memo(function VisitCard({
           </EuiFlexItem>
         </EuiFlexGroup>
         <EuiSpacer size="s" />
-        <VisitBadges visit={visit} />
+        <VisitBadges visit={visit} onGoToIssue={goToIssue} />
         {isOpen && (
           <>
             <EuiSpacer size="m" />

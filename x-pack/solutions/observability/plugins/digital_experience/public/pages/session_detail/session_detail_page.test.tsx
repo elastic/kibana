@@ -1230,6 +1230,146 @@ describe('SessionDetailPage', () => {
     expect(within(click).getByTitle('button#add')).toBeInTheDocument();
   });
 
+  describe('the badges of a page lead to its issues', () => {
+    const failedCall = (path: string, offsetMs: number, statusCode: number) =>
+      request(`https://shop.example.com/api/${path}`, offsetMs, 1, {
+        initiatorType: 'fetch',
+        method: 'POST',
+        failed: true,
+        statusCode,
+      });
+    const rowOf = (page: HTMLElement, text: string) =>
+      within(page)
+        .getAllByTestId('digitalExperienceActivityRequest')
+        .find((row) => row.textContent?.includes(text));
+    const expectOnlyHighlighted = (page: HTMLElement, text: string) => {
+      const highlighted = within(page)
+        .getAllByTestId('digitalExperienceActivityRequest')
+        .filter((row) => row.dataset.highlighted === 'true');
+      expect(highlighted).toHaveLength(1);
+      expect(highlighted[0]).toHaveTextContent(text);
+      expect(within(highlighted[0]).getByRole('button', { expanded: true })).toBeInTheDocument();
+    };
+
+    it('shows each failed request in turn, with its details open, and wraps round', async () => {
+      const scrollIntoView = jest.fn();
+      window.HTMLElement.prototype.scrollIntoView = scrollIntoView;
+      mockDetail.mockResolvedValue(
+        detail({
+          requests: [
+            request('https://shop.example.com/app.js', 31_000, 1),
+            failedCall('pay', 33_000, 500),
+            failedCall('retry', 36_000, 503),
+          ],
+        })
+      );
+      renderPage();
+
+      const [, cart] = await findVisits();
+      const badge = within(cart).getByTestId('digitalExperienceVisitFailed');
+      expect(badge).toHaveTextContent('2 failed');
+      expect(badge).toHaveAccessibleName('Show the next of 2 failed requests');
+      expect(
+        within(cart)
+          .getAllByTestId('digitalExperienceActivityRequest')
+          .filter((row) => row.dataset.highlighted === 'true')
+      ).toHaveLength(0);
+
+      fireEvent.click(badge);
+      expectOnlyHighlighted(cart, '/api/pay');
+      expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
+
+      fireEvent.click(badge);
+      expectOnlyHighlighted(cart, '/api/retry');
+      fireEvent.click(badge);
+      expectOnlyHighlighted(cart, '/api/pay');
+    });
+
+    it('stops marking the row once the user opens another', async () => {
+      mockDetail.mockResolvedValue(
+        detail({
+          requests: [
+            request('https://shop.example.com/app.js', 31_000, 1),
+            failedCall('pay', 33_000, 500),
+          ],
+        })
+      );
+      renderPage();
+
+      const [, cart] = await findVisits();
+      fireEvent.click(within(cart).getByTestId('digitalExperienceVisitFailed'));
+      expectOnlyHighlighted(cart, '/api/pay');
+
+      fireEvent.click(within(rowOf(cart, 'app.js') as HTMLElement).getByRole('button'));
+      expect(rowOf(cart, 'app.js')?.dataset.highlighted).toBeUndefined();
+      expect(rowOf(cart, '/api/pay')?.dataset.highlighted).toBeUndefined();
+    });
+
+    it('opens a page that is closed, then shows the issue once its activity has loaded', async () => {
+      mockDetail.mockResolvedValue(
+        detail({
+          requests: [
+            request('https://shop.example.com/app.js', 31_000, 1),
+            failedCall('pay', 33_000, 500),
+          ],
+        })
+      );
+      renderPage();
+
+      const [, cart] = await findVisits();
+      const toggle = within(cart).getByTestId('digitalExperienceVisitToggle');
+      fireEvent.click(toggle);
+      expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      expect(within(cart).queryByTestId('digitalExperienceVisitActivity')).toBeNull();
+
+      fireEvent.click(within(cart).getByTestId('digitalExperienceVisitFailed'));
+      await waitFor(() => expectOnlyHighlighted(cart, '/api/pay'));
+      expect(toggle).toHaveAttribute('aria-expanded', 'true');
+
+      // Closing the page and opening it again does not point at the issue again.
+      fireEvent.click(toggle);
+      fireEvent.click(toggle);
+      await waitFor(() => expect(within(cart).getByTestId('digitalExperienceVisitActivity')));
+      expect(rowOf(cart, '/api/pay')?.dataset.highlighted).toBeUndefined();
+    });
+
+    it('shows a frustration signal, and an error, from their badges', async () => {
+      mockDetail.mockResolvedValue(withFrustration());
+      renderPage();
+
+      const [, cart] = await findVisits();
+      fireEvent.click(within(cart).getByTestId('digitalExperienceVisitFrustration'));
+      const [rage, dead] = within(cart).getAllByTestId('digitalExperienceSessionEvent-frustration');
+      expect(rage).toHaveAttribute('data-highlighted', 'true');
+      expect(dead).not.toHaveAttribute('data-highlighted');
+      fireEvent.click(within(cart).getByTestId('digitalExperienceVisitFrustration'));
+      expect(dead).toHaveAttribute('data-highlighted', 'true');
+
+      fireEvent.click(within(cart).getByTestId('digitalExperienceVisitErrors'));
+      expect(within(cart).getByTestId('digitalExperienceSessionEvent-error')).toHaveAttribute(
+        'data-highlighted',
+        'true'
+      );
+    });
+
+    it('shows a failed request past the first rows of a busy page', async () => {
+      const images = Array.from({ length: 20 }, (_, index) =>
+        request(`https://shop.example.com/img/${index}.png`, 31_000 + index * 100, 1, {
+          initiatorType: 'img',
+        })
+      );
+      mockDetail.mockResolvedValue(
+        detail({ requests: [...images, failedCall('late', 40_000, 500)] })
+      );
+      renderPage();
+
+      const [, cart] = await findVisits();
+      expect(rowOf(cart, '/api/late')).toBeUndefined();
+      fireEvent.click(within(cart).getByTestId('digitalExperienceVisitFailed'));
+      expectOnlyHighlighted(cart, '/api/late');
+    });
+  });
+
   it('says a request that never got a response failed, not that it answered 0', async () => {
     mockDetail.mockResolvedValue(
       detail({
