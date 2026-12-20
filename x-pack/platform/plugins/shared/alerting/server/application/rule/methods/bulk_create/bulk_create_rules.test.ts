@@ -639,7 +639,9 @@ describe('bulkCreateRules', () => {
       });
 
       test('validateActions failure: rule with invalid actions excluded, other rules persist', async () => {
-        actionsClient.getBulk.mockRejectedValueOnce(new Error('connector lookup failed'));
+        // Clear queued Once from getBeforeSetup so prefetch soft-fails and per-rule getBulk fails.
+        actionsClient.getBulk.mockReset();
+        actionsClient.getBulk.mockRejectedValue(new Error('connector lookup failed'));
         unsecuredSavedObjectsClient.bulkCreate.mockResolvedValue(
           buildBulkResponse([{ id: 'mock-id-2' }])
         );

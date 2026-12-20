@@ -39,10 +39,12 @@ import { getDetailedErrorMessage, getErrorStatusCode, toErrorStatusCode } from '
 import { clusterPrivilegeRefusal, hasClusterPrivilege } from '../cluster_privilege';
 import type { ServiceAccountMintInterceptor } from '../fake_requests';
 import { isTerminalMintFailure } from '../fake_requests';
-import type { ServiceAccountAssumeAttempt, ServiceAccountAssumeErrorType } from '../metrics';
+import type { ServiceAccountAssumeErrorType, ServiceAccountBindingReader } from '../metrics';
 import {
+  getBindingCheckErrorType,
   getOperationErrorType,
   getTokenExchangeErrorType,
+  markBindingFailure,
   serviceAccountsMetrics,
 } from '../metrics';
 import type { ServiceAccountsBackend } from '../types';
@@ -213,25 +215,19 @@ interface ExecutionAudit {
 type AssumeStage = 'available' | 'binding' | 'mint';
 
 /**
- * Classifies a failed attempt to assume a service account by the step it failed in. A binding the
- * caller expected under another account is classified where it is refused, since its 403 looks like
- * a failed integrity check from here.
+ * Classifies a failed attempt to assume a service account by the step it failed in. A binding
+ * check, the first lookup or the one before the retry of the first mint, is classified by the same
+ * rule as a renewal's: a binding the caller expected under another account and one that failed
+ * integrity verification both answer 403, so only the reason the check marked counts.
  */
 const getAssumeErrorType = (stage: AssumeStage, error: unknown): ServiceAccountAssumeErrorType => {
   switch (stage) {
     case 'available':
       return 'unavailable';
     case 'binding':
-      if (Boom.isBoom(error)) {
-        const { statusCode } = error.output;
-        if (statusCode === 404) {
-          return 'binding_not_found';
-        }
-        if (statusCode === 403) {
-          return 'binding_integrity';
-        }
-      }
-      return '_OTHER';
+      return getBindingCheckErrorType(error, {
+        terminal: isTerminalMintFailure(error, { raisedByInterceptor: true }),
+      });
     case 'mint':
       return getTokenExchangeErrorType(error);
   }
@@ -314,6 +310,9 @@ export class ServiceAccountWorkloadBindings implements ServiceAccountWorkloadBin
     request: KibanaRequest,
     changes: readonly ServiceAccountWorkloadBindingChange[]
   ): Promise<ServiceAccountWorkloadBindingChangeResult[]> {
+    // Core has validated the batch by now. Recorded before it is applied, so a batch that fails,
+    // or has nothing in it, counts too.
+    serviceAccountsMetrics.recordBindingBulkSize({ pluginId, size: changes.length });
     const outcomes = await this.applyChanges(pluginId, request, changes);
     // The changes each server error failed, so that one error is logged once, however many
     // changes it failed: a write that fails as a whole fails every change in it.
@@ -345,7 +344,7 @@ export class ServiceAccountWorkloadBindings implements ServiceAccountWorkloadBin
     params: ServiceAccountWorkloadCoordinates
   ): Promise<ServiceAccountWorkloadBinding | null> {
     this.ensureAvailable();
-    return await this.store.getVerified(this.toCoordinates(pluginId, params));
+    return await this.store.getVerified(this.toCoordinates(pluginId, params), 'get');
   }
 
   /**
@@ -385,12 +384,14 @@ export class ServiceAccountWorkloadBindings implements ServiceAccountWorkloadBin
       const binding = await this.resolveExecutionBinding(
         coordinates,
         params.expectedServiceAccountId,
-        executionAudit,
-        assume
+        executionAudit
       );
 
       stage = 'mint';
-      request = await this.createExecutionRequest(coordinates, binding, executionAudit);
+      request = await this.createExecutionRequest(coordinates, binding, executionAudit, () => {
+        // The retry of the first mint checks the binding again, and no exchange decided that.
+        stage = 'binding';
+      });
       executionAudit.started(request, binding.serviceAccountId);
     } catch (e) {
       assume.failed(getAssumeErrorType(stage, e));
@@ -413,19 +414,24 @@ export class ServiceAccountWorkloadBindings implements ServiceAccountWorkloadBin
    * authorized, audited, written, and counted the same way whichever of them makes it.
    *
    * Each change is counted on the service account operation metric once, as it would be alone: a
-   * call that rejects counts every one of its changes as failed with the rejection.
+   * call that rejects counts every one of its changes as failed with the rejection. A successful
+   * unbind also says whether there was a binding to remove, as the delete reported it.
    */
   private async applyChanges(
     pluginId: string,
     request: KibanaRequest,
     changes: readonly ServiceAccountWorkloadBindingChange[]
   ): Promise<ChangeOutcome[]> {
-    const record = ({ op, workloadType }: ServiceAccountWorkloadBindingChange, error?: unknown) =>
+    const record = (
+      { op, workloadType }: ServiceAccountWorkloadBindingChange,
+      { error, noop }: { error?: unknown; noop?: boolean } = {}
+    ) =>
       serviceAccountsMetrics.recordOperation({
         operation: op === 'bind' ? 'workload_bind' : 'workload_unbind',
         backend: this.backend.type,
         workload: { pluginId, workloadType },
         ...(error !== undefined ? { errorType: getOperationErrorType(error) } : {}),
+        ...(noop !== undefined ? { noop } : {}),
       });
 
     let outcomes: ChangeOutcome[];
@@ -433,14 +439,18 @@ export class ServiceAccountWorkloadBindings implements ServiceAccountWorkloadBin
       outcomes = await this.writeChanges(pluginId, request, changes);
     } catch (e) {
       for (const change of changes) {
-        record(change, e);
+        record(change, { error: e });
       }
       throw e;
     }
 
-    outcomes.forEach((outcome, index) =>
-      record(changes[index], outcome.ok ? undefined : outcome.error)
-    );
+    outcomes.forEach((outcome, index) => {
+      if (!outcome.ok) {
+        record(changes[index], { error: outcome.error });
+        return;
+      }
+      record(changes[index], outcome.op === 'unbind' ? { noop: !outcome.removed } : {});
+    });
     return outcomes;
   }
 
@@ -735,10 +745,9 @@ export class ServiceAccountWorkloadBindings implements ServiceAccountWorkloadBin
   private async resolveExecutionBinding(
     coordinates: WorkloadBindingCoordinates,
     expectedServiceAccountId: string | undefined,
-    executionAudit: ExecutionAudit,
-    assume: ServiceAccountAssumeAttempt
+    executionAudit: ExecutionAudit
   ): Promise<ServiceAccountWorkloadBinding> {
-    const binding = await this.requireBinding(coordinates).catch((e) => {
+    const binding = await this.requireBinding(coordinates, 'assume').catch((e) => {
       // The event names no account: the id in a tampered binding is the one thing it must not
       // repeat.
       if (Boom.isBoom(e) && e.output.statusCode === 403) {
@@ -751,12 +760,11 @@ export class ServiceAccountWorkloadBindings implements ServiceAccountWorkloadBin
       expectedServiceAccountId !== undefined &&
       binding.serviceAccountId !== expectedServiceAccountId
     ) {
-      const error = Boom.forbidden(
-        'The workload binding does not match the expected service account.'
+      const error = markBindingFailure(
+        Boom.forbidden('The workload binding does not match the expected service account.'),
+        'account_mismatch'
       );
       executionAudit.failed(error, binding.serviceAccountId);
-      // Also a 403, so it is classified here rather than taken for a failed integrity check.
-      assume.failed('account_mismatch');
       throw error;
     }
 
@@ -771,23 +779,35 @@ export class ServiceAccountWorkloadBindings implements ServiceAccountWorkloadBin
    *
    * A failure is audited by the same rule here as on a re-mint: only when it is terminal. A
    * retryable one is an outage, not a decision about the account, and is left to the server log.
+   * `onInitialCheckFailure` is called when the binding check fails the retry of the first mint,
+   * before the request exists.
    */
   private async createExecutionRequest(
     coordinates: WorkloadBindingCoordinates,
     { serviceAccountId, boundAt }: ServiceAccountWorkloadBinding,
-    executionAudit: ExecutionAudit
+    executionAudit: ExecutionAudit,
+    onInitialCheckFailure: () => void
   ): Promise<KibanaRequest> {
     // Set once the first mint returns. A failure before then fails `createFakeRequest`, and is
     // audited by the catch below instead.
     const execution: { request?: KibanaRequest } = {};
-    const rebindCheck = this.rebindCheck(coordinates, serviceAccountId, (error) => {
-      if (execution.request) {
-        executionAudit.revoked(execution.request, serviceAccountId, error);
-      }
-    });
     // A retry runs the binding check again, so the error below can come from that check and not
     // only from the exchange.
     let exchangeError: unknown;
+    const rebindCheck = this.rebindCheck(coordinates, serviceAccountId, {
+      // Until the request exists, a recheck is still part of the assume.
+      reader: () => (execution.request ? 'remint' : 'assume'),
+      onCheckFailure: () => {
+        if (!execution.request) {
+          onInitialCheckFailure();
+        }
+      },
+      onTerminalFailure: (error) => {
+        if (execution.request) {
+          executionAudit.revoked(execution.request, serviceAccountId, error);
+        }
+      },
+    });
 
     try {
       const request = await this.backend.createFakeRequest({
@@ -795,6 +815,7 @@ export class ServiceAccountWorkloadBindings implements ServiceAccountWorkloadBin
         spaceId: coordinates.spaceId,
         boundAt,
         maxLifetimeMs: Number.POSITIVE_INFINITY,
+        workload: { pluginId: coordinates.pluginId, workloadType: coordinates.workloadType },
         mintInterceptor: (mint) =>
           rebindCheck(() =>
             mint().catch((error) => {
@@ -824,12 +845,21 @@ export class ServiceAccountWorkloadBindings implements ServiceAccountWorkloadBin
    * whether the binding check refused or the exchange behind it did. The exchange is how a deleted
    * or recreated account shows up, since its binding still names the same id. A latched failure
    * ends the execution's credentials for good, so it is called at most once. A failure on a blip
-   * is retried, and is not reported.
+   * is retried, and is not reported. `onCheckFailure` is called whenever the binding check throws,
+   * and `reader` says which read the check counts as.
    */
   private rebindCheck(
     coordinates: WorkloadBindingCoordinates,
     serviceAccountId: string,
-    onTerminalFailure: (error: Error) => void
+    {
+      reader,
+      onCheckFailure,
+      onTerminalFailure,
+    }: {
+      reader: () => ServiceAccountBindingReader;
+      onCheckFailure: () => void;
+      onTerminalFailure: (error: Error) => void;
+    }
   ): ServiceAccountMintInterceptor {
     let minted = false;
 
@@ -840,13 +870,17 @@ export class ServiceAccountWorkloadBindings implements ServiceAccountWorkloadBin
       }
 
       try {
-        const current = await this.requireBinding(coordinates);
+        const current = await this.requireBinding(coordinates, reader());
         if (current.serviceAccountId !== serviceAccountId) {
-          throw Boom.forbidden(
-            'The workload was bound to a different service account; refusing to mint a credential for the previous one.'
+          throw markBindingFailure(
+            Boom.forbidden(
+              'The workload was bound to a different service account; refusing to mint a credential for the previous one.'
+            ),
+            'account_mismatch'
           );
         }
       } catch (e) {
+        onCheckFailure();
         // The registry logs refresh failures without their contents, since those can carry
         // upstream credentials. Binding checks never do, and the reason is exactly what an
         // operator needs to tell a revocation from an outage.
@@ -883,7 +917,7 @@ export class ServiceAccountWorkloadBindings implements ServiceAccountWorkloadBin
     coordinates: WorkloadBindingCoordinates
   ): Promise<string | undefined> {
     try {
-      return (await this.store.getVerified(coordinates))?.serviceAccountId;
+      return (await this.store.getVerified(coordinates, 'prior_binding'))?.serviceAccountId;
     } catch (e) {
       if (Boom.isBoom(e) && e.output.statusCode === 403) {
         return undefined;
@@ -893,13 +927,17 @@ export class ServiceAccountWorkloadBindings implements ServiceAccountWorkloadBin
   }
 
   private async requireBinding(
-    coordinates: WorkloadBindingCoordinates
+    coordinates: WorkloadBindingCoordinates,
+    reader: ServiceAccountBindingReader
   ): Promise<ServiceAccountWorkloadBinding> {
-    const binding = await this.store.getVerified(coordinates);
+    const binding = await this.store.getVerified(coordinates, reader);
 
     if (!binding) {
-      throw Boom.notFound(
-        `No service account is bound to workload [${coordinates.workloadType}/${coordinates.workloadId}] of plugin [${coordinates.pluginId}].`
+      throw markBindingFailure(
+        Boom.notFound(
+          `No service account is bound to workload [${coordinates.workloadType}/${coordinates.workloadId}] of plugin [${coordinates.pluginId}].`
+        ),
+        'binding_not_found'
       );
     }
 

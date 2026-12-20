@@ -57,7 +57,7 @@ export interface ExtractDiamondResponse {
   extraction_mode: 'single_call' | 'per_vertex_fallback';
 }
 
-/** IOC as the enrich pipeline stores it, trimmed to what the email review scores. */
+/** IOC as the enrich pipeline stores it, trimmed to what the email and IP review scores. */
 export interface ReviewedIoc {
   type: string;
   value: string;
@@ -116,6 +116,8 @@ export interface StageMetadata extends Record<string, unknown> {
   Title: string;
   source: ExampleSource;
   pack?: string;
+  /** A review_iocs row whose IP is only weakly attributed to the attacker; reported, not gated. */
+  slice?: 'weak_attribution';
 }
 
 export type AssessRelevanceExample = Example<
@@ -147,11 +149,10 @@ export type ExtractDiamondExample = Example<
 >;
 
 /**
- * One labelled email. `decidedBy: 'rule'` addresses are settled by the deterministic extractor
- * (placeholder hosts, Message-IDs) and are asserted in Jest, not scored; `'model'` addresses are
- * plain prose the model must judge.
+ * One labelled email or IP. `decidedBy: 'rule'` values are settled by the deterministic extractor
+ * and are asserted in Jest, not scored; `'model'` values are the ones the model must judge.
  */
-export interface ReviewIocsExpectedEmail {
+export interface ReviewIocsExpectedValue {
   value: string;
   hunted: boolean;
   decidedBy: 'rule' | 'model';
@@ -159,6 +160,6 @@ export interface ReviewIocsExpectedEmail {
 
 export type ReviewIocsExample = Example<
   ReviewIocsInput,
-  { emails: ReviewIocsExpectedEmail[] },
+  { emails?: ReviewIocsExpectedValue[]; ips?: ReviewIocsExpectedValue[] },
   StageMetadata
 >;
