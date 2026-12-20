@@ -15,8 +15,7 @@ import {
   maybeDrainConcurrencyQueueAfterTerminal,
   maybeDrainConcurrencyQueueBeforeEnqueue,
 } from './concurrency_queue_drainer';
-import { createMockWorkflowDataClient } from '../repositories/data_access_layer/mocks';
-import { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
+import type { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
 import type { WorkflowTaskManager } from '../workflow_task_manager/workflow_task_manager';
 
 describe('isRecoverablePromoteRunSoonError', () => {
@@ -58,6 +57,44 @@ describe('isRecoverablePromoteRunSoonError', () => {
   });
 });
 
+describe('maybeDrainConcurrencyQueueBeforeEnqueue', () => {
+  it('ignores skipped arrivals and excludes the new pending run when checking older queue slots', async () => {
+    const count = jest.fn().mockResolvedValue(1);
+    const concurrency = { key: 'g1', strategy: 'queue' as const, max: 1 };
+    const params = {
+      workflowExecutionRepository: {
+        countExecutionsByConcurrencyGroupAndStatuses: count,
+      } as unknown as WorkflowExecutionRepository,
+      workflowTaskManager: { promoteQueuedRunTask: jest.fn() } as unknown as WorkflowTaskManager,
+      logger: { debug: jest.fn(), warn: jest.fn() } as unknown as Logger,
+      failureLogLabel: 'queue drain',
+    };
+    const arrival = {
+      id: 'arrival',
+      spaceId: 'default',
+      concurrencyGroupKey: 'g1',
+      workflowDefinition: {
+        name: 'Queued workflow',
+        enabled: true,
+        version: '1' as const,
+        triggers: [{ type: 'manual' as const }],
+        steps: [],
+        settings: { concurrency },
+      },
+    };
+    await maybeDrainConcurrencyQueueBeforeEnqueue({
+      ...params,
+      workflowExecution: { ...arrival, status: ExecutionStatus.SKIPPED },
+    });
+    expect(count).not.toHaveBeenCalled();
+    await maybeDrainConcurrencyQueueBeforeEnqueue({
+      ...params,
+      workflowExecution: { ...arrival, status: ExecutionStatus.PENDING },
+    });
+    expect(count).toHaveBeenCalledWith('g1', 'default', expect.any(Array), 'arrival');
+  });
+});
+
 describe('drainConcurrencyQueueSlots', () => {
   const runSoonMock = jest.fn().mockResolvedValue(undefined);
   const promoteQueuedRunTask = jest.fn().mockImplementation(async () => {
@@ -77,43 +114,6 @@ describe('drainConcurrencyQueueSlots', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-  });
-
-  it('ignores skipped arrivals and excludes the new pending run when checking older queue slots', async () => {
-    const workflowExecutionRepository = new WorkflowExecutionRepository(
-      createMockWorkflowDataClient()
-    );
-    const count = jest
-      .spyOn(workflowExecutionRepository, 'countExecutionsByConcurrencyGroupAndStatuses')
-      .mockResolvedValue(1);
-    const params = {
-      ...baseParams,
-      workflowExecutionRepository,
-      failureLogLabel: 'queue drain',
-    };
-    const arrival = {
-      id: 'arrival',
-      spaceId: baseParams.spaceId,
-      concurrencyGroupKey: baseParams.concurrencyGroupKey,
-      workflowDefinition: {
-        name: 'Queued workflow',
-        enabled: true,
-        version: '1' as const,
-        triggers: [{ type: 'manual' as const }],
-        steps: [],
-        settings: { concurrency: baseParams.concurrencySettings },
-      },
-    };
-    await maybeDrainConcurrencyQueueBeforeEnqueue({
-      ...params,
-      workflowExecution: { ...arrival, status: ExecutionStatus.SKIPPED },
-    });
-    expect(count).not.toHaveBeenCalled();
-    await maybeDrainConcurrencyQueueBeforeEnqueue({
-      ...params,
-      workflowExecution: { ...arrival, status: ExecutionStatus.PENDING },
-    });
-    expect(count).toHaveBeenCalledWith('g1', 'default', expect.any(Array), 'arrival');
   });
 
   it('promotes at most one queued execution per drain when max is 1', async () => {

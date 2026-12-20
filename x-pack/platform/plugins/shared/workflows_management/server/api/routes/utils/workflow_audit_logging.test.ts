@@ -316,25 +316,27 @@ describe('WorkflowManagementAuditLog', () => {
       expect(l2.mock.calls[0][0].event.action).toBe(WorkflowManagementAuditActions.MGET);
     });
 
-    it.each([
-      { outcome: 'success', returnedCount: 3, verb: 'read' },
-      { outcome: 'failure', returnedCount: 0, verb: 'failed to read' },
-    ] as const)(
-      'logs workflow quota read $outcome with counts only',
-      async ({ outcome, returnedCount, verb }) => {
-        const { audit, request, log } = await createAuditHarness();
-        audit.logWorkflowQuotaRead(request, { requestedCount: 5, returnedCount, outcome });
-        expect(log).toHaveBeenCalledWith({
-          message: `User ${verb} workflow trigger quota usage: requested 5, returned ${returnedCount}`,
-          event: {
-            action: 'workflow_quota_read',
-            category: ['database'],
-            type: ['access'],
-            outcome,
-          },
-        });
-      }
-    );
+    it('logWorkflowQuotaRead (success and failure)', async () => {
+      const { audit, request, log } = await createAuditHarness();
+      audit.logWorkflowQuotaRead(request, { requestedCount: 5, returnedCount: 3 });
+      expect(log).toHaveBeenCalledWith({
+        message: 'User read workflow trigger quota usage: requested 5, returned 3',
+        event: {
+          action: 'workflow_quota_read',
+          category: ['database'],
+          type: ['access'],
+          outcome: 'success',
+        },
+      });
+
+      const { audit: a2, request: r2, log: l2 } = await createAuditHarness();
+      a2.logWorkflowQuotaRead(r2, { requestedCount: 5, error: err });
+      expect(l2.mock.calls[0][0]).toMatchObject({
+        message: 'User failed to read workflow trigger quota usage: requested 5',
+        event: { action: 'workflow_quota_read', outcome: 'failure' },
+        error: { message: err.message },
+      });
+    });
 
     it('logWorkflowRun (success and failure)', async () => {
       const { audit, request, log } = await createAuditHarness();

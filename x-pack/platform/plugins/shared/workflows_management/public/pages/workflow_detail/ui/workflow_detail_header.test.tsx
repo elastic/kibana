@@ -333,6 +333,18 @@ describe('WorkflowDetailHeader', () => {
       expect(getTriggerQuotaUsage).toHaveBeenCalledTimes(2);
     });
 
+    it('shows seconds when a window resets in the middle of a minute', async () => {
+      getTriggerQuotaUsage.mockResolvedValueOnce({
+        'test-123': [{ ...usage, window: '90s', resetsAt: '2026-12-18T00:01:30.000Z' }],
+      });
+      const { store } = renderWithProviders(<WorkflowDetailHeader {...defaultProps} />);
+      act(() => {
+        store.dispatch(setWorkflow(savedWorkflow));
+      });
+      fireEvent.mouseOver(await screen.findByTestId('workflowTriggerQuotaUsage'));
+      expect(await screen.findByText(/Resets at .*01:30.*UTC/)).toBeInTheDocument();
+    });
+
     it('shows when usage is unavailable instead of reporting zero', async () => {
       getTriggerQuotaUsage.mockRejectedValueOnce(new Error('Usage request failed'));
       const { store } = renderWithProviders(<WorkflowDetailHeader {...defaultProps} />);

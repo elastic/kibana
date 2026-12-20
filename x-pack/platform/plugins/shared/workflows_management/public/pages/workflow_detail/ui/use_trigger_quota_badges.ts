@@ -12,14 +12,25 @@ import { useQuery } from '@kbn/react-query';
 import type { WorkflowDetailDto } from '@kbn/workflows';
 import { useWorkflowsApi } from '@kbn/workflows-ui';
 
-const resetTime = new Intl.DateTimeFormat(i18n.getLocale(), {
+const resetTimeOptions: Intl.DateTimeFormatOptions = {
   timeZone: 'UTC',
   month: 'short',
   day: 'numeric',
   hour: '2-digit',
   minute: '2-digit',
   timeZoneName: 'short',
+};
+const resetTime = new Intl.DateTimeFormat(i18n.getLocale(), resetTimeOptions);
+const resetTimeWithSeconds = new Intl.DateTimeFormat(i18n.getLocale(), {
+  ...resetTimeOptions,
+  second: '2-digit',
 });
+
+// Windows such as 90s can reset in the middle of a minute.
+const formatResetTime = (resetsAt: string): string => {
+  const date = new Date(resetsAt);
+  return (date.getUTCSeconds() ? resetTimeWithSeconds : resetTime).format(date);
+};
 
 export const useTriggerQuotaBadges = (
   workflowId: string | undefined,
@@ -65,7 +76,7 @@ export const useTriggerQuotaBadges = (
         color: used >= max ? 'warning' : 'hollow',
         tooltip: i18n.translate('workflows.workflowDetailHeader.quotaUsageTooltip', {
           defaultMessage: '{key}: {used} / {max} runs per {window}. Resets at {reset}.',
-          values: { key, used, max, window, reset: resetTime.format(new Date(resetsAt)) },
+          values: { key, used, max, window, reset: formatResetTime(resetsAt) },
         }),
         'data-test-subj': 'workflowTriggerQuotaUsage',
       })

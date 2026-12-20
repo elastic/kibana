@@ -14,7 +14,8 @@ import { IF_CONDITION_MAX_LENGTH } from '../../../common/constants';
 import { parseQuotaWindow } from '../../../common/quota_window';
 import { MAX_DURATION_LENGTH } from '../../../common/utils/duration/duration';
 
-// @kbn/eval-kql returns false for unsupported functions, which would let runs bypass the quota.
+// @kbn/eval-kql returns false for unsupported functions and for fields outside `event`,
+// which would let runs bypass the quota.
 const isSupportedQuotaCondition = (node: KueryNode): boolean => {
   if (!nodeTypes.function.isNode(node)) {
     return false;
@@ -29,8 +30,8 @@ const isSupportedQuotaCondition = (node: KueryNode): boolean => {
   const field = node.arguments[0] as KueryNode;
   return (
     nodeTypes.literal.isNode(field) &&
-    field.value !== null &&
-    field.value !== '' &&
+    typeof field.value === 'string' &&
+    field.value.startsWith('event.') &&
     (node.function === 'is' || nodeTypes.literal.isNode(node.arguments[2] as KueryNode))
   );
 };
@@ -64,7 +65,7 @@ export const TriggerQuotaSchema = lazySchema(() =>
         } catch {
           return false;
         }
-      }, 'Use KQL comparisons with explicit field names, optionally combined with AND, OR or NOT.')
+      }, 'Use KQL comparisons on event.* fields, optionally combined with AND, OR or NOT.')
       .optional()
       .describe('Only runs that match this KQL condition count toward the quota.'),
   })
@@ -81,30 +82,31 @@ export interface TriggerQuotaUsage {
 }
 
 export const validateTriggerQuotas = (
-  triggers: ReadonlyArray<{ type: string; quota?: TriggerQuota }>,
+  triggers: ReadonlyArray<{ type: string; 'connector-id'?: string; quota?: TriggerQuota }>,
   ctx: z.RefinementCtx
 ): void => {
   const buckets = new Map<string, TriggerQuota>();
-  const firstByType = new Map<string, TriggerQuota | undefined>();
-  triggers.forEach(({ type, quota }, index) => {
+  const firstByTrigger = new Map<string, TriggerQuota | undefined>();
+  triggers.forEach(({ type, 'connector-id': connectorId, quota }, index) => {
     const key = quota?.key ?? type;
 
-    // The engine selects the first trigger of these types, even for different schedules.
-    if (type === 'manual' || type === 'alert' || type === 'scheduled') {
-      const first = firstByType.get(type);
-      if (!firstByType.has(type)) {
-        firstByType.set(type, quota);
-      } else if (
-        Boolean(first) !== Boolean(quota) ||
-        (first?.key ?? type) !== key ||
-        first?.condition !== quota?.condition
-      ) {
-        ctx.addIssue({
-          code: 'custom',
-          path: [index, 'quota'],
-          message: `All "${type}" triggers must use the same quota or omit it.`,
-        });
-      }
+    // The engine selects the first trigger of a type and connector, even for different schedules.
+    const triggerKey = JSON.stringify([type, connectorId?.trim()]);
+    const first = firstByTrigger.get(triggerKey);
+    if (!firstByTrigger.has(triggerKey)) {
+      firstByTrigger.set(triggerKey, quota);
+    } else if (
+      Boolean(first) !== Boolean(quota) ||
+      (first?.key ?? type) !== key ||
+      first?.condition !== quota?.condition
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: [index, 'quota'],
+        message: connectorId
+          ? `All "${type}" triggers for connector "${connectorId}" must use the same quota or omit it.`
+          : `All "${type}" triggers must use the same quota or omit it.`,
+      });
     }
 
     if (!quota) {

@@ -985,41 +985,6 @@ describe('Workflow routes', () => {
       expect(mockAudit.logWorkflowQuotaRead).toHaveBeenCalledWith(request, {
         requestedCount: 3,
         returnedCount: 2,
-        outcome: 'success',
-      });
-    });
-
-    it.each([
-      {
-        label: 'definition access only',
-        authzResult: { [WorkflowsManagementApiActions.read]: true },
-      },
-      {
-        label: 'no base read',
-        authzResult: { ...defaultAuthzResult, [WorkflowsManagementApiActions.read]: false },
-      },
-      {
-        label: 'no execution read',
-        authzResult: {
-          ...defaultAuthzResult,
-          [WorkflowsManagementApiActions.readExecution]: false,
-        },
-      },
-    ])('rejects requests before fetching workflows ($label)', async ({ authzResult }) => {
-      const request = Object.assign(createRequest({ body: { ids: ['a'] } }), {
-        authzResult,
-      });
-      const response = mockResponse();
-
-      await routeHandlers[key].handler(createLicensingContext(), request, response);
-
-      expect(response.forbidden).toHaveBeenCalled();
-      expect(mockApi.getWorkflowsByIds).not.toHaveBeenCalled();
-      expect(getTriggerQuotaUsage).not.toHaveBeenCalled();
-      expect(mockAudit.logWorkflowQuotaRead).toHaveBeenCalledWith(request, {
-        requestedCount: 1,
-        returnedCount: 0,
-        outcome: 'failure',
       });
     });
 
@@ -1045,8 +1010,7 @@ describe('Workflow routes', () => {
       expect(getTriggerQuotaUsage).not.toHaveBeenCalled();
       expect(mockAudit.logWorkflowQuotaRead).toHaveBeenCalledWith(request, {
         requestedCount: 2,
-        returnedCount: 0,
-        outcome: 'failure',
+        error: expect.any(error),
       });
     });
   });

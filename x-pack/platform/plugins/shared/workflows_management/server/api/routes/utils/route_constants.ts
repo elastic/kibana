@@ -25,10 +25,8 @@ export const MAX_CHANGE_HISTORY_EVENT_ID_LENGTH = 36;
 export const MAX_WORKFLOW_ENTITY_ID_LENGTH = 255;
 
 // Versioned API constants
-export {
-  WORKFLOWS_API_VERSION as API_VERSION,
-  INTERNAL_API_VERSION,
-} from '../../../../common/lib/api_constants';
+export const API_VERSION = '2023-10-31';
+export { INTERNAL_API_VERSION } from '../../../../common/lib/api_constants';
 export const OAS_TAG = 'oas-tag:workflows';
 export const AVAILABILITY = { since: '9.4.0', stability: 'stable' } as const;
 

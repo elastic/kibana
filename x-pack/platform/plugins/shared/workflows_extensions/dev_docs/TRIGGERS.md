@@ -191,11 +191,11 @@ triggers:
 - `key` (optional): A static string. The default is the trigger type. Triggers in the same workflow with the same key must have the same `max` and `window`.
 - `condition` (optional): A KQL query on `event.*`. After `on.condition` passes, only matching events use the quota. Omit `quota.condition` to count all admitted runs for that trigger.
 
-Alert, registered event, form, and scheduled runs use the quota on the trigger that started them. Repeated `manual`, `alert`, or `scheduled` triggers must have the same quota within each type. Test runs and unsaved inline workflows do not use quotas.
+Alert, registered event, form, and scheduled runs use the quota on the trigger that started them. Repeated triggers of the same type (and the same `connector-id`, if set) must have the same quota. Test runs and unsaved inline workflows do not use quotas.
 
 Manual runs from the UI, API, or plugins and child runs use the saved workflow's `manual` quota, if set. If a child run is skipped, `workflow.execute` fails with the skip reason. `workflow.executeAsync` returns `status: skipped`.
 
-Individual requests and bulk items with a concurrency key use a quota lock. Bulk items without a concurrency key share one usage query per batch and do not take that lock. Overlapping batches can exceed the limit. In `bulkScheduleWorkflow`, `scheduled` means the engine recorded an execution ID. Check the execution status to see if the engine skipped the run.
+Individual requests and bulk items with a concurrency key use a quota lock. Bulk items without a concurrency key share one usage query per batch and do not take that lock. Overlapping batches can exceed the limit. An admitted run counts until the engine skips it. If a concurrency drop, a full queue, or invalid inputs then skip that run, other runs that started in the meantime can be skipped even though usage ends below the limit. In `bulkScheduleWorkflow`, `scheduled` means the engine recorded an execution ID. Check the execution status to see if the engine skipped the run.
 
 To check usage, send `POST /internal/workflows/quotas` with `elastic-api-version: 1` and a body such as `{"ids":["workflow-a","workflow-b"]}` (1 to 100 workflow IDs). This internal API requires read access to workflows and their executions, including the corresponding managed privileges for managed workflows. The response maps each workflow ID to an array of quotas. Each entry contains `key`, `max`, `window`, `used`, and `resetsAt` (the next reset as an ISO timestamp). Shared keys appear once. A workflow without quotas has an empty array.
 

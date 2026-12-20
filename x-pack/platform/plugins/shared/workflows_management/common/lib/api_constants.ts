@@ -5,9 +5,6 @@
  * 2.0.
  */
 
-export const WORKFLOWS_API_VERSION = '2023-10-31';
-export const WORKFLOW_QUOTAS_PATH = '/internal/workflows/quotas';
-
 /** `elastic-api-version` for internal workflow routes (`access: internal`). */
 export const INTERNAL_API_VERSION = '1';
 

@@ -68,6 +68,9 @@ describe('TriggerQuotaSchema', () => {
     'event.*: active',
     'event.score > *',
     'event.id: 1 or not event: { status: active }',
+    'alert.status: active',
+    'not inputs.x: 1',
+    'event: active',
   ])('rejects KQL that the quota evaluator cannot evaluate: %s', (condition) => {
     expect(TriggerQuotaSchema.safeParse({ ...quota, condition }).success).toBe(false);
   });
@@ -156,6 +159,26 @@ it.each([connectorSchema, lightweightSchema])(
     expect(schema.parse({ ...workflow, triggers })).toMatchObject({ triggers });
     const other = { ...triggers[1], quota: { ...shared, max: 3 } };
     expect(schema.safeParse({ ...workflow, triggers: [triggers[0], other] }).success).toBe(false);
+  }
+);
+
+it.each([connectorSchema, lightweightSchema])(
+  'rejects different quotas on custom triggers the engine cannot tell apart',
+  (schema) => {
+    const ambiguous = [
+      [
+        { type: 'cases.updated', quota },
+        { type: 'cases.updated', quota: { ...quota, key: 'other' } },
+      ],
+      [
+        { type: 'slack.message', 'connector-id': 'slack', quota },
+        { type: 'slack.message', 'connector-id': 'slack' },
+      ],
+    ];
+    for (const triggers of ambiguous) {
+      const result = schema.safeParse({ ...workflow, triggers });
+      expect(result.error?.issues).toMatchObject([{ path: ['triggers', 1, 'quota'] }]);
+    }
   }
 );
 

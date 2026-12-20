@@ -428,16 +428,17 @@ export class WorkflowManagementAuditLog implements WorkflowFormAuditLog {
 
   logWorkflowQuotaRead(
     request: KibanaRequest,
-    params: { requestedCount: number; returnedCount: number; outcome: 'success' | 'failure' }
+    params: { requestedCount: number; returnedCount?: number; error?: unknown }
   ): void {
-    const { requestedCount, returnedCount, outcome } = params;
-    const verb = outcome === 'success' ? 'read' : 'failed to read';
-    const event = createEvent(
-      WorkflowManagementAuditActions.QUOTA_READ,
-      'access',
-      `User ${verb} workflow trigger quota usage: requested ${requestedCount}, returned ${returnedCount}`
+    const { requestedCount, returnedCount, error } = params;
+    const message =
+      error !== undefined
+        ? `User failed to read workflow trigger quota usage: requested ${requestedCount}`
+        : `User read workflow trigger quota usage: requested ${requestedCount}, returned ${returnedCount}`;
+    this.log(
+      request,
+      createEvent(WorkflowManagementAuditActions.QUOTA_READ, 'access', message, error)
     );
-    this.log(request, { ...event, event: { ...event.event, outcome } });
   }
 
   logWorkflowRun(

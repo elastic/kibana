@@ -6,25 +6,25 @@
  */
 
 import { schema } from '@kbn/config-schema';
-import { WORKFLOW_QUOTAS_PATH } from '../../../../common/lib/api_constants';
 import type { RouteDependencies } from '../types';
 import { INTERNAL_API_VERSION, MAX_WORKFLOW_ENTITY_ID_LENGTH } from '../utils/route_constants';
 import { handleRouteError } from '../utils/route_error_handlers';
 import {
   assertCanReadManagedWorkflow,
   assertCanReadManagedWorkflowExecution,
-  hasWorkflowExecutionReadPrivilege,
-  hasWorkflowReadPrivilege,
   WORKFLOW_QUOTA_READ_SECURITY,
 } from '../utils/route_security';
 import { withAvailabilityCheck } from '../utils/with_availability_check';
 
 export const triggerQuotaUsageRequest = schema.object({
-  ids: schema.arrayOf(schema.string({ minLength: 1, maxLength: MAX_WORKFLOW_ENTITY_ID_LENGTH }), {
-    minSize: 1,
-    maxSize: 100,
-    meta: { description: 'IDs of workflows to check in the current space.' },
-  }),
+  ids: schema.arrayOf(
+    schema.boundedString({ minLength: 1, maxLength: MAX_WORKFLOW_ENTITY_ID_LENGTH }),
+    {
+      minSize: 1,
+      maxSize: 100,
+      meta: { description: 'IDs of workflows to check in the current space.' },
+    }
+  ),
 });
 
 export function registerGetTriggerQuotaUsageRoute({
@@ -35,7 +35,7 @@ export function registerGetTriggerQuotaUsageRoute({
 }: RouteDependencies) {
   router.versioned
     .post({
-      path: WORKFLOW_QUOTAS_PATH,
+      path: '/internal/workflows/quotas',
       access: 'internal',
       security: WORKFLOW_QUOTA_READ_SECURITY,
       summary: 'Get workflow trigger quota usage',
@@ -49,16 +49,6 @@ export function registerGetTriggerQuotaUsageRoute({
       },
       withAvailabilityCheck(async (context, request, response) => {
         const { ids } = request.body;
-        const logFailure = () =>
-          audit.logWorkflowQuotaRead(request, {
-            requestedCount: ids.length,
-            returnedCount: 0,
-            outcome: 'failure',
-          });
-        if (!hasWorkflowReadPrivilege(request) || !hasWorkflowExecutionReadPrivilege(request)) {
-          logFailure();
-          return response.forbidden();
-        }
         try {
           const { spaceId } = request;
           const workflows = await api.getWorkflowsByIds(ids, spaceId, request);
@@ -71,11 +61,10 @@ export function registerGetTriggerQuotaUsageRoute({
           audit.logWorkflowQuotaRead(request, {
             requestedCount: ids.length,
             returnedCount: Object.keys(usage).length,
-            outcome: 'success',
           });
           return response.ok({ body: usage });
         } catch (error) {
-          logFailure();
+          audit.logWorkflowQuotaRead(request, { requestedCount: ids.length, error });
           return handleRouteError(response, error);
         }
       })
