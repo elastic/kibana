@@ -31,6 +31,10 @@ import {
   isConnectorOutboundActionsEnabled,
 } from '@kbn/connector-specs';
 import { IN_MEMORY_CONNECTOR_REVISION } from './single_file_connectors/build_client_lease_key';
+import {
+  classifyConnectorFailure,
+  getVendorStatus,
+} from './single_file_connectors/classify_connector_failure';
 import { GEN_AI_TOKEN_COUNT_EVENT } from './event_based_telemetry';
 import { logEarsEvent } from './ears/log_ears_event';
 import { ConnectorUsageCollector } from '../usage/connector_usage_collector';
@@ -70,6 +74,7 @@ import type {
   ValidatorServices,
 } from '../types';
 import { UNALLOWED_FOR_UNSECURE_EXECUTION_CONNECTOR_TYPE_IDS } from '../types';
+import type { ConnectorExecuteFailureClass } from '../../common';
 import { EVENT_LOG_ACTIONS } from '../constants/event_log';
 import type { ActionExecutionSource, ActionExecutionSourceType } from './action_execution_source';
 import type { RelatedSavedObjects } from './related_saved_objects';
@@ -630,6 +635,15 @@ export class ActionExecutor {
           event.event!.outcome = 'failure';
           event.message = `action execution failure: ${actionLabel}`;
           event.error = { message: err.message };
+          // Rejected before the connector ran, so only the user-facing cases have a class to report.
+          const validationErrorSource =
+            err.result?.errorSource === TaskErrorSource.USER ? 'user' : 'framework';
+          const validationFailureClass: ConnectorExecuteFailureClass | undefined =
+            validationErrorSource === 'user' ? 'user' : undefined;
+          if (validationFailureClass) {
+            set(event, 'kibana.action.execution.failure.class', validationFailureClass);
+          }
+          set(event, 'kibana.action.execution.failure.source', validationErrorSource);
           logger.warn(`action execution failure: ${actionLabel}: ${err.message}`, {
             labels: {
               actionTypeId,
@@ -645,7 +659,8 @@ export class ActionExecutor {
             specBased: actionTypeRegistry.isSpecActionType(actionTypeId),
             origin: getConnectorExecuteOrigin(source?.type),
             errorType: err.reason === ActionExecutionErrorReason.SpecVersion ? 'other' : 'invalid',
-            errorSource: err.result?.errorSource === TaskErrorSource.USER ? 'user' : 'framework',
+            failureClass: validationFailureClass,
+            errorSource: validationErrorSource,
           });
           return err.result;
         }
@@ -706,6 +721,7 @@ export class ActionExecutor {
               message: 'an error occurred while running the action',
               serviceMessage: err.message,
               errorName: 'ConnectorAuthorizationError',
+              failure: { class: 'user' },
               errorMeta: {
                 connectorName: name,
                 authMethod: err.authMethod,
@@ -724,6 +740,12 @@ export class ActionExecutor {
               error: err,
               retry: isRetryableError(err) ?? true,
               errorSource,
+              // Connectors that throw instead of returning an error still say why they failed.
+              failure: {
+                class: classifyConnectorFailure(err),
+                statusCode: getVendorStatus(err),
+                errorName: err instanceof Error ? err.name : undefined,
+              },
             };
           }
         }
@@ -803,6 +825,14 @@ export class ActionExecutor {
           }
           if (boundedFailure.errorName) {
             set(event, 'kibana.action.execution.failure.name', boundedFailure.errorName);
+          }
+          if (result.status !== 'ok') {
+            // Same split as the OTel counter's `error.source`, so both report the same user/framework numbers.
+            set(
+              event,
+              'kibana.action.execution.failure.source',
+              result.errorSource === TaskErrorSource.USER ? 'user' : 'framework'
+            );
           }
 
           if (result.status === 'ok') {

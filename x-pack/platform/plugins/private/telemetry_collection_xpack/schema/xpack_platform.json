@@ -335,6 +335,9 @@
               "error_name": {
                 "type": "keyword"
               },
+              "error_source": {
+                "type": "keyword"
+              },
               "count": {
                 "type": "long"
               }

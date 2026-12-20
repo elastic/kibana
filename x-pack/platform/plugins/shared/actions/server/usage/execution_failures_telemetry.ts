@@ -25,6 +25,7 @@ const SUB_ACTION_FIELD = 'kibana.action.execution.sub_action';
 const FAILURE_CLASS_FIELD = 'kibana.action.execution.failure.class';
 const FAILURE_STATUS_CODE_FIELD = 'kibana.action.execution.failure.status_code';
 const FAILURE_NAME_FIELD = 'kibana.action.execution.failure.name';
+const FAILURE_SOURCE_FIELD = 'kibana.action.execution.failure.source';
 
 interface FailedFilterBucket {
   doc_count: number;
@@ -120,6 +121,7 @@ export async function getExecutionFailuresPerDay(
                                   { field: FAILURE_CLASS_FIELD, missing: UNCLASSIFIED_FAILURE },
                                   { field: FAILURE_STATUS_CODE_FIELD, missing: NOT_REPORTED },
                                   { field: FAILURE_NAME_FIELD, missing: NOT_REPORTED },
+                                  { field: FAILURE_SOURCE_FIELD, missing: NOT_REPORTED },
                                 ],
                               },
                             },
@@ -156,13 +158,14 @@ export async function getExecutionFailuresPerDay(
       .flatMap(({ key: connectorType, events }) =>
         (events?.failures?.byReason?.buckets ?? []).map(
           ({ key, doc_count: count }): ExecutionFailureRow => {
-            const [subAction, failureClass, statusCode, errorName] = key;
+            const [subAction, failureClass, statusCode, errorName, errorSource] = key;
             return {
               connector_type: connectorType,
               sub_action: subAction,
               failure_class: failureClass,
               status_code: statusCode,
               error_name: errorName,
+              error_source: errorSource,
               count,
             };
           }

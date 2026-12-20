@@ -20,6 +20,7 @@ export interface ExecutionFailureRow {
   failure_class: string;
   status_code: string;
   error_name: string;
+  error_source: string;
   count: number;
 }
 

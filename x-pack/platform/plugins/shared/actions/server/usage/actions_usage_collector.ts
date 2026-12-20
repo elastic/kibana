@@ -66,6 +66,7 @@ export function createActionsUsageCollector(
           failure_class: { type: 'keyword' },
           status_code: { type: 'keyword' },
           error_name: { type: 'keyword' },
+          error_source: { type: 'keyword' },
           count: { type: 'long' },
         },
       },

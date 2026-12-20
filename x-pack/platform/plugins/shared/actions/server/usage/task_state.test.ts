@@ -204,6 +204,7 @@ describe('telemetry task state', () => {
             failure_class: 'vendor_4xx',
             status_code: '404',
             error_name: 'none',
+            error_source: 'user',
             count: 1,
           },
         ],

@@ -409,6 +409,10 @@ exports.EcsCustomPropertyMappings = {
                     ignore_above: 1024,
                     type: 'keyword',
                   },
+                  source: {
+                    ignore_above: 1024,
+                    type: 'keyword',
+                  },
                 },
               },
               gen_ai: {

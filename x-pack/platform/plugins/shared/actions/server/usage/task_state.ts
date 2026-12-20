@@ -58,6 +58,7 @@ const v3Schema = v2Schema.extends({
       failure_class: schema.string(),
       status_code: schema.string(),
       error_name: schema.string(),
+      error_source: schema.string(),
       count: schema.number(),
     }),
     { maxSize: 500 }

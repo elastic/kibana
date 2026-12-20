@@ -38,8 +38,14 @@ describe('getExecutionFailuresPerDay', () => {
                     failures: {
                       byReason: {
                         buckets: [
-                          { key: ['default', 'vendor_4xx', '404', 'none'], doc_count: 3 },
-                          { key: ['default', 'handler', 'none', 'TypeError'], doc_count: 1 },
+                          {
+                            key: ['default', 'vendor_4xx', '404', 'none', 'framework'],
+                            doc_count: 3,
+                          },
+                          {
+                            key: ['default', 'handler', 'none', 'TypeError', 'framework'],
+                            doc_count: 1,
+                          },
                         ],
                       },
                     },
@@ -53,7 +59,9 @@ describe('getExecutionFailuresPerDay', () => {
                     },
                     failures: {
                       byReason: {
-                        buckets: [{ key: ['default', 'network', 'none', 'none'], doc_count: 6 }],
+                        buckets: [
+                          { key: ['default', 'network', 'none', 'none', 'user'], doc_count: 6 },
+                        ],
                       },
                     },
                   },
@@ -81,6 +89,7 @@ describe('getExecutionFailuresPerDay', () => {
           failure_class: 'network',
           status_code: 'none',
           error_name: 'none',
+          error_source: 'user',
           count: 6,
         },
         {
@@ -89,6 +98,7 @@ describe('getExecutionFailuresPerDay', () => {
           failure_class: 'vendor_4xx',
           status_code: '404',
           error_name: 'none',
+          error_source: 'framework',
           count: 3,
         },
         {
@@ -97,6 +107,7 @@ describe('getExecutionFailuresPerDay', () => {
           failure_class: 'handler',
           status_code: 'none',
           error_name: 'TypeError',
+          error_source: 'framework',
           count: 1,
         },
       ],

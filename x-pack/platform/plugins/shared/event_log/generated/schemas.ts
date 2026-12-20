@@ -278,6 +278,7 @@ export const EventSchema = schema.maybe(
                     class: ecsString(),
                     status_code: ecsString(),
                     name: ecsString(),
+                    source: ecsString(),
                   })
                 ),
                 gen_ai: schema.maybe(

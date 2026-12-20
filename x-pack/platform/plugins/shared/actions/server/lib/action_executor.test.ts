@@ -861,6 +861,14 @@ describe('Action Executor', () => {
           ...execDoc.kibana,
           action: {
             ...execDoc.kibana.action,
+            ...(executeUnsecure
+              ? {
+                  execution: {
+                    ...execDoc.kibana.action.execution,
+                    failure: { source: 'user' },
+                  },
+                }
+              : {}),
             id: 'system-connector-.cases',
             name: 'System action: .cases',
             type_id: '.cases',
@@ -2192,7 +2200,12 @@ describe('Connector metrics', () => {
             execution: expect.objectContaining({
               sub_action: 'getIncident',
               // Anything outside the allowlist is reported as `unknown`.
-              failure: { class: 'handler', status_code: 'unknown', name: 'unknown' },
+              failure: {
+                class: 'handler',
+                status_code: 'unknown',
+                name: 'unknown',
+                source: 'user',
+              },
             }),
           }),
         }),
@@ -2339,8 +2352,54 @@ describe('Connector metrics', () => {
       success: false,
       'error.type': 'invalid',
       'error.source': 'user',
+      'error.failure_class': 'user',
     });
     expect(connectorExecuteDuration.record).not.toHaveBeenCalled();
+  });
+
+  test('writes the user failure class to the event log when params are invalid', async () => {
+    mockConnector();
+
+    await actionExecutor.execute({ ...executeParams, params: { foo: 'not-a-boolean' } });
+
+    const execution = eventLogger.logEvent.mock.calls[1]?.[0]?.kibana?.action?.execution;
+    expect(execution).toEqual(
+      expect.objectContaining({ failure: { class: 'user', source: 'user' } })
+    );
+  });
+
+  test('classifies an error thrown by a connector that does not return failure details', async () => {
+    mockConnector();
+    (
+      connectorType.executor as jest.MockedFunction<NonNullable<ConnectorType['executor']>>
+    ).mockRejectedValueOnce(
+      Object.assign(new Error('Request failed with status code 404'), {
+        response: { status: 404 },
+      })
+    );
+    await actionExecutor.execute(executeParams);
+
+    mockConnector();
+    (
+      connectorType.executor as jest.MockedFunction<NonNullable<ConnectorType['executor']>>
+    ).mockRejectedValueOnce(new TypeError("Cannot read properties of undefined (reading 'id')"));
+    await actionExecutor.execute(executeParams);
+
+    expect(connectorExecuteCounter.add).toHaveBeenCalledWith(
+      1,
+      expect.objectContaining({ 'error.failure_class': 'vendor_4xx', 'error.status_code': '404' })
+    );
+    expect(connectorExecuteCounter.add).toHaveBeenCalledWith(
+      1,
+      expect.objectContaining({ 'error.failure_class': 'handler', 'error.name': 'TypeError' })
+    );
+    const failures = eventLogger.logEvent.mock.calls
+      .map(([event]) => event?.kibana?.action?.execution?.failure)
+      .filter(Boolean);
+    expect(failures).toEqual([
+      { class: 'vendor_4xx', status_code: '404', source: 'framework' },
+      { class: 'handler', name: 'TypeError', source: 'framework' },
+    ]);
   });
 
   test('records connector authorization errors as execute failures and auth failures', async () => {
@@ -2373,6 +2432,7 @@ describe('Connector metrics', () => {
       'error.type': 'auth_failed',
       'error.source': 'user',
       'error.name': 'ConnectorAuthorizationError',
+      'error.failure_class': 'user',
     });
   });
 });
