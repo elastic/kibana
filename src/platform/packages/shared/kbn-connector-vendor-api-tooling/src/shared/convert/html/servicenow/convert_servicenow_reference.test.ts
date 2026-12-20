@@ -294,3 +294,129 @@ describe('convertServiceNowReference', () => {
     expect(() => convert('<html><body>Sign in</body></html>')).toThrow(/No endpoints found/);
   });
 });
+
+// A page of ServiceNow's documentation repository: the same layout, with the parameter tables as
+// raw HTML around Markdown cells, a table that runs into the heading after it, and the status
+// codes as a Markdown table.
+const markdownPage = `---
+title: Attachment API
+release: brazil
+last_updated: "2026-09-10"
+---
+
+# Attachment API
+
+## Attachment - POST /now/attachment/file
+
+Uploads a binary file as an attachment.
+
+### URL format
+
+Default URL: \`/api/now/attachment/file\`
+
+### Supported request parameters
+
+<table class="rest_api_query_parameters"><thead><tr><th>
+
+Name
+
+</th><th>
+
+Description
+
+</th></tr></thead><tbody><tr><td>
+
+file\\_name
+
+</td><td>
+
+Required. Name to give the attachment.Data type: String
+
+</td></tr><tr><td>
+
+encryption\\_context
+
+</td><td>
+
+Sys\\_id of an encryption context.Valid values:
+
+-   true: Encrypt it.
+-   false: Don't.
+
+Data type: Boolean
+
+Default: false
+
+</td></tr></tbody>
+</table>|Name|Description|
+|----|-----------|
+|&lt;String&gt;|Path to the binary file to attach.|
+
+### Status codes
+|Status code|Description|
+|-----------|-----------|
+|201|Created.|
+|400|Bad request.|
+
+## Attachment - GET /now/attachment
+
+Lists attachments.
+
+### URL format
+
+Default URL: \`/api/now/attachment\`
+
+</table>### Status codes
+
+|Status code|Description|
+|-----------|-----------|
+|200|Success.|
+`;
+
+describe('convertServiceNowReference of a Markdown page', () => {
+  const document = convertServiceNowReference({
+    format: 'servicenow-markdown',
+    html: markdownPage,
+  });
+  const paths = pathsOf(document);
+
+  it('takes the release from the front matter', () => {
+    expect(document.info).toEqual({ title: 'ServiceNow REST API', version: 'brazil' });
+  });
+
+  it('reads each endpoint section, with its method and default URL', () => {
+    expect(Object.keys(paths).sort()).toEqual(['/api/now/attachment', '/api/now/attachment/file']);
+  });
+
+  it('reads parameters whose valid values end the description, and unescapes their names', () => {
+    const byName = Object.fromEntries(
+      paths['/api/now/attachment/file'].post.parameters.map((item) => [item.name, item])
+    );
+    expect(byName.file_name.required).toBe(true);
+    expect(byName.encryption_context.schema).toMatchObject({
+      type: 'boolean',
+      default: false,
+      enum: [true, false],
+    });
+  });
+
+  it('reads a file body from the table that has no class', () => {
+    expect(Object.keys(paths['/api/now/attachment/file'].post.requestBody?.content ?? {})).toEqual([
+      '*/*',
+    ]);
+  });
+
+  it('reads the status codes of a heading that ran into the table before it', () => {
+    expect(Object.keys(paths['/api/now/attachment/file'].post.responses).sort()).toEqual([
+      '201',
+      '400',
+    ]);
+    expect(Object.keys(paths['/api/now/attachment'].get.responses)).toEqual(['200']);
+  });
+
+  it('fails on a page that holds no endpoint', () => {
+    expect(() =>
+      convertServiceNowReference({ format: 'servicenow-markdown', html: '# Not an API\n' })
+    ).toThrow(/No endpoints found/);
+  });
+});

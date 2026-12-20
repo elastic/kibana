@@ -39,7 +39,6 @@
   "paths": {
     "/api/now/attachment/file": {
       "post": {
-        "operationId": "attachment-POST-file",
         "parameters": [
           {
             "in": "query",
@@ -205,20 +204,11 @@
     },
     "/api/now/attachment/{sys_id}": {
       "get": {
-        "operationId": "attachment-GET-sys_id",
         "parameters": [
           {
             "in": "path",
             "name": "sys_id",
             "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "None",
-            "required": false,
             "schema": {
               "type": "string"
             }
@@ -327,20 +317,11 @@
     },
     "/api/now/attachment/{sys_id}/file": {
       "get": {
-        "operationId": "attachment-GET-file",
         "parameters": [
           {
             "in": "path",
             "name": "sys_id",
             "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "None",
-            "required": false,
             "schema": {
               "type": "string"
             }

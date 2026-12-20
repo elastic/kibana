@@ -39,7 +39,6 @@
   "paths": {
     "/api/now/table/{tableName}": {
       "get": {
-        "operationId": "table-GET",
         "parameters": [
           {
             "in": "path",
@@ -99,6 +98,10 @@
             "required": false,
             "schema": {
               "default": false,
+              "enum": [
+                true,
+                false
+              ],
               "type": "boolean"
             }
           },
@@ -404,7 +407,6 @@
         }
       },
       "post": {
-        "operationId": "table-POST",
         "parameters": [
           {
             "in": "path",
@@ -792,7 +794,6 @@
     },
     "/api/now/table/{tableName}/{sys_id}": {
       "delete": {
-        "operationId": "table-DELETE",
         "parameters": [
           {
             "in": "path",
@@ -829,7 +830,6 @@
         }
       },
       "get": {
-        "operationId": "table-GET-id",
         "parameters": [
           {
             "in": "path",
@@ -1235,7 +1235,6 @@
         }
       },
       "patch": {
-        "operationId": "table-PATCH",
         "parameters": [
           {
             "in": "path",

@@ -418,7 +418,7 @@ run(
         --format     name=format of a source that is a Markdown API reference, whose url is its
                      llms.txt index: databricks-markdown or brave-markdown. Or one that is an HTML
                      page, whose url is that page: threatq-html (Aglio), otx-html (raml2html),
-                     abuseipdb-html (Slate), duo-html (Duo's) or servicenow-html (a topic of ServiceNow's). Or graphql, whose url serves SDL
+                     abuseipdb-html (Slate), duo-html (Duo's) or servicenow-html or servicenow-markdown (a topic of ServiceNow's). Or graphql, whose url serves SDL
                      or an introspection result, mcp, whose url serves a tools/list result, or
                      openrpc, whose url serves an OpenRPC document. Or a JSON-RPC reference with a
                      page per method, whose url the --pages are relative to: zabbix-html or

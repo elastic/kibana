@@ -110,7 +110,7 @@ node scripts/connector_vendor_api --connector databricks --source docs=https://d
 
 The pages are converted to OpenAPI with `convertMarkdownReference`, and recorded, projected and snapshotted like any other source. A prefix that selects no page fails the run, as the vendor may have moved the group. `--inspect` takes `--format` and `--pages` too, and adds them to the manifest with the source.
 
-Vendors that publish their reference as one static HTML page are recorded from that page. `--format` names the generator that rendered it and the vendor's layout (`threatq-html` for Aglio, `otx-html` for raml2html, `abuseipdb-html` for Slate, see [Converting vendor references](#converting-vendor-references)), or the vendor that writes its pages by hand (`duo-html`, `servicenow-html`), and the source's URL is the page:
+Vendors that publish their reference as one static HTML page are recorded from that page. `--format` names the generator that rendered it and the vendor's layout (`threatq-html` for Aglio, `otx-html` for raml2html, `abuseipdb-html` for Slate, see [Converting vendor references](#converting-vendor-references)), or the vendor that writes its pages by hand (`duo-html`, `servicenow-html`, `servicenow-markdown`), and the source's URL is the page:
 
 ```sh
 node scripts/connector_vendor_api --connector abuseipdb --source docs=https://docs.abuseipdb.com/ --format docs=abuseipdb-html
@@ -387,7 +387,8 @@ ServiceNow publishes its [REST API reference](https://www.servicenow.com/docs/r/
 
 The release (`info.version`) is the one the topic names. The server is any instance's host, and requests take Basic or bearer authentication. The format (`SERVICENOW_REFERENCE_FORMATS`) is:
 
-- `servicenow-html` ([ServiceNow REST API reference](https://www.servicenow.com/docs/r/api-reference/rest-apis/api-rest.html)).
+- `servicenow-html`: a topic's HTML from the portal, pinned to the release its map is ([ServiceNow REST API reference](https://www.servicenow.com/docs/r/api-reference/rest-apis/api-rest.html)).
+- `servicenow-markdown`: the topic's page in ServiceNow's documentation repository ([`ServiceNow/ServiceNowDocs`](https://github.com/ServiceNow/ServiceNowDocs), `markdown/api-reference/rest-apis/c_TableAPI.md`). It has a branch per release and its default branch is the latest, so a source of `https://raw.githubusercontent.com/ServiceNow/ServiceNowDocs/HEAD/markdown/api-reference/rest-apis/c_TableAPI.md` follows ServiceNow's releases and needs neither `pinned` nor `latest`. The page's Markdown keeps the layout of the HTML topic, with the parameter tables as raw HTML, and `info.version` is its `release`.
 
 `convertHtmlReference({ format, html })` (`shared/convert/html`) converts a page of any of these formats (`HTML_REFERENCE_FORMATS`) with its converter.
 

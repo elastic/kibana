@@ -188,6 +188,10 @@ describe('HTML reference sources', () => {
       'servicenow-html',
       'https://www.servicenow.com/docs/api/khub/maps/ooCZhg2g6YDYvKp3oBwAxA/topics/7w1JJoLZD0npie7B6i9GEw/content',
     ],
+    [
+      'servicenow-markdown',
+      'https://raw.githubusercontent.com/ServiceNow/ServiceNowDocs/HEAD/markdown/api-reference/rest-apis/c_TableAPI.md',
+    ],
   ])('accepts a %s page as a source', (format, url) => {
     expect(parseManifest(withSource({ format, url })).sources.docs.format).toBe(format);
   });

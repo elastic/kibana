@@ -92,16 +92,20 @@ describe('getRecordedApiTypeActions', () => {
     ).toEqual({ markdown: 1 });
   });
 
-  it.each(['threatq-html', 'otx-html', 'abuseipdb-html', 'duo-html', 'servicenow-html'])(
-    'maps %s to html',
-    (format) => {
-      expect(
-        getRecordedApiTypeActions(
-          recorded({ sources: { v1: format }, operations: { search: ['v1'] } })
-        )
-      ).toEqual({ html: 1 });
-    }
-  );
+  it.each([
+    'threatq-html',
+    'otx-html',
+    'abuseipdb-html',
+    'duo-html',
+    'servicenow-html',
+    'servicenow-markdown',
+  ])('maps %s to html', (format) => {
+    expect(
+      getRecordedApiTypeActions(
+        recorded({ sources: { v1: format }, operations: { search: ['v1'] } })
+      )
+    ).toEqual({ html: 1 });
+  });
 
   it("leaves out the connector's test, which isn't an action", () => {
     expect(

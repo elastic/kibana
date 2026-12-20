@@ -157,18 +157,14 @@
   },
   "sources": {
     "attachment": {
-      "fetchedAt": "2026-12-20T09:51:43.858Z",
-      "format": "servicenow-html",
-      "note": "Attachment API topic of the Brazil release of ServiceNow's REST API reference. ServiceNow publishes a map per release and no URL for the latest, so moving to a newer release means new map and topic ids, found in the map's /toc",
-      "pinned": true,
-      "url": "https://www.servicenow.com/docs/api/khub/maps/ooCZhg2g6YDYvKp3oBwAxA/topics/Nie0vQSVeLA4mstWYdqkXA/content"
+      "fetchedAt": "2026-12-20T10:40:55.818Z",
+      "format": "servicenow-markdown",
+      "url": "https://raw.githubusercontent.com/ServiceNow/ServiceNowDocs/HEAD/markdown/api-reference/rest-apis/c_AttachmentAPI.md"
     },
     "table": {
-      "fetchedAt": "2026-12-20T09:51:43.445Z",
-      "format": "servicenow-html",
-      "note": "Table API topic of the Brazil release of ServiceNow's REST API reference. ServiceNow publishes a map per release and no URL for the latest, so moving to a newer release means new map and topic ids, found in the map's /toc",
-      "pinned": true,
-      "url": "https://www.servicenow.com/docs/api/khub/maps/ooCZhg2g6YDYvKp3oBwAxA/topics/7w1JJoLZD0npie7B6i9GEw/content"
+      "fetchedAt": "2026-12-20T10:40:34.090Z",
+      "format": "servicenow-markdown",
+      "url": "https://raw.githubusercontent.com/ServiceNow/ServiceNowDocs/HEAD/markdown/api-reference/rest-apis/c_TableAPI.md"
     }
   },
   "unmatched": {

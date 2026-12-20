@@ -9,12 +9,15 @@
 
 import type { AnyNode, Cheerio, CheerioAPI } from 'cheerio';
 import { load } from 'cheerio';
+import MarkdownIt from 'markdown-it';
 import type { JsonSchema, OpenApiDocument } from '../../../../emulator/schema/types';
 import { isRecord } from '../../../../emulator/schema/schema_walk';
 import { inferSchema, parameterTypeOf, parseJson, textOf, toLiteral } from '../infer_schema';
 
 interface ServiceNowFormat {
   readonly title: string;
+  /** What the source is: the topic's HTML, or its page in ServiceNow's Markdown docs repository. */
+  readonly markup: 'html' | 'markdown';
   readonly servers: readonly {
     readonly url: string;
     readonly variables?: Readonly<Record<string, { readonly default: string }>>;
@@ -25,17 +28,20 @@ interface ServiceNowFormat {
 // as a Fluid Topics portal. The page is rendered in the browser, but every topic, such as the
 // Table API, is also served as plain HTML at
 // `/docs/api/khub/maps/<map>/topics/<topic>/content`, in one layout: an `article` per endpoint.
-const FORMATS = {
-  'servicenow-html': {
-    title: 'ServiceNow REST API',
-    // Every instance has its own host, https://<instance>.service-now.com.
-    servers: [
-      {
-        url: 'https://{instance}',
-        variables: { instance: { default: 'your-instance.service-now.com' } },
-      },
-    ],
+//
+// ServiceNow also publishes the same pages as Markdown, one branch per release, in
+// https://github.com/ServiceNow/ServiceNowDocs, whose default branch is the latest release. The
+// pages keep the layout, with the parameter tables as raw HTML, so they convert the same way.
+// Every instance has its own host, https://<instance>.service-now.com.
+const SERVERS = [
+  {
+    url: 'https://{instance}',
+    variables: { instance: { default: 'your-instance.service-now.com' } },
   },
+];
+const FORMATS = {
+  'servicenow-html': { title: 'ServiceNow REST API', markup: 'html', servers: SERVERS },
+  'servicenow-markdown': { title: 'ServiceNow REST API', markup: 'markdown', servers: SERVERS },
 } satisfies Readonly<Record<string, ServiceNowFormat>>;
 
 export type ServiceNowReferenceFormat = keyof typeof FORMATS;
@@ -47,7 +53,7 @@ export const isServiceNowReferenceFormat = (format: string): format is ServiceNo
 
 export interface ServiceNowReferenceOptions {
   readonly format: ServiceNowReferenceFormat;
-  /** The topic, as the vendor serves it. */
+  /** The topic, as the vendor serves it: HTML, or Markdown for `servicenow-markdown`. */
   readonly html: string;
   /** `info.version`, for a topic that names no release. */
   readonly version?: string;
@@ -96,7 +102,7 @@ const fieldOf = ($: CheerioAPI, name: string, cell: Cheerio<AnyNode>): Documente
   // shape, such as one of sentences, names no values.
   const values = cell
     .find('p')
-    .filter((_, element) => /^(valid|possible) values:?$/i.test(textOf($(element))))
+    .filter((_, element) => /(^|[.\s])(valid|possible) values:?$/i.test(textOf($(element))))
     .first()
     .nextAll('ul')
     .first()
@@ -164,10 +170,9 @@ const statusesIn = ($: CheerioAPI, article: Cheerio<AnyNode>) => {
     .find('h3')
     .filter((_, element) => /^status codes$/i.test(textOf($(element))))
     .first();
-  return heading
-    .parent()
-    .find('table')
-    .first()
+  // A table follows its heading, in the HTML topic inside a section of its own.
+  const following = heading.nextAll('table').first();
+  return (following.length > 0 ? following : heading.parent().find('table').first())
     .children('tbody')
     .children('tr')
     .toArray()
@@ -194,12 +199,30 @@ const hasText = (cell: Cheerio<AnyNode> | undefined, pattern: RegExp): boolean =
 
 const toOperation = ($: CheerioAPI, article: Cheerio<AnyNode>, method: string, path: string) => {
   const heading = textOf(article.children('h2').first());
-  const shortDescription = textOf(article.find('p.shortdesc').first());
+  const shortDescription = textOf(
+    (article.find('p.shortdesc').length > 0
+      ? article.find('p.shortdesc')
+      : article.children('h2').first().next('p')
+    ).first()
+  );
   const pathNames = [...path.matchAll(/\{(\w+)\}/g)].map(([, name]) => name);
 
   const pathTable = readFields($, article.find('table.rest_api_path_parameters').first());
   const queryTable = readFields($, article.find('table.rest_api_query_parameters').first());
-  const bodyTable = readFields($, article.find('table.rest_api_request_body').first());
+  // The Markdown writes a body of one file as a table of its own, with no class, after the
+  // parameter tables.
+  const bodyTable = readFields(
+    $,
+    (article.find('table.rest_api_request_body').length > 0
+      ? article.find('table.rest_api_request_body')
+      : article
+          .children('h3')
+          .filter((_, element) => /^supported request parameters/i.test(textOf($(element))))
+          .nextUntil('h3')
+          .filter('table:not([class])')
+          .filter((_, table) => /<string>/i.test(textOf($(table).find('td').first())))
+    ).first()
+  );
   const headers = rowsOf($, article.find('table.rest_api_request_headers').first());
   const contentTypeCell = headers.find(([name]) => textOf(name) === 'Content-Type')?.[1];
 
@@ -273,8 +296,16 @@ const toOperation = ($: CheerioAPI, article: Cheerio<AnyNode>, method: string, p
           : undefined;
 
   const example = responseExampleOf($, article);
-  const downloadsFile = article
-    .find('.rest-api-response-body table td')
+  const responseBody = article.find('.rest-api-response-body');
+  const responseCells =
+    responseBody.length > 0
+      ? responseBody.find('table td')
+      : article
+          .children('h3')
+          .filter((_, element) => /^response body/i.test(textOf($(element))))
+          .nextUntil('h3')
+          .find('td');
+  const downloadsFile = responseCells
     .toArray()
     .some((cell) => /^binary file/i.test(textOf($(cell))));
   const responses = Object.fromEntries(
@@ -307,9 +338,31 @@ const toOperation = ($: CheerioAPI, article: Cheerio<AnyNode>, method: string, p
   };
 };
 
+// Raw HTML blocks in the Markdown pass through, so the parameter tables render as they are.
+const markdown = new MarkdownIt({ html: true });
+// A table written as HTML runs into the Markdown after it (`</table>### Status codes`), which then
+// isn't a heading; a blank line ends it.
+const renderMarkdown = (text: string): string =>
+  markdown.render(text.replace(/<\/table>(?=\S)/g, '</table>\n\n'));
+
+// The Markdown has no article per endpoint: an `h2` such as "Table - GET /now/table/{tableName}"
+// and what follows it up to the next one. Wraps each, so both sources read the same way.
+const groupEndpoints = ($: CheerioAPI): void => {
+  $('h2').each((_, element) => {
+    const heading = $(element);
+    if (!HEADING.test(textOf(heading))) {
+      return;
+    }
+    const section = heading.nextUntil('h2').addBack();
+    const article = $('<article class="rest_api_endpoint"></article>');
+    heading.before(article);
+    article.append(section);
+  });
+};
+
 /**
  * Converts a topic of ServiceNow's REST API reference, such as the Table API, to an OpenAPI 3.0
- * document. Each endpoint is an `article` whose heading gives its method and route and whose
+ * document, from its HTML or its Markdown. Each endpoint is an `article` whose heading gives its method and route and whose
  * "Default URL" gives its path below `/api`. Its path, query and body tables give the fields, with
  * whether they are required, their types, defaults and valid values, its status codes table the
  * statuses it returns, and its cURL example the shape of a successful response. A topic with no
@@ -320,8 +373,12 @@ export const convertServiceNowReference = ({
   html,
   version,
 }: ServiceNowReferenceOptions): OpenApiDocument => {
-  const { title, servers } = FORMATS[format];
-  const $ = load(html);
+  const { title, servers, markup } = FORMATS[format];
+  const release = markup === 'markdown' ? /^release:\s*(\S+)/m.exec(html)?.[1] : undefined;
+  const $ = load(markup === 'markdown' ? renderMarkdown(html) : html);
+  if (markup === 'markdown') {
+    groupEndpoints($);
+  }
 
   const paths: Record<string, Record<string, unknown>> = {};
   const operationIds = new Set<string>();
@@ -333,7 +390,15 @@ export const convertServiceNowReference = ({
     }
     const method = match[1].toLowerCase();
     // One page writes the default URL without its leading slash.
-    const documentedPath = textOf(article.find('p.rest_api_default_url .filepath').first());
+    const documentedPath = textOf(
+      (article.find('p.rest_api_default_url .filepath').length > 0
+        ? article.find('p.rest_api_default_url .filepath')
+        : article
+            .find('p')
+            .filter((_index, node) => /^Default URL:/i.test(textOf($(node))))
+            .find('code')
+      ).first()
+    );
     const path = documentedPath ? `/${documentedPath.replace(/^\//, '')}` : `/api${match[2]}`;
     const item = paths[path] ?? {};
     if (method in item) {
@@ -357,7 +422,7 @@ export const convertServiceNowReference = ({
     openapi: '3.0.3',
     info: {
       title,
-      version: textOf($('.version-name').first()) || version || '1',
+      version: textOf($('.version-name').first()) || release || version || '1',
     },
     servers,
     paths,
