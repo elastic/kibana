@@ -24,6 +24,7 @@ import type {
 } from '../../../../common/types/rest_spec/iac_provisioner';
 import type { CloudSetupForCloudConnector } from '../types';
 import {
+  getCloudFormationStackName,
   getStaticLaunchUrl,
   getStaticTemplate,
   getWorkloadIdentityFederationStackParams,
@@ -114,6 +115,11 @@ export interface UseCloudConnectorTemplateParams {
   /** Existing stack to update; makes the launch URL a stack-update deep link. */
   deploymentId?: string;
   /**
+   * Federated Identity name. A new stack's launch URL carries it as the stack name, cleaned up
+   * to the characters and length CloudFormation allows.
+   */
+  connectorName?: string;
+  /**
    * Open the package's static template when the render fails or cannot run. First-time
    * onboarding wants this; update flows must not downgrade an identity that already has a
    * generated template.
@@ -126,12 +132,12 @@ export interface UseCloudConnectorTemplateParams {
    */
   onTemplateRendered?: (rendered: TemplateRendered) => void;
   /**
-   * Extra stack parameters for a new stack, resolved after the click and before the console
-   * opens. Receives the template details of the launch: the rendered key and blueprint, nulls for
-   * the static template with the IaC Provisioner on, or undefined with it off. Not used for a stack
-   * update, which keeps the stack's own parameters, or for a static URL that is not a quick-create
-   * link. An undefined result launches without them. A rejection aborts the launch: the console
-   * is closed and an error asks the user to try again.
+   * Extra stack parameters, resolved after the click and before the console opens. Receives the
+   * template details of the launch: the rendered key and blueprint, nulls for the static template
+   * with the IaC Provisioner on, or undefined with it off. For a stack update they are the only
+   * parameters the link sets; the stack keeps its own values for the rest. Not used for a static
+   * URL that is not a quick-create link. An undefined result launches without them. A rejection
+   * aborts the launch: the console is closed and an error asks the user to try again.
    */
   getLaunchStackParams?: (
     iac: CloudConnectorIacState | undefined
@@ -208,6 +214,7 @@ export const useCloudConnectorTemplate = ({
   templateSha,
   integrations,
   deploymentId,
+  connectorName,
   staticTemplateFallback = true,
   onTemplateRendered,
   getLaunchStackParams,
@@ -226,10 +233,12 @@ export const useCloudConnectorTemplate = ({
   const [hasLaunched, setHasLaunched] = useState(false);
 
   const stackParams = useMemo(() => getWorkloadIdentityFederationStackParams(cloud), [cloud]);
+  const stackName = getCloudFormationStackName(connectorName);
   // The static template is the fallback when the IaC Provisioner cannot render one.
   const staticTemplate = useMemo(
-    () => getStaticTemplate({ provider, cloud, accountType, iacTemplateUrl, stackParams }),
-    [provider, cloud, accountType, iacTemplateUrl, stackParams]
+    () =>
+      getStaticTemplate({ provider, cloud, accountType, iacTemplateUrl, stackParams, stackName }),
+    [provider, cloud, accountType, iacTemplateUrl, stackParams, stackName]
   );
 
   /** Throws LaunchStackParamsError when the caller's parameters cannot be resolved. */
@@ -361,16 +370,14 @@ export const useCloudConnectorTemplate = ({
         templateSha,
         deploymentId,
         stackParams,
-        // Only a new stack gets extra parameters; an update keeps the stack's own.
-        getExtraStackParams: deploymentId
-          ? undefined
-          : (rendered) =>
-              resolveLaunchStackParams({
-                iac_key: rendered.templateSha,
-                iac_blueprint_id: rendered.blueprint.id,
-                iac_blueprint_version: rendered.blueprint.version,
-              }),
+        getExtraStackParams: (rendered) =>
+          resolveLaunchStackParams({
+            iac_key: rendered.templateSha,
+            iac_blueprint_id: rendered.blueprint.id,
+            iac_blueprint_version: rendered.blueprint.version,
+          }),
         staticUrl: staticTemplate.url,
+        stackName,
       });
 
       switch (result.status) {
@@ -432,6 +439,7 @@ export const useCloudConnectorTemplate = ({
     provider,
     resolveLaunchStackParams,
     resolveStaticLaunchUrl,
+    stackName,
     stackParams,
     staticTemplate,
     staticTemplateFallback,

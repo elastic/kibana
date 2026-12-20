@@ -21,6 +21,7 @@ export const registerRoutes = (router: FleetAuthzRouter) => {
   router.versioned
     .post({
       path: APP_API_ROUTES.HEALTH_CHECK_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.SETTINGS.ALL],

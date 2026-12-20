@@ -29,8 +29,8 @@ jest.mock('@kbn/esql-server-utils', () => ({
 const hostNameColumns = [{ name: 'host.name', type: 'keyword', userDefined: false }];
 
 interface MakeDepsOptions {
-  /** Value of `workflowsManagement.pages.enabled`. */
-  pagesEnabled?: boolean;
+  /** Value of `workflowsManagement.forms.enabled`. */
+  formsEnabled?: boolean;
   /** Connector types the request can see, as `listTypes` returns them. */
   listedConnectorTypes?: Array<Record<string, unknown>>;
   /** Registered step definitions, keyed by step type. */
@@ -45,7 +45,7 @@ const makeDeps = (
     listedConnectorTypes = [],
     stepDefinitions = {},
     workflows = [],
-    pagesEnabled = false,
+    formsEnabled = false,
   }: MakeDepsOptions = {}
 ): {
   deps: WorkflowValidationDeps;
@@ -78,7 +78,7 @@ const makeDeps = (
       getWorkflowsForOutputs: jest.fn(async (ids: string[]) =>
         workflows.filter(({ id }) => ids.includes(id))
       ),
-      pagesEnabled,
+      formsEnabled,
     },
     actionsClient,
     actionsClientWithRequest,
@@ -516,11 +516,11 @@ describe('WorkflowValidationService', () => {
     });
   });
 
-  describe('page trigger feature flag', () => {
-    const pageWorkflowYaml = [
-      'name: page',
+  describe('form trigger feature flag', () => {
+    const formWorkflowYaml = [
+      'name: form',
       'triggers:',
-      '  - type: page',
+      '  - type: form',
       '    title: Report an incident',
       'steps:',
       '  - name: step-one',
@@ -534,13 +534,13 @@ describe('WorkflowValidationService', () => {
       [false, false],
       [true, true],
     ])(
-      'with workflowsManagement.pages.enabled %s, a page trigger is valid: %s',
-      async (pagesEnabled, valid) => {
-        const { deps } = makeDeps([], { pagesEnabled });
+      'with workflowsManagement.forms.enabled %s, a form trigger is valid: %s',
+      async (formsEnabled, valid) => {
+        const { deps } = makeDeps([], { formsEnabled });
         const service = new WorkflowValidationService(deps);
         const request = {} as any;
 
-        const result = await service.validateWorkflow(pageWorkflowYaml, 'default', request, {
+        const result = await service.validateWorkflow(formWorkflowYaml, 'default', request, {
           isManaged: false,
           includeVariableRules: false,
           includeEsqlRules: false,
@@ -550,8 +550,8 @@ describe('WorkflowValidationService', () => {
         expect(result.valid).toBe(valid);
         expect(
           schema.safeParse({
-            name: 'page',
-            triggers: [{ type: 'page', title: 'Report an incident' }],
+            name: 'form',
+            triggers: [{ type: 'form', title: 'Report an incident' }],
             steps: [{ name: 'step-one', type: 'console', with: { message: 'hello' } }],
           }).success
         ).toBe(valid);
