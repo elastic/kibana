@@ -5022,9 +5022,10 @@ export function updatePackageInputs(
 
     // Pre-compute registry definitions for this input type so var-level migrate_from renaming
     // can be applied in both Path A and Path B migration calls below.
-    const updateType = (update as NewPackagePolicyInput).type;
+    const updateType = update.type;
+    const updateEffectiveId = getInputEffectiveName(update as NewPackagePolicyInput);
     const registryStreams = updateType
-      ? getRegistryStreamWithDataStreamForInputType(updateType, packageInfo)
+      ? getRegistryStreamWithDataStreamForInputType(updateEffectiveId, packageInfo)
       : undefined;
     const registryInputVarDefs = updateType
       ? (update.policy_template
@@ -5032,17 +5033,13 @@ export function updatePackageInputs(
           : packageInfo.policy_templates
         )
           ?.flatMap((pt) => getNormalizedInputs(pt))
-          .find(
-            (ri) =>
-              getInputEffectiveName(ri) === getInputEffectiveName(update as NewPackagePolicyInput)
-          )?.vars
+          .find((ri) => getInputEffectiveName(ri) === updateEffectiveId)?.vars
       : undefined;
 
     if (update.policy_template) {
       // If the updated value defines a policy template, try to find an original input
       // with the same policy template value. Match by name ?? type on both sides
       // so that inputs with explicit ids are correctly matched during upgrade.
-      const updateEffectiveId = getInputEffectiveName(update as NewPackagePolicyInput);
       const matchingInput = inputs.find(
         (i) =>
           getInputEffectiveName(i) === updateEffectiveId &&
@@ -5059,9 +5056,7 @@ export function updatePackageInputs(
     } else {
       // For inputs that don't specify a policy template, just grab the first input
       // that matches its effective id
-      originalInput = inputs.find(
-        (i) => getInputEffectiveName(i) === getInputEffectiveName(update as NewPackagePolicyInput)
-      );
+      originalInput = inputs.find((i) => getInputEffectiveName(i) === updateEffectiveId);
     }
 
     // If there's no corresponding input on the original package policy, just
@@ -5095,6 +5090,18 @@ export function updatePackageInputs(
       }
       inputs.push(update as NewPackagePolicyInput);
       continue;
+    }
+
+    // A stable name can span a type change. Preserve the source type for later migrations.
+    if (
+      update.name &&
+      update.name === originalInput.name &&
+      updateType &&
+      updateType !== originalInput.type
+    ) {
+      const indexOfInput = inputs.indexOf(originalInput);
+      originalInput = { ...originalInput, type: updateType };
+      inputs[indexOfInput] = originalInput;
     }
 
     // For flags like this, we only want to override the original value if it was set
