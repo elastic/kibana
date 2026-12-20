@@ -277,34 +277,80 @@ export const modelJourney = (
 };
 
 /** The links of a journey: from each step of a path to its next one, or to its boundary. */
-const linksOf = ({ paths, columns, boundary }: JourneyModel): JourneyLinkData[] => {
+/** A link of a journey's chart and the sessions that moved along it, with the steps they moved between. */
+export interface LinkMoves {
+  /** The index of the source's column in the model's columns; the target's is the next. */
+  sourceColumn: number;
+  source: string;
+  target: string;
+  /**
+   * The step each session left, unset for one from an entry, and the step it got to, unset for one
+   * to an exit; `wentBack` when that is the step it was on before the one it left.
+   */
+  moves: Array<{ session: string; from?: PathStep; to?: PathStep; wentBack?: true }>;
+}
+
+/** The links of a journey's chart, each with its sessions' moves along it. */
+export const linkMovesOf = ({ paths, columns, boundary }: JourneyModel): LinkMoves[] => {
   const first = columns[0]?.offset ?? 0;
   const nodeIdOf = (offset: number, step: string) =>
     columns[offset - first]?.shown.has(step) ? step : JOURNEY_OTHER_NODE_ID;
   const boundaryId = boundary === 'exit' ? JOURNEY_EXIT_NODE_ID : JOURNEY_ENTRY_NODE_ID;
-  const counts = new Map<string, number>();
-  const add = (sourceOffset: number, source: string, target: string) =>
-    increment(counts, JSON.stringify([sourceOffset - first, source, target]));
-  for (const { steps, boundaryOffset } of paths) {
+  const links = new Map<string, LinkMoves>();
+  const add = (
+    sourceOffset: number,
+    source: string,
+    target: string,
+    move: LinkMoves['moves'][number]
+  ) => {
+    const key = JSON.stringify([sourceOffset - first, source, target]);
+    const link = links.get(key) ?? {
+      sourceColumn: sourceOffset - first,
+      source,
+      target,
+      moves: [],
+    };
+    link.moves.push(move);
+    links.set(key, link);
+  };
+  for (const { session, steps, boundaryOffset } of paths) {
     steps.slice(1).forEach((step, index) => {
       const previous = steps[index];
-      add(previous.offset, nodeIdOf(previous.offset, previous.id), nodeIdOf(step.offset, step.id));
+      add(previous.offset, nodeIdOf(previous.offset, previous.id), nodeIdOf(step.offset, step.id), {
+        session,
+        from: previous,
+        to: step,
+        ...(index > 0 && steps[index - 1].id === step.id && { wentBack: true as const }),
+      });
     });
     if (boundaryOffset !== undefined && steps.length > 0) {
       if (boundary === 'exit') {
         const last = steps[steps.length - 1];
-        add(last.offset, nodeIdOf(last.offset, last.id), boundaryId);
+        add(last.offset, nodeIdOf(last.offset, last.id), boundaryId, { session, from: last });
       } else {
         const [firstStep] = steps;
-        add(boundaryOffset, boundaryId, nodeIdOf(firstStep.offset, firstStep.id));
+        add(boundaryOffset, boundaryId, nodeIdOf(firstStep.offset, firstStep.id), {
+          session,
+          to: firstStep,
+        });
       }
     }
   }
-  return [...counts].map(([key, sessions]) => {
-    const [sourceColumn, source, target] = JSON.parse(key) as [number, string, string];
-    return { sourceColumn, source, targetColumn: sourceColumn + 1, target, sessions };
-  });
+  return [...links.values()];
 };
+
+const linksOf = (model: JourneyModel): JourneyLinkData[] =>
+  linkMovesOf(model).map(({ sourceColumn, source, target, moves }) => {
+    const wentBack = moves.filter((move) => move.wentBack).length;
+    return {
+      sourceColumn,
+      source,
+      targetColumn: sourceColumn + 1,
+      target,
+      sessions: moves.length,
+      ...(wentBack > 0 && { wentBack }),
+    };
+  });
 
 /** The columns and links of a journey, as the chart draws them. */
 export const buildJourney = (

@@ -13,6 +13,7 @@ import {
 import {
   describeJourneyNode,
   isBoundaryMove,
+  journeyChartLinksOf,
   journeyColumnTitle,
   journeyMoves,
   journeyNeighbors,
@@ -136,6 +137,7 @@ describe('toJourneyChart', () => {
         ],
         problemPaths: [],
         slowTransitions: [],
+        moves: [],
         steps: {},
       },
       (share) => `${Math.round(share * 100)}%`
@@ -393,5 +395,43 @@ describe('journeyMoves', () => {
       ['-2:page:/', '-1:page:/search', 2, 5],
     ]);
     expect(moves.map(isBoundaryMove)).toEqual([false, true, false]);
+  });
+});
+
+describe('journeyChartLinksOf', () => {
+  it('gives the links of a path by their columns, a step the chart folds on the other steps', () => {
+    const columns = [
+      { offset: 0, sessions: 3, nodes: [{ id: 'page:/cart', sessions: 3 }] },
+      {
+        offset: 1,
+        sessions: 3,
+        nodes: [
+          { id: 'page:/checkout', sessions: 2 },
+          { id: JOURNEY_OTHER_NODE_ID, sessions: 1 },
+        ],
+      },
+      { offset: 2, sessions: 1, nodes: [{ id: JOURNEY_EXIT_NODE_ID, sessions: 1 }] },
+    ];
+
+    expect(
+      journeyChartLinksOf({ columns }, [
+        { offset: 0, id: 'page:/cart' },
+        { offset: 1, id: 'page:/help' },
+        { offset: 2, id: JOURNEY_EXIT_NODE_ID },
+      ])
+    ).toEqual([
+      {
+        sourceColumn: 'column-0',
+        source: 'page:/cart',
+        targetColumn: 'column-1',
+        target: JOURNEY_OTHER_NODE_ID,
+      },
+      {
+        sourceColumn: 'column-1',
+        source: JOURNEY_OTHER_NODE_ID,
+        targetColumn: 'column-2',
+        target: JOURNEY_EXIT_NODE_ID,
+      },
+    ]);
   });
 });

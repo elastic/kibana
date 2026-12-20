@@ -39,8 +39,23 @@ jest.mock('../application_details/otel_overview/components/overview_search_bar',
 }));
 // The chart draws with React Flow, which needs a real layout; its own tests cover it.
 jest.mock('../../components/journey_chart/journey_chart', () => ({
-  JourneyChart: ({ columns, onNodeClick, 'aria-label': label }: JourneyChartProps) => (
+  JourneyChart: ({
+    columns,
+    onNodeClick,
+    highlightedLinks,
+    'aria-label': label,
+  }: JourneyChartProps) => (
     <div data-test-subj="journeyChart" aria-label={label}>
+      {highlightedLinks && (
+        <span data-test-subj="journeyChartHighlightedLink">
+          {highlightedLinks
+            .map(
+              ({ sourceColumn, source, targetColumn, target }) =>
+                `${sourceColumn}:${source} > ${targetColumn}:${target}`
+            )
+            .join(', ')}
+        </span>
+      )}
       {columns.map((column) => (
         <div key={column.id}>
           <span>{column.title}</span>
@@ -110,6 +125,7 @@ const JOURNEY: ApplicationJourneyResponse = {
 
 const timeRange = { rangeFrom: '2021-01-18T12:00:00.000Z', rangeTo: '2021-01-18T13:00:00.000Z' };
 const fetch = jest.fn();
+const navigateToUrl = jest.fn();
 
 const EVIDENCE = {
   sessions: 2,
@@ -174,6 +190,15 @@ const SIGNALS: ApplicationJourneySignalsResponse = {
       p75Ms: 9_000,
     },
   ],
+  moves: [
+    {
+      source: { offset: 0, id: 'page:/cart' },
+      target: { offset: 1, id: 'page:/checkout' },
+      medianMs: 4000,
+      jsErrors: 0.5,
+      frustration: null,
+    },
+  ],
   steps: { 'click:#pay': { tagName: 'button', name: 'pay', page: '/checkout' } },
 };
 
@@ -203,9 +228,12 @@ beforeEach(() => {
     .mocked(useTimeRange)
     .mockReturnValue({ timeRange, isTimeRangeInUrl: true, setTimeRange: jest.fn() });
   jest.mocked(useKibanaServices).mockReturnValue({
-    application: { getUrlForApp: (_appId: string, { path }: { path: string }) => `/app/dx${path}` },
+    application: {
+      getUrlForApp: (_appId: string, { path }: { path: string }) => `/app/dx${path}`,
+      navigateToUrl,
+    },
     http: {},
-    notifications: { toasts: { addWarning: jest.fn() } },
+    notifications: { toasts: { addWarning: jest.fn(), addDanger: jest.fn() } },
     uiSettings: createUiSettingsMock(),
     unifiedSearch: { ui: { SearchBar: () => null } },
   } as unknown as ReturnType<typeof useKibanaServices>);
@@ -481,6 +509,23 @@ describe('JourneysTab', () => {
     );
   });
 
+  it('draws the links of the path whose row the pointer is on in the chart', async () => {
+    renderJourneys(`&journeyAnchor=${encodeURIComponent('page:/cart')}`);
+
+    const [row] = await screen.findAllByTestId('digitalExperienceJourneysProblemPathRow');
+    fireEvent.mouseEnter(row);
+    expect(screen.getByTestId('journeyChartHighlightedLink')).toHaveTextContent(
+      'column-0:page:/cart > column-1:page:/checkout'
+    );
+    fireEvent.mouseLeave(row);
+    expect(screen.queryByTestId('journeyChartHighlightedLink')).not.toBeInTheDocument();
+
+    // A row the tab takes away with it does not stay drawn.
+    fireEvent.mouseEnter(row);
+    fireEvent.click(screen.getByTestId('digitalExperienceJourneysInsightsTab-slowSteps'));
+    expect(screen.queryByTestId('journeyChartHighlightedLink')).not.toBeInTheDocument();
+  });
+
   it('narrows the journey to the sessions of a problem path when its row is clicked', async () => {
     const history = renderJourneys(`&journeyAnchor=${encodeURIComponent('page:/cart')}`);
 
@@ -549,6 +594,57 @@ describe('JourneysTab', () => {
       expect.stringMatching(/Start → 1 step after.*\/cart.*\/checkout.*2.*66\.7%/),
       expect.stringMatching(/Start → 1 step after.*\/cart.*Session ended.*1.*33\.3%/),
     ]);
+    // Its time and issues come with the signals, a dash where there are too few sessions.
+    const [checkout, exit] = screen.getAllByTestId('digitalExperienceJourneysMoveRow');
+    expect(within(checkout).getByTestId('digitalExperienceJourneysMoveTime')).toHaveTextContent(
+      '4.00 s'
+    );
+    expect(within(checkout).getByTestId('digitalExperienceJourneysMoveJsErrors')).toHaveTextContent(
+      '50%'
+    );
+    expect(
+      within(checkout).getByTestId('digitalExperienceJourneysMoveFrustration')
+    ).toHaveTextContent('-');
+    expect(within(exit).getByTestId('digitalExperienceJourneysMoveJsErrors')).toHaveTextContent(
+      '-'
+    );
+
+    // Sorted by the share of JS errors either way, the move without one last, and kept in the URL.
+    const table = screen.getByTestId('digitalExperienceJourneysMoves');
+    fireEvent.click(within(table).getByRole('button', { name: /JS errors/ }));
+    expect(rowsText()[1]).toContain('Session ended');
+    fireEvent.click(within(table).getByRole('button', { name: /JS errors/ }));
+    expect(rowsText()[1]).toContain('Session ended');
+    const query = new URLSearchParams(history.location.search);
+    expect([query.get('journeyMovesSort'), query.get('journeyMovesSortDirection')]).toEqual([
+      'jsErrors',
+      'desc',
+    ]);
+
+    // The pointer on a row draws its link in the chart, until it leaves.
+    const [checkoutRow] = screen.getAllByTestId('digitalExperienceJourneysMoveRow');
+    fireEvent.mouseEnter(checkoutRow);
+    expect(screen.getByTestId('journeyChartHighlightedLink')).toHaveTextContent(
+      'column-0:page:/cart > column-1:page:/checkout'
+    );
+    fireEvent.mouseLeave(checkoutRow);
+    expect(screen.queryByTestId('journeyChartHighlightedLink')).not.toBeInTheDocument();
+
+    // Watch opens the sessions of the move: those of its target through its source.
+    fireEvent.click(within(checkoutRow).getByTestId('digitalExperienceJourneysMoveWatch'));
+    await waitFor(() => expect(navigateToUrl).toHaveBeenCalledTimes(1));
+    expect(fetch).toHaveBeenCalledWith(
+      STEP_ENDPOINT,
+      expect.objectContaining({
+        params: expect.objectContaining({
+          query: expect.objectContaining({
+            through: '[[0,"page:/cart"]]',
+            node: '[[1,"page:/checkout"]]',
+          }),
+        }),
+      })
+    );
+    expect(navigateToUrl.mock.calls[0][0]).toContain('sessionIds=');
 
     fireEvent.click(screen.getByTestId('digitalExperienceJourneysMovesBoundaryOnly'));
     expect(rowsText()).toEqual([expect.stringContaining('Session ended')]);

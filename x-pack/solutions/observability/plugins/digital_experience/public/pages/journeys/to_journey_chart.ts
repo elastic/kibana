@@ -16,6 +16,7 @@ import {
   type ApplicationJourneySignalsResponse,
   type JourneyBoundary,
   type JourneyDirection,
+  type JourneyMoveSignals,
   type JourneyNodeData,
   type JourneyNodeRef,
   type JourneySignalKind,
@@ -363,37 +364,65 @@ export interface JourneyMove {
   sessions: number;
   /** The sessions of the node nearer the anchor, of which `sessions` made the move. */
   stepSessions: number;
+  /** `sessions` of `stepSessions`. */
+  share: number;
+  /** Those of `sessions` that went back to the step they were on before the source. */
+  wentBack: number;
+  /** From the journey's signals (`JourneyMoveSignals`), unset while they load or when they failed. */
+  medianMs?: number | null;
+  jsErrors?: number | null;
+  frustration?: number | null;
 }
+
+const moveKey = ({ source, target }: Pick<JourneyMove, 'source' | 'target'>): string =>
+  JSON.stringify([source.offset, source.id, target.offset, target.id]);
 
 /**
  * Every move of a journey, as its chart's links draw them: the nearest to the anchor first, the
  * busiest first of those. Its node nearer the anchor is the one sessions went on from in a
- * journey that starts with it, the one they got to in one that ends with it.
+ * journey that starts with it, the one they got to in one that ends with it. Each has its signals
+ * from `signals`, when given.
  */
 export const journeyMoves = (
   { columns, links }: Pick<ApplicationJourneyResponse, 'columns' | 'links'>,
-  direction: JourneyDirection
+  direction: JourneyDirection,
+  signals?: readonly JourneyMoveSignals[]
 ): JourneyMove[] => {
   const forward = direction === 'startsWith';
+  const signalsOf = new Map((signals ?? []).map((move) => [moveKey(move), move]));
   const sessionsAt = (column: number, id: string): number =>
     columns[column]?.nodes.find((node) => node.id === id)?.sessions ?? 0;
   const nearOf = ({ source, target }: JourneyMove): JourneyNodeRef => (forward ? source : target);
   return links
-    .flatMap(({ sourceColumn, source, targetColumn, target, sessions }): JourneyMove[] => {
-      if (!columns[sourceColumn] || !columns[targetColumn]) {
-        return [];
-      }
-      return [
-        {
+    .flatMap(
+      ({ sourceColumn, source, targetColumn, target, sessions, wentBack }): JourneyMove[] => {
+        if (!columns[sourceColumn] || !columns[targetColumn]) {
+          return [];
+        }
+        const stepSessions = forward
+          ? sessionsAt(sourceColumn, source)
+          : sessionsAt(targetColumn, target);
+        const move: JourneyMove = {
           source: { offset: columns[sourceColumn].offset, id: source },
           target: { offset: columns[targetColumn].offset, id: target },
           sessions,
-          stepSessions: forward
-            ? sessionsAt(sourceColumn, source)
-            : sessionsAt(targetColumn, target),
-        },
-      ];
-    })
+          stepSessions,
+          share: stepSessions > 0 ? sessions / stepSessions : 0,
+          wentBack: wentBack ?? 0,
+        };
+        const moveSignals = signalsOf.get(moveKey(move));
+        return [
+          moveSignals
+            ? {
+                ...move,
+                medianMs: moveSignals.medianMs,
+                jsErrors: moveSignals.jsErrors,
+                frustration: moveSignals.frustration,
+              }
+            : move,
+        ];
+      }
+    )
     .sort(
       (a, b) => Math.abs(nearOf(a).offset) - Math.abs(nearOf(b).offset) || b.sessions - a.sessions
     );
@@ -402,3 +431,28 @@ export const journeyMoves = (
 /** Whether sessions ended or started with a move: it went to an exit, or came from an entry. */
 export const isBoundaryMove = ({ source, target }: JourneyMove): boolean =>
   target.id === JOURNEY_EXIT_NODE_ID || source.id === JOURNEY_ENTRY_NODE_ID;
+
+/**
+ * The links of a journey's chart (`toJourneyChart`) that draw a path of nodes in time order, by
+ * their columns' ids: a step its column does not show is on the card of the other steps.
+ */
+export const journeyChartLinksOf = (
+  { columns }: Pick<ApplicationJourneyResponse, 'columns'>,
+  nodes: readonly JourneyNodeRef[]
+): Array<Pick<JourneyLink, 'sourceColumn' | 'source' | 'targetColumn' | 'target'>> => {
+  const cardOf = ({ offset, id }: JourneyNodeRef) => {
+    const index = columns.findIndex((column) => column.offset === offset);
+    const shown = columns[index]?.nodes.some((node) => node.id === id);
+    return { column: columnIdOf(index), id: shown ? id : JOURNEY_OTHER_NODE_ID };
+  };
+  return nodes.slice(1).map((node, index) => {
+    const source = cardOf(nodes[index]);
+    const target = cardOf(node);
+    return {
+      sourceColumn: source.column,
+      source: source.id,
+      targetColumn: target.column,
+      target: target.id,
+    };
+  });
+};

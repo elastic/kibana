@@ -34,6 +34,7 @@ import {
   type JourneyFilterName,
 } from '../../../common/journeys';
 import { APPLICATION_SOURCE } from '../../../common/application_source';
+import { encodeSessionIds } from '../../../common/sessions';
 import { PAGE_FILTER_NAMES } from '../../../common/overview_filters';
 import {
   encodeOverviewFilters,
@@ -47,7 +48,13 @@ import {
 } from '../../components/journey_chart/journey_chart';
 import { LoadErrorPrompt } from '../../components/load_error_prompt';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS, JOURNEYS_EBT_ELEMENTS } from '../../ebt_constants';
+import { useApiClient } from '../../hooks/use_api_client';
 import { useApplicationData, type ApplicationRequest } from '../../hooks/use_application_data';
+import { useApplicationLinks } from '../../hooks/use_application_links';
+import { useEnvironment } from '../../hooks/use_environment';
+import { useKibanaServices } from '../../hooks/use_kibana_services';
+import { useTimeRange } from '../../hooks/use_time_range';
+import { toTimeRangeQuery } from '../../utils/time_range_query';
 import { useFormatters } from '../../hooks/use_formatters';
 import { useLastTabOptions } from '../../hooks/use_last_environments';
 import { useOverviewFilters } from '../../hooks/use_overview_filters';
@@ -64,11 +71,14 @@ import {
   journeyColumnTitle,
   journeyNodeBadges,
   describeJourneyNode,
+  journeyChartLinksOf,
   journeyMoves,
   journeyNeighbors,
   toJourneyChart,
+  type JourneyMove,
   type JourneyNeighbor,
 } from './to_journey_chart';
+import { useJourneyInsightsState } from './use_journey_insights_state';
 import { useJourneySettings, type JourneySettings } from './use_journey_settings';
 
 const CHART_HEIGHT = 560;
@@ -84,6 +94,10 @@ const FETCH_ERROR_TITLE = i18n.translate('xpack.digitalExperience.journeys.fetch
 
 const SIGNALS_ERROR_TITLE = i18n.translate('xpack.digitalExperience.journeys.signalsErrorTitle', {
   defaultMessage: 'Could not load the badges and insights of this journey',
+});
+
+const WATCH_ERROR_TITLE = i18n.translate('xpack.digitalExperience.journeys.moves.watchError', {
+  defaultMessage: 'Could not open the sessions of this transition',
 });
 
 const LOADING_LABEL = i18n.translate('xpack.digitalExperience.journeys.loading', {
@@ -287,6 +301,7 @@ function JourneySummary({
  */
 export function JourneysTab({ serviceName }: { serviceName: string }) {
   const { settings, setSettings } = useJourneySettings();
+  const insightsState = useJourneyInsightsState();
   const { filters, setFilter, setFilters } = useOverviewFilters();
   const journeyFilters = useMemo(() => pick(filters, JOURNEY_FILTER_NAMES), [filters]);
   const applyFilters = useCallback(
@@ -386,8 +401,9 @@ export function JourneysTab({ serviceName }: { serviceName: string }) {
     [journey.response, direction, hasAnchor, badges]
   );
   const moves = useMemo(
-    () => (journey.response ? journeyMoves(journey.response, direction) : []),
-    [journey.response, direction]
+    () =>
+      journey.response ? journeyMoves(journey.response, direction, signals.response?.moves) : [],
+    [journey.response, direction, signals.response]
   );
 
   const columnTitleOf = useCallback(
@@ -423,22 +439,96 @@ export function JourneysTab({ serviceName }: { serviceName: string }) {
   // Nodes of the chart narrow the journey further, in place of what it had in their columns. The
   // server reads each node against the journey narrowed by those before it, so the nodes it has
   // keep their place, and a node of the other steps goes before the steps picked with it.
-  const narrowTo = useCallback(
-    (nodes: JourneyNodeRef[]) => {
+  const narrowedThrough = useCallback(
+    (nodes: JourneyNodeRef[]): JourneyNodeRef[] => {
       const added = nodes.filter(
         (node) => !through.some(({ offset, id }) => offset === node.offset && id === node.id)
       );
       const offsets = new Set(added.map(({ offset }) => offset));
       const isOther = ({ id }: JourneyNodeRef) => id === JOURNEY_OTHER_NODE_ID;
-      setSettings({
-        through: [
-          ...through.filter(({ offset }) => !offsets.has(offset)),
-          ...added.filter(isOther),
-          ...added.filter((node) => !isOther(node)),
-        ],
-      });
+      return [
+        ...through.filter(({ offset }) => !offsets.has(offset)),
+        ...added.filter(isOther),
+        ...added.filter((node) => !isOther(node)),
+      ];
     },
-    [through, setSettings]
+    [through]
+  );
+  const narrowTo = useCallback(
+    (nodes: JourneyNodeRef[]) => setSettings({ through: narrowedThrough(nodes) }),
+    [narrowedThrough, setSettings]
+  );
+
+  // A move's sessions are those of its target in the journey narrowed through its source, the
+  // most troubled first, as the step's flyout lists them.
+  const apiClient = useApiClient();
+  const { timeRange } = useTimeRange();
+  const { environment } = useEnvironment();
+  const { application, notifications } = useKibanaServices();
+  const { sessionsHref } = useApplicationLinks(serviceName, APPLICATION_SOURCE.otel);
+  const watchMove = useCallback(
+    async ({ source, target }: JourneyMove) => {
+      try {
+        const moveThrough = narrowedThrough([source]).filter(
+          ({ offset }) => offset !== target.offset
+        );
+        const { sessionIds } = await apiClient.fetch(
+          'GET /internal/digital_experience/applications/{serviceName}/journey/step',
+          {
+            params: {
+              path: { serviceName },
+              query: {
+                ...toTimeRangeQuery(timeRange, environment),
+                ...(filtersParam && { filters: filtersParam }),
+                ...(kuery && { kuery }),
+                direction,
+                ...(anchor && { anchor: encodeJourneyStep(anchor) }),
+                steps: String(steps),
+                combineRepeated: String(combineRepeated),
+                includeClicks: String(includeClicks),
+                through: encodeJourneyPath(moveThrough),
+                node: encodeJourneyPath([target]),
+              },
+            },
+          }
+        );
+        const encoded = encodeSessionIds(sessionIds);
+        if (encoded) {
+          await application.navigateToUrl(sessionsHref({ sessionIds: encoded }));
+        }
+      } catch (error) {
+        notifications.toasts.addDanger({
+          title: WATCH_ERROR_TITLE,
+          text: error instanceof Error ? error.message : String(error),
+        });
+      }
+    },
+    [
+      narrowedThrough,
+      apiClient,
+      serviceName,
+      timeRange,
+      environment,
+      filtersParam,
+      kuery,
+      direction,
+      anchor,
+      steps,
+      combineRepeated,
+      includeClicks,
+      application,
+      notifications,
+      sessionsHref,
+    ]
+  );
+  // The nodes of the insight row the pointer is on, drawn in the chart as if it were on their links.
+  const [highlightedNodes, setHighlightedNodes] = useState<JourneyNodeRef[]>();
+  const highlightedLinks = useMemo(
+    () =>
+      highlightedNodes && journey.response
+        ? journeyChartLinksOf(journey.response, highlightedNodes)
+        : undefined,
+    [highlightedNodes, journey.response]
   );
 
   const { refresh: refreshSteps } = stepOptions;
@@ -491,6 +581,7 @@ export function JourneysTab({ serviceName }: { serviceName: string }) {
           links={chart.links}
           height={CHART_HEIGHT}
           onNodeClick={onNodeClick}
+          highlightedLinks={highlightedLinks}
           aria-label={chartLabel(settings)}
           data-test-subj="digitalExperienceJourneysChart"
         />
@@ -577,9 +668,16 @@ export function JourneysTab({ serviceName }: { serviceName: string }) {
             isLoadingSignals={signals.isLoading && !signals.response}
             moves={moves}
             direction={direction}
+            tab={insightsState.tab}
+            onTabChange={insightsState.setTab}
+            movesView={insightsState.moves}
+            onMovesViewChange={insightsState.setMoves}
             columnTitleOf={columnTitleOf}
             describe={describeNode}
+            fileName={`${serviceName}-journey-transitions`}
             onNarrow={narrowTo}
+            onWatchMove={watchMove}
+            onHighlight={setHighlightedNodes}
           />
         </>
       )}

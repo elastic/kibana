@@ -195,6 +195,8 @@ export interface JourneyLinkData {
   targetColumn: number;
   target: string;
   sessions: number;
+  /** Those of them that went back to the step they were on before the source; unset for none. */
+  wentBack?: number;
 }
 
 export interface ApplicationJourneyResponse {
@@ -328,6 +330,24 @@ export interface JourneyTransition {
   p75Ms: number;
 }
 
+/** How long a move between two nodes of the chart took, and how its sessions fared before it. */
+export interface JourneyMoveSignals {
+  source: JourneyNodeRef;
+  target: JourneyNodeRef;
+  /**
+   * The median time from the step it left to the next, `null` for a move to an exit or from an
+   * entry, or of fewer than `JOURNEY_SIGNAL_MIN_SESSIONS` sessions.
+   */
+  medianMs: number | null;
+  /**
+   * Shares of the sessions read that made it with a JS error or frustration on the step it left,
+   * or on the step they started on for a move from an entry; `null` with fewer than
+   * `JOURNEY_SIGNAL_MIN_SESSIONS` of them read.
+   */
+  jsErrors: number | null;
+  frustration: number | null;
+}
+
 export interface ApplicationJourneySignalsResponse {
   /** The sessions of the journey they were read from: at most `JOURNEY_EVIDENCE_SESSIONS`. */
   sessions: number;
@@ -338,6 +358,8 @@ export interface ApplicationJourneySignalsResponse {
   problemPaths: JourneyProblemPath[];
   /** The transitions of the slowest 75th percentile first, of enough sessions to say. */
   slowTransitions: JourneyTransition[];
+  /** Every move of the chart, as its links draw them. */
+  moves: JourneyMoveSignals[];
   /** Where the click and action steps of the paths and transitions happened, by encoded step. */
   steps: Record<string, JourneyStepDetails>;
 }

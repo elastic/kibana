@@ -20,6 +20,7 @@ import {
   JOURNEY_WATCH_SESSIONS,
   type ApplicationJourneyResponse,
   type ApplicationJourneySignalsResponse,
+  type JourneyMoveSignals,
   type JourneyNodeSignals,
   type JourneyProblemPath,
   type JourneyTransition,
@@ -42,6 +43,7 @@ import {
   modelJourney,
   nodeVisits,
   pathGroups,
+  linkMovesOf,
   percentileOf,
   transitionTimes,
   visitOf,
@@ -336,6 +338,35 @@ const slowTransitionsOf = (model: JourneyModel): JourneyTransition[] =>
     .slice(0, JOURNEY_SLOW_TRANSITIONS);
 
 /**
+ * How long each move of the chart took, and the shares of its sessions read that hit a JS error or
+ * frustration on the step they left, or for a move from an entry on the step they started on.
+ */
+export const journeyMoveSignals = (
+  model: JourneyModel,
+  sample: ReadonlySet<string>,
+  evidenceRows: readonly StepEvidenceRow[]
+): JourneyMoveSignals[] => {
+  const first = model.columns[0]?.offset ?? 0;
+  return linkMovesOf(model).map(({ sourceColumn, source, target, moves }) => {
+    const durations = moves.flatMap(({ from, to }) => (from && to ? [to.at - from.at] : []));
+    const visits = moves.flatMap(({ session, from, to }) => {
+      const step = from ?? to;
+      return step && sample.has(session) ? [visitOf(session, step)] : [];
+    });
+    const { evidence } = toStepEvidence(visits, evidenceRows);
+    const isRead = evidence.sessions >= JOURNEY_SIGNAL_MIN_SESSIONS;
+    return {
+      source: { offset: first + sourceColumn, id: source },
+      target: { offset: first + sourceColumn + 1, id: target },
+      medianMs:
+        durations.length >= JOURNEY_SIGNAL_MIN_SESSIONS ? percentileOf(durations, 0.5) : null,
+      jsErrors: isRead ? evidence.jsErrorSessions / evidence.sessions : null,
+      frustration: isRead ? evidence.frustratedSessions / evidence.sessions : null,
+    };
+  });
+};
+
+/**
  * What the sessions of each node of a journey ran into on its step, as shares, and the shares of
  * every step of the journey, from a sample of its sessions: the first of the journey's own sample,
  * so the same data gives the same badges.
@@ -373,6 +404,7 @@ export const getJourneySignals = async ({
       nodes: [],
       problemPaths: [],
       slowTransitions: [],
+      moves: [],
       steps: {},
     };
   }
@@ -442,6 +474,7 @@ export const getJourneySignals = async ({
     nodes,
     problemPaths,
     slowTransitions,
+    moves: journeyMoveSignals(model, sample, evidenceRows),
     steps: Object.fromEntries(details),
   };
 };

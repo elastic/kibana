@@ -270,6 +270,27 @@ describe('JourneyChart', () => {
     expect(screen.getByTestId(linkTestSubj('cart', 'checkout'))).toHaveStyle({ opacity: '0.35' });
   });
 
+  it('shows links highlighted from outside, such as a path, as if the pointer were on them, until it is', async () => {
+    renderChart({
+      onNodeClick: jest.fn(),
+      highlightedLinks: [
+        { sourceColumn: 'before', source: 'home', targetColumn: 'step', target: 'cart' },
+        { sourceColumn: 'step', source: 'cart', targetColumn: 'after', target: 'help' },
+      ],
+    });
+
+    expect(screen.getByTestId('journeyChartNode-home')).toHaveStyle({ opacity: '1' });
+    expect(screen.getByTestId('journeyChartNode-help')).toHaveStyle({ opacity: '1' });
+    expect(screen.getByTestId(linkTestSubj('home', 'cart'))).toHaveStyle({ opacity: '1' });
+    expect(screen.getByTestId('journeyChartNode-checkout')).toHaveStyle({ opacity: '0.35' });
+    expect(screen.getByTestId(linkTestSubj('cart', 'checkout'))).toHaveStyle({ opacity: '0.35' });
+
+    await userEvent.hover(screen.getByTestId('journeyChartNode-checkout'));
+
+    expect(screen.getByTestId('journeyChartNode-checkout')).toHaveStyle({ opacity: '1' });
+    expect(screen.getByTestId(linkTestSubj('cart', 'help'))).toHaveStyle({ opacity: '0.35' });
+  });
+
   it('can be hovered on a link: no link is turned off for the pointer', () => {
     const { container } = renderChart();
 

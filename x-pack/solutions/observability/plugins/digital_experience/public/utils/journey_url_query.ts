@@ -32,6 +32,20 @@ const journeyPathParamRt = t.refinement(
   'JourneyPathParam'
 );
 
+/** The longest text the Transitions table is filtered by. */
+export const MAX_JOURNEY_MOVES_SEARCH_LENGTH = 200;
+
+/** The columns the Transitions table can be sorted by. */
+export const JOURNEY_MOVES_SORT_FIELDS = {
+  sessions: null,
+  share: null,
+  medianMs: null,
+  jsErrors: null,
+  frustration: null,
+  wentBack: null,
+};
+export type JourneyMovesSortField = keyof typeof JOURNEY_MOVES_SORT_FIELDS;
+
 /**
  * The Journeys tab's settings in the URL, so a reload, Share or a link from a funnel shows the same
  * journey: the default of each when unset. The router drops a value the journey route would reject.
@@ -47,6 +61,22 @@ export const journeyUrlQueryProps = {
   journeyClicks: t.literal('true'),
   // The nodes the journey is narrowed to; every session when unset.
   journeyThrough: journeyPathParamRt,
+  // The tab of Where to look; the first with something to show when unset.
+  journeyInsights: t.keyof({ problemPaths: null, slowSteps: null, moves: null }),
+  // How the Transitions table is filtered: by step name, by the offset of the column its moves
+  // leave, by their least sessions, and to exits (or entries) or to sessions going back.
+  journeyMovesSearch: t.refinement(
+    t.string,
+    (value) => value.length <= MAX_JOURNEY_MOVES_SEARCH_LENGTH,
+    'JourneyMovesSearch'
+  ),
+  journeyMovesColumn: inRangeFromStringRt(-MAX_JOURNEY_STEPS, MAX_JOURNEY_STEPS).pipe(t.Int),
+  journeyMovesMin: inRangeFromStringRt(1, Number.MAX_SAFE_INTEGER).pipe(t.Int),
+  journeyMovesBoundary: t.literal('true'),
+  journeyMovesWentBack: t.literal('true'),
+  // How it is sorted; the nearest steps first, the busiest first of those, when unset.
+  journeyMovesSort: t.keyof(JOURNEY_MOVES_SORT_FIELDS),
+  journeyMovesSortDirection: t.keyof({ asc: null, desc: null }),
 };
 
 export const JOURNEY_URL_QUERY_KEYS = Object.keys(journeyUrlQueryProps) as Array<

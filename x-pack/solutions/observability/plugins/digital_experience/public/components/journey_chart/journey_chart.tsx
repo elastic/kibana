@@ -25,7 +25,7 @@ import type { JourneyLinkEdgeType } from './journey_link_edge';
 import { JourneyLinkEdge } from './journey_link_edge';
 import { getJourneyKind, getJourneyKindColor } from './journey_colors';
 import type { JourneyColumn, JourneyLink, JourneyNode } from './journey_layout';
-import { CARD_WIDTH, computeJourneyLayout } from './journey_layout';
+import { CARD_WIDTH, computeJourneyLayout, getNodeKey } from './journey_layout';
 
 /** Does nothing: see where it is used. */
 const ignoreEdgeClick = () => undefined;
@@ -44,6 +44,13 @@ export interface JourneyChartProps {
   height?: number;
   /** Makes the cards buttons, and is called when one is clicked. */
   onNodeClick?: (event: JourneyElementEvent) => void;
+  /**
+   * Links to show as if the pointer were on them while it is not on the chart, such as those of the
+   * row of a table that the pointer is on: one link, or the links of a path.
+   */
+  highlightedLinks?: ReadonlyArray<
+    Pick<JourneyLink, 'sourceColumn' | 'source' | 'targetColumn' | 'target'>
+  >;
   'aria-label': string;
   'data-test-subj'?: string;
 }
@@ -127,6 +134,7 @@ export const JourneyChart = ({
   links,
   height = DEFAULT_HEIGHT,
   onNodeClick,
+  highlightedLinks,
   'aria-label': ariaLabel,
   'data-test-subj': dataTestSubj = 'journeyChart',
 }: JourneyChartProps) => {
@@ -138,20 +146,43 @@ export const JourneyChart = ({
 
   const layout = useMemo(() => computeJourneyLayout(columns, links), [columns, links]);
 
-  /** The cards and links that are what the pointer is on, or next to it. */
+  /** The ids of the links highlighted from outside the chart that it draws. */
+  const highlightedLinkIds = useMemo(() => {
+    const keyOf = (columnId: string, nodeId: string) => {
+      const index = columns.findIndex(({ id }) => id === columnId);
+      return index < 0 ? undefined : getNodeKey(index, nodeId);
+    };
+    return (highlightedLinks ?? []).flatMap((highlighted) => {
+      const source = keyOf(highlighted.sourceColumn, highlighted.source);
+      const target = keyOf(highlighted.targetColumn, highlighted.target);
+      const link = layout.links.find(
+        (candidate) => candidate.source === source && candidate.target === target
+      );
+      return link ? [link.id] : [];
+    });
+  }, [highlightedLinks, columns, layout.links]);
+
+  /**
+   * The cards and links that are what the pointer is on, or next to it; without the pointer on the
+   * chart, the links highlighted from outside it and their cards.
+   */
   const active = useMemo(() => {
-    if (!hover) {
-      return null;
-    }
     const linkIds = new Set<string>();
     const nodeKeys = new Set<string>();
-    if (hover.linkId) {
-      const link = layout.links.find(({ id }) => id === hover.linkId);
+    const addLink = (linkId: string) => {
+      const link = layout.links.find(({ id }) => id === linkId);
       if (link) {
         linkIds.add(link.id);
         nodeKeys.add(link.source);
         nodeKeys.add(link.target);
       }
+    };
+    if (!hover) {
+      highlightedLinkIds.forEach(addLink);
+      return linkIds.size > 0 ? { linkIds, nodeKeys } : null;
+    }
+    if (hover.linkId) {
+      addLink(hover.linkId);
     } else if (hover.nodeKey) {
       nodeKeys.add(hover.nodeKey);
       layout.links.forEach(({ id, source, target }) => {
@@ -163,7 +194,7 @@ export const JourneyChart = ({
       });
     }
     return { linkIds, nodeKeys };
-  }, [hover, layout.links]);
+  }, [hover, highlightedLinkIds, layout.links]);
 
   const nodesByKey = useMemo(
     () => new Map(layout.nodes.map((nodeLayout) => [nodeLayout.key, nodeLayout.node])),

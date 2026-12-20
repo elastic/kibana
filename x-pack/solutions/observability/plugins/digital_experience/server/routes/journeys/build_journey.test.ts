@@ -14,6 +14,7 @@ import {
 } from '../../../common/journeys';
 import {
   buildJourney,
+  linkMovesOf,
   modelJourney,
   nodeVisits,
   pathGroups,
@@ -355,6 +356,74 @@ describe('page loads', () => {
         options
       )[0]
     ).toEqual([page('/home'), undefined]);
+  });
+});
+
+describe('linkMovesOf', () => {
+  it("gives each link of the chart its sessions' moves, with the steps they left and got to", () => {
+    const model = modelJourney(
+      [
+        session([page('/cart'), page('/checkout')], { id: 'went-on' }),
+        session([page('/cart')], { id: 'left' }),
+      ],
+      STARTS_WITH_CART
+    );
+
+    expect(
+      linkMovesOf(model).map(({ sourceColumn, source, target, moves }) => [
+        sourceColumn,
+        source,
+        target,
+        moves.map(({ session: id, from, to }) => [id, from?.id, to?.id]),
+      ])
+    ).toEqual([
+      [0, page('/cart'), page('/checkout'), [['went-on', page('/cart'), page('/checkout')]]],
+      [1, page('/checkout'), JOURNEY_EXIT_NODE_ID, [['went-on', page('/checkout'), undefined]]],
+      [0, page('/cart'), JOURNEY_EXIT_NODE_ID, [['left', page('/cart'), undefined]]],
+    ]);
+    expect(
+      buildJourney(
+        [
+          session([page('/cart'), page('/checkout')], { id: 'went-on' }),
+          session([page('/cart')], { id: 'left' }),
+        ],
+        STARTS_WITH_CART
+      ).links.map(({ sourceColumn, source, target, sessions }) => [
+        sourceColumn,
+        source,
+        target,
+        sessions,
+      ])
+    ).toEqual([
+      [0, page('/cart'), page('/checkout'), 1],
+      [1, page('/checkout'), JOURNEY_EXIT_NODE_ID, 1],
+      [0, page('/cart'), JOURNEY_EXIT_NODE_ID, 1],
+    ]);
+  });
+});
+
+describe('links that sessions went back along', () => {
+  it('counts the sessions of a link that went back to the step they were on before its source', () => {
+    const journey = buildJourney(
+      [
+        session([page('/cart'), page('/home'), page('/cart')]),
+        session([page('/cart'), page('/home'), page('/search')]),
+      ],
+      STARTS_WITH_CART
+    );
+
+    expect(
+      journey.links.map(({ source, target, sessions, wentBack }) => [
+        source,
+        target,
+        sessions,
+        wentBack,
+      ])
+    ).toEqual([
+      [page('/cart'), page('/home'), 2, undefined],
+      [page('/home'), page('/cart'), 1, 1],
+      [page('/home'), page('/search'), 1, undefined],
+    ]);
   });
 });
 

@@ -78,6 +78,8 @@ export const DIGITAL_EXPERIENCE_EBT_ACTIONS = {
   HIDE_REPLAY: 'hideReplay',
   /** The user copies a session's ID from the sessions list. */
   COPY_SESSION_ID: 'copySessionId',
+  /** The user downloads what a table shows as a CSV file. */
+  DOWNLOAD_CSV: 'downloadCsv',
   /** The user collapses or expands the sessions chart. */
   TOGGLE_SESSIONS_CHART: 'toggleSessionsChart',
   TOGGLE_SESSION_JOURNEY: 'toggleSessionJourney',
@@ -336,6 +338,9 @@ export const JOURNEYS_EBT_ELEMENTS = {
   MOVES_TAB: 'journeysMovesTab',
   MOVE_ROW: 'journeysMoveRow',
   MOVES_BOUNDARY_FILTER: 'journeysMovesBoundaryFilter',
+  MOVES_COLUMN_FILTER: 'journeysMovesColumnFilter',
+  MOVES_WENT_BACK_FILTER: 'journeysMovesWentBackFilter',
+  MOVES_DOWNLOAD: 'journeysMovesDownload',
   ALL_FILTERS: 'journeysAllFilters',
   ALL_FILTERS_APPLY: 'journeysAllFiltersApply',
   ALL_FILTERS_CANCEL: 'journeysAllFiltersCancel',
