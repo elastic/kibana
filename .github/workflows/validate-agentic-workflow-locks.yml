@@ -8,6 +8,9 @@ on:
       - '.github/actionlint.yaml'
       - '.github/aw/actions-lock.json'
       - '.github/workflows/validate-agentic-workflow-locks.yml'
+      # the update-connector-fixer's firewall allowlist is generated from these
+      - '.github/scripts/connector_spec_hosts*.js'
+      - 'src/platform/packages/shared/kbn-connector-specs/src/specs/*/vendor_api/manifest.json'
 
 permissions:
   contents: read
@@ -55,6 +58,11 @@ jobs:
         uses: github/gh-aw/actions/setup-cli@399a445fe2d8926c616b54b1b82a16b5b2be4445 # v1.2.2
         with:
           version: ${{ env.GH_AW_VERSION }}
+
+      - name: Verify the connector spec hosts of the update-connector-fixer are up to date
+        run: |
+          node .github/scripts/connector_spec_hosts.js --check .github/workflows/update-connector-fixer.md
+          node --test .github/scripts/connector_spec_hosts.test.js
 
       - name: Lint generated workflow locks
         run: gh aw lint
