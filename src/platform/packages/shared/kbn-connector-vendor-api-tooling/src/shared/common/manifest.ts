@@ -21,10 +21,10 @@ export const isMarkdownFormat = (
 /**
  * API references published as one static HTML page, by the vendor whose page it is: rendered by
  * Aglio (`threatq-html`), raml2html (`otx-html`) or Slate (`abuseipdb-html`), or written by hand
- * (`duo-html`).
+ * (`duo-html`, `servicenow-html`).
  */
 export const htmlSourceFormatSchema = lazySchema(() =>
-  z.enum(['threatq-html', 'otx-html', 'abuseipdb-html', 'duo-html'])
+  z.enum(['threatq-html', 'otx-html', 'abuseipdb-html', 'duo-html', 'servicenow-html'])
 );
 
 export const isHtmlFormat = (

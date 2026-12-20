@@ -110,7 +110,7 @@ node scripts/connector_vendor_api --connector databricks --source docs=https://d
 
 The pages are converted to OpenAPI with `convertMarkdownReference`, and recorded, projected and snapshotted like any other source. A prefix that selects no page fails the run, as the vendor may have moved the group. `--inspect` takes `--format` and `--pages` too, and adds them to the manifest with the source.
 
-Vendors that publish their reference as one static HTML page are recorded from that page. `--format` names the generator that rendered it and the vendor's layout (`threatq-html` for Aglio, `otx-html` for raml2html, `abuseipdb-html` for Slate, see [Converting vendor references](#converting-vendor-references)), or the vendor that writes its pages by hand (`duo-html`), and the source's URL is the page:
+Vendors that publish their reference as one static HTML page are recorded from that page. `--format` names the generator that rendered it and the vendor's layout (`threatq-html` for Aglio, `otx-html` for raml2html, `abuseipdb-html` for Slate, see [Converting vendor references](#converting-vendor-references)), or the vendor that writes its pages by hand (`duo-html`, `servicenow-html`), and the source's URL is the page:
 
 ```sh
 node scripts/connector_vendor_api --connector abuseipdb --source docs=https://docs.abuseipdb.com/ --format docs=abuseipdb-html
@@ -378,6 +378,16 @@ Duo writes its references by hand in one layout, which `convertDuoReference({ fo
 The successful response is inferred from the examples, with the envelope the page describes (`stat` of `"OK"` and a `response`), and every other status gets the failure envelope (`stat` of `"FAIL"`, an integer `code`, a `message` and an optional `message_detail`). The format (`DUO_REFERENCE_FORMATS`) is:
 
 - `duo-html` ([duo.com/docs/adminapi](https://duo.com/docs/adminapi), [duo.com/docs/authapi](https://duo.com/docs/authapi)): served from any customer's API hostname, with the HMAC signature as Basic auth.
+
+ServiceNow publishes its [REST API reference](https://www.servicenow.com/docs/r/api-reference/rest-apis/api-rest.html) as a Fluid Topics portal, rendered in the browser, so a topic's own URL serves no content. Each topic, such as the Table API, is served as plain HTML at `https://www.servicenow.com/docs/api/khub/maps/<map>/topics/<topic>/content`, where the map is a release's API reference and the topic is an API's `contentId`, found in the map's `/toc`. `convertServiceNowReference({ format, html })` (`shared/convert/html/servicenow`) converts one topic to OpenAPI 3.0, so a connector that calls several APIs has a source per topic. Each endpoint is an `article` whose heading gives its method and route (`Table - GET /now/table/{tableName}`) and whose "Default URL" gives its path:
+
+- its path, query and request body tables. A description that starts with `Required.` makes the field required, `Data type:` gives its type, `Default:` its default when that is a single value, and a `Valid values:` list of `value: what it does` its enum. `api_version` is left out, as the default URL has none, and a `name-value pairs` row stands for any field. A body of `<String>` is a file sent as it is, and a `multipart/form-data` request is the upload with its `table_name`, `table_sys_id` and `uploadFile`.
+- its status codes table. Every error status has the failure body ServiceNow documents for its REST errors.
+- the JSON example of its cURL request that has a `result`, which gives the successful response's schema as the other converters infer it. A binary download, such as an attachment's `/file`, is served as any content type.
+
+The release (`info.version`) is the one the topic names. The server is any instance's host, and requests take Basic or bearer authentication. The format (`SERVICENOW_REFERENCE_FORMATS`) is:
+
+- `servicenow-html` ([ServiceNow REST API reference](https://www.servicenow.com/docs/r/api-reference/rest-apis/api-rest.html)).
 
 `convertHtmlReference({ format, html })` (`shared/convert/html`) converts a page of any of these formats (`HTML_REFERENCE_FORMATS`) with its converter.
 

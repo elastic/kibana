@@ -92,7 +92,7 @@ describe('getRecordedApiTypeActions', () => {
     ).toEqual({ markdown: 1 });
   });
 
-  it.each(['threatq-html', 'otx-html', 'abuseipdb-html', 'duo-html'])(
+  it.each(['threatq-html', 'otx-html', 'abuseipdb-html', 'duo-html', 'servicenow-html'])(
     'maps %s to html',
     (format) => {
       expect(

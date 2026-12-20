@@ -184,6 +184,10 @@ describe('HTML reference sources', () => {
     ['otx-html', 'https://otx.alienvault.com/assets/static/external_api.html'],
     ['abuseipdb-html', 'https://docs.abuseipdb.com/'],
     ['duo-html', 'https://duo.com/docs/adminapi'],
+    [
+      'servicenow-html',
+      'https://www.servicenow.com/docs/api/khub/maps/ooCZhg2g6YDYvKp3oBwAxA/topics/7w1JJoLZD0npie7B6i9GEw/content',
+    ],
   ])('accepts a %s page as a source', (format, url) => {
     expect(parseManifest(withSource({ format, url })).sources.docs.format).toBe(format);
   });
