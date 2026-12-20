@@ -235,6 +235,8 @@ run(
             .filter(({ directory }) => existsSync(path.join(directory, 'manifest.json')))
             .map(({ connector }) => connector.metadata.id)
         ),
+        // The runtime check covers connectors without artifacts too.
+        registeredConnectors: new Set(connectors.map(({ connector }) => connector.metadata.id)),
         buildUrl: process.env.BUILDKITE_BUILD_URL,
         // Read from the committed artifacts, as --coverage does, so the summary can say what
         // share of the repository's connectors and actions the check covers. It only adds to

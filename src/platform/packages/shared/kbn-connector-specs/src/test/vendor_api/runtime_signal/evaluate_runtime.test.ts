@@ -161,6 +161,21 @@ describe('evaluateRuntime', () => {
     ]);
   });
 
+  it('orders findings and held-back findings by sub-action, whatever order the rows came in', () => {
+    const failing = (subAction: string) =>
+      stats({
+        subAction,
+        handler: { failures: 30, deployments: 3 },
+        vendor4xx: { failures: 100, deployments: 1, baselineFailures: 0 },
+      });
+    const [forward] = evaluateRuntime([failing('read'), failing('write')], USABLE);
+    const [backward] = evaluateRuntime([failing('write'), failing('read')], USABLE);
+
+    expect(backward).toEqual(forward);
+    expect(forward.findings.map(({ subAction }) => subAction)).toEqual(['read', 'write']);
+    expect(forward.suppressed.map(({ subAction }) => subAction)).toEqual(['read', 'write']);
+  });
+
   it('takes the thresholds it is given', () => {
     const lenient = { ...DEFAULT_THRESHOLDS, minDeployments: 1 };
     const [entry] = evaluateRuntime(

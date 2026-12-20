@@ -14,6 +14,7 @@ import type { DriftIssue, IssueTracker } from './surface_drift';
 import { surfaceDrift } from './surface_drift';
 import { DEFAULT_THRESHOLDS } from '../runtime_signal/evaluate_runtime';
 import {
+  isRuntimeOnly,
   renderRuntimeIssue,
   withRuntimeSection,
   runtimeSection,
@@ -83,7 +84,8 @@ const surface = (
   tracker: IssueTracker,
   report: Parameters<typeof surfaceDrift>[0]['report'],
   runtime?: RuntimeReport,
-  known = ['.acme']
+  known = ['.acme'],
+  registered?: string[]
 ) =>
   surfaceDrift({
     report,
@@ -93,6 +95,7 @@ const surface = (
     dryRun: false,
     ownersOf: () => OWNERS,
     knownConnectors: new Set(known),
+    ...(registered ? { registeredConnectors: new Set(registered) } : {}),
     buildUrl: BUILD,
     log: { info: () => {}, warning: () => {} },
   });
@@ -239,6 +242,84 @@ describe('surfaceDrift with the runtime report', () => {
 
     expect(actions[0]).toMatchObject({ action: 'closed' });
     expect(issues[0].state).toBe('closed');
+  });
+
+  it('surfaces runtime failures of a registered connector that has no artifacts', async () => {
+    const { tracker, issues } = createTracker();
+    await surface(tracker, [], reportOf([failing('.acme'), failing('.gone')]), [], ['.acme']);
+
+    expect(issues.map(({ title }) => title)).toEqual([
+      '[Connectors][Validation] `.acme`: 1 action fails at runtime',
+    ]);
+  });
+
+  it('closes the runtime issue of a registered connector without artifacts when it recovers', async () => {
+    const { tracker, issues } = createTracker([runtimeIssue(7)]);
+    const { actions } = await surface(tracker, [], reportOf([quiet('.acme')]), [], ['.acme']);
+
+    expect(actions[0]).toMatchObject({ action: 'closed' });
+    expect(issues[0].state).toBe('closed');
+  });
+
+  it('keeps the runtime issue of a registered connector without artifacts while runtime says nothing', async () => {
+    const { tracker, issues } = createTracker([runtimeIssue(7)]);
+    await surface(tracker, [], reportOf([], 'unavailable'), [], ['.acme']);
+
+    expect(issues[0].state).toBe('open');
+  });
+
+  it('closes the drift issue of a connector that lost its artifacts, and that of a removed one', async () => {
+    const { tracker, issues } = createTracker([driftIssue(7), driftIssue(8)]);
+    issues[1] = { ...issues[1], body: issues[1].body.replace('.acme', '.gone') };
+    await surface(tracker, [], reportOf([]), [], ['.acme']);
+
+    expect(issues.map(({ state }) => state)).toEqual(['closed', 'closed']);
+  });
+
+  it('keeps the runtime failures a drift issue reported while the runtime check says nothing', async () => {
+    const withRuntime = createTracker();
+    await surface(withRuntime.tracker, [drifted], reportOf([failing('.acme')]));
+    const [reported] = withRuntime.issues;
+    expect(reported.body).toContain('### Runtime failures');
+
+    for (const runtime of [reportOf([], 'unavailable'), reportOf([]), undefined]) {
+      const { tracker, issues } = createTracker([{ ...reported, number: 7 }]);
+      const { actions } = await surface(tracker, [drifted], runtime);
+
+      expect(actions[0]).toMatchObject({ action: 'unchanged' });
+      expect(issues[0].body).toContain('### Runtime failures');
+      expect(issues[0].body).toContain('<!-- connector-validation-runtime -->');
+    }
+  });
+
+  it('drops the runtime failures of a drift issue once the runtime check finds the connector healthy', async () => {
+    const withRuntime = createTracker();
+    await surface(withRuntime.tracker, [drifted], reportOf([failing('.acme')]));
+    const { tracker, issues } = createTracker([{ ...withRuntime.issues[0], number: 7 }]);
+    await surface(tracker, [drifted], reportOf([quiet('.acme')]));
+
+    expect(issues[0].body).not.toContain('### Runtime failures');
+    expect(issues[0].body.trimEnd().split('\n').at(-1)).toBe('cc @elastic/response-ops');
+  });
+
+  it('only updates the runtime section of an open drift issue when the drift entry failed', async () => {
+    const { tracker, issues } = createTracker([driftIssue(7)]);
+    const drift = [{ connector: '.acme', error: 'The vendor spec timed out' }];
+    const { actions } = await surface(tracker, drift, reportOf([failing('.acme')]));
+
+    expect(actions.map(({ action }) => action)).toEqual(['failed', 'updated']);
+    expect(issues[0].title).toBe(driftIssue(7).title);
+    expect(issues[0].body).toContain(driftIssue(7).body.split('\n')[2]);
+    expect(isRuntimeOnly(issues[0].body)).toBe(false);
+    expect(issues[0].body).toContain('| `search` | Error in connector code | 1-5% |');
+    expect(issues[0].body.trimEnd().split('\n').at(-1)).toBe('cc @elastic/response-ops');
+  });
+
+  it('files a runtime-only issue when the drift entry is missing and there is no open drift issue', async () => {
+    const { tracker, issues } = createTracker();
+    await surface(tracker, [], reportOf([failing('.acme')]), ['.acme'], ['.acme']);
+
+    expect(isRuntimeOnly(issues[0].body)).toBe(true);
   });
 
   it('reads the runtime report in a dry run without writing', async () => {

@@ -71,6 +71,45 @@ export const runtimeSection = (
   'Errors in connector code are bugs in the connector. A rise in vendor rejections points to a change in what the vendor accepts, such as a new required field or a removed endpoint, that the spec may not show.',
 ];
 
+const RUNTIME_HEADING = '### Runtime failures';
+
+// Where the runtime section of a body is: from its heading to the next heading or the owners line.
+const runtimeSectionRange = (
+  lines: readonly string[]
+): { start: number; end: number } | undefined => {
+  const start = lines.indexOf(RUNTIME_HEADING);
+  if (start === -1) {
+    return undefined;
+  }
+  const next = lines.findIndex(
+    (line, index) => index > start && (line.startsWith('### ') || line.startsWith(CC_LINE))
+  );
+  let end = next === -1 ? lines.length : next;
+  while (end > start && lines[end - 1] === '') {
+    end--;
+  }
+  return { start, end };
+};
+
+/** The runtime section an issue body already has, to keep it while the runtime check is silent. */
+export const existingRuntimeSection = (body: string): string[] | undefined => {
+  const lines = body.split('\n');
+  const range = runtimeSectionRange(lines);
+  return range ? lines.slice(range.start, range.end) : undefined;
+};
+
+/** The body with its runtime section, if it has one, taken out. */
+const withoutRuntimeSection = (body: string): string => {
+  const lines = body.split('\n');
+  const range = runtimeSectionRange(lines);
+  if (!range) {
+    return body;
+  }
+  // The blank line before the section goes with it.
+  const from = range.start > 0 && lines[range.start - 1] === '' ? range.start - 1 : range.start;
+  return [...lines.slice(0, from), ...lines.slice(range.end)].join('\n');
+};
+
 /** The body with the runtime section before the line that mentions the owners, if there is one. */
 export const withRuntimeSection = (body: string, section: readonly string[]): string => {
   const lines = body.split('\n');
@@ -81,6 +120,10 @@ export const withRuntimeSection = (body: string, section: readonly string[]): st
   // The blank line before the cc line stays with it.
   return [...lines.slice(0, ccIndex - 1), '', ...section, ...lines.slice(ccIndex - 1)].join('\n');
 };
+
+/** The body with its runtime section replaced by `section`, or added if it had none. */
+export const replaceRuntimeSection = (body: string, section: readonly string[]): string =>
+  withRuntimeSection(withoutRuntimeSection(body), section);
 
 export interface RenderRuntimeIssueOptions {
   readonly owners: readonly string[];

@@ -25,6 +25,21 @@ export const DEFAULT_THRESHOLDS: RuntimeThresholds = {
   vendor4xxRise: 3,
 };
 
+// The query's rows come in no set order, and the findings are rendered in the order they're kept.
+const bySubAction = (
+  a: { subAction: string; kind: string },
+  b: { subAction: string; kind: string }
+): number =>
+  a.subAction < b.subAction
+    ? -1
+    : a.subAction > b.subAction
+      ? 1
+      : a.kind < b.kind
+        ? -1
+        : a.kind > b.kind
+          ? 1
+          : 0;
+
 const rateOf = (failures: number, executions: number): number =>
   executions > 0 ? failures / executions : 0;
 
@@ -100,12 +115,12 @@ export const evaluateRuntime = (
   return [...byConnector.entries()]
     .map(([connector, subActions]): ConnectorRuntime => {
       const judged = subActions.map((entry) => judgeSubAction(entry, windows, thresholds));
-      const findings = judged.flatMap((entry) => entry.findings);
+      const findings = judged.flatMap((entry) => entry.findings).sort(bySubAction);
       return {
         connector,
         outcome: findings.length > 0 ? 'finding' : 'healthy',
         findings,
-        suppressed: judged.flatMap((entry) => entry.suppressed),
+        suppressed: judged.flatMap((entry) => entry.suppressed).sort(bySubAction),
         checkedSubActions: subActions.length,
       };
     })

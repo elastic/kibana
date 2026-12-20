@@ -14,6 +14,7 @@ import type { RunEsql } from './overview_cluster';
 import {
   computeRuntimeWindows,
   parseRuntimeRows,
+  partialResultReason,
   RUNTIME_QUERY,
   runtimeQueryParams,
 } from './runtime_query';
@@ -28,7 +29,7 @@ export interface DetectRuntimeOptions {
 
 /**
  * Reads how spec connectors have been failing in the deployments Elastic runs, and judges each.
- * When the query fails or returns nothing the report is `unavailable`, which says nothing about
+ * When the query fails, returns nothing or covers only part of the data, the report is `unavailable`, which says nothing about
  * any connector, so an outage can neither open an issue nor close one.
  */
 export const detectRuntime = async ({
@@ -50,6 +51,11 @@ export const detectRuntime = async ({
 
   try {
     const result = await runEsql(RUNTIME_QUERY, runtimeQueryParams({ recentStart, baselineStart }));
+    // A failing deployment the query missed would leave the others to look like a recovery.
+    const partial = partialResultReason(result);
+    if (partial) {
+      return unavailable(partial);
+    }
     const stats = parseRuntimeRows(result);
     if (stats.length === 0) {
       return unavailable('The metrics query returned no connector executions');

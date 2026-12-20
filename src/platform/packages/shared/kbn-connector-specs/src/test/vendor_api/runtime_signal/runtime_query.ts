@@ -97,7 +97,32 @@ export const runtimeQueryParams = ({
 export interface EsqlResult {
   readonly columns: ReadonlyArray<{ readonly name: string }>;
   readonly values: ReadonlyArray<ReadonlyArray<unknown>>;
+  /** Set when shards or clusters didn't answer, so the rows cover only part of the data. */
+  readonly is_partial?: boolean;
+  /** Cross-cluster metadata: how many clusters were searched, skipped or only partly searched. */
+  readonly _clusters?: {
+    readonly skipped?: number;
+    readonly partial?: number;
+    readonly failed?: number;
+  };
 }
+
+/**
+ * Why the rows can't be trusted to cover every deployment, if they can't: a query that reached
+ * only some shards or clusters still answers 200, and the deployments it missed may be the failing
+ * ones.
+ */
+export const partialResultReason = ({ is_partial: isPartial, _clusters: clusters }: EsqlResult) => {
+  if (isPartial === true) {
+    return 'The metrics query returned partial results';
+  }
+  const incomplete = (['skipped', 'partial', 'failed'] as const).filter(
+    (status) => (clusters?.[status] ?? 0) > 0
+  );
+  return incomplete.length > 0
+    ? `The metrics query did not search every cluster completely (${incomplete.join(', ')})`
+    : undefined;
+};
 
 const numberOf = (value: unknown): number => (typeof value === 'number' ? value : 0);
 

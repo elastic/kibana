@@ -72,4 +72,33 @@ describe('detectRuntime', () => {
     expect(report.status).toBe('unavailable');
     expect(report.error).toContain('no connector executions');
   });
+
+  it.each([
+    ['is_partial', { is_partial: true }],
+    ['a skipped cluster', { _clusters: { skipped: 1 } }],
+    ['a partly searched cluster', { _clusters: { partial: 1 } }],
+    ['a failed cluster', { _clusters: { failed: 1 } }],
+  ])('is unavailable when the results are partial: %s', async (_, partial) => {
+    const runEsql: RunEsql = jest.fn(async () => ({
+      columns,
+      values: [[1000, 4000, 0, 0, 0, 0, 0, '.fine', 'search']],
+      ...partial,
+    }));
+    const report = await detectRuntime({ runEsql, now: () => NOW, log });
+
+    expect(report.status).toBe('unavailable');
+    expect(runtimeOutcomeOf(report, '.fine')).toBe('unknown');
+  });
+
+  it('accepts a complete cross-cluster result', async () => {
+    const runEsql: RunEsql = jest.fn(async () => ({
+      columns,
+      values: [[1000, 4000, 0, 0, 0, 0, 0, '.fine', 'search']],
+      is_partial: false,
+      _clusters: { skipped: 0, partial: 0, failed: 0 },
+    }));
+    const report = await detectRuntime({ runEsql, now: () => NOW, log });
+
+    expect(report.status).toBe('ok');
+  });
 });

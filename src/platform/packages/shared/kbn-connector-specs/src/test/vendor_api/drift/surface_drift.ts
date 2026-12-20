@@ -20,8 +20,10 @@ import { connectorOf, DRIFT_ISSUE_LABEL, markerOf, reportsNewerVersion } from '.
 import { findingsOf, renderDriftIssue, renderNewerVersionIssue } from './drift_issue';
 import { renderRefreshPr } from './refresh_issue/refresh_pr';
 import {
+  existingRuntimeSection,
   isRuntimeOnly,
   renderRuntimeIssue,
+  replaceRuntimeSection,
   reportsRuntime,
   runtimeSection,
   withRuntimeSection,
@@ -112,8 +114,13 @@ export interface SurfaceDriftOptions {
    * have to guess the team. Labels an issue already has are kept.
    */
   readonly teamLabelsOf?: (connector: string) => readonly string[];
-  /** The connectors with vendor API artifacts; open issues of any other are closed. */
+  /** The connectors with vendor API artifacts, which the drift check covers. */
   readonly knownConnectors: ReadonlySet<string>;
+  /**
+   * Every registered connector, with or without artifacts. The runtime check surfaces any of them,
+   * and open issues of any other are closed. Defaults to `knownConnectors`.
+   */
+  readonly registeredConnectors?: ReadonlySet<string>;
   /** The build that ran the check, linked from comments. */
   readonly buildUrl?: string;
   /** The coverage report of every connector, which the summary combines with the drift report. */
@@ -148,6 +155,7 @@ export const surfaceDrift = async ({
   ownersOf,
   teamLabelsOf = () => [],
   knownConnectors,
+  registeredConnectors = knownConnectors,
   buildUrl,
   coverageDocuments,
   log,
@@ -170,11 +178,12 @@ export const surfaceDrift = async ({
   const runtimeOf = new Map(
     runtime?.status === 'ok' ? runtime.connectors.map((entry) => [entry.connector, entry]) : []
   );
-  // A connector only the runtime report names is surfaced too, if it has artifacts.
+  // A connector only the runtime report names is surfaced too, if it is registered: for a
+  // connector without artifacts, the runtime check is the only one that can find anything.
   const connectors = [
     ...new Set([
       ...report.map(({ connector }) => connector),
-      ...[...runtimeOf.keys()].filter((connector) => knownConnectors.has(connector)),
+      ...[...runtimeOf.keys()].filter((connector) => registeredConnectors.has(connector)),
     ]),
   ];
   for (const connector of connectors) {
@@ -276,11 +285,29 @@ export const surfaceDrift = async ({
       if (drift && driftNeedsIssue) {
         const render = drift.outcome === 'issue' ? renderDriftIssue : renderNewerVersionIssue;
         const { title, body } = render(drift, options);
+        // Without a runtime result, what the issue last reported stays until a healthy one.
+        const keptRuntime =
+          !runtimeNow && runtimeOutcome === 'unknown' && existing?.state === 'open'
+            ? existingRuntimeSection(existing.body)
+            : undefined;
+        const section = runtimeNow
+          ? runtimeSection(runtimeNow.entry, runtimeNow.report.windows)
+          : keptRuntime;
+        rendered = { title, body: section ? withRuntimeSection(body, section) : body };
+      } else if (
+        runtimeNow &&
+        drift === undefined &&
+        existing?.state === 'open' &&
+        !isRuntimeOnly(existing.body)
+      ) {
+        // Drift has no result, so its findings in the open issue can't be called out of date:
+        // only the runtime section changes.
         rendered = {
-          title,
-          body: runtimeNow
-            ? withRuntimeSection(body, runtimeSection(runtimeNow.entry, runtimeNow.report.windows))
-            : body,
+          title: existing.title,
+          body: replaceRuntimeSection(
+            existing.body,
+            runtimeSection(runtimeNow.entry, runtimeNow.report.windows)
+          ),
         };
       } else if (runtimeNow) {
         rendered = renderRuntimeIssue(runtimeNow.entry, runtimeNow.report, options);
@@ -354,10 +381,16 @@ export const surfaceDrift = async ({
     }
   }
 
-  // A removed connector is in no report, so nothing above would ever close its issue.
+  // A removed connector is in no report, so nothing above would ever close its issue. Neither is
+  // one that has since lost its artifacts, whose issue is closed too unless the runtime check
+  // reports on it, which this run couldn't judge.
   for (const issue of issues) {
     const connector = connectorOf(issue.body);
-    if (issue.state !== 'open' || connector === undefined || knownConnectors.has(connector)) {
+    if (issue.state !== 'open' || connector === undefined || connectors.includes(connector)) {
+      continue;
+    }
+    const registered = registeredConnectors.has(connector);
+    if (registered && (knownConnectors.has(connector) || reportsRuntime(issue.body))) {
       continue;
     }
     try {
