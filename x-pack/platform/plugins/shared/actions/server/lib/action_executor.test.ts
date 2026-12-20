@@ -2252,6 +2252,35 @@ describe('Connector metrics', () => {
     );
   });
 
+  test('does not report a requested sub-action that was never checked against the connector', async () => {
+    encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+      subFeatureConnectorSavedObject
+    );
+    connectorTypeRegistry.get.mockReturnValueOnce({
+      ...subFeatureConnectorType,
+      validate: {
+        ...subFeatureConnectorType.validate,
+        // A sub-action framework connector accepts any string here.
+        params: { schema: z.object({ subAction: z.string() }) },
+      },
+    });
+    connectorTypeRegistry.hasSubFeature.mockReturnValueOnce(true);
+    authorizationMock.ensureAuthorized.mockRejectedValueOnce(new Error('Unauthorized'));
+
+    await actionExecutor.execute({
+      ...executeParams,
+      params: { subAction: 'text the caller made up' },
+    });
+
+    expect(connectorType.executor).not.toHaveBeenCalled();
+    expect(connectorExecuteCounter.add).toHaveBeenCalledWith(
+      1,
+      expect.objectContaining({ 'connector.sub_action': 'unknown', success: false })
+    );
+    const execution = eventLogger.logEvent.mock.calls[1]?.[0]?.kibana?.action?.execution;
+    expect(execution).toEqual(expect.objectContaining({ sub_action: 'unknown' }));
+  });
+
   test('leaves the failure fields off the event log when the execution succeeds', async () => {
     mockConnector();
     (

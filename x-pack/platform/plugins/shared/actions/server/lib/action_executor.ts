@@ -41,6 +41,7 @@ import { ConnectorUsageCollector } from '../usage/connector_usage_collector';
 import type { ConnectorExecuteErrorType } from './connector_metrics';
 import {
   DEFAULT_SUB_ACTION,
+  UNKNOWN_SUB_ACTION,
   getConnectorAuthType,
   getConnectorExecuteOrigin,
   recordConnectorAuth,
@@ -673,12 +674,14 @@ export class ActionExecutor {
 
         let rawResult: ActionTypeExecutorRawResult<unknown>;
         let errorType: ConnectorExecuteErrorType = 'other';
+        let executorReached = false;
         const executionStartedAt = Date.now();
         try {
           if (checkCanExecuteFn) {
             await checkCanExecuteFn(actionTypeId);
           }
 
+          executorReached = true;
           rawResult = await executor({
             actionId,
             services,
@@ -761,10 +764,15 @@ export class ActionExecutor {
         const { subAction } = validatedParams;
         // The sub-action framework reports the registered name it resolved, as its params schema
         // accepts any string. Other connectors validate `subAction` against their own params schema,
-        // and those without sub-actions have a single operation, reported as "default".
+        // and those without sub-actions have a single operation, reported as "default". When the
+        // executor was never reached (a failed privilege check, say) nothing has checked the name,
+        // so it is not reported.
+        const getRequestedSubActionLabel = (): string => {
+          if (typeof subAction !== 'string') return DEFAULT_SUB_ACTION;
+          return executorReached ? subAction : UNKNOWN_SUB_ACTION;
+        };
         const subActionLabel =
-          connectorUsageCollector.getSubAction() ??
-          (typeof subAction === 'string' ? subAction : DEFAULT_SUB_ACTION);
+          connectorUsageCollector.getSubAction() ?? getRequestedSubActionLabel();
         // The public `errorName` for failures the framework names itself, else the
         // name the handler threw.
         const failureErrorName = result.failure?.errorName ?? result.errorName;
