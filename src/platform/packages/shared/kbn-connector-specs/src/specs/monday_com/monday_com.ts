@@ -453,6 +453,19 @@ export const MondayCom: ConnectorSpec = {
     },
   },
 
+  // Tools the generic `callTool` may name; kept in step with `vendor_api/snapshots/mcp.mcp.json`.
+  mcpTools: [
+    'change_item_column_values',
+    'create_item',
+    'create_notification',
+    'create_update',
+    'get_board_info',
+    'get_board_items_page',
+    'get_updates',
+    'get_user_context',
+    'search',
+  ],
+
   test: {
     description: i18n.translate('connectorSpecs.monday_com.test.description', {
       defaultMessage:
