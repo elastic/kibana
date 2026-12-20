@@ -270,6 +270,38 @@ describe('getWorkflowExecution', () => {
       expect(result).not.toHaveProperty('admittedProfileUid');
     });
 
+    it('should preserve user effectiveIdentity fields while stripping admittedProfileUid', async () => {
+      const userEffectiveIdentity = {
+        type: 'user' as const,
+        mode: 'owner' as const,
+        username: 'alice',
+        realm: 'native',
+        profileUid: 'u_alice',
+        activationId: 'act-1',
+      };
+      mockWorkflowDataClient.getByIds.mockResolvedValue(
+        createMockGetExecutionsByIdsResponse([
+          {
+            ...baseExecutionDoc,
+            effectiveIdentity: userEffectiveIdentity,
+            admittedProfileUid: 'u_bob',
+          },
+        ] as unknown as EsWorkflowExecution[])
+      );
+      mockStepDataClient.getByIds.mockResolvedValue(mockStepGetByIds([]));
+
+      const result = await getWorkflowExecution({
+        ...baseParams,
+        workflowExecutionsDataClient: mockWorkflowDataClient,
+        stepExecutionsDataClient: mockStepDataClient,
+        executionsIoDataClient: mockExecutionsIoDataClient,
+        logger: mockLogger,
+      });
+
+      expect(result?.effectiveIdentity).toEqual(userEffectiveIdentity);
+      expect(result).not.toHaveProperty('admittedProfileUid');
+    });
+
     it('should include workflow document version when present on the execution', async () => {
       mockWorkflowDataClient.getByIds.mockResolvedValue(
         createMockGetExecutionsByIdsResponse([

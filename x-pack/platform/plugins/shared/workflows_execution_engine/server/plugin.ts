@@ -70,7 +70,7 @@ import {
 import type { ResolvedExecutionIdentity } from './lib/get_user';
 import { getAuthenticatedUser } from './lib/get_user';
 import { getWorkflowExecutionName } from './lib/get_workflow_execution_name';
-import { checkWorkflowAccess, resolveWorkflowAccess } from './lib/has_workflow_access';
+import { checkWorkflowAccess, hasWorkflowAccess } from './lib/has_workflow_access';
 import { logWorkflowTaskFailure } from './lib/log_workflow_task_failure';
 import {
   bulkScheduleRunTasksOrMarkFailed,
@@ -1192,13 +1192,12 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                     state: taskInstance.state,
                   };
                 }
-                const { allowed, profileId: admittedProfileUid } = await resolveWorkflowAccess(
-                  workflow,
-                  fakeRequest,
-                  coreStart,
-                  { id: workflowId, spaceId }
-                );
-                if (!allowed) {
+                if (
+                  !(await hasWorkflowAccess(workflow, fakeRequest, coreStart, {
+                    id: workflowId,
+                    spaceId,
+                  }))
+                ) {
                   logger.warn(
                     `Skipping scheduled workflow ${workflow.id}: execution access was removed.`
                   );
@@ -1281,7 +1280,6 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                   context: executionContext,
                   defaultTriggeredBy: 'scheduled',
                   authenticatedUser: executedBy,
-                  admittedProfileUid,
                   now: workflowCreatedAt,
                   maxEventChainDepth: this.config.eventDriven.maxChainDepth,
                   getRunName: (execution) => this.getRunName(execution, coreStart, dependencies),
@@ -1611,7 +1609,6 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       context: Record<string, unknown>;
       defaultTriggeredBy: string;
       authenticatedUser: ResolvedExecutionIdentity | undefined;
-      admittedProfileUid?: string;
       now: Date;
     }): Promise<WorkflowExecutionForInputRendering> => {
       if (!args.inheritedIdentity) {
@@ -1635,21 +1632,19 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       workflow: WorkflowExecutionEngineModel,
       spaceId: string,
       request: KibanaRequest
-    ): Promise<{ current: EsWorkflow | null; admittedProfileUid?: string }> => {
-      if (workflow.isEphemeral) return { current: null };
+    ): Promise<EsWorkflow | null> => {
+      if (workflow.isEphemeral) return null;
       const current = await workflowRepository.getWorkflow(workflow.id, spaceId, {
         includeGlobal: true,
         includeDeleted: true,
       });
-      if (!current) return { current };
-      const { allowed, profileId } = await resolveWorkflowAccess(current, request, coreStart, {
-        id: workflow.id,
-        spaceId,
-      });
-      if (!allowed) {
+      if (
+        current &&
+        !(await hasWorkflowAccess(current, request, coreStart, { id: workflow.id, spaceId }))
+      ) {
         throw new Error('You do not have permission to execute this workflow.');
       }
-      return { current, admittedProfileUid: profileId };
+      return current;
     };
 
     const createAndPersistWorkflowExecution = async (
@@ -1668,11 +1663,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
     }> => {
       const request = getWorkflowOriginalRequest(originalRequest);
       const spaceId = (context.spaceId as string | undefined) || 'default';
-      const { current: storedWorkflow, admittedProfileUid } = await ensureExecutionAccess(
-        workflow,
-        spaceId,
-        request
-      );
+      const storedWorkflow = await ensureExecutionAccess(workflow, spaceId, request);
       await ensureWorkflowEnabled(workflow, spaceId);
       const workflowForExecution = storedWorkflow
         ? workflowWithStoredUid(workflow, storedWorkflow.workflowUid)
@@ -1716,7 +1707,6 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
         context,
         defaultTriggeredBy,
         authenticatedUser,
-        admittedProfileUid,
         now: new Date(),
       });
       ensureWorkflowCallerAvailable(originalRequest, workflowExecution);
@@ -2071,7 +2061,6 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
           refuseDelegatedIdentityWorkflow(item.workflow);
           const spaceId = spaceIdFor(item);
           let workflowForExecution = item.workflow;
-          let admittedProfileUid: string | undefined;
           if (!item.workflow.isEphemeral) {
             const state = executionStates.get(`${spaceId}:${item.workflow.id}`);
             if (
@@ -2091,9 +2080,6 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
               );
             }
             workflowForExecution = workflowWithStoredUid(item.workflow, state.workflowUid);
-            if (state.access_control?.access_mode === 'private') {
-              admittedProfileUid = profileId;
-            }
           }
           const workflowExecution = await buildExecutionDocument({
             workflow: workflowForExecution,
@@ -2101,7 +2087,6 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
             context: item.context,
             defaultTriggeredBy: 'alert',
             authenticatedUser,
-            admittedProfileUid,
             now,
           });
           ensureWorkflowCallerAvailable(originalRequest, workflowExecution);
