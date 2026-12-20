@@ -10,7 +10,12 @@ import { renderWithI18n } from '@kbn/test-jest-helpers';
 
 import { AgentBasedPackagePoliciesTable } from './agent_based_table';
 
+const mockStartServices = {
+  security: { authc: { getCurrentUser: jest.fn().mockResolvedValue(null) } },
+};
+
 jest.mock('../../../../../../hooks', () => ({
+  useStartServices: () => mockStartServices,
   useLink: () => ({ getHref: () => '/mock' }),
   useAuthz: () => ({
     integrations: { readIntegrationPolicies: true },
