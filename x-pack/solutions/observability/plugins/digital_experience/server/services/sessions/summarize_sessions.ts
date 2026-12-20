@@ -16,6 +16,7 @@ import {
   sessionsIndexFor,
 } from '../../../common/sessions';
 import { numberOr, stringOrNull, stringsOf } from '../../lib/helpers/values';
+import { describeError } from '../../lib/helpers/errors';
 import { hashRanges } from './hash_ranges';
 import type {
   BulkPlacement,
@@ -30,6 +31,7 @@ import {
   SESSION_IDS_COLUMN,
   bucketEventCountsQuery,
   anyEventQuery,
+  changedBrowserSessionsQuery,
   changedSessionIdsQuery,
   changedSessionsCountQuery,
   newestEventQuery,
@@ -44,6 +46,7 @@ import { sessionDocumentId, toEsqlRows, type EsqlRow } from './summary_documents
 const MINUTE_MS = 60 * 1000;
 const HOUR_MS = 60 * MINUTE_MS;
 const DAY_MS = 24 * HOUR_MS;
+const LONG_SESSION_MS = 15 * MINUTE_MS;
 
 /** Sessions rebuilt per summary query: half the ES|QL row limit, so reused session ids still fit. */
 export const SESSIONS_PER_QUERY = ESQL_MAX_ROWS / 2;
@@ -81,6 +84,9 @@ export interface SummarizeSessionsParams {
   now: number;
   /** Events before it are summarized; `null` to start from the lookback. */
   checkpoint: string | null;
+  /** Skip already long browser sessions for one run, then sweep the overlapping window. */
+  deferLongSessions?: boolean;
+  deferredUntil?: string;
   /**
    * Summarizes no event before it, on top of the lookback: retention would drop the week holding
    * it as soon as it was written. `null` or missing while nothing is deleted.
@@ -141,6 +147,8 @@ export interface SummarizeSessionsParams {
 }
 
 export interface SummarizeSessionsResult {
+  /** End of a window whose long sessions are still due on the next run. */
+  deferredUntil?: string;
   /**
    * Where this run started: the lookback for a run with no checkpoint, the checkpoint otherwise.
    * The task records it as where the summaries start after a first run or a rebuild.
@@ -148,7 +156,7 @@ export interface SummarizeSessionsResult {
   from: string;
   checkpoint: string;
   windowMs: number;
-  /** True when every event up to the sync delay is summarized. */
+  /** True when discovery reached the sync delay and the next run can wait for its interval. */
   caughtUp: boolean;
   sessions: number;
   /** Per-bucket raw event counts observed in completed windows when `bucketTracking` is set. */
@@ -717,6 +725,89 @@ export const summarizeSessionIds = async (
   return { written, finished: true };
 };
 
+// On the first run skip known long sessions. On the next, skip only short sessions already
+// written in the first part of the window. A missing summary is always due.
+const selectBrowserSessions = async (
+  esClient: ElasticsearchClient,
+  indexBase: string,
+  window: ChangedWindow,
+  limit: number,
+  signal: AbortSignal,
+  deferredUntil?: string
+) => {
+  const rows = await runEsql(esClient, changedBrowserSessionsQuery(window, limit), signal);
+  // A full response may be truncated. Fall back to the usual hash ranges.
+  if (rows.length >= limit) {
+    return;
+  }
+  const sweepFrom = deferredUntil ? Date.parse(deferredUntil) : Infinity;
+  const due = new Set<string>();
+  const candidates = new Map<string, string>();
+  for (const { service, session, latest } of rows) {
+    if (
+      typeof service !== 'string' ||
+      typeof session !== 'string' ||
+      typeof latest !== 'string' ||
+      service.length > SESSIONS_MAX_ID_LENGTH ||
+      session.length > SESSIONS_MAX_ID_LENGTH
+    ) {
+      return;
+    }
+    if (Date.parse(latest) >= sweepFrom) {
+      due.add(session);
+    } else {
+      candidates.set(sessionDocumentId(service, session), session);
+    }
+  }
+  if (candidates.size > 0) {
+    const earliest = Date.parse(window.changedFrom) - DAY_MS;
+    const weeks = [
+      sessionsIndexFor(indexBase, earliest),
+      sessionsIndexFor(indexBase, window.changedTo),
+    ];
+    const duration = deferredUntil ? { lt: LONG_SESSION_MS } : { gte: LONG_SESSION_MS };
+    const time = deferredUntil
+      ? { end_time: { gte: window.changedFrom } }
+      : { start_time: { gte: iso(earliest) } };
+    const response = await esClient.search(
+      {
+        index: [...new Set(weeks)],
+        ignore_unavailable: true,
+        allow_partial_search_results: false,
+        _source: false,
+        track_total_hits: false,
+        size: candidates.size,
+        query: {
+          bool: {
+            filter: [
+              { ids: { values: [...candidates.keys()] } },
+              { range: { duration_ms: duration } },
+              { range: time },
+            ],
+          },
+        },
+      },
+      { signal }
+    );
+    for (const { _id } of response.hits.hits) {
+      if (_id) {
+        candidates.delete(_id);
+      }
+    }
+    for (const id of candidates.values()) {
+      due.add(id);
+    }
+  }
+  // A single rebuild covers every application sharing an id.
+  const deferred =
+    !deferredUntil && rows.some(({ session }) => typeof session === 'string' && !due.has(session));
+  return { ids: [...due], deferred };
+};
+
+async function* singleRange(ids: string[]) {
+  yield ids;
+}
+
 /** Why a run stopped at a one-minute window it could not finish: there is nothing left to halve. */
 export const windowTooLargeMessage = (sessions: number, timeLimitMs: number): string =>
   `The ${sessions} sessions changed in one minute take longer than ${Math.round(
@@ -735,6 +826,8 @@ export const summarizeSessions = async ({
   signal,
   now,
   checkpoint,
+  deferLongSessions = false,
+  deferredUntil,
   earliest: earliestParam = null,
   until: untilParam = Infinity,
   rebuildUntil,
@@ -757,15 +850,19 @@ export const summarizeSessions = async ({
   const deadline = started + budgetMs;
   const stopAt = started + timeLimitMs;
   const maxSessions = maxSessionsPerWindow(maxRows);
+  const batchSize = sessionsPerQuery(maxRows);
   let from = Math.max(checkpoint ? Date.parse(checkpoint) : earliest, earliest);
   const runFrom = from;
   const checkpointAt = (time: number): string =>
     iso(reachNow ? Math.max(runFrom, Math.min(time, settledAt, settledUntil)) : time);
   let size = Math.min(Math.max(windowMs, MIN_WINDOW_MS), MAX_WINDOW_MS);
   let sessions = 0;
+  let deferred = false;
   const trackFromMs = bucketTracking
     ? Math.max(
         earliest,
+        // The previous run already counted this part of the overlapping sweep.
+        deferredUntil ? Date.parse(deferredUntil) : 0,
         Math.floor((until - bucketTracking.horizonMs) / bucketTracking.bucketMs) *
           bucketTracking.bucketMs
       )
@@ -793,6 +890,26 @@ export const summarizeSessions = async ({
             maxRows
           );
         }
+        const selected =
+          (deferLongSessions || deferredUntil) &&
+          from === runFrom &&
+          to === until &&
+          changed <= batchSize
+            ? await selectBrowserSessions(
+                esClient,
+                platform.indexBase,
+                window,
+                Math.min(maxRows, batchSize + 1),
+                signal,
+                deferredUntil
+              ).catch((error) => {
+                signal.throwIfAborted();
+                logger.debug(
+                  `Rebuilding all changed sessions after lookup failed: ${describeError(error)}`
+                );
+                return undefined;
+              })
+            : undefined;
         const { written, finished } = await summarizeSessionIds(
           platform,
           esClient,
@@ -800,7 +917,9 @@ export const summarizeSessions = async ({
             changedTo: iso(Math.max(to, rebuildUntil ?? to)),
             rebuildFrom: iso(Math.max(earliest, from - platform.rebuildHours * HOUR_MS)),
           },
-          changedSessionIds(esClient, window, platform.events, changed, signal, maxRows),
+          selected
+            ? singleRange(selected.ids)
+            : changedSessionIds(esClient, window, platform.events, changed, signal, maxRows),
           signal,
           concurrency,
           logger,
@@ -816,6 +935,7 @@ export const summarizeSessions = async ({
           }
         );
         sessions += written;
+        deferred = selected?.deferred ?? false;
         if (!finished) {
           // A window the run reached after others had only part of the time limit: the windows
           // before it stay done, and the next run starts on it with all of the limit.
@@ -858,7 +978,9 @@ export const summarizeSessions = async ({
 
   return {
     from: iso(runFrom),
-    checkpoint: checkpointAt(from),
+    // Keep the published checkpoint behind deferred work, even across a restart.
+    checkpoint: deferred ? iso(runFrom) : checkpointAt(from),
+    ...(deferred ? { deferredUntil: iso(from) } : {}),
     windowMs: size,
     caughtUp: from >= until,
     sessions,

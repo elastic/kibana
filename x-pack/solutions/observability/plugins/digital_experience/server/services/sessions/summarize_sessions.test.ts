@@ -165,12 +165,14 @@ const bulksOf = (esClient: EsClientMock): BulkLine[][] =>
 const setUp = ({
   changed = () => 2,
   ids = () => ['a', 'b'],
+  browserChanges = [],
   summaryRows = () => [summaryRow('a'), summaryRow('b')],
   crashGroupRows = () => [crashGroupRow('a', 'one'), crashGroupRow('a', 'two')],
   beforeSummary = async () => {},
 }: {
   changed?: (params: estypes.EsqlNamedValue[]) => number;
   ids?: (params: estypes.EsqlNamedValue[]) => string[];
+  browserChanges?: Array<[string, string, string]>;
   summaryRows?: (query: string) => unknown[][];
   crashGroupRows?: (query: string) => unknown[][];
   beforeSummary?: () => Promise<void>;
@@ -180,6 +182,9 @@ const setUp = ({
     const named = params as estypes.EsqlNamedValue[];
     if (query.includes('sessions = COUNT_DISTINCT')) {
       return result(['sessions'], [[changed(named)]]);
+    }
+    if (query.includes('latest = MAX(@timestamp)')) {
+      return result(['service', 'session', 'latest'], browserChanges);
     }
     if (query.includes('VALUES(session_id)')) {
       // One bucket row; ES|QL returns a single id as is and several as an array.
@@ -249,6 +254,124 @@ const run = (esClient: ReturnType<typeof setUp>, overrides = {}) =>
   });
 
 describe('summarizeSessions', () => {
+  describe('two-minute refresh for long browser sessions', () => {
+    const checkpoint = new Date(UNTIL - MINUTE).toISOString();
+    const end = new Date(UNTIL).toISOString();
+    const lookup = (...sessions: string[]) => ({
+      took: 1,
+      timed_out: false,
+      _shards: { total: 1, successful: 1, failed: 0 },
+      hits: {
+        hits: sessions.map((id) => ({
+          _index: SESSIONS_INDEX_BASE,
+          _id: sessionDocumentId('app', id),
+        })),
+      },
+    });
+
+    it('writes new and short sessions immediately and leaves the checkpoint before deferred work', async () => {
+      const esClient = setUp({
+        browserChanges: [
+          ['app', 'long', checkpoint],
+          ['app', 'a', checkpoint],
+          ['app', 'b', checkpoint],
+        ],
+      });
+      esClient.search.mockResolvedValue(lookup('long'));
+      const progress = await run(esClient, { checkpoint, deferLongSessions: true });
+
+      expect(esClient.search.mock.calls[0][0]).toMatchObject({
+        _source: false,
+        query: {
+          bool: {
+            filter: expect.arrayContaining([{ range: { duration_ms: { gte: 15 * MINUTE } } }]),
+          },
+        },
+      });
+      expect(esClient.esql.query.mock.calls.at(-1)?.[0].query).toContain('IN ("a", "b")');
+      expect(progress).toMatchObject({
+        checkpoint,
+        deferredUntil: end,
+        caughtUp: true,
+        sessions: 2,
+      });
+    });
+
+    it('does not delay a new application sharing an id with a long session', async () => {
+      const esClient = setUp({
+        browserChanges: [
+          ['app', 'a', checkpoint],
+          ['other', 'a', checkpoint],
+        ],
+      });
+      esClient.search.mockResolvedValue(lookup('a'));
+      const progress = await run(esClient, { checkpoint, deferLongSessions: true });
+      expect(esClient.esql.query.mock.calls.at(-1)?.[0].query).toContain('IN ("a")');
+      expect(progress.checkpoint).toBe(end);
+      expect(progress.deferredUntil).toBeUndefined();
+    });
+
+    it('sweeps quiet long sessions alongside current activity and skips previously written short sessions', async () => {
+      const older = new Date(UNTIL - 2 * MINUTE).toISOString();
+      const esClient = setUp({
+        browserChanges: [
+          ['app', 'a', checkpoint],
+          ['app', 'b', older],
+          ['app', 'short', older],
+        ],
+      });
+      esClient.search.mockResolvedValue(lookup('short'));
+      const progress = await run(esClient, {
+        checkpoint: older,
+        deferredUntil: checkpoint,
+        bucketTracking: { bucketMs: 5 * MINUTE, horizonMs: 2 * HOUR },
+      });
+      const counts = esClient.esql.query.mock.calls.find(([{ query }]) =>
+        query.includes('BUCKET(@timestamp')
+      );
+      expect(counts?.[0].params).toContainEqual({ changed_from: checkpoint });
+      expect(esClient.search.mock.calls[0][0]).toMatchObject({
+        query: {
+          bool: {
+            filter: expect.arrayContaining([
+              {
+                ids: { values: [sessionDocumentId('app', 'b'), sessionDocumentId('app', 'short')] },
+              },
+              { range: { duration_ms: { lt: 15 * MINUTE } } },
+            ]),
+          },
+        },
+      });
+      expect(esClient.esql.query.mock.calls.at(-1)?.[0].query).toContain('IN ("a", "b")');
+      expect(progress.checkpoint).toBe(end);
+      expect(progress.deferredUntil).toBeUndefined();
+    });
+
+    it('rebuilds the whole window when the duration lookup fails', async () => {
+      const esClient = setUp({ browserChanges: [['app', 'a', checkpoint]] });
+      esClient.search.mockRejectedValue(new Error('lookup failed'));
+      const progress = await run(esClient, { checkpoint, deferLongSessions: true });
+      expect(queriesOf(esClient)).toContain('ids');
+      expect(progress).toMatchObject({ checkpoint: end, sessions: 2 });
+    });
+
+    it('uses the ordinary hash ranges when the list of application and session pairs may be truncated', async () => {
+      const esClient = setUp({
+        changed: () => 1,
+        browserChanges: [
+          ['app', 'a', checkpoint],
+          ['other', 'a', checkpoint],
+        ],
+        ids: () => ['a'],
+        summaryRows: () => [summaryRow('a')],
+      });
+      const progress = await run(esClient, { checkpoint, deferLongSessions: true, maxRows: 2 });
+      expect(esClient.search).not.toHaveBeenCalled();
+      expect(queriesOf(esClient)).toContain('ids');
+      expect(progress.checkpoint).toBe(end);
+    });
+  });
+
   it('summarizes the changed sessions up to the sync delay and writes them by session', async () => {
     const esClient = setUp();
 

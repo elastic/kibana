@@ -2241,11 +2241,13 @@ xpack.digital_experience.sessions:
   concurrency: 2  # 1–4 summary queries at once. More keeps up with busier sites, for more resources.
 ```
 
-- **`frequency`**: an active session is re-read and rewritten once per run. Going from `1m` to
-  `2m`–`5m` cuts the work roughly 2–5× for long sessions, and adds about the same time to the session
-  list's lag. Session detail reads raw events up to the longest a session lasts, so its timeline
-  stays current; its summary figures are as fresh as the last run. A changed `frequency` applies
-  from the task's next run once it has caught up.
+- **`frequency`** sets how often the task discovers new sessions. At `1m`, once caught up, the
+  browser task can defer updates to sessions already at least 15 minutes long for one run.
+  The next run includes their final events even if they went quiet. The checkpoint stays at
+  the last complete window until then. Large windows that exceed one batch, mobile sessions
+  and other frequencies keep updating every changed session on each run. Session detail reads
+  raw events, so the timeline stays current. A changed `frequency` applies from the task's next
+  run once it has caught up.
 - **`concurrency`**: a run rebuilds the changed sessions in queries of 5,000, this many at a time.
   At 75× the scale of the load tests each query took about 2 seconds, so one at a time needed more
   than the minute; each one more in flight costs Elasticsearch CPU and up to about 20 MB of Kibana
