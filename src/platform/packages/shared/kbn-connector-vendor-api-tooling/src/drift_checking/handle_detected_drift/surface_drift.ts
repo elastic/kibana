@@ -293,9 +293,13 @@ export const surfaceDrift = async ({
         if (existing?.state === 'open') {
           // An unknown result leaves the issue alone only for a check the issue reports on: a
           // connector too quiet for the runtime check must not hold open an issue about drift.
+          // A connector without artifacts has no drift entry to wait for: the drift check has
+          // nothing to report on it.
           const driftUnsettled =
             !isRuntimeOnly(existing.body) &&
-            (drift === undefined || unsettledByReleasePage(drift, existing));
+            (drift === undefined
+              ? knownConnectors.has(connector)
+              : unsettledByReleasePage(drift, existing));
           const runtimeUnsettled = reportsRuntime(existing.body) && runtimeOutcome === 'unknown';
           if (driftUnsettled || runtimeUnsettled) {
             actions.push({ connector, action: 'inconclusive', issue: existing });
@@ -314,6 +318,9 @@ export const surfaceDrift = async ({
             }
             if (reportsRuntime(existing.body)) {
               found.push(`runtime check found \`${connector}\` healthy`);
+            }
+            if (found.length === 0) {
+              found.push(`drift check no longer covers \`${connector}\``);
             }
             const finding = found.join(' and the ');
             await write(`close #${existing.number} (${finding})`, async () => {
@@ -352,11 +359,12 @@ export const surfaceDrift = async ({
       } else if (
         runtimeNow &&
         drift === undefined &&
+        knownConnectors.has(connector) &&
         existing?.state === 'open' &&
         !isRuntimeOnly(existing.body)
       ) {
-        // Drift has no result, so its findings in the open issue can't be called out of date:
-        // only the runtime section changes.
+        // The drift check covers the connector but has no result, so its findings in the open
+        // issue can't be called out of date: only the runtime section changes.
         rendered = {
           title: existing.title,
           body: replaceRuntimeSection(

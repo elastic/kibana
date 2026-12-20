@@ -322,6 +322,25 @@ describe('surfaceDrift with the runtime report', () => {
     expect(isRuntimeOnly(issues[0].body)).toBe(true);
   });
 
+  it('closes the drift issue of a connector that lost its artifacts, once the runtime report names it', async () => {
+    for (const runtime of [reportOf([quiet('.acme')]), reportOf([failing('.acme')])]) {
+      const { tracker, issues, comments } = createTracker([driftIssue(7)]);
+      await surface(tracker, [], runtime, [], ['.acme']);
+
+      if (runtime.connectors[0].outcome === 'healthy') {
+        expect(issues[0].state).toBe('closed');
+        expect(comments[0][1]).toBe(
+          'The drift check no longer covers `.acme` in https://buildkite.com/build/1; closing.'
+        );
+      } else {
+        // Its stale drift findings are replaced, not kept beside the runtime failures.
+        expect(issues[0].state).toBe('open');
+        expect(isRuntimeOnly(issues[0].body)).toBe(true);
+        expect(issues[0].title).toContain('fails at runtime');
+      }
+    }
+  });
+
   it('reads the runtime report in a dry run without writing', async () => {
     const { tracker } = createTracker();
     await surfaceDrift({
