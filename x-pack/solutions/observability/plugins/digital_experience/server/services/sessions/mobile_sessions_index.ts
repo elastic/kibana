@@ -26,6 +26,8 @@ export interface MobileSessionDocument {
   end_time: string;
   duration_ms: number;
   event_count: number;
+  /** Whether the session has at least one `elastic.replay.start` record. */
+  has_replay: boolean;
   /** `app.crash` events, or `crash` from EDOT iOS with legacy names. */
   crash_count: number;
   /** Records with an `exception.type`, crashes included. */
@@ -83,6 +85,7 @@ export const mobileSessionsIndexMappings = {
     end_time: { type: 'date' },
     duration_ms: count,
     event_count: count,
+    has_replay: { type: 'boolean' },
     crash_count: count,
     exception_count: count,
     native_crash_count: count,

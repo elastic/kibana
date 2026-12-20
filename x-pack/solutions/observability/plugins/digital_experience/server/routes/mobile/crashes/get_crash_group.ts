@@ -6,6 +6,8 @@
  */
 
 import type { ComposerQuery } from '@elastic/esql';
+import { AT_TIMESTAMP } from '@kbn/apm-types';
+import { termQuery } from '@kbn/es-query';
 import { sumBy } from 'lodash';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
 import {
@@ -34,19 +36,38 @@ import {
   sessionEventsBefore,
   type SessionEventRow,
 } from '../../../../common/mobile/session_events';
-import { SESSIONS_MAX_SESSION_MS, type SessionTimelineEvent } from '../../../../common/sessions';
+import {
+  EVENT_REPLAY_EVENT,
+  REPLAY_SEGMENT_ID,
+  REPLAY_SEQUENCE,
+  attributeField,
+} from '../../../../common/otel_data';
+import {
+  SOURCE_EVENT_NAME_FIELD,
+  SOURCE_SERVICE_NAME_FIELD,
+  SOURCE_SESSION_ID_FIELD,
+} from '../../../../common/otel_source_fields';
+import {
+  SESSIONS_MAX_ID_LENGTH,
+  SESSIONS_MAX_SESSION_MS,
+  type SessionTimelineEvent,
+} from '../../../../common/sessions';
 import type {
   CrashBreakdown,
   MobileCrash,
   MobileCrashGroupDetailResponse,
+  MobileCrashReplay,
 } from '../../../../common/types/mobile';
 import { runEsql, timeFilter } from '../../../lib/esql';
+import { otelSearchDefaults } from '../../../lib/otel/queries';
 import {
   SUMMARY_INDEX_FIELD,
   mobileCrashGroupBreakdownQuery,
   mobileCrashGroupsScopeQuery,
   mobileLatestCrashGroupSummaryQuery,
 } from '../../../lib/mobile/summary_queries';
+import { sessionIdVariants } from '../../../services/sessions/mobile_summary_queries';
+import { timestampMsOf } from '../../sessions/event_fields';
 
 export interface GetCrashGroupParams {
   esClient: TracedElasticsearchClient;
@@ -159,6 +180,56 @@ const getEventsBefore = async (
 };
 
 /**
+ * Checks whether the crashed mobile session has a replay recording starting at or before the crash.
+ * Unlike browser JS errors, a mobile crash ends the session inside or at the end of the last video
+ * clip, so no replay record after the crash timestamp is required.
+ */
+const getMobileCrashReplayContext = async (
+  esClient: TracedElasticsearchClient,
+  indices: DigitalExperienceIndices,
+  serviceName: string,
+  { sessionId, time }: MobileCrash
+): Promise<MobileCrashReplay | undefined> => {
+  const crashMs = Date.parse(time);
+  if (!sessionId || sessionId.length > SESSIONS_MAX_ID_LENGTH || !Number.isFinite(crashMs)) {
+    return undefined;
+  }
+  try {
+    const response = await esClient.search('get_digital_experience_mobile_crash_replay_context', {
+      ...otelSearchDefaults(indices.replay),
+      allow_no_indices: true,
+      size: 1,
+      _source: false,
+      docvalue_fields: [AT_TIMESTAMP],
+      sort: [{ [AT_TIMESTAMP]: { order: 'asc', unmapped_type: 'date' } }],
+      query: {
+        bool: {
+          filter: [
+            ...termQuery(SOURCE_SERVICE_NAME_FIELD, serviceName),
+            { terms: { [SOURCE_SESSION_ID_FIELD]: sessionIdVariants([sessionId]) } },
+            ...termQuery(SOURCE_EVENT_NAME_FIELD, EVENT_REPLAY_EVENT),
+            { exists: { field: attributeField(REPLAY_SEGMENT_ID) } },
+            { exists: { field: attributeField(REPLAY_SEQUENCE) } },
+            { range: { [AT_TIMESTAMP]: { lte: time } } },
+          ],
+        },
+      },
+    });
+    const [hit] = response?.hits?.hits ?? [];
+    if (!hit?.fields || response.timed_out || response._shards.failed) {
+      return undefined;
+    }
+    const firstMs = timestampMsOf(hit.fields);
+    if (firstMs === null || firstMs > crashMs) {
+      return undefined;
+    }
+    return { offsetMs: crashMs - firstMs, cluster: clusterOfIndex(hit._index) };
+  } catch {
+    return undefined;
+  }
+};
+
+/**
  * A crash group's detail in the range and filters: its crashes by release, OS version and device
  * model from its crash group summaries, its latest crash, and what that crash's session did before
  * it. The summaries locate the latest crash's session and time, so its record and events are read
@@ -231,6 +302,9 @@ export const getCrashGroup = async ({
     return { latestCrash: null, ...breakdowns, beforeCrash: [] };
   }
   const latestCrash = toCrash(row);
-  const beforeCrash = await getEventsBefore(esClient, sessionIndices, serviceName, latestCrash);
-  return { latestCrash, ...breakdowns, beforeCrash };
+  const [beforeCrash, replay] = await Promise.all([
+    getEventsBefore(esClient, sessionIndices, serviceName, latestCrash),
+    getMobileCrashReplayContext(esClient, sessionIndices, serviceName, latestCrash),
+  ]);
+  return { latestCrash, ...breakdowns, beforeCrash, ...(replay ? { replay } : {}) };
 };

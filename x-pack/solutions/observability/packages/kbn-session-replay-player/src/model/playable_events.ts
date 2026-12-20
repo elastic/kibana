@@ -7,6 +7,7 @@
 
 import type { ReplayEvent } from '../types';
 import { isFullSnapshotEvent, isMetaEvent } from './replay_event_guards';
+import { isVideoReplayEvent } from './video_events';
 
 /** rrweb throws when it is given fewer events than this (outside live mode). */
 export const MIN_PLAYABLE_EVENTS = 2;
@@ -15,11 +16,15 @@ export const MIN_PLAYABLE_EVENTS = 2;
 export const sortByTimestamp = (events: readonly ReplayEvent[]): ReplayEvent[] =>
   [...events].sort((a, b) => a.timestamp - b.timestamp);
 
-/** Whether the events are enough to render a first frame: a viewport, a snapshot and one more event. */
+/**
+ * Whether the events are enough to render a first frame: either a video segment (Android B2), or
+ * an rrweb viewport, full snapshot and at least one other event.
+ */
 export const hasPlayablePrefix = (events: readonly ReplayEvent[]): boolean =>
-  events.length >= MIN_PLAYABLE_EVENTS &&
-  events.some(isMetaEvent) &&
-  events.some(isFullSnapshotEvent);
+  events.some(isVideoReplayEvent) ||
+  (events.length >= MIN_PLAYABLE_EVENTS &&
+    events.some(isMetaEvent) &&
+    events.some(isFullSnapshotEvent));
 
 export type FinishedRecording = 'empty' | 'incomplete' | 'playable';
 

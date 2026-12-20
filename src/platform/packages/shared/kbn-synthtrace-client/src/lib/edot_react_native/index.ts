@@ -11,6 +11,7 @@ import { DEVICE_PROFILES, pickDeviceProfile } from './device_profiles';
 import { EdotReactNativeApp, type EdotReactNativeAppOptions } from './edot_react_native_app';
 import { COMMON_CRASHES, DEFAULT_DWELL, session } from './edot_react_native_session';
 import { MOBILE_HEALTH_PROFILES } from './health_profiles';
+import { replayAndroidSession } from './replay/edot_android_replay';
 
 export {
   MOBILE_PLATFORM,
@@ -21,7 +22,24 @@ export {
 } from './device_profiles';
 export { MOBILE_SPAN_KIND } from './edot_react_native_span';
 export type { MobileHealthProfile } from './health_profiles';
-export type { EdotAndroidClient } from './edot_android_client';
+export {
+  ANDROID_REPLAY_FORMAT_MP4_H264,
+  ANDROID_REPLAY_INDEX,
+  ANDROID_REPLAY_SCOPE_NAME,
+  ANDROID_REPLAY_VIDEO_EVENT_TYPE,
+  type EdotAndroidClient,
+} from './edot_android_client';
+export {
+  buildAndroidVideoEnvelopeJson,
+  DEFAULT_ANDROID_MAX_CHUNK_BYTES,
+  DEFAULT_ANDROID_SEGMENT_DURATION_MS,
+  getDefaultAndroidVideoSample,
+  replayAndroidSession,
+  splitUtf8Chunks,
+  type AndroidReplayScreenChange,
+  type AndroidVideoSample,
+  type EdotAndroidReplayOptions,
+} from './replay/edot_android_replay';
 export type { EdotIosClient, IosAppState } from './edot_ios_client';
 export type {
   EdotReactNativeClient,
@@ -45,6 +63,7 @@ export type {
 export const edotReactNative = {
   app: (options: EdotReactNativeAppOptions): EdotReactNativeApp => new EdotReactNativeApp(options),
   session,
+  replay: replayAndroidSession,
   deviceProfiles: DEVICE_PROFILES,
   pickDeviceProfile,
   healthProfiles: MOBILE_HEALTH_PROFILES,

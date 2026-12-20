@@ -18,6 +18,8 @@ import { uniq } from 'lodash';
 import {
   CRASH_EVENTS,
   DATA_STREAM_TYPE,
+  EVENT_REPLAY_EVENT,
+  EVENT_REPLAY_START,
   EVENT_WIDGET_CLICK,
   LOGS_DATA_STREAM_TYPE,
   OS_NAME,
@@ -140,9 +142,16 @@ const MOBILE_SDK = BasicPrettyPrinter.print(
   })
 );
 
-/** The EDOT Android and EDOT iOS events with a session and an application, but late crashes. */
+/**
+ * The EDOT Android and EDOT iOS events with a session and an application, excluding late crashes
+ * and session replay event payloads (matching `browserSessionEvents`). `elastic.replay.start`
+ * records stay so summaries can set `has_replay`.
+ */
 const MOBILE_SESSION_CONDITION = `${MOBILE_SDK}
-  AND NOT ${LATE_CRASH}`;
+  AND NOT ${LATE_CRASH}
+  AND (${OTEL_EVENT_NAME} IS NULL OR ${OTEL_EVENT_NAME} != ${escapeStringValue(
+    EVENT_REPLAY_EVENT
+  )})`;
 
 export const mobileSessionEvents = sessionEventsOf(MOBILE_SESSION_CONDITION);
 
@@ -213,9 +222,10 @@ const MOBILE_HTTP_REQUEST_CONDITIONS = {
 };
 
 const MOBILE_SESSION_STATS: Stat[] = [
-  ['start_time', 'MIN(event_time)'],
-  ['end_time', 'MAX(event_time)'],
-  ['event_count', 'COUNT(@timestamp)'],
+  ['start_time', 'MIN(event_time) WHERE NOT is_replay_start'],
+  ['end_time', 'MAX(event_time) WHERE NOT is_replay_start'],
+  ['event_count', 'COUNT(@timestamp) WHERE NOT is_replay_start'],
+  ['replay_start_count', 'COUNT(*) WHERE is_replay_start'],
   ['crash_count', 'COUNT(*) WHERE is_crash'],
   ['exception_count', `COUNT(${EXCEPTION_TYPE_FIELD})`],
   ['native_crash_count', 'COUNT(*) WHERE is_native_crash'],
@@ -279,7 +289,8 @@ ${mobileSessionEvents('rebuild_from', 'changed_to')}
   AND ${SOURCE_SESSION_ID_FIELD} IN (${texts(sessionIdVariants(sessionIds))})
 | EVAL ${IOS_REPORT_EVALS.join(',\n       ')}
 | EVAL event = COALESCE(${OTEL_EVENT_NAME}, "")
-| EVAL is_crash = event IN (${texts(CRASH_EVENTS)}),
+| EVAL is_replay_start = event == ${escapeStringValue(EVENT_REPLAY_START)},
+       is_crash = event IN (${texts(CRASH_EVENTS)}),
        is_screen_view = COALESCE(${OTEL_SCOPE_NAME} == ${escapeStringValue(
          VIEW_CONTROLLER_SCOPE
        )}, false),

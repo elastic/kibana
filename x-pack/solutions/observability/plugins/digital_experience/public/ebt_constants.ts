@@ -196,6 +196,7 @@ export const MOBILE_CRASHES_EBT_ELEMENTS = {
   CRASH_GROUP: 'mobileCrashGroup',
   OPEN_SESSION: 'mobileCrashOpenSession',
   KIND_TOGGLE: 'mobileCrashKindToggle',
+  REPLAY: 'mobileCrashReplay',
 } as const;
 
 export const MOBILE_NETWORK_EBT_ELEMENTS = {

@@ -95,7 +95,7 @@ describe('getCrashGroup', () => {
       return esqlResponse(isEvents(query) ? EVENTS : []);
     });
     const requests = () => client.esql.query.mock.calls.map(([request]) => request);
-    return { esClient, requests };
+    return { client, esClient, requests };
   };
 
   const getDetail = (esClient: ReturnType<typeof setup>['esClient'], kind?: 'freezes') =>
@@ -413,5 +413,35 @@ describe('getCrashGroup', () => {
     expect(filters).toContain('{"term":{"service.name":"ride-ios"}}');
     expect(filters).toContain('{"terms":{"os.name":["iOS"]}}');
     expect(filters).toContain('{"terms":{"release":["8.5.0"]}}');
+  });
+
+  it('includes replay context when the crashed session has a replay recording', async () => {
+    const { client, esClient } = setup();
+    const replayStartMs = Date.parse(CRASH_TIME) - 12_000;
+    client.search.mockResolvedValue({
+      body: {
+        _shards: { total: 1, successful: 1, skipped: 0, failed: 0 },
+        timed_out: false,
+        hits: {
+          hits: [
+            {
+              _index: 'logs-rum.replay.otel-default',
+              fields: { '@timestamp': [new Date(replayStartMs).toISOString()] },
+            },
+          ],
+        },
+      },
+    } as never);
+
+    const detail = await getCrashGroup({
+      esClient,
+      indices: LOCAL_INDICES,
+      filters: { serviceName: 'trailmap-android' },
+      fingerprint: FINGERPRINT,
+      start: START,
+      end: END,
+    });
+
+    expect(detail.replay).toEqual({ offsetMs: 12_000, cluster: undefined });
   });
 });

@@ -7,7 +7,9 @@
 
 import { useCallback, useEffect, useRef } from 'react';
 import { MIN_PLAYABLE_EVENTS } from '../model/playable_events';
+import { isVideoRecording } from '../model/video_events';
 import type { ReplayEvent } from '../types';
+import { createVideoSessionFactory } from '../video/video_replayer_session';
 import { createRrwebSessionFactory } from './replayer_session';
 import { loadRrweb } from './load_rrweb';
 import type { ReplayerSession, ReplayerSessionCallbacks, ReplayerSessionFactory } from './types';
@@ -54,7 +56,7 @@ export const useReplayerSession = ({
   callbacks,
   onSession,
   onError,
-  loadSessionFactory = loadRrwebSessionFactory,
+  loadSessionFactory,
 }: UseReplayerSessionArgs): UseReplayerSessionResult => {
   const pending = useRef<ReplayEvent[]>([]);
   const sessionRef = useRef<ReplayerSession>();
@@ -82,10 +84,21 @@ export const useReplayerSession = ({
     let cancelled = false;
     let created: ReplayerSession | undefined;
 
-    latest.current
-      .loadSessionFactory()
+    const resolveFactory = (): Promise<ReplayerSessionFactory> => {
+      if (latest.current.loadSessionFactory) {
+        return latest.current.loadSessionFactory();
+      }
+      if (isVideoRecording(pending.current)) {
+        return Promise.resolve(createVideoSessionFactory());
+      }
+      return loadRrwebSessionFactory();
+    };
+
+    resolveFactory()
       .then((factory) => {
-        if (cancelled || pending.current.length < MIN_PLAYABLE_EVENTS) {
+        const hasEnoughEvents =
+          isVideoRecording(pending.current) || pending.current.length >= MIN_PLAYABLE_EVENTS;
+        if (cancelled || !hasEnoughEvents) {
           return;
         }
         const initialEvents = pending.current;

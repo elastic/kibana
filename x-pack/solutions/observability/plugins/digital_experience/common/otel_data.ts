@@ -160,6 +160,9 @@ export const REPLAY_SEQUENCE = 'elastic.replay.sequence';
 export const REPLAY_CHUNK_INDEX = 'elastic.replay.chunk.index';
 export const REPLAY_CHUNK_COUNT = 'elastic.replay.chunk.count';
 export const REPLAY_PACKED = 'elastic.replay.packed';
+export const REPLAY_FORMAT = 'elastic.replay.format';
+export const REPLAY_EVENT_TYPE = 'elastic.replay.event.type';
+export const REPLAY_FORMAT_MP4_H264 = 'mp4/h264';
 export const BROWSER_TAB_ID = 'browser.tab.id';
 
 /**

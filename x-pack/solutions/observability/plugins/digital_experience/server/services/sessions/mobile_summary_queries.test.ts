@@ -46,6 +46,12 @@ describe('mobileSessionEvents', () => {
     expect(mobileSessionEvents('changed_from', 'changed_to')).toContain(LATE_CRASH);
   });
 
+  it('excludes session replay event payloads while keeping replay start records', () => {
+    const events = mobileSessionEvents('changed_from', 'changed_to');
+    expect(events).toContain('(event_name IS NULL OR event_name != "elastic.replay.event")');
+    expect(events).not.toContain('elastic.replay.start');
+  });
+
   it('finds the changed sessions with the same filter', () => {
     const { query } = changedSessionIdsQuery(WINDOW, FULL_HASH_RANGE, mobileSessionEvents);
 
@@ -66,6 +72,9 @@ describe('mobileSessionSummaryQuery', () => {
       'BY service = resource.attributes.service.name, session = TO_LOWER(attributes.session.id)'
     );
     expect(query).toContain('LIMIT 10000');
+    expect(query).toContain('is_replay_start = event == "elastic.replay.start"');
+    expect(query).toContain('event_count = COUNT(@timestamp) WHERE NOT is_replay_start');
+    expect(query).toContain('replay_start_count = COUNT(*) WHERE is_replay_start');
     expect(params).toEqual([
       { rebuild_from: REBUILD.rebuildFrom },
       { changed_to: REBUILD.changedTo },

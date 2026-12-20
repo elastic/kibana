@@ -9,7 +9,7 @@
 
 import type { OtelScope } from '../otel_logs';
 import { EVENT_APP_CRASH } from '../edot_shared/constants';
-import type { EdotLog } from '../edot_shared/edot_log';
+import { EdotLog } from '../edot_shared/edot_log';
 import { ERROR_KIND_ANR } from '../edot_shared/proposed_signals';
 import {
   EdotReactNativeClientBase,
@@ -29,6 +29,14 @@ import {
 const HTTP_SCOPE: OtelScope = { name: 'io.opentelemetry.okhttp-3.0', version: '2.31.1-alpha' };
 const CRASH_SCOPE: OtelScope = { name: 'co.elastic.otel.android.instrumentation.crash' };
 const ANR_SCOPE: OtelScope = { name: 'co.elastic.otel.android.instrumentation.anr' };
+
+/** Shared RUM session replay data stream (`logs-rum.replay.otel-*`). */
+export const ANDROID_REPLAY_INDEX = 'logs-rum.replay.otel-default';
+/** Instrumentation scope emitted by `co.elastic.otel.android` replay module (PR #1017). */
+export const ANDROID_REPLAY_SCOPE_NAME = 'co.elastic.otel.android.instrumentation.replay';
+export const ANDROID_REPLAY_FORMAT_MP4_H264 = 'mp4/h264';
+/** Video segment custom event type (`Mp4VideoSink.VIDEO_EVENT_TYPE = 5L`, matches rrweb Custom). */
+export const ANDROID_REPLAY_VIDEO_EVENT_TYPE = 5;
 
 // `URL` drops the port when it is the default one of these schemes
 const DEFAULT_PORTS: Readonly<Record<string, number>> = {
@@ -226,5 +234,79 @@ export class EdotAndroidClient extends EdotReactNativeClientBase {
       },
       options
     );
+  }
+
+  private replayLog(eventName: string, attributes: Record<string, unknown>): EdotLog {
+    const distroVersion = this.resourceAttributes['telemetry.distro.version'];
+    return new EdotLog({ _index: ANDROID_REPLAY_INDEX })
+      .eventName(eventName)
+      .scope({
+        name: ANDROID_REPLAY_SCOPE_NAME,
+        ...(typeof distroVersion === 'string' ? { version: distroVersion } : {}),
+      })
+      .addResourceAttributes(this.resourceAttributes)
+      .addAttributes({ ...this.logAttributes, ...attributes });
+  }
+
+  /**
+   * Emits `elastic.replay.start` when an Android B2 replay segment begins (PR #1017
+   * `ReplayLogEmitter.emitSegmentStart`).
+   */
+  replayStart({
+    segmentId,
+    trigger,
+    format = ANDROID_REPLAY_FORMAT_MP4_H264,
+    screenName,
+  }: {
+    segmentId: string;
+    trigger: 'sampled' | 'error';
+    format?: string;
+    screenName?: string;
+  }): EdotLog {
+    return this.replayLog('elastic.replay.start', {
+      'elastic.replay.segment.id': segmentId,
+      'elastic.replay.trigger': trigger,
+      'elastic.replay.format': format,
+      ...(screenName ? { 'screen.name': screenName } : {}),
+    });
+  }
+
+  /**
+   * Emits one `elastic.replay.event` record (or one UTF-8 chunk of a large envelope), matching
+   * PR #1017 `ReplayLogEmitter.emitEvent`.
+   */
+  replayEvent({
+    segmentId,
+    sequence,
+    eventType = ANDROID_REPLAY_VIDEO_EVENT_TYPE,
+    format = ANDROID_REPLAY_FORMAT_MP4_H264,
+    body,
+    screenName,
+    chunk,
+    packed = false,
+  }: {
+    segmentId: string;
+    sequence: number;
+    eventType?: number;
+    format?: string;
+    body: string;
+    screenName?: string;
+    chunk?: { index: number; count: number };
+    packed?: boolean;
+  }): EdotLog {
+    return this.replayLog('elastic.replay.event', {
+      'elastic.replay.segment.id': segmentId,
+      'elastic.replay.sequence': sequence,
+      'elastic.replay.event.type': eventType,
+      'elastic.replay.format': format,
+      ...(screenName ? { 'screen.name': screenName } : {}),
+      ...(chunk
+        ? {
+            'elastic.replay.chunk.index': chunk.index,
+            'elastic.replay.chunk.count': chunk.count,
+          }
+        : {}),
+      ...(packed ? { 'elastic.replay.packed': true } : {}),
+    }).message(body);
   }
 }

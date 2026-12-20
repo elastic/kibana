@@ -488,4 +488,54 @@ describe('getSessionReplayEvents', () => {
     ).rejects.toThrow(InvalidReplayCursorError);
     expect(client.search).not.toHaveBeenCalled();
   });
+
+  it('reassembles Android B2 mp4/h264 video segment events without a browser tab id', async () => {
+    const videoEvent = {
+      type: 5,
+      timestamp: 1_700_000_000_000,
+      data: {
+        tag: 'video',
+        payload: {
+          mime: 'video/mp4',
+          codecs: 'avc1.42E01E',
+          width: 540,
+          height: 1200,
+          startTimestamp: 1_700_000_000_000,
+          endTimestamp: 1_700_000_015_000,
+          frameCount: 15,
+          data: 'AAAAIGZ0eXBpc29t',
+        },
+      },
+    };
+    const json = JSON.stringify(videoEvent);
+    const { client, read } = setup();
+    read([
+      tabResponse(undefined),
+      response([
+        record({
+          sequence: 0,
+          event: videoEvent,
+          body: json.slice(0, 60),
+          chunk: { index: 0, count: 2 },
+        }),
+        record({
+          sequence: 0,
+          event: videoEvent,
+          body: json.slice(60),
+          chunk: { index: 1, count: 2 },
+        }),
+      ]),
+    ]);
+
+    const page = await getSessionReplayEvents(client, {
+      serviceName: 'trailmap-android',
+      sessionId: 'android-session-1',
+      indices: LOCAL_INDICES,
+    });
+
+    expect(page.events).toEqual([videoEvent]);
+    expect(page.nextCursor).toBeUndefined();
+    const [, eventsRequest] = client.search.mock.calls.map(([request]) => request);
+    expect(JSON.stringify(eventsRequest)).not.toContain('browser.tab.id');
+  });
 });

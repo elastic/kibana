@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   EuiBadge,
   EuiButton,
@@ -28,7 +28,11 @@ import { getEbtProps } from '@kbn/ebt-click';
 import { KbnInfoCallout, KbnWarningCallout } from '@kbn/ui-callout';
 import type { CrashGroupKind } from '../../../../common/mobile/crash_groups';
 import { SESSIONS_MAX_SESSION_MS } from '../../../../common/sessions';
-import type { MobileCrash, MobileCrashGroup } from '../../../../common/types/mobile';
+import type {
+  MobileCrash,
+  MobileCrashGroup,
+  MobileCrashReplay,
+} from '../../../../common/types/mobile';
 import { LoadErrorPrompt } from '../../../components/load_error_prompt';
 import {
   DIGITAL_EXPERIENCE_EBT_ACTIONS,
@@ -44,6 +48,7 @@ import {
   newInReleaseLabel,
 } from '../../../labels';
 import { mobileSessionDiscoverEsql } from '../../../../common/mobile/discover';
+import { SessionReplay } from '../../session_detail/components/session_replay';
 import { sessionTimeRange } from '../../session_detail/utils/session_discover';
 import { formatDurationMs } from '../../../utils/format_duration';
 import { CrashBreakdowns } from './crash_breakdowns';
@@ -53,6 +58,9 @@ import { useMobileCrashGroup } from './use_mobile_crash_group';
 
 /** Room for the breakdowns side by side and the timeline's columns. */
 const MIN_FLYOUT_WIDTH = 480;
+
+/** Lead-in before the crash timestamp so the viewer sees the actions leading up to it. */
+const REPLAY_LEAD_IN_MS = 5_000;
 
 const RELEASE_LABEL = i18n.translate('xpack.digitalExperience.mobile.crashes.flyout.release', {
   defaultMessage: 'App version',
@@ -157,6 +165,66 @@ function OpenSessionButton({
     </EuiButton>
   );
   return disabledReason ? <EuiToolTip content={disabledReason}>{button}</EuiToolTip> : button;
+}
+
+function MobileCrashReplayToggle({
+  serviceName,
+  sessionId,
+  crashTime,
+  replay,
+  markerLabel,
+}: {
+  serviceName: string;
+  sessionId: string;
+  crashTime: string;
+  replay: MobileCrashReplay;
+  markerLabel: string;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <>
+      <EuiButton
+        size="s"
+        iconType={expanded ? 'chevronSingleUp' : 'play'}
+        aria-expanded={expanded}
+        onClick={() => setExpanded((open) => !open)}
+        data-test-subj="digitalExperienceMobileCrashReplayToggle"
+        {...getEbtProps({
+          action: expanded
+            ? DIGITAL_EXPERIENCE_EBT_ACTIONS.HIDE_REPLAY
+            : DIGITAL_EXPERIENCE_EBT_ACTIONS.PLAY_REPLAY,
+          element: MOBILE_CRASHES_EBT_ELEMENTS.REPLAY,
+        })}
+      >
+        {expanded
+          ? i18n.translate('xpack.digitalExperience.mobile.crashes.flyout.hideReplay', {
+              defaultMessage: 'Hide session replay',
+            })
+          : i18n.translate('xpack.digitalExperience.mobile.crashes.flyout.showReplay', {
+              defaultMessage: 'Show session replay',
+            })}
+      </EuiButton>
+      {expanded && (
+        <>
+          <EuiSpacer size="s" />
+          <SessionReplay
+            serviceName={serviceName}
+            sessionId={sessionId}
+            cluster={replay.cluster}
+            initialOffsetMs={Math.max(0, replay.offsetMs - REPLAY_LEAD_IN_MS)}
+            markers={[
+              {
+                id: 'mobile-crash',
+                kind: 'error',
+                timestamp: Date.parse(crashTime),
+                label: markerLabel,
+              },
+            ]}
+          />
+        </>
+      )}
+    </>
+  );
 }
 
 /**
@@ -297,6 +365,24 @@ export function MobileCrashFlyout({
           crash={latestCrash}
           noSessionTooltip={labels.noSessionTooltip}
         />
+        {detail.replay && latestCrash.sessionId && (
+          <>
+            <EuiSpacer size="m" />
+            <MobileCrashReplayToggle
+              key={JSON.stringify([
+                serviceName,
+                latestCrash.sessionId,
+                detail.replay.cluster,
+                latestCrash.time,
+              ])}
+              serviceName={serviceName}
+              sessionId={latestCrash.sessionId}
+              crashTime={latestCrash.time}
+              replay={detail.replay}
+              markerLabel={title}
+            />
+          </>
+        )}
         <EuiSpacer size="l" />
         <SectionTitle title={labels.stacktrace} />
         <EuiSpacer size="s" />

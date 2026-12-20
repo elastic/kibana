@@ -97,6 +97,7 @@ export const toMobileSessionDocuments = (rows: EsqlRow[]): MobileSessionDocument
         end_time: endTime,
         duration_ms: Number.isFinite(durationMs) ? durationMs : 0,
         event_count: numberOr(row.event_count, 0),
+        has_replay: numberOr(row.replay_start_count, 0) > 0,
         crash_count: numberOr(row.crash_count, 0),
         exception_count: numberOr(row.exception_count, 0),
         native_crash_count: numberOr(row.native_crash_count, 0),

@@ -11,8 +11,9 @@ import {
   isUserActivityEvent,
   parseReplayEvents,
 } from '../model/replay_event_guards';
+import { isVideoReplayEvent } from '../model/video_events';
 import { MIN_PLAYABLE_EVENTS, sortByTimestamp } from '../model/playable_events';
-import { TimelineIndex } from '../model/timeline_index';
+import { TimelineIndex, type ActiveSpan } from '../model/timeline_index';
 import type { ReplayCursor, ReplayEvent, ReplayEventsLoader } from '../types';
 
 /** Events loaded before the user is asked whether to keep loading, and again after each agreement. */
@@ -62,6 +63,7 @@ export class ReplayEventsLoop {
   private playableCount = 0;
   private hasMeta = false;
   private hasSnapshot = false;
+  private hasVideo = false;
   private nextThreshold: number;
 
   constructor(private readonly options: ReplayEventsLoopOptions) {
@@ -88,7 +90,10 @@ export class ReplayEventsLoop {
   }
 
   private get hasPlayablePrefix(): boolean {
-    return this.playableCount >= MIN_PLAYABLE_EVENTS && this.hasMeta && this.hasSnapshot;
+    return (
+      this.hasVideo ||
+      (this.playableCount >= MIN_PLAYABLE_EVENTS && this.hasMeta && this.hasSnapshot)
+    );
   }
 
   private get aborted(): boolean {
@@ -142,10 +147,24 @@ export class ReplayEventsLoop {
     this.playableCount += events.length;
     this.hasMeta = this.hasMeta || events.some(isMetaEvent);
     this.hasSnapshot = this.hasSnapshot || events.some(isFullSnapshotEvent);
-    this.index.add(
-      events.map(({ timestamp }) => timestamp),
-      events.filter(isUserActivityEvent).map(({ timestamp }) => timestamp)
-    );
+    const timestamps: number[] = [];
+    const activityTimestamps: number[] = [];
+    const activeSpans: ActiveSpan[] = [];
+    for (const event of events) {
+      if (isVideoReplayEvent(event)) {
+        this.hasVideo = true;
+        const { startTimestamp, endTimestamp } = event.data.payload;
+        // Include both bounds so TimelineIndex duration covers the full clip even for 1-segment recordings.
+        timestamps.push(startTimestamp, endTimestamp);
+        activeSpans.push({ start: startTimestamp, end: endTimestamp });
+      } else {
+        timestamps.push(event.timestamp);
+        if (isUserActivityEvent(event)) {
+          activityTimestamps.push(event.timestamp);
+        }
+      }
+    }
+    this.index.add(timestamps, activityTimestamps, activeSpans);
 
     const start = this.index.startTimestamp;
     const end = this.index.endTimestamp;

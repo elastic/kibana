@@ -6,15 +6,22 @@
  */
 
 import { isFullSnapshotEvent, isMetaEvent } from '../model/replay_event_guards';
+import { isVideoReplayEvent } from '../model/video_events';
 import type { ReplayEvent, ReplayThumbnailSnapshot } from '../types';
 
 /**
- * Picks what a thumbnail needs from the start of a recording: the recorded viewport and the first
- * full snapshot. Returns `undefined` when either is missing, so a host can show a placeholder.
+ * Picks what a thumbnail needs from the start of a recording: either the first video segment of an
+ * Android B2 recording, or the recorded viewport and first full snapshot of an rrweb recording.
+ * Returns `undefined` when neither is present, so a host can show a placeholder.
  */
 export const extractThumbnailSnapshot = (
   events: readonly ReplayEvent[]
 ): ReplayThumbnailSnapshot | undefined => {
+  const videoEvent = events.find(isVideoReplayEvent);
+  if (videoEvent) {
+    const { width, height } = videoEvent.data.payload;
+    return { viewport: { width, height }, videoEvent };
+  }
   const meta = events.find(isMetaEvent);
   const fullSnapshot = events.find(isFullSnapshotEvent);
   if (!meta || !fullSnapshot) {

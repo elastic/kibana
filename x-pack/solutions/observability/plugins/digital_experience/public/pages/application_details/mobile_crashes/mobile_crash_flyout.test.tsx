@@ -25,6 +25,15 @@ import { useMobileCrashGroup, type MobileCrashGroupState } from './use_mobile_cr
 jest.mock('../../../hooks/use_kibana_services');
 jest.mock('../../../hooks/use_discover_href');
 jest.mock('./use_mobile_crash_group');
+jest.mock('../../session_detail/components/session_replay', () => ({
+  SessionReplay: jest.fn(({ sessionId, initialOffsetMs }) => (
+    <div
+      data-test-subj="mockSessionReplay"
+      data-session-id={sessionId}
+      data-initial-offset-ms={initialOffsetMs}
+    />
+  )),
+}));
 
 const CRASH_TIME = '2021-01-18T12:30:00.000Z';
 
@@ -486,5 +495,25 @@ describe('MobileCrashFlyout', () => {
 
     fireEvent.click(screen.getByTestId('euiFlyoutCloseButton'));
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('toggles session replay when the crashed mobile session has a replay recording', () => {
+    mockDetail({
+      detail: {
+        ...DETAIL,
+        replay: { offsetMs: 12_000, cluster: undefined },
+      },
+    });
+    renderFlyout();
+
+    const toggle = screen.getByTestId('digitalExperienceMobileCrashReplayToggle');
+    expect(toggle).toHaveTextContent('Show session replay');
+    expect(screen.queryByTestId('mockSessionReplay')).not.toBeInTheDocument();
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveTextContent('Hide session replay');
+    const replay = screen.getByTestId('mockSessionReplay');
+    expect(replay).toHaveAttribute('data-session-id', LATEST_CRASH.sessionId);
+    expect(replay).toHaveAttribute('data-initial-offset-ms', '7000');
   });
 });

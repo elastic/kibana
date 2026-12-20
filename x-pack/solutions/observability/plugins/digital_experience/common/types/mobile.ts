@@ -372,6 +372,14 @@ export interface MobileCrash {
   fatal: boolean | null;
 }
 
+/** Where the latest crash sits in its session's replay recording, when one exists. */
+export interface MobileCrashReplay {
+  /** Milliseconds from the start of the recording to the crash. */
+  offsetMs: number;
+  /** Remote cluster alias when the recording lives on a remote cluster. */
+  cluster?: string;
+}
+
 export interface MobileCrashGroupDetailResponse {
   /** `null` when the group has no crash in the range and filters. */
   latestCrash: MobileCrash | null;
@@ -380,6 +388,8 @@ export interface MobileCrashGroupDetailResponse {
   deviceModels: CrashBreakdown;
   /** The latest crash's session up to the crash, oldest first; empty without a session. */
   beforeCrash: SessionTimelineEvent[];
+  /** Replay context of the latest crash's session, when a recording exists. */
+  replay?: MobileCrashReplay;
   /** Whether the user can't read every OTel logs and traces index, so events may be missing. */
   isPartial: boolean;
 }

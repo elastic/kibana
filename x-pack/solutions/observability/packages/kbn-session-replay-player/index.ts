@@ -9,6 +9,12 @@ import { lazy } from 'react';
 
 export { deriveReplayMarkers } from './src/model/derive_markers';
 export { parseReplayEvents } from './src/model/replay_event_guards';
+export {
+  isVideoRecording,
+  isVideoReplayEvent,
+  type VideoReplayEvent,
+  type VideoReplayPayload,
+} from './src/model/video_events';
 export { extractThumbnailSnapshot } from './src/thumbnail/extract_thumbnail_snapshot';
 export type {
   ReplayCursor,
