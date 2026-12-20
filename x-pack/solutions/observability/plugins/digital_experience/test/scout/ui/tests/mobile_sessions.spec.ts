@@ -49,7 +49,8 @@ test.describe('Digital Experience mobile sessions', { tag: DIGITAL_EXPERIENCE_TA
     });
 
     await test.step('narrows the list to the crashed sessions, kept in the URL across a reload', async () => {
-      await digitalExperience.mobileSessionsIssue('crashes').check();
+      await digitalExperience.mobileSessionsTile('crashes').click();
+      await expect(digitalExperience.mobileSessionsIssue('crashes')).toBeChecked();
 
       await expect(page).toHaveURL(/withCrashes=true/);
       await expect(digitalExperience.mobileSessionRows).not.toHaveCount(0);
@@ -66,7 +67,8 @@ test.describe('Digital Experience mobile sessions', { tag: DIGITAL_EXPERIENCE_TA
         SUMMARIES_EXPECTED.sessions
       );
 
-      await digitalExperience.mobileSessionsIssue('crashes').uncheck();
+      await digitalExperience.mobileSessionsTile('crashes').click();
+      await expect(digitalExperience.mobileSessionsIssue('crashes')).not.toBeChecked();
       await expect(digitalExperience.mobileSessionRows).toHaveCount(SUMMARIES_EXPECTED.sessions);
     });
 

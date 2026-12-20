@@ -524,6 +524,11 @@ export class DigitalExperiencePage {
     await this.page.goto(this.kbnUrl.get(`${APP_PATH}/${serviceName}/sessions?${search}`));
   }
 
+  /** An issue tile of the mobile Sessions tab, e.g. `crashes`: a click anywhere on it toggles it. */
+  mobileSessionsTile(issue: 'crashes' | 'freezes' | 'errors' | 'failedRequests'): Locator {
+    return this.page.getByTestId(`digitalExperienceMobileSessionsTile-${issue}`);
+  }
+
   /** The checkbox of an issue tile of the mobile Sessions tab, e.g. `crashes`. */
   mobileSessionsIssue(issue: 'crashes' | 'freezes' | 'errors' | 'failedRequests'): Locator {
     return this.page.getByTestId(`digitalExperienceMobileSessionsIssue-${issue}`);
