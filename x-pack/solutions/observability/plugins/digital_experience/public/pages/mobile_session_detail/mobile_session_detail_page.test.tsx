@@ -15,6 +15,8 @@ import { useRouteBreadcrumb } from '../../breadcrumbs/use_route_breadcrumb';
 import { useApplicationLinks } from '../../hooks/use_application_links';
 import { useDigitalExperienceParams } from '../../hooks/use_digital_experience_params';
 import { useDiscoverHref } from '../../hooks/use_discover_href';
+import { useIndices } from '../../hooks/use_indices';
+import { useProjectRouting } from '../../hooks/use_project_routing';
 import { useKibanaServices } from '../../hooks/use_kibana_services';
 import { useTimeRange } from '../../hooks/use_time_range';
 import { useTraceDiscoverHref, useTraceHref } from '../../hooks/use_trace_href';
@@ -26,6 +28,8 @@ jest.mock('../../breadcrumbs/use_route_breadcrumb');
 jest.mock('../../hooks/use_application_links');
 jest.mock('../../hooks/use_digital_experience_params');
 jest.mock('../../hooks/use_discover_href');
+jest.mock('../../hooks/use_indices');
+jest.mock('../../hooks/use_project_routing');
 jest.mock('../../hooks/use_kibana_services');
 jest.mock('../../hooks/use_time_range');
 jest.mock('../../hooks/use_trace_href');
@@ -190,6 +194,10 @@ describe('MobileSessionDetailPage', () => {
       crashesGroupHref: (fp: string) => `/crashes?crashGroup=${fp}`,
     } as unknown as ReturnType<typeof useApplicationLinks>);
     jest.mocked(useDiscoverHref).mockReturnValue('/app/discover#/session');
+    jest.mocked(useIndices).mockReturnValue({
+      isCrossProjectSearch: false,
+    } as unknown as ReturnType<typeof useIndices>);
+    jest.mocked(useProjectRouting).mockReturnValue('_alias:_origin');
     jest.mocked(useTraceHref).mockReturnValue((traceId) => `/app/apm/trace/${traceId}`);
     jest
       .mocked(useTraceDiscoverHref)
@@ -221,6 +229,28 @@ describe('MobileSessionDetailPage', () => {
     );
     expect(screen.getByTestId('digitalExperienceMobileTraceNoBackend')).toHaveTextContent(
       'No backend spans'
+    );
+  });
+
+  it('opens Discover on the projects the session was read from under cross-project search', () => {
+    jest.mocked(useIndices).mockReturnValue({
+      isCrossProjectSearch: true,
+    } as unknown as ReturnType<typeof useIndices>);
+
+    renderPage();
+
+    expect(useDiscoverHref).toHaveBeenCalledWith(
+      expect.stringContaining('SET project_routing = "_alias:_origin"'),
+      expect.anything()
+    );
+  });
+
+  it('leaves the routing out of the Discover query without cross-project search', () => {
+    renderPage();
+
+    expect(useDiscoverHref).toHaveBeenCalledWith(
+      expect.not.stringContaining('project_routing'),
+      expect.anything()
     );
   });
 

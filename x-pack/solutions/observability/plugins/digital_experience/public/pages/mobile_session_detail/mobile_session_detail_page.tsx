@@ -31,6 +31,8 @@ import { useApplicationLinks } from '../../hooks/use_application_links';
 import { useDigitalExperienceParams } from '../../hooks/use_digital_experience_params';
 import { useDiscoverHref } from '../../hooks/use_discover_href';
 import { useFormatters } from '../../hooks/use_formatters';
+import { useIndices } from '../../hooks/use_indices';
+import { useProjectRouting } from '../../hooks/use_project_routing';
 import { useTimeRange } from '../../hooks/use_time_range';
 import { OPEN_IN_DISCOVER_LABEL, PLATFORM_LABELS } from '../../labels';
 import { shortSessionId } from '../../utils/describe_session';
@@ -70,9 +72,20 @@ export function MobileSessionDetailPage({
       });
 
   const sessionCluster = detail?.session.cluster ?? query.cluster;
+  // Under cross-project search the events were read from the space's projects, so Discover has to
+  // search the same ones rather than its own selection.
+  const { isCrossProjectSearch } = useIndices();
+  const spaceRouting = useProjectRouting();
+  const projectRouting = isCrossProjectSearch ? spaceRouting : undefined;
   const discoverEsql = useMemo(
-    () => mobileSessionDiscoverEsql({ serviceName, sessionId, cluster: sessionCluster }),
-    [serviceName, sessionId, sessionCluster]
+    () =>
+      mobileSessionDiscoverEsql({
+        serviceName,
+        sessionId,
+        cluster: sessionCluster,
+        projectRouting,
+      }),
+    [serviceName, sessionId, sessionCluster, projectRouting]
   );
   const discoverTimeRange = useMemo(() => {
     if (detail) {
