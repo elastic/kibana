@@ -6,19 +6,52 @@
  */
 
 import React from 'react';
-import { EuiSpacer } from '@elastic/eui';
+import { EuiFlexGroup, EuiFlexItem, EuiIcon, EuiSpacer, EuiText } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { KbnInfoCallout } from '@kbn/ui-callout';
-import { SESSIONS_LOOKBACK_DAYS, type SessionsStatus } from '../../../../common/sessions';
+import moment from 'moment-timezone';
+import {
+  SESSIONS_LOOKBACK_DAYS,
+  isWithinSessionsRetention,
+  type SessionsStatus,
+} from '../../../../common/sessions';
 import { useSessionsStatus } from '../../../application/sessions_status_provider';
 import { useFormatters } from '../../../hooks/use_formatters';
 import {
   EnableSessionsPrompt,
   SessionsFreshness,
-  SessionsRetentionCallout,
   SessionsStatusCallout,
   setUpByOthersText,
 } from '../../sessions/components/sessions_status_prompts';
+
+/**
+ * A line about how far back the summaries go. It is a hint under the toolbar, not a callout: it
+ * can show on every visit, and a block of its own would push the numbers down for a fact that
+ * only says where the data starts.
+ */
+function CoverageNote({
+  'data-test-subj': dataTestSubj,
+  children,
+}: {
+  'data-test-subj': string;
+  children: React.ReactNode;
+}) {
+  return (
+    <>
+      <EuiText size="xs" color="subdued" data-test-subj={dataTestSubj}>
+        <EuiFlexGroup gutterSize="xs" alignItems="flexStart" responsive={false}>
+          <EuiFlexItem grow={false}>
+            <EuiIcon type="info" size="s" aria-hidden={true} css={{ marginBlockStart: 2 }} />
+          </EuiFlexItem>
+          <EuiFlexItem>
+            <span>{children}</span>
+          </EuiFlexItem>
+        </EuiFlexGroup>
+      </EuiText>
+      <EuiSpacer size="s" />
+    </>
+  );
+}
 
 /**
  * What the mobile session summaries can't show: that they aren't set up, are being built, need
@@ -42,6 +75,9 @@ export function MobileSummariesCallout({
 
   const { installed, rebuilding, retentionDays, canEnable, canManage, autoEnable } = status;
   const isBuilt = installed && !rebuilding;
+  // A range that reaches back past the summaries has a previous period that does too, so that
+  // alone says there is nothing to compare with.
+  const isPastRetention = isBuilt && !isWithinSessionsRetention(rangeStart, retentionDays);
   const isHealthy =
     isBuilt && status.health === 'healthy' && !status.disabled && !status.apiKeyInvalid;
 
@@ -115,32 +151,41 @@ export function MobileSummariesCallout({
     <>
       {renderState()}
       {/* While building, the callout above already says the data may be missing. */}
-      {isBuilt && (
-        <SessionsRetentionCallout
-          retentionDays={retentionDays}
-          rangeStart={rangeStart}
-          formatters={formatters}
-        />
+      {isPastRetention && (
+        <CoverageNote data-test-subj="digitalExperienceSessionsRetention">
+          {i18n.translate('xpack.digitalExperience.sessions.status.retentionTitle', {
+            defaultMessage:
+              'Sessions are built from the last {days} days of data, so this time range may be missing sessions before {earliest}.',
+            values: {
+              days: retentionDays,
+              earliest: moment(Date.now() - retentionDays * 24 * 60 * 60 * 1000)
+                .tz(formatters.timeZone)
+                .format('lll'),
+            },
+          })}
+        </CoverageNote>
       )}
       {/* A lagging, failing or turned off task drops the comparison too, which the callout above explains. */}
-      {isHealthy && hasNoComparison && (
-        <>
-          <KbnInfoCallout
-            data-test-subj="digitalExperienceMobileSummariesNoComparison"
-            size="s"
-            title={i18n.translate('xpack.digitalExperience.mobile.summaries.noComparisonTitle', {
+      {isHealthy && hasNoComparison && !isPastRetention && (
+        <CoverageNote data-test-subj="digitalExperienceMobileSummariesNoComparison">
+          <strong>
+            {i18n.translate('xpack.digitalExperience.mobile.summaries.noComparisonTitle', {
               defaultMessage: 'No comparison available',
             })}
-            text={i18n.translate('xpack.digitalExperience.mobile.summaries.noComparisonText', {
-              defaultMessage:
-                'Mobile sessions cover the last {days} days and the previous period starts before that, so there is nothing to compare with.',
-              values: { days: retentionDays },
-            })}
-          />
-          <EuiSpacer size="m" />
+          </strong>{' '}
+          {i18n.translate('xpack.digitalExperience.mobile.summaries.noComparisonText', {
+            defaultMessage:
+              'Mobile sessions cover the last {days} days and the previous period starts before that, so there is nothing to compare with.',
+            values: { days: retentionDays },
+          })}
+        </CoverageNote>
+      )}
+      {isHealthy && status.summarizedUntil && (
+        <>
+          <SessionsFreshness status={status} formatters={formatters} />
+          <EuiSpacer size="s" />
         </>
       )}
-      {isHealthy && <SessionsFreshness status={status} formatters={formatters} />}
     </>
   );
 }

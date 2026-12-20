@@ -201,6 +201,24 @@ describe('MobileSummariesCallout', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('gives the cutoff without milliseconds', () => {
+    renderCallout(HEALTHY, { rangeStart: Date.now() - 60 * DAY_MS });
+
+    expect(screen.getByTestId('digitalExperienceSessionsRetention').textContent).not.toMatch(
+      /\d:\d\d:\d\d|\.\d{3}/
+    );
+  });
+
+  it('says it once when the range reaches back past the summaries and nothing was compared', () => {
+    // The previous period of such a range starts before the summaries too, so the first note says it.
+    renderCallout(HEALTHY, { rangeStart: Date.now() - 60 * DAY_MS, hasNoComparison: true });
+
+    expect(screen.getByTestId('digitalExperienceSessionsRetention')).toBeVisible();
+    expect(
+      screen.queryByTestId('digitalExperienceMobileSummariesNoComparison')
+    ).not.toBeInTheDocument();
+  });
+
   it('says the previous period starts before the days the summaries cover when the KPIs compared nothing', () => {
     // 8 days of summaries: a 7 day range's previous period starts 14 days back.
     renderCallout({ ...HEALTHY, retentionDays: 8 }, { hasNoComparison: true });
