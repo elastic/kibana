@@ -10,6 +10,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import { emptyFrustration } from '../../../../common/frustration';
+import type { ApdexThreshold } from '../../../../common/apdex';
 import { emptyWebVitals, type SessionSummary } from '../../../../common/sessions';
 import { createFormatters } from '../../../hooks/use_formatters';
 import { createUiSettingsMock } from '../../../test_utils/ui_settings_mock';
@@ -51,6 +52,7 @@ const SESSION: SessionSummary = {
   userAgent: { browser: 'Chrome', browserVersion: '130', os: 'macOS', device: null },
   geo: { countryIso: 'NL', region: null, city: 'Amsterdam' },
   webVitals: emptyWebVitals(),
+  experience: 'good',
 };
 
 const DEFAULT_COLUMNS = new Set(
@@ -67,9 +69,12 @@ const renderTable = (
   {
     visibleColumns = DEFAULT_COLUMNS,
     sessions = [SESSION],
+    apdexThreshold = { thresholdMs: 3000, isDefault: true },
   }: {
     visibleColumns?: ReadonlySet<SessionsOptionalColumnId>;
     sessions?: SessionSummary[];
+    /** `null` before the list answers, so the T is unknown. */
+    apdexThreshold?: ApdexThreshold | null;
   } = {}
 ) =>
   render(
@@ -85,6 +90,7 @@ const renderTable = (
       onOpenSession={onOpenSession}
       onVisibleColumnsChange={jest.fn()}
       onChange={onChange}
+      apdexThreshold={apdexThreshold ?? undefined}
     />,
     {
       wrapper: ({ children }) => (
@@ -314,8 +320,54 @@ describe('SessionsTable rows', () => {
     );
   });
 
-  it('shows time, issues and replay by default, and the rest on request', () => {
-    expect([...DEFAULT_COLUMNS]).toEqual(['duration', 'issues', 'replay']);
+  it('shows time, experience, issues and replay by default, and the rest on request', () => {
+    expect([...DEFAULT_COLUMNS]).toEqual(['duration', 'experience', 'issues', 'replay']);
+  });
+});
+
+describe('SessionsTable Experience column', () => {
+  it('shows after Time, visible by default, with the web rule and the default T in its header', () => {
+    renderTable();
+
+    const headers = within(screen.getByTestId('digitalExperienceSessionsTable'))
+      .getAllByRole('columnheader')
+      .map((header) => header.textContent);
+    expect(headers.findIndex((text) => text?.startsWith('Experience'))).toBe(
+      headers.findIndex((text) => text?.startsWith('Time')) + 1
+    );
+
+    fireEvent.click(screen.getByTestId('digitalExperienceWebRatingInfo'));
+    expect(screen.getByTestId('digitalExperienceWebRatingInfoContent')).toHaveTextContent(
+      'a page load time (p75) above 3 s'
+    );
+  });
+
+  it('explains no rule until the T the sessions were rated with is known', () => {
+    renderTable({}, { apdexThreshold: null });
+
+    expect(screen.queryByTestId('digitalExperienceWebRatingInfo')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['good', 'Good'],
+    ['tolerating', 'Tolerating'],
+    ['frustrated', 'Frustrated'],
+  ] as const)('shows a %s session as %s', (experience, label) => {
+    renderTable({}, { sessions: [{ ...SESSION, experience }] });
+
+    expect(
+      screen.getByTestId(`digitalExperienceSessionExperience-${experience}`)
+    ).toHaveTextContent(label);
+  });
+
+  it('is not sortable', () => {
+    renderTable();
+
+    expect(
+      within(screen.getByTestId('digitalExperienceSessionsTable')).queryByRole('button', {
+        name: /^Experience/,
+      })
+    ).not.toBeInTheDocument();
   });
 });
 

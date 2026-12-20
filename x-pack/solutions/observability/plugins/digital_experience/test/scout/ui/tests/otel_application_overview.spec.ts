@@ -8,6 +8,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Locator, ScoutPage } from '@kbn/scout-oblt';
 import { expect } from '@kbn/scout-oblt/ui';
+import { SCORED_SESSIONS_TIME_RANGE } from '../../common/fixtures/sessions_data';
 import { JS_ERROR_APP, JS_ERROR_TIME_RANGE } from '../../common/fixtures/js_error_data';
 import { test, testData } from '../fixtures';
 import { DIGITAL_EXPERIENCE_TAGS } from '../../tags';
@@ -61,6 +62,65 @@ test.describe(
       // the map's panel lists the countries beside the map.
       await expect(digitalExperience.otelOverviewCountries).toContainText('Germany');
       await expect(digitalExperience.otelOverviewTopClicks).toContainText('#add-to-cart');
+    });
+
+    test('shows the Session Apdex tile, with its target and no page-load Apdex, and lets a user with the privilege change its target', async ({
+      browserAuth,
+      kbnClient,
+      pageObjects: { digitalExperience },
+    }) => {
+      // Changing T needs the privilege to edit the settings: the viewer only reads them.
+      await browserAuth.loginAsAdmin();
+      const thresholdPath = `/internal/digital_experience/applications/${testData.OTEL_APPS.shop}/apdex_threshold`;
+      try {
+        // The sessions are summarized from the last day, so the 2021 range of the events can't be rated.
+        await digitalExperience.gotoApplication(testData.OTEL_APPS.shop, {
+          ...SCORED_SESSIONS_TIME_RANGE,
+          source: 'otel',
+        });
+
+        await test.step('shows the Session Apdex with the default target and its trend', async () => {
+          await expect(digitalExperience.otelOverviewExperienceScore).toContainText(/\d\.\d{2}/);
+          // The Apdex of the page loads is per page, in Top pages: the tile has none.
+          await expect(digitalExperience.otelOverviewExperienceScore).not.toContainText(
+            'page loads'
+          );
+          await expect(digitalExperience.otelOverviewApdexThreshold).toHaveText(
+            'T = 3 s (default)'
+          );
+          await expect(digitalExperience.otelOverviewExperienceScoreTrend).toContainText(
+            'Session Apdex'
+          );
+        });
+
+        await test.step('names the new target once it is changed to 2 s', async () => {
+          await digitalExperience.apdexThresholdEdit.click();
+          await digitalExperience.apdexThresholdInput.fill('2');
+          await digitalExperience.apdexThresholdSave.click();
+
+          await expect(digitalExperience.otelOverviewApdexThreshold).toHaveText('T = 2 s');
+          await expect(digitalExperience.otelOverviewExperienceScore).toContainText(/\d\.\d{2}/);
+          await expect(digitalExperience.otelOverviewExperienceScoreTrend).toContainText('T = 2 s');
+        });
+
+        await test.step('shows the Apdex of the top pages', async () => {
+          await digitalExperience.gotoApplication(testData.OTEL_APPS.shop, {
+            ...testData.TIME_RANGE,
+            source: 'otel',
+          });
+
+          await expect(digitalExperience.otelOverviewTopPages).toContainText('Apdex');
+          // The page loads of /products took 1.2 s, within both the default T of 3 s and 2 s.
+          await expect(digitalExperience.topPageApdexOf('/products')).toHaveText('1.00');
+        });
+      } finally {
+        await kbnClient.request({
+          method: 'PUT',
+          path: thresholdPath,
+          headers: { 'x-elastic-internal-origin': 'kibana' },
+          body: { thresholdMs: null },
+        });
+      }
     });
 
     test('lists the frustrated elements, linking to the sessions that hit them', async ({

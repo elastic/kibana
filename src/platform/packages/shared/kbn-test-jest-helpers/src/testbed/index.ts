@@ -8,12 +8,4 @@
  */
 
 export { registerTestBed } from './testbed';
-export type {
-  TestBed,
-  TestBedConfig,
-  AsyncTestBedConfig,
-  SetupFunc,
-  SyncSetupFunc,
-  AsyncSetupFunc,
-  EuiTableMetaData,
-} from './types';
+export type { TestBed } from './types';

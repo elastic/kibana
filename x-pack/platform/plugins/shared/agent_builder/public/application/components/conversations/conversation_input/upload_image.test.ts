@@ -185,6 +185,75 @@ describe('processImageFile', () => {
     expect(result).toBe(true);
   });
 
+  describe('preloading the image before it is added', () => {
+    const RealImage = global.Image;
+    let decode: jest.Mock;
+
+    beforeEach(() => {
+      decode = jest.fn();
+      class FakeImage {
+        src = '';
+        decode = decode;
+      }
+      global.Image = FakeImage as unknown as typeof Image;
+    });
+
+    afterEach(() => {
+      global.Image = RealImage;
+    });
+
+    const run = (upsertAttachments: jest.Mock, abortSignal?: AbortSignal) =>
+      processImageFile({
+        file: makeFile('shot.png', 'image/png', 100),
+        name: 'shot.png',
+        filesClient: makeFilesClient() as never,
+        upsertAttachments,
+        addErrorToast: makeAddErrorToast(),
+        reportEvent: makeReportEvent(),
+        abortSignal,
+        getImageUrl: () => '/api/files/shot/blob',
+      });
+
+    it('adds the attachment only after the image has loaded', async () => {
+      let finishDecode: () => void = () => {};
+      decode.mockReturnValue(new Promise<void>((resolve) => (finishDecode = resolve)));
+      const upsertAttachments = jest.fn();
+
+      const done = run(upsertAttachments);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(decode).toHaveBeenCalledTimes(1);
+      expect(upsertAttachments).not.toHaveBeenCalled();
+
+      finishDecode();
+
+      await expect(done).resolves.toBe(true);
+      expect(upsertAttachments).toHaveBeenCalledTimes(1);
+    });
+
+    it('adds the attachment anyway when the image fails to load', async () => {
+      decode.mockRejectedValue(new Error('broken'));
+      const upsertAttachments = jest.fn();
+
+      await expect(run(upsertAttachments)).resolves.toBe(true);
+
+      expect(upsertAttachments).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not add the attachment when the upload is cancelled while the image loads', async () => {
+      const controller = new AbortController();
+      decode.mockImplementation(() => {
+        controller.abort();
+        return Promise.resolve();
+      });
+      const upsertAttachments = jest.fn();
+
+      await expect(run(upsertAttachments, controller.signal)).resolves.toBe(true);
+
+      expect(upsertAttachments).not.toHaveBeenCalled();
+    });
+  });
+
   it('shows an error toast and returns false when the file does not actually decode as an image', async () => {
     (global as unknown as { createImageBitmap: jest.Mock }).createImageBitmap.mockRejectedValue(
       new Error('not an image')
