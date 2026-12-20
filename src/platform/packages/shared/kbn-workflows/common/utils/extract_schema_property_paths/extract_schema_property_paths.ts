@@ -105,6 +105,31 @@ function attachMetadata(
   entry.displayType = getMetadataDisplayType(valueSchema);
 }
 
+function extractUnionPropertyPaths(
+  unionSchema: z.ZodUnion,
+  prefix: string,
+  options: ExtractSchemaPropertyPathsOptions | undefined,
+  prefixSegments: string[]
+): ExtractedSchemaPropertyPath[] {
+  const paths: ExtractedSchemaPropertyPath[] = [];
+  const seen = new Set<string>();
+  for (const option of unionSchema.options as ZodType[]) {
+    for (const nested of extractSchemaPropertyPathsRecursive(
+      option,
+      prefix,
+      options,
+      prefixSegments
+    )) {
+      const key = nested.segments ? JSON.stringify(nested.segments) : nested.path;
+      if (!seen.has(key)) {
+        seen.add(key);
+        paths.push(nested);
+      }
+    }
+  }
+  return paths;
+}
+
 function extractSchemaPropertyPathsRecursive(
   zodSchema: ZodType,
   prefix = '',
@@ -189,6 +214,12 @@ function extractSchemaPropertyPathsRecursive(
     );
     paths.push(...nestedPaths);
     return paths;
+  }
+
+  // Handle ZodUnion and ZodDiscriminatedUnion: traverse every branch and deduplicate shared paths
+  // (e.g. discriminator keys like `effectiveIdentity.type` present on every branch).
+  else if (zodSchema instanceof z.ZodUnion) {
+    paths.push(...extractUnionPropertyPaths(zodSchema, prefix, options, prefixSegments));
   }
 
   return paths;

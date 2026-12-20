@@ -378,6 +378,44 @@ describe('extractSchemaPropertyPaths', () => {
 
       expect(result).toEqual([{ path: 'union', type: 'union' }]);
     });
+
+    it('should traverse object union branches and deduplicate shared paths', () => {
+      const schema = z.object({
+        effectiveIdentity: z
+          .discriminatedUnion('type', [
+            z.object({
+              type: z.literal('service_account'),
+              id: z.string(),
+              inheritedFrom: z.object({ workloadId: z.string() }).optional(),
+            }),
+            z.object({
+              type: z.literal('user'),
+              mode: z.enum(['owner', 'initiator']),
+              username: z.string(),
+            }),
+          ])
+          .optional(),
+      });
+
+      const result = extractSchemaPropertyPaths(schema, {
+        includeMetadata: true,
+        includeSegments: true,
+      });
+
+      expect(result.map((entry) => entry.path)).toEqual([
+        'effectiveIdentity',
+        'effectiveIdentity.type',
+        'effectiveIdentity.id',
+        'effectiveIdentity.inheritedFrom',
+        'effectiveIdentity.inheritedFrom.workloadId',
+        'effectiveIdentity.mode',
+        'effectiveIdentity.username',
+      ]);
+      expect(result.find((entry) => entry.path === 'effectiveIdentity.type')).toMatchObject({
+        segments: ['effectiveIdentity', 'type'],
+        displayType: 'string',
+      });
+    });
   });
 
   describe('includeSegments', () => {

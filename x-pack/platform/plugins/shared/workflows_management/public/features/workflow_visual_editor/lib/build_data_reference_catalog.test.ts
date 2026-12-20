@@ -296,6 +296,33 @@ describe('buildDataReferenceCatalog', () => {
     expect(isDataReferenceDraggable(workflowId!)).toBe(true);
   });
 
+  it('preserves execution.effectiveIdentity service-account fields in the Workflow context group', () => {
+    const catalog = buildDataReferenceCatalog({
+      registry: emptyRegistry,
+      definition,
+      currentStepName: 'second',
+      connectors: [],
+    });
+    const context = catalog.groups.find((g) => g.id === 'context');
+    const execution = context?.items.find((i) => i.path === 'execution');
+    const effectiveIdentity = execution?.children?.find(
+      (i) => i.path === 'execution.effectiveIdentity'
+    );
+
+    expect(effectiveIdentity?.drillable).toBe(true);
+    const leafPaths = flattenDataReferenceLeaves(effectiveIdentity?.children ?? []).map(
+      (item) => item.path
+    );
+    expect(leafPaths).toEqual(
+      expect.arrayContaining([
+        'execution.effectiveIdentity.type',
+        'execution.effectiveIdentity.id',
+        'execution.effectiveIdentity.inheritedFrom.workloadId',
+      ])
+    );
+    expect(leafPaths.filter((path) => path === 'execution.effectiveIdentity.type')).toHaveLength(1);
+  });
+
   it('writes a const key that is not a plain identifier as a bracket path Liquid can resolve', () => {
     const dotted = {
       ...definition,
