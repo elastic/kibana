@@ -23,7 +23,7 @@ const logger = loggingSystemMock.createLogger();
 const TRADITIONAL_DEFAULTS = {
   font_src: [`'self'`, 'data:'],
   img_src: ['data:', 'blob:', 'https:', 'http:'],
-  media_src: [`'self'`, 'kibana.estccdn.com'],
+  media_src: [`'self'`, 'blob:', 'kibana.estccdn.com'],
 };
 
 // Serverless has no default for these directives
