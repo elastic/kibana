@@ -21,6 +21,7 @@ export class ConnectorUsageCollector {
   };
 
   private subAction?: string;
+  private operation?: string;
   private logger: Logger;
 
   constructor({
@@ -48,6 +49,15 @@ export class ConnectorUsageCollector {
 
   public getSubAction(): string | undefined {
     return this.subAction;
+  }
+
+  /** Records what a handler is calling within the sub-action, such as an MCP tool. */
+  public setOperation(operation: string) {
+    this.operation = operation;
+  }
+
+  public getOperation(): string | undefined {
+    return this.operation;
   }
 
   public addRequestBodyBytes(result?: AxiosError | AxiosResponse, body: string | object = '') {

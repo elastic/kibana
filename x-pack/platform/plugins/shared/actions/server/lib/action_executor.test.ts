@@ -2281,6 +2281,43 @@ describe('Connector metrics', () => {
     expect(execution).toEqual(expect.objectContaining({ sub_action: 'unknown' }));
   });
 
+  test('reports the MCP tool in the event log sub-action but not on the OTel counter', async () => {
+    encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+      connectorSavedObject
+    );
+    connectorTypeRegistry.get.mockReturnValueOnce({
+      ...connectorType,
+      validate: {
+        ...connectorType.validate,
+        params: { schema: z.object({ subAction: z.string() }) },
+      },
+    });
+    (
+      connectorType.executor as jest.MockedFunction<NonNullable<ConnectorType['executor']>>
+    ).mockImplementationOnce(async ({ connectorUsageCollector }) => {
+      connectorUsageCollector.setSubAction('callTool');
+      connectorUsageCollector.setOperation('upload_file');
+      throw new Error('upload failed');
+    });
+
+    await actionExecutor.execute({ ...executeParams, params: { subAction: 'callTool' } });
+
+    expect(eventLogger.logEvent).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        kibana: expect.objectContaining({
+          action: expect.objectContaining({
+            execution: expect.objectContaining({ sub_action: 'callTool:upload_file' }),
+          }),
+        }),
+      })
+    );
+    expect(connectorExecuteCounter.add).toHaveBeenCalledWith(
+      1,
+      expect.objectContaining({ 'connector.sub_action': 'callTool' })
+    );
+  });
+
   test('leaves the failure fields off the event log when the execution succeeds', async () => {
     mockConnector();
     (

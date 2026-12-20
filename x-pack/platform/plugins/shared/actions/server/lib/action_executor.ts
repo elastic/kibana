@@ -824,7 +824,13 @@ export class ActionExecutor {
             'kibana.action.execution.usage.request_body_bytes',
             connectorUsageCollector.getRequestBodyByte()
           );
-          set(event, 'kibana.action.execution.sub_action', subActionLabel);
+          // The tool behind a generic `callTool` is event log only; the OTel label stays the bare action.
+          const operation = connectorUsageCollector.getOperation();
+          set(
+            event,
+            'kibana.action.execution.sub_action',
+            operation ? `${subActionLabel}:${operation}` : subActionLabel
+          );
           if (boundedFailure.failureClass) {
             set(event, 'kibana.action.execution.failure.class', boundedFailure.failureClass);
           }
