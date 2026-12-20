@@ -41,7 +41,7 @@ function withReasoningEffort(
     output: (<
       TId extends string,
       TOutputSchema extends ToolSchema | undefined,
-      TStream extends boolean
+      TStream extends boolean,
     >(
       options: UnboundOutputOptions<TId, TOutputSchema, TStream>
     ) => client.output({ ...options, reasoning: withEffort(options.reasoning) })) as BoundOutputAPI,

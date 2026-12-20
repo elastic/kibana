@@ -262,8 +262,7 @@ function createChatCompletePipeline({
     anonymizationRules: from(anonymizationRulesPromise),
   }).pipe(
     switchMap(({ context, anonymizationRules }) => {
-      const { callbackContext, connector, getSpanModel, chatComplete, supportsTemplates } =
-        context;
+      const { callbackContext, connector, getSpanModel, chatComplete, supportsTemplates } = context;
 
       const {
         system,

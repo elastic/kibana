@@ -304,7 +304,7 @@ export const conversePayloadSchema = schema.object({
   reasoning_level: schema.maybe(
     schema.oneOf(
       chatCompletionReasoningEfforts.map((level) => schema.literal(level)) as [
-        Type<ChatCompletionReasoningEffort>
+        Type<ChatCompletionReasoningEffort>,
       ],
       {
         meta: {

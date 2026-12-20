@@ -25,7 +25,8 @@ export type ChatCompletionReasoningEffort = (typeof chatCompletionReasoningEffor
  * Type guard checking that `value` is one of {@link chatCompletionReasoningEfforts}.
  */
 export const isReasoningEffort = (value: unknown): value is ChatCompletionReasoningEffort =>
-  typeof value === 'string' && (chatCompletionReasoningEfforts as readonly string[]).includes(value);
+  typeof value === 'string' &&
+  (chatCompletionReasoningEfforts as readonly string[]).includes(value);
 
 /**
  * Reasoning configuration forwarded to Elasticsearch `_inference/chat_completion`.

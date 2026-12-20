@@ -83,7 +83,7 @@ export const messageOptionsSchema = schema.object({
 
 export const reasoningEffortSchema: Type<ChatCompletionReasoningEffort> = schema.oneOf(
   chatCompletionReasoningEfforts.map((level) => schema.literal(level)) as [
-    Type<ChatCompletionReasoningEffort>
+    Type<ChatCompletionReasoningEffort>,
   ]
 );
 
