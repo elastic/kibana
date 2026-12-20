@@ -6,7 +6,7 @@
  */
 
 import type { ConcurrencySettings, WorkflowContext } from '@kbn/workflows';
-import { ExecutionStatus } from '@kbn/workflows';
+import { DEFAULT_CONCURRENCY_QUEUE_SIZE, ExecutionStatus } from '@kbn/workflows';
 import { ConcurrencyManager } from './concurrency_manager';
 import type { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
 import { publishFinishedWorkflowExecution } from '../topics/publish_finished_workflow_execution';
@@ -281,6 +281,73 @@ describe('ConcurrencyManager', () => {
         const result = concurrencyManager.evaluateConcurrencyKey(settings, contextWithSpaces);
         expect(result).toBe('  mamba  ');
       });
+    });
+  });
+
+  describe('getSkipReasonForFullGroup', () => {
+    const countMock = () =>
+      mockWorkflowExecutionRepository.countExecutionsByConcurrencyGroupAndStatuses;
+
+    it('returns undefined without a group key', async () => {
+      const settings: ConcurrencySettings = { key: 'g1', strategy: 'drop' };
+
+      await expect(
+        concurrencyManager.getSkipReasonForFullGroup(settings, null, 'default')
+      ).resolves.toBeUndefined();
+      expect(countMock()).not.toHaveBeenCalled();
+    });
+
+    it('returns undefined for cancel-in-progress without counting', async () => {
+      const settings: ConcurrencySettings = { key: 'g1', strategy: 'cancel-in-progress' };
+
+      await expect(
+        concurrencyManager.getSkipReasonForFullGroup(settings, 'g1', 'default')
+      ).resolves.toBeUndefined();
+      expect(countMock()).not.toHaveBeenCalled();
+    });
+
+    it('returns the drop reason when every slot is taken', async () => {
+      const settings: ConcurrencySettings = { key: 'g1', strategy: 'drop', max: 2 };
+      countMock().mockResolvedValueOnce(2);
+
+      await expect(
+        concurrencyManager.getSkipReasonForFullGroup(settings, 'g1', 'default')
+      ).resolves.toBe('Dropped due to concurrency limit (max: 2)');
+      expect(countMock()).toHaveBeenCalledTimes(1);
+    });
+
+    it('returns undefined for queue while a slot is free', async () => {
+      const settings: ConcurrencySettings = { key: 'g1', strategy: 'queue', max: 2 };
+      countMock().mockResolvedValueOnce(1);
+
+      await expect(
+        concurrencyManager.getSkipReasonForFullGroup(settings, 'g1', 'default')
+      ).resolves.toBeUndefined();
+      expect(countMock()).toHaveBeenCalledTimes(1);
+    });
+
+    it('returns undefined for queue while the queue has room', async () => {
+      const settings: ConcurrencySettings = {
+        key: 'g1',
+        strategy: 'queue',
+        max: 1,
+        'queue-size': 2,
+      };
+      countMock().mockResolvedValueOnce(1).mockResolvedValueOnce(1);
+
+      await expect(
+        concurrencyManager.getSkipReasonForFullGroup(settings, 'g1', 'default')
+      ).resolves.toBeUndefined();
+      expect(countMock()).toHaveBeenLastCalledWith('g1', 'default', [ExecutionStatus.QUEUED]);
+    });
+
+    it('returns the queue-full reason with the default queue size', async () => {
+      const settings: ConcurrencySettings = { key: 'g1', strategy: 'queue' };
+      countMock().mockResolvedValueOnce(1).mockResolvedValueOnce(DEFAULT_CONCURRENCY_QUEUE_SIZE);
+
+      await expect(
+        concurrencyManager.getSkipReasonForFullGroup(settings, 'g1', 'default')
+      ).resolves.toBe(`Queue full (queue-size: ${DEFAULT_CONCURRENCY_QUEUE_SIZE})`);
     });
   });
 

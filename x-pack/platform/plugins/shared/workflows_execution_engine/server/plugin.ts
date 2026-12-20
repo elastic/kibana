@@ -211,6 +211,13 @@ const workflowWithStoredUid = (
     : withoutCallerUid;
 };
 
+/** A skipped run never takes a slot or a queue place, so only a bound one must be searchable. */
+const getAdmissionWriteRefresh = (
+  { status, effectiveIdentity }: Partial<EsWorkflowExecution>,
+  refresh: boolean | 'wait_for'
+): boolean | 'wait_for' =>
+  status === ExecutionStatus.SKIPPED && !effectiveIdentity ? false : refresh;
+
 type SetupDependencies = Pick<ContextDependencies, 'cloudSetup'>;
 
 export class WorkflowsExecutionEnginePlugin implements Plugin<
@@ -1314,6 +1321,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                     ) {
                       workflowExecution.createdAt = new Date().toISOString();
                     }
+                    await this.skipIfConcurrencyGroupFull(workflowExecution);
                     await maybeDrainConcurrencyQueueBeforeEnqueue({
                       workflowExecution,
                       workflowExecutionRepository,
@@ -1325,7 +1333,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                     // Use refresh: 'wait_for' to ensure the execution is immediately searchable
                     // for deduplication checks by subsequent scheduled tasks
                     await workflowExecutionRepository.createWorkflowExecution(workflowExecution, {
-                      refresh: 'wait_for',
+                      refresh: getAdmissionWriteRefresh(workflowExecution, 'wait_for'),
                     });
                     await ensureBoundExecutionAdmitted(
                       workflowExecution,
@@ -1333,7 +1341,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                       workflowExecutionRepository
                     );
                     await publishFinishedWorkflowExecution(workflowExecution);
-                    if (workflowExecution.status === ExecutionStatus.FAILED) {
+                    if (workflowExecution.status !== ExecutionStatus.PENDING) {
                       return false;
                     }
                     return this.checkConcurrencyIfNeeded(workflowExecution);
@@ -1723,6 +1731,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
           ) {
             workflowExecution.createdAt = new Date().toISOString();
           }
+          await this.skipIfConcurrencyGroupFull(workflowExecution);
           await maybeDrainConcurrencyQueueBeforeEnqueue({
             workflowExecution,
             workflowExecutionRepository,
@@ -1734,11 +1743,14 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
           // Bound executions must be searchable before the final admission check so
           // force deletion cannot miss an admitted run. Other runs retain the concurrency-only refresh.
           await workflowExecutionRepository.createWorkflowExecution(workflowExecution, {
-            refresh: workflowExecution.effectiveIdentity
-              ? options.refresh || 'wait_for'
-              : workflowExecution.concurrencyGroupKey
-                ? options.refresh
-                : false,
+            refresh: getAdmissionWriteRefresh(
+              workflowExecution,
+              workflowExecution.effectiveIdentity
+                ? options.refresh || 'wait_for'
+                : workflowExecution.concurrencyGroupKey
+                  ? options.refresh
+                  : false
+            ),
           });
           await ensureBoundExecutionAdmitted(
             workflowExecution,
@@ -1746,6 +1758,9 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
             workflowExecutionRepository
           );
           await publishFinishedWorkflowExecution(workflowExecution);
+          if (workflowExecution.status === ExecutionStatus.SKIPPED) {
+            return 'blocked' as const;
+          }
           if (!afterPersist) {
             return 'proceed' as const;
           }
@@ -2198,6 +2213,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                 item.workflowExecution.concurrencyGroupKey,
                 async () => {
                   item.workflowExecution.createdAt = new Date().toISOString();
+                  await this.skipIfConcurrencyGroupFull(item.workflowExecution);
                   await maybeDrainConcurrencyQueueBeforeEnqueue({
                     workflowExecution: item.workflowExecution,
                     workflowExecutionRepository,
@@ -2207,7 +2223,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                   });
                   await workflowExecutionRepository.createWorkflowExecution(
                     item.workflowExecution,
-                    { refresh: 'wait_for' }
+                    { refresh: getAdmissionWriteRefresh(item.workflowExecution, 'wait_for') }
                   );
                   persisted = true;
                   await ensureBoundExecutionAdmitted(
@@ -2217,7 +2233,9 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                   );
                   await publishFinishedWorkflowExecution(item.workflowExecution);
                   checkedIdx.add(item.idx);
-                  const proceed = await this.checkConcurrencyIfNeeded(item.workflowExecution);
+                  const proceed =
+                    item.workflowExecution.status === ExecutionStatus.PENDING &&
+                    (await this.checkConcurrencyIfNeeded(item.workflowExecution));
                   if (proceed) {
                     passingIdx.add(item.idx);
                   }
@@ -2621,6 +2639,43 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       buildWorkflowRenderContext(normalizedWorkflowExecution, coreStart, dependencies),
       workflowSettings.liquid
     );
+  }
+
+  /**
+   * Marks a new `drop` or `queue` execution SKIPPED before its write when the group is full.
+   * On error it changes nothing, so the normal concurrency check still decides.
+   */
+  private async skipIfConcurrencyGroupFull(
+    workflowExecution: Partial<EsWorkflowExecution>
+  ): Promise<void> {
+    const { status, spaceId, concurrencyGroupKey, workflowDefinition } = workflowExecution;
+    if (!this.concurrencyManager || status !== ExecutionStatus.PENDING || !spaceId) {
+      return;
+    }
+
+    try {
+      const cancellationReason = await this.concurrencyManager.getSkipReasonForFullGroup(
+        workflowDefinition?.settings?.concurrency,
+        concurrencyGroupKey,
+        spaceId
+      );
+      if (!cancellationReason) {
+        return;
+      }
+      Object.assign(workflowExecution, {
+        status: ExecutionStatus.SKIPPED,
+        cancelRequested: true,
+        cancellationReason,
+        cancelledAt: new Date().toISOString(),
+        cancelledBy: 'system',
+      });
+    } catch (error) {
+      this.logger.debug(
+        `Concurrency pre-check failed for workflow execution ${workflowExecution.id}: ${
+          error instanceof Error ? error.message : String(error)
+        }`
+      );
+    }
   }
 
   /**

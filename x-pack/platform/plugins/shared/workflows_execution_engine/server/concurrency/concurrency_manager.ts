@@ -21,6 +21,10 @@ import { WorkflowTemplatingEngine } from '../templating_engine';
 import { publishFinishedWorkflowExecution } from '../topics/publish_finished_workflow_execution';
 import type { WorkflowTaskManager } from '../workflow_task_manager/workflow_task_manager';
 
+const getQueueFullReason = (queueMax: number): string => `Queue full (queue-size: ${queueMax})`;
+const getDropReason = (maxConcurrency: number): string =>
+  `Dropped due to concurrency limit (max: ${maxConcurrency})`;
+
 /**
  * Manages concurrency control for workflow executions.
  *
@@ -73,6 +77,46 @@ export class ConcurrencyManager {
     } catch (error) {
       return keyExpression;
     }
+  }
+
+  /**
+   * Returns why a new `drop` or `queue` execution must be skipped, or undefined when it has a
+   * slot or room in the queue.
+   */
+  public async getSkipReasonForFullGroup(
+    concurrencySettings: ConcurrencySettings | undefined,
+    concurrencyGroupKey: string | null | undefined,
+    spaceId: string
+  ): Promise<string | undefined> {
+    if (!concurrencySettings || !concurrencyGroupKey) {
+      return undefined;
+    }
+    const { strategy, max: maxConcurrency = 1 } = concurrencySettings;
+    if (strategy !== 'drop' && strategy !== 'queue') {
+      return undefined;
+    }
+
+    const occupiedSlots =
+      await this.workflowExecutionRepository.countExecutionsByConcurrencyGroupAndStatuses(
+        concurrencyGroupKey,
+        spaceId,
+        ConcurrencySlotOccupyingExecutionStatuses
+      );
+    if (occupiedSlots < maxConcurrency) {
+      return undefined;
+    }
+    if (strategy === 'drop') {
+      return getDropReason(maxConcurrency);
+    }
+
+    const queueMax = concurrencySettings['queue-size'] ?? DEFAULT_CONCURRENCY_QUEUE_SIZE;
+    const queuedCount =
+      await this.workflowExecutionRepository.countExecutionsByConcurrencyGroupAndStatuses(
+        concurrencyGroupKey,
+        spaceId,
+        [ExecutionStatus.QUEUED]
+      );
+    return queuedCount >= queueMax ? getQueueFullReason(queueMax) : undefined;
   }
 
   /**
@@ -136,7 +180,7 @@ export class ConcurrencyManager {
 
       if (queuedCount >= queueMax) {
         const skipTimestamp = new Date().toISOString();
-        const cancellationReason = `Queue full (queue-size: ${queueMax})`;
+        const cancellationReason = getQueueFullReason(queueMax);
         await this.workflowExecutionRepository.updateWorkflowExecution(
           {
             id: currentExecutionId,
@@ -188,7 +232,7 @@ export class ConcurrencyManager {
     // Handle 'drop' strategy: mark new execution as SKIPPED if limit is exceeded
     if (strategy === 'drop') {
       const skipTimestamp = new Date().toISOString();
-      const cancellationReason = `Dropped due to concurrency limit (max: ${maxConcurrency})`;
+      const cancellationReason = getDropReason(maxConcurrency);
       await this.workflowExecutionRepository.updateWorkflowExecution(
         {
           id: currentExecutionId,

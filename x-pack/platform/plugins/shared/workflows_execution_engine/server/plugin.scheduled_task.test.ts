@@ -75,10 +75,12 @@ jest.mock('./concurrency/concurrency_queue_drainer', () => ({
 
 const mockCheckConcurrency = jest.fn().mockResolvedValue(true);
 const mockEvaluateConcurrencyKey = jest.fn().mockReturnValue('group-1');
+const mockGetSkipReasonForFullGroup = jest.fn().mockResolvedValue(undefined);
 jest.mock('./concurrency/concurrency_manager', () => ({
   ConcurrencyManager: jest.fn().mockImplementation(() => ({
     checkConcurrency: (...args: unknown[]) => mockCheckConcurrency(...args),
     evaluateConcurrencyKey: (...args: unknown[]) => mockEvaluateConcurrencyKey(...args),
+    getSkipReasonForFullGroup: (...args: unknown[]) => mockGetSkipReasonForFullGroup(...args),
   })),
 }));
 jest.mock('./concurrency/concurrency_group_lock', () => ({
@@ -191,6 +193,7 @@ describe('workflow:scheduled task runner', () => {
     mockCheckAndSkipIfExistingScheduledExecution.mockResolvedValue({ skipped: false });
     mockCheckConcurrency.mockResolvedValue(true);
     mockEvaluateConcurrencyKey.mockReturnValue('group-1');
+    mockGetSkipReasonForFullGroup.mockResolvedValue(undefined);
     mockCreateWorkflowExecution.mockResolvedValue(undefined);
     mockGetWorkflowExecutionById.mockResolvedValue(null);
     mockRunWorkflow.mockResolvedValue(undefined);
@@ -372,6 +375,58 @@ describe('workflow:scheduled task runner', () => {
 
     await runner.run();
 
+    expect(mockRunWorkflow).not.toHaveBeenCalled();
+    expect(setCustomTaskRunEventFields).toHaveBeenCalledWith({
+      workflow_execution_id: expect.any(String),
+      workflow_id: workflowId,
+      space_id: spaceId,
+      outcome: 'skipped',
+    });
+  });
+
+  it('writes a run for a full concurrency group as skipped without a refresh', async () => {
+    setupPlugin();
+    mockGetWorkflow.mockResolvedValue({
+      id: workflowId,
+      enabled: true,
+      yaml: 'name: test',
+      definition: {
+        name: 'test',
+        enabled: true,
+        triggers: [{ type: 'scheduled' }],
+        steps: [],
+        settings: { concurrency: { key: 'g1', strategy: 'drop', max: 1 } },
+      },
+    });
+    mockGetSkipReasonForFullGroup.mockResolvedValue('Dropped due to concurrency limit (max: 1)');
+    mockCreateWorkflowExecution.mockImplementation(async (execution: { id: string }) => {
+      mockGetWorkflowExecutionById.mockResolvedValue({
+        id: execution.id,
+        workflowId,
+        spaceId,
+        status: ExecutionStatus.SKIPPED,
+      });
+    });
+
+    const setCustomTaskRunEventFields = jest.fn();
+    const runner = taskDefinitions[WORKFLOW_SCHEDULED_TASK_TYPE]!.createTaskRunner(
+      taskManagerMock.createRunContext({
+        taskInstance: createTaskInstance(),
+        fakeRequest: {} as KibanaRequest,
+        setCustomTaskRunEventFields,
+      })
+    );
+
+    await runner.run();
+
+    expect(mockCreateWorkflowExecution).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: ExecutionStatus.SKIPPED,
+        cancellationReason: 'Dropped due to concurrency limit (max: 1)',
+      }),
+      { refresh: false }
+    );
+    expect(mockCheckConcurrency).not.toHaveBeenCalled();
     expect(mockRunWorkflow).not.toHaveBeenCalled();
     expect(setCustomTaskRunEventFields).toHaveBeenCalledWith({
       workflow_execution_id: expect.any(String),

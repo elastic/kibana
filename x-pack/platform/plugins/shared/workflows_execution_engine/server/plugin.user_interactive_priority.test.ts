@@ -70,6 +70,7 @@ jest.mock('./concurrency/concurrency_manager', () => ({
   ConcurrencyManager: jest.fn().mockImplementation(() => ({
     checkConcurrency: mockConcurrencyCheckConcurrency,
     evaluateConcurrencyKey: jest.fn().mockReturnValue(null),
+    getSkipReasonForFullGroup: jest.fn().mockResolvedValue(undefined),
   })),
 }));
 
