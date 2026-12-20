@@ -23,8 +23,9 @@ import {
 } from '../common/sessions';
 
 const digitalExperienceConfig = schema.object({
-  // The defaults of the summaries task; settings saved in the app override them.
   sessions: schema.object({
+    /** Allow the one-minute browser task to defer long sessions for one run. */
+    adaptiveRefresh: schema.boolean({ defaultValue: true }),
     /** How often the summaries task looks for changed sessions. Longer is cheaper but staler. */
     frequency: schema.string({
       defaultValue: SESSIONS_DEFAULT_FREQUENCY,

@@ -278,7 +278,7 @@ describe('summarizeSessions', () => {
         ],
       });
       esClient.search.mockResolvedValue(lookup('long'));
-      const progress = await run(esClient, { checkpoint, deferLongSessions: true });
+      const progress = await run(esClient, { checkpoint, adaptiveRefresh: true });
 
       expect(esClient.search.mock.calls[0][0]).toMatchObject({
         _source: false,
@@ -305,7 +305,7 @@ describe('summarizeSessions', () => {
         ],
       });
       esClient.search.mockResolvedValue(lookup('a'));
-      const progress = await run(esClient, { checkpoint, deferLongSessions: true });
+      const progress = await run(esClient, { checkpoint, adaptiveRefresh: true });
       expect(esClient.esql.query.mock.calls.at(-1)?.[0].query).toContain('IN ("a")');
       expect(progress.checkpoint).toBe(end);
       expect(progress.deferredUntil).toBeUndefined();
@@ -323,6 +323,7 @@ describe('summarizeSessions', () => {
       esClient.search.mockResolvedValue(lookup('short'));
       const progress = await run(esClient, {
         checkpoint: older,
+        adaptiveRefresh: true,
         deferredUntil: checkpoint,
         bucketTracking: { bucketMs: 5 * MINUTE, horizonMs: 2 * HOUR },
       });
@@ -347,10 +348,27 @@ describe('summarizeSessions', () => {
       expect(progress.deferredUntil).toBeUndefined();
     });
 
+    it('skips the lookup and counts only new events when disabled during a pending sweep', async () => {
+      const esClient = setUp();
+      const progress = await run(esClient, {
+        adaptiveRefresh: false,
+        deferredUntil: checkpoint,
+        bucketTracking: { bucketMs: 5 * MINUTE, horizonMs: 2 * HOUR },
+      });
+      expect(esClient.search).not.toHaveBeenCalled();
+      expect(queriesOf(esClient)).toContain('ids');
+      const counts = esClient.esql.query.mock.calls.find(([{ query }]) =>
+        query.includes('BUCKET(@timestamp')
+      );
+      expect(counts?.[0].params).toContainEqual({ changed_from: checkpoint });
+      expect(progress).toMatchObject({ checkpoint: end, sessions: 2 });
+      expect(progress.deferredUntil).toBeUndefined();
+    });
+
     it('rebuilds the whole window when the duration lookup fails', async () => {
       const esClient = setUp({ browserChanges: [['app', 'a', checkpoint]] });
       esClient.search.mockRejectedValue(new Error('lookup failed'));
-      const progress = await run(esClient, { checkpoint, deferLongSessions: true });
+      const progress = await run(esClient, { checkpoint, adaptiveRefresh: true });
       expect(queriesOf(esClient)).toContain('ids');
       expect(progress).toMatchObject({ checkpoint: end, sessions: 2 });
     });
@@ -365,7 +383,7 @@ describe('summarizeSessions', () => {
         ids: () => ['a'],
         summaryRows: () => [summaryRow('a')],
       });
-      const progress = await run(esClient, { checkpoint, deferLongSessions: true, maxRows: 2 });
+      const progress = await run(esClient, { checkpoint, adaptiveRefresh: true, maxRows: 2 });
       expect(esClient.search).not.toHaveBeenCalled();
       expect(queriesOf(esClient)).toContain('ids');
       expect(progress.checkpoint).toBe(end);

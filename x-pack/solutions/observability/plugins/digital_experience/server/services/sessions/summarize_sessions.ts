@@ -85,7 +85,7 @@ export interface SummarizeSessionsParams {
   /** Events before it are summarized; `null` to start from the lookback. */
   checkpoint: string | null;
   /** Skip already long browser sessions for one run, then sweep the overlapping window. */
-  deferLongSessions?: boolean;
+  adaptiveRefresh?: boolean;
   deferredUntil?: string;
   /**
    * Summarizes no event before it, on top of the lookback: retention would drop the week holding
@@ -826,7 +826,7 @@ export const summarizeSessions = async ({
   signal,
   now,
   checkpoint,
-  deferLongSessions = false,
+  adaptiveRefresh = false,
   deferredUntil,
   earliest: earliestParam = null,
   until: untilParam = Infinity,
@@ -891,10 +891,7 @@ export const summarizeSessions = async ({
           );
         }
         const selected =
-          (deferLongSessions || deferredUntil) &&
-          from === runFrom &&
-          to === until &&
-          changed <= batchSize
+          adaptiveRefresh && from === runFrom && to === until && changed <= batchSize
             ? await selectBrowserSessions(
                 esClient,
                 platform.indexBase,

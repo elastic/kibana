@@ -156,6 +156,7 @@ type ReconcileState = Pick<
 >;
 
 export interface RunSessionsTaskParams {
+  adaptiveRefresh: boolean;
   frequency: string;
   platform: SessionsPlatform;
   state: SessionsTaskState;
@@ -272,6 +273,7 @@ const afterReconcilePass = (
  * the next run retries from the same checkpoint and the status shows them.
  */
 export const runSessionsTask = async ({
+  adaptiveRefresh,
   frequency,
   platform,
   state,
@@ -355,14 +357,14 @@ export const runSessionsTask = async ({
         : undefined;
     const reachNow = lastWriteBefore === null;
     const deferredUntil = rebuild ? undefined : state.deferredUntil;
-    const deferLongSessions =
+    const useAdaptiveRefresh =
+      adaptiveRefresh &&
       platform.name === 'browser' &&
       timeValueSeconds(frequency) === 60 &&
-      !deferredUntil &&
       !reachNow &&
       watermark !== undefined &&
       state.checkpoint != null &&
-      watermark - Date.parse(state.checkpoint) < 2 * 60_000;
+      (deferredUntil != null || watermark - Date.parse(state.checkpoint) < 2 * 60_000);
     const result = await summarizeSessions({
       platform,
       esClient,
@@ -378,7 +380,8 @@ export const runSessionsTask = async ({
       maxRows,
       // Until a first session is written, so it shows up within seconds of its events.
       reachNow,
-      ...(deferLongSessions ? { deferLongSessions } : {}),
+      ...(useAdaptiveRefresh ? { adaptiveRefresh: true } : {}),
+      // Even with the switch off, avoid counting the overlapping window twice.
       ...(deferredUntil ? { deferredUntil } : {}),
       ...(trackBuckets && bucketConfig
         ? { bucketTracking: { bucketMs: bucketConfig.bucketMs, horizonMs: bucketConfig.horizonMs } }
@@ -728,6 +731,7 @@ export const taskCostOf = (concurrency: number): TaskCost => {
  * next.
  */
 export const registerSessionsTask = ({
+  adaptiveRefresh,
   platform,
   core,
   logger,
@@ -735,6 +739,7 @@ export const registerSessionsTask = ({
   configuredConcurrency,
   getSettings,
 }: {
+  adaptiveRefresh: boolean;
   platform: SessionsPlatform;
   core: CoreSetup;
   logger: Logger;
@@ -763,6 +768,7 @@ export const registerSessionsTask = ({
           const [coreStart] = await core.getStartServices();
           const { frequency, concurrency, retention } = await getSettings();
           const result = await runSessionsTask({
+            adaptiveRefresh,
             platform: withKibanaUrl(platform, coreStart.http.basePath.publicBaseUrl),
             state: taskInstance.state,
             esClient: fakeRequest

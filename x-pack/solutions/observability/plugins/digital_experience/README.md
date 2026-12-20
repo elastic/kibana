@@ -1474,10 +1474,11 @@ Until a probe reflects late events, a session can look short or missing:
 
 ### Selective refresh of browser sessions
 
-At the default one-minute frequency, a caught-up task checks which changed sessions already
-have a summary spanning at least 15 minutes. It can defer those updates for one run. It looks
-up document IDs derived from both application and session ID, so a new application reusing
-an ID is discovered immediately. Only the end time of the deferred window is saved in task state.
+With `adaptiveRefresh` enabled at the default one-minute frequency, a caught-up task checks
+which changed sessions already have a summary spanning at least 15 minutes. It can defer
+those updates for one run. The lookup uses both application and session ID, so a new
+application reusing an ID is discovered immediately. The task saves one extra timestamp,
+the end of the deferred window.
 
 The next run revisits that window and includes long sessions even if they went quiet. It skips
 short sessions already written unless they changed again. The checkpoint advances after this
@@ -2267,22 +2268,26 @@ invalidate it with the security API.
 
 ### Scaling and freshness
 
-Each run rebuilds every session that received new events from its whole history, so cost grows with
+Each run rebuilds the sessions due for an update from their whole history, so cost grows with
 active sessions × events per session. On the same data at about 3M sessions a day, a prototype of
 the same loop used 2 to 3 times less Elasticsearch CPU than the transform: about 23,000 changed
 sessions in 2.1 to 2.7 seconds a run against 7.2 to 9.6, and a 625,000 session backfill in 99 to
-126 seconds against 295. One setting trades cost for freshness, another speed for resources.
-kibana.yml sets their defaults, and settings saved in the app win over them (see
-[Session summaries settings](#session-summaries-settings)):
+126 seconds against 295. The following example shows the defaults in `kibana.yml`.
+[Settings saved in the app](#session-summaries-settings) override frequency and concurrency.
 
 ```yaml
 xpack.digital_experience.sessions:
+  adaptiveRefresh: true
   frequency: 1m   # 1s–1h. Longer means fewer rebuilds of each active session: cheaper, but staler.
   concurrency: 2  # 1–4 summary queries at once. More keeps up with busier sites, for more resources.
 ```
 
+- **`adaptiveRefresh`** defaults to `true` and is available only in `kibana.yml`. Set it to
+  `false` and restart Kibana to rebuild every changed browser session on each run. The first
+  run after disabling it includes any deferred events and skips the duration lookup.
 - **`frequency`** sets how often the task discovers new sessions. At `1m`, once caught up, the
-  browser task can defer updates to sessions already at least 15 minutes long for one run.
+  browser task can defer updates to sessions already at least 15 minutes long for one run
+  when [adaptive refresh](#selective-refresh-of-browser-sessions) is enabled.
   The next run includes their final events even if they went quiet. The checkpoint stays at
   the last complete window until then. Large windows that exceed one batch, mobile sessions
   and other frequencies keep updating every changed session on each run. Session detail reads
