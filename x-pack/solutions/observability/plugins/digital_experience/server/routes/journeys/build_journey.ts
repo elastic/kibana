@@ -22,7 +22,7 @@ import {
   type JourneyNodeRef,
   type JourneyStep,
 } from '../../../common/journeys';
-import type { JourneySessionRow } from './journey_queries';
+import { JOURNEY_PAGE_LOAD, type JourneySessionRow } from './journey_queries';
 
 export interface BuildJourneyOptions {
   direction: JourneyDirection;
@@ -50,6 +50,13 @@ export interface PathStep {
   page?: string;
   /** When it went on to its next step, unless that is past what was read. */
   until?: number;
+  /**
+   * For a page load, when the session got to the step before it, or 0 when it had none: EDOT
+   * Browser logs a page load's navigation once the page is parsed, so the page's events start
+   * earlier. Unset for any other step, and when the step before it is on the same page or was not
+   * read.
+   */
+  loadingSince?: number;
 }
 
 /** A session's path through a journey, in time order. */
@@ -97,24 +104,47 @@ const pathOf = (
   const ids = valuesOf(row.steps);
   const times = valuesOf(row.step_times).map((time) => Date.parse(time));
   const pages = valuesOf(row.step_pages);
+  const loads = valuesOf(row.step_loads);
   const from = anchor ? ids.indexOf(encodeJourneyStep(anchor)) : 0;
   if (from < 0 || ids.length === 0) {
     return undefined;
   }
   // In the journey's direction: forward in time from the anchor, or back in time from it.
-  const read: Array<{ id: string; at: number; page?: string }> = [];
+  const read: Array<{ id: string; at: number; page?: string; isLoad: boolean }> = [];
   for (let index = from; index < ids.length; index++) {
     if (!combineRepeated || read.length === 0 || read[read.length - 1].id !== ids[index]) {
-      read.push({ id: ids[index], at: times[index], page: pages[index] || undefined });
+      read.push({
+        id: ids[index],
+        at: times[index],
+        page: pages[index] || undefined,
+        isLoad: loads[index] === JOURNEY_PAGE_LOAD,
+      });
     }
   }
   const forward = direction === 'startsWith';
   const isComplete = row.events <= JOURNEY_MAX_SESSION_EVENTS;
+  // Forward, the first step read is the session's first, or its first time at the anchor, so no
+  // event before it was on its page. Backward, a capped read can have left out such a step.
+  const loadingSinceOf = (index: number, page: string | undefined): number | undefined => {
+    const previous = forward ? read[index - 1] : read[index + 1];
+    if (!previous) {
+      return forward || isComplete ? 0 : undefined;
+    }
+    return previous.page === page ? undefined : previous.at;
+  };
   const kept = read.slice(0, steps);
-  const pathSteps: PathStep[] = kept.map(({ id, at, page }, index) => {
+  const pathSteps: PathStep[] = kept.map(({ id, at, page, isLoad }, index) => {
     // The next step in time: the next one read forward, the one read before it backward.
     const next = forward ? read[index + 1] : read[index - 1];
-    return { id, at, page, until: next?.at, offset: forward ? index : -index };
+    const loadingSince = isLoad ? loadingSinceOf(index, page) : undefined;
+    return {
+      id,
+      at,
+      page,
+      until: next?.at,
+      offset: forward ? index : -index,
+      ...(loadingSince !== undefined ? { loadingSince } : {}),
+    };
   });
   return {
     path: {
@@ -293,7 +323,7 @@ export const buildJourney = (
 
 /**
  * A session's time on a step: the step, the page it happened on, and when it got there and left
- * it, as far as was read.
+ * it, as far as was read, with when a page load's page started loading (`PathStep`).
  */
 export interface StepVisit {
   session: string;
@@ -301,14 +331,19 @@ export interface StepVisit {
   page?: string;
   at: number;
   until?: number;
+  loadingSince?: number;
 }
 
-export const visitOf = (session: string, { id, page, at, until }: PathStep): StepVisit => ({
+export const visitOf = (
+  session: string,
+  { id, page, at, until, loadingSince }: PathStep
+): StepVisit => ({
   session,
   step: id,
   page,
   at,
   until,
+  ...(loadingSince !== undefined ? { loadingSince } : {}),
 });
 
 /**

@@ -26,6 +26,7 @@ import {
 import {
   SOURCE_CSS_SELECTOR_FIELD,
   SOURCE_EVENT_NAME_FIELD,
+  SOURCE_NAVIGATION_SAME_DOCUMENT_FIELD,
   SOURCE_SESSION_ID_FIELD,
   SOURCE_URL_FIELD,
   SOURCE_URL_TEMPLATE_FIELD,
@@ -42,6 +43,8 @@ export interface JourneySessionRow {
   step_times: string | string[] | null;
   /** The page each of `steps` happened on, as a page step, empty without one, in the same order. */
   step_pages: string | string[] | null;
+  /** `JOURNEY_PAGE_LOAD` for each of `steps` that is a page load, empty for the others, in order. */
+  step_loads: string | string[] | null;
   /** Its step events from the anchor on, or back from it, of which `steps` has the first ones. */
   events: number;
   /** Every session that reached the anchor, the same on every row. */
@@ -132,11 +135,20 @@ const clickCondition = ({
     : undefined;
 };
 
-/** Each step event's step, encoded as `encodeJourneyStep` encodes it, and the page it is on. */
+/** How `journeyQuery` marks a step that is a page load, not an in-app route change. */
+export const JOURNEY_PAGE_LOAD = 'load';
+
+/**
+ * Each step event's step, encoded as `encodeJourneyStep` encodes it, the page it is on and whether
+ * it is a page load.
+ */
 const stepEvals = (): string[] => [
   ...pageStepEvals(),
   `| EVAL event = TO_STRING(${SOURCE_EVENT_NAME_FIELD}),
-          page_step = COALESCE(step, "")`,
+          page_step = COALESCE(step, ""),
+          page_load = CASE(TO_STRING(${SOURCE_NAVIGATION_SAME_DOCUMENT_FIELD}) == "false", ${escapeStringValue(
+            JOURNEY_PAGE_LOAD
+          )}, "")`,
   `| EVAL step = CASE(
           event IN (${texts(PAGE_VIEW_EVENTS)}), step,
           event == ${escapeStringValue(EVENT_USER_ACTION_CLICK)}, CONCAT("click:", TO_STRING(${SOURCE_CSS_SELECTOR_FIELD})),
@@ -220,12 +232,13 @@ export const journeyQuery = ({
       `| STATS steps = ${top('step')},
           step_times = ${top()},
           step_pages = ${top('page_step')},
+          step_loads = ${top('page_load')},
           events = COUNT(*) BY session`,
       `| INLINE STATS matching_sessions = COUNT(*)`,
       `| EVAL sample_key = MD5(session)`,
       `| SORT sample_key`,
       `| LIMIT ${JOURNEY_MAX_SESSIONS}`,
-      `| KEEP session, steps, step_times, step_pages, events, matching_sessions`,
+      `| KEEP session, steps, step_times, step_pages, step_loads, events, matching_sessions`,
     ].join('\n')
   ).addSetCommand('unmapped_fields', 'nullify');
 };

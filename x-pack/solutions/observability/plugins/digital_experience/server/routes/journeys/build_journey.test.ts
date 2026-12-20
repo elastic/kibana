@@ -21,7 +21,7 @@ import {
   transitionTimes,
   type BuildJourneyOptions,
 } from './build_journey';
-import type { JourneySessionRow } from './journey_queries';
+import { JOURNEY_PAGE_LOAD, type JourneySessionRow } from './journey_queries';
 
 const page = (key: string) => `page:${key}`;
 const T0 = Date.parse('2026-12-17T10:00:00.000Z');
@@ -32,7 +32,8 @@ let nextSession = 0;
 
 /**
  * A row as the query returns it: the steps in the journey's direction, a minute apart (forward in
- * time, or back in time for `backward`), every event read unless `events` says otherwise.
+ * time, or back in time for `backward`), every event read unless `events` says otherwise. Its page
+ * steps are route changes, or page loads with `loads`.
  */
 const session = (
   steps: string[],
@@ -40,13 +41,15 @@ const session = (
     events = steps.length,
     matching = 0,
     backward = false,
+    loads = false,
     id = `s${nextSession++}`,
-  }: { events?: number; matching?: number; backward?: boolean; id?: string } = {}
+  }: { events?: number; matching?: number; backward?: boolean; loads?: boolean; id?: string } = {}
 ): JourneySessionRow => ({
   session: id,
   steps: steps.length === 1 ? steps[0] : steps,
   step_times: steps.map((_, index) => iso(minute(backward ? -index : index))),
   step_pages: steps.map((step) => (step.startsWith('page:') ? step : '')),
+  step_loads: steps.map((step) => (loads && step.startsWith('page:') ? JOURNEY_PAGE_LOAD : '')),
   events,
   matching_sessions: matching,
 });
@@ -309,6 +312,49 @@ describe('click and action steps', () => {
       ['click:#pay', page('/cart')],
       ['action:pay', undefined],
     ]);
+  });
+});
+
+describe('page loads', () => {
+  const loadingOf = (row: JourneySessionRow, options: BuildJourneyOptions) =>
+    modelJourney([row], options).paths[0].steps.map(({ id, loadingSince }) => [id, loadingSince]);
+
+  it('marks a page load as loading from the step before it, and from the start without one', () => {
+    const row: JourneySessionRow = {
+      ...session([page('/cart'), 'click:#pay', page('/checkout'), page('/done'), page('/done')]),
+      // The first `/done` is a route change.
+      step_loads: [JOURNEY_PAGE_LOAD, '', JOURNEY_PAGE_LOAD, '', JOURNEY_PAGE_LOAD],
+    };
+
+    expect(loadingOf(row, { ...STARTS_WITH_CART, steps: 5 })).toEqual([
+      [page('/cart'), 0],
+      ['click:#pay', undefined],
+      [page('/checkout'), minute(1)],
+      [page('/done'), undefined],
+      // A reload: the step before it was on the same page.
+      [page('/done'), undefined],
+    ]);
+  });
+
+  it('reads back from the anchor, and leaves the first page load unmarked when it was capped', () => {
+    const steps = [page('/cart'), page('/checkout'), page('/home')];
+    const options: BuildJourneyOptions = {
+      ...STARTS_WITH_CART,
+      direction: 'endsWith',
+      steps: 3,
+    };
+
+    expect(loadingOf(session(steps, { backward: true, loads: true }), options)).toEqual([
+      [page('/home'), 0],
+      [page('/checkout'), minute(-2)],
+      [page('/cart'), minute(-1)],
+    ]);
+    expect(
+      loadingOf(
+        session(steps, { backward: true, loads: true, events: JOURNEY_MAX_SESSION_EVENTS + 1 }),
+        options
+      )[0]
+    ).toEqual([page('/home'), undefined]);
   });
 });
 

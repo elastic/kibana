@@ -125,16 +125,18 @@ export const isSessionReadOf = (
 
 /**
  * Whether an event happened during a visit: from its start until the session went on, on the page
- * of the visit (a click's or an action's, or the page itself). An event without a page, or a visit
- * without one, counts when the visit's end is known.
+ * of the visit (a click's or an action's, or the page itself). A page load's own events count from
+ * when its page started loading, as an error thrown or an LCP painted before its navigation was
+ * logged is still its own. An event without a page, or a visit without one, counts when the visit's
+ * end is known.
  */
 const isDuring = (row: StepEvidenceRow, time: number, visit: StepVisit): boolean => {
-  if (time < visit.at || (visit.until !== undefined && time >= visit.until)) {
+  const isOnPage = row.step !== null && row.step === visit.page;
+  const start = isOnPage ? (visit.loadingSince ?? visit.at) : visit.at;
+  if (time < start || (visit.until !== undefined && time >= visit.until)) {
     return false;
   }
-  return row.step === null || visit.page === undefined
-    ? visit.until !== undefined
-    : row.step === visit.page;
+  return row.step === null || visit.page === undefined ? visit.until !== undefined : isOnPage;
 };
 
 const percentile75 = (values: number[]): number | null => {

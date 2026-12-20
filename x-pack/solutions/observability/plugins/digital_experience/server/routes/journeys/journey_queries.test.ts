@@ -26,6 +26,14 @@ describe('journeyQuery', () => {
     expect(query).toMatch(/SET unmapped_fields\s*=\s*"nullify"/i);
   });
 
+  it('marks the page loads, not the in-app route changes', () => {
+    const query = queryOf(journeyQuery({ serviceName: 'shop', indices, direction: 'startsWith' }));
+
+    expect(query).toContain(
+      'page_load = CASE(TO_STRING(attributes.browser.navigation.same_document) == "false", "load", "")'
+    );
+  });
+
   it('keeps each session from its first time at the anchor for a journey that starts with it', () => {
     const query = queryOf(
       journeyQuery({
@@ -42,7 +50,7 @@ describe('journeyQuery', () => {
     expect(query).toContain('WHERE @timestamp >= anchor_at');
     const top = `TOP(@timestamp, ${JOURNEY_MAX_SESSION_EVENTS}, "asc"`;
     expect(query).toContain(
-      `steps = ${top}, step), step_times = ${top}), step_pages = ${top}, page_step), events = COUNT(*) BY session`
+      `steps = ${top}, step), step_times = ${top}), step_pages = ${top}, page_step), step_loads = ${top}, page_load), events = COUNT(*) BY session`
     );
   });
 
@@ -79,7 +87,7 @@ describe('journeyQuery', () => {
     expect(query).toMatch(/EVAL sample_key = MD5\(session\)\s*\| SORT sample_key/);
     expect(query).toContain(`LIMIT ${JOURNEY_MAX_SESSIONS}`);
     expect(query).toContain(
-      'KEEP session, steps, step_times, step_pages, events, matching_sessions'
+      'KEEP session, steps, step_times, step_pages, step_loads, events, matching_sessions'
     );
   });
 

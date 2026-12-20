@@ -118,6 +118,39 @@ describe('toStepEvidence', () => {
     expect(evidence.jsErrorSessions).toBe(1);
     expect(evidence.lcpSessions).toBe(0);
   });
+
+  it("counts a page load's own errors and LCP from when its page started loading", () => {
+    const loadingAt = minute(1.5);
+    const { evidence } = toStepEvidence(
+      [
+        {
+          session: 'a',
+          step: PAGE,
+          page: PAGE,
+          at: minute(2),
+          until: minute(5),
+          loadingSince: minute(1),
+        },
+        // A route change starts when it was logged.
+        { session: 'b', step: PAGE, page: PAGE, at: minute(2), until: minute(5) },
+      ],
+      [
+        row('a', loadingAt, EVENT_EXCEPTION, { error_type: 'Error', error_message: 'on load' }),
+        row('a', loadingAt, EVENT_WEB_VITAL, { vital: 'lcp', vital_value: 900 }),
+        // On the page before it, and before the step before it.
+        row('a', loadingAt, EVENT_RAGE_CLICK, { step: 'page:/home', selector: '#go' }),
+        row('a', minute(0.5), EVENT_EXCEPTION, { error_type: 'Error', error_message: 'earlier' }),
+        row('b', loadingAt, EVENT_EXCEPTION, { error_type: 'Error', error_message: 'on load' }),
+      ]
+    );
+
+    expect(evidence.topErrors).toEqual([
+      { type: 'Error', message: 'on load', sessions: 1, sessionIds: ['a'] },
+    ]);
+    expect(evidence.lcpP75Ms).toBe(900);
+    expect(evidence.lcpSessions).toBe(1);
+    expect(evidence.frustratedSessions).toBe(0);
+  });
 });
 
 describe('isSessionReadOf', () => {
