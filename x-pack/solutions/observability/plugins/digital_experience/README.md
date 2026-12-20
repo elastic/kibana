@@ -1510,7 +1510,49 @@ are inconclusive. The five-minute interval preserved discovery but delayed other
 up to four extra runs. The **15-minute threshold and two-minute interval** limit this to one
 extra run. In a separate six-run check with 57,984 generated events, every run found the same
 session IDs as the one-minute reference and all 511 document comparisons matched at sweep
-boundaries. That check measured correctness. CPU savings for the shorter interval remain open.
+boundaries.
+
+#### Default policy benchmark
+
+We ran the browser task with `adaptiveRefresh` off and on for 20 one-minute windows per
+workload on a local Elasticsearch 9.7 snapshot node (2 GB heap, six processors). Both settings
+used two workers and separate prepopulated summary indices. We alternated the order for each
+two-minute cycle. This replay used the same Synthtrace events as the five-minute experiment.
+It included discovery, duration lookups, summary queries, streamed bulk writes and refresh
+waits. Task Manager scheduling and delayed ingestion were outside the replay.
+
+Arrows show disabled → enabled. Positive savings mean less work. Elasticsearch CPU is
+process time per simulated minute, including background work. The last column counts the
+two-minute cycles that used less CPU with adaptive refresh enabled.
+
+| Workload | ES CPU ms/min | ES CPU saved | Node CPU ms/min | Main reads saved | Writes saved | Lower CPU cycles |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Typical | 542 → 512 | 5.5% | 37 → 36 | -0.4% | -0.3% | 6 / 10 |
+| Long | 727 → 620 | 14.8% | 50 → 44 | 24.9% | 16.7% | 8 / 10 |
+| Marathon | 1,639 → 1,065 | 35.0% | 106 → 77 | 40.2% | 33.5% | 10 / 10 |
+| Mixed | 1,201 → 835 | 30.4% | 81 → 69 | 39.1% | 24.7% | 10 / 10 |
+
+Typical traffic showed little change in reads or writes. Treat its small CPU difference
+as inconclusive. The lookup column gives mean elapsed time per duration search with adaptive refresh on.
+The disabled task issued none. Live memory uses the same sampling method as above, including
+the lookup and bulk writes. The largest enabled task sample was 12.45 MB against
+the 50 MB live estimate. Transient heap and buffer growth reached 115.33 MB between
+collections. These workloads did not fill a 5,000-session batch.
+
+| Workload | Lookup ms | Peak live MB | First event p95 | All events p95 | Final event p95 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Typical | 3.6 | 4.61 → 4.59 | 118 → 118 s | 118 → 118 s | 118 → 119 s |
+| Long | 3.5 | 7.07 → 7.82 | 119 → 118 s | 118 → 165 s | 118 → 171 s |
+| Marathon | 4.3 | 10.99 → 12.45 | 119 → 118 s | 118 → 173 s | 117 → 173 s |
+| Mixed | 3.9 | 9.42 → 10.56 | 118 → 118 s | 118 → 167 s | 118 → 124 s |
+
+All 11,069 new sessions appeared on the first eligible run. All 1,010,231 events were
+covered within one run of the reference. All 149,671 document comparisons at the two-minute
+boundaries matched by ID and content. These delays measure indexed documents. Views that
+wait for the complete checkpoint can lag further.
+
+We also disabled adaptive refresh after a run deferred 28 sessions. The next run performed
+no duration lookup, and all 4,105 documents matched the reference with the switch off.
 
 ### Where summaries are stored, and how they are deleted
 
