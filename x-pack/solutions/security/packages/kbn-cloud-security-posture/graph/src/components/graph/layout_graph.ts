@@ -9,7 +9,13 @@ import { graphlib, layout } from '@dagrejs/dagre';
 import type { Node, Edge } from '@xyflow/react';
 import type { EdgeViewModel, NodeViewModel, Size } from '../types';
 import { getStackNodeStyle } from '../node/styles';
-import { isEntityNode, isConnectorNode, isStackNode, isOutsideConnectorGroup } from '../utils';
+import {
+  getEntityNodeWidth,
+  isEntityNode,
+  isConnectorNode,
+  isStackNode,
+  isOutsideConnectorGroup,
+} from '../utils';
 import {
   GRID_SIZE,
   STACK_NODE_VERTICAL_PADDING,
@@ -85,6 +91,7 @@ export const layoutGraph = (
       // Reserve the full expanded height so nodes never overlap neighbours
       // once the metadata panel (always visible) is taken into account.
       size.height = ENTITY_NODE_TOTAL_HEIGHT;
+      size.width = getEntityNodeWidth(node.data);
     }
 
     if (!nodesById[node.id]) {

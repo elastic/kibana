@@ -6,9 +6,12 @@
  */
 
 import { createContext, useContext } from 'react';
+import type { TimeRange } from '@kbn/es-query';
 
 /** Controls which metadata fields are rendered on entity/event nodes in the graph. */
 export interface GraphDisplayOptions {
+  /** Time range the graph data was fetched for. Supplied by the consumer and never persisted. */
+  timeRange?: TimeRange;
   /** Whether to draw a blue border around origin/starting-point nodes. */
   highlightOrigin: boolean;
   entity: {

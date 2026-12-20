@@ -17,8 +17,11 @@ import {
   EuiFlexItem,
   EuiHealth,
   EuiIcon,
+  EuiScreenReaderOnly,
   EuiText,
+  EuiTextColor,
   EuiTextTruncate,
+  EuiTitle,
   EuiToolTip,
   useEuiShadow,
   useEuiTheme,
@@ -27,12 +30,19 @@ import { i18n } from '@kbn/i18n';
 import type { EuiThemeComputed } from '@elastic/eui';
 import { NodeContainer, NodeShapeContainer, NodeButton, HandleStyleOverride } from './styles';
 import { NodeExpandButton } from './node_expand_button';
-import { ENTITY_CARD_HEADER_HEIGHT, NODE_WIDTH } from '../constants';
-import { getRiskLevel, getRiskScoreColors } from './utils/risk_score';
+import { ENTITY_CARD_HEADER_HEIGHT } from '../constants';
+import type { RiskLevel } from './utils/risk_score';
+import { formatRiskScoreChangeSince, getRiskLevel, getRiskScoreColors } from './utils/risk_score';
 import {
   GRAPH_ENTITY_NODE_ID,
   GRAPH_ENTITY_NODE_DETAILS_ID,
+  GRAPH_ENTITY_NODE_LABEL_ID,
   GRAPH_ENTITY_NODE_RISK_BADGE_ID,
+  GRAPH_ENTITY_NODE_RISK_LEVEL_BADGE_ID,
+  GRAPH_ENTITY_NODE_RISK_SCORE_CHANGE_ID,
+  GRAPH_ENTITY_NODE_RISK_SCORE_CHANGE_VALUE_ID,
+  GRAPH_ENTITY_NODE_RISK_SCORE_ID,
+  GRAPH_ENTITY_NODE_RISK_SCORE_SECTION_ID,
   GRAPH_ENTITY_NODE_LAYERS_PANEL_ID,
   GRAPH_STACKED_SHAPE_ID,
   GRAPH_TAG_TEXT_ID,
@@ -40,7 +50,7 @@ import {
 } from '../test_ids';
 import { getSpanIcon } from './get_span_icon';
 import { getCountryFlag } from './country_flags/country_codes';
-import { showStackedShape } from '../utils';
+import { getEntityNodeWidth, showStackedShape } from '../utils';
 import type { EntityNodeViewModel, NodeProps, NodeToolbarItem } from '../types';
 import {
   GraphDisplayOptionsContext,
@@ -95,12 +105,13 @@ const NODE_BORDER_RADIUS = 12;
  */
 const EntityCardWrapper = styled.div<{
   euiTheme: EuiThemeComputed;
+  cardWidth: number;
   shadow?: string;
 }>`
   position: relative;
   display: flex;
   flex-direction: column;
-  width: ${NODE_WIDTH}px;
+  width: ${({ cardWidth }) => cardWidth}px;
   background: ${({ euiTheme }) => euiTheme.colors.backgroundBasePlain};
   border: ${({ euiTheme }) =>
     `${euiTheme.border.width.thin} solid ${euiTheme.colors.borderBasePlain}`};
@@ -253,9 +264,10 @@ const StackedCard = styled.div<{
   bgColor: string;
   bottomOffset: number;
   scale: number;
+  cardWidth: number;
 }>`
   position: absolute;
-  width: ${NODE_WIDTH}px;
+  width: ${({ cardWidth }) => cardWidth}px;
   height: ${ENTITY_CARD_HEADER_HEIGHT}px;
   left: 0;
   bottom: ${({ bottomOffset }) => -bottomOffset}px;
@@ -588,6 +600,9 @@ interface RiskBadgeEntry {
   colors: ReturnType<typeof getRiskScoreColors> | null;
 }
 
+/** Formats a risk score with two decimals, e.g. "74.50". */
+const formatRiskScore = (score: number): string => (Math.round(score * 100) / 100).toFixed(2);
+
 /** Derives one or two risk badge entries from a raw risk score.
  * Single nodes return one badge. Grouped nodes (min !== max) return two badges —
  * one for the min score and one for the max — each with its own severity color.
@@ -598,7 +613,6 @@ const computeRiskBadges = (
 ): RiskBadgeEntry[] => {
   const max = riskScore?.max ?? null;
   const min = riskScore?.min ?? null;
-  const fmt = (v: number) => (Math.round(v * 100) / 100).toFixed(2);
 
   if (max == null) {
     return [{ display: 'N/A', colors: null }];
@@ -609,13 +623,199 @@ const computeRiskBadges = (
   if (min != null && min !== max) {
     const minColors = getRiskScoreColors(euiTheme, getRiskLevel(min));
     return [
-      { display: fmt(min), colors: minColors },
-      { display: fmt(max), colors: maxColors },
+      { display: formatRiskScore(min), colors: minColors },
+      { display: formatRiskScore(max), colors: maxColors },
     ];
   }
 
-  return [{ display: fmt(max), colors: maxColors }];
+  return [{ display: formatRiskScore(max), colors: maxColors }];
 };
+
+const RISK_SCORE_LABEL = i18n.translate('securitySolutionPackages.csp.graph.entityNode.riskScore', {
+  defaultMessage: 'Risk score',
+});
+
+const RISK_LEVEL_LABELS: Record<RiskLevel, string> = {
+  Unknown: i18n.translate('securitySolutionPackages.csp.graph.entityNode.riskLevel.unknown', {
+    defaultMessage: 'Unknown',
+  }),
+  Low: i18n.translate('securitySolutionPackages.csp.graph.entityNode.riskLevel.low', {
+    defaultMessage: 'Low',
+  }),
+  Moderate: i18n.translate('securitySolutionPackages.csp.graph.entityNode.riskLevel.moderate', {
+    defaultMessage: 'Moderate',
+  }),
+  High: i18n.translate('securitySolutionPackages.csp.graph.entityNode.riskLevel.high', {
+    defaultMessage: 'High',
+  }),
+  Critical: i18n.translate('securitySolutionPackages.csp.graph.entityNode.riskLevel.critical', {
+    defaultMessage: 'Critical',
+  }),
+};
+
+const RISK_SCORE_INCREASED_BY = i18n.translate(
+  'securitySolutionPackages.csp.graph.entityNode.riskScoreChange.increasedBy',
+  { defaultMessage: 'Increased by' }
+);
+
+const RISK_SCORE_DECREASED_BY = i18n.translate(
+  'securitySolutionPackages.csp.graph.entityNode.riskScoreChange.decreasedBy',
+  { defaultMessage: 'Decreased by' }
+);
+
+const RISK_SCORE_UNCHANGED = i18n.translate(
+  'securitySolutionPackages.csp.graph.entityNode.riskScoreChange.unchanged',
+  { defaultMessage: 'Unchanged' }
+);
+
+const getRiskScoreChangeSinceLabel = (since: string): string =>
+  i18n.translate('securitySolutionPackages.csp.graph.entityNode.riskScoreChange.since', {
+    defaultMessage: 'since {since}',
+    values: { since },
+  });
+
+/** Risk level badge with a coloured dot, e.g. "● Critical". */
+const RiskLevelBadge = memo<{ level: RiskLevel; euiTheme: EuiThemeComputed }>(
+  ({ level, euiTheme }) => {
+    const { background, text } = getRiskScoreColors(euiTheme, level);
+    return (
+      <EuiBadge
+        data-test-subj={GRAPH_ENTITY_NODE_RISK_LEVEL_BADGE_ID}
+        color={background}
+        css={css`
+          flex-shrink: 0;
+          white-space: nowrap;
+        `}
+      >
+        <EuiTextColor
+          color={text}
+          css={css`
+            font-weight: ${euiTheme.font.weight.medium};
+          `}
+        >
+          <EuiIcon
+            type="dot"
+            size="s"
+            color={text}
+            aria-hidden={true}
+            css={css`
+              margin-right: ${euiTheme.size.xs};
+            `}
+          />
+          {RISK_LEVEL_LABELS[level]}
+        </EuiTextColor>
+      </EuiBadge>
+    );
+  }
+);
+RiskLevelBadge.displayName = 'RiskLevelBadge';
+
+/** Risk score change over the graph's time range, e.g. "↑ 24.0 since Dec 18". */
+const RiskScoreChange = memo<{ change: number; since?: string }>(({ change, since }) => {
+  // Compare the displayed (rounded) value so a change shown as 0.0 isn't flagged as a rise or drop.
+  const delta = Number(change.toFixed(1));
+  const sinceLabel = since ? ` ${getRiskScoreChangeSinceLabel(since)}` : '';
+  const noWrapCss = css`
+    white-space: nowrap;
+  `;
+
+  if (delta === 0) {
+    return (
+      <EuiText
+        size="s"
+        color="subdued"
+        data-test-subj={GRAPH_ENTITY_NODE_RISK_SCORE_CHANGE_ID}
+        css={noWrapCss}
+      >
+        <EuiScreenReaderOnly>
+          <span>{RISK_SCORE_UNCHANGED}</span>
+        </EuiScreenReaderOnly>
+        <span aria-hidden={true}>{'= 0.0'}</span>
+        {sinceLabel}
+      </EuiText>
+    );
+  }
+
+  const isIncrease = delta > 0;
+  // The arrow is decorative, so screen readers get the direction as text.
+  return (
+    <EuiText size="s" data-test-subj={GRAPH_ENTITY_NODE_RISK_SCORE_CHANGE_ID} css={noWrapCss}>
+      <EuiTextColor
+        color={isIncrease ? 'success' : 'danger'}
+        data-test-subj={GRAPH_ENTITY_NODE_RISK_SCORE_CHANGE_VALUE_ID}
+      >
+        <EuiScreenReaderOnly>
+          <span>{isIncrease ? RISK_SCORE_INCREASED_BY : RISK_SCORE_DECREASED_BY}</span>
+        </EuiScreenReaderOnly>
+        <span aria-hidden={true}>{isIncrease ? '↑' : '↓'}</span>
+        {` ${Math.abs(delta).toFixed(1)}`}
+      </EuiTextColor>
+      <EuiTextColor color="subdued">{sinceLabel}</EuiTextColor>
+    </EuiText>
+  );
+});
+RiskScoreChange.displayName = 'RiskScoreChange';
+
+interface SingleEntityRisk {
+  score: number;
+  level: RiskLevel;
+  change?: number;
+  changeSince?: string;
+}
+
+/** Returns the risk shown in the origin's risk score section, or undefined for any other node. */
+const getSingleEntityRisk = (
+  { count, riskScore, documentsData }: EntityNodeViewModel,
+  isOrigin: boolean,
+  timeRangeFrom?: string
+): SingleEntityRisk | undefined => {
+  const score = riskScore?.max;
+  if (!isOrigin || showStackedShape(count) || score == null) {
+    return undefined;
+  }
+  const entity = documentsData?.[0]?.entity;
+  const change = entity?.riskScoreChange;
+  return {
+    score,
+    level: entity?.riskLevel ?? getRiskLevel(score),
+    change,
+    changeSince:
+      change != null && timeRangeFrom ? formatRiskScoreChangeSince(timeRangeFrom) : undefined,
+  };
+};
+
+/** "Risk score" section below the header: large score, level badge and change. */
+const RiskScoreSection = memo<{ risk: SingleEntityRisk; euiTheme: EuiThemeComputed }>(
+  ({ risk: { score, level, change, changeSince }, euiTheme }) => (
+    <div
+      data-test-subj={GRAPH_ENTITY_NODE_RISK_SCORE_SECTION_ID}
+      css={css`
+        padding: ${euiTheme.size.s} ${euiTheme.size.m} ${euiTheme.size.m};
+        border-top: ${euiTheme.border.width.thin} solid ${euiTheme.colors.borderBasePlain};
+      `}
+    >
+      <EuiText size="xs" color="subdued">
+        {RISK_SCORE_LABEL}
+      </EuiText>
+      <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
+        <EuiFlexItem grow={false}>
+          <EuiTitle size="m">
+            <span data-test-subj={GRAPH_ENTITY_NODE_RISK_SCORE_ID}>{formatRiskScore(score)}</span>
+          </EuiTitle>
+        </EuiFlexItem>
+        <EuiFlexItem grow={false}>
+          <RiskLevelBadge level={level} euiTheme={euiTheme} />
+        </EuiFlexItem>
+        {change != null && (
+          <EuiFlexItem grow={false}>
+            <RiskScoreChange change={change} since={changeSince} />
+          </EuiFlexItem>
+        )}
+      </EuiFlexGroup>
+    </div>
+  )
+);
+RiskScoreSection.displayName = 'RiskScoreSection';
 
 /** Returns the display string for a grouped node's entity count badge. */
 const getCountDisplay = (count: number | undefined): string =>
@@ -627,6 +827,7 @@ interface EntityCardHeaderContentProps {
   label?: string;
   tag?: string;
   isGrouped: boolean;
+  isOrigin: boolean;
   countDisplay: string;
   riskBadges: RiskBadgeEntry[];
   iconBgColor: string;
@@ -640,6 +841,7 @@ const EntityCardHeaderContent: React.FC<EntityCardHeaderContentProps> = ({
   label,
   tag,
   isGrouped,
+  isOrigin,
   countDisplay,
   riskBadges,
   iconBgColor,
@@ -675,7 +877,7 @@ const EntityCardHeaderContent: React.FC<EntityCardHeaderContentProps> = ({
         </EuiText>
       ) : (
         <>
-          <EuiText size="xs">
+          <EuiText size={isOrigin ? 's' : 'xs'} data-test-subj={GRAPH_ENTITY_NODE_LABEL_ID}>
             <EuiTextTruncate
               text={label || ENTITY_LABEL_PLACEHOLDER}
               truncation="end"
@@ -706,42 +908,44 @@ const EntityCardHeaderContent: React.FC<EntityCardHeaderContentProps> = ({
       )}
     </EntityInfo>
 
-    {/* Right: risk score badge(s) — one for single nodes, min+max for grouped */}
-    <EuiFlexItem grow={false}>
-      <EuiFlexGroup gutterSize="xs" responsive={false} alignItems="center" wrap={false}>
-        {riskBadges.map((badge, idx) => (
-          <>
-            {idx > 0 && (
-              <EuiFlexItem key={`sep-${idx}`} grow={false}>
-                <EuiText size="xs" color="subdued">
-                  {'-'}
-                </EuiText>
-              </EuiFlexItem>
-            )}
-            <EuiFlexItem key={idx} grow={false}>
-              <EuiBadge
-                data-test-subj={GRAPH_ENTITY_NODE_RISK_BADGE_ID}
-                color={badge.colors?.background ?? euiTheme.colors.backgroundBaseSubdued}
-                css={css`
-                  flex-shrink: 0;
-                  white-space: nowrap;
-                `}
-              >
-                <EuiText
-                  size="xs"
+    {/* Right: risk score badge(s) — min+max for grouped nodes, N/A for unscored ones */}
+    {riskBadges.length > 0 && (
+      <EuiFlexItem grow={false}>
+        <EuiFlexGroup gutterSize="xs" responsive={false} alignItems="center" wrap={false}>
+          {riskBadges.map((badge, idx) => (
+            <>
+              {idx > 0 && (
+                <EuiFlexItem key={`sep-${idx}`} grow={false}>
+                  <EuiText size="xs" color="subdued">
+                    {'-'}
+                  </EuiText>
+                </EuiFlexItem>
+              )}
+              <EuiFlexItem key={idx} grow={false}>
+                <EuiBadge
+                  data-test-subj={GRAPH_ENTITY_NODE_RISK_BADGE_ID}
+                  color={badge.colors?.background ?? euiTheme.colors.backgroundBaseSubdued}
                   css={css`
-                    font-weight: ${euiTheme.font.weight.semiBold};
-                    color: ${badge.colors?.text ?? euiTheme.colors.textSubdued};
+                    flex-shrink: 0;
+                    white-space: nowrap;
                   `}
                 >
-                  {badge.display}
-                </EuiText>
-              </EuiBadge>
-            </EuiFlexItem>
-          </>
-        ))}
-      </EuiFlexGroup>
-    </EuiFlexItem>
+                  <EuiText
+                    size="xs"
+                    css={css`
+                      font-weight: ${euiTheme.font.weight.semiBold};
+                      color: ${badge.colors?.text ?? euiTheme.colors.textSubdued};
+                    `}
+                  >
+                    {badge.display}
+                  </EuiText>
+                </EuiBadge>
+              </EuiFlexItem>
+            </>
+          ))}
+        </EuiFlexGroup>
+      </EuiFlexItem>
+    )}
   </>
 );
 
@@ -876,6 +1080,13 @@ export const EntityCardNode = memo<NodeProps>((props: NodeProps) => {
   // Risk score: one badge for single nodes, two badges (min + max) for grouped nodes.
   const riskBadges = computeRiskBadges(riskScore, euiTheme);
 
+  const singleEntityRisk = getSingleEntityRisk(
+    props.data as EntityNodeViewModel,
+    isOrigin,
+    globalOpts.timeRange?.from
+  );
+  const cardWidth = getEntityNodeWidth(props.data as EntityNodeViewModel);
+
   // Sub type: taken from the first document's entity (only meaningful for single nodes).
   const subType = documentsData?.[0]?.entity?.sub_type ?? undefined;
 
@@ -901,6 +1112,9 @@ export const EntityCardNode = memo<NodeProps>((props: NodeProps) => {
       data-test-subj={GRAPH_ENTITY_NODE_ID}
       onMouseEnter={showToolbar}
       onMouseLeave={hideToolbar}
+      css={css`
+        width: ${cardWidth}px;
+      `}
     >
       {/* The entity card is shorter than the full NODE_HEIGHT reservation.
           justify-content: center vertically centres the card in the container
@@ -908,6 +1122,7 @@ export const EntityCardNode = memo<NodeProps>((props: NodeProps) => {
           the same dagreNode.y where relationship/event nodes are placed. */}
       <NodeShapeContainer
         css={css`
+          width: ${cardWidth}px;
           display: flex;
           flex-direction: column;
           justify-content: center;
@@ -940,7 +1155,7 @@ export const EntityCardNode = memo<NodeProps>((props: NodeProps) => {
               `}
             />
           )}
-          <EntityCardWrapper euiTheme={euiTheme} shadow={shadow}>
+          <EntityCardWrapper euiTheme={euiTheme} cardWidth={cardWidth} shadow={shadow}>
             {/* Header row: icon | [count] | name/tag | risk badge */}
             <EntityCardHeader>
               <EntityCardHeaderContent
@@ -949,12 +1164,15 @@ export const EntityCardNode = memo<NodeProps>((props: NodeProps) => {
                 label={label}
                 tag={tag}
                 isGrouped={isGrouped}
+                isOrigin={isOrigin}
                 countDisplay={countDisplay}
-                riskBadges={riskBadges}
+                riskBadges={singleEntityRisk ? [] : riskBadges}
                 iconBgColor={euiTheme.colors.backgroundBaseSubdued}
                 euiTheme={euiTheme}
               />
             </EntityCardHeader>
+
+            {singleEntityRisk && <RiskScoreSection risk={singleEntityRisk} euiTheme={euiTheme} />}
 
             {/* Metadata panel — hidden in preview (non-interactive) mode and for grouped nodes */}
             {interactive && !isGrouped && (
@@ -1004,6 +1222,7 @@ export const EntityCardNode = memo<NodeProps>((props: NodeProps) => {
               bgColor={euiTheme.colors.backgroundBasePlain}
               bottomOffset={8}
               scale={0.95}
+              cardWidth={cardWidth}
             />
           )}
 
@@ -1015,7 +1234,7 @@ export const EntityCardNode = memo<NodeProps>((props: NodeProps) => {
                   Positioned inside the card wrapper div (position: relative) so y=0
                   refers to the card top, not the NodeShapeContainer top. */}
               <NodeButton
-                width={NODE_WIDTH}
+                width={cardWidth}
                 height={ENTITY_CARD_HEADER_HEIGHT}
                 onClick={(e) => nodeClick?.(e, props)}
               />
@@ -1025,7 +1244,7 @@ export const EntityCardNode = memo<NodeProps>((props: NodeProps) => {
                 <NodeExpandButton
                   color={color}
                   onClick={(e, unToggleCallback) => expandButtonClick?.(e, props, unToggleCallback)}
-                  x={`${NODE_WIDTH - NodeExpandButton.ExpandButtonSize}px`}
+                  x={`${cardWidth - NodeExpandButton.ExpandButtonSize}px`}
                   y={`${(ENTITY_CARD_HEADER_HEIGHT - NodeExpandButton.ExpandButtonSize) / 2}px`}
                 />
               )}

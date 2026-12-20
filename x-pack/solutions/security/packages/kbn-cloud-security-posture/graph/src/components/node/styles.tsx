@@ -38,6 +38,13 @@ export const ENTITY_NODE_TOTAL_HEIGHT = 360;
 export const NODE_WIDTH = 300;
 
 /**
+ * Width of a single-entity card whose risk score section also shows the risk score change,
+ * so the score, level badge and change fit on one line.
+ * Must be a multiple of `GRID_SIZE * 2`.
+ */
+export const ENTITY_NODE_WITH_RISK_SCORE_CHANGE_WIDTH = 360;
+
+/**
  * The visual height of the entity card node body (header + metadata rows).
  * Used to anchor the node's Y position in the Dagre layout:
  *   entity_node_top = dagreNode.y − NODE_HEIGHT / 2

@@ -20,6 +20,7 @@
 // ---------------------------------------------------------------------------
 
 import type { EuiThemeComputed } from '@elastic/eui';
+import dateMath from '@kbn/datemath';
 
 /** Risk severity levels, ordered ascending. */
 export type RiskLevel = 'Unknown' | 'Low' | 'Moderate' | 'High' | 'Critical';
@@ -31,6 +32,24 @@ export const getRiskLevel = (score: number): RiskLevel => {
   if (score >= 40) return 'Moderate';
   if (score >= 20) return 'Low';
   return 'Unknown';
+};
+
+/**
+ * Formats the start of the risk score change window (a date math or ISO string) as a short date:
+ * time only when it is today, month and day within the current year, otherwise the full date.
+ */
+export const formatRiskScoreChangeSince = (
+  from: string,
+  now: Date = new Date()
+): string | undefined => {
+  const start = dateMath.parse(from, { forceNow: now });
+  if (!start?.isValid()) {
+    return undefined;
+  }
+  if (start.isSame(now, 'day')) {
+    return start.format('HH:mm');
+  }
+  return start.format(start.isSame(now, 'year') ? 'MMM D' : 'MMM D, YYYY');
 };
 
 /** Semantic EUI color tokens per risk level — identical to getRiskScoreColors in entity analytics. */

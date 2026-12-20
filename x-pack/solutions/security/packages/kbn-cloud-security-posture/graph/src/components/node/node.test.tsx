@@ -16,10 +16,22 @@ import {
   GRAPH_NODE_EXPAND_BUTTON_ID,
   GRAPH_ENTITY_NODE_ID,
   GRAPH_ENTITY_NODE_BUTTON_ID,
+  GRAPH_ENTITY_NODE_LABEL_ID,
   GRAPH_ENTITY_NODE_RISK_BADGE_ID,
+  GRAPH_ENTITY_NODE_RISK_LEVEL_BADGE_ID,
+  GRAPH_ENTITY_NODE_RISK_SCORE_CHANGE_ID,
+  GRAPH_ENTITY_NODE_RISK_SCORE_CHANGE_VALUE_ID,
+  GRAPH_ENTITY_NODE_RISK_SCORE_ID,
+  GRAPH_ENTITY_NODE_RISK_SCORE_SECTION_ID,
   GRAPH_ENTITY_NODE_LAYERS_PANEL_ID,
   GRAPH_STACKED_SHAPE_ID,
 } from '../test_ids';
+import {
+  DEFAULT_GRAPH_DISPLAY_OPTIONS,
+  GraphDisplayOptionsContext,
+} from '../graph/graph_display_options_context';
+import { ENTITY_NODE_WITH_RISK_SCORE_CHANGE_WIDTH, NODE_WIDTH } from '../constants';
+import { formatRiskScoreChangeSince } from './utils/risk_score';
 
 // Turn off the optimization that hides elements that are not visible in the viewport
 jest.mock('../constants', () => ({
@@ -31,7 +43,9 @@ const nodeTypes = {
   entity: EntityCardNode,
 };
 
-const renderNodeInFlow = (nodeData: Partial<EntityNodeViewModel> = {}) => {
+type EntityNodeTestData = Partial<EntityNodeViewModel> & { isOrigin?: boolean };
+
+const renderNodeInFlow = (nodeData: EntityNodeTestData = {}) => {
   const data: Omit<EntityNodeViewModel, 'id' | 'label'> = {
     color: 'primary' as const,
     kind: 'entity' as const,
@@ -74,6 +88,16 @@ describe('Entity Nodes', () => {
       renderNodeInFlow({ label: 'server-01', tag: 'Host' });
       expect(screen.getByText('server-01')).toBeInTheDocument();
       expect(screen.getByText('Host')).toBeInTheDocument();
+    });
+
+    it.each([
+      ['an origin node', true, 'euiText-s'],
+      ['a non-origin node', false, 'euiText-xs'],
+    ])('renders the entity name of %s in %s text', (_, isOrigin, sizeClass) => {
+      renderNodeInFlow({ label: 'alice@aws', isOrigin });
+      expect(screen.getByTestId(GRAPH_ENTITY_NODE_LABEL_ID).className).toMatch(
+        new RegExp(`${sizeClass}(;|$|\\s)`)
+      );
     });
 
     it('should not render tag subtitle when tag is absent', () => {
@@ -248,33 +272,201 @@ describe('Entity Nodes', () => {
     });
   });
 
-  describe('Risk Score Badge', () => {
-    it('shows a single badge when min equals max', () => {
+  describe('Risk Score', () => {
+    it('shows a single header badge for a non-origin node', () => {
       renderNodeInFlow({ riskScore: { min: 75, max: 75 } });
       const badges = screen.getAllByTestId(GRAPH_ENTITY_NODE_RISK_BADGE_ID);
       expect(badges).toHaveLength(1);
       expect(badges[0].textContent).toBe('75.00');
+      expect(screen.queryByTestId(GRAPH_ENTITY_NODE_RISK_SCORE_SECTION_ID)).not.toBeInTheDocument();
     });
 
-    it('shows a single badge for a precise score (min equals max)', () => {
+    it('shows a precise score in the header badge for a non-origin node', () => {
       renderNodeInFlow({ riskScore: { min: 74.5, max: 74.5 } });
-      const badges = screen.getAllByTestId(GRAPH_ENTITY_NODE_RISK_BADGE_ID);
-      expect(badges).toHaveLength(1);
-      expect(badges[0].textContent).toBe('74.50');
+      expect(screen.getByTestId(GRAPH_ENTITY_NODE_RISK_BADGE_ID).textContent).toBe('74.50');
     });
 
-    it('shows two badges (min then max) when min differs from max', () => {
-      renderNodeInFlow({ count: 4, riskScore: { min: 55, max: 92 } });
+    it('shows the origin score in the risk score section instead of the header', () => {
+      renderNodeInFlow({ isOrigin: true, riskScore: { min: 75, max: 75 } });
+      expect(screen.getByTestId(GRAPH_ENTITY_NODE_RISK_SCORE_SECTION_ID)).toHaveTextContent(
+        'Risk score'
+      );
+      expect(screen.getByTestId(GRAPH_ENTITY_NODE_RISK_SCORE_ID).textContent).toBe('75.00');
+      expect(screen.queryByTestId(GRAPH_ENTITY_NODE_RISK_BADGE_ID)).not.toBeInTheDocument();
+    });
+
+    it('shows no risk score section for an origin without a score', () => {
+      renderNodeInFlow({ isOrigin: true });
+      expect(screen.queryByTestId(GRAPH_ENTITY_NODE_RISK_SCORE_SECTION_ID)).not.toBeInTheDocument();
+      expect(screen.getByTestId(GRAPH_ENTITY_NODE_RISK_BADGE_ID).textContent).toBe('N/A');
+    });
+
+    it('shows two header badges (min then max) for grouped nodes, even as origin', () => {
+      renderNodeInFlow({ isOrigin: true, count: 4, riskScore: { min: 55, max: 92 } });
       const badges = screen.getAllByTestId(GRAPH_ENTITY_NODE_RISK_BADGE_ID);
       expect(badges).toHaveLength(2);
       expect(badges[0].textContent).toBe('55.00');
       expect(badges[1].textContent).toBe('92.00');
+      expect(screen.queryByTestId(GRAPH_ENTITY_NODE_RISK_SCORE_SECTION_ID)).not.toBeInTheDocument();
     });
 
     it('rounds risk scores to 2 decimal places', () => {
-      renderNodeInFlow({ riskScore: { min: 74.567, max: 74.567 } });
-      const badge = screen.getByTestId(GRAPH_ENTITY_NODE_RISK_BADGE_ID);
-      expect(badge.textContent).toBe('74.57');
+      renderNodeInFlow({ isOrigin: true, riskScore: { min: 74.567, max: 74.567 } });
+      expect(screen.getByTestId(GRAPH_ENTITY_NODE_RISK_SCORE_ID).textContent).toBe('74.57');
+    });
+  });
+
+  describe('Risk Level and Score Change', () => {
+    const TIME_RANGE_FROM = 'now-7d';
+
+    const renderOriginWithTimeRange = (
+      nodeData: EntityNodeTestData,
+      timeRange = { from: TIME_RANGE_FROM, to: 'now' }
+    ) =>
+      render(
+        <TestProviders>
+          <GraphDisplayOptionsContext.Provider
+            value={{ ...DEFAULT_GRAPH_DISPLAY_OPTIONS, timeRange }}
+          >
+            <ReactFlow
+              fitView
+              nodeTypes={nodeTypes}
+              nodes={[
+                {
+                  id: 'test-node-id',
+                  type: 'entity',
+                  position: { x: 0, y: 0 },
+                  data: {
+                    color: 'primary',
+                    kind: 'entity',
+                    interactive: true,
+                    isOrigin: true,
+                    ...nodeData,
+                  },
+                },
+              ]}
+              edges={[]}
+            />
+          </GraphDisplayOptionsContext.Provider>
+        </TestProviders>
+      );
+
+    const withRisk = (
+      entity: NonNullable<NonNullable<EntityNodeViewModel['documentsData']>[number]['entity']>
+    ): Pick<EntityNodeViewModel, 'documentsData'> => ({
+      documentsData: [{ id: 'e1', type: 'entity', entity }],
+    });
+
+    it('shows the stored risk level next to the origin score', () => {
+      renderNodeInFlow({
+        isOrigin: true,
+        riskScore: { min: 72, max: 72 },
+        ...withRisk({ riskLevel: 'Critical' }),
+      });
+      expect(screen.getByTestId(GRAPH_ENTITY_NODE_RISK_SCORE_ID).textContent).toBe('72.00');
+      expect(screen.getByTestId(GRAPH_ENTITY_NODE_RISK_LEVEL_BADGE_ID)).toHaveTextContent(
+        'Critical'
+      );
+    });
+
+    it('derives the risk level from the score when none is stored', () => {
+      renderNodeInFlow({ isOrigin: true, riskScore: { min: 45, max: 45 } });
+      expect(screen.getByTestId(GRAPH_ENTITY_NODE_RISK_LEVEL_BADGE_ID)).toHaveTextContent(
+        'Moderate'
+      );
+    });
+
+    it('shows no risk level or change for a non-origin node', () => {
+      renderNodeInFlow({
+        riskScore: { min: 72, max: 72 },
+        ...withRisk({ riskLevel: 'High', riskScoreChange: 22 }),
+      });
+      expect(screen.getByTestId(GRAPH_ENTITY_NODE_RISK_BADGE_ID).textContent).toBe('72.00');
+      expect(screen.queryByTestId(GRAPH_ENTITY_NODE_RISK_LEVEL_BADGE_ID)).not.toBeInTheDocument();
+      expect(screen.queryByTestId(GRAPH_ENTITY_NODE_RISK_SCORE_CHANGE_ID)).not.toBeInTheDocument();
+    });
+
+    it('shows no risk level or change for an origin without a score', () => {
+      renderNodeInFlow({ isOrigin: true, ...withRisk({ riskLevel: 'High', riskScoreChange: 10 }) });
+      expect(screen.queryByTestId(GRAPH_ENTITY_NODE_RISK_LEVEL_BADGE_ID)).not.toBeInTheDocument();
+      expect(screen.queryByTestId(GRAPH_ENTITY_NODE_RISK_SCORE_CHANGE_ID)).not.toBeInTheDocument();
+    });
+
+    it('shows no risk level or change for a grouped origin', () => {
+      renderNodeInFlow({
+        isOrigin: true,
+        count: 3,
+        riskScore: { min: 72, max: 72 },
+        ...withRisk({ riskLevel: 'High', riskScoreChange: 10 }),
+      });
+      expect(screen.queryByTestId(GRAPH_ENTITY_NODE_RISK_LEVEL_BADGE_ID)).not.toBeInTheDocument();
+      expect(screen.queryByTestId(GRAPH_ENTITY_NODE_RISK_SCORE_CHANGE_ID)).not.toBeInTheDocument();
+    });
+
+    it('shows an increase with the start of the time range', () => {
+      renderOriginWithTimeRange({
+        riskScore: { min: 72, max: 72 },
+        ...withRisk({ riskScoreChange: 22 }),
+      });
+      const change = screen.getByTestId(GRAPH_ENTITY_NODE_RISK_SCORE_CHANGE_ID);
+      expect(change).toHaveTextContent('Increased by');
+      expect(change).toHaveTextContent('↑ 22.0');
+      expect(screen.getByTestId(GRAPH_ENTITY_NODE_RISK_SCORE_CHANGE_VALUE_ID).className).toMatch(
+        /euiTextColor-success/
+      );
+      expect(change).toHaveTextContent(`since ${formatRiskScoreChangeSince(TIME_RANGE_FROM)}`);
+    });
+
+    it('shows a decrease rounded to one decimal', () => {
+      renderOriginWithTimeRange({
+        riskScore: { min: 40, max: 40 },
+        ...withRisk({ riskScoreChange: -12.345 }),
+      });
+      const change = screen.getByTestId(GRAPH_ENTITY_NODE_RISK_SCORE_CHANGE_ID);
+      expect(change).toHaveTextContent('Decreased by');
+      expect(change).toHaveTextContent('↓ 12.3');
+      expect(screen.getByTestId(GRAPH_ENTITY_NODE_RISK_SCORE_CHANGE_VALUE_ID).className).toMatch(
+        /euiTextColor-danger/
+      );
+    });
+
+    it('shows a zero change as unchanged', () => {
+      renderOriginWithTimeRange({
+        riskScore: { min: 40, max: 40 },
+        ...withRisk({ riskScoreChange: 0 }),
+      });
+      const change = screen.getByTestId(GRAPH_ENTITY_NODE_RISK_SCORE_CHANGE_ID);
+      expect(change).toHaveTextContent('Unchanged');
+      expect(change).toHaveTextContent('= 0.0');
+    });
+
+    it('omits the since label when the graph has no time range', () => {
+      renderNodeInFlow({
+        isOrigin: true,
+        riskScore: { min: 72, max: 72 },
+        ...withRisk({ riskScoreChange: 22 }),
+      });
+      const change = screen.getByTestId(GRAPH_ENTITY_NODE_RISK_SCORE_CHANGE_ID);
+      expect(change).toHaveTextContent('↑ 22.0');
+      expect(change).not.toHaveTextContent('since');
+    });
+
+    it.each([
+      ['an origin with no score', { isOrigin: true }, NODE_WIDTH],
+      ['an origin with a score', { isOrigin: true, riskScore: { min: 72, max: 72 } }, NODE_WIDTH],
+      [
+        'an origin with a score and a change',
+        { isOrigin: true, riskScore: { min: 72, max: 72 }, ...withRisk({ riskScoreChange: 22 }) },
+        ENTITY_NODE_WITH_RISK_SCORE_CHANGE_WIDTH,
+      ],
+      [
+        'a non-origin with a score and a change',
+        { riskScore: { min: 72, max: 72 }, ...withRisk({ riskScoreChange: 22 }) },
+        NODE_WIDTH,
+      ],
+    ])('sizes the card for %s', (_, nodeData: EntityNodeTestData, width) => {
+      renderNodeInFlow(nodeData);
+      expect(screen.getByTestId(GRAPH_ENTITY_NODE_ID)).toHaveStyle(`width: ${width}px`);
     });
   });
 

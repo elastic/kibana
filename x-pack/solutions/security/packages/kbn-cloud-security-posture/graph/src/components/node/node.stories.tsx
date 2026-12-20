@@ -15,6 +15,10 @@ import { EntityCardNode } from '.';
 
 import '@xyflow/react/dist/style.css';
 import { GlobalGraphStyles } from '../graph/styles';
+import {
+  DEFAULT_GRAPH_DISPLAY_OPTIONS,
+  GraphDisplayOptionsContext,
+} from '../graph/graph_display_options_context';
 
 /** Static toolbar items used in Storybook to preview the node toolbar. */
 const storybookToolbarItems = () => [
@@ -115,6 +119,62 @@ export const OriginHighlight: StoryObj<NodeViewModel> = {
   args: {
     isOrigin: true,
     count: 1,
+  },
+};
+
+const riskUseCases = {
+  'No risk score': {},
+  'Score and level': { riskScore: { min: 45, max: 45 } },
+  'Score increase': {
+    riskScore: { min: 93, max: 93 },
+    documentsData: [
+      { id: 'risk-up', type: 'entity', entity: { riskLevel: 'Critical', riskScoreChange: 24 } },
+    ],
+  },
+  'Score decrease': {
+    riskScore: { min: 32.5, max: 32.5 },
+    documentsData: [{ id: 'risk-down', type: 'entity', entity: { riskScoreChange: -8.25 } }],
+  },
+  'No change': {
+    riskScore: { min: 72, max: 72 },
+    documentsData: [{ id: 'risk-flat', type: 'entity', entity: { riskScoreChange: 0 } }],
+  },
+};
+
+/** Origin risk score section with the score, level and change over the graph time range. */
+export const RiskScoreChange: StoryObj = {
+  parameters: {
+    controls: { disable: true },
+  },
+  render: () => {
+    const nodes = Object.entries(riskUseCases).map(([useCaseName, props], index) => ({
+      id: useCaseName,
+      type: 'entity',
+      data: {
+        id: useCaseName,
+        label: 'alice@example.com',
+        tag: 'User',
+        kind: 'entity',
+        color: 'primary',
+        icon: 'user',
+        interactive: true,
+        isOrigin: true,
+        ...props,
+      },
+      position: { x: 0, y: index * 340 },
+    }));
+
+    return (
+      <GraphDisplayOptionsContext.Provider
+        value={{ ...DEFAULT_GRAPH_DISPLAY_OPTIONS, timeRange: { from: 'now-24h', to: 'now' } }}
+      >
+        <ReactFlow fitView attributionPosition={undefined} nodeTypes={nodeTypes} nodes={nodes}>
+          <Controls />
+          <Background />
+        </ReactFlow>
+        <GlobalGraphStyles />
+      </GraphDisplayOptionsContext.Provider>
+    );
   },
 };
 
