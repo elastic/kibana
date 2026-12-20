@@ -1,5 +1,5 @@
 {
-  "sha1": "5b87c1c1a2c5b0088fa689d3aec174071e73c0a9",
+  "sha1": "df95040fc886b1c7737ef226aa3efe00a14c032d",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -786,6 +786,90 @@
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/ui/parallel_tests/workflow_graph/workflow_graph_actions_menu.spec.ts",
         "line": 39,
         "column": 69
+      }
+    },
+    {
+      "id": "300329e576ea8cd-9a54b3560cd6d03",
+      "title": "Workflow graph step form — the Data side of a field an empty connector id on Data takes typing, and keeps what was typed",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/ui/parallel_tests/workflow_graph/workflow_graph_data_box.spec.ts",
+        "line": 51,
+        "column": 7
+      }
+    },
+    {
+      "id": "300329e576ea8cd-71f2783db379b6c",
+      "title": "Workflow graph step form — the Data side of a field a connector id that is one reference takes text typed after it",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/ui/parallel_tests/workflow_graph/workflow_graph_data_box.spec.ts",
+        "line": 74,
+        "column": 20
+      }
+    },
+    {
+      "id": "300329e576ea8cd-91892bc0c7c0da4",
+      "title": "Workflow graph step form — the Data side of a field the picker button replaces the whole value with what is picked",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/ui/parallel_tests/workflow_graph/workflow_graph_data_box.spec.ts",
+        "line": 92,
+        "column": 29
+      }
+    },
+    {
+      "id": "300329e576ea8cd-f89bb10ed4daed1",
+      "title": "Workflow graph step form — the Data side of a field a connector id with text around its reference is on Data each time the step is opened",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/ui/parallel_tests/workflow_graph/workflow_graph_data_box.spec.ts",
+        "line": 101,
+        "column": 61
+      }
+    },
+    {
+      "id": "3eee41f51afbdfb-d368bcae644fefe",
+      "title": "Workflow graph execution highlighting lights the trigger that fired and the path the run took",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/ui/parallel_tests/workflow_graph/workflow_graph_execution_highlight.spec.ts",
+        "line": 37,
+        "column": 36
+      }
+    },
+    {
+      "id": "3eee41f51afbdfb-201ee9e434c6d99",
+      "title": "Workflow graph execution highlighting shows a step with a fallback and continue as continuing from the step, not from the fallback",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/ui/parallel_tests/workflow_graph/workflow_graph_execution_highlight.spec.ts",
+        "line": 81,
+        "column": 9
       }
     },
     {

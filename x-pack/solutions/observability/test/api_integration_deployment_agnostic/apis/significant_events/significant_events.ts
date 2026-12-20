@@ -99,7 +99,6 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
           expect(queries.length).to.eql(1);
           expect(queries[0]).to.eql({
             id: 'aaa',
-            type: 'match',
             title: 'OOM Error',
             description: '',
             esql: { query: esqlQuery },
@@ -333,7 +332,6 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
           expect(queries.length).to.eql(1);
           expect(queries[0]).to.eql({
             id: 'aaa',
-            type: 'match',
             title: 'OOM Error',
             description: '',
             esql: { query: esqlQuery },

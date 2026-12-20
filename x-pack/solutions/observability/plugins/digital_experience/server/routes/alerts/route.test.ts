@@ -170,7 +170,54 @@ describe('alertsRouteRepository', () => {
     ).toBe(true);
   });
 
-  it('validates create payloads for all 6 templates and rejects out-of-bounds inputs', () => {
+  it('requires a supported release metric and keeps the evaluation settings fixed', () => {
+    const schema = alertsRouteRepository[ALERT_RULES_CREATE_ENDPOINT].params;
+    const base = { templateId: 'release_regression', serviceName: 'shop', environment: 'prod' };
+    for (const metric of ['lcp', 'inp', 'cls', 'js_error_rate']) {
+      const body = { ...base, metric };
+      expect(schema.parse({ body }).body).toEqual(body);
+    }
+    const body = { ...base, metric: 'inp', threshold: 0.2 };
+    expect(schema.parse({ body }).body).toEqual(body);
+    for (const invalid of [
+      { metric: undefined },
+      { metric: 'sessions' },
+      { threshold: 0 },
+      { threshold: -0.1 },
+      { every: '15m' },
+      { lookback: '31d' },
+      { lookback: '24h' },
+      { minSamples: 50 },
+      { groupBy: ['environment'] },
+      { maxGroups: 1 },
+      { recoveryThreshold: 0.1 },
+      { filters: { appVersion: [{ value: '1.0' }] } },
+    ]) {
+      expect(schema.safeParse({ body: { ...body, ...invalid } }).success).toBe(false);
+    }
+    expect(
+      schema.safeParse({
+        body: { templateId: 'web_vital', serviceName: 'shop', lookback: '31d' },
+      }).success
+    ).toBe(false);
+  });
+
+  it('accepts creation metadata and relative increases over 100% for release rules', () => {
+    const body = {
+      templateId: 'release_regression',
+      serviceName: 'shop',
+      metric: 'js_error_rate',
+      threshold: 1.5,
+      name: 'JS errors after rollout',
+      routingTags: ['oncall'],
+      enabled: false,
+    };
+    expect(alertsRouteRepository[ALERT_RULES_CREATE_ENDPOINT].params.parse({ body }).body).toEqual(
+      body
+    );
+  });
+
+  it('validates create payloads for the other templates and rejects out-of-bounds inputs', () => {
     const schema = alertsRouteRepository[ALERT_RULES_CREATE_ENDPOINT].params;
 
     for (const body of [

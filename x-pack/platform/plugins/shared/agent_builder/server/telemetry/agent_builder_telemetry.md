@@ -533,7 +533,7 @@ its content.
 |-------|--------|------|
 | `agent_builder_file_added` | `mime_type`, `file_size` | A file is added to the message (paste, drop or file picker). |
 | `agent_builder_file_upload_finished` | `outcome` (`success`, `failed`, `cancelled`), `mime_type`, `file_size`, `reason` (`upload_error`, `invalid_content`, `text_too_long`; only for `failed`) | Once per `file_added`: the upload (image, PDF) or the read (text file) ended. `cancelled`: the user removed the file or left the conversation. |
-| `agent_builder_file_rejected` | `reason` (`invalid_type`, `too_large`, `too_many`, `text_too_long`, `agent_running`), `mime_type`, `file_size` | A file is refused before it is added. `agent_running`: the file was pasted, dropped or picked while the agent answers; one event per attempt, for its first file. |
+| `agent_builder_file_rejected` | `reason` (`invalid_type`, `too_large`, `too_many`, `text_too_long`, `agent_running`, `model_unsupported`), `mime_type`, `file_size` | A file is refused before it is added. `agent_running`: the file was pasted, dropped or picked while the agent answers; one event per attempt, for its first file. `model_unsupported`: an image was pasted, dropped or picked while the model in use cannot read images. |
 
 These events replace `agent_builder_image_upload_succeeded` and
 `agent_builder_image_upload_rejected`, which are no longer sent. For images, filter on an

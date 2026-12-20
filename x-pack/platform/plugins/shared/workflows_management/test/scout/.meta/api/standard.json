@@ -1,5 +1,5 @@
 {
-  "sha1": "c90579184c5d674b073ad6e5d9148e0b25715572",
+  "sha1": "a29aa12096b6f0cbb7895360e1f5c075f3ba7ccb",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -318,6 +318,19 @@
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/concurrency_admission_race.spec.ts",
         "line": 366,
         "column": 25
+      }
+    },
+    {
+      "id": "c7f9b4ee47db80d-7db776661f0be77",
+      "title": "data.set accumulation performance accumulates every iteration within the duration budget",
+      "expectedStatus": "passed",
+      "tags": [
+        "@perf"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/data_set_accumulation_perf.spec.ts",
+        "line": 77,
+        "column": 28
       }
     },
     {
