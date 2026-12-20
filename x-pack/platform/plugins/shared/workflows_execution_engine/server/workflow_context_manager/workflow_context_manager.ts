@@ -764,18 +764,21 @@ export class WorkflowContextManager {
       }
     }
 
-    // Apply fallback scope error in original (innermost-first) order.
-    for (const { topFrame, stepExecution } of scopeEntries) {
-      if (topFrame.scopeId === 'fallback' && stepExecution) {
-        // This is not good approach, but we can't do it better right now.
-        // The problem is that Context is dynamic depending on the step scopes (like whether the current step is inside foreach, fallback path, etc)
-        // but here we are trying to mutate the static StepContext object.
-        // Proper solution would be to have dynamic context object that would resolve properties on demand,
-        // but it requires significant changes in the codebase.
-        // So for now, we just set the error on the context when we are in fallback scope.
-        const rawError = stepExecution.state?.error;
-        if (isSerializedError(rawError)) {
-          stepContext.error = rawError;
+    // The enclosing try block owns the caught error. Its execution ID excludes both scopes.
+    for (const [index, { topFrame }] of scopeEntries.entries()) {
+      if (topFrame.nodeType !== 'enter-fallback-path' || topFrame.scopeId !== 'fallback') {
+        continue;
+      }
+
+      const parent = scopeEntries[index + 1];
+      if (
+        parent?.topFrame.nodeType === 'enter-try-block' &&
+        parent.topFrame.stepId === topFrame.stepId
+      ) {
+        const error = parent.stepExecution?.state?.error;
+        if (isSerializedError(error)) {
+          stepContext.error = error;
+          break;
         }
       }
     }

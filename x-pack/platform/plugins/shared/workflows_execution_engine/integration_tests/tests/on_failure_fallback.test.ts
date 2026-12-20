@@ -16,6 +16,44 @@ describe('workflow with fallback on failure', () => {
     workflowRunFixture = new WorkflowRunFixture();
   });
 
+  it('renders the workflow fallback error for a step inside a loop and a branch', async () => {
+    await workflowRunFixture.runWorkflow({
+      workflowYaml: `
+settings:
+  on-failure:
+    fallback:
+      - name: capture
+        type: data.set
+        with:
+          message: '{{ error.message }}'
+          type: '{{ error.type }}'
+steps:
+  - name: loop
+    type: while
+    condition: '\${{ while.iteration < 2 }}'
+    max-iterations: 2
+    steps:
+      - name: branch
+        type: if
+        condition: '\${{ true }}'
+        steps:
+          - name: send
+            type: ${FakeConnectors.constantlyFailing.actionTypeId}
+            connector-id: ${FakeConnectors.constantlyFailing.name}
+            with:
+              message: 'Hi there!'
+`,
+    });
+
+    const capture = Array.from(
+      workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+    ).find((step) => step.stepType === 'data.set');
+    expect(capture?.input).toEqual({
+      type: 'Error',
+      message: 'Error: Constantly failing connector',
+    });
+  });
+
   describe.each(['step level', 'workflow level'])('fallback is on %s', (testCase) => {
     let buildYamlFn: () => string;
 
@@ -33,7 +71,7 @@ steps:
           type: ${FakeConnectors.slack1.actionTypeId}
           connector-id: ${FakeConnectors.slack1.name}
           with:
-            message: 'Fallback message executed'
+            message: '{{ error.type }} - {{ error.message }}'
     with:
       message: 'Hi there! Are you alive?'
 
@@ -54,7 +92,7 @@ settings:
         type: ${FakeConnectors.slack1.actionTypeId}
         connector-id: ${FakeConnectors.slack1.name}
         with:
-          message: 'Fallback message executed'
+          message: '{{ error.type }} - {{ error.message }}'
 steps:
   - name: constantlyFailingStep
     type: ${FakeConnectors.constantlyFailing.actionTypeId}
@@ -130,6 +168,13 @@ steps:
           workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
         ).filter((se) => se.stepType === 'fallback');
         expect(fallbackStepExecutions.length).toBe(1);
+      });
+
+      it('renders the caught error in the fallback connector input', () => {
+        const fallback = Array.from(
+          workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+        ).find((step) => step.stepId.endsWith('fallbackStep'));
+        expect(fallback?.input).toEqual({ message: 'Error - Error: Constantly failing connector' });
       });
 
       it('should not execute finalStep after failing step', async () => {
