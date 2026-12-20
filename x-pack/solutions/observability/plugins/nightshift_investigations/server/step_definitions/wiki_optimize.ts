@@ -9,6 +9,7 @@ import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
 import type { AnalyticsServiceSetup, CoreStart, Logger } from '@kbn/core/server';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
+import type { NightshiftInferenceFeatureEndpoints } from '@kbn/nightshift-ai';
 import type { InvestigationToolCall } from '../decision_trees/accessed_trees';
 import { runWikiOptimize } from '../wiki/register_wiki';
 import { withToolResults } from '../investigation_round';
@@ -28,6 +29,7 @@ export { withToolResults };
 export const wikiOptimizeStepDefinition = ({
   getAgentBuilder,
   getInference,
+  getSearchInferenceEndpoints,
   getSavedObjects,
   getUiSettings,
   analytics,
@@ -37,6 +39,7 @@ export const wikiOptimizeStepDefinition = ({
 }: {
   getAgentBuilder: () => AgentBuilderPluginStart | undefined;
   getInference: () => InferenceServerStart | undefined;
+  getSearchInferenceEndpoints?: () => NightshiftInferenceFeatureEndpoints | undefined;
   getSavedObjects: () => CoreStart['savedObjects'] | undefined;
   getUiSettings: () => CoreStart['uiSettings'] | undefined;
   analytics: AnalyticsServiceSetup;
@@ -103,6 +106,7 @@ export const wikiOptimizeStepDefinition = ({
                     logger,
                     getAgentBuilder,
                     getInference,
+                    getSearchInferenceEndpoints,
                     getSavedObjects,
                     getUiSettings,
                     modelUsage,

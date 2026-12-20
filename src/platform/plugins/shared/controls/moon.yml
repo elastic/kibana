@@ -55,6 +55,7 @@ dependsOn:
   - '@kbn/ui-callout'
   - '@kbn/kibana-utils-server'
   - '@kbn/scout'
+  - '@kbn/controls-transforms'
 tags:
   - plugin
   - prod

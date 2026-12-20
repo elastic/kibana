@@ -5,6 +5,7 @@ info:
 paths:
   /api/exception_lists/items/_find:
     get:
+      x-space-isolated: false
       x-labels: [serverless, ess]
       operationId: FindExceptionListItems
       x-codegen-enabled: true

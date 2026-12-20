@@ -22,7 +22,7 @@ export { ValidationHelper, type IValidationHelper } from './validation';
 export { SerializerHelper, type ISerializerHelper } from './serializer';
 export { MigrationHelper, type IMigrationHelper } from './migration';
 export { UserHelper } from './user';
-export { OlsHelper, type IOlsHelper, type OlsHelperObject } from './ols';
+export { OlsHelper, getCreateNamespace, type IOlsHelper, type OlsHelperObject } from './ols';
 export { RepositoryAuditScope, runInAuditScope } from './audit_scope';
 export {
   PreflightCheckHelper,
