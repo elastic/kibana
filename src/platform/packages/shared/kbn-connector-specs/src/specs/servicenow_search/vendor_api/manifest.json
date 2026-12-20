@@ -1,0 +1,186 @@
+{
+  "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "path": "/api/now/table/{tableName}",
+        "source": "table"
+      }
+    ],
+    "addComment": [
+      {
+        "method": "patch",
+        "path": "/api/now/table/{tableName}/{sys_id}",
+        "source": "table"
+      }
+    ],
+    "addWorkNote": [
+      {
+        "method": "patch",
+        "path": "/api/now/table/{tableName}/{sys_id}",
+        "source": "table"
+      }
+    ],
+    "closeIncident": [
+      {
+        "method": "patch",
+        "path": "/api/now/table/{tableName}/{sys_id}",
+        "source": "table"
+      }
+    ],
+    "createEvent": [],
+    "createIncident": [
+      {
+        "method": "post",
+        "path": "/api/now/table/{tableName}",
+        "source": "table"
+      }
+    ],
+    "createRecord": [
+      {
+        "method": "post",
+        "path": "/api/now/table/{tableName}",
+        "source": "table"
+      }
+    ],
+    "createSecurityIncident": [
+      {
+        "method": "post",
+        "path": "/api/now/table/{tableName}",
+        "source": "table"
+      }
+    ],
+    "deleteRecord": [
+      {
+        "method": "delete",
+        "path": "/api/now/table/{tableName}/{sys_id}",
+        "source": "table"
+      }
+    ],
+    "describeTable": [],
+    "getAttachment": [
+      {
+        "method": "get",
+        "path": "/api/now/attachment/{sys_id}",
+        "source": "attachment"
+      },
+      {
+        "method": "get",
+        "path": "/api/now/attachment/{sys_id}/file",
+        "source": "attachment"
+      }
+    ],
+    "getChoices": [
+      {
+        "method": "get",
+        "path": "/api/now/table/{tableName}",
+        "source": "table"
+      }
+    ],
+    "getComments": [
+      {
+        "method": "get",
+        "path": "/api/now/table/{tableName}",
+        "source": "table"
+      }
+    ],
+    "getRecord": [
+      {
+        "method": "get",
+        "path": "/api/now/table/{tableName}/{sys_id}",
+        "source": "table"
+      }
+    ],
+    "listKnowledgeBases": [
+      {
+        "method": "get",
+        "path": "/api/now/table/{tableName}",
+        "source": "table"
+      }
+    ],
+    "listRecords": [
+      {
+        "method": "get",
+        "path": "/api/now/table/{tableName}",
+        "source": "table"
+      }
+    ],
+    "listTables": [
+      {
+        "method": "get",
+        "path": "/api/now/table/{tableName}",
+        "source": "table"
+      }
+    ],
+    "queryUsers": [
+      {
+        "method": "get",
+        "path": "/api/now/table/{tableName}",
+        "source": "table"
+      }
+    ],
+    "search": [
+      {
+        "method": "get",
+        "path": "/api/now/table/{tableName}",
+        "source": "table"
+      }
+    ],
+    "updateIncident": [
+      {
+        "method": "patch",
+        "path": "/api/now/table/{tableName}/{sys_id}",
+        "source": "table"
+      }
+    ],
+    "updateRecord": [
+      {
+        "method": "patch",
+        "path": "/api/now/table/{tableName}/{sys_id}",
+        "source": "table"
+      }
+    ],
+    "uploadAttachment": [
+      {
+        "method": "post",
+        "path": "/api/now/attachment/file",
+        "source": "attachment"
+      }
+    ],
+    "whoAmI": [
+      {
+        "method": "get",
+        "path": "/api/now/table/{tableName}",
+        "source": "table"
+      }
+    ]
+  },
+  "sources": {
+    "attachment": {
+      "fetchedAt": "2026-12-20T09:51:43.858Z",
+      "format": "servicenow-html",
+      "url": "https://www.servicenow.com/docs/api/khub/maps/ooCZhg2g6YDYvKp3oBwAxA/topics/Nie0vQSVeLA4mstWYdqkXA/content"
+    },
+    "table": {
+      "fetchedAt": "2026-12-20T09:51:43.445Z",
+      "format": "servicenow-html",
+      "url": "https://www.servicenow.com/docs/api/khub/maps/ooCZhg2g6YDYvKp3oBwAxA/topics/7w1JJoLZD0npie7B6i9GEw/content"
+    }
+  },
+  "unmatched": {
+    "createEvent": [
+      {
+        "method": "post",
+        "path": "/api/global/em/jsonv2",
+        "reason": "The Event Management inbound events endpoint (POST /api/global/em/jsonv2) is described in ServiceNow's Event Management product documentation, not in a topic of the REST API reference that the sources are read from, and no OpenAPI covers it"
+      }
+    ],
+    "describeTable": [
+      {
+        "method": "get",
+        "path": "/api/now/doc/table/schema/{table}",
+        "reason": "The table schema endpoint (GET /api/now/doc/table/schema/{table}) has no topic in the REST API reference that the sources are read from (the Table API and Attachment API), and ServiceNow publishes no OpenAPI for it"
+      }
+    ]
+  }
+}

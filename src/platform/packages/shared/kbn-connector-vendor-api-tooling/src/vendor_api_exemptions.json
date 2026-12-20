@@ -100,12 +100,6 @@
     "apiType": "database",
     "reason": "Talks to Redis through the ioredis driver's RESP protocol, not an HTTP API"
   },
-  ".servicenow_search": {
-    "category": "temporary",
-    "blockedBy": 310909,
-    "apiType": "no_public_spec",
-    "reason": "ServiceNow publishes no public OpenAPI for the Now Platform REST APIs the connector calls (/api/now/table/{table}[/{sys_id}], /api/now/attachment/{sys_id}[/file], /api/now/attachment/file, /api/now/doc/table/schema/{table}, /api/global/em/jsonv2). Each instance has its own host and its own REST API Explorer, and no official static OpenAPI, Swagger or Discovery document exists. APIs.guru has no entry either."
-  },
   ".sharepoint-server": {
     "category": "permanent",
     "apiType": "self_hosted",

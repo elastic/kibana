@@ -1,0 +1,15 @@
+{
+  "createRecord": {
+    "input": {
+      "table": "incident",
+      "fields": { "short_description": "Unable to connect to office wifi", "urgency": "2" }
+    }
+  },
+  "updateRecord": {
+    "input": {
+      "table": "incident",
+      "sysId": "287ebd7da9fe198100f92cc8d1d2154e",
+      "fields": { "short_description": "Unable to connect to office wifi", "urgency": "1" }
+    }
+  }
+}

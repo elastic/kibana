@@ -1,0 +1,409 @@
+{
+  "components": {
+    "schemas": {
+      "Failure": {
+        "properties": {
+          "error": {
+            "properties": {
+              "detail": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "basic": {
+        "scheme": "basic",
+        "type": "http"
+      },
+      "bearer": {
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "title": "ServiceNow REST API"
+  },
+  "openapi": "3.0.3",
+  "paths": {
+    "/api/now/attachment/file": {
+      "post": {
+        "operationId": "attachment-POST-file",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "creation_time",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "encryption_context",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "file_name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "table_name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "table_sys_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "*/*": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "result": {
+                      "properties": {
+                        "average_image_color": {
+                          "type": "string"
+                        },
+                        "compressed": {
+                          "type": "string"
+                        },
+                        "content_type": {
+                          "type": "string"
+                        },
+                        "download_link": {
+                          "type": "string"
+                        },
+                        "file_name": {
+                          "type": "string"
+                        },
+                        "image_height": {
+                          "type": "string"
+                        },
+                        "image_width": {
+                          "type": "string"
+                        },
+                        "size_bytes": {
+                          "type": "string"
+                        },
+                        "size_compressed": {
+                          "type": "string"
+                        },
+                        "sys_created_by": {
+                          "type": "string"
+                        },
+                        "sys_created_on": {
+                          "type": "string"
+                        },
+                        "sys_id": {
+                          "type": "string"
+                        },
+                        "sys_mod_count": {
+                          "type": "string"
+                        },
+                        "sys_tags": {
+                          "type": "string"
+                        },
+                        "sys_updated_by": {
+                          "type": "string"
+                        },
+                        "sys_updated_on": {
+                          "type": "string"
+                        },
+                        "table_name": {
+                          "type": "string"
+                        },
+                        "table_sys_id": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/now/attachment/{sys_id}": {
+      "get": {
+        "operationId": "attachment-GET-sys_id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sys_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "None",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "result": {
+                      "properties": {
+                        "average_image_color": {
+                          "type": "string"
+                        },
+                        "compressed": {
+                          "type": "string"
+                        },
+                        "content_type": {
+                          "type": "string"
+                        },
+                        "download_link": {
+                          "type": "string"
+                        },
+                        "file_name": {
+                          "type": "string"
+                        },
+                        "image_height": {
+                          "type": "string"
+                        },
+                        "image_width": {
+                          "type": "string"
+                        },
+                        "size_bytes": {
+                          "type": "string"
+                        },
+                        "size_compressed": {
+                          "type": "string"
+                        },
+                        "sys_created_by": {
+                          "type": "string"
+                        },
+                        "sys_created_on": {
+                          "type": "string"
+                        },
+                        "sys_id": {
+                          "type": "string"
+                        },
+                        "sys_mod_count": {
+                          "type": "string"
+                        },
+                        "sys_tags": {
+                          "type": "string"
+                        },
+                        "sys_updated_by": {
+                          "type": "string"
+                        },
+                        "sys_updated_on": {
+                          "type": "string"
+                        },
+                        "table_name": {
+                          "type": "string"
+                        },
+                        "table_sys_id": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/now/attachment/{sys_id}/file": {
+      "get": {
+        "operationId": "attachment-GET-file",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sys_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "None",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "security": [
+    {
+      "basic": []
+    },
+    {
+      "bearer": []
+    }
+  ],
+  "servers": [
+    {
+      "url": "https://{instance}",
+      "variables": {
+        "instance": {
+          "default": "your-instance.service-now.com"
+        }
+      }
+    }
+  ]
+}
