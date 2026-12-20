@@ -2200,6 +2200,45 @@ describe('Connector metrics', () => {
     );
   });
 
+  test('reports the sub-action the executor resolved instead of the requested text', async () => {
+    encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+      connectorSavedObject
+    );
+    connectorTypeRegistry.get.mockReturnValueOnce({
+      ...connectorType,
+      validate: {
+        ...connectorType.validate,
+        params: { schema: z.object({ subAction: z.string() }) },
+      },
+    });
+    (
+      connectorType.executor as jest.MockedFunction<NonNullable<ConnectorType['executor']>>
+    ).mockImplementationOnce(async ({ connectorUsageCollector }) => {
+      connectorUsageCollector.setSubAction('unknown');
+      throw new Error('Sub action "customer@example.com" is not registered.');
+    });
+
+    await actionExecutor.execute({
+      ...executeParams,
+      params: { subAction: 'customer@example.com' },
+    });
+
+    expect(eventLogger.logEvent).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        kibana: expect.objectContaining({
+          action: expect.objectContaining({
+            execution: expect.objectContaining({ sub_action: 'unknown' }),
+          }),
+        }),
+      })
+    );
+    expect(connectorExecuteCounter.add).not.toHaveBeenCalledWith(
+      1,
+      expect.objectContaining({ 'connector.sub_action': 'customer@example.com' })
+    );
+  });
+
   test('leaves the failure fields off the event log when the execution succeeds', async () => {
     mockConnector();
     (

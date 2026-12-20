@@ -81,6 +81,39 @@ describe('Executor', () => {
     });
   });
 
+  it('reports the sub-action only when it is registered', async () => {
+    const executor = createExecutor(TestExecutor);
+    const run = (subAction: string) =>
+      executor({
+        actionId,
+        params: { subAction, subActionParams: { id: 'test-id' } },
+        config,
+        secrets,
+        services,
+        configurationUtilities: mockedActionsConfig,
+        logger,
+        connectorUsageCollector,
+      });
+
+    await run('echo');
+    expect(connectorUsageCollector.getSubAction()).toBe('echo');
+
+    const unregistered = new ConnectorUsageCollector({ logger, connectorId: 'other' });
+    await expect(
+      executor({
+        actionId,
+        params: { subAction: 'customer@example.com', subActionParams: {} },
+        config,
+        secrets,
+        services,
+        configurationUtilities: mockedActionsConfig,
+        logger,
+        connectorUsageCollector: unregistered,
+      })
+    ).rejects.toThrow('is not registered');
+    expect(unregistered.getSubAction()).toBe('unknown');
+  });
+
   it('should execute correctly without schema validation', async () => {
     const executor = createExecutor(TestExecutor);
 

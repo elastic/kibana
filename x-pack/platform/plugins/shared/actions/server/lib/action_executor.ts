@@ -737,9 +737,12 @@ export class ActionExecutor {
         };
 
         const { subAction } = validatedParams;
-        // Validated against the connector's params schema, so the value is bounded.
-        // Connectors without sub-actions have a single operation, reported as "default".
-        const subActionLabel = typeof subAction === 'string' ? subAction : DEFAULT_SUB_ACTION;
+        // The sub-action framework reports the registered name it resolved, as its params schema
+        // accepts any string. Other connectors validate `subAction` against their own params schema,
+        // and those without sub-actions have a single operation, reported as "default".
+        const subActionLabel =
+          connectorUsageCollector.getSubAction() ??
+          (typeof subAction === 'string' ? subAction : DEFAULT_SUB_ACTION);
         // The public `errorName` for failures the framework names itself, else the
         // name the handler threw.
         const failureErrorName = result.failure?.errorName ?? result.errorName;

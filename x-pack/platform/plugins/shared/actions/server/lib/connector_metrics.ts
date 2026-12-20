@@ -130,6 +130,8 @@ const NO_AUTH_TYPE = 'none';
 /** Sub-action reported for connectors that have a single operation and no sub-actions. */
 export const DEFAULT_SUB_ACTION = 'default';
 const UNKNOWN_LABEL = 'unknown';
+/** Sub-action reported when a request names an operation the connector doesn't register. */
+export const UNKNOWN_SUB_ACTION = UNKNOWN_LABEL;
 
 /** Bounds a request-supplied label: values that aren't known to the server are reported as "unknown". */
 export const toBoundedLabel = (value: string, isKnown: boolean): string =>
