@@ -22,7 +22,6 @@ import {
   recordConnectorCreate,
   recordConnectorExecute,
   recordConnectorRedirect,
-  toBoundedOperation,
 } from './connector_metrics';
 
 describe('connector metrics', () => {
@@ -440,18 +439,5 @@ describe('connector metrics', () => {
         'redirect.headers_removed': false,
       });
     });
-  });
-
-  describe('toBoundedOperation', () => {
-    it.each(['upload_file', 'list-folder', 'files.search', 'getFile2'])('keeps %s', (name) => {
-      expect(toBoundedOperation(name)).toBe(name);
-    });
-
-    it.each(['customer@example.com', 'text the caller made up', '1leading', '', 'a'.repeat(65)])(
-      'reports %j as unknown',
-      (name) => {
-        expect(toBoundedOperation(name)).toBe('unknown');
-      }
-    );
   });
 });

@@ -348,11 +348,6 @@ export interface ActionContext {
   getClient: <K extends ClientTypeId>(id: K) => Promise<ClientRegistry[K]>;
   config?: Record<string, unknown>;
   connectorUsageCollector?: unknown;
-  /**
-   * Tells usage telemetry what the handler is calling within the action, such as the MCP tool
-   * behind a generic `callTool`. The server bounds the value; set only for server-side executions.
-   */
-  reportOperation?: (operation: string) => void;
   log: Logger;
   secrets?: Record<string, unknown>;
   /**

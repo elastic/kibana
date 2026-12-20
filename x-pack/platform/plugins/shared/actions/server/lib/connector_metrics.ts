@@ -137,15 +137,6 @@ export const UNKNOWN_SUB_ACTION = UNKNOWN_LABEL;
 export const toBoundedLabel = (value: string, isKnown: boolean): string =>
   isKnown ? value : UNKNOWN_LABEL;
 
-const OPERATION_PATTERN = /^[A-Za-z][A-Za-z0-9_.-]{0,63}$/;
-
-/**
- * Bounds an operation a handler reports, such as the MCP tool behind a generic `callTool` action.
- * The name is caller-supplied, so only a tool-name shape is kept; anything else is "unknown".
- */
-export const toBoundedOperation = (operation: string): string =>
-  toBoundedLabel(operation, OPERATION_PATTERN.test(operation));
-
 /** Reads the auth type of a connector from its secrets, falling back to its config. */
 export const getConnectorAuthType = ({
   config,
