@@ -9,13 +9,14 @@ import { i18n } from '@kbn/i18n';
 import { CORE_WEB_VITAL, getVitalRating } from '../../../common/core_web_vitals';
 import type { CoreWebVital } from '../../../common/core_web_vitals';
 import type { VitalRatings, WebVitals } from '../../../common/types/applications';
-import type { ApplicationOverviewKpisResponse } from '../../../common/types/overview';
+import type { ComparedKpis } from '../../routes/overview/otel/get_otel_overview_kpis';
 import { getDirection, type BetterWhen } from '../../../common/change_direction';
 import type { ChangeUnit } from '../../../common/negligible_change';
 import {
   ASSESSED_CORE_WEB_VITALS,
   type CoreWebVitalsAssessment,
   type MeasureUnit,
+  type ScorecardChangeUnit,
   type ScorecardMeasure,
   type ScorecardPeriod,
   type ScorecardReport,
@@ -23,7 +24,7 @@ import {
 } from '../../../common/types/scorecard';
 
 /** Shares change in percentage points, as on the Overview, and any other measure relatively. */
-const changeUnitOf = (unit: MeasureUnit): ChangeUnit =>
+const changeUnitOf = (unit: MeasureUnit): ScorecardChangeUnit =>
   unit === 'ratio' ? 'percentagePoints' : 'relative';
 
 const getChange = (
@@ -161,7 +162,7 @@ export const NO_BASELINE_KPIS: BaselineKpis = {
 
 export interface BuildScorecardParams {
   /** The KPIs of the period against the previous one. */
-  kpis: ApplicationOverviewKpisResponse;
+  kpis: ComparedKpis;
   serviceName: string;
   /** The web vitals of the period and of the previous one. */
   webVitals: WebVitals;

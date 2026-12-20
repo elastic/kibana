@@ -6,8 +6,8 @@
  */
 
 import type {
-  AlertCounts,
   AlertCountsError,
+  CombinedAlertCounts,
   InventoryRow,
 } from '@kbn/entity-inventory-plugin/common';
 
@@ -25,8 +25,8 @@ const UNKNOWN_COUNT_ERROR_KINDS: ReadonlySet<AlertCountsError['kind']> = new Set
 
 /** Whether the counts can be shown: they are present, and neither failed nor unusable. */
 export const areAlertCountsKnown = (
-  alertCounts: AlertCounts | undefined
-): alertCounts is AlertCounts =>
+  alertCounts: CombinedAlertCounts | undefined
+): alertCounts is CombinedAlertCounts =>
   Array.isArray(alertCounts?.errors) &&
   !alertCounts.errors.some(({ kind }) => UNKNOWN_COUNT_ERROR_KINDS.has(kind));
 
@@ -38,7 +38,7 @@ export const areAlertCountsKnown = (
 export type AlertCountsProblem = 'unusable' | 'failed' | 'incomplete';
 
 export const getAlertCountsProblem = (
-  alertCounts: AlertCounts | undefined
+  alertCounts: CombinedAlertCounts | undefined
 ): AlertCountsProblem | undefined => {
   if (!Array.isArray(alertCounts?.errors) || alertCounts.errors.length === 0) {
     return undefined;
@@ -51,7 +51,7 @@ export const getAlertCountsProblem = (
 };
 
 /** Whether the counts are shown but some may be missing: a partial result or a hit limit. */
-export const areAlertCountsIncomplete = (alertCounts: AlertCounts | undefined): boolean =>
+export const areAlertCountsIncomplete = (alertCounts: CombinedAlertCounts | undefined): boolean =>
   getAlertCountsProblem(alertCounts) === 'incomplete';
 
 /**
@@ -61,7 +61,7 @@ export const areAlertCountsIncomplete = (alertCounts: AlertCounts | undefined): 
  */
 export const withAlertCounts = (
   rows: readonly InventoryRow[],
-  alertCounts: AlertCounts | undefined
+  alertCounts: CombinedAlertCounts | undefined
 ): InventoryRow[] => {
   if (!areAlertCountsKnown(alertCounts)) {
     return rows.map((row) => ({ ...row, [ALERT_COUNT_COLUMN_ID]: null }));

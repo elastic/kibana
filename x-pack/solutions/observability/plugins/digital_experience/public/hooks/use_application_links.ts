@@ -7,10 +7,10 @@
 
 import { useMemo } from 'react';
 import { useLocation } from 'react-router-dom';
-import { pick } from 'lodash';
+import { omit, pick } from 'lodash';
 import qs from 'query-string';
 import { DIGITAL_EXPERIENCE_FEATURE_ID } from '../../common/feature';
-import type { OverviewFilters } from '../../common/overview_filters';
+import { PAGE_FILTER_NAMES, type OverviewFilters } from '../../common/overview_filters';
 import { encodeOverviewFilters, readOverviewFilters } from '../../common/overview_filters_param';
 import { decodeSessionFacets } from '../../common/session_facets';
 import { APPLICATION_TYPE } from '../../common/application_source';
@@ -61,6 +61,11 @@ export interface ApplicationLinks {
       keepFilters?: boolean;
     }
   ) => string;
+  /**
+   * The Errors tab narrowed to one page of Top pages, as the page filter names it, in the selected
+   * time range and environment. The other filters and the query stay; page filters are replaced.
+   */
+  pageErrorsHref: (page: string) => string;
   crashesHref: string;
   alertsHref: string;
   scorecardReportHref: string;
@@ -85,7 +90,7 @@ export const useApplicationLinks = (
   const { query: urlQuery } = useDigitalExperienceParams('/');
   // Every page using these links is an application's, so the route has validated these already.
   const {
-    query: { mobileFilters, compare, crashKind, crashesKuery },
+    query: { mobileFilters, compare, crashKind, crashesKuery, networkKuery },
   } = useDigitalExperienceParams('/{serviceName}');
   const { search } = useLocation();
 
@@ -102,10 +107,10 @@ export const useApplicationLinks = (
       ...(filters ? { filters } : {}),
       // Compare, so it is still on back on the Overview after another tab.
       compare,
-      // The mobile page's filters, its crash kind and its Crashes tab's query; the list's
+      // The mobile page's filters, its crash kind and its Crashes and Network tabs' queries; the list's
       // `applicationType` gives it the mobile page.
       ...(listQuery.applicationType === APPLICATION_TYPE.mobile
-        ? { [MOBILE_FILTERS_URL_PARAM]: mobileFilters, crashKind, crashesKuery }
+        ? { [MOBILE_FILTERS_URL_PARAM]: mobileFilters, crashKind, crashesKuery, networkKuery }
         : {}),
       source,
     };
@@ -148,6 +153,19 @@ export const useApplicationLinks = (
           })
         );
       },
+      pageErrorsHref: (page) =>
+        toHref(
+          router.link('/{serviceName}/errors', {
+            path: { serviceName },
+            query: {
+              ...tabQuery,
+              filters: encodeOverviewFilters({
+                ...omit(readOverviewFilters(tabQuery.filters), PAGE_FILTER_NAMES),
+                pageUrl: [{ value: page, exclude: false }],
+              }),
+            },
+          })
+        ),
       crashesHref: toHref(
         router.link('/{serviceName}/crashes', { path: { serviceName }, query: tabQuery })
       ),
@@ -193,5 +211,6 @@ export const useApplicationLinks = (
     compare,
     crashKind,
     crashesKuery,
+    networkKuery,
   ]);
 };

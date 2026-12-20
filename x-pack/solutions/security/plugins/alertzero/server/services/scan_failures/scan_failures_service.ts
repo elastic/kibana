@@ -23,6 +23,8 @@ const SCAN_FAILURE_ATTRIBUTION_CONCURRENCY = 8;
 /** Worker → child → grandchild is the deepest AlertZero chain. Stop past that. */
 const SCAN_FAILURE_MAX_PARENT_HOPS = 8;
 const WORKFLOW_STEP_TRIGGER = 'workflow-step';
+/** The engine gives a cancelled child no error type, only this message. */
+const CANCELLED_CHILD_MESSAGE = 'Sub-workflow execution cancelled';
 
 const EMPTY_SCAN_FAILURES: ScanFailuresResponse = {
   workers: [],
@@ -66,6 +68,7 @@ interface AttributableExecution {
   originManagedWorkflowId?: string | null;
   workflowId?: string;
   triggeredBy?: string;
+  error?: { message?: string } | null;
   context?: { parentWorkflowExecutionId?: string };
 }
 
@@ -82,17 +85,24 @@ const parentExecutionIdOf = (execution: AttributableExecution): string | undefin
 };
 
 /**
+ * An aborted proposal cancels its gate. The workflows waiting on that gate then fail with
+ * this error, each passing it on to its parent.
+ */
+const isCancelledGate = (execution: AttributableExecution): boolean =>
+  execution.error?.message?.startsWith(CANCELLED_CHILD_MESSAGE) === true;
+
+/**
  * The catalog Worker that owns this failure.
  * A failed catalog Worker counts on its own. A child counts only when walking
- * `parentWorkflowExecutionId` reaches one. Action workflows are not scans, and
- * a manual run that never reaches a catalog Worker is skipped.
+ * `parentWorkflowExecutionId` reaches one. Action workflows and cancelled gates are
+ * not scans, and a manual run that never reaches a catalog Worker is skipped.
  */
 export const attributeFailedExecution = async (
   execution: AttributableExecution,
   loadExecution: LoadExecution
 ): Promise<string | undefined> => {
   const definitionId = definitionIdOf(execution);
-  if (isActionWorkflowId(definitionId)) {
+  if (isActionWorkflowId(definitionId) || isCancelledGate(execution)) {
     return undefined;
   }
   if (isCatalogWorkerId(definitionId)) {

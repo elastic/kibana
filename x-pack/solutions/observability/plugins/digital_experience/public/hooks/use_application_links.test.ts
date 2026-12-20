@@ -108,6 +108,31 @@ describe('useApplicationLinks versionErrorsHref', () => {
   });
 });
 
+describe('useApplicationLinks pageErrorsHref', () => {
+  const queryOf = (href: string) => new URL(href, 'http://localhost').searchParams;
+
+  it('opens the Errors tab on one page, keeping the other filters and replacing a page filter', () => {
+    const filters =
+      encodeOverviewFilters({
+        browser: [{ value: 'Chrome', exclude: false }],
+        pageUrl: [{ value: '/old', exclude: false }],
+        pageContains: [{ value: 'checkout', exclude: false }],
+      }) ?? '';
+    mockSearch(`?source=otel&filters=${filters}`);
+    mockRouteQuery({ source: 'otel', filters });
+
+    const { result } = renderHook(() => useApplicationLinks('storefront-web', 'otel'));
+    const href = result.current.pageErrorsHref('/products/{slug}');
+
+    expect(href).toMatch(/^\/app\/digital_experience\/storefront-web\/errors\?/);
+    expect(readOverviewFilters(queryOf(href).get('filters') ?? undefined)).toEqual({
+      browser: [{ value: 'Chrome', exclude: false }],
+      pageUrl: [{ value: '/products/{slug}', exclude: false }],
+    });
+    expect(queryOf(href).get('rangeFrom')).toBe('now-15m');
+  });
+});
+
 describe('useApplicationLinks', () => {
   const shared = {
     browser: [
@@ -199,7 +224,7 @@ describe('useApplicationLinks', () => {
     ).toBe('true');
   });
 
-  it("keeps a mobile application's crash kind and Crashes query, so the Crashes tab still shows them on the way back", () => {
+  it("keeps a mobile application's crash kind and Crashes and Network queries, so their tabs still show them on the way back", () => {
     jest
       .mocked(useListQuery)
       .mockReturnValue({ rangeFrom: 'now-15m', rangeTo: 'now', applicationType: 'mobile' });
@@ -209,15 +234,17 @@ describe('useApplicationLinks', () => {
       applicationType: 'mobile',
       crashKind: 'freezes',
       crashesKuery: 'release : "1.0.0"',
+      networkKuery: 'host : "api.example.com"',
     });
 
     const { result } = renderHook(() => useApplicationLinks('shop-mobile', 'otel'));
-    const { overviewHref, crashesHref } = result.current;
+    const { overviewHref, crashesHref, networkHref } = result.current;
 
-    [overviewHref, crashesHref].forEach((href) => {
+    [overviewHref, crashesHref, networkHref].forEach((href) => {
       const { searchParams } = new URL(href, 'http://localhost');
       expect(searchParams.get('crashKind')).toBe('freezes');
       expect(searchParams.get('crashesKuery')).toBe('release : "1.0.0"');
+      expect(searchParams.get('networkKuery')).toBe('host : "api.example.com"');
     });
   });
 

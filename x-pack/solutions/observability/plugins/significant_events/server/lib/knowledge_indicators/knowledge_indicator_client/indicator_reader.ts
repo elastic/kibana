@@ -7,7 +7,6 @@
 
 import { esql, type ComposerSortShorthand } from '@elastic/esql';
 import type { Feature, QueryLink } from '@kbn/significant-events-schema';
-import { QUERY_TYPE_STATS } from '@kbn/significant-events-schema';
 import { isStoredFeatureKnowledgeIndicator, isStoredQueryKnowledgeIndicator } from '../data_stream';
 import {
   combineWhere,
@@ -26,7 +25,6 @@ import {
   KI_TYPE_QUERY,
   QUERY_RULE_ID,
   QUERY_RULE_BACKED,
-  QUERY_TYPE,
   SOURCE_ID,
   TYPE,
   type KnowledgeIndicatorType,
@@ -317,7 +315,6 @@ export class IndicatorReader {
     filters?: {
       ruleUnbacked?: RuleUnbackedFilter;
       queryIds?: string[];
-      queryTypes?: string[];
       ruleIds?: string[];
       minSeverityScore?: number;
       includeExpired?: boolean;
@@ -330,9 +327,6 @@ export class IndicatorReader {
       typeof filters?.minSeverityScore === 'number'
         ? esql.exp`\`query.severity_score\` >= ${filters.minSeverityScore}`
         : undefined;
-    const queryTypesFilter = filters?.queryTypes?.length
-      ? inPredicate(QUERY_TYPE, filters.queryTypes)
-      : undefined;
     const ruleIdsFilter = filters?.ruleIds?.length
       ? inPredicate(QUERY_RULE_ID, filters.ruleIds)
       : undefined;
@@ -347,7 +341,6 @@ export class IndicatorReader {
       IS_NOT_DELETED,
       filters?.includeExpired ? undefined : IS_NOT_EXPIRED,
       ruleUnbackedPostGroupingWhere(filters?.ruleUnbacked ?? 'exclude'),
-      queryTypesFilter,
       ruleIdsFilter,
       minSeverityFilter
     );
@@ -402,11 +395,7 @@ export class IndicatorReader {
     return docs.filter(isStoredQueryKnowledgeIndicator).map(fromStoredQuery);
   }
 
-  /**
-   * Returns all unbacked, non-STATS queries across sources. Filtering by
-   * `query.query_type != stats` happens via the post-grouping WHERE so the
-   * latest revision drives the decision.
-   */
+  /** Returns all unbacked queries across sources, judged on the latest revision. */
   async getPromotableUnbackedQueries(filters?: {
     minSeverityScore?: number;
   }): Promise<QueryLink[]> {
@@ -421,7 +410,6 @@ export class IndicatorReader {
       IS_NOT_DELETED,
       IS_NOT_EXPIRED,
       esql.exp`\`query.rule_backed\` == false`,
-      esql.exp`\`query.query_type\` != ${esql.str(QUERY_TYPE_STATS)}`,
       minSeverityFilter
     );
 

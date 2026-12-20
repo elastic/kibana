@@ -5,14 +5,5 @@
  * 2.0.
  */
 
-export * from './transform_generator';
-export * from './apm_transaction_error_rate';
-export * from './apm_transaction_duration';
-export * from './synthetics_availability';
-export * from './kql_custom';
-export * from './metric_custom';
-export * from './histogram';
-export * from './timeslice_metric';
-export * from './common';
-export * from './transform_generators_factory';
-export * from './rollup_transform_generator';
+export { generateRollupTransform } from './rollup_transform_generator';
+export { getElasticsearchQueryOrThrow, parseStringFilters } from './common';

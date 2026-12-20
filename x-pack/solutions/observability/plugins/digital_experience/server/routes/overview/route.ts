@@ -8,13 +8,19 @@
 import { lazySchema, z } from '@kbn/zod/v4';
 import { getRequestAbortedSignal } from '../get_request_aborted_signal';
 import { getIndices } from '../../lib/helpers/get_indices';
-import { OVERVIEW_PERCENTILES } from '../../../common/overview_filters';
+import { supportsSessionTrends } from '../../../common/histogram';
+import {
+  OVERVIEW_FILTER_MAX_LENGTHS,
+  OVERVIEW_PERCENTILES,
+} from '../../../common/overview_filters';
 import { readOverviewFilters } from '../../../common/overview_filters_param';
 import { MAX_RELEASE_LENGTH } from '../../../common/filter_lengths';
 import type {
   ApplicationEntryPagesResponse,
   ApplicationOverviewKpisResponse,
+  ApplicationPageDetailsResponse,
   ApplicationOverviewResponse,
+  ApplicationTrendSourceResponse,
 } from '../../../common/types/overview';
 import type {
   VersionComparisonResponse,
@@ -25,6 +31,7 @@ import { MAX_TREND_VERSIONS } from '../../../common/versions';
 import { APM_API_PRIVILEGE, DIGITAL_EXPERIENCE_API_PRIVILEGES } from '../../../common/feature';
 import { kueryToQuery } from '../../lib/helpers/kuery';
 import { getSummariesReachFor } from '../../lib/helpers/get_summaries_reach_for';
+import { getApdexThreshold } from '../../lib/apdex/apdex_thresholds';
 import { getHistogramInterval } from '../../lib/helpers/time_series';
 import {
   APPLICATION_TAB_ROUTE_OPTIONS,
@@ -42,18 +49,27 @@ import {
   timeZoneShape,
 } from '../params';
 import { getEntryPages } from './otel/get_entry_pages';
+import { getPageDetails } from './otel/get_page_details';
 import { getOtelOverview } from './otel/get_otel_overview';
 import { getOtelOverviewKpis } from './otel/get_otel_overview_kpis';
 import { getVersionComparison, getVersionTrends, getVersions } from './otel/get_versions';
+import { getTrendSource } from './otel/get_trend_source';
+import { canReadSummaries } from './otel/summary_filters';
 
 export const APPLICATION_OVERVIEW_ENDPOINT =
   'GET /internal/digital_experience/applications/{serviceName}/overview';
+
+export const APPLICATION_TREND_SOURCE_ENDPOINT =
+  'GET /internal/digital_experience/applications/{serviceName}/overview/trend-source';
 
 export const APPLICATION_ENTRY_PAGES_ENDPOINT =
   'GET /internal/digital_experience/applications/{serviceName}/overview/entry-pages';
 
 export const APPLICATION_OVERVIEW_KPIS_ENDPOINT =
   'GET /internal/digital_experience/applications/{serviceName}/overview/kpis';
+
+export const APPLICATION_PAGE_DETAILS_ENDPOINT =
+  'GET /internal/digital_experience/applications/{serviceName}/overview/page-details';
 
 export const APPLICATION_VERSIONS_ENDPOINT =
   'GET /internal/digital_experience/applications/{serviceName}/overview/versions';
@@ -121,16 +137,21 @@ const overviewRoute = createDigitalExperienceServerRoute({
     const start = Date.parse(params.query.start);
     const end = Date.parse(params.query.end);
 
-    const [{ elasticsearch }, indices] = await Promise.all([
+    const [{ elasticsearch, savedObjects }, indices] = await Promise.all([
       context.core,
       getIndices(context.core, logger),
     ]);
-    const summaries = await getSummariesReachFor({ indices, getSessionsServices, logger });
+    // Read on every request, so a changed T applies to past data at once.
+    const [summaries, apdexThreshold] = await Promise.all([
+      getSummariesReachFor({ indices, getSessionsServices, logger }),
+      getApdexThreshold(savedObjects.client, serviceName, logger),
+    ]);
     const esClient = elasticsearch.client.asCurrentUser;
     const signal = getRequestAbortedSignal(request.events.aborted$);
 
     return getOtelOverview({
       esClient,
+      apdexThreshold,
       serviceName,
       start,
       end,
@@ -143,6 +164,31 @@ const overviewRoute = createDigitalExperienceServerRoute({
       summaries,
       indices,
     });
+  },
+});
+
+const trendSourceRoute = createDigitalExperienceServerRoute({
+  endpoint: APPLICATION_TREND_SOURCE_ENDPOINT,
+  options: APPLICATION_TAB_ROUTE_OPTIONS,
+  security: APPLICATION_TAB_ROUTE_SECURITY,
+  params: filteredApplicationTabRouteParams,
+  handler: async ({
+    params,
+    context,
+    request,
+    logger,
+    getSessionsServices,
+  }): Promise<ApplicationTrendSourceResponse> => {
+    const search = await toApplicationSearch({ params, context, request, logger });
+    const { start, end, filters, kuery, indices } = search;
+    if (
+      !supportsSessionTrends(getHistogramInterval(start, end)) ||
+      !canReadSummaries(filters ?? {}, kuery)
+    ) {
+      return { summariesQuery: null };
+    }
+    const summaries = await getSummariesReachFor({ indices, getSessionsServices, logger });
+    return getTrendSource(search, summaries);
   },
 });
 
@@ -167,13 +213,15 @@ const overviewKpisRoute = createDigitalExperienceServerRoute({
     getSessionsServices,
   }): Promise<ApplicationOverviewKpisResponse> => {
     const search = await toApplicationSearch({ params, context, request, logger });
-    const summaries = await getSummariesReachFor({
-      indices: search.indices,
-      getSessionsServices,
-      logger,
-    });
+    const { savedObjects } = await context.core;
+    // Read on every request, so a changed T applies to past data at once.
+    const [summaries, apdexThreshold] = await Promise.all([
+      getSummariesReachFor({ indices: search.indices, getSessionsServices, logger }),
+      getApdexThreshold(savedObjects.client, params.path.serviceName, logger),
+    ]);
     return getOtelOverviewKpis({
       ...search,
+      apdexThreshold,
       percentile: params.query.percentile,
       kueryText: params.query.kuery,
       summaries,
@@ -209,6 +257,47 @@ const entryPagesRoute = createDigitalExperienceServerRoute({
       );
     } catch (error) {
       throw toReadError(error, logger, 'the entry pages');
+    }
+  },
+});
+
+/**
+ * One page of Top pages, for its flyout: its web vitals with their ratings, from the events (APM's
+ * privilege), and its sessions, from the session summaries, in the Overview's range and filters.
+ */
+const pageDetailsRoute = createDigitalExperienceServerRoute({
+  endpoint: APPLICATION_PAGE_DETAILS_ENDPOINT,
+  options: APPLICATION_TAB_ROUTE_OPTIONS,
+  security: APPLICATION_TAB_ROUTE_SECURITY,
+  params: lazySchema(() =>
+    z.object({
+      path: z.object({ serviceName: serviceNameParam() }),
+      query: z
+        .object({
+          ...filteredTimeRangeShape(),
+          // The page as Top pages names it: its route, or its URL without the query string
+          page: z.string().min(1).max(OVERVIEW_FILTER_MAX_LENGTHS.pageUrl),
+        })
+        .refine(isStartBeforeEnd, START_AFTER_END_ISSUE),
+    })
+  ),
+  handler: async ({
+    params,
+    context,
+    request,
+    logger,
+    getSessionsServices,
+  }): Promise<ApplicationPageDetailsResponse> => {
+    const search = await toApplicationSearch({ params, context, request, logger });
+    const summaries = await getSummariesReachFor({
+      indices: search.indices,
+      getSessionsServices,
+      logger,
+    });
+    try {
+      return await getPageDetails({ ...search, page: params.query.page, summaries });
+    } catch (error) {
+      throw toReadError(error, logger, 'the page details');
     }
   },
 });
@@ -296,8 +385,10 @@ const versionTrendsRoute = createDigitalExperienceServerRoute({
 /** The Overview's routes, keyed by their endpoints; `plugin.ts` registers them. */
 export const overviewRouteRepository = {
   ...overviewRoute,
+  ...trendSourceRoute,
   ...overviewKpisRoute,
   ...entryPagesRoute,
+  ...pageDetailsRoute,
   ...versionsRoute,
   ...versionComparisonRoute,
   ...versionTrendsRoute,
