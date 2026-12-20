@@ -37,6 +37,7 @@ jest.mock('./hooks/use_mobile_session');
 
 const DETAIL: MobileSessionDetailResponse = {
   session: {
+    experience: 'frustrated',
     sessionId: 'sess-ios-9999',
     serviceName: 'shop-ios',
     startTime: '2026-11-10T10:00:00.000Z',

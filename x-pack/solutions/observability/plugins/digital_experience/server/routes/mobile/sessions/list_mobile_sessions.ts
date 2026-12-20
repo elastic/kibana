@@ -9,6 +9,10 @@ import type { estypes } from '@elastic/elasticsearch';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
 import { ENVIRONMENT_NOT_DEFINED_VALUE } from '@kbn/apm-types';
+import {
+  mobileExperienceRating,
+  type ExperienceRating,
+} from '../../../../common/experience_rating';
 import { clusterOfIndex, type DigitalExperienceIndices } from '../../../../common/indices';
 import type { MobileFilters } from '../../../../common/mobile/mobile_filters';
 import type {
@@ -20,6 +24,10 @@ import type {
 } from '../../../../common/mobile/sessions';
 import type { MobilePlatform } from '../../../../common/types/applications';
 import { MAX_ENVIRONMENTS } from '../../../lib/constants';
+import {
+  mobileExperienceAggregation,
+  mobileExperienceQuery,
+} from '../../../lib/helpers/experience_rating';
 import { bucketKeys, type TermsAggregation } from '../../../lib/helpers/aggregations';
 import { environmentFilter, sortEnvironments } from '../../../lib/helpers/environment';
 import { sessionOverlapFilters } from '../../../lib/helpers/session_overlap';
@@ -36,6 +44,8 @@ const ENVIRONMENT_FIELD = 'environment';
 export type StoredMobileSessionDocument = Partial<MobileSessionDocument>;
 
 export interface MobileSessionListIssueFilters {
+  /** Only the sessions with this rating. */
+  experience?: ExperienceRating;
   withCrashes?: boolean;
   withFreezes?: boolean;
   withErrors?: boolean;
@@ -203,6 +213,11 @@ const nonIssueFilter = (
   },
 });
 
+const experienceClauses = (
+  filters?: MobileSessionListIssueFilters
+): estypes.QueryDslQueryContainer[] =>
+  filters?.experience ? [mobileExperienceQuery(filters.experience)] : [];
+
 const listedFilter = (
   issueFilters?: MobileSessionListIssueFilters
 ): estypes.QueryDslQueryContainer => ({
@@ -211,6 +226,7 @@ const listedFilter = (
       ...durationClauses(issueFilters),
       ...backgroundClauses(issueFilters),
       ...issueClauses(issueFilters),
+      ...experienceClauses(issueFilters),
     ],
   },
 });
@@ -231,7 +247,12 @@ interface CardinalityAgg {
   value: number;
 }
 
+interface ExperienceAgg {
+  buckets?: Partial<Record<ExperienceRating, DocCount>>;
+}
+
 interface MobileKpiAggs {
+  experience?: ExperienceAgg;
   total_users?: CardinalityAgg;
   with_crashes?: DocCount;
   with_freezes?: DocCount;
@@ -257,6 +278,12 @@ const kpiCountsOf = (
   sessionsWithFailedRequests: aggs?.with_failed_requests?.doc_count ?? 0,
 });
 
+const experienceCountsOf = (agg?: ExperienceAgg): Record<ExperienceRating, number> => ({
+  good: agg?.buckets?.good?.doc_count ?? 0,
+  tolerating: agg?.buckets?.tolerating?.doc_count ?? 0,
+  frustrated: agg?.buckets?.frustrated?.doc_count ?? 0,
+});
+
 const averageOf = (bucket?: { sum_ms?: number; count?: number }): number | null => {
   const count = numberOr(bucket?.count, 0);
   if (count <= 0) return null;
@@ -272,6 +299,14 @@ export const toMobileSessionSummary = (
   doc: StoredMobileSessionDocument,
   index?: string
 ): MobileSessionSummary => ({
+  experience: mobileExperienceRating({
+    nativeCrashCount: numberOr(doc.native_crash_count, 0),
+    perceivedAnrCount: numberOr(doc.perceived_anr_count, 0),
+    hangCount: numberOr(doc.hang_count, 0),
+    exceptionCount: numberOr(doc.exception_count, 0),
+    failedRequestCount: numberOr(doc.http_failed_request_count, 0),
+    coldStartAvgMs: averageOf(doc.app_start?.cold),
+  }),
   sessionId: doc.session?.id ?? '',
   serviceName: doc.service?.name ?? '',
   startTime: doc.start_time ?? '',
@@ -347,7 +382,7 @@ export const buildListMobileSessionsRequest = (
       },
       kpis: {
         filter: inEnvironment(nonIssueFilter(params.issueFilters)),
-        aggs: KPI_AGGS,
+        aggs: { ...KPI_AGGS, experience: mobileExperienceAggregation() },
       },
       background_only_hidden: {
         filter: inEnvironment({
@@ -436,6 +471,7 @@ export const listMobileSessions = async (
     filterOptions,
     kpis: {
       ...kpiCountsOf(aggs?.kpis),
+      experienceCounts: experienceCountsOf(aggs?.kpis?.experience),
       previous: previous
         ? kpiCountsOf(previous.aggregations, totalHitsOf(previous.hits.total))
         : null,

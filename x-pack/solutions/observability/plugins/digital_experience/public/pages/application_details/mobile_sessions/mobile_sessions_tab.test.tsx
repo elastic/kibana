@@ -48,6 +48,7 @@ jest.mock('./hooks/use_mobile_sessions_query', () => ({
 }));
 
 const BASE_STATE: MobileSessionsListState = {
+  experience: undefined,
   duration: undefined,
   minDurationMs: undefined,
   maxDurationMs: undefined,
@@ -68,6 +69,7 @@ const BASE_STATE: MobileSessionsListState = {
 const SAMPLE_RESPONSE: MobileSessionListResponse = {
   sessions: [
     {
+      experience: 'frustrated',
       sessionId: 'sess-crash-1234',
       serviceName: 'shop-ios',
       startTime: '2026-11-10T10:00:00.000Z',
@@ -126,6 +128,7 @@ const SAMPLE_RESPONSE: MobileSessionListResponse = {
     sessionsWithErrors: 5,
     sessionsWithFailedRequests: 4,
     previous: null,
+    experienceCounts: { good: 12, tolerating: 8, frustrated: 5 },
     backgroundOnlyHidden: 6,
   },
   isPartial: false,
@@ -144,6 +147,7 @@ const renderTab = () =>
 
 describe('MobileSessionsTab', () => {
   const toggleIssue = jest.fn();
+  const setExperience = jest.fn();
   const setIncludeBackground = jest.fn();
   const clearListFilters = jest.fn();
   const resetPage = jest.fn();
@@ -168,6 +172,7 @@ describe('MobileSessionsTab', () => {
     jest.mocked(useMobileSessionsQuery).mockReturnValue({
       state: BASE_STATE,
       setDuration: jest.fn(),
+      setExperience,
       toggleIssue,
       clearIssues: jest.fn(),
       setIncludeBackground,
@@ -298,6 +303,55 @@ describe('MobileSessionsTab', () => {
     });
   });
 
+  describe('experience', () => {
+    it('shows each session with its rating', () => {
+      renderTab();
+
+      expect(
+        screen.getByTestId('digitalExperienceMobileSessionExperience-frustrated')
+      ).toHaveTextContent('Frustrated');
+    });
+
+    it('filters by rating, with the number of sessions of each', () => {
+      renderTab();
+      const select = screen.getByTestId('digitalExperienceMobileSessionsExperience');
+
+      expect(
+        within(select)
+          .getAllByRole('option')
+          .map((option) => option.textContent)
+      ).toEqual(['Any experience', 'Good (12)', 'Tolerating (8)', 'Frustrated (5)']);
+
+      fireEvent.change(select, { target: { value: 'frustrated' } });
+      expect(setExperience).toHaveBeenCalledWith('frustrated');
+
+      fireEvent.change(select, { target: { value: '' } });
+      expect(setExperience).toHaveBeenLastCalledWith(undefined);
+    });
+
+    it('shows the rating the list is filtered to', () => {
+      jest.mocked(useMobileSessionsQuery).mockReturnValue({
+        state: { ...BASE_STATE, experience: 'tolerating', hasActiveListFilters: true },
+        setDuration: jest.fn(),
+        setExperience,
+        toggleIssue,
+        clearIssues: jest.fn(),
+        setIncludeBackground,
+        setSort: jest.fn(),
+        setPage: jest.fn(),
+        resetPage,
+        setPerPage: jest.fn(),
+        clearListFilters,
+      });
+
+      renderTab();
+
+      expect(screen.getByTestId('digitalExperienceMobileSessionsExperience')).toHaveValue(
+        'tolerating'
+      );
+    });
+  });
+
   describe('table', () => {
     const HIDDEN_COLUMNS_KEY = 'xpack.digitalExperience.mobileSessions.hiddenColumns';
 
@@ -337,6 +391,7 @@ describe('MobileSessionsTab', () => {
       renderTab();
 
       expect(screen.getByText('Issues')).toBeInTheDocument();
+      expect(screen.getByText('Experience')).toBeInTheDocument();
       expect(screen.getByText('Duration')).toBeInTheDocument();
       expect(screen.queryByText('Install ID')).not.toBeInTheDocument();
     });
@@ -452,6 +507,7 @@ describe('MobileSessionsTab', () => {
         hasActiveListFilters: true,
       },
       setDuration: jest.fn(),
+      setExperience,
       toggleIssue,
       clearIssues: jest.fn(),
       setIncludeBackground,
@@ -479,6 +535,7 @@ describe('MobileSessionsTab', () => {
     jest.mocked(useMobileSessionsQuery).mockReturnValue({
       state: { ...BASE_STATE, page: 2 },
       setDuration: jest.fn(),
+      setExperience,
       toggleIssue,
       clearIssues: jest.fn(),
       setIncludeBackground,

@@ -8,6 +8,7 @@
 import { notFound } from '@hapi/boom';
 import { i18n } from '@kbn/i18n';
 import { lazySchema, z } from '@kbn/zod/v4';
+import { EXPERIENCE_RATINGS } from '../../../../common/experience_rating';
 import {
   REMOTE_CLUSTER_NAME_MAX_LENGTH,
   REMOTE_CLUSTER_NAME_PATTERN,
@@ -60,6 +61,7 @@ const durationMs = () =>
 
 const mobileSessionsFilterShape = () => ({
   ...mobileFiltersShape(),
+  experience: z.enum(EXPERIENCE_RATINGS).optional(),
   withCrashes: z.stringbool().optional(),
   withFreezes: z.stringbool().optional(),
   withErrors: z.stringbool().optional(),
@@ -149,6 +151,7 @@ const mobileSessionsListRoute = createDigitalExperienceServerRoute({
   }): Promise<MobileSessionListResponse> => {
     const {
       filters,
+      experience,
       withCrashes,
       withFreezes,
       withErrors,
@@ -190,6 +193,7 @@ const mobileSessionsListRoute = createDigitalExperienceServerRoute({
         filters: panelFilters.filters,
         kuery: panelFilters.kuery,
         issueFilters: {
+          experience,
           withCrashes,
           withFreezes,
           withErrors,
@@ -225,6 +229,7 @@ const mobileSessionsHistogramRoute = createDigitalExperienceServerRoute({
   }): Promise<MobileSessionsHistogramResponse> => {
     const {
       filters,
+      experience,
       withCrashes,
       withFreezes,
       withErrors,
@@ -246,6 +251,7 @@ const mobileSessionsHistogramRoute = createDigitalExperienceServerRoute({
         filters: panelFilters.filters,
         kuery: panelFilters.kuery,
         issueFilters: {
+          experience,
           withCrashes,
           withFreezes,
           withErrors,

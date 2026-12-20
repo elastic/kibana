@@ -6,6 +6,7 @@
  */
 
 import { useCallback, useMemo } from 'react';
+import type { ExperienceRating } from '../../../../../common/experience_rating';
 import type { MobileSessionSortField } from '../../../../../common/mobile/sessions';
 import { SESSIONS_LIST_DEFAULT_PER_PAGE } from '../../../../../common/sessions';
 import { useDigitalExperienceParams } from '../../../../hooks/use_digital_experience_params';
@@ -26,6 +27,7 @@ export const MOBILE_ISSUE_FILTERS: readonly MobileSessionIssueFilter[] = [
 ];
 
 export interface MobileSessionsListState {
+  experience: ExperienceRating | undefined;
   duration: DurationBucket | undefined;
   minDurationMs: number | undefined;
   maxDurationMs: number | undefined;
@@ -72,6 +74,7 @@ export const useMobileSessionsQuery = () => {
       ...(withFailedRequests ? (['failedRequests'] as const) : []),
     ];
     return {
+      experience: query.experience,
       duration: query.duration,
       minDurationMs: durationBucket?.minDurationMs,
       maxDurationMs: durationBucket?.maxDurationMs,
@@ -86,7 +89,7 @@ export const useMobileSessionsQuery = () => {
       page: query.page ?? 0,
       perPage: query.perPage ?? SESSIONS_LIST_DEFAULT_PER_PAGE,
       hasActiveListFilters: Boolean(
-        query.duration || selectedIssues.length > 0 || includeBackground
+        query.duration || query.experience || selectedIssues.length > 0 || includeBackground
       ),
       urlQuery: query,
     };
@@ -95,6 +98,13 @@ export const useMobileSessionsQuery = () => {
   const setDuration = useCallback(
     (duration: DurationBucket | undefined) => {
       updateUrlQuery({ duration, page: undefined });
+    },
+    [updateUrlQuery]
+  );
+
+  const setExperience = useCallback(
+    (experience: ExperienceRating | undefined) => {
+      updateUrlQuery({ experience, page: undefined });
     },
     [updateUrlQuery]
   );
@@ -161,6 +171,7 @@ export const useMobileSessionsQuery = () => {
   const clearListFilters = useCallback(() => {
     updateUrlQuery({
       duration: undefined,
+      experience: undefined,
       withCrashes: undefined,
       withFreezes: undefined,
       withErrors: undefined,
@@ -173,6 +184,7 @@ export const useMobileSessionsQuery = () => {
   return {
     state,
     setDuration,
+    setExperience,
     toggleIssue,
     clearIssues,
     setIncludeBackground,

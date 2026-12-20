@@ -24,9 +24,11 @@ import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import { KbnInfoCallout } from '@kbn/ui-callout';
 import { APPLICATION_SOURCE } from '../../../../common/application_source';
+import type { ExperienceRating } from '../../../../common/experience_rating';
 import { MOBILE_MAX_CRASH_DELAY_HOURS } from '../../../../common/sessions';
 import type { MobileSessionSummary } from '../../../../common/mobile/sessions';
 import { useSessionsStatus } from '../../../application/sessions_status_provider';
+import { MobileRatingInfo } from '../../../components/experience_info';
 import { LoadErrorPrompt } from '../../../components/load_error_prompt';
 import { useApplicationLinks } from '../../../hooks/use_application_links';
 import {
@@ -36,6 +38,7 @@ import {
 import { useFormatters } from '../../../hooks/use_formatters';
 import { useKibanaServices } from '../../../hooks/use_kibana_services';
 import { useTimeRange } from '../../../hooks/use_time_range';
+import { EXPERIENCE_OPTIONS } from '../../../utils/experience_ratings';
 import { DURATION_BUCKETS, type DurationBucket } from '../../../utils/sessions_list_query';
 import { SessionsUpdatedAt } from '../../sessions/components/sessions_updated_at';
 import { MobileSummariesCallout } from '../mobile_overview/mobile_summaries_callout';
@@ -72,6 +75,7 @@ export function MobileSessionsTab({ serviceName }: { serviceName: string }) {
   const {
     state,
     setDuration,
+    setExperience,
     toggleIssue,
     clearIssues,
     setIncludeBackground,
@@ -147,6 +151,24 @@ export function MobileSessionsTab({ serviceName }: { serviceName: string }) {
 
   // Where the list's window starts, resolved: the URL's range can be relative, as `now-90d`.
   const resolvedStartMs = Date.parse(resolvedQuery.start);
+  const experienceCounts = data?.kpis.experienceCounts;
+  const experienceOptions = [
+    {
+      value: '',
+      text: i18n.translate('xpack.digitalExperience.mobileSessions.experience.any', {
+        defaultMessage: 'Any experience',
+      }),
+    },
+    ...EXPERIENCE_OPTIONS.map(({ value, label }) => ({
+      value,
+      text: experienceCounts
+        ? i18n.translate('xpack.digitalExperience.mobileSessions.experience.optionWithCount', {
+            defaultMessage: '{rating} ({count})',
+            values: { rating: label, count: formatters.formatNumber(experienceCounts[value]) },
+          })
+        : label,
+    })),
+  ];
   const backgroundHidden = data?.kpis.backgroundOnlyHidden ?? 0;
   const hasAnyFilters = hasToolbarFilters || state.hasActiveListFilters;
 
@@ -180,6 +202,34 @@ export function MobileSessionsTab({ serviceName }: { serviceName: string }) {
               element: MOBILE_SESSIONS_EBT_ELEMENTS.DURATION_FILTER,
             })}
           />
+        </EuiFlexItem>
+        <EuiFlexItem grow={false}>
+          <EuiFlexGroup alignItems="center" gutterSize="xs" responsive={false}>
+            <EuiFlexItem grow={false}>
+              <EuiSelect
+                compressed
+                aria-label={i18n.translate(
+                  'xpack.digitalExperience.mobileSessions.experienceAria',
+                  {
+                    defaultMessage: 'Session experience filter',
+                  }
+                )}
+                options={experienceOptions}
+                value={state.experience ?? ''}
+                onChange={(event) =>
+                  setExperience((event.target.value || undefined) as ExperienceRating | undefined)
+                }
+                data-test-subj="digitalExperienceMobileSessionsExperience"
+                {...getEbtProps({
+                  action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SET_FILTER,
+                  element: MOBILE_SESSIONS_EBT_ELEMENTS.EXPERIENCE_FILTER,
+                })}
+              />
+            </EuiFlexItem>
+            <EuiFlexItem grow={false}>
+              <MobileRatingInfo />
+            </EuiFlexItem>
+          </EuiFlexGroup>
         </EuiFlexItem>
         <EuiFlexItem grow={false}>
           <EuiFlexGroup alignItems="center" gutterSize="xs" responsive={false}>

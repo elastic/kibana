@@ -20,6 +20,7 @@ import type { MobileSessionsListState } from './use_mobile_sessions_query';
 
 const toListApiQuery = (baseQuery: MobileFiltersQuery, state: MobileSessionsListState) => ({
   ...baseQuery,
+  ...(state.experience ? { experience: state.experience } : {}),
   ...(state.withCrashes ? { withCrashes: 'true' } : {}),
   ...(state.withFreezes ? { withFreezes: 'true' } : {}),
   ...(state.withErrors ? { withErrors: 'true' } : {}),
@@ -43,6 +44,7 @@ export const useResolvedMobileSessionsScope = (
   const scopeKey = JSON.stringify([
     serviceName,
     filtersKey,
+    state.experience,
     state.withCrashes,
     state.withFreezes,
     state.withErrors,

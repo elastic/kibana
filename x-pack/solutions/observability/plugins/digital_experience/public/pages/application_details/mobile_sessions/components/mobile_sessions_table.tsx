@@ -10,6 +10,7 @@ import type { MouseEvent } from 'react';
 import {
   EuiBadge,
   EuiBasicTable,
+  EuiHealth,
   EuiButtonIcon,
   EuiCopy,
   EuiFlexGroup,
@@ -27,15 +28,19 @@ import {
   DIGITAL_EXPERIENCE_EBT_ACTIONS,
   MOBILE_SESSIONS_EBT_ELEMENTS,
 } from '../../../../ebt_constants';
+import type { ExperienceRating } from '../../../../../common/experience_rating';
 import type {
   MobileSessionSortField,
   MobileSessionSummary,
 } from '../../../../../common/mobile/sessions';
 import { ColumnSelector } from '../../../../components/column_selector';
+import { MobileRatingInfo } from '../../../../components/experience_info';
 import { TruncatedCode } from '../../../../components/truncated_code';
 import type { Formatters } from '../../../../hooks/use_formatters';
 import { useVisibleColumns } from '../../../../hooks/use_visible_columns';
 import { ANONYMOUS_USER, PLATFORM_LABELS } from '../../../../labels';
+import { ratingColumnPreset } from '../../../../utils/column_presets';
+import { EXPERIENCE_LABEL, EXPERIENCE_RATING_BADGES } from '../../../../utils/experience_ratings';
 import { locationOf, shortBuildId, shortSessionId } from '../../../../utils/describe_session';
 import { formatAppStart } from '../../../../utils/format_app_start';
 import { formatSessionDuration } from '../../../../utils/format_session_duration';
@@ -67,6 +72,7 @@ const columnOfSortField = (field: MobileSessionSortField): SortableColumn =>
 
 export type MobileSessionsOptionalColumnId =
   | 'issues'
+  | 'experience'
   | 'duration'
   | 'screens'
   | 'crashes'
@@ -90,6 +96,7 @@ const COLUMN_LABELS: Record<MobileSessionsOptionalColumnId, string> = {
   issues: i18n.translate('xpack.digitalExperience.mobileSessions.table.issuesColumn', {
     defaultMessage: 'Issues',
   }),
+  experience: EXPERIENCE_LABEL,
   duration: i18n.translate('xpack.digitalExperience.mobileSessions.table.durationColumn', {
     defaultMessage: 'Duration',
   }),
@@ -161,6 +168,7 @@ const MOBILE_SESSIONS_OPTIONAL_COLUMN_IDS = MOBILE_SESSIONS_OPTIONAL_COLUMNS.map
 
 const DEFAULT_VISIBLE_COLUMNS: readonly MobileSessionsOptionalColumnId[] = [
   'issues',
+  'experience',
   'duration',
   'screens',
 ];
@@ -382,6 +390,29 @@ export function MobileSessionsTable({
         render: (session: MobileSessionSummary) => (
           <MobileIssuesCell session={session} formatters={formatters} />
         ),
+      },
+      experience: {
+        field: 'experience',
+        name: (
+          <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false} wrap={false}>
+            <EuiFlexItem grow={false}>{COLUMN_LABELS.experience}</EuiFlexItem>
+            <EuiFlexItem grow={false}>
+              <MobileRatingInfo />
+            </EuiFlexItem>
+          </EuiFlexGroup>
+        ),
+        ...ratingColumnPreset<MobileSessionSummary>(),
+        render: (experience: ExperienceRating) => {
+          const { color, label } = EXPERIENCE_RATING_BADGES[experience];
+          return (
+            <EuiHealth
+              color={color}
+              data-test-subj={`digitalExperienceMobileSessionExperience-${experience}`}
+            >
+              {label}
+            </EuiHealth>
+          );
+        },
       },
       duration: {
         field: 'durationMs',

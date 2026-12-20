@@ -7,14 +7,17 @@
 
 import type { ElasticsearchClient } from '@kbn/core/server';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
+import type { ExperienceRating } from '../../../../common/experience_rating';
 import { translateKuery } from '../../../../common/kuery';
 import { LOCAL_INDICES, resolveIndices } from '../../../../common/indices';
+import { mobileExperienceQuery } from '../../../lib/helpers/experience_rating';
 import { getMobileSessionFilterOptions } from '../get_mobile_filter_options';
 import {
   buildListMobileSessionsRequest,
   buildMobileSessionsHistogramRequest,
   listMobileSessions,
   toMobileSessionSummary,
+  type StoredMobileSessionDocument,
   withFreeTextTerms,
   type ListMobileSessionsParams,
 } from './list_mobile_sessions';
@@ -60,6 +63,22 @@ describe('buildListMobileSessionsRequest', () => {
       })
     );
     expect(req.aggs?.background_only_hidden).toBeDefined();
+  });
+
+  it('lists only the sessions with the rating asked for, and counts every rating apart from it', () => {
+    const req = buildListMobileSessionsRequest({
+      ...BASE_PARAMS,
+      issueFilters: { experience: 'frustrated' },
+    });
+
+    expect(req.post_filter).toEqual({
+      bool: { filter: expect.arrayContaining([mobileExperienceQuery('frustrated')]) },
+    });
+    // The counts of the ratings stay what the scope has, as the tiles do while an issue is picked.
+    expect(JSON.stringify(req.aggs?.kpis)).toContain('"experience":{"filters"');
+    expect(JSON.stringify((req.aggs?.kpis as { filter: unknown }).filter)).not.toContain(
+      'native_crash_count'
+    );
   });
 
   it('includes background-only sessions when includeBackground is true', () => {
@@ -173,6 +192,32 @@ describe('toMobileSessionSummary', () => {
     expect(summary.httpRequestAvgMs).toBe(250);
     expect(summary.installationId).toBe('install-1');
     expect(summary.backgroundOnly).toBe(false);
+    // A native crash and a hang.
+    expect(summary.experience).toBe('frustrated');
+  });
+
+  it.each<[string, StoredMobileSessionDocument, ExperienceRating]>([
+    ['a failed request', { http_failed_request_count: 1 }, 'tolerating'],
+    ['an exception with no crash', { exception_count: 1, native_crash_count: 0 }, 'tolerating'],
+    [
+      'a cold start above 5 s on average',
+      { app_start: { cold: { sum_ms: 12_000, count: 2 }, warm: { sum_ms: 0, count: 0 } } },
+      'tolerating',
+    ],
+    [
+      'a cold start of 5 s on average',
+      { app_start: { cold: { sum_ms: 10_000, count: 2 }, warm: { sum_ms: 0, count: 0 } } },
+      'good',
+    ],
+    ['nothing wrong', {}, 'good'],
+  ])('rates a session with %s %s', (_, fields, experience) => {
+    expect(
+      toMobileSessionSummary({
+        session: { id: 'sess-2' },
+        service: { name: 'shop-ios' },
+        ...fields,
+      }).experience
+    ).toBe(experience);
   });
 });
 
@@ -205,6 +250,13 @@ describe('listMobileSessions', () => {
             with_freezes: { doc_count: 1 },
             with_errors: { doc_count: 3 },
             with_failed_requests: { doc_count: 4 },
+            experience: {
+              buckets: {
+                good: { doc_count: 6 },
+                tolerating: { doc_count: 1 },
+                frustrated: { doc_count: 3 },
+              },
+            },
           },
           background_only_hidden: { doc_count: 3 },
         },
@@ -233,6 +285,7 @@ describe('listMobileSessions', () => {
     expect(result.kpis.totalSessions).toBe(10);
     expect(result.kpis.totalUsers).toBe(7);
     expect(result.kpis.backgroundOnlyHidden).toBe(3);
+    expect(result.kpis.experienceCounts).toEqual({ good: 6, tolerating: 1, frustrated: 3 });
     expect(result.kpis.previous).toEqual({
       totalSessions: 8,
       totalUsers: 6,

@@ -1135,6 +1135,32 @@ apiTest.describe(
         expect(list.kpis.totalSessions).toBe(SUMMARIES_EXPECTED.sessions);
         expect(list.kpis.totalUsers).toBeGreaterThan(0);
 
+        // Every session has a rating, and the list counts them as the Overview does: with the
+        // background-only sessions in it, which the list hides by default, its counts are the
+        // Overview's.
+        const { good, tolerating, frustrated } = list.kpis.experienceCounts;
+        expect(good + tolerating + frustrated).toBe(list.kpis.totalSessions);
+        const withBackgroundRes = await apiClient.get(
+          mobileSessionsPath(SUMMARIES_APP, { ...range, includeBackground: 'true' }),
+          requestOptions
+        );
+        const withBackground = withBackgroundRes.body as MobileSessionListResponse;
+        const overview = await getKpis(apiClient, cookieHeader, range);
+        expect(withBackground.kpis.experienceCounts).toStrictEqual(overview.experienceCounts);
+
+        for (const experience of ['good', 'tolerating', 'frustrated'] as const) {
+          const ratedRes = await apiClient.get(
+            mobileSessionsPath(SUMMARIES_APP, { ...range, experience }),
+            requestOptions
+          );
+          expect(ratedRes).toHaveStatusCode(200);
+          const rated = ratedRes.body as MobileSessionListResponse;
+          expect(rated.total).toBe(list.kpis.experienceCounts[experience]);
+          expect(rated.sessions.every((session) => session.experience === experience)).toBe(true);
+          // The counts of the ratings stay those of the scope while one is picked.
+          expect(rated.kpis.experienceCounts).toStrictEqual(list.kpis.experienceCounts);
+        }
+
         const crashedRes = await apiClient.get(
           mobileSessionsPath(SUMMARIES_APP, { ...range, withCrashes: 'true' }),
           requestOptions

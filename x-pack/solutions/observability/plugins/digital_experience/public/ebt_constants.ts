@@ -184,6 +184,7 @@ export const DIGITAL_EXPERIENCE_EBT_ELEMENTS = {
   JOURNEY_ZOOM_OUT: 'journeyZoomOut',
   JOURNEY_FIT_VIEW: 'journeyFitView',
   WEB_RATING_INFO: 'webRatingInfo',
+  MOBILE_RATING_INFO: 'mobileRatingInfo',
   EXPERIENCE_SCORE_INFO: 'experienceScoreInfo',
 } as const;
 
@@ -219,6 +220,7 @@ export const MOBILE_SESSIONS_EBT_ELEMENTS = {
   ERRORS_FILTER: 'mobileSessionsErrorsFilter',
   FAILED_REQUESTS_FILTER: 'mobileSessionsFailedRequestsFilter',
   DURATION_FILTER: 'mobileSessionsDurationFilter',
+  EXPERIENCE_FILTER: 'mobileSessionsExperienceFilter',
   RESET_FILTERS: 'mobileSessionsResetFilters',
   COPY_SESSION_ID: 'mobileSessionsCopySessionId',
   SESSION_LINK: 'mobileSessionsSessionLink',

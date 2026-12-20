@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { ExperienceRating } from '../experience_rating';
 import type { MobilePlatform } from '../types/applications';
 import type { MobileFilterOptions } from '../types/mobile';
 import type { MobileSessionEventKind, SessionGeo, SessionsHistogramResponse } from '../sessions';
@@ -41,6 +42,8 @@ export type MobileSessionTimelineCounts = Record<MobileSessionTimelineKind, numb
 
 /** One mobile session summary returned by the mobile Sessions list and detail APIs. */
 export interface MobileSessionSummary {
+  /** The session's rating, by `mobileExperienceRating`, as the Overview counts its sessions. */
+  experience: ExperienceRating;
   sessionId: string;
   serviceName: string;
   startTime: string;
@@ -99,6 +102,11 @@ export interface MobileSessionListKpiCounts {
 
 export interface MobileSessionListKpis extends MobileSessionListKpiCounts {
   previous: MobileSessionListKpiCounts | null;
+  /**
+   * How many of the sessions counted above each rating has, by `mobileExperienceRating`, with the
+   * list's duration and background settings but not its issue and rating selection.
+   */
+  experienceCounts: Record<ExperienceRating, number>;
   /** Background-only sessions hidden by the default filter in the current scope. */
   backgroundOnlyHidden: number;
 }
