@@ -91,15 +91,6 @@ describe('CorrelationsDetails', () => {
     expect(getByTestId(ATTACK_CORRELATIONS_TOOL_TEST_ID)).toBeInTheDocument();
   });
 
-  it('gives the flyout body the highlighted background', () => {
-    const { getByTestId } = renderTool();
-
-    expect(getByTestId(ATTACK_CORRELATIONS_TOOL_TEST_ID)).toHaveStyleRule(
-      'background-color',
-      expect.any(String)
-    );
-  });
-
   it('renders the correlated-alerts table panel', () => {
     const { getByTestId } = renderTool();
 

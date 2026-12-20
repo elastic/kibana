@@ -12,6 +12,7 @@ import {
   EuiFlexGroup,
   EuiFlexItem,
   EuiFlyoutBody,
+  EuiFlyoutHeader,
   EuiSkeletonText,
   EuiSpacer,
   EuiTitle,
@@ -33,7 +34,6 @@ import {
   ATTACK_ENTITIES_TOOL_TEST_ID,
 } from './test_ids';
 import { ATTACK_ENTITIES_TITLE } from '../../../shared/constants/flyout_titles';
-import { ToolsFlyoutHeaderContainer } from '../../../shared/components/tools_flyout_header_container';
 
 export interface EntitiesDetailsProps {
   /**
@@ -71,18 +71,15 @@ export const EntitiesDetails = memo(({ hit, alertIds }: EntitiesDetailsProps) =>
 
   return (
     <>
-      <ToolsFlyoutHeaderContainer
+      <EuiFlyoutHeader
         hasBorder
         css={css`
           padding-block: ${euiTheme.size.s} !important;
         `}
       >
         <DocumentToolsFlyoutHeader title={ATTACK_ENTITIES_TITLE} hit={hit} />
-      </ToolsFlyoutHeaderContainer>
-      <EuiFlyoutBody
-        css={{ backgroundColor: euiTheme.colors.backgroundBaseHighlighted }}
-        data-test-subj={ATTACK_ENTITIES_TOOL_TEST_ID}
-      >
+      </EuiFlyoutHeader>
+      <EuiFlyoutBody data-test-subj={ATTACK_ENTITIES_TOOL_TEST_ID}>
         {loading && (
           <EuiSkeletonText lines={3} data-test-subj={ATTACK_ENTITIES_TOOL_LOADING_TEST_ID} />
         )}

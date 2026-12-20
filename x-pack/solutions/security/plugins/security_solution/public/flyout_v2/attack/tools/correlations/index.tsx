@@ -7,7 +7,7 @@
 
 import React, { memo, useMemo } from 'react';
 import { css } from '@emotion/react';
-import { EuiFlyoutBody, useEuiTheme } from '@elastic/eui';
+import { EuiFlyoutBody, EuiFlyoutHeader, useEuiTheme } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
 import type { DataTableRecord } from '@kbn/discover-utils';
 import { DocumentToolsFlyoutHeader } from '../../../shared/components/document_tools_flyout_header';
@@ -15,7 +15,6 @@ import { CorrelationsDetailsAlertsTable } from '../../../document/tools/correlat
 import { getColumns } from '../../../document/tools/correlations/utils/get_columns';
 import { ATTACK_CORRELATIONS_TABLE_TEST_ID, ATTACK_CORRELATIONS_TOOL_TEST_ID } from './test_ids';
 import { ATTACK_CORRELATIONS_TITLE } from '../../../shared/constants/flyout_titles';
-import { ToolsFlyoutHeaderContainer } from '../../../shared/components/tools_flyout_header_container';
 
 const noopShowAlert = (_id: string, _indexName: string, _title?: string) => {};
 
@@ -58,18 +57,15 @@ export const CorrelationsDetails = memo(
 
     return (
       <>
-        <ToolsFlyoutHeaderContainer
+        <EuiFlyoutHeader
           hasBorder
           css={css`
             padding-block: ${euiTheme.size.s} !important;
           `}
         >
           <DocumentToolsFlyoutHeader title={ATTACK_CORRELATIONS_TITLE} hit={hit} />
-        </ToolsFlyoutHeaderContainer>
-        <EuiFlyoutBody
-          css={{ backgroundColor: euiTheme.colors.backgroundBaseHighlighted }}
-          data-test-subj={ATTACK_CORRELATIONS_TOOL_TEST_ID}
-        >
+        </EuiFlyoutHeader>
+        <EuiFlyoutBody data-test-subj={ATTACK_CORRELATIONS_TOOL_TEST_ID}>
           <CorrelationsDetailsAlertsTable
             title={
               <FormattedMessage

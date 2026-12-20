@@ -5,23 +5,14 @@
  * 2.0.
  */
 
-import { EuiContextMenu, EuiPopover } from '@elastic/eui';
+import { EuiContextMenu, EuiPopover, EuiPopoverTitle, useGeneratedHtmlId } from '@elastic/eui';
 import React, { memo, useCallback, useMemo, useState } from 'react';
 import { i18n } from '@kbn/i18n';
 import type { DataTableRecord } from '@kbn/discover-utils';
 import { getFieldValue } from '@kbn/discover-utils';
 import { useInvalidateFindAttackDiscoveries } from '../../../../attack_discovery/pages/use_find_attack_discoveries';
-import {
-  ALERT_CLOSE_WITH_REASON_ACTION_ID,
-  ATTACK_STATUS_ACTION_IDS,
-} from '../../../../common/constants/action_ids';
-import type { StatusDropdownOption } from '../../../shared/hooks/use_status_dropdown_items';
-import {
-  ACKNOWLEDGED_STATUS_LABEL,
-  CLOSED_STATUS_LABEL,
-  OPEN_STATUS_LABEL,
-  useStatusDropdownItems,
-} from '../../../shared/hooks/use_status_dropdown_items';
+import { withStatusDotIcons } from '../../../../common/utils/action_menu_items';
+import { ATTACK_STATUS_ICON_COLORS } from '../../../../common/utils/action_icons';
 import { useAttackWorkflowStatusContextMenuItems } from '../../../../detections/hooks/attacks/bulk_actions/context_menu_items/use_attack_workflow_status_context_menu_items';
 import { useDeepEqualSelector } from '../../../../common/hooks/use_selector';
 import { inputsSelectors } from '../../../../common/store';
@@ -34,29 +25,6 @@ import { STATUS_POPOVER_BUTTON_TEST_ID, STATUS_POPOVER_TEST_ID } from '../consta
 
 const FIELD_WORKFLOW_STATUS = 'kibana.alert.workflow_status' as const;
 const FIELD_ALERT_IDS = 'kibana.alert.attack_discovery.alert_ids' as const;
-
-/** The statuses an attack can have, in the order the dropdown lists them. */
-const STATUS_OPTIONS: readonly StatusDropdownOption[] = [
-  {
-    status: 'open',
-    actionIds: [ATTACK_STATUS_ACTION_IDS.markAsOpen],
-    label: OPEN_STATUS_LABEL,
-    color: 'primary',
-  },
-  {
-    status: 'acknowledged',
-    actionIds: [ATTACK_STATUS_ACTION_IDS.markAsAcknowledged],
-    label: ACKNOWLEDGED_STATUS_LABEL,
-    color: 'warning',
-  },
-  {
-    status: 'closed',
-    // Closing goes through the closing reason step, or sets the status straight away.
-    actionIds: [ALERT_CLOSE_WITH_REASON_ACTION_ID, ATTACK_STATUS_ACTION_IDS.markAsClosed],
-    label: CLOSED_STATUS_LABEL,
-    color: 'default',
-  },
-];
 
 export interface StatusPopoverButtonProps {
   /**
@@ -73,11 +41,6 @@ export interface StatusPopoverButtonProps {
    */
   onAttackUpdated: () => void;
 }
-
-const CHANGE_ATTACK_STATUS = i18n.translate(
-  'xpack.securitySolution.flyoutV2.attack.header.popover.changeAttackStatus',
-  { defaultMessage: 'Change attack status' }
-);
 
 /**
  * Renders a button showing the current workflow status of an attack. Clicking it opens a
@@ -106,6 +69,7 @@ export const StatusPopoverButton = memo(
     const [isPopoverOpen, setIsPopoverOpen] = useState(false);
     const togglePopover = useCallback(() => setIsPopoverOpen((prev) => !prev), []);
     const closePopover = useCallback(() => setIsPopoverOpen(false), []);
+    const statusTitleId = useGeneratedHtmlId();
 
     const getGlobalQuerySelector = useMemo(() => inputsSelectors.globalQuery(), []);
     const globalQueries = useDeepEqualSelector(getGlobalQuerySelector);
@@ -134,17 +98,10 @@ export const StatusPopoverButton = memo(
       telemetrySource: 'attacks_page_flyout_header',
     });
 
-    const decoratedItems = useStatusDropdownItems({
-      options: STATUS_OPTIONS,
-      currentStatus: workflowStatus,
-      items,
-      closePopover,
-      testIdPrefix: 'attackStatus',
-    });
-
-    const statusPopoverVisible = useMemo(
-      () => decoratedItems.length > 0 && !disabled,
-      [decoratedItems, disabled]
+    const statusPopoverVisible = useMemo(() => items.length > 0 && !disabled, [items, disabled]);
+    const decoratedItems = useMemo(
+      () => withStatusDotIcons(items, ATTACK_STATUS_ICON_COLORS),
+      [items]
     );
 
     const button = useMemo(
@@ -170,13 +127,21 @@ export const StatusPopoverButton = memo(
 
     return (
       <EuiPopover
-        aria-label={CHANGE_ATTACK_STATUS}
+        aria-labelledby={statusTitleId}
         button={button}
         isOpen={isPopoverOpen}
         closePopover={closePopover}
         panelPaddingSize="none"
         data-test-subj={STATUS_POPOVER_TEST_ID}
       >
+        <EuiPopoverTitle id={statusTitleId} paddingSize="m">
+          {i18n.translate(
+            'xpack.securitySolution.flyoutV2.attack.header.popover.changeAttackStatus',
+            {
+              defaultMessage: 'Change attack status',
+            }
+          )}
+        </EuiPopoverTitle>
         <EuiContextMenu
           panels={[{ id: 0, items: decoratedItems }, ...panels]}
           initialPanelId={0}

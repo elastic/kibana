@@ -29,21 +29,21 @@ export interface HeaderTitleProps {
 }
 
 /**
- * Renders the attack title, the timestamp below it, and the "Attack" badge in the flyout header.
+ * Renders the timestamp, attack title, and the "Attack" badge in the flyout header.
  */
 export const HeaderTitle = memo(({ hit }: HeaderTitleProps) => {
   const title = useMemo(() => (getFieldValue(hit, FIELD_ATTACK_TITLE) as string) ?? '', [hit]);
 
   return (
     <>
-      <FlyoutTitle data-test-subj={HEADER_TITLE_TEST_ID} title={title} />
-      <EuiSpacer size="xs" />
-      <Timestamp hit={hit} />
+      <Timestamp hit={hit}>
+        <EuiSpacer size="xs" />
+      </Timestamp>
+      <FlyoutTitle data-test-subj={HEADER_TITLE_TEST_ID} title={title} iconType="bolt" />
       <EuiSpacer size="s" />
       <EuiBadge
         aria-label={ATTACK_HEADER_BADGE}
-        color="default"
-        iconType="bolt"
+        color="hollow"
         data-test-subj={HEADER_BADGE_TEST_ID}
         tabIndex={0}
       >

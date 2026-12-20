@@ -6,10 +6,17 @@
  */
 
 import React, { memo, useMemo } from 'react';
-import { EuiFlexGroup } from '@elastic/eui';
+import { css } from '@emotion/react';
+import {
+  EuiBadge,
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiSkeletonText,
+  EuiText,
+  useEuiTheme,
+} from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
-import { ExpandablePanel } from '../../../shared/components/expandable_panel';
-import { InsightsSummaryRow } from '../../../document/main/components/insights_summary_row';
+import { SectionPanel } from './section_panel';
 import { useAttackEntitiesCounts } from '../hooks/use_attack_entities_counts';
 import { INSIGHTS_ENTITIES_TEST_ID } from '../constants/test_ids';
 
@@ -25,6 +32,7 @@ export interface EntitiesOverviewProps {
  */
 export const EntitiesOverview: React.FC<EntitiesOverviewProps> = memo(
   ({ alertIds, onShowEntities }) => {
+    const { euiTheme } = useEuiTheme();
     const { relatedUsers, relatedHosts, loading } = useAttackEntitiesCounts(alertIds);
 
     const link = useMemo(
@@ -36,56 +44,81 @@ export const EntitiesOverview: React.FC<EntitiesOverviewProps> = memo(
             defaultMessage="Show related entities"
           />
         ),
-        text: (
-          <FormattedMessage
-            id="xpack.securitySolution.flyoutV2.attack.overview.insights.showEntitiesLink"
-            defaultMessage="Show entities"
-          />
-        ),
       }),
       [onShowEntities]
     );
 
     return (
-      <ExpandablePanel
+      <SectionPanel
         data-test-subj={INSIGHTS_ENTITIES_TEST_ID}
-        header={{
-          title: (
-            <FormattedMessage
-              id="xpack.securitySolution.flyoutV2.attack.overview.insights.entitiesTitle"
-              defaultMessage="Entities"
-            />
-          ),
-          link,
-        }}
+        title={
+          <FormattedMessage
+            id="xpack.securitySolution.flyoutV2.attack.overview.insights.entitiesTitle"
+            defaultMessage="Entities"
+          />
+        }
+        highlightTitle
+        link={link}
+        linkIconType="chevronLimitLeft"
       >
-        <EuiFlexGroup direction="column" gutterSize="s" responsive={false}>
-          <InsightsSummaryRow
-            loading={loading}
-            text={
-              <FormattedMessage
-                id="xpack.securitySolution.flyoutV2.attack.overview.insights.relatedUsers"
-                defaultMessage="Related users"
-              />
-            }
-            value={relatedUsers}
-            onShowDetails={onShowEntities}
-            data-test-subj={`${INSIGHTS_ENTITIES_TEST_ID}RelatedUsers`}
-          />
-          <InsightsSummaryRow
-            loading={loading}
-            text={
-              <FormattedMessage
-                id="xpack.securitySolution.flyoutV2.attack.overview.insights.relatedHosts"
-                defaultMessage="Related hosts"
-              />
-            }
-            value={relatedHosts}
-            onShowDetails={onShowEntities}
-            data-test-subj={`${INSIGHTS_ENTITIES_TEST_ID}RelatedHosts`}
-          />
+        <EuiFlexGroup
+          direction="column"
+          gutterSize="m"
+          responsive={false}
+          css={css`
+            padding: ${euiTheme.size.m} ${euiTheme.size.base};
+          `}
+        >
+          <EuiFlexItem>
+            <EuiFlexGroup
+              alignItems="center"
+              justifyContent="spaceBetween"
+              gutterSize="s"
+              responsive={false}
+            >
+              <EuiFlexItem grow={false}>
+                <EuiText size="s">
+                  <FormattedMessage
+                    id="xpack.securitySolution.flyoutV2.attack.overview.insights.relatedUsers"
+                    defaultMessage="Related users"
+                  />
+                </EuiText>
+              </EuiFlexItem>
+              <EuiFlexItem grow={false}>
+                {loading ? (
+                  <EuiSkeletonText lines={1} size="xs" />
+                ) : (
+                  <EuiBadge color="hollow">{relatedUsers}</EuiBadge>
+                )}
+              </EuiFlexItem>
+            </EuiFlexGroup>
+          </EuiFlexItem>
+          <EuiFlexItem>
+            <EuiFlexGroup
+              alignItems="center"
+              justifyContent="spaceBetween"
+              gutterSize="s"
+              responsive={false}
+            >
+              <EuiFlexItem grow={false}>
+                <EuiText size="s">
+                  <FormattedMessage
+                    id="xpack.securitySolution.flyoutV2.attack.overview.insights.relatedHosts"
+                    defaultMessage="Related hosts"
+                  />
+                </EuiText>
+              </EuiFlexItem>
+              <EuiFlexItem grow={false}>
+                {loading ? (
+                  <EuiSkeletonText lines={1} size="xs" />
+                ) : (
+                  <EuiBadge color="hollow">{relatedHosts}</EuiBadge>
+                )}
+              </EuiFlexItem>
+            </EuiFlexGroup>
+          </EuiFlexItem>
         </EuiFlexGroup>
-      </ExpandablePanel>
+      </SectionPanel>
     );
   }
 );
