@@ -25,6 +25,7 @@ import type {
 import { createTaskRunError, TaskErrorSource } from '@kbn/task-manager-plugin/server';
 import { getErrorSource, isUserError } from '@kbn/task-manager-plugin/server/task_running';
 import type { ExecutorParams } from '../../sub_action_framework/types';
+import { toBoundedOperation } from '../connector_metrics';
 import { isAgentBuilderExecutionSource } from '../action_execution_source';
 import type { RelayClientContract } from '../relay';
 import type {
@@ -195,6 +196,7 @@ export const generateExecutorFunction = ({
       profileUid,
       connectorVersion,
       source,
+      connectorUsageCollector,
     } = execOptions;
     const { subAction, subActionParams, fetchOptions } = params as ExecutorParams & {
       fetchOptions?: FetchOptions;
@@ -348,6 +350,8 @@ export const generateExecutorFunction = ({
       relay: runContext ? relayClient?.withRunContext(runContext) : relayClient,
       signJwt: getJwtSigner?.(connectorId),
       sessionCache,
+      reportOperation: (operation) =>
+        connectorUsageCollector.setOperation(toBoundedOperation(operation)),
     };
 
     try {

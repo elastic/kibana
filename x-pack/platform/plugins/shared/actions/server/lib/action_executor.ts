@@ -824,7 +824,12 @@ export class ActionExecutor {
             'kibana.action.execution.usage.request_body_bytes',
             connectorUsageCollector.getRequestBodyByte()
           );
-          set(event, 'kibana.action.execution.sub_action', subActionLabel);
+          const operation = connectorUsageCollector.getOperation();
+          set(
+            event,
+            'kibana.action.execution.sub_action',
+            operation ? `${subActionLabel}:${operation}` : subActionLabel
+          );
           if (boundedFailure.failureClass) {
             set(event, 'kibana.action.execution.failure.class', boundedFailure.failureClass);
           }

@@ -37,6 +37,7 @@ export const callToolContent = async (
   toolName: string,
   args?: Record<string, unknown>
 ) => {
+  ctx.reportOperation?.(toolName);
   return withMcpClient(ctx, async (mcp) => {
     const result = await mcp.callTool({ name: toolName, arguments: args ?? {} });
     return result.content;
@@ -51,6 +52,7 @@ export const callToolJson = async (
   toolName: string,
   args: Record<string, unknown> = {}
 ): Promise<unknown> => {
+  ctx.reportOperation?.(toolName);
   return withMcpClient(ctx, async (mcp) => {
     const result = await mcp.callTool({ name: toolName, arguments: args });
     return parseJsonTextFromContentParts(result.content);
