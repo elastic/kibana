@@ -41,6 +41,29 @@ const v2Schema = v1Schema.extends({
   ),
 });
 
+const v3Schema = v2Schema.extends({
+  count_actions_executions_by_sub_action_per_day: schema.arrayOf(
+    schema.object({
+      connector_type: schema.string(),
+      sub_action: schema.string(),
+      total: schema.number(),
+      failed: schema.number(),
+    }),
+    { maxSize: 1000 }
+  ),
+  count_actions_executions_failed_by_failure_class_per_day: schema.arrayOf(
+    schema.object({
+      connector_type: schema.string(),
+      sub_action: schema.string(),
+      failure_class: schema.string(),
+      status_code: schema.string(),
+      error_name: schema.string(),
+      count: schema.number(),
+    }),
+    { maxSize: 500 }
+  ),
+});
+
 /**
  * WARNING: Do not modify the existing versioned schema(s) below, instead define a new version (ex: 2, 3, 4).
  * This is required to support zero-downtime upgrades and rollbacks. See https://github.com/elastic/kibana/issues/155764.
@@ -84,9 +107,19 @@ export const stateSchemaByVersion = {
     },
     schema: v2Schema,
   },
+  3: {
+    up: (state: Record<string, unknown>) => ({
+      ...state,
+      count_actions_executions_by_sub_action_per_day:
+        state.count_actions_executions_by_sub_action_per_day || [],
+      count_actions_executions_failed_by_failure_class_per_day:
+        state.count_actions_executions_failed_by_failure_class_per_day || [],
+    }),
+    schema: v3Schema,
+  },
 };
 
-const latestTaskStateSchema = stateSchemaByVersion[2].schema;
+const latestTaskStateSchema = stateSchemaByVersion[3].schema;
 export type LatestTaskStateSchema = TypeOf<typeof latestTaskStateSchema>;
 
 export const emptyState: LatestTaskStateSchema = {
@@ -107,5 +140,7 @@ export const emptyState: LatestTaskStateSchema = {
   count_actions_executions_failed_by_type_per_day: {},
   avg_execution_time_per_day: 0,
   avg_execution_time_by_type_per_day: {},
+  count_actions_executions_by_sub_action_per_day: [],
+  count_actions_executions_failed_by_failure_class_per_day: [],
   count_connector_types_by_action_run_outcome_per_day: {},
 };

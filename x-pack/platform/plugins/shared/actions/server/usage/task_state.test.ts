@@ -158,4 +158,58 @@ describe('telemetry task state', () => {
       v2.schema.validate(state);
     });
   });
+
+  describe('v3', () => {
+    const v3 = stateSchemaByVersion[3];
+    const v2State = {
+      avg_execution_time_by_type_per_day: { '.server-log': 1 },
+      avg_execution_time_per_day: 2,
+      count_actions_executions_by_type_per_day: { '.server-log': 3 },
+      count_actions_executions_failed_by_type_per_day: { '.server-log': 4 },
+      count_actions_executions_failed_per_day: 5,
+      count_actions_executions_per_day: 6,
+      count_actions_namespaces: 7,
+      count_active_alert_history_connectors: 8,
+      count_active_by_type: { '.server-log': 9 },
+      count_active_email_connectors_by_service_type: { '.server-log': 10 },
+      count_active_total: 11,
+      count_by_type: { '.server-log': 12 },
+      count_connector_types_by_action_run_outcome_per_day: { '.server-log': { key: 11 } },
+      count_total: 14,
+      has_errors: false,
+      runs: 15,
+      count_gen_ai_provider_types: { '.server-log': 14 },
+    };
+
+    it('adds empty execution detail lists when migrating a v2 state', () => {
+      const result = v3.up(cloneDeep(v2State));
+      expect(result).toEqual({
+        ...v2State,
+        count_actions_executions_by_sub_action_per_day: [],
+        count_actions_executions_failed_by_failure_class_per_day: [],
+      });
+      expect(() => v3.schema.validate(result)).not.toThrow();
+    });
+
+    it(`shouldn't overwrite the execution details when running the up migration`, () => {
+      const state = {
+        ...v2State,
+        count_actions_executions_by_sub_action_per_day: [
+          { connector_type: '.pagerduty', sub_action: 'default', total: 3, failed: 1 },
+        ],
+        count_actions_executions_failed_by_failure_class_per_day: [
+          {
+            connector_type: '.pagerduty',
+            sub_action: 'default',
+            failure_class: 'vendor_4xx',
+            status_code: '404',
+            error_name: 'none',
+            count: 1,
+          },
+        ],
+      };
+      expect(v3.up(cloneDeep(state))).toEqual(state);
+      expect(() => v3.schema.validate(state)).not.toThrow();
+    });
+  });
 });

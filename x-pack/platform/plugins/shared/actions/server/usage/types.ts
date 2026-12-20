@@ -7,6 +7,22 @@
 
 import type { MakeSchemaFrom } from '@kbn/usage-collection-plugin/server';
 
+export interface SubActionExecutionsRow {
+  connector_type: string;
+  sub_action: string;
+  total: number;
+  failed: number;
+}
+
+export interface ExecutionFailureRow {
+  connector_type: string;
+  sub_action: string;
+  failure_class: string;
+  status_code: string;
+  error_name: string;
+  count: number;
+}
+
 export interface ActionsUsage {
   has_errors: boolean;
   error_messages?: string[];
@@ -26,6 +42,8 @@ export interface ActionsUsage {
   count_connector_types_by_action_run_outcome_per_day: Record<string, Record<string, number>>;
   avg_execution_time_per_day: number;
   avg_execution_time_by_type_per_day: Record<string, number>;
+  count_actions_executions_by_sub_action_per_day: SubActionExecutionsRow[];
+  count_actions_executions_failed_by_failure_class_per_day: ExecutionFailureRow[];
 }
 
 export const byTypeSchema: MakeSchemaFrom<ActionsUsage>['count_by_type'] = {

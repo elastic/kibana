@@ -49,6 +49,26 @@ export function createActionsUsageCollector(
       count_actions_executions_failed_by_type_per_day: byTypeSchema,
       avg_execution_time_per_day: { type: 'long' },
       avg_execution_time_by_type_per_day: byTypeSchema,
+      count_actions_executions_by_sub_action_per_day: {
+        type: 'array',
+        items: {
+          connector_type: { type: 'keyword' },
+          sub_action: { type: 'keyword' },
+          total: { type: 'long' },
+          failed: { type: 'long' },
+        },
+      },
+      count_actions_executions_failed_by_failure_class_per_day: {
+        type: 'array',
+        items: {
+          connector_type: { type: 'keyword' },
+          sub_action: { type: 'keyword' },
+          failure_class: { type: 'keyword' },
+          status_code: { type: 'keyword' },
+          error_name: { type: 'keyword' },
+          count: { type: 'long' },
+        },
+      },
       count_connector_types_by_action_run_outcome_per_day: {
         DYNAMIC_KEY: {
           success: { type: 'long' },
@@ -87,6 +107,8 @@ export function createActionsUsageCollector(
           count_actions_executions_failed_by_type_per_day: {},
           avg_execution_time_per_day: 0,
           avg_execution_time_by_type_per_day: {},
+          count_actions_executions_by_sub_action_per_day: [],
+          count_actions_executions_failed_by_failure_class_per_day: [],
           count_connector_types_by_action_run_outcome_per_day: {},
         };
       }
