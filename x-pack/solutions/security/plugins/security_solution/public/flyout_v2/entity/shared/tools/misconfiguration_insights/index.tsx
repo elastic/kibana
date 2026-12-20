@@ -6,7 +6,7 @@
  */
 
 import React, { memo, useCallback } from 'react';
-import { EuiFlyoutHeader } from '@elastic/eui';
+
 import {
   EntityIdentifierFields,
   EntityType,
@@ -24,6 +24,7 @@ import type { CloudPostureEntityIdentifier } from '../../../../../cloud_security
 import { MISCONFIGURATION_INSIGHTS_TOOL_TEST_ID } from './test_ids';
 import { FLYOUT_ORIGIN } from '../../../../../common/lib/telemetry';
 import type { EntityViewMode } from '../../../../../../common/entity_analytics/entity_store/resolution_group';
+import { ToolsFlyoutHeaderContainer } from '../../../../shared/components/tools_flyout_header_container';
 
 const TITLE = MISCONFIGURATION_INSIGHTS_TITLE;
 
@@ -76,14 +77,14 @@ export const MisconfigurationInsights = memo(
 
     return (
       <>
-        <EuiFlyoutHeader hasBorder>
+        <ToolsFlyoutHeaderContainer hasBorder>
           <ToolsFlyoutHeader
             title={TITLE}
             onTitleClick={onShowEntity}
             label={value}
             iconType={ICON_TYPE[entityType]}
           />
-        </EuiFlyoutHeader>
+        </ToolsFlyoutHeaderContainer>
         <div className="eui-yScroll" data-test-subj={MISCONFIGURATION_INSIGHTS_TOOL_TEST_ID}>
           <MisconfigurationFindingsDetailsTable
             field={FIELD[entityType]}

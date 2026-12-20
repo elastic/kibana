@@ -7,11 +7,12 @@
 
 import { css } from '@emotion/react';
 import React, { memo } from 'react';
-import { EuiFlyoutBody, EuiFlyoutHeader, useEuiTheme } from '@elastic/eui';
+import { EuiFlyoutBody, useEuiTheme } from '@elastic/eui';
 import type { DataTableRecord } from '@kbn/discover-utils';
 import { DocumentToolsFlyoutHeader } from '../../../shared/components/document_tools_flyout_header';
 import { ThreatIntelligenceDetailsView } from './components/threat_intelligence_details_view';
 import { THREAT_INTELLIGENCE_TITLE } from '../../../shared/constants/flyout_titles';
+import { ToolsFlyoutHeaderContainer } from '../../../shared/components/tools_flyout_header_container';
 
 export const THREAT_INTELLIGENCE_TAB_ID = 'threatIntelligence';
 
@@ -30,14 +31,14 @@ export const ThreatIntelligenceDetails = memo(({ hit }: ThreatIntelligenceDetail
 
   return (
     <>
-      <EuiFlyoutHeader
+      <ToolsFlyoutHeaderContainer
         hasBorder
         css={css`
           padding-block: ${euiTheme.size.s} !important;
         `}
       >
         <DocumentToolsFlyoutHeader title={THREAT_INTELLIGENCE_TITLE} hit={hit} />
-      </EuiFlyoutHeader>
+      </ToolsFlyoutHeaderContainer>
       <EuiFlyoutBody>
         <ThreatIntelligenceDetailsView hit={hit} />
       </EuiFlyoutBody>

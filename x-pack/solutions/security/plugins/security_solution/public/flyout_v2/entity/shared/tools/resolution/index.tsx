@@ -6,7 +6,7 @@
  */
 
 import React, { memo } from 'react';
-import { EuiFlyoutBody, EuiFlyoutHeader } from '@elastic/eui';
+import { EuiFlyoutBody } from '@elastic/eui';
 import type { EntityType } from '@kbn/entity-store/public';
 import type { EntityType as SecurityEntityType } from '../../../../../../common/entity_analytics/types';
 import type { EntityViewMode } from '../../../../../../common/entity_analytics/entity_store/resolution_group';
@@ -14,6 +14,7 @@ import { EntityIconByType } from '../../../../../entity_analytics/components/ent
 import { ResolutionGroupTab } from '../../../../../entity_analytics/components/entity_resolution/resolution_group_tab';
 import { ToolsFlyoutHeader } from '../../../../shared/components/tools_flyout_header';
 import { RESOLUTION_TITLE } from '../../../../shared/constants/flyout_titles';
+import { ToolsFlyoutHeaderContainer } from '../../../../shared/components/tools_flyout_header_container';
 
 const TITLE = RESOLUTION_TITLE;
 
@@ -57,14 +58,14 @@ export const Resolution = memo(
     onShowRelatedEntity,
   }: ResolutionProps) => (
     <>
-      <EuiFlyoutHeader hasBorder>
+      <ToolsFlyoutHeaderContainer hasBorder>
         <ToolsFlyoutHeader
           title={TITLE}
           onTitleClick={onShowEntity}
           label={entityName}
           iconType={EntityIconByType[entityType as SecurityEntityType]}
         />
-      </EuiFlyoutHeader>
+      </ToolsFlyoutHeaderContainer>
       <EuiFlyoutBody>
         <ResolutionGroupTab
           entityId={entityId}

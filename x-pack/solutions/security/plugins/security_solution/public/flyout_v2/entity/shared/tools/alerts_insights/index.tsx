@@ -6,7 +6,7 @@
  */
 
 import React, { memo, useCallback } from 'react';
-import { EuiFlyoutHeader } from '@elastic/eui';
+
 import { noop } from 'lodash/fp';
 import {
   EntityIdentifierFields,
@@ -23,6 +23,7 @@ import { getAlertHistoryTitle } from '../../../../document/main/utils/get_header
 import { ALERTS_INSIGHTS_TOOL_TEST_ID } from './test_ids';
 import { FLYOUT_ORIGIN } from '../../../../../common/lib/telemetry';
 import type { EntityViewMode } from '../../../../../../common/entity_analytics/entity_store/resolution_group';
+import { ToolsFlyoutHeaderContainer } from '../../../../shared/components/tools_flyout_header_container';
 
 const TITLE = ALERTS_INSIGHTS_TITLE;
 
@@ -78,14 +79,14 @@ export const AlertsInsights = memo(
 
     return (
       <>
-        <EuiFlyoutHeader hasBorder>
+        <ToolsFlyoutHeaderContainer hasBorder>
           <ToolsFlyoutHeader
             title={TITLE}
             onTitleClick={onShowEntity}
             label={value}
             iconType={ICON_TYPE[entityType]}
           />
-        </EuiFlyoutHeader>
+        </ToolsFlyoutHeaderContainer>
         <div className="eui-yScroll" data-test-subj={ALERTS_INSIGHTS_TOOL_TEST_ID}>
           <AlertsDetailsTable
             field={FIELD[entityType]}

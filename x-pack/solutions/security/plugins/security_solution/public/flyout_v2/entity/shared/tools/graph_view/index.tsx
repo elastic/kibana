@@ -6,7 +6,7 @@
  */
 
 import React, { memo, useCallback } from 'react';
-import { EuiFlyoutBody, EuiFlyoutHeader } from '@elastic/eui';
+import { EuiFlyoutBody } from '@elastic/eui';
 import { noop } from 'lodash/fp';
 import {
   GraphGroupedNodePreviewPanel,
@@ -34,6 +34,7 @@ import {
   FLYOUT_TOOL,
   type GraphEntryPoint,
 } from '../../../../../common/lib/telemetry';
+import { ToolsFlyoutHeaderContainer } from '../../../../shared/components/tools_flyout_header_container';
 
 const TITLE = ENTITY_GRAPH_VIEW_TITLE;
 
@@ -137,14 +138,14 @@ export const GraphView = memo(
 
     return (
       <>
-        <EuiFlyoutHeader hasBorder>
+        <ToolsFlyoutHeaderContainer hasBorder>
           <ToolsFlyoutHeader
             title={TITLE}
             onTitleClick={onShowOriginatingEntity}
             label={entityName}
             iconType="graphApp"
           />
-        </EuiFlyoutHeader>
+        </ToolsFlyoutHeaderContainer>
         <EuiFlyoutBody>
           <GraphVisualization
             mode="entity"

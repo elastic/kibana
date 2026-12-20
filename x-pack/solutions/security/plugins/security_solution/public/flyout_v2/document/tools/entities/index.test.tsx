@@ -80,4 +80,12 @@ describe('<EntityDetails />', () => {
     expect(getByTestId(ENTITIES_TOOL_TEST_ID)).toBeInTheDocument();
     expect(getByTestId('mockEntitiesDetails')).toBeInTheDocument();
   });
+
+  it('should give the flyout body the highlighted background', () => {
+    const { getByTestId } = renderEntityDetails();
+    expect(getByTestId(ENTITIES_TOOL_TEST_ID)).toHaveStyleRule(
+      'background-color',
+      expect.any(String)
+    );
+  });
 });

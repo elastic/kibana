@@ -6,7 +6,7 @@
  */
 
 import React, { memo, useCallback } from 'react';
-import { EuiFlyoutBody, EuiFlyoutHeader } from '@elastic/eui';
+import { EuiFlyoutBody } from '@elastic/eui';
 import { noop } from 'lodash/fp';
 import type { EntityType } from '../../../../../../common/entity_analytics/types';
 import type { RiskScoreLeftPanelSubTab } from '../../../../shared/components/left_panel_header';
@@ -19,6 +19,7 @@ import { cellActionRenderer } from '../../../../shared/components/cell_actions';
 import { RISK_INPUTS_TITLE } from '../../../../shared/constants/flyout_titles';
 import { RISK_INPUTS_TOOL_TEST_ID } from './test_ids';
 import { FLYOUT_ORIGIN } from '../../../../../common/lib/telemetry';
+import { ToolsFlyoutHeaderContainer } from '../../../../shared/components/tools_flyout_header_container';
 
 const TITLE = RISK_INPUTS_TITLE;
 
@@ -60,14 +61,14 @@ export const RiskInputs = memo(
 
     return (
       <>
-        <EuiFlyoutHeader hasBorder>
+        <ToolsFlyoutHeaderContainer hasBorder>
           <ToolsFlyoutHeader
             title={TITLE}
             onTitleClick={onShowEntity}
             label={entityName}
             iconType={ICON_TYPE[entityType]}
           />
-        </EuiFlyoutHeader>
+        </ToolsFlyoutHeaderContainer>
         <EuiFlyoutBody data-test-subj={RISK_INPUTS_TOOL_TEST_ID}>
           <RiskInputsTab
             entityType={entityType}

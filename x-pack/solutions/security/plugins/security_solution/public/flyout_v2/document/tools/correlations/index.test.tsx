@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { CORRELATIONS_TOOL_TEST_ID } from './test_ids';
 import React from 'react';
 import { render } from '@testing-library/react';
 import { CorrelationsDetails } from '.';
@@ -84,6 +85,28 @@ describe('CorrelationsDetails', () => {
     (useAlertsPrivileges as jest.Mock).mockReturnValue({
       hasAlertsRead: true,
     });
+  });
+
+  it('gives the flyout body the highlighted background', () => {
+    jest
+      .mocked(useShowRelatedAlertsByAncestry)
+      .mockReturnValue({ show: false, ancestryDocumentId: 'event-id' });
+    jest
+      .mocked(useShowRelatedAlertsBySameSourceEvent)
+      .mockReturnValue({ show: false, originalEventId: 'originalEventId' });
+    jest
+      .mocked(useShowRelatedAlertsBySession)
+      .mockReturnValue({ show: false, entityId: 'entityId' });
+    jest.mocked(useShowRelatedAttacks).mockReturnValue({ show: false, attackIds: [] });
+    jest.mocked(useShowRelatedCases).mockReturnValue(false);
+    jest.mocked(useShowSuppressedAlerts).mockReturnValue({ show: false, alertSuppressionCount: 0 });
+
+    const { getByTestId } = renderCorrelationsDetails();
+
+    expect(getByTestId(CORRELATIONS_TOOL_TEST_ID)).toHaveStyleRule(
+      'background-color',
+      expect.any(String)
+    );
   });
 
   it('renders all sections when all show flags are true', () => {

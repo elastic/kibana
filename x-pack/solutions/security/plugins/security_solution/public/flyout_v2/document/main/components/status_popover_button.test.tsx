@@ -145,9 +145,9 @@ describe('StatusPopoverButton', () => {
     getByText('open');
   });
 
-  test('decorates status items with coloured dot icons', async () => {
+  test('lists the statuses as badges, with a check on the current one, and no title or dots', async () => {
     (useAlertsPrivileges as jest.Mock<AlertsPriveleges>).mockReturnValue(writePriveleges);
-    const { getByText, getByTestId } = render(
+    const { getByText, getByTestId, queryByText, container } = render(
       <TestProviders>
         <StatusPopoverButton {...props} />
       </TestProviders>
@@ -156,11 +156,35 @@ describe('StatusPopoverButton', () => {
     getByText('open').click();
     await waitForEuiPopoverOpen();
 
+    expect(getByTestId('alertStatusOption-open')).toHaveTextContent('Open');
+    expect(getByTestId('alertStatusOption-acknowledged')).toHaveTextContent('Acknowledged');
+    expect(getByTestId('alertStatusOption-closed')).toHaveTextContent('Closed');
     expect(
-      getByTestId('acknowledged-alert-status').querySelector('[data-euiicon-type="dot"]')
+      getByTestId('alertStatusCurrent-open').querySelector('[data-euiicon-type="check"]')
     ).toBeInTheDocument();
     expect(
-      getByTestId('alert-close-context-menu-item').querySelector('[data-euiicon-type="dot"]')
+      getByTestId('acknowledged-alert-status').querySelector('[data-euiicon-type="check"]')
+    ).not.toBeInTheDocument();
+    expect(container.ownerDocument.querySelector('[data-euiicon-type="dot"]')).toBeNull();
+    expect(queryByText('Change alert status')).not.toBeInTheDocument();
+  });
+
+  test('puts the check on the current status', async () => {
+    (useAlertsPrivileges as jest.Mock<AlertsPriveleges>).mockReturnValue(writePriveleges);
+    const { getByText, getByTestId } = render(
+      <TestProviders>
+        <StatusPopoverButton
+          {...props}
+          enrichedFieldInfo={{ ...props.enrichedFieldInfo, values: ['closed'] }}
+        />
+      </TestProviders>
+    );
+
+    getByText('closed').click();
+    await waitForEuiPopoverOpen();
+
+    expect(
+      getByTestId('alertStatusCurrent-closed').querySelector('[data-euiicon-type="check"]')
     ).toBeInTheDocument();
   });
 
@@ -176,8 +200,9 @@ describe('StatusPopoverButton', () => {
     await waitForEuiPopoverOpen();
 
     expect(container.querySelector('.euiBadge__icon')).not.toBeNull();
-    getByText('Mark as acknowledged');
-    getByText('Mark as closed');
+    getByText('Open');
+    getByText('Acknowledged');
+    getByText('Closed');
   });
 
   test('does not open the popover when disabled, even with write privileges', () => {
@@ -239,7 +264,7 @@ describe('StatusPopoverButton', () => {
       getByText('open').click();
       await waitForEuiPopoverOpen();
 
-      getByText('Mark as acknowledged').click();
+      getByText('Acknowledged').click();
 
       expect(mockReportActionClicked).toHaveBeenCalledWith({
         flyoutType: FLYOUT_TYPE.DOCUMENT,
@@ -264,7 +289,7 @@ describe('StatusPopoverButton', () => {
       // production's closing-reason sub-panel). EUI defers panel-navigation items' `onClick` to a
       // `requestAnimationFrame` callback (so it runs after any outside-click-detector logic
       // settles), so the report only shows up after that tick — hence `waitFor`.
-      getByText('Mark as closed').click();
+      getByText('Closed').click();
 
       await waitFor(() => {
         expect(mockReportActionClicked).toHaveBeenCalledWith({
@@ -289,14 +314,17 @@ describe('StatusPopoverButton', () => {
       });
       const { getByText } = render(
         <TestProviders>
-          <StatusPopoverButton {...props} />
+          <StatusPopoverButton
+            {...props}
+            enrichedFieldInfo={{ ...props.enrichedFieldInfo, values: ['closed'] }}
+          />
         </TestProviders>
       );
 
-      getByText('open').click();
+      getByText('closed').click();
       await waitForEuiPopoverOpen();
 
-      getByText('Mark as open').click();
+      getByText('Open').click();
 
       expect(mockReportActionClicked).toHaveBeenCalledWith({
         flyoutType: FLYOUT_TYPE.DOCUMENT,

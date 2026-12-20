@@ -8,7 +8,7 @@
 import type { FC } from 'react';
 import React, { memo, useCallback, useEffect, useState } from 'react';
 import { css } from '@emotion/react';
-import { EuiFlyoutBody, EuiFlyoutHeader, useEuiTheme } from '@elastic/eui';
+import { EuiFlyoutBody, useEuiTheme } from '@elastic/eui';
 import { type DataTableRecord } from '@kbn/discover-utils';
 import type { Process, ProcessEvent } from '@kbn/session-view-plugin/common';
 import { DocumentToolsFlyoutHeader } from '../../../shared/components/document_tools_flyout_header';
@@ -36,8 +36,10 @@ import {
   FLYOUT_TOOL,
   FLYOUT_TYPE,
 } from '../../../../common/lib/telemetry';
+import { ToolsFlyoutHeaderContainer } from '../../../shared/components/tools_flyout_header_container';
 
 export const SESSION_VIEW_TEST_ID = `${PREFIX}SessionView` as const;
+export const SESSION_VIEW_BODY_TEST_ID = `${PREFIX}SessionViewBody` as const;
 
 const EUI_HEADER_HEIGHT = 96;
 const EXPANDABLE_FLYOUT_LEFT_SECTION_HEADER_HEIGHT = 72;
@@ -195,7 +197,7 @@ export const SessionView: FC<SessionViewProps> = memo(
 
     return (
       <>
-        <EuiFlyoutHeader
+        <ToolsFlyoutHeaderContainer
           hasBorder
           css={css`
             padding-block: ${euiTheme.size.s} !important;
@@ -207,8 +209,11 @@ export const SessionView: FC<SessionViewProps> = memo(
             renderCellActions={renderCellActions}
             onAlertUpdated={onAlertUpdated}
           />
-        </EuiFlyoutHeader>
-        <EuiFlyoutBody>
+        </ToolsFlyoutHeaderContainer>
+        <EuiFlyoutBody
+          css={{ backgroundColor: euiTheme.colors.backgroundBaseHighlighted }}
+          data-test-subj={SESSION_VIEW_BODY_TEST_ID}
+        >
           <div data-test-subj={SESSION_VIEW_TEST_ID}>
             {sessionView.getSessionView({
               ...(sessionViewConfig as SessionViewConfig),

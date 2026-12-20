@@ -17,7 +17,7 @@ import {
 import { useUpsellingComponent } from '../../../common/hooks/use_upselling';
 import type { GraphEntryPoint } from '../../../common/lib/telemetry';
 import { useGraphTelemetry } from '../hooks/use_graph_telemetry';
-import { ExpandablePanel, type ExpandablePanelVariant } from './expandable_panel';
+import { ExpandablePanel } from './expandable_panel';
 import { GraphPreview } from './graph_preview';
 import { GRAPH_PREVIEW_TECHNICAL_PREVIEW_TEST_ID, GRAPH_PREVIEW_TEST_ID } from './test_ids';
 
@@ -38,8 +38,6 @@ export interface GraphPreviewPanelProps {
   isError: boolean;
   /** Data used to render the graph preview nodes and edges. */
   data?: GraphPreviewData;
-  /** Use `plain` when the preview sits under a title of its own (e.g. a tab). */
-  variant?: ExpandablePanelVariant;
 }
 
 /** Displays a graph preview panel or graph visualization upsell for the current document. */
@@ -51,7 +49,6 @@ export const GraphPreviewPanel = ({
   data,
   onShowGraph,
   showIcon,
-  variant,
 }: GraphPreviewPanelProps) => {
   const GraphVisualizationUpsell = useUpsellingComponent('graph_visualization');
   const { reportGraphPreviewShown, reportGraphPreviewExpanded } = useGraphTelemetry(entryPoint);
@@ -128,7 +125,6 @@ export const GraphPreviewPanel = ({
         }),
       }}
       data-test-subj={GRAPH_PREVIEW_TEST_ID}
-      variant={variant}
       content={!isLoading && !isError ? { paddingSize: 'none' } : undefined}
     >
       {shouldShowGraph ? (

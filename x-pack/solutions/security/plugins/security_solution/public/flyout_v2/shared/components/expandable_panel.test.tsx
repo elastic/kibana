@@ -14,7 +14,6 @@ import {
   EXPANDABLE_PANEL_HEADER_LEFT_SECTION_TEST_ID,
   EXPANDABLE_PANEL_HEADER_RIGHT_SECTION_TEST_ID,
   EXPANDABLE_PANEL_HEADER_TITLE_ICON_TEST_ID,
-  EXPANDABLE_PANEL_HEADER_TITLE_TEXT_TEST_ID,
   EXPANDABLE_PANEL_TOGGLE_ICON_TEST_ID,
 } from './test_ids';
 import { ExpandablePanel } from './expandable_panel';
@@ -80,33 +79,6 @@ describe('<ExpandablePanel />', () => {
       expect(
         queryByTestId(EXPANDABLE_PANEL_HEADER_RIGHT_SECTION_TEST_ID(TEST_ID))
       ).not.toBeInTheDocument();
-    });
-
-    it('should render the plain variant without a title, keeping the header content and link', async () => {
-      const callback = jest.fn();
-      const props = {
-        ...defaultProps,
-        variant: 'plain' as const,
-        header: {
-          ...defaultProps.header,
-          headerContent: <span>{'badge'}</span>,
-          link: { callback, tooltip: 'test tooltip' },
-        },
-      };
-      const { getByTestId, getByRole, queryByTestId } = render(
-        <ThemeProvider>
-          <ExpandablePanel {...props}>{children}</ExpandablePanel>
-        </ThemeProvider>
-      );
-
-      expect(queryByTestId(EXPANDABLE_PANEL_HEADER_TITLE_TEXT_TEST_ID(TEST_ID))).toBeNull();
-      expect(getByTestId(EXPANDABLE_PANEL_HEADER_RIGHT_SECTION_TEST_ID(TEST_ID))).toHaveTextContent(
-        'badge'
-      );
-      expect(getByTestId(EXPANDABLE_PANEL_CONTENT_TEST_ID(TEST_ID))).toBeInTheDocument();
-
-      await userEvent.click(getByRole('button', { name: 'test tooltip' }));
-      expect(callback).toHaveBeenCalledTimes(1);
     });
 
     it('should render a link on the right and invoke its callback when a link is provided', async () => {

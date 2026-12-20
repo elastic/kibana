@@ -14,6 +14,10 @@ import { createPaginationStore } from './store';
 const mockDocumentFlyoutWrapper = jest.fn((props: unknown) => (
   <div data-test-subj="documentFlyoutWrapperStub" />
 ));
+jest.mock('../../shared/hooks/use_flyout_menu_leading_controls', () => ({
+  useFlyoutMenuLeadingControls: () => ({ hasBackButton: false, hasHistoryMenu: false }),
+}));
+
 jest.mock('../main/document_flyout_wrapper', () => ({
   DocumentFlyoutWrapper: (props: unknown) => mockDocumentFlyoutWrapper(props),
 }));

@@ -11,10 +11,7 @@ import type { DataTableRecord } from '@kbn/discover-utils';
 import { useLicense } from '../../../../common/hooks/use_license';
 import { SessionPreview } from './session_preview';
 import { useSessionViewConfig } from '../../tools/session_view/hooks/use_session_view_config';
-import {
-  ExpandablePanel,
-  type ExpandablePanelVariant,
-} from '../../../shared/components/expandable_panel';
+import { ExpandablePanel } from '../../../shared/components/expandable_panel';
 import { SESSION_PREVIEW_TEST_ID } from './test_ids';
 import { SessionViewNotEnabled } from './session_view_not_enabled';
 
@@ -35,10 +32,6 @@ export interface SessionPreviewContainerProps {
    * Whether to show the icon in the header which indicates that the panel is clickable. This should be true when the session view is enabled and we are not in rule preview mode, as in both cases we want to show the link to session view in the header.
    */
   showIcon: boolean;
-  /**
-   * Use `plain` when the preview sits under a title of its own (e.g. a tab).
-   */
-  variant?: ExpandablePanelVariant;
 }
 
 /**
@@ -49,7 +42,6 @@ export const SessionPreviewContainer = ({
   hit,
   onShowSessionView,
   showIcon,
-  variant,
 }: SessionPreviewContainerProps) => {
   // decide whether to show the session view or not
   const sessionViewConfig = useSessionViewConfig(hit);
@@ -85,7 +77,6 @@ export const SessionPreviewContainer = ({
         }),
       }}
       data-test-subj={SESSION_PREVIEW_TEST_ID}
-      variant={variant}
     >
       {isEnabled ? (
         <SessionPreview disableNavigation={disableNavigation} hit={hit} />

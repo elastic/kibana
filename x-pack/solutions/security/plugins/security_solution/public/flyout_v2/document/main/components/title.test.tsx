@@ -28,11 +28,13 @@ jest.mock('../../../shared/components/flyout_title', () => ({
     title,
     iconType,
     isLink = false,
+    showLinkIcon = true,
     'data-test-subj': dataTestSubj,
   }: {
     title: string;
     iconType?: string;
     isLink?: boolean;
+    showLinkIcon?: boolean;
     'data-test-subj'?: string;
   }) => (
     <div
@@ -40,6 +42,7 @@ jest.mock('../../../shared/components/flyout_title', () => ({
       data-title={title}
       data-icon-type={iconType ?? ''}
       data-is-link={String(isLink)}
+      data-show-link-icon={String(showLinkIcon)}
     >
       {title}
     </div>
@@ -102,40 +105,41 @@ const renderTitle = (props: Parameters<typeof Title>[0]) =>
   );
 
 describe('<Title />', () => {
-  it('should render alert title with warning icon', () => {
+  it('should render alert title without an icon', () => {
     const { getByTestId } = renderTitle({ hit: alertHit });
 
     expect(getByTestId(TITLE_TEST_ID)).toHaveTextContent('Test Rule Name');
-    expect(getByTestId(TITLE_TEST_ID)).toHaveAttribute('data-icon-type', 'warning');
+    expect(getByTestId(TITLE_TEST_ID)).toHaveAttribute('data-icon-type', '');
     expect(getByTestId(TITLE_TEST_ID)).toHaveAttribute('data-is-link', 'true');
+    expect(getByTestId(TITLE_TEST_ID)).toHaveAttribute('data-show-link-icon', 'false');
   });
 
   it('should render default title when alert has no rule name', () => {
     const { getByTestId } = renderTitle({ hit: alertHitWithoutRuleName });
 
     expect(getByTestId(TITLE_TEST_ID)).toHaveTextContent('Document details');
-    expect(getByTestId(TITLE_TEST_ID)).toHaveAttribute('data-icon-type', 'warning');
+    expect(getByTestId(TITLE_TEST_ID)).toHaveAttribute('data-icon-type', '');
   });
 
-  it('should render event title with analyzeEvent icon', () => {
+  it('should render event title without an icon', () => {
     const { getByTestId } = renderTitle({ hit: eventHit });
 
     expect(getByTestId(TITLE_TEST_ID)).toHaveTextContent('test-process');
-    expect(getByTestId(TITLE_TEST_ID)).toHaveAttribute('data-icon-type', 'analyzeEvent');
+    expect(getByTestId(TITLE_TEST_ID)).toHaveAttribute('data-icon-type', '');
   });
 
   it('should render default event title when event has no category', () => {
     const { getByTestId } = renderTitle({ hit: eventHitWithoutCategory });
 
     expect(getByTestId(TITLE_TEST_ID)).toHaveTextContent('Event details');
-    expect(getByTestId(TITLE_TEST_ID)).toHaveAttribute('data-icon-type', 'analyzeEvent');
+    expect(getByTestId(TITLE_TEST_ID)).toHaveAttribute('data-icon-type', '');
   });
 
-  it('should render external alerts with the external alert title and analyzeEvent icon', () => {
+  it('should render external alerts with the external alert title and no icon', () => {
     const { getByTestId } = renderTitle({ hit: externalAlertHit });
 
     expect(getByTestId(TITLE_TEST_ID)).toHaveTextContent('External alert details');
-    expect(getByTestId(TITLE_TEST_ID)).toHaveAttribute('data-icon-type', 'analyzeEvent');
+    expect(getByTestId(TITLE_TEST_ID)).toHaveAttribute('data-icon-type', '');
   });
 
   it('should render as a link when the alert has a rule id', () => {
@@ -147,7 +151,7 @@ describe('<Title />', () => {
       expect.stringContaining('rule-uuid-123')
     );
     expect(getByTestId(TITLE_TEST_ID)).toHaveAttribute('data-is-link', 'true');
-    expect(getByTestId(TITLE_TEST_ID)).toHaveAttribute('data-icon-type', 'warning');
+    expect(getByTestId(TITLE_TEST_ID)).toHaveAttribute('data-icon-type', '');
   });
 
   it('should render as plain text when the alert has no rule id', () => {

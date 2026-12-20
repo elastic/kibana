@@ -22,6 +22,7 @@ export const TITLE_TEST_ID = `${PREFIX}AlertTitle` as const;
 export const TITLE_LINK_TEST_ID = `${PREFIX}AlertTitleLink` as const;
 export const EVENT_TITLE_TEST_ID = `${PREFIX}EventTitle` as const;
 export const SEVERITY_VALUE_TEST_ID = 'severity' as const;
+export const TYPE_BADGE_TEST_ID = `${PREFIX}HeaderTypeBadge` as const;
 export const STATUS_TITLE_TEST_ID = `${PREFIX}HeaderStatusTitle` as const;
 export const STATUS_BUTTON_TEST_ID = 'rule-status-badge' as const;
 export const RISK_SCORE_TITLE_TEST_ID = `${PREFIX}HeaderRiskScoreTitle` as const;

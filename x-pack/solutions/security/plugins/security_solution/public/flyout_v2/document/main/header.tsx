@@ -5,21 +5,21 @@
  * 2.0.
  */
 
-import type { FC, ReactNode } from 'react';
+import type { FC } from 'react';
 import React, { memo, useMemo } from 'react';
-import { EuiSpacer } from '@elastic/eui';
+import { EuiFlexGroup, EuiFlexItem, EuiSpacer } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import type { DataTableRecord } from '@kbn/discover-utils';
 import { getFieldValue } from '@kbn/discover-utils';
 import { EVENT_KIND } from '@kbn/rule-data-utils';
-import { InfoBlocks } from '@kbn/flyout-info-blocks';
-import { FlyoutHeaderBlockValueOnlyContext } from '../../shared/components/flyout_header_block';
+import { FlyoutHeaderInfoBlocks } from '../../shared/components/flyout_header_info_blocks';
 import { EventKind } from './constants/event_kinds';
 import { Assignees } from './components/assignees';
 import { Title } from './components/title';
 import { Status } from './components/status';
 import { Notes } from '../../shared/components/notes';
 import { DocumentSeverity } from './components/severity';
+import { DocumentTypeBadge } from './components/document_type_badge';
 import { Timestamp } from '../../shared/components/timestamp';
 import { RiskScore } from './components/risk_score';
 import {
@@ -99,75 +99,60 @@ export const Header: FC<HeaderProps> = memo(
         <EuiSpacer size="xs" />
         <Timestamp hit={hit} />
         <EuiSpacer size="s" />
-        <DocumentSeverity hit={hit} />
+        <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
+          <EuiFlexItem grow={false}>
+            <DocumentTypeBadge hit={hit} />
+          </EuiFlexItem>
+          <DocumentSeverity hit={hit} />
+        </EuiFlexGroup>
         <DocumentPagination />
         {isAlert && (
           <>
             <EuiSpacer size="m" />
-            <FlyoutHeaderBlockValueOnlyContext.Provider value>
-              <div
-                // The column dividers start 16px from the top by default, below the 12px padding where
-                // the titles start. Start them at the titles instead, so no text sits above a line.
-                css={({ euiTheme }) => ({
-                  'dl > *::before': { insetBlock: euiTheme.size.m },
-                })}
-              >
-              <InfoBlocks
-                maxColumns={4}
-                data-test-subj={ALERT_SUMMARY_PANEL_TEST_ID}
-                items={[
-                  {
-                    id: 'status',
-                    title: STATUS_TITLE,
-                    value: (
-                      <InfoValue>
-                        <Status
-                          hit={hit}
-                          renderCellActions={renderCellActions}
-                          onAlertUpdated={onAlertUpdated}
-                        />
-                      </InfoValue>
-                    ),
-                  },
-                  {
-                    id: 'riskScore',
-                    title: RISK_SCORE_TITLE,
-                    value: (
-                      <InfoValue>
-                        <RiskScore hit={hit} />
-                      </InfoValue>
-                    ),
-                  },
-                  {
-                    id: 'assignees',
-                    title: ASSIGNEES_TITLE,
-                    value: (
-                      <InfoValue>
-                        <Assignees
-                          hit={hit}
-                          onAlertUpdated={onAlertUpdated}
-                          showAssignees={!isRulePreview}
-                        />
-                      </InfoValue>
-                    ),
-                  },
-                  {
-                    id: 'notes',
-                    title: NOTES_TITLE,
-                    value: (
-                      <InfoValue>
-                        <Notes
-                          documentId={hit.raw._id ?? ''}
-                          onShowNotes={onShowNotes}
-                          disabled={isRulePreview}
-                        />
-                      </InfoValue>
-                    ),
-                  },
-                ]}
-              />
-              </div>
-            </FlyoutHeaderBlockValueOnlyContext.Provider>
+            <FlyoutHeaderInfoBlocks
+              maxColumns={4}
+              data-test-subj={ALERT_SUMMARY_PANEL_TEST_ID}
+              items={[
+                {
+                  id: 'status',
+                  title: STATUS_TITLE,
+                  value: (
+                    <Status
+                      hit={hit}
+                      renderCellActions={renderCellActions}
+                      onAlertUpdated={onAlertUpdated}
+                    />
+                  ),
+                },
+                {
+                  id: 'riskScore',
+                  title: RISK_SCORE_TITLE,
+                  value: <RiskScore hit={hit} />,
+                },
+                {
+                  id: 'assignees',
+                  title: ASSIGNEES_TITLE,
+                  value: (
+                    <Assignees
+                      hit={hit}
+                      onAlertUpdated={onAlertUpdated}
+                      showAssignees={!isRulePreview}
+                    />
+                  ),
+                },
+                {
+                  id: 'notes',
+                  title: NOTES_TITLE,
+                  value: (
+                    <Notes
+                      documentId={hit.raw._id ?? ''}
+                      onShowNotes={onShowNotes}
+                      disabled={isRulePreview}
+                    />
+                  ),
+                },
+              ]}
+            />
           </>
         )}
       </>
@@ -175,17 +160,13 @@ export const Header: FC<HeaderProps> = memo(
   }
 );
 
-Header.displayName = 'Header';/**
- * Gives every value of the info blocks the same height and centers it, so the card has the same
- * padding above the titles and below the values whichever control a value holds.
- */
-const InfoValue: FC<{ children: ReactNode }> = ({ children }) => (
-  <div css={{ minHeight: 32, display: 'flex', alignItems: 'center' }}>{children}</div>
+Header.displayName = 'Header';
+const STATUS_TITLE = i18n.translate(
+  'xpack.securitySolution.flyout.document.header.infoBlocks.status',
+  {
+    defaultMessage: 'Status',
+  }
 );
-
-const STATUS_TITLE = i18n.translate('xpack.securitySolution.flyout.document.header.infoBlocks.status', {
-  defaultMessage: 'Status',
-});
 const RISK_SCORE_TITLE = i18n.translate(
   'xpack.securitySolution.flyout.document.header.infoBlocks.riskScore',
   { defaultMessage: 'Risk score' }
@@ -194,8 +175,9 @@ const ASSIGNEES_TITLE = i18n.translate(
   'xpack.securitySolution.flyout.document.header.infoBlocks.assignees',
   { defaultMessage: 'Assignees' }
 );
-const NOTES_TITLE = i18n.translate('xpack.securitySolution.flyout.document.header.infoBlocks.notes', {
-  defaultMessage: 'Notes',
-});
-
-
+const NOTES_TITLE = i18n.translate(
+  'xpack.securitySolution.flyout.document.header.infoBlocks.notes',
+  {
+    defaultMessage: 'Notes',
+  }
+);

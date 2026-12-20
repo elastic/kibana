@@ -19,13 +19,13 @@ import { EventKind } from '../constants/event_kinds';
 
 export interface GraphPreviewContainerProps extends Pick<
   GraphPreviewPanelProps,
-  'onShowGraph' | 'showIcon' | 'variant'
+  'onShowGraph' | 'showIcon'
 > {
   hit: DataTableRecord;
 }
 
 export const GraphPreviewContainer = memo(
-  ({ hit, onShowGraph, showIcon, variant }: GraphPreviewContainerProps) => {
+  ({ hit, onShowGraph, showIcon }: GraphPreviewContainerProps) => {
     const { eventIds, timestamp, shouldShowGraph } = useGraphPreview({ hit });
     const isAlert = useMemo(
       () => (getFieldValue(hit, EVENT_KIND) as string) === EventKind.signal,
@@ -53,7 +53,6 @@ export const GraphPreviewContainer = memo(
         entryPoint={entryPoint}
         onShowGraph={onShowGraph}
         showIcon={showIcon}
-        variant={variant}
         shouldShowGraph={shouldShowGraph}
         isLoading={isLoading}
         isError={isError}

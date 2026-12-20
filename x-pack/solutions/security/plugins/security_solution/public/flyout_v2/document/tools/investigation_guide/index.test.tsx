@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { INVESTIGATION_GUIDE_TOOL_TEST_ID } from './test_ids';
 import React from 'react';
 import { __IntlProvider as IntlProvider } from '@kbn/i18n-react';
 import { render } from '@testing-library/react';
@@ -47,6 +48,15 @@ describe('<InvestigationGuide />', () => {
 
     expect(getByLabelText(/investigation guide/i)).toBeInTheDocument();
     expect(queryByTestId('investigation-guide-full-view')).not.toBeInTheDocument();
+  });
+
+  it('should give the flyout body the highlighted background', () => {
+    const { getByTestId } = renderInvestigationGuide();
+
+    expect(getByTestId(INVESTIGATION_GUIDE_TOOL_TEST_ID)).toHaveStyleRule(
+      'background-color',
+      expect.any(String)
+    );
   });
 
   it('should render full investigation guide when rule note exists', () => {

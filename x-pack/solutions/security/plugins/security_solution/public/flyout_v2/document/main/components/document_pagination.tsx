@@ -11,6 +11,7 @@ import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 import { FlyoutLoading } from '../../../shared/components/flyout_loading';
 import { useFlyoutPagination } from '../../pagination/use_flyout_pagination';
+import { useFlyoutMenuLeadingControls } from '../../../shared/hooks/use_flyout_menu_leading_controls';
 import { FLYOUT_V2_DOCUMENT_PAGINATION_TEST_ID } from './test_ids';
 
 const PAGINATION_ARIA_LABEL = i18n.translate(
@@ -34,6 +35,11 @@ const NEXT_DOCUMENT_ARIA_LABEL = i18n.translate(
   }
 );
 
+// Approximate widths of EUI's own controls at the start of the flyout menu bar, which the pager
+// has to sit next to: the Back button (undo icon + "Back"), and the history popover button.
+const BACK_BUTTON_WIDTH = 64;
+const HISTORY_MENU_WIDTH = 40;
+
 /**
  * Whether the current pagination slice has more than one document to step through.
  * Absent when the flyout was opened without a `PaginationStoreProvider`.
@@ -50,11 +56,12 @@ export const useShowDocumentPagination = (): boolean => {
  *
  * Absolutely positioned relative to the flyout (the nearest positioned ancestor), at the start of
  * the menu bar and with the same block offset EUI applies to its close button, so it lines up with
- * it. Same approach as `FlyoutHeaderActions` on the opposite side. The paginated flyout starts its
- * own session, so the menu bar's start slot (back/history) is empty there.
+ * it. Same approach as `FlyoutHeaderActions` on the opposite side. When the flyout has a Back
+ * button (and history popover) at the start of the menu bar, the pager sits right after them.
  */
 export const DocumentPagination = memo(() => {
   const { euiTheme } = useEuiTheme();
+  const { hasBackButton, hasHistoryMenu } = useFlyoutMenuLeadingControls();
   const { flyoutDocumentIndex, totalDocumentCount, openDocumentFlyout } = useFlyoutPagination();
   const showPagination = useShowDocumentPagination();
 
@@ -62,9 +69,14 @@ export const DocumentPagination = memo(() => {
     return null;
   }
 
+  // Next to the Back button (and the history popover) when the flyout has them, else at the start.
+  const leadingControlsWidth =
+    (hasBackButton ? BACK_BUTTON_WIDTH + euiTheme.base / 2 : 0) +
+    (hasHistoryMenu ? HISTORY_MENU_WIDTH : 0);
+
   const pagerStyles = css`
     position: absolute;
-    inset-inline-start: ${euiTheme.size.s};
+    inset-inline-start: calc(${euiTheme.size.s} + ${leadingControlsWidth}px);
     inset-block-start: calc(${euiTheme.size.m} + ${euiTheme.border.width.thin});
     z-index: ${euiTheme.levels.content};
   `;

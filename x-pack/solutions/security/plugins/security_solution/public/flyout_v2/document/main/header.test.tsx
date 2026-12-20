@@ -26,6 +26,9 @@ jest.mock('../../shared/components/flyout_header_actions', () => ({
   ),
 }));
 
+jest.mock('../../shared/hooks/use_flyout_menu_leading_controls', () => ({
+  useFlyoutMenuLeadingControls: () => ({ hasBackButton: false, hasHistoryMenu: false }),
+}));
 jest.mock('../../session_context', () => ({
   useFlyoutSessionContext: jest.fn(),
 }));

@@ -18,10 +18,7 @@ import {
   ANALYZER_PREVIEW_LOADING_TEST_ID,
   ANALYZER_PREVIEW_TEST_ID,
 } from './test_ids';
-import {
-  ExpandablePanel,
-  type ExpandablePanelVariant,
-} from '../../../shared/components/expandable_panel';
+import { ExpandablePanel } from '../../../shared/components/expandable_panel';
 import { PageScope } from '../../../../data_view_manager/constants';
 import { useSelectedPatterns } from '../../../../data_view_manager/hooks/use_selected_patterns';
 import { AnalyzerPreviewNoDataMessage } from './analyzer_no_data_message';
@@ -51,10 +48,6 @@ export interface AnalyzerPreviewContainerProps {
    * Whether to disable the analyzer navigation link.
    */
   disableNavigation: boolean;
-  /**
-   * Use `plain` when the preview sits under a title of its own (e.g. a tab).
-   */
-  variant?: ExpandablePanelVariant;
 }
 
 /**
@@ -67,7 +60,6 @@ export const AnalyzerPreviewContainer = memo(
     shouldUseAncestor,
     showIcon,
     disableNavigation,
-    variant,
   }: AnalyzerPreviewContainerProps) => {
     const { serverless, uiSettings } = useKibana().services;
     const isServerless = !!serverless;
@@ -145,7 +137,6 @@ export const AnalyzerPreviewContainer = memo(
           headerContent: <>{!isServerless && coldAndFrozenTiersBadge}</>,
         }}
         data-test-subj={ANALYZER_PREVIEW_TEST_ID}
-        variant={variant}
       >
         {isEnabled ? (
           <>

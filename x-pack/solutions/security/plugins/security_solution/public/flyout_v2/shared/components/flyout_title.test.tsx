@@ -46,6 +46,15 @@ describe('<FlyoutTitle />', () => {
     expect(queryByTestId(TITLE_LINK_ICON_TEST_ID(TEST_ID))).not.toBeInTheDocument();
   });
 
+  it('should not render the popout icon when showLinkIcon is false', () => {
+    const { getByTestId, queryByTestId } = render(
+      <FlyoutTitle title={title} isLink showLinkIcon={false} data-test-subj={TEST_ID} />
+    );
+
+    expect(getByTestId(`${TEST_ID}Text`)).toHaveTextContent(title);
+    expect(queryByTestId(`${TEST_ID}LinkIcon`)).not.toBeInTheDocument();
+  });
+
   it('should not render icon if iconType is not passed', () => {
     const { getByTestId, queryByTestId } = render(
       <FlyoutTitle title={title} data-test-subj={TEST_ID} />

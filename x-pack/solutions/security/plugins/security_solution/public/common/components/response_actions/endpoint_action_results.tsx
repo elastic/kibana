@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { EuiComment, EuiLoadingSpinner } from '@elastic/eui';
+import { EuiComment, EuiLoadingSpinner, useEuiTheme } from '@elastic/eui';
 import { FormattedRelative } from '@kbn/i18n-react';
 import React, { useEffect, useState, useMemo, memo } from 'react';
 import { ResponseActionDetails } from '../../../management/components/response_action';
@@ -27,6 +27,7 @@ export const EndpointResponseActionResults = ({
   action,
   ruleName,
 }: EndpointResponseActionResultsProps) => {
+  const { euiTheme } = useEuiTheme();
   const { agent } = action;
   const { action_id: actionId, expiration } = action.EndpointActions;
   const {
@@ -64,10 +65,19 @@ export const EndpointResponseActionResults = ({
       data-test-subj={'endpoint-results-comment'}
     >
       {expandedAction ? (
-        <ResponseActionDetailsWorkaround
-          actionId={expandedAction.id}
-          data-test-subj={`response-results-${hostName}`}
-        />
+        // EuiComment pads its body by `size.s`; extend the plain background over that padding
+        <div
+          css={{
+            backgroundColor: euiTheme.colors.backgroundBasePlain,
+            margin: `-${euiTheme.size.s}`,
+            padding: euiTheme.size.s,
+          }}
+        >
+          <ResponseActionDetailsWorkaround
+            actionId={expandedAction.id}
+            data-test-subj={`response-results-${hostName}`}
+          />
+        </div>
       ) : (
         <EuiLoadingSpinner />
       )}

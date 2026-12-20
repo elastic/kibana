@@ -27,15 +27,7 @@ import { css } from '@emotion/react';
 
 const NAVIGATION_INDICATOR_ICON: IconType = 'chevronLimitLeft';
 
-/**
- * - `panel`: bordered card with the title in its header.
- * - `plain`: no card and no title, for content that already sits under a title of its own (e.g. a
- *   selected tab). Only the header content and the link are kept, in a row above the content.
- */
-export type ExpandablePanelVariant = 'panel' | 'plain';
-
 export interface ExpandablePanelPanelProps {
-  variant?: ExpandablePanelVariant;
   header: {
     /**
      * String value of the title to be displayed in the header of panel
@@ -112,7 +104,6 @@ export const ExpandablePanel: FC<PropsWithChildren<ExpandablePanelPanelProps>> =
     expandedOnFirstRender: false,
   },
   'data-test-subj': dataTestSubj,
-  variant = 'panel',
   children,
 }) => {
   const [toggleStatus, setToggleStatus] = useState(expandedOnFirstRender);
@@ -247,40 +238,6 @@ export const ExpandablePanel: FC<PropsWithChildren<ExpandablePanelPanelProps>> =
   ) : error ? null : (
     children
   );
-
-  if (variant === 'plain') {
-    const hasHeader = Boolean(headerContent) || Boolean(link?.callback);
-    return (
-      <div data-test-subj={`${dataTestSubj}Panel`}>
-        {hasHeader && (
-          <EuiFlexGroup
-            justifyContent="spaceBetween"
-            alignItems="center"
-            gutterSize="s"
-            responsive={false}
-            css={css`
-              padding: ${euiTheme.size.s} ${euiTheme.size.m} 0;
-            `}
-          >
-            <EuiFlexItem grow={false} data-test-subj={`${dataTestSubj}RightSection`}>
-              {headerContent}
-            </EuiFlexItem>
-            {headerRightSection}
-          </EuiFlexGroup>
-        )}
-        {children && (
-          <EuiPanel
-            hasBorder={false}
-            borderRadius="none"
-            paddingSize={contentPaddingSize}
-            data-test-subj={`${dataTestSubj}Content`}
-          >
-            {content}
-          </EuiPanel>
-        )}
-      </div>
-    );
-  }
 
   return (
     <EuiSplitPanel.Outer grow hasBorder data-test-subj={`${dataTestSubj}Panel`}>

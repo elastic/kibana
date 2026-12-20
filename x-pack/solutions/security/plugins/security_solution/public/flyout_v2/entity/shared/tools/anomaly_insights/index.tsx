@@ -6,13 +6,14 @@
  */
 
 import React, { memo } from 'react';
-import { EuiFlyoutBody, EuiFlyoutHeader } from '@elastic/eui';
+import { EuiFlyoutBody } from '@elastic/eui';
 import { EntityType } from '../../../../../../common/entity_analytics/types';
 import { ToolsFlyoutHeader } from '../../../../shared/components/tools_flyout_header';
 import { AnomaliesTab } from '../../../../../entity_analytics/components/anomalies/anomalies_tab';
 import type { EntityViewMode } from '../../../../../../common/entity_analytics/entity_store/resolution_group';
 import { ANOMALY_INSIGHTS_TITLE } from '../../../../shared/constants/flyout_titles';
 import { ANOMALY_INSIGHTS_TOOL_TEST_ID } from './test_ids';
+import { ToolsFlyoutHeaderContainer } from '../../../../shared/components/tools_flyout_header_container';
 
 const TITLE = ANOMALY_INSIGHTS_TITLE;
 
@@ -40,14 +41,14 @@ export const AnomalyInsights = memo(
   ({ entityType, value, entityId, mode, scopeId, onOpenEntity }: AnomalyInsightsProps) => {
     return (
       <>
-        <EuiFlyoutHeader hasBorder>
+        <ToolsFlyoutHeaderContainer hasBorder>
           <ToolsFlyoutHeader
             title={TITLE}
             onTitleClick={onOpenEntity}
             label={value}
             iconType={ICON_TYPE[entityType]}
           />
-        </EuiFlyoutHeader>
+        </ToolsFlyoutHeaderContainer>
         <EuiFlyoutBody data-test-subj={ANOMALY_INSIGHTS_TOOL_TEST_ID}>
           <AnomaliesTab
             entityId={entityId ?? ''}
