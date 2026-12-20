@@ -11,7 +11,7 @@ import { DEVICE_PROFILES, pickDeviceProfile } from './device_profiles';
 import { EdotReactNativeApp, type EdotReactNativeAppOptions } from './edot_react_native_app';
 import { COMMON_CRASHES, DEFAULT_DWELL, session } from './edot_react_native_session';
 import { MOBILE_HEALTH_PROFILES } from './health_profiles';
-import { replayAndroidSession } from './replay/edot_android_replay';
+import { replayMobileSession } from './replay/edot_android_replay';
 
 export {
   MOBILE_PLATFORM,
@@ -29,24 +29,35 @@ export {
   ANDROID_REPLAY_VIDEO_EVENT_TYPE,
   type EdotAndroidClient,
 } from './edot_android_client';
+export { IOS_REPLAY_SCOPE_NAME, type EdotIosClient, type IosAppState } from './edot_ios_client';
+export {
+  MOBILE_REPLAY_FORMAT_MP4_H264,
+  MOBILE_REPLAY_INDEX,
+  MOBILE_REPLAY_VIDEO_EVENT_TYPE,
+  type EdotReactNativeClient,
+  type EdotReactNativeClientOptions,
+  type NetworkConnection,
+  type NetworkConnectionType,
+} from './edot_react_native_client';
 export {
   buildAndroidVideoEnvelopeJson,
+  buildMobileVideoEnvelopeJson,
   DEFAULT_ANDROID_MAX_CHUNK_BYTES,
   DEFAULT_ANDROID_SEGMENT_DURATION_MS,
+  DEFAULT_MOBILE_MAX_CHUNK_BYTES,
+  DEFAULT_MOBILE_SEGMENT_DURATION_MS,
   getDefaultAndroidVideoSample,
+  getDefaultMobileVideoSample,
   replayAndroidSession,
+  replayMobileSession,
   splitUtf8Chunks,
   type AndroidReplayScreenChange,
   type AndroidVideoSample,
   type EdotAndroidReplayOptions,
+  type EdotMobileReplayOptions,
+  type MobileReplayScreenChange,
+  type MobileVideoSample,
 } from './replay/edot_android_replay';
-export type { EdotIosClient, IosAppState } from './edot_ios_client';
-export type {
-  EdotReactNativeClient,
-  EdotReactNativeClientOptions,
-  NetworkConnection,
-  NetworkConnectionType,
-} from './edot_react_native_client';
 export type { EdotReactNativeSpanDocument } from './edot_react_native_span';
 export type {
   EdotReactNativeAppModel,
@@ -63,7 +74,7 @@ export type {
 export const edotReactNative = {
   app: (options: EdotReactNativeAppOptions): EdotReactNativeApp => new EdotReactNativeApp(options),
   session,
-  replay: replayAndroidSession,
+  replay: replayMobileSession,
   deviceProfiles: DEVICE_PROFILES,
   pickDeviceProfile,
   healthProfiles: MOBILE_HEALTH_PROFILES,

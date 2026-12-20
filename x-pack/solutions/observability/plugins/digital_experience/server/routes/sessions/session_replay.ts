@@ -30,6 +30,7 @@ import {
   SOURCE_SESSION_ID_FIELD,
 } from '../../../common/otel_source_fields';
 import type { SessionReplayEventsResponse } from '../../../common/sessions';
+import { sessionIdVariants } from '../../services/sessions/mobile_summary_queries';
 import { attributeString } from './event_fields';
 import { groupByEvent, isComplete, toEvent, toRecord } from './replay_events';
 import type { ReadEvent } from './replay_events';
@@ -182,7 +183,8 @@ const firstTabId = async (
 };
 
 const sessionFilterOf = (serviceName: string, sessionId: string): QueryDslQueryContainer[] => [
-  ...termQuery(SOURCE_SESSION_ID_FIELD, sessionId),
+  // Mobile summaries lowercase session IDs while EDOT iOS keeps uppercase UUIDs on raw events.
+  { terms: { [SOURCE_SESSION_ID_FIELD]: sessionIdVariants([sessionId]) } },
   ...termQuery(SOURCE_SERVICE_NAME_FIELD, serviceName),
 ];
 

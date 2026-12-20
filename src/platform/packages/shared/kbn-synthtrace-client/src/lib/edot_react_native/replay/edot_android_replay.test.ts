@@ -15,10 +15,12 @@ import {
   ANDROID_REPLAY_VIDEO_EVENT_TYPE,
   EdotAndroidClient,
 } from '../edot_android_client';
+import { EdotIosClient, IOS_REPLAY_SCOPE_NAME } from '../edot_ios_client';
 import { edotReactNative } from '..';
 import {
   getDefaultAndroidVideoSample,
   replayAndroidSession,
+  replayMobileSession,
   splitUtf8Chunks,
 } from './edot_android_replay';
 
@@ -156,5 +158,96 @@ describe('replayAndroidSession', () => {
     for (const chunk of chunks) {
       expect(Buffer.byteLength(chunk, 'utf8')).toBeLessThanOrEqual(5);
     }
+  });
+
+  it('emits iOS replay records with uppercase session/segment IDs and iOS scope', () => {
+    const app = edotReactNative.app({
+      serviceName: 'ride-ios',
+      serviceVersion: '3.1.0',
+      appId: 'com.example.ride',
+      buildNumber: 310,
+      environment: 'test',
+      native: true,
+    });
+    const sessionId = '11111111-2222-4333-8444-5555555555aa';
+    const client = app.client(edotReactNative.deviceProfiles.iphone15ProIos18, {
+      installationId: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
+      deviceId: 'dddddddd-1111-4222-8333-eeeeeeeeeeee',
+      sessionId,
+      network: { type: 'wifi' },
+    });
+    if (!(client instanceof EdotIosClient)) {
+      throw new Error('Expected EdotIosClient');
+    }
+
+    const records = replayMobileSession({
+      client,
+      start: T0,
+      end: T0 + 20_000,
+      trigger: 'error',
+      random: createSeededRandom('ios-b2-test'),
+      screens: [{ timestamp: T0, name: 'RideMap' }],
+    });
+    const docs = records.flatMap((record) => record.serialize());
+
+    expect(docs).toHaveLength(3); // 1 start + 2 clips
+    for (const doc of docs) {
+      expect(doc._index).toBe(ANDROID_REPLAY_INDEX);
+      expect(doc.scope?.name).toBe(IOS_REPLAY_SCOPE_NAME);
+      expect(doc.attributes?.['session.id']).toBe(sessionId.toUpperCase());
+      expect(doc.attributes?.['elastic.replay.format']).toBe(ANDROID_REPLAY_FORMAT_MP4_H264);
+      expect(doc.resource?.attributes?.['os.name']).toBe('iOS');
+      expect(doc.resource?.attributes?.['device.id']).toBe('DDDDDDDD-1111-4222-8333-EEEEEEEEEEEE');
+      const segId = String(doc.attributes?.['elastic.replay.segment.id']);
+      expect(segId).toBe(segId.toUpperCase());
+    }
+  });
+
+  it('supports React Native apps on both Android and iOS sharing session IDs with native replay', () => {
+    const rnApp = edotReactNative.app({
+      serviceName: 'shop-mobile',
+      serviceVersion: '2.4.0',
+      appId: 'com.example.shop',
+      buildNumber: 240,
+      environment: 'test',
+      native: false,
+    });
+    const androidClient = rnApp.client(edotReactNative.deviceProfiles.pixel8Android15, {
+      installationId: 'aaaaaaaa-bbbb-4ccc-8ddd-111111111111',
+      sessionId: '11111111-aaaa-4bbb-8ccc-222222222222',
+      network: { type: 'wifi' },
+    });
+    const iosClient = rnApp.client(edotReactNative.deviceProfiles.iphone15ProIos18, {
+      installationId: 'aaaaaaaa-bbbb-4ccc-8ddd-222222222222',
+      sessionId: '22222222-aaaa-4bbb-8ccc-333333333333',
+      network: { type: 'cell', subtype: 'LTE' },
+    });
+
+    const androidDocs = edotReactNative
+      .replay({
+        client: androidClient,
+        start: T0,
+        end: T0 + 15_000,
+        trigger: 'sampled',
+        random: createSeededRandom('rn-android'),
+      })
+      .flatMap((r) => r.serialize());
+    const iosDocs = edotReactNative
+      .replay({
+        client: iosClient,
+        start: T0,
+        end: T0 + 15_000,
+        trigger: 'error',
+        random: createSeededRandom('rn-ios'),
+      })
+      .flatMap((r) => r.serialize());
+
+    expect(androidDocs[0].scope?.name).toBe(ANDROID_REPLAY_SCOPE_NAME);
+    expect(androidDocs[0].attributes?.['session.id']).toBe('11111111-aaaa-4bbb-8ccc-222222222222');
+    expect(androidDocs[0].resource?.attributes?.['service.name']).toBe('shop-mobile');
+
+    expect(iosDocs[0].scope?.name).toBe(IOS_REPLAY_SCOPE_NAME);
+    expect(iosDocs[0].attributes?.['session.id']).toBe('22222222-AAAA-4BBB-8CCC-333333333333');
+    expect(iosDocs[0].resource?.attributes?.['service.name']).toBe('shop-mobile');
   });
 });

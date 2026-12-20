@@ -444,4 +444,69 @@ describe('getCrashGroup', () => {
 
     expect(detail.replay).toEqual({ offsetMs: 12_000, cluster: undefined });
   });
+
+  it('matches iOS next-launch crashes with uppercase session IDs against replay start time', async () => {
+    const { client, esClient } = setup();
+    const replayStartMs = Date.parse(CRASH_TIME) - 25_000;
+    client.search.mockResolvedValue({
+      body: {
+        _shards: { total: 1, successful: 1, skipped: 0, failed: 0 },
+        timed_out: false,
+        hits: {
+          hits: [
+            {
+              _index: 'logs-rum.replay.otel-default',
+              fields: { '@timestamp': [new Date(replayStartMs).toISOString()] },
+            },
+          ],
+        },
+      },
+    } as never);
+
+    const detail = await getCrashGroup({
+      esClient,
+      indices: LOCAL_INDICES,
+      filters: { serviceName: 'ride-ios', filters: { os: [{ value: 'iOS', exclude: false }] } },
+      fingerprint: FINGERPRINT,
+      start: START,
+      end: END,
+    });
+
+    expect(detail.replay).toEqual({ offsetMs: 25_000, cluster: undefined });
+    const searchReq = client.search.mock.calls[0]?.[0];
+    const queryJson = JSON.stringify(searchReq?.query);
+    expect(queryJson).toContain('"resource.attributes.service.name":"ride-ios"');
+    expect(queryJson).toContain(`"lte":"${CRASH_TIME}"`);
+    expect(queryJson).toContain('"attributes.session.id":["DF831C22-A367","df831c22-a367"]');
+  });
+
+  it('includes replay context for React Native mobile crashes', async () => {
+    const { client, esClient } = setup();
+    const replayStartMs = Date.parse(CRASH_TIME) - 18_500;
+    client.search.mockResolvedValue({
+      body: {
+        _shards: { total: 1, successful: 1, skipped: 0, failed: 0 },
+        timed_out: false,
+        hits: {
+          hits: [
+            {
+              _index: 'logs-rum.replay.otel-default',
+              fields: { '@timestamp': [new Date(replayStartMs).toISOString()] },
+            },
+          ],
+        },
+      },
+    } as never);
+
+    const detail = await getCrashGroup({
+      esClient,
+      indices: LOCAL_INDICES,
+      filters: { serviceName: 'shop-mobile' },
+      fingerprint: FINGERPRINT,
+      start: START,
+      end: END,
+    });
+
+    expect(detail.replay).toEqual({ offsetMs: 18_500, cluster: undefined });
+  });
 });

@@ -122,7 +122,7 @@ describe('getSessionReplayEvents', () => {
       sort: [{ '@timestamp': { order: 'asc', unmapped_type: 'date' } }],
     });
     const filter = JSON.stringify((eventsRequest?.query as { bool: { filter: object[] } }).bool);
-    expect(filter).toContain('"attributes.session.id":"s1"');
+    expect(filter).toContain('"attributes.session.id":["s1","S1"]');
     expect(filter).toContain('"resource.attributes.service.name":"shop"');
     expect(filter).toContain('"event_name":"elastic.replay.event"');
     expect(filter).toContain(`"attributes.browser.tab.id":"${TAB}"`);
@@ -537,5 +537,44 @@ describe('getSessionReplayEvents', () => {
     expect(page.nextCursor).toBeUndefined();
     const [, eventsRequest] = client.search.mock.calls.map(([request]) => request);
     expect(JSON.stringify(eventsRequest)).not.toContain('browser.tab.id');
+  });
+
+  it('matches uppercase iOS and React Native session IDs when queried with a lowercased sessionId', async () => {
+    const videoEvent = {
+      type: 5,
+      timestamp: 1_700_000_000_000,
+      data: {
+        tag: 'video',
+        payload: {
+          mime: 'video/mp4',
+          codecs: 'avc1.42E01E',
+          width: 540,
+          height: 1200,
+          startTimestamp: 1_700_000_000_000,
+          endTimestamp: 1_700_000_015_000,
+          frameCount: 15,
+          data: 'AAAAIGZ0eXBpc29t',
+        },
+      },
+    };
+    const { client, read } = setup();
+    read([tabResponse(undefined), response([record({ sequence: 0, event: videoEvent })])]);
+
+    const sessionId = 'a1b2c3d4-e5f6-4789-abcd-ef0123456789';
+    const page = await getSessionReplayEvents(client, {
+      serviceName: 'ride-ios',
+      sessionId,
+      indices: LOCAL_INDICES,
+    });
+
+    expect(page.events).toEqual([videoEvent]);
+    const [tabRequest, eventsRequest] = client.search.mock.calls.map(([request]) => request);
+    for (const req of [tabRequest, eventsRequest]) {
+      const filter = JSON.stringify((req?.query as { bool: { filter: object[] } }).bool);
+      expect(filter).toContain(
+        `"attributes.session.id":["${sessionId}","${sessionId.toUpperCase()}"]`
+      );
+      expect(filter).not.toContain('browser.tab.id');
+    }
   });
 });

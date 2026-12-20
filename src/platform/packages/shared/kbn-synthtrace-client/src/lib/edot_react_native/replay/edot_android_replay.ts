@@ -12,18 +12,20 @@ import { join } from 'path';
 import type { EdotLog } from '../../edot_shared/edot_log';
 import { between, pick, randomHex } from '../../edot_shared/random';
 import {
-  ANDROID_REPLAY_FORMAT_MP4_H264,
-  ANDROID_REPLAY_VIDEO_EVENT_TYPE,
-  type EdotAndroidClient,
-} from '../edot_android_client';
+  MOBILE_REPLAY_FORMAT_MP4_H264,
+  MOBILE_REPLAY_VIDEO_EVENT_TYPE,
+  type EdotReactNativeClient,
+} from '../edot_react_native_client';
 
 /** Default segment duration in `ReplayConfiguration.DEFAULT_SEGMENT_DURATION_MS` (PR #1017). */
-export const DEFAULT_ANDROID_SEGMENT_DURATION_MS = 15_000;
+export const DEFAULT_MOBILE_SEGMENT_DURATION_MS = 15_000;
+export const DEFAULT_ANDROID_SEGMENT_DURATION_MS = DEFAULT_MOBILE_SEGMENT_DURATION_MS;
 
 /** Default chunk ceiling in `ReplayConfiguration.DEFAULT_MAX_CHUNK_BYTES` (PR #1017). */
-export const DEFAULT_ANDROID_MAX_CHUNK_BYTES = 262_144;
+export const DEFAULT_MOBILE_MAX_CHUNK_BYTES = 262_144;
+export const DEFAULT_ANDROID_MAX_CHUNK_BYTES = DEFAULT_MOBILE_MAX_CHUNK_BYTES;
 
-export interface AndroidVideoSample {
+export interface MobileVideoSample {
   readonly mime: string;
   readonly codecs: string;
   readonly width: number;
@@ -32,14 +34,16 @@ export interface AndroidVideoSample {
   /** Base64-encoded (NO_WRAP) standalone MP4 bytes. */
   readonly data: string;
 }
+export type AndroidVideoSample = MobileVideoSample;
 
-export interface AndroidReplayScreenChange {
+export interface MobileReplayScreenChange {
   readonly timestamp: number;
   readonly name: string;
 }
+export type AndroidReplayScreenChange = MobileReplayScreenChange;
 
-export interface EdotAndroidReplayOptions {
-  readonly client: EdotAndroidClient;
+export interface EdotMobileReplayOptions {
+  readonly client: EdotReactNativeClient;
   /** Epoch milliseconds when recording begins. */
   readonly start: number;
   /** Epoch milliseconds when recording ends. */
@@ -47,22 +51,23 @@ export interface EdotAndroidReplayOptions {
   readonly trigger: 'sampled' | 'error';
   readonly random: () => number;
   /** Screen transitions during the session, used to populate `screen.name`. */
-  readonly screens?: readonly AndroidReplayScreenChange[];
+  readonly screens?: readonly MobileReplayScreenChange[];
   /** Target duration per finalized MP4 clip, in ms (default: 15,000 ms). */
   readonly segmentDurationMs?: number;
   /** Maximum UTF-8 byte length per `elastic.replay.event` body before chunking (default: 262,144). */
   readonly maxChunkBytes?: number;
-  /** Optional custom MP4 sample; defaults to the bundled real Android B2 capture. */
-  readonly sampleVideo?: AndroidVideoSample;
+  /** Optional custom MP4 sample; defaults to the bundled real mobile B2 capture. */
+  readonly sampleVideo?: MobileVideoSample;
   /** Optional explicit segment UUID; defaults to a deterministic v4 UUID from `random`. */
   readonly segmentId?: string;
 }
+export type EdotAndroidReplayOptions = EdotMobileReplayOptions;
 
 const SAMPLE_MP4_PATH = join(__dirname, 'fixtures', 'android_b2_sample.mp4');
-let cachedSampleVideo: AndroidVideoSample | undefined;
+let cachedSampleVideo: MobileVideoSample | undefined;
 
-/** Loads the bundled real Android B2 H.264 MP4 fixture (540x1200 portrait, avc1.42E01E, 7 frames). */
-export const getDefaultAndroidVideoSample = (): AndroidVideoSample => {
+/** Loads the bundled real mobile B2 H.264 MP4 fixture (540x1200 portrait, avc1.42E01E, 7 frames). */
+export const getDefaultMobileVideoSample = (): MobileVideoSample => {
   if (!cachedSampleVideo) {
     cachedSampleVideo = {
       mime: 'video/mp4',
@@ -75,19 +80,20 @@ export const getDefaultAndroidVideoSample = (): AndroidVideoSample => {
   }
   return cachedSampleVideo;
 };
+export const getDefaultAndroidVideoSample = getDefaultMobileVideoSample;
 
-/** Builds the exact JSON envelope produced by `Mp4VideoSink.buildVideoEnvelopeJson` (PR #1017). */
-export const buildAndroidVideoEnvelopeJson = ({
+/** Builds the JSON video envelope produced by mobile B2 (`mp4/h264`) session replay. */
+export const buildMobileVideoEnvelopeJson = ({
   sample,
   startTimestamp,
   endTimestamp,
 }: {
-  sample: AndroidVideoSample;
+  sample: MobileVideoSample;
   startTimestamp: number;
   endTimestamp: number;
 }): string =>
   JSON.stringify({
-    type: ANDROID_REPLAY_VIDEO_EVENT_TYPE,
+    type: MOBILE_REPLAY_VIDEO_EVENT_TYPE,
     timestamp: startTimestamp,
     data: {
       tag: 'video',
@@ -103,6 +109,7 @@ export const buildAndroidVideoEnvelopeJson = ({
       },
     },
   });
+export const buildAndroidVideoEnvelopeJson = buildMobileVideoEnvelopeJson;
 
 /**
  * Splits `text` into chunks whose UTF-8 byte length does not exceed `maxChunkBytes`, matching
@@ -145,7 +152,7 @@ const randomUuidV4 = (random: () => number): string =>
   ].join('-');
 
 const screenAt = (
-  screens: readonly AndroidReplayScreenChange[],
+  screens: readonly MobileReplayScreenChange[],
   timestamp: number
 ): string | undefined => {
   let active: string | undefined;
@@ -160,23 +167,22 @@ const screenAt = (
 };
 
 /**
- * Generates Android B2 (`mp4/h264`) session replay OTel log records for one mobile session,
- * matching `ReplayLogEmitter` and `Mp4VideoSink` in `elastic/apm-agent-android` PR #1017:
- * one `elastic.replay.start` record followed by sequential `elastic.replay.event` MP4 clips
- * written to `logs-rum.replay.otel-default`.
+ * Generates mobile B2 (`mp4/h264`) session replay OTel log records for one Android, iOS, or
+ * React Native session: one `elastic.replay.start` record followed by sequential
+ * `elastic.replay.event` MP4 clips written to `logs-rum.replay.otel-default`.
  */
-export const replayAndroidSession = ({
+export const replayMobileSession = ({
   client,
   start,
   end,
   trigger,
   random,
   screens = [],
-  segmentDurationMs = DEFAULT_ANDROID_SEGMENT_DURATION_MS,
-  maxChunkBytes = DEFAULT_ANDROID_MAX_CHUNK_BYTES,
-  sampleVideo = getDefaultAndroidVideoSample(),
+  segmentDurationMs = DEFAULT_MOBILE_SEGMENT_DURATION_MS,
+  maxChunkBytes = DEFAULT_MOBILE_MAX_CHUNK_BYTES,
+  sampleVideo = getDefaultMobileVideoSample(),
   segmentId = randomUuidV4(random),
-}: EdotAndroidReplayOptions): EdotLog[] => {
+}: EdotMobileReplayOptions): EdotLog[] => {
   if (end <= start) {
     return [];
   }
@@ -189,7 +195,7 @@ export const replayAndroidSession = ({
       .replayStart({
         segmentId,
         trigger,
-        format: ANDROID_REPLAY_FORMAT_MP4_H264,
+        format: MOBILE_REPLAY_FORMAT_MP4_H264,
         screenName: screenAt(sortedScreens, start),
       })
       .observedAt(observedAt(start))
@@ -200,7 +206,7 @@ export const replayAndroidSession = ({
   for (let clipStart = start; clipStart < end; clipStart += segmentDurationMs) {
     const clipEnd = Math.min(clipStart + segmentDurationMs, end);
     const screenName = screenAt(sortedScreens, clipEnd);
-    const json = buildAndroidVideoEnvelopeJson({
+    const json = buildMobileVideoEnvelopeJson({
       sample: sampleVideo,
       startTimestamp: clipStart,
       endTimestamp: clipEnd,
@@ -215,8 +221,8 @@ export const replayAndroidSession = ({
           .replayEvent({
             segmentId,
             sequence,
-            eventType: ANDROID_REPLAY_VIDEO_EVENT_TYPE,
-            format: ANDROID_REPLAY_FORMAT_MP4_H264,
+            eventType: MOBILE_REPLAY_VIDEO_EVENT_TYPE,
+            format: MOBILE_REPLAY_FORMAT_MP4_H264,
             body: chunkBody,
             screenName,
             chunk: isSplit ? { index: chunkIndex, count: chunks.length } : undefined,
@@ -230,3 +236,4 @@ export const replayAndroidSession = ({
 
   return records;
 };
+export const replayAndroidSession = replayMobileSession;
