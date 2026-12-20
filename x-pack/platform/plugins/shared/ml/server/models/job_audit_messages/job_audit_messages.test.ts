@@ -124,13 +124,25 @@ describe('jobAuditMessagesProvider - getAuditMessagesSummary', () => {
       took: 1,
       timed_out: false,
       _shards: { failed: 0, successful: 1, total: 1 },
-      hits: { hits: [], total: { value: 6, relation: 'eq' } },
+      hits: { hits: [], total: { value: 9, relation: 'eq' } },
       aggregations: {
         levelsPerJob: {
           buckets: [
-            job('reset', 200, level('warning', 100)),
-            job('restarted', 200, level('error', 100), level('warning', 300)),
-            job('untouched', null, level('warning', 300), level('error', 100)),
+            job('reset', 200, level('warning', 100), level('activity', 300)),
+            job(
+              'restarted',
+              200,
+              level('error', 100),
+              level('warning', 300),
+              level('activity', 400)
+            ),
+            job(
+              'untouched',
+              null,
+              level('warning', 300),
+              level('error', 100),
+              level('activity', 400)
+            ),
           ],
         },
       },

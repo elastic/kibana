@@ -329,12 +329,9 @@ export function jobAuditMessagesProvider(
 
         (job.levels.buckets as LevelBucket[]).forEach((level) => {
           const label = level.key;
-          if (LEVEL[label] <= highestLevel) {
-            return;
-          }
           const [message] = level.latestMessage.buckets as MessageBucket[];
           const timestamp = message?.latestMessage.value;
-          if (timestamp != null && timestamp > lastReset) {
+          if (LEVEL[label] > highestLevel && timestamp != null && timestamp > lastReset) {
             highestLevel = LEVEL[label];
             highestLevelText = message.key;
             msgTime = timestamp;
