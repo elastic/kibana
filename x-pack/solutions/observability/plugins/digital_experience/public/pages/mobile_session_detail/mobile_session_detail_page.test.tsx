@@ -254,6 +254,22 @@ describe('MobileSessionDetailPage', () => {
     );
   });
 
+  it('gives the build of a session whole, to copy, next to its release', () => {
+    const HASH = '7b7e3957dc873c0e28437209c8204939dab99efbfdbf9d6dbf98029139e1b4d4';
+    jest.mocked(useMobileSession).mockReturnValue({
+      detail: { ...DETAIL, session: { ...DETAIL.session, release: '1.0.1', buildId: HASH } },
+      isLoading: false,
+      isNotFound: false,
+      error: undefined,
+      refresh: jest.fn(),
+    });
+
+    renderPage();
+
+    expect(screen.getByText('1.0.1')).toBeInTheDocument();
+    expect(screen.getByTestId('digitalExperienceMobileSessionBuildId')).toHaveTextContent(HASH);
+  });
+
   it('says what a cut timeline lists, without promising every issue', () => {
     jest.mocked(useMobileSession).mockReturnValue({
       detail: { ...DETAIL, eventsTruncated: true },

@@ -9,7 +9,7 @@ import React from 'react';
 import { createMemoryHistory } from 'history';
 import { MemoryRouter } from 'react-router-dom';
 import { Router } from '@kbn/shared-ux-router';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import type { MobileSessionListResponse } from '../../../../common/mobile/sessions';
@@ -304,6 +304,33 @@ describe('MobileSessionsTab', () => {
     afterEach(() => {
       localStorage.removeItem(HIDDEN_COLUMNS_KEY);
       jest.restoreAllMocks();
+    });
+
+    it('shows a long build ID short, with the whole of it in the tooltip, and a short one as sent', () => {
+      const HASH = '7b7e3957dc873c0e28437209c8204939dab99efbfdbf9d6dbf98029139e1b4d4';
+      jest.mocked(useMobileSessions).mockReturnValue({
+        data: {
+          ...SAMPLE_RESPONSE,
+          sessions: [
+            { ...SAMPLE_RESPONSE.sessions[0], buildId: HASH },
+            { ...SAMPLE_RESPONSE.sessions[0], sessionId: 'sess-short-build', buildId: '230' },
+          ],
+        },
+        isLoading: false,
+        error: undefined,
+        updatedAt: Date.now(),
+        refresh: jest.fn(),
+      });
+
+      renderTab();
+
+      const long = screen.getByTestId('digitalExperienceMobileSessionRow-sess-crash-1234');
+      expect(long).toHaveTextContent('v2.3.0 (7b7e3957)');
+      expect(long).not.toHaveTextContent(HASH);
+      expect(within(long).getByTitle(new RegExp(HASH))).toBeInTheDocument();
+      expect(
+        screen.getByTestId('digitalExperienceMobileSessionRow-sess-short-build')
+      ).toHaveTextContent('v2.3.0 (230)');
     });
 
     it('shows the issues, duration and screens columns until the user picks others', () => {

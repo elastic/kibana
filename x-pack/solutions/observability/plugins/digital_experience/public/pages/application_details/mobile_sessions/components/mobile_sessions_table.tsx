@@ -36,7 +36,7 @@ import { TruncatedCode } from '../../../../components/truncated_code';
 import type { Formatters } from '../../../../hooks/use_formatters';
 import { useVisibleColumns } from '../../../../hooks/use_visible_columns';
 import { ANONYMOUS_USER, PLATFORM_LABELS } from '../../../../labels';
-import { locationOf, shortSessionId } from '../../../../utils/describe_session';
+import { locationOf, shortBuildId, shortSessionId } from '../../../../utils/describe_session';
 import { formatAppStart } from '../../../../utils/format_app_start';
 import { formatSessionDuration } from '../../../../utils/format_session_duration';
 import { formatStartTime } from '../../../../utils/format_start_time';
@@ -210,13 +210,18 @@ function MobileAppDeviceCell({ session }: { session: MobileSessionSummary }) {
       ? PLATFORM_LABELS[session.platform]
       : null;
   const primaryParts = [session.deviceModel, osLabel].filter(Boolean);
-  const releaseLabel = session.release
-    ? session.buildId
-      ? `v${session.release} (${session.buildId})`
-      : `v${session.release}`
-    : null;
+  const releaseLabelOf = (buildId: string | null) =>
+    session.release ? (buildId ? `v${session.release} (${buildId})` : `v${session.release}`) : null;
   const location = locationOf(session);
-  const secondaryParts = [releaseLabel, session.connectionType, location].filter(Boolean);
+  // The line shows a long build ID short, and its tooltip has the whole of it.
+  const secondaryParts = [
+    releaseLabelOf(session.buildId && shortBuildId(session.buildId)),
+    session.connectionType,
+    location,
+  ].filter(Boolean);
+  const secondaryTitle = [releaseLabelOf(session.buildId), session.connectionType, location]
+    .filter(Boolean)
+    .join(' · ');
 
   if (primaryParts.length === 0 && secondaryParts.length === 0) {
     return <EmptyCellValue />;
@@ -238,7 +243,7 @@ function MobileAppDeviceCell({ session }: { session: MobileSessionSummary }) {
       </EuiFlexGroup>
       {secondaryParts.length > 0 && (
         <EuiText size="xs" color="subdued" css={{ marginBlockStart: 2 }}>
-          <span className="eui-textTruncate" title={secondaryParts.join(' · ')}>
+          <span className="eui-textTruncate" title={secondaryTitle}>
             {secondaryParts.join(' · ')}
           </span>
         </EuiText>

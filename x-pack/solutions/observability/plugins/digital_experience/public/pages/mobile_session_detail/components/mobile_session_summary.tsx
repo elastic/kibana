@@ -55,11 +55,6 @@ export function MobileSessionSummaryPanel({
     : session.platform
       ? PLATFORM_LABELS[session.platform]
       : null;
-  const releaseDisplay = session.release
-    ? session.buildId
-      ? `${session.release} (${session.buildId})`
-      : session.release
-    : null;
   const deviceDisplay = [session.deviceManufacturer, session.deviceModel].filter(Boolean).join(' ');
   const appStartDisplay = formatAppStart(session);
 
@@ -103,13 +98,41 @@ export function MobileSessionSummaryPanel({
           },
         ]
       : []),
-    ...(releaseDisplay
+    ...(session.release
       ? [
           {
             title: i18n.translate('xpack.digitalExperience.mobileSessionDetail.meta.release', {
               defaultMessage: 'Release',
             }),
-            description: releaseDisplay,
+            description: session.release,
+          },
+        ]
+      : []),
+    // Its own item, so a long hash wraps as one and the copy control stays beside it.
+    ...(session.buildId
+      ? [
+          {
+            title: i18n.translate('xpack.digitalExperience.mobileSessionDetail.meta.build', {
+              defaultMessage: 'Build',
+            }),
+            description: (
+              <EuiCopy textToCopy={session.buildId}>
+                {(copy) => (
+                  <EuiLink
+                    data-test-subj="digitalExperienceMobileSessionBuildId"
+                    onClick={copy}
+                    color="text"
+                    {...getEbtProps({
+                      action: DIGITAL_EXPERIENCE_EBT_ACTIONS.COPY_SESSION_ID,
+                      element: MOBILE_SESSIONS_EBT_ELEMENTS.COPY_BUILD_ID,
+                    })}
+                  >
+                    <code css={{ overflowWrap: 'anywhere' }}>{session.buildId}</code>{' '}
+                    <EuiIcon type="copy" size="s" aria-hidden={true} />
+                  </EuiLink>
+                )}
+              </EuiCopy>
+            ),
           },
         ]
       : []),

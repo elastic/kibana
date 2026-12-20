@@ -225,6 +225,7 @@ export const MOBILE_SESSIONS_EBT_ELEMENTS = {
   BACK_TO_SESSIONS: 'mobileSessionBackToSessions',
   OPEN_IN_DISCOVER: 'mobileSessionOpenInDiscover',
   COPY_INSTALL_ID: 'mobileSessionCopyInstallId',
+  COPY_BUILD_ID: 'mobileSessionCopyBuildId',
   TIMELINE_KIND_FILTER: 'mobileSessionTimelineKindFilter',
   TIMELINE_JUMP_TO_CRASH: 'mobileSessionTimelineJumpToCrash',
   TIMELINE_PREVIOUS_ISSUE: 'mobileSessionTimelinePreviousIssue',
