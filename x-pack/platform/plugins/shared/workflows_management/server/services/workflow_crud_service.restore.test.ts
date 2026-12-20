@@ -22,6 +22,7 @@ import {
   WorkflowChangeHistoryAction,
 } from '../../common/lib/workflow_change_history/constants';
 import { getWorkflowZodSchema } from '../../common/schema';
+import { getRunAsModeUnavailableMessage } from '../api/lib/workflow_prepare';
 import { WorkflowChangeHistoryDisabledError } from '../lib/workflow_change_history_disabled_error';
 import { WorkflowHistoryEventNotFoundError } from '../lib/workflow_history_event_not_found_error';
 import type { WorkflowProperties } from '../storage/workflow_storage';
@@ -395,6 +396,18 @@ describe('WorkflowCrudService.restoreWorkflowVersion integration', () => {
         }),
       })
     );
+  });
+
+  it('refuses a snapshot with settings.run_as: owner and keeps the stored version', async () => {
+    const { service, client, scopedChangeHistory } = makeIntegrationService(
+      `${workflowYamlV1}\nsettings:\n  run_as: owner`
+    );
+
+    await expect(
+      service.restoreWorkflowVersion('wf-1', 'event-v3', 'default', request)
+    ).rejects.toThrow(getRunAsModeUnavailableMessage('owner'));
+    expect(client.index).not.toHaveBeenCalled();
+    expect(scopedChangeHistory.logBulk).not.toHaveBeenCalled();
   });
 
   it('restores enabled:false from a snapshot logged after a toggle-only update', async () => {

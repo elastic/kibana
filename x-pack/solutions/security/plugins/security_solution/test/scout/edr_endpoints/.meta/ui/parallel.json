@@ -1,5 +1,5 @@
 {
-  "sha1": "785f71fb8d55067858e39bb8f473d970eb108239",
+  "sha1": "161144b68740baf6474705af93673478b8e54959",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -413,12 +413,13 @@
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
-        "@cloud-stateful-classic"
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete"
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_endpoints/ui/parallel_tests/endpoint_list_sorting.spec.ts",
-        "line": 60,
-        "column": 29
+        "line": 69,
+        "column": 15
       }
     },
     {
@@ -427,12 +428,13 @@
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
-        "@cloud-stateful-classic"
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete"
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_endpoints/ui/parallel_tests/endpoint_list_sorting.spec.ts",
-        "line": 82,
-        "column": 5
+        "line": 90,
+        "column": 13
       }
     },
     {
@@ -441,12 +443,13 @@
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
-        "@cloud-stateful-classic"
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete"
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_endpoints/ui/parallel_tests/endpoint_list_sorting.spec.ts",
-        "line": 109,
-        "column": 21
+        "line": 121,
+        "column": 47
       }
     }
   ]

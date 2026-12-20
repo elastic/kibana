@@ -37,10 +37,6 @@ export interface SessionsAggregations {
   environmentNotDefined: { doc_count: number };
   inEnvironment: {
     applications: { buckets: SessionsBucket[] };
-    /** The session ratings of the applications with a saved threshold that have sessions in the range. */
-    [savedExperienceKey: `savedExperience_${number}`]:
-      | { buckets: Array<{ key: string; experience: ExperienceAggregation }> }
-      | undefined;
     /** Only the sessions that started in the time range. */
     startedInRange: {
       pageLoadsOverTime: {
@@ -58,3 +54,11 @@ export type SessionsVitalsBucket = Record<CoreWebVital, PercentilesAggregation> 
 export interface SessionsVitalsAggregations {
   applications: { buckets: SessionsVitalsBucket[] };
 }
+
+/** `savedExperienceSearch`: per saved threshold, the session ratings of its applications. */
+export type SavedExperienceAggregations = Partial<
+  Record<
+    `savedExperience_${number}`,
+    { buckets: Array<{ key: string; experience: ExperienceAggregation }> }
+  >
+>;
