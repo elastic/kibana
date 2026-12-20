@@ -159,11 +159,15 @@
     "attachment": {
       "fetchedAt": "2026-12-20T09:51:43.858Z",
       "format": "servicenow-html",
+      "note": "Attachment API topic of the Brazil release of ServiceNow's REST API reference. ServiceNow publishes a map per release and no URL for the latest, so moving to a newer release means new map and topic ids, found in the map's /toc",
+      "pinned": true,
       "url": "https://www.servicenow.com/docs/api/khub/maps/ooCZhg2g6YDYvKp3oBwAxA/topics/Nie0vQSVeLA4mstWYdqkXA/content"
     },
     "table": {
       "fetchedAt": "2026-12-20T09:51:43.445Z",
       "format": "servicenow-html",
+      "note": "Table API topic of the Brazil release of ServiceNow's REST API reference. ServiceNow publishes a map per release and no URL for the latest, so moving to a newer release means new map and topic ids, found in the map's /toc",
+      "pinned": true,
       "url": "https://www.servicenow.com/docs/api/khub/maps/ooCZhg2g6YDYvKp3oBwAxA/topics/7w1JJoLZD0npie7B6i9GEw/content"
     }
   },
