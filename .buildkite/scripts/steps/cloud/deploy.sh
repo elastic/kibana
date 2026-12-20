@@ -12,6 +12,8 @@ ES_SHA_PATTERN="^[0-9a-f]{40}$"
 VERSION="$(jq -r '.version' package.json)-SNAPSHOT"
 ECCTL_LOGS=$(mktemp --suffix ".json")
 
+# PleXus proof of concept: the Kibana size under test. The graph daily job is run in each of 8192,
+# 4096, 2048 and 1024 in turn; an update applies this size to a deployment that already exists.
 KIBANA_MEMORY_SIZE=${KIBANA_MEMORY_SIZE:-2048}
 case "$KIBANA_MEMORY_SIZE" in
   1024|2048|4096|8192)
@@ -23,7 +25,9 @@ case "$KIBANA_MEMORY_SIZE" in
     ;;
 esac
 
-ES_ZONE_COUNT=${ES_ZONE_COUNT:-1}
+# PleXus proof of concept: two zones, so two hot nodes and a tiebreaker, the shape of the performance
+# clusters the graph jobs are compared with.
+ES_ZONE_COUNT=${ES_ZONE_COUNT:-2}
 case "$ES_ZONE_COUNT" in
   1|2|3)
     echo "--- Elasticsearch zone count: ${ES_ZONE_COUNT}"
@@ -34,13 +38,17 @@ case "$ES_ZONE_COUNT" in
     ;;
 esac
 
-ES_HOT_TIER_MEMORY_SIZE=${ES_HOT_TIER_MEMORY_SIZE:-2048}
+# PleXus proof of concept: the Elasticsearch size under test, per zone. The graph daily job ran on
+# a 64 GB hot node in each zone (65536) and now runs on an 8 GB one, the size of a small customer.
+# An update applies it to a deployment that already exists, which moves its data to the new nodes:
+# the data must fit their disks first.
+ES_HOT_TIER_MEMORY_SIZE=${ES_HOT_TIER_MEMORY_SIZE:-8192}
 case "$ES_HOT_TIER_MEMORY_SIZE" in
-  1024|2048|4096|8192|16384|32768)
+  1024|2048|4096|8192|16384|32768|65536)
     echo "--- Elasticsearch hot tier memory size: ${ES_HOT_TIER_MEMORY_SIZE}MB"
     ;;
   *)
-    echo "Error: ES_HOT_TIER_MEMORY_SIZE must be one of: 1024, 2048, 4096, 8192, 16384, 32768. Got: $ES_HOT_TIER_MEMORY_SIZE"
+    echo "Error: ES_HOT_TIER_MEMORY_SIZE must be one of: 1024, 2048, 4096, 8192, 16384, 32768, 65536. Got: $ES_HOT_TIER_MEMORY_SIZE"
     exit 1
     ;;
 esac
@@ -115,6 +123,7 @@ else
   ecctl deployment show "$CLOUD_DEPLOYMENT_ID" --generate-update-payload | jq '
     .resources.kibana[0].plan.kibana.docker_image = "'$KIBANA_CLOUD_IMAGE'" |
     (.. | select(.version? != null).version) = "'$VERSION'" |
+    .resources.kibana[0].plan.cluster_topology[0].size.value = '$KIBANA_MEMORY_SIZE' |
     (.resources.elasticsearch[0].plan.cluster_topology[]? | select(.zone_count != null) | .zone_count) = '$ES_ZONE_COUNT' |
     (.resources.elasticsearch[0].plan.cluster_topology[]? | select(.id == "hot_content") | .size.value) = '$ES_HOT_TIER_MEMORY_SIZE'
     ' > /tmp/deploy.json

@@ -344,6 +344,21 @@ export const allowedExperimentalValues = Object.freeze({
   entityAnalyticsAnomalyDetails: true,
 
   /**
+   * Runs the blast radius daily job as an entity maintainer: a proof of concept for the graph
+   * performance tests, reading the edges index the identity access graph generator writes. On by
+   * default, as this branch only exists to be tested.
+   */
+  entityAnalyticsBlastRadius: true,
+
+  /**
+   * Runs the graph daily job as an entity maintainer: A2 to A8 (the walks back from crown jewels,
+   * choke points, risk propagation, clustering, peer groups, ranking the fixes and connected
+   * components) on the space's whole graph, held in Kibana's memory. A proof of concept for the
+   * graph performance tests. On by default, as this branch only exists to be tested.
+   */
+  entityAnalyticsGraphDailyJob: true,
+
+  /**
    * Enables the Detection Rule Changes History API endpoint
    * (`GET /api/detection_engine/rules/_history`).
    *

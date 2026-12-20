@@ -14,6 +14,7 @@ import {
 } from '@kbn/management-settings-ids';
 import { agentBuilderDefaultAgentId } from '@kbn/agent-builder-common';
 import { initUiSettings } from './ui_settings';
+import { GRAPH_DAILY_JOB_MODE_SETTING } from '../common/entity_analytics/graph_daily_job/constants';
 import type { ExperimentalFeatures } from '../common/experimental_features';
 import {
   DEFEND_CONFIGURATION_TROUBLESHOOTING_UNIVERSAL_SKILL_SETTING,
@@ -164,5 +165,34 @@ describe('initUiSettings', () => {
     expect(registeredSettings).not.toHaveProperty(
       DEFEND_CONFIGURATION_TROUBLESHOOTING_UNIVERSAL_SKILL_SETTING
     );
+  });
+
+  it('registers the graph daily job mode setting, graph left in Elasticsearch by default', () => {
+    initUiSettings(
+      mockUiSettings,
+      { ...mockExperimentalFeatures, entityAnalyticsGraphDailyJob: true },
+      false
+    );
+
+    const registeredSettings = (mockUiSettings.register as jest.Mock).mock.calls[0][0];
+    const setting = registeredSettings[GRAPH_DAILY_JOB_MODE_SETTING];
+    expect(setting.value).toBe('passes');
+    expect(setting.options).toEqual(['passes', 'memory']);
+    expect(Object.keys(setting.optionLabels)).toEqual(['passes', 'memory']);
+    expect(setting.schema.validate('memory')).toBe('memory');
+    expect(() => setting.schema.validate('both')).toThrow();
+    // A run reads it at its start, so the next run follows a change with no reload or restart.
+    expect(setting.requiresPageReload).toBe(false);
+  });
+
+  it('does not register the graph daily job mode setting when the job is off', () => {
+    initUiSettings(
+      mockUiSettings,
+      { ...mockExperimentalFeatures, entityAnalyticsGraphDailyJob: false },
+      false
+    );
+
+    const registeredSettings = (mockUiSettings.register as jest.Mock).mock.calls[0][0];
+    expect(registeredSettings).not.toHaveProperty(GRAPH_DAILY_JOB_MODE_SETTING);
   });
 });
