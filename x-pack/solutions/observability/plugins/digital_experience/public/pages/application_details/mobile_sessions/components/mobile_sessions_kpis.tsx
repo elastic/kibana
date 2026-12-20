@@ -114,59 +114,61 @@ function IssueTileCard({
 
   return (
     <EuiFlexItem>
+      {/* Not a button: the tile holds a checkbox and a help icon. Its label stretches over the panel, so a click anywhere on it toggles the issue, and the help icon stays its own control. */}
       <EuiPanel
         paddingSize="s"
         hasBorder
         hasShadow={false}
-        onClick={(event: React.MouseEvent) => {
-          // The help icon only explains the tile.
-          if (event.target instanceof Element && event.target.closest('[data-no-toggle]')) return;
-          onToggle(tile);
-        }}
         color={selected ? 'primary' : 'plain'}
         css={{
-          cursor: 'pointer',
+          position: 'relative',
           borderColor: selected ? euiTheme.colors.primary : undefined,
+          '&:hover': { borderColor: euiTheme.colors.primary },
         }}
         data-test-subj={`digitalExperienceMobileSessionsTile-${tile}`}
-        {...getEbtProps({
-          action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SET_FILTER,
-          element: ISSUE_EBT_ELEMENTS[tile],
-        })}
       >
-        <EuiFlexGroup
-          alignItems="center"
-          justifyContent="spaceBetween"
-          gutterSize="xs"
-          responsive={false}
+        <EuiText
+          size="s"
+          color={selected ? 'default' : 'subdued'}
+          css={{ display: 'flex', alignItems: 'center', gap: euiTheme.size.s }}
         >
-          <EuiFlexItem grow={false}>
-            <EuiCheckbox
-              id={checkboxId}
-              checked={selected}
-              onChange={(event) => {
-                event.stopPropagation();
-                onToggle(tile);
-              }}
-              onClick={(event) => event.stopPropagation()}
-              label={label}
-              {...getEbtProps({
-                action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SET_FILTER,
-                element: ISSUE_EBT_ELEMENTS[tile],
-              })}
-            />
-          </EuiFlexItem>
+          <EuiCheckbox
+            id={checkboxId}
+            checked={selected}
+            onChange={() => onToggle(tile)}
+            aria-describedby={`${checkboxId}-metrics`}
+            data-test-subj={`digitalExperienceMobileSessionsIssue-${tile}`}
+            {...getEbtProps({
+              action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SET_FILTER,
+              element: ISSUE_EBT_ELEMENTS[tile],
+            })}
+          />
+          <label
+            htmlFor={checkboxId}
+            css={{
+              cursor: 'pointer',
+              '&::after': { content: '""', position: 'absolute', inset: 0 },
+            }}
+          >
+            {label}
+          </label>
           {hint && (
-            <EuiFlexItem grow={false} data-no-toggle>
+            <span css={{ position: 'relative' }}>
               <EuiIconTip content={hint} size="s" color="subdued" />
-            </EuiFlexItem>
+            </span>
           )}
-        </EuiFlexGroup>
+        </EuiText>
         <EuiSpacer size="xs" />
         {isLoading && !kpis ? (
           <EuiSkeletonTitle size="s" />
         ) : (
-          <EuiFlexGroup alignItems="baseline" gutterSize="s" responsive={false} wrap>
+          <EuiFlexGroup
+            id={`${checkboxId}-metrics`}
+            alignItems="baseline"
+            gutterSize="s"
+            responsive={false}
+            wrap
+          >
             <EuiFlexItem grow={false}>
               <EuiTitle size="m">
                 <span>{formatters.formatNumber(count)}</span>

@@ -341,6 +341,17 @@ describe('MobileSessionsTab', () => {
     });
   });
 
+  it('keeps the checkbox and help icon of an issue tile out of a button', () => {
+    const { container } = renderTab();
+
+    // A panel with `onClick` is a button, and a button around a checkbox, a label and a help icon
+    // is invalid HTML that a screen reader reads as one control.
+    const tile = screen.getByTestId('digitalExperienceMobileSessionsTile-freezes');
+    expect(tile.tagName).toBe('DIV');
+    expect(container.querySelectorAll('button input, button label')).toHaveLength(0);
+    expect(screen.getByRole('checkbox', { name: 'With ANR / hang' })).not.toBeChecked();
+  });
+
   it('shows how the tiles moved against the previous period, as the web tiles do', () => {
     jest.mocked(useMobileSessions).mockReturnValue({
       data: {
@@ -397,7 +408,8 @@ describe('MobileSessionsTab', () => {
   it('toggles issue filters and background-only sessions', () => {
     renderTab();
 
-    fireEvent.click(screen.getByTestId('digitalExperienceMobileSessionsTile-crashes'));
+    // The tile's label stretches over it, so the checkbox is what a click on the tile reaches.
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Crashed' }));
     expect(toggleIssue).toHaveBeenCalledWith('crashes');
 
     fireEvent.click(screen.getByTestId('digitalExperienceMobileSessionsIncludeBackground'));
