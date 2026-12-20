@@ -13,7 +13,7 @@ import { useKibana } from '@kbn/kibana-react-plugin/public';
 import type { CreateDatasetFormValues } from '../create_dataset_form_state';
 import { CreateDatasetAdditionalSettings } from './create_dataset_settings';
 import { createDatasetWizardStrings } from '../create_dataset_wizard_i18n';
-import { useWizardStep } from '../wizard_step_context';
+import { useWizardContext } from '../wizard_context';
 import type { DataFederationKibanaServices } from '../../../types';
 
 const ADDITIONAL_STEP_FIELDS: Array<FieldPath<CreateDatasetFormValues>> = ['settings.fieldValues'];
@@ -26,7 +26,7 @@ export function StepAdditional() {
   );
   const settings = useWatch({ control, name: 'settings' });
   const comboBoxValidity = JSON.stringify(useWatch({ control, name: 'ui.comboBoxValidity' }));
-  const updateContent = useWizardStep();
+  const { setContent } = useWizardContext();
   const [hasAttemptedValidation, setHasAttemptedValidation] = useState(false);
   const {
     services: { docLinks },
@@ -34,14 +34,14 @@ export function StepAdditional() {
 
   useEffect(() => {
     // Don't mark the step invalid (disabling Next) until the user tries to proceed.
-    updateContent({
+    setContent({
       isValid: !hasAttemptedValidation || !hasFieldErrors,
       validate: async () => {
         setHasAttemptedValidation(true);
         return trigger(ADDITIONAL_STEP_FIELDS);
       },
     });
-  }, [hasAttemptedValidation, hasFieldErrors, trigger, updateContent]);
+  }, [hasAttemptedValidation, hasFieldErrors, trigger, setContent]);
 
   useEffect(() => {
     // The form uses react-hook-form's default `onSubmit` mode, and the wizard never submits it,

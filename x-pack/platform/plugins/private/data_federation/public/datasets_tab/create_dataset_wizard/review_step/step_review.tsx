@@ -24,7 +24,7 @@ import { useKibana } from '@kbn/kibana-react-plugin/public';
 
 import type {
   DataSetWithName,
-  DataSource,
+  DataSourceType,
   DatasetMappingProperty,
   DatasetMappings,
 } from '../../../../common';
@@ -35,6 +35,7 @@ import type { CreateDatasetFormValues } from '../create_dataset_form_state';
 import { TIMESTAMP_LOGICAL_FIELD_NAME } from '../constants';
 import { createDatasetWizardStrings } from '../create_dataset_wizard_i18n';
 import { fieldTypeSelectStrings } from '../mapping_step/mapping_editor/field_type_select_i18n';
+import { useWizardContext } from '../wizard_context';
 import { getSettingsReviewItems, type ReviewItem } from './review_settings_items';
 
 const displayValue = (value: string) => value.trim() || createDatasetWizardStrings.notSet;
@@ -89,44 +90,40 @@ const ReviewColumn = ({
 
 const getDatasetReviewItems = (
   dataset: DataSetWithName,
-  dataSources: DataSource[],
+  dataSourceType: DataSourceType | undefined,
   datasetSettingsItems: ReviewItem[]
-): ReviewItem[] => {
-  const dataSourceType = dataSources.find(({ name }) => name === dataset.data_source)?.type;
-
-  return [
-    {
-      key: 'data_source',
-      label: createDatasetWizardStrings.dataSourceLabel,
-      value: displayValue(dataset.data_source),
-    },
-    ...(dataSourceType
-      ? [
-          {
-            key: 'data_source_type',
-            label: createDatasetWizardStrings.dataSourceTypeLabel,
-            value: getDataSourceTypeVerbose(dataSourceType),
-          },
-        ]
-      : []),
-    {
-      key: 'name',
-      label: createDatasetWizardStrings.nameLabel,
-      value: displayValue(dataset.name),
-    },
-    {
-      key: 'description',
-      label: createDatasetWizardStrings.descriptionLabel,
-      value: displayValue(dataset.description ?? ''),
-    },
-    {
-      key: 'resource',
-      label: createDatasetWizardStrings.resourceLabel,
-      value: displayValue(dataset.resource),
-    },
-    ...datasetSettingsItems,
-  ];
-};
+): ReviewItem[] => [
+  {
+    key: 'data_source',
+    label: createDatasetWizardStrings.dataSourceLabel,
+    value: displayValue(dataset.data_source),
+  },
+  ...(dataSourceType
+    ? [
+        {
+          key: 'data_source_type',
+          label: createDatasetWizardStrings.dataSourceTypeLabel,
+          value: getDataSourceTypeVerbose(dataSourceType),
+        },
+      ]
+    : []),
+  {
+    key: 'name',
+    label: createDatasetWizardStrings.nameLabel,
+    value: displayValue(dataset.name),
+  },
+  {
+    key: 'description',
+    label: createDatasetWizardStrings.descriptionLabel,
+    value: displayValue(dataset.description ?? ''),
+  },
+  {
+    key: 'resource',
+    label: createDatasetWizardStrings.resourceLabel,
+    value: displayValue(dataset.resource),
+  },
+  ...datasetSettingsItems,
+];
 
 const getTimestampReviewItems = (timestamp: DatasetMappingProperty | undefined): ReviewItem[] => {
   if (!timestamp) {
@@ -208,8 +205,9 @@ const getMappingReviewItems = (
   ];
 };
 
-export function StepReview({ dataSources }: { dataSources: DataSource[] }) {
+export function StepReview() {
   const { getValues } = useFormContext<CreateDatasetFormValues>();
+  const { dataSource } = useWizardContext();
   const {
     services: { datasetFieldsService, datasetsClient },
   } = useKibana<DataFederationKibanaServices>();
@@ -231,7 +229,7 @@ export function StepReview({ dataSources }: { dataSources: DataSource[] }) {
       <EuiFlexGroup data-test-subj="createDatasetWizardReviewSummaryTab">
         <ReviewColumn
           title={createDatasetWizardStrings.datasetStepLabel}
-          items={getDatasetReviewItems(payload, dataSources, settingsItems.dataset)}
+          items={getDatasetReviewItems(payload, dataSource?.type, settingsItems.dataset)}
         />
         <ReviewColumn
           title={createDatasetWizardStrings.additionalStepLabel}

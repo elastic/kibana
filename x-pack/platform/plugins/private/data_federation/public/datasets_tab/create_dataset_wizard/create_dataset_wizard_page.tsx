@@ -20,7 +20,7 @@ import { isHttpFetchError } from '@kbn/core-http-browser';
 import { KbnDangerCallout } from '@kbn/ui-callout';
 import { useHistory } from 'react-router-dom';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
-import { FormProvider, useForm } from 'react-hook-form';
+import { FormProvider, useForm, useWatch } from 'react-hook-form';
 
 import type { DataSetWithName, DataSource } from '../../../common';
 import { DATASETS_PATH } from '../../app_paths';
@@ -42,8 +42,9 @@ import { StepDataset } from './define_step/step_dataset';
 import { StepMapping } from './mapping_step/step_mapping';
 import { StepReview } from './review_step/step_review';
 import { getValidStepIds } from './step_validity';
-import type { DatasetWizardStepContent, DatasetWizardStepId } from './types';
-import { WizardStepProvider } from './wizard_step_context';
+import type { DatasetWizardContent, DatasetWizardStepId } from './types';
+import { DataSourceClass } from './data_source_class';
+import { WizardContextProvider, type WizardContextValue } from './wizard_context';
 
 const STEPS: Array<{ id: DatasetWizardStepId; label: string }> = [
   { id: 'dataset', label: createDatasetWizardStrings.datasetStepLabel },
@@ -52,7 +53,7 @@ const STEPS: Array<{ id: DatasetWizardStepId; label: string }> = [
   { id: 'review', label: createDatasetWizardStrings.reviewStepLabel },
 ];
 const LAST_STEP_INDEX = STEPS.length - 1;
-const INITIAL_STEP_CONTENT: DatasetWizardStepContent = { validate: async () => true };
+const INITIAL_STEP_CONTENT: DatasetWizardContent = { validate: async () => true };
 const NARROW_STEPS: DatasetWizardStepId[] = ['dataset'];
 const OPTIONAL_STEP_IDS: DatasetWizardStepId[] = ['settings'];
 
@@ -112,6 +113,15 @@ export function CreateDatasetWizardPage({
 
   const [activeStepIndex, setActiveStepIndex] = useState(0);
   const [stepContent, setStepContent] = useState(INITIAL_STEP_CONTENT);
+  const dataSourceValue = useWatch({ control: methods.control, name: 'data_source' });
+  const wizardContext = useMemo((): WizardContextValue => {
+    const name = dataSourceValue.trim();
+    const selected = name ? dataSources.find((source) => source.name === name) : undefined;
+    return {
+      setContent: setStepContent,
+      dataSource: selected ? new DataSourceClass(selected) : undefined,
+    };
+  }, [dataSourceValue, dataSources]);
   // Field rules only run while their step is mounted, so a step can only be skipped over once it
   // has passed validation, and its result is re-recorded whenever it is left in either direction.
   // A saved (or cloned) dataset's steps start out validated when its values pass them; a new
@@ -289,7 +299,7 @@ export function CreateDatasetWizardPage({
                 }))}
               />
               <EuiSpacer size="l" />
-              <WizardStepProvider value={setStepContent}>
+              <WizardContextProvider value={wizardContext}>
                 <div
                   data-test-subj="createDatasetWizardContent"
                   style={
@@ -308,9 +318,9 @@ export function CreateDatasetWizardPage({
                   )}
                   {activeStepId === 'settings' && <StepAdditional />}
                   {activeStepId === 'mapping' && <StepMapping />}
-                  {activeStepId === 'review' && <StepReview dataSources={dataSources} />}
+                  {activeStepId === 'review' && <StepReview />}
                 </div>
-              </WizardStepProvider>
+              </WizardContextProvider>
               <EuiSpacer size="l" />
               {apiError}
               <EuiFlexGroup gutterSize="m" responsive={false}>

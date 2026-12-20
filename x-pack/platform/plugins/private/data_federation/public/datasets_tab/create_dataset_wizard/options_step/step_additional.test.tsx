@@ -16,8 +16,8 @@ import type { DatasetSettings } from '../../../../common';
 import type { CreateDatasetFormValues } from '../create_dataset_form_state';
 import { createDatasetWizardStrings } from '../create_dataset_wizard_i18n';
 import { dataSetToFormValues } from '../dataset_form_initial_values';
-import type { DatasetWizardStepContent } from '../types';
-import { WizardStepProvider } from '../wizard_step_context';
+import type { DatasetWizardContent } from '../types';
+import { WizardContextProvider } from '../wizard_context';
 import { StepAdditional } from './step_additional';
 import { docLinksMock } from '../../../doc_links_mock';
 import { DatasetFieldsService } from './dataset_fields_service';
@@ -26,7 +26,7 @@ const datasetFieldsService = new DatasetFieldsService();
 const allFieldDefinitions = datasetFieldsService.getAllFieldDefinitions();
 
 const renderStep = (settings: DatasetSettings) => {
-  const updateContent = jest.fn<void, [DatasetWizardStepContent]>();
+  const updateContent = jest.fn<void, [DatasetWizardContent]>();
   const defaultValues = dataSetToFormValues(
     {
       name: 'logs-dataset',
@@ -44,9 +44,13 @@ const renderStep = (settings: DatasetSettings) => {
         <EuiProvider>
           <KibanaContextProvider services={{ docLinks: docLinksMock, datasetFieldsService }}>
             <FormProvider {...methods}>
-              <WizardStepProvider value={updateContent}>
+              <WizardContextProvider
+                value={{
+                  setContent: updateContent,
+                }}
+              >
                 <StepAdditional />
-              </WizardStepProvider>
+              </WizardContextProvider>
             </FormProvider>
           </KibanaContextProvider>
         </EuiProvider>
@@ -56,7 +60,7 @@ const renderStep = (settings: DatasetSettings) => {
 
   const view = render(<Wrapper />);
 
-  const getStepContent = (): DatasetWizardStepContent => {
+  const getStepContent = (): DatasetWizardContent => {
     const { calls } = updateContent.mock;
     if (calls.length === 0) throw new Error('StepAdditional has not reported its content yet');
     return calls[calls.length - 1][0];

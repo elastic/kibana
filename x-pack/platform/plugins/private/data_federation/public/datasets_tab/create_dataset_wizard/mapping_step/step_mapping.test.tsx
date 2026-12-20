@@ -15,8 +15,8 @@ import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import type { CreateDatasetFormValues } from '../create_dataset_form_state';
 import { createDatasetWizardStrings } from '../create_dataset_wizard_i18n';
 import { emptyDatasetFormValues } from '../dataset_form_initial_values';
-import type { DatasetWizardStepContent } from '../types';
-import { WizardStepProvider } from '../wizard_step_context';
+import type { DatasetWizardContent } from '../types';
+import { WizardContextProvider } from '../wizard_context';
 import { StepMapping } from './step_mapping';
 import { docLinksMock } from '../../../doc_links_mock';
 import { DatasetFieldsService } from '../options_step/dataset_fields_service';
@@ -24,7 +24,7 @@ import { DatasetFieldsService } from '../options_step/dataset_fields_service';
 const allFieldDefinitions = new DatasetFieldsService().getAllFieldDefinitions();
 
 const renderStep = () => {
-  const updateContent = jest.fn<void, [DatasetWizardStepContent]>();
+  const updateContent = jest.fn<void, [DatasetWizardContent]>();
   const emptyValues = emptyDatasetFormValues(allFieldDefinitions);
   const defaultValues: CreateDatasetFormValues = {
     ...emptyValues,
@@ -42,9 +42,13 @@ const renderStep = () => {
         <EuiProvider>
           <KibanaContextProvider services={{ docLinks: docLinksMock }}>
             <FormProvider {...methods}>
-              <WizardStepProvider value={updateContent}>
+              <WizardContextProvider
+                value={{
+                  setContent: updateContent,
+                }}
+              >
                 <StepMapping />
-              </WizardStepProvider>
+              </WizardContextProvider>
             </FormProvider>
           </KibanaContextProvider>
         </EuiProvider>
@@ -54,7 +58,7 @@ const renderStep = () => {
 
   const view = render(<Wrapper />);
 
-  const getStepContent = (): DatasetWizardStepContent => {
+  const getStepContent = (): DatasetWizardContent => {
     const { calls } = updateContent.mock;
     if (calls.length === 0) throw new Error('StepMapping has not reported its content yet');
     return calls[calls.length - 1][0];

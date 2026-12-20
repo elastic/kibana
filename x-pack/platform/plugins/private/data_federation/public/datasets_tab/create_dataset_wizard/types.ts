@@ -9,7 +9,7 @@ import type { FieldValidatorKey } from './options_step/field_validation_rules';
 
 export type DatasetWizardStepId = 'dataset' | 'settings' | 'mapping' | 'review';
 
-export interface DatasetWizardStepContent {
+export interface DatasetWizardContent {
   isValid?: boolean;
   validate: () => Promise<boolean>;
 }

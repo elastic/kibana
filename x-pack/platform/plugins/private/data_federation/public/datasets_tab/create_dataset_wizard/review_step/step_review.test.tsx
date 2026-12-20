@@ -17,6 +17,8 @@ import type { DataSource } from '../../../../common';
 import type { CreateDatasetFormValues } from '../create_dataset_form_state';
 import { emptyDatasetFormValues } from '../dataset_form_initial_values';
 import { StepReview } from './step_review';
+import { DataSourceClass } from '../data_source_class';
+import { WizardContextProvider } from '../wizard_context';
 import { DatasetFieldsService } from '../options_step/dataset_fields_service';
 import { DatasetsClient } from '../../../clients/datasets_client';
 
@@ -46,7 +48,14 @@ const renderStepReview = (overrides: Partial<CreateDatasetFormValues> = {}) => {
     const methods = useForm<CreateDatasetFormValues>({ defaultValues });
     return (
       <FormProvider {...methods}>
-        <StepReview dataSources={dataSources} />
+        <WizardContextProvider
+          value={{
+            setContent: () => {},
+            dataSource: new DataSourceClass(dataSources[0]),
+          }}
+        >
+          <StepReview />
+        </WizardContextProvider>
       </FormProvider>
     );
   };

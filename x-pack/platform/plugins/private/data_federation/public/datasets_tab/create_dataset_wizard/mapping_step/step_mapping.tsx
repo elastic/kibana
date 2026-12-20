@@ -20,7 +20,7 @@ import type { DataFederationKibanaServices } from '../../../types';
 import { MappingEditor, type MappingEditorValue } from './mapping_editor';
 import { createDatasetWizardStrings } from '../create_dataset_wizard_i18n';
 import { TIMESTAMP_FIELD_ID, TIMESTAMP_LOGICAL_FIELD_NAME } from '../constants';
-import { useWizardStep } from '../wizard_step_context';
+import { useWizardContext } from '../wizard_context';
 import { isDefineSchemaValid, isTimestampField, isTimestampFieldValid } from '../step_validity';
 
 export function StepMapping() {
@@ -28,7 +28,7 @@ export function StepMapping() {
     services: { docLinks },
   } = useKibana<DataFederationKibanaServices>();
   const { control, getFieldState, trigger } = useFormContext<CreateDatasetFormValues>();
-  const updateContent = useWizardStep();
+  const { setContent } = useWizardContext();
   const { field } = useController({ name: 'mappings', control });
   const schemaResolutionFormState = useFormState({ control, name: 'settings.schema_resolution' });
   const isSchemaResolutionInvalid = getFieldState(
@@ -170,7 +170,7 @@ export function StepMapping() {
   );
 
   useEffect(() => {
-    updateContent({
+    setContent({
       // Always report a boolean so other steps can still validate/navigate.
       // We keep the "don't show errors until Next is pressed" behavior separate.
       isValid: hasAttemptedValidation ? isMappingStepValid && !isSchemaResolutionInvalid : true,
@@ -180,13 +180,7 @@ export function StepMapping() {
         return isMappingStepValid && isSchemaResolutionValid;
       },
     });
-  }, [
-    hasAttemptedValidation,
-    isMappingStepValid,
-    isSchemaResolutionInvalid,
-    trigger,
-    updateContent,
-  ]);
+  }, [hasAttemptedValidation, isMappingStepValid, isSchemaResolutionInvalid, trigger, setContent]);
 
   useEffect(() => {
     // The schema resolution rule depends on its validity flag and the infer schema mode, neither of

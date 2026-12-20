@@ -15,7 +15,7 @@ import type { CreateDatasetFormValues, DatasetFormatFormValue } from '../create_
 import { CreateDatasetFormatField } from '../options_step/create_dataset_settings';
 import { createDatasetWizardStrings } from '../create_dataset_wizard_i18n';
 import { SUPPORTED_DATASET_FORMATS, isSupportedDatasetFormat } from './fields/format_select';
-import { useWizardStep } from '../wizard_step_context';
+import { useWizardContext } from '../wizard_context';
 
 const DATASET_STEP_FIELDS: Array<FieldPath<CreateDatasetFormValues>> = [
   'name',
@@ -59,7 +59,7 @@ export function StepDataset({
   const hasFieldErrors = DATASET_STEP_FIELDS.some(
     (field) => getFieldState(field, formState).invalid
   );
-  const updateContent = useWizardStep();
+  const { setContent } = useWizardContext();
   const name = useWatch({ control, name: 'name' });
   const dataSource = useWatch({ control, name: 'data_source' });
   const resource = useWatch({ control, name: 'resource' });
@@ -82,14 +82,14 @@ export function StepDataset({
 
   useEffect(() => {
     // Don't mark the step invalid (disabling Next) until the user tries to proceed.
-    updateContent({
+    setContent({
       isValid: !hasAttemptedValidation || !hasFieldErrors,
       validate: async () => {
         setHasAttemptedValidation(true);
         return trigger(DATASET_STEP_FIELDS);
       },
     });
-  }, [hasAttemptedValidation, hasFieldErrors, trigger, updateContent]);
+  }, [hasAttemptedValidation, hasFieldErrors, trigger, setContent]);
 
   useEffect(() => {
     // The form uses react-hook-form's default `onSubmit` mode, and the wizard never submits it,
