@@ -77,7 +77,10 @@ export const getFakeRequestForTask = async ({
   }
   const mismatchedParam = expectedParams.find(
     ([name, value]) =>
-      !Object.prototype.hasOwnProperty.call(task.params, name) || !isEqual(task.params[name], value)
+      task.params == null ||
+      typeof task.params !== 'object' ||
+      !Object.prototype.hasOwnProperty.call(task.params, name) ||
+      !isEqual(task.params[name], value)
   );
   if (mismatchedParam !== undefined) {
     throw new TaskFakeRequestError(taskId, `param "${mismatchedParam[0]}" doesn't match`);

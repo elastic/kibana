@@ -217,6 +217,12 @@ describe('getFakeRequestForTask', () => {
     await expect(run()).rejects.toThrow(`param "activationId" doesn't match`);
   });
 
+  it('refuses with TaskFakeRequestError when stored task params are null', async () => {
+    const { run } = setup(createTask({ params: null as never }));
+    await expect(run()).rejects.toThrow(TaskFakeRequestError);
+    await expect(run()).rejects.toThrow(`param "workflowUid" doesn't match`);
+  });
+
   it('compares nested params by value', async () => {
     const creator = { profileUid: 'u_alice', username: 'alice', realm: 'native' };
     const { run } = setup(createTask({ params: { ...expected.params, creator } }));
