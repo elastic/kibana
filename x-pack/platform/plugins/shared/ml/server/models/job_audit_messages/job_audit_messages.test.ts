@@ -99,3 +99,73 @@ describe('jobAuditMessagesProvider - getJobAuditMessages', () => {
     );
   });
 });
+
+describe('jobAuditMessagesProvider - getAuditMessagesSummary', () => {
+  const level = (key: string, value: number) => ({
+    key,
+    latestMessage: {
+      buckets: [
+        {
+          key: key + ' message',
+          latestMessage: { value, value_as_string: new Date(value).toISOString() },
+        },
+      ],
+    },
+  });
+
+  it('only ranks messages after the latest successful reset of each job', async () => {
+    const client = elasticsearchServiceMock.createScopedClusterClient();
+    const job = (key: string, reset: number | null, ...levels: ReturnType<typeof level>[]) => ({
+      key,
+      lastReset: { timestamp: { value: reset } },
+      levels: { buckets: levels },
+    });
+    client.asInternalUser.search.mockResponse({
+      took: 1,
+      timed_out: false,
+      _shards: { failed: 0, successful: 1, total: 1 },
+      hits: { hits: [], total: { value: 6, relation: 'eq' } },
+      aggregations: {
+        levelsPerJob: {
+          buckets: [
+            job('reset', 200, level('warning', 100)),
+            job('restarted', 200, level('error', 100), level('warning', 300)),
+            job('untouched', null, level('warning', 300), level('error', 100)),
+          ],
+        },
+      },
+    });
+    const { getAuditMessagesSummary } = jobAuditMessagesProvider(
+      client,
+      createMlClient(),
+      cpsServerless
+    );
+
+    const messages = await getAuditMessagesSummary(['reset', 'restarted', 'untouched']);
+
+    expect(messages).toEqual([
+      {
+        job_id: 'restarted',
+        highestLevelText: 'warning message',
+        highestLevel: 'warning',
+        msgTime: 300,
+      },
+      {
+        job_id: 'untouched',
+        highestLevelText: 'error message',
+        highestLevel: 'error',
+        msgTime: 100,
+      },
+    ]);
+    expect(client.asInternalUser.search.mock.calls[0][0].aggs).toMatchObject({
+      levelsPerJob: {
+        aggs: {
+          lastReset: {
+            filter: { term: { 'message.raw': 'Job has been reset' } },
+            aggs: { timestamp: { max: { field: 'timestamp' } } },
+          },
+        },
+      },
+    });
+  });
+});

@@ -247,6 +247,11 @@ export function jobAuditMessagesProvider(
               size: levelsPerJobAggSize,
             },
             aggs: {
+              // Elasticsearch emits JOB_AUDIT_RESET only after a successful reset.
+              lastReset: {
+                filter: { term: { 'message.raw': 'Job has been reset' } },
+                aggs: { timestamp: { max: { field: 'timestamp' } } },
+              },
               levels: {
                 terms: {
                   field: 'level',
@@ -280,15 +285,20 @@ export function jobAuditMessagesProvider(
       { maxRetries: 0 }
     );
 
+    interface MessageBucket {
+      key: string;
+      latestMessage: estypes.AggregationsMaxAggregate;
+    }
+
+    interface LevelBucket {
+      key: LevelName;
+      latestMessage: estypes.AggregationsTermsAggregateBase<MessageBucket>;
+    }
+
     interface LevelsPerJob {
       key: string;
-      levels: estypes.AggregationsTermsAggregateBase<{
-        key: LevelName;
-        latestMessage: estypes.AggregationsTermsAggregateBase<{
-          key: string;
-          latestMessage: estypes.AggregationsRateAggregate;
-        }>;
-      }>;
+      lastReset: { timestamp: estypes.AggregationsMaxAggregate };
+      levels: estypes.AggregationsTermsAggregateBase<LevelBucket>;
     }
 
     let messagesPerJob: LevelsPerJob[] = [];
@@ -312,47 +322,22 @@ export function jobAuditMessagesProvider(
     messagesPerJob.forEach((job) => {
       // ignore system messages (id==='')
       if (job.key !== '' && job.levels && job.levels.buckets && job.levels.buckets.length) {
+        const lastReset = job.lastReset.timestamp.value ?? 0;
         let highestLevel: LevelValue = 0;
         let highestLevelText = '';
         let msgTime = 0;
 
-        (
-          job.levels.buckets as Array<{
-            key: LevelName;
-            latestMessage: estypes.AggregationsTermsAggregateBase<{
-              key: string;
-              latestMessage: estypes.AggregationsRateAggregate;
-            }>;
-          }>
-        ).forEach((level) => {
+        (job.levels.buckets as LevelBucket[]).forEach((level) => {
           const label = level.key;
-          // note the highest message level
-          if (LEVEL[label] > highestLevel) {
+          if (LEVEL[label] <= highestLevel) {
+            return;
+          }
+          const [message] = level.latestMessage.buckets as MessageBucket[];
+          const timestamp = message?.latestMessage.value;
+          if (timestamp != null && timestamp > lastReset) {
             highestLevel = LEVEL[label];
-            if (
-              level.latestMessage &&
-              level.latestMessage.buckets &&
-              level.latestMessage.buckets.length
-            ) {
-              (
-                level.latestMessage.buckets as Array<{
-                  key: string;
-                  latestMessage: estypes.AggregationsRateAggregate;
-                }>
-              ).forEach((msg) => {
-                // there should only be one result here.
-                highestLevelText = msg.key;
-
-                // note the time in ms for the highest level
-                // so we can filter them out later if they're earlier than the
-                // job's create time.
-
-                if (msg.latestMessage && msg.latestMessage.value_as_string) {
-                  const time = moment(msg.latestMessage.value_as_string);
-                  msgTime = time.valueOf();
-                }
-              });
-            }
+            highestLevelText = message.key;
+            msgTime = timestamp;
           }
         });
 
