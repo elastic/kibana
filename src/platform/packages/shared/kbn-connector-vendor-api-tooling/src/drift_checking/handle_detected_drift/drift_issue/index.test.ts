@@ -172,6 +172,7 @@ describe('renderDriftIssue', () => {
     );
     expect(body).toContain('node scripts/connector_vendor_api --drift --connector acme');
     expect(body).toContain('`/update-connector acme <link to this issue>`');
+    expect(body).toContain('add the `ai:update-connector` label to this issue');
   });
 
   it("says why the issue is open when the actions pass, naming the change in the action's details", () => {
@@ -1167,6 +1168,7 @@ describe('renderNewerVersionIssue', () => {
     );
     expect(body).toContain('<!-- connector-validation:.acme -->');
     expect(body).toContain('<!-- connector-validation-newer-version:main -->');
+    expect(body).toContain('add the `ai:update-connector` label to this issue');
     expect(body).toContain(
       "**The vendor has published a newer version of `main`, and `.acme` doesn't pass against it yet.**"
     );
