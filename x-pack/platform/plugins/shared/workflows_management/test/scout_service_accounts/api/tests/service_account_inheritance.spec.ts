@@ -9,7 +9,7 @@ import { apiTest } from '@kbn/scout';
 import type { ApiClientFixture } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 import type { WorkflowExecutionDto, WorkflowRunAsMode } from '@kbn/workflows';
-import { NonTerminalExecutionStatuses } from '@kbn/workflows';
+import { asServiceAccountIdentity, NonTerminalExecutionStatuses } from '@kbn/workflows';
 import { workflowSystemIndex } from '../../../../server/storage/indices';
 import { authenticationStep, createServiceAccountSuite } from '../fixtures/service_account_suite';
 
@@ -233,9 +233,9 @@ apiTest.describe(
           const childRun = await childExecution(apiClient, completed);
           const completedChild = await wait(apiClient, childRun.id, 'completed', headers);
           expect(authenticatedAs(completedChild)).toContain(readOnlyAccountId);
-          expect(completedChild.effectiveIdentity?.inheritedFrom?.workloadId).toBe(
-            workflowId(parent)
-          );
+          expect(
+            asServiceAccountIdentity(completedChild.effectiveIdentity)?.inheritedFrom?.workloadId
+          ).toBe(workflowId(parent));
         }
       );
 
@@ -320,9 +320,9 @@ apiTest.describe(
           const childRun = await childExecution(apiClient, finished);
           const completedChild = await wait(apiClient, childRun.id, 'completed', headers);
           expect(authenticatedAs(completedChild)).toContain(readOnlyAccountId);
-          expect(completedChild.effectiveIdentity?.inheritedFrom?.workloadId).toBe(
-            workflowId(parent)
-          );
+          expect(
+            asServiceAccountIdentity(completedChild.effectiveIdentity)?.inheritedFrom?.workloadId
+          ).toBe(workflowId(parent));
         }
       );
 
@@ -555,7 +555,9 @@ apiTest.describe(
           await resume(apiClient, paused);
           const completed = await wait(apiClient, childRun.id, 'completed', headers);
           expect(authenticatedAs(completed)).toContain(readOnlyAccountId);
-          expect(completed.effectiveIdentity?.inheritedFrom?.workloadId).toBe(workflowId(parent));
+          expect(
+            asServiceAccountIdentity(completed.effectiveIdentity)?.inheritedFrom?.workloadId
+          ).toBe(workflowId(parent));
           await wait(apiClient, parentRun.id, 'completed', headers);
         }
       );
@@ -585,7 +587,9 @@ apiTest.describe(
           );
           const completed = await wait(apiClient, childRun.id, 'completed', headers);
           expect(authenticatedAs(completed)).toContain(readOnlyAccountId);
-          expect(completed.effectiveIdentity?.inheritedFrom?.workloadId).toBe(workflowId(parent));
+          expect(
+            asServiceAccountIdentity(completed.effectiveIdentity)?.inheritedFrom?.workloadId
+          ).toBe(workflowId(parent));
         }
       );
     }
@@ -782,7 +786,9 @@ apiTest.describe(
         const middle = await childExecution(apiClient, completed);
         const last = await childExecution(apiClient, middle);
         expect(authenticatedAs(last)).toContain(readOnlyAccountId);
-        expect(last.effectiveIdentity?.inheritedFrom?.workloadId).toBe(workflowId(parent));
+        expect(asServiceAccountIdentity(last.effectiveIdentity)?.inheritedFrom?.workloadId).toBe(
+          workflowId(parent)
+        );
         const editable = await create(
           apiClient,
           `name: Editable leaf\nenabled: true\ntriggers:\n  - type: manual\nsteps:\n${authenticationStep}`,
