@@ -71,7 +71,15 @@ export const useMultiSuperSelectStyles = (isOpen: boolean) => {
 `.trim();
 
   return {
+    arrow: css`
+      position: absolute;
+      inset-inline-end: ${euiTheme.size.s};
+      top: 50%;
+      transform: translateY(-50%);
+    `,
     control: css`
+      position: relative;
+      inline-size: 100%;
       font-family: ${euiTheme.font.family};
       font-size: ${fontSize};
       color: ${euiTheme.colors.textParagraph};
@@ -79,7 +87,7 @@ export const useMultiSuperSelectStyles = (isOpen: boolean) => {
       ${backgroundAnimation};
       display: block;
       line-height: 32px;
-      padding-inline-end: calc(${euiTheme.size.xxxxl} * var(--euiFormControlRightIconsCount, 0));
+      padding-inline-end: ${euiTheme.size.xxl};
       color: ${euiTheme.colors.textParagraph};
       font-weight: ${euiTheme.font.weight.regular};
       border: none;

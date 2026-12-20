@@ -198,11 +198,12 @@ export const SelectSeverityUI: FC<
     // For multiple selections, show "Multiple" with horizontally overlapping health icons
     return (
       <Fragment>
-        <EuiFlexGroup gutterSize="none" alignItems="center" direction="row">
+        <EuiFlexGroup gutterSize="none" alignItems="center" responsive={false}>
           <EuiFlexGroup
-            direction="row"
+            responsive={false}
             gutterSize="none"
             css={{
+              flex: 'none',
               marginRight: euiTheme.size.s,
               position: 'relative',
             }}
@@ -210,6 +211,7 @@ export const SelectSeverityUI: FC<
             {selectedSeverities.map((selectedSeverity, index) => (
               <EuiFlexItem
                 key={index}
+                grow={false}
                 css={{
                   position: 'relative',
                   marginLeft: index > 0 ? '-6px' : '0',

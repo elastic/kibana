@@ -7,7 +7,13 @@
 
 import React, { useState } from 'react';
 import type { EuiFormControlLayoutProps, EuiSelectableOption } from '@elastic/eui';
-import { EuiButtonEmpty, EuiFormControlLayout, EuiInputPopover, EuiSelectable } from '@elastic/eui';
+import {
+  EuiButtonEmpty,
+  EuiFormControlLayout,
+  EuiIcon,
+  EuiInputPopover,
+  EuiSelectable,
+} from '@elastic/eui';
 import { useMultiSuperSelectStyles } from './use_multi_super_select_styles';
 
 interface MultiSuperSelect<T> {
@@ -34,9 +40,20 @@ export const MultiSuperSelect = <T = string,>({
   const onPopoverButtonClick = () => setIsPopoverOpen((prev) => !prev);
 
   const popoverButton = (
-    <EuiFormControlLayout isDropdown prepend={prepend} compressed fullWidth>
-      <EuiButtonEmpty onClick={onPopoverButtonClick} css={styles.control} aria-label={ariaLabel}>
+    <EuiFormControlLayout prepend={prepend} compressed fullWidth>
+      <EuiButtonEmpty
+        onClick={onPopoverButtonClick}
+        css={styles.control}
+        aria-label={ariaLabel}
+        aria-expanded={isPopoverOpen}
+      >
         {inputDisplay}
+        <EuiIcon
+          type="chevronSingleDown"
+          aria-hidden="true"
+          css={styles.arrow}
+          data-test-subj="mlMultiSuperSelectArrow"
+        />
       </EuiButtonEmpty>
     </EuiFormControlLayout>
   );

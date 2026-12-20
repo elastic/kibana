@@ -6,6 +6,7 @@
  */
 import React, { useState } from 'react';
 import { render, act, fireEvent, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
 import { SelectSeverity, SelectSeverityUI } from './select_severity';
 import type { SeverityOption } from '../../../explorer/hooks/use_severity_options';
@@ -77,14 +78,24 @@ describe('SelectSeverity', () => {
     expect(getByTestId('mlAnomalySeverityThresholdControls')).toBeInTheDocument();
   });
 
-  it('opens popover when clicked', () => {
-    const { getByTestId, getAllByRole } = render(<SelectSeverity />);
+  it('opens the severity options from the keyboard', async () => {
+    const user = userEvent.setup();
+    const { getByRole, findAllByRole } = render(<SelectSeverity />);
+    const button = getByRole('button', { name: 'Anomaly score' });
+    button.focus();
+    await user.keyboard('{Enter}');
+    expect(await findAllByRole('option')).toHaveLength(mockSeverityOptions.length);
+  });
 
-    // Click the button inside the control to open popover
-    const control = getByTestId('mlAnomalySeverityThresholdControls');
-    const button = control.querySelector('button');
-    expect(button).toBeInTheDocument();
-    fireEvent.click(button!);
+  it('opens the popover from the arrow in the Multiple button', () => {
+    const { getByRole, getByTestId, getAllByRole } = render(<SelectSeverity />);
+    const button = getByRole('button', { name: 'Anomaly score' });
+    expect(button).toHaveTextContent('Multiple');
+    expect(button).toHaveStyle('inline-size: 100%');
+    const arrow = getByTestId('mlMultiSuperSelectArrow');
+    expect(button).toContainElement(arrow);
+    expect(arrow).toHaveAttribute('data-euiicon-type', 'chevronSingleDown');
+    fireEvent.click(arrow);
 
     // Should show the selectable options with threshold ranges
     expect(getAllByRole('option').map((option) => option.textContent)).toEqual([
