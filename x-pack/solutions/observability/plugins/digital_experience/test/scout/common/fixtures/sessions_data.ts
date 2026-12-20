@@ -248,9 +248,9 @@ export const ingestSessionsData = async (esClient: EsClient, kbnClient: KbnClien
         kind: 'Client',
         name: 'POST',
         duration: 50000000,
-        resource: {
-          attributes: { 'service.name': SESSIONS_APP, 'telemetry.sdk.language': 'webjs' },
-        },
+        // No `telemetry.sdk.language`, like the raw events: with it, the summaries task would
+        // summarize this span too, and write a second `dx-session-01` summary.
+        resource: { attributes: { 'service.name': SESSIONS_APP } },
         attributes: {
           'session.id': DETAILED_SESSION.id,
           'http.request.method': 'POST',

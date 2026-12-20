@@ -16,9 +16,9 @@ import {
   useGeneratedHtmlId,
   EuiFlyout,
   EuiFlyoutHeader,
-  EuiFlyoutBody,
   EuiTitle,
   EuiLink,
+  useEuiTheme,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { getEbtProps } from '@kbn/ebt-click';
@@ -51,6 +51,7 @@ const traceTitle = ({ url, method, title }: TraceSource) => {
 
 export const useTraceFlyout = () => {
   const titleId = useGeneratedHtmlId({ prefix: 'traceTitle' });
+  const { euiTheme } = useEuiTheme();
   const { apmShared } = useKibanaServices();
   const [selected, setSelected] = useState<{
     traceId: string;
@@ -157,18 +158,32 @@ export const useTraceFlyout = () => {
           </EuiLink>
         </EuiFlexGroup>
       </EuiFlyoutHeader>
-      <EuiFlyoutBody>
+      {/*
+        The waterfall scrolls its own rows, so it takes the height left under the header. An
+        EuiFlyoutBody would scroll instead, and the rows past the first screen would not render.
+      */}
+      <div
+        css={{
+          display: 'flex',
+          flexDirection: 'column',
+          flex: '1 1 auto',
+          minHeight: 0,
+          padding: euiTheme.size.l,
+        }}
+        data-test-subj="digitalExperienceTraceFlyoutBody"
+      >
         <apmShared.TraceWaterfallWithFetching
           traceId={selected.traceId}
           rangeFrom={selected.rangeFrom}
           rangeTo={selected.rangeTo}
+          scrollStrategy="parent"
           ebt={{
             row: { element: TRACE_WATERFALL_EBT_ELEMENTS.FLYOUT_WATERFALL_ROW },
             errorBadge: { element: TRACE_WATERFALL_EBT_ELEMENTS.FLYOUT_WATERFALL_ERROR_BADGE },
             serviceBadge: { element: TRACE_WATERFALL_EBT_ELEMENTS.FLYOUT_WATERFALL_SERVICE_BADGE },
           }}
         />
-      </EuiFlyoutBody>
+      </div>
     </EuiFlyout>
   );
   return { traceAction, flyout };

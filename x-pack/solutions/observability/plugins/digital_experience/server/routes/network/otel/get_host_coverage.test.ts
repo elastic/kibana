@@ -7,7 +7,7 @@
 
 import { LOCAL_INDICES, resolveIndices } from '../../../../common/indices';
 import { createTracedEsClientMock } from '../../../lib/create_digital_experience_traced_es_client.test_helpers';
-import { getHostCoverage } from './get_host_coverage';
+import { MAX_BACKEND_CHECKED_PAGES, PAGE_SIZE, getHostCoverage } from './get_host_coverage';
 
 const params = { indices: LOCAL_INDICES, serviceName: 'shop', start: 10, end: 20 };
 describe('getHostCoverage', () => {
@@ -62,5 +62,35 @@ describe('getHostCoverage', () => {
       '*:traces-*.otel-*',
       '*:traces-apm*,eu-west:custom-traces-*',
     ]);
+  });
+  it('stops looking for backend spans after a bounded number of pages, keeping every trace counted', async () => {
+    const { client, esClient } = createTracedEsClientMock();
+    const page = Array.from({ length: PAGE_SIZE }, (_, trace) => ({
+      key: { trace: `t${trace}`, url: 'https://shop.example/cart' },
+      doc_count: 1,
+    }));
+    const pages = MAX_BACKEND_CHECKED_PAGES + 2;
+    let browserSearches = 0;
+    let backendSearches = 0;
+    client.search.mockImplementation((async (request: { aggs?: Record<string, unknown> }) => {
+      if (request.aggs && 'pairs' in request.aggs) {
+        browserSearches++;
+        // Full pages carry on to the next; the last one is short.
+        const buckets = browserSearches < pages ? page : page.slice(0, 1);
+        return { aggregations: { pairs: { buckets, after_key: { trace: 't', url: 'u' } } } };
+      }
+      backendSearches++;
+      return { aggregations: { traces: { buckets: [] } } };
+    }) as never);
+    await expect(getHostCoverage({ esClient, ...params }, 'traces-*')).resolves.toEqual([
+      {
+        host: 'shop.example',
+        checked: MAX_BACKEND_CHECKED_PAGES * PAGE_SIZE,
+        reached: 0,
+        unchecked: PAGE_SIZE + 1,
+      },
+    ]);
+    expect(browserSearches).toBe(pages);
+    expect(backendSearches).toBe(MAX_BACKEND_CHECKED_PAGES);
   });
 });

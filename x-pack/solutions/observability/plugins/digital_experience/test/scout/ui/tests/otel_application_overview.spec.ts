@@ -210,15 +210,41 @@ test.describe(
       const index = 'traces-apm-dx183';
       const id = 'dx-checkout-backend';
       const traceId = '00000000000000000000000000000a05';
+      // More spans than the flyout shows at once, to check that the rest render when it scrolls.
+      const spanIds = Array.from({ length: 60 }, (_, span) => `dx-checkout-span-${span}`);
       const cleanup = () =>
         esClient.deleteByQuery({
           index,
-          query: { ids: { values: [id] } },
+          query: { ids: { values: [id, ...spanIds] } },
           ignore_unavailable: true,
           refresh: true,
         });
       await cleanup();
       try {
+        await esClient.bulk({
+          index,
+          refresh: 'wait_for',
+          operations: spanIds.flatMap((spanDocId, span) => [
+            { create: { _id: spanDocId } },
+            {
+              '@timestamp': '2021-01-18T12:32:30.011Z',
+              trace: { id: traceId },
+              processor: { event: 'span', name: 'span' },
+              span: {
+                id: (0xd00 + span).toString(16).padStart(16, '0'),
+                name: `Query ${span}`,
+                type: 'db',
+                subtype: 'postgresql',
+                duration: { us: 100 },
+              },
+              transaction: { id: '0000000000000c05' },
+              parent: { id: '0000000000000c05' },
+              event: { outcome: 'success' },
+              service: { name: 'checkout-api' },
+              agent: { name: 'nodejs', version: '4.0.0' },
+            },
+          ]),
+        });
         await esClient.create({
           index,
           id,
@@ -261,6 +287,15 @@ test.describe(
         await page.setViewportSize({ width: 390, height: 844 });
         await expect(flyout.getByTestId('waterfall')).toContainText('Checkout handler');
         await expect(flyout.getByTestId('digitalExperienceCopyTraceId')).toBeVisible();
+        // The flyout scrolls the waterfall, not its body, so rows past the first screen render.
+        const waterfall = flyout.getByTestId('waterfall');
+        await expect(waterfall.getByText('Query 59')).toBeHidden();
+        await waterfall.getByText('Query 0').hover();
+        // The rows measure as they render, so the list grows under the wheel: scroll until the end.
+        await expect(async () => {
+          await page.mouse.wheel(0, 2000);
+          await expect(waterfall.getByText('Query 59')).toBeVisible({ timeout: 1000 });
+        }).toPass();
         await page.keyboard.press('Escape');
         await expect(flyout).toBeHidden();
         await expect(trigger).toBeFocused();

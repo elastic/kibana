@@ -14,7 +14,13 @@ import type { ApplicationSearch } from '../../application_tab_route';
 import { httpRequestsSearch } from './search_requests';
 import { onCluster } from './with_backend_spans';
 
-const PAGE_SIZE = 20000;
+export const PAGE_SIZE = 20000;
+/**
+ * The pages whose traces are looked for in the backend indices, each a search over the whole range.
+ * Past them the traces are counted as unchecked, so a busy application costs a bounded number of
+ * backend searches while its hosts and denominators stay complete.
+ */
+export const MAX_BACKEND_CHECKED_PAGES = 10;
 
 /** Count each trace once per host across all filtered requests, independently of the top URLs. */
 export const getHostCoverage = async (
@@ -22,6 +28,7 @@ export const getHostCoverage = async (
   backendIndices: string
 ): Promise<HostTraceCoverage[]> => {
   const hosts = new Map<string, HostTraceCoverage>();
+  let checkedPages = 0;
   const { query, aggs, ...defaults } = httpRequestsSearch(params);
   for (const index of params.indices.traces.split(',')) {
     const cluster = clusterOfIndex(index);
@@ -54,15 +61,16 @@ export const getHostCoverage = async (
       }
       if (!pairs.buckets.length) break;
       const traceIds = [...new Set(pairs.buckets.map(({ key }) => String(key.trace)))];
-      const backend = indices
-        ? await getBackendTraces({
-            esClient,
-            indices,
-            traceIds,
-            start: params.start,
-            end: params.end,
-          })
-        : undefined;
+      const backend =
+        indices && checkedPages++ < MAX_BACKEND_CHECKED_PAGES
+          ? await getBackendTraces({
+              esClient,
+              indices,
+              traceIds,
+              start: params.start,
+              end: params.end,
+            })
+          : undefined;
       for (const { key } of pairs.buckets) {
         const trace = String(key.trace);
         if (trace !== lastTrace) {
