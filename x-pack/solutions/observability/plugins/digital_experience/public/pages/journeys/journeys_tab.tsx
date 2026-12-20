@@ -64,6 +64,7 @@ import {
   journeyColumnTitle,
   journeyNodeBadges,
   describeJourneyNode,
+  journeyMoves,
   journeyNeighbors,
   toJourneyChart,
   type JourneyNeighbor,
@@ -384,6 +385,10 @@ export function JourneysTab({ serviceName }: { serviceName: string }) {
         : undefined,
     [journey.response, direction, hasAnchor, badges]
   );
+  const moves = useMemo(
+    () => (journey.response ? journeyMoves(journey.response, direction) : []),
+    [journey.response, direction]
+  );
 
   const columnTitleOf = useCallback(
     (offset: number) => journeyColumnTitle(offset, { direction, hasAnchor }),
@@ -563,21 +568,21 @@ export function JourneysTab({ serviceName }: { serviceName: string }) {
           </EuiPanel>
         </>
       )}
-      {signals.response &&
-        journey.response &&
-        journey.response.sessions > 0 &&
-        (signals.response.problemPaths.length > 0 ||
-          signals.response.slowTransitions.length > 0) && (
-          <>
-            <EuiSpacer size="m" />
-            <JourneyInsights
-              problemPaths={signals.response.problemPaths}
-              slowTransitions={signals.response.slowTransitions}
-              describe={describeNode}
-              onNarrow={narrowTo}
-            />
-          </>
-        )}
+      {journey.response && journey.response.sessions > 0 && (
+        <>
+          <EuiSpacer size="m" />
+          <JourneyInsights
+            problemPaths={signals.response?.problemPaths}
+            slowTransitions={signals.response?.slowTransitions}
+            isLoadingSignals={signals.isLoading && !signals.response}
+            moves={moves}
+            direction={direction}
+            columnTitleOf={columnTitleOf}
+            describe={describeNode}
+            onNarrow={narrowTo}
+          />
+        </>
+      )}
       {selected && (
         <JourneyStepFlyout
           serviceName={serviceName}

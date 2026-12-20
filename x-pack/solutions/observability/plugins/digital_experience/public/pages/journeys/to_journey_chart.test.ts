@@ -12,7 +12,9 @@ import {
 } from '../../../common/journeys';
 import {
   describeJourneyNode,
+  isBoundaryMove,
   journeyColumnTitle,
+  journeyMoves,
   journeyNeighbors,
   journeyNodeBadges,
   journeyStepLabels,
@@ -274,5 +276,122 @@ describe('journeyNeighbors', () => {
       before: [{ node: { offset: 0, id: 'page:/cart' }, sessions: 1 }],
       after: [],
     });
+  });
+});
+
+describe('journeyMoves', () => {
+  const node = (id: string, sessions: number) => ({ id, sessions });
+  const movesOf = (moves: ReturnType<typeof journeyMoves>) =>
+    moves.map(({ source, target, sessions, stepSessions }) => [
+      `${source.offset}:${source.id}`,
+      `${target.offset}:${target.id}`,
+      sessions,
+      stepSessions,
+    ]);
+
+  it('lists the moves nearest the start first, each with the sessions of the step it went on from', () => {
+    const moves = journeyMoves(
+      {
+        columns: [
+          { offset: 0, sessions: 10, nodes: [node('page:/cart', 10)] },
+          {
+            offset: 1,
+            sessions: 10,
+            nodes: [node('page:/checkout', 6), node(JOURNEY_EXIT_NODE_ID, 4)],
+          },
+          {
+            offset: 2,
+            sessions: 6,
+            nodes: [node('page:/done', 5), node(JOURNEY_EXIT_NODE_ID, 1)],
+          },
+        ],
+        links: [
+          {
+            sourceColumn: 1,
+            source: 'page:/checkout',
+            targetColumn: 2,
+            target: 'page:/done',
+            sessions: 5,
+          },
+          {
+            sourceColumn: 0,
+            source: 'page:/cart',
+            targetColumn: 1,
+            target: JOURNEY_EXIT_NODE_ID,
+            sessions: 4,
+          },
+          {
+            sourceColumn: 0,
+            source: 'page:/cart',
+            targetColumn: 1,
+            target: 'page:/checkout',
+            sessions: 6,
+          },
+          {
+            sourceColumn: 1,
+            source: 'page:/checkout',
+            targetColumn: 2,
+            target: JOURNEY_EXIT_NODE_ID,
+            sessions: 1,
+          },
+        ],
+      },
+      'startsWith'
+    );
+
+    expect(movesOf(moves)).toEqual([
+      ['0:page:/cart', '1:page:/checkout', 6, 10],
+      ['0:page:/cart', `1:${JOURNEY_EXIT_NODE_ID}`, 4, 10],
+      ['1:page:/checkout', '2:page:/done', 5, 6],
+      ['1:page:/checkout', `2:${JOURNEY_EXIT_NODE_ID}`, 1, 6],
+    ]);
+    expect(moves.map(isBoundaryMove)).toEqual([false, true, false, true]);
+  });
+
+  it('gives a move of a journey that ends with a step the sessions of the step it got to', () => {
+    const moves = journeyMoves(
+      {
+        columns: [
+          {
+            offset: -2,
+            sessions: 5,
+            nodes: [node(JOURNEY_ENTRY_NODE_ID, 3), node('page:/', 2)],
+          },
+          { offset: -1, sessions: 5, nodes: [node('page:/search', 5)] },
+          { offset: 0, sessions: 8, nodes: [node('page:/cart', 8)] },
+        ],
+        links: [
+          {
+            sourceColumn: 0,
+            source: JOURNEY_ENTRY_NODE_ID,
+            targetColumn: 1,
+            target: 'page:/search',
+            sessions: 3,
+          },
+          {
+            sourceColumn: 0,
+            source: 'page:/',
+            targetColumn: 1,
+            target: 'page:/search',
+            sessions: 2,
+          },
+          {
+            sourceColumn: 1,
+            source: 'page:/search',
+            targetColumn: 2,
+            target: 'page:/cart',
+            sessions: 5,
+          },
+        ],
+      },
+      'endsWith'
+    );
+
+    expect(movesOf(moves)).toEqual([
+      ['-1:page:/search', '0:page:/cart', 5, 8],
+      [`-2:${JOURNEY_ENTRY_NODE_ID}`, '-1:page:/search', 3, 5],
+      ['-2:page:/', '-1:page:/search', 2, 5],
+    ]);
+    expect(moves.map(isBoundaryMove)).toEqual([false, true, false]);
   });
 });

@@ -9,6 +9,7 @@ import React from 'react';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { createRepositoryClient } from '@kbn/server-route-repository-client';
 import {
+  JOURNEY_EXIT_NODE_ID,
   JOURNEY_MAX_SESSIONS,
   JOURNEY_OTHER_NODE_ID,
   type ApplicationJourneyResponse,
@@ -387,6 +388,11 @@ describe('JourneysTab', () => {
       'Could not load the badges and insights of this journey'
     );
     expect(screen.getByTestId('journeyChart')).toBeInTheDocument();
+    // The transitions come with the journey, so they stay.
+    expect(screen.getByTestId('digitalExperienceJourneysMoves')).toHaveTextContent('/checkout');
+    expect(
+      screen.queryByTestId('digitalExperienceJourneysInsightsTab-problemPaths')
+    ).not.toBeInTheDocument();
 
     respondWith(JOURNEY);
     fireEvent.click(screen.getByTestId('digitalExperienceJourneysSignalsRetry'));
@@ -502,6 +508,64 @@ describe('JourneysTab', () => {
     await waitFor(() =>
       expect(new URLSearchParams(history.location.search).get('journeyThrough')).toBe(
         '[[1,"page:/checkout"],[2,"click:#pay"]]'
+      )
+    );
+  });
+
+  it('lists every transition of the chart, filters them, and narrows the journey to one', async () => {
+    respondWith({
+      ...JOURNEY,
+      columns: [
+        JOURNEY.columns[0],
+        {
+          ...JOURNEY.columns[1],
+          sessions: 3,
+          nodes: [
+            ...JOURNEY.columns[1].nodes,
+            { id: JOURNEY_EXIT_NODE_ID, sessions: 1, boundary: 'exit' },
+          ],
+        },
+      ],
+      links: [
+        ...JOURNEY.links,
+        {
+          sourceColumn: 0,
+          source: 'page:/cart',
+          targetColumn: 1,
+          target: JOURNEY_EXIT_NODE_ID,
+          sessions: 1,
+        },
+      ],
+    });
+    const history = renderJourneys(`&journeyAnchor=${encodeURIComponent('page:/cart')}`);
+
+    fireEvent.click(await screen.findByTestId('digitalExperienceJourneysInsightsTab-moves'));
+
+    const rowsText = () =>
+      screen
+        .queryAllByTestId('digitalExperienceJourneysMoveRow')
+        .map((row) => row.textContent ?? '');
+    expect(rowsText()).toEqual([
+      expect.stringMatching(/Start → 1 step after.*\/cart.*\/checkout.*2.*66\.7%/),
+      expect.stringMatching(/Start → 1 step after.*\/cart.*Session ended.*1.*33\.3%/),
+    ]);
+
+    fireEvent.click(screen.getByTestId('digitalExperienceJourneysMovesBoundaryOnly'));
+    expect(rowsText()).toEqual([expect.stringContaining('Session ended')]);
+
+    fireEvent.click(screen.getByTestId('digitalExperienceJourneysMovesBoundaryOnly'));
+    fireEvent.change(screen.getByTestId('digitalExperienceJourneysMovesSearch'), {
+      target: { value: 'checkout' },
+    });
+    expect(rowsText()).toEqual([expect.stringContaining('/checkout')]);
+
+    fireEvent.click(
+      within(screen.getByTestId('digitalExperienceJourneysMoveRow')).getByText('66.7%')
+    );
+
+    await waitFor(() =>
+      expect(new URLSearchParams(history.location.search).get('journeyThrough')).toBe(
+        '[[0,"page:/cart"],[1,"page:/checkout"]]'
       )
     );
   });

@@ -355,3 +355,50 @@ export const journeyNeighbors = (
       .sort(bySessions),
   };
 };
+
+/** A move between two nodes of a journey's chart, in time order, as one of its links draws it. */
+export interface JourneyMove {
+  source: JourneyNodeRef;
+  target: JourneyNodeRef;
+  sessions: number;
+  /** The sessions of the node nearer the anchor, of which `sessions` made the move. */
+  stepSessions: number;
+}
+
+/**
+ * Every move of a journey, as its chart's links draw them: the nearest to the anchor first, the
+ * busiest first of those. Its node nearer the anchor is the one sessions went on from in a
+ * journey that starts with it, the one they got to in one that ends with it.
+ */
+export const journeyMoves = (
+  { columns, links }: Pick<ApplicationJourneyResponse, 'columns' | 'links'>,
+  direction: JourneyDirection
+): JourneyMove[] => {
+  const forward = direction === 'startsWith';
+  const sessionsAt = (column: number, id: string): number =>
+    columns[column]?.nodes.find((node) => node.id === id)?.sessions ?? 0;
+  const nearOf = ({ source, target }: JourneyMove): JourneyNodeRef => (forward ? source : target);
+  return links
+    .flatMap(({ sourceColumn, source, targetColumn, target, sessions }): JourneyMove[] => {
+      if (!columns[sourceColumn] || !columns[targetColumn]) {
+        return [];
+      }
+      return [
+        {
+          source: { offset: columns[sourceColumn].offset, id: source },
+          target: { offset: columns[targetColumn].offset, id: target },
+          sessions,
+          stepSessions: forward
+            ? sessionsAt(sourceColumn, source)
+            : sessionsAt(targetColumn, target),
+        },
+      ];
+    })
+    .sort(
+      (a, b) => Math.abs(nearOf(a).offset) - Math.abs(nearOf(b).offset) || b.sessions - a.sessions
+    );
+};
+
+/** Whether sessions ended or started with a move: it went to an exit, or came from an entry. */
+export const isBoundaryMove = ({ source, target }: JourneyMove): boolean =>
+  target.id === JOURNEY_EXIT_NODE_ID || source.id === JOURNEY_ENTRY_NODE_ID;
