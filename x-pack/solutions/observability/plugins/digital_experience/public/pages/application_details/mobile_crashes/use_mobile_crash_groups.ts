@@ -27,7 +27,7 @@ export const useMobileCrashGroups = (
   kind: CrashGroupKind = 'crashes'
 ): MobileCrashGroupsState => {
   const apiClient = useApiClient();
-  const { toQuery, key } = useMobileFiltersQuery();
+  const { toQuery, key } = useMobileFiltersQuery({ tab: 'crashes' });
   // The URL's params, not the times they resolve to, so a refresh resolves "now" again.
   const paramsKey = JSON.stringify([serviceName, kind, key]);
 

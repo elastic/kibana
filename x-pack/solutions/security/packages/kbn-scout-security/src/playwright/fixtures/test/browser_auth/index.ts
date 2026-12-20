@@ -51,6 +51,7 @@ export interface SecurityBrowserAuthFixture extends BrowserAuthFixture {
   loginAsT1Analyst: () => Promise<void>;
   loginAsT2Analyst: () => Promise<void>;
   loginAsT3Analyst: () => Promise<void>;
+  loginAsThreatIntelligenceAnalyst: () => Promise<void>;
   loginAsSecurityRole: (roleName: string) => Promise<void>;
 }
 
@@ -114,6 +115,8 @@ export const securityBrowserAuthFixture = mergeTests(
     const loginAsT1Analyst = () => loginAsSecurityRole('t1_analyst');
     const loginAsT2Analyst = () => loginAsSecurityRole('t2_analyst');
     const loginAsT3Analyst = () => loginAsSecurityRole('t3_analyst');
+    const loginAsThreatIntelligenceAnalyst = () =>
+      loginAsSecurityRole('threat_intelligence_analyst');
 
     await use({
       ...browserAuth,
@@ -127,6 +130,7 @@ export const securityBrowserAuthFixture = mergeTests(
       loginAsT1Analyst,
       loginAsT2Analyst,
       loginAsT3Analyst,
+      loginAsThreatIntelligenceAnalyst,
       loginAsSecurityRole,
     });
   },

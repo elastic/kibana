@@ -60,6 +60,18 @@ export {
   type DataParseJsonStepOutputSchema,
 } from './data_parse_json_step';
 export {
+  DataParseXmlStepTypeId,
+  dataParseXmlStepCommonDefinition,
+  type DataParseXmlStepInputSchema,
+  type DataParseXmlStepOutputSchema,
+} from './data_parse_xml_step';
+export {
+  DataParseYamlStepTypeId,
+  dataParseYamlStepCommonDefinition,
+  type DataParseYamlStepInputSchema,
+  type DataParseYamlStepOutputSchema,
+} from './data_parse_yaml_step';
+export {
   DataStringifyJsonStepTypeId,
   dataStringifyJsonStepCommonDefinition,
   type DataStringifyJsonStepInputSchema,

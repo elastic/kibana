@@ -8,7 +8,6 @@
 import { findSLOGroupsParamsSchema } from '@kbn/slo-schema';
 import { FindSLOGroups } from '../services';
 import { createSloServerRoute } from './utils/create_slo_server_route';
-import { assertPlatinumLicense } from './utils/assert_platinum_license';
 
 export const findSLOGroupsRoute = createSloServerRoute({
   endpoint: 'GET /internal/observability/slos/_groups',
@@ -19,8 +18,7 @@ export const findSLOGroupsRoute = createSloServerRoute({
     },
   },
   params: findSLOGroupsParamsSchema,
-  handler: async ({ request, logger, params, plugins, getScopedClients }) => {
-    await assertPlatinumLicense(plugins);
+  handler: async ({ request, logger, params, getScopedClients }) => {
     const { scopedClusterClient, spaceId, settingsRepository } = await getScopedClients({
       request,
       logger,

@@ -109,8 +109,12 @@ toc:
           - file: connectors-kibana/censys-action-type.md
           - file: connectors-kibana/cisco-duo-action-type.md
           - file: connectors-kibana/cisco-fmc-action-type.md
+          - file: connectors-kibana/cisco-ftd-action-type.md
           - file: connectors-kibana/cisco-ise-action-type.md
+          - file: connectors-kibana/cisco-secure-access-action-type.md
+          - file: connectors-kibana/cloudflare-action-type.md
           - file: connectors-kibana/confluence-cloud-action-type.md
+          - file: connectors-kibana/cortex-xdr-action-type.md
           - file: connectors-kibana/crowdstrike2-action-type.md
           - file: connectors-kibana/databricks-action-type.md
           - file: connectors-kibana/datadog-action-type.md
@@ -147,12 +151,14 @@ toc:
           - file: connectors-kibana/microsoft-defender-xdr-action-type.md
           - file: connectors-kibana/microsoft-defender-for-endpoint-action-type.md
           - file: connectors-kibana/microsoft-entra-id-action-type.md
+          - file: connectors-kibana/microsoft-graph-action-type.md
           - file: connectors-kibana/microsoft-sql-server-action-type.md
           - file: connectors-kibana/microsoft-teams-action-type.md
           - file: connectors-kibana/monday-com-action-type.md
           - file: connectors-kibana/misp-action-type.md
           - file: connectors-kibana/mongodb-action-type.md
           - file: connectors-kibana/mysql-action-type.md
+          - file: connectors-kibana/netskope-action-type.md
           - file: connectors-kibana/new-relic-action-type.md
           - file: connectors-kibana/notion-action-type.md
           - file: connectors-kibana/okta-action-type.md
@@ -181,7 +187,9 @@ toc:
           - file: connectors-kibana/solarwinds-platform-action-type.md
           - file: connectors-kibana/sophos-central-action-type.md
           - file: connectors-kibana/sublime-security-action-type.md
+          - file: connectors-kibana/supabase-action-type.md
           - file: connectors-kibana/tavily-action-type.md
+          - file: connectors-kibana/tenable-vm-action-type.md
           - file: connectors-kibana/threatq-action-type.md
           - file: connectors-kibana/trello-action-type.md
           - file: connectors-kibana/trend-vision-one-action-type.md

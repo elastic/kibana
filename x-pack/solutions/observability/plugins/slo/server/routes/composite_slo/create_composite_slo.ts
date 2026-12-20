@@ -23,16 +23,14 @@ export const createCompositeSLORoute = createCompositeSloServerRoute({
   responses: {
     200: { description: 'Successful request', body: () => createCompositeSLOResponseSchema },
   },
-  handler: async ({ context, params, logger, request, getScopedClients }) => {
-    const core = await context.core;
-
-    const { scopedClusterClient, repository, compositeRepository, spaceId, telemetry } =
+  handler: async ({ params, logger, request, getScopedClients }) => {
+    const { scopedClusterClient, repository, compositeRepository, spaceId, telemetry, username } =
       await getScopedClients({
         request,
         logger,
       });
 
-    const userId = core.security.authc.getCurrentUser()?.username ?? 'unknown';
+    const userId = username ?? 'unknown';
 
     const burnRatesClient = new DefaultBurnRatesClient(scopedClusterClient.asCurrentUser);
     const summaryClient = new DefaultSummaryClient(

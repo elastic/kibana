@@ -268,8 +268,6 @@ export const AgentForm: React.FC<AgentFormProps> = ({ editingAgentId, onDelete }
         }),
         content: (
           <AgentSettingsTab
-            control={control}
-            formState={formState}
             isCreateMode={isCreateMode}
             isFormDisabled={isFormDisabled || !canEditAgent}
             canChangeAccessControl={
@@ -372,7 +370,6 @@ export const AgentForm: React.FC<AgentFormProps> = ({ editingAgentId, onDelete }
     ],
     [
       control,
-      formState,
       isCreateMode,
       isFormDisabled,
       canEditAgent,

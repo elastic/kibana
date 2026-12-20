@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { i18n } from '@kbn/i18n';
 import { lazySchema, z } from '@kbn/zod/v4';
 import { convertLegacyFieldsToJsonSchema } from './lib/field_conversion';
 import { BaseEventSchema } from './schema/common/base_event';
@@ -14,11 +15,11 @@ import { JsonModelSchema } from './schema/common/json_model_schema';
 import { isSchemaValuedAdditionalProperties } from './schema/common/json_model_shape_schema';
 import { TriggerSchema } from './schema/triggers';
 import { AlertEventSchema } from './schema/triggers/alert_trigger_schema';
+import { validateFormTriggers } from './schema/triggers/form_trigger_schema';
 import {
   isManualTrigger,
   LegacyWorkflowInputSchema,
 } from './schema/triggers/manual_trigger_schema';
-import { validatePageTriggers } from './schema/triggers/page_trigger_schema';
 import {
   CONNECTOR_ID_MAX_LENGTH,
   IF_CONDITION_MAX_LENGTH,
@@ -299,15 +300,27 @@ export const MaxStepSizePropSchema = z.object({
 });
 export type MaxStepSizeProp = z.infer<typeof MaxStepSizePropSchema>;
 
-export const MaxIterationsObjectSchema = z.object({
-  limit: z.number().int().positive(),
-  'on-limit': z.enum(['continue', 'fail']),
-});
+export const MaxIterationsObjectSchema = lazySchema(() =>
+  z
+    .object({
+      limit: z.number().int().positive(),
+      'on-limit': z.enum(['continue', 'fail']),
+    })
+    .meta({
+      workflowForm: {
+        label: i18n.translate('workflows.spec.maxIterations.limitAndBehaviorLabel', {
+          defaultMessage: 'Limit + behavior',
+        }),
+      },
+    })
+);
 
-export const MaxIterationsSchema = z.union([
-  z.number().int().positive(),
-  MaxIterationsObjectSchema,
-]);
+// The engine reads loop caps exactly as typed, so the form must not offer references for them.
+export const MaxIterationsSchema = lazySchema(() =>
+  z
+    .union([z.number().int().positive(), MaxIterationsObjectSchema])
+    .meta({ workflowForm: { templatable: false } })
+);
 export type MaxIterations = z.infer<typeof MaxIterationsSchema>;
 
 export const DEFAULT_LOOP_MAX_ITERATIONS = 2000;
@@ -674,11 +687,20 @@ export const WaitForApprovalStepSchema = BaseStepSchema.extend({
   .merge(StepWithOnFailureSchema);
 export type WaitForApprovalStep = z.infer<typeof WaitForApprovalStepSchema>;
 
-export const DataSetStepInputSchema = z
-  .record(z.string(), z.unknown())
-  .describe(
-    'Key-value pairs where keys are variable names and values are the data to store. Values support Liquid expressions. Access via {{ variables.key_name }}'
-  );
+export const DataSetStepInputSchema = lazySchema(() =>
+  z
+    .record(z.string(), z.unknown())
+    .describe(
+      'Key-value pairs where keys are variable names and values are the data to store. Values support Liquid expressions. Access via {{ variables.key_name }}'
+    )
+    .meta({
+      workflowForm: {
+        label: i18n.translate('workflows.spec.dataSet.variablesLabel', {
+          defaultMessage: 'Variables',
+        }),
+      },
+    })
+);
 export const DataSetStepSchema = lazySchema(() =>
   BaseStepSchema.extend({
     type: z.literal('data.set').describe('Set variables in the workflow context'),
@@ -1616,7 +1638,7 @@ function normalizeFieldsToJsonSchema(value: unknown): z.infer<typeof JsonModelSc
 
 export const WorkflowSchema = lazySchema(() =>
   WorkflowSchemaBase.extend({
-    triggers: z.array(TriggerSchema).min(1).superRefine(validatePageTriggers),
+    triggers: z.array(TriggerSchema).min(1).superRefine(validateFormTriggers),
   }).transform((data) => {
     const normalizedOutputs = normalizeFieldsToJsonSchema(data.outputs);
 
@@ -1861,8 +1883,8 @@ export const WorkflowContextSchema = lazySchema(() =>
      * event.input values at execution time.
      */
     inputs: z.record(z.string(), z.unknown()).optional(),
-    /** A page run's submitted values (`triggers[type=page].inputs`). Untrusted, so apart from `inputs`. */
-    page: z.object({ inputs: z.record(z.string(), z.unknown()).optional() }).optional(),
+    /** A form run's submitted values (`triggers[type=form].inputs`). Untrusted, so apart from `inputs`. */
+    form: z.object({ inputs: z.record(z.string(), z.unknown()).optional() }).optional(),
     event: AlertEventSchema.optional(),
     execution: WorkflowExecutionContextSchema,
     workflow: WorkflowDataContextSchema,
@@ -1892,9 +1914,9 @@ export const WorkflowContextSchema = lazySchema(() =>
 );
 export type WorkflowContext = z.infer<typeof WorkflowContextSchema>;
 
-// `page` exists only for a workflow with a page trigger, so the dynamic schema adds it back then.
+// `form` exists only for a workflow with a form trigger, so the dynamic schema adds it back then.
 export const DynamicWorkflowContextSchema = lazySchema(() =>
-  WorkflowContextSchema.omit({ page: true }).extend({
+  WorkflowContextSchema.omit({ form: true }).extend({
     // overriding record with object to avoid type mismatch when
     // extending with actual inputs, outputs and consts of different types
     inputs: z.object({}),

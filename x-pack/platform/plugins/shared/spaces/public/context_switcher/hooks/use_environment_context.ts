@@ -4,12 +4,10 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
-
 import { useEffect, useMemo, useState } from 'react';
 
 import type { CloudStart } from '@kbn/cloud-plugin/public';
 import type {
-  ActionConfig,
   ContextSwitcherEnvironmentConfig,
   LinksListItem,
 } from '@kbn/context-switcher-components';
@@ -58,13 +56,15 @@ export const useEnvironmentContext = ({
     if (!cloud || (!isCloud && !isServerless)) return undefined;
 
     const environmentType = isServerless ? 'project' : 'deployment';
+    const isProject = environmentType === 'project';
     const name = environmentName || FALLBACK_ENVIRONMENT_NAME[environmentType];
     const submenuItems: LinksListItem[] = [];
+    const submenuFooterAction: Array<LinksListItem | null> = [];
 
     if (cloud.deploymentUrl) {
       submenuItems.push({
         id: 'manage',
-        label: isServerless
+        label: isProject
           ? i18n.translate('xpack.spaces.contextSwitcher.manageProject', {
               defaultMessage: 'Manage this project',
             })
@@ -76,26 +76,11 @@ export const useEnvironmentContext = ({
       });
     }
 
-    const allUrl = isServerless ? cloud.projectsUrl : cloud.deploymentsUrl;
-
-    if (allUrl) {
-      submenuItems.push({
-        id: 'viewAll',
-        label: isServerless
-          ? i18n.translate('xpack.spaces.contextSwitcher.viewAllProjects', {
-              defaultMessage: 'View all projects',
-            })
-          : i18n.translate('xpack.spaces.contextSwitcher.viewAllDeployments', {
-              defaultMessage: 'View all deployments',
-            }),
-        href: allUrl,
-        iconType: 'grid',
-      });
-    }
-
-    const isProject = environmentType === 'project';
-    const createUrl = isProject ? cloud.createProjectUrl : cloud.createDeploymentUrl;
-    const createLabel = isProject
+    const allEnvironmentResourcesUrl = isProject ? cloud.projectsUrl : cloud.deploymentsUrl;
+    const createEnvironmentResourceUrl = isProject
+      ? cloud.createProjectUrl
+      : cloud.createDeploymentUrl;
+    const createEnvironmentResourceLabel = isProject
       ? i18n.translate('xpack.spaces.contextSwitcher.createProjectLabel', {
           defaultMessage: 'Create project',
         })
@@ -103,14 +88,39 @@ export const useEnvironmentContext = ({
           defaultMessage: 'Create deployment',
         });
 
-    const submenuFooterAction: ActionConfig | undefined = createUrl
-      ? {
-          id: isProject ? 'createProject' : 'createDeployment',
-          label: createLabel,
-          href: createUrl,
-        }
-      : undefined;
+    submenuFooterAction.push(
+      allEnvironmentResourcesUrl
+        ? {
+            id: 'viewAll',
+            label: isProject
+              ? i18n.translate('xpack.spaces.contextSwitcher.viewAllProjects', {
+                  defaultMessage: 'View all projects',
+                })
+              : i18n.translate('xpack.spaces.contextSwitcher.viewAllDeployments', {
+                  defaultMessage: 'View all deployments',
+                }),
+            href: allEnvironmentResourcesUrl,
+            iconType: 'grid',
+          }
+        : null
+    );
 
-    return { environmentType, name, submenuItems, submenuFooterAction };
+    submenuFooterAction.push(
+      createEnvironmentResourceUrl
+        ? {
+            id: isProject ? 'createProject' : 'createDeployment',
+            label: createEnvironmentResourceLabel,
+            href: createEnvironmentResourceUrl,
+            iconType: 'plus',
+          }
+        : null
+    );
+
+    return {
+      environmentType,
+      name,
+      submenuItems,
+      submenuFooterAction: submenuFooterAction.filter(Boolean) as LinksListItem[],
+    };
   }, [cloud, environmentName, isCloud, isServerless]);
 };

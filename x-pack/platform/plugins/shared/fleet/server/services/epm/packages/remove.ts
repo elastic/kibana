@@ -346,9 +346,21 @@ async function bulkDeleteSavedObjects(
   }
 }
 
+// Only the ILM policies are checked against the package that deletes them, so the other asset
+// types do not need the name.
+const requirePackageName = (pkgName: string | undefined, installedObject: EsAssetReference) => {
+  if (!pkgName) {
+    throw new FleetError(
+      `Cannot delete ${installedObject.type} ${installedObject.id} without the name of its package`
+    );
+  }
+  return pkgName;
+};
+
 export const deleteESAsset = async (
   installedObject: EsAssetReference,
-  esClient: ElasticsearchClient
+  esClient: ElasticsearchClient,
+  pkgName?: string
 ): Promise<void> => {
   const { id, type } = installedObject;
   const assetType = type as AssetType;
@@ -361,9 +373,9 @@ export const deleteESAsset = async (
   } else if (assetType === ElasticsearchAssetType.transform) {
     return deleteTransforms(esClient, [id], true);
   } else if (assetType === ElasticsearchAssetType.dataStreamIlmPolicy) {
-    return deleteIlms(esClient, [id]);
+    return deleteIlms(esClient, [id], requirePackageName(pkgName, installedObject));
   } else if (assetType === ElasticsearchAssetType.ilmPolicy) {
-    return deleteIlms(esClient, [id]);
+    return deleteIlms(esClient, [id], requirePackageName(pkgName, installedObject));
   } else if (assetType === ElasticsearchAssetType.mlModel) {
     return deleteMlModel(esClient, [id]);
   } else if (assetType === ElasticsearchAssetType.esqlView) {
@@ -373,9 +385,12 @@ export const deleteESAsset = async (
 
 export const deleteESAssets = (
   installedObjects: EsAssetReference[],
-  esClient: ElasticsearchClient
+  esClient: ElasticsearchClient,
+  pkgName: string
 ): Array<Promise<void>> => {
-  return installedObjects.map((installedObject) => deleteESAsset(installedObject, esClient));
+  return installedObjects.map((installedObject) =>
+    deleteESAsset(installedObject, esClient, pkgName)
+  );
 };
 
 type Tuple = [EsAssetReference[], EsAssetReference[], EsAssetReference[], EsAssetReference[]];
@@ -517,7 +532,7 @@ async function deleteAssets(
 
     // delete the other asset types
     await Promise.all([
-      ...deleteESAssets(otherAssets, esClient),
+      ...deleteESAssets(otherAssets, esClient, name),
       deleteKibanaAssets({
         installedObjects: installedKibana,
         spaceId,
@@ -605,7 +620,8 @@ export async function deleteKibanaSavedObjectsAssets({
 
 export function deleteILMPolicies(
   installedObjects: EsAssetReference[],
-  esClient: ElasticsearchClient
+  esClient: ElasticsearchClient,
+  pkgName: string
 ) {
   const idsToDelete = installedObjects
     .filter(
@@ -614,7 +630,7 @@ export function deleteILMPolicies(
         asset.type === ElasticsearchAssetType.ilmPolicy
     )
     .map((asset) => asset.id);
-  return deleteIlms(esClient, idsToDelete);
+  return deleteIlms(esClient, idsToDelete, pkgName);
 }
 
 export function deleteMLModels(

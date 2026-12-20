@@ -36,5 +36,7 @@ export async function createEsqlSource({
     timeRange,
     esqlVariables,
     timeFieldName,
+    // Discover filters on the dataset of every query it runs.
+    includeDataset: true,
   });
 }
