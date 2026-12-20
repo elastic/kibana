@@ -109,6 +109,7 @@
 **Email security**
 
 - [Abnormal AI](/reference/connectors-kibana/abnormal-security-action-type.md): Investigate email threats, cases, and reported campaigns, remediate threats, and update case status in Abnormal AI.
+- [Mimecast](/reference/connectors-kibana/mimecast-action-type.md): Trace messages, review held mail, remediation incidents, the threat feed, managed URLs, blocked-sender policies, and groups, and release or reject held mail and block URLs and senders in Mimecast.
 - [Sublime Security](/reference/connectors-kibana/sublime-security-action-type.md): Search flagged email, get verdicts, and quarantine, trash, or restore message groups in Sublime Security.
 
 **Network security**
