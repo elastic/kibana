@@ -254,6 +254,31 @@ describe('MobileSessionDetailPage', () => {
     );
   });
 
+  it('says what a cut timeline lists, without promising every issue', () => {
+    jest.mocked(useMobileSession).mockReturnValue({
+      detail: { ...DETAIL, eventsTruncated: true },
+      isLoading: false,
+      isNotFound: false,
+      error: undefined,
+      refresh: jest.fn(),
+    });
+
+    renderPage();
+
+    const notice = screen.getByTestId('digitalExperienceMobileSessionTruncatedNotice');
+    expect(notice).toHaveTextContent('Showing 1,000 events');
+    expect(notice).toHaveTextContent('lists the crashes, ANRs, hangs and errors first');
+    expect(notice).not.toHaveTextContent('every');
+  });
+
+  it('does not show the notice when the timeline is whole', () => {
+    renderPage();
+
+    expect(
+      screen.queryByTestId('digitalExperienceMobileSessionTruncatedNotice')
+    ).not.toBeInTheDocument();
+  });
+
   it('keeps the links, buttons and stack trace of a timeline row out of a button, and opens it on a click', () => {
     const { container } = renderPage();
 

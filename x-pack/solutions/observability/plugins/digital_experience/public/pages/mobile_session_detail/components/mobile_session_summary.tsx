@@ -343,7 +343,7 @@ export function MobileSessionSummaryPanel({
                 <>
                   {i18n.translate('xpack.digitalExperience.mobileSessionDetail.truncatedText', {
                     defaultMessage:
-                      'This session recorded more events than the timeline displays at once. It lists every crash, ANR, hang and error, and the earliest of the other events. ',
+                      'This session recorded more events than the timeline displays at once. It lists the crashes, ANRs, hangs and errors first, then the earliest of the other events. ',
                   })}
                   <EuiLink
                     data-test-subj="digitalExperienceMobileSessionSummaryPanelOpenAllEventsInDiscoverLink"
@@ -362,7 +362,7 @@ export function MobileSessionSummaryPanel({
               ) : (
                 i18n.translate('xpack.digitalExperience.mobileSessionDetail.truncatedTextNoLink', {
                   defaultMessage:
-                    'This session recorded more events than the timeline displays at once. It lists every crash, ANR, hang and error, and the earliest of the other events.',
+                    'This session recorded more events than the timeline displays at once. It lists the crashes, ANRs, hangs and errors first, then the earliest of the other events.',
                 })
               )
             }
