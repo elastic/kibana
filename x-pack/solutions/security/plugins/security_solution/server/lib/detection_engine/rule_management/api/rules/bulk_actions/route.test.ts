@@ -5,8 +5,11 @@
  * 2.0.
  */
 
-import { gapFillStatus } from '@kbn/alerting-plugin/common';
-import { DETECTION_ENGINE_RULES_BULK_ACTION } from '../../../../../../../common/constants';
+import { gapFillStatus, gapReasonType } from '@kbn/alerting-plugin/common';
+import {
+  DETECTION_ENGINE_RULES_BULK_ACTION,
+  EXCLUDED_GAP_REASONS_KEY,
+} from '../../../../../../../common/constants';
 import { mlServicesMock } from '../../../../../machine_learning/mocks';
 import { buildMlAuthz } from '../../../../../machine_learning/authz';
 import {
@@ -1261,6 +1264,39 @@ describe('Perform bulk action route', () => {
           highestPriorityGapFillStatuses: ['unfilled'],
         })
       );
+    });
+
+    it('excludes the gap reasons of the advanced setting, as the rules table does', async () => {
+      const excludedReasons = [gapReasonType.RULE_DISABLED];
+      context.core.uiSettings.client.get.mockResolvedValue(excludedReasons);
+
+      const request = requestMock.create({
+        method: 'patch',
+        path: DETECTION_ENGINE_RULES_BULK_ACTION,
+        body: {
+          ...getBulkDisableRuleActionSchemaMock(),
+          query: '',
+          gaps_range_start: '2025-01-01T00:00:00.000Z',
+          gaps_range_end: '2025-01-02T00:00:00.000Z',
+          gap_fill_statuses: [gapFillStatus.UNFILLED],
+        },
+      });
+
+      await server.inject(request, requestContextMock.convertContext(context));
+
+      expect(context.core.uiSettings.client.get).toHaveBeenCalledWith(EXCLUDED_GAP_REASONS_KEY);
+      expect(clients.rulesClient.getRuleIdsWithGaps).toHaveBeenCalledWith(
+        expect.objectContaining({ excludedReasons })
+      );
+    });
+
+    it('does not read the excluded gap reasons when the request has no gap filter', async () => {
+      await server.inject(
+        getBulkDisableRuleActionRequest(),
+        requestContextMock.convertContext(context)
+      );
+
+      expect(context.core.uiSettings.client.get).not.toHaveBeenCalledWith(EXCLUDED_GAP_REASONS_KEY);
     });
   });
 

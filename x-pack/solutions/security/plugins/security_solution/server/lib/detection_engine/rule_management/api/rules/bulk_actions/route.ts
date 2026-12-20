@@ -6,7 +6,7 @@
  */
 
 import { partition } from 'lodash';
-import type { IKibanaResponse, Logger } from '@kbn/core/server';
+import type { IKibanaResponse, IUiSettingsClient, Logger } from '@kbn/core/server';
 import type { ExceptionListClient } from '@kbn/lists-plugin/server';
 import { ExceptionListTypeEnum } from '@kbn/securitysolution-io-ts-list-types';
 import { AbortError } from '@kbn/kibana-utils-common';
@@ -21,7 +21,10 @@ import { RULES_API_ALL, RULES_API_READ } from '@kbn/security-solution-features/c
 import { SecurityRuleChangeTrackingAction } from '../../../../../../../common/detection_engine/rule_management/rule_change_tracking';
 import { validateRuleResponseActions } from '../../../../../../endpoint/services';
 import { transformAlertToRuleResponseAction } from '../../../../../../../common/detection_engine/transform_actions';
-import type { PerformRulesBulkActionResponse } from '../../../../../../../common/api/detection_engine/rule_management';
+import type {
+  BulkActionType,
+  PerformRulesBulkActionResponse,
+} from '../../../../../../../common/api/detection_engine/rule_management';
 import {
   BulkActionTypeEnum,
   PerformRulesBulkActionRequestBody,
@@ -114,6 +117,24 @@ const validateBulkAction = (
 
   return undefined;
 };
+
+/**
+ * The rules table hides gaps with the reasons of the "excluded gap reasons" advanced setting.
+ * The gap filter and the gap filling of a bulk action must use the same reasons,
+ * so that the action gets the same rules that the user sees in the table.
+ */
+const getExcludedGapReasons = async ({
+  uiSettingsClient,
+  hasGapFilter,
+  action,
+}: {
+  uiSettingsClient: IUiSettingsClient;
+  hasGapFilter: boolean;
+  action: BulkActionType;
+}): Promise<GapReasonType[] | undefined> =>
+  hasGapFilter || action === BulkActionTypeEnum.fill_gaps
+    ? uiSettingsClient.get<GapReasonType[]>(EXCLUDED_GAP_REASONS_KEY)
+    : undefined;
 
 const prepareGapParams = ({
   gapFillStatuses,
@@ -274,6 +295,11 @@ export const performBulkActionRoute = (
             gapsRangeStart: body.gaps_range_start,
             gapsRangeEnd: body.gaps_range_end,
           });
+          const excludedGapReasons = await getExcludedGapReasons({
+            uiSettingsClient: ctx.core.uiSettings.client,
+            hasGapFilter: gapParams.gapRange !== undefined,
+            action: body.action,
+          });
           const fetchRulesOutcome = await fetchRulesByQueryOrIds({
             rulesClient,
             query,
@@ -284,6 +310,7 @@ export const performBulkActionRoute = (
                 : MAX_RULES_TO_PROCESS_TOTAL,
             gapRange: gapParams.gapRange,
             gapFillStatuses: gapParams.gapFillStatuses,
+            excludedReasons: excludedGapReasons,
             schedulerId: body.gap_auto_fill_scheduler_id,
           });
 
@@ -534,10 +561,6 @@ export const performBulkActionRoute = (
             }
 
             case BulkActionTypeEnum.fill_gaps: {
-              const uiSettingsClient = ctx.core.uiSettings.client;
-              const excludedReasons =
-                await uiSettingsClient.get<GapReasonType[]>(EXCLUDED_GAP_REASONS_KEY);
-
               const {
                 backfilled,
                 errors: bulkActionErrors,
@@ -549,7 +572,7 @@ export const performBulkActionRoute = (
                 mlAuthz,
                 rulesAuthz,
                 fillGapsPayload: body.fill_gaps,
-                excludedReasons,
+                excludedReasons: excludedGapReasons,
               });
               errors.push(...bulkActionErrors);
               updated = backfilled;
