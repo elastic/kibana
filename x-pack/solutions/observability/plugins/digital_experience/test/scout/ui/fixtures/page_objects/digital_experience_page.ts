@@ -167,6 +167,16 @@ export class DigitalExperiencePage {
   public readonly mobileSessionsTable: Locator;
   public readonly mobileSessionDetailPage: Locator;
   public readonly mobileSessionTimeline: Locator;
+  /** The rows of the mobile Sessions tab's table. */
+  public readonly mobileSessionRows: Locator;
+  /** The rating cells of those rows, one per row while the Experience column is shown. */
+  public readonly mobileSessionRatings: Locator;
+  /** The Sessions tab's filter by experience rating. */
+  public readonly mobileSessionsExperience: Locator;
+  public readonly mobileSessionsSummaryPanel: Locator;
+  public readonly mobileTimelineEvents: Locator;
+  public readonly mobileTimelineCrash: Locator;
+  public readonly mobileTimelineJumpToCrash: Locator;
   public readonly mobileCrashesTab: Locator;
   public readonly mobileNetworkTab: Locator;
   public readonly mobileNetworkEndpoints: Locator;
@@ -346,6 +356,17 @@ export class DigitalExperiencePage {
     this.mobileSessionsTable = page.getByTestId('digitalExperienceMobileSessionsTable');
     this.mobileSessionDetailPage = page.getByTestId('digitalExperienceMobileSessionDetailPage');
     this.mobileSessionTimeline = page.getByTestId('digitalExperienceMobileSessionTimeline');
+    this.mobileSessionRows = page.locator('[data-test-subj^="digitalExperienceMobileSessionRow-"]');
+    this.mobileSessionRatings = page.locator(
+      '[data-test-subj^="digitalExperienceMobileSessionExperience-"]'
+    );
+    this.mobileSessionsExperience = page.getByTestId('digitalExperienceMobileSessionsExperience');
+    this.mobileSessionsSummaryPanel = page.getByTestId('digitalExperienceMobileSessionSummary');
+    this.mobileTimelineEvents = page.locator(
+      '[data-test-subj^="digitalExperienceMobileTimelineEvent-"]'
+    );
+    this.mobileTimelineCrash = page.getByTestId('digitalExperienceMobileTimelineEvent-crash');
+    this.mobileTimelineJumpToCrash = page.getByTestId('digitalExperienceMobileTimelineJumpCrash');
     this.mobileCrashesTab = page.getByTestId('digitalExperienceTab-crashes');
     this.mobileNetworkTab = page.getByTestId('digitalExperienceTab-network');
     this.mobileNetworkEndpoints = page.getByTestId('digitalExperienceMobileNetworkEndpoints');
@@ -486,6 +507,31 @@ export class DigitalExperiencePage {
   ): Promise<void> {
     const search = new URLSearchParams({ ...timeRange, source: 'otel', ...query });
     await this.page.goto(this.kbnUrl.get(`${APP_PATH}/${serviceName}/sessions?${search}`));
+  }
+
+  /** Opens a mobile application's Sessions tab with the given URL query, by default the time range. */
+  async gotoMobileSessions(
+    serviceName: string,
+    query: Record<string, string> = {},
+    timeRange: Record<string, string> = TIME_RANGE
+  ): Promise<void> {
+    const search = new URLSearchParams({
+      ...timeRange,
+      source: 'otel',
+      applicationType: 'mobile',
+      ...query,
+    });
+    await this.page.goto(this.kbnUrl.get(`${APP_PATH}/${serviceName}/sessions?${search}`));
+  }
+
+  /** The checkbox of an issue tile of the mobile Sessions tab, e.g. `crashes`. */
+  mobileSessionsIssue(issue: 'crashes' | 'freezes' | 'errors' | 'failedRequests'): Locator {
+    return this.page.getByTestId(`digitalExperienceMobileSessionsIssue-${issue}`);
+  }
+
+  /** A row of the mobile Sessions tab's table, by its session ID. */
+  mobileSessionRow(sessionId: string): Locator {
+    return this.page.getByTestId(`digitalExperienceMobileSessionRow-${sessionId}`);
   }
 
   /** Opens a mobile application's Crashes tab with the given URL query, by default the time range. */
