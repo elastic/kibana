@@ -74,6 +74,8 @@ export type ResponseSource =
   | 'generated'
   | 'none';
 
+export type DriftProtection = 'full' | 'captured_only' | 'none';
+
 export interface ConnectorCoverageDocument {
   readonly connector_id: string;
   readonly direction: CoverageDirection;
@@ -112,8 +114,12 @@ export interface ConnectorCoverageDocument {
   readonly spec_directory: string;
   /** Whether the connector has `vendor_api` artifacts, so the emulator can serve it. */
   readonly emulated: boolean;
-  /** `full` when the connector is recorded; `none` when it is exempt or not yet recorded. */
-  readonly drift_protection: 'full' | 'none';
+  /**
+   * `full` when the weekly check fetches at least one of the connector's sources; `captured_only`
+   * when every source is captured, so it is never fetched; `none` when it is exempt or not yet
+   * recorded.
+   */
+  readonly drift_protection: DriftProtection;
   readonly exemption_reason?: string;
   /** `permanent`, or `temporary` until the issue in `exemption_blocked_by` is done. */
   readonly exemption_category?: VendorApiExemption['category'];
@@ -295,6 +301,13 @@ const describeExemption = (
   ...(exemption.category === 'temporary' ? { exemption_blocked_by: exemption.blockedBy } : {}),
 });
 
+/** A captured source is never fetched, so only the others let the weekly check see a change. */
+const getDriftProtection = (manifest: VendorApiManifest): DriftProtection => {
+  const sources = Object.values(manifest.sources);
+  if (sources.some(({ captured }) => captured !== true)) return 'full';
+  return sources.length > 0 ? 'captured_only' : 'none';
+};
+
 export const buildCoverageDocument = ({
   spec,
   manifest,
@@ -328,7 +341,7 @@ export const buildCoverageDocument = ({
       ...base,
       ...describeApiTypes(getRecordedApiTypeActions(manifest)),
       emulated,
-      drift_protection: 'full',
+      drift_protection: getDriftProtection(manifest),
     };
   }
   return {
