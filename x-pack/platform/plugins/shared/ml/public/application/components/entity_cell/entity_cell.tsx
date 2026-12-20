@@ -14,7 +14,6 @@ import { i18n } from '@kbn/i18n';
 import { ML_ENTITY_FIELD_OPERATIONS, MLCATEGORY } from '@kbn/ml-anomaly-utils';
 import { useEntityCellStyles } from './entity_cell_styles';
 import { EMPTY_FIELD_VALUE_LABEL } from '../../timeseriesexplorer/components/entity_control/entity_control';
-import { blurButtonOnClick } from '../../util/component_utils';
 
 export type EntityCellFilter = (
   entityName: string,
@@ -49,9 +48,9 @@ const AddFilter: FC<EntityCellProps> = ({ entityName, entityValue, filter }) => 
         size="s"
         data-test-subj={`mlAnomaliesTableEntityCellAddFilterButton-${entityValue}`}
         css={filterButton}
-        onClick={blurButtonOnClick(() => {
+        onClick={() => {
           filter(entityName, entityValue, ML_ENTITY_FIELD_OPERATIONS.ADD);
-        })}
+        }}
         iconType="plusCircle"
         aria-label={i18n.translate('xpack.ml.anomaliesTable.entityCell.addFilterAriaLabel', {
           defaultMessage: 'Add filter',
@@ -81,9 +80,9 @@ const RemoveFilter: FC<EntityCellProps> = ({ entityName, entityValue, filter }) 
         size="s"
         data-test-subj={`mlAnomaliesTableEntityCellRemoveFilterButton-${entityValue}`}
         css={filterButton}
-        onClick={blurButtonOnClick(() => {
+        onClick={() => {
           filter(entityName, entityValue, ML_ENTITY_FIELD_OPERATIONS.REMOVE);
-        })}
+        }}
         iconType="minusCircle"
         aria-label={i18n.translate('xpack.ml.anomaliesTable.entityCell.removeFilterAriaLabel', {
           defaultMessage: 'Remove filter',
@@ -110,7 +109,6 @@ export const EntityCell: FC<EntityCellProps> = ({
   }
 
   const { fieldValueShort, fieldValueLong } = useEntityCellStyles();
-  const textStyle = { maxWidth: '100%' };
   const textWrapperCss = wrapText ? fieldValueLong : fieldValueShort;
   const shouldDisplayIcons =
     filter !== undefined && entityName !== undefined && entityValue !== undefined;
@@ -129,15 +127,15 @@ export const EntityCell: FC<EntityCellProps> = ({
     );
   } else {
     return (
-      <EuiFlexGroup direction="row" alignItems="center" gutterSize="none">
-        <EuiFlexItem grow={false} style={textStyle}>
+      <EuiFlexGroup responsive={false} alignItems="center" gutterSize="none">
+        <EuiFlexItem grow={false} css={{ flexShrink: 1, minWidth: 0 }}>
           <EuiText size="xs" css={textWrapperCss}>
             {valueText}
           </EuiText>
         </EuiFlexItem>
         {shouldDisplayIcons && (
-          <EuiFlexItem grow={false}>
-            <EuiFlexGroup direction="row" alignItems="center" gutterSize="none">
+          <EuiFlexItem grow={false} css={{ flexShrink: 0 }}>
+            <EuiFlexGroup responsive={false} alignItems="center" gutterSize="none">
               <EuiFlexItem grow={false}>
                 <AddFilter entityName={entityName} entityValue={entityValue} filter={filter} />
               </EuiFlexItem>

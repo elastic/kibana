@@ -27,7 +27,7 @@ export const useEntityCellStyles = () => {
       height: euiTheme.size.base,
       color: euiTheme.colors.textSubdued,
       transform: 'translateY(-1px)',
-      '&:hover': {
+      '&:hover, &:focus-visible': {
         opacity: 1,
       },
       '.euiIcon': {
