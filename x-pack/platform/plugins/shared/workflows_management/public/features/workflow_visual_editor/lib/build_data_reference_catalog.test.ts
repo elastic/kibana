@@ -8,6 +8,8 @@
 import { createWorkflowLiquidEngine } from '@kbn/workflows';
 import type { ConnectorContractUnion, WorkflowYaml } from '@kbn/workflows';
 import { WorkflowGraph } from '@kbn/workflows/graph';
+import { SEARCH_CONTRACT } from '@kbn/workflows/spec/elasticsearch/overrides/elasticsearch.search';
+import { GET_CASE_CONTRACT } from '@kbn/workflows/spec/kibana/generated/kibana.get_case.gen';
 import type { WorkflowContextRegistry } from '@kbn/workflows-yaml';
 import { z } from '@kbn/zod/v4';
 import type { DataReferenceItem } from './build_data_reference_catalog';
@@ -321,6 +323,54 @@ describe('buildDataReferenceCatalog', () => {
       ])
     );
     expect(leafPaths.filter((path) => path === 'execution.effectiveIdentity.type')).toHaveLength(1);
+  });
+
+  it('keeps non-discriminated union outputs insertable for kibana.getCase and elasticsearch.search', () => {
+    const connectorWorkflow = {
+      name: 'Connector unions',
+      triggers: [{ type: 'manual' }],
+      steps: [
+        { name: 'get_case', type: 'kibana.getCase', with: { caseId: 'case-1' } },
+        { name: 'search', type: 'elasticsearch.search', with: { index: 'logs-*' } },
+        { name: 'after', type: 'console', with: { message: 'done' } },
+      ],
+    } as unknown as WorkflowYaml;
+
+    const catalog = buildDataReferenceCatalog({
+      registry: emptyRegistry,
+      definition: connectorWorkflow,
+      currentStepName: 'after',
+      connectors: [
+        GET_CASE_CONTRACT as unknown as ConnectorContractUnion,
+        SEARCH_CONTRACT as unknown as ConnectorContractUnion,
+      ],
+    });
+    const stepsGroup = catalog.groups.find((g) => g.id === 'steps');
+    const getCaseStep = stepsGroup?.items.find((i) => i.path === 'steps.get_case.output');
+    const searchStep = stepsGroup?.items.find((i) => i.path === 'steps.search.output');
+
+    const getCaseLeaves = flattenDataReferenceLeaves(getCaseStep?.children ?? []);
+    const assignees = getCaseLeaves.find((item) => item.path === 'steps.get_case.output.assignees');
+    expect(assignees).toBeDefined();
+    expect(isDataReferenceInsertable(assignees!)).toBe(true);
+    expect(
+      getCaseLeaves.find((item) => item.path === 'steps.get_case.output.assignees.uid')
+    ).toBeUndefined();
+    expect(
+      liquid.parseAndRenderSync(`{{ ${assignees!.path} | json }}`, {
+        steps: { get_case: { output: { assignees: [{ uid: 'u_alice' }] } } },
+      })
+    ).toBe('[{"uid":"u_alice"}]');
+
+    const searchLeaves = flattenDataReferenceLeaves(searchStep?.children ?? []);
+    const hitsTotal = searchLeaves.find((item) => item.path === 'steps.search.output.hits.total');
+    expect(hitsTotal).toBeDefined();
+    expect(isDataReferenceInsertable(hitsTotal!)).toBe(true);
+    expect(
+      liquid.parseAndRenderSync(`{{ ${hitsTotal!.path} }}`, {
+        steps: { search: { output: { hits: { total: 3 } } } },
+      })
+    ).toBe('3');
   });
 
   it('writes a const key that is not a plain identifier as a bracket path Liquid can resolve', () => {

@@ -416,6 +416,23 @@ describe('extractSchemaPropertyPaths', () => {
         displayType: 'string',
       });
     });
+
+    it('should not expand non-discriminated unions containing objects or arrays', () => {
+      const schema = z.object({
+        total: z.union([
+          z.number(),
+          z.object({ value: z.number(), relation: z.enum(['eq', 'gte']) }),
+        ]),
+        assignees: z.union([z.array(z.object({ uid: z.string() })), z.null()]),
+      });
+
+      const result = extractSchemaPropertyPaths(schema);
+
+      expect(result).toEqual([
+        { path: 'total', type: 'union' },
+        { path: 'assignees', type: 'union' },
+      ]);
+    });
   });
 
   describe('includeSegments', () => {
