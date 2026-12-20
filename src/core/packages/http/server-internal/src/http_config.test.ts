@@ -1077,7 +1077,7 @@ describe('HttpConfig', () => {
       const { csp } = build();
       expect(csp.header).toContain(`font-src 'self' data:`);
       expect(csp.header).toContain(`img-src 'self' data: blob: https: http:`);
-      expect(csp.header).toContain(`media-src 'self' kibana.estccdn.com`);
+      expect(csp.header).toContain(`media-src 'self' blob: kibana.estccdn.com`);
     });
 
     it('keeps a configured csp.img_src as the only img-src allowlist on traditional', () => {
@@ -1112,7 +1112,7 @@ describe('HttpConfig', () => {
 
       expect(directive(csp.header, 'font-src')).toBe(`font-src 'self' fonts.example.test`);
       expect(directive(csp.header, 'img-src')).toBe(`img-src 'self' data: blob: https: http:`);
-      expect(directive(csp.header, 'media-src')).toBe(`media-src 'self' kibana.estccdn.com`);
+      expect(directive(csp.header, 'media-src')).toBe(`media-src 'self' blob: kibana.estccdn.com`);
     });
 
     it('uses a configured csp.media_src instead of the media-src defaults', () => {

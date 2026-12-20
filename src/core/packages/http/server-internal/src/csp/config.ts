@@ -112,8 +112,8 @@ const configSchema = schema.object(
       defaultValue: [],
       validate: getDirectiveValidator({ allowNone: false, allowNonce: false }),
     }),
-    // Kibana has no media source other than itself and the Elastic CDN.
-    media_src: traditionalDefault([`'self'`, 'kibana.estccdn.com']),
+    // Kibana loads media from itself, local blob URLs (session replay MP4 segments), and the Elastic CDN.
+    media_src: traditionalDefault([`'self'`, 'blob:', 'kibana.estccdn.com']),
     form_action: schema.arrayOf(schema.string(), {
       defaultValue: [],
       validate: getDirectiveValidator({ allowNone: false, allowNonce: false }),

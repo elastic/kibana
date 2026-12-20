@@ -426,7 +426,7 @@ describe('directive defaults by offering', () => {
       default_src: [],
       font_src: [`'self'`, 'data:'],
       img_src: ['data:', 'blob:', 'https:', 'http:'],
-      media_src: [`'self'`, 'kibana.estccdn.com'],
+      media_src: [`'self'`, 'blob:', 'kibana.estccdn.com'],
     });
   });
 
@@ -435,7 +435,7 @@ describe('directive defaults by offering', () => {
     expect({ font_src, img_src, media_src }).toEqual({
       font_src: [`'self'`, 'data:'],
       img_src: ['data:', 'blob:', 'https:', 'http:'],
-      media_src: [`'self'`, 'kibana.estccdn.com'],
+      media_src: [`'self'`, 'blob:', 'kibana.estccdn.com'],
     });
   });
 
@@ -469,7 +469,7 @@ describe('directive defaults by offering', () => {
       default_src: ['assets.example.test'],
       font_src: [`'self'`, 'data:'],
       img_src: ['assets.example.test'],
-      media_src: [`'self'`, 'kibana.estccdn.com'],
+      media_src: [`'self'`, 'blob:', 'kibana.estccdn.com'],
     });
   });
 
