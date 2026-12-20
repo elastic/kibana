@@ -72,10 +72,10 @@ export interface Breakdowns {
    * enrichment at ingest.
    */
   countries: BreakdownItem[];
-  /** By page loads, descending; present when GeoIP enrichment includes region names/codes. */
-  regions?: BreakdownItem[];
-  /** By page loads, descending; present when GeoIP enrichment includes city names. */
-  cities?: BreakdownItem[];
+  /** By page loads, descending. Empty unless GeoIP enrichment includes region names/codes. */
+  regions: BreakdownItem[];
+  /** By page loads, descending. Empty unless GeoIP enrichment includes city names. */
+  cities: BreakdownItem[];
 }
 
 /** The clicks on one element. */

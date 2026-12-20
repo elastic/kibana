@@ -42,12 +42,10 @@ const WEIGHT_SCRIPT = `
 `;
 
 /** The runtime field of the weights; add it to a search that sums them (`sessionWeightSum`). */
-export const sessionWeightRuntimeMappings = (
-  field: string = SOURCE_SESSION_SAMPLING_RATE_FIELD
-): estypes.MappingRuntimeFields => ({
+export const sessionWeightRuntimeMappings = (): estypes.MappingRuntimeFields => ({
   [SESSION_WEIGHT_FIELD]: {
     type: 'double',
-    script: { source: WEIGHT_SCRIPT, params: { field } },
+    script: { source: WEIGHT_SCRIPT, params: { field: SOURCE_SESSION_SAMPLING_RATE_FIELD } },
   },
 });
 
@@ -56,7 +54,7 @@ export const sessionWeightRuntimeMappings = (
  * session is `1 / rate` times as many. Percentiles and ratios of the recorded sessions are left
  * as they are (see `extrapolatedCount`), only counts are scaled.
  */
-export const sessionWeightSum = () => ({
+export const sessionWeightSum = (): estypes.AggregationsAggregationContainer => ({
   sum: { field: SESSION_WEIGHT_FIELD },
 });
 

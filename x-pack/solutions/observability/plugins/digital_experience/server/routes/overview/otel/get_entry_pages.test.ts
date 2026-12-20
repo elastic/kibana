@@ -234,13 +234,11 @@ describe('getEntryPages', () => {
         { page: '/', sessions: 13, bounceRate: 0.4 },
       ],
     });
-    const { runtime_mappings: runtimeMappings, aggs } = buildEntryPagesRequest(PARAMS);
-    expect(runtimeMappings).toMatchObject({
-      digital_experience_session_weight: {
-        type: 'double',
-        script: { params: { field: 'session.sampling_rate' } },
-      },
-    });
+    const { aggs } = buildEntryPagesRequest(PARAMS);
+    // Each summary counts for the sessions it stands for: its `1 / session.sampling_rate`
+    const weight = {
+      sum: { script: { params: { rate: 'session.sampling_rate' } } },
+    };
     for (const by of ['by_route', 'by_path']) {
       expect(aggs?.matching).toMatchObject({
         aggs: {
@@ -249,9 +247,9 @@ describe('getEntryPages', () => {
               pages: {
                 terms: { order: { weight: 'desc' } },
                 aggs: {
-                  weight: { sum: { field: 'digital_experience_session_weight' } },
+                  weight,
                   bounced: {
-                    aggs: { weight: { sum: { field: 'digital_experience_session_weight' } } },
+                    aggs: { weight },
                   },
                 },
               },

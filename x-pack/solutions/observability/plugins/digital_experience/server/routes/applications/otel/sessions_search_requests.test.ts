@@ -124,6 +124,10 @@ describe('sessionsSearch', () => {
     expect(startedSessions.filter).toEqual({
       range: { start_time: { gte: new Date(START).toISOString() } },
     });
+    // Extrapolated for sampling: each summary counts for `1 / session.sampling_rate` sessions
+    expect(startedSessions.aggs.weight.sum.script.params).toEqual({
+      rate: 'session.sampling_rate',
+    });
   });
 
   it('adds up the samples of each vital, leaving the p75 to the vitals search', () => {

@@ -23,7 +23,13 @@ import type {
   FrustratedPage,
   TopPage,
 } from '../../../../common/types/usage';
-import { firstBucketKey, getP75 } from '../../../lib/helpers/aggregations';
+import {
+  firstBucketKey,
+  getP75,
+  roundedSumValueOf,
+  sumValueOf,
+  type SumAggregation,
+} from '../../../lib/helpers/aggregations';
 import type { UsageAggregations } from './search_response';
 
 type Frustration = UsageAggregations['inEnvironment']['frustration'];
@@ -40,14 +46,6 @@ const NO_PAGE_SIGNALS = {
   jsErrors: null,
 };
 
-interface WeightAgg {
-  value: number | null;
-}
-
-const weightOf = (weight?: WeightAgg): number => weight?.value ?? 0;
-
-const roundedWeight = (weight?: WeightAgg): number => Math.round(weightOf(weight));
-
 /** The web vitals and JS errors of each page, by the page's key. */
 const toPageSignals = (pageSignals?: PageSignals) =>
   new Map(
@@ -60,7 +58,7 @@ const toPageSignals = (pageSignals?: PageSignals) =>
         lcpSamples: lcp.doc_count,
         inpSamples: inp.doc_count,
         clsSamples: cls.doc_count,
-        jsErrors: roundedWeight(jsErrors.weight),
+        jsErrors: roundedSumValueOf(jsErrors.weight),
       },
     ])
   );
@@ -75,7 +73,7 @@ const toSegmentSignals = (signals?: SegmentSignals) =>
       {
         lcpP75Ms: getP75(lcp.value),
         inpP75Ms: getP75(inp.value),
-        jsErrors: roundedWeight(jsErrors.weight),
+        jsErrors: roundedSumValueOf(jsErrors.weight),
       },
     ])
   );
@@ -84,14 +82,14 @@ const toBreakdowns = (logs?: UsageAggregations): Breakdowns => {
   const pageLoads = logs?.inEnvironment.pageLoads;
   const segments = logs?.inEnvironment.segmentSignals;
   const toItems = (
-    buckets: Array<{ key: string | number; weight: WeightAgg }> = [],
+    buckets: Array<{ key: string | number; weight: SumAggregation }> = [],
     signals?: SegmentSignals
   ) => {
     const signalsOf = toSegmentSignals(signals);
     return buckets.map(({ key, weight }) => {
       return {
         name: String(key),
-        pageLoads: roundedWeight(weight),
+        pageLoads: roundedSumValueOf(weight),
         ...(signalsOf.get(String(key)) ?? NO_SEGMENT_SIGNALS),
       };
     });
@@ -100,18 +98,18 @@ const toBreakdowns = (logs?: UsageAggregations): Breakdowns => {
   const regions = toItems(pageLoads?.regions?.buckets, segments?.regions);
   const cities = toItems(pageLoads?.cities?.buckets, segments?.cities);
   return {
-    pageLoads: roundedWeight(pageLoads?.weight),
+    pageLoads: roundedSumValueOf(pageLoads?.weight),
     browsers: toItems(pageLoads?.browsers?.buckets, segments?.browsers),
     operatingSystems: toItems(pageLoads?.operatingSystems?.buckets, segments?.operatingSystems),
     devices: toItems(pageLoads?.devices?.buckets, segments?.devices),
     countries: toItems(pageLoads?.countries?.buckets, segments?.countries),
-    ...(regions.length > 0 ? { regions } : {}),
-    ...(cities.length > 0 ? { cities } : {}),
+    regions,
+    cities,
   };
 };
 
 interface TypeBuckets {
-  buckets: Array<{ key: string | number; weight: WeightAgg }>;
+  buckets: Array<{ key: string | number; weight: SumAggregation }>;
 }
 
 interface SessionsByWeightBuckets {
@@ -120,7 +118,7 @@ interface SessionsByWeightBuckets {
 
 const rawCountsOf = (byType: TypeBuckets | undefined, total: number): FrustrationCounts => {
   const countOf = (name: string) =>
-    weightOf(byType?.buckets.find(({ key }) => key === name)?.weight);
+    sumValueOf(byType?.buckets.find(({ key }) => key === name)?.weight);
   return {
     rageClicks: countOf(EVENT_RAGE_CLICK),
     deadClicks: countOf(EVENT_DEAD_CLICK),
@@ -153,7 +151,7 @@ const toFrustratedElements = (frustration?: Frustration): FrustratedElement[] =>
       return {
         cssSelector: String(key),
         tagName: firstBucketKey(tagName),
-        ...roundCounts(rawCountsOf(byType, weightOf(weight))),
+        ...roundCounts(rawCountsOf(byType, sumValueOf(weight))),
         sessions: Math.round(rawSessionsOf(sessionsByWeight)),
         topPage: toPagePath(firstBucketKey(topPage)),
       };
@@ -169,7 +167,7 @@ const toFrustratedPages = (frustration?: Frustration): FrustratedPage[] => {
     if (page === null) {
       continue;
     }
-    const counts = rawCountsOf(byType, weightOf(weight));
+    const counts = rawCountsOf(byType, sumValueOf(weight));
     const sessions = rawSessionsOf(sessionsByWeight);
     const known = pages.get(page);
     pages.set(page, {
@@ -224,8 +222,8 @@ const toTopPages = (metrics?: UsageMetrics): TopPage[] => {
       const apdexCounts = toInferredApdexCounts(pageLoads.apdex);
       return {
         url,
-        pageLoads: roundedWeight(pageLoads.weight),
-        routeChanges: roundedWeight(routeChanges.weight),
+        pageLoads: roundedSumValueOf(pageLoads.weight),
+        routeChanges: roundedSumValueOf(routeChanges.weight),
         loadTimeP75Ms: getP75(pageLoads.loadTime),
         apdex: apdexScore(apdexCounts),
         apdexSamples: apdexSamples(apdexCounts),
@@ -251,14 +249,14 @@ export const toUsage = (logs?: UsageAggregations): ApplicationUsage => {
       return {
         cssSelector: String(key),
         tagName: firstBucketKey(tagName),
-        count: roundedWeight(weight),
+        count: roundedSumValueOf(weight),
       };
     }),
-    totalClicks: roundedWeight(metrics?.clicks.weight),
+    totalClicks: roundedSumValueOf(metrics?.clicks.weight),
     frustration: metrics
       ? {
           ...roundCounts(
-            rawCountsOf(metrics.frustration.byType, weightOf(metrics.frustration.weight))
+            rawCountsOf(metrics.frustration.byType, sumValueOf(metrics.frustration.weight))
           ),
           sessions: Math.round(rawSessionsOf(metrics.frustration.sessionsByWeight)),
         }

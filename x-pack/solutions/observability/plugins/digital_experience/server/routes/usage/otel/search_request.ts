@@ -105,8 +105,10 @@ const frustrationAggs = {
     aggs: { weight: sessionWeightSum() },
   },
   // Group distinct session counts by sampling weight so mixed-rate sessions extrapolate cleanly.
+  // An app sets one rate, or a few with its versions, so the groups are few and the size is no
+  // limit in practice; it is large so that a session at a rate beyond it is never left out.
   sessionsByWeight: {
-    terms: { field: SESSION_WEIGHT_FIELD, size: 100 },
+    terms: { field: SESSION_WEIGHT_FIELD, size: 1000 },
     aggs: { sessions: { cardinality: { field: SESSION_ID } } },
   },
 };

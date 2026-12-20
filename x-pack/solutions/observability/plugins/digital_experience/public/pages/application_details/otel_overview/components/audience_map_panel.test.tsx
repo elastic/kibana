@@ -463,18 +463,20 @@ describe('AudienceMapPanel', () => {
 
       renderPanel({
         countries: [country('DE', 30)],
-        regions: [country('Bavaria', 20), country('Berlin', 10)],
-        cities: [country('Munich', 18), country('Berlin', 10)],
+        // The labels come with their country, which the list is already in
+        regions: [country('Bavaria, DE', 20), country('Berlin, DE', 10)],
+        cities: [country('Munich, Bavaria, DE', 18), country('Berlin, DE', 10)],
       });
 
       const regionsSection = screen.getByTestId('digitalExperienceOverviewRegions');
       expect(within(regionsSection).getByText('Regions in Germany')).toBeInTheDocument();
       expect(within(regionsSection).getByText('Bavaria')).toBeInTheDocument();
+      expect(within(regionsSection).queryByText('Bavaria, DE')).not.toBeInTheDocument();
 
       fireEvent.click(screen.getByTestId('digitalExperienceOverviewGeoLevel-city'));
       const citiesSection = screen.getByTestId('digitalExperienceOverviewCities');
       expect(within(citiesSection).getByText('Cities in Germany')).toBeInTheDocument();
-      expect(within(citiesSection).getByText('Munich')).toBeInTheDocument();
+      expect(within(citiesSection).getByText('Munich, Bavaria')).toBeInTheDocument();
 
       fireEvent.click(screen.getByTestId('digitalExperienceOverviewCountriesBack'));
       expect(onSelectFilter).toHaveBeenCalledWith('country', 'DE');

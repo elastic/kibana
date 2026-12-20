@@ -9,14 +9,9 @@ import type { estypes } from '@elastic/elasticsearch';
 import { DEFAULT_APDEX_THRESHOLD_MS } from '../../../../common/apdex';
 import { CORE_WEB_VITAL, CORE_WEB_VITALS } from '../../../../common/core_web_vitals';
 import type { DigitalExperienceIndices } from '../../../../common/indices';
-import { SESSION_SAMPLING_RATE } from '../../../../common/session_sampling';
 import { webExperienceAggregation } from '../../../lib/helpers/experience_rating';
 import { p75Of } from '../../../lib/helpers/aggregations';
-import {
-  sessionWeightRuntimeMappings,
-  sessionWeightSum,
-  summaryWeightSum,
-} from '../../../lib/otel/session_weight';
+import { summaryWeightSum } from '../../../lib/otel/session_weight';
 import { environmentFilter, environmentNotDefinedFilter } from '../../../lib/helpers/environment';
 import { dateHistogram, type HistogramParams } from '../../../lib/helpers/time_series';
 import { MAX_ENVIRONMENTS } from '../../../lib/constants';
@@ -130,7 +125,6 @@ export const sessionsSearch = ({
 
   return {
     ...overlappingSessions({ start, end, indices }),
-    runtime_mappings: sessionWeightRuntimeMappings(SESSION_SAMPLING_RATE),
     aggs: {
       // Every environment for the picker, whatever the selected one.
       environments: { terms: { field: ENVIRONMENT_FIELD, size: MAX_ENVIRONMENTS } },
@@ -146,7 +140,7 @@ export const sessionsSearch = ({
               },
               startedSessions: {
                 filter: startedInRange,
-                aggs: { weight: sessionWeightSum() },
+                aggs: { weight: summaryWeightSum() },
               },
               pageLoads: PAGE_LOADS,
               jsErrors: summaryWeightSum('js_error_count'),

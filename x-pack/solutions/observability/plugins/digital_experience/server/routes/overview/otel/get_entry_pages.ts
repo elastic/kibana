@@ -9,11 +9,10 @@ import type { SearchRequest, SearchResponse } from '@elastic/elasticsearch/lib/a
 import type { ElasticsearchClient } from '@kbn/core/server';
 import type { DigitalExperienceIndices } from '../../../../common/indices';
 import type { OverviewFilters } from '../../../../common/overview_filters';
-import { SESSION_SAMPLING_RATE } from '../../../../common/session_sampling';
 import { PAGE_LIST_ROWS } from '../../../../common/top_rows';
 import type { ApplicationEntryPagesResponse } from '../../../../common/types/overview';
-import type { CountedTermsAggregation } from '../../../lib/helpers/aggregations';
-import { sessionWeightRuntimeMappings, sessionWeightSum } from '../../../lib/otel/session_weight';
+import type { CountedTermsAggregation, SumAggregation } from '../../../lib/helpers/aggregations';
+import { summaryWeightSum } from '../../../lib/otel/session_weight';
 import { sessionScopeFilters } from '../../sessions/list_sessions';
 import { summaryFilterClauses } from './summary_filters';
 
@@ -23,15 +22,11 @@ import { summaryFilterClauses } from './summary_filters';
  */
 export const ENTRY_PAGES_SIZE = PAGE_LIST_ROWS * 3;
 
-interface WeightAgg {
-  value: number | null;
-}
-
 interface EntryPageBucket {
   key: string | number;
   doc_count: number;
-  weight: WeightAgg;
-  bounced: { doc_count: number; weight: WeightAgg };
+  weight: SumAggregation;
+  bounced: { doc_count: number; weight: SumAggregation };
 }
 
 interface EntryPageTerms {
@@ -52,16 +47,16 @@ interface EntryPagesAggs {
 
 /**
  * The sessions that started on each page, and those of them that bounced, extrapolated for
- * sampling (`sessionWeightSum`).
+ * sampling (`summaryWeightSum`).
  */
 const entryPageTerms = (field: string) => ({
   pages: {
     terms: { field, size: ENTRY_PAGES_SIZE, order: { weight: 'desc' as const } },
     aggs: {
-      weight: sessionWeightSum(),
+      weight: summaryWeightSum(),
       bounced: {
         filter: { term: { bounced: true } },
-        aggs: { weight: sessionWeightSum() },
+        aggs: { weight: summaryWeightSum() },
       },
     },
   },
@@ -92,7 +87,6 @@ export const buildEntryPagesRequest = ({
   // Whether there are summaries at all: with none, the pages' entries are not known rather than 0
   track_total_hits: 1,
   allow_partial_search_results: false,
-  runtime_mappings: sessionWeightRuntimeMappings(SESSION_SAMPLING_RATE),
   query: {
     bool: {
       filter: [

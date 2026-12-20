@@ -126,6 +126,8 @@ const EMPTY = {
     operatingSystems: [],
     devices: [],
     countries: [],
+    regions: [],
+    cities: [],
   },
   hasCountryVitals: false,
   topClicks: [],
@@ -352,6 +354,8 @@ describe('toUsage', () => {
         { name: 'NL', pageLoads: 5, ...NO_SEGMENT_SIGNALS },
         { name: 'US', pageLoads: 3, ...NO_SEGMENT_SIGNALS },
       ],
+      regions: [],
+      cities: [],
     });
   });
 

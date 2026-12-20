@@ -185,6 +185,27 @@ const citiesInCountryLabel = (country: string) =>
     values: { country },
   });
 
+/** What the list shows for each level of a country's drill-down. */
+const GEO_LEVEL_VIEW: Record<GeoLevel, { label: (country: string) => string; testSubj: string }> = {
+  region: {
+    label: regionsInCountryLabel,
+    testSubj: 'digitalExperienceOverviewRegions',
+  },
+  city: {
+    label: citiesInCountryLabel,
+    testSubj: 'digitalExperienceOverviewCities',
+  },
+};
+
+/**
+ * The name of a region or city without the country the list is already in: they come with it
+ * ("Bavaria, DE") so that same-named places of other countries don't merge.
+ */
+const withoutCountry = (name: string, countryCode: string): string => {
+  const suffix = `, ${countryCode}`;
+  return name.endsWith(suffix) ? name.slice(0, -suffix.length) : name;
+};
+
 /**
  * The countries of the application, as a map of one web vital's p75 or as a list of their page
  * loads. The map is a Lens region map: it reads the Overview's application, environment, filters,
@@ -319,7 +340,10 @@ export function AudienceMapPanel({
   const selectedCountryName = selectedCountry ? countryName(selectedCountry) : '';
   const pagedSubdivisions = activeSubdivisions
     .slice(activePage * countriesPerPage, (activePage + 1) * countriesPerPage)
-    .map(({ name, pageLoads }) => ({ key: name, value: pageLoads }));
+    .map(({ name, pageLoads }) => ({
+      key: selectedCountry ? withoutCountry(name, selectedCountry) : name,
+      value: pageLoads,
+    }));
 
   const list = usageError ? (
     <LoadErrorPrompt
@@ -376,9 +400,7 @@ export function AudienceMapPanel({
       <Breakdown
         label={
           isDrilledDown
-            ? activeGeoLevel === 'region'
-              ? regionsInCountryLabel(selectedCountryName)
-              : citiesInCountryLabel(selectedCountryName)
+            ? GEO_LEVEL_VIEW[activeGeoLevel].label(selectedCountryName)
             : FILTER_LABELS.country
         }
         items={
@@ -395,9 +417,7 @@ export function AudienceMapPanel({
         inTwoColumns={!isSideBySide}
         data-test-subj={
           isDrilledDown
-            ? activeGeoLevel === 'region'
-              ? 'digitalExperienceOverviewRegions'
-              : 'digitalExperienceOverviewCities'
+            ? GEO_LEVEL_VIEW[activeGeoLevel].testSubj
             : 'digitalExperienceOverviewCountries'
         }
       />

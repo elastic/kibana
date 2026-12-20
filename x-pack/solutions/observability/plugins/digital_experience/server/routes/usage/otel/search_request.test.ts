@@ -245,7 +245,7 @@ describe('usageSearch', () => {
     const weight = { sum: { field: 'digital_experience_session_weight' } };
     const byType = { terms: { field: 'event_name', size: 3 }, aggs: { weight } };
     const sessionsByWeight = {
-      terms: { field: 'digital_experience_session_weight', size: 100 },
+      terms: { field: 'digital_experience_session_weight', size: 1000 },
       aggs: { sessions: { cardinality: { field: 'session.id' } } },
     };
 

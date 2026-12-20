@@ -72,7 +72,10 @@ type CountField = (typeof ROW_COUNTS | typeof TOTAL_COUNTS)[number];
 type RowCount = CountField[0] | 'affected_sessions';
 
 /** A row of `sessionsBreakdownsQuery`: the totals, or one value of a breakdown. */
-type SessionsBreakdownsRow = Record<RowCount | `crossing_${RowCount}`, number | null> & {
+type SessionsBreakdownsRow = Record<
+  RowCount | `crossing_${RowCount}` | `recorded_${RowCount}`,
+  number | null
+> & {
   breakdown: BreakdownName | typeof TOTAL;
   name: string | null;
   lcp: number | null;
@@ -86,11 +89,15 @@ type SessionsBreakdownsRow = Record<RowCount | `crossing_${RowCount}`, number | 
 
 const COLUMN_SEPARATOR = ',\n          ';
 
-/** The extrapolated counts of rows, and what the crossing sessions hold of them. */
+/**
+ * The extrapolated counts of rows, and what the crossing sessions hold of them, with the recorded
+ * counts (`recorded_`) that the bound's floor reads: it is meant for what was recorded.
+ */
 const scaledCountStats = (counts: readonly CountField[]) =>
   counts.flatMap(([name, field]) => [
     `${name} = SUM(${field} * ${SESSION_WEIGHT_COLUMN})`,
     `crossing_${name} = SUM(${field} * ${SESSION_WEIGHT_COLUMN}) WHERE is_crossing`,
+    `recorded_${name} = SUM(${field})`,
   ]);
 
 /** Recorded sample counts (unscaled) for bounding timing accuracy across period edges. */
@@ -110,6 +117,7 @@ const SESSION_TOTAL_STATS = [
   ).join(' AND ')}`,
   `affected_sessions = SUM(${SESSION_WEIGHT_COLUMN}) WHERE frustration_count > 0`,
   `crossing_affected_sessions = SUM(${SESSION_WEIGHT_COLUMN}) WHERE is_crossing AND frustration_count > 0`,
+  'recorded_affected_sessions = COUNT(*) WHERE frustration_count > 0',
 ];
 
 const REGION_NAME_EXPR =
@@ -197,21 +205,22 @@ const toItem = ({
   jsErrors: countOf(jsErrors),
 });
 
+/** The edge counts of a row: the sample counts are recorded as they are, the others extrapolated. */
+const edgeCountOf = (row: SessionsBreakdownsRow, count: RowCount): EdgeCount => ({
+  total: valueOf(row[count]),
+  crossing: valueOf(row[`crossing_${count}`]),
+  recorded: row[`recorded_${count}`] ?? undefined,
+});
+
 /** The total page loads and each count of every row, with what the crossing sessions hold. */
 const edgeCountsOf = (rows: readonly SessionsBreakdownsRow[]): EdgeCount[] =>
   rows.flatMap((row) =>
-    (row.breakdown === TOTAL ? [PAGE_LOADS] : ROW_COUNTS).map(([count]) => ({
-      total: valueOf(row[count]),
-      crossing: valueOf(row[`crossing_${count}`]),
-    }))
+    (row.breakdown === TOTAL ? [PAGE_LOADS] : ROW_COUNTS).map(([count]) => edgeCountOf(row, count))
   );
 
 const sessionTotalsOf = (row: SessionsBreakdownsRow): SessionUsageTotals | undefined => {
   const bounded = (count: RowCount) => {
-    const total = row[count];
-    return (
-      total != null && withinEdgeShare([{ total, crossing: valueOf(row[`crossing_${count}`]) }])
-    );
+    return row[count] != null && withinEdgeShare([edgeCountOf(row, count)]);
   };
   const totals: SessionUsageTotals = {};
   if (row.clicks_coverage === row.recorded_sessions && bounded('clicks')) {
@@ -242,6 +251,12 @@ export interface SessionsBreakdowns {
   hasCountryVitals: boolean;
 }
 
+/** The geo breakdowns, whose rows are bound each on its own. */
+const GEO_BREAKDOWNS = ['regions', 'cities'] as const;
+
+const isGeo = (breakdown: SessionsBreakdownsRow['breakdown']): boolean =>
+  GEO_BREAKDOWNS.some((name) => name === breakdown);
+
 const toSessionsBreakdowns = (
   total: SessionsBreakdownsRow,
   rows: readonly SessionsBreakdownsRow[]
@@ -254,8 +269,11 @@ const toSessionsBreakdowns = (
       .map(toItem)
       .sort((a, b) => b.pageLoads - a.pageLoads)
       .slice(0, BREAKDOWN_FIELDS[name][1]);
-  const regions = itemsOf('regions');
-  const cities = itemsOf('cities');
+  // A skewed city or region drops only the geo drill-down, not the other breakdowns and segments
+  const boundedGeoItemsOf = (name: (typeof GEO_BREAKDOWNS)[number]): BreakdownItem[] =>
+    withinEdgeShare(edgeCountsOf(rows.filter(({ breakdown }) => breakdown === name)))
+      ? itemsOf(name)
+      : [];
   return {
     breakdowns: {
       pageLoads: countOf(total.page_loads),
@@ -263,8 +281,8 @@ const toSessionsBreakdowns = (
       operatingSystems: itemsOf('operatingSystems'),
       devices: itemsOf('devices'),
       countries: itemsOf('countries'),
-      ...(regions.length > 0 ? { regions } : {}),
-      ...(cities.length > 0 ? { cities } : {}),
+      regions: boundedGeoItemsOf('regions'),
+      cities: boundedGeoItemsOf('cities'),
     },
     hasCountryVitals: valueOf(total.country_vitals) > 0,
   };
@@ -288,7 +306,9 @@ export const getSessionsUsage = async (
       return undefined;
     }
     return {
-      segments: withinEdgeShare(edgeCountsOf(rows)) ? toSessionsBreakdowns(total, rows) : undefined,
+      segments: withinEdgeShare(edgeCountsOf(rows.filter(({ breakdown }) => !isGeo(breakdown))))
+        ? toSessionsBreakdowns(total, rows)
+        : undefined,
       sessionTotals: withSessionTotals ? sessionTotalsOf(total) : undefined,
     };
   } catch (error) {
