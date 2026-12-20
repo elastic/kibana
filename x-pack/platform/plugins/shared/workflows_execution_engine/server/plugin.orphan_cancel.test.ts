@@ -15,10 +15,14 @@ import type { ConcreteTaskInstance, TaskRegisterDefinition } from '@kbn/task-man
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
 import type { EsWorkflowExecution, EsWorkflowStepExecution } from '@kbn/workflows';
 import { ExecutionStatus } from '@kbn/workflows';
+import { WorkflowGraph } from '@kbn/workflows/graph';
 import { workflowsExtensionsMock } from '@kbn/workflows-extensions/server/mocks';
+import { defaultWorkflowSettings } from './default_workflow_settings';
 import { createMockWorkflowExecutionEngineConfig } from './execution_functions/execution_functions_test_utils';
 import { workflowsExecutionEngineMock } from './mocks';
 import { WorkflowsExecutionEnginePlugin } from './plugin';
+import { buildStepExecutionId } from './utils';
+import { WorkflowRuntimeGraph } from './workflow_context_manager/workflow_runtime_graph';
 import { WORKFLOW_RESUME_TASK_TYPE } from './workflow_task_manager/types';
 import {
   getWorkflowImmediateResumeTaskId,
@@ -219,9 +223,18 @@ describe('workflow:resume orphaned running cancellation end-to-end', () => {
 
   it('cancels an orphaned RUNNING execution with a resumable checkpoint through the real resume handler and loop', async () => {
     const workflowRunId = 'exec-orphan-resumable';
+    const baseExecution = buildExecution({ id: workflowRunId });
+    const compiledGraph = WorkflowGraph.fromWorkflowDefinition(
+      baseExecution.workflowDefinition,
+      defaultWorkflowSettings
+    );
+    const scopeStack = new WorkflowRuntimeGraph(compiledGraph, []).getNodeStack(
+      'step_1'
+    ).stackFrames;
     const stepExecution = buildStepExecution({
-      id: 'step-exec-1',
+      id: buildStepExecutionId(workflowRunId, 'step_1', scopeStack),
       workflowRunId,
+      scopeStack,
     });
 
     stepExecutionRepo.stepExecutions.set(stepExecution.id, stepExecution);
@@ -230,6 +243,7 @@ describe('workflow:resume orphaned running cancellation end-to-end', () => {
       buildExecution({
         id: workflowRunId,
         currentNodeId: 'step_1',
+        scopeStack,
         stepExecutionIds: [stepExecution.id],
       })
     );
@@ -243,6 +257,10 @@ describe('workflow:resume orphaned running cancellation end-to-end', () => {
     const finalExecution = workflowExecutionRepo.workflowExecutions.get(workflowRunId);
     expect(finalExecution?.status).toBe(ExecutionStatus.CANCELLED);
     expect(finalExecution?.finishedAt).toEqual(expect.any(String));
+    expect(stepExecutionRepo.stepExecutions.size).toBe(1);
+    expect(stepExecutionRepo.stepExecutions.get(stepExecution.id)?.status).toBe(
+      ExecutionStatus.CANCELLED
+    );
     expect(setCustomTaskRunEventFields).toHaveBeenCalledWith(
       expect.objectContaining({
         workflow_execution_id: workflowRunId,

@@ -71,8 +71,10 @@ export class StepExecutionRepository {
    */
   public async getNonTerminalStepExecutionsByWorkflowExecution(
     workflowExecutionId: string,
-    stepExecutionIds?: string[]
+    stepExecutionIds?: string[],
+    options?: { signal?: AbortSignal }
   ): Promise<EsWorkflowStepExecution[]> {
+    options?.signal?.throwIfAborted();
     if (stepExecutionIds?.length) {
       const steps = await this.getStepExecutionsByWorkflowExecution(
         workflowExecutionId,
@@ -85,6 +87,7 @@ export class StepExecutionRepository {
     let searchAfter: estypes.SortResults | undefined;
 
     while (true) {
+      options?.signal?.throwIfAborted();
       const response = await this.stepExecutionsDataClient.search({
         query: {
           bool: {

@@ -35,9 +35,19 @@ const buildExecution = (overrides: Partial<EsWorkflowExecution> = {}): EsWorkflo
 const buildRepository = (
   execution: EsWorkflowExecution | null
 ): jest.Mocked<
-  Pick<WorkflowExecutionRepository, 'getWorkflowExecutionById' | 'updateWorkflowExecution'>
+  Pick<
+    WorkflowExecutionRepository,
+    | 'getWorkflowExecutionById'
+    | 'getWorkflowExecutionWithVersion'
+    | 'tryUpdateWorkflowExecutionWithVersion'
+    | 'updateWorkflowExecution'
+  >
 > => ({
   getWorkflowExecutionById: jest.fn().mockResolvedValue(execution),
+  getWorkflowExecutionWithVersion: jest
+    .fn()
+    .mockResolvedValue(execution ? { execution, seqNo: 1, primaryTerm: 1 } : null),
+  tryUpdateWorkflowExecutionWithVersion: jest.fn().mockResolvedValue(true),
   updateWorkflowExecution: jest.fn().mockResolvedValue(undefined),
 });
 
@@ -119,9 +129,9 @@ describe('cancelWorkflow', () => {
 
     await cancelWorkflow(buildCancelParams({ workflowExecutionRepository, workflowTaskManager }));
 
-    expect(workflowExecutionRepository.updateWorkflowExecution).toHaveBeenCalledWith(
+    expect(workflowExecutionRepository.tryUpdateWorkflowExecutionWithVersion).toHaveBeenCalledWith(
       expect.objectContaining({ id: workflowExecutionId, status: ExecutionStatus.CANCELLED }),
-      {}
+      { seqNo: 1, primaryTerm: 1 }
     );
     expect(workflowTaskManager.forceRunIdleTasks).not.toHaveBeenCalled();
   });
@@ -139,9 +149,9 @@ describe('cancelWorkflow', () => {
 
     await cancelWorkflow(buildCancelParams({ workflowExecutionRepository, workflowTaskManager }));
 
-    expect(workflowExecutionRepository.updateWorkflowExecution).toHaveBeenCalledWith(
+    expect(workflowExecutionRepository.tryUpdateWorkflowExecutionWithVersion).toHaveBeenCalledWith(
       expect.objectContaining({ id: workflowExecutionId, status: ExecutionStatus.CANCELLED }),
-      {}
+      { seqNo: 1, primaryTerm: 1 }
     );
     expect(workflowTaskManager.forceRunIdleTasks).toHaveBeenCalledWith(workflowExecutionId, {
       spaceId,
@@ -157,6 +167,66 @@ describe('cancelWorkflow', () => {
       isTestRun: false,
       triggeredBy: 'manual',
     });
+  });
+
+  it('falls back to setting cancelRequested when a PENDING execution starts RUNNING concurrently', async () => {
+    const pendingExecution = buildExecution({ status: ExecutionStatus.PENDING });
+    const runningExecution = buildExecution({ status: ExecutionStatus.RUNNING });
+    const workflowExecutionRepository = buildRepository(pendingExecution);
+    workflowExecutionRepository.getWorkflowExecutionById
+      .mockResolvedValueOnce(pendingExecution)
+      .mockResolvedValueOnce(runningExecution);
+    workflowExecutionRepository.getWorkflowExecutionWithVersion.mockResolvedValueOnce({
+      execution: runningExecution,
+      seqNo: 2,
+      primaryTerm: 1,
+    });
+    const workflowTaskManager = buildTaskManager();
+
+    await cancelWorkflow(buildCancelParams({ workflowExecutionRepository, workflowTaskManager }));
+
+    expect(
+      workflowExecutionRepository.tryUpdateWorkflowExecutionWithVersion
+    ).not.toHaveBeenCalled();
+    expect(publishWorkflowExecutionFinished).not.toHaveBeenCalled();
+    expect(workflowExecutionRepository.updateWorkflowExecution).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: workflowExecutionId,
+        cancelRequested: true,
+      }),
+      {}
+    );
+    expect(workflowExecutionRepository.updateWorkflowExecution.mock.calls[0][0]).not.toHaveProperty(
+      'status'
+    );
+    expect(workflowTaskManager.forceRunIdleTasks).toHaveBeenCalledWith(workflowExecutionId, {
+      spaceId,
+      fakeRequest: schedulingRequest,
+    });
+  });
+
+  it('does not overwrite or publish CANCELLED when a PENDING execution finishes COMPLETED concurrently', async () => {
+    const pendingExecution = buildExecution({ status: ExecutionStatus.PENDING });
+    const completedExecution = buildExecution({ status: ExecutionStatus.COMPLETED });
+    const workflowExecutionRepository = buildRepository(pendingExecution);
+    workflowExecutionRepository.getWorkflowExecutionById
+      .mockResolvedValueOnce(pendingExecution)
+      .mockResolvedValueOnce(completedExecution);
+    workflowExecutionRepository.getWorkflowExecutionWithVersion.mockResolvedValueOnce({
+      execution: completedExecution,
+      seqNo: 2,
+      primaryTerm: 1,
+    });
+    const workflowTaskManager = buildTaskManager();
+
+    await cancelWorkflow(buildCancelParams({ workflowExecutionRepository, workflowTaskManager }));
+
+    expect(
+      workflowExecutionRepository.tryUpdateWorkflowExecutionWithVersion
+    ).not.toHaveBeenCalled();
+    expect(workflowExecutionRepository.updateWorkflowExecution).not.toHaveBeenCalled();
+    expect(publishWorkflowExecutionFinished).not.toHaveBeenCalled();
+    expect(workflowTaskManager.forceRunIdleTasks).not.toHaveBeenCalled();
   });
 
   it.each(
@@ -258,9 +328,9 @@ describe('cancelWorkflow', () => {
       triggeredBy: undefined,
     });
     expect(workflowTaskManager.forceRunIdleTasks).not.toHaveBeenCalled();
-    expect(workflowExecutionRepository.updateWorkflowExecution).toHaveBeenCalledWith(
+    expect(workflowExecutionRepository.tryUpdateWorkflowExecutionWithVersion).toHaveBeenCalledWith(
       expect.objectContaining({ id: workflowExecutionId, status: ExecutionStatus.CANCELLED }),
-      { refresh: 'wait_for' }
+      { seqNo: 1, primaryTerm: 1 }
     );
     expect(
       workflowExecutionRepository.countExecutionsByConcurrencyGroupAndStatuses

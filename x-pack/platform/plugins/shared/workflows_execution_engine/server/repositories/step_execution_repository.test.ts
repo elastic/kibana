@@ -282,5 +282,30 @@ describe('StepExecutionRepository', () => {
       expect(result).toHaveLength(1_001);
       expect(result[1_000]).toEqual(page2Hits[0]._source);
     });
+
+    it('stops paginating when the AbortSignal is aborted between search_after pages', async () => {
+      const controller = new AbortController();
+      const page1Hits = Array.from({ length: 1_000 }, (_, index) => {
+        const id = `step-${String(index).padStart(4, '0')}`;
+        return {
+          _source: { id, status: ExecutionStatus.RUNNING, workflowRunId: 'run-abort' },
+          sort: [id],
+        };
+      });
+      stepExecutionsDataClient.search.mockImplementationOnce(async () => {
+        controller.abort(new Error('task timed out'));
+        return {
+          hits: { hits: page1Hits, total: { value: 1_500, relation: 'eq' } },
+        } as any;
+      });
+
+      await expect(
+        underTest.getNonTerminalStepExecutionsByWorkflowExecution('run-abort', undefined, {
+          signal: controller.signal,
+        })
+      ).rejects.toMatchObject({ name: 'AbortError' });
+
+      expect(stepExecutionsDataClient.search).toHaveBeenCalledTimes(1);
+    });
   });
 });

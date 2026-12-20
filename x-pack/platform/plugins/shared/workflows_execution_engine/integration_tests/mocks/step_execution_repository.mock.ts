@@ -75,8 +75,10 @@ export class StepExecutionRepositoryMock implements Required<StepExecutionReposi
 
   public async getNonTerminalStepExecutionsByWorkflowExecution(
     workflowExecutionId: string,
-    stepExecutionIds?: string[]
+    stepExecutionIds?: string[],
+    options?: { signal?: AbortSignal }
   ): Promise<EsWorkflowStepExecution[]> {
+    options?.signal?.throwIfAborted();
     const steps = await this.getStepExecutionsByWorkflowExecution(
       workflowExecutionId,
       stepExecutionIds

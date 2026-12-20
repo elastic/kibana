@@ -184,9 +184,7 @@ async function resumeWorkflowWithRequest({
         stepExecutionRepository,
         cancelChildExecution: (childExecutionId) =>
           workflowsExecutionEngine.cancelWorkflowExecution(childExecutionId, spaceId, fakeRequest),
-        refreshForQueueDrain:
-          Boolean(loadedExecution.concurrencyGroupKey) &&
-          loadedExecution.workflowDefinition?.settings?.concurrency?.strategy === 'queue',
+        signal,
       });
       await eventQueue.flush({ signal });
       await handlePostExecutionLoop({

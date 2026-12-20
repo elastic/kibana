@@ -60,10 +60,6 @@ export const cancelWorkflow = async ({
 
   const concurrencySettings = workflowExecution.workflowDefinition?.settings?.concurrency;
   const concurrencyGroupKey = workflowExecution.concurrencyGroupKey;
-  const shouldRefreshBeforeQueueDrain =
-    freesConcurrencySlotImmediately &&
-    concurrencySettings?.strategy === 'queue' &&
-    concurrencyGroupKey;
 
   if (wasQueued) {
     await workflowTaskManager.removeQueuedRunTask({
@@ -80,8 +76,9 @@ export const cancelWorkflow = async ({
       : new Date().toISOString();
 
   // Pending and queued have no execution loop to observe cancelRequested or publish terminal status.
+  let finalizedImmediately = false;
   if (freesConcurrencySlotImmediately) {
-    await finalizeCancelledExecution({
+    finalizedImmediately = await finalizeCancelledExecution({
       execution: workflowExecution,
       workflowExecutionRepository,
       cancelMetadata: {
@@ -89,9 +86,21 @@ export const cancelWorkflow = async ({
         cancelledAt,
         cancelledBy: 'system',
       },
-      refreshForQueueDrain: Boolean(shouldRefreshBeforeQueueDrain),
+      onlyIfStatuses: [ExecutionStatus.PENDING, ExecutionStatus.QUEUED],
     });
-  } else {
+  }
+  if (!finalizedImmediately) {
+    // Either the execution was already past PENDING/QUEUED, or it transitioned out of
+    // PENDING/QUEUED concurrently. Re-check terminal status before requesting cancel.
+    const latest = freesConcurrencySlotImmediately
+      ? await workflowExecutionRepository.getWorkflowExecutionById(
+          workflowExecution.id,
+          workflowExecution.spaceId
+        )
+      : workflowExecution;
+    if (!latest || isTerminalStatus(latest.status)) {
+      return;
+    }
     await workflowExecutionRepository.updateWorkflowExecution(
       {
         id: workflowExecution.id,
@@ -104,15 +113,15 @@ export const cancelWorkflow = async ({
     );
   }
 
-  // QUEUED: dormant task was removed above — forceRunIdleTasks would runSoon that id and throw not-found.
-  if (!wasQueued) {
+  // QUEUED finalized immediately: dormant task was removed above — forceRunIdleTasks would runSoon that id and throw not-found.
+  if (!wasQueued || !finalizedImmediately) {
     await workflowTaskManager.forceRunIdleTasks(workflowExecution.id, {
       spaceId: workflowExecution.spaceId,
       fakeRequest: schedulingRequest,
     });
   }
 
-  if (shouldRefreshBeforeQueueDrain && concurrencySettings && concurrencyGroupKey) {
+  if (finalizedImmediately && concurrencySettings?.strategy === 'queue' && concurrencyGroupKey) {
     try {
       await drainConcurrencyQueueSlots({
         workflowExecutionRepository,
