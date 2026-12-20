@@ -9,7 +9,7 @@ import type {
   ChatCompletionReasoningEffort,
   InferenceEndpointRequestBody,
 } from '@kbn/inference-common';
-import { REASONING_EFFORT_LEVELS, isReasoningEffort } from '@kbn/inference-common';
+import { chatCompletionReasoningEfforts, isReasoningEffort } from '@kbn/inference-common';
 
 type AddEndpointConfig = InferenceEndpointRequestBody['config'];
 
@@ -67,7 +67,7 @@ export function loadInferenceEndpoints(): InferenceEndpointDefinition[] {
       throw new Error(
         `Inference endpoint "${id}" has an unknown "reasoningEffort" ${JSON.stringify(
           d.reasoningEffort
-        )}; expected one of ${REASONING_EFFORT_LEVELS.join(', ')}`
+        )}; expected one of ${chatCompletionReasoningEfforts.join(', ')}`
       );
     }
     return { ...d, id, type: 'inference_endpoint' } as InferenceEndpointDefinition;

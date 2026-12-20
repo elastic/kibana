@@ -143,6 +143,7 @@ export interface OutputOptions<
   metadata?: ChatCompleteMetadata;
   /**
    * Optional reasoning configuration, forwarded to the underlying chatComplete call.
+   * Ignored with a `featureId`: the feature's configured endpoints decide the reasoning.
    */
   reasoning?: ChatCompletionReasoning;
 }

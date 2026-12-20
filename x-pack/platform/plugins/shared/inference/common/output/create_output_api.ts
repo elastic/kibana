@@ -70,7 +70,7 @@ export function createOutputApi(api: ChatCompleteAPI) {
       },
     ]);
 
-    const target = featureId !== undefined ? { featureId } : { connectorId };
+    const target = featureId !== undefined ? { featureId } : { connectorId, reasoning };
 
     const response = chatCompleteApi({
       ...target,
@@ -81,7 +81,6 @@ export function createOutputApi(api: ChatCompleteAPI) {
       maxRetries,
       retryConfiguration,
       metadata,
-      reasoning,
       system,
       messages,
       ...(schema

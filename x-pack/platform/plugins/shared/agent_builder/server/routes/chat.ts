@@ -10,7 +10,7 @@ import { validate as uuidValidate } from 'uuid';
 import type { Type } from '@kbn/config-schema';
 import { schema } from '@kbn/config-schema';
 import type { ChatCompletionReasoningEffort } from '@kbn/inference-common';
-import { REASONING_EFFORT_LEVELS } from '@kbn/inference-common';
+import { chatCompletionReasoningEfforts } from '@kbn/inference-common';
 import path from 'node:path';
 import type { Observable } from 'rxjs';
 import { firstValueFrom, toArray } from 'rxjs';
@@ -303,13 +303,13 @@ export const conversePayloadSchema = schema.object({
   ),
   reasoning_level: schema.maybe(
     schema.oneOf(
-      REASONING_EFFORT_LEVELS.map((level) => schema.literal(level)) as [
+      chatCompletionReasoningEfforts.map((level) => schema.literal(level)) as [
         Type<ChatCompletionReasoningEffort>
       ],
       {
         meta: {
           availability: { stability: 'experimental', since: '9.6.0' },
-          description: `Reasoning effort level for the LLM. One of: ${REASONING_EFFORT_LEVELS.join(
+          description: `Reasoning effort level for the LLM. One of: ${chatCompletionReasoningEfforts.join(
             ', '
           )}. Support depends on the underlying model and provider.`,
         },

@@ -12,7 +12,7 @@ import {
   MessageRole,
   ModelFamily,
   ModelProvider,
-  REASONING_EFFORT_LEVELS,
+  chatCompletionReasoningEfforts,
   ToolChoiceType,
 } from '@kbn/inference-common';
 import type { ChatCompleteRequestBody } from '../../common';
@@ -82,7 +82,7 @@ export const messageOptionsSchema = schema.object({
 });
 
 export const reasoningEffortSchema: Type<ChatCompletionReasoningEffort> = schema.oneOf(
-  REASONING_EFFORT_LEVELS.map((level) => schema.literal(level)) as [
+  chatCompletionReasoningEfforts.map((level) => schema.literal(level)) as [
     Type<ChatCompletionReasoningEffort>
   ]
 );

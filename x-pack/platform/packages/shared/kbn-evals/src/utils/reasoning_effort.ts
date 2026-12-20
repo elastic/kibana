@@ -6,7 +6,7 @@
  */
 
 import type { ChatCompletionReasoningEffort } from '@kbn/inference-common';
-import { REASONING_EFFORT_LEVELS, isReasoningEffort } from '@kbn/inference-common';
+import { chatCompletionReasoningEfforts, isReasoningEffort } from '@kbn/inference-common';
 
 /** Parses a run's requested reasoning effort, returning undefined when it's empty or unset. */
 export const parseReasoningEffort = (
@@ -20,7 +20,7 @@ export const parseReasoningEffort = (
 
   if (!isReasoningEffort(trimmed)) {
     throw new Error(
-      `${source} must be one of ${REASONING_EFFORT_LEVELS.join(', ')}, got "${value}".`
+      `${source} must be one of ${chatCompletionReasoningEfforts.join(', ')}, got "${value}".`
     );
   }
 
