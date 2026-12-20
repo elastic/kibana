@@ -59,6 +59,41 @@ export interface EventSubscription {
   readonly spaceId?: string;
 }
 
+const SUBSCRIPTION_SHAPE =
+  'The subscription must be { "connectorId", "token", "kibanaUrl", "spaceId"? }, with the strings not empty and kibanaUrl an http or https URL';
+
+const isHttpUrl = (value: string): boolean =>
+  URL.canParse(value) && ['http:', 'https:'].includes(new URL(value).protocol);
+
+/**
+ * Reads a subscription from a control endpoint or MCP tool: the subscription, or what is wrong with
+ * it, so a bad one is refused when it is registered and not when an event is sent to it.
+ */
+export const toSubscription = (
+  value: unknown,
+  connector: string | undefined
+): (Omit<EventSubscription, 'connector'> & { readonly connector?: string }) | string => {
+  const { connectorId, token, kibanaUrl, spaceId } = isRecord(value) ? value : {};
+  if (
+    typeof connectorId !== 'string' ||
+    connectorId === '' ||
+    typeof token !== 'string' ||
+    token === '' ||
+    typeof kibanaUrl !== 'string' ||
+    !isHttpUrl(kibanaUrl) ||
+    (spaceId !== undefined && (typeof spaceId !== 'string' || spaceId === ''))
+  ) {
+    return SUBSCRIPTION_SHAPE;
+  }
+  return {
+    connectorId,
+    token,
+    kibanaUrl,
+    ...(spaceId === undefined ? {} : { spaceId }),
+    ...(connector === undefined ? {} : { connector }),
+  };
+};
+
 /** An event the emulator sent, and Kibana's answer. */
 export interface EventDelivery {
   readonly connector: string;

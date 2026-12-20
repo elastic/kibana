@@ -53,7 +53,7 @@ The flags:
 | Flag | What it does |
 | --- | --- |
 | `--connector <id>` | The connector to serve; repeat it, or separate ids with commas, for several |
-| `--all` | Serves every connector with a `vendor_api/manifest.json` |
+| `--all` | Serves every connector with a `vendor_api/manifest.json` or `vendor_api/events.json` |
 | `--spec latest` | Fetches each source's current vendor spec, instead of the committed snapshots |
 | `--source <name>=<url or file>` | Serves a spec without a connector, in any format the vendor API tooling reads; describe it with `--format`, `--pages`, `--endpoint` and `--tool` |
 | `--fixtures <file>` | Responses to serve for this run, such as an empty list or a rate limit. With several connectors: `<id>=<file>` |
@@ -194,7 +194,7 @@ A test that drives Kibana can't read `emulator.calls` from another process, so t
 
 ### Inbound events
 
-A connector that declares `events` receives them from the vendor through Kibana's ingest route, `POST /api/actions/events/<connector type>/<connector id>`. The emulator plays the vendor's side: `scripts/connector_emulate` reads each served connector's `vendor_api/events.json` and sends its events to the Kibana connector registered with `POST /_emulator/subscriptions` (`connectorId`, the ingest `token` from `_rotate_event_token`, `kibanaUrl` and an optional `spaceId`). Kibana needs `xpack.actions.inboundEvents.enabled: true`.
+A connector that declares `events` receives them from the vendor through Kibana's ingest route, `POST /api/actions/events/<connector type>/<connector id>`. The emulator plays the vendor's side: `scripts/connector_emulate` reads each served connector's `vendor_api/events.json` and sends its events to the Kibana connector registered with `POST /_emulator/subscriptions` (`connectorId`, the ingest `token` from `_rotate_event_token`, `kibanaUrl` and an optional `spaceId`, none of them empty, and `kibanaUrl` an http or https URL; the MCP tool `subscribe_events` takes the same, and its token is left out of the logged arguments). A connector that only receives events, such as `.inboundWebhook`, needs no manifest to be served; its emulator name is its id in lowercase, `inboundwebhook`. Kibana needs `xpack.actions.inboundEvents.enabled: true`.
 
 Each event is sent with the vendor's headers, query and content type, so form-encoded GitHub and Slack payloads and Microsoft Graph's `validationToken` handshake reach the connector as they would in production. An event's follow-up `responses` are set as runtime fixtures before it is sent, so a workflow the event triggers reads the matching vendor data back.
 

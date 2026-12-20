@@ -24,6 +24,7 @@ import { isRecord } from '../schema/schema_walk';
 import { checkFixtures, MAX_FIXTURES, MAX_RESPONSES } from './check_fixtures';
 import type { ControlledEmulator } from './controlled_emulator';
 import type { EventRequest, EventSender } from './event_sender';
+import { toSubscription } from './event_sender';
 import { errorMessage } from '../schema/error_message';
 
 /** A request the MCP control server received, e.g. to log it. */
@@ -216,10 +217,15 @@ const EVENT_TOOLS: Tool[] = [
       type: 'object',
       required: ['connectorId', 'token', 'kibanaUrl'],
       properties: {
-        connectorId: { type: 'string', ...LIMIT },
-        token: { type: 'string', ...LIMIT },
-        kibanaUrl: { type: 'string', description: "Kibana's URL, with any base path", ...LIMIT },
-        spaceId: { type: 'string', ...LIMIT },
+        connectorId: { type: 'string', minLength: 1, ...LIMIT },
+        token: { type: 'string', minLength: 1, ...LIMIT },
+        kibanaUrl: {
+          type: 'string',
+          minLength: 1,
+          description: "Kibana's URL, with any base path",
+          ...LIMIT,
+        },
+        spaceId: { type: 'string', minLength: 1, ...LIMIT },
       },
     },
   },
@@ -277,6 +283,13 @@ const failed = (message: string, details?: unknown): CallToolResult => ({
 });
 
 const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? '' : 's'}`;
+
+// The arguments `onRequest` gets end up in logs, so they never carry a Kibana connector's ingest
+// token, which lets whoever has it send events to that connector.
+const withoutCredentials = (
+  args: Readonly<Record<string, unknown>>
+): Readonly<Record<string, unknown>> =>
+  typeof args.token === 'string' ? { ...args, token: '[redacted]' } : args;
 
 // What a tool's result says, in a few words, for `onRequest`.
 const summarize = (tool: string, { content, isError }: CallToolResult): string => {
@@ -435,16 +448,13 @@ export const createEmulatorMcpHandler = (
         return ok({ reset: connector ?? true });
       case 'list_events':
         return fromSender(async () => ({ events: events?.events(connector) }));
-      case 'subscribe_events':
-        return fromSender(async () => ({
-          handshake: await events?.subscribe({
-            connectorId: text(args.connectorId) ?? '',
-            token: text(args.token) ?? '',
-            kibanaUrl: text(args.kibanaUrl) ?? '',
-            ...(text(args.spaceId) === undefined ? {} : { spaceId: text(args.spaceId) }),
-            ...(connector === undefined ? {} : { connector }),
-          }),
-        }));
+      case 'subscribe_events': {
+        const subscription = toSubscription(args, connector);
+        if (typeof subscription === 'string') {
+          return failed(subscription);
+        }
+        return fromSender(async () => ({ handshake: await events?.subscribe(subscription) }));
+      }
       case 'send_event': {
         const event = text(args.event);
         if ((event === undefined) === (args.request === undefined)) {
@@ -490,7 +500,7 @@ export const createEmulatorMcpHandler = (
       onRequest?.({
         method: 'tools/call',
         tool: params.name,
-        arguments: args,
+        arguments: withoutCredentials(args),
         isError: result.isError === true,
         summary: summarize(params.name, result),
       });

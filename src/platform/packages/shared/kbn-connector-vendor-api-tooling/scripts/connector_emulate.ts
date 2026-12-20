@@ -37,7 +37,12 @@ import { readRecordings, readResponseFixtures } from '../src/emulator/serve/load
 import { readEventFixtures, toConnectorEvents } from '../src/shared/common/event_fixtures';
 import type { ConnectorEvents } from '../src/emulator/server/event_sender';
 import { createEventSender } from '../src/emulator/server/event_sender';
-import { hasManifest, readOptional, RECORDINGS } from '../src/shared/common/vendor_api_files';
+import {
+  hasEvents,
+  hasManifest,
+  readOptional,
+  RECORDINGS,
+} from '../src/shared/common/vendor_api_files';
 import { groupByName, parseFormat, parseNamed } from '../src/shared/common/source_flags';
 import type { LoadSpecSourcesOptions } from '../src/shared/spec/load_spec_sources';
 import { loadSpecSources } from '../src/shared/spec/load_spec_sources';
@@ -150,10 +155,16 @@ const logCall = (
 
 const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? '' : 's'}`;
 
-/** The connector's `metadata.id` without the leading dot, as flags and credentials name it. */
-const connectorName = ({ connector }: FoundConnector) => connector.metadata.id.replace(/^\./, '');
+/**
+ * The connector's `metadata.id` without the leading dot, in lowercase as the emulator names its
+ * connectors, as flags and credentials name it: `inboundwebhook` for `.inboundWebhook`.
+ */
+const connectorName = ({ connector }: FoundConnector) =>
+  connector.metadata.id.replace(/^\./, '').toLowerCase();
 
-const isRecorded = ({ directory }: FoundConnector) => hasManifest(directory);
+// A connector that only receives vendor events, such as `.inboundWebhook`, has no manifest.
+const isServable = ({ directory }: FoundConnector) =>
+  hasManifest(directory) || hasEvents(directory);
 
 const SCOPED_PATH = /^([a-z0-9][a-z0-9_-]*)=(.+)$/;
 
@@ -201,15 +212,15 @@ const findConnectors = async (ids: readonly string[], all: boolean): Promise<Fou
   if (all === ids.length > 0) {
     throw createFlagError('pass either --connector, --all or --source');
   }
-  const found = all ? (await listConnectors()).filter(isRecorded) : await findEach(ids);
-  const missing = found.filter((connector) => !isRecorded(connector));
+  const found = all ? (await listConnectors()).filter(isServable) : await findEach(ids);
+  const missing = found.filter((connector) => !isServable(connector));
   if (missing.length > 0) {
     throw createFlagError(
       `${missing
         .map(({ connector }) => connector.metadata.id)
         .join(
           ', '
-        )} has no vendor_api/manifest.json; record it with node scripts/connector_vendor_api`
+        )} has no vendor_api/manifest.json or events.json; record it with node scripts/connector_vendor_api`
     );
   }
   return found;
@@ -233,7 +244,9 @@ const serveConnector = async (
   log: ToolingLog
 ): Promise<Served> => {
   const { connector, directory } = found;
-  const { specs, pagination } = await loadVendorSpecs({ directory, latest, fetchText, log });
+  const { specs, pagination } = hasManifest(directory)
+    ? await loadVendorSpecs({ directory, latest, fetchText, log })
+    : { specs: {}, pagination: [] };
   const eventFixtures = connector.events ? await readEventFixtures(directory) : undefined;
   return {
     name: connectorName(found),

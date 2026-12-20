@@ -25,7 +25,7 @@ import type {
   EventSubscription,
   EventToSend,
 } from './event_sender';
-import { EventSenderError } from './event_sender';
+import { EventSenderError, toSubscription } from './event_sender';
 import { errorMessage } from '../schema/error_message';
 
 /** The path the control endpoints are served under, on the proxy's own origin. */
@@ -181,29 +181,6 @@ const toEventToSend = (value: unknown, connector: string | undefined): EventToSe
     )}, and headers and query mapping names to strings`;
   }
   return { ...at, request: request as EventRequest };
-};
-
-const toSubscription = (
-  value: unknown,
-  connector: string | undefined
-): (Omit<EventSubscription, 'connector'> & { readonly connector?: string }) | string => {
-  const { connectorId, token, kibanaUrl, spaceId } = isRecord(value) ? value : {};
-  if (
-    typeof connectorId !== 'string' ||
-    typeof token !== 'string' ||
-    typeof kibanaUrl !== 'string' ||
-    (spaceId !== undefined && typeof spaceId !== 'string') ||
-    !URL.canParse(kibanaUrl)
-  ) {
-    return 'The body must be { "connectorId", "token", "kibanaUrl", "spaceId"? }, with kibanaUrl a URL';
-  }
-  return {
-    connectorId,
-    token,
-    kibanaUrl,
-    ...(spaceId === undefined ? {} : { spaceId }),
-    ...(connector === undefined ? {} : { connector }),
-  };
 };
 
 // Runs a sender call, answering its refusals, and Kibana being unreachable, as problems.

@@ -53,6 +53,30 @@ const openApi31: OpenApiDocument = {
   },
 };
 
+// A request body kept as a component, which webhooks reference as operations do.
+const withBodyComponent: OpenApiDocument = {
+  openapi: '3.1.0',
+  webhooks: {
+    'item-created': {
+      post: { requestBody: { $ref: '#/components/requestBodies/Event' }, responses: {} },
+    },
+    'item-looped': {
+      post: { requestBody: { $ref: '#/components/requestBodies/Loop' }, responses: {} },
+    },
+    'item-dangling': {
+      post: { requestBody: { $ref: '#/components/requestBodies/Missing' }, responses: {} },
+    },
+  },
+  components: {
+    requestBodies: {
+      Event: { $ref: '#/components/requestBodies/EventBody' },
+      EventBody: body('Item'),
+      Loop: { $ref: '#/components/requestBodies/Loop' },
+    },
+    schemas: { Item: { type: 'object' } },
+  },
+};
+
 describe('findWebhook', () => {
   it("finds a webhook under GitHub's x-webhooks and under webhooks, through a path item ref", () => {
     expect(findWebhook(github, 'issues-opened')).toEqual({
@@ -93,6 +117,31 @@ describe('webhookBodyOf', () => {
     });
     expect(webhookBodyOf(openApi31, 'item-created')?.spec.dialect).toBe('draft-2020-12');
     expect(webhookBodyOf(github, 'push')).toBeUndefined();
+  });
+});
+
+describe('a webhook whose request body is a reference', () => {
+  it('gives the schema of the component it references, with the pointer to it', () => {
+    expect(webhookBodyOf(withBodyComponent, 'item-created')?.schema).toEqual({
+      pointer: '/components/requestBodies/EventBody/content/application~1json/schema',
+      schema: { $ref: '#/components/schemas/Item' },
+    });
+  });
+
+  it('has no body when the reference dangles or loops', () => {
+    expect(webhookBodyOf(withBodyComponent, 'item-looped')).toBeUndefined();
+    expect(webhookBodyOf(withBodyComponent, 'item-dangling')).toBeUndefined();
+  });
+
+  it('answers the referenced body as an operation, for the spec diff', () => {
+    const { paths } = webhooksAsOperations(withBodyComponent) as {
+      paths: Record<string, unknown>;
+    };
+
+    expect(Object.keys(paths)).toEqual([webhookPath('webhooks', 'item-created')]);
+    expect(paths['/webhooks/item-created']).toEqual({
+      post: { responses: { '200': { description: '', ...body('Item') } } },
+    });
   });
 });
 

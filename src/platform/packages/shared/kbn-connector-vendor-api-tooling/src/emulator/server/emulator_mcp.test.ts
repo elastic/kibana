@@ -260,6 +260,63 @@ describe('createEmulatorMcpHandler', () => {
     expect(await parsed('list_deliveries')).toEqual({ deliveries: [], total: 0 });
   });
 
+  it('refuses a subscription that is empty or has no http URL, as the control endpoint does', async () => {
+    const events = createEventSender({
+      connectors: { hooks: { connectorTypeId: '.inboundWebhook', events: {} } },
+      setFixtures: (fixtures) => emulator.runtimeFixtures.set(fixtures),
+      fetch: jest.fn() as unknown as typeof globalThis.fetch,
+    });
+    handle = createEmulatorMcpHandler(emulator, { events });
+    const valid = {
+      connectorId: 'abc-123',
+      token: 'id.secret',
+      kibanaUrl: 'http://localhost:5601',
+    };
+
+    for (const invalid of [
+      { ...valid, connectorId: '' },
+      { ...valid, token: '' },
+      { ...valid, kibanaUrl: 'not a url' },
+      { ...valid, kibanaUrl: 'file:///etc/passwd' },
+      { ...valid, spaceId: '' },
+    ]) {
+      expect(await callTool('subscribe_events', invalid)).toMatchObject({ isError: true });
+    }
+    expect(events.subscriptions()).toEqual([]);
+  });
+
+  it('keeps the ingest token out of what onRequest gets, as it ends up in logs', async () => {
+    const onRequest = jest.fn();
+    const events = createEventSender({
+      connectors: { hooks: { connectorTypeId: '.inboundWebhook', events: {} } },
+      setFixtures: (fixtures) => emulator.runtimeFixtures.set(fixtures),
+      fetch: jest.fn() as unknown as typeof globalThis.fetch,
+    });
+    handle = createEmulatorMcpHandler(emulator, { events, onRequest });
+
+    await parsed('subscribe_events', {
+      connectorId: 'abc-123',
+      token: 'id.secret',
+      kibanaUrl: 'http://localhost:5601',
+    });
+
+    expect(onRequest).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tool: 'subscribe_events',
+        arguments: {
+          connectorId: 'abc-123',
+          token: '[redacted]',
+          kibanaUrl: 'http://localhost:5601',
+        },
+      })
+    );
+    expect(JSON.stringify(onRequest.mock.calls)).not.toContain('id.secret');
+    // The registration itself keeps the real token, to send events with.
+    expect(events.subscriptions()).toEqual([
+      { connector: 'hooks', connectorId: 'abc-123', kibanaUrl: 'http://localhost:5601' },
+    ]);
+  });
+
   it('reports each request to onRequest, tool calls with what they did', async () => {
     const onRequest = jest.fn();
     handle = createEmulatorMcpHandler(emulator, { onRequest });

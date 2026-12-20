@@ -9,7 +9,13 @@
 
 import type { ContractSpec, OpenApiDocument, SpecSchema } from '../../emulator/schema/types';
 import type { JsonObject } from '../../emulator/schema/json_tree';
-import { resolvePathItem, toPointer } from '../../emulator/schema/json_tree';
+import {
+  getAtTokens,
+  localRefToPointer,
+  resolvePathItem,
+  toPointer,
+  toTokens,
+} from '../../emulator/schema/json_tree';
 import { isRecord } from '../../emulator/schema/schema_walk';
 import { isHttpMethod } from '../../emulator/protocols/openapi/openapi_paths';
 import { getDialect } from '../../emulator/protocols/openapi/load_operations';
@@ -77,6 +83,31 @@ export const pickWebhooks = (
 };
 
 /**
+ * A webhook's request body, following a `$ref` to a component such as
+ * `#/components/requestBodies/Event`, with the tokens of where it is in the document; undefined
+ * when it has none, or the reference dangles or loops.
+ */
+const locateRequestBody = (
+  document: OpenApiDocument,
+  requestBody: unknown,
+  ownTokens: readonly string[]
+): { readonly body: JsonObject; readonly tokens: readonly string[] } | undefined => {
+  const seen = new Set<string>();
+  let node = requestBody;
+  let tokens = ownTokens;
+  while (isRecord(node) && typeof node.$ref === 'string') {
+    const pointer = localRefToPointer(node.$ref);
+    if (pointer === undefined || seen.has(node.$ref)) {
+      return undefined;
+    }
+    seen.add(node.$ref);
+    tokens = toTokens(pointer);
+    node = getAtTokens(document, tokens);
+  }
+  return isRecord(node) ? { body: node, tokens } : undefined;
+};
+
+/**
  * The schema of a webhook's body for a content type, falling back to JSON, with the spec to
  * validate or sample it in; undefined when the document describes no such body.
  */
@@ -86,28 +117,28 @@ export const webhookBodyOf = (
   contentType = 'application/json'
 ): { readonly spec: ContractSpec; readonly schema: SpecSchema } | undefined => {
   const found = findWebhook(document, name);
-  const { requestBody } = found?.operation ?? {};
-  const content = isRecord(requestBody) && isRecord(requestBody.content) ? requestBody.content : {};
+  const located =
+    found &&
+    locateRequestBody(document, found.operation.requestBody, [
+      found.map,
+      name,
+      found.method,
+      'requestBody',
+    ]);
+  const content = located && isRecord(located.body.content) ? located.body.content : {};
   const mediaType = [contentType, 'application/json'].find(
     (type) => isRecord(content[type]) && (content[type] as JsonObject).schema !== undefined
   );
-  if (found === undefined || mediaType === undefined) {
+  if (located === undefined || mediaType === undefined) {
     return undefined;
   }
   const { schema } = content[mediaType] as JsonObject;
   return {
     spec: { document, dialect: getDialect(document) },
     schema: {
-      // The webhook's own location; a body referenced from a path item is validated in place.
-      pointer: toPointer([
-        found.map,
-        name,
-        found.method,
-        'requestBody',
-        'content',
-        mediaType,
-        'schema',
-      ]),
+      // Where the body is: the webhook's own location, or the component it references. A body
+      // referenced from a path item is validated in place.
+      pointer: toPointer([...located.tokens, 'content', mediaType, 'schema']),
       schema: schema as SpecSchema['schema'],
     },
   };
@@ -130,10 +161,10 @@ export const webhooksAsOperations = (document: OpenApiDocument): OpenApiDocument
   for (const map of WEBHOOK_MAPS) {
     for (const name of Object.keys(webhooksOf(document, map) ?? {})) {
       const { method, operation } = findIn(document, map, name) ?? {};
-      const { requestBody } = operation ?? {};
-      if (method !== undefined && isRecord(requestBody)) {
+      const content = locateRequestBody(document, operation?.requestBody, [])?.body.content;
+      if (method !== undefined && content !== undefined) {
         operations[webhookPath(map, name)] = {
-          [method]: { responses: { '200': { description: '', content: requestBody.content } } },
+          [method]: { responses: { '200': { description: '', content } } },
         };
       }
     }

@@ -63,6 +63,9 @@ export const offlineFetch =
 export const hasManifest = (directory: string): boolean =>
   existsSync(path.join(directory, MANIFEST));
 
+/** Whether a connector's `vendor_api` folder has event fixtures, so the emulator can send its events. */
+export const hasEvents = (directory: string): boolean => existsSync(path.join(directory, EVENTS));
+
 /**
  * The manifest in a connector's `vendor_api` folder, or `undefined` when it has none.
  *
