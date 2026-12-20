@@ -110,6 +110,7 @@ export const kibanaOverrides: OxlintOverride[] = [
       '**/json_schemas/**',
       'src/platform/plugins/shared/telemetry/**',
       'x-pack/solutions/security/packages/test-api-clients/**',
+      'x-pack/solutions/security/packages/kbn-alert-triage-eval-runner/**',
       'x-pack/solutions/security/packages/kbn-alert-triage-testbed/**',
       'x-pack/solutions/security/packages/kbn-alertzero-perf/**',
       'x-pack/solutions/security/packages/kbn-security-evals-matrix/**',
