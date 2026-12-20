@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { errors } from '@elastic/elasticsearch';
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { httpServerMock } from '@kbn/core-http-server-mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
@@ -12,7 +13,9 @@ import type { ScopedModel } from '@kbn/agent-builder-server';
 import { agentBuilderMocks } from '@kbn/agent-builder-plugin/server/mocks';
 import {
   createAttachmentAlreadyExistsError,
+  createAttachmentInvalidError,
   createAttachmentNotFoundError,
+  createConversationNotFoundError,
 } from '@kbn/agent-builder-common';
 import {
   ALERTZERO_EFFICIENT_INFERENCE_FEATURE_ID,
@@ -25,7 +28,14 @@ import type {
 import { SECURITY_SOLUTION_DEFAULT_INDEX_ID } from '@kbn/management-settings-ids';
 import type { RouteDependencies } from '../register_routes';
 import type { HuntCoordinatorResultAttachment } from '../../../common/hunt_coordinator_result_attachment_schema';
-import { buildSseAttachmentId } from '../../services/watches/hunt/common/sse_mapper';
+import {
+  buildSseAttachmentId,
+  buildUnconfirmedSseData,
+} from '../../services/watches/hunt/common/sse_mapper';
+import {
+  MATCH_RUN_SHAPES,
+  withoutMatchRows,
+} from '../../services/watches/hunt/common/match_run_shapes.fixture';
 import { InvalidHuntWindowError } from '../../services/watches/hunt/common/assert_hunt_window';
 import { registerHuntCoordinatorRoute } from './hunt_coordinator';
 import { resolveScopedModel } from './lib/scoped_model';
@@ -38,9 +48,16 @@ jest.mock('./lib/scoped_model', () => ({
   resolveConfiguredScopedModel: jest.fn().mockResolvedValue(undefined),
 }));
 jest.mock('../../services/watches/hunt/hunt_coordinator', () => ({ huntCoordinator: jest.fn() }));
+jest.mock('../../services/watches/hunt/common/sse_mapper', () => {
+  const actual = jest.requireActual('../../services/watches/hunt/common/sse_mapper');
+  return { ...actual, buildUnconfirmedSseData: jest.fn(actual.buildUnconfirmedSseData) };
+});
 
 const resolveScopedModelMock = resolveScopedModel as jest.MockedFunction<typeof resolveScopedModel>;
 const huntCoordinatorMock = huntCoordinator as jest.MockedFunction<typeof huntCoordinator>;
+const buildUnconfirmedSseDataMock = buildUnconfirmedSseData as jest.MockedFunction<
+  typeof buildUnconfirmedSseData
+>;
 
 const model = { connector: { id: 'gpt' } } as unknown as ScopedModel;
 
@@ -205,6 +222,20 @@ const deferred = <T>() => {
 };
 
 describe('registerHuntCoordinatorRoute', () => {
+  // Moves the clock while the coordinator runs, so a failure reads as having taken 31.4 seconds.
+  const runForMs = (elapsedMs: number, outcome: () => HuntCoordinatorResult) => {
+    let now = 1_000;
+    jest.spyOn(Date, 'now').mockImplementation(() => now);
+    huntCoordinatorMock.mockImplementation(async () => {
+      now += elapsedMs;
+      return outcome();
+    });
+  };
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
   beforeEach(() => {
     resolveScopedModelMock.mockReset().mockResolvedValue({ ok: true, model });
     huntCoordinatorMock.mockReset().mockResolvedValue(coordinatorResult);
@@ -506,8 +537,20 @@ describe('registerHuntCoordinatorRoute', () => {
       expect(envelopeOf(attachmentsClient, 1).state).toBe('completed');
     });
 
-    it('writes a failed envelope with the generic message when the coordinator throws, and logs the real error', async () => {
-      huntCoordinatorMock.mockRejectedValue(new Error('tier1 search failed'));
+    it('writes a failed envelope naming the kind of error, never its message, and logs the real error', async () => {
+      const reason =
+        'action [indices:data/read/search] is unauthorized for user [analyst_1] on indices [logs-app]';
+      const rejection = new errors.ResponseError({
+        statusCode: 403,
+        body: { error: { type: 'security_exception', reason }, status: 403 },
+        headers: {},
+        warnings: null,
+        meta: {} as never,
+      });
+      rejection.message = reason;
+      runForMs(31_400, () => {
+        throw rejection;
+      });
       const { handler, context, logger, attachmentsClient } = makeDeps();
       const response = httpServerMock.createResponseFactory();
 
@@ -520,12 +563,83 @@ describe('registerHuntCoordinatorRoute', () => {
         run_id: 'run-1',
         report_id: 'report-1',
         state: 'failed',
-        error: { message: 'Hunt coordinator failed' },
+        error: {
+          message:
+            'Hunt coordinator failed after 31.4s: ResponseError (status 403, security_exception)',
+        },
       });
-      expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('tier1 search failed'));
+      expect(JSON.stringify(envelopeOf(attachmentsClient))).not.toMatch(/logs-app|analyst_1/);
+      expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('logs-app'));
       expect(logger.error).toHaveBeenCalledWith(
         expect.stringContaining('run_id=run-1 report_id=report-1 space_id=default state=failed')
       );
+    });
+
+    it('still writes a failed envelope when the coordinator throws something that is not an error', async () => {
+      runForMs(2_000, () => Promise.reject(undefined) as never);
+      const { handler, context, logger, attachmentsClient } = makeDeps();
+      const response = httpServerMock.createResponseFactory();
+
+      await handler(context, requestFor({ run_id: 'run-1' }), response);
+      await flushJob();
+
+      expect(envelopeOf(attachmentsClient)).toEqual({
+        run_id: 'run-1',
+        report_id: 'report-1',
+        state: 'failed',
+        error: { message: 'Hunt coordinator failed after 2s: non-error undefined' },
+      });
+      expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('non-error undefined'));
+    });
+
+    it('logs what a non-error carried, and keeps it out of the envelope', async () => {
+      huntCoordinatorMock.mockRejectedValue('index [logs-app] is missing');
+      const { handler, context, logger, attachmentsClient } = makeDeps();
+      const response = httpServerMock.createResponseFactory();
+
+      await handler(context, requestFor({ run_id: 'run-1' }), response);
+      await flushJob();
+
+      expect(logger.error).toHaveBeenCalledWith(
+        expect.stringContaining('non-error string: index [logs-app] is missing')
+      );
+      expect(JSON.stringify(envelopeOf(attachmentsClient))).not.toContain('logs-app');
+    });
+
+    it('still writes a failed envelope when the error cannot be read', async () => {
+      const unreadable = new Error('x');
+      Object.defineProperty(unreadable, 'message', {
+        get: () => {
+          throw new Error('boom');
+        },
+      });
+      huntCoordinatorMock.mockRejectedValue(unreadable);
+      const { handler, context, attachmentsClient } = makeDeps();
+      const response = httpServerMock.createResponseFactory();
+
+      await handler(context, requestFor({ run_id: 'run-1' }), response);
+      await flushJob();
+
+      expect(envelopeOf(attachmentsClient)).toMatchObject({
+        state: 'failed',
+        error: { message: expect.stringMatching(/^Hunt coordinator failed after \d/) },
+      });
+    });
+
+    it('still writes a failed envelope when the error is a Proxy that throws on inspection', async () => {
+      const hostile = new Proxy(new Error('x'), {
+        getPrototypeOf: () => {
+          throw new Error('boom');
+        },
+      });
+      huntCoordinatorMock.mockRejectedValue(hostile);
+      const { handler, context, attachmentsClient } = makeDeps();
+      const response = httpServerMock.createResponseFactory();
+
+      await handler(context, requestFor({ run_id: 'run-1' }), response);
+      await flushJob();
+
+      expect(envelopeOf(attachmentsClient)).toMatchObject({ state: 'failed' });
     });
 
     // The window check runs inside Tier 1, so it can no longer be a 400 on the start call.
@@ -550,9 +664,12 @@ describe('registerHuntCoordinatorRoute', () => {
     });
 
     it('falls back to a failed envelope when the completed result is rejected, naming validation as the likely cause', async () => {
+      runForMs(31_400, () => coordinatorResult);
       const { handler, context, logger, attachmentsClient } = makeDeps();
       attachmentsClient.update.mockRejectedValueOnce(
-        new Error('Invalid attachment data for type "security.hunt_coordinator_result": too big')
+        createAttachmentInvalidError(
+          'Invalid attachment data for type "security.hunt_coordinator_result": too big'
+        )
       );
       const response = httpServerMock.createResponseFactory();
 
@@ -566,7 +683,10 @@ describe('registerHuntCoordinatorRoute', () => {
         run_id: 'run-1',
         report_id: 'report-1',
         state: 'failed',
-        error: { message: 'Hunt coordinator failed' },
+        error: {
+          message:
+            'Hunt coordinator failed after 31.4s: the result could not be stored (ServerSentEventError (status 400, attachmentInvalid))',
+        },
       });
       expect(logger.error).toHaveBeenCalledTimes(1);
       expect(logger.error).toHaveBeenCalledWith(
@@ -648,7 +768,7 @@ describe('registerHuntCoordinatorRoute', () => {
   });
 
   describe('before the run detaches', () => {
-    it('returns a generic 500 and starts nothing when Agent Builder has not started', async () => {
+    it('returns a 500 naming the kind of error and starts nothing when Agent Builder has not started', async () => {
       const { handler, context, logger, attachmentsClient } = makeDeps({
         agentBuilderStarted: false,
       });
@@ -658,7 +778,7 @@ describe('registerHuntCoordinatorRoute', () => {
 
       expect(response.customError).toHaveBeenCalledWith({
         statusCode: 500,
-        body: { message: 'Hunt coordinator failed' },
+        body: { message: 'Hunt coordinator failed: Error' },
       });
       expect(logger.error).toHaveBeenCalledWith(
         expect.stringContaining('agentBuilder.attachments is not available')
@@ -667,16 +787,24 @@ describe('registerHuntCoordinatorRoute', () => {
       expect(huntCoordinatorMock).not.toHaveBeenCalled();
     });
 
-    it('returns a generic 500 and starts nothing when the placeholder cannot be created', async () => {
+    it('returns a 500 naming the kind of error and starts nothing when the placeholder cannot be created', async () => {
       const { handler, context, logger, attachmentsClient } = makeDeps();
-      attachmentsClient.create.mockRejectedValue(new Error("Conversation 'conv-1' not found"));
+      attachmentsClient.create.mockRejectedValue(
+        createConversationNotFoundError({
+          conversationId: 'conv-1',
+          customMessage: "Conversation 'conv-1' not found",
+        })
+      );
       const response = httpServerMock.createResponseFactory();
 
       await handler(context, requestFor(), response);
 
       expect(response.customError).toHaveBeenCalledWith({
         statusCode: 500,
-        body: { message: 'Hunt coordinator failed' },
+        body: {
+          message:
+            'Hunt coordinator failed: ServerSentEventError (status 404, conversationNotFound)',
+        },
       });
       expect(logger.error).toHaveBeenCalledWith(expect.stringContaining("'conv-1' not found"));
       expect(response.ok).not.toHaveBeenCalled();
@@ -829,6 +957,115 @@ describe('registerHuntCoordinatorRoute', () => {
       expect(resultOf(attachmentsClient).impacted_entities).toBeUndefined();
       expect(envelopeOf(attachmentsClient)).not.toHaveProperty('report_id');
     });
+  });
+
+  describe('"Needs review" findings on the stored result', () => {
+    const store = async (result: HuntCoordinatorResult, request = requestFor()) => {
+      huntCoordinatorMock.mockResolvedValue(result);
+      const { handler, context, attachmentsClient, logger } = makeDeps();
+      await handler(context, request, httpServerMock.createResponseFactory());
+      await flushJob();
+      const envelope = envelopeOf(attachmentsClient);
+      if (envelope.state !== 'completed') {
+        throw new Error(`expected a completed envelope, got ${envelope.state}`);
+      }
+      return { stored: envelope.result, logger };
+    };
+    const shapes = MATCH_RUN_SHAPES.map(
+      ({ name, result, unconfirmedTechniqueIds }) =>
+        [
+          name,
+          { ...result, headline: 'h', narrative: 'n' } as HuntCoordinatorResult,
+          unconfirmedTechniqueIds,
+        ] as const
+    );
+    /** A confirmed entry keeps the match's rows on its behavior row, and nowhere else. */
+    const withoutRows = (value: unknown): unknown =>
+      value === undefined
+        ? undefined
+        : JSON.parse(
+            JSON.stringify(value, (key, field) => (key === 'unlinked_match' ? undefined : field))
+          );
+
+    afterEach(() => {
+      buildUnconfirmedSseDataMock.mockClear();
+    });
+
+    it.each(shapes)(
+      'stores one entry per uncorroborated match and leaves sse and the impact list as for the same run without the rows, on %s',
+      async (_name, result, unconfirmedTechniqueIds) => {
+        const { stored } = await store(result);
+        const { stored: today } = await store(withoutMatchRows(result) as HuntCoordinatorResult);
+
+        expect({
+          sse: withoutRows(stored.sse),
+          impacted: stored.impacted_entities,
+        }).toEqual({ sse: today.sse, impacted: today.impacted_entities });
+        expect(
+          stored.unconfirmed_sse?.map(({ attachment_id: id, data }) => ({
+            id,
+            technique: data.unconfirmed_technique_id,
+          }))
+        ).toEqual(
+          unconfirmedTechniqueIds.length > 0
+            ? unconfirmedTechniqueIds.map((techniqueId) => ({
+                id: buildSseAttachmentId({
+                  spaceId: 'default',
+                  reportId: 'report-1',
+                  techniqueId,
+                  kind: 'unconfirmed',
+                }),
+                technique: techniqueId,
+              }))
+            : undefined
+        );
+      }
+    );
+
+    it('stores neither sse nor an impact list on a run with matches only', async () => {
+      const [[, matchesOnly]] = shapes;
+      const { stored } = await store(matchesOnly);
+
+      expect({ sse: stored.sse, impacted: stored.impacted_entities }).toEqual({
+        sse: undefined,
+        impacted: undefined,
+      });
+    });
+
+    it('stores none for an ad hoc hunt, which has no report to attach to', async () => {
+      const [[, matchesOnly]] = shapes;
+      const { stored } = await store(
+        matchesOnly,
+        httpServerMock.createKibanaRequest({
+          body: { text: 'ad hoc hunt', conversation_id: 'conv-1' },
+        })
+      );
+
+      expect(stored.unconfirmed_sse).toBeUndefined();
+    });
+
+    it.each(shapes.filter(([, , unconfirmed]) => unconfirmed.length > 0))(
+      'stores sse and the impact list as usual and warns once when the build throws, on %s',
+      async (_name, result) => {
+        const { stored: usual } = await store(result);
+        buildUnconfirmedSseDataMock.mockImplementationOnce(() => {
+          throw new Error('cannot build');
+        });
+        const { stored, logger } = await store(result);
+
+        expect({
+          sse: stored.sse,
+          impacted: stored.impacted_entities,
+          unconfirmed: stored.unconfirmed_sse,
+          warnings: logger.warn.mock.calls.map(([message]) => message),
+        }).toEqual({
+          sse: usual.sse,
+          impacted: usual.impacted_entities,
+          unconfirmed: undefined,
+          warnings: [expect.stringContaining('cannot build')],
+        });
+      }
+    );
   });
 
   // The hunt-once evidence write is its own route (`write_hunt_evidence.ts`), called by hunt.yaml

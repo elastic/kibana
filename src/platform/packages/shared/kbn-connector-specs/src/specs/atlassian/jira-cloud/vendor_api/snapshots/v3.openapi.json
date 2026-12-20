@@ -2757,6 +2757,7 @@
               "read:custom-field-contextual-configuration:jira": "Read custom field contextual configurations.",
               "read:dashboard.property:jira": "View dashboard properties.",
               "read:dashboard:jira": "View dashboards.",
+              "read:development:jira": "View development information.",
               "read:email-address:jira": "View email addresses of all users regardless of the user's profile visibility settings.",
               "read:field-configuration-scheme:jira": "View field configuration schemes.",
               "read:field-configuration:jira": "Read field configurations.",
@@ -3845,6 +3846,43 @@
             ]
           },
           {}
+        ]
+      }
+    },
+    "/rest/api/3/myself": {
+      "get": {
+        "deprecated": false,
+        "operationId": "getCurrentUser",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "expand",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                }
+              }
+            }
+          },
+          "401": {}
+        },
+        "security": [
+          {
+            "basicAuth": []
+          },
+          {
+            "OAuth2": [
+              "read:jira-user"
+            ]
+          }
         ]
       }
     },

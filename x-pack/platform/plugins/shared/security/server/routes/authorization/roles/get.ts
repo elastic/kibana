@@ -27,6 +27,7 @@ export function defineGetRolesRoutes({
   router.versioned
     .get({
       path: '/api/security/role/{name}',
+      spaceIsolated: false,
       access: 'public',
       summary: `Get a role`,
       description: 'Retrieve a Kibana role by its name.',

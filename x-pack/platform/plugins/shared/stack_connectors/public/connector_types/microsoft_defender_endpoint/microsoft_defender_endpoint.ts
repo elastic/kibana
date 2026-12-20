@@ -39,7 +39,8 @@ export function getConnectorType(): ConnectorTypeModel<
     selectMessage: i18n.translate(
       'xpack.stackConnectors.security.MicrosoftDefenderEndpointSecrets.config.selectMessageText',
       {
-        defaultMessage: 'Execute response actions against Microsoft Defender Endpoint hosts',
+        defaultMessage:
+          'Execute actions on Microsoft Defender for Endpoint managed endpoints via Elastic Response Console. Not compatible with Workflows or Agent Builder.',
       }
     ),
     validateParams: async (

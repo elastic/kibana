@@ -40,6 +40,17 @@ describe('useEntityTableState sorting', () => {
     expect(result.current.sortingColumns).toEqual([]);
   });
 
+  // The metric series are requested for the visible rows, so rows that change identity on every
+  // render would send a request on every render.
+  it('keeps the same sorting columns across renders while the user has not sorted', () => {
+    const { result, rerender } = renderState(NO_PREFERENCES);
+    const { sortingColumns } = result.current;
+
+    rerender({ nextPreferences: NO_PREFERENCES });
+
+    expect(result.current.sortingColumns).toBe(sortingColumns);
+  });
+
   it('uses the default sort when the user has not chosen one', () => {
     const { result } = renderState(NO_PREFERENCES, DEFAULT_SORT);
 

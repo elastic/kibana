@@ -169,6 +169,7 @@ describe('reportOutcome', () => {
         package_status: 'run_incomplete' as const,
         proposals_dispatch_failed: 0,
         proposals_prepared: 0,
+        unlinked_matches: 0,
       },
     ],
     [
@@ -351,6 +352,7 @@ describe('reportOutcome', () => {
         proposals_dispatch_failed: 0,
         proposals_prepared: 0,
         tier2_invoked: undefined,
+        unlinked_matches: 0,
       },
       report,
     });

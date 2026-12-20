@@ -9,7 +9,12 @@ import { castArray, uniq } from 'lodash';
 import { APPLICATION_SOURCE, APPLICATION_TYPE } from '../../../../common/application_source';
 import { crashFreeShareOf } from '../../../../common/mobile/crash_rate';
 import { MOBILE_FIELDS, RESULT_COLUMNS } from '../../../../common/mobile/fields';
-import { toComparedValue } from '../../../../common/mobile/kpis';
+import {
+  experienceCountsOf,
+  experienceScore,
+  NO_EXPERIENCE_COUNTS,
+} from '../../../../common/experience_score';
+import { toComparedValue } from '../../../../common/compared_value';
 import type { MobileApplicationSummary } from '../../../../common/types/applications';
 import { toPlatforms, toRelease } from '../../../lib/mobile/rows';
 import { MAX_ENVIRONMENTS_PER_APPLICATION } from '../constants';
@@ -25,6 +30,8 @@ export interface MobileApplicationRow {
   [RESULT_COLUMNS.exceptions]: number;
   [RESULT_COLUMNS.crashedSessions]?: number;
   [RESULT_COLUMNS.crashedUsers]?: number;
+  [RESULT_COLUMNS.frustratedSessions]?: number;
+  [RESULT_COLUMNS.toleratingSessions]?: number;
   [RESULT_COLUMNS.platforms]: ValuesColumn;
   [RESULT_COLUMNS.environments]?: ValuesColumn;
   [RESULT_COLUMNS.lastSeen]: string | null;
@@ -38,7 +45,9 @@ const toApplicationEnvironments = (values: ValuesColumn | undefined): string[] =
 export const toApplication = (
   row: MobileApplicationRow,
   latestRelease: string | null,
-  previousCrashFreeSessions: number | null = null
+  previousCrashFreeSessions: number | null = null,
+  previousExperienceScore: number | null = null,
+  scored = true
 ): MobileApplicationSummary => {
   const {
     [MOBILE_FIELDS.serviceName]: serviceName,
@@ -46,10 +55,16 @@ export const toApplication = (
     [RESULT_COLUMNS.users]: users = 0,
     [RESULT_COLUMNS.exceptions]: exceptions = 0,
     [RESULT_COLUMNS.crashedSessions]: crashedSessions = 0,
+    [RESULT_COLUMNS.frustratedSessions]: frustratedSessions = 0,
+    [RESULT_COLUMNS.toleratingSessions]: toleratingSessions = 0,
     [RESULT_COLUMNS.platforms]: platforms,
     [RESULT_COLUMNS.environments]: environments,
     [RESULT_COLUMNS.lastSeen]: lastSeen,
   } = row;
+  // Unscored, the counts are of the sessions summarized so far: none, as the score shows none.
+  const experienceCounts = scored
+    ? experienceCountsOf(sessions, frustratedSessions, toleratingSessions)
+    : NO_EXPERIENCE_COUNTS;
   return {
     serviceName,
     source: APPLICATION_SOURCE.otel,
@@ -63,6 +78,8 @@ export const toApplication = (
       crashFreeShareOf(sessions, crashedSessions),
       previousCrashFreeSessions
     ),
+    experienceScore: toComparedValue(experienceScore(experienceCounts), previousExperienceScore),
+    experienceCounts,
     errorRate: sessions > 0 ? exceptions / sessions : null,
     lastSeen: lastSeen ?? null,
   };

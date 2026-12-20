@@ -7,7 +7,7 @@
 
 import { omit } from 'lodash';
 import type { KnowledgeIndicatorReader } from '@kbn/significant-events-plugin/server';
-import type { QueryLink, QueryType } from '@kbn/significant-events-schema';
+import type { QueryLink } from '@kbn/significant-events-schema';
 import { computeRuleId } from '../../rules/rule_identity';
 import type { ResourceContext } from '../types';
 import { getKnownFailureRuleId } from './known_failure_rule';
@@ -18,7 +18,6 @@ const createQuery = ({
   sourceId = 'source-1',
   title = 'Checkout timeouts',
   esql = 'FROM logs-* | WHERE service.name == "checkout" AND message : "timeout"',
-  type = 'match',
   // The lowest score significant events backs with a rule, so the default fixture sits on the edge.
   severityScore = 60,
   isRuleBacked = false,
@@ -27,7 +26,6 @@ const createQuery = ({
   sourceId?: string;
   title?: string;
   esql?: string;
-  type?: QueryType;
   severityScore?: number;
   isRuleBacked?: boolean;
 } = {}): QueryLink => ({
@@ -36,7 +34,6 @@ const createQuery = ({
     title,
     description: 'Checkout calls time out',
     esql: { query: esql },
-    type,
     severity_score: severityScore,
   },
   source_id: sourceId,
@@ -60,7 +57,7 @@ const createContext = (
 
 describe('KnownFailuresStrategy', () => {
   describe('resources', () => {
-    it('wants one measuring rule per countable match knowledge indicator', async () => {
+    it('wants one counting rule per countable match knowledge indicator', async () => {
       const { resources, skipped } = await new KnownFailuresStrategy().resources(
         createContext([createQuery()])
       );
@@ -75,11 +72,11 @@ describe('KnownFailuresStrategy', () => {
             kind: 'signal',
             metadata: {
               name: 'Checkout timeouts',
-              description: expect.stringMatching(/^Measures how often knowledge indicator ki-1 /),
+              description: expect.stringMatching(/^Counts how often knowledge indicator ki-1 /),
             },
             query: {
               base: expect.stringMatching(
-                /\nFROM logs-\*\n\| WHERE service\.name == "checkout" AND message : "timeout"\n.*\| WHERE @timestamp >= .*CHANGE_POINT count ON minute/s
+                /\nFROM logs-\*\n\| WHERE service\.name == "checkout" AND message : "timeout"\n.*\| WHERE @timestamp >= .*\| EVAL series = "[0-9a-f]{64}"$/s
               ),
             },
           }),
@@ -128,9 +125,9 @@ describe('KnownFailuresStrategy', () => {
     });
 
     // Noted, not skipped: a skipped source keeps all its rules, so the old rule of an edited
-    // indicator beside a STATS one would never be deleted. The note is the only place an author
+    // indicator beside an uncountable one would never be deleted. The note is the only place an author
     // learns why, so it names the actual reason.
-    it('notes STATS, non-filter, SET, subquery, self-timed, parameterized, overlong and low-severity knowledge indicators without skipping their source', async () => {
+    it('notes non-filter, SET, subquery, self-timed, parameterized, overlong and low-severity knowledge indicators without skipping their source', async () => {
       const { resources, skipped, notes } = await new KnownFailuresStrategy().resources(
         createContext([
           // Below the score significant events needs to back a query with a rule.
@@ -139,7 +136,6 @@ describe('KnownFailuresStrategy', () => {
             ...createQuery({ id: 'unscored' }),
             query: omit(createQuery({ id: 'unscored' }).query, 'severity_score'),
           },
-          createQuery({ id: 'stats', type: 'stats' }),
           createQuery({ id: 'limited', esql: 'FROM logs-* | WHERE a == 1 | LIMIT 10' }),
           createQuery({ id: 'unfiltered', esql: 'FROM logs-* | SORT message' }),
           createQuery({ id: 'set', esql: 'SET a = 1; FROM logs-* | WHERE a == 1' }),
@@ -167,7 +163,6 @@ describe('KnownFailuresStrategy', () => {
           /^source-1: .*\[medium\] has a severity score of 59 and no rule; .* from 60/
         ),
         expect.stringMatching(/^source-1: .*\[unscored\] has no severity score/),
-        expect.stringMatching(/^source-1: .*\[stats\] is a STATS query/),
         expect.stringMatching(/^source-1: .*\[limited\] uses LIMIT/),
         expect.stringMatching(/^source-1: .*\[unfiltered\] has no WHERE/),
         expect.stringMatching(/^source-1: .*\[set\] starts with a SET header/),
