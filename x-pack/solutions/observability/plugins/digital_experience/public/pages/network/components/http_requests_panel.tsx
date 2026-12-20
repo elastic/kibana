@@ -197,7 +197,7 @@ function HostCoverage({ hosts }: { hosts: HostTraceCoverage[] }) {
     coverage: row.checked ? row.reached / row.checked : null,
   }));
   const title = i18n.translate('xpack.digitalExperience.network.hostCoverageTitle', {
-    defaultMessage: 'Backend coverage by host',
+    defaultMessage: 'Traces with backend spans, by request host',
   });
   const columns: Array<EuiBasicTableColumn<(typeof rows)[number]>> = [
     {
@@ -211,7 +211,7 @@ function HostCoverage({ hosts }: { hosts: HostTraceCoverage[] }) {
     {
       field: 'coverage',
       name: i18n.translate('xpack.digitalExperience.network.coverage', {
-        defaultMessage: 'Backend coverage',
+        defaultMessage: 'Share with backend spans',
       }),
       sortable: true,
       render: (coverage: number | null) =>
@@ -267,7 +267,7 @@ function HostCoverage({ hosts }: { hosts: HostTraceCoverage[] }) {
       <EuiText size="s" color="subdued">
         {i18n.translate('xpack.digitalExperience.network.hostCoverageHelp', {
           defaultMessage:
-            'Share of checked traces with backend spans. Each host counts every unique trace across all matching requests. Unchecked traces are excluded.',
+            'Share of checked traces with backend spans, for the traces that have a request to each host. A trace with backend spans counts for every host it called, so a host without its own propagation can still show here. Unchecked traces are excluded.',
         })}
       </EuiText>
       <EuiSpacer size="s" />

@@ -23,6 +23,7 @@ import { DIGITAL_EXPERIENCE_EBT_ACTIONS, NETWORK_EBT_ELEMENTS } from '../../../e
 import { useTraceDiscoverHref, useTraceHref } from '../../../hooks/use_trace_href';
 import {
   NOT_IN_APM_REASON,
+  CHECK_PROPAGATION,
   NO_BACKEND_REASONS,
   REMOTE_CLUSTER_REASON,
 } from '../../../utils/trace_messages';
@@ -287,7 +288,7 @@ function RequestTracesMenu({
         <EuiContextMenuItem key={kind} icon="minusCircle" disabled data-test-subj={target.testSubj}>
           {label}
           <EuiText size="xs" color="subdued">
-            {`${target.noBackend}. ${NO_BACKEND_REASONS}`}
+            {`${target.noBackend}. ${NO_BACKEND_REASONS} ${CHECK_PROPAGATION}`}
           </EuiText>
         </EuiContextMenuItem>
       );

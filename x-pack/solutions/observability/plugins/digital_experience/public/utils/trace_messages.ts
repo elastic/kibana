@@ -35,3 +35,12 @@ export const REMOTE_CLUSTER_REASON = i18n.translate(
     defaultMessage: "It was read from a remote cluster, and APM reads this cluster's traces only.",
   }
 );
+
+/**
+ * What to check when a request's trace has no spans of a backend service, and the most common
+ * cause: the API never got the trace context.
+ */
+export const CHECK_PROPAGATION = i18n.translate('xpack.digitalExperience.trace.checkPropagation', {
+  defaultMessage:
+    'Check that the API receives traceparent. For trusted cross-origin APIs, allow the header in the CORS configuration.',
+});

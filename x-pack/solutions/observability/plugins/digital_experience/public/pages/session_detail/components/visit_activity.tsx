@@ -550,6 +550,7 @@ function EventRow({
     : undefined;
   const trace = (
     <TraceLink
+      isEvent
       href={traceHref}
       source={source}
       openableInApm={event.openableInApm}

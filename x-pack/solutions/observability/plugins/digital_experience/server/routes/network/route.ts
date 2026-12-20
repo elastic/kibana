@@ -52,7 +52,8 @@ export const networkCoverageRouteRepository = createDigitalExperienceServerRoute
         ...(await toApplicationSearch(resources)),
         facets: resources.params.query.networkFacets,
       },
-      await getBackendTraceIndices(resources.plugins.apmDataAccess, savedObjects.client)
+      await getBackendTraceIndices(resources.plugins.apmDataAccess, savedObjects.client),
+      resources.logger
     );
   },
 });

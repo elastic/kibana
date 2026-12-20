@@ -328,6 +328,7 @@ export function TraceLink({
   discoverHref,
   source,
   occurrence = false,
+  isEvent = occurrence,
   openableInApm,
   'data-test-subj': dataTestSubj,
 }: {
@@ -336,13 +337,21 @@ export function TraceLink({
   discoverHref?: string;
   /** The spans of other services in the trace, when they were counted. */
   source?: TraceSource;
+  /** The trace is an error occurrence's. */
   occurrence?: boolean;
+  /**
+   * The trace is an error's or a frustration signal's, not a request's. Such a trace need not hold
+   * a backend span, as the error may have been thrown by code that made no request, so none is not
+   * counted as missing propagation, and the plain link stays.
+   */
+  isEvent?: boolean;
   /** Whether APM can open the trace, when the spans were counted. */
   openableInApm?: boolean;
   'data-test-subj': string;
 }) {
   const { traceAction, flyout } = useTraceFlyout();
-  const backendSpanCount = source?.backendSpanCount ?? undefined;
+  const counted = source?.backendSpanCount ?? undefined;
+  const backendSpanCount = isEvent && counted === 0 ? undefined : counted;
   if (backendSpanCount === 0) {
     if (!href) {
       return null;

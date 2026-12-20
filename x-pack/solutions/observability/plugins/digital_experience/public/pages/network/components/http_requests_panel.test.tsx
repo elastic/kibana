@@ -212,6 +212,10 @@ describe('HttpRequestsPanel', () => {
     expect(screen.getByTestId('digitalExperienceNetworkFailedNoBackend')).toHaveTextContent(
       'No backend spans in the trace of the slowest failed request'
     );
+    // The most common cause stays with the reasons: the API never got the trace context.
+    expect(screen.getByTestId('digitalExperienceNetworkSlowestNoBackend')).toHaveTextContent(
+      'Check that the API receives traceparent'
+    );
   });
 
   it('links the trace with a backend and not the one without, in one row', () => {

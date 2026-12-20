@@ -11,7 +11,7 @@ import { EuiProvider } from '@elastic/eui';
 import { apmSharedMock } from '@kbn/apm-shared/public/mocks';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import type { SessionRequest } from '../../../../common/sessions';
-import { RequestDetails } from './request_details';
+import { RequestDetails, TraceLink } from './request_details';
 
 const REQUEST: SessionRequest = {
   url: 'https://shop.example.com/api/items',
@@ -151,5 +151,40 @@ describe('RequestDetails trace', () => {
     expect(
       screen.queryByTestId('digitalExperienceRequestTraceLinkDiscover')
     ).not.toBeInTheDocument();
+  });
+});
+
+describe('TraceLink of an error or a frustration signal', () => {
+  const renderLink = (backendSpanCount: number) =>
+    render(
+      <EuiProvider>
+        <KibanaContextProvider services={{ apmShared: apmSharedMock.createStartContract() }}>
+          <TraceLink
+            isEvent
+            href={TRACE_HREF}
+            source={{
+              traceId: 'a'.repeat(32),
+              startTime: '2021-01-18T12:30:00.000Z',
+              durationMs: 0,
+              backendSpanCount,
+            }}
+            openableInApm={false}
+            data-test-subj="digitalExperienceEventTraceLink"
+          />
+        </KibanaContextProvider>
+      </EuiProvider>
+    );
+
+  it('keeps the plain link when the trace has no backend span, without the propagation help', () => {
+    renderLink(0);
+
+    expect(screen.getByTestId('digitalExperienceEventTraceLink')).toHaveTextContent('View trace');
+    expect(screen.getByTestId('digitalExperienceEventTraceLink')).not.toHaveTextContent(
+      'backend span'
+    );
+    expect(
+      screen.queryByTestId('digitalExperienceEventTraceLinkNoBackend')
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/traceparent/)).not.toBeInTheDocument();
   });
 });

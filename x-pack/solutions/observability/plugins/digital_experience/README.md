@@ -1003,15 +1003,20 @@ The HTTP requests an EDOT Browser application made (the `fetch` and XHR client s
     tooltip saying why. It reads the indices the spans were counted in, which the response names in
     `traceIndices` for such a trace (APM's settings, custom indices included), and
     `traces-*.otel-*` for the browser's own spans. No link shows to a user who can't open Discover.
-  - **Backend coverage by host** counts distinct traces across all matching HTTP requests,
-    including URLs outside the top rows. A trace counts once per URL host (including non-default
-    port) even when it contains multiple requests to the host. Coverage divides the number of
-    checked traces with at least one backend span anywhere in the trace by all checked traces.
-    Unchecked traces are listed separately. A backend span does not prove that a particular
-    request propagated its trace context.
-    An independent search pages through 20,000 distinct trace ID and URL pairs at a time,
-    ordered by trace ID so deduplication can continue across page boundaries. Each page needs
-    one backend lookup. A failed coverage search leaves the request table available.
+  - **Traces with backend spans, by request host** counts distinct traces across all matching
+    HTTP requests, including URLs outside the top rows. A trace counts once per request host,
+    the domain the Network tab filters by (lowercase, without the port), even when it contains
+    multiple requests to the host. The share divides the number of checked traces with at least
+    one backend span anywhere in the trace by all checked traces. Unchecked traces are listed
+    separately. The share is per trace, not per host: a trace with a backend span counts as
+    reached for every host it called, so a host that never propagated the trace context still
+    shows when another host of the same trace did. A backend span does not prove that a
+    particular request propagated its trace context.
+    An independent search pages through 20,000 distinct trace ID and host pairs at a time. Each
+    of the first 10 pages needs one backend lookup, over the time of the page's requests widened
+    by the trace margin. Later pages, and pages whose lookup failed (logged), count as
+    unchecked. A remote cluster that is skipped leaves its traces out, logged; a failed search
+    of this cluster fails the coverage and leaves the request table available.
   - **Cross-origin requests:** allow propagation only to explicit trusted API origins in the
     browser instrumentation. For example, match only `https://api.example.com/` with an anchored
     pattern including the trailing slash. Never enable propagation to arbitrary third parties.
