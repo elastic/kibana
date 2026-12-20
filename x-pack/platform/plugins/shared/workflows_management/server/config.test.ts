@@ -38,7 +38,7 @@ describe('workflowsManagement config: runAsModes.enabled', () => {
     expect(config.schema.validate({ runAsModes: { enabled: true } }).runAsModes.enabled).toBe(true);
   });
 
-  it('is exposed to the browser', () => {
-    expect(config.exposeToBrowser).toMatchObject({ runAsModes: true });
+  it('is not exposed to the browser yet', () => {
+    expect(config.exposeToBrowser).not.toHaveProperty('runAsModes');
   });
 });

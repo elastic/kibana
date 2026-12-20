@@ -156,7 +156,6 @@ export type WorkflowsManagementConfig = TypeOf<typeof configSchema>;
 export const config: PluginConfigDescriptor<WorkflowsManagementConfig> = {
   schema: configSchema,
   // The editor builds the YAML schema in the browser, so it needs the forms switch. The import
-  // flyout needs the payload limit to explain a rejected import. The access settings show Run as
-  // only with runAsModes.
-  exposeToBrowser: { forms: { enabled: true }, import: true, runAsModes: true },
+  // flyout needs the payload limit to explain a rejected import.
+  exposeToBrowser: { forms: { enabled: true }, import: true },
 };
