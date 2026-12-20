@@ -283,6 +283,7 @@ const getBaseExecuteEventLogDoc = (
         ...base.kibana.action,
         execution: {
           ...base.kibana.action.execution,
+          sub_action: 'default',
           usage: actionUsage,
         },
       },
@@ -1432,6 +1433,7 @@ describe('Action Executor', () => {
             name: 'Preconfigured',
             execution: {
               ...execStartDoc.kibana.action.execution,
+              sub_action: 'default',
               usage: {
                 request_body_bytes: 0,
               },
@@ -2159,6 +2161,58 @@ describe('Connector metrics', () => {
     });
   });
 
+  test('writes the sub-action and the bounded failure to the event log', async () => {
+    encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+      connectorSavedObject
+    );
+    connectorTypeRegistry.get.mockReturnValueOnce({
+      ...connectorType,
+      validate: {
+        ...connectorType.validate,
+        params: { schema: z.object({ subAction: z.string() }) },
+      },
+    });
+    (
+      connectorType.executor as jest.MockedFunction<NonNullable<ConnectorType['executor']>>
+    ).mockResolvedValueOnce({
+      actionId: CONNECTOR_ID,
+      status: 'error',
+      message: 'Request failed with status code 418',
+      failure: { class: 'handler', statusCode: 418, errorName: 'SomeVendorSpecificError' },
+    } as ActionTypeExecutorRawResult<void>);
+
+    await actionExecutor.execute({ ...executeParams, params: { subAction: 'getIncident' } });
+
+    expect(eventLogger.logEvent).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        event: expect.objectContaining({ outcome: 'failure' }),
+        kibana: expect.objectContaining({
+          action: expect.objectContaining({
+            execution: expect.objectContaining({
+              sub_action: 'getIncident',
+              // Anything outside the allowlist is reported as `unknown`.
+              failure: { class: 'handler', status_code: 'unknown', name: 'unknown' },
+            }),
+          }),
+        }),
+      })
+    );
+  });
+
+  test('leaves the failure fields off the event log when the execution succeeds', async () => {
+    mockConnector();
+    (
+      connectorType.executor as jest.MockedFunction<NonNullable<ConnectorType['executor']>>
+    ).mockResolvedValueOnce({ actionId: CONNECTOR_ID, status: 'ok' });
+
+    await actionExecutor.execute(executeParams);
+
+    const execution = eventLogger.logEvent.mock.calls[1]?.[0]?.kibana?.action?.execution;
+    expect(execution).toEqual(expect.objectContaining({ sub_action: 'default' }));
+    expect(execution).not.toHaveProperty('failure');
+  });
+
   test('flags a spec-based connector type', async () => {
     mockConnector();
     connectorTypeRegistry.isSpecActionType.mockReturnValueOnce(true);
@@ -2572,6 +2626,7 @@ describe('Event log', () => {
         action: {
           execution: {
             source: 'http_request',
+            sub_action: 'default',
             usage: {
               request_body_bytes: 0,
             },
@@ -2658,6 +2713,7 @@ describe('Event log', () => {
               usage: mockGenAi.usage,
             },
             source: 'http_request',
+            sub_action: 'default',
             usage: {
               request_body_bytes: 0,
             },
@@ -2759,6 +2815,7 @@ describe('Event log', () => {
               },
             },
             source: 'http_request',
+            sub_action: 'default',
             usage: {
               request_body_bytes: 0,
             },

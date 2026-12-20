@@ -40,6 +40,7 @@ import {
   getConnectorAuthType,
   getConnectorExecuteOrigin,
   recordConnectorAuth,
+  getBoundedConnectorFailure,
   recordConnectorExecute,
 } from './connector_metrics';
 import {
@@ -736,13 +737,25 @@ export class ActionExecutor {
         };
 
         const { subAction } = validatedParams;
+        // Validated against the connector's params schema, so the value is bounded.
+        // Connectors without sub-actions have a single operation, reported as "default".
+        const subActionLabel = typeof subAction === 'string' ? subAction : DEFAULT_SUB_ACTION;
+        // The public `errorName` for failures the framework names itself, else the
+        // name the handler threw.
+        const failureErrorName = result.failure?.errorName ?? result.errorName;
+        const boundedFailure =
+          result.status === 'ok'
+            ? {}
+            : getBoundedConnectorFailure({
+                failureClass: result.failure?.class,
+                statusCode: result.failure?.statusCode,
+                errorName: failureErrorName,
+              });
         recordConnectorExecute({
           connectorType: actionTypeId,
           specBased: actionTypeRegistry.isSpecActionType(actionTypeId),
           origin: getConnectorExecuteOrigin(source?.type),
-          // Validated against the connector's params schema, so the value is bounded.
-          // Connectors without sub-actions have a single operation, reported as "default".
-          subAction: typeof subAction === 'string' ? subAction : DEFAULT_SUB_ACTION,
+          subAction: subActionLabel,
           ...(result.status === 'ok'
             ? {}
             : {
@@ -750,9 +763,7 @@ export class ActionExecutor {
                 errorSource: result.errorSource === TaskErrorSource.USER ? 'user' : 'framework',
                 failureClass: result.failure?.class,
                 statusCode: result.failure?.statusCode,
-                // The public `errorName` for failures the framework names itself, else the
-                // name the handler threw.
-                errorName: result.failure?.errorName ?? result.errorName,
+                errorName: failureErrorName,
               }),
           durationMs: Date.now() - executionStartedAt,
         });
@@ -780,6 +791,16 @@ export class ActionExecutor {
             'kibana.action.execution.usage.request_body_bytes',
             connectorUsageCollector.getRequestBodyByte()
           );
+          set(event, 'kibana.action.execution.sub_action', subActionLabel);
+          if (boundedFailure.failureClass) {
+            set(event, 'kibana.action.execution.failure.class', boundedFailure.failureClass);
+          }
+          if (boundedFailure.statusCode) {
+            set(event, 'kibana.action.execution.failure.status_code', boundedFailure.statusCode);
+          }
+          if (boundedFailure.errorName) {
+            set(event, 'kibana.action.execution.failure.name', boundedFailure.errorName);
+          }
 
           if (result.status === 'ok') {
             span?.setOutcome('success');

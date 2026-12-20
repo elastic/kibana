@@ -225,6 +225,34 @@ export const recordConnectorCreate = ({
   });
 };
 
+export interface BoundedConnectorFailure {
+  failureClass?: ConnectorExecuteFailureClass;
+  statusCode?: string;
+  errorName?: string;
+}
+
+/**
+ * Bounds what a failed execution reports about why it failed, so the OTel counter and the
+ * event log (and the telemetry built from it) carry the same low-cardinality values.
+ */
+export const getBoundedConnectorFailure = ({
+  failureClass,
+  statusCode,
+  errorName,
+}: {
+  failureClass?: ConnectorExecuteFailureClass;
+  statusCode?: number;
+  errorName?: string;
+}): BoundedConnectorFailure => ({
+  ...(failureClass ? { failureClass } : {}),
+  ...(statusCode !== undefined
+    ? { statusCode: toBoundedLabel(String(statusCode), REPORTED_STATUS_CODES.has(statusCode)) }
+    : {}),
+  ...(errorName && !(failureClass && CLASSES_WITHOUT_ERROR_NAME.has(failureClass))
+    ? { errorName: toBoundedLabel(errorName, REPORTED_ERROR_NAMES.has(errorName)) }
+    : {}),
+});
+
 export interface RecordConnectorExecuteOpts {
   connectorType: string;
   /** Whether the connector type is defined by a connector spec (v2) rather than a legacy connector type (v1). */
@@ -263,21 +291,16 @@ export const recordConnectorExecute = ({
     ...(errorType ? { 'error.type': errorType } : {}),
   };
 
+  const failure = errorType
+    ? getBoundedConnectorFailure({ failureClass, statusCode, errorName })
+    : {};
+
   connectorExecuteCounter.add(1, {
     ...attributes,
     ...(errorType && errorSource ? { 'error.source': errorSource } : {}),
-    ...(errorType && failureClass ? { 'error.failure_class': failureClass } : {}),
-    ...(errorType && statusCode !== undefined
-      ? {
-          'error.status_code': toBoundedLabel(
-            String(statusCode),
-            REPORTED_STATUS_CODES.has(statusCode)
-          ),
-        }
-      : {}),
-    ...(errorType && errorName && !(failureClass && CLASSES_WITHOUT_ERROR_NAME.has(failureClass))
-      ? { 'error.name': toBoundedLabel(errorName, REPORTED_ERROR_NAMES.has(errorName)) }
-      : {}),
+    ...(failure.failureClass ? { 'error.failure_class': failure.failureClass } : {}),
+    ...(failure.statusCode ? { 'error.status_code': failure.statusCode } : {}),
+    ...(failure.errorName ? { 'error.name': failure.errorName } : {}),
   });
 
   if (durationMs !== undefined) {
