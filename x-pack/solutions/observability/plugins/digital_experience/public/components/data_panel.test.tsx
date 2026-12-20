@@ -36,6 +36,20 @@ describe('DataPanel', () => {
     expect(screen.getByText('Content')).toBeInTheDocument();
   });
 
+  it('says what a filter leaves out of its numbers', () => {
+    renderPanel({ scopeNote: 'Clicks are not narrowed by URL contains.' });
+
+    expect(screen.getByTestId('testPanelScopeNote')).toHaveTextContent(
+      'Clicks are not narrowed by URL contains.'
+    );
+  });
+
+  it('has no scope note unless one is given', () => {
+    renderPanel();
+
+    expect(screen.queryByTestId('testPanelScopeNote')).not.toBeInTheDocument();
+  });
+
   it('shows a skeleton instead of the content while loading', () => {
     renderPanel({ isLoading: true });
 

@@ -41,6 +41,11 @@ import {
   isVitalMetric,
   useVersionMetricFormat,
 } from '../utils/version_metrics';
+import { usePageFilterScope } from '../../../../hooks/use_page_filter_scope';
+import {
+  VITALS_AND_JS_ERRORS_URL_TEXT_NOTE,
+  scopeNoteOf,
+} from '../../../../utils/page_filter_notes';
 
 const TITLE = i18n.translate('xpack.digitalExperience.overview.versions.title', {
   defaultMessage: 'Versions',
@@ -112,6 +117,10 @@ export function VersionsPanel({
   /** The versions dashboard; a link to it is in the header when it can be shown. */
   dashboardHref?: string;
 }) {
+  const scopeNote = scopeNoteOf(usePageFilterScope(), {
+    requests: true,
+    urlText: VITALS_AND_JS_ERRORS_URL_TEXT_NOTE,
+  });
   const isDashboardAvailable = useFrustrationDashboardAvailable();
   const formatters = useFormatters();
   const { formatNumber } = formatters;
@@ -228,6 +237,7 @@ export function VersionsPanel({
   return (
     <DataPanel
       title={TITLE}
+      scopeNote={scopeNote}
       subtitle={
         totalVersions > versions.length
           ? `${SUBTITLE} ${showingLabel(versions.length, totalVersions)}`

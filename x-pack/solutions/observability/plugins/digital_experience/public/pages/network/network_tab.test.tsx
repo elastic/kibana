@@ -247,6 +247,10 @@ describe('NetworkTab', () => {
     expect(screen.getByTestId('digitalExperienceNetworkSavedViews')).toBeInTheDocument();
     expect(screen.getByTestId('digitalExperienceNetworkPill-browser')).toHaveTextContent('Chrome');
     expect(screen.queryByTestId('digitalExperienceNetworkPill-pageUrl')).not.toBeInTheDocument();
+    // The page filter stays in the URL, and the tab says it narrows nothing here
+    expect(screen.getByTestId('digitalExperienceTabUnappliedPageFilters')).toHaveTextContent(
+      'The filter Page set on the Overview does not apply to this tab.'
+    );
     fireEvent.click(screen.getByTestId('digitalExperienceNetworkFilter-method'));
     fireEvent.click(await screen.findByTestId('digitalExperienceNetworkFilter-methodOption-POST'));
     const query = Object.fromEntries(new URLSearchParams(history.location.search));

@@ -14,6 +14,7 @@ import {
   esqlDocumentConditions,
   esqlFilterEvals,
   esqlLogConditions,
+  esqlPageViewCondition,
 } from './overview_filters_esql';
 import { SESSION_RATE_COLUMN, SESSION_SAMPLING_RATE, sessionRateEval } from './session_sampling';
 import type { VitalTrendQueryParams } from './vitals_trend_esql';
@@ -34,7 +35,8 @@ const sessionsPerBucket = (sessionId: string, timestamp: string): string[] => {
  * The sessions with any event per bucket of the time range, for a Lens chart: Lens keeps the time
  * range and the KQL query, and fills `?_tstart` and `?_tend`. Like the KPI row's sessions, it counts
  * the logs and the HTTP request spans, so a session with only clicks counts too, and the selected
- * filters narrow every document, the page the logs only. A session that spans buckets counts in
+ * filters narrow every document, the page the logs only; with a page filter, the sessions are those
+ * that viewed the page (`esqlPageViewCondition`). A session that spans buckets counts in
  * each, so the points do not add up to the sessions of the range.
  *
  * Each sampled session stands for `1 / rate` times as many (`session.sampling_rate`), so the
@@ -49,6 +51,7 @@ export const sessionsTrendQuery = ({
   const filterEvals = esqlFilterEvals(filters);
   const documentConditions = esqlDocumentConditions(filters);
   const logConditions = esqlLogConditions(filters);
+  const pageView = esqlPageViewCondition(filters);
 
   return [
     // OTel attributes that some index doesn't map read as null instead of failing the query.
@@ -61,6 +64,9 @@ export const sessionsTrendQuery = ({
     ...(logConditions.length > 0
       ? [`| WHERE ${OTEL_EVENT_NAME} IS NULL OR (${logConditions.join(' AND ')})`]
       : []),
+    // With a page filter, the sessions are those that viewed the page: not those of the spans or
+    // of the logs of other pages, which the page route doesn't narrow
+    ...(pageView ? [`| WHERE ${pageView}`] : []),
     `| EVAL session_id = ${cleanedValue(SOURCE_SESSION_ID_FIELD)}, ${sessionRateEval()}`,
     ...sessionsPerBucket('session_id', '@timestamp'),
   ].join('\n');

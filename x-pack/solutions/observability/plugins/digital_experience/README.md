@@ -870,13 +870,44 @@ it is kept in the URL (`browser`, `os`, `device`, `country`, `pageUrl`, `percent
 - **Fields:** the raw documents have no field per dimension, so browser, OS, device and country read
   the alternatives the session summaries read (`SESSION_ATTRIBUTE_FIELDS` in
   `common/session_attribute_fields.ts`, shared by both) and take the first non-empty one, with a
-  runtime field. The page is `attributes.url.full`.
+  runtime field. The page is its route (`attributes.url.template`) or, without one, the path of
+  `attributes.url.full`; **URL contains** reads `attributes.url.full`.
 - **Scope:** browser, OS, device, country, app version and the KQL query narrow every panel of the Overview: the
   KPIs, Core Web Vitals and trends (`/overview`), the pages, breakdowns and clicks (`/usage`) and the
   top errors (`/errors`). The Errors tab reads the same URL params, so **View all** lists the errors
   the Overview counted. The breakdowns aggregate the same fields the filters do, so each row is a
   value a filter takes. The page route also applies to errors. A requested URL on Network is a
-  different field from the page that initiated the request.
+  different field from the page that initiated the request. The two page filters don't reach every
+  signal; see **Page filter coverage** below.
+- **Page filter coverage:** the page route (`pageUrl`) is on every browser log of the page, as EDOT
+  Browser adds it to all of them. **URL contains** (`pageContains`) is on the URL of the page loads
+  and the frustration signals only. The HTTP request spans carry the URL they request, not the page
+  that sent them, so neither filter narrows them. A page filter always reads single events, as the
+  session summaries keep no URL. Where a panel can't narrow what it shows, it says so under its
+  title (`DataPanel`'s `scopeNote`, `public/utils/page_filter_notes.ts`) or in its tile:
+
+  | Panel | Page route | URL contains |
+  | --- | --- | --- |
+  | Page loads, load time, trends, Top pages rows, breakdowns, frustration | narrowed | narrowed |
+  | Core Web Vitals, vitals trend, audience map, segments' vitals | narrowed | not narrowed, says so |
+  | JS errors tile, Top errors, versions' JS errors | narrowed | not narrowed, says so |
+  | Top clicks | narrowed | not narrowed, says so |
+  | Top pages' vitals and JS errors | narrowed | those of the page's route, says so |
+  | Sessions tile, sessions trend, versions' sessions | the sessions that viewed the page | the sessions with a matching page load |
+  | Error-free sessions | the sessions that viewed the page with a JS error on it; failed requests belong to no page | not known (`null`), says so |
+  | Failed HTTP requests, request latency | not narrowed, says so | not narrowed, says so |
+  | Session Apdex | not computed (summaries only), says so | not computed, says so |
+  | Entries and bounce rate of Top pages (summaries) | each page's own sessions, whatever the page filters | the same |
+  | Errors tab | narrowed | the tab says it doesn't apply |
+  | Network tab | the tab says it doesn't apply | the tab says it doesn't apply |
+  | Sessions tab | not carried over (its **Viewed** and **Entry page** facets are its own) | not carried over |
+
+  A session viewed the page when it has a log left by the route's filter (the route is on every log
+  of its page), or with URL text when it has a page load of a matching URL
+  (`esqlPageViewCondition`), so a session with nothing but HTTP request spans, or with the logs of
+  other pages, doesn't count. The KPI counts, the sessions trend, the versions and the Discover
+  links of the tiles all use that rule, so the tile and the events behind it agree. The Errors and
+  Network tabs keep a filter they can't apply in the URL, for the way back to the Overview.
 - **Percentile:** the load time (its KPI and its trend) is the 50th, 75th (default), 90th, 95th or
   99th percentile, picked above the trends. The Core Web Vitals stay at the 75th percentile, which
   is how their good, needs improvement and poor ratings are defined.

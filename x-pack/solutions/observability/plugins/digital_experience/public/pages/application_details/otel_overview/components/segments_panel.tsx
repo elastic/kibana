@@ -32,6 +32,8 @@ import { countryName } from '../../../../utils/country_name';
 import { VITAL_LABELS } from '../../../../utils/web_vitals';
 import type { BreakdownFilterName } from './breakdown_list';
 import { FILTER_EBT_ELEMENTS, FILTER_LABELS } from './overview_filter_labels';
+import { usePageFilterScope } from '../../../../hooks/use_page_filter_scope';
+import { VITALS_URL_TEXT_NOTE, scopeNoteOf } from '../../../../utils/page_filter_notes';
 
 const SEGMENT_STORAGE_KEY = 'xpack.digitalExperience.overview.segment';
 
@@ -133,6 +135,7 @@ export function SegmentsPanel({
   /** Includes the value in the filter, or removes it when it is included already. */
   onSelectFilter: (filter: BreakdownFilterName, value: string) => void;
 }) {
+  const scopeNote = scopeNoteOf(usePageFilterScope(), { urlText: VITALS_URL_TEXT_NOTE });
   const { formatNumber, formatErrorRate } = useFormatters();
   const [segment, setSegment] = usePersistedChoice<SegmentId>(
     SEGMENT_STORAGE_KEY,
@@ -242,6 +245,7 @@ export function SegmentsPanel({
   return (
     <DataPanel
       title={TITLE}
+      scopeNote={scopeNote}
       subtitle={SUBTITLE}
       actions={
         <EuiButtonGroup

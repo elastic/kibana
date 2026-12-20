@@ -27,6 +27,7 @@ import {
   esqlFilterEvals,
   esqlLogConditions,
   esqlPageLoadConditions,
+  esqlPageViewCondition,
 } from '../../../../common/overview_filters_esql';
 import {
   HTTP_REQUEST_CONDITIONS,
@@ -106,7 +107,14 @@ const discoverQueryOf = (
     ...filterEvals.map((expression) => expression.split(' = ')[0]),
     ...(needsHttpEvals ? ['is_http_request', 'no_response'] : []),
   ];
-  const tileConditions = [...(condition ? [condition] : []), ...pageLoadConditions];
+  // With a page filter the sessions are those that viewed the page: not the spans' or other pages'
+  const pageView = esqlPageViewCondition(filters);
+  const isSessionTile = tile === 'sessions' || tile === 'errorFreeSessions';
+  const tileConditions = [
+    ...(condition ? [condition] : []),
+    ...pageLoadConditions,
+    ...(isSessionTile && pageView ? [`(${pageView})`] : []),
+  ];
   const documentConditions = esqlDocumentConditions(filters);
 
   const query = [

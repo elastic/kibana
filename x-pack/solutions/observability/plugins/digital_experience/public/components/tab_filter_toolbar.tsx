@@ -8,6 +8,8 @@
 import React, { useState } from 'react';
 import { omit } from 'lodash';
 import { EuiText } from '@elastic/eui';
+import { OVERVIEW_FILTER_LABELS } from '../../common/describe_overview_filters';
+import { PAGE_FILTER_NAMES } from '../../common/overview_filters';
 import type { FilterValue } from '../../common/filter_values';
 import type { ViewTab } from '../../common/saved_views';
 import {
@@ -28,6 +30,8 @@ import { useFittingCount } from '../hooks/use_fitting_count';
 import { useFormatters } from '../hooks/use_formatters';
 import { useOverviewFilters } from '../hooks/use_overview_filters';
 import { useUpdateUrlQuery } from '../hooks/use_update_url_query';
+import { unappliedPageFiltersNote } from '../utils/page_filter_notes';
+import { ScopeNote } from './data_panel';
 import { SavedViewsMenu } from '../pages/application_details/otel_overview/components/saved_views_menu';
 import { ApplicationTabToolbar } from './application_tab_toolbar';
 import {
@@ -55,6 +59,11 @@ export function TabFilterToolbar<Name extends TabFilterName>(
   const { filters: overview } = useOverviewFilters();
   const update = useUpdateUrlQuery();
   const [tooLong, setTooLong] = useState(false);
+  // The page filters of the Overview that this tab can't take: they stay in the URL, but narrow nothing here
+  const unappliedPageFilters = PAGE_FILTER_NAMES.filter(
+    (name) =>
+      !config.names.some((supported) => supported === name) && (overview[name] ?? []).length > 0
+  ).map((name) => OVERVIEW_FILTER_LABELS[name]);
 
   // Leave unsupported filters in the URL for the return to Overview, even on Clear.
   const patchOf = (next: FacetValues<TabFilterName>) => {
@@ -83,6 +92,11 @@ export function TabFilterToolbar<Name extends TabFilterName>(
         isValid={(next) => Boolean(patchOf(next))}
         onOpen={() => setTooLong(false)}
       />
+      {unappliedPageFilters.length > 0 && (
+        <ScopeNote data-test-subj="digitalExperienceTabUnappliedPageFilters">
+          {unappliedPageFiltersNote(unappliedPageFilters)}
+        </ScopeNote>
+      )}
       {tooLong && (
         <EuiText size="s" color="danger" role="alert">
           {FILTERS_TOO_LONG}

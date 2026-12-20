@@ -42,6 +42,8 @@ import { VITAL_LABELS } from '../../../../utils/web_vitals';
 import { audienceMapAttributes, audienceMapConfig } from '../utils/audience_map_lens';
 import { Breakdown, breakdownItems, type BreakdownFilterName } from './breakdown_list';
 import { FILTER_LABELS } from './overview_filter_labels';
+import { usePageFilterScope } from '../../../../hooks/use_page_filter_scope';
+import { VITALS_URL_TEXT_NOTE, scopeNoteOf } from '../../../../utils/page_filter_notes';
 
 const VITAL_STORAGE_KEY = 'xpack.digitalExperience.overview.audienceMapVital';
 const VIEW_STORAGE_KEY = 'xpack.digitalExperience.overview.audienceMapView';
@@ -258,6 +260,7 @@ export function AudienceMapPanel({
   /** When the Overview's Refresh was last clicked, as the map's range doesn't change for a relative one. */
   lastReloadRequestTime?: number;
 }) {
+  const scopeNote = scopeNoteOf(usePageFilterScope(), { urlText: VITALS_URL_TEXT_NOTE });
   const { lens } = useKibanaServices();
   const projectRouting = useProjectRouting();
   const { indices, isLoading: isIndicesLoading } = useIndices();
@@ -484,6 +487,7 @@ export function AudienceMapPanel({
     <div ref={setContainer}>
       <DataPanel
         title={TITLE}
+        scopeNote={scopeNote}
         subtitle={subtitle}
         actions={
           <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>

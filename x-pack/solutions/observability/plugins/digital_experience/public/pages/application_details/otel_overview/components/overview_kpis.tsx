@@ -40,6 +40,14 @@ import type {
 } from '../../../alerts/create_alert_context';
 import { CreateAlertIconButton } from '../../../alerts/create_alert_icon_button';
 import { ApdexThresholdPopover } from './apdex_threshold_popover';
+import { usePageFilterScope } from '../../../../hooks/use_page_filter_scope';
+import {
+  ERROR_FREE_PAGE_NOTE,
+  ERROR_FREE_URL_TEXT_NOTE,
+  JS_ERRORS_URL_TEXT_NOTE,
+  REQUESTS_NOTE,
+  SESSIONS_PAGE_NOTE,
+} from '../../../../utils/page_filter_notes';
 
 type Kpi = Exclude<
   keyof ApplicationOverviewKpisResponse,
@@ -342,6 +350,27 @@ export function OverviewKpis({
   const canEditThreshold = canSetApdexThreshold(application.capabilities);
   const { formatNumber, formatDecimal, formatKpiPercent } = useFormatters();
   const counts = kpis?.counts ?? NO_COUNTS;
+  const { hasPageFilter, hasUrlText } = usePageFilterScope();
+  /** What a page filter does to a tile, when it doesn't simply narrow it. */
+  const scopeNoteOf = (kpi: string): string | undefined => {
+    switch (kpi) {
+      case 'sessions':
+        return hasPageFilter ? SESSIONS_PAGE_NOTE : undefined;
+      case 'errorFreeSessions':
+        return hasUrlText
+          ? ERROR_FREE_URL_TEXT_NOTE
+          : hasPageFilter
+            ? ERROR_FREE_PAGE_NOTE
+            : undefined;
+      case 'jsErrors':
+        return hasUrlText ? JS_ERRORS_URL_TEXT_NOTE : undefined;
+      case 'failedHttpRequests':
+      case 'requestLatency':
+        return hasPageFilter ? REQUESTS_NOTE : undefined;
+      default:
+        return undefined;
+    }
+  };
   const panels = kpiPanels({
     percentile,
     counts,
@@ -381,15 +410,23 @@ export function OverviewKpis({
                 )
               }
               footer={
-                apdexThreshold &&
-                kpis && (
+                (!apdexThreshold && scopeNoteOf(kpi) && (
+                  <EuiText
+                    size="xs"
+                    color="subdued"
+                    data-test-subj={`${panel['data-test-subj']}ScopeNote`}
+                  >
+                    {scopeNoteOf(kpi)}
+                  </EuiText>
+                )) ||
+                (apdexThreshold && kpis && (
                   <SessionApdexFooter
                     experienceScore={kpis.experienceScore.value}
                     apdexThreshold={apdexThreshold}
                     counts={counts}
                     hasPageFilterOrQuery={hasPageFilterOrQuery}
                   />
-                )
+                ))
               }
               alertAction={
                 alertPrefill && (

@@ -32,6 +32,9 @@ import { useTimeRange } from '../../../../hooks/use_time_range';
 import { VITAL_LABELS } from '../../../../utils/web_vitals';
 import type { TrendChartProps } from '../hooks/use_trend_source';
 import { vitalTrendAttributes, vitalTrendConfig } from '../utils/vital_trend_lens';
+import { ScopeNote } from '../../../../components/data_panel';
+import { usePageFilterScope } from '../../../../hooks/use_page_filter_scope';
+import { scopeNoteOf, VITALS_URL_TEXT_NOTE } from '../../../../utils/page_filter_notes';
 
 const VITAL_STORAGE_KEY = 'xpack.digitalExperience.overview.vitalTrend';
 
@@ -78,6 +81,7 @@ export function VitalsTrendPanel({ serviceName, source, lastReloadRequestTime }:
   const { euiTheme } = useEuiTheme();
   const { environment } = useEnvironment();
   const { filters } = useOverviewFilters();
+  const scopeNote = scopeNoteOf(usePageFilterScope(), { urlText: VITALS_URL_TEXT_NOTE });
   const { kuery } = useOverviewKuery();
   const {
     timeRange: { rangeFrom, rangeTo },
@@ -128,6 +132,11 @@ export function VitalsTrendPanel({ serviceName, source, lastReloadRequestTime }:
             <EuiText size="xs" color="subdued">
               {SUBTITLE} {scope && ESTIMATE}
             </EuiText>
+            {scopeNote && (
+              <ScopeNote data-test-subj="digitalExperienceOverviewVitalTrendScopeNote">
+                {scopeNote}
+              </ScopeNote>
+            )}
           </EuiFlexItem>
           <EuiFlexItem grow={false}>
             <EuiButtonGroup
