@@ -66,40 +66,37 @@ export const ProfileDetailsRoute = ({ profileName, lists, canEdit }: ProfileDeta
     [lists, profileName, simulation]
   );
   const isUsedByDefaultRule = rules.some(isDefaultRule);
-  const editableProfile = canEdit && profile && !isManagedProfile(profile) ? profile : undefined;
-  const headerActions = useMemo(() => {
+  const { headerActions, editAction } = useMemo(() => {
     if (!canEdit || !profile) {
-      return undefined;
+      return {};
     }
     // Elastic-managed profiles can only be duplicated.
+    const editableProfile = isManagedProfile(profile) ? undefined : profile;
     const duplicateAction = getDuplicateHeaderAction({
       run: () => setSaveTarget({ kind: 'profile', duplicateOf: profile }),
       testId: 'searchBoostDetailsDuplicateProfile',
     });
-    return editableProfile
-      ? [
-          duplicateAction,
-          getDeleteHeaderAction({
-            run: () => setDeleteTarget({ kind: 'profile', profile: editableProfile }),
-            disabledReason: isUsedByDefaultRule
-              ? USED_BY_DEFAULT_RULE_REASONS[editableProfile.type]
-              : undefined,
-            testId: 'searchBoostDetailsDeleteProfile',
-          }),
-        ]
-      : [duplicateAction];
-  }, [canEdit, profile, editableProfile, isUsedByDefaultRule]);
-  const editAction = useMemo(
-    () =>
-      editableProfile
-        ? getEditHeaderAction({
-            label: EDIT_PROFILE_LABEL,
-            run: () => setSaveTarget({ kind: 'profile', profile: editableProfile }),
-            testId: 'searchBoostDetailsEditProfile',
-          })
-        : undefined,
-    [editableProfile]
-  );
+    if (!editableProfile) {
+      return { headerActions: [duplicateAction] };
+    }
+    return {
+      headerActions: [
+        duplicateAction,
+        getDeleteHeaderAction({
+          run: () => setDeleteTarget({ kind: 'profile', profile: editableProfile }),
+          disabledReason: isUsedByDefaultRule
+            ? USED_BY_DEFAULT_RULE_REASONS[editableProfile.type]
+            : undefined,
+          testId: 'searchBoostDetailsDeleteProfile',
+        }),
+      ],
+      editAction: getEditHeaderAction({
+        label: EDIT_PROFILE_LABEL,
+        run: () => setSaveTarget({ kind: 'profile', profile: editableProfile }),
+        testId: 'searchBoostDetailsEditProfile',
+      }),
+    };
+  }, [canEdit, profile, isUsedByDefaultRule]);
   return (
     <>
       <DetailsLayout
