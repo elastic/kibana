@@ -24,7 +24,7 @@ export const ExternalSourcesApp = () => {
   const { path } = useRouteMatch();
   const isEnabled = useAlertingV2ExperimentalFeatures();
   const pageName = i18n.translate('xpack.alertingV2.externalSourcesApp.pageName', {
-    defaultMessage: 'External Sources',
+    defaultMessage: 'External sources',
   });
 
   if (!isEnabled) {

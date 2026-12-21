@@ -5,7 +5,11 @@
  * 2.0.
  */
 
-import { SavedObjectsErrorHelpers, type SavedObjectsClientContract } from '@kbn/core/server';
+import {
+  SavedObjectsErrorHelpers,
+  type Logger,
+  type SavedObjectsClientContract,
+} from '@kbn/core/server';
 import { DEFAULT_APDEX_THRESHOLD, type ApdexThreshold } from '../../../common/apdex';
 import {
   APPLICATION_SETTINGS_SO_TYPE,
@@ -13,24 +17,68 @@ import {
   applicationSettingsId,
   type ApplicationSettingsAttributes,
 } from '../../saved_objects';
+import { describeError } from '../helpers/errors';
 
-const APPLICATION_SETTINGS_PAGE_SIZE = 1000;
+/** The settings objects already warned of, so a bad one is logged once, not on every request. */
+const warnedSettings = new Set<string>();
 
-/** The Apdex threshold of an application, the default while none is saved. */
-export const getApdexThreshold = async (
-  client: SavedObjectsClientContract,
-  serviceName: string
-): Promise<ApdexThreshold> => {
+const warnOnce = (logger: Logger, id: string, message: string) => {
+  if (!warnedSettings.has(id)) {
+    warnedSettings.add(id);
+    logger.warn(message);
+  }
+};
+
+/**
+ * The threshold saved in the settings object `id`, or the default, with a warning, when it can't be
+ * read or doesn't validate: one bad object, e.g. from an import, never fails a page.
+ */
+const toThreshold = (
+  id: string,
+  serviceName: string,
+  { attributes, error }: { attributes?: unknown; error?: { statusCode: number; message: string } },
+  logger: Logger
+): ApdexThreshold => {
+  if (error) {
+    if (error.statusCode !== 404) {
+      warnOnce(
+        logger,
+        id,
+        `Could not read the Apdex threshold of ${serviceName}: ${error.message}`
+      );
+    }
+    return DEFAULT_APDEX_THRESHOLD;
+  }
   try {
-    const { attributes } = await client.get(
-      APPLICATION_SETTINGS_SO_TYPE,
-      applicationSettingsId(serviceName, client.getCurrentNamespace())
-    );
     const { apdexThresholdMs } = applicationSettingsAttributesSchema.validate(attributes);
     return { thresholdMs: apdexThresholdMs, isDefault: false };
+  } catch (validationError) {
+    warnOnce(
+      logger,
+      id,
+      `Ignoring the invalid Apdex threshold of ${serviceName}: ${describeError(validationError)}`
+    );
+    return DEFAULT_APDEX_THRESHOLD;
+  }
+};
+
+/** The Apdex threshold of an application, the default while none is saved or it is unreadable. */
+export const getApdexThreshold = async (
+  client: SavedObjectsClientContract,
+  serviceName: string,
+  logger: Logger
+): Promise<ApdexThreshold> => {
+  const id = applicationSettingsId(serviceName, client.getCurrentNamespace());
+  try {
+    const { attributes } = await client.get(APPLICATION_SETTINGS_SO_TYPE, id);
+    return toThreshold(id, serviceName, { attributes }, logger);
   } catch (error) {
     if (SavedObjectsErrorHelpers.isNotFoundError(error)) {
       return DEFAULT_APDEX_THRESHOLD;
+    }
+    if (SavedObjectsErrorHelpers.isForbiddenError(error)) {
+      const message = describeError(error);
+      return toThreshold(id, serviceName, { error: { statusCode: 403, message } }, logger);
     }
     throw error;
   }
@@ -41,30 +89,47 @@ export type ApdexThresholdResolver = ((serviceName: string) => ApdexThreshold) &
   savedThresholds: ReadonlyMap<string, number>;
 };
 
-/** Reads every saved threshold of the space, page by page, for lists of applications. */
+/**
+ * The saved thresholds of `serviceNames`, read by id in one request, for a list of applications.
+ * A setting that can't be read or doesn't validate leaves its application at the default, as
+ * `getApdexThreshold` does, so one bad object never fails the list.
+ */
 export const getApdexThresholds = async (
-  client: SavedObjectsClientContract
+  client: SavedObjectsClientContract,
+  serviceNames: readonly string[],
+  logger: Logger
 ): Promise<ApdexThresholdResolver> => {
   const thresholds = new Map<string, number>();
-  const finder = client.createPointInTimeFinder<ApplicationSettingsAttributes>({
-    type: APPLICATION_SETTINGS_SO_TYPE,
-    perPage: APPLICATION_SETTINGS_PAGE_SIZE,
-  });
-  const namespace = client.getCurrentNamespace();
-  try {
-    for await (const { saved_objects: savedObjects } of finder.find()) {
-      for (const { id, attributes } of savedObjects) {
-        const { serviceName, apdexThresholdMs } =
-          applicationSettingsAttributesSchema.validate(attributes);
-        // The id is what `getApdexThreshold` reads, so an object under another id, such as one
-        // saved before the id held the space, is skipped rather than shown in the list alone.
-        if (id === applicationSettingsId(serviceName, namespace)) {
-          thresholds.set(serviceName, apdexThresholdMs);
+  if (serviceNames.length > 0) {
+    const namespace = client.getCurrentNamespace();
+    const ids = serviceNames.map((serviceName) => applicationSettingsId(serviceName, namespace));
+    const savedObjects = await client
+      .bulkGet<ApplicationSettingsAttributes>(
+        ids.map((id) => ({ type: APPLICATION_SETTINGS_SO_TYPE, id }))
+      )
+      .then(
+        ({ saved_objects: objects }) => objects,
+        (error) => {
+          // Without the read privilege on the type, the security extension fails the whole request.
+          if (!SavedObjectsErrorHelpers.isForbiddenError(error)) {
+            throw error;
+          }
+          warnOnce(
+            logger,
+            APPLICATION_SETTINGS_SO_TYPE,
+            `Could not read the Apdex thresholds: ${describeError(error)}`
+          );
+          return [];
         }
+      );
+    // `bulkGet` answers in the order of the request.
+    savedObjects.forEach((savedObject, index) => {
+      const serviceName = serviceNames[index];
+      const { thresholdMs, isDefault } = toThreshold(ids[index], serviceName, savedObject, logger);
+      if (!isDefault) {
+        thresholds.set(serviceName, thresholdMs);
       }
-    }
-  } finally {
-    await finder.close();
+    });
   }
   const resolve = (serviceName: string): ApdexThreshold => {
     const thresholdMs = thresholds.get(serviceName);
