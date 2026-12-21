@@ -127,7 +127,7 @@ const TransitionModal = ({ onSwitch, onDismiss }: TransitionModalProps) => {
           `}
         />
         <EuiTitle size="m">
-          <h2>Switch to the new infrastructure experience</h2>
+          <h2>Switch to the new infrastructure experience for this space</h2>
         </EuiTitle>
         <EuiSpacer size="m" />
         <EuiFlexGroup gutterSize="l" responsive={false} alignItems="flexStart">
@@ -184,8 +184,8 @@ const TransitionModal = ({ onSwitch, onDismiss }: TransitionModalProps) => {
         <EuiHorizontalRule margin="m" />
         <EuiText size="xs" color="subdued">
           <p>
-            <strong>Note:</strong> switching enables the new experience for all users on this
-            deployment. You can switch back anytime from{' '}
+            <strong>Note:</strong> As an admin, you can make this switch. Everyone using this space
+            will see the new experience. You can switch back from the three dots menu or from{' '}
             <strong>Advanced Settings &gt; Observability</strong>.
             If something feels off, hit &quot;Give feedback&quot; — this is still being shaped
             and your input counts.

@@ -16,6 +16,7 @@ import {
   EuiButtonGroup,
   EuiButtonIcon,
   EuiComboBox,
+  EuiConfirmModal,
   EuiFieldSearch,
   EuiFlexGroup,
   EuiFlexItem,
@@ -1452,24 +1453,32 @@ const AllEntitiesViewInner = ({
     application.navigateToUrl(basePath.prepend(ADVANCED_SETTINGS_NEW_INFRA_PATH));
   }, [application, basePath]);
 
+  const [confirmTurnOffNewExperience, setConfirmTurnOffNewExperience] = useState(false);
+
+  const turnOffNewExperience = useCallback(() => {
+    setConfirmTurnOffNewExperience(false);
+    setRevertedViaToggle(true);
+    sessionStorage.removeItem(TRANSITION_COMPLETED_SESSION_KEY);
+    sessionStorage.setItem(HAS_REVERTED_TO_CLASSIC_SESSION_KEY, 'true');
+    sessionStorage.removeItem(PENDING_TRANSITION_MODAL_SESSION_KEY);
+    setTransitionCompleted(false);
+    variationCtx.set('scenario', 'transition');
+    uiSettings.set(NEW_INFRA_EXPERIENCE_UI_SETTING, false);
+  }, [uiSettings, variationCtx]);
+
   const handleToggleNewExperience = useCallback(
     (enabled: boolean) => {
-      if (enabled) {
-        setRevertedViaToggle(false);
-        sessionStorage.removeItem(TRANSITION_COMPLETED_SESSION_KEY);
-        sessionStorage.setItem(PENDING_TRANSITION_MODAL_SESSION_KEY, 'true');
-        sessionStorage.removeItem(HAS_REVERTED_TO_CLASSIC_SESSION_KEY);
-        setTransitionCompleted(false);
-        variationCtx.set('scenario', 'transition');
-      } else {
-        setRevertedViaToggle(true);
-        sessionStorage.removeItem(TRANSITION_COMPLETED_SESSION_KEY);
-        sessionStorage.setItem(HAS_REVERTED_TO_CLASSIC_SESSION_KEY, 'true');
-        sessionStorage.removeItem(PENDING_TRANSITION_MODAL_SESSION_KEY);
-        setTransitionCompleted(false);
-        variationCtx.set('scenario', 'transition');
+      if (!enabled) {
+        setConfirmTurnOffNewExperience(true);
+        return;
       }
-      uiSettings.set(NEW_INFRA_EXPERIENCE_UI_SETTING, enabled);
+      setRevertedViaToggle(false);
+      sessionStorage.removeItem(TRANSITION_COMPLETED_SESSION_KEY);
+      sessionStorage.setItem(PENDING_TRANSITION_MODAL_SESSION_KEY, 'true');
+      sessionStorage.removeItem(HAS_REVERTED_TO_CLASSIC_SESSION_KEY);
+      setTransitionCompleted(false);
+      variationCtx.set('scenario', 'transition');
+      uiSettings.set(NEW_INFRA_EXPERIENCE_UI_SETTING, true);
     },
     [uiSettings, variationCtx]
   );
@@ -3708,6 +3717,33 @@ const AllEntitiesViewInner = ({
     startScenarioTour,
   ]);
 
+  const turnOffNewExperienceModal = confirmTurnOffNewExperience ? (
+    <EuiConfirmModal
+      title={i18n.translate('xpack.streams.entityCentricLab.entities.turnOffNewExperience.title', {
+        defaultMessage: 'Turn off the new experience for this space?',
+      })}
+      onCancel={() => setConfirmTurnOffNewExperience(false)}
+      onConfirm={turnOffNewExperience}
+      cancelButtonText={i18n.translate(
+        'xpack.streams.entityCentricLab.entities.turnOffNewExperience.cancel',
+        { defaultMessage: 'Cancel' }
+      )}
+      confirmButtonText={i18n.translate(
+        'xpack.streams.entityCentricLab.entities.turnOffNewExperience.confirm',
+        { defaultMessage: 'Turn off' }
+      )}
+      defaultFocusedButton="confirm"
+      data-test-subj="entityCentricLabTurnOffNewExperienceModal"
+    >
+      <p>
+        {i18n.translate('xpack.streams.entityCentricLab.entities.turnOffNewExperience.body', {
+          defaultMessage:
+            'As an admin, you can turn this off. Everyone using this space will go back to the classic experience. You can toggle it back from the three dots menu or from Advanced Settings > Observability.',
+        })}
+      </p>
+    </EuiConfirmModal>
+  ) : null;
+
   if (showOldExperiencePage) {
     return (
       <>
@@ -3717,6 +3753,7 @@ const AllEntitiesViewInner = ({
           showTransitionModal={showOldPageTransitionModal}
           newExperienceEnabled={newInfraEnabled}
         />
+        {turnOffNewExperienceModal}
         {isElasticOn ? <VariationSwitcher /> : null}
       </>
     );
@@ -4722,6 +4759,7 @@ const AllEntitiesViewInner = ({
         </EntityErrorBoundary>
       ) : null}
       {showAddDataOverlay ? <AddDataOverlay onClose={() => setShowAddDataOverlay(false)} /> : null}
+      {turnOffNewExperienceModal}
       {isElasticOn ? <VariationSwitcher /> : null}
     </>
   );

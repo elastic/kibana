@@ -36,7 +36,7 @@ import type { VariationDimension } from './variation_registry';
  * Lab prototype build number shown in the variation selector.
  * Bump by 0.01 on each prototype push (e.g. 1.00 → 1.01 → 1.02).
  */
-export const PROTOTYPE_VERSION = '1.48';
+export const PROTOTYPE_VERSION = '1.49';
 
 /**
  * Newest-first change log for the About tab. Update on each prototype push
@@ -48,6 +48,12 @@ const PROTOTYPE_CHANGELOG: readonly {
   readonly summary: string;
   readonly details?: string;
 }[] = [
+  {
+    date: '2026-12-21',
+    summary: 'The new experience switch is per space, and turning it off asks for confirmation.',
+    details:
+      'The switch modal title says the new infrastructure experience is for this space. The note says an admin can make the switch, everyone using the space will see it, and they can switch back from the three dots menu or from Advanced Settings. Turning the toggle off opens a confirmation that the classic experience returns for everyone in the space, and that it can be toggled back the same way. Bump to v1.49.',
+  },
   {
     date: '2026-12-21',
     summary:
