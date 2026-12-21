@@ -27,7 +27,10 @@ import {
   type ApplicationJourneyStepResponse,
   type ApplicationJourneyStepsResponse,
   type JourneyNodeRef,
+  type JourneyComparison,
+  type JourneyComparisonData,
   type JourneySessionSteps,
+  journeyComparisonRange,
   type JourneyStep,
   type JourneyStepDetails,
   type JourneyStepOption,
@@ -38,7 +41,8 @@ import { pickerEnvironments } from '../../lib/otel/environments';
 import { toTabFilterOptions } from '../../lib/otel/tab_filters';
 import type { ApplicationSearch } from '../application_tab_route';
 import {
-  buildJourney,
+  compareJourney,
+  journeyResponseOf,
   modelJourney,
   nodeVisits,
   pathGroups,
@@ -66,6 +70,7 @@ import {
 } from './step_evidence';
 
 export const JOURNEY_SPAN_NAME = 'get_journey';
+export const JOURNEY_COMPARISON_SPAN_NAME = 'get_journey_comparison';
 export const JOURNEY_STEPS_SPAN_NAME = 'get_journey_steps';
 export const JOURNEY_PICKERS_SPAN_NAME = 'get_journey_pickers';
 export const JOURNEY_STEP_SPAN_NAME = 'get_journey_step';
@@ -152,23 +157,37 @@ export const getJourney = async ({
   includeClicks,
   through,
   sessionSteps,
+  compareTo,
   ...search
 }: ApplicationSearch &
   BuildJourneyOptions &
-  Pick<JourneyReadOptions, 'sessionSteps'>): Promise<ApplicationJourneyResponse> => {
-  const rows = await readJourney(
-    search,
-    { direction, anchor, includeClicks, sessionSteps },
-    JOURNEY_SPAN_NAME
-  );
-  const journey = buildJourney(rows, {
-    direction,
-    anchor,
-    steps,
-    combineRepeated,
-    includeClicks,
-    through,
-  });
+  Pick<JourneyReadOptions, 'sessionSteps'> & {
+    compareTo?: JourneyComparison;
+  }): Promise<ApplicationJourneyResponse> => {
+  const readOptions = { direction, anchor, includeClicks, sessionSteps };
+  const options = { direction, anchor, steps, combineRepeated, includeClicks, through };
+  const compareRange = compareTo && journeyComparisonRange(compareTo, search);
+  // The journey compared with is read with it, so the chart waits for the slower of the two.
+  const [rows, compareRows] = await Promise.all([
+    readJourney(search, readOptions, JOURNEY_SPAN_NAME),
+    compareRange
+      ? readJourney({ ...search, ...compareRange }, readOptions, JOURNEY_COMPARISON_SPAN_NAME)
+      : undefined,
+  ]);
+  const model = modelJourney(rows, options);
+  const journey = journeyResponseOf(model);
+  const compared = compareRows && modelJourney(compareRows, options);
+  const comparison: JourneyComparisonData | undefined =
+    compareTo && compareRange && compared
+      ? {
+          comparison: compareTo,
+          start: new Date(compareRange.start).toISOString(),
+          end: new Date(compareRange.end).toISOString(),
+          sessions: compared.paths.length,
+          matchingSessions: compared.matchingSessions,
+          ...compareJourney(model, compared),
+        }
+      : undefined;
   const details = await readStepDetails(
     search,
     journey.columns.flatMap(({ nodes }) => nodes.map(({ id }) => id))
@@ -182,6 +201,7 @@ export const getJourney = async ({
         return nodeDetails ? { ...node, details: nodeDetails } : node;
       }),
     })),
+    ...(comparison && { comparison }),
   };
 };
 

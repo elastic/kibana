@@ -211,6 +211,53 @@ export interface JourneyLinkData {
   wentBack?: number;
 }
 
+/**
+ * What a journey is compared with: the same journey in an earlier time range, as long as the
+ * journey's, just before it or a day or a week before it.
+ */
+export const JOURNEY_COMPARISONS = ['previousPeriod', 'previousDay', 'previousWeek'] as const;
+
+export type JourneyComparison = (typeof JOURNEY_COMPARISONS)[number];
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** The time range a journey of `start` to `end`, in epoch milliseconds, is compared with. */
+export const journeyComparisonRange = (
+  comparison: JourneyComparison,
+  { start, end }: { start: number; end: number }
+): { start: number; end: number } => {
+  switch (comparison) {
+    case 'previousPeriod':
+      return { start: start - (end - start), end: start };
+    case 'previousDay':
+      return { start: start - DAY_MS, end: end - DAY_MS };
+    case 'previousWeek':
+      return { start: start - 7 * DAY_MS, end: end - 7 * DAY_MS };
+  }
+};
+
+/**
+ * The same journey in the time range it is compared with, counted on the journey's own nodes: a
+ * step the journey's column shows is its node, and one it folds is on its node of the other steps.
+ */
+export interface JourneyComparisonData {
+  comparison: JourneyComparison;
+  /** Its time range, as ISO dates. */
+  start: string;
+  end: string;
+  /** The sessions it is drawn from, and every session that reached the anchor. */
+  sessions: number;
+  matchingSessions: number;
+  /** One for each of the journey's columns, in their order: their sessions and their nodes'. */
+  columns: Array<{
+    offset: number;
+    sessions: number;
+    nodes: Array<{ id: string; sessions: number }>;
+  }>;
+  /** The sessions between two of the journey's nodes, as `JourneyLinkData` gives them. */
+  links: Array<{ sourceColumn: number; source: string; target: string; sessions: number }>;
+}
+
 export interface ApplicationJourneyResponse {
   /** From the earliest step to the latest. */
   columns: JourneyColumnData[];
@@ -224,6 +271,8 @@ export interface ApplicationJourneyResponse {
    * journey can lack steps when repeats are combined.
    */
   cappedSessions: number;
+  /** The journey in the time range it is compared with, when it is. */
+  comparison?: JourneyComparisonData;
 }
 
 /** A JS error that sessions hit at a step, as its type and message read. */
@@ -394,6 +443,26 @@ export const JOURNEY_SIGNAL_MIN_SESSIONS = 10;
 export const JOURNEY_SIGNAL_MIN_SHARE = 0.05;
 /** A share stands out at this many times the journey's. */
 export const JOURNEY_SIGNAL_MIN_RATIO = 1.5;
+
+/** The z of a two-sided test at 95%: a change beyond it is unlikely to be chance. */
+const SIGNIFICANT_Z = 1.96;
+
+/**
+ * Whether a share of `count` of `total` sessions changed from `countBefore` of `totalBefore` by more
+ * than chance, by a two-proportion z-test at 95%, of at least `JOURNEY_SIGNAL_MIN_SESSIONS` sessions
+ * on each side.
+ */
+export const isSignificantShareChange = (
+  { count, total }: { count: number; total: number },
+  { count: countBefore, total: totalBefore }: { count: number; total: number }
+): boolean => {
+  if (total < JOURNEY_SIGNAL_MIN_SESSIONS || totalBefore < JOURNEY_SIGNAL_MIN_SESSIONS) {
+    return false;
+  }
+  const pooled = (count + countBefore) / (total + totalBefore);
+  const error = Math.sqrt(pooled * (1 - pooled) * (1 / total + 1 / totalBefore));
+  return error > 0 && Math.abs(count / total - countBefore / totalBefore) / error >= SIGNIFICANT_Z;
+};
 
 /** How many times the journey's share a share is: infinite when the journey has none. */
 export const journeyShareRatio = (share: number, baseline: number): number =>

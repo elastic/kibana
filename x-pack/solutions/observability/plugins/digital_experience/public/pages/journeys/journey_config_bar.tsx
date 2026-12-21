@@ -30,10 +30,12 @@ import {
   encodeJourneyStep,
   JOURNEY_DIRECTIONS,
   JOURNEY_STEP_TYPES,
+  JOURNEY_COMPARISONS,
   MAX_JOURNEY_SESSION_STEPS,
   MAX_JOURNEY_STEP_KEY_LENGTH,
   MAX_JOURNEY_STEPS,
   MIN_JOURNEY_STEPS,
+  type JourneyComparison,
   type JourneyDirection,
   type JourneySessionSteps,
   type JourneyStep,
@@ -224,6 +226,40 @@ const CLICKS_LABEL = i18n.translate('xpack.digitalExperience.journeys.includeCli
   defaultMessage: 'Include clicks',
 });
 
+const COMPARE_LABEL = i18n.translate('xpack.digitalExperience.journeys.compare.label', {
+  defaultMessage: 'Compare to',
+});
+
+const COMPARE_OPTIONS: Array<{ value: JourneyComparison | ''; text: string }> = [
+  {
+    value: '',
+    text: i18n.translate('xpack.digitalExperience.journeys.compare.none', {
+      defaultMessage: 'Nothing',
+    }),
+  },
+  {
+    value: 'previousPeriod',
+    text: i18n.translate('xpack.digitalExperience.journeys.compare.previousPeriodOption', {
+      defaultMessage: 'Period before',
+    }),
+  },
+  {
+    value: 'previousDay',
+    text: i18n.translate('xpack.digitalExperience.journeys.compare.previousDayOption', {
+      defaultMessage: 'Day before',
+    }),
+  },
+  {
+    value: 'previousWeek',
+    text: i18n.translate('xpack.digitalExperience.journeys.compare.previousWeekOption', {
+      defaultMessage: 'Week before',
+    }),
+  },
+];
+
+const isComparison = (value: string): value is JourneyComparison =>
+  JOURNEY_COMPARISONS.some((comparison) => comparison === value);
+
 const OPTIONS_LABEL = i18n.translate('xpack.digitalExperience.journeys.options', {
   defaultMessage: 'Options',
 });
@@ -368,12 +404,17 @@ export function JourneyConfigBar({
   stepOptions,
   isLoadingSteps,
   onChange,
+  compareTo,
+  onCompareChange,
 }: {
   settings: JourneySettings;
   /** The steps of the most sessions, for the step picker; `undefined` while they load. */
   stepOptions: JourneyStepOption[] | undefined;
   isLoadingSteps: boolean;
   onChange: (patch: Partial<JourneySettings>) => void;
+  /** What the journey is compared with; nothing when unset. */
+  compareTo?: JourneyComparison;
+  onCompareChange: (compareTo: JourneyComparison | undefined) => void;
 }) {
   const { formatNumber } = useFormatters();
   const { direction, anchor, steps, combineRepeated, includeClicks } = settings;
@@ -500,6 +541,23 @@ export function JourneyConfigBar({
         <SessionStepsControl
           value={settings.sessionSteps}
           onChange={(sessionSteps) => onChange({ sessionSteps })}
+        />
+      </EuiFlexItem>
+      <EuiFlexItem grow={false}>
+        <EuiSelect
+          compressed
+          prepend={COMPARE_LABEL}
+          aria-label={COMPARE_LABEL}
+          options={COMPARE_OPTIONS}
+          value={compareTo ?? ''}
+          onChange={(event) =>
+            onCompareChange(isComparison(event.target.value) ? event.target.value : undefined)
+          }
+          data-test-subj="digitalExperienceJourneysCompare"
+          {...getEbtProps({
+            action: DIGITAL_EXPERIENCE_EBT_ACTIONS.CONFIGURE_JOURNEY,
+            element: JOURNEYS_EBT_ELEMENTS.COMPARE,
+          })}
         />
       </EuiFlexItem>
       <EuiFlexItem grow={false}>

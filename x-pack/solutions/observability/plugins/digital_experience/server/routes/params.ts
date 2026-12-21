@@ -18,6 +18,7 @@ import {
   decodeJourneyStep,
   DEFAULT_JOURNEY_DIRECTION,
   DEFAULT_JOURNEY_STEPS,
+  JOURNEY_COMPARISONS,
   JOURNEY_DIRECTIONS,
   MAX_JOURNEY_PATH_PARAM_LENGTH,
   MAX_JOURNEY_STEP_PARAM_LENGTH,
@@ -212,6 +213,8 @@ export const journeyTimeRangeQuery = () =>
       includeClicks: z.union([z.boolean(), z.stringbool()]).default(false),
       // Only the sessions through each of these nodes; every session when left out.
       through: journeyPathParam().optional(),
+      // The earlier time range to compare the journey with; none when left out.
+      compareTo: z.enum(JOURNEY_COMPARISONS).optional(),
       // Only the sessions with at least, and at most, this many steps; any when left out.
       minSessionSteps: z.coerce.number().int().min(1).max(MAX_JOURNEY_SESSION_STEPS).optional(),
       maxSessionSteps: z.coerce.number().int().min(1).max(MAX_JOURNEY_SESSION_STEPS).optional(),

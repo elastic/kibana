@@ -11,10 +11,12 @@ import {
   JOURNEY_ENTRY_NODE_ID,
   JOURNEY_EXIT_NODE_ID,
   JOURNEY_OTHER_NODE_ID,
+  isSignificantShareChange,
   outstandingJourneySignals,
   type ApplicationJourneyResponse,
   type ApplicationJourneySignalsResponse,
   type JourneyBoundary,
+  type JourneyComparison,
   type JourneyDirection,
   type JourneyMoveSignals,
   type JourneyNodeData,
@@ -29,6 +31,7 @@ import type {
   JourneyLink,
   JourneyNode,
   JourneyNodeBadge,
+  JourneyNodeChange,
 } from '../../components/journey_chart/journey_layout';
 import type { JourneyKind } from '../../components/journey_chart/journey_colors';
 
@@ -308,23 +311,115 @@ export const describeJourneyNode = (
 
 const columnIdOf = (index: number) => `column-${index}`;
 
+/** When the range a journey is compared with is, in words, e.g. `the week before`. */
+export const JOURNEY_COMPARISON_LABELS: Record<JourneyComparison, string> = {
+  previousPeriod: i18n.translate('xpack.digitalExperience.journeys.compare.previousPeriod', {
+    defaultMessage: 'the period before',
+  }),
+  previousDay: i18n.translate('xpack.digitalExperience.journeys.compare.previousDay', {
+    defaultMessage: 'the day before',
+  }),
+  previousWeek: i18n.translate('xpack.digitalExperience.journeys.compare.previousWeek', {
+    defaultMessage: 'the week before',
+  }),
+};
+
+/** A change in share smaller than this many points says nothing on a card. */
+export const JOURNEY_CHANGE_MIN_POINTS = 0.5;
+
+/** A change in share in points, e.g. `▲ 6.4 pp`. */
+export const formatShareChange = (points: number): string =>
+  i18n.translate('xpack.digitalExperience.journeys.compare.points', {
+    defaultMessage: '{arrow} {points, number, ::.0} pp',
+    values: { arrow: points > 0 ? '▲' : points < 0 ? '▼' : '=', points: Math.abs(points) },
+  });
+
+/**
+ * How a node's share of its column changed against the journey it is compared with, `undefined`
+ * for a change that could be chance (`isSignificantShareChange`) or too small to say anything. More
+ * sessions ending is for the worse; any other change only says that it changed.
+ */
+export const nodeChangeOf = (
+  { id, sessions }: Pick<JourneyNodeData, 'id' | 'sessions'>,
+  columnSessions: number,
+  before: { sessions: number; columnSessions: number; comparison: JourneyComparison } | undefined,
+  formatShare: (share: number) => string
+): JourneyNodeChange | undefined => {
+  // A change that could be chance says nothing.
+  if (
+    !before ||
+    !isSignificantShareChange(
+      { count: sessions, total: columnSessions },
+      { count: before.sessions, total: before.columnSessions }
+    )
+  ) {
+    return undefined;
+  }
+  const share = sessions / columnSessions;
+  const beforeShare = before.sessions / before.columnSessions;
+  const points = (share - beforeShare) * 100;
+  if (Math.abs(points) < JOURNEY_CHANGE_MIN_POINTS) {
+    return undefined;
+  }
+  return {
+    label: formatShareChange(points),
+    color: id === JOURNEY_EXIT_NODE_ID ? (points > 0 ? 'danger' : 'success') : 'subdued',
+    tooltip: i18n.translate('xpack.digitalExperience.journeys.compare.nodeTooltip', {
+      defaultMessage:
+        '{share} of the column, against {before} ({count, plural, one {# session} other {# sessions}}) {when}',
+      values: {
+        share: formatShare(share),
+        before: formatShare(beforeShare),
+        count: before.sessions,
+        when: JOURNEY_COMPARISON_LABELS[before.comparison],
+      },
+    }),
+  };
+};
+
 /** A journey of the route as the chart takes it: its columns with their titles, and its links. */
 export const toJourneyChart = (
-  { columns, links }: Pick<ApplicationJourneyResponse, 'columns' | 'links'>,
+  {
+    columns,
+    links,
+    comparison,
+  }: Pick<ApplicationJourneyResponse, 'columns' | 'links' | 'comparison'>,
   options: { direction: JourneyDirection; hasAnchor: boolean },
   /** By node, see `journeyNodeBadges`. */
-  badges?: Map<string, JourneyNodeBadge[]>
+  badges?: Map<string, JourneyNodeBadge[]>,
+  /** Formats a share for a node's change against the journey it is compared with. */
+  formatShare: (share: number) => string = String
 ): { columns: JourneyColumn[]; links: JourneyLink[] } => ({
-  columns: columns.map(({ offset, sessions, nodes }, index) => ({
-    id: columnIdOf(index),
-    isAnchor: offset === 0,
-    title: journeyColumnTitle(offset, options),
-    value: sessions,
-    nodes: nodes.map((node) => {
-      const nodeBadges = badges?.get(nodeKeyOf(offset, node.id));
-      return nodeBadges?.length ? { ...toNode(node), badges: nodeBadges } : toNode(node);
-    }),
-  })),
+  columns: columns.map(({ offset, sessions, nodes }, index) => {
+    const compared = comparison?.columns[index];
+    return {
+      id: columnIdOf(index),
+      isAnchor: offset === 0,
+      title: journeyColumnTitle(offset, options),
+      value: sessions,
+      nodes: nodes.map((node) => {
+        const nodeBadges = badges?.get(nodeKeyOf(offset, node.id));
+        const change =
+          comparison && compared
+            ? nodeChangeOf(
+                node,
+                sessions,
+                {
+                  sessions: compared.nodes.find(({ id }) => id === node.id)?.sessions ?? 0,
+                  columnSessions: compared.sessions,
+                  comparison: comparison.comparison,
+                },
+                formatShare
+              )
+            : undefined;
+        return {
+          ...toNode(node),
+          ...(nodeBadges?.length ? { badges: nodeBadges } : {}),
+          ...(change ? { change } : {}),
+        };
+      }),
+    };
+  }),
   links: links.map(({ sourceColumn, source, targetColumn, target, sessions }) => ({
     sourceColumn: columnIdOf(sourceColumn),
     source,
@@ -376,6 +471,13 @@ export interface JourneyMove {
   /** Those of `sessions` that went back to the step they were on before the source. */
   wentBack: number;
   /**
+   * In the journey it is compared with, when it is: its sessions and share, unset when the node
+   * nearer the anchor had no sessions then, and the change of the share in points, unset too when
+   * it could be chance (`isSignificantShareChange`).
+   */
+  before?: { sessions: number; share: number };
+  shareChange?: number;
+  /**
    * From the journey's signals (`JourneyMoveSignals`): unset while they load or when they failed,
    * `null` when they have none for the move.
    */
@@ -395,10 +497,22 @@ const moveKey = ({ source, target }: Pick<JourneyMove, 'source' | 'target'>): st
  * from `signals`, when given.
  */
 export const journeyMoves = (
-  { columns, links }: Pick<ApplicationJourneyResponse, 'columns' | 'links'>,
+  {
+    columns,
+    links,
+    comparison,
+  }: Pick<ApplicationJourneyResponse, 'columns' | 'links' | 'comparison'>,
   direction: JourneyDirection,
   signals?: readonly JourneyMoveSignals[]
 ): JourneyMove[] => {
+  // The sessions of a link, and of a node, in the journey compared with.
+  const linkBefore = (sourceColumn: number, source: string, target: string) =>
+    comparison?.links.find(
+      (link) =>
+        link.sourceColumn === sourceColumn && link.source === source && link.target === target
+    )?.sessions ?? 0;
+  const nodeBefore = (column: number, id: string) =>
+    comparison?.columns[column]?.nodes.find((node) => node.id === id)?.sessions ?? 0;
   const forward = direction === 'startsWith';
   const signalsOf = new Map((signals ?? []).map((move) => [moveKey(move), move]));
   const sessionsAt = (column: number, id: string): number =>
@@ -421,6 +535,22 @@ export const journeyMoves = (
           share: stepSessions > 0 ? sessions / stepSessions : 0,
           wentBack: wentBack ?? 0,
         };
+        const stepBefore = forward
+          ? nodeBefore(sourceColumn, source)
+          : nodeBefore(targetColumn, target);
+        if (comparison && stepBefore > 0) {
+          const sessionsBefore = linkBefore(sourceColumn, source, target);
+          move.before = { sessions: sessionsBefore, share: sessionsBefore / stepBefore };
+          // Only a change unlikely to be chance has one.
+          if (
+            isSignificantShareChange(
+              { count: sessions, total: stepSessions },
+              { count: sessionsBefore, total: stepBefore }
+            )
+          ) {
+            move.shareChange = (move.share - move.before.share) * 100;
+          }
+        }
         if (!signals) {
           return [move];
         }

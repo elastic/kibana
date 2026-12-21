@@ -25,6 +25,7 @@ import { i18n } from '@kbn/i18n';
 import type {
   JourneyDirection,
   JourneyNodeRef,
+  JourneyComparison,
   JourneyProblemPath,
   JourneySignalShares,
 } from '../../../common/journeys';
@@ -84,6 +85,7 @@ const TAB_EBT_ELEMENTS: Record<JourneyInsightsTab, string> = {
 export function JourneyInsights({
   problemPaths,
   baseline,
+  comparison,
   isLoadingSignals,
   moves,
   direction,
@@ -101,6 +103,8 @@ export function JourneyInsights({
   problemPaths?: JourneyProblemPath[];
   /** The journey's shares, to call out the cells that stand out from them; unset while they load. */
   baseline?: JourneySignalShares;
+  /** What the journey is compared with, for the transitions' change; nothing when unset. */
+  comparison?: JourneyComparison;
   isLoadingSignals: boolean;
   moves: JourneyMove[];
   direction: JourneyDirection;
@@ -307,6 +311,7 @@ export function JourneyInsights({
         onWatch={onWatch}
         isLoadingSignals={isLoadingSignals}
         baseline={baseline}
+        comparison={comparison}
         onHighlight={onHighlight}
       />
     );

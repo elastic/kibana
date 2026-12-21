@@ -96,15 +96,17 @@ describe('journeyMovesCsv', () => {
           jsErrors: 0.123456,
           frustration: null,
           wentBack: 2,
+          before: { sessions: 4, share: 0.4 },
+          shareChange: 10,
         }),
       ],
       { describe: describeNode, columnTitleOf: (offset) => `Column ${offset}` }
     );
 
     expect(csv.split('\r\n')).toEqual([
-      'Columns,From,To,Sessions,Share,Median time (ms),p75 time (ms),JS errors,Frustration,Went back',
+      'Columns,From,To,Sessions,Share,Median time (ms),p75 time (ms),JS errors,Frustration,Went back,Share before,Change (pp)',
       // A name that starts like a formula is kept from being read as one.
-      `Column 0 → Column 1,/cart,"'=HYPERLINK(""x"")",10,0.5,4322,9000,0.1235,,2`,
+      `Column 0 → Column 1,/cart,"'=HYPERLINK(""x"")",10,0.5,4322,9000,0.1235,,2,0.4,10`,
     ]);
   });
 });

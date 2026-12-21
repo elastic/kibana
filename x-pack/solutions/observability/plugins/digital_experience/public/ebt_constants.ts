@@ -343,6 +343,7 @@ export const JOURNEYS_EBT_ELEMENTS = {
   MOVES_WENT_BACK_FILTER: 'journeysMovesWentBackFilter',
   MOVES_DOWNLOAD: 'journeysMovesDownload',
   OPTIONS: 'journeysOptions',
+  COMPARE: 'journeysCompare',
   ALL_FILTERS: 'journeysAllFilters',
   ALL_FILTERS_APPLY: 'journeysAllFiltersApply',
   ALL_FILTERS_CANCEL: 'journeysAllFiltersCancel',

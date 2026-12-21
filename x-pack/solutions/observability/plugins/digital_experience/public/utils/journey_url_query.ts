@@ -44,6 +44,7 @@ export const JOURNEY_MOVES_SORT_FIELDS = {
   jsErrors: null,
   frustration: null,
   wentBack: null,
+  shareChange: null,
 };
 export type JourneyMovesSortField = keyof typeof JOURNEY_MOVES_SORT_FIELDS;
 
@@ -62,6 +63,8 @@ export const journeyUrlQueryProps = {
   journeyClicks: t.literal('true'),
   // The nodes the journey is narrowed to; every session when unset.
   journeyThrough: journeyPathParamRt,
+  // The earlier time range to compare the journey with; none when unset.
+  journeyCompare: t.keyof({ previousPeriod: null, previousDay: null, previousWeek: null }),
   // The least and the most steps of its sessions; any when unset.
   journeyMinSessionSteps: inRangeFromStringRt(1, MAX_JOURNEY_SESSION_STEPS).pipe(t.Int),
   journeyMaxSessionSteps: inRangeFromStringRt(1, MAX_JOURNEY_SESSION_STEPS).pipe(t.Int),

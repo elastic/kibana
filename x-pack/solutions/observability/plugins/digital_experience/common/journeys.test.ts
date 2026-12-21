@@ -7,6 +7,8 @@
 
 import {
   isOutstandingShare,
+  isSignificantShareChange,
+  journeyComparisonRange,
   outstandingJourneySignals,
   decodeJourneyPath,
   decodeJourneyStep,
@@ -53,6 +55,43 @@ describe('journey paths', () => {
     ['an empty id', '[[1,""]]'],
   ])('reads %s as no path', (_, value) => {
     expect(decodeJourneyPath(value)).toBeUndefined();
+  });
+});
+
+describe('journeyComparisonRange', () => {
+  const range = {
+    start: Date.parse('2026-12-17T18:00:00Z'),
+    end: Date.parse('2026-12-17T21:00:00Z'),
+  };
+  const isoOf = ({ start, end }: { start: number; end: number }) => [
+    new Date(start).toISOString(),
+    new Date(end).toISOString(),
+  ];
+
+  it('is as long as the journey: just before it, or a day or a week before it', () => {
+    expect(isoOf(journeyComparisonRange('previousPeriod', range))).toEqual([
+      '2026-12-17T15:00:00.000Z',
+      '2026-12-17T18:00:00.000Z',
+    ]);
+    expect(isoOf(journeyComparisonRange('previousDay', range))).toEqual([
+      '2026-12-16T18:00:00.000Z',
+      '2026-12-16T21:00:00.000Z',
+    ]);
+    expect(isoOf(journeyComparisonRange('previousWeek', range))).toEqual([
+      '2026-12-10T18:00:00.000Z',
+      '2026-12-10T21:00:00.000Z',
+    ]);
+  });
+});
+
+describe('isSignificantShareChange', () => {
+  it('tells a change from chance, of enough sessions on each side', () => {
+    expect(isSignificantShareChange({ count: 60, total: 100 }, { count: 60, total: 80 })).toBe(
+      true
+    );
+    expect(isSignificantShareChange({ count: 4, total: 13 }, { count: 1, total: 12 })).toBe(false);
+    expect(isSignificantShareChange({ count: 5, total: 9 }, { count: 0, total: 50 })).toBe(false);
+    expect(isSignificantShareChange({ count: 0, total: 20 }, { count: 0, total: 20 })).toBe(false);
   });
 });
 

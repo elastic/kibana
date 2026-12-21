@@ -13,6 +13,7 @@ import {
   DEFAULT_JOURNEY_STEPS,
   encodeJourneyPath,
   encodeJourneyStep,
+  type JourneyComparison,
   type JourneyDirection,
   type JourneyNodeRef,
   type JourneySessionSteps,
@@ -66,6 +67,25 @@ export interface JourneySettingsState {
    */
   setSettings: (patch: Partial<JourneySettings>) => void;
 }
+
+/**
+ * What the journey is compared with, from the URL: none when unset. It is not one of the journey's
+ * settings, which every request of the tab takes: only the journey's reads the earlier range.
+ */
+export const useJourneyComparison = (): {
+  compareTo?: JourneyComparison;
+  setCompareTo: (compareTo: JourneyComparison | undefined) => void;
+} => {
+  const {
+    query: { journeyCompare },
+  } = useDigitalExperienceParams('/{serviceName}/journeys');
+  const updateUrlQuery = useUpdateUrlQuery();
+  const setCompareTo = useCallback(
+    (compareTo: JourneyComparison | undefined) => updateUrlQuery({ journeyCompare: compareTo }),
+    [updateUrlQuery]
+  );
+  return { compareTo: journeyCompare, setCompareTo };
+};
 
 /**
  * The Journeys tab's settings from the URL, each at its default when unset, and a setter that keeps

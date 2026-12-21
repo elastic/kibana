@@ -14,6 +14,7 @@ import {
   describeJourneyNode,
   isBoundaryMove,
   journeyChartLinksOf,
+  nodeChangeOf,
   journeyColumnTitle,
   journeyMoves,
   journeyNeighbors,
@@ -486,6 +487,114 @@ describe('journeyChartLinksOf', () => {
         targetColumn: 'column-2',
         target: JOURNEY_EXIT_NODE_ID,
       },
+    ]);
+  });
+});
+
+describe('comparing a journey with an earlier one', () => {
+  const percent = (share: number) => `${Math.round(share * 1000) / 10}%`;
+  const journey = {
+    columns: [
+      { offset: 0, sessions: 100, nodes: [{ id: 'page:/cart', sessions: 100 }] },
+      {
+        offset: 1,
+        sessions: 100,
+        nodes: [
+          { id: 'page:/checkout', sessions: 60 },
+          { id: JOURNEY_EXIT_NODE_ID, sessions: 40, boundary: 'exit' as const },
+        ],
+      },
+    ],
+    links: [
+      {
+        sourceColumn: 0,
+        source: 'page:/cart',
+        targetColumn: 1,
+        target: 'page:/checkout',
+        sessions: 60,
+      },
+      {
+        sourceColumn: 0,
+        source: 'page:/cart',
+        targetColumn: 1,
+        target: JOURNEY_EXIT_NODE_ID,
+        sessions: 40,
+      },
+    ],
+    sessions: 100,
+    matchingSessions: 100,
+    cappedSessions: 0,
+    comparison: {
+      comparison: 'previousWeek' as const,
+      start: '2026-12-10T18:00:00.000Z',
+      end: '2026-12-10T21:00:00.000Z',
+      sessions: 80,
+      matchingSessions: 80,
+      columns: [
+        { offset: 0, sessions: 80, nodes: [{ id: 'page:/cart', sessions: 80 }] },
+        {
+          offset: 1,
+          sessions: 80,
+          nodes: [
+            { id: 'page:/checkout', sessions: 60 },
+            { id: JOURNEY_EXIT_NODE_ID, sessions: 20 },
+          ],
+        },
+      ],
+      links: [
+        { sourceColumn: 0, source: 'page:/cart', target: 'page:/checkout', sessions: 60 },
+        { sourceColumn: 0, source: 'page:/cart', target: JOURNEY_EXIT_NODE_ID, sessions: 20 },
+      ],
+    },
+  };
+
+  it('says how much the share of each card changed, more sessions ending for the worse', () => {
+    const { columns } = toJourneyChart(
+      journey,
+      { direction: 'startsWith', hasAnchor: true },
+      undefined,
+      percent
+    );
+    const [checkout, exit] = columns[1].nodes;
+
+    expect(checkout.change).toEqual({
+      label: '▼ 15.0 pp',
+      color: 'subdued',
+      tooltip: '60% of the column, against 75% (60 sessions) the week before',
+    });
+    expect(exit.change).toMatchObject({ label: '▲ 15.0 pp', color: 'danger' });
+    // The anchor's column is every session, then as now.
+    expect(columns[0].nodes[0].change).toBeUndefined();
+  });
+
+  it('says nothing of a change too small, or of a column of too few sessions then or now', () => {
+    const before = { columnSessions: 100, comparison: 'previousDay' as const };
+    expect(
+      nodeChangeOf({ id: 'page:/a', sessions: 30 }, 100, { ...before, sessions: 30.4 }, percent)
+    ).toBeUndefined();
+    expect(
+      nodeChangeOf(
+        { id: 'page:/a', sessions: 30 },
+        100,
+        { ...before, sessions: 0, columnSessions: 9 },
+        percent
+      )
+    ).toBeUndefined();
+    expect(
+      nodeChangeOf({ id: 'page:/a', sessions: 9 }, 9, { ...before, sessions: 30 }, percent)
+    ).toBeUndefined();
+  });
+
+  it('gives each transition its share before and the change in points', () => {
+    expect(
+      journeyMoves(journey, 'startsWith').map(({ target, before, shareChange }) => [
+        target.id,
+        before,
+        Math.round((shareChange ?? NaN) * 10) / 10,
+      ])
+    ).toEqual([
+      ['page:/checkout', { sessions: 60, share: 0.75 }, -15],
+      [JOURNEY_EXIT_NODE_ID, { sessions: 20, share: 0.25 }, 15],
     ]);
   });
 });

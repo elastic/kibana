@@ -14,6 +14,7 @@ import {
 } from '../../../common/journeys';
 import {
   buildJourney,
+  compareJourney,
   linkMovesOf,
   modelJourney,
   nodeVisits,
@@ -355,6 +356,59 @@ describe('page loads', () => {
         options
       )[0]
     ).toEqual([page('/home'), undefined]);
+  });
+});
+
+describe('compareJourney', () => {
+  it("counts another time range's sessions on the journey's own nodes, a step it folds on the other steps", () => {
+    const pages = Array.from({ length: JOURNEY_COLUMN_NODES }, (_, index) => page(`/p${index}`));
+    // Every step but the last of `pages` has a node of its own; the last is on the other steps.
+    const journey = modelJourney(
+      [
+        ...pages
+          .slice(0, -1)
+          .flatMap((next, index) =>
+            Array.from({ length: 10 - index }, () => session([page('/cart'), next]))
+          ),
+        session([page('/cart'), pages[pages.length - 1]]),
+        session([page('/cart'), page('/help')]),
+        session([page('/cart')]),
+      ],
+      STARTS_WITH_CART
+    );
+    const other = modelJourney(
+      [
+        session([page('/cart'), page('/p0')]),
+        session([page('/cart'), page('/new')]),
+        session([page('/cart')]),
+        session([page('/cart')]),
+      ],
+      STARTS_WITH_CART
+    );
+
+    const { columns, links } = compareJourney(journey, other);
+
+    expect(columns.map(({ offset, sessions, nodes }) => [offset, sessions, nodes])).toEqual([
+      [0, 4, [{ id: page('/cart'), sessions: 4 }]],
+      [
+        1,
+        4,
+        [
+          { id: page('/p0'), sessions: 1 },
+          { id: JOURNEY_OTHER_NODE_ID, sessions: 1 },
+          { id: JOURNEY_EXIT_NODE_ID, sessions: 2 },
+        ],
+      ],
+      // The sessions that went one step on and ended.
+      [2, 2, [{ id: JOURNEY_EXIT_NODE_ID, sessions: 2 }]],
+    ]);
+    expect(links.map(({ source, target, sessions }) => [source, target, sessions])).toEqual([
+      [page('/cart'), page('/p0'), 1],
+      [page('/p0'), JOURNEY_EXIT_NODE_ID, 1],
+      [page('/cart'), JOURNEY_OTHER_NODE_ID, 1],
+      [JOURNEY_OTHER_NODE_ID, JOURNEY_EXIT_NODE_ID, 1],
+      [page('/cart'), JOURNEY_EXIT_NODE_ID, 2],
+    ]);
   });
 });
 

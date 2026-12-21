@@ -71,6 +71,7 @@ import {
   journeyColumnTitle,
   journeyNodeBadges,
   describeJourneyNode,
+  JOURNEY_COMPARISON_LABELS,
   journeyChartLinksOf,
   journeyMoves,
   journeyNeighbors,
@@ -80,6 +81,7 @@ import {
 import { useJourneyInsightsState } from './use_journey_insights_state';
 import {
   journeySettingsQuery,
+  useJourneyComparison,
   useJourneySettings,
   type JourneySettings,
 } from './use_journey_settings';
@@ -269,7 +271,7 @@ function JourneySummary({
   /** The sessions the badges were read from. */
   signalSessions?: number;
 }) {
-  const { formatNumber } = useFormatters();
+  const { formatNumber, formatDate } = useFormatters();
   const { sessions, matchingSessions, cappedSessions } = journey;
   const isSampled = matchingSessions > JOURNEY_MAX_SESSIONS;
   const length = describeSessionSteps(sessionSteps);
@@ -286,6 +288,19 @@ function JourneySummary({
                 'Based on {count, plural, one {{sessions} session} other {{sessions} sessions}}.',
               values: { count: sessions, sessions: formatNumber(sessions) },
             })}
+        {journey.comparison &&
+          ` ${i18n.translate('xpack.digitalExperience.journeys.summary.comparison', {
+            defaultMessage:
+              'Compared with {when}, {range}: {count, plural, one {{sessions} session} other {{sessions} sessions}}, the arrows on the steps being the change in their share.',
+            values: {
+              when: JOURNEY_COMPARISON_LABELS[journey.comparison.comparison],
+              range: `${formatDate(journey.comparison.start)} → ${formatDate(
+                journey.comparison.end
+              )}`,
+              count: journey.comparison.sessions,
+              sessions: formatNumber(journey.comparison.sessions),
+            },
+          })}`}
         {length &&
           ` ${i18n.translate('xpack.digitalExperience.journeys.summary.sessionSteps', {
             defaultMessage: 'Only sessions with {length}.',
@@ -319,6 +334,7 @@ function JourneySummary({
  */
 export function JourneysTab({ serviceName }: { serviceName: string }) {
   const { settings, setSettings } = useJourneySettings();
+  const { compareTo, setCompareTo } = useJourneyComparison();
   const insightsState = useJourneyInsightsState();
   const { filters, setFilter, setFilters } = useOverviewFilters();
   const journeyFilters = useMemo(() => pick(filters, JOURNEY_FILTER_NAMES), [filters]);
@@ -367,10 +383,11 @@ export function JourneysTab({ serviceName }: { serviceName: string }) {
             ...(filtersParam && { filters: filtersParam }),
             ...(kuery && { kuery }),
             ...journeySettingsQuery(settings),
+            ...(compareTo && { compareTo }),
           },
         },
       }),
-    [filtersParam, kuery, settings]
+    [filtersParam, kuery, settings, compareTo]
   );
   // Its own request, so the chart never waits for what its badges call out.
   const signalsRequest = useCallback<ApplicationRequest<ApplicationJourneySignalsResponse>>(
@@ -404,9 +421,9 @@ export function JourneysTab({ serviceName }: { serviceName: string }) {
   const chart = useMemo(
     () =>
       journey.response
-        ? toJourneyChart(journey.response, { direction, hasAnchor }, badges)
+        ? toJourneyChart(journey.response, { direction, hasAnchor }, badges, formatKpiPercent)
         : undefined,
-    [journey.response, direction, hasAnchor, badges]
+    [journey.response, direction, hasAnchor, badges, formatKpiPercent]
   );
   const moves = useMemo(
     () =>
@@ -618,6 +635,8 @@ export function JourneysTab({ serviceName }: { serviceName: string }) {
           stepOptions={stepOptions.response?.steps}
           isLoadingSteps={stepOptions.isLoading}
           onChange={setSettings}
+          compareTo={compareTo}
+          onCompareChange={setCompareTo}
         />
         {hasPageFilters && (
           <>
@@ -666,6 +685,7 @@ export function JourneysTab({ serviceName }: { serviceName: string }) {
           <JourneyInsights
             problemPaths={signals.response?.problemPaths}
             baseline={signals.response?.baseline}
+            comparison={journey.response.comparison?.comparison}
             isLoadingSignals={signals.isLoading && !signals.response}
             moves={moves}
             direction={direction}

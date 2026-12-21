@@ -50,10 +50,11 @@ const journeyRoute = createDigitalExperienceServerRoute({
   security: APPLICATION_TAB_ROUTE_SECURITY,
   params: journeyApplicationTabRouteParams,
   handler: async (resources): Promise<ApplicationJourneyResponse> => {
-    const { direction, anchor, steps, combineRepeated, includeClicks, through } =
+    const { direction, anchor, steps, combineRepeated, includeClicks, through, compareTo } =
       resources.params.query;
     return getJourney({
       sessionSteps: sessionStepsOf(resources.params.query),
+      compareTo,
       ...(await toApplicationSearch(resources)),
       direction,
       anchor,

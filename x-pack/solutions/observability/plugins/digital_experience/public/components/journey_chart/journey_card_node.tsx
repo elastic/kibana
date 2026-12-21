@@ -159,6 +159,7 @@ export const JourneyCardNode = memo(({ data }: NodeProps<JourneyCardNodeType>) =
       values: { kind: node.kind, label: node.label, count: node.value, value, share },
     }),
     ...badges.map(({ tooltip }) => tooltip),
+    ...(node.change ? [`${node.change.label}: ${node.change.tooltip}`] : []),
   ].join('. ');
 
   const content = (
@@ -217,6 +218,20 @@ export const JourneyCardNode = memo(({ data }: NodeProps<JourneyCardNodeType>) =
           <EuiFlexItem grow={false} data-test-subj={`journeyChartShare-${node.id}`}>
             <ShareValue value={node.value} total={columnValue} wholePercent />
           </EuiFlexItem>
+          {node.change && (
+            <EuiFlexItem grow={false}>
+              {/* A hint on hover, as a badge's: the card is the button, and its label says it. */}
+              <EuiText
+                size="xs"
+                color={node.change.color}
+                title={node.change.tooltip}
+                aria-hidden={true}
+                data-test-subj={`journeyChartChange-${node.id}`}
+              >
+                {node.change.label}
+              </EuiText>
+            </EuiFlexItem>
+          )}
         </EuiFlexGroup>
       </EuiFlexItem>
     </EuiFlexGroup>

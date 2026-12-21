@@ -16,6 +16,7 @@ import {
   type ApplicationJourneyResponse,
   type JourneyBoundary,
   type JourneyColumnData,
+  type JourneyComparisonData,
   type JourneyDirection,
   type JourneyLinkData,
   type JourneyNodeData,
@@ -357,20 +358,58 @@ const linksOf = (model: JourneyModel): JourneyLinkData[] =>
     };
   });
 
+/**
+ * A journey of another time range counted on the nodes of `journey`'s columns: a step a column shows
+ * is its node, any other is on the column's node of the other steps, and a session that ended (or
+ * started) is on its boundary node.
+ */
+export const compareJourney = (
+  journey: JourneyModel,
+  other: JourneyModel
+): Pick<JourneyComparisonData, 'columns' | 'links'> => {
+  const boundaryId = journey.boundary === 'exit' ? JOURNEY_EXIT_NODE_ID : JOURNEY_ENTRY_NODE_ID;
+  return {
+    columns: journey.columns.map(({ offset, shown }) => {
+      const counts = new Map<string, number>();
+      for (const { steps, boundaryOffset } of other.paths) {
+        const step = steps.find((candidate) => candidate.offset === offset);
+        if (step) {
+          increment(counts, shown.has(step.id) ? step.id : JOURNEY_OTHER_NODE_ID);
+        } else if (boundaryOffset === offset) {
+          increment(counts, boundaryId);
+        }
+      }
+      const nodes = [...counts].map(([id, sessions]) => ({ id, sessions }));
+      return {
+        offset,
+        sessions: nodes.reduce((total, { sessions }) => total + sessions, 0),
+        nodes,
+      };
+    }),
+    links: linkMovesOf({ ...other, columns: journey.columns, boundary: journey.boundary }).map(
+      ({ sourceColumn, source, target, moves }) => ({
+        sourceColumn,
+        source,
+        target,
+        sessions: moves.length,
+      })
+    ),
+  };
+};
+
 /** The columns and links of a journey, as the chart draws them. */
+export const journeyResponseOf = (model: JourneyModel): ApplicationJourneyResponse => ({
+  columns: model.columns.map(({ shown, ...column }) => column),
+  links: linksOf(model),
+  sessions: model.paths.length,
+  matchingSessions: model.matchingSessions,
+  cappedSessions: model.cappedSessions,
+});
+
 export const buildJourney = (
   rows: readonly JourneySessionRow[],
   options: BuildJourneyOptions
-): ApplicationJourneyResponse => {
-  const model = modelJourney(rows, options);
-  return {
-    columns: model.columns.map(({ shown, ...column }) => column),
-    links: linksOf(model),
-    sessions: model.paths.length,
-    matchingSessions: model.matchingSessions,
-    cappedSessions: model.cappedSessions,
-  };
-};
+): ApplicationJourneyResponse => journeyResponseOf(modelJourney(rows, options));
 
 /**
  * A session's time on a step: the step, the page it happened on, and when it got there and left

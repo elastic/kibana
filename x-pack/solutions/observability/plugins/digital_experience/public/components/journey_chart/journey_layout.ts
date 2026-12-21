@@ -36,6 +36,17 @@ export interface JourneyNode {
   boundary?: 'exit' | 'entry';
   /** What its sessions ran into far more than usual, the most first. */
   badges?: readonly JourneyNodeBadge[];
+  /** How its share of the column changed against an earlier time range, when it is compared. */
+  change?: JourneyNodeChange;
+}
+
+/** A change in a node's share of its column, e.g. `▲ 6.4 pp`, and what it means. */
+export interface JourneyNodeChange {
+  label: string;
+  /** `danger` for a change for the worse, such as more sessions ending, else `subdued`. */
+  color: 'danger' | 'success' | 'subdued';
+  /** The share before, in words. */
+  tooltip: string;
 }
 
 /** The nodes that are the same number of steps away from the step the journey is about. */

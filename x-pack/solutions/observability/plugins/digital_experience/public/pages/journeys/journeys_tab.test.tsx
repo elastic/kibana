@@ -66,6 +66,9 @@ jest.mock('../../components/journey_chart/journey_chart', () => ({
               onClick={() => onNodeClick?.({ node, column })}
             >
               {node.label}
+              {node.change && (
+                <span data-test-subj={`journeyChartChange-${node.id}`}>{node.change.label}</span>
+              )}
               {node.badges?.map((badge) => (
                 <span key={badge.id} data-test-subj={`journeyChartBadge-${node.id}-${badge.id}`}>
                   {badge.label}
@@ -723,6 +726,74 @@ describe('JourneysTab', () => {
     // Longer than typing takes to apply.
     await act(() => new Promise((resolve) => setTimeout(resolve, 900)));
     expect(journeyQueries()).toHaveLength(1);
+  });
+
+  it('compares the journey with an earlier one, and says what changed', async () => {
+    respondWith({
+      ...JOURNEY,
+      columns: [
+        {
+          ...JOURNEY.columns[0],
+          sessions: 30,
+          nodes: [{ ...JOURNEY.columns[0].nodes[0], sessions: 30 }],
+        },
+        {
+          ...JOURNEY.columns[1],
+          sessions: 20,
+          nodes: [{ ...JOURNEY.columns[1].nodes[0], sessions: 20 }],
+        },
+      ],
+      links: [{ ...JOURNEY.links[0], sessions: 20 }],
+      sessions: 30,
+      matchingSessions: 30,
+      comparison: {
+        comparison: 'previousWeek',
+        start: '2021-01-11T12:00:00.000Z',
+        end: '2021-01-11T13:00:00.000Z',
+        sessions: 40,
+        matchingSessions: 40,
+        columns: [
+          { offset: 0, sessions: 40, nodes: [{ id: 'page:/cart', sessions: 40 }] },
+          {
+            offset: 1,
+            sessions: 40,
+            nodes: [
+              { id: 'page:/checkout', sessions: 10 },
+              { id: 'exit', sessions: 30 },
+            ],
+          },
+        ],
+        links: [{ sourceColumn: 0, source: 'page:/cart', target: 'page:/checkout', sessions: 10 }],
+      },
+    });
+    const history = renderJourneys(`&journeyAnchor=${encodeURIComponent('page:/cart')}`);
+    await screen.findByTestId('journeyChart');
+
+    fireEvent.change(screen.getByTestId('digitalExperienceJourneysCompare'), {
+      target: { value: 'previousWeek' },
+    });
+
+    await waitFor(() =>
+      expect(journeyQueries().at(-1)).toEqual(
+        expect.objectContaining({ compareTo: 'previousWeek' })
+      )
+    );
+    expect(new URLSearchParams(history.location.search).get('journeyCompare')).toBe('previousWeek');
+    // The signals don't read the earlier range, so they aren't read again for it.
+    expect(fetch.mock.calls.filter(([endpoint]) => endpoint === SIGNALS_ENDPOINT)).toHaveLength(1);
+    expect(screen.getByTestId('digitalExperienceJourneysSummary')).toHaveTextContent(
+      'Compared with the week before'
+    );
+    // Every session of its column is on the checkout, against 10 of 40 then.
+    expect(screen.getByTestId('journeyChartChange-page:/checkout')).toHaveTextContent('▲ 75.0 pp');
+
+    // 20 of the 30 sessions on the cart went on to the checkout, against 10 of 40: up 41.7 points.
+    fireEvent.click(screen.getByTestId('digitalExperienceJourneysInsightsTab-moves'));
+    const [row] = await screen.findAllByTestId('digitalExperienceJourneysMoveRow');
+    expect(within(row).getByTestId('digitalExperienceJourneysMoveChange')).toHaveTextContent(
+      '▲ 41.7 pp'
+    );
+    expect(row).toHaveTextContent('was 10');
   });
 
   it('keeps a new direction in the URL and draws its journey', async () => {

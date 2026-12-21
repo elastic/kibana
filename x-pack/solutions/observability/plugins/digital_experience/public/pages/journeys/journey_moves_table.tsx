@@ -29,6 +29,7 @@ import { i18n } from '@kbn/i18n';
 import {
   JOURNEY_EXIT_NODE_ID,
   JOURNEY_SIGNAL_MIN_SESSIONS,
+  type JourneyComparison,
   type JourneyDirection,
   type JourneyNodeRef,
   type JourneySignalShares,
@@ -49,7 +50,14 @@ import {
   StepChips,
   WATCH_ACTION,
 } from './journey_insight_cells';
-import { isBoundaryMove, type JourneyMove, type JourneyNodeDescription } from './to_journey_chart';
+import {
+  formatShareChange,
+  isBoundaryMove,
+  JOURNEY_CHANGE_MIN_POINTS,
+  JOURNEY_COMPARISON_LABELS,
+  type JourneyMove,
+  type JourneyNodeDescription,
+} from './to_journey_chart';
 import type { JourneyMovesView } from './use_journey_insights_state';
 
 export const JOURNEY_MOVES_TITLE = i18n.translate('xpack.digitalExperience.journeys.moves.title', {
@@ -78,6 +86,18 @@ const SHARE_COLUMN = i18n.translate('xpack.digitalExperience.journeys.moves.shar
 
 const TIME_COLUMN = i18n.translate('xpack.digitalExperience.journeys.moves.time', {
   defaultMessage: 'Median time',
+});
+
+const SHARE_BEFORE_COLUMN = i18n.translate('xpack.digitalExperience.journeys.moves.shareBefore', {
+  defaultMessage: 'Share before',
+});
+
+const CHANGE_COLUMN = i18n.translate('xpack.digitalExperience.journeys.moves.change', {
+  defaultMessage: 'Change',
+});
+
+const NO_STEP_BEFORE = i18n.translate('xpack.digitalExperience.journeys.moves.noStepBefore', {
+  defaultMessage: 'No sessions were on this step in the range compared with.',
 });
 
 const WENT_BACK_COLUMN = i18n.translate('xpack.digitalExperience.journeys.moves.wentBack', {
@@ -242,9 +262,23 @@ export const journeyMovesCsv = (
       JS_ERRORS_COLUMN,
       FRUSTRATION_COLUMN,
       WENT_BACK_COLUMN,
+      SHARE_BEFORE_COLUMN,
+      `${CHANGE_COLUMN} (pp)`,
     ],
     ...moves.map(
-      ({ source, target, sessions, share, medianMs, p75Ms, jsErrors, frustration, wentBack }) => [
+      ({
+        source,
+        target,
+        sessions,
+        share,
+        medianMs,
+        p75Ms,
+        jsErrors,
+        frustration,
+        wentBack,
+        before,
+        shareChange,
+      }) => [
         `${columnTitleOf(source.offset)} → ${columnTitleOf(target.offset)}`,
         describe(source).name,
         describe(target).name,
@@ -255,6 +289,8 @@ export const journeyMovesCsv = (
         typeof jsErrors === 'number' ? Number(jsErrors.toFixed(4)) : undefined,
         typeof frustration === 'number' ? Number(frustration.toFixed(4)) : undefined,
         wentBack,
+        before ? Number(before.share.toFixed(4)) : undefined,
+        typeof shareChange === 'number' ? Number(shareChange.toFixed(2)) : undefined,
       ]
     ),
   ]
@@ -292,6 +328,7 @@ export function JourneyMovesTable({
   onHighlight,
   isLoadingSignals,
   baseline,
+  comparison,
 }: {
   moves: JourneyMove[];
   direction: JourneyDirection;
@@ -309,6 +346,8 @@ export function JourneyMovesTable({
   isLoadingSignals: boolean;
   /** The journey's shares, to call out the moves whose shares stand out from them. */
   baseline?: JourneySignalShares;
+  /** What the journey is compared with: the table then shows each move's change. */
+  comparison?: JourneyComparison;
   /** The nodes of the move the pointer is on, `undefined` once it leaves. */
   onHighlight: (nodes: JourneyNodeRef[] | undefined) => void;
 }) {
@@ -382,7 +421,20 @@ export function JourneyMovesTable({
       width: NUMBER_WIDTH,
       align: 'right',
       sortable: true,
-      render: (sessions: number) => formatNumber(sessions),
+      render: (sessions: number, { before }: JourneyMove) =>
+        comparison && before ? (
+          <EuiFlexGroup direction="column" gutterSize="none" alignItems="flexEnd">
+            <span>{formatNumber(sessions)}</span>
+            <EuiText size="xs" color="subdued">
+              {i18n.translate('xpack.digitalExperience.journeys.moves.sessionsBefore', {
+                defaultMessage: 'was {count}',
+                values: { count: formatNumber(before.sessions) },
+              })}
+            </EuiText>
+          </EuiFlexGroup>
+        ) : (
+          formatNumber(sessions)
+        ),
     },
     {
       field: 'share',
@@ -467,24 +519,81 @@ export function JourneyMovesTable({
         ),
       'data-test-subj': 'digitalExperienceJourneysMoveFrustration',
     },
-    {
-      field: 'wentBack',
-      name: WENT_BACK_COLUMN,
-      width: WENT_BACK_WIDTH,
-      align: 'right',
-      sortable: true,
-      render: (wentBack: number, { sessions }: JourneyMove) =>
-        wentBack > 0
-          ? i18n.translate('xpack.digitalExperience.journeys.moves.wentBackValue', {
-              defaultMessage: '{count} ({share})',
+    comparison
+      ? {
+          field: 'shareChange',
+          name: CHANGE_COLUMN,
+          width: WENT_BACK_WIDTH,
+          align: 'right',
+          sortable: true,
+          render: (points: number | undefined, { target, share, before }: JourneyMove) => {
+            if (points === undefined || !before) {
+              const reason = before
+                ? i18n.translate('xpack.digitalExperience.journeys.moves.couldBeChance', {
+                    defaultMessage:
+                      '{share} against {before} {when}: too few sessions to tell this change from chance.',
+                    values: {
+                      share: formatKpiPercent(share),
+                      before: formatKpiPercent(before.share),
+                      when: JOURNEY_COMPARISON_LABELS[comparison],
+                    },
+                  })
+                : NO_STEP_BEFORE;
+              return (
+                <span title={reason} aria-label={reason}>
+                  -
+                </span>
+              );
+            }
+            const hint = i18n.translate('xpack.digitalExperience.journeys.moves.changeTooltip', {
+              defaultMessage:
+                '{share} against {before} ({count, plural, one {# session} other {# sessions}}) {when}',
               values: {
-                count: formatNumber(wentBack),
-                share: formatKpiPercent(wentBack / sessions),
+                share: formatKpiPercent(share),
+                before: formatKpiPercent(before.share),
+                count: before.sessions,
+                when: JOURNEY_COMPARISON_LABELS[comparison],
               },
-            })
-          : '-',
-      'data-test-subj': 'digitalExperienceJourneysMoveWentBack',
-    },
+            });
+            const isExit = target.id === JOURNEY_EXIT_NODE_ID;
+            const color =
+              isExit && points >= JOURNEY_CHANGE_MIN_POINTS
+                ? 'danger'
+                : isExit && points <= -JOURNEY_CHANGE_MIN_POINTS
+                  ? 'success'
+                  : 'default';
+            return (
+              <EuiText
+                size="s"
+                color={color}
+                component="span"
+                title={hint}
+                aria-label={`${formatShareChange(points)}, ${hint}`}
+              >
+                {formatShareChange(points)}
+              </EuiText>
+            );
+          },
+          'data-test-subj': 'digitalExperienceJourneysMoveChange',
+        }
+      : {
+          field: 'wentBack',
+          name: WENT_BACK_COLUMN,
+          width: WENT_BACK_WIDTH,
+          align: 'right',
+          sortable: true,
+          render: (wentBack: number, { sessions }: JourneyMove) =>
+            wentBack > 0
+              ? i18n.translate('xpack.digitalExperience.journeys.moves.wentBackValue', {
+                  defaultMessage: '{count} ({share})',
+                  values: {
+                    count: formatNumber(wentBack),
+                    share: formatKpiPercent(wentBack / sessions),
+                  },
+                })
+              : '-',
+          'data-test-subj': 'digitalExperienceJourneysMoveWentBack',
+        },
     { width: ACTIONS_WIDTH, actions: [watchAction, showAction] },
   ];
 

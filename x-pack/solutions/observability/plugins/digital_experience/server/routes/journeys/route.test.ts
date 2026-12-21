@@ -128,6 +128,7 @@ describe(APPLICATION_JOURNEY_ENDPOINT, () => {
       anchor: 'page:/cart',
       steps: '3',
       minSessionSteps: '2',
+      compareTo: 'previousWeek',
     });
 
     await handler({
@@ -152,8 +153,13 @@ describe(APPLICATION_JOURNEY_ENDPOINT, () => {
         steps: 3,
         combineRepeated: true,
         sessionSteps: { min: 2, max: undefined },
+        compareTo: 'previousWeek',
       })
     );
+  });
+
+  it('rejects a comparison it does not know', () => {
+    expect(parseQuery(APPLICATION_JOURNEY_ENDPOINT, { compareTo: 'lastYear' }).success).toBe(false);
   });
 
   it('reads the length of its sessions, and rejects a least above the most', () => {
