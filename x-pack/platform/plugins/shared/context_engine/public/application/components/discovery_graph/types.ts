@@ -5,12 +5,13 @@
  * 2.0.
  */
 
+import type { KiListItem } from '../../../../common/http_api/knowledge_indicators';
 import type { GroupId, LevelId } from './graph/levels';
 
 /** Id of the focused group or type node. `undefined` is the whole graph. */
 export type DiscoveryFocus = string | undefined;
 
-export interface DiscoveryNode {
+interface BaseDiscoveryNode {
   id: string;
   level: LevelId;
   /** The group the node is in, or is. Decides its color. */
@@ -25,9 +26,25 @@ export interface DiscoveryNode {
   cx: number;
   cy: number;
   r: number;
-  /** KIs only: radius of the drawn dot. `r` is the room around it, for the label. */
-  dotR?: number;
 }
+
+export interface GroupNode extends BaseDiscoveryNode {
+  level: 'group';
+}
+
+export interface TypeNode extends BaseDiscoveryNode {
+  level: 'type';
+}
+
+export interface KiNode extends BaseDiscoveryNode {
+  level: 'ki';
+  /** Radius of the drawn dot, once placed in its cell. `r` is the room around it, for the label. */
+  dotR?: number;
+  /** Where to fetch the document, so nothing parses it back out of `key`. */
+  ki: Pick<KiListItem, 'id' | 'index'>;
+}
+
+export type DiscoveryNode = GroupNode | TypeNode | KiNode;
 
 export interface DiscoveryLayout {
   /** Groups and types, flat. KIs are packed on demand and are not part of the layout. */

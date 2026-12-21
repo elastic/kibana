@@ -32,6 +32,7 @@ dependsOn:
   - '@kbn/i18n-react'
   - '@kbn/core-saved-objects-api-server'
   - '@kbn/config-schema'
+  - '@kbn/zod'
   - '@kbn/utility-types'
   - '@kbn/std'
   - '@kbn/ai-assistant-common'

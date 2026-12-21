@@ -3466,10 +3466,10 @@ importers:
         version: link:x-pack/platform/packages/shared/kbn-search-index-documents
       '@kbn/search-inference-endpoints':
         specifier: workspace:*
-        version: link:x-pack/platform/plugins/shared/search_inference_endpoints
+        version: link:x-pack/platform/plugins/shared/inference_management
       '@kbn/search-inference-endpoints-fixture-plugin':
         specifier: workspace:*
-        version: link:x-pack/platform/test_plugins/search_inference_endpoints_fixtures
+        version: link:x-pack/platform/test_plugins/inference_management_fixtures
       '@kbn/search-navigation':
         specifier: workspace:*
         version: link:x-pack/solutions/search/plugins/search_navigation
@@ -5139,8 +5139,8 @@ importers:
         specifier: 4.0.0
         version: 4.0.0
       tabbable:
-        specifier: 6.5.2
-        version: 6.5.2
+        specifier: 6.5.3
+        version: 6.5.3
       tar:
         specifier: 8.0.4
         version: 8.0.4
@@ -5349,6 +5349,9 @@ importers:
       '@kbn/alerting-api-integration-helpers':
         specifier: workspace:*
         version: link:x-pack/platform/packages/shared/test/response_ops/alerting-api-integration-helpers
+      '@kbn/alertzero-perf':
+        specifier: workspace:*
+        version: link:x-pack/solutions/security/packages/kbn-alertzero-perf
       '@kbn/ambient-common-types':
         specifier: workspace:*
         version: link:src/platform/packages/private/kbn-ambient-common-types
@@ -5418,9 +5421,9 @@ importers:
       '@kbn/connector-cli':
         specifier: workspace:*
         version: link:src/platform/packages/shared/kbn-connector-cli
-      '@kbn/connector-emulate':
+      '@kbn/connector-vendor-api-tooling':
         specifier: workspace:*
-        version: link:src/platform/packages/shared/kbn-connector-emulate
+        version: link:src/platform/packages/shared/kbn-connector-vendor-api-tooling
       '@kbn/content-list-docs':
         specifier: workspace:*
         version: link:src/platform/packages/shared/content-management/content_list/kbn-content-list-docs
@@ -6595,8 +6598,8 @@ importers:
         specifier: 7.8.0
         version: 7.8.0
       '@types/sinon':
-        specifier: 22.0.0
-        version: 22.0.0
+        specifier: 22.0.2
+        version: 22.0.2
       '@types/source-map-support':
         specifier: 0.5.10
         version: 0.5.10
@@ -8212,8 +8215,6 @@ importers:
 
   src/platform/packages/shared/kbn-connector-cli: {}
 
-  src/platform/packages/shared/kbn-connector-emulate: {}
-
   src/platform/packages/shared/kbn-connector-schemas: {}
 
   src/platform/packages/shared/kbn-connector-specs:
@@ -8229,6 +8230,8 @@ importers:
         version: 7.0.3
 
   src/platform/packages/shared/kbn-connector-topics: {}
+
+  src/platform/packages/shared/kbn-connector-vendor-api-tooling: {}
 
   src/platform/packages/shared/kbn-content-management-utils: {}
 
@@ -9726,6 +9729,8 @@ importers:
 
   x-pack/platform/plugins/shared/inference_endpoint: {}
 
+  x-pack/platform/plugins/shared/inference_management: {}
+
   x-pack/platform/plugins/shared/inference_workflows: {}
 
   x-pack/platform/plugins/shared/ingest_pipelines: {}
@@ -9771,8 +9776,6 @@ importers:
   x-pack/platform/plugins/shared/saved_objects_tagging: {}
 
   x-pack/platform/plugins/shared/screenshotting: {}
-
-  x-pack/platform/plugins/shared/search_inference_endpoints: {}
 
   x-pack/platform/plugins/shared/searchprofiler: {}
 
@@ -9824,6 +9827,8 @@ importers:
 
   x-pack/platform/test_plugins/functional_execution_context/alerts: {}
 
+  x-pack/platform/test_plugins/inference_management_fixtures: {}
+
   x-pack/platform/test_plugins/licensing_plugin/plugins/test_feature_usage: {}
 
   x-pack/platform/test_plugins/plugin_api_integration/elasticsearch_client: {}
@@ -9855,8 +9860,6 @@ importers:
   x-pack/platform/test_plugins/response_ops/task_manager/service_accounts: {}
 
   x-pack/platform/test_plugins/saved_object_api_integration/common/plugins/saved_object_test_plugin: {}
-
-  x-pack/platform/test_plugins/search_inference_endpoints_fixtures: {}
 
   x-pack/platform/test_plugins/security_api_integration/packages/helpers: {}
 
@@ -10047,6 +10050,8 @@ importers:
   x-pack/solutions/security/packages/index-adapter: {}
 
   x-pack/solutions/security/packages/kbn-alertzero-common: {}
+
+  x-pack/solutions/security/packages/kbn-alertzero-perf: {}
 
   x-pack/solutions/security/packages/kbn-attack-discovery-schedules-common: {}
 
@@ -15483,11 +15488,8 @@ packages:
   '@types/set-cookie-parser@2.4.10':
     resolution: {integrity: sha512-GGmQVGpQWUe5qglJozEjZV/5dyxbOOZ0LHe/lqyWssB88Y4svNfst0uqBVscdDeIKl5Jy5+aPSvy7mI9tYRguw==}
 
-  '@types/sinon@22.0.0':
-    resolution: {integrity: sha512-TDbVpbccc2HfiqHR09Argj3mHV1KMW7sCCKj52fsl8lbRLkEn7fB1966EWhOKWUBcqfBueZuPoA7/OK1CKiy3g==}
-
-  '@types/sinonjs__fake-timers@15.0.1':
-    resolution: {integrity: sha512-Ko2tjWJq8oozHzHV+reuvS5KYIRAokHnGbDwGh/J64LntgpbuylF74ipEL24HCyRjf9FOlBiBHWBR1RlVKsI1w==}
+  '@types/sinon@22.0.2':
+    resolution: {integrity: sha512-2qLRFlluKkn6mci189eKhlOsHcdFpsn/9+29S4VmwKCpfb+vseKrZSSOSy5259yzIpP/y4gLfqQfIIR/lZn4Ng==}
 
   '@types/sinonjs__fake-timers@8.1.1':
     resolution: {integrity: sha512-0kSuKjAS0TrGLJ0M/+8MaFkGsQhZpB6pxOmvS3K8FYI72K//YmdfoW9X2qPsAKh1mkwxGD5zib9s1FIFed6E8g==}
@@ -24167,8 +24169,8 @@ packages:
   tabbable@5.3.3:
     resolution: {integrity: sha512-QD9qKY3StfbZqWOPLp0++pOrAVb/HbUi5xCc8cUo4XjP19808oaMiDzn0leBY5mCespIBM0CIZePzZjgzR83kA==}
 
-  tabbable@6.5.2:
-    resolution: {integrity: sha512-XgdnB1nGU6KU4VgMnZPaZCx7M1hBrLyEiZYau2G2gq9UT0d7d4FUBlNX7vvPlm/B1vk1PjrzJBx9Lbv4fsqS9g==}
+  tabbable@6.5.3:
+    resolution: {integrity: sha512-j4SIctxVKG30ZFqT+NETm1f6NS5fiE6WGCXvwvwnUTKB1GptoRzY1oHbBroG2B7aAalbCOVwXZouUXqgbwnEAQ==}
 
   table@6.9.0:
     resolution: {integrity: sha512-9kY+CygyYM6j02t5YFHbNz2FN5QmYGv9zAjVp4lCDjlCw7amdckXlEt/bjMhUIfj4ThGRE4gCUH5+yGnNuPo5A==}
@@ -31605,11 +31607,9 @@ snapshots:
     dependencies:
       '@types/node': 24.10.13
 
-  '@types/sinon@22.0.0':
+  '@types/sinon@22.0.2':
     dependencies:
-      '@types/sinonjs__fake-timers': 15.0.1
-
-  '@types/sinonjs__fake-timers@15.0.1': {}
+      '@sinonjs/fake-timers': 15.4.0
 
   '@types/sinonjs__fake-timers@8.1.1': {}
 
@@ -41954,7 +41954,7 @@ snapshots:
 
   tabbable@5.3.3: {}
 
-  tabbable@6.5.2: {}
+  tabbable@6.5.3: {}
 
   table@6.9.0:
     dependencies:

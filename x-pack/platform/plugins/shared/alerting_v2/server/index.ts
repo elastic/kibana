@@ -68,5 +68,6 @@ export type { AlertStatusChangedOptIn } from './lib/alert_status_changed';
  * on these codes; renaming or removing an entry is a breaking wire-contract
  * change (see the catalog file for details).
  */
+export { ALERTING_V2_API_PRIVILEGES } from '@kbn/alerting-v2-constants';
 export { ALERTING_ERROR_CODES } from './lib/errors/error_codes';
 export type { AlertingV2ErrorCode } from './lib/errors/error_codes';
