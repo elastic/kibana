@@ -11,6 +11,7 @@ import type { ConnectorAdapterRegistry } from '../connector_adapters/connector_a
 import { getSystemActionKibanaPrivileges } from '../connector_adapters/get_system_action_kibana_privileges';
 import { bulkValidateConnectorAdapterActionParams } from '../connector_adapters/validate_rule_action_params';
 import type { NormalizedSystemAction } from '../rules_client';
+import { getConnectorsForIds, type ConnectorsById } from '../rules_client/lib/prefetch_connectors';
 import type { RuleSystemAction } from '../types';
 interface Params {
   actionsClient: ActionsClient;
@@ -18,6 +19,7 @@ interface Params {
   connectorAdapterRegistry: ConnectorAdapterRegistry;
   systemActions: Array<RuleSystemAction | NormalizedSystemAction>;
   rule: { consumer: string; producer: string };
+  connectors?: ConnectorsById;
 }
 
 export const validateAndAuthorizeSystemActions = async ({
@@ -26,17 +28,16 @@ export const validateAndAuthorizeSystemActions = async ({
   actionsAuthorization,
   rule,
   systemActions = [],
+  connectors,
 }: Params) => {
   if (systemActions.length === 0) {
     return;
   }
 
   /**
-   * When updating or creating a rule the actions may not contain
-   * the actionTypeId. We need to getBulk using the
-   * actionsClient to get the actionTypeId of each action.
-   * The actionTypeId is needed to get the schema of
-   * the action params using the connector adapter registry
+   * System actions may omit actionTypeId. Resolve connectors for those IDs
+   * from the prefetched map when present, otherwise getBulk, so we can run
+   * adapter schema validation and authz.
    */
   const systemActionCounts: Map<string, number> = systemActions.reduce((map, action) => {
     map.set(action.id, (map.get(action.id) || 0) + 1);
@@ -45,10 +46,13 @@ export const validateAndAuthorizeSystemActions = async ({
 
   const actionIds: string[] = Array.from(systemActionCounts.keys());
 
-  const actionResults = await actionsClient.getBulk({
-    ids: actionIds,
-    throwIfSystemAction: false,
-  });
+  let actionResults = getConnectorsForIds(connectors, actionIds);
+  if (!actionResults) {
+    actionResults = await actionsClient.getBulk({
+      ids: actionIds,
+      throwIfSystemAction: false,
+    });
+  }
 
   const actionTypes = await actionsClient.listTypes({ includeSystemActionTypes: true });
 
