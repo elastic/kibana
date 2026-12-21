@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { EuiFlexGroup, EuiFlexItem } from '@elastic/eui';
+import { EuiFlexGroup, EuiFlexItem, useEuiTheme } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import type { OverviewFilters } from '../../../../../common/overview_filters';
 import type { Breakdowns } from '../../../../../common/types/usage';
@@ -54,13 +54,20 @@ export function BreakdownsPanel({
   onSelectFilter: (filter: BreakdownFilterName, value: string) => void;
 }) {
   const { pageLoads: totalPageLoads, browsers, operatingSystems, devices } = breakdowns;
+  const { colorMode } = useEuiTheme();
+  const isDarkMode = colorMode === 'DARK';
 
   const toItems = (
     items: Breakdowns['browsers'],
     filter: BreakdownFilterName,
     sessionsLinkElement?: string
   ) =>
-    breakdownItems({ filters, sessionsHref, onSelectFilter }, items, filter, sessionsLinkElement);
+    breakdownItems(
+      { filters, sessionsHref, onSelectFilter, isDarkMode },
+      items,
+      filter,
+      sessionsLinkElement
+    );
 
   return (
     <DataPanel

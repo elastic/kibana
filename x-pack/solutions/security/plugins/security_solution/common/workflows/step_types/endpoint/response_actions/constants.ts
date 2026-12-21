@@ -52,6 +52,8 @@ export type ResponseActionStepOutputErrorCode =
  * `details.code` values on the pre-dispatch `ExecutionError`. `INVALID_INPUT` is for step input the step
  * rejects itself; `REQUEST_REJECTED` is for any other 4xx the response action route returns, except a 404
  * without a route code, which can come from after dispatch and so is reported as `DISPATCH_UNCONFIRMED`.
+ * `UNSUPPORTED_AGENT_CAPABILITY` is a route rejection because a target host's Endpoint lacks a
+ * capability required by the requested options.
  */
 export const RESPONSE_ACTION_STEP_EXECUTION_ERROR_CODES = [
   'INVALID_INPUT',
@@ -59,6 +61,7 @@ export const RESPONSE_ACTION_STEP_EXECUTION_ERROR_CODES = [
   'UNSUPPORTED_AGENT_TYPE_COMMAND',
   'AGENTS_NOT_IN_SPACE',
   'MISSING_PRIVILEGE',
+  'UNSUPPORTED_AGENT_CAPABILITY',
 ] as const;
 export type ResponseActionStepExecutionErrorCode =
   (typeof RESPONSE_ACTION_STEP_EXECUTION_ERROR_CODES)[number];

@@ -142,6 +142,31 @@ describe('useCloudConnectorTemplate', () => {
       expect(params.get('param_ElasticResourceId')).toBe('kibana-component-id');
     });
 
+    it('sets the Federated Identity name as the stack name on the static template URL', () => {
+      const { result } = renderHook(() =>
+        useCloudConnectorTemplate({ ...HOOK_PARAMS, connectorName: 'My Prod Account #1' })
+      );
+
+      const { launchButtonProps } = result.current;
+      if (!('href' in launchButtonProps)) {
+        throw new Error('expected href launch button props');
+      }
+      const params = new URLSearchParams(launchButtonProps.href?.split('?')[1]);
+      expect(params.get('stackName')).toBe('My-Prod-Account-1');
+    });
+
+    it('leaves the stack name off the static template URL when the name has no usable characters', () => {
+      const { result } = renderHook(() =>
+        useCloudConnectorTemplate({ ...HOOK_PARAMS, connectorName: '#$%' })
+      );
+
+      const { launchButtonProps } = result.current;
+      if (!('href' in launchButtonProps)) {
+        throw new Error('expected href launch button props');
+      }
+      expect(launchButtonProps.href).not.toContain('stackName=');
+    });
+
     it('links to a static URL that is not a quick-create link unchanged', () => {
       const { result } = renderHook(() =>
         useCloudConnectorTemplate({
@@ -316,6 +341,36 @@ describe('useCloudConnectorTemplate', () => {
       expect(params.get('templateURL')).toBe(ARTIFACT_URL);
       expect(params.get('stackName')).toBe('Elastic-Cloud-Connector');
       expect(params.getAll('param_ElasticResourceId')).toEqual(['kibana-component-id']);
+    });
+
+    it('sets the Federated Identity name as the stack name on the rendered artifact', async () => {
+      const { result } = renderHook(() =>
+        useCloudConnectorTemplate({
+          ...HOOK_PARAMS,
+          iacTemplateUrl: `${IAC_TEMPLATE_URL}&stackName=Elastic-Cloud-Connector`,
+          connectorName: 'prod-security',
+        })
+      );
+      await launch(result);
+
+      const params = new URLSearchParams(cloudFormationTab.location.href.split('?')[1]);
+      expect(params.get('templateURL')).toBe(ARTIFACT_URL);
+      expect(params.getAll('stackName')).toEqual(['prod-security']);
+    });
+
+    it('sets the Federated Identity name as the stack name on the static fallback', async () => {
+      mockedSendRenderIacTemplate.mockResolvedValue({
+        data: null,
+        error: { message: 'unrenderable', statusCode: 422 },
+      } as any);
+      const { result } = renderHook(() =>
+        useCloudConnectorTemplate({ ...HOOK_PARAMS, connectorName: 'prod-security' })
+      );
+      await launch(result);
+
+      const params = new URLSearchParams(cloudFormationTab.location.href.split('?')[1]);
+      expect(params.get('templateURL')).toBe('https://static.example/template.yml');
+      expect(params.get('stackName')).toBe('prod-security');
     });
 
     it('passes the workload identity stack params even when the package URL has no tokens', async () => {
@@ -837,6 +892,19 @@ describe('useCloudConnectorTemplate', () => {
         );
         expect(openedUrl).toContain(encodeURIComponent(STACK_ARN));
         expect(openedUrl).toContain(`&templateURL=${encodeURIComponent(ARTIFACT_URL)}`);
+      });
+
+      it('does not set a stack name on the stack-update deep link', async () => {
+        const { result } = renderHook(() =>
+          useCloudConnectorTemplate({
+            ...HOOK_PARAMS,
+            deploymentId: STACK_ARN,
+            connectorName: 'prod-security',
+          })
+        );
+        await launch(result);
+
+        expect(cloudFormationTab.location.href).not.toContain('stackName=');
       });
 
       it('hands the rendered template details to getLaunchStackParams and puts only its params on the update link', async () => {

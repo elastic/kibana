@@ -31,6 +31,7 @@ import type { NotifyAutomationListening } from '../lib/automations/notify_automa
 import type { NightshiftSandboxStart } from '../sandbox_audit';
 import type { InvestigatorServiceAccountService } from '../lib/service_account/investigator_service_account';
 import type { NotificationRoutingClient } from '../lib/notifications/notification_routing_client';
+import type { AlertContextProviderRegistry } from '../lib/alert_context_providers';
 
 export type GetInvestigationsClient = (
   request: KibanaRequest,
@@ -75,6 +76,7 @@ export interface NightshiftInvestigationsRouteHandlerResources extends DefaultRo
   getTriggerEmitter: GetTriggerEmitter;
   getAlertsClient: GetAlertsClient;
   getEpisodeLookup: GetEpisodeLookup;
+  alertContextProviders?: AlertContextProviderRegistry;
   getAutomationsSoClient: GetAutomationsSoClient;
   getWorkflowsManagement: GetWorkflowsManagement;
   getUserProfileService: () => Promise<CoreStart['userProfile']>;

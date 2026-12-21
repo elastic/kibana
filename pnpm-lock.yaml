@@ -414,14 +414,14 @@ importers:
         specifier: 4.49.0
         version: 4.49.0
       '@elastic/eui':
-        specifier: 124.0.0
-        version: 124.0.0(@elastic/datemath@5.0.3(moment@2.31.0))(@elastic/eui-theme-borealis@8.4.0(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react@18.2.0))(@emotion/css@11.13.5(supports-color@10.2.2))(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(@types/react-dom@18.2.25)(@types/react@18.2.79)(moment@2.31.0)(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(typescript@6.0.3)
+        specifier: 124.1.0
+        version: 124.1.0(@elastic/datemath@5.0.3(moment@2.31.0))(@elastic/eui-theme-borealis@8.5.0(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react@18.2.0))(@emotion/css@11.13.5(supports-color@10.2.2))(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(@types/react-dom@18.2.25)(@types/react@18.2.79)(moment@2.31.0)(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(typescript@6.0.3)
       '@elastic/eui-illustrations':
         specifier: 1.1.0
         version: 1.1.0
       '@elastic/eui-theme-borealis':
-        specifier: 8.4.0
-        version: 8.4.0(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react@18.2.0)
+        specifier: 8.5.0
+        version: 8.5.0(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react@18.2.0)
       '@elastic/eui-theme-common':
         specifier: 10.3.0
         version: 10.3.0(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react@18.2.0)
@@ -3466,10 +3466,10 @@ importers:
         version: link:x-pack/platform/packages/shared/kbn-search-index-documents
       '@kbn/search-inference-endpoints':
         specifier: workspace:*
-        version: link:x-pack/platform/plugins/shared/search_inference_endpoints
+        version: link:x-pack/platform/plugins/shared/inference_management
       '@kbn/search-inference-endpoints-fixture-plugin':
         specifier: workspace:*
-        version: link:x-pack/platform/test_plugins/search_inference_endpoints_fixtures
+        version: link:x-pack/platform/test_plugins/inference_management_fixtures
       '@kbn/search-navigation':
         specifier: workspace:*
         version: link:x-pack/solutions/search/plugins/search_navigation
@@ -4283,6 +4283,9 @@ importers:
       '@kbn/workflows-extensions-example':
         specifier: workspace:*
         version: link:examples/workflows_extensions_example
+      '@kbn/workflows-forms-plugin':
+        specifier: workspace:*
+        version: link:x-pack/platform/plugins/shared/workflows_forms
       '@kbn/workflows-inbound-hub-test-plugin':
         specifier: workspace:*
         version: link:x-pack/platform/test_plugins/workflows_inbound_hub/plugins/inbound_hub_connector
@@ -4292,9 +4295,6 @@ importers:
       '@kbn/workflows-management-plugin':
         specifier: workspace:*
         version: link:x-pack/platform/plugins/shared/workflows_management
-      '@kbn/workflows-pages-plugin':
-        specifier: workspace:*
-        version: link:x-pack/platform/plugins/shared/workflows_pages
       '@kbn/workflows-topics':
         specifier: workspace:*
         version: link:src/platform/packages/shared/kbn-workflows-topics
@@ -5139,8 +5139,8 @@ importers:
         specifier: 4.0.0
         version: 4.0.0
       tabbable:
-        specifier: 6.5.2
-        version: 6.5.2
+        specifier: 6.5.3
+        version: 6.5.3
       tar:
         specifier: 8.0.4
         version: 8.0.4
@@ -5311,11 +5311,11 @@ importers:
         specifier: 6.0.2
         version: 6.0.2(@babel/core@7.29.7(supports-color@10.2.2))(@babel/preset-env@7.29.7(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2))(babel-loader@9.2.1(@babel/core@7.29.7(supports-color@10.2.2))(webpack@5.96.1))(supports-color@10.2.2)(webpack@5.96.1)
       '@elastic/eslint-plugin-eui':
-        specifier: 4.0.0
-        version: 4.0.0(eslint@8.57.0(supports-color@10.2.2))(supports-color@10.2.2)(typescript@6.0.3)
+        specifier: 4.1.0
+        version: 4.1.0(eslint@8.57.0(supports-color@10.2.2))(supports-color@10.2.2)(typescript@6.0.3)
       '@elastic/eui-test-helpers':
-        specifier: 2.6.0
-        version: 2.6.0(@playwright/test@1.65.2)
+        specifier: 2.7.0
+        version: 2.7.0(@playwright/test@1.65.2)
       '@elastic/makelogs':
         specifier: 6.1.1
         version: 6.1.1
@@ -5349,6 +5349,9 @@ importers:
       '@kbn/alerting-api-integration-helpers':
         specifier: workspace:*
         version: link:x-pack/platform/packages/shared/test/response_ops/alerting-api-integration-helpers
+      '@kbn/alertzero-perf':
+        specifier: workspace:*
+        version: link:x-pack/solutions/security/packages/kbn-alertzero-perf
       '@kbn/ambient-common-types':
         specifier: workspace:*
         version: link:src/platform/packages/private/kbn-ambient-common-types
@@ -5418,9 +5421,9 @@ importers:
       '@kbn/connector-cli':
         specifier: workspace:*
         version: link:src/platform/packages/shared/kbn-connector-cli
-      '@kbn/connector-emulate':
+      '@kbn/connector-vendor-api-tooling':
         specifier: workspace:*
-        version: link:src/platform/packages/shared/kbn-connector-emulate
+        version: link:src/platform/packages/shared/kbn-connector-vendor-api-tooling
       '@kbn/content-list-docs':
         specifier: workspace:*
         version: link:src/platform/packages/shared/content-management/content_list/kbn-content-list-docs
@@ -5766,6 +5769,9 @@ importers:
       '@kbn/evals-suite-automatic-import':
         specifier: workspace:*
         version: link:x-pack/platform/packages/shared/kbn-evals-suite-automatic-import
+      '@kbn/evals-suite-detection-watch-rule-coverage':
+        specifier: workspace:*
+        version: link:x-pack/solutions/security/packages/kbn-evals-suite-detection-watch-rule-coverage
       '@kbn/evals-suite-detection-watch-rule-creation':
         specifier: workspace:*
         version: link:x-pack/solutions/security/packages/kbn-evals-suite-detection-watch-rule-creation
@@ -6679,8 +6685,8 @@ importers:
         specifier: 4.29.5
         version: 4.29.5
       buildkite-test-collector:
-        specifier: 1.8.1
-        version: 1.8.1(debug@4.4.3(supports-color@10.2.2))(supports-color@10.2.2)
+        specifier: 1.16.1
+        version: 1.16.1(debug@4.4.3(supports-color@10.2.2))(supports-color@10.2.2)
       bump-cli:
         specifier: 2.12.0
         version: 2.12.0(supports-color@10.2.2)
@@ -8209,8 +8215,6 @@ importers:
 
   src/platform/packages/shared/kbn-connector-cli: {}
 
-  src/platform/packages/shared/kbn-connector-emulate: {}
-
   src/platform/packages/shared/kbn-connector-schemas: {}
 
   src/platform/packages/shared/kbn-connector-specs:
@@ -8226,6 +8230,8 @@ importers:
         version: 7.0.3
 
   src/platform/packages/shared/kbn-connector-topics: {}
+
+  src/platform/packages/shared/kbn-connector-vendor-api-tooling: {}
 
   src/platform/packages/shared/kbn-content-management-utils: {}
 
@@ -9723,6 +9729,8 @@ importers:
 
   x-pack/platform/plugins/shared/inference_endpoint: {}
 
+  x-pack/platform/plugins/shared/inference_management: {}
+
   x-pack/platform/plugins/shared/inference_workflows: {}
 
   x-pack/platform/plugins/shared/ingest_pipelines: {}
@@ -9769,8 +9777,6 @@ importers:
 
   x-pack/platform/plugins/shared/screenshotting: {}
 
-  x-pack/platform/plugins/shared/search_inference_endpoints: {}
-
   x-pack/platform/plugins/shared/searchprofiler: {}
 
   x-pack/platform/plugins/shared/security: {}
@@ -9801,9 +9807,9 @@ importers:
 
   x-pack/platform/plugins/shared/workflows_extensions: {}
 
-  x-pack/platform/plugins/shared/workflows_management: {}
+  x-pack/platform/plugins/shared/workflows_forms: {}
 
-  x-pack/platform/plugins/shared/workflows_pages: {}
+  x-pack/platform/plugins/shared/workflows_management: {}
 
   x-pack/platform/test: {}
 
@@ -9820,6 +9826,8 @@ importers:
   x-pack/platform/test_plugins/functional_embedded/iframe_embedded: {}
 
   x-pack/platform/test_plugins/functional_execution_context/alerts: {}
+
+  x-pack/platform/test_plugins/inference_management_fixtures: {}
 
   x-pack/platform/test_plugins/licensing_plugin/plugins/test_feature_usage: {}
 
@@ -9852,8 +9860,6 @@ importers:
   x-pack/platform/test_plugins/response_ops/task_manager/service_accounts: {}
 
   x-pack/platform/test_plugins/saved_object_api_integration/common/plugins/saved_object_test_plugin: {}
-
-  x-pack/platform/test_plugins/search_inference_endpoints_fixtures: {}
 
   x-pack/platform/test_plugins/security_api_integration/packages/helpers: {}
 
@@ -10045,6 +10051,8 @@ importers:
 
   x-pack/solutions/security/packages/kbn-alertzero-common: {}
 
+  x-pack/solutions/security/packages/kbn-alertzero-perf: {}
+
   x-pack/solutions/security/packages/kbn-attack-discovery-schedules-common: {}
 
   x-pack/solutions/security/packages/kbn-cloud-security-posture/common: {}
@@ -10068,6 +10076,8 @@ importers:
   x-pack/solutions/security/packages/kbn-evals-suite-attack-discovery-fp-tp: {}
 
   x-pack/solutions/security/packages/kbn-evals-suite-attack-discovery-worker: {}
+
+  x-pack/solutions/security/packages/kbn-evals-suite-detection-watch-rule-coverage: {}
 
   x-pack/solutions/security/packages/kbn-evals-suite-detection-watch-rule-creation: {}
 
@@ -11413,8 +11423,8 @@ packages:
     resolution: {integrity: sha512-lPnpDtPb60cIb2SRSjlxeGbrYcOJQuSDdvcRlA279OMYseU+zBcHhNsNqdph3GqvMhrt/AWRjR3fu1hbLkHdIg==}
     engines: {node: '>=24'}
 
-  '@elastic/eslint-plugin-eui@4.0.0':
-    resolution: {integrity: sha512-SSYLv4l57YoRXgufdk9ZwVNYCR79ZgkH2h8DiGtmQSp85JHuD16o+5hbIaHb2hAHjgIpLrN57Uo3lK5Jn6Fu8Q==}
+  '@elastic/eslint-plugin-eui@4.1.0':
+    resolution: {integrity: sha512-BTuw5PqkN9DzIvKGtBKWUgsOMOXdugzamd3CoeP+kobARSkN3waK3G+gfGQRdUEg/x1gl5i3nOPxqU7rG4p2Zg==}
     peerDependencies:
       eslint: ^8.57.0 || ^9.0.0
       typescript: 6.0.3
@@ -11446,16 +11456,16 @@ packages:
   '@elastic/eui-illustrations@1.1.0':
     resolution: {integrity: sha512-xqOf5dcFmB0WylGy7w2aTJfHMIOjGxW1xops2WkxsfWEpqSFz4r0y4QCpGW+zEhRBVemWcB/lr3S+GoFqm+AFQ==}
 
-  '@elastic/eui-test-helpers@2.6.0':
-    resolution: {integrity: sha512-bO1HXwQWYujJDtcsg0KToHXnbZ/a1dz4vBTE8Z3lBZqHgvVA7VwEqcjTNCDSAYMZzN8Ft34E/8bDOI5AFajOpg==}
+  '@elastic/eui-test-helpers@2.7.0':
+    resolution: {integrity: sha512-mF+RZT0jXp1LJjxQ2ObYfP9uXuFy44uV4S9z8Sw6HAydoQ/vU7p5/a86n+tskBfrbBhaozDJaM84Vh4rR9Wwlg==}
     peerDependencies:
       '@playwright/test': ^1.50.0
     peerDependenciesMeta:
       '@playwright/test':
         optional: true
 
-  '@elastic/eui-theme-borealis@8.4.0':
-    resolution: {integrity: sha512-6PWQxV0dhZBOvrIikomPBRcrJ0+f7m6GnKyAT/77qMij8m84pNofuz3QERgkMVVfGlAKdzTCn4dy6zUl5uSG4Q==}
+  '@elastic/eui-theme-borealis@8.5.0':
+    resolution: {integrity: sha512-V2r4DV74Np9L+SmybPduxW47n5+V668fOurya/F3ig6zm/STu21dUGNb7QUwoEqWmgmAgZXWSMvtoNNz1Hl5uA==}
 
   '@elastic/eui-theme-common@10.3.0':
     resolution: {integrity: sha512-jUdvVTmLrT4O4n3gRaECUnP8vi4Hvihc90IuEh3Ytvcxpq9b3HGiNw3WgWaBAw9+tKV0zynGFTQlPdtlOKHuMg==}
@@ -11464,12 +11474,12 @@ packages:
       react: ^17.0 || ^18.0
       react-dom: ^17.0 || ^18.0
 
-  '@elastic/eui@124.0.0':
-    resolution: {integrity: sha512-H4xRlvqQuE/0ot9bEekfRwJw/tVjldiFTb9x43/CBqqSg12qsKj7/L8ylLcyzsopEbU9Xoh6QfM3nxzEaYRENg==}
+  '@elastic/eui@124.1.0':
+    resolution: {integrity: sha512-TrwDs+wb+8cvFZgkNwIoOsuJL3ajvffVdYNGypZqQ6+TmyicttcS/b0oOCu906+eJ4Zx9b0fuC4/ReTTvAIIPw==}
     engines: {node: 16.x || 18.x || >=20.x}
     peerDependencies:
       '@elastic/datemath': ^5.0.2
-      '@elastic/eui-theme-borealis': 8.4.0
+      '@elastic/eui-theme-borealis': 8.5.0
       '@emotion/css': 11.x
       '@emotion/react': 11.x
       '@types/react': 18.2.79
@@ -16685,8 +16695,8 @@ packages:
   buffer@6.0.3:
     resolution: {integrity: sha512-FTiCpNxtwiZZHEZbcbTIcZjERVICn9yq/pDFkTl95/AxzD1naBctN7YO68riM/gLSDY7sdrMby8hofADYuuqOA==}
 
-  buildkite-test-collector@1.8.1:
-    resolution: {integrity: sha512-f+npzAQZy1Im4OYwwISY5DcuspBMAaeYayIYVrgmpypBxsnJk06Gdw8qnJ578+9NLumXD8OR0X/TKamxebDVyg==}
+  buildkite-test-collector@1.16.1:
+    resolution: {integrity: sha512-KqLiPbi4q+jg5m+538cOZLtipIeM6oN7M14cNmMZKXo+a1N6bWEvk9s4f1+GKpDVxkQfth0LZrsTysbYYHooqw==}
     engines: {npm: '>=7.0.0'}
 
   builtin-status-codes@3.0.0:
@@ -23507,12 +23517,12 @@ packages:
     resolution: {integrity: sha512-+7AJZ85CUiSK4J8HDEKFAcZ+fIPB2krOWncOq0Stg/Ywc7phb85FkhWRdX/WXZtqOCSzvrF/Q34rWX6zFEnGOw==}
     engines: {node: ^22.23.4 || ^24.22.1 || >= 26.12.1}
 
-  semver@5.7.2:
-    resolution: {integrity: sha512-cBznnQ9KjJqU67B52RMC65CMarK2600WFnbkcaiwWq3xy/5haFJlshgnpjovMVJ+Hff49d8GEn0b87C5pDQ10g==}
+  semver@5.7.3:
+    resolution: {integrity: sha512-kM18BPOqTi0+TB68703/GJRpAML5Me+IDQsR1J26YB3EFKKNEyHIVZuWDX7+WKQB3tHwDwgk24BfhdpWUbytvQ==}
     hasBin: true
 
-  semver@6.3.1:
-    resolution: {integrity: sha512-BR7VvDCVHO+q2xBEWskxS6DJE1qRnb7DxzUrogb71CWoSficBxYsiAGd+Kl0mmq/MprG9yArRkyrQxTO6XjMzA==}
+  semver@6.3.2:
+    resolution: {integrity: sha512-GYrCADwpu6yV5OAvchkQ27Z5wwMxWAEMg5NNWjyHh/5DboFFqbdbvYNIvZouQpxXyeMPoTOh0vdPYKlf0ZswdQ==}
     hasBin: true
 
   semver@7.5.4:
@@ -24162,8 +24172,8 @@ packages:
   tabbable@5.3.3:
     resolution: {integrity: sha512-QD9qKY3StfbZqWOPLp0++pOrAVb/HbUi5xCc8cUo4XjP19808oaMiDzn0leBY5mCespIBM0CIZePzZjgzR83kA==}
 
-  tabbable@6.5.2:
-    resolution: {integrity: sha512-XgdnB1nGU6KU4VgMnZPaZCx7M1hBrLyEiZYau2G2gq9UT0d7d4FUBlNX7vvPlm/B1vk1PjrzJBx9Lbv4fsqS9g==}
+  tabbable@6.5.3:
+    resolution: {integrity: sha512-j4SIctxVKG30ZFqT+NETm1f6NS5fiE6WGCXvwvwnUTKB1GptoRzY1oHbBroG2B7aAalbCOVwXZouUXqgbwnEAQ==}
 
   table@6.9.0:
     resolution: {integrity: sha512-9kY+CygyYM6j02t5YFHbNz2FN5QmYGv9zAjVp4lCDjlCw7amdckXlEt/bjMhUIfj4ThGRE4gCUH5+yGnNuPo5A==}
@@ -24852,11 +24862,6 @@ packages:
 
   uuid@14.0.3:
     resolution: {integrity: sha512-Sc5u1VVln93y1Xnz4R+CunOZc7R9LUcTmhj7Rc7Eg3HVcf7rVn2FOoa812fe0W8p3jD7xeoGSYbfqCGGH2B6xw==}
-    hasBin: true
-
-  uuid@8.3.2:
-    resolution: {integrity: sha512-+NYs2QeMWy+GWFOEm9xnn6HCDp0l7QBD7ml8zLUmJ+93Q5NF0NocErnwkTkXVFNiX3/fpC6afS8Dhb/gz7R7eg==}
-    deprecated: uuid@10 and below is no longer supported.  For ESM codebases, update to uuid@latest.  For CommonJS codebases, use uuid@11 (but be aware this version will likely be deprecated in 2028).
     hasBin: true
 
   uuid@9.0.1:
@@ -26006,7 +26011,7 @@ snapshots:
       debug: 4.4.3(supports-color@10.2.2)
       gensync: 1.0.0-beta.2
       json5: 2.2.3
-      semver: 6.3.1
+      semver: 6.3.2
     transitivePeerDependencies:
       - supports-color
 
@@ -26016,7 +26021,7 @@ snapshots:
       '@nicolo-ribaudo/eslint-scope-5-internals': 5.1.1-v1
       eslint: 8.57.0(supports-color@10.2.2)
       eslint-visitor-keys: 2.1.0
-      semver: 6.3.1
+      semver: 6.3.2
 
   '@babel/generator@7.29.8':
     dependencies:
@@ -26036,7 +26041,7 @@ snapshots:
       '@babel/helper-validator-option': 7.29.7
       browserslist: 4.29.5
       lru-cache: 5.1.1
-      semver: 6.3.1
+      semver: 6.3.2
 
   '@babel/helper-create-class-features-plugin@7.29.7(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2)':
     dependencies:
@@ -26047,7 +26052,7 @@ snapshots:
       '@babel/helper-replace-supers': 7.29.7(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2)
       '@babel/helper-skip-transparent-expression-wrappers': 7.29.7(supports-color@10.2.2)
       '@babel/traverse': 7.29.8(supports-color@10.2.2)
-      semver: 6.3.1
+      semver: 6.3.2
     transitivePeerDependencies:
       - supports-color
 
@@ -26056,7 +26061,7 @@ snapshots:
       '@babel/core': 7.29.7(supports-color@10.2.2)
       '@babel/helper-annotate-as-pure': 7.29.7
       regexpu-core: 6.5.2
-      semver: 6.3.1
+      semver: 6.3.2
 
   '@babel/helper-define-polyfill-provider@0.6.8(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2)':
     dependencies:
@@ -26682,7 +26687,7 @@ snapshots:
       babel-plugin-polyfill-corejs2: 0.4.17(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2)
       babel-plugin-polyfill-corejs3: 0.13.0(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2)
       babel-plugin-polyfill-regenerator: 0.6.8(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2)
-      semver: 6.3.1
+      semver: 6.3.2
     transitivePeerDependencies:
       - supports-color
 
@@ -26820,7 +26825,7 @@ snapshots:
       babel-plugin-polyfill-corejs3: 0.14.2(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2)
       babel-plugin-polyfill-regenerator: 0.6.8(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2)
       core-js-compat: 3.50.0
-      semver: 6.3.1
+      semver: 6.3.2
     transitivePeerDependencies:
       - supports-color
 
@@ -27197,7 +27202,7 @@ snapshots:
       semver: 7.8.5
       topojson-client: 3.1.0
 
-  '@elastic/eslint-plugin-eui@4.0.0(eslint@8.57.0(supports-color@10.2.2))(supports-color@10.2.2)(typescript@6.0.3)':
+  '@elastic/eslint-plugin-eui@4.1.0(eslint@8.57.0(supports-color@10.2.2))(supports-color@10.2.2)(typescript@6.0.3)':
     dependencies:
       '@typescript-eslint/typescript-estree': 8.73.0(supports-color@10.2.2)(typescript@6.0.3)
       '@typescript-eslint/utils': 8.73.0(eslint@8.57.0(supports-color@10.2.2))(supports-color@10.2.2)(typescript@6.0.3)
@@ -27265,11 +27270,11 @@ snapshots:
 
   '@elastic/eui-illustrations@1.1.0': {}
 
-  '@elastic/eui-test-helpers@2.6.0(@playwright/test@1.65.2)':
+  '@elastic/eui-test-helpers@2.7.0(@playwright/test@1.65.2)':
     optionalDependencies:
       '@playwright/test': 1.65.2
 
-  '@elastic/eui-theme-borealis@8.4.0(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react@18.2.0)':
+  '@elastic/eui-theme-borealis@8.5.0(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react@18.2.0)':
     dependencies:
       '@elastic/eui-theme-common': 10.3.0(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react@18.2.0)
       chroma-js: 2.4.2
@@ -27287,10 +27292,10 @@ snapshots:
       react: 18.2.0
       react-dom: 18.2.0(react@18.2.0)
 
-  '@elastic/eui@124.0.0(@elastic/datemath@5.0.3(moment@2.31.0))(@elastic/eui-theme-borealis@8.4.0(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react@18.2.0))(@emotion/css@11.13.5(supports-color@10.2.2))(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(@types/react-dom@18.2.25)(@types/react@18.2.79)(moment@2.31.0)(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(typescript@6.0.3)':
+  '@elastic/eui@124.1.0(@elastic/datemath@5.0.3(moment@2.31.0))(@elastic/eui-theme-borealis@8.5.0(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react@18.2.0))(@emotion/css@11.13.5(supports-color@10.2.2))(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(@types/react-dom@18.2.25)(@types/react@18.2.79)(moment@2.31.0)(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(typescript@6.0.3)':
     dependencies:
       '@elastic/datemath': 5.0.3(moment@2.31.0)
-      '@elastic/eui-theme-borealis': 8.4.0(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react@18.2.0)
+      '@elastic/eui-theme-borealis': 8.5.0(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react@18.2.0)
       '@elastic/eui-theme-common': 10.3.0(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react@18.2.0)
       '@elastic/prismjs-esql': 4.28.0
       '@emotion/css': 11.13.5(supports-color@10.2.2)
@@ -32567,7 +32572,7 @@ snapshots:
       '@babel/compat-data': 7.29.7
       '@babel/core': 7.29.7(supports-color@10.2.2)
       '@babel/helper-define-polyfill-provider': 0.6.8(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2)
-      semver: 6.3.1
+      semver: 6.3.2
     transitivePeerDependencies:
       - supports-color
 
@@ -32937,13 +32942,13 @@ snapshots:
       base64-js: 1.5.1
       ieee754: 1.2.1
 
-  buildkite-test-collector@1.8.1(debug@4.4.3(supports-color@10.2.2))(supports-color@10.2.2):
+  buildkite-test-collector@1.16.1(debug@4.4.3(supports-color@10.2.2))(supports-color@10.2.2):
     dependencies:
       axios: 1.22.0(debug@4.4.3(supports-color@10.2.2))(supports-color@10.2.2)
       dotenv: 16.6.1
       request-spy: 0.0.10
+      semver: 7.8.6
       strip-ansi: 6.0.1
-      uuid: 8.3.2
     transitivePeerDependencies:
       - debug
       - supports-color
@@ -34904,7 +34909,7 @@ snapshots:
       object.groupby: 1.0.3
       object.values: 1.2.1
       resolve: 1.22.14
-      semver: 6.3.1
+      semver: 6.3.2
       tsconfig-paths: 3.15.0
     optionalDependencies:
       '@typescript-eslint/parser': 8.73.0(eslint@8.57.0(supports-color@10.2.2))(supports-color@10.2.2)(typescript@6.0.3)
@@ -34958,7 +34963,7 @@ snapshots:
       object.values: 1.2.1
       prop-types: 15.8.1
       resolve: 2.0.0-next.7
-      semver: 6.3.1
+      semver: 6.3.2
       string.prototype.matchall: 4.1.0
 
   eslint-plugin-testing-library@7.1.1(eslint@8.57.0(supports-color@10.2.2))(supports-color@10.2.2)(typescript@6.0.3):
@@ -36833,7 +36838,7 @@ snapshots:
       '@babel/parser': 7.29.8
       '@istanbuljs/schema': 0.1.6
       istanbul-lib-coverage: 3.2.2
-      semver: 6.3.1
+      semver: 6.3.2
     transitivePeerDependencies:
       - supports-color
 
@@ -37560,7 +37565,7 @@ snapshots:
       mkdirp: 0.5.6
       nopt: 4.0.3
       read-installed: 4.0.3
-      semver: 5.7.2
+      semver: 5.7.3
       spdx-correct: 3.2.0
       spdx-expression-parse: 3.0.1
       spdx-satisfies: 4.0.1
@@ -37852,11 +37857,11 @@ snapshots:
   make-dir@2.1.0:
     dependencies:
       pify: 4.0.1
-      semver: 5.7.2
+      semver: 5.7.3
 
   make-dir@3.1.0:
     dependencies:
-      semver: 6.3.1
+      semver: 6.3.2
 
   make-dir@4.0.0:
     dependencies:
@@ -38762,7 +38767,7 @@ snapshots:
       array.prototype.flatmap: 1.3.3
       es-errors: 1.3.0
       object.entries: 1.1.9
-      semver: 6.3.1
+      semver: 6.3.2
 
   node-fetch-native@1.6.7: {}
 
@@ -38842,7 +38847,7 @@ snapshots:
     dependencies:
       hosted-git-info: 2.8.9
       resolve: 1.22.14
-      semver: 5.7.2
+      semver: 5.7.3
       validate-npm-package-license: 3.0.4
 
   normalize-package-data@3.0.3:
@@ -40418,7 +40423,7 @@ snapshots:
       debuglog: 1.0.1
       read-package-json: 2.1.2
       readdir-scoped-modules: 1.1.0
-      semver: 5.7.2
+      semver: 5.7.3
       slide: 1.1.6
       util-extend: 1.0.3
     optionalDependencies:
@@ -41178,9 +41183,9 @@ snapshots:
       - bufferutil
       - utf-8-validate
 
-  semver@5.7.2: {}
+  semver@5.7.3: {}
 
-  semver@6.3.1: {}
+  semver@6.3.2: {}
 
   semver@7.5.4:
     dependencies:
@@ -41954,7 +41959,7 @@ snapshots:
 
   tabbable@5.3.3: {}
 
-  tabbable@6.5.2: {}
+  tabbable@6.5.3: {}
 
   table@6.9.0:
     dependencies:
@@ -42669,8 +42674,6 @@ snapshots:
   uuid@11.1.1: {}
 
   uuid@14.0.3: {}
-
-  uuid@8.3.2: {}
 
   uuid@9.0.1: {}
 

@@ -15,6 +15,7 @@ import type { IEsError } from './types';
 import { EsError } from './es_error';
 import { UnknownIndexError } from './unknown_index_error';
 import { getEsqlUnknownIndexNames } from './get_esql_unknown_index_names';
+import { getNotFoundIndexNames } from './get_not_found_index_names';
 import { PainlessError } from './painless_error';
 import { TsdbError } from './tsdb_error';
 
@@ -64,7 +65,7 @@ export function createEsError(
     ? causeReason
     : i18n.translate('searchErrors.esError.unknownRootCause', { defaultMessage: 'unknown' });
 
-  const unknownIndexNames = getEsqlUnknownIndexNames(err);
+  const unknownIndexNames = [...getEsqlUnknownIndexNames(err), ...getNotFoundIndexNames(err)];
   if (unknownIndexNames.length) {
     return new UnknownIndexError(err, message, openInInspector, unknownIndexNames);
   }

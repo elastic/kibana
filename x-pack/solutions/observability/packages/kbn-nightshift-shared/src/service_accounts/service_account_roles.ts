@@ -53,6 +53,13 @@ export const NIGHTSHIFT_STATEFUL_SERVICE_ACCOUNT_ROLES: Readonly<Record<string, 
     description:
       'Privileges for the service account of nightshift automations. Assigned by Kibana; do not assign to users.',
     cluster: ['monitor_inference'],
+    indices: [
+      {
+        names: ['.slo-observability.*'],
+        privileges: ['read', 'view_index_metadata'],
+        allow_restricted_indices: false,
+      },
+    ],
     applications: [
       {
         application: 'kibana-.kibana',
@@ -61,6 +68,7 @@ export const NIGHTSHIFT_STATEFUL_SERVICE_ACCOUNT_ROLES: Readonly<Record<string, 
           'feature_agenticInvestigations.investigations_all',
           'feature_alerting_v2_rules.read',
           'feature_alerting_v2_alerts.read',
+          'feature_slo.read',
           'feature_agentBuilder.minimal_all',
           // Running an agent bound to a service account needs this sub-feature privilege;
           // `minimal_all` does not include it. See kibana#300175.
@@ -96,6 +104,18 @@ export const NIGHTSHIFT_STATEFUL_SERVICE_ACCOUNT_ROLES: Readonly<Record<string, 
         privileges: ['read', 'view_index_metadata', 'read_view_metadata'],
         allow_restricted_indices: false,
       },
+      {
+        // Each signal's evidence query reads alert indices as this account; we exclude Security.
+        names: ['.alerts-observability.*', '.alerts-stack.*', '.alerts-ml.*'],
+        privileges: ['read', 'view_index_metadata'],
+        allow_restricted_indices: false,
+      },
+      {
+        // The engine reads the SLO behind an SLO burn rate alert.
+        names: ['.slo-observability.*'],
+        privileges: ['read', 'view_index_metadata'],
+        allow_restricted_indices: false,
+      },
     ],
     applications: [
       {
@@ -103,6 +123,7 @@ export const NIGHTSHIFT_STATEFUL_SERVICE_ACCOUNT_ROLES: Readonly<Record<string, 
         privileges: [
           // `manage_nightshift`, which every detection engine route requires.
           'feature_nightshift.minimal_all',
+          'feature_slo.read',
           // The KI extraction `ai.agent` step runs agents as the account.
           'feature_agentBuilder.read',
           // The stack connectors a run may name: the LLM lookup lists them through Actions, and a

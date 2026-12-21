@@ -15,7 +15,9 @@ const API_VERSION = '2023-10-31';
 export default ({ getService }: FtrProviderContext) => {
   const supertest = getService('supertest');
 
-  describe('@ess @serverless gap auto fill scheduler - basic license / essentials tier', () => {
+  describe('@ess @serverless gap auto fill scheduler - basic license / essentials tier', function () {
+    this.tags('skipFIPS');
+
     it('rejects GET with 403', async () => {
       const { body } = await supertest
         .get(DETECTION_ENGINE_GAP_AUTO_FILL_SCHEDULER_URL)
