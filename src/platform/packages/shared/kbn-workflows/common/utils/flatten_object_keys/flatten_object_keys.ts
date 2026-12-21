@@ -25,24 +25,43 @@ export const flattenObjectKeys = (
   if (!isPlainObject(value)) {
     return value;
   }
-  const entries: Array<[string, unknown]> = [];
+  const result: Record<string, unknown> = {};
   // The objects on the current path, so a cyclic reference is kept as a leaf instead of followed.
   const ancestors: object[] = [value];
+  // Returns how many entries it wrote, so an empty child is detected without allocating Object.keys().
   // `prefix` is undefined at the root, so an empty key stays part of the dotted name.
-  const visit = (node: Record<string, unknown>, prefix: string | undefined): void => {
-    for (const [key, child] of Object.entries(node)) {
+  const visit = (node: Record<string, unknown>, prefix: string | undefined): number => {
+    const keys = Object.keys(node);
+    let written = 0;
+    for (const key of keys) {
+      const child = node[key];
       const path = prefix === undefined ? key : `${prefix}.${key}`;
       // Every key repeats its whole path, so the output can be far larger than the input.
       chargeMemory(path.length);
-      if (isPlainObject(child) && Object.keys(child).length > 0 && !ancestors.includes(child)) {
+      let count = 0;
+      if (isPlainObject(child) && !ancestors.includes(child)) {
         ancestors.push(child);
-        visit(child, path);
+        count = visit(child, path);
         ancestors.pop();
-      } else {
-        entries.push([path, child]);
       }
+      if (count === 0) {
+        if (path === '__proto__') {
+          // Assigning to `__proto__` would replace the prototype instead of adding a key.
+          Object.defineProperty(result, path, {
+            value: child,
+            enumerable: true,
+            writable: true,
+            configurable: true,
+          });
+        } else {
+          result[path] = child;
+        }
+        count = 1;
+      }
+      written += count;
     }
+    return written;
   };
   visit(value, undefined);
-  return Object.fromEntries(entries);
+  return result;
 };
