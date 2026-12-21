@@ -125,6 +125,18 @@ export const addCrawlFields = async (
   );
 };
 
+/** Open indices and aliases the user can see, without hidden and dot-prefixed ones */
+export const listCrawlTargetNames = async (esClient: ElasticsearchClient): Promise<string[]> => {
+  const { indices, aliases } = await esClient.indices.resolveIndex({
+    name: '*',
+    expand_wildcards: 'open',
+  });
+  return [...indices, ...aliases]
+    .map(({ name }) => name)
+    .filter((name) => !name.startsWith('.'))
+    .sort();
+};
+
 export const getIndexPrivileges = async (
   esClient: ElasticsearchClient,
   indexNames: string[],

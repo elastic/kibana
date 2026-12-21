@@ -8,7 +8,7 @@
 import { v4 } from 'uuid';
 import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
 import type { BulkPurgeRollupResponse, CreateSLOResponse } from '@kbn/slo-schema';
-import { tags } from '@kbn/scout-oblt';
+import { tags, type EsClient } from '@kbn/scout-oblt';
 import { expect } from '@kbn/scout-oblt/api';
 import {
   apiTest,
@@ -24,8 +24,15 @@ import {
   mergeSloApiHeaders,
   pollUntilTrue,
 } from '../fixtures';
+import { SLI_DESTINATION_INDEX_PATTERN } from '../../../../common/constants';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+const DELETE_BY_QUERY_ACTION = 'indices:data/write/delete/byquery';
+
+const listDeleteByQueryTaskIds = async (esClient: EsClient): Promise<Set<string>> => {
+  const { nodes } = await esClient.tasks.list({ actions: DELETE_BY_QUERY_ACTION });
+  return new Set(Object.values(nodes ?? {}).flatMap(({ tasks }) => Object.keys(tasks)));
+};
 
 const instanceFilter = (
   sloId: string,
@@ -100,6 +107,61 @@ apiTest.describe(
           await Promise.all([
             countSloRollupDocs(esClient, instanceFilter(sloId, 'b')),
             countSloSummaryDocs(esClient, instanceFilter(sloId, 'b')),
+          ])
+        ).toStrictEqual([1, 1]);
+      }
+    );
+
+    apiTest(
+      'POST _delete_instances keeps all rollup data when every instance excludes it',
+      async ({ apiClient, esClient }) => {
+        const sloId = v4();
+        const otherSloId = v4();
+        sloIdsToCleanup.push(sloId, otherSloId);
+        const now = new Date().toISOString();
+        await Promise.all([
+          insertSloRollupDocs(esClient, [
+            createRollupDoc({ sloId, instanceId: 'a', timestamp: now, good: 1, total: 1 }),
+            createRollupDoc({
+              sloId: otherSloId,
+              instanceId: 'a',
+              timestamp: now,
+              good: 1,
+              total: 1,
+            }),
+          ]),
+          insertSloSummaryDocs(esClient, [createDummySummaryDoc(sloId, 'a', now)]),
+        ]);
+
+        const taskIdsBeforeRequest = await listDeleteByQueryTaskIds(esClient);
+        const response = await apiClient.post('api/observability/slos/_delete_instances', {
+          headers,
+          body: { list: [{ sloId, instanceId: 'a', excludeRollup: true }] },
+          responseType: 'json',
+        });
+        expect(response).toHaveStatusCode(204);
+        // The route schedules its delete by query tasks before responding
+        const requestTaskIds = [...(await listDeleteByQueryTaskIds(esClient))].filter(
+          (taskId) => !taskIdsBeforeRequest.has(taskId)
+        );
+
+        await pollUntilTrue(
+          async () => (await countSloSummaryDocs(esClient, instanceFilter(sloId, 'a'))) === 0,
+          { timeoutMs: 30_000, label: 'instance a summary data was not deleted' }
+        );
+        await pollUntilTrue(
+          async () => {
+            const runningTaskIds = await listDeleteByQueryTaskIds(esClient);
+            return requestTaskIds.every((taskId) => !runningTaskIds.has(taskId));
+          },
+          { timeoutMs: 30_000, label: 'the request delete by query tasks did not complete' }
+        );
+        await esClient.indices.refresh({ index: SLI_DESTINATION_INDEX_PATTERN });
+
+        expect(
+          await Promise.all([
+            countSloRollupDocs(esClient, instanceFilter(sloId, 'a')),
+            countSloRollupDocs(esClient, instanceFilter(otherSloId, 'a')),
           ])
         ).toStrictEqual([1, 1]);
       }

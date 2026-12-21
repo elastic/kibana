@@ -74,6 +74,7 @@ describe('downloadToDisk', () => {
   });
 
   it('should download a file from a remote URL', async () => {
+    const { signal } = new AbortController();
     // Create a proper ReadableStream for the mock response body
     // Readable.fromWeb() requires an actual ReadableStream instance
     const mockResponseBody = new ReadableStream({
@@ -89,9 +90,10 @@ describe('downloadToDisk', () => {
       body: mockResponseBody,
     } as unknown as Response);
 
-    await downloadToDisk(mockFileUrl, mockFilePathAtVolume);
+    await downloadToDisk(mockFileUrl, mockFilePathAtVolume, undefined, signal);
 
-    expect(fetchMock).toHaveBeenCalledWith(mockFileUrl, {});
+    expect(fetchMock).toHaveBeenCalledWith(mockFileUrl, { signal });
+    expect(pipeline).toHaveBeenCalledWith(expect.anything(), expect.anything(), { signal });
   });
 
   it('returns the path of a local file URL in place instead of copying it', async () => {
@@ -149,11 +151,12 @@ describe('checkArtifactAvailable', () => {
   });
 
   it('issues a HEAD request and resolves when the artifact exists', async () => {
+    const { signal } = new AbortController();
     fetchMock.mockResolvedValue({ ok: true, status: 200 } as unknown as Response);
 
-    await checkArtifactAvailable(mockFileUrl);
+    await checkArtifactAvailable(mockFileUrl, undefined, signal);
 
-    expect(fetchMock).toHaveBeenCalledWith(mockFileUrl, { method: 'HEAD' });
+    expect(fetchMock).toHaveBeenCalledWith(mockFileUrl, { method: 'HEAD', signal });
   });
 
   it('passes the proxy dispatcher along with the HEAD method', async () => {
