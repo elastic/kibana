@@ -146,7 +146,7 @@ describe('judge_analysis', () => {
       })
     );
     expect(groundTruth).toContain(
-      'flagged "Needs review" at low severity or a "Suspected hit" at the severity a model gave after reading them as an attack'
+      'flagged "Needs review" at low severity or a "Suspected hit" at the severity a model gave after reading at least one row as attack activity'
     );
     expect(groundTruth).toContain('This is not a clean result');
     expect(groundTruth).toContain(

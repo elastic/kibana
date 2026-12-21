@@ -117,7 +117,7 @@ const SUSPECTED_HIT_NOTE = i18n.translate(
   'xpack.alertzero.agentBuilder.attachments.sse.suspectedHitNote',
   {
     defaultMessage:
-      'A model read every matched row as an attack. Nothing ties the rows to this report, so a person still has to confirm it.',
+      'A model read at least one row as attack activity. Nothing ties the rows to this report, so a person still has to confirm it.',
   }
 );
 
@@ -155,7 +155,8 @@ const NEEDS_REVIEW_NOTES: Record<HuntUnlinkedMatchValidation['reason_code'], str
     }
   ),
   attack: i18n.translate('xpack.alertzero.agentBuilder.attachments.sse.needsReviewAttack', {
-    defaultMessage: 'A model read these rows as an attack. A person still has to look at them.',
+    defaultMessage:
+      'A model read at least one of these rows as attack activity. A person still has to look at them.',
   }),
 };
 

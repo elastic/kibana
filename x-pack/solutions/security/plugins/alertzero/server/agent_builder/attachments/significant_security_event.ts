@@ -92,7 +92,7 @@ const formatBehaviorExecution = ({ execution, unlinked_match: match }: HuntBehav
     } row(s) in required indices, none tied to this report (unlinked_to_report).`;
     // The model's severity and outcome only. Its reason stays on the card.
     return match?.validation?.outcome === 'suspected'
-      ? `, suspected hit at ${match.validation.severity} severity: ${matched} A model read them as an attack. This is not confirmed.`
+      ? `, suspected hit at ${match.validation.severity} severity: ${matched} A model read at least one row as attack activity. This is not confirmed.`
       : `, needs review: ${matched} This is not evidence the environment is clean.`;
   }
   // `hit: false` with a reason means nothing was learned, not that nothing is there. Said
@@ -141,7 +141,7 @@ const formatSignificantSecurityEventForAgent = (
     `Significant security event: ${data.title}`,
     ...(suspected
       ? [
-          `Finding: suspected hit, ${data.severity} severity. A model read every row a Behavior Hunt query matched as an attack, but nothing ties them to this report, so nothing here is confirmed yet.`,
+          `Finding: suspected hit, ${data.severity} severity. A model read at least one row a Behavior Hunt query matched as attack activity, but nothing ties the rows to this report, so nothing here is confirmed yet.`,
         ]
       : needsReview
         ? [
@@ -324,7 +324,7 @@ const describePayload = `This attachment carries a Hunt-owned Significant Securi
 The payload contains:
 - title, severity, confidence, status: the headline classification of the event
 - source_watch, capability, run_id, report_id: provenance of the hunt run that produced this event; report_id names the triggering threat report
-- unconfirmed_technique_id: set only on an unconfirmed finding, whose technique's query matched rows that nothing ties to the report. It is a "Suspected hit" when a model read every row as an attack, at the model's severity, and "Needs review" otherwise. Nothing on it is confirmed, and its rows still need a person to review them
+- unconfirmed_technique_id: set only on an unconfirmed finding, whose technique's query matched rows that nothing ties to the report. It is a "Suspected hit" when a model read at least one row as attack activity, at the model's severity, and "Needs review" otherwise. Nothing on it is confirmed, and its rows still need a person to review them
 - security_knowledge_indicators: typed taxonomy labels (technology/threat/risk/technique/ioc); technique entries carry technique_id, ioc entries carry a typed ioc value.
   These are NOT Discover IOCs by default (technology/threat/risk labels). Do not invent logs-* field mappings from \`type\`.
 - entities: ECS \`{ field, value }\` refs (allowlisted entity fields only)

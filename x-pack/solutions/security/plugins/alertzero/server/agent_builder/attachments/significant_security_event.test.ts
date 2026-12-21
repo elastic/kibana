@@ -525,13 +525,13 @@ describe('createSignificantSecurityEventAttachmentType', () => {
         extraction: /0\.93|critical|risk_score/.test(value),
       }).toEqual({
         lines: [
-          'Finding: suspected hit, high severity. A model read every row a Behavior Hunt query matched as an attack, but nothing ties them to this report, so nothing here is confirmed yet.',
+          'Finding: suspected hit, high severity. A model read at least one row a Behavior Hunt query matched as attack activity, but nothing ties the rows to this report, so nothing here is confirmed yet.',
           'Severity: high',
           'Hunt result: suspected hit, not confirmed (2026-07-30T13:00:00.000Z to 2026-07-30T15:00:00.000Z)',
           'Confirmed by: nothing yet (suspected hit)',
         ],
         behaviorLine:
-          '  T1543.002 (TA0003): Hunt: Systemd Service (T1543.002), suspected hit at high severity: executed and matched 3 row(s) in required indices, none tied to this report (unlinked_to_report). A model read them as an attack. This is not confirmed.',
+          '  T1543.002 (TA0003): Hunt: Systemd Service (T1543.002), suspected hit at high severity: executed and matched 3 row(s) in required indices, none tied to this report (unlinked_to_report). A model read at least one row as attack activity. This is not confirmed.',
         reason: false,
         extraction: false,
       });

@@ -295,7 +295,7 @@ const UNCONFIRMED_MATCH_WHY =
   "Each query below matched rows that nothing ties to this report: it filters on no indicator the report names, and no row is on a host or user where IOC Hunt matched one. The hunt cannot tell from the rows alone whether they are this report's activity.";
 
 const SUSPECTED_HIT_WHY =
-  'A Suspected hit is a match whose every row a model read as an attack. Nothing ties the rows to this report, so it is not confirmed.';
+  'A Suspected hit is a match where a model read at least one row as attack activity. Nothing ties the rows to this report, so it is not confirmed.';
 
 const describeMatchRows = ({ rowCount, rowLimitReached }: UnconfirmedMatch): string =>
   `${rowLimitReached ? 'at least ' : ''}${pluralize(rowCount, 'row')}`;

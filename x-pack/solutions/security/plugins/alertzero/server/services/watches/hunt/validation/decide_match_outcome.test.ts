@@ -65,7 +65,7 @@ describe('decideMatchOutcome', () => {
       },
     ],
     [
-      'an attack verdict on every row, at the severity the model gave',
+      'an attack verdict with every matched row shown, at the severity the model gave',
       { ...UNDER_THE_LIMIT, verdict: 'needs_more_work', severity: 'high' },
       { outcome: 'suspected', severity: 'high', reason_code: 'attack', verdict: 'needs_more_work' },
     ],
@@ -98,7 +98,7 @@ describe('decideMatchOutcome', () => {
     expect(decideMatchOutcome(input)).toEqual(expected);
   });
 
-  it('is a Suspected hit only for an attack verdict on every matched row, and low otherwise', () => {
+  it('is a Suspected hit only for an attack verdict with every matched row shown, and low otherwise', () => {
     const callsOn = (rows: typeof UNDER_THE_LIMIT): MatchOutcomeInput[] => [
       rows,
       { ...rows, callFailed: true },

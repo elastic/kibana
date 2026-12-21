@@ -423,7 +423,7 @@ describe('toSseViewModel', () => {
     expect(toSseViewModel(parseOrThrow(suspectedPayload))).toMatchObject({
       unconfirmed: {
         status: 'suspected',
-        note: 'A model read every matched row as an attack. Nothing ties the rows to this report, so a person still has to confirm it.',
+        note: 'A model read at least one row as attack activity. Nothing ties the rows to this report, so a person still has to confirm it.',
         reason: 'A service unit is written from a temporary path.',
       },
       entityLine: { hostCount: 1, userCount: 1 },

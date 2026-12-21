@@ -952,7 +952,7 @@ const WhatMatched: React.FC<{
  */
 const BehaviorExecutionCell: React.FC<{
   execution?: HuntResultBehaviorExecution;
-  /** A model read every one of the match's rows as an attack. */
+  /** A model read at least one of the match's rows as attack activity. */
   suspected?: boolean;
 }> = ({ execution, suspected = false }) => {
   if (!execution) {

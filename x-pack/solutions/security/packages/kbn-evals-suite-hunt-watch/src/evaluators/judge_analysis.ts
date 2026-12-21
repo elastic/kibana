@@ -59,7 +59,8 @@ const describeProposals = (count: HuntReportExpectation['pendingProposals']): st
 
 const MATCH_OUTCOME_WORDING: Record<HuntMatchOutcome, string> = {
   needs_review: '"Needs review" at low severity',
-  suspected: 'a "Suspected hit" at the severity a model gave after reading them as an attack',
+  suspected:
+    'a "Suspected hit" at the severity a model gave after reading at least one row as attack activity',
 };
 
 const describeVerdict = (report: HuntReportExpectation): string => {

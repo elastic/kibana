@@ -1140,7 +1140,7 @@ const unconfirmedBullet = (
     execution?.row_limit_reached ? 'at least ' : ''
   }${execution?.row_count ?? 0} row(s)`;
   return validation?.outcome === 'suspected'
-    ? `${SSE_SUSPECTED_HIT_BULLET_PREFIX}${matched}, and a model read every one of them as an attack, at ${validation.severity} severity. Nothing ties them to this report, so nothing here is confirmed.`
+    ? `${SSE_SUSPECTED_HIT_BULLET_PREFIX}${matched}, and a model read at least one row as attack activity, at ${validation.severity} severity. Nothing ties the rows to this report, so nothing here is confirmed.`
     : `${SSE_NEEDS_REVIEW_BULLET_PREFIX}${matched}, and nothing ties them to this report.`;
 };
 

@@ -344,7 +344,7 @@ d=$(mktemp -d) && cp gate_checklist.yaml "$d/gate-checklist.yaml"
   filters on a whole extracted indicator, or the row is on a host or user where IOC Hunt matched
   one. A match with no such tie is not a hit. On a run that retires the report it ends
   `completed` (`incomplete_final`, gap `unlinked_to_report`) with a low "Needs review" finding,
-  or a Suspected hit at the model's severity when a model reads the rows as an attack, the
+  or a Suspected hit at the model's severity when a model reads at least one row as attack activity, the
   Investigation open, and one pending "Review Behavior Hunt matches" recommendation that
   proposes no action. The golden needs-review row pins that path and accepts either outcome. Its report's IOCs are
   article-only decoys, so IOC Hunt matches nothing and no query that returns rows can filter on

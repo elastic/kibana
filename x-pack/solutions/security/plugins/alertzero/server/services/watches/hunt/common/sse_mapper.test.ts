@@ -2002,7 +2002,7 @@ describe('buildUnconfirmedSseData', () => {
         unconfirmedTechniqueId: MATCH_TECHNIQUE_ID,
         corroboratedTechniqueId: undefined,
         evidenceFor: [
-          'Suspected hit: the Behavior Hunt query for T1543.002 matched 3 row(s), and a model read every one of them as an attack, at high severity. Nothing ties them to this report, so nothing here is confirmed.',
+          'Suspected hit: the Behavior Hunt query for T1543.002 matched 3 row(s), and a model read at least one row as attack activity, at high severity. Nothing ties the rows to this report, so nothing here is confirmed.',
         ],
         storedReason: validation.reason,
         issues: [],
