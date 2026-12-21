@@ -28,7 +28,7 @@ import {
   DIGITAL_EXPERIENCE_EBT_ELEMENTS,
 } from '../../ebt_constants';
 import { ShareBar, ShareValue } from '../bar_list';
-import { getJourneyKind, getJourneyKindColor } from './journey_colors';
+import { getJourneyKind, getJourneyKindColor, type JourneyKind } from './journey_colors';
 import type { JourneyNodeLayout } from './journey_layout';
 
 /** Where a link meets a card: a port as thick as the link, on the edge of the card. */
@@ -59,26 +59,50 @@ export interface JourneyCardData extends Record<string, unknown> {
 
 export type JourneyCardNodeType = Node<JourneyCardData, 'journeyCard'>;
 
+/**
+ * The kind of a card in a word, so its badges have room: `Page` for `Viewed page`. The whole kind is
+ * its hint and in its label.
+ */
+const SHORT_KINDS: Record<JourneyKind, string> = {
+  page: i18n.translate('xpack.digitalExperience.journeyChart.kind.page', {
+    defaultMessage: 'Page',
+  }),
+  click: i18n.translate('xpack.digitalExperience.journeyChart.kind.click', {
+    defaultMessage: 'Click',
+  }),
+  action: i18n.translate('xpack.digitalExperience.journeyChart.kind.action', {
+    defaultMessage: 'Action',
+  }),
+  other: i18n.translate('xpack.digitalExperience.journeyChart.kind.other', {
+    defaultMessage: 'Other',
+  }),
+  exit: i18n.translate('xpack.digitalExperience.journeyChart.kind.exit', {
+    defaultMessage: 'Exit',
+  }),
+  entry: i18n.translate('xpack.digitalExperience.journeyChart.kind.entry', {
+    defaultMessage: 'Entry',
+  }),
+};
+
 /** How much of a card or a link that has nothing to do with what the pointer is on is left visible. */
 export const JOURNEY_DIMMED_OPACITY = 0.35;
 
 /**
- * The most a card grows when the pointer is on it, and the cards next to it: as large as its text
- * reads at full size, so a chart zoomed out to fit can still be read where the pointer is. The
- * cards next to it grow less, so that two of them in a column never cover each other.
+ * The most the card the pointer is on grows: a little, toward the size its text reads at full size
+ * at, so a chart zoomed out still reads where the pointer is without the card covering the cards
+ * around it. The cards it lights up with it keep their size, as a path can light up many.
  */
-const MAX_FOCUSED_SCALE = 1.6;
-const MAX_HIGHLIGHTED_SCALE = 1.2;
+const MAX_FOCUSED_SCALE = 1.25;
 
-/** How much a card grows: up to what makes its text read at full size at `zoom`. */
+/** How much a card grows: only the one the pointer is on, up to what reads at full size at `zoom`. */
 export const highlightScale = (
   zoom: number,
-  { isFocused, isHighlighted }: { isFocused: boolean; isHighlighted: boolean }
+  { isFocused }: { isFocused: boolean; isHighlighted: boolean }
 ): number => {
-  if (!isHighlighted || zoom <= 0) {
+  if (!isFocused || zoom <= 0) {
     return 1;
   }
-  return Math.min(Math.max(1 / zoom, 1), isFocused ? MAX_FOCUSED_SCALE : MAX_HIGHLIGHTED_SCALE);
+  return Math.min(Math.max(1 / zoom, 1), MAX_FOCUSED_SCALE);
 };
 
 const handleCss = (background: string, top: number, height: number) =>
@@ -173,8 +197,14 @@ export const JourneyCardNode = memo(({ data }: NodeProps<JourneyCardNodeType>) =
       <EuiFlexItem grow={false}>
         <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>
           <EuiFlexItem css={{ minInlineSize: 0 }}>
-            <EuiHealth color={kindColor} textSize="xs" className="eui-textTruncate">
-              {node.kind}
+            <EuiHealth
+              color={kindColor}
+              textSize="xs"
+              className="eui-textTruncate"
+              title={node.kind}
+              data-test-subj={`journeyChartKind-${node.id}`}
+            >
+              {SHORT_KINDS[kind]}
             </EuiHealth>
           </EuiFlexItem>
           {/*

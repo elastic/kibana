@@ -9,7 +9,7 @@ import { JOURNEY_EXIT_NODE_ID } from '../../../common/journeys';
 import { EVENT_EXCEPTION, EVENT_RAGE_CLICK } from '../../../common/otel_data';
 import { modelJourney, type BuildJourneyOptions } from './build_journey';
 import { journeyMoveSignals } from './get_journey';
-import type { JourneySessionRow } from './journey_queries';
+import { encodeStepEvent, type JourneySessionRow } from './journey_queries';
 import type { StepEvidenceRow } from './step_evidence';
 
 const T0 = Date.parse('2026-12-17T10:00:00.000Z');
@@ -28,10 +28,9 @@ const OPTIONS: BuildJourneyOptions = {
 /** A session's row, its page steps a minute apart from `T0`. */
 const row = (session: string, steps: string[]): JourneySessionRow => ({
   session,
-  steps,
-  step_times: steps.map((_, index) => iso(minute(index))),
-  step_pages: steps,
-  step_loads: steps.map(() => ''),
+  step_events: steps.map((step, index) =>
+    encodeStepEvent({ id: step, at: minute(index), page: step, isLoad: false })
+  ),
   events: steps.length,
   matching_sessions: 0,
 });

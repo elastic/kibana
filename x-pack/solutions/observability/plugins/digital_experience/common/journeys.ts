@@ -273,6 +273,11 @@ export interface ApplicationJourneyResponse {
   cappedSessions: number;
   /** The journey in the time range it is compared with, when it is. */
   comparison?: JourneyComparisonData;
+  /**
+   * For each node, by the index of its column and its id, the links its sessions took before and
+   * after it, by their index in `links`: the paths through it, which the chart lights up for it.
+   */
+  nodeLinks?: Array<{ column: number; id: string; links: number[] }>;
 }
 
 /** A JS error that sessions hit at a step, as its type and message read. */

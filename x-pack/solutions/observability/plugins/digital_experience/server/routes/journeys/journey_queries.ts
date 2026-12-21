@@ -38,15 +38,12 @@ import { esqlDocumentConditions, esqlFilterEvals } from '../../../common/overvie
 /** The columns of a row of `journeyQuery`: one session of the sample. */
 export interface JourneySessionRow {
   session: string;
-  /** Its encoded steps from the anchor on, or back from it; one value is not a list. */
-  steps: string | string[] | null;
-  /** When it got to each of `steps`, as ISO dates in the same order. */
-  step_times: string | string[] | null;
-  /** The page each of `steps` happened on, as a page step, empty without one, in the same order. */
-  step_pages: string | string[] | null;
-  /** `JOURNEY_PAGE_LOAD` for each of `steps` that is a page load, empty for the others, in order. */
-  step_loads: string | string[] | null;
-  /** Its step events from the anchor on, or back from it, of which `steps` has the first ones. */
+  /**
+   * Its step events from the anchor on, or back from it, each packed as `encodeStepEvent` packs it;
+   * one value is not a list.
+   */
+  step_events: string | string[] | null;
+  /** Its step events from the anchor on, or back from it, of which `step_events` has the first ones. */
   events: number;
   /** Every session that reached the anchor, the same on every row. */
   matching_sessions: number;
@@ -138,6 +135,46 @@ const clickCondition = ({
 
 /** How `journeyQuery` marks a step that is a page load, not an in-app route change. */
 export const JOURNEY_PAGE_LOAD = 'load';
+
+/** A step event of a session, as a row of `journeyQuery` packs it. */
+export interface StepEvent {
+  /** The encoded step. */
+  id: string;
+  /** When it happened, in epoch milliseconds. */
+  at: number;
+  /** The page it happened on, as a page step; unset for an event without a URL. */
+  page?: string;
+  /** Whether it is a page load, not an in-app route change. */
+  isLoad: boolean;
+}
+
+/**
+ * A step event as one value, so the time, the page and the step of an event can never be taken
+ * from different events, as separate lists of a session's events could when two share a time: its
+ * ISO time, `L` for a page load or `-`, the byte length of its page, `:`, its page and its step.
+ */
+export const encodeStepEvent = ({ id, at, page = '', isLoad }: StepEvent): string =>
+  `${new Date(at).toISOString()}${isLoad ? 'L' : '-'}${Buffer.byteLength(page)}:${page}${id}`;
+
+/** A step event packed by `journeyQuery` (`encodeStepEvent`), `undefined` when it is not one. */
+export const decodeStepEvent = (packed: string): StepEvent | undefined => {
+  // The time is an ISO date in UTC, which ends with its `Z`.
+  const timeEnd = packed.indexOf('Z') + 1;
+  const lengthEnd = packed.indexOf(':', timeEnd + 1);
+  const at = Date.parse(packed.slice(0, timeEnd));
+  const pageBytes = Number(packed.slice(timeEnd + 1, lengthEnd));
+  if (timeEnd === 0 || lengthEnd < 0 || Number.isNaN(at) || !Number.isInteger(pageBytes)) {
+    return undefined;
+  }
+  const rest = Buffer.from(packed.slice(lengthEnd + 1));
+  const page = rest.subarray(0, pageBytes).toString();
+  return {
+    id: rest.subarray(pageBytes).toString(),
+    at,
+    ...(page ? { page } : {}),
+    isLoad: packed[timeEnd] === 'L',
+  };
+};
 
 /**
  * Each step event's step, encoded as `encodeJourneyStep` encodes it, the page it is on and whether
@@ -240,23 +277,27 @@ export const journeyQuery = ({
     sessionSteps?: JourneySessionSteps;
   }): ComposerQuery => {
   const order = direction === 'startsWith' ? '"asc"' : '"desc"';
-  const top = (column?: string) =>
-    `TOP(@timestamp, ${JOURNEY_MAX_SESSION_EVENTS}, ${order}${column ? `, ${column}` : ''})`;
   return esql(
     [
       ...stepEvents(params, { includeClicks, anchor }),
       ...ofSessionLength(sessionSteps),
       ...fromAnchor(direction, anchor),
-      `| STATS steps = ${top('step')},
-          step_times = ${top()},
-          step_pages = ${top('page_step')},
-          step_loads = ${top('page_load')},
+      // One value an event (`encodeStepEvent`), so one list a session.
+      `| EVAL step_event = CONCAT(
+          TO_STRING(@timestamp),
+          CASE(page_load == ${escapeStringValue(JOURNEY_PAGE_LOAD)}, "L", "-"),
+          TO_STRING(BYTE_LENGTH(page_step)),
+          ":",
+          page_step,
+          step
+        )`,
+      `| STATS step_events = TOP(@timestamp, ${JOURNEY_MAX_SESSION_EVENTS}, ${order}, step_event),
           events = COUNT(*) BY session`,
       `| INLINE STATS matching_sessions = COUNT(*)`,
       `| EVAL sample_key = MD5(session)`,
       `| SORT sample_key`,
       `| LIMIT ${JOURNEY_MAX_SESSIONS}`,
-      `| KEEP session, steps, step_times, step_pages, step_loads, events, matching_sessions`,
+      `| KEEP session, step_events, events, matching_sessions`,
     ].join('\n')
   ).addSetCommand('unmapped_fields', 'nullify');
 };

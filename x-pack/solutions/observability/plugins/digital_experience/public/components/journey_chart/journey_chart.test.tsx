@@ -108,8 +108,10 @@ describe('JourneyChart', () => {
   it('shows the kind, the name, and the share of the column and the sessions of each card', () => {
     renderChart();
 
-    const home = screen.getByTestId('journeyChartNode-home');
-    expect(home).toHaveTextContent('Viewed page');
+    // The kind in a word, so the badges have room, and in full as its hint.
+    expect(screen.getByTestId('journeyChartKind-home')).toHaveTextContent('Page');
+    expect(screen.getByTestId('journeyChartKind-home')).toHaveAttribute('title', 'Viewed page');
+    expect(screen.getByTestId('journeyChartKind-help')).toHaveTextContent('Click');
     expect(screen.getByTestId('journeyChartLabel-home')).toHaveTextContent('Cloud - Home');
     // 9 of the 12 sessions of its column, as a bar list shows it: the count, then the share.
     expect(screen.getByTestId('journeyChartShare-home')).toHaveTextContent('9 · 75%');
@@ -228,6 +230,33 @@ describe('JourneyChart', () => {
 
     expect(screen.getByTestId('journeyChartNode-home')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Cloud - Home/ })).not.toBeInTheDocument();
+  });
+
+  it('lights up the paths of the sessions through a card, not every link next to it', async () => {
+    renderChart({
+      onNodeClick: jest.fn(),
+      nodePaths: [
+        {
+          column: 'after',
+          node: 'checkout',
+          links: [
+            { sourceColumn: 'before', source: 'home', targetColumn: 'step', target: 'cart' },
+            { sourceColumn: 'step', source: 'cart', targetColumn: 'after', target: 'checkout' },
+          ],
+        },
+      ],
+    });
+
+    await userEvent.hover(screen.getByTestId('journeyChartNode-checkout'));
+
+    // Two columns before it, and not the other sessions that came to the cart.
+    expect(screen.getByTestId('journeyChartNode-home')).toHaveStyle({ opacity: '1' });
+    expect(screen.getByTestId(linkTestSubj('home', 'cart'))).toHaveStyle({ opacity: '1' });
+    expect(screen.getByTestId('journeyChartNode-other-before')).toHaveStyle({ opacity: '0.35' });
+    expect(screen.getByTestId(linkTestSubj('other-before', 'cart'))).toHaveStyle({
+      opacity: '0.35',
+    });
+    expect(screen.getByTestId('journeyChartNode-help')).toHaveStyle({ opacity: '0.35' });
   });
 
   it('fades what a card has nothing to do with when the pointer is on it', async () => {
@@ -420,14 +449,14 @@ describe('JourneyChart', () => {
 });
 
 describe('highlightScale', () => {
-  it('grows the card the pointer is on until its text reads at full size, within a bound', () => {
-    expect(highlightScale(0.5, { isFocused: true, isHighlighted: true })).toBe(1.6);
-    expect(highlightScale(0.8, { isFocused: true, isHighlighted: true })).toBe(1.25);
+  it('grows the card the pointer is on a little, toward the size its text reads at in full', () => {
+    expect(highlightScale(0.5, { isFocused: true, isHighlighted: true })).toBe(1.25);
+    expect(highlightScale(0.9, { isFocused: true, isHighlighted: true })).toBeCloseTo(1.11, 2);
     expect(highlightScale(1.5, { isFocused: true, isHighlighted: true })).toBe(1);
   });
 
-  it('grows the cards next to it less, and leaves the others as they are', () => {
-    expect(highlightScale(0.5, { isFocused: false, isHighlighted: true })).toBe(1.2);
+  it('leaves the cards it lights up with it, and the others, as they are', () => {
+    expect(highlightScale(0.5, { isFocused: false, isHighlighted: true })).toBe(1);
     expect(highlightScale(0.5, { isFocused: false, isHighlighted: false })).toBe(1);
   });
 });

@@ -377,19 +377,39 @@ export const nodeChangeOf = (
   };
 };
 
+const toChartLink = ({
+  sourceColumn,
+  source,
+  targetColumn,
+  target,
+  sessions,
+}: ApplicationJourneyResponse['links'][number]): JourneyLink => ({
+  sourceColumn: columnIdOf(sourceColumn),
+  source,
+  targetColumn: columnIdOf(targetColumn),
+  target,
+  value: sessions,
+});
+
 /** A journey of the route as the chart takes it: its columns with their titles, and its links. */
 export const toJourneyChart = (
   {
     columns,
     links,
     comparison,
-  }: Pick<ApplicationJourneyResponse, 'columns' | 'links' | 'comparison'>,
+    nodeLinks,
+  }: Pick<ApplicationJourneyResponse, 'columns' | 'links' | 'comparison' | 'nodeLinks'>,
   options: { direction: JourneyDirection; hasAnchor: boolean },
   /** By node, see `journeyNodeBadges`. */
   badges?: Map<string, JourneyNodeBadge[]>,
   /** Formats a share for a node's change against the journey it is compared with. */
   formatShare: (share: number) => string = String
-): { columns: JourneyColumn[]; links: JourneyLink[] } => ({
+): {
+  columns: JourneyColumn[];
+  links: JourneyLink[];
+  /** For each node, the links of the paths through it (`JourneyChartProps['nodePaths']`). */
+  nodePaths: Array<{ column: string; node: string; links: JourneyLink[] }>;
+} => ({
   columns: columns.map(({ offset, sessions, nodes }, index) => {
     const compared = comparison?.columns[index];
     return {
@@ -420,12 +440,11 @@ export const toJourneyChart = (
       }),
     };
   }),
-  links: links.map(({ sourceColumn, source, targetColumn, target, sessions }) => ({
-    sourceColumn: columnIdOf(sourceColumn),
-    source,
-    targetColumn: columnIdOf(targetColumn),
-    target,
-    value: sessions,
+  links: links.map(toChartLink),
+  nodePaths: (nodeLinks ?? []).map(({ column, id, links: indices }) => ({
+    column: columnIdOf(column),
+    node: id,
+    links: indices.flatMap((index) => (links[index] ? [toChartLink(links[index])] : [])),
   })),
 });
 

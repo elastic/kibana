@@ -600,6 +600,7 @@ export function JourneysTab({ serviceName }: { serviceName: string }) {
           height={CHART_HEIGHT}
           onNodeClick={onNodeClick}
           highlightedLinks={highlightedLinks}
+          nodePaths={chart.nodePaths}
           aria-label={chartLabel(settings)}
           data-test-subj="digitalExperienceJourneysChart"
         />

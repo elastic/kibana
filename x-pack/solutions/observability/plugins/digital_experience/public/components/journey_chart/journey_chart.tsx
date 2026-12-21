@@ -51,6 +51,15 @@ export interface JourneyChartProps {
   highlightedLinks?: ReadonlyArray<
     Pick<JourneyLink, 'sourceColumn' | 'source' | 'targetColumn' | 'target'>
   >;
+  /**
+   * For a node, the links its sessions took before and after it: the paths through it, which light
+   * up with it when the pointer is on it. A node without them lights up the links next to it.
+   */
+  nodePaths?: ReadonlyArray<{
+    column: string;
+    node: string;
+    links: ReadonlyArray<Pick<JourneyLink, 'sourceColumn' | 'source' | 'targetColumn' | 'target'>>;
+  }>;
   'aria-label': string;
   'data-test-subj'?: string;
 }
@@ -163,6 +172,7 @@ export const JourneyChart = ({
   height = DEFAULT_HEIGHT,
   onNodeClick,
   highlightedLinks,
+  nodePaths,
   'aria-label': ariaLabel,
   'data-test-subj': dataTestSubj = 'journeyChart',
 }: JourneyChartProps) => {
@@ -177,21 +187,44 @@ export const JourneyChart = ({
 
   const layout = useMemo(() => computeJourneyLayout(columns, links), [columns, links]);
 
+  /** The ids of the links of the layout that draw links given by their columns and nodes. */
+  const linkIdsOf = useCallback(
+    (
+      refs: ReadonlyArray<Pick<JourneyLink, 'sourceColumn' | 'source' | 'targetColumn' | 'target'>>
+    ) => {
+      const keyOf = (columnId: string, nodeId: string) => {
+        const index = columns.findIndex(({ id }) => id === columnId);
+        return index < 0 ? undefined : getNodeKey(index, nodeId);
+      };
+      return refs.flatMap((given) => {
+        const source = keyOf(given.sourceColumn, given.source);
+        const target = keyOf(given.targetColumn, given.target);
+        const link = layout.links.find(
+          (candidate) => candidate.source === source && candidate.target === target
+        );
+        return link ? [link.id] : [];
+      });
+    },
+    [columns, layout.links]
+  );
+
   /** The ids of the links highlighted from outside the chart that it draws. */
-  const highlightedLinkIds = useMemo(() => {
-    const keyOf = (columnId: string, nodeId: string) => {
-      const index = columns.findIndex(({ id }) => id === columnId);
-      return index < 0 ? undefined : getNodeKey(index, nodeId);
-    };
-    return (highlightedLinks ?? []).flatMap((highlighted) => {
-      const source = keyOf(highlighted.sourceColumn, highlighted.source);
-      const target = keyOf(highlighted.targetColumn, highlighted.target);
-      const link = layout.links.find(
-        (candidate) => candidate.source === source && candidate.target === target
-      );
-      return link ? [link.id] : [];
+  const highlightedLinkIds = useMemo(
+    () => linkIdsOf(highlightedLinks ?? []),
+    [highlightedLinks, linkIdsOf]
+  );
+
+  /** By node key, the links of the paths through it that it draws. */
+  const pathLinkIds = useMemo(() => {
+    const byNode = new Map<string, string[]>();
+    (nodePaths ?? []).forEach(({ column, node, links: pathLinks }) => {
+      const index = columns.findIndex(({ id }) => id === column);
+      if (index >= 0) {
+        byNode.set(getNodeKey(index, node), linkIdsOf(pathLinks));
+      }
     });
-  }, [highlightedLinks, columns, layout.links]);
+    return byNode;
+  }, [nodePaths, columns, linkIdsOf]);
 
   /**
    * The cards and links that are what the pointer is on, or next to it; without the pointer on the
@@ -214,6 +247,9 @@ export const JourneyChart = ({
     }
     if (hover.linkId) {
       addLink(hover.linkId);
+    } else if (hover.nodeKey && pathLinkIds.has(hover.nodeKey)) {
+      nodeKeys.add(hover.nodeKey);
+      pathLinkIds.get(hover.nodeKey)?.forEach(addLink);
     } else if (hover.nodeKey) {
       nodeKeys.add(hover.nodeKey);
       layout.links.forEach(({ id, source, target }) => {
@@ -225,7 +261,7 @@ export const JourneyChart = ({
       });
     }
     return { linkIds, nodeKeys };
-  }, [hover, highlightedLinkIds, layout.links]);
+  }, [hover, highlightedLinkIds, pathLinkIds, layout.links]);
 
   const nodesByKey = useMemo(
     () => new Map(layout.nodes.map((nodeLayout) => [nodeLayout.key, nodeLayout.node])),

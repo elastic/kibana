@@ -7,7 +7,13 @@
 
 import { LOCAL_INDICES, toSources } from '../../../common/indices';
 import { JOURNEY_MAX_SESSION_EVENTS, JOURNEY_MAX_SESSIONS } from '../../../common/journeys';
-import { journeyQuery, journeyStepsQuery, stepDetailsQuery } from './journey_queries';
+import {
+  decodeStepEvent,
+  encodeStepEvent,
+  journeyQuery,
+  journeyStepsQuery,
+  stepDetailsQuery,
+} from './journey_queries';
 
 const indices = LOCAL_INDICES;
 
@@ -78,9 +84,8 @@ describe('journeyQuery', () => {
       'INLINE STATS anchor_at = MIN(@timestamp) WHERE step == "page:/cart \\"x\\"" BY session'
     );
     expect(query).toContain('WHERE @timestamp >= anchor_at');
-    const top = `TOP(@timestamp, ${JOURNEY_MAX_SESSION_EVENTS}, "asc"`;
     expect(query).toContain(
-      `steps = ${top}, step), step_times = ${top}), step_pages = ${top}, page_step), step_loads = ${top}, page_load), events = COUNT(*) BY session`
+      `step_events = TOP(@timestamp, ${JOURNEY_MAX_SESSION_EVENTS}, "asc", step_event), events = COUNT(*) BY session`
     );
   });
 
@@ -96,7 +101,7 @@ describe('journeyQuery', () => {
 
     expect(query).toContain('anchor_at = MAX(@timestamp) WHERE step == "page:/cart" BY session');
     expect(query).toContain('WHERE @timestamp <= anchor_at');
-    expect(query).toContain(`TOP(@timestamp, ${JOURNEY_MAX_SESSION_EVENTS}, "desc", step)`);
+    expect(query).toContain(`TOP(@timestamp, ${JOURNEY_MAX_SESSION_EVENTS}, "desc", step_event)`);
   });
 
   it('reads every session from its entry, or back from its exit, without an anchor', () => {
@@ -106,8 +111,8 @@ describe('journeyQuery', () => {
     const exits = queryOf(journeyQuery({ serviceName: 'shop', indices, direction: 'endsWith' }));
 
     expect(entries).not.toContain('anchor_at');
-    expect(entries).toContain('"asc", step)');
-    expect(exits).toContain('"desc", step)');
+    expect(entries).toContain('"asc", step_event)');
+    expect(exits).toContain('"desc", step_event)');
   });
 
   it('counts every matching session and keeps a sample of them by the hash of their ids', () => {
@@ -116,9 +121,7 @@ describe('journeyQuery', () => {
     expect(query).toContain('INLINE STATS matching_sessions = COUNT(*)');
     expect(query).toMatch(/EVAL sample_key = MD5\(session\)\s*\| SORT sample_key/);
     expect(query).toContain(`LIMIT ${JOURNEY_MAX_SESSIONS}`);
-    expect(query).toContain(
-      'KEEP session, steps, step_times, step_pages, step_loads, events, matching_sessions'
-    );
+    expect(query).toContain('KEEP session, step_events, events, matching_sessions');
   });
 
   it('narrows the events by the selected filters', () => {
@@ -198,5 +201,27 @@ describe('journeyStepsQuery', () => {
     expect(query).toContain('STATS sessions = COUNT_DISTINCT(session) BY step');
     expect(query).toContain('SORT sessions DESC, step ASC');
     expect(query).toContain('LIMIT 100');
+  });
+});
+
+describe('packed step events', () => {
+  it('packs the time, page load, page and step of an event as one value, in one TOP', () => {
+    const query = queryOf(journeyQuery({ serviceName: 'shop', indices, direction: 'startsWith' }));
+
+    expect(query).toMatch(
+      /step_event = CONCAT\(TO_STRING\(@timestamp\), CASE\(page_load == "load", "L", "-"\), TO_STRING\(BYTE_LENGTH\(page_step\)\), ":", page_step, step\)/
+    );
+  });
+
+  it('reads back what it packs, a page or a step of any text included', () => {
+    const at = Date.parse('2026-12-17T19:00:00.123Z');
+    const click = { id: 'click:a[href="x:y"]', at, page: 'page:/köln:2', isLoad: false };
+    const load = { id: 'page:/cart', at, page: 'page:/cart', isLoad: true };
+    const action = { id: 'action:pay', at, isLoad: false };
+
+    expect(decodeStepEvent(encodeStepEvent(click))).toEqual(click);
+    expect(decodeStepEvent(encodeStepEvent(load))).toEqual(load);
+    expect(decodeStepEvent(encodeStepEvent(action))).toEqual(action);
+    expect(decodeStepEvent('not an event')).toBeUndefined();
   });
 });

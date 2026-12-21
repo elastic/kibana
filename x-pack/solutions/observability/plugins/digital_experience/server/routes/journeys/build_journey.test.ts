@@ -22,19 +22,19 @@ import {
   percentileOf,
   type BuildJourneyOptions,
 } from './build_journey';
-import { JOURNEY_PAGE_LOAD, type JourneySessionRow } from './journey_queries';
+import { encodeStepEvent, type JourneySessionRow } from './journey_queries';
 
 const page = (key: string) => `page:${key}`;
 const T0 = Date.parse('2026-12-17T10:00:00.000Z');
 const minute = (count: number) => T0 + count * 60_000;
-const iso = (time: number) => new Date(time).toISOString();
 
 let nextSession = 0;
 
 /**
  * A row as the query returns it: the steps in the journey's direction, a minute apart (forward in
- * time, or back in time for `backward`), every event read unless `events` says otherwise. Its page
- * steps are route changes, or page loads with `loads`.
+ * time, or back in time for `backward`), every event read unless `events` says otherwise. A step
+ * is on the page of `pages`, by default its own for a page step and none for another; its page steps
+ * are route changes, or page loads with `loads` unless `loadsAt` says.
  */
 const session = (
   steps: string[],
@@ -43,17 +43,34 @@ const session = (
     matching = 0,
     backward = false,
     loads = false,
+    loadsAt,
+    pages,
     id = `s${nextSession++}`,
-  }: { events?: number; matching?: number; backward?: boolean; loads?: boolean; id?: string } = {}
-): JourneySessionRow => ({
-  session: id,
-  steps: steps.length === 1 ? steps[0] : steps,
-  step_times: steps.map((_, index) => iso(minute(backward ? -index : index))),
-  step_pages: steps.map((step) => (step.startsWith('page:') ? step : '')),
-  step_loads: steps.map((step) => (loads && step.startsWith('page:') ? JOURNEY_PAGE_LOAD : '')),
-  events,
-  matching_sessions: matching,
-});
+  }: {
+    events?: number;
+    matching?: number;
+    backward?: boolean;
+    loads?: boolean;
+    loadsAt?: boolean[];
+    pages?: Array<string | undefined>;
+    id?: string;
+  } = {}
+): JourneySessionRow => {
+  const packed = steps.map((step, index) =>
+    encodeStepEvent({
+      id: step,
+      at: minute(backward ? -index : index),
+      page: pages ? pages[index] : step.startsWith('page:') ? step : undefined,
+      isLoad: loadsAt ? loadsAt[index] : loads && step.startsWith('page:'),
+    })
+  );
+  return {
+    session: id,
+    step_events: packed.length === 1 ? packed[0] : packed,
+    events,
+    matching_sessions: matching,
+  };
+};
 
 const STARTS_WITH_CART: BuildJourneyOptions = {
   direction: 'startsWith',
@@ -204,7 +221,7 @@ describe('buildJourney', () => {
     const journey = buildJourney(
       [
         session([page('/home')], { matching: 4 }),
-        { ...session([], { matching: 4 }), steps: null, step_times: null, step_pages: null },
+        { ...session([], { matching: 4 }), step_events: null },
       ],
       STARTS_WITH_CART
     );
@@ -215,6 +232,7 @@ describe('buildJourney', () => {
       sessions: 0,
       matchingSessions: 4,
       cappedSessions: 0,
+      nodeLinks: [],
     });
   });
 
@@ -302,10 +320,9 @@ describe('buildJourney', () => {
 
 describe('click and action steps', () => {
   it('keeps the page each step happened on, and names no page for an event without one', () => {
-    const row: JourneySessionRow = {
-      ...session([page('/cart'), 'click:#pay', 'action:pay']),
-      step_pages: [page('/cart'), page('/cart'), ''],
-    };
+    const row = session([page('/cart'), 'click:#pay', 'action:pay'], {
+      pages: [page('/cart'), page('/cart'), undefined],
+    });
     const model = modelJourney([row], { ...STARTS_WITH_CART, steps: 4 });
 
     expect(model.paths[0].steps.map(({ id, page: on }) => [id, on])).toEqual([
@@ -321,11 +338,11 @@ describe('page loads', () => {
     modelJourney([row], options).paths[0].steps.map(({ id, loadingSince }) => [id, loadingSince]);
 
   it('marks a page load as loading from the step before it, and from the start without one', () => {
-    const row: JourneySessionRow = {
-      ...session([page('/cart'), 'click:#pay', page('/checkout'), page('/done'), page('/done')]),
+    const row = session(
+      [page('/cart'), 'click:#pay', page('/checkout'), page('/done'), page('/done')],
       // The first `/done` is a route change.
-      step_loads: [JOURNEY_PAGE_LOAD, '', JOURNEY_PAGE_LOAD, '', JOURNEY_PAGE_LOAD],
-    };
+      { loadsAt: [true, false, true, false, true] }
+    );
 
     expect(loadingOf(row, { ...STARTS_WITH_CART, steps: 5 })).toEqual([
       [page('/cart'), 0],
@@ -409,6 +426,29 @@ describe('compareJourney', () => {
       [JOURNEY_OTHER_NODE_ID, JOURNEY_EXIT_NODE_ID, 1],
       [page('/cart'), JOURNEY_EXIT_NODE_ID, 2],
     ]);
+  });
+});
+
+describe('nodeLinks', () => {
+  it("gives each node the links of its sessions' whole paths, before and after it", () => {
+    const journey = buildJourney(
+      [
+        session([page('/cart'), page('/checkout'), page('/done')]),
+        session([page('/cart'), page('/home'), page('/search')]),
+      ],
+      STARTS_WITH_CART
+    );
+    const linksOf = (column: number, id: string) =>
+      journey.nodeLinks
+        ?.find((node) => node.column === column && node.id === id)
+        ?.links.map((index) => `${journey.links[index].source} > ${journey.links[index].target}`);
+
+    expect(linksOf(1, page('/checkout'))).toEqual([
+      `${page('/cart')} > ${page('/checkout')}`,
+      `${page('/checkout')} > ${page('/done')}`,
+    ]);
+    // The anchor's node has every session's paths.
+    expect(linksOf(0, page('/cart'))).toHaveLength(4);
   });
 });
 

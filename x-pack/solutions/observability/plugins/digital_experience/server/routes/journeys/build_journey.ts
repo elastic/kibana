@@ -23,7 +23,7 @@ import {
   type JourneyNodeRef,
   type JourneyStep,
 } from '../../../common/journeys';
-import { JOURNEY_PAGE_LOAD, type JourneySessionRow } from './journey_queries';
+import { decodeStepEvent, type JourneySessionRow, type StepEvent } from './journey_queries';
 
 export interface BuildJourneyOptions {
   direction: JourneyDirection;
@@ -104,24 +104,19 @@ const pathOf = (
   row: JourneySessionRow,
   { direction, anchor, steps, combineRepeated }: BuildJourneyOptions
 ): { path: SessionPath; capped: boolean } | undefined => {
-  const ids = valuesOf(row.steps);
-  const times = valuesOf(row.step_times).map((time) => Date.parse(time));
-  const pages = valuesOf(row.step_pages);
-  const loads = valuesOf(row.step_loads);
-  const from = anchor ? ids.indexOf(encodeJourneyStep(anchor)) : 0;
-  if (from < 0 || ids.length === 0) {
+  const events = valuesOf(row.step_events).flatMap((packed) => {
+    const event = decodeStepEvent(packed);
+    return event ? [event] : [];
+  });
+  const from = anchor ? events.findIndex(({ id }) => id === encodeJourneyStep(anchor)) : 0;
+  if (from < 0 || events.length === 0) {
     return undefined;
   }
   // In the journey's direction: forward in time from the anchor, or back in time from it.
-  const read: Array<{ id: string; at: number; page?: string; isLoad: boolean }> = [];
-  for (let index = from; index < ids.length; index++) {
-    if (!combineRepeated || read.length === 0 || read[read.length - 1].id !== ids[index]) {
-      read.push({
-        id: ids[index],
-        at: times[index],
-        page: pages[index] || undefined,
-        isLoad: loads[index] === JOURNEY_PAGE_LOAD,
-      });
+  const read: StepEvent[] = [];
+  for (const event of events.slice(from)) {
+    if (!combineRepeated || read.length === 0 || read[read.length - 1].id !== event.id) {
+      read.push(event);
     }
   }
   const forward = direction === 'startsWith';
@@ -345,8 +340,51 @@ export const linkMovesOf = ({ paths, columns, boundary }: JourneyModel): LinkMov
   return [...links.values()];
 };
 
-const linksOf = (model: JourneyModel): JourneyLinkData[] =>
-  linkMovesOf(model).map(({ sourceColumn, source, target, moves }) => {
+/**
+ * For each node of a journey's columns, the links of `linkMoves` its sessions took, by their index:
+ * every link of every session through the node, before it and after it.
+ */
+export const nodeLinksOf = (
+  { paths, columns, boundary }: JourneyModel,
+  linkMoves: readonly LinkMoves[]
+): NonNullable<ApplicationJourneyResponse['nodeLinks']> => {
+  const first = columns[0]?.offset ?? 0;
+  const boundaryId = boundary === 'exit' ? JOURNEY_EXIT_NODE_ID : JOURNEY_ENTRY_NODE_ID;
+  const linksOfSession = new Map<string, number[]>();
+  linkMoves.forEach(({ moves }, index) =>
+    moves.forEach(({ session }) =>
+      linksOfSession.set(session, [...(linksOfSession.get(session) ?? []), index])
+    )
+  );
+  const nodes = new Map<string, { column: number; id: string; links: Set<number> }>();
+  const add = (column: number, id: string, links: readonly number[]) => {
+    const key = JSON.stringify([column, id]);
+    const node = nodes.get(key) ?? { column, id, links: new Set<number>() };
+    links.forEach((link) => node.links.add(link));
+    nodes.set(key, node);
+  };
+  for (const { session, steps, boundaryOffset } of paths) {
+    const links = linksOfSession.get(session) ?? [];
+    steps.forEach(({ offset, id }) =>
+      add(
+        offset - first,
+        columns[offset - first]?.shown.has(id) ? id : JOURNEY_OTHER_NODE_ID,
+        links
+      )
+    );
+    if (boundaryOffset !== undefined) {
+      add(boundaryOffset - first, boundaryId, links);
+    }
+  }
+  return [...nodes.values()].map(({ column, id, links }) => ({
+    column,
+    id,
+    links: [...links].sort((a, b) => a - b),
+  }));
+};
+
+const linksOf = (linkMoves: readonly LinkMoves[]): JourneyLinkData[] =>
+  linkMoves.map(({ sourceColumn, source, target, moves }) => {
     const wentBack = moves.filter((move) => move.wentBack).length;
     return {
       sourceColumn,
@@ -398,13 +436,17 @@ export const compareJourney = (
 };
 
 /** The columns and links of a journey, as the chart draws them. */
-export const journeyResponseOf = (model: JourneyModel): ApplicationJourneyResponse => ({
-  columns: model.columns.map(({ shown, ...column }) => column),
-  links: linksOf(model),
-  sessions: model.paths.length,
-  matchingSessions: model.matchingSessions,
-  cappedSessions: model.cappedSessions,
-});
+export const journeyResponseOf = (model: JourneyModel): ApplicationJourneyResponse => {
+  const linkMoves = linkMovesOf(model);
+  return {
+    columns: model.columns.map(({ shown, ...column }) => column),
+    links: linksOf(linkMoves),
+    sessions: model.paths.length,
+    matchingSessions: model.matchingSessions,
+    cappedSessions: model.cappedSessions,
+    nodeLinks: nodeLinksOf(model, linkMoves),
+  };
+};
 
 export const buildJourney = (
   rows: readonly JourneySessionRow[],
