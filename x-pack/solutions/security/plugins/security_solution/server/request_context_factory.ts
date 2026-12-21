@@ -242,6 +242,8 @@ export class RequestContextFactory implements IRequestContextFactory {
 
       getInferenceClient: memoize(() => startPlugins.inference.getClient({ request })),
 
+      getDashboardClient: () => startPlugins.dashboard.client,
+
       getExceptionListClient: () => {
         if (!lists) {
           return null;
