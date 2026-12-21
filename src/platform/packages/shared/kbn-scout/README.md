@@ -434,9 +434,9 @@ Limits are applied the same way test targets are: as a Playwright `--grep-invert
 
 Subset tags mark a test as part of a named slice of the suite that some pipeline runs, so that pipeline can ask for just that slice. The format is `@subset/<name>`:
 
-| Subset        | Description                                                        |
-| ------------- | ------------------------------------------------------------------ |
-| `stagingGate` | Runs against a build candidate on Staging, before it is promoted   |
+| Subset        | Description                                                      |
+| ------------- | ---------------------------------------------------------------- |
+| `stagingGate` | Runs against a build candidate on Staging, before it is promoted |
 
 Unlike a limit tag, a subset tag is **additive**: it only matters to a run that asks for the subset by name. Adding one never takes the test out of the PR or on-merge runs it takes part in today.
 

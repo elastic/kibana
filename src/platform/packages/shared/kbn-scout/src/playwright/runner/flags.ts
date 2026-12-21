@@ -15,7 +15,7 @@ import type { ScoutTargetAttribute, ScoutTestSubset, ScoutTestTarget } from '@kb
 import { targetAttributes, testSubsets } from '@kbn/scout-info';
 import { validateAndProcessTestFiles } from '../../common/utils';
 import { SERVER_FLAG_OPTIONS, parseServerFlags } from '../../servers';
-import { resolveTargetAttributes } from '../../tests_discovery/tag_utils';
+import { resolveSubset, resolveTargetAttributes } from '../../tests_discovery/tag_utils';
 import { validatePlaywrightConfig } from './config_validator';
 
 export interface RunTestsOptions {
@@ -89,14 +89,11 @@ export async function parseTestFlags(flags: FlagsReader) {
     throw createFlagError(String(e));
   }
 
-  const rawSubset = flags.string('subset');
   let subset: ScoutTestSubset | undefined;
-  if (rawSubset !== undefined) {
-    try {
-      subset = testSubsets.fromString(rawSubset);
-    } catch (e) {
-      throw createFlagError(e instanceof Error ? e.message : String(e));
-    }
+  try {
+    subset = resolveSubset(flags.string('subset'));
+  } catch (e) {
+    throw createFlagError(String(e));
   }
 
   let scoutConfigPath: string;

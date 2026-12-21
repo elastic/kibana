@@ -531,6 +531,22 @@ describe('parseTestFlags', () => {
       expect(result.subset).toBe('stagingGate');
     });
 
+    // the same resolver backs '--subset' on 'discover-playwright-configs', so a caller
+    // building both commands can't have one accept a value the other rejects
+    it('ignores surrounding whitespace, as discovery does', async () => {
+      const result = await parseTestFlags(
+        new FlagsReader({ ...baseFlags, subset: ' stagingGate ' })
+      );
+
+      expect(result.subset).toBe('stagingGate');
+    });
+
+    it('treats an empty value as no subset, as discovery does', async () => {
+      const result = await parseTestFlags(new FlagsReader({ ...baseFlags, subset: '  ' }));
+
+      expect(result).not.toHaveProperty('subset');
+    });
+
     it('rejects an unknown subset and names the valid ones', async () => {
       await expect(
         parseTestFlags(new FlagsReader({ ...baseFlags, subset: 'nonsense' }))

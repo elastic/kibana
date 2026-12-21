@@ -204,6 +204,40 @@ On CI, attributes are declared automatically from the build. Locally, pass them 
 Use tags to **include** suites where they make sense, instead of skipping suites after the fact.
 ::::::
 
+## Subset tags [scout-deployment-tags-subset]
+
+Subset tags mark a suite as part of a **named slice** of the test suite that only some pipelines run, so those pipelines can ask for just that slice. Tags follow this shape:
+
+```
+@subset/<name>
+```
+
+| Subset        | Description                                                      |
+| ------------- | ---------------------------------------------------------------- |
+| `stagingGate` | Runs against a build candidate on Staging, before it is promoted |
+
+Unlike a [limit tag](#scout-deployment-tags-limit), a subset tag is **additive**: it only matters to a run that asks for the subset by name. Adding one never takes the suite out of the pull request and on-merge runs it already takes part in.
+
+Add the subset tag next to the deployment tags:
+
+```ts
+test.describe(
+  'Build candidate smoke test',
+  { tag: [...tags.deploymentAgnostic, tags.subset.stagingGate] },
+  () => {
+    // ...
+  }
+);
+```
+
+Like a limit, a subset narrows a deployment selection rather than being one, so Scout rejects a suite that has only subset tags. The two combine with an "and": a run asking for `stagingGate` against a non-FIPS target skips a suite tagged `@subset/stagingGate` **and** `tags.limit.only.fips`.
+
+### How subsets are applied [scout-deployment-tags-subset-runs]
+
+A run asks for a subset with `--subset <name>`, which Scout composes with the deployment tag into the single pattern Playwright filters on, so a suite needs **both** tags to run. Omitting the flag changes nothing, which is why pipelines that don't ask for a subset are unaffected. See [Run tests](./run-scout-tests.md#scout-run-tests-subset).
+
+Adding a new subset means adding its name to `SCOUT_TEST_SUBSET_VALUES` in `@kbn/scout-info` and its tag to `tags.subset`. Tagging suites for a subset that already exists touches only the test files.
+
 ## Lint rules for tags [scout-deployment-tags-lint]
 
 These lint rules check how Scout suites are tagged:
