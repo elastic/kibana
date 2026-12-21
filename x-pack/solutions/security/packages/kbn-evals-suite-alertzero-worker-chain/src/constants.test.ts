@@ -23,9 +23,7 @@ import {
   ALERTZERO_ACTION_KILL_PROCESS_WORKFLOW_ID,
   ALERTZERO_ACTION_SUSPEND_PROCESS_WORKFLOW_ID,
 } from '@kbn/workflows/managed/definitions/alertzero';
-// eslint-disable-next-line import/no-nodejs-modules
 import { readFileSync } from 'fs';
-// eslint-disable-next-line import/no-nodejs-modules
 import { join } from 'path';
 import { FP_TP_EXAMPLES } from '@kbn/evals-suite-attack-discovery-fp-tp/src/scenarios';
 import {

@@ -21,7 +21,6 @@
  * TPSuppressedByTuning is tracked separately (follow-up card t_71ea2621).
  */
 
-// eslint-disable-next-line import/no-nodejs-modules
 import { randomUUID } from 'crypto';
 import type { HttpHandler } from '@kbn/core/public';
 import type { EvalConnector, EvaluationDataset, Example } from '@kbn/evals';

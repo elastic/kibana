@@ -465,13 +465,8 @@ const isParkedAwaitingDecision = async (
 const isProposalSettled = async (ctx: KbnRequestContext, proposal: ProposalDto): Promise<boolean> =>
   SETTLED_PROPOSAL_STATUSES.has(proposal.status) || (await isParkedAwaitingDecision(ctx, proposal));
 
-const allSettled = async (ctx: KbnRequestContext, proposals: ProposalDto[]): Promise<boolean> => {
-  for (const proposal of proposals) {
-    // eslint-disable-next-line no-await-in-loop
-    if (!(await isProposalSettled(ctx, proposal))) return false;
-  }
-  return true;
-};
+const allSettled = async (ctx: KbnRequestContext, proposals: ProposalDto[]): Promise<boolean> =>
+  (await Promise.all(proposals.map((proposal) => isProposalSettled(ctx, proposal)))).every(Boolean);
 
 const waitForProposals = async (
   ctx: KbnRequestContext,
@@ -1046,9 +1041,10 @@ const runChainUnserialized = async ({
         `proposals on ${source.id} did not reach a settled status within perActionProposal`
       );
     }
-    for (const proposal of proposals.filter((p) => p.actionWorkflowId !== undefined)) {
-      // eslint-disable-next-line no-continue
-      if (seenProposalIds.has(proposal.id)) continue;
+    const newProposals = proposals.filter(
+      (p) => p.actionWorkflowId !== undefined && !seenProposalIds.has(p.id)
+    );
+    for (const proposal of newProposals) {
       seenProposalIds.add(proposal.id);
       // A proposal with no action workflow id cannot be attributed to a worker
       // or judged by the gate; it is filtered out rather than given a made-up id.
