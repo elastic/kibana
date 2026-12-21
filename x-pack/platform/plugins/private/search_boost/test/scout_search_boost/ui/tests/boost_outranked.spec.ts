@@ -59,10 +59,7 @@ test.describe('Search boost outranked matches', { tag: ['@local-serverless-vecto
     await browserAuth.loginWithCustomRole(SEARCH_BOOST_MANAGE_ROLE);
     await searchBoost.gotoTab('rules');
     await searchBoost.search(testData.namespace);
-    await searchBoost
-      .row(searchBoost.rulesTable, testData.priorityExactRule)
-      .getByTestId('searchBoostEditRule')
-      .click();
+    await searchBoost.openEdit(searchBoost.rulesTable, testData.priorityExactRule);
 
     const target = page.testSubj.locator(`searchBoostRuleTarget-${testData.priorityIndex}`);
     const outrankedBy = target.getByTestId('searchBoostRuleTargetOutrankedBy');
