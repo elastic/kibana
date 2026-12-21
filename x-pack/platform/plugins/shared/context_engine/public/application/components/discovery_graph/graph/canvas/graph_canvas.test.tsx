@@ -158,6 +158,7 @@ const createKiNode = (overrides: Partial<KiNode> = {}): KiNode => ({
   groupId: 'fact',
   key: 'idx:ki-1',
   label: 'idx:ki-1',
+  parentId: 'type:fact.query',
   cx: 500,
   cy: 500,
   r: 120,

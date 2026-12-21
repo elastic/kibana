@@ -18,5 +18,5 @@ export const EDGE_STROKE_ALPHA_HOVER = 1;
 export const LABEL_DISTANCE_IN_SOURCE_RADII = 30;
 
 /** Label fill tint over an opaque canvas base. Text stays AA up to 0.5 in both color modes. */
-export const EDGE_LABEL_BACKGROUND_ALPHA = 0.28;
-export const EDGE_LABEL_BACKGROUND_ALPHA_HOVER = 0.5;
+export const EDGE_LABEL_BACKGROUND_ALPHA = 0.38;
+export const EDGE_LABEL_BACKGROUND_ALPHA_HOVER = 0.6;

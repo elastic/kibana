@@ -8,7 +8,6 @@
 import { renderHook } from '@testing-library/react';
 import { FACT_TYPE_PREFIX } from '../../../../../common/dreaming';
 import type { KiConnection } from '../../../../../common/http_api/knowledge_indicators';
-import { getRenderedNodes } from '../graph/focus/get_rendered_nodes';
 import { packKiLayout, packTypeLayout } from '../graph/layout/pack_layout';
 import { getNodeId } from '../helpers';
 import { useDiscoveryKiEdges } from './use_discovery_ki_edges';
@@ -53,8 +52,6 @@ if (sourceKi === undefined || drawnTargetKi === undefined) {
   throw new Error('fixture KIs incomplete');
 }
 
-const renderedNodes = getRenderedNodes({ layout, kiNodes: factKis, focus: factTypeId });
-
 const connectionToDrawnTarget: KiConnection = {
   relationship: { id: 'rel-1', index: 'rel-idx' },
   relation: 'relates_to',
@@ -77,7 +74,8 @@ describe('useDiscoveryKiEdges', () => {
       useDiscoveryKiEdges({
         aiIndexId: 'sample-ki',
         layout,
-        renderedNodes,
+        kiNodes: factKis,
+        focus: factTypeId,
         selectedKi: undefined,
       })
     );
@@ -102,7 +100,8 @@ describe('useDiscoveryKiEdges', () => {
       useDiscoveryKiEdges({
         aiIndexId: 'sample-ki',
         layout,
-        renderedNodes,
+        kiNodes: factKis,
+        focus: factTypeId,
         selectedKi: sourceKi,
       })
     );
@@ -128,7 +127,8 @@ describe('useDiscoveryKiEdges', () => {
       useDiscoveryKiEdges({
         aiIndexId: 'sample-ki',
         layout,
-        renderedNodes,
+        kiNodes: factKis,
+        focus: factTypeId,
         selectedKi: sourceKi,
       })
     );
@@ -147,7 +147,8 @@ describe('useDiscoveryKiEdges', () => {
       useDiscoveryKiEdges({
         aiIndexId: 'sample-ki',
         layout,
-        renderedNodes,
+        kiNodes: factKis,
+        focus: factTypeId,
         selectedKi: sourceKi,
       })
     );

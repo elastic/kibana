@@ -9,87 +9,48 @@ import type { KiConnection } from '../../../../../../common/http_api/knowledge_i
 import { getKiKey, getNodeId } from '../../helpers';
 import type {
   DiscoveryEdge,
+  DiscoveryFocus,
   DiscoveryLayout,
   DiscoveryNode,
   KiNode,
-  RenderedNode,
 } from '../../types';
+import { getFocusPath, isShownAtFocus } from '../focus/focus';
 
 export interface GetKiEdgesParams {
   source: KiNode;
   connections: readonly KiConnection[];
-  renderedNodes: readonly RenderedNode[];
+  kiNodes: readonly KiNode[];
   layout: DiscoveryLayout;
+  focus: DiscoveryFocus;
 }
 
-const findRendered = (renderedNodes: readonly RenderedNode[]): ReadonlyMap<string, RenderedNode> =>
-  new Map(renderedNodes.map((entry) => [entry.node.id, entry]));
-
-const resolveTargetNode = ({
-  layout,
-  renderedById,
-  typeId,
-}: {
-  layout: DiscoveryLayout;
-  renderedById: ReadonlyMap<string, RenderedNode>;
-  typeId: string;
-}): DiscoveryNode | undefined => {
-  let current = layout.byId.get(typeId);
-
-  while (current !== undefined) {
-    const rendered = renderedById.get(current.id);
-    if (rendered !== undefined) {
-      if (rendered.isContainer) {
-        return undefined;
-      }
-      return current;
-    }
-
-    if (current.parentId === undefined) {
-      return undefined;
-    }
-    current = layout.byId.get(current.parentId);
-  }
-
-  return undefined;
-};
-
-const resolveTarget = ({
-  ki,
-  kiNodeId,
-  layout,
-  renderedById,
-}: {
-  ki: KiConnection['ki'];
-  kiNodeId: string;
-  layout: DiscoveryLayout;
-  renderedById: ReadonlyMap<string, RenderedNode>;
-}): { node: DiscoveryNode; typeId: string } | undefined => {
-  const drawnKi = renderedById.get(kiNodeId);
-  if (drawnKi !== undefined) {
-    const { node } = drawnKi;
-    return node.parentId === undefined ? undefined : { node, typeId: node.parentId };
-  }
-  if (ki.type === undefined) {
-    return undefined;
-  }
-  const typeId = getNodeId('type', ki.type);
-  const node = resolveTargetNode({ layout, renderedById, typeId });
-  return node === undefined ? undefined : { node, typeId };
-};
+/** Nearest node, the given one or an ancestor, that an edge can point at. */
+const getTargetNode = (
+  layout: DiscoveryLayout,
+  nodeId: string,
+  focusPathIds: ReadonlySet<string>
+): DiscoveryNode | undefined =>
+  getFocusPath(layout, nodeId)
+    .reverse()
+    // Nodes on the focus path hold the children being shown, so nothing points at them. A KI of the
+    // focused type that is not among the first MAX_KI_PAGE_SIZE the API returns is not drawn, and
+    // would otherwise resolve to the focused type.
+    .find((node) => isShownAtFocus(node, focusPathIds) && !focusPathIds.has(node.id));
 
 export const getKiEdges = ({
   source,
   connections,
-  renderedNodes,
+  kiNodes,
   layout,
+  focus,
 }: GetKiEdgesParams): DiscoveryEdge[] => {
-  const renderedById = findRendered(renderedNodes);
+  const focusPathIds = new Set(getFocusPath(layout, focus).map(({ id }) => id));
+  const drawnKis = new Map(kiNodes.map((node) => [node.id, node]));
   const seenKiNodeIds = new Set<string>([source.id]);
   const edgesByTargetId = new Map<string, DiscoveryEdge>();
 
   for (const { ki, relation } of connections) {
-    if (ki.index === undefined) {
+    if (ki.index === undefined || ki.type === undefined) {
       continue;
     }
 
@@ -97,36 +58,37 @@ export const getKiEdges = ({
     if (seenKiNodeIds.has(kiNodeId)) {
       continue;
     }
+    seenKiNodeIds.add(kiNodeId);
 
-    const target = resolveTarget({ ki, kiNodeId, layout, renderedById });
+    const typeId = getNodeId('type', ki.type);
+    const drawnKi = drawnKis.get(kiNodeId);
+    // An undrawn KI points at its type, or at its group when the type is not drawn.
+    const target = drawnKi ?? getTargetNode(layout, typeId, focusPathIds);
     if (target === undefined) {
       continue;
     }
 
-    seenKiNodeIds.add(kiNodeId);
-    const { node, typeId } = target;
-    const existing = edgesByTargetId.get(node.id);
-
+    const existing = edgesByTargetId.get(target.id);
     if (existing !== undefined) {
-      edgesByTargetId.set(node.id, {
+      // Another KI inside a type or group shape that already has an edge: count it on that edge.
+      edgesByTargetId.set(target.id, {
         ...existing,
         count: existing.count + 1,
-        destination: { focusId: node.id },
+        // No single KI to select anymore, so a click focuses the shape.
+        destination: { focusId: target.id },
       });
-      continue;
+    } else {
+      edgesByTargetId.set(target.id, {
+        id: `${source.id}->${target.id}`,
+        sourceId: source.id,
+        targetId: target.id,
+        targetGroupId: target.groupId,
+        label: ki.title || drawnKi?.label || ki.id,
+        relation,
+        count: 1,
+        destination: { focusId: typeId, kiNodeId },
+      });
     }
-
-    const drawnLabel = node.level === 'ki' ? node.label : undefined;
-    edgesByTargetId.set(node.id, {
-      id: `${source.id}->${node.id}`,
-      sourceId: source.id,
-      targetId: node.id,
-      targetGroupId: node.groupId,
-      label: ki.title || drawnLabel || ki.id,
-      relation,
-      count: 1,
-      destination: { focusId: typeId, kiNodeId },
-    });
   }
 
   return [...edgesByTargetId.values()];
