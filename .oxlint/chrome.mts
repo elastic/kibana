@@ -12,7 +12,7 @@ import type { OxlintOverride } from 'oxlint';
 export const chromeOverrides: OxlintOverride[] = [
   /**
    * App UI code inside #app-main-container should use EUI breakpoint mixins/hooks
-   * (or CSS @container queries) instead of raw width @media queries, window.innerWidth,
+   * (or intrinsic flex/grid layout) instead of raw width @media queries, window.innerWidth,
    * or width matchMedia() calls, which measure the browser window instead of the app area.
    * Chrome shell packages that legitimately depend on the window are excluded.
    */

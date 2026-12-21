@@ -16,7 +16,7 @@ Raw width `@media` rules, `window.innerWidth` reads, and width-based `window.mat
 | Need | Recommended API |
 | --- | --- |
 | Responsive Emotion styles at EUI breakpoints | `euiBreakpoint`, `euiMinBreakpoint`, `euiMaxBreakpoint`, or `useEuiBreakpoint`, `useEuiMinBreakpoint`, `useEuiMaxBreakpoint` |
-| Component-local width thresholds in CSS | CSS container queries (`container-type: inline-size` and `@container`) or intrinsic flex/grid wrapping |
+| Component-local reflow without breakpoints | Intrinsic CSS layout (`flex-wrap`, `repeat(auto-fit, minmax(...))`) |
 | Conditional rendering or JS layout branching | `useCurrentEuiBreakpoint`, `useIsWithinBreakpoints`, `useIsWithinMinBreakpoint`, `useIsWithinMaxBreakpoint`, `<EuiShowFor>`, `<EuiHideFor>` |
 | Exact rendered width of a specific panel or chart | `ResizeObserver` on a ref to that element |
 | Flyout push vs. overlay threshold | `EuiFlyout` `pushMinBreakpoint` prop |
@@ -45,6 +45,8 @@ const MyPanel = () => {
 ```
 
 Avoid passing a hand-constructed `{ euiTheme }` object that strips `breakpointContainer` from `useEuiTheme()`.
+
+Avoid adding `container-type: inline-size` to arbitrary components as a replacement for `@media`. Inline-size and layout containment create a new stacking context, trap `position: fixed` descendants, and can collapse intrinsic widths (`fit-content` or unsized flex items). Use EUI breakpoint mixins (which query `#app-main-container`'s existing container) or intrinsic flex/grid wrapping instead.
 
 ### React hooks and visibility helpers
 
@@ -78,9 +80,18 @@ Viewport queries remain the right tool in a few specific situations.
 
 The `@kbn/chrome/no_viewport_width_breakpoints` oxlint rule warns on raw width `@media` queries, `window.innerWidth` reads, and width-based `matchMedia()` calls in browser UI files.
 
-When app UI code genuinely needs the browser viewport width (for example, clamping a portaled context menu to the viewport edge), disable the rule on that specific line with a short reason.
+When app UI code intentionally depends on the browser viewport width (for example, clamping a portaled overlay to the screen edge, styling a portal mounted on `document.body`, or recording viewport telemetry), disable the rule on that specific line with a clear reason.
 
 ```ts
 // eslint-disable-next-line @kbn/chrome/no_viewport_width_breakpoints -- clamp portaled context menu to browser viewport
 const maxX = window.innerWidth - menuRect.width - MARGIN;
+```
+
+```ts
+const portaledOverlayCss = css({
+  // eslint-disable-next-line @kbn/chrome/no_viewport_width_breakpoints -- mounted in EuiPortal on document.body, outside #app-main-container
+  '@media (max-width: 768px)': {
+    maxInlineSize: 'calc(100vw - 32px)',
+  },
+});
 ```

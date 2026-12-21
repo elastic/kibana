@@ -16,6 +16,6 @@ Rule test cases live in `rules/*.cases.ts` and run through Oxlint's `RuleTester`
 
 Warns on raw width `@media` queries (such as `@media (max-width: ...)` or `@media (width <= ...)`), `window.innerWidth` reads, and width-based `matchMedia()` calls in browser UI code. These measure the browser window rather than Kibana's app area (`#app-main-container`), which narrows when the side navigation, sidebars, or push flyouts are open.
 
-Use EUI breakpoint mixins (`euiBreakpoint`, `euiMinBreakpoint`, `euiMaxBreakpoint`, or their `useEui*` hook variants), EUI breakpoint hooks (`useCurrentEuiBreakpoint`, `useIsWithinBreakpoints`, `useIsWithinMinBreakpoint`, `useIsWithinMaxBreakpoint`), `<EuiShowFor>` / `<EuiHideFor>`, CSS `@container` queries, or `ResizeObserver` on the target element. Non-width media queries (`print`, `prefers-reduced-motion`, `prefers-color-scheme`, `forced-colors`, `hover`, `max-height`) and chrome shell packages are allowed.
+Use EUI breakpoint mixins (`euiBreakpoint`, `euiMinBreakpoint`, `euiMaxBreakpoint`, or their `useEui*` hook variants), EUI breakpoint hooks (`useCurrentEuiBreakpoint`, `useIsWithinBreakpoints`, `useIsWithinMinBreakpoint`, `useIsWithinMaxBreakpoint`), `<EuiShowFor>` / `<EuiHideFor>`, intrinsic flex/grid wrapping, or `ResizeObserver` on the target element. Non-width media queries (`print`, `prefers-reduced-motion`, `prefers-color-scheme`, `forced-colors`, `hover`, `max-height`) and chrome shell packages are allowed.
 
 See `docs-dev/chrome/responsive-breakpoints.md`.
