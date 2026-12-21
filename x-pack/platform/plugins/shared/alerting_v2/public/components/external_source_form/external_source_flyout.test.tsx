@@ -291,9 +291,7 @@ describe('ExternalSourceFlyout', () => {
     await user.click(screen.getByTestId('externalSourceSubmitButton'));
 
     expect(await screen.findByTestId('externalSourceIngestToken')).toHaveValue('secret-token');
-    expect(screen.getByTestId('externalSourceFlyoutTitle')).toHaveTextContent(
-      'Connect your source'
-    );
+    expect(screen.getByTestId('externalSourceFlyoutTitle')).toHaveTextContent('Connect source');
     expect(screen.getByTestId('externalSourceWebhookUrl')).toHaveValue(
       '/api/actions/events/.datadog/connector-1'
     );

@@ -34,15 +34,7 @@ import { useExternalSourceForm } from './use_external_source_form';
 
 const FLYOUT_TITLE_ID = 'externalSourceFlyoutTitle';
 
-const FlyoutTitle = ({ isCreated, isEditMode }: { isCreated: boolean; isEditMode: boolean }) => {
-  if (isCreated) {
-    return (
-      <FormattedMessage
-        id="xpack.alertingV2.externalSources.flyout.credentialsTitle"
-        defaultMessage="Connect your source"
-      />
-    );
-  }
+const FlyoutTitle = ({ isEditMode }: { isEditMode: boolean }) => {
   if (isEditMode) {
     return (
       <FormattedMessage
@@ -154,7 +146,7 @@ export const ExternalSourceFlyout = ({ source, onClose, onDone }: ExternalSource
         <EuiFlyoutHeader hasBorder>
           <EuiTitle size="m" id={FLYOUT_TITLE_ID}>
             <h2 data-test-subj="externalSourceFlyoutTitle">
-              <FlyoutTitle isCreated={created !== undefined} isEditMode={isEditMode} />
+              <FlyoutTitle isEditMode={isEditMode} />
             </h2>
           </EuiTitle>
         </EuiFlyoutHeader>
