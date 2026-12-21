@@ -50,15 +50,18 @@ function withReasoningEffort(
 
 export function withConnectorReasoningEffort(
   client: BoundInferenceClient,
-  connectorId: string,
-  connectors: EvalConnector[]
+  boundConnector: EvalConnector | undefined,
+  rebindTargets: EvalConnector[]
 ): BoundInferenceClient {
-  const connector = connectors.find((c) => c.id === connectorId);
-  const effort = connector && getConnectorReasoningEffort(connector);
+  const effort = boundConnector && getConnectorReasoningEffort(boundConnector);
 
   return {
     ...(effort ? withReasoningEffort(client, effort) : client),
     bindTo: (options) =>
-      withConnectorReasoningEffort(client.bindTo(options), options.connectorId, connectors),
+      withConnectorReasoningEffort(
+        client.bindTo(options),
+        rebindTargets.find((c) => c.id === options.connectorId),
+        rebindTargets
+      ),
   };
 }

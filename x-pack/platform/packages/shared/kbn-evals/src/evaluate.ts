@@ -185,7 +185,7 @@ export const evaluate = base.extend<{}, EvaluationSpecificWorkerFixtures>({
       const connectors = [evaluationConnector, connector];
       log.serviceLoaded?.('inferenceClient');
 
-      await use(withConnectorReasoningEffort(wrappedInferenceClient, connector.id, connectors));
+      await use(withConnectorReasoningEffort(wrappedInferenceClient, connector, connectors));
     },
     { scope: 'worker' },
   ],
@@ -512,7 +512,7 @@ export const evaluate = base.extend<{}, EvaluationSpecificWorkerFixtures>({
         wrapInferenceClientWithEisConnectorTelemetry(
           createRestClient({ fetch, bindTo: { connectorId: evaluationConnector.id } })
         ),
-        evaluationConnector.id,
+        evaluationConnector,
         [evaluationConnector]
       );
 

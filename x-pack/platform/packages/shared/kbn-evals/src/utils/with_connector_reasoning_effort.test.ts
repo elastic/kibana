@@ -39,7 +39,10 @@ const endpoint = (
   reasoningEffort,
 });
 
-const connectors = [endpoint('task', 'high'), endpoint('judge', 'low'), endpoint('plain')];
+const task = endpoint('task', 'high');
+const judge = endpoint('judge', 'low');
+const plain = endpoint('plain');
+const connectors = [task, judge, plain];
 
 const messages = [{ role: MessageRole.User as const, content: 'hi' }];
 const prompt = { name: 'p', input: {} } as any;
@@ -48,7 +51,7 @@ describe('withConnectorReasoningEffort', () => {
   it('asks for the effort on chatComplete when the call sets no reasoning', async () => {
     const { client, mocks } = createClient();
 
-    await withConnectorReasoningEffort(client, 'task', connectors).chatComplete({ messages });
+    await withConnectorReasoningEffort(client, task, connectors).chatComplete({ messages });
 
     expect(mocks.chatComplete).toHaveBeenCalledWith({ messages, reasoning: { effort: 'high' } });
   });
@@ -56,7 +59,7 @@ describe('withConnectorReasoningEffort', () => {
   it('asks for the effort on prompt when the call sets no reasoning', async () => {
     const { client, mocks } = createClient();
 
-    await withConnectorReasoningEffort(client, 'judge', connectors).prompt({ prompt, input: {} });
+    await withConnectorReasoningEffort(client, judge, connectors).prompt({ prompt, input: {} });
 
     expect(mocks.prompt).toHaveBeenCalledWith({ prompt, input: {}, reasoning: { effort: 'low' } });
   });
@@ -64,7 +67,7 @@ describe('withConnectorReasoningEffort', () => {
   it('asks for the effort on output when the call sets no reasoning', async () => {
     const { client, mocks } = createClient();
 
-    await withConnectorReasoningEffort(client, 'task', connectors).output({ id: 'o', input: 'hi' });
+    await withConnectorReasoningEffort(client, task, connectors).output({ id: 'o', input: 'hi' });
 
     expect(mocks.output).toHaveBeenCalledWith({
       id: 'o',
@@ -76,7 +79,7 @@ describe('withConnectorReasoningEffort', () => {
   it('overrides an effort the call sets with the connector effort', async () => {
     const { client, mocks } = createClient();
 
-    await withConnectorReasoningEffort(client, 'task', connectors).chatComplete({
+    await withConnectorReasoningEffort(client, task, connectors).chatComplete({
       messages,
       reasoning: { effort: 'none' },
     });
@@ -87,7 +90,7 @@ describe('withConnectorReasoningEffort', () => {
   it('keeps other reasoning fields a call sets next to the connector effort', async () => {
     const { client, mocks } = createClient();
 
-    await withConnectorReasoningEffort(client, 'task', connectors).chatComplete({
+    await withConnectorReasoningEffort(client, task, connectors).chatComplete({
       messages,
       reasoning: { exclude: true },
     });
@@ -101,8 +104,8 @@ describe('withConnectorReasoningEffort', () => {
   it('passes calls through untouched when the connector declares no effort', async () => {
     const { client, mocks } = createClient();
 
-    await withConnectorReasoningEffort(client, 'plain', connectors).chatComplete({ messages });
-    await withConnectorReasoningEffort(client, 'unknown', connectors).chatComplete({
+    await withConnectorReasoningEffort(client, plain, connectors).chatComplete({ messages });
+    await withConnectorReasoningEffort(client, undefined, connectors).chatComplete({
       messages,
       reasoning: { exclude: true },
     });
@@ -114,11 +117,62 @@ describe('withConnectorReasoningEffort', () => {
     });
   });
 
+  describe('task and judge sharing an endpoint id', () => {
+    // `createConnectorFixture` rewrites both ids to the `inferenceId`, so they collide.
+    const sharedTask = endpoint('shared', 'high');
+    const sharedJudgeUnset = endpoint('shared');
+    const sharedJudgeLow = endpoint('shared', 'low');
+
+    it('keeps the task effort when the judge comes first and has no effort', async () => {
+      const { client, mocks } = createClient();
+
+      await withConnectorReasoningEffort(client, sharedTask, [
+        sharedJudgeUnset,
+        sharedTask,
+      ]).chatComplete({ messages });
+
+      expect(mocks.chatComplete).toHaveBeenCalledWith({ messages, reasoning: { effort: 'high' } });
+    });
+
+    it('keeps the task effort when the judge comes first and has another effort', async () => {
+      const { client, mocks } = createClient();
+
+      await withConnectorReasoningEffort(client, sharedTask, [
+        sharedJudgeLow,
+        sharedTask,
+      ]).chatComplete({ messages });
+
+      expect(mocks.chatComplete).toHaveBeenCalledWith({ messages, reasoning: { effort: 'high' } });
+    });
+
+    it('keeps the judge effort when only the task has no effort', async () => {
+      const { client, mocks } = createClient();
+
+      await withConnectorReasoningEffort(client, sharedJudgeLow, [
+        sharedJudgeLow,
+        sharedTask,
+      ]).chatComplete({ messages });
+
+      expect(mocks.chatComplete).toHaveBeenCalledWith({ messages, reasoning: { effort: 'low' } });
+    });
+
+    it('sends no effort for a judge without one, even when the task has one', async () => {
+      const { client, mocks } = createClient();
+
+      await withConnectorReasoningEffort(client, sharedJudgeUnset, [
+        sharedJudgeUnset,
+        sharedTask,
+      ]).chatComplete({ messages });
+
+      expect(mocks.chatComplete).toHaveBeenCalledWith({ messages });
+    });
+  });
+
   describe('bindTo', () => {
     it('asks for the effort of the connector the client is rebound to', async () => {
       const { client, mocks, bound } = createClient();
 
-      const rebound = withConnectorReasoningEffort(client, 'task', connectors).bindTo({
+      const rebound = withConnectorReasoningEffort(client, task, connectors).bindTo({
         connectorId: 'judge',
       });
       await rebound.chatComplete({ messages });
@@ -138,7 +192,7 @@ describe('withConnectorReasoningEffort', () => {
     it('does not carry the default onto a connector that declares no effort', async () => {
       const { client, bound } = createClient();
 
-      const rebound = withConnectorReasoningEffort(client, 'task', connectors).bindTo({
+      const rebound = withConnectorReasoningEffort(client, task, connectors).bindTo({
         connectorId: 'plain',
       });
       await rebound.chatComplete({ messages });
@@ -151,7 +205,7 @@ describe('withConnectorReasoningEffort', () => {
       const reboundTwice = { chatComplete: jest.fn().mockResolvedValue({ content: 'twice' }) };
       bound.bindTo.mockReturnValue(reboundTwice);
 
-      const rebound = withConnectorReasoningEffort(client, 'task', connectors)
+      const rebound = withConnectorReasoningEffort(client, task, connectors)
         .bindTo({ connectorId: 'plain' })
         .bindTo({ connectorId: 'judge' });
       await rebound.chatComplete({ messages });
