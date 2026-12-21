@@ -24849,7 +24849,7 @@ paths:
                         type: string
                       - type: number
                       - type: boolean
-                  description: Values for `?name` placeholders in the query.
+                  description: Values for `?name` placeholders in the query. At most 100 entries, with keys of up to 256 characters and string values of up to 4096 characters.
                   type: object
                 query:
                   description: The ES|QL query to run. Its FROM decides which Elasticsearch indices are read (normally `ai-index-*`); the server adds the space filter and a row limit.
@@ -26032,7 +26032,7 @@ paths:
 
         Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
 
-        Returns a free-form text context block for an agent. The block describes the AI Index and its ES|QL target. It also includes up to 500 fields exposed by the backing indices, identifies which fields are semantic, provides knowledge item type and tag counts for the current space, and includes example ES|QL queries.
+        Returns a free-form text context block for an agent. The block describes the AI Index and its ES|QL target. It also includes up to 500 fields exposed by the backing indices, identifies which fields are semantic, provides counts for the top 20 knowledge item types and top 20 tags in the current space, and includes example ES|QL queries. The counts include only active, unexpired knowledge items. A field with different types across the backing indices has the type `conflict`.
 
         The API reads data as the current user. Elasticsearch index privileges limit which indices the current user can access. A caller who cannot read the backing indices gets a 403 response. When `user_id` is given, the counts are limited to documents with that `user_id` or no `user_id`.
 
