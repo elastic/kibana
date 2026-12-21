@@ -17,6 +17,9 @@ interface KeptFormUi {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
+/** Keys that name no question and would only reach the prototype chain of whatever reads the hints. */
+const UNSAFE_KEYS: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype']);
+
 /**
  * The layout hints a form can show, out of the `with.ui` of a step after templating. A template can
  * render a value the form rejects (a help text over the limit, a widget it does not ship), and the
@@ -24,12 +27,16 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
  */
 export const keepValidFormUi = (rendered: unknown): KeptFormUi => {
   if (!isRecord(rendered)) return { ui: undefined, dropped: ['ui'] };
-  const kept: Record<string, unknown> = {};
+  const keptEntries: Array<[string, unknown]> = [];
   const dropped: string[] = [];
   Object.entries(rendered).forEach(([key, value]) => {
-    if (FormUiSchema.safeParse({ [key]: value }).success) kept[key] = value;
-    else dropped.push(key);
+    if (!UNSAFE_KEYS.has(key) && FormUiSchema.safeParse({ [key]: value }).success) {
+      keptEntries.push([key, value]);
+    } else {
+      dropped.push(key);
+    }
   });
+  const kept = Object.fromEntries(keptEntries);
   // The limits on the whole (the number of fields) hold for what was kept, too.
   if (!FormUiSchema.safeParse(kept).success) return { ui: undefined, dropped: ['ui'] };
   return { ui: kept, dropped };

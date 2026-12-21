@@ -155,12 +155,10 @@ export const ResumeExecutionModal: React.FC<ResumeExecutionModalProps> = ({
     return z.toJSONSchema(schema, { target: 'draft-7' });
   }, [initialcontextOverride?.rawJsonSchema, initialcontextOverride?.schema]);
 
-  const mountedOnce = useRef(false);
+  // Runs on every mount: the form view unmounts the editor, and the next one gets a new model
+  // whose URI the schema has to match.
   const handleMount = useCallback(
     (editor: monaco.editor.IStandaloneCodeEditor) => {
-      if (mountedOnce.current) return;
-      mountedOnce.current = true;
-
       try {
         const currentModel = editor.getModel();
         jsonDefaults.setDiagnosticsOptions({
@@ -182,7 +180,11 @@ export const ResumeExecutionModal: React.FC<ResumeExecutionModalProps> = ({
     [jsonSchema]
   );
 
+  // Which view holds an answer the other has not seen yet; an untouched view never overwrites one.
+  const unsyncedView = useRef<ResumeView | undefined>(undefined);
+
   const handleInputChange = useCallback((value: string) => {
+    unsyncedView.current = 'json';
     setInputsJson(value);
   }, []);
 
@@ -208,13 +210,21 @@ export const ResumeExecutionModal: React.FC<ResumeExecutionModalProps> = ({
     }
   }, [inputsJson]);
 
-  // The two views hold one answer: what was typed in one is what the other opens with.
+  const handleFormChange = useCallback((values: Record<string, unknown>) => {
+    unsyncedView.current = 'form';
+    setFormData(values);
+  }, []);
+
+  // The two views hold one answer: what was typed in one is what the other opens with. A view
+  // nobody typed in keeps what it had, so the JSON sample survives a look at the form.
   const handleViewChange = useCallback(
     (next: ResumeView) => {
-      if (next === 'json') {
+      if (next === 'json' && unsyncedView.current === 'form') {
         setInputsJson(JSON.stringify(formData, null, 2));
-      } else if (jsonAsObject) {
+        unsyncedView.current = undefined;
+      } else if (next === 'form' && unsyncedView.current === 'json' && jsonAsObject) {
         setFormData(jsonAsObject);
+        unsyncedView.current = undefined;
       }
       setView(next);
     },
@@ -300,7 +310,7 @@ export const ResumeExecutionModal: React.FC<ResumeExecutionModalProps> = ({
                 schema={formSchema}
                 ui={form?.ui}
                 formData={formData}
-                onChange={setFormData}
+                onChange={handleFormChange}
                 onSubmit={handleFormSubmit}
                 formId={formId}
                 hideSubmit

@@ -270,11 +270,10 @@ export const formToDefinition = (
     named.flatMap((field) => (field.ui ? [[field.name.trim(), field.ui] as const] : []))
   );
   const kept = Object.fromEntries(
-    Object.entries(previousUi ?? {}).filter(
-      ([key]) => key === 'ui:order' || key === 'ui:submitButtonOptions'
-    )
+    Object.entries(previousUi ?? {}).filter(([key]) => key === 'ui:submitButtonOptions')
   );
-  const order = previousUi?.['ui:order'] !== undefined;
+  // An order of no questions orders nothing: it goes with the last question.
+  const order = previousUi?.['ui:order'] !== undefined && named.length > 0;
   const ui = {
     ...kept,
     ...(order ? { 'ui:order': named.map((field) => field.name.trim()) } : {}),

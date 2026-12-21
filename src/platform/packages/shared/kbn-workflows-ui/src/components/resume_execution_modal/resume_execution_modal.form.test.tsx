@@ -112,6 +112,20 @@ describe('ResumeExecutionModal as a form', () => {
     expect(onSubmit).toHaveBeenCalledWith({ stepInputs: { note: 'Second', urgent: true } });
   });
 
+  it('keeps the JSON sample when the form was only looked at', () => {
+    renderModal({
+      initialcontextOverride: {
+        stepContext: { inputs: { note: 'sample' } },
+        schema: z.object({ note: z.string() }),
+        rawJsonSchema,
+      },
+    });
+    fireEvent.click(screen.getByTestId('workflowResumeViewJson'));
+
+    const editor = screen.getByTestId('workflow-resume-json-editor') as HTMLTextAreaElement;
+    expect(JSON.parse(editor.value)).toEqual({ inputs: { note: 'sample' } });
+  });
+
   it('keeps the form view out of reach while the JSON is not an object', () => {
     renderModal();
     fireEvent.click(screen.getByTestId('workflowResumeViewJson'));

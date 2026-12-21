@@ -7,7 +7,7 @@
 
 import { EuiButtonEmpty, EuiFormRow, EuiPanel, EuiText } from '@elastic/eui';
 import { isEqual } from 'lodash';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { i18n } from '@kbn/i18n';
 import {
   definitionToForm,
@@ -61,7 +61,7 @@ export const FormQuestionsField = ({
   onEditJson,
   'data-test-subj': dataTestSubj,
 }: FormQuestionsFieldProps) => {
-  const editable = isFormEditable(schema, ui);
+  const editable = useMemo(() => isFormEditable(schema, ui), [schema, ui]);
   const [fields, setFields] = useState<SchemaPropertyField[]>(() => toFields(schema, ui));
   // The step's `ui` as it is now: what a write keeps of it (an order, the submit text).
   const uiRef = useRef(ui);

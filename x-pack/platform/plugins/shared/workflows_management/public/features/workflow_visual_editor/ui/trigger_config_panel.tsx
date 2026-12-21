@@ -140,7 +140,8 @@ const writeFormTrigger = (
 ): string => {
   const doc = parseDocument(fragment);
   const { contents } = doc;
-  if (!isMap(contents)) return fragment;
+  // A document with errors cannot be stringified, so there is nothing to write back into.
+  if (doc.errors.length > 0 || !isMap(contents)) return fragment;
   Object.entries(patch).forEach(([key, value]) => {
     if (value === undefined || (key === 'description' && value === '')) contents.delete(key);
     else doc.set(key, doc.createNode(value));

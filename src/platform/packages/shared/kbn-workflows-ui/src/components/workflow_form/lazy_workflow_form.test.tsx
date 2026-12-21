@@ -18,7 +18,9 @@ describe('WorkflowForm', () => {
     render(
       <I18nProvider>
         <WorkflowForm
-          schema={{ properties: { severity: { type: 'string', title: 'Severity' } } } as FormInputs}
+          schema={
+            { properties: { severity: { type: 'string', title: 'Severity' } } } satisfies FormInputs
+          }
           formData={{}}
           onChange={jest.fn()}
         />

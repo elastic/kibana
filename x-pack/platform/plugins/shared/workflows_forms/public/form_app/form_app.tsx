@@ -19,8 +19,6 @@ import {
 } from '@elastic/eui';
 import { css } from '@emotion/react';
 import type { UseEuiTheme } from '@elastic/eui';
-// The package entry also exports `getTestRegistry`, which imports `@rjsf/validator-ajv8`. Ajv
-// compiles schemas with `new Function`, so the form imports the form component alone.
 import type { ErrorSchema } from '@rjsf/utils';
 import React, { useCallback, useEffect, useState } from 'react';
 import ReactDOM from 'react-dom';

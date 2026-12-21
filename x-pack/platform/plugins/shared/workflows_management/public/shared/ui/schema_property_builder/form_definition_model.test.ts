@@ -103,6 +103,13 @@ describe('form definition model', () => {
       expect(roundTrip(schema)).toEqual({ schema, ui: undefined });
     });
 
+    it('leaves no empty ui:order behind when the last question is gone', () => {
+      expect(formToDefinition([], { 'ui:order': ['a'] })).toEqual({
+        schema: undefined,
+        ui: undefined,
+      });
+    });
+
     it('reorders ui:order along with the questions, and only when it was there', () => {
       const schema = {
         type: 'object',
