@@ -188,12 +188,20 @@ describe('findKiConnections', () => {
     expect(connections.map(({ relationship: { id } }) => id)).toEqual(['rel-3']);
   });
 
-  it('skips documents that are not relationships or have no other end', async () => {
+  it('skips documents that are not relationships or do not link the KI at a relates_to end', async () => {
     queue([
       single(supplies(1, { type: 'memory.fact' })),
       single({ ...supplies(2), attributes: {} }),
       single({ ...supplies(3), references: [{ uri: 'ki://entity-a', relation: 'relates_to' }] }),
       single({ ...supplies(4), references: [{ uri: 'ki://entity-4', relation: 'derived_from' }] }),
+      single({
+        ...relationship({ id: 'rel-5', from: 'entity-b', relation: 'supplies', to: 'entity-c' }),
+        references: [
+          { uri: 'ki://entity-b', relation: 'relates_to' },
+          { uri: 'ki://entity-c', relation: 'relates_to' },
+          { uri: 'ki://entity-a', relation: 'derived_from' },
+        ],
+      }),
     ]);
 
     expect(await find()).toEqual({ connections: [], truncated: false });

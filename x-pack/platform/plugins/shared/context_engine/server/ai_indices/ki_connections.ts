@@ -107,12 +107,19 @@ const isCurrent = (document: KiDocument | undefined, spaceId: string): document 
   readKiDocumentLifecycleStatus(document) !== 'deleted' &&
   isKiDocumentVisible(document, spaceId);
 
-/** The id of the end that is not `kiId`, from the relationship's `relates_to` references. */
-const otherEndId = (document: KiDocument, kiId: string): string | undefined =>
-  document.references
-    ?.filter(({ relation }) => relation === 'relates_to')
-    .map(({ uri }) => (uri === undefined ? undefined : kiIdFromUri(uri)))
-    .find((id) => id !== undefined && id !== kiId);
+const endIds = (document: KiDocument): string[] =>
+  (document.references ?? []).flatMap(({ uri, relation }) =>
+    relation === 'relates_to' && uri !== undefined ? (kiIdFromUri(uri) ?? []) : []
+  );
+
+/**
+ * The id of the other `relates_to` end of a relationship whose one end is `kiId`. The search matches
+ * `references.uri` under any relation, so a relationship `derived_from` the KI is not a link to it.
+ */
+const otherEndId = (document: KiDocument, kiId: string): string | undefined => {
+  const ends = endIds(document);
+  return ends.includes(kiId) ? ends.find((id) => id !== kiId) : undefined;
+};
 
 const linkOf = (document: KiDocument, kiId: string): RelationshipLink | undefined => {
   const relation = document.attributes?.[RELATIONSHIP_RELATION_ATTRIBUTE];
