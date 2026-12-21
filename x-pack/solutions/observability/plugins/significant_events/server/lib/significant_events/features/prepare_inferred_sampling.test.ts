@@ -143,6 +143,7 @@ describe('prepareInferredSampling', () => {
       documents: Array.from({ length: 100 }, (_, index) => ({
         _index: 'logs.test-default',
         _id: `doc-${index}`,
+        patternId: `pattern-${index}`,
         _source: { message: 'x'.repeat(40_000) },
       })),
       totalFilters: 0,
@@ -150,9 +151,19 @@ describe('prepareInferredSampling', () => {
       hasFilteredDocuments: false,
     });
 
-    const result = await prepareInferredSampling(createParams(kiClient));
+    const result = await prepareInferredSampling({
+      ...createParams(kiClient),
+      history: { docIds: ['earlier'], patternIds: ['seen'] },
+    });
 
     expect(result.documents.length).toBeLessThan(100);
+    expect(fetchSampleDocumentsMock).toHaveBeenCalledWith(
+      expect.objectContaining({ seenDocIds: ['earlier'], seenPatternIds: new Set(['seen']) })
+    );
+    expect(result.history).toEqual({
+      docIds: ['earlier', ...result.docIds],
+      patternIds: ['seen', ...result.docIds.map((id) => id.replace('doc-', 'pattern-'))],
+    });
     expect(Buffer.byteLength(JSON.stringify(result.documents), 'utf8')).toBeLessThanOrEqual(
       MAX_INFERENCE_DOCUMENTS_BYTES
     );

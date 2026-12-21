@@ -10,6 +10,7 @@ import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
 import type { Logger } from '@kbn/logging';
 import {
   getDiverseSampleDocuments,
+  getPatternId,
   selectEntityBalancedWindow,
   selectStratifiedWindow,
 } from './get_diverse_sample_documents';
@@ -502,6 +503,50 @@ describe('selectEntityBalancedWindow', () => {
     );
   const rows = makeRows({ chatty: 30, cart: 2, checkout: 1 });
   const groups = (window: Array<{ group?: string | null }>) => window.map(({ group }) => group);
+
+  it('advances only past consumed backfill', () => {
+    const candidates = makeRows({ a: 10, b: 10, c: 10, d: 10 });
+    const seenPatternIds = new Set<string>();
+    const lengths = [8, 16, 8, 8, 8].map((budget, pass) => {
+      const window = selectEntityBalancedWindow(candidates, {
+        iteration: pass + 1,
+        size: 8,
+        backfillSize: pass === 0 ? 0 : 8,
+        seenPatternIds,
+      });
+      const emitted = window.slice(0, budget);
+      emitted.forEach((row) => seenPatternIds.add(getPatternId(row)));
+      return emitted.length;
+    });
+    expect(lengths).toEqual([8, 16, 8, 8, 0]);
+    expect(seenPatternIds.size).toBe(candidates.length);
+  });
+
+  it('finishes the round before backfilling a chatty entity', () => {
+    const candidates = makeRows({ a: 10, b: 1, c: 1, d: 1 });
+    const first = selectEntityBalancedWindow(candidates, { iteration: 1, size: 1 });
+    const next = selectEntityBalancedWindow(candidates, {
+      iteration: 2,
+      size: 1,
+      backfillSize: 2,
+      seenPatternIds: new Set(first.map(getPatternId)),
+    });
+    expect(groups([...first, ...next]).sort()).toEqual(['a', 'b', 'c', 'd']);
+  });
+
+  it('picks rare patterns first without repeating them when counts or samples change', () => {
+    const candidates = makeRows({ a: 2, b: 2 }).map((row, i) => ({
+      ...row,
+      count: i % 2 ? 1 : 100,
+    }));
+    const first = selectEntityBalancedWindow(candidates, { iteration: 1, size: 2 });
+    expect(first.map((row) => row.count)).toEqual([1, 1]);
+    const next = selectEntityBalancedWindow(
+      candidates.map((row) => ({ ...row, sample: `${row.sample}-new`, count: row.count + 1 })),
+      { iteration: 2, size: 2, seenPatternIds: new Set(first.map(getPatternId)) }
+    );
+    expect(next.map((row) => row.pattern).sort()).toEqual(['a-p0', 'b-p0']);
+  });
 
   it('deals round-robin across entities without reusing patterns', () => {
     const window = selectEntityBalancedWindow(rows, { iteration: 1, size: 5 });

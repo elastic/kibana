@@ -23,6 +23,7 @@ import {
   type CategorizeWithSampleRow,
 } from '@kbn/ai-tools';
 import { countBy, get, uniq, uniqBy } from 'lodash';
+import objectHash from 'object-hash';
 
 const MESSAGE_FIELD_CANDIDATES = ['message', 'body.text'];
 const MAX_DOCS_TO_SAMPLE = 100_000;
@@ -30,8 +31,9 @@ const MAX_DOCS_TO_SAMPLE = 100_000;
 const SOURCE_FETCH_PER_VALUE = 10;
 const ENTITY_FIELD_TYPES = new Set(['keyword', 'text']);
 const ENTITY_COLUMN = '__entity';
-// Backfill slices from the far half, never the first patterns reserved for the window.
-const WINDOW_TURNS_PER_ENTITY = 4;
+
+export const getPatternId = ({ group, pattern }: CategorizeWithSampleRow): string =>
+  objectHash([group, pattern]);
 
 interface Representative {
   sample: string;
@@ -49,6 +51,7 @@ interface GetDiverseSampleDocumentsOptions {
   iteration: number;
   size?: number;
   backfillSize?: number;
+  seenPatternIds?: ReadonlySet<string>;
   entityFields?: CategorizeGroupField[];
   logger: Logger;
   signal?: AbortSignal;
@@ -61,11 +64,14 @@ export async function getDiverseSampleDocuments({
   end,
   size = 100,
   backfillSize = 0,
+  seenPatternIds,
   entityFields = [],
   iteration,
   logger,
   signal,
-}: GetDiverseSampleDocumentsOptions): Promise<{ hits: Array<SearchHit<Record<string, unknown>>> }> {
+}: GetDiverseSampleDocumentsOptions): Promise<{
+  hits: Array<SearchHit<Record<string, unknown>> & { patternId?: string }>;
+}> {
   const indices = Array.isArray(index) ? index : [index];
 
   // Nothing to categorize in the early returns; the caller's random sampling arm backfills them.
@@ -101,16 +107,17 @@ export async function getDiverseSampleDocuments({
   });
 
   const isBalanced = new Set(groupedRows.map((row) => row.group)).size > 1;
-  const window: Representative[] = isBalanced
-    ? selectEntityBalancedWindow(groupedRows, { iteration, size, backfillSize })
-    : selectStratifiedWindow(groupedRows, { iteration, size: size + backfillSize }).map(
-        ({ sample }) => ({ sample })
-      );
+  const window = isBalanced
+    ? selectEntityBalancedWindow(groupedRows, { iteration, size, backfillSize, seenPatternIds })
+    : selectStratifiedWindow(groupedRows, { iteration, size: size + backfillSize }).map((row) => ({
+        ...row,
+        group: undefined,
+      }));
 
   // Skip symbol-only values: MATCH_PHRASE analyzes the string and matches nothing when it tokenizes to zero terms.
   const representatives = uniqBy(
     window.filter(({ sample }) => /[\p{L}\p{N}]/u.test(sample)),
-    representativeKey
+    (row) => representativeKey(row)
   );
 
   if (representatives.length === 0) {
@@ -129,7 +136,12 @@ export async function getDiverseSampleDocuments({
 
   const hits = representatives.flatMap((representative) => {
     const hit = keyToHit.get(representativeKey(representative));
-    return hit ? [hit] : [];
+    if (!hit) {
+      return [];
+    }
+    return isBalanced && seenPatternIds
+      ? [{ ...hit, patternId: getPatternId(representative) }]
+      : [hit];
   });
 
   if (isBalanced) {
@@ -195,38 +207,57 @@ export const selectStratifiedWindow = (
   return window;
 };
 
-/** Round-robin deal across entities; iterations slice the deal without reusing patterns. */
 export const selectEntityBalancedWindow = (
   rows: CategorizeWithSampleRow[],
-  { iteration, size, backfillSize = 0 }: { iteration: number; size: number; backfillSize?: number }
+  {
+    iteration,
+    size,
+    backfillSize = 0,
+    seenPatternIds,
+  }: {
+    iteration: number;
+    size: number;
+    backfillSize?: number;
+    seenPatternIds?: ReadonlySet<string>;
+  }
 ): CategorizeWithSampleRow[] => {
   const byHash = (a: string, b: string) => hashPattern(a) - hashPattern(b) || a.localeCompare(b);
 
   const patternsByEntity = new Map<string | null, CategorizeWithSampleRow[]>();
   for (const row of rows) {
     const entity = row.group ?? null;
-    patternsByEntity.set(entity, [...(patternsByEntity.get(entity) ?? []), row]);
+    const patterns = patternsByEntity.get(entity);
+    if (patterns) {
+      patterns.push(row);
+    } else {
+      patternsByEntity.set(entity, [row]);
+    }
   }
   // Documents naming no entity go last in a round.
   const entities = [...patternsByEntity.entries()]
     .sort(([a], [b]) => Number(a === null) - Number(b === null) || byHash(a ?? '', b ?? ''))
-    .map(([, patterns]) => patterns.sort((a, b) => byHash(a.pattern, b.pattern)));
+    // Random sampling already favors frequent patterns.
+    .map(([, patterns]) =>
+      patterns.sort((a, b) => a.count - b.count || byHash(a.pattern, b.pattern))
+    );
 
-  const pass = Math.max(0, iteration - 1);
   const deal = dealRoundRobin(entities);
-  const dealt = new Set(deal.slice(0, (pass + 1) * size));
-  const backfillDeal = dealRoundRobin(
-    entities.map((patterns) =>
-      patterns.slice(Math.max(WINDOW_TURNS_PER_ENTITY, Math.ceil(patterns.length / 2))).reverse()
-    )
-  );
-
-  return [
-    ...deal.slice(pass * size, (pass + 1) * size),
-    ...backfillDeal
-      .slice(pass * backfillSize, (pass + 1) * backfillSize)
-      .filter((row) => !dealt.has(row)),
-  ];
+  const limit = size + backfillSize;
+  if (!seenPatternIds) {
+    const offset = Math.max(0, iteration - 1) * limit;
+    return deal.slice(offset, offset + limit);
+  }
+  // Filtering before the deal would restart an unfinished round.
+  const window: CategorizeWithSampleRow[] = [];
+  for (const row of deal) {
+    if (window.length >= limit) {
+      break;
+    }
+    if (!seenPatternIds.has(getPatternId(row))) {
+      window.push(row);
+    }
+  }
+  return window;
 };
 
 const dealRoundRobin = <T>(hands: T[][]): T[] => {
