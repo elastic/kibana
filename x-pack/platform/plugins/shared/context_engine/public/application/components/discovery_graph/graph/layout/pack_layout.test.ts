@@ -14,7 +14,7 @@ import {
   WORLD_SIZE,
 } from '../../constants';
 import { getNodeId } from '../../helpers';
-import type { DiscoveryNode } from '../../types';
+import type { DiscoveryNode, KiNode, TypeNode } from '../../types';
 import { packKiLayout, packTypeLayout } from './pack_layout';
 
 const factType = (name: string, count: number) => ({
@@ -51,7 +51,9 @@ const siblingsOverlap = (nodes: readonly DiscoveryNode[]): boolean => {
   return false;
 };
 
-const minDotSeparationGap = (nodes: readonly DiscoveryNode[]): number => {
+const isTypeNode = (node: DiscoveryNode): node is TypeNode => node.level === 'type';
+
+const minDotSeparationGap = (nodes: readonly KiNode[]): number => {
   let minGap = Number.POSITIVE_INFINITY;
   for (let i = 0; i < nodes.length; i++) {
     for (let j = i + 1; j < nodes.length; j++) {
@@ -183,7 +185,7 @@ describe('packTypeLayout', () => {
 describe('packKiLayout', () => {
   const typeLayout = packTypeLayout([factType('query', 8)]);
   const typeNode = typeLayout.byId.get(getNodeId('type', `${FACT_TYPE_PREFIX}query`));
-  if (typeNode === undefined) {
+  if (typeNode === undefined || !isTypeNode(typeNode)) {
     throw new Error('expected fact query type node');
   }
 
@@ -204,6 +206,7 @@ describe('packKiLayout', () => {
       expect(ki.level).toBe('ki');
       expect(ki.groupId).toBe('fact');
       expect(ki.dotR).toBe(expectedDotR);
+      expect(mockKis.map(({ id, index }) => ({ id, index }))).toContainEqual(ki.ki);
       const dist = Math.hypot(ki.cx - typeNode.cx, ki.cy - typeNode.cy);
       expect(dist + (ki.dotR ?? 0)).toBeLessThanOrEqual(kiPackRadius + FLOAT_EPSILON);
     }

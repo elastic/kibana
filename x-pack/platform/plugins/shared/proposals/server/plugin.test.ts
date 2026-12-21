@@ -9,6 +9,7 @@ import { DEFAULT_APP_CATEGORIES } from '@kbn/core/server';
 import { coreMock } from '@kbn/core/server/mocks';
 import { loggerMock } from '@kbn/logging-mocks';
 import {
+  AbortProposalStepId,
   CheckDecidePrivilegesStepId,
   CloneProposalStepId,
   CreateProposalStepId,
@@ -177,6 +178,7 @@ describe('ProposalsPlugin', () => {
       expect(registeredIds).toEqual([
         CreateProposalStepId,
         UpdateProposalStepId,
+        AbortProposalStepId,
         SettleIncompleteProposalStepId,
         CheckDecidePrivilegesStepId,
         GetProposalStepId,

@@ -611,6 +611,7 @@ export const EpisodesTable = ({
                 application: services.application,
                 data: services.data,
                 http: services.http,
+                notifications: services.notifications,
                 expressions: services.expressions,
                 userProfile: services.userProfile,
                 spaces: services.spaces,
