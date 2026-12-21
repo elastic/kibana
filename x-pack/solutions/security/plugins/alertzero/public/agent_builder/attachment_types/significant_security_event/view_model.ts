@@ -124,7 +124,7 @@ const SUSPECTED_HIT_NOTE = i18n.translate(
 /** An attack read settles as a Suspected hit, so it never needs a "Needs review" note. */
 type NeedsReviewReasonCode = Exclude<HuntUnlinkedMatchValidation['reason_code'], 'attack'>;
 
-/** Why a match is still "Needs review" after a model's read. None of them clears it. */
+/** Why a match is still "Needs review" after a model's read. */
 const NEEDS_REVIEW_NOTES: Record<NeedsReviewReasonCode, string> = {
   not_validated: i18n.translate(
     'xpack.alertzero.agentBuilder.attachments.sse.needsReviewNotValidated',
@@ -190,7 +190,7 @@ export interface SseUnconfirmedView {
   status: 'suspected' | 'needs_review';
   /** One sentence on what a model made of the rows, absent when no model looked at them. */
   note?: string;
-  /** The model's own words, on a Suspected hit only. The card is the one surface that shows them. */
+  /** The model's own words, on a Suspected hit only. */
   reason?: string;
 }
 

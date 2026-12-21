@@ -289,10 +289,9 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /**
- * Pre-rename keys for the same two values. An `unlinked_match` whose rows and validation both
- * fail to parse is dropped, not the finding, and either one alone is dropped without the other.
- * An `inconclusive_reason` this build does not name stays on the execution: `huntResultSchema`
- * accepts any bounded string there so a later reason does not skip the card.
+ * Pre-rename keys for the same two values. An `unlinked_match` that does not parse is dropped,
+ * not the finding. An `inconclusive_reason` this build does not name stays on the execution:
+ * `huntResultSchema` accepts any bounded string there so a later reason does not skip the card.
  */
 const migrateBehavior = (value: unknown): unknown => {
   if (!isRecord(value)) {

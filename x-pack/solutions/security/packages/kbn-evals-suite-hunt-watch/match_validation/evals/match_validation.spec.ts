@@ -31,9 +31,8 @@ import type {
 } from '../../src/match_validation/types';
 
 // Runs the shipped Behavior Hunt match validator and outcome rules on labeled matches. The bars
-// assert only on GPT-6 Sol, five runs per case, on the built-in dataset. Their baselines are the
-// match validator experiment's GPT-6 Sol run of 2026-12-14 (rows only, five runs per case), and
-// each bar prints its own. Any other model, run count or dataset file reports the bars instead.
+// assert only on GPT-6 Sol, five runs per case, on the built-in dataset; any other model, run
+// count or dataset file reports them instead.
 
 const RUNS_PER_CASE = Number(process.env.HUNT_MATCH_VALIDATOR_RUNS) || MATCH_BAR_RUNS_PER_CASE;
 const OUT_DIR = process.env.HUNT_MATCH_VALIDATOR_OUT;

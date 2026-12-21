@@ -52,7 +52,7 @@ export interface MatchValidationExample {
 /** `transport` is a 429, a 5xx or a timeout. `other` is any other error, a schema or parse failure among them. */
 export type MatchFailure = 'transport' | 'other';
 
-/** One call to the model. `latency_ms` is how long the call took. */
+/** One call to the model. */
 export type MatchAttempt =
   | ({
       ok: true;

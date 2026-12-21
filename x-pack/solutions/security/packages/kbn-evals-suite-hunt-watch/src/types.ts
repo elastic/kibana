@@ -66,9 +66,8 @@ export interface HuntReportExpectation {
   /** Whether a schema-valid SSE attachment is expected on the Investigation. */
   sseAttachment: boolean;
   /**
-   * The outcomes a Behavior Hunt match nothing ties to the report may take: a "Needs review"
-   * finding at low or a Suspected hit at the model's severity, each with one pending
-   * recommendation and no action. `none` pins that no match is flagged. Omit it where the match
+   * The outcomes a Behavior Hunt match nothing ties to the report may take, each with one pending
+   * no-action recommendation; `none` pins that no match is flagged. Omit it where the match
    * depends on the subject model's query.
    */
   matchOutcome?: 'none' | HuntMatchOutcome[];

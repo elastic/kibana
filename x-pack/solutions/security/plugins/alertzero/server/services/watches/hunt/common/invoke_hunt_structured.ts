@@ -39,11 +39,10 @@ const invokeMessages = async <T>(
 /**
  * One structured Hunt completion.
  *
- * A template-required connector gets `template` and an empty message, and
- * throws when no template is given. Every other connector keeps `prompt` on
- * the LangChain structured-output path. When the gateway rejects the template
- * and `messagesFallback` accepts messages, that model runs the prompt instead
- * of failing the sweep. `signal` aborts the call on either path.
+ * A template-required connector gets `template` and an empty message. Every
+ * other connector keeps `prompt` on the LangChain structured-output path.
+ * When the gateway rejects the template and `messagesFallback` accepts
+ * messages, that model runs the prompt instead of failing the sweep.
  */
 export const invokeHuntStructured = async <T>({
   model,

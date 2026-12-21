@@ -309,7 +309,6 @@ const describeMatchHosts = ({ hosts = [] }: UnconfirmedMatch): string => {
   return ` on ${named}${rest > 0 ? ` and ${pluralize(rest, 'more host')}` : ''}`;
 };
 
-/** The outcome and severity only: the model's reason never reaches a Proposal. */
 const describeMatchOutcome = ({ suspectedSeverity }: UnconfirmedMatch): string =>
   suspectedSeverity ? `Suspected hit, ${suspectedSeverity}` : 'Needs review';
 

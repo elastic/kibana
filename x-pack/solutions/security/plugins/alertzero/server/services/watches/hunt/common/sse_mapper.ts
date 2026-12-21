@@ -18,8 +18,7 @@
  * coordinator's own recommendations; every other `maps_to_proposal` field
  * stays unset until packaging mints.
  *
- * `buildUnconfirmedSseData` returns the unconfirmed entries ("Needs review" or "Suspected hit"),
- * attached only on a run that retires the report.
+ * `buildUnconfirmedSseData` returns the unconfirmed entries, attached only on a run that retires the report.
  */
 
 import { createHash } from 'crypto';
@@ -1101,10 +1100,7 @@ export const buildSseData = (
   );
 };
 
-/**
- * A "Needs review" finding is low whatever the report's extraction said about the technique. Only
- * a Suspected hit takes another, the severity the model gave.
- */
+/** A "Needs review" finding is low whatever the extraction said; a Suspected hit takes the model's severity. */
 const UNCONFIRMED_SEVERITY: SeverityLevel = 'low';
 /** Stands in for the extraction confidence, which is not evidence about these rows. */
 const UNCONFIRMED_CONFIDENCE = 0.3;

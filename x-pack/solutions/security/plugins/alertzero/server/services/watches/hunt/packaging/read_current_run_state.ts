@@ -141,7 +141,6 @@ export const readUnconfirmedFindings = (args: {
     }
     const names = sse.entities.filter((e) => e.field === 'host.name').map((e) => e.value);
     const read = findings[techniqueId];
-    // Outcome and severity only: the model's reason never leaves the finding.
     const validation = sse.hunt_result ? findingMatchValidation(sse.hunt_result) : undefined;
     const suspectedSeverity =
       validation?.outcome === 'suspected' ? validation.severity : read?.suspectedSeverity;

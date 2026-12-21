@@ -536,10 +536,7 @@ const matchFindingProblem = (
   return severity === want ? undefined : `${label} severity ${severity}, report ${want}`;
 };
 
-/**
- * A match flagged for review: each finding an outcome the row accepts ("Needs review" at low, or a
- * Suspected hit at the model's severity) and one pending no-action recommendation.
- */
+/** A match flagged for review: findings in an outcome the row accepts and one pending no-action recommendation. */
 export const scoreNeedsReview = (expected: HuntExpected, artifacts: HuntArtifacts): CodeScore =>
   reportScores(
     expected,

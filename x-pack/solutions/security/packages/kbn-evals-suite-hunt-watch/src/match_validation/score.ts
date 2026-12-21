@@ -73,7 +73,6 @@ export interface CaseScore {
   outcomes: Record<MatchOutcomeName, number>;
   /** Runs whose outcome is one the case expects. */
   outcome_allowed: number;
-  /** The severity of each run that ended suspected. */
   suspected_severities: MatchSeverity[];
   /** Runs whose first call was slower than the hunt allows a call. */
   slow_runs: number;
@@ -155,7 +154,6 @@ export interface MatchSummary {
     runs: number;
     escalated_runs: number;
     inconclusive_runs: number;
-    /** Cases escalated in at least one run. */
     cases_escalated_once: number;
     suspected_runs: number;
   };
@@ -165,7 +163,6 @@ export interface MatchSummary {
     caught_runs: number;
     inconclusive_runs: number;
     dismissed_runs: number;
-    /** Cases dismissed as not_important in at least one run. */
     cases_dismissed_once: number;
     suspected_runs: number;
   };
