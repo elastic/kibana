@@ -39,6 +39,17 @@ describe('sessionsTrendQuery', () => {
     );
   });
 
+  it('counts the views of the page with a page filter, not the HTTP request spans', () => {
+    const query = sessionsTrendQuery({
+      serviceName: 'shop',
+      indices: LOCAL_INDICES,
+      filters: { pageUrl: [{ value: '/cart', exclude: false }] },
+    });
+
+    expect(query).toContain('| WHERE (event_name == "browser.navigation_timing"');
+    expect(query.indexOf('| WHERE (event_name')).toBeLessThan(query.indexOf('| EVAL session_id'));
+  });
+
   it('keeps one environment', () => {
     expect(
       sessionsTrendQuery({ serviceName: 'shop', indices: LOCAL_INDICES, environment: 'production' })

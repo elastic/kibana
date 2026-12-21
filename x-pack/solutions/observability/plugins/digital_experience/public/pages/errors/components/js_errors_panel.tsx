@@ -25,6 +25,7 @@ import { ERROR_GROUPS_ROWS } from '../../../../common/top_rows';
 import type { OverviewFilters } from '../../../../common/overview_filters';
 import type { ApplicationErrorsResponse, JsErrorGroup } from '../../../../common/types/errors';
 import { DataPanel } from '../../../components/data_panel';
+import { usePageFilterNote, withNote } from '../../../components/page_filter_support';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS, ERRORS_EBT_ELEMENTS } from '../../../ebt_constants';
 import { useFormatters } from '../../../hooks/use_formatters';
 import type { QueryParamState } from '../../../hooks/use_query_param';
@@ -174,6 +175,7 @@ const JsErrorsTable = React.memo(function JsErrorsTable({
 }: JsErrorsPanelProps & { setHighlighted: (fingerprint?: string) => void }) {
   const { formatNumber, formatDate, formatKpiPercent } = useFormatters();
   const { canManageRules } = useCreateAlert();
+  const pageFilterNote = usePageFilterNote('topErrors');
   // The fingerprint identifies a group across responses, whose latest stack trace changes.
   const [localFingerprint, setLocalFingerprint] = useState<string>();
   const { value: selectedFingerprint, setValue: setSelectedFingerprint } = selection ?? {
@@ -385,7 +387,10 @@ const JsErrorsTable = React.memo(function JsErrorsTable({
       )}
       <DataPanel
         title={isCompact ? TOP_TITLE : TITLE}
-        subtitle={isCompact ? compactSubtitle : hasMoreErrors ? TRUNCATED_SUBTITLE : undefined}
+        subtitle={withNote(
+          isCompact ? compactSubtitle : hasMoreErrors ? TRUNCATED_SUBTITLE : undefined,
+          pageFilterNote
+        )}
         actions={
           summary ? (
             <EuiText size="xs" color="subdued">

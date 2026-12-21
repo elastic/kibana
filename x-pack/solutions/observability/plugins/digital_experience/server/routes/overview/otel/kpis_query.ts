@@ -22,6 +22,7 @@ import {
   esqlLogConditions,
   esqlFilterEvals,
   esqlPageLoadConditions,
+  esqlPageViewCondition,
 } from '../../../../common/overview_filters_esql';
 import {
   HTTP_REQUEST_CONDITIONS,
@@ -123,18 +124,44 @@ export const overviewKpisQuery = (
  * The counts of the same documents per session rate. The route adds them up with each standing for
  * `1 / rate` times as many, as a session is sampled in as a whole and keeps its rate: the sessions
  * of a rate are distinct sessions of that rate, and a count over all of them needs the rates apart.
+ *
+ * With a page filter, the sessions are those that viewed the page (`esqlPageViewCondition`), not
+ * every session with an event: the HTTP request spans carry no page, and the URL text narrows page
+ * loads only. A session is then counted once as a whole, with an error of any kind it had.
  */
 export const overviewKpiCountsQuery = (
   filters: OverviewFilters,
   indices: DigitalExperienceIndices
 ): ComposerQuery => {
+  const pageView = esqlPageViewCondition(filters);
+  const counts = [
+    'page_loads = COUNT(*) WHERE is_page_load',
+    `js_errors = COUNT(*) WHERE ${IS_JS_ERROR}`,
+    `http_requests = COUNT(*) WHERE ${HTTP_REQUEST_CONDITIONS.http_request_count}`,
+    'failed_http_requests = COUNT(*) WHERE is_failed_request',
+  ];
+  if (pageView) {
+    return withUnmappedAsNull(
+      [
+        ...kpisDocuments(filters, indices),
+        `| STATS ${counts.join(',\n       ')},
+       page_views = COUNT(*) WHERE ${pageView},
+       errors = COUNT(*) WHERE ${IS_JS_ERROR} OR is_failed_request
+       BY session_id, ${SESSION_RATE_COLUMN}`,
+        `| STATS page_loads = SUM(page_loads),
+       js_errors = SUM(js_errors),
+       http_requests = SUM(http_requests),
+       failed_http_requests = SUM(failed_http_requests),
+       sessions = COUNT(*) WHERE session_id IS NOT NULL AND page_views > 0,
+       sessions_with_errors = COUNT(*) WHERE session_id IS NOT NULL AND page_views > 0 AND errors > 0
+       BY ${SESSION_RATE_COLUMN}`,
+      ].join('\n')
+    );
+  }
   return withUnmappedAsNull(
     [
       ...kpisDocuments(filters, indices),
-      `| STATS page_loads = COUNT(*) WHERE is_page_load,
-       js_errors = COUNT(*) WHERE ${IS_JS_ERROR},
-       http_requests = COUNT(*) WHERE ${HTTP_REQUEST_CONDITIONS.http_request_count},
-       failed_http_requests = COUNT(*) WHERE is_failed_request,
+      `| STATS ${counts.join(',\n       ')},
        sessions = COUNT_DISTINCT(session_id),
        sessions_with_errors = COUNT_DISTINCT(session_id) WHERE ${IS_JS_ERROR} OR is_failed_request
        BY ${SESSION_RATE_COLUMN}`,

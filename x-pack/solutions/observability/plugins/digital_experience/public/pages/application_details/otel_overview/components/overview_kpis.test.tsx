@@ -89,10 +89,12 @@ const renderKpis = ({
   discoverHrefs = {},
   alertContext,
   hasPageFilterOrQuery = false,
+  selectedPageFilters,
   onApdexThresholdSaved = jest.fn(),
 }: {
   onApdexThresholdSaved?: () => void;
   hasPageFilterOrQuery?: boolean;
+  selectedPageFilters?: ComponentProps<typeof OverviewKpis>['selectedPageFilters'];
   alertContext?: ComponentProps<typeof OverviewKpis>['alertContext'];
   discoverHrefs?: OverviewDiscoverHrefs;
   kpis?: ApplicationOverviewKpisResponse;
@@ -113,6 +115,7 @@ const renderKpis = ({
           isLoading={isLoading}
           alertContext={alertContext}
           hasPageFilterOrQuery={hasPageFilterOrQuery}
+          selectedPageFilters={selectedPageFilters}
         />
       </EuiProvider>
     </I18nProvider>
@@ -271,6 +274,34 @@ describe('OverviewKpis', () => {
     expect(screen.getByTestId('digitalExperienceOverviewExperienceScoreCounts')).toHaveTextContent(
       "Session Apdex is per application, so a page filter or a query doesn't apply to it. The Apdex of each page is in Top pages."
     );
+  });
+
+  it("says a page filter does not narrow the HTTP request tiles instead of showing the application's", () => {
+    renderKpis({
+      discoverHrefs: { failedHttpRequests: 'https://discover/failed' },
+      selectedPageFilters: ['pageUrl'],
+    });
+
+    ['FailedHttp', 'RequestLatency'].forEach((name) => {
+      expect(screen.getByTestId(`digitalExperienceOverview${name}Value`)).toHaveTextContent(
+        'Not available'
+      );
+    });
+    expect(screen.queryByTestId('digitalExperienceOverviewFailedHttpDiscover')).toBeNull();
+    // What a page filter does narrow keeps its numbers.
+    expect(screen.getByTestId('digitalExperienceOverviewJsErrorsValue')).toHaveTextContent('42');
+    expect(screen.getByTestId('digitalExperienceOverviewSessionsValue')).toHaveTextContent('400');
+  });
+
+  it('says URL contains does not narrow the JS errors, which the page route does', () => {
+    const { unmount } = renderKpis({ selectedPageFilters: ['pageContains'] });
+    expect(screen.getByTestId('digitalExperienceOverviewJsErrorsValue')).toHaveTextContent(
+      'Not available'
+    );
+    unmount();
+
+    renderKpis({ selectedPageFilters: ['pageUrl'] });
+    expect(screen.getByTestId('digitalExperienceOverviewJsErrorsValue')).toHaveTextContent('42');
   });
 
   it('says the sessions are not summarized without a page filter or a query', () => {

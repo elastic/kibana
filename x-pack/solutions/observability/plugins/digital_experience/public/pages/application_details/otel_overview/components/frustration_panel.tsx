@@ -17,6 +17,7 @@ import {
   EuiPagination,
   EuiSpacer,
   EuiText,
+  EuiToolTip,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { getEbtProps } from '@kbn/ebt-click';
@@ -186,6 +187,14 @@ const frustrationQueryOf = (
 ): SessionsListUrlQuery | undefined => {
   return frustrationFilterRt.is(value) ? { withFrustration: true, [param]: value } : undefined;
 };
+
+const DASHBOARD_TOOLTIP = i18n.translate(
+  'xpack.digitalExperience.overview.frustration.dashboardTooltip',
+  {
+    defaultMessage:
+      "The dashboard shows the whole application: the Overview's filters, page included, and its query don't apply.",
+  }
+);
 
 const DASHBOARD_LINK = i18n.translate(
   'xpack.digitalExperience.overview.frustration.dashboardLink',
@@ -361,16 +370,18 @@ export function FrustrationPanel({
           <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
             {showDashboardLink && (
               <EuiFlexItem grow={false}>
-                <EuiLink
-                  href={dashboardHref}
-                  data-test-subj="digitalExperienceOverviewFrustrationDashboardLink"
-                  {...getEbtProps({
-                    action: DIGITAL_EXPERIENCE_EBT_ACTIONS.VIEW_DASHBOARD,
-                    element: APPLICATION_OVERVIEW_EBT_ELEMENTS.FRUSTRATION_DASHBOARD_LINK,
-                  })}
-                >
-                  {DASHBOARD_LINK}
-                </EuiLink>
+                <EuiToolTip content={DASHBOARD_TOOLTIP}>
+                  <EuiLink
+                    href={dashboardHref}
+                    data-test-subj="digitalExperienceOverviewFrustrationDashboardLink"
+                    {...getEbtProps({
+                      action: DIGITAL_EXPERIENCE_EBT_ACTIONS.VIEW_DASHBOARD,
+                      element: APPLICATION_OVERVIEW_EBT_ELEMENTS.FRUSTRATION_DASHBOARD_LINK,
+                    })}
+                  >
+                    {DASHBOARD_LINK}
+                  </EuiLink>
+                </EuiToolTip>
               </EuiFlexItem>
             )}
             {!isEmpty && (

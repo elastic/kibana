@@ -20,6 +20,11 @@ import {
   type VersionComparedMetric,
 } from '../../../../../common/versions';
 import { DataPanel } from '../../../../components/data_panel';
+import {
+  useIsHttpUnfiltered,
+  usePageFilterNote,
+  withNote,
+} from '../../../../components/page_filter_support';
 import { WebVitalValue } from '../../../../components/web_vital_badges';
 import {
   APPLICATION_OVERVIEW_EBT_ELEMENTS,
@@ -117,6 +122,8 @@ export function VersionsPanel({
   const { formatNumber } = formatters;
   const renderSeen = renderLastSeen(formatters);
   const { formatMetric } = useVersionMetricFormat();
+  const pageFilterNote = usePageFilterNote('versions');
+  const isHttpUnfiltered = useIsHttpUnfiltered();
   const items = versions.map(toTableRow);
 
   const metricColumn = (
@@ -128,7 +135,8 @@ export function VersionsPanel({
     'data-test-subj': `digitalExperienceOverviewVersionsColumn-${metric}`,
     ...metricColumnPreset<VersionTableRow>(),
     render: (value: number | null) => {
-      if (value === null) {
+      // The requests carry no page, so no page filter narrows them: not the application's as the page's.
+      if (value === null || (metric === 'failedHttpRatio' && isHttpUnfiltered)) {
         return <EmptyCellValue />;
       }
       // The vitals are colored by their rating, as in the Overview's top pages
@@ -228,11 +236,12 @@ export function VersionsPanel({
   return (
     <DataPanel
       title={TITLE}
-      subtitle={
+      subtitle={withNote(
         totalVersions > versions.length
           ? `${SUBTITLE} ${showingLabel(versions.length, totalVersions)}`
-          : SUBTITLE
-      }
+          : SUBTITLE,
+        pageFilterNote
+      )}
       actions={
         isDashboardAvailable && dashboardHref !== undefined ? (
           <EuiLink

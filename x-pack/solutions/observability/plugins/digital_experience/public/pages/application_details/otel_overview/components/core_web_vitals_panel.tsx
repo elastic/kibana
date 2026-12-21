@@ -26,6 +26,7 @@ import { getCoreVitalsComponent } from '@kbn/observability-plugin/public';
 import { ALERT_WEB_VITALS, type AlertWebVital } from '../../../../../common/types/alerts';
 import type { DurationVital, WebVitals } from '../../../../../common/types/applications';
 import { CREATE_ALERT_LABEL, CREATE_SLO_LABEL } from '../../../../labels';
+import { PageFilterNote } from '../../../../components/page_filter_support';
 import { formatDurationMs } from '../../../../utils/format_duration';
 import { useCreateAlert, type OverviewAlertContext } from '../../../alerts/create_alert_context';
 import { useSlos } from '../../../slos/slo_context';
@@ -139,6 +140,10 @@ export function CoreWebVitalsPanel({
   return (
     <EuiPanel hasBorder data-test-subj="digitalExperienceOverviewVitals">
       {coreVitals}
+      <PageFilterNote
+        panel="coreWebVitals"
+        data-test-subj="digitalExperienceVitalsPageFilterNote"
+      />
       {canManageRules && alertContext && (
         <>
           <EuiSpacer size="s" />

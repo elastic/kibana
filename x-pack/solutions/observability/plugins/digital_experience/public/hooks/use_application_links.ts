@@ -16,7 +16,7 @@ import { decodeSessionFacets } from '../../common/session_facets';
 import { APPLICATION_TYPE } from '../../common/application_source';
 import { MOBILE_FILTERS_URL_PARAM } from '../../common/mobile/mobile_filters';
 import type { ApplicationSource } from '../../common/types/applications';
-import { SHARED_FILTER_NAMES } from '../utils/overview_filters_query';
+import { OVERVIEW_ONLY_FILTER_NAMES, SHARED_FILTER_NAMES } from '../utils/overview_filters_query';
 import type { SessionDetailFocus } from '../utils/session_detail_focus';
 import { sessionsListQueryRt, type SessionsListUrlQuery } from '../utils/sessions_list_query';
 import { SCORECARD_TIME_RANGE } from '../pages/reports/report_templates';
@@ -99,8 +99,13 @@ export const useApplicationLinks = (
       application.getUrlForApp(DIGITAL_EXPERIENCE_FEATURE_ID, { path });
     // The tabs of the Overview's family keep all of its filters and query, so they narrow the
     // errors, and they are still there on the way back.
-    // On the Sessions tab there are no Overview filters, but the ones it shares carry back.
-    const filters = urlQuery.filters ?? encodeOverviewFilters(sessionsFiltersOf(search));
+    // On the Sessions pages the filters they share are their facets, and the others (device and
+    // the page filters) stay in `filters`, which the list ignores, so they carry back.
+    const overviewFilters = readOverviewFilters(urlQuery.filters);
+    const filters = encodeOverviewFilters({
+      ...overviewFilters,
+      ...sessionsFiltersOf(search),
+    });
     const tabQuery = {
       ...listQuery,
       ...pick(urlQuery, OVERVIEW_QUERY_KEYS),
@@ -115,6 +120,14 @@ export const useApplicationLinks = (
       source,
     };
     const baseQuery = { ...listQuery, compare, source };
+    // What the Sessions pages carry of the Overview besides their facets: its query and percentile,
+    // and the filters they have no facet for, so a drilldown from Top pages and the way back keep
+    // the page filter.
+    const carriedFilters = encodeOverviewFilters(pick(overviewFilters, OVERVIEW_ONLY_FILTER_NAMES));
+    const sessionsCarried = {
+      ...pick(urlQuery, OVERVIEW_QUERY_KEYS),
+      ...(carriedFilters ? { filters: carriedFilters } : {}),
+    };
     const overviewPath = router.link('/{serviceName}', {
       path: { serviceName },
       query: tabQuery,
@@ -183,7 +196,7 @@ export const useApplicationLinks = (
         toHref(
           router.link('/{serviceName}/sessions', {
             path: { serviceName },
-            query: { ...baseQuery, ...withSharedFilters(sessionsQuery) },
+            query: { ...baseQuery, ...sessionsCarried, ...withSharedFilters(sessionsQuery) },
           })
         ),
       sessionHref: (sessionId, sessionsQuery, focus) =>
@@ -192,6 +205,7 @@ export const useApplicationLinks = (
             path: { serviceName, sessionId },
             query: {
               ...baseQuery,
+              ...sessionsCarried,
               ...withSharedFilters(sessionsQuery),
               ...(focus ? { focus } : {}),
             },

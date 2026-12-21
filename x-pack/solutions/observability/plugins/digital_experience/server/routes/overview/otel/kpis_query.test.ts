@@ -6,7 +6,7 @@
  */
 
 import { LOCAL_INDICES } from '../../../../common/indices';
-import { overviewKpisQuery } from './kpis_query';
+import { overviewKpiCountsQuery, overviewKpisQuery } from './kpis_query';
 
 const queryText = (filters = {}) => overviewKpisQuery(filters, 75, LOCAL_INDICES).toRequest().query;
 
@@ -26,5 +26,43 @@ describe('overviewKpisQuery', () => {
 
     expect(query).toContain('load_time = PERCENTILE');
     expect(query).toContain('filter_page_url IN ("/cart")');
+  });
+});
+
+describe('overviewKpiCountsQuery', () => {
+  const countsText = (filters = {}) =>
+    overviewKpiCountsQuery(filters, LOCAL_INDICES).toRequest().query;
+
+  it('counts the sessions with any event without a page filter', () => {
+    const query = countsText({ browser: [{ value: 'Chrome', exclude: false }] });
+
+    expect(query).toContain('sessions = COUNT_DISTINCT(session_id)');
+    expect(query).not.toContain('page_views');
+  });
+
+  it('counts the sessions that viewed the page with a page route, not those of HTTP spans', () => {
+    const query = countsText({ pageUrl: [{ value: '/cart', exclude: false }] });
+
+    expect(query).toContain('page_views = COUNT(*) WHERE');
+    expect(query).toContain('browser.navigation_timing');
+    expect(query).toContain('sessions = COUNT(*) WHERE session_id IS NOT NULL AND page_views > 0');
+    expect(query).not.toContain('COUNT_DISTINCT');
+  });
+
+  it('counts the sessions that viewed a page whose URL contains the text', () => {
+    const query = countsText({ pageContains: [{ value: 'Checkout', exclude: false }] });
+
+    expect(query).toContain(
+      'page_views = COUNT(*) WHERE (event_name == "browser.navigation_timing" OR event_name == "browser.navigation" AND attributes.browser.navigation.same_document == TRUE) AND TO_LOWER(attributes.url.`full`) LIKE "*checkout*"'
+    );
+    expect(query).toContain('page_views > 0');
+  });
+
+  it('keeps the sessions with errors among the sessions that viewed the page', () => {
+    const query = countsText({ pageUrl: [{ value: '/cart', exclude: false }] });
+
+    expect(query).toContain(
+      'sessions_with_errors = COUNT(*) WHERE session_id IS NOT NULL AND page_views > 0 AND errors > 0'
+    );
   });
 });

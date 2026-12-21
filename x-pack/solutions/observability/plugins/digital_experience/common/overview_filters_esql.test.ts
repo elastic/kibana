@@ -10,6 +10,7 @@ import {
   esqlFilterEvals,
   esqlLogConditions,
   esqlPageLoadConditions,
+  esqlPageViewCondition,
 } from './overview_filters_esql';
 import { FILTER_SOURCE_FIELDS } from './overview_filter_fields';
 
@@ -130,5 +131,29 @@ describe('overview filters as ES|QL', () => {
     expect(esqlDocumentConditions({ country: [{ value: 'a"b', exclude: false }] })).toEqual([
       'filter_country IN ("a\\"b")',
     ]);
+  });
+
+  describe('esqlPageViewCondition', () => {
+    it('has no condition without a page filter', () => {
+      expect(esqlPageViewCondition({})).toBeUndefined();
+      expect(
+        esqlPageViewCondition({ browser: [{ value: 'Chrome', exclude: false }] })
+      ).toBeUndefined();
+    });
+
+    it('is a page load or a route change, which the page route leaves to the logs filter', () => {
+      const condition = esqlPageViewCondition({ pageUrl: [{ value: '/cart', exclude: false }] });
+
+      expect(condition).toContain('browser.navigation_timing');
+      expect(condition).toContain('browser.navigation');
+      expect(condition).toContain('browser.navigation.same_document == true');
+      expect(condition).not.toContain('/cart');
+    });
+
+    it('also keeps the views whose URL contains the text', () => {
+      expect(
+        esqlPageViewCondition({ pageContains: [{ value: 'Cart', exclude: false }] })
+      ).toContain('TO_LOWER(attributes.url.full) LIKE "*cart*"');
+    });
   });
 });

@@ -13,6 +13,10 @@ import type { VersionRow } from '../../../../../common/types/versions';
 import { useFrustrationDashboardAvailable } from '../../../../hooks/use_frustration_dashboard_available';
 import { useKibanaServices } from '../../../../hooks/use_kibana_services';
 import { createUiSettingsMock } from '../../../../test_utils/ui_settings_mock';
+import {
+  SelectedPageFiltersProvider,
+  type PageFilterName,
+} from '../../../../components/page_filter_support';
 import { VersionsPanel } from './versions_panel';
 
 jest.mock('../../../../hooks/use_kibana_services');
@@ -71,7 +75,9 @@ const renderPanel = ({
   isLoading = false,
   onSelectVersion = jest.fn(),
   dashboardHref,
+  selectedPageFilters = [],
 }: {
+  selectedPageFilters?: readonly PageFilterName[];
   versions?: VersionRow[];
   totalVersions?: number;
   isLoading?: boolean;
@@ -79,13 +85,15 @@ const renderPanel = ({
   dashboardHref?: string;
 } = {}) =>
   render(
-    <VersionsPanel
-      versions={versions}
-      totalVersions={totalVersions ?? versions.length}
-      isLoading={isLoading}
-      onSelectVersion={onSelectVersion}
-      dashboardHref={dashboardHref}
-    />,
+    <SelectedPageFiltersProvider value={selectedPageFilters}>
+      <VersionsPanel
+        versions={versions}
+        totalVersions={totalVersions ?? versions.length}
+        isLoading={isLoading}
+        onSelectVersion={onSelectVersion}
+        dashboardHref={dashboardHref}
+      />
+    </SelectedPageFiltersProvider>,
     { wrapper: Providers }
   );
 
@@ -108,6 +116,24 @@ describe('VersionsPanel', () => {
     expect(within(middle).getByText('2.40 s')).toBeInTheDocument();
     expect(within(middle).getByText('180 ms')).toBeInTheDocument();
     expect(within(middle).getByText('0.050')).toBeInTheDocument();
+  });
+
+  it('leaves the failed requests empty and says so under a page filter, which cannot narrow them', () => {
+    const cells = () =>
+      screen
+        .getAllByTestId('digitalExperienceOverviewVersionsColumn-failedHttpRatio')
+        .map((cell) => cell.textContent);
+    const { unmount } = renderPanel();
+    expect(cells().some((text) => text !== '—')).toBe(true);
+    unmount();
+
+    renderPanel({ selectedPageFilters: ['pageUrl'] });
+
+    expect(cells().every((text) => text === '—')).toBe(true);
+    // What a page filter does narrow keeps its numbers.
+    const [, middle] = screen.getAllByRole('row').slice(1);
+    expect(within(middle).getByText('180 ms')).toBeInTheDocument();
+    expect(screen.getByText(/doesn't apply to failed HTTP requests/)).toBeInTheDocument();
   });
 
   it('leaves a metric without a sample empty', () => {

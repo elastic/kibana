@@ -5,18 +5,22 @@
  * 2.0.
  */
 
+import { OTEL_EVENT_NAME } from '@kbn/apm-types';
 import { Sha256 } from '@kbn/crypto-browser';
 import { escapeStringValue } from '@kbn/esql-utils';
 import { partitionFilterValues } from './filter_values';
 import { matchedFilterValues } from './page_url';
 import {
   OVERVIEW_FILTER_NAMES,
+  PAGE_FILTER_NAMES,
   URL_FILTER_NAMES,
   isFreeTextFilter,
   type OverviewFilterName,
   type OverviewFilters,
 } from './overview_filters';
 import { cleanedValue } from './esql_values';
+import { EVENT_NAVIGATION, EVENT_NAVIGATION_TIMING } from './otel_data';
+import { SOURCE_NAVIGATION_SAME_DOCUMENT_FIELD } from './otel_source_fields';
 import {
   FIELD_VALUE_LABELS,
   FILTER_SOURCE_FIELDS,
@@ -151,3 +155,18 @@ export const esqlLogConditions = (
 /** The selected filters on the URL text, which narrow the page loads only, as `WHERE` conditions. */
 export const esqlPageLoadConditions = (filters: OverviewFilters): string[] =>
   URL_FILTER_NAMES.flatMap((name) => filterConditions(name, filters));
+
+/**
+ * The condition of the events that are a view of a page, for the page filters that are selected:
+ * a page load or an in-app route change, which the page route (applied to the logs already) and
+ * the URL text (`esqlPageLoadConditions`) narrow to the page. A session that viewed the page has
+ * one; an HTTP request span, a click or an error of the session is not a view, as spans carry the
+ * URL they request, not the page's. `undefined` without a page filter.
+ */
+export const esqlPageViewCondition = (filters: OverviewFilters): string | undefined =>
+  PAGE_FILTER_NAMES.some((name) => isSelected(name, filters))
+    ? [
+        `(${OTEL_EVENT_NAME} == ${escapeStringValue(EVENT_NAVIGATION_TIMING)} OR (${OTEL_EVENT_NAME} == ${escapeStringValue(EVENT_NAVIGATION)} AND ${SOURCE_NAVIGATION_SAME_DOCUMENT_FIELD} == true))`,
+        ...esqlPageLoadConditions(filters),
+      ].join(' AND ')
+    : undefined;

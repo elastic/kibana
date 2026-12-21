@@ -28,6 +28,7 @@ import {
   esqlFilterEvals,
   esqlDocumentConditions,
   esqlLogConditions,
+  esqlPageViewCondition,
 } from '../../../../common/overview_filters_esql';
 import type { OverviewFilters } from '../../../../common/overview_filters';
 import { SESSION_RATE_COLUMN } from '../../../../common/session_sampling';
@@ -106,6 +107,12 @@ const versionConditions = (versions: readonly string[] | undefined): string => {
 /** `BY` the version unless the versions are pooled. */
 const versionGrouping = (pooled: boolean): string => (pooled ? '' : `${VERSION_COLUMN}, `);
 
+/** With a page filter, a session counts for the version where it viewed the page, as the KPI's do. */
+const sessionsWhere = (filters: OverviewFilters): string => {
+  const pageView = esqlPageViewCondition(filters);
+  return pageView ? ` WHERE ${pageView}` : '';
+};
+
 /**
  * The counts of the application's documents per version and session rate, or of `versions`
  * together per session rate when `pooled`: the route adds them up with each standing for
@@ -125,7 +132,7 @@ export const versionCountsQuery = (
        js_errors = COUNT(*) WHERE ${IS_JS_ERROR},
        http_requests = COUNT(*) WHERE ${HTTP_REQUEST_CONDITIONS.http_request_count},
        failed_http_requests = COUNT(*) WHERE is_failed_request,
-       sessions = COUNT_DISTINCT(session_id),
+       sessions = COUNT_DISTINCT(session_id)${sessionsWhere(filters)},
        last_seen = MAX(@timestamp)
        BY ${versionGrouping(pooled)}${SESSION_RATE_COLUMN}`,
     ].join('\n')

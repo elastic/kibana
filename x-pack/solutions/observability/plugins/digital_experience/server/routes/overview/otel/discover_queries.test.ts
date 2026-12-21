@@ -103,6 +103,17 @@ describe('overviewDiscoverQueries', () => {
     expect(pageLoads).not.toContain('session.id');
   });
 
+  it('opens the views of the page in the sessions tile with a page filter, as the KPI counts them', () => {
+    const filters = { pageUrl: [{ value: '/cart', exclude: false }] };
+    const { sessions, pageLoads, jsErrors } = overviewDiscoverQueries({ ...SCOPE, filters });
+
+    expect(sessions).toContain('browser.navigation_timing');
+    expect(sessions).toContain('browser.navigation.same_document == TRUE');
+    expect(overviewDiscoverQueries(SCOPE).sessions).not.toContain('same_document');
+    expect(pageLoads).not.toContain('same_document');
+    expect(jsErrors).not.toContain('same_document');
+  });
+
   it('opens every request with a duration for the latency tile, whatever its outcome', () => {
     const { requestLatency } = overviewDiscoverQueries(SCOPE);
 

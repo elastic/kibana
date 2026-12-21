@@ -57,6 +57,7 @@ import { useApplicationErrors } from '../../errors/hooks/use_application_errors'
 import { AllFiltersFlyout } from './components/all_filters_flyout';
 import { AudienceMapPanel } from './components/audience_map_panel';
 import { BreakdownsPanel } from './components/breakdowns_panel';
+import { SelectedPageFiltersProvider } from '../../../components/page_filter_support';
 import { CoreWebVitalsPanel } from './components/core_web_vitals_panel';
 import { FrustrationPanel } from './components/frustration_panel';
 import { EventsCoverageCallout } from './components/events_coverage_callout';
@@ -414,6 +415,10 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
   const hasUnappliedFilters =
     PAGE_FILTER_NAMES.some((name) => (filters[name] ?? []).length > 0) ||
     Boolean(searchParams.kuery);
+  const selectedPageFilters = useMemo(
+    () => PAGE_FILTER_NAMES.filter((name) => (filters[name] ?? []).length > 0),
+    [filters]
+  );
   const trendSource = useTrendSource({
     serviceName,
     filters: searchParams.filters,
@@ -489,173 +494,176 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
   };
 
   return (
-    <>
-      <EuiSpacer size="m" />
-      {/* The query, the filters and the date picker share a row, each as tall as the others. */}
-      <OverviewToolbar
-        environments={pickerOptions?.environments}
-        filterOptions={pickerOptions?.filters}
-        filters={filters}
-        setFilter={setFilter}
-        flyout={flyout}
-        isLoading={overview.isLoading}
-        onRefresh={refreshAll}
-        formatters={formatters}
-      >
-        {hasActiveFilters && (
-          <OverviewFilterPills
-            filters={filters}
-            options={overview.response?.filters}
+    <SelectedPageFiltersProvider value={selectedPageFilters}>
+      <>
+        <EuiSpacer size="m" />
+        {/* The query, the filters and the date picker share a row, each as tall as the others. */}
+        <OverviewToolbar
+          environments={pickerOptions?.environments}
+          filterOptions={pickerOptions?.filters}
+          filters={filters}
+          setFilter={setFilter}
+          flyout={flyout}
+          isLoading={overview.isLoading}
+          onRefresh={refreshAll}
+          formatters={formatters}
+        >
+          {hasActiveFilters && (
+            <OverviewFilterPills
+              filters={filters}
+              options={overview.response?.filters}
+              isLoading={overview.isLoading}
+              setFilter={setFilter}
+              onClear={clearFilters}
+            />
+          )}
+        </OverviewToolbar>
+        {flyout.isOpen && (
+          <AllFiltersFlyout
+            tab="overview"
+            environments={pickerOptions?.environments}
+            options={pickerOptions?.filters}
             isLoading={overview.isLoading}
-            setFilter={setFilter}
-            onClear={clearFilters}
+            filters={filters}
+            formatters={formatters}
+            onApply={setFilters}
+            flyout={flyout}
           />
         )}
-      </OverviewToolbar>
-      {flyout.isOpen && (
-        <AllFiltersFlyout
-          tab="overview"
-          environments={pickerOptions?.environments}
-          options={pickerOptions?.filters}
-          isLoading={overview.isLoading}
-          filters={filters}
-          formatters={formatters}
-          onApply={setFilters}
-          flyout={flyout}
-        />
-      )}
-      <EuiSpacer size="m" />
-      {/* Its own request, so a failure replaces only the row and the panels below keep loading. */}
-      {kpis.error ? (
-        <LoadErrorPrompt
-          data-test-subj="digitalExperienceOverviewKpisError"
-          retryDataTestSubj="digitalExperienceOverviewKpisRetry"
-          retryEbtElement={APPLICATION_OVERVIEW_EBT_ELEMENTS.KPIS_RETRY}
-          title={KPIS_FETCH_ERROR_TITLE}
-          error={kpis.error}
-          onRetry={kpis.refresh}
-        />
-      ) : (
-        <>
-          {!kpis.isLoading && <EventsCoverageCallout coverage={kpis.response?.eventsCoverage} />}
-          <OverviewKpis
-            serviceName={serviceName}
-            onApdexThresholdSaved={refreshApdex}
-            kpis={kpis.isLoading ? undefined : kpis.response}
-            percentile={percentile}
-            discoverHrefs={discoverHrefs}
-            isComparing={compare === 'true'}
-            isLoading={kpis.isLoading}
-            alertContext={alertContext}
-            hasPageFilterOrQuery={hasUnappliedFilters}
-          />
-        </>
-      )}
-      {slos.length > 0 && (
-        <>
-          <EuiSpacer size="m" />
-          <ApplicationSloChips slos={slos} serviceName={serviceName} />
-        </>
-      )}
-      <EuiSpacer size="m" />
-      {overview.error ? (
-        <>
+        <EuiSpacer size="m" />
+        {/* Its own request, so a failure replaces only the row and the panels below keep loading. */}
+        {kpis.error ? (
           <LoadErrorPrompt
-            data-test-subj="digitalExperienceOverviewError"
-            retryDataTestSubj="digitalExperienceOverviewRetry"
-            retryEbtElement={APPLICATION_OVERVIEW_EBT_ELEMENTS.RETRY}
-            title={FETCH_ERROR_TITLE}
-            error={overview.error}
-            onRetry={overview.refresh}
+            data-test-subj="digitalExperienceOverviewKpisError"
+            retryDataTestSubj="digitalExperienceOverviewKpisRetry"
+            retryEbtElement={APPLICATION_OVERVIEW_EBT_ELEMENTS.KPIS_RETRY}
+            title={KPIS_FETCH_ERROR_TITLE}
+            error={kpis.error}
+            onRetry={kpis.refresh}
           />
-          {sessionsTrend}
-        </>
-      ) : (
-        <OverviewPanels
-          overview={overview.response?.overview ?? emptyOverview(serviceName, percentile)}
-          trendHistogram={overview.response?.overview.trendHistogram}
-          percentile={percentile}
-          onPercentileChange={setPercentile}
-          discoverHrefs={discoverHrefs}
-          isLoading={overview.isLoading}
-          onTimeRangeSelect={setTimeRange}
-          alertContext={alertContext}
-          sessionsTrend={sessionsTrend}
-        />
-      )}
-      {trendSource.error ? (
-        <LoadErrorPrompt
-          data-test-subj="digitalExperienceOverviewTrendSourceError"
-          retryDataTestSubj="digitalExperienceOverviewTrendSourceRetry"
-          retryEbtElement={APPLICATION_OVERVIEW_EBT_ELEMENTS.RETRY}
-          title={TREND_SOURCE_ERROR_TITLE}
-          error={trendSource.error}
-          onRetry={trendSource.refresh}
-        />
-      ) : (
-        <VitalsTrendPanel {...trendSource.chartProps} />
-      )}
-      <EuiSpacer size="m" />
-      {/* Its own Lens query, so it loads, fails and refreshes apart from the rest; the list is the usage's. */}
-      <AudienceMapPanel
-        serviceName={serviceName}
-        // Drawn while the usage loads or fails: it says there is no country once it knows.
-        hasCountryData={
-          usage.isLoading || usage.error ? undefined : usage.response?.hasCountryVitals === true
-        }
-        countries={usage.response?.breakdowns.countries ?? EMPTY_USAGE.breakdowns.countries}
-        summariesQuery={usage.response?.summariesQuery ?? null}
-        totalPageLoads={usage.response?.breakdowns.pageLoads ?? 0}
-        isUsageLoading={usage.isLoading}
-        usageError={usage.error}
-        onRetryUsage={usage.refresh}
-        sessionsHref={sessionsHref}
-        onSelectFilter={selectFilterValue}
-        lastReloadRequestTime={lastReloadRequestTime}
-      />
-      <EuiSpacer size="m" />
-      {/* Its own request, so a failure replaces only this panel. */}
-      {versions.error ? (
-        <LoadErrorPrompt
-          data-test-subj="digitalExperienceOverviewVersionsError"
-          retryDataTestSubj="digitalExperienceOverviewVersionsRetry"
-          retryEbtElement={APPLICATION_OVERVIEW_EBT_ELEMENTS.VERSIONS_RETRY}
-          title={VERSIONS_FETCH_ERROR_TITLE}
-          error={versions.error}
-          onRetry={versions.refresh}
-        />
-      ) : (
-        <VersionsPanel
-          versions={versions.response?.versions ?? []}
-          totalVersions={versions.response?.totalVersions ?? 0}
-          isLoading={versions.isLoading}
-          onSelectVersion={setComparedVersion}
-          dashboardHref={versionsHref}
-        />
-      )}
-      {comparedVersion !== undefined && (
-        <VersionComparisonFlyout
+        ) : (
+          <>
+            {!kpis.isLoading && <EventsCoverageCallout coverage={kpis.response?.eventsCoverage} />}
+            <OverviewKpis
+              serviceName={serviceName}
+              onApdexThresholdSaved={refreshApdex}
+              kpis={kpis.isLoading ? undefined : kpis.response}
+              percentile={percentile}
+              discoverHrefs={discoverHrefs}
+              isComparing={compare === 'true'}
+              isLoading={kpis.isLoading}
+              alertContext={alertContext}
+              hasPageFilterOrQuery={hasUnappliedFilters}
+              selectedPageFilters={selectedPageFilters}
+            />
+          </>
+        )}
+        {slos.length > 0 && (
+          <>
+            <EuiSpacer size="m" />
+            <ApplicationSloChips slos={slos} serviceName={serviceName} />
+          </>
+        )}
+        <EuiSpacer size="m" />
+        {overview.error ? (
+          <>
+            <LoadErrorPrompt
+              data-test-subj="digitalExperienceOverviewError"
+              retryDataTestSubj="digitalExperienceOverviewRetry"
+              retryEbtElement={APPLICATION_OVERVIEW_EBT_ELEMENTS.RETRY}
+              title={FETCH_ERROR_TITLE}
+              error={overview.error}
+              onRetry={overview.refresh}
+            />
+            {sessionsTrend}
+          </>
+        ) : (
+          <OverviewPanels
+            overview={overview.response?.overview ?? emptyOverview(serviceName, percentile)}
+            trendHistogram={overview.response?.overview.trendHistogram}
+            percentile={percentile}
+            onPercentileChange={setPercentile}
+            discoverHrefs={discoverHrefs}
+            isLoading={overview.isLoading}
+            onTimeRangeSelect={setTimeRange}
+            alertContext={alertContext}
+            sessionsTrend={sessionsTrend}
+          />
+        )}
+        {trendSource.error ? (
+          <LoadErrorPrompt
+            data-test-subj="digitalExperienceOverviewTrendSourceError"
+            retryDataTestSubj="digitalExperienceOverviewTrendSourceRetry"
+            retryEbtElement={APPLICATION_OVERVIEW_EBT_ELEMENTS.RETRY}
+            title={TREND_SOURCE_ERROR_TITLE}
+            error={trendSource.error}
+            onRetry={trendSource.refresh}
+          />
+        ) : (
+          <VitalsTrendPanel {...trendSource.chartProps} />
+        )}
+        <EuiSpacer size="m" />
+        {/* Its own Lens query, so it loads, fails and refreshes apart from the rest; the list is the usage's. */}
+        <AudienceMapPanel
           serviceName={serviceName}
-          version={comparedVersion}
-          versions={versions.response?.versions}
-          dashboardHref={versionsHref}
-          searchParams={searchParams}
-          onClose={() => setComparedVersion(undefined)}
+          // Drawn while the usage loads or fails: it says there is no country once it knows.
+          hasCountryData={
+            usage.isLoading || usage.error ? undefined : usage.response?.hasCountryVitals === true
+          }
+          countries={usage.response?.breakdowns.countries ?? EMPTY_USAGE.breakdowns.countries}
+          summariesQuery={usage.response?.summariesQuery ?? null}
+          totalPageLoads={usage.response?.breakdowns.pageLoads ?? 0}
+          isUsageLoading={usage.isLoading}
+          usageError={usage.error}
+          onRetryUsage={usage.refresh}
+          sessionsHref={sessionsHref}
+          onSelectFilter={selectFilterValue}
+          lastReloadRequestTime={lastReloadRequestTime}
         />
-      )}
-      <EuiSpacer size="m" />
-      <UsageAndErrorsPanels
-        serviceName={serviceName}
-        usage={usage}
-        entryPages={entryPages}
-        topErrors={topErrors}
-        filters={filters}
-        alertContext={alertContext}
-        slos={slos}
-        isDrilldownBroader={isDrilldownBroader}
-        onSelectFilter={selectFilterValue}
-        onFilterToPage={filterToPage}
-      />
-    </>
+        <EuiSpacer size="m" />
+        {/* Its own request, so a failure replaces only this panel. */}
+        {versions.error ? (
+          <LoadErrorPrompt
+            data-test-subj="digitalExperienceOverviewVersionsError"
+            retryDataTestSubj="digitalExperienceOverviewVersionsRetry"
+            retryEbtElement={APPLICATION_OVERVIEW_EBT_ELEMENTS.VERSIONS_RETRY}
+            title={VERSIONS_FETCH_ERROR_TITLE}
+            error={versions.error}
+            onRetry={versions.refresh}
+          />
+        ) : (
+          <VersionsPanel
+            versions={versions.response?.versions ?? []}
+            totalVersions={versions.response?.totalVersions ?? 0}
+            isLoading={versions.isLoading}
+            onSelectVersion={setComparedVersion}
+            dashboardHref={versionsHref}
+          />
+        )}
+        {comparedVersion !== undefined && (
+          <VersionComparisonFlyout
+            serviceName={serviceName}
+            version={comparedVersion}
+            versions={versions.response?.versions}
+            dashboardHref={versionsHref}
+            searchParams={searchParams}
+            onClose={() => setComparedVersion(undefined)}
+          />
+        )}
+        <EuiSpacer size="m" />
+        <UsageAndErrorsPanels
+          serviceName={serviceName}
+          usage={usage}
+          entryPages={entryPages}
+          topErrors={topErrors}
+          filters={filters}
+          alertContext={alertContext}
+          slos={slos}
+          isDrilldownBroader={isDrilldownBroader}
+          onSelectFilter={selectFilterValue}
+          onFilterToPage={filterToPage}
+        />
+      </>
+    </SelectedPageFiltersProvider>
   );
 }

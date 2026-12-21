@@ -19,6 +19,7 @@ import type { HostTraceCoverage, ApplicationNetworkResponse } from '../../../com
 import type { FacetConfig } from '../../components/facet_controls';
 import { LoadErrorPrompt } from '../../components/load_error_prompt';
 import { TabFilterToolbar } from '../../components/tab_filter_toolbar';
+import { UnappliedFiltersNote } from '../../components/unapplied_filters_note';
 import { NETWORK_EBT_ELEMENTS } from '../../ebt_constants';
 import type { ApplicationRequest } from '../../hooks/use_application_data';
 import { useApplicationData } from '../../hooks/use_application_data';
@@ -72,6 +73,18 @@ const NETWORK_FILTERS: FacetConfig<NetworkFilterName> = {
   },
   actions: NETWORK_EBT_ELEMENTS,
 };
+
+const NETWORK_TAB_LABEL = i18n.translate('xpack.digitalExperience.network.tabLabel', {
+  defaultMessage: 'Network',
+});
+
+const UNAPPLIED_FILTERS_REASON = i18n.translate(
+  'xpack.digitalExperience.network.unappliedFiltersReason',
+  {
+    defaultMessage:
+      'HTTP requests carry the URL they request, not the page, device or app version they were sent from.',
+  }
+);
 
 /** The HTTP request trends, HTTP requests and slowest resources of one EDOT Browser application. */
 export function NetworkTab({ serviceName }: { serviceName: string }) {
@@ -149,6 +162,13 @@ export function NetworkTab({ serviceName }: { serviceName: string }) {
         environments={options?.environments}
         isLoading={isLoading}
         onRefresh={onRefresh}
+      />
+      <UnappliedFiltersNote
+        tab={NETWORK_TAB_LABEL}
+        filters={overview}
+        appliedFilters={NETWORK_SHARED_FILTER_NAMES}
+        reason={UNAPPLIED_FILTERS_REASON}
+        data-test-subj="digitalExperienceNetworkUnappliedFiltersNote"
       />
       {(filters.method?.length || filters.statusCode?.length) && (
         <EuiText

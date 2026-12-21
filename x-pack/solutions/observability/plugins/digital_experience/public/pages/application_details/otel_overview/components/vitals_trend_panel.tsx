@@ -21,6 +21,7 @@ import { i18n } from '@kbn/i18n';
 import { CORE_WEB_VITAL, CORE_WEB_VITALS } from '../../../../../common/core_web_vitals';
 import type { CoreWebVital } from '../../../../../common/core_web_vitals';
 import { vitalTrendQuery, vitalTrendSummariesQuery } from '../../../../../common/vitals_trend_esql';
+import { usePageFilterNote } from '../../../../components/page_filter_support';
 import { useEnvironment } from '../../../../hooks/use_environment';
 import { useIndices } from '../../../../hooks/use_indices';
 import { useProjectRouting } from '../../../../hooks/use_project_routing';
@@ -73,6 +74,7 @@ const CHART_HEIGHT = 220;
  */
 export function VitalsTrendPanel({ serviceName, source, lastReloadRequestTime }: TrendChartProps) {
   const { lens } = useKibanaServices();
+  const pageFilterNote = usePageFilterNote('vitalsTrend');
   const projectRouting = useProjectRouting();
   const { indices, isLoading: isIndicesLoading } = useIndices();
   const { euiTheme } = useEuiTheme();
@@ -126,7 +128,7 @@ export function VitalsTrendPanel({ serviceName, source, lastReloadRequestTime }:
               <h2>{TITLE}</h2>
             </EuiTitle>
             <EuiText size="xs" color="subdued">
-              {SUBTITLE} {scope && ESTIMATE}
+              {SUBTITLE} {scope && ESTIMATE} {pageFilterNote}
             </EuiText>
           </EuiFlexItem>
           <EuiFlexItem grow={false}>
