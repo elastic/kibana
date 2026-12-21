@@ -7,12 +7,6 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-export interface IndexPatternCreationOption {
-  text: string;
-  description?: string;
-  onClick: () => void;
-}
-
 export interface IndexPatternTableItem {
   id: string;
   title: string;
