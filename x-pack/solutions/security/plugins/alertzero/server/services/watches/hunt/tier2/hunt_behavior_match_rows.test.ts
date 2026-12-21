@@ -121,7 +121,20 @@ const rowsOn = (indices: string[]) => ({
   ]),
 });
 
-const rows = (count: number) => rowsOn(Array.from({ length: count }, () => INDEX));
+const indicesOf = (count: number, index = INDEX) => Array.from({ length: count }, () => index);
+const rows = (count: number) => rowsOn(indicesOf(count));
+
+/** The allowlisted fields a stored row keeps, each cut to the evidence value limit. */
+const STORED_FIELDS = { 'process.name': 'tool.exe', 'process.command_line': LONG_COMMAND_HEAD };
+
+/** The execution of a query whose rows nothing ties to the report. */
+const unlinkedExecution = (rowCount: number, rowLimitReached = false) => ({
+  executed: true,
+  row_count: rowCount,
+  hit: false,
+  inconclusive_reason: 'unlinked_to_report',
+  ...(rowLimitReached ? { row_limit_reached: true } : {}),
+});
 
 const hunt = (params: Record<string, unknown> = {}) =>
   huntBehavior(
@@ -152,22 +165,13 @@ describe('huntBehavior, the rows of a match it could not tie to the report', () 
       const hits = behavior.unlinked_match?.hits ?? [];
       const serialized = JSON.stringify(result);
 
-      expect(behavior.execution).toEqual({
-        executed: true,
-        row_count: 25,
-        hit: false,
-        inconclusive_reason: 'unlinked_to_report',
-        row_limit_reached: true,
-      });
+      expect(behavior.execution).toEqual(unlinkedExecution(25, true));
       expect(hits.map(({ id }) => id)).toEqual(Array.from({ length: 10 }, (_, i) => rowId(i)));
       expect(hits.map(({ timestamp }) => timestamp)).toEqual(
         Array.from({ length: 10 }, (_, i) => timestampOf(i))
       );
       expect(hits.map(({ fields }) => fields)).toEqual(
-        Array.from({ length: 10 }, () => ({
-          'process.name': 'tool.exe',
-          'process.command_line': LONG_COMMAND_HEAD,
-        }))
+        Array.from({ length: 10 }, () => STORED_FIELDS)
       );
       expect(
         hits.every(({ fields }) =>
@@ -252,15 +256,7 @@ describe('huntBehavior, the rows of a match it could not tie to the report', () 
       expect({
         held: unlinkedMatchRows?.get('T1078.004')?.requiredRows.length,
         execution: behaviors[0].execution,
-      }).toEqual({
-        held: 25,
-        execution: {
-          executed: true,
-          row_count: 30,
-          hit: false,
-          inconclusive_reason: 'unlinked_to_report',
-        },
-      });
+      }).toEqual({ held: 25, execution: unlinkedExecution(30) });
     });
 
     it('holds the ref a finding would store for each row it holds, by position, and none for a row with no document id', async () => {
@@ -272,25 +268,16 @@ describe('huntBehavior, the rows of a match it could not tie to the report', () 
 
       const { unlinkedMatchRows } = await hunt();
 
-      expect(unlinkedMatchRows?.get('T1078.004')?.rowHits).toEqual([
-        {
-          id: rowId(0),
-          index: INDEX,
-          timestamp: timestampOf(0),
-          host: 'host-0',
-          user: 'user-0',
-          fields: { 'process.name': 'tool.exe', 'process.command_line': LONG_COMMAND_HEAD },
-        },
-        undefined,
-        {
-          id: rowId(2),
-          index: INDEX,
-          timestamp: timestampOf(2),
-          host: 'host-2',
-          user: 'user-2',
-          fields: { 'process.name': 'tool.exe', 'process.command_line': LONG_COMMAND_HEAD },
-        },
-      ]);
+      const refOf = (i: number) => ({
+        id: rowId(i),
+        index: INDEX,
+        timestamp: timestampOf(i),
+        host: `host-${i}`,
+        user: `user-${i}`,
+        fields: STORED_FIELDS,
+      });
+
+      expect(unlinkedMatchRows?.get('T1078.004')?.rowHits).toEqual([refOf(0), undefined, refOf(2)]);
     });
 
     it.each([
@@ -306,58 +293,37 @@ describe('huntBehavior, the rows of a match it could not tie to the report', () 
   });
 
   describe('when it says the row limit was reached', () => {
-    it.each([
-      {
-        name: 'a query with LIMIT 10 that returned 10 rows',
-        query: queryWithLimit(10),
-        indices: Array.from({ length: 10 }, () => INDEX),
-        rowCount: 10,
-        reached: true,
-      },
-      {
-        name: 'a query with LIMIT 10 that returned 9 rows',
-        query: queryWithLimit(10),
-        indices: Array.from({ length: 9 }, () => INDEX),
-        rowCount: 9,
-        reached: false,
-      },
-      {
-        name: 'a query with LIMIT 10 that returned 10 rows, 4 from an index the hunt confirms on',
-        query: queryWithLimit(10),
-        indices: [
-          ...Array.from({ length: 4 }, () => INDEX),
-          ...Array.from({ length: 6 }, () => LINKED_PROJECT_INDEX),
-        ],
-        rowCount: 4,
-        reached: true,
-      },
-      {
-        name: 'a query with a LIMIT above the row limit of 25 that returned 25 rows',
-        query: queryWithLimit(100),
-        indices: Array.from({ length: 25 }, () => INDEX),
-        rowCount: 25,
-        reached: true,
-      },
-      {
-        name: 'a query with a LIMIT above the row limit of 25 that returned 24 rows',
-        query: queryWithLimit(100),
-        indices: Array.from({ length: 24 }, () => INDEX),
-        rowCount: 24,
-        reached: false,
-      },
-    ])('$name', async ({ query, indices, rowCount, reached }) => {
-      generateEsqlMock.mockResolvedValue({ query });
+    it.each<[string, number, string[], number, boolean]>([
+      ['a query with LIMIT 10 that returned 10 rows', 10, indicesOf(10), 10, true],
+      ['a query with LIMIT 10 that returned 9 rows', 10, indicesOf(9), 9, false],
+      [
+        'a query with LIMIT 10 that returned 10 rows, 4 from an index the hunt confirms on',
+        10,
+        [...indicesOf(4), ...indicesOf(6, LINKED_PROJECT_INDEX)],
+        4,
+        true,
+      ],
+      [
+        'a query with a LIMIT above the row limit of 25 that returned 25 rows',
+        100,
+        indicesOf(25),
+        25,
+        true,
+      ],
+      [
+        'a query with a LIMIT above the row limit of 25 that returned 24 rows',
+        100,
+        indicesOf(24),
+        24,
+        false,
+      ],
+    ])('%s', async (_name, limit, indices, rowCount, reached) => {
+      generateEsqlMock.mockResolvedValue({ query: queryWithLimit(limit) });
       executeEsqlMock.mockResolvedValue(rowsOn(indices));
 
       const [{ execution }] = (await hunt({ row_limit: 25 })).behaviors;
 
-      expect(execution).toEqual({
-        executed: true,
-        row_count: rowCount,
-        hit: false,
-        inconclusive_reason: 'unlinked_to_report',
-        ...(reached ? { row_limit_reached: true } : {}),
-      });
+      expect(execution).toEqual(unlinkedExecution(rowCount, reached));
     });
   });
 });

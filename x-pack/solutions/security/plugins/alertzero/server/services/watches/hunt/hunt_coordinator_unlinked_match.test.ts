@@ -22,6 +22,11 @@ import type { HuntCoordinatorParams, HuntCoordinatorResult } from './hunt_coordi
 import { buildUnconfirmedSseData } from './common/sse_mapper';
 import { validateHuntMatch } from './validation/validate_hunt_match';
 import type { HuntMatchValidation } from './validation/validate_hunt_match';
+import {
+  MATCH_REASON_SENTINEL,
+  READ_AS_ROUTINE,
+  suspectedAt,
+} from './common/match_validation.fixture';
 
 /** What this hunt returned before the match check existed, recorded from that code. */
 const WITHOUT_VALIDATION_FIXTURE = join(
@@ -231,15 +236,15 @@ const run = (overrides: Partial<HuntCoordinatorParams> = {}, models = buildModel
     ...overrides,
   });
 
-describe('huntCoordinator, a Behavior Hunt match nothing ties to the report', () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
-    generateEsqlMock.mockImplementation(async ({ nlQuery }) => {
-      const techniqueId = Object.keys(QUERIES).find((id) => nlQuery.includes(id));
-      return techniqueId ? { query: QUERIES[techniqueId] } : { error: 'no query' };
-    });
+beforeEach(() => {
+  jest.clearAllMocks();
+  generateEsqlMock.mockImplementation(async ({ nlQuery }) => {
+    const techniqueId = Object.keys(QUERIES).find((id) => nlQuery.includes(id));
+    return techniqueId ? { query: QUERIES[techniqueId] } : { error: 'no query' };
   });
+});
 
+describe('huntCoordinator, a Behavior Hunt match nothing ties to the report', () => {
   it.each([
     {
       name: 'opens no gap and no Needs review finding for a technique IOC Hunt corroborated, and keeps the match on its behavior',
@@ -313,8 +318,6 @@ describe('huntCoordinator, a Behavior Hunt match nothing ties to the report', ()
 });
 
 describe('huntCoordinator, checking each match nothing ties to the report', () => {
-  /** The model's words. They may sit on the stored match and nowhere else the coordinator writes. */
-  const REASON = 'synthetic-model-reason-sentinel';
   const LINKED_PROJECT_INDEX = 'linked-project:logs-aws.cloudtrail-default';
   const QUERY_CONNECTOR: InferenceConnector = {
     connectorId: 'query-model',
@@ -325,11 +328,32 @@ describe('huntCoordinator, checking each match nothing ties to the report', () =
     isInferenceEndpoint: true,
     isPreconfigured: true,
   };
+  const INCONCLUSIVE = {
+    outcome: 'needs_review',
+    severity: 'low',
+    reason_code: 'inconclusive',
+    verdict: 'inconclusive',
+    reason: MATCH_REASON_SENTINEL,
+  };
+
+  /** The run's models with the query model on a real connector and the given inference client. */
+  const withQueryModel = (inferenceClient: { chatComplete: jest.Mock }) => {
+    const models = buildModels();
+    const queryModel = {
+      ...models.frontier,
+      connector: QUERY_CONNECTOR,
+      inferenceClient,
+    } as unknown as ScopedModel;
+    return { queryModel, models: { ...models, frontier: queryModel } };
+  };
+
+  /** Rows whose hosts fall outside the bounds a finding stores. */
+  const rowsWithLongHosts = () => rowsOn('T1566', [INDEX, INDEX], () => 'h'.repeat(600));
 
   const answer = (over: Partial<HuntMatchValidation> = {}): HuntMatchValidation => ({
     verdict: 'inconclusive',
     severity: 'low',
-    reason: REASON,
+    reason: MATCH_REASON_SENTINEL,
     row_ids: [],
     ...over,
   });
@@ -345,9 +369,11 @@ describe('huntCoordinator, checking each match nothing ties to the report', () =
   const checkedTechniques = () =>
     validateHuntMatchMock.mock.calls.map(([{ input }]) => input.technique.id);
 
+  const matchOf = (result: HuntCoordinatorResult, techniqueId: string) =>
+    result.tier2?.behaviors.find(({ technique_id: id }) => id === techniqueId)?.unlinked_match;
+
   const validationOf = (result: HuntCoordinatorResult, techniqueId: string) =>
-    result.tier2?.behaviors.find(({ technique_id: id }) => id === techniqueId)?.unlinked_match
-      ?.validation;
+    matchOf(result, techniqueId)?.validation;
 
   const unlinkedGapDetail = (result: HuntCoordinatorResult, techniqueId: string) =>
     result.tier2?.incomplete?.find(
@@ -364,11 +390,6 @@ describe('huntCoordinator, checking each match nothing ties to the report', () =
   };
 
   beforeEach(() => {
-    jest.clearAllMocks();
-    generateEsqlMock.mockImplementation(async ({ nlQuery }) => {
-      const techniqueId = Object.keys(QUERIES).find((id) => nlQuery.includes(id));
-      return techniqueId ? { query: QUERIES[techniqueId] } : { error: 'no query' };
-    });
     huntForThreatMock.mockResolvedValue(tier1Result());
     validateHuntMatchMock.mockReset().mockResolvedValue(answer());
   });
@@ -378,14 +399,9 @@ describe('huntCoordinator, checking each match nothing ties to the report', () =
       T1566: () =>
         rowsOn('T1566', [INDEX, LINKED_PROJECT_INDEX, INDEX, LINKED_PROJECT_INDEX, INDEX]),
     });
-    const models = buildModels();
-    const queryModel = {
-      ...models.frontier,
-      connector: QUERY_CONNECTOR,
-      inferenceClient: { chatComplete: jest.fn() },
-    } as unknown as ScopedModel;
+    const { queryModel, models } = withQueryModel({ chatComplete: jest.fn() });
 
-    await run({ validateMatches: true }, { ...models, frontier: queryModel });
+    await run({ validateMatches: true }, models);
     const [[{ model, input }]] = validateHuntMatchMock.mock.calls;
 
     expect(validateHuntMatchMock).toHaveBeenCalledTimes(1);
@@ -423,14 +439,9 @@ describe('huntCoordinator, checking each match nothing ties to the report', () =
       .mockRejectedValue(
         Object.assign(new Error('Request failed with status code 503'), { status: 503 })
       );
-    const models = buildModels();
-    const queryModel = {
-      ...models.frontier,
-      connector: QUERY_CONNECTOR,
-      inferenceClient: { chatComplete },
-    } as unknown as ScopedModel;
+    const { models } = withQueryModel({ chatComplete });
 
-    await run({ validateMatches: true }, { ...models, frontier: queryModel });
+    await run({ validateMatches: true }, models);
     const [[{ model }]] = validateHuntMatchMock.mock.calls;
 
     await expect(model.chatModel.invoke('probe')).rejects.toThrow('503');
@@ -445,13 +456,7 @@ describe('huntCoordinator, checking each match nothing ties to the report', () =
 
     expect(checkedTechniques()).toEqual(['T1566']);
     expect(validationOf(result, 'T1078.004')).toBeUndefined();
-    expect(validationOf(result, 'T1566')).toEqual({
-      outcome: 'needs_review',
-      severity: 'low',
-      reason_code: 'inconclusive',
-      verdict: 'inconclusive',
-      reason: REASON,
-    });
+    expect(validationOf(result, 'T1566')).toEqual(INCONCLUSIVE);
   });
 
   it('makes no call for a match at the row limit and records it as row_limit with no verdict', async () => {
@@ -541,22 +546,12 @@ describe('huntCoordinator, checking each match nothing ties to the report', () =
       nextStepNamesOutcome: result.next_step.includes(
         'Suspected hit, critical: the query for T1566'
       ),
-      reasonOutsideTheMatch: stringsIn(withoutStoredReasons).some((text) => text.includes(REASON)),
+      reasonOutsideTheMatch: stringsIn(withoutStoredReasons).some((text) =>
+        text.includes(MATCH_REASON_SENTINEL)
+      ),
     }).toEqual({
-      suspected: {
-        outcome: 'suspected',
-        severity: 'critical',
-        reason_code: 'attack',
-        verdict: 'needs_more_work',
-        reason: REASON,
-      },
-      routine: {
-        outcome: 'needs_review',
-        severity: 'low',
-        reason_code: 'read_as_routine',
-        verdict: 'not_important',
-        reason: REASON,
-      },
+      suspected: suspectedAt('critical'),
+      routine: READ_AS_ROUTINE,
       rowsKept: [2, 2],
       suspectedDetail: 'Suspected hit, critical',
       routineDetail: 'Needs review, low',
@@ -582,9 +577,7 @@ describe('huntCoordinator, checking each match nothing ties to the report', () =
 
   describe('the rows the check cited', () => {
     const storedRowIds = (result: HuntCoordinatorResult) =>
-      result.tier2?.behaviors
-        .find(({ technique_id: id }) => id === 'T1566')
-        ?.unlinked_match?.hits?.map(({ id }) => id);
+      matchOf(result, 'T1566')?.hits?.map(({ id }) => id);
     const findingEventIds = (result: HuntCoordinatorResult) =>
       buildUnconfirmedSseData(result, REPORT_ID, { spaceId: 'default' })
         .find(({ data }) => data.unconfirmed_technique_id === 'T1566')
@@ -635,9 +628,7 @@ describe('huntCoordinator, checking each match nothing ties to the report', () =
       );
 
       const result = await run({ validateMatches: true });
-      const [cited] =
-        result.tier2?.behaviors.find(({ technique_id: id }) => id === 'T1566')?.unlinked_match
-          ?.hits ?? [];
+      const [cited] = matchOf(result, 'T1566')?.hits ?? [];
 
       expect(cited).toEqual({
         id: rowId('T1566', 14),
@@ -652,37 +643,21 @@ describe('huntCoordinator, checking each match nothing ties to the report', () =
     });
 
     it('adds no row to a match stored without its rows, even one the check cited', async () => {
-      answerEachQueryWith({
-        T1566: () => rowsOn('T1566', [INDEX, INDEX], () => 'h'.repeat(600)),
-      });
+      answerEachQueryWith({ T1566: rowsWithLongHosts });
       validateHuntMatchMock.mockResolvedValue(answer({ row_ids: ['1'] }));
 
       const result = await run({ validateMatches: true });
 
-      expect(
-        result.tier2?.behaviors.find(({ technique_id: id }) => id === 'T1566')?.unlinked_match?.hits
-      ).toBeUndefined();
+      expect(matchOf(result, 'T1566')?.hits).toBeUndefined();
     });
   });
 
   it('records the check alone when the rows fall outside the bounds a finding stores', async () => {
-    answerEachQueryWith({
-      T1566: () => rowsOn('T1566', [INDEX, INDEX], () => 'h'.repeat(600)),
-    });
+    answerEachQueryWith({ T1566: rowsWithLongHosts });
 
     const result = await run({ validateMatches: true });
 
-    expect(
-      result.tier2?.behaviors.find(({ technique_id: id }) => id === 'T1566')?.unlinked_match
-    ).toEqual({
-      validation: {
-        outcome: 'needs_review',
-        severity: 'low',
-        reason_code: 'inconclusive',
-        verdict: 'inconclusive',
-        reason: REASON,
-      },
-    });
+    expect(matchOf(result, 'T1566')).toEqual({ validation: INCONCLUSIVE });
   });
 
   it('holds no row the check read anywhere in the result', async () => {

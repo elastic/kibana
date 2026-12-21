@@ -7,9 +7,8 @@
 
 import type { HuntUnlinkedMatchValidation } from '@kbn/alertzero-common';
 import { describeGap, describeGaps } from '../packaging/dedupe_coverage_gaps';
+import { MATCH_REASON_SENTINEL, suspectedAt } from '../common/match_validation.fixture';
 import { unlinkedMatchGapDetail } from './unlinked_match_text';
-
-const REASON = 'synthetic-model-reason-sentinel';
 
 const detail = (validation?: HuntUnlinkedMatchValidation) =>
   unlinkedMatchGapDetail({ techniqueId: 'T1059', rowCount: 3, rowLimitReached: false, validation });
@@ -60,12 +59,12 @@ describe('unlinkedMatchGapDetail', () => {
   ] as const)(
     'leads with "$label" and says what the check found for $validation.reason_code, never the reason',
     ({ validation, label, sentence }) => {
-      const text = detail({ ...validation, reason: REASON });
+      const text = detail({ ...validation, reason: MATCH_REASON_SENTINEL });
 
       expect({
         label: text.split(':')[0],
         sentence: text.includes(sentence),
-        reason: text.includes(REASON),
+        reason: text.includes(MATCH_REASON_SENTINEL),
         readsCleared: /benign|clean|not a hit/i.test(text),
       }).toEqual({ label, sentence: true, reason: false, readsCleared: false });
     }
@@ -75,13 +74,7 @@ describe('unlinkedMatchGapDetail', () => {
     const gap = {
       reason: 'unlinked_to_report' as const,
       technique_id: 'T1059',
-      detail: detail({
-        outcome: 'suspected',
-        severity: 'critical',
-        reason_code: 'attack',
-        verdict: 'needs_more_work',
-        reason: REASON,
-      }),
+      detail: detail(suspectedAt('critical')),
     };
 
     const prose = [describeGap(gap), describeGaps({ gaps: [gap], atLeast: false })].join('\n');
@@ -89,7 +82,7 @@ describe('unlinkedMatchGapDetail', () => {
     expect({
       outcome: prose.includes('Suspected'),
       severity: prose.includes('critical'),
-      reason: prose.includes(REASON),
+      reason: prose.includes(MATCH_REASON_SENTINEL),
     }).toEqual({ outcome: false, severity: false, reason: false });
   });
 });
