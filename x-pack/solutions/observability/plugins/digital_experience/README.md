@@ -1373,48 +1373,10 @@ and the index template covers only that pattern, so session summaries of another
 `digital-experience-sessions-*` never mix with the browser ones. The privileges below name
 `digital-experience-sessions-*`, which covers the browser index.
 
-#### Cleaning up a development deployment that ran the sessions transform
-
-Sessions have never shipped, so nothing migrates or removes what the first, transform-based
-implementation left behind. Only a deployment that enabled sessions from a development build before
-the Task Manager task replaced the transform has any of it, and it needs the manual cleanup below.
-Every other deployment starts clean. Kibana does remove the stored API key of that implementation by
-itself, as its saved object type is registered as removed.
-
-What it leaves, by exact name (`<N>` and `<M>` are the partition number and the count, when the
-transform was partitioned):
-
-| Resource | Name |
-| --- | --- |
-| Transforms | `digital-experience-sessions-1`, or `digital-experience-sessions-1-p<N>of<M>` |
-| Ingest pipeline | `digital-experience-sessions-1` |
-| Index | `digital-experience-sessions-1` |
-| Index template | `digital-experience-sessions` |
-
-The transforms keep running until they are removed, writing into the old index, so remove them
-first. In Dev Tools, as a user who can manage transforms, pipelines, indices and templates:
-
-```
-GET _transform/digital-experience-sessions-1*?allow_no_match=true
-POST _transform/digital-experience-sessions-1*/_stop?force=true&wait_for_completion=true&allow_no_match=true
-DELETE _transform/<id>?force=true
-DELETE _ingest/pipeline/digital-experience-sessions-1
-DELETE digital-experience-sessions-1
-DELETE _index_template/digital-experience-sessions
-```
-
-Stopping takes the wildcard, but deleting takes one transform id, and answers 404 to a wildcard or a
-list: send the `DELETE` once for each id the `GET` listed. `force` is what lets both requests handle
-a transform in the `failed` state, as an abandoned one can be.
-
-Every other name is exact. None of the requests touches `digital-experience-sessions-browser-*`, the
-summaries the task writes, so the order of this cleanup and of enabling sessions again does not
-matter, except for the index template: delete the old one before enabling, so it does not conflict
-with the `digital-experience-sessions-browser` template. Afterwards the first `GET` lists no
-transform, and a `GET` of the pipeline, the index and the template answers 404.
-
-This is not what the hourly retention task does. It drops the weekly summary indices of an older
-`SESSIONS_VERSION`, and never reads a transform, pipeline or template.
+Setups that enabled sessions before the index was named `digital-experience-sessions-browser-<version>`
+keep an unused `digital-experience-sessions-1` index, which can be deleted. Delete their old
+`digital-experience-sessions` index template before enabling sessions again, so it does not conflict
+with the new `digital-experience-sessions-browser` template.
 
 #### How the summary differs from the transform's
 
