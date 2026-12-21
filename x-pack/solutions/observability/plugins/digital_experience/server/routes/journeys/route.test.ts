@@ -127,6 +127,7 @@ describe(APPLICATION_JOURNEY_ENDPOINT, () => {
       direction: 'endsWith',
       anchor: 'page:/cart',
       steps: '3',
+      minSessionSteps: '2',
     });
 
     await handler({
@@ -150,8 +151,20 @@ describe(APPLICATION_JOURNEY_ENDPOINT, () => {
         anchor: { type: 'page', key: '/cart' },
         steps: 3,
         combineRepeated: true,
+        sessionSteps: { min: 2, max: undefined },
       })
     );
+  });
+
+  it('reads the length of its sessions, and rejects a least above the most', () => {
+    expect(
+      parseQuery(APPLICATION_JOURNEY_ENDPOINT, { minSessionSteps: '3', maxSessionSteps: '5' })
+    ).toMatchObject({ success: true, data: { query: { minSessionSteps: 3, maxSessionSteps: 5 } } });
+    expect(
+      parseQuery(APPLICATION_JOURNEY_ENDPOINT, { minSessionSteps: '6', maxSessionSteps: '5' })
+        .success
+    ).toBe(false);
+    expect(parseQuery(APPLICATION_JOURNEY_ENDPOINT, { minSessionSteps: '0' }).success).toBe(false);
   });
 
   it('reads the nodes it is narrowed to, and rejects a path it cannot read', () => {

@@ -34,7 +34,6 @@ import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import {
   encodeJourneyPath,
-  encodeJourneyStep,
   outstandingJourneySignals,
   type ApplicationJourneyStepResponse,
   type JourneyNodeRef,
@@ -59,7 +58,7 @@ import { frustrationFilterRt } from '../../utils/sessions_list_query';
 import { formatVital } from '../../utils/web_vitals';
 import { JourneyStepChip } from './journey_step_chip';
 import type { JourneyNeighbor, JourneyNodeDescription } from './to_journey_chart';
-import type { JourneySettings } from './use_journey_settings';
+import { journeySettingsQuery, type JourneySettings } from './use_journey_settings';
 
 /** The node the flyout is about: where it is, and what the chart shows of it. */
 export interface SelectedJourneyNode {
@@ -429,7 +428,6 @@ export function JourneyStepFlyout({
   const page = step?.type === 'page' ? step.key : details?.page;
   // A named click shows its selector too, which says which element it is.
   const clickSelector = step?.type === 'click' && node.label !== step.key ? step.key : undefined;
-  const { direction, anchor, steps, combineRepeated, includeClicks, through } = settings;
 
   const request = useCallback<ApplicationRequest<ApplicationJourneyStepResponse>>(
     (apiClient, { signal, params: { path, query } }) =>
@@ -441,28 +439,12 @@ export function JourneyStepFlyout({
             ...query,
             ...(filtersParam && { filters: filtersParam }),
             ...(kuery && { kuery }),
-            direction,
-            ...(anchor && { anchor: encodeJourneyStep(anchor) }),
-            steps: String(steps),
-            combineRepeated: String(combineRepeated),
-            includeClicks: String(includeClicks),
-            ...(through.length > 0 && { through: encodeJourneyPath(through) }),
+            ...journeySettingsQuery(settings),
             node: encodeJourneyPath([{ offset, id: node.id }]),
           },
         },
       }),
-    [
-      filtersParam,
-      kuery,
-      direction,
-      anchor,
-      steps,
-      combineRepeated,
-      includeClicks,
-      through,
-      offset,
-      node.id,
-    ]
+    [filtersParam, kuery, settings, offset, node.id]
   );
   const { response, error, refresh } = useApplicationData(serviceName, request);
 

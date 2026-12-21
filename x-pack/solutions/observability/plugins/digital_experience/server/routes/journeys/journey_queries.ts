@@ -15,6 +15,7 @@ import {
   JOURNEY_MAX_SESSIONS,
   JOURNEY_STEP_OPTIONS,
   type JourneyDirection,
+  type JourneySessionSteps,
   type JourneyStep,
 } from '../../../common/journeys';
 import {
@@ -189,6 +190,20 @@ const stepEvents = (
 };
 
 /**
+ * Only the sessions with as many step events in the time range as `sessionSteps` says, counted
+ * over the whole session before any is left out for coming before or after the anchor.
+ */
+const ofSessionLength = ({ min, max }: JourneySessionSteps = {}): string[] => {
+  const bounds = [
+    ...(min !== undefined ? [`session_steps >= ${min}`] : []),
+    ...(max !== undefined ? [`session_steps <= ${max}`] : []),
+  ];
+  return bounds.length > 0
+    ? [`| INLINE STATS session_steps = COUNT(*) BY session`, `| WHERE ${bounds.join(' AND ')}`]
+    : [];
+};
+
+/**
  * For a journey that starts with the anchor, each session's events from its first time at the
  * anchor on; for one that ends with it, those up to its last time there. Without an anchor, every
  * event, from the session's entry or back from its exit.
@@ -217,10 +232,12 @@ export const journeyQuery = ({
   direction,
   anchor,
   includeClicks,
+  sessionSteps,
   ...params
 }: JourneyQueryParams &
   JourneyStepEventsOptions & {
     direction: JourneyDirection;
+    sessionSteps?: JourneySessionSteps;
   }): ComposerQuery => {
   const order = direction === 'startsWith' ? '"asc"' : '"desc"';
   const top = (column?: string) =>
@@ -228,6 +245,7 @@ export const journeyQuery = ({
   return esql(
     [
       ...stepEvents(params, { includeClicks, anchor }),
+      ...ofSessionLength(sessionSteps),
       ...fromAnchor(direction, anchor),
       `| STATS steps = ${top('step')},
           step_times = ${top()},

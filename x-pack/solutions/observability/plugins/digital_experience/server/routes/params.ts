@@ -21,6 +21,7 @@ import {
   JOURNEY_DIRECTIONS,
   MAX_JOURNEY_PATH_PARAM_LENGTH,
   MAX_JOURNEY_STEP_PARAM_LENGTH,
+  MAX_JOURNEY_SESSION_STEPS,
   MAX_JOURNEY_STEPS,
   MIN_JOURNEY_STEPS,
 } from '../../common/journeys';
@@ -211,8 +212,18 @@ export const journeyTimeRangeQuery = () =>
       includeClicks: z.union([z.boolean(), z.stringbool()]).default(false),
       // Only the sessions through each of these nodes; every session when left out.
       through: journeyPathParam().optional(),
+      // Only the sessions with at least, and at most, this many steps; any when left out.
+      minSessionSteps: z.coerce.number().int().min(1).max(MAX_JOURNEY_SESSION_STEPS).optional(),
+      maxSessionSteps: z.coerce.number().int().min(1).max(MAX_JOURNEY_SESSION_STEPS).optional(),
     })
-    .refine(isStartBeforeEnd, START_AFTER_END_ISSUE);
+    .refine(isStartBeforeEnd, START_AFTER_END_ISSUE)
+    .refine(
+      ({ minSessionSteps, maxSessionSteps }) =>
+        minSessionSteps === undefined ||
+        maxSessionSteps === undefined ||
+        minSessionSteps <= maxSessionSteps,
+      { message: 'minSessionSteps must not be more than maxSessionSteps' }
+    );
 
 /** The query of the route of one node of a journey: the journey's, and the node as a path of one. */
 export const journeyStepTimeRangeQuery = () =>

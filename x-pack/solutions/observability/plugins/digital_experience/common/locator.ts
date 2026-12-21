@@ -77,6 +77,8 @@ export const DIGITAL_EXPERIENCE_LOCATOR_QUERY_KEYS = [
   'journeyCombine',
   'journeyClicks',
   'journeyThrough',
+  'journeyMinSessionSteps',
+  'journeyMaxSessionSteps',
   'journeyInsights',
   'journeyMovesSearch',
   'journeyMovesColumn',

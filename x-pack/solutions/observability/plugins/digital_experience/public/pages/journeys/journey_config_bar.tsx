@@ -5,12 +5,17 @@
  * 2.0.
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import useDebounce from 'react-use/lib/useDebounce';
 import {
   EuiButtonGroup,
   EuiComboBox,
+  EuiFieldNumber,
   EuiFlexGroup,
   EuiFlexItem,
+  EuiFormControlLayoutDelimited,
+  EuiFormLabel,
+  EuiIconTip,
   EuiSelect,
   EuiSwitch,
   EuiText,
@@ -22,10 +27,12 @@ import {
   encodeJourneyStep,
   JOURNEY_DIRECTIONS,
   JOURNEY_STEP_TYPES,
+  MAX_JOURNEY_SESSION_STEPS,
   MAX_JOURNEY_STEP_KEY_LENGTH,
   MAX_JOURNEY_STEPS,
   MIN_JOURNEY_STEPS,
   type JourneyDirection,
+  type JourneySessionSteps,
   type JourneyStep,
   type JourneyStepDetails,
   type JourneyStepOption,
@@ -66,6 +73,145 @@ const BOUNDARY_LABELS: Record<JourneyDirection, string> = {
 const STEPS_LABEL = i18n.translate('xpack.digitalExperience.journeys.steps.label', {
   defaultMessage: 'Steps',
 });
+
+const SESSION_STEPS_LABEL = i18n.translate('xpack.digitalExperience.journeys.sessionSteps.label', {
+  defaultMessage: 'Session steps',
+});
+
+const SESSION_STEPS_TOOLTIP = i18n.translate(
+  'xpack.digitalExperience.journeys.sessionSteps.tooltip',
+  {
+    defaultMessage:
+      'Only the sessions with this many steps in the time range: their page views and actions, and their clicks when clicks are steps, a reload counted again. Leave an end empty for no limit.',
+  }
+);
+
+const SESSION_STEPS_INVALID = i18n.translate(
+  'xpack.digitalExperience.journeys.sessionSteps.invalid',
+  { defaultMessage: 'The fewest steps are more than the most steps.' }
+);
+
+/** A session-length bound as typed: a whole number of steps from one, or none. */
+export const toSessionStepsBound = (text: string): number | undefined => {
+  const value = Math.floor(Number(text));
+  return text.trim() !== '' && Number.isFinite(value) && value >= 1
+    ? Math.min(value, MAX_JOURNEY_SESSION_STEPS)
+    : undefined;
+};
+
+/** The sessions' length in words, `undefined` for any length. */
+export const describeSessionSteps = ({ min, max }: JourneySessionSteps): string | undefined => {
+  if (min !== undefined && max !== undefined) {
+    return min === max
+      ? i18n.translate('xpack.digitalExperience.journeys.sessionSteps.exactly', {
+          defaultMessage: '{min, plural, one {# step} other {# steps}}',
+          values: { min },
+        })
+      : i18n.translate('xpack.digitalExperience.journeys.sessionSteps.between', {
+          defaultMessage: '{min} to {max} steps',
+          values: { min, max },
+        });
+  }
+  if (min !== undefined) {
+    return i18n.translate('xpack.digitalExperience.journeys.sessionSteps.atLeast', {
+      defaultMessage: 'at least {min, plural, one {# step} other {# steps}}',
+      values: { min },
+    });
+  }
+  return max === undefined
+    ? undefined
+    : i18n.translate('xpack.digitalExperience.journeys.sessionSteps.atMost', {
+        defaultMessage: 'at most {max, plural, one {# step} other {# steps}}',
+        values: { max },
+      });
+};
+
+const SESSION_STEPS_DEBOUNCE_MS = 600;
+
+const draftOf = ({ min, max }: JourneySessionSteps) => ({
+  min: min === undefined ? '' : String(min),
+  max: max === undefined ? '' : String(max),
+});
+
+/**
+ * The least and the most steps of the journey's sessions, either end open when empty. What is typed
+ * applies once typing stops, so each digit does not draw another journey, and a least above the
+ * most does not apply.
+ */
+function SessionStepsControl({
+  value,
+  onChange,
+}: {
+  value: JourneySessionSteps;
+  onChange: (value: JourneySessionSteps) => void;
+}) {
+  const [draft, setDraft] = useState(() => draftOf(value));
+  // The URL can change without typing, e.g. Back.
+  useEffect(() => setDraft(draftOf({ min: value.min, max: value.max })), [value.min, value.max]);
+  const min = toSessionStepsBound(draft.min);
+  const max = toSessionStepsBound(draft.max);
+  const isInvalid = min !== undefined && max !== undefined && min > max;
+  useDebounce(
+    () => {
+      if (!isInvalid && (min !== value.min || max !== value.max)) {
+        onChange({ min, max });
+      }
+    },
+    SESSION_STEPS_DEBOUNCE_MS,
+    [draft]
+  );
+  return (
+    <EuiFormControlLayoutDelimited
+      compressed
+      isInvalid={isInvalid}
+      prepend={
+        <EuiFormLabel>
+          {SESSION_STEPS_LABEL}{' '}
+          <EuiIconTip content={SESSION_STEPS_TOOLTIP} type="question" size="s" />
+        </EuiFormLabel>
+      }
+      startControl={
+        <EuiFieldNumber
+          controlOnly
+          compressed
+          min={1}
+          max={MAX_JOURNEY_SESSION_STEPS}
+          step={1}
+          placeholder="1"
+          isInvalid={isInvalid}
+          value={draft.min}
+          onChange={(event) => setDraft((current) => ({ ...current, min: event.target.value }))}
+          aria-label={i18n.translate('xpack.digitalExperience.journeys.sessionSteps.minLabel', {
+            defaultMessage: 'The fewest steps of a session',
+          })}
+          title={isInvalid ? SESSION_STEPS_INVALID : undefined}
+          data-test-subj="digitalExperienceJourneysMinSessionSteps"
+        />
+      }
+      endControl={
+        <EuiFieldNumber
+          controlOnly
+          compressed
+          min={1}
+          max={MAX_JOURNEY_SESSION_STEPS}
+          step={1}
+          placeholder={i18n.translate('xpack.digitalExperience.journeys.sessionSteps.any', {
+            defaultMessage: 'Any',
+          })}
+          isInvalid={isInvalid}
+          value={draft.max}
+          onChange={(event) => setDraft((current) => ({ ...current, max: event.target.value }))}
+          aria-label={i18n.translate('xpack.digitalExperience.journeys.sessionSteps.maxLabel', {
+            defaultMessage: 'The most steps of a session',
+          })}
+          title={isInvalid ? SESSION_STEPS_INVALID : undefined}
+          data-test-subj="digitalExperienceJourneysMaxSessionSteps"
+        />
+      }
+      data-test-subj="digitalExperienceJourneysSessionSteps"
+    />
+  );
+}
 
 const COMBINE_LABEL = i18n.translate('xpack.digitalExperience.journeys.combineRepeated', {
   defaultMessage: 'Combine repeated steps',
@@ -261,6 +407,12 @@ export function JourneyConfigBar({
             action: DIGITAL_EXPERIENCE_EBT_ACTIONS.CONFIGURE_JOURNEY,
             element: JOURNEYS_EBT_ELEMENTS.STEPS,
           })}
+        />
+      </EuiFlexItem>
+      <EuiFlexItem grow={false} css={{ inlineSize: 280 }}>
+        <SessionStepsControl
+          value={settings.sessionSteps}
+          onChange={(sessionSteps) => onChange({ sessionSteps })}
         />
       </EuiFlexItem>
       <EuiFlexItem grow={false}>

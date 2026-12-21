@@ -26,6 +26,36 @@ describe('journeyQuery', () => {
     expect(query).toMatch(/SET unmapped_fields\s*=\s*"nullify"/i);
   });
 
+  it('keeps the sessions of a length, counted over all their steps before the anchor cuts them', () => {
+    const query = queryOf(
+      journeyQuery({
+        serviceName: 'shop',
+        indices,
+        direction: 'startsWith',
+        anchor: { type: 'page', key: '/cart' },
+        sessionSteps: { min: 3, max: 5 },
+      })
+    );
+    const length = query.indexOf('INLINE STATS session_steps = COUNT(*) BY session');
+
+    expect(length).toBeGreaterThan(-1);
+    expect(query).toContain('WHERE session_steps >= 3 AND session_steps <= 5');
+    expect(length).toBeLessThan(query.indexOf('anchor_at'));
+    expect(
+      queryOf(
+        journeyQuery({
+          serviceName: 'shop',
+          indices,
+          direction: 'startsWith',
+          sessionSteps: { max: 2 },
+        })
+      )
+    ).toContain('WHERE session_steps <= 2');
+    expect(
+      queryOf(journeyQuery({ serviceName: 'shop', indices, direction: 'startsWith' }))
+    ).not.toContain('session_steps');
+  });
+
   it('marks the page loads, not the in-app route changes', () => {
     const query = queryOf(journeyQuery({ serviceName: 'shop', indices, direction: 'startsWith' }));
 

@@ -11,6 +11,7 @@ import {
   decodeJourneyPath,
   decodeJourneyStep,
   MAX_JOURNEY_PATH_PARAM_LENGTH,
+  MAX_JOURNEY_SESSION_STEPS,
   MAX_JOURNEY_STEP_PARAM_LENGTH,
   MAX_JOURNEY_STEPS,
   MIN_JOURNEY_STEPS,
@@ -61,6 +62,9 @@ export const journeyUrlQueryProps = {
   journeyClicks: t.literal('true'),
   // The nodes the journey is narrowed to; every session when unset.
   journeyThrough: journeyPathParamRt,
+  // The least and the most steps of its sessions; any when unset.
+  journeyMinSessionSteps: inRangeFromStringRt(1, MAX_JOURNEY_SESSION_STEPS).pipe(t.Int),
+  journeyMaxSessionSteps: inRangeFromStringRt(1, MAX_JOURNEY_SESSION_STEPS).pipe(t.Int),
   // The tab of Where to look; the first with something to show when unset.
   journeyInsights: t.keyof({ problemPaths: null, slowSteps: null, moves: null }),
   // How the Transitions table is filtered: by step name, by the offset of the column its moves

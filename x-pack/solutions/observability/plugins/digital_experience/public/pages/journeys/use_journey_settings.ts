@@ -15,6 +15,7 @@ import {
   encodeJourneyStep,
   type JourneyDirection,
   type JourneyNodeRef,
+  type JourneySessionSteps,
   type JourneyStep,
 } from '../../../common/journeys';
 import { useDigitalExperienceParams } from '../../hooks/use_digital_experience_params';
@@ -32,7 +33,29 @@ export interface JourneySettings {
   includeClicks: boolean;
   /** The nodes the journey is narrowed to, in the order they were picked. */
   through: JourneyNodeRef[];
+  /** How many steps its sessions have; any when both ends are unset. */
+  sessionSteps: JourneySessionSteps;
 }
+
+/** The settings as the journey routes take them in their query. */
+export const journeySettingsQuery = ({
+  direction,
+  anchor,
+  steps,
+  combineRepeated,
+  includeClicks,
+  through,
+  sessionSteps,
+}: JourneySettings) => ({
+  direction,
+  ...(anchor && { anchor: encodeJourneyStep(anchor) }),
+  steps: String(steps),
+  combineRepeated: String(combineRepeated),
+  includeClicks: String(includeClicks),
+  ...(through.length > 0 && { through: encodeJourneyPath(through) }),
+  ...(sessionSteps.min !== undefined && { minSessionSteps: String(sessionSteps.min) }),
+  ...(sessionSteps.max !== undefined && { maxSessionSteps: String(sessionSteps.max) }),
+});
 
 export interface JourneySettingsState {
   settings: JourneySettings;
@@ -57,6 +80,8 @@ export const useJourneySettings = (): JourneySettingsState => {
       journeyCombine,
       journeyClicks,
       journeyThrough,
+      journeyMinSessionSteps,
+      journeyMaxSessionSteps,
     },
   } = useDigitalExperienceParams('/{serviceName}/journeys');
   const updateUrlQuery = useUpdateUrlQuery();
@@ -69,8 +94,18 @@ export const useJourneySettings = (): JourneySettingsState => {
       combineRepeated: journeyCombine !== 'false',
       includeClicks: journeyClicks === 'true',
       through: (journeyThrough && decodeJourneyPath(journeyThrough)) || [],
+      sessionSteps: { min: journeyMinSessionSteps, max: journeyMaxSessionSteps },
     }),
-    [journeyDirection, journeyAnchor, journeySteps, journeyCombine, journeyClicks, journeyThrough]
+    [
+      journeyDirection,
+      journeyAnchor,
+      journeySteps,
+      journeyCombine,
+      journeyClicks,
+      journeyThrough,
+      journeyMinSessionSteps,
+      journeyMaxSessionSteps,
+    ]
   );
 
   const setSettings = useCallback(
@@ -88,6 +123,10 @@ export const useJourneySettings = (): JourneySettingsState => {
         journeyCombine: next.combineRepeated ? undefined : 'false',
         journeyClicks: next.includeClicks ? 'true' : undefined,
         journeyThrough: through.length > 0 ? encodeJourneyPath(through) : undefined,
+        journeyMinSessionSteps:
+          next.sessionSteps.min === undefined ? undefined : String(next.sessionSteps.min),
+        journeyMaxSessionSteps:
+          next.sessionSteps.max === undefined ? undefined : String(next.sessionSteps.max),
       });
     },
     [settings, updateUrlQuery]

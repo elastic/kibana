@@ -72,6 +72,18 @@ export const MIN_JOURNEY_STEPS = 2;
 export const MAX_JOURNEY_STEPS = 10;
 export const DEFAULT_JOURNEY_STEPS = 5;
 
+/**
+ * Only the sessions with this many steps in the time range: page views and actions, and clicks
+ * when they are steps, each counted, a reload included. Either end is open when unset.
+ */
+export interface JourneySessionSteps {
+  min?: number;
+  max?: number;
+}
+
+/** The most steps a session-length bound takes. */
+export const MAX_JOURNEY_SESSION_STEPS = 100_000;
+
 /** The most sessions a journey reads: a sample, the same one for the same data. */
 export const JOURNEY_MAX_SESSIONS = 10_000;
 

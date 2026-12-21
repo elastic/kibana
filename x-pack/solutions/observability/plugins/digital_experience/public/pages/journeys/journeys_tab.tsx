@@ -22,7 +22,6 @@ import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import {
   encodeJourneyPath,
-  encodeJourneyStep,
   JOURNEY_MAX_SESSION_EVENTS,
   JOURNEY_MAX_SESSIONS,
   JOURNEY_OTHER_NODE_ID,
@@ -30,6 +29,7 @@ import {
   type ApplicationJourneySignalsResponse,
   type ApplicationJourneyStepsResponse,
   type JourneyNodeRef,
+  type JourneySessionSteps,
   JOURNEY_FILTER_NAMES,
   type JourneyFilterName,
 } from '../../../common/journeys';
@@ -64,7 +64,7 @@ import {
   FILTER_LABELS,
 } from '../application_details/otel_overview/components/overview_filter_labels';
 import { OverviewSearchBar } from '../application_details/otel_overview/components/overview_search_bar';
-import { JourneyConfigBar } from './journey_config_bar';
+import { describeSessionSteps, JourneyConfigBar } from './journey_config_bar';
 import { JourneyInsights } from './journey_insights';
 import { JourneyStepFlyout, type SelectedJourneyNode } from './journey_step_flyout';
 import {
@@ -79,7 +79,11 @@ import {
   type JourneyNeighbor,
 } from './to_journey_chart';
 import { useJourneyInsightsState } from './use_journey_insights_state';
-import { useJourneySettings, type JourneySettings } from './use_journey_settings';
+import {
+  journeySettingsQuery,
+  useJourneySettings,
+  type JourneySettings,
+} from './use_journey_settings';
 
 const CHART_HEIGHT = 560;
 
@@ -131,7 +135,8 @@ const chartLabel = ({ direction, anchor }: JourneySettings): string => {
 };
 
 function EmptyJourney({ settings }: { settings: JourneySettings }) {
-  const { anchor } = settings;
+  const { anchor, sessionSteps } = settings;
+  const length = describeSessionSteps(sessionSteps);
   return (
     <EuiEmptyPrompt
       data-test-subj="digitalExperienceJourneysEmpty"
@@ -150,14 +155,20 @@ function EmptyJourney({ settings }: { settings: JourneySettings }) {
       }
       body={
         <p>
-          {anchor
-            ? i18n.translate('xpack.digitalExperience.journeys.empty.stepBody', {
-                defaultMessage: 'Pick another step, or widen the time range or the filters.',
-              })
-            : i18n.translate('xpack.digitalExperience.journeys.empty.body', {
+          {length
+            ? i18n.translate('xpack.digitalExperience.journeys.empty.sessionStepsBody', {
                 defaultMessage:
-                  'Journeys are built from the page views that EDOT Browser records. Widen the time range or the filters.',
-              })}
+                  'It only has sessions with {length}. Widen the session steps, the time range or the filters.',
+                values: { length },
+              })
+            : anchor
+              ? i18n.translate('xpack.digitalExperience.journeys.empty.stepBody', {
+                  defaultMessage: 'Pick another step, or widen the time range or the filters.',
+                })
+              : i18n.translate('xpack.digitalExperience.journeys.empty.body', {
+                  defaultMessage:
+                    'Journeys are built from the page views that EDOT Browser records. Widen the time range or the filters.',
+                })}
         </p>
       }
     />
@@ -248,10 +259,12 @@ function NarrowedPath({
 
 function JourneySummary({
   journey,
+  sessionSteps,
   hasBadges,
   signalSessions,
 }: {
   journey: ApplicationJourneyResponse;
+  sessionSteps: JourneySessionSteps;
   /** Whether a node has a badge, which the summary then explains. */
   hasBadges: boolean;
   /** The sessions the badges were read from. */
@@ -260,6 +273,7 @@ function JourneySummary({
   const { formatNumber } = useFormatters();
   const { sessions, matchingSessions, cappedSessions } = journey;
   const isSampled = matchingSessions > JOURNEY_MAX_SESSIONS;
+  const length = describeSessionSteps(sessionSteps);
   return (
     <EuiText size="xs" color="subdued" data-test-subj="digitalExperienceJourneysSummary">
       <p>
@@ -273,6 +287,11 @@ function JourneySummary({
                 'Based on {count, plural, one {{sessions} session} other {{sessions} sessions}}.',
               values: { count: sessions, sessions: formatNumber(sessions) },
             })}
+        {length &&
+          ` ${i18n.translate('xpack.digitalExperience.journeys.summary.sessionSteps', {
+            defaultMessage: 'Only sessions with {length}.',
+            values: { length },
+          })}`}
         {cappedSessions > 0 &&
           ` ${i18n.translate('xpack.digitalExperience.journeys.summary.capped', {
             defaultMessage:
@@ -335,7 +354,7 @@ export function JourneysTab({ serviceName }: { serviceName: string }) {
       }),
     [filtersParam, kuery]
   );
-  const { direction, anchor, steps, combineRepeated, includeClicks, through } = settings;
+  const { direction, anchor, through } = settings;
   const hasAnchor = anchor !== undefined;
   const [selected, setSelected] = useState<SelectedJourneyNode>();
   const journeyRequest = useCallback<ApplicationRequest<ApplicationJourneyResponse>>(
@@ -348,16 +367,11 @@ export function JourneysTab({ serviceName }: { serviceName: string }) {
             ...query,
             ...(filtersParam && { filters: filtersParam }),
             ...(kuery && { kuery }),
-            direction,
-            ...(anchor && { anchor: encodeJourneyStep(anchor) }),
-            steps: String(steps),
-            combineRepeated: String(combineRepeated),
-            includeClicks: String(includeClicks),
-            ...(through.length > 0 && { through: encodeJourneyPath(through) }),
+            ...journeySettingsQuery(settings),
           },
         },
       }),
-    [filtersParam, kuery, direction, anchor, steps, combineRepeated, includeClicks, through]
+    [filtersParam, kuery, settings]
   );
   // Its own request, so the chart never waits for what its badges call out.
   const signalsRequest = useCallback<ApplicationRequest<ApplicationJourneySignalsResponse>>(
@@ -372,17 +386,12 @@ export function JourneysTab({ serviceName }: { serviceName: string }) {
               ...query,
               ...(filtersParam && { filters: filtersParam }),
               ...(kuery && { kuery }),
-              direction,
-              ...(anchor && { anchor: encodeJourneyStep(anchor) }),
-              steps: String(steps),
-              combineRepeated: String(combineRepeated),
-              includeClicks: String(includeClicks),
-              ...(through.length > 0 && { through: encodeJourneyPath(through) }),
+              ...journeySettingsQuery(settings),
             },
           },
         }
       ),
-    [filtersParam, kuery, direction, anchor, steps, combineRepeated, includeClicks, through]
+    [filtersParam, kuery, settings]
   );
   const stepOptions = useApplicationData(serviceName, stepsRequest);
   const journey = useApplicationData(serviceName, journeyRequest);
@@ -481,12 +490,7 @@ export function JourneysTab({ serviceName }: { serviceName: string }) {
                 ...toTimeRangeQuery(timeRange, environment),
                 ...(filtersParam && { filters: filtersParam }),
                 ...(kuery && { kuery }),
-                direction,
-                ...(anchor && { anchor: encodeJourneyStep(anchor) }),
-                steps: String(steps),
-                combineRepeated: String(combineRepeated),
-                includeClicks: String(includeClicks),
-                through: encodeJourneyPath(moveThrough),
+                ...journeySettingsQuery({ ...settings, through: moveThrough }),
                 node: encodeJourneyPath([target]),
               },
             },
@@ -511,11 +515,7 @@ export function JourneysTab({ serviceName }: { serviceName: string }) {
       environment,
       filtersParam,
       kuery,
-      direction,
-      anchor,
-      steps,
-      combineRepeated,
-      includeClicks,
+      settings,
       application,
       notifications,
       sessionsHref,
@@ -572,6 +572,7 @@ export function JourneysTab({ serviceName }: { serviceName: string }) {
       <>
         <JourneySummary
           journey={journey.response}
+          sessionSteps={settings.sessionSteps}
           hasBadges={Boolean(badges && [...badges.values()].some((list) => list.length > 0))}
           signalSessions={signals.response?.sessions}
         />

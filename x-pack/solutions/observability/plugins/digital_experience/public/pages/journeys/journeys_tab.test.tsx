@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { createRepositoryClient } from '@kbn/server-route-repository-client';
 import {
   JOURNEY_EXIT_NODE_ID,
@@ -664,6 +664,37 @@ describe('JourneysTab', () => {
         '[[0,"page:/cart"],[1,"page:/checkout"]]'
       )
     );
+  });
+
+  it('draws the journey of the sessions of a length once typing stops, and says so', async () => {
+    const history = renderJourneys();
+    await screen.findByTestId('journeyChart');
+
+    fireEvent.change(screen.getByTestId('digitalExperienceJourneysMinSessionSteps'), {
+      target: { value: '3' },
+    });
+
+    await waitFor(() => expect(journeyQueries()).toHaveLength(2), { timeout: 3000 });
+    expect(new URLSearchParams(history.location.search).get('journeyMinSessionSteps')).toBe('3');
+    expect(journeyQueries()[1]).toEqual(expect.objectContaining({ minSessionSteps: '3' }));
+    expect(journeyQueries()[1]).not.toHaveProperty('maxSessionSteps');
+    expect(await screen.findByTestId('digitalExperienceJourneysSummary')).toHaveTextContent(
+      'Only sessions with at least 3 steps.'
+    );
+  });
+
+  it('does not draw a journey of a least above the most', async () => {
+    renderJourneys('&journeyMaxSessionSteps=2');
+    await screen.findByTestId('journeyChart');
+
+    fireEvent.change(screen.getByTestId('digitalExperienceJourneysMinSessionSteps'), {
+      target: { value: '5' },
+    });
+
+    expect(screen.getByTestId('digitalExperienceJourneysMinSessionSteps')).toBeInvalid();
+    // Longer than typing takes to apply.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 900)));
+    expect(journeyQueries()).toHaveLength(1);
   });
 
   it('keeps a new direction in the URL and draws its journey', async () => {

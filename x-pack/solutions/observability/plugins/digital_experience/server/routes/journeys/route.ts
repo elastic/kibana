@@ -10,6 +10,7 @@ import type {
   ApplicationJourneySignalsResponse,
   ApplicationJourneyStepResponse,
   ApplicationJourneyStepsResponse,
+  JourneySessionSteps,
 } from '../../../common/journeys';
 import {
   APPLICATION_TAB_ROUTE_OPTIONS,
@@ -21,6 +22,15 @@ import {
 } from '../application_tab_route';
 import { createDigitalExperienceServerRoute } from '../create_digital_experience_server_route';
 import { getJourney, getJourneySignals, getJourneyStep, getJourneySteps } from './get_journey';
+
+/** The length of the sessions a journey reads, from its route's query. */
+const sessionStepsOf = ({
+  minSessionSteps,
+  maxSessionSteps,
+}: {
+  minSessionSteps?: number;
+  maxSessionSteps?: number;
+}): JourneySessionSteps => ({ min: minSessionSteps, max: maxSessionSteps });
 
 export const APPLICATION_JOURNEY_ENDPOINT =
   'GET /internal/digital_experience/applications/{serviceName}/journey';
@@ -43,6 +53,7 @@ const journeyRoute = createDigitalExperienceServerRoute({
     const { direction, anchor, steps, combineRepeated, includeClicks, through } =
       resources.params.query;
     return getJourney({
+      sessionSteps: sessionStepsOf(resources.params.query),
       ...(await toApplicationSearch(resources)),
       direction,
       anchor,
@@ -63,6 +74,7 @@ const journeyStepRoute = createDigitalExperienceServerRoute({
     const { direction, anchor, steps, combineRepeated, includeClicks, through, node } =
       resources.params.query;
     return getJourneyStep({
+      sessionSteps: sessionStepsOf(resources.params.query),
       ...(await toApplicationSearch(resources)),
       direction,
       anchor,
@@ -85,6 +97,7 @@ const journeySignalsRoute = createDigitalExperienceServerRoute({
     const { direction, anchor, steps, combineRepeated, includeClicks, through } =
       resources.params.query;
     return getJourneySignals({
+      sessionSteps: sessionStepsOf(resources.params.query),
       ...(await toApplicationSearch(resources)),
       direction,
       anchor,

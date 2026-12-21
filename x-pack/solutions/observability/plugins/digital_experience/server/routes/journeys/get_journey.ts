@@ -29,6 +29,7 @@ import {
   type ApplicationJourneyStepResponse,
   type ApplicationJourneyStepsResponse,
   type JourneyNodeRef,
+  type JourneySessionSteps,
   type JourneyStep,
   type JourneyStepDetails,
   type JourneyStepOption,
@@ -91,20 +92,21 @@ const filterOf = ({
 };
 
 /** The sessions' steps from the anchor, or back from it, one row per session of the sample. */
+/** What the journey routes read their sessions with: the journey's settings and its sessions' length. */
+type JourneyReadOptions = Pick<BuildJourneyOptions, 'direction' | 'anchor' | 'includeClicks'> & {
+  sessionSteps?: JourneySessionSteps;
+};
+
 const readJourney = (
   search: ApplicationSearch,
-  {
-    direction,
-    anchor,
-    includeClicks,
-  }: Pick<BuildJourneyOptions, 'direction' | 'anchor' | 'includeClicks'>,
+  { direction, anchor, includeClicks, sessionSteps }: JourneyReadOptions,
   operationName: string
 ): Promise<JourneySessionRow[]> => {
   const { esClient, serviceName, filters, indices } = search;
   return runEsql<JourneySessionRow>(
     esClient,
     operationName,
-    journeyQuery({ serviceName, filters, indices, direction, anchor, includeClicks }),
+    journeyQuery({ serviceName, filters, indices, direction, anchor, includeClicks, sessionSteps }),
     filterOf(search)
   );
 };
@@ -152,9 +154,16 @@ export const getJourney = async ({
   combineRepeated,
   includeClicks,
   through,
+  sessionSteps,
   ...search
-}: ApplicationSearch & BuildJourneyOptions): Promise<ApplicationJourneyResponse> => {
-  const rows = await readJourney(search, { direction, anchor, includeClicks }, JOURNEY_SPAN_NAME);
+}: ApplicationSearch &
+  BuildJourneyOptions &
+  Pick<JourneyReadOptions, 'sessionSteps'>): Promise<ApplicationJourneyResponse> => {
+  const rows = await readJourney(
+    search,
+    { direction, anchor, includeClicks, sessionSteps },
+    JOURNEY_SPAN_NAME
+  );
   const journey = buildJourney(rows, {
     direction,
     anchor,
@@ -192,13 +201,17 @@ export const getJourneyStep = async ({
   includeClicks,
   through,
   node,
+  sessionSteps,
   ...search
 }: ApplicationSearch &
-  BuildJourneyOptions & { node: JourneyNodeRef }): Promise<ApplicationJourneyStepResponse> => {
+  BuildJourneyOptions &
+  Pick<JourneyReadOptions, 'sessionSteps'> & {
+    node: JourneyNodeRef;
+  }): Promise<ApplicationJourneyStepResponse> => {
   const { esClient, serviceName, indices } = search;
   const rows = await readJourney(
     search,
-    { direction, anchor, includeClicks },
+    { direction, anchor, includeClicks, sessionSteps },
     JOURNEY_STEP_SPAN_NAME
   );
   const model = modelJourney(rows, {
@@ -378,12 +391,15 @@ export const getJourneySignals = async ({
   combineRepeated,
   includeClicks,
   through,
+  sessionSteps,
   ...search
-}: ApplicationSearch & BuildJourneyOptions): Promise<ApplicationJourneySignalsResponse> => {
+}: ApplicationSearch &
+  BuildJourneyOptions &
+  Pick<JourneyReadOptions, 'sessionSteps'>): Promise<ApplicationJourneySignalsResponse> => {
   const { esClient, serviceName, indices } = search;
   const rows = await readJourney(
     search,
-    { direction, anchor, includeClicks },
+    { direction, anchor, includeClicks, sessionSteps },
     JOURNEY_SIGNALS_SPAN_NAME
   );
   const model = modelJourney(rows, {
