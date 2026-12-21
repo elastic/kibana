@@ -9,6 +9,7 @@ import { PassThrough } from 'stream';
 import { loggerMock } from '@kbn/logging-mocks';
 import { noop } from 'rxjs';
 import type { InferenceExecutor } from '../../utils/inference_executor';
+import type { ChatCompleteCacheControl } from '@kbn/inference-common';
 import { MessageRole, ToolChoiceType, InferenceConnectorType } from '@kbn/inference-common';
 import { bedrockClaudeAdapter } from './bedrock_claude_adapter';
 import { addNoToolUsageDirective } from './prompts';
@@ -58,6 +59,92 @@ describe('bedrockClaudeAdapter', () => {
   }
 
   describe('#chatComplete()', () => {
+    describe('automatic prompt caching', () => {
+      const supportedModel = 'us.anthropic.claude-sonnet-4-6';
+      const unsupportedModel = 'anthropic.claude-opus-4-6-v1';
+      const cacheControl = { type: 'ephemeral', ttl: '5m' } as const;
+
+      const invoke = (options: {
+        defaultModel?: string;
+        modelName?: string;
+        cacheControl?: ChatCompleteCacheControl;
+        stream?: boolean;
+      }) => {
+        const { defaultModel, ...request } = options;
+        executorMock.getConnector.mockReturnValue({
+          ...executorMock.getConnector(),
+          config: { defaultModel },
+        });
+        bedrockClaudeAdapter
+          .chatComplete({
+            logger,
+            executor: executorMock,
+            messages: [{ role: MessageRole.User, content: 'question' }],
+            sessionId: 'conversation-id',
+            ...request,
+          })
+          .subscribe(noop);
+
+        expect(executorMock.invoke).toHaveBeenCalledTimes(1);
+        const { subAction, subActionParams } = executorMock.invoke.mock.calls[0][0];
+        expect(subAction).toBe(request.stream ? 'converseStream' : 'converse');
+        expect(subActionParams).not.toHaveProperty('sessionId');
+        return subActionParams;
+      };
+
+      [
+        'anthropic.claude-haiku-4-5-20251001-v1:0',
+        supportedModel,
+        'anthropic.claude-opus-4-7',
+        'anthropic.claude-opus-4-8',
+        'anthropic.claude-opus-5',
+        'anthropic.claude-sonnet-5',
+        'anthropic.claude-haiku-5-5',
+        'eu.anthropic.claude-sonnet-5-5',
+        'anthropic.claude-opus-5-5',
+      ].forEach((defaultModel) => {
+        it(`forwards cache control for default model ${defaultModel}`, () => {
+          expect(invoke({ defaultModel, cacheControl })).toHaveProperty(
+            'cacheControl',
+            cacheControl
+          );
+        });
+      });
+
+      it('honors a supported model override when streaming', () => {
+        const hour = { type: 'ephemeral', ttl: '1h' } as const;
+        const params = invoke({
+          defaultModel: unsupportedModel,
+          modelName: supportedModel,
+          cacheControl: hour,
+          stream: true,
+        });
+        expect(params).toHaveProperty('cacheControl', hour);
+      });
+
+      it('does not enable caching without an explicit opt-in', () => {
+        expect(invoke({ defaultModel: supportedModel })).not.toHaveProperty('cacheControl');
+      });
+
+      it('omits cache control for an unsupported model override when streaming', () => {
+        const params = invoke({
+          defaultModel: supportedModel,
+          modelName: unsupportedModel,
+          cacheControl,
+          stream: true,
+        });
+        expect(params).not.toHaveProperty('cacheControl');
+      });
+
+      [undefined, 'opaque-profile', 'amazon.nova-pro-v1:0', 'anthropic.claude-sonnet-5-9'].forEach(
+        (modelName) => {
+          it(`omits cache control for unrecognized model ${modelName}`, () => {
+            expect(invoke({ modelName, cacheControl })).not.toHaveProperty('cacheControl');
+          });
+        }
+      );
+    });
+
     it('calls `executor.invoke` with the right fixed parameters', () => {
       bedrockClaudeAdapter
         .chatComplete({
