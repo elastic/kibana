@@ -64,7 +64,7 @@ describe('useKiConnections', () => {
       ],
       truncated: false,
     };
-    (core.http.get as jest.Mock).mockResolvedValue(response);
+    jest.mocked(core.http.get).mockResolvedValue(response);
 
     const { result } = renderUseKiConnections(core, {
       aiIndexId: 'sample-ki',
@@ -77,5 +77,19 @@ describe('useKiConnections', () => {
       '/internal/context_engine/ai_index/sample-ki/kis/ki-1/_connections',
       expect.objectContaining({ version: '1', query: { index: 'ai-index-idx-sample-ki' } })
     );
+  });
+
+  it('returns the error when the request fails', async () => {
+    const core = coreMock.createStart();
+    const fetchError = new Error('boom');
+    jest.mocked(core.http.get).mockRejectedValue(fetchError);
+
+    const { result } = renderUseKiConnections(core, {
+      aiIndexId: 'sample-ki',
+      kiId: 'ki-1',
+      index: 'ai-index-idx-sample-ki',
+    });
+
+    await waitFor(() => expect(result.current.error).toBe(fetchError));
   });
 });

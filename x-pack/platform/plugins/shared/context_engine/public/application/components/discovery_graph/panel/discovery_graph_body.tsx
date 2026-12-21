@@ -46,7 +46,12 @@ export const DiscoveryGraphBody = ({
     [kiNodes, layout, focus, selectedKi?.id]
   );
 
-  const edges = useDiscoveryKiEdges({ aiIndexId, layout, renderedNodes, selectedKi });
+  const { edges, notices: edgeNotices } = useDiscoveryKiEdges({
+    aiIndexId,
+    layout,
+    renderedNodes,
+    selectedKi,
+  });
 
   const canvasNodes = useMemo(
     () =>
@@ -98,8 +103,8 @@ export const DiscoveryGraphBody = ({
   );
 
   const mergedNotices = useMemo(
-    () => [...notices, ...typesCappedNotices, ...kiNotices, ...hoverCardNotices],
-    [notices, typesCappedNotices, kiNotices, hoverCardNotices]
+    () => [...notices, ...typesCappedNotices, ...kiNotices, ...edgeNotices, ...hoverCardNotices],
+    [notices, typesCappedNotices, kiNotices, edgeNotices, hoverCardNotices]
   );
 
   return (

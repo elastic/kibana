@@ -211,7 +211,7 @@ const defaultSelectionHook = () => ({
 describe('DiscoveryGraphBody', () => {
   beforeEach(() => {
     mockUseSelectedKiNode.mockReturnValue(defaultSelectionHook());
-    mockUseDiscoveryKiEdges.mockReturnValue([]);
+    mockUseDiscoveryKiEdges.mockReturnValue({ edges: [], notices: [] });
   });
 
   afterEach(() => {
@@ -280,6 +280,38 @@ describe('DiscoveryGraphBody', () => {
 
     expect(screen.getByTestId('mockDiscoveryGraphNotices')).toHaveTextContent(
       'typesTruncated,kiListError,kiListCap'
+    );
+  });
+
+  it('merges ki edges hook notices after ki hook notices', () => {
+    mockUseDiscoveryFocus.mockReturnValue(mockFocusHookResult(undefined));
+    mockUseDiscoveryKiNodes.mockReturnValue({
+      ...emptyKiHookResult,
+      notices: [
+        {
+          id: 'kiListError',
+          severity: 'danger',
+          'data-test-subj': 'contextDiscoveryGraphKiListError',
+          title: 'err',
+        },
+      ],
+    });
+    mockUseDiscoveryKiEdges.mockReturnValue({
+      edges: [],
+      notices: [
+        {
+          id: 'kiConnectionsError',
+          severity: 'danger',
+          'data-test-subj': 'contextDiscoveryGraphKiConnectionsError',
+          title: 'Unable to load connections',
+        },
+      ],
+    });
+
+    renderBody();
+
+    expect(screen.getByTestId('mockDiscoveryGraphNotices')).toHaveTextContent(
+      'kiListError,kiConnectionsError'
     );
   });
 
@@ -358,18 +390,21 @@ describe('DiscoveryGraphBody', () => {
       selectKi: mockSelectKi,
       deselectKi: mockDeselectKi,
     });
-    mockUseDiscoveryKiEdges.mockReturnValue([
-      {
-        id: 'edge-1',
-        sourceId: sourceKi.id,
-        targetId: connectedKi.id,
-        targetGroupId: 'fact',
-        label: 'Ref',
-        relation: 'about',
-        count: 1,
-        destination: { focusId: typeNode.id, kiNodeId: connectedKi.id },
-      },
-    ]);
+    mockUseDiscoveryKiEdges.mockReturnValue({
+      edges: [
+        {
+          id: 'edge-1',
+          sourceId: sourceKi.id,
+          targetId: connectedKi.id,
+          targetGroupId: 'fact',
+          label: 'Ref',
+          relation: 'about',
+          count: 1,
+          destination: { focusId: typeNode.id, kiNodeId: connectedKi.id },
+        },
+      ],
+      notices: [],
+    });
 
     renderBody();
 
