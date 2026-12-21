@@ -44,17 +44,30 @@ interface ESQLDataGridAccordionProps {
 /** How long a message stays on screen after a new query starts, before the spinner replaces it. */
 const SPINNER_DELAY_MS = 300;
 
-const LoadingSpinner = () => (
+const LoadingSpinner = ({ isDecorative = false }: { isDecorative?: boolean }) => (
   <EuiLoadingSpinner
     size="m"
-    aria-label={i18n.translate('xpack.lens.config.ESQLQueryResultsLoading', {
-      defaultMessage: 'Loading ES|QL query results',
-    })}
+    aria-label={
+      isDecorative
+        ? undefined
+        : i18n.translate('xpack.lens.config.ESQLQueryResultsLoading', {
+            defaultMessage: 'Loading ES|QL query results',
+          })
+    }
+    aria-hidden={isDecorative}
   />
 );
 
 const failedMessage = i18n.translate('xpack.lens.config.ESQLQueryResultsFailedMessage', {
   defaultMessage: "Couldn't load the query results",
+});
+
+const noRowsMessage = i18n.translate('xpack.lens.config.ESQLQueryResultsNoRows', {
+  defaultMessage: 'No rows match this query',
+});
+
+const emptyMessage = i18n.translate('xpack.lens.config.ESQLQueryResultsEmpty', {
+  defaultMessage: 'No results to display',
 });
 
 interface ResultsMessageProps {
@@ -65,10 +78,20 @@ interface ResultsMessageProps {
 }
 
 /** Every body state without a grid is centered in the same box, so switching between them doesn't shift the layout. */
-const ResultsState = ({ children }: { children: React.ReactNode }) => {
+const ResultsState = ({
+  children,
+  'data-test-subj': dataTestSubj,
+}: {
+  children: React.ReactNode;
+  'data-test-subj': string;
+}) => {
   const styles = useMemoCss(esqlDataGridAccordionStyles);
 
-  return <div css={styles.state}>{children}</div>;
+  return (
+    <div css={styles.state} data-test-subj={dataTestSubj}>
+      {children}
+    </div>
+  );
 };
 
 const ResultsMessage = ({
@@ -77,14 +100,8 @@ const ResultsMessage = ({
   isSubdued = false,
   'data-test-subj': dataTestSubj,
 }: ResultsMessageProps) => (
-  <ResultsState>
-    <EuiFlexGroup
-      gutterSize="s"
-      alignItems="center"
-      justifyContent="center"
-      responsive={false}
-      data-test-subj={dataTestSubj}
-    >
+  <ResultsState data-test-subj={dataTestSubj}>
+    <EuiFlexGroup gutterSize="s" alignItems="center" justifyContent="center" responsive={false}>
       {iconType ? (
         <EuiFlexItem grow={false}>
           <EuiIcon type={iconType} size="m" color="subdued" aria-hidden="true" />
@@ -140,25 +157,23 @@ interface ResultsBodyProps extends Pick<
   isLoading: boolean;
 }
 
-const ResultsBody = ({
+type ResultsView =
+  | { type: 'grid'; attrs: ESQLDataGridAttrs }
+  | { type: 'loading' | 'failed' | 'noRows' | 'empty' };
+
+const getResultsView = ({
   dataGridAttrs,
   hasError,
   isLoading,
-  query,
-  isTableView,
-  isApproximate,
-}: ResultsBodyProps) => {
-  const styles = useMemoCss(esqlDataGridAccordionStyles);
-  const hasRows = Boolean(dataGridAttrs?.rows.length);
-  // Only a grid is worth keeping on screen (dimmed) while it refreshes. A message is replaced by the
-  // spinner, but only once the query turns out to be slow, so fast queries don't flicker or shift the layout.
-  const isRefreshing = isLoading && hasRows;
+}: Pick<ResultsBodyProps, 'dataGridAttrs' | 'hasError' | 'isLoading'>): ResultsView => {
+  if (!isLoading && hasError) return { type: 'failed' };
+  if (!dataGridAttrs) return { type: isLoading ? 'loading' : 'empty' };
+  // Rows stay on screen while a new query runs. Without rows there is nothing to show but a spinner.
+  if (dataGridAttrs.rows.length) return { type: 'grid', attrs: dataGridAttrs };
+  return { type: isLoading ? 'loading' : 'noRows' };
+};
 
-  const isEmptyResult = Boolean(dataGridAttrs) && !hasRows;
-  const settledRef = useRef({ hasError: false, isEmptyResult: false });
-  if (!isLoading) {
-    settledRef.current = { hasError: Boolean(hasError), isEmptyResult };
-  }
+const useIsSpinnerDue = (isLoading: boolean): boolean => {
   const [isSpinnerDue, setIsSpinnerDue] = useState(false);
   useEffect(() => {
     if (!isLoading) {
@@ -168,77 +183,90 @@ const ResultsBody = ({
     const timeout = setTimeout(() => setIsSpinnerDue(true), SPINNER_DELAY_MS);
     return () => clearTimeout(timeout);
   }, [isLoading]);
+  return isSpinnerDue;
+};
 
-  const settled = settledRef.current;
-  const keepsMessage =
-    isLoading && !hasRows && !isSpinnerDue && (settled.hasError || settled.isEmptyResult);
-  const showsFailed = keepsMessage ? settled.hasError : hasError && !isLoading;
-  const showsNoRows = keepsMessage ? settled.isEmptyResult : isEmptyResult;
+const ResultsBody = ({
+  dataGridAttrs,
+  hasError,
+  isLoading,
+  query,
+  isTableView,
+  isApproximate,
+}: ResultsBodyProps) => {
+  const styles = useMemoCss(esqlDataGridAccordionStyles);
+  const isSpinnerDue = useIsSpinnerDue(isLoading);
 
-  const showsGrid = hasRows && !showsFailed;
+  const lastMessageRef = useRef<'failed' | 'noRows'>();
+  const currentView = getResultsView({ dataGridAttrs, hasError, isLoading });
+  if (!isLoading) {
+    lastMessageRef.current =
+      currentView.type === 'failed' || currentView.type === 'noRows' ? currentView.type : undefined;
+  }
+  const view: ResultsView =
+    currentView.type === 'loading' && !isSpinnerDue && lastMessageRef.current
+      ? { type: lastMessageRef.current }
+      : currentView;
 
   const renderContent = () => {
-    if (isLoading && !hasRows && !keepsMessage) {
-      return (
-        <ResultsState>
-          <div data-test-subj="ESQLQueryResultsLoading">
-            <LoadingSpinner />
-          </div>
-        </ResultsState>
-      );
+    switch (view.type) {
+      case 'loading':
+        return (
+          <ResultsState data-test-subj="ESQLQueryResultsLoading">
+            <LoadingSpinner isDecorative />
+          </ResultsState>
+        );
+      case 'failed':
+        return (
+          <ResultsMessage
+            iconType="error"
+            title={failedMessage}
+            isSubdued
+            data-test-subj="ESQLQueryResultsFailed"
+          />
+        );
+      case 'noRows':
+        return (
+          <ResultsMessage
+            iconType="discoverApp"
+            title={noRowsMessage}
+            data-test-subj="ESQLQueryResultsNoRows"
+          />
+        );
+      case 'grid':
+        return (
+          <ESQLDataGrid
+            rows={view.attrs.rows}
+            columns={view.attrs.columns}
+            dataView={view.attrs.dataView}
+            query={query}
+            flyoutType="overlay"
+            isTableView={isTableView}
+            isApproximate={isApproximate}
+            initialRowHeight={0}
+            controlColumnIds={['openDetails']}
+          />
+        );
+      case 'empty':
+        return (
+          <ResultsMessage
+            iconType="iInCircle"
+            title={emptyMessage}
+            data-test-subj="ESQLQueryResultsEmpty"
+          />
+        );
     }
-    if (showsFailed) {
-      return (
-        <ResultsMessage
-          iconType="error"
-          title={failedMessage}
-          isSubdued
-          data-test-subj="ESQLQueryResultsFailed"
-        />
-      );
-    }
-    if (showsNoRows) {
-      return (
-        <ResultsMessage
-          iconType="discoverApp"
-          title={i18n.translate('xpack.lens.config.ESQLQueryResultsNoRows', {
-            defaultMessage: 'No rows match this query',
-          })}
-          data-test-subj="ESQLQueryResultsNoRows"
-        />
-      );
-    }
-    if (dataGridAttrs) {
-      return (
-        <ESQLDataGrid
-          rows={dataGridAttrs.rows}
-          columns={dataGridAttrs.columns}
-          dataView={dataGridAttrs.dataView}
-          query={query}
-          flyoutType="overlay"
-          isTableView={isTableView}
-          isApproximate={isApproximate}
-          initialRowHeight={0}
-          controlColumnIds={['openDetails']}
-        />
-      );
-    }
-    return (
-      <ResultsMessage
-        iconType="iInCircle"
-        title={i18n.translate('xpack.lens.config.ESQLQueryResultsEmpty', {
-          defaultMessage: 'No results to display',
-        })}
-        data-test-subj="ESQLQueryResultsEmpty"
-      />
-    );
   };
 
   return (
     <div
       aria-busy={isLoading}
       data-test-subj="ESQLQueryResultsBody"
-      css={[styles.body, !showsGrid && styles.bodyMessage, isRefreshing && styles.bodyRefreshing]}
+      css={[
+        styles.body,
+        view.type !== 'grid' && styles.bodyMessage,
+        view.type === 'grid' && isLoading && styles.bodyRefreshing,
+      ]}
     >
       {renderContent()}
     </div>
@@ -273,7 +301,7 @@ export const ESQLDataGridAccordion = ({
       data-test-subj="ESQLQueryResults"
       css={[
         styles.container,
-        isEmbedded ? styles.containerEmbedded : styles.containerPadded,
+        !isEmbedded && styles.containerPadded,
         isAccordionOpen ? styles.childWrapperOpen : styles.childWrapperClosed,
       ]}
     >
@@ -326,10 +354,6 @@ const esqlDataGridAccordionStyles = {
   containerPadded: ({ euiTheme }: UseEuiTheme) =>
     css({
       padding: `0 ${euiTheme.size.base}`,
-    }),
-  containerEmbedded: () =>
-    css({
-      padding: 0,
     }),
   childWrapperOpen: () =>
     css({

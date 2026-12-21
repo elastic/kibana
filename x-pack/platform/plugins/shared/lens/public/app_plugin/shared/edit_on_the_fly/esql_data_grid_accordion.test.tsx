@@ -134,7 +134,7 @@ describe('ESQLDataGridAccordion', () => {
     expect(screen.queryByTestId('mockESQLDataGrid')).not.toBeInTheDocument();
   });
 
-  it('shows the spinner in the header and in the body while opened with no results yet', () => {
+  it('shows a spinner in the header and in the body while opened with no results yet', () => {
     renderAccordion({ isAccordionOpen: true, isLoading: true });
 
     expect(
@@ -142,11 +142,18 @@ describe('ESQLDataGridAccordion', () => {
         'Loading ES|QL query results'
       )
     ).toBeInTheDocument();
+    expect(screen.getByTestId('ESQLQueryResultsLoading')).toBeInTheDocument();
+  });
+
+  it('announces the loading state once, from the header, while the body shows its own spinner', () => {
+    renderAccordion({ isAccordionOpen: true, isLoading: true });
+
+    expect(screen.getAllByLabelText('Loading ES|QL query results')).toHaveLength(1);
     expect(
-      within(screen.getByTestId('ESQLQueryResultsLoading')).getByLabelText(
+      within(screen.getByTestId('ESQLQueryResultsLoading')).queryByLabelText(
         'Loading ES|QL query results'
       )
-    ).toBeInTheDocument();
+    ).not.toBeInTheDocument();
   });
 
   it('keeps the header spinner when the body already shows results', () => {
