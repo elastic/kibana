@@ -124,12 +124,7 @@ export const LibraryTemplateDetailPage = React.memo<LibraryTemplateDetailPagePro
           width: '100%',
         })}
       >
-        <TemplateDetail
-          slug={slug}
-          onLoaded={handleTemplateLoaded}
-          showGraphPreview
-          back={libraryBack}
-        />
+        <TemplateDetail slug={slug} onLoaded={handleTemplateLoaded} back={libraryBack} />
       </EuiFlexItem>
     </EuiFlexGroup>
   );

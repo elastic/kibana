@@ -1,0 +1,4871 @@
+{
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "bearerFormat": "JWT",
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "title": "Email Security Cloud Gateway"
+  },
+  "openapi": "3.0.2",
+  "paths": {
+    "/api/gateway/find-held-messages": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "data": {
+                    "items": {
+                      "properties": {
+                        "admin": {
+                          "type": "boolean"
+                        },
+                        "end": {
+                          "format": "yyyy-MM-dd'T'HH:mm:ssZ",
+                          "type": "string"
+                        },
+                        "filterBy": {
+                          "items": {
+                            "properties": {
+                              "fieldName": {
+                                "type": "string"
+                              },
+                              "value": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "mailbox": {
+                          "type": "string"
+                        },
+                        "searchBy": {
+                          "items": {
+                            "properties": {
+                              "fieldName": {
+                                "type": "string"
+                              },
+                              "value": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "start": {
+                          "format": "yyyy-MM-dd'T'HH:mm:ssZ",
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "maxItems": 1,
+                    "minItems": 1,
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "items": {
+                        "properties": {
+                          "heldEmails": {
+                            "items": {
+                              "properties": {
+                                "attachments": {
+                                  "type": "boolean"
+                                },
+                                "detectionLevel": {
+                                  "type": "string"
+                                },
+                                "fromEnv": {
+                                  "properties": {
+                                    "displayableName": {
+                                      "type": "string"
+                                    },
+                                    "emailAddress": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                "fromHdr": {
+                                  "properties": {
+                                    "displayableName": {
+                                      "type": "string"
+                                    },
+                                    "emailAddress": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                "heldGroup": {
+                                  "type": "string"
+                                },
+                                "heldReason": {
+                                  "type": "string"
+                                },
+                                "heldSince": {
+                                  "format": "yyyy-MM-dd'T'HH:mm:ssZ",
+                                  "type": "string"
+                                },
+                                "id": {
+                                  "type": "string"
+                                },
+                                "messageInfo": {
+                                  "type": "string"
+                                },
+                                "policyInfo": {
+                                  "type": "string"
+                                },
+                                "received": {
+                                  "format": "yyyy-MM-dd'T'HH:mm:ssZ",
+                                  "type": "string"
+                                },
+                                "route": {
+                                  "type": "string"
+                                },
+                                "senderIP": {
+                                  "type": "string"
+                                },
+                                "sent": {
+                                  "format": "yyyy-MM-dd'T'HH:mm:ssZ",
+                                  "type": "string"
+                                },
+                                "size": {
+                                  "format": "int64",
+                                  "type": "integer"
+                                },
+                                "spamScore": {
+                                  "format": "int32",
+                                  "type": "integer"
+                                },
+                                "spamVerdict": {
+                                  "type": "string"
+                                },
+                                "status": {
+                                  "type": "string"
+                                },
+                                "subject": {
+                                  "type": "string"
+                                },
+                                "to": {
+                                  "items": {
+                                    "properties": {
+                                      "displayableName": {
+                                        "type": "string"
+                                      },
+                                      "emailAddress": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "type": "object"
+                                  },
+                                  "type": "array"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "fail": {
+                      "items": {
+                        "properties": {
+                          "errors": {
+                            "items": {
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "retryable": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "key": {
+                            "properties": {
+                              "admin": {
+                                "type": "boolean"
+                              },
+                              "end": {
+                                "format": "yyyy-MM-dd'T'HH:mm:ssZ",
+                                "type": "string"
+                              },
+                              "filterBy": {
+                                "items": {
+                                  "properties": {
+                                    "fieldName": {
+                                      "type": "string"
+                                    },
+                                    "value": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                "type": "array"
+                              },
+                              "mailbox": {
+                                "type": "string"
+                              },
+                              "searchBy": {
+                                "items": {
+                                  "properties": {
+                                    "fieldName": {
+                                      "type": "string"
+                                    },
+                                    "value": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                "type": "array"
+                              },
+                              "start": {
+                                "format": "yyyy-MM-dd'T'HH:mm:ssZ",
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "fail": {
+                      "items": {
+                        "properties": {
+                          "errors": {
+                            "items": {
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "retryable": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "key": {
+                            "properties": {
+                              "admin": {
+                                "type": "boolean"
+                              },
+                              "end": {
+                                "format": "yyyy-MM-dd'T'HH:mm:ssZ",
+                                "type": "string"
+                              },
+                              "filterBy": {
+                                "items": {
+                                  "properties": {
+                                    "fieldName": {
+                                      "type": "string"
+                                    },
+                                    "value": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                "type": "array"
+                              },
+                              "mailbox": {
+                                "type": "string"
+                              },
+                              "searchBy": {
+                                "items": {
+                                  "properties": {
+                                    "fieldName": {
+                                      "type": "string"
+                                    },
+                                    "value": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                "type": "array"
+                              },
+                              "start": {
+                                "format": "yyyy-MM-dd'T'HH:mm:ssZ",
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "fail": {
+                      "items": {
+                        "properties": {
+                          "errors": {
+                            "items": {
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "retryable": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "key": {
+                            "properties": {
+                              "admin": {
+                                "type": "boolean"
+                              },
+                              "end": {
+                                "format": "yyyy-MM-dd'T'HH:mm:ssZ",
+                                "type": "string"
+                              },
+                              "filterBy": {
+                                "items": {
+                                  "properties": {
+                                    "fieldName": {
+                                      "type": "string"
+                                    },
+                                    "value": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                "type": "array"
+                              },
+                              "mailbox": {
+                                "type": "string"
+                              },
+                              "searchBy": {
+                                "items": {
+                                  "properties": {
+                                    "fieldName": {
+                                      "type": "string"
+                                    },
+                                    "value": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                "type": "array"
+                              },
+                              "start": {
+                                "format": "yyyy-MM-dd'T'HH:mm:ssZ",
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "fail": {
+                      "items": {
+                        "properties": {
+                          "errors": {
+                            "items": {
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "retryable": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "key": {
+                            "properties": {
+                              "admin": {
+                                "type": "boolean"
+                              },
+                              "end": {
+                                "format": "yyyy-MM-dd'T'HH:mm:ssZ",
+                                "type": "string"
+                              },
+                              "filterBy": {
+                                "items": {
+                                  "properties": {
+                                    "fieldName": {
+                                      "type": "string"
+                                    },
+                                    "value": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                "type": "array"
+                              },
+                              "mailbox": {
+                                "type": "string"
+                              },
+                              "searchBy": {
+                                "items": {
+                                  "properties": {
+                                    "fieldName": {
+                                      "type": "string"
+                                    },
+                                    "value": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                "type": "array"
+                              },
+                              "start": {
+                                "format": "yyyy-MM-dd'T'HH:mm:ssZ",
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "fail": {
+                      "items": {
+                        "properties": {
+                          "errors": {
+                            "items": {
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "retryable": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "key": {
+                            "properties": {
+                              "admin": {
+                                "type": "boolean"
+                              },
+                              "end": {
+                                "format": "yyyy-MM-dd'T'HH:mm:ssZ",
+                                "type": "string"
+                              },
+                              "filterBy": {
+                                "items": {
+                                  "properties": {
+                                    "fieldName": {
+                                      "type": "string"
+                                    },
+                                    "value": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                "type": "array"
+                              },
+                              "mailbox": {
+                                "type": "string"
+                              },
+                              "searchBy": {
+                                "items": {
+                                  "properties": {
+                                    "fieldName": {
+                                      "type": "string"
+                                    },
+                                    "value": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                "type": "array"
+                              },
+                              "start": {
+                                "format": "yyyy-MM-dd'T'HH:mm:ssZ",
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "fail": {
+                      "items": {
+                        "properties": {
+                          "errors": {
+                            "items": {
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "retryable": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "key": {
+                            "properties": {
+                              "admin": {
+                                "type": "boolean"
+                              },
+                              "end": {
+                                "format": "yyyy-MM-dd'T'HH:mm:ssZ",
+                                "type": "string"
+                              },
+                              "filterBy": {
+                                "items": {
+                                  "properties": {
+                                    "fieldName": {
+                                      "type": "string"
+                                    },
+                                    "value": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                "type": "array"
+                              },
+                              "mailbox": {
+                                "type": "string"
+                              },
+                              "searchBy": {
+                                "items": {
+                                  "properties": {
+                                    "fieldName": {
+                                      "type": "string"
+                                    },
+                                    "value": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                "type": "array"
+                              },
+                              "start": {
+                                "format": "yyyy-MM-dd'T'HH:mm:ssZ",
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "fail": {
+                      "items": {
+                        "properties": {
+                          "errors": {
+                            "items": {
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "retryable": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "key": {
+                            "properties": {
+                              "admin": {
+                                "type": "boolean"
+                              },
+                              "end": {
+                                "format": "yyyy-MM-dd'T'HH:mm:ssZ",
+                                "type": "string"
+                              },
+                              "filterBy": {
+                                "items": {
+                                  "properties": {
+                                    "fieldName": {
+                                      "type": "string"
+                                    },
+                                    "value": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                "type": "array"
+                              },
+                              "mailbox": {
+                                "type": "string"
+                              },
+                              "searchBy": {
+                                "items": {
+                                  "properties": {
+                                    "fieldName": {
+                                      "type": "string"
+                                    },
+                                    "value": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                "type": "array"
+                              },
+                              "start": {
+                                "format": "yyyy-MM-dd'T'HH:mm:ssZ",
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "fail": {
+                      "items": {
+                        "properties": {
+                          "errors": {
+                            "items": {
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "retryable": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "key": {
+                            "properties": {
+                              "admin": {
+                                "type": "boolean"
+                              },
+                              "end": {
+                                "format": "yyyy-MM-dd'T'HH:mm:ssZ",
+                                "type": "string"
+                              },
+                              "filterBy": {
+                                "items": {
+                                  "properties": {
+                                    "fieldName": {
+                                      "type": "string"
+                                    },
+                                    "value": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                "type": "array"
+                              },
+                              "mailbox": {
+                                "type": "string"
+                              },
+                              "searchBy": {
+                                "items": {
+                                  "properties": {
+                                    "fieldName": {
+                                      "type": "string"
+                                    },
+                                    "value": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                "type": "array"
+                              },
+                              "start": {
+                                "format": "yyyy-MM-dd'T'HH:mm:ssZ",
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/gateway/hold-reject": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "data": {
+                    "items": {
+                      "properties": {
+                        "ids": {
+                          "type": "array"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "notify": {
+                          "type": "boolean"
+                        },
+                        "reasonType": {
+                          "enum": [
+                            "MESSAGE CONTAINS UNDESIRABLE CONTENT",
+                            "MESSAGE CONTAINS CONFIDENTIAL INFORMATION",
+                            "REVIEWER DISAPPROVES OF CONTENT",
+                            "INAPPROPRIATE COMMUNICATION",
+                            "MESSAGE GOES AGAINST EMAIL POLICIES"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "ids"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 1,
+                    "minItems": 1,
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "items": {
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "reject": {
+                            "type": "boolean"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "fail": {
+                      "items": {
+                        "properties": {
+                          "errors": {
+                            "items": {
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "retryable": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "key": {
+                            "properties": {
+                              "ids": {
+                                "type": "array"
+                              },
+                              "message": {
+                                "type": "string"
+                              },
+                              "notify": {
+                                "type": "boolean"
+                              },
+                              "reasonType": {
+                                "enum": [
+                                  "MESSAGE CONTAINS UNDESIRABLE CONTENT",
+                                  "MESSAGE CONTAINS CONFIDENTIAL INFORMATION",
+                                  "REVIEWER DISAPPROVES OF CONTENT",
+                                  "INAPPROPRIATE COMMUNICATION",
+                                  "MESSAGE GOES AGAINST EMAIL POLICIES"
+                                ],
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "fail": {
+                      "items": {
+                        "properties": {
+                          "errors": {
+                            "items": {
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "retryable": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "key": {
+                            "properties": {
+                              "ids": {
+                                "type": "array"
+                              },
+                              "message": {
+                                "type": "string"
+                              },
+                              "notify": {
+                                "type": "boolean"
+                              },
+                              "reasonType": {
+                                "enum": [
+                                  "MESSAGE CONTAINS UNDESIRABLE CONTENT",
+                                  "MESSAGE CONTAINS CONFIDENTIAL INFORMATION",
+                                  "REVIEWER DISAPPROVES OF CONTENT",
+                                  "INAPPROPRIATE COMMUNICATION",
+                                  "MESSAGE GOES AGAINST EMAIL POLICIES"
+                                ],
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "fail": {
+                      "items": {
+                        "properties": {
+                          "errors": {
+                            "items": {
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "retryable": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "key": {
+                            "properties": {
+                              "ids": {
+                                "type": "array"
+                              },
+                              "message": {
+                                "type": "string"
+                              },
+                              "notify": {
+                                "type": "boolean"
+                              },
+                              "reasonType": {
+                                "enum": [
+                                  "MESSAGE CONTAINS UNDESIRABLE CONTENT",
+                                  "MESSAGE CONTAINS CONFIDENTIAL INFORMATION",
+                                  "REVIEWER DISAPPROVES OF CONTENT",
+                                  "INAPPROPRIATE COMMUNICATION",
+                                  "MESSAGE GOES AGAINST EMAIL POLICIES"
+                                ],
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "fail": {
+                      "items": {
+                        "properties": {
+                          "errors": {
+                            "items": {
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "retryable": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "key": {
+                            "properties": {
+                              "ids": {
+                                "type": "array"
+                              },
+                              "message": {
+                                "type": "string"
+                              },
+                              "notify": {
+                                "type": "boolean"
+                              },
+                              "reasonType": {
+                                "enum": [
+                                  "MESSAGE CONTAINS UNDESIRABLE CONTENT",
+                                  "MESSAGE CONTAINS CONFIDENTIAL INFORMATION",
+                                  "REVIEWER DISAPPROVES OF CONTENT",
+                                  "INAPPROPRIATE COMMUNICATION",
+                                  "MESSAGE GOES AGAINST EMAIL POLICIES"
+                                ],
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "fail": {
+                      "items": {
+                        "properties": {
+                          "errors": {
+                            "items": {
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "retryable": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "key": {
+                            "properties": {
+                              "ids": {
+                                "type": "array"
+                              },
+                              "message": {
+                                "type": "string"
+                              },
+                              "notify": {
+                                "type": "boolean"
+                              },
+                              "reasonType": {
+                                "enum": [
+                                  "MESSAGE CONTAINS UNDESIRABLE CONTENT",
+                                  "MESSAGE CONTAINS CONFIDENTIAL INFORMATION",
+                                  "REVIEWER DISAPPROVES OF CONTENT",
+                                  "INAPPROPRIATE COMMUNICATION",
+                                  "MESSAGE GOES AGAINST EMAIL POLICIES"
+                                ],
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "fail": {
+                      "items": {
+                        "properties": {
+                          "errors": {
+                            "items": {
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "retryable": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "key": {
+                            "properties": {
+                              "ids": {
+                                "type": "array"
+                              },
+                              "message": {
+                                "type": "string"
+                              },
+                              "notify": {
+                                "type": "boolean"
+                              },
+                              "reasonType": {
+                                "enum": [
+                                  "MESSAGE CONTAINS UNDESIRABLE CONTENT",
+                                  "MESSAGE CONTAINS CONFIDENTIAL INFORMATION",
+                                  "REVIEWER DISAPPROVES OF CONTENT",
+                                  "INAPPROPRIATE COMMUNICATION",
+                                  "MESSAGE GOES AGAINST EMAIL POLICIES"
+                                ],
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "fail": {
+                      "items": {
+                        "properties": {
+                          "errors": {
+                            "items": {
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "retryable": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "key": {
+                            "properties": {
+                              "ids": {
+                                "type": "array"
+                              },
+                              "message": {
+                                "type": "string"
+                              },
+                              "notify": {
+                                "type": "boolean"
+                              },
+                              "reasonType": {
+                                "enum": [
+                                  "MESSAGE CONTAINS UNDESIRABLE CONTENT",
+                                  "MESSAGE CONTAINS CONFIDENTIAL INFORMATION",
+                                  "REVIEWER DISAPPROVES OF CONTENT",
+                                  "INAPPROPRIATE COMMUNICATION",
+                                  "MESSAGE GOES AGAINST EMAIL POLICIES"
+                                ],
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "fail": {
+                      "items": {
+                        "properties": {
+                          "errors": {
+                            "items": {
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "retryable": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "key": {
+                            "properties": {
+                              "ids": {
+                                "type": "array"
+                              },
+                              "message": {
+                                "type": "string"
+                              },
+                              "notify": {
+                                "type": "boolean"
+                              },
+                              "reasonType": {
+                                "enum": [
+                                  "MESSAGE CONTAINS UNDESIRABLE CONTENT",
+                                  "MESSAGE CONTAINS CONFIDENTIAL INFORMATION",
+                                  "REVIEWER DISAPPROVES OF CONTENT",
+                                  "INAPPROPRIATE COMMUNICATION",
+                                  "MESSAGE GOES AGAINST EMAIL POLICIES"
+                                ],
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/gateway/hold-release": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "data": {
+                    "items": {
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 25,
+                    "minItems": 1,
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "items": {
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "release": {
+                            "type": "boolean"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "fail": {
+                      "items": {
+                        "properties": {
+                          "errors": {
+                            "items": {
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "retryable": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "key": {
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "fail": {
+                      "items": {
+                        "properties": {
+                          "errors": {
+                            "items": {
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "retryable": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "key": {
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "fail": {
+                      "items": {
+                        "properties": {
+                          "errors": {
+                            "items": {
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "retryable": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "key": {
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "fail": {
+                      "items": {
+                        "properties": {
+                          "errors": {
+                            "items": {
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "retryable": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "key": {
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "fail": {
+                      "items": {
+                        "properties": {
+                          "errors": {
+                            "items": {
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "retryable": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "key": {
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "fail": {
+                      "items": {
+                        "properties": {
+                          "errors": {
+                            "items": {
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "retryable": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "key": {
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "fail": {
+                      "items": {
+                        "properties": {
+                          "errors": {
+                            "items": {
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "retryable": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "key": {
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "fail": {
+                      "items": {
+                        "properties": {
+                          "errors": {
+                            "items": {
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "retryable": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "key": {
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/managedsender/permit-or-block-sender": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "data": {
+                    "items": {
+                      "properties": {
+                        "action": {
+                          "type": "string"
+                        },
+                        "sender": {
+                          "type": "string"
+                        },
+                        "to": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "sender",
+                        "to"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 100,
+                    "minItems": 1,
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "items": {
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "sender": {
+                            "type": "string"
+                          },
+                          "to": {
+                            "type": "string"
+                          },
+                          "type": {
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "fail": {
+                      "items": {
+                        "properties": {
+                          "errors": {
+                            "items": {
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "retryable": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "key": {
+                            "properties": {
+                              "action": {
+                                "type": "string"
+                              },
+                              "sender": {
+                                "type": "string"
+                              },
+                              "to": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "fail": {
+                      "items": {
+                        "properties": {
+                          "errors": {
+                            "items": {
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "retryable": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "key": {
+                            "properties": {
+                              "action": {
+                                "type": "string"
+                              },
+                              "sender": {
+                                "type": "string"
+                              },
+                              "to": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "fail": {
+                      "items": {
+                        "properties": {
+                          "errors": {
+                            "items": {
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "retryable": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "key": {
+                            "properties": {
+                              "action": {
+                                "type": "string"
+                              },
+                              "sender": {
+                                "type": "string"
+                              },
+                              "to": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "fail": {
+                      "items": {
+                        "properties": {
+                          "errors": {
+                            "items": {
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "retryable": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "key": {
+                            "properties": {
+                              "action": {
+                                "type": "string"
+                              },
+                              "sender": {
+                                "type": "string"
+                              },
+                              "to": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "fail": {
+                      "items": {
+                        "properties": {
+                          "errors": {
+                            "items": {
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "retryable": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "key": {
+                            "properties": {
+                              "action": {
+                                "type": "string"
+                              },
+                              "sender": {
+                                "type": "string"
+                              },
+                              "to": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "fail": {
+                      "items": {
+                        "properties": {
+                          "errors": {
+                            "items": {
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "retryable": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "key": {
+                            "properties": {
+                              "action": {
+                                "type": "string"
+                              },
+                              "sender": {
+                                "type": "string"
+                              },
+                              "to": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "fail": {
+                      "items": {
+                        "properties": {
+                          "errors": {
+                            "items": {
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "retryable": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "key": {
+                            "properties": {
+                              "action": {
+                                "type": "string"
+                              },
+                              "sender": {
+                                "type": "string"
+                              },
+                              "to": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "fail": {
+                      "items": {
+                        "properties": {
+                          "errors": {
+                            "items": {
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "retryable": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "key": {
+                            "properties": {
+                              "action": {
+                                "type": "string"
+                              },
+                              "sender": {
+                                "type": "string"
+                              },
+                              "to": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/message-finder/get-message-info": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "data": {
+                    "items": {
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 1,
+                    "minItems": 1,
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "items": {
+                        "properties": {
+                          "deliveredMessage": {
+                            "additionalProperties": {
+                              "properties": {
+                                "deliveryMetaInfo": {
+                                  "properties": {
+                                    "components": {
+                                      "items": {
+                                        "properties": {
+                                          "extension": {
+                                            "type": "string"
+                                          },
+                                          "hash": {
+                                            "type": "string"
+                                          },
+                                          "mimeType": {
+                                            "type": "string"
+                                          },
+                                          "name": {
+                                            "type": "string"
+                                          },
+                                          "size": {
+                                            "format": "int32",
+                                            "type": "integer"
+                                          },
+                                          "type": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "type": "object"
+                                      },
+                                      "type": "array"
+                                    },
+                                    "deliveryEvent": {
+                                      "type": "string"
+                                    },
+                                    "emailAddress": {
+                                      "type": "string"
+                                    },
+                                    "encryptionInfo": {
+                                      "type": "string"
+                                    },
+                                    "messageExpiresIn": {
+                                      "format": "int32",
+                                      "type": "integer"
+                                    },
+                                    "processingServer": {
+                                      "type": "string"
+                                    },
+                                    "receiptAcknowledgement": {
+                                      "type": "string"
+                                    },
+                                    "remoteHost": {
+                                      "type": "string"
+                                    },
+                                    "remoteIp": {
+                                      "type": "string"
+                                    },
+                                    "remoteServerGreeting": {
+                                      "type": "string"
+                                    },
+                                    "transmissionDetails": {
+                                      "type": "string"
+                                    },
+                                    "transmissionEnd": {
+                                      "format": "yyyy-MM-dd'T'HH:mm:ssZ",
+                                      "type": "string"
+                                    },
+                                    "transmissionSize": {
+                                      "format": "int32",
+                                      "type": "integer"
+                                    },
+                                    "transmissionStart": {
+                                      "format": "yyyy-MM-dd'T'HH:mm:ssZ",
+                                      "type": "string"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                "messageInfo": {
+                                  "properties": {
+                                    "attachments": {
+                                      "items": {
+                                        "properties": {
+                                          "bodyType": {
+                                            "format": "int32",
+                                            "type": "integer"
+                                          },
+                                          "contentId": {
+                                            "type": "string"
+                                          },
+                                          "contentType": {
+                                            "type": "string"
+                                          },
+                                          "extension": {
+                                            "type": "string"
+                                          },
+                                          "filename": {
+                                            "type": "string"
+                                          },
+                                          "id": {
+                                            "type": "object"
+                                          },
+                                          "md5": {
+                                            "type": "string"
+                                          },
+                                          "scanDate": {
+                                            "format": "yyyy-MM-dd'T'HH:mm:ssZ",
+                                            "type": "string"
+                                          },
+                                          "sha256": {
+                                            "type": "string"
+                                          },
+                                          "size": {
+                                            "format": "int32",
+                                            "type": "integer"
+                                          },
+                                          "verdict": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "type": "object"
+                                      },
+                                      "type": "array"
+                                    },
+                                    "cc": {
+                                      "type": "array"
+                                    },
+                                    "contentExpiration": {
+                                      "type": "string"
+                                    },
+                                    "fromEnvelope": {
+                                      "type": "string"
+                                    },
+                                    "fromHeader": {
+                                      "type": "string"
+                                    },
+                                    "htmlBody": {
+                                      "type": "string"
+                                    },
+                                    "metadataExpiration": {
+                                      "type": "string"
+                                    },
+                                    "processed": {
+                                      "format": "yyyy-MM-dd'T'HH:mm:ssZ",
+                                      "type": "string"
+                                    },
+                                    "route": {
+                                      "type": "string"
+                                    },
+                                    "sent": {
+                                      "format": "yyyy-MM-dd'T'HH:mm:ssZ",
+                                      "type": "string"
+                                    },
+                                    "subject": {
+                                      "type": "string"
+                                    },
+                                    "textBody": {
+                                      "type": "string"
+                                    },
+                                    "to": {
+                                      "type": "array"
+                                    },
+                                    "transmissionInfo": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                "policyInfo": {
+                                  "items": {
+                                    "properties": {
+                                      "inherited": {
+                                        "type": "boolean"
+                                      },
+                                      "policyName": {
+                                        "type": "string"
+                                      },
+                                      "policyType": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "type": "object"
+                                  },
+                                  "type": "array"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "object"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "recipientInfo": {
+                            "properties": {
+                              "messageInfo": {
+                                "properties": {
+                                  "attachments": {
+                                    "items": {
+                                      "properties": {
+                                        "bodyType": {
+                                          "format": "int32",
+                                          "type": "integer"
+                                        },
+                                        "contentId": {
+                                          "type": "string"
+                                        },
+                                        "contentType": {
+                                          "type": "string"
+                                        },
+                                        "extension": {
+                                          "type": "string"
+                                        },
+                                        "filename": {
+                                          "type": "string"
+                                        },
+                                        "id": {
+                                          "type": "object"
+                                        },
+                                        "md5": {
+                                          "type": "string"
+                                        },
+                                        "scanDate": {
+                                          "format": "yyyy-MM-dd'T'HH:mm:ssZ",
+                                          "type": "string"
+                                        },
+                                        "sha256": {
+                                          "type": "string"
+                                        },
+                                        "size": {
+                                          "format": "int32",
+                                          "type": "integer"
+                                        },
+                                        "verdict": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "type": "object"
+                                    },
+                                    "type": "array"
+                                  },
+                                  "cc": {
+                                    "type": "array"
+                                  },
+                                  "contentExpiration": {
+                                    "type": "string"
+                                  },
+                                  "fromEnvelope": {
+                                    "type": "string"
+                                  },
+                                  "fromHeader": {
+                                    "type": "string"
+                                  },
+                                  "htmlBody": {
+                                    "type": "string"
+                                  },
+                                  "metadataExpiration": {
+                                    "type": "string"
+                                  },
+                                  "processed": {
+                                    "format": "yyyy-MM-dd'T'HH:mm:ssZ",
+                                    "type": "string"
+                                  },
+                                  "route": {
+                                    "type": "string"
+                                  },
+                                  "sent": {
+                                    "format": "yyyy-MM-dd'T'HH:mm:ssZ",
+                                    "type": "string"
+                                  },
+                                  "subject": {
+                                    "type": "string"
+                                  },
+                                  "textBody": {
+                                    "type": "string"
+                                  },
+                                  "to": {
+                                    "type": "array"
+                                  },
+                                  "transmissionInfo": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "retentionInfo": {
+                            "properties": {
+                              "audits": {
+                                "items": {
+                                  "properties": {
+                                    "date": {
+                                      "format": "yyyy-MM-dd'T'HH:mm:ssZ",
+                                      "type": "string"
+                                    },
+                                    "info": {
+                                      "type": "string"
+                                    },
+                                    "type": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                "type": "array"
+                              },
+                              "currentPurgeDate": {
+                                "format": "yyyy-MM-dd'T'HH:mm:ssZ",
+                                "type": "string"
+                              },
+                              "fbrExpireCheck": {
+                                "type": "array"
+                              },
+                              "fbrStamps": {
+                                "items": {
+                                  "properties": {
+                                    "address": {
+                                      "type": "string"
+                                    },
+                                    "expire": {
+                                      "format": "yyyy-MM-dd'T'HH:mm:ssZ",
+                                      "type": "string"
+                                    },
+                                    "folder": {
+                                      "type": "string"
+                                    },
+                                    "policy": {
+                                      "type": "string"
+                                    },
+                                    "purge": {
+                                      "format": "yyyy-MM-dd'T'HH:mm:ssZ",
+                                      "type": "string"
+                                    },
+                                    "visibleToRecipient": {
+                                      "type": "boolean"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                "type": "array"
+                              },
+                              "litigationHoldInfo": {
+                                "items": {
+                                  "properties": {
+                                    "expiryDate": {
+                                      "format": "yyyy-MM-dd'T'HH:mm:ssZ",
+                                      "type": "string"
+                                    },
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "legalHoldDescription": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                "type": "array"
+                              },
+                              "originalPurgeDate": {
+                                "format": "yyyy-MM-dd'T'HH:mm:ssZ",
+                                "type": "string"
+                              },
+                              "purgeBasedOn": {
+                                "type": "string"
+                              },
+                              "retentionAdjustmentDays": {
+                                "format": "int32",
+                                "type": "integer"
+                              },
+                              "smartTags": {
+                                "items": {
+                                  "properties": {
+                                    "description": {
+                                      "type": "string"
+                                    },
+                                    "folderCount": {
+                                      "format": "int32",
+                                      "type": "integer"
+                                    },
+                                    "folders": {
+                                      "items": {
+                                        "properties": {
+                                          "description": {
+                                            "type": "string"
+                                          },
+                                          "folderCount": {
+                                            "format": "int32",
+                                            "type": "integer"
+                                          },
+                                          "folders": {
+                                            "type": "array"
+                                          },
+                                          "id": {
+                                            "type": "string"
+                                          },
+                                          "parentId": {
+                                            "type": "string"
+                                          },
+                                          "source": {
+                                            "type": "string"
+                                          },
+                                          "userCount": {
+                                            "format": "int32",
+                                            "type": "integer"
+                                          }
+                                        },
+                                        "type": "object"
+                                      },
+                                      "type": "array"
+                                    },
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "parentId": {
+                                      "type": "string"
+                                    },
+                                    "source": {
+                                      "type": "string"
+                                    },
+                                    "userCount": {
+                                      "format": "int32",
+                                      "type": "integer"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                "type": "array"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "spamInfo": {
+                            "properties": {
+                              "detectionLevel": {
+                                "type": "string"
+                              },
+                              "spamProcessingDetail": {
+                                "properties": {
+                                  "dkim": {
+                                    "properties": {
+                                      "allow": {
+                                        "type": "boolean"
+                                      },
+                                      "info": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "type": "object"
+                                  },
+                                  "dmarc": {
+                                    "properties": {
+                                      "allow": {
+                                        "type": "boolean"
+                                      },
+                                      "info": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "type": "object"
+                                  },
+                                  "greyEmail": {
+                                    "type": "boolean"
+                                  },
+                                  "managedSender": {
+                                    "properties": {
+                                      "allow": {
+                                        "type": "boolean"
+                                      },
+                                      "info": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "type": "object"
+                                  },
+                                  "permittedSender": {
+                                    "properties": {
+                                      "allow": {
+                                        "type": "boolean"
+                                      },
+                                      "info": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "type": "object"
+                                  },
+                                  "rbl": {
+                                    "properties": {
+                                      "allow": {
+                                        "type": "boolean"
+                                      },
+                                      "info": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "type": "object"
+                                  },
+                                  "spf": {
+                                    "properties": {
+                                      "allow": {
+                                        "type": "boolean"
+                                      },
+                                      "info": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "type": "object"
+                                  },
+                                  "verdict": {
+                                    "properties": {
+                                      "categories": {
+                                        "type": "array"
+                                      },
+                                      "decision": {
+                                        "type": "string"
+                                      },
+                                      "description": {
+                                        "type": "string"
+                                      },
+                                      "risk": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "type": "object"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "spamScore": {
+                                "format": "int32",
+                                "type": "integer"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "status": {
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "fail": {
+                      "items": {
+                        "properties": {
+                          "errors": {
+                            "items": {
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "retryable": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "key": {
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "fail": {
+                      "items": {
+                        "properties": {
+                          "errors": {
+                            "items": {
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "retryable": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "key": {
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "fail": {
+                      "items": {
+                        "properties": {
+                          "errors": {
+                            "items": {
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "retryable": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "key": {
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "fail": {
+                      "items": {
+                        "properties": {
+                          "errors": {
+                            "items": {
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "retryable": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "key": {
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "fail": {
+                      "items": {
+                        "properties": {
+                          "errors": {
+                            "items": {
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "retryable": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "key": {
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "fail": {
+                      "items": {
+                        "properties": {
+                          "errors": {
+                            "items": {
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "retryable": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "key": {
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "fail": {
+                      "items": {
+                        "properties": {
+                          "errors": {
+                            "items": {
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "retryable": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "key": {
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "fail": {
+                      "items": {
+                        "properties": {
+                          "errors": {
+                            "items": {
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "retryable": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "key": {
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/message-finder/search": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "data": {
+                    "items": {
+                      "properties": {
+                        "advancedTrackAndTraceOptions": {
+                          "properties": {
+                            "from": {
+                              "type": "string"
+                            },
+                            "senderIP": {
+                              "type": "string"
+                            },
+                            "subject": {
+                              "type": "string"
+                            },
+                            "to": {
+                              "type": "string"
+                            },
+                            "url": {
+                              "type": "string"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "attachments": {
+                          "type": "boolean"
+                        },
+                        "end": {
+                          "format": "yyyy-MM-dd'T'HH:mm:ssZ",
+                          "type": "string"
+                        },
+                        "messageId": {
+                          "type": "string"
+                        },
+                        "route": {
+                          "enum": [
+                            "all",
+                            "internal",
+                            "outbound",
+                            "inbound",
+                            "external"
+                          ],
+                          "type": "array"
+                        },
+                        "searchReason": {
+                          "type": "string"
+                        },
+                        "start": {
+                          "format": "yyyy-MM-dd'T'HH:mm:ssZ",
+                          "type": "string"
+                        },
+                        "status": {
+                          "enum": [
+                            "processing",
+                            "delivery",
+                            "system",
+                            "held",
+                            "accepted",
+                            "bulk_processing",
+                            "bulk_delivery",
+                            "bounced",
+                            "deferred",
+                            "rejected",
+                            "archived"
+                          ],
+                          "type": "array"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "maxItems": 1,
+                    "minItems": 1,
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "items": {
+                        "properties": {
+                          "trackedEmails": {
+                            "items": {
+                              "properties": {
+                                "attachments": {
+                                  "type": "boolean"
+                                },
+                                "detectionLevel": {
+                                  "type": "string"
+                                },
+                                "fromEnv": {
+                                  "properties": {
+                                    "displayableName": {
+                                      "type": "string"
+                                    },
+                                    "emailAddress": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                "fromHdr": {
+                                  "properties": {
+                                    "displayableName": {
+                                      "type": "string"
+                                    },
+                                    "emailAddress": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                "id": {
+                                  "type": "string"
+                                },
+                                "info": {
+                                  "type": "string"
+                                },
+                                "received": {
+                                  "format": "yyyy-MM-dd'T'HH:mm:ssZ",
+                                  "type": "string"
+                                },
+                                "route": {
+                                  "type": "string"
+                                },
+                                "senderIP": {
+                                  "type": "string"
+                                },
+                                "sent": {
+                                  "format": "yyyy-MM-dd'T'HH:mm:ssZ",
+                                  "type": "string"
+                                },
+                                "spamScore": {
+                                  "format": "int32",
+                                  "type": "integer"
+                                },
+                                "spamVerdict": {
+                                  "type": "string"
+                                },
+                                "status": {
+                                  "type": "string"
+                                },
+                                "subject": {
+                                  "type": "string"
+                                },
+                                "to": {
+                                  "items": {
+                                    "properties": {
+                                      "displayableName": {
+                                        "type": "string"
+                                      },
+                                      "emailAddress": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "type": "object"
+                                  },
+                                  "type": "array"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "fail": {
+                      "items": {
+                        "properties": {
+                          "errors": {
+                            "items": {
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "retryable": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "key": {
+                            "properties": {
+                              "advancedTrackAndTraceOptions": {
+                                "properties": {
+                                  "from": {
+                                    "type": "string"
+                                  },
+                                  "senderIP": {
+                                    "type": "string"
+                                  },
+                                  "subject": {
+                                    "type": "string"
+                                  },
+                                  "to": {
+                                    "type": "string"
+                                  },
+                                  "url": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "attachments": {
+                                "type": "boolean"
+                              },
+                              "end": {
+                                "format": "yyyy-MM-dd'T'HH:mm:ssZ",
+                                "type": "string"
+                              },
+                              "messageId": {
+                                "type": "string"
+                              },
+                              "route": {
+                                "enum": [
+                                  "all",
+                                  "internal",
+                                  "outbound",
+                                  "inbound",
+                                  "external"
+                                ],
+                                "type": "array"
+                              },
+                              "searchReason": {
+                                "type": "string"
+                              },
+                              "start": {
+                                "format": "yyyy-MM-dd'T'HH:mm:ssZ",
+                                "type": "string"
+                              },
+                              "status": {
+                                "enum": [
+                                  "processing",
+                                  "delivery",
+                                  "system",
+                                  "held",
+                                  "accepted",
+                                  "bulk_processing",
+                                  "bulk_delivery",
+                                  "bounced",
+                                  "deferred",
+                                  "rejected",
+                                  "archived"
+                                ],
+                                "type": "array"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "fail": {
+                      "items": {
+                        "properties": {
+                          "errors": {
+                            "items": {
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "retryable": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "key": {
+                            "properties": {
+                              "advancedTrackAndTraceOptions": {
+                                "properties": {
+                                  "from": {
+                                    "type": "string"
+                                  },
+                                  "senderIP": {
+                                    "type": "string"
+                                  },
+                                  "subject": {
+                                    "type": "string"
+                                  },
+                                  "to": {
+                                    "type": "string"
+                                  },
+                                  "url": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "attachments": {
+                                "type": "boolean"
+                              },
+                              "end": {
+                                "format": "yyyy-MM-dd'T'HH:mm:ssZ",
+                                "type": "string"
+                              },
+                              "messageId": {
+                                "type": "string"
+                              },
+                              "route": {
+                                "enum": [
+                                  "all",
+                                  "internal",
+                                  "outbound",
+                                  "inbound",
+                                  "external"
+                                ],
+                                "type": "array"
+                              },
+                              "searchReason": {
+                                "type": "string"
+                              },
+                              "start": {
+                                "format": "yyyy-MM-dd'T'HH:mm:ssZ",
+                                "type": "string"
+                              },
+                              "status": {
+                                "enum": [
+                                  "processing",
+                                  "delivery",
+                                  "system",
+                                  "held",
+                                  "accepted",
+                                  "bulk_processing",
+                                  "bulk_delivery",
+                                  "bounced",
+                                  "deferred",
+                                  "rejected",
+                                  "archived"
+                                ],
+                                "type": "array"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "fail": {
+                      "items": {
+                        "properties": {
+                          "errors": {
+                            "items": {
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "retryable": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "key": {
+                            "properties": {
+                              "advancedTrackAndTraceOptions": {
+                                "properties": {
+                                  "from": {
+                                    "type": "string"
+                                  },
+                                  "senderIP": {
+                                    "type": "string"
+                                  },
+                                  "subject": {
+                                    "type": "string"
+                                  },
+                                  "to": {
+                                    "type": "string"
+                                  },
+                                  "url": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "attachments": {
+                                "type": "boolean"
+                              },
+                              "end": {
+                                "format": "yyyy-MM-dd'T'HH:mm:ssZ",
+                                "type": "string"
+                              },
+                              "messageId": {
+                                "type": "string"
+                              },
+                              "route": {
+                                "enum": [
+                                  "all",
+                                  "internal",
+                                  "outbound",
+                                  "inbound",
+                                  "external"
+                                ],
+                                "type": "array"
+                              },
+                              "searchReason": {
+                                "type": "string"
+                              },
+                              "start": {
+                                "format": "yyyy-MM-dd'T'HH:mm:ssZ",
+                                "type": "string"
+                              },
+                              "status": {
+                                "enum": [
+                                  "processing",
+                                  "delivery",
+                                  "system",
+                                  "held",
+                                  "accepted",
+                                  "bulk_processing",
+                                  "bulk_delivery",
+                                  "bounced",
+                                  "deferred",
+                                  "rejected",
+                                  "archived"
+                                ],
+                                "type": "array"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "fail": {
+                      "items": {
+                        "properties": {
+                          "errors": {
+                            "items": {
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "retryable": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "key": {
+                            "properties": {
+                              "advancedTrackAndTraceOptions": {
+                                "properties": {
+                                  "from": {
+                                    "type": "string"
+                                  },
+                                  "senderIP": {
+                                    "type": "string"
+                                  },
+                                  "subject": {
+                                    "type": "string"
+                                  },
+                                  "to": {
+                                    "type": "string"
+                                  },
+                                  "url": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "attachments": {
+                                "type": "boolean"
+                              },
+                              "end": {
+                                "format": "yyyy-MM-dd'T'HH:mm:ssZ",
+                                "type": "string"
+                              },
+                              "messageId": {
+                                "type": "string"
+                              },
+                              "route": {
+                                "enum": [
+                                  "all",
+                                  "internal",
+                                  "outbound",
+                                  "inbound",
+                                  "external"
+                                ],
+                                "type": "array"
+                              },
+                              "searchReason": {
+                                "type": "string"
+                              },
+                              "start": {
+                                "format": "yyyy-MM-dd'T'HH:mm:ssZ",
+                                "type": "string"
+                              },
+                              "status": {
+                                "enum": [
+                                  "processing",
+                                  "delivery",
+                                  "system",
+                                  "held",
+                                  "accepted",
+                                  "bulk_processing",
+                                  "bulk_delivery",
+                                  "bounced",
+                                  "deferred",
+                                  "rejected",
+                                  "archived"
+                                ],
+                                "type": "array"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "fail": {
+                      "items": {
+                        "properties": {
+                          "errors": {
+                            "items": {
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "retryable": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "key": {
+                            "properties": {
+                              "advancedTrackAndTraceOptions": {
+                                "properties": {
+                                  "from": {
+                                    "type": "string"
+                                  },
+                                  "senderIP": {
+                                    "type": "string"
+                                  },
+                                  "subject": {
+                                    "type": "string"
+                                  },
+                                  "to": {
+                                    "type": "string"
+                                  },
+                                  "url": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "attachments": {
+                                "type": "boolean"
+                              },
+                              "end": {
+                                "format": "yyyy-MM-dd'T'HH:mm:ssZ",
+                                "type": "string"
+                              },
+                              "messageId": {
+                                "type": "string"
+                              },
+                              "route": {
+                                "enum": [
+                                  "all",
+                                  "internal",
+                                  "outbound",
+                                  "inbound",
+                                  "external"
+                                ],
+                                "type": "array"
+                              },
+                              "searchReason": {
+                                "type": "string"
+                              },
+                              "start": {
+                                "format": "yyyy-MM-dd'T'HH:mm:ssZ",
+                                "type": "string"
+                              },
+                              "status": {
+                                "enum": [
+                                  "processing",
+                                  "delivery",
+                                  "system",
+                                  "held",
+                                  "accepted",
+                                  "bulk_processing",
+                                  "bulk_delivery",
+                                  "bounced",
+                                  "deferred",
+                                  "rejected",
+                                  "archived"
+                                ],
+                                "type": "array"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "fail": {
+                      "items": {
+                        "properties": {
+                          "errors": {
+                            "items": {
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "retryable": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "key": {
+                            "properties": {
+                              "advancedTrackAndTraceOptions": {
+                                "properties": {
+                                  "from": {
+                                    "type": "string"
+                                  },
+                                  "senderIP": {
+                                    "type": "string"
+                                  },
+                                  "subject": {
+                                    "type": "string"
+                                  },
+                                  "to": {
+                                    "type": "string"
+                                  },
+                                  "url": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "attachments": {
+                                "type": "boolean"
+                              },
+                              "end": {
+                                "format": "yyyy-MM-dd'T'HH:mm:ssZ",
+                                "type": "string"
+                              },
+                              "messageId": {
+                                "type": "string"
+                              },
+                              "route": {
+                                "enum": [
+                                  "all",
+                                  "internal",
+                                  "outbound",
+                                  "inbound",
+                                  "external"
+                                ],
+                                "type": "array"
+                              },
+                              "searchReason": {
+                                "type": "string"
+                              },
+                              "start": {
+                                "format": "yyyy-MM-dd'T'HH:mm:ssZ",
+                                "type": "string"
+                              },
+                              "status": {
+                                "enum": [
+                                  "processing",
+                                  "delivery",
+                                  "system",
+                                  "held",
+                                  "accepted",
+                                  "bulk_processing",
+                                  "bulk_delivery",
+                                  "bounced",
+                                  "deferred",
+                                  "rejected",
+                                  "archived"
+                                ],
+                                "type": "array"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "fail": {
+                      "items": {
+                        "properties": {
+                          "errors": {
+                            "items": {
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "retryable": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "key": {
+                            "properties": {
+                              "advancedTrackAndTraceOptions": {
+                                "properties": {
+                                  "from": {
+                                    "type": "string"
+                                  },
+                                  "senderIP": {
+                                    "type": "string"
+                                  },
+                                  "subject": {
+                                    "type": "string"
+                                  },
+                                  "to": {
+                                    "type": "string"
+                                  },
+                                  "url": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "attachments": {
+                                "type": "boolean"
+                              },
+                              "end": {
+                                "format": "yyyy-MM-dd'T'HH:mm:ssZ",
+                                "type": "string"
+                              },
+                              "messageId": {
+                                "type": "string"
+                              },
+                              "route": {
+                                "enum": [
+                                  "all",
+                                  "internal",
+                                  "outbound",
+                                  "inbound",
+                                  "external"
+                                ],
+                                "type": "array"
+                              },
+                              "searchReason": {
+                                "type": "string"
+                              },
+                              "start": {
+                                "format": "yyyy-MM-dd'T'HH:mm:ssZ",
+                                "type": "string"
+                              },
+                              "status": {
+                                "enum": [
+                                  "processing",
+                                  "delivery",
+                                  "system",
+                                  "held",
+                                  "accepted",
+                                  "bulk_processing",
+                                  "bulk_delivery",
+                                  "bounced",
+                                  "deferred",
+                                  "rejected",
+                                  "archived"
+                                ],
+                                "type": "array"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "fail": {
+                      "items": {
+                        "properties": {
+                          "errors": {
+                            "items": {
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "retryable": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "key": {
+                            "properties": {
+                              "advancedTrackAndTraceOptions": {
+                                "properties": {
+                                  "from": {
+                                    "type": "string"
+                                  },
+                                  "senderIP": {
+                                    "type": "string"
+                                  },
+                                  "subject": {
+                                    "type": "string"
+                                  },
+                                  "to": {
+                                    "type": "string"
+                                  },
+                                  "url": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "attachments": {
+                                "type": "boolean"
+                              },
+                              "end": {
+                                "format": "yyyy-MM-dd'T'HH:mm:ssZ",
+                                "type": "string"
+                              },
+                              "messageId": {
+                                "type": "string"
+                              },
+                              "route": {
+                                "enum": [
+                                  "all",
+                                  "internal",
+                                  "outbound",
+                                  "inbound",
+                                  "external"
+                                ],
+                                "type": "array"
+                              },
+                              "searchReason": {
+                                "type": "string"
+                              },
+                              "start": {
+                                "format": "yyyy-MM-dd'T'HH:mm:ssZ",
+                                "type": "string"
+                              },
+                              "status": {
+                                "enum": [
+                                  "processing",
+                                  "delivery",
+                                  "system",
+                                  "held",
+                                  "accepted",
+                                  "bulk_processing",
+                                  "bulk_delivery",
+                                  "bounced",
+                                  "deferred",
+                                  "rejected",
+                                  "archived"
+                                ],
+                                "type": "array"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/ttp/url/decode-url": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "data": {
+                    "items": {
+                      "properties": {
+                        "url": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "url"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 25,
+                    "minItems": 1,
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "items": {
+                        "properties": {
+                          "success": {
+                            "type": "boolean"
+                          },
+                          "url": {
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "fail": {
+                      "items": {
+                        "properties": {
+                          "errors": {
+                            "items": {
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "retryable": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "key": {
+                            "properties": {
+                              "url": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "fail": {
+                      "items": {
+                        "properties": {
+                          "errors": {
+                            "items": {
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "retryable": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "key": {
+                            "properties": {
+                              "url": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "fail": {
+                      "items": {
+                        "properties": {
+                          "errors": {
+                            "items": {
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "retryable": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "key": {
+                            "properties": {
+                              "url": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "fail": {
+                      "items": {
+                        "properties": {
+                          "errors": {
+                            "items": {
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "retryable": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "key": {
+                            "properties": {
+                              "url": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "fail": {
+                      "items": {
+                        "properties": {
+                          "errors": {
+                            "items": {
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "retryable": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "key": {
+                            "properties": {
+                              "url": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "fail": {
+                      "items": {
+                        "properties": {
+                          "errors": {
+                            "items": {
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "retryable": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "key": {
+                            "properties": {
+                              "url": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "fail": {
+                      "items": {
+                        "properties": {
+                          "errors": {
+                            "items": {
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "retryable": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "key": {
+                            "properties": {
+                              "url": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "fail": {
+                      "items": {
+                        "properties": {
+                          "errors": {
+                            "items": {
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "retryable": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "key": {
+                            "properties": {
+                              "url": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/email/cloud-gateway/v1/managed-senders/recipients/{recipient_email}/bulk-delete": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "RECIPIENT_EMAIL",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "ids": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "maxItems": 1000,
+                    "minItems": 1,
+                    "nullable": true,
+                    "type": "array",
+                    "uniqueItems": true
+                  }
+                },
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {},
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "errors": {
+                      "items": {
+                        "properties": {
+                          "code": {
+                            "type": "string"
+                          },
+                          "field": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "errors": {
+                      "items": {
+                        "properties": {
+                          "code": {
+                            "type": "string"
+                          },
+                          "field": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "errors": {
+                      "items": {
+                        "properties": {
+                          "code": {
+                            "type": "string"
+                          },
+                          "field": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "errors": {
+                      "items": {
+                        "properties": {
+                          "code": {
+                            "type": "string"
+                          },
+                          "field": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "fail": {
+                      "items": {
+                        "properties": {
+                          "errors": {
+                            "items": {
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "retryable": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "errors": {
+                      "items": {
+                        "properties": {
+                          "code": {
+                            "type": "string"
+                          },
+                          "field": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    }
+  },
+  "servers": [
+    {
+      "url": "https://api.services.mimecast.com/"
+    }
+  ]
+}

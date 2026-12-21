@@ -115,7 +115,7 @@ describe('UserMessage', () => {
     expect(props.copyTarget).toBe('prompt');
   });
 
-  it('renders the avatar beside the authored input content', () => {
+  it("puts the current user's message on the right, the avatar after the name", () => {
     render(
       <UserMessage
         input="Show me the preview"
@@ -129,14 +129,69 @@ describe('UserMessage', () => {
     const layout = screen.getByTestId('agentBuilderUserMessageLayout');
     const avatar = screen.getByTestId('agentBuilderUserMessageAvatar');
     const content = screen.getByTestId('agentBuilderUserMessageContent');
+    const footer = screen.getByTestId('agentBuilderUserMessageFooter');
+    const header = avatar.parentElement;
 
     expect(screen.getByText('AM')).toBeInTheDocument();
-    expect(content).toContainElement(screen.getByText('Alice Maria'));
+    expect(header).toContainElement(screen.getByText('Alice Maria'));
     expect(content).toContainElement(screen.getByText('Show me the preview'));
-    expect(content).toContainElement(screen.getByTestId('agentBuilderUserMessageAttachments'));
-    expect(content).toContainElement(screen.getByTestId('agentBuilderUserMessageActions'));
-    expect(layout.firstElementChild).toBe(avatar);
-    expect(avatar.nextElementSibling).toBe(content);
+    expect(footer).toContainElement(screen.getByTestId('agentBuilderUserMessageActions'));
+    expect(Array.from(layout.children)).toEqual([
+      header,
+      content,
+      screen.getByTestId('agentBuilderUserMessageAttachments'),
+      footer,
+    ]);
+    expect(header).toHaveStyleRule('flex-direction', 'row-reverse');
+    expect(layout).toHaveStyleRule('align-items', 'flex-end');
+  });
+
+  it("puts another person's message on the left, the avatar before the name", () => {
+    render(
+      <UserMessage
+        input="Seeing it too"
+        author={{ id: 'other-user', username: 'bob', full_name: 'Bob Stone' }}
+        isPendingCurrentRound={false}
+        startedAt="2026-01-01T00:00:00.000Z"
+      />
+    );
+
+    const layout = screen.getByTestId('agentBuilderUserMessageLayout');
+    const avatar = screen.getByTestId('agentBuilderUserMessageAvatar');
+
+    expect(avatar.parentElement).toHaveStyleRule('flex-direction', 'row');
+    expect(layout).toHaveStyleRule('align-items', 'flex-start');
+  });
+
+  it('shows the time in the footer row, not in the header', () => {
+    render(
+      <UserMessage
+        input="hello agent"
+        isPendingCurrentRound={false}
+        startedAt="2020-03-04T10:48:00.000Z"
+      />
+    );
+
+    const footer = screen.getByTestId('agentBuilderUserMessageFooter');
+    const header = screen.getByTestId('agentBuilderUserMessageAvatar').parentElement;
+
+    expect(footer).toHaveTextContent(/Mar 4, 2020 at \d{2}:\d{2} (AM|PM)/);
+    expect(header).not.toHaveTextContent(/\d{2}:\d{2}/);
+  });
+
+  it('shows the time but no copy action when the message has no text', () => {
+    render(
+      <UserMessage
+        input=""
+        isPendingCurrentRound={false}
+        startedAt="2026-01-01T00:00:00.000Z"
+        attachmentRefs={[{ attachment_id: 'file-1', version: 1 }]}
+      />
+    );
+
+    const footer = screen.getByTestId('agentBuilderUserMessageFooter');
+    expect(footer.querySelector('time')).toBeInTheDocument();
+    expect(footer.querySelector('button')).not.toBeInTheDocument();
   });
 
   it('renders UserMessageAttachmentTiles inside the panel when attachments are present', () => {

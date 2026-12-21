@@ -43,13 +43,7 @@ export const useContinuousExtractionSettings = ({
   );
   const [draft, setDraft] = useState<ContinuousExtractionState>(saved);
 
-  useSyncEnabledFromStatus({
-    client,
-    settingId: OBSERVABILITY_NIGHTSHIFT_CONTINUOUS_ONBOARDING_ENABLED,
-    enabledFromStatus,
-    setSaved,
-    setDraft,
-  });
+  useSyncEnabledFromStatus({ enabledFromStatus, setSaved, setDraft });
 
   const hasChanged = useMemo(
     () => draft.enabled !== saved.enabled || draft.intervalHours !== saved.intervalHours,

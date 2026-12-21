@@ -82,7 +82,6 @@ export type {
   PubSubEvent,
   PubSubEventInit,
   PubSubHandler,
-  PubSubPublishResult,
   PubSubSetup,
   PubSubStart,
   PubSubSubscription,

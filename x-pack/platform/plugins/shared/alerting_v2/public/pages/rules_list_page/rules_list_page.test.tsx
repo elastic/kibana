@@ -639,6 +639,28 @@ describe('RulesListPage', () => {
     }
   );
 
+  it.each([
+    [['digital-experience']],
+    [['digital-experience', 'app:checkout']],
+    [['quote"and\\slash']],
+  ])('applies the tag filter from the locator link for tags %j', async (tags) => {
+    const { path } = getRulesLocation({
+      tags,
+      host: { app: 'alerting', pathPrefix: '/' },
+    });
+
+    render(
+      <ListPageTestProviders initialEntries={[path]}>
+        <RulesListPage />
+      </ListPageTestProviders>
+    );
+    await waitForRules();
+
+    await waitFor(() => {
+      expect(lastFindItemsArgs().filters.tag).toMatchObject({ include: tags });
+    });
+  });
+
   it('uses name ascending as the default sort', async () => {
     renderPage();
     await waitForRules();
@@ -1048,10 +1070,12 @@ describe('RulesListPage', () => {
 
     fireEvent.click(screen.getByTestId('createWithAgentButton'));
 
-    expect(mockNavigateToApp).toHaveBeenCalledWith('agent_builder', {
-      path: '/agents/elastic-ai-agent/conversations/new',
-      state: { initialMessage: CREATE_WITH_AGENT_INITIAL_PROMPT },
+    expect(mockOpenChat).toHaveBeenCalledWith({
+      newConversation: true,
+      initialMessage: CREATE_WITH_AGENT_INITIAL_PROMPT,
+      autoSendInitialMessage: true,
     });
+    expect(mockNavigateToApp).not.toHaveBeenCalled();
   });
 
   it('still shows Create with AI Agent entry points when experimental features are disabled', async () => {

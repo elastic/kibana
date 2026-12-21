@@ -7,6 +7,7 @@
 
 import { render, screen } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
+import { ReactFlowProvider } from '@xyflow/react';
 import React from 'react';
 import { MAX_TYPES_PER_GROUP } from '../constants';
 import type { DiscoveryGraphCanvasProps } from '../graph/canvas/graph_canvas';
@@ -52,6 +53,26 @@ jest.mock('../graph/canvas/graph_canvas', () => ({
   DiscoveryGraphCanvas: (props: DiscoveryGraphCanvasProps) => mockDiscoveryGraphCanvas(props),
 }));
 
+jest.mock('../graph/canvas/hover_card/discovery_hover_card_provider', () => ({
+  DiscoveryHoverCardProvider: ({
+    aiIndexId,
+    layout: hoverCardLayout,
+    children,
+  }: {
+    aiIndexId: string;
+    layout: DiscoveryLayout;
+    children: React.ReactNode;
+  }) => (
+    <div
+      data-test-subj="mockDiscoveryHoverCardProvider"
+      data-hover-card-ai-index-id={aiIndexId}
+      data-hover-card-node-count={hoverCardLayout.nodes.length}
+    >
+      {children}
+    </div>
+  ),
+}));
+
 jest.mock('./discovery_breadcrumbs', () => ({
   DiscoveryBreadcrumbs: (props: {
     layout: DiscoveryLayout;
@@ -82,6 +103,7 @@ jest.mock('./use_discovery_ki_nodes', () => ({
 const typeNode: DiscoveryNode = {
   id: 'type:playbook',
   level: 'type',
+  groupId: 'fact',
   key: 'playbook',
   label: 'Playbook',
   count: 2,
@@ -99,6 +121,7 @@ const layout: DiscoveryLayout = {
 const groupNode = (id: string): DiscoveryNode => ({
   id,
   level: 'group',
+  groupId: 'fact',
   key: id,
   label: id,
   cx: 0,
@@ -148,7 +171,9 @@ const renderBody = (
 ) =>
   render(
     <I18nProvider>
-      <DiscoveryGraphBody aiIndexId="sample-ki" layout={bodyLayout} notices={notices} />
+      <ReactFlowProvider>
+        <DiscoveryGraphBody aiIndexId="sample-ki" layout={bodyLayout} notices={notices} />
+      </ReactFlowProvider>
     </I18nProvider>
   );
 
@@ -281,5 +306,17 @@ describe('DiscoveryGraphBody', () => {
         onFocusUp: mockFocusUp,
       })
     );
+  });
+
+  it('wraps the canvas in the hover card provider with the AI index and layout', () => {
+    mockUseDiscoveryFocus.mockReturnValue(mockFocusHookResult(undefined));
+    mockUseDiscoveryKiNodes.mockReturnValue(emptyKiHookResult);
+
+    renderBody();
+
+    const provider = screen.getByTestId('mockDiscoveryHoverCardProvider');
+    expect(provider).toHaveAttribute('data-hover-card-ai-index-id', 'sample-ki');
+    expect(provider).toHaveAttribute('data-hover-card-node-count', String(layout.nodes.length));
+    expect(provider).toContainElement(screen.getByTestId('mockDiscoveryGraphCanvas'));
   });
 });
