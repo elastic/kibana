@@ -1294,7 +1294,7 @@ describe('update()', () => {
         expect.objectContaining({
           type: 'action',
           operation: 'edit',
-          objects: [{ id: 'connector-id', acl }],
+          objects: [{ id: 'connector-id', acl, name: 'old name' }],
         })
       );
       expect(unsecuredSavedObjectsClient.create).toHaveBeenCalled();

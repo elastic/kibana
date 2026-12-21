@@ -516,7 +516,7 @@ describe('getAxiosInstance()', () => {
         expect.objectContaining({
           type: 'action',
           operation: 'execute',
-          objects: [{ id: defaultConnectorId, acl }],
+          objects: [{ id: defaultConnectorId, acl, name: '1' }],
         })
       );
       expect(getAxiosInstanceWithAuth).toHaveBeenCalled();

@@ -389,7 +389,7 @@ describe('rotateInboundIngress', () => {
         type: 'action',
         spaceId: asSpaceId('inbound-space'),
         operation: 'edit',
-        objects: [{ id: 'connector-id', acl }],
+        objects: [{ id: 'connector-id', acl, name: 'sales-ingress' }],
       });
       expect(result.ingestToken).toEqual(expect.any(String));
       expect(mintedCredentials()).toHaveLength(1);
