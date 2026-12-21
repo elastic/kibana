@@ -70,6 +70,9 @@ export const WorkflowFormContent = ({
         }
       : resolved;
   }, [schema, ui, hideSubmit]);
+  // RJSF compares any two functions as equal, so a hint that only swaps a widget component (radio
+  // for dropdown) would not redraw the form. A form of another layout is a new form.
+  const layoutKey = useMemo(() => JSON.stringify(ui ?? null), [ui]);
   const formContext = useMemo<FormContext>(
     () => ({ isSubmitting, isPreview }),
     [isSubmitting, isPreview]
@@ -77,6 +80,7 @@ export const WorkflowFormContent = ({
 
   return (
     <Form
+      key={layoutKey}
       id={formId}
       schema={formSchema}
       uiSchema={uiSchema}

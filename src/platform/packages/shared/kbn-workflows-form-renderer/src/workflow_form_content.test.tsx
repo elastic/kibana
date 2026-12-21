@@ -11,7 +11,10 @@ import '@testing-library/jest-dom';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import React from 'react';
 import { I18nProvider } from '@kbn/i18n-react';
-import type { FormInputs } from '@kbn/workflows/spec/schema/triggers/form_trigger_schema';
+import type {
+  FormInputs,
+  FormUiWidget,
+} from '@kbn/workflows/spec/schema/triggers/form_trigger_schema';
 import type { WorkflowFormProps } from './workflow_form_content';
 import { WorkflowFormContent } from './workflow_form_content';
 
@@ -53,6 +56,96 @@ describe('WorkflowFormContent', () => {
     renderForm({ ui: { notes: { 'ui:widget': 'textarea' } } });
 
     expect(await screen.findByLabelText('Analyst notes')).toBeInstanceOf(HTMLTextAreaElement);
+  });
+
+  it('redraws a choice when only its widget changes', async () => {
+    const props: WorkflowFormProps = {
+      schema,
+      formData: {},
+      onChange: jest.fn(),
+      ui: { severity: { 'ui:widget': 'radio' } },
+    };
+    const { rerender } = render(
+      <I18nProvider>
+        <WorkflowFormContent {...props} />
+      </I18nProvider>
+    );
+    expect(await screen.findAllByRole('radio')).toHaveLength(2);
+
+    rerender(
+      <I18nProvider>
+        <WorkflowFormContent {...props} ui={undefined} />
+      </I18nProvider>
+    );
+
+    await waitFor(() => expect(screen.queryAllByRole('radio')).toHaveLength(0));
+  });
+
+  describe('a layout hint that only swaps the widget', () => {
+    const CHECKBOX = 'input[type=checkbox]:not([role=switch])';
+    const cases = [
+      {
+        name: 'a boolean: checkbox, toggle and radio',
+        property: { type: 'boolean', title: 'Flag' },
+        steps: [
+          { widget: undefined, selector: CHECKBOX },
+          { widget: 'toggle', selector: '[role=switch]' },
+          { widget: 'radio', selector: 'input[type=radio]' },
+          { widget: undefined, selector: CHECKBOX },
+        ],
+      },
+      {
+        name: 'a number: arrows and slider',
+        property: { type: 'number', title: 'Flag' },
+        steps: [
+          { widget: undefined, selector: 'input[type=number]' },
+          { widget: 'range', selector: 'input[type=range]' },
+          { widget: undefined, selector: 'input[type=number]' },
+        ],
+      },
+      {
+        name: 'a string: line and text area',
+        property: { type: 'string', title: 'Flag' },
+        steps: [
+          { widget: undefined, selector: 'input[type=text]' },
+          { widget: 'textarea', selector: 'textarea' },
+          { widget: undefined, selector: 'input[type=text]' },
+        ],
+      },
+      {
+        name: 'a choice: dropdown and radio',
+        property: { type: 'string', title: 'Flag', enum: ['a', 'b'] },
+        steps: [
+          { widget: undefined, selector: 'select' },
+          { widget: 'radio', selector: 'input[type=radio]' },
+          { widget: undefined, selector: 'select' },
+        ],
+      },
+    ] as const;
+
+    it.each(cases)('redraws $name', async ({ property, steps }) => {
+      const inputs = { properties: { flag: property } } as FormInputs;
+      const uiFor = (widget: FormUiWidget | undefined): WorkflowFormProps['ui'] =>
+        widget === undefined ? undefined : { flag: { 'ui:widget': widget } };
+      const draw = (widget: FormUiWidget | undefined) => (
+        <I18nProvider>
+          <WorkflowFormContent
+            schema={inputs}
+            ui={uiFor(widget)}
+            formData={{}}
+            onChange={jest.fn()}
+          />
+        </I18nProvider>
+      );
+      const [first, ...rest] = steps;
+      const { container, rerender } = render(draw(first.widget));
+      await waitFor(() => expect(container.querySelector(first.selector)).not.toBeNull());
+
+      for (const { widget, selector } of rest) {
+        rerender(draw(widget));
+        await waitFor(() => expect(container.querySelector(selector)).not.toBeNull());
+      }
+    });
   });
 
   it('reports the typed value', async () => {
