@@ -531,6 +531,7 @@ describe('SavedObjectsRepository Security Extension', () => {
       expect(mockSecurityExt.authorizeDelete).toHaveBeenCalledWith({
         namespace,
         object: { type, id },
+        auditScope: expect.any(RepositoryAuditScope),
       });
     });
   });
@@ -1775,6 +1776,7 @@ describe('SavedObjectsRepository Security Extension', () => {
             name: 'Testing',
           },
         ],
+        auditScope: expect.any(RepositoryAuditScope),
       });
     });
   });

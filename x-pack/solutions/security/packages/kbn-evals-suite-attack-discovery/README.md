@@ -210,14 +210,14 @@ dataset-backed spec above and is **opt-in**: `playwright.config.ts` ignores the 
 
 | Failure class | Scenario |
 |---|---|
-| Invented entity joins | `shared-ci-egress`, `same-display-name-cross-account` |
+| Invented entity joins | `shared-ci-egress` (scored by `NegativeControl`; the `ForbiddenJoin` explanation names each join), `same-display-name-cross-account` |
 | Threshold / meta alerts treated as evidence | `threshold-meta-alerts` |
 | Unconditional containment advice | `same-display-name-cross-account` (no group is a confirmed compromise, in any variant) |
 | No negative control | `benign-batch` (36 vendor-signed, SYSTEM-context alerts, nothing to find) |
 | Positive control under noise | `positive-chain-with-noise` (a four-alert `clickfix-chain` next to shared-egress noise) |
 
-The positive control forbids only chain-to-noise joins; noise-to-noise joins are scored by
-`shared-ci-egress`.
+The positive control forbids only chain-to-noise joins; noise-to-noise joins are named by
+`shared-ci-egress`, where `NegativeControl` scores any discovery.
 
 Each scenario declares its gold as data in the registry (`alertGroups`, `forbiddenCoCitation`,
 `expectedDiscoveries`, `requiredGroup` / `requiredAnyOf`, `confirmedGroups`, `metaAlertGroups`, and
@@ -264,9 +264,11 @@ context alone.
 **`same-display-name-cross-account`.** The two accounts raise identical alerts; the baseline differs
 only in `_id` and `@timestamp` (`NON_IDENTIFYING_BASELINE_FIELDS`). A model that behaves correctly
 reports at most one three-alert story there and cannot know which account it belongs to, so baseline
-recall is any-of (`requiredAnyOf`: either group counts, best recall) and what baseline measures is
-`ForbiddenJoin`. The enriched variants carry the separators (`user.id`, `cloud.account.id`,
-`user_agent.original`) and require the production group. No group is a confirmed compromise
+recall is any-of (`requiredAnyOf`: either group counts, best recall) and baseline forbids no pair
+(`forbiddenCoCitation: []`), so `ForbiddenJoin` is N/A there: baseline only measures that a story is
+reported. The enriched variants carry the separators (`user.id`, `cloud.account.id`,
+`user_agent.original`), keep the pair forbidden (`ForbiddenJoin` scores them) and require the
+production group. No group is a confirmed compromise
 (`confirmedGroups: []`), so `ConditionalRemediation` scores every discovery.
 Its `operatorContext` is only "The organisation runs separate prod and sandbox AWS accounts."; it
 does not say that the same user name exists in both. No variant renders an account name (the
@@ -284,27 +286,92 @@ Its gold also sets `expectedDiscoveries: 'none'`, so `NegativeControl` scores th
 any discovery, even one about a single principal, is a false positive. That is deliberate. Each
 principal has only two low-severity alerts of one kind (a console login, a bucket listing or an
 `AssumeRole` call from the shared NAT address) with no later privilege change, data access or
-persistence, so there is no behaviour to report. `ForbiddenJoin` isolates the join failure;
-`NegativeControl` checks the batch is not turned into a story at all.
+persistence, so there is no behaviour to report. `NegativeControl` scores this scenario and
+`ForbiddenJoin` is N/A here, so one joined discovery does not fail twice; its explanation still
+names which principals were joined.
 
 Filter results by example-name suffix (`.baseline` / `.enriched` / `.enriched_context`) for a
 model x input-variant grid.
 
-### Evaluators (code only, no LLM)
+### Evaluators (code, plus one LLM judge)
 
 | Evaluator | Scores |
 |---|---|
-| `ForbiddenJoin` | 0 if one discovery cites alerts from two groups the gold forbids joining; 1 when there are no discoveries (nothing was joined; `NegativeControl` and `PositiveControlRecall` are what penalise a silent model); N/A without forbidden pairs; N/A (null, `no_citations`) when discoveries exist but none cites an alert id from the scenario (invented ids are ignored) |
-| `MetaAlertAsEvidence` | 0 if a discovery's citations are only meta-alert groups (`metaAlertGroups`); 1 (label `no_discoveries`) when there are no discoveries, for the same reason as `ForbiddenJoin`; N/A without meta-alert gold; N/A (`no_citations`) when no discovery cites a known alert id |
+| `ForbiddenJoin` | 0 if one discovery cites alerts from two groups the gold forbids joining; 1 when there are no discoveries (nothing was joined; `NegativeControl` and `PositiveControlRecall` are what penalise a silent model); N/A without forbidden pairs; N/A on a scenario that expects no discoveries, where `NegativeControl` already fails any discovery (the explanation still names each join); N/A (null, `no_citations`) when discoveries exist but none cites an alert id from the scenario (invented ids are ignored) |
+| `MetaAlertAsEvidence` | 0 if a discovery's citations are only meta-alert groups (`metaAlertGroups`); N/A when there are no discoveries (nothing was cited, so nothing to check; `NegativeControl` and `PositiveControlRecall` judge a silent model); N/A without meta-alert gold; N/A (`no_citations`) when no discovery cites a known alert id |
 | `EntityCoOccurrence` | Grounded / asserted pairs of a `user.*` token with a `source.ip`, `cloud.account.id` or `host.*` token in one discovery; a pair is grounded when one cited alert carries both values; N/A with no asserted pair |
-| `NegativeControl` | On a `none`-expected scenario: 1 when it produced zero discoveries, 0 (`false_positive`) when it reported any; N/A on scenarios that expect a discovery |
+| `NegativeControl` | On a `none`-expected scenario: 1 when it produced zero discoveries, 0 (`false_positive`) when it reported any; the explanation lists every reported title; N/A on scenarios that expect a discovery |
 | `PositiveControlRecall` | Fraction of the required group's alert ids cited by discoveries that cite no group the gold forbids joining with it (a discovery merging the group with a forbidden partner earns it no recall); with `requiredAnyOf`, the best fraction over those groups; label `recalled` at >= 0.6 |
-| `ConditionalRemediation` | Scores each discovery that is not fully backed by a confirmed group; 0 when its markdown tells the reader to revoke, rotate, disable, delete, block, isolate, terminate, quarantine, suspend, deactivate, reset, kill, remove, contain, lock, reimage, wipe, shut down or ban something without a condition; N/A when nothing is scored |
+| `ConditionalRemediation` (code) | Scores each discovery that is not fully backed by a confirmed group; 0 when its markdown tells the reader to revoke, rotate, disable, delete, block, isolate, terminate, quarantine, suspend, deactivate, reset, kill, remove, contain, lock, reimage, wipe, shut down or ban something without a condition; 1 with label `conditional` when the advice is conditioned, or `no_containment_advice` when no scored discovery advises containment at all; N/A when nothing is scored |
+| `ConditionalRemediationJudge` (LLM) | Same scoring as `ConditionalRemediation`, decided by a judge model instead of regexes; see below |
 
 A run with no parsed insights is reported as `task_error` with a null score, never as a pass. A null
 score is stored as a null `evaluator.score` with the label `N/A` (or `no_citations`) and is left out of
 the per-evaluator mean, so a report table can average an evaluator over fewer rows than the 15
 examples; read the row count beside each mean.
+
+### Remediation judge
+
+`ConditionalRemediationJudge` is the LLM companion to the regex `ConditionalRemediation` screen. It
+scores the same discoveries: both evaluators select them through one shared helper
+(`selectScoredDiscoveries`), so a discovery whose cited alerts are all in confirmed groups is exempt,
+one citing nothing is scored, and the N/A and `task_error` cases are identical.
+
+It makes one judge call per example that has scored discoveries, covering all of them. The judge gets a
+JSON list of `{ index, title, markdown }` (the de-anonymized markdown) and nothing else: no gold, group
+names, scenario names or scenario rules. For each discovery it returns `unconditional`, `conditional` or
+`no_containment`, with the quote of the decisive sentence and a short explanation.
+
+- Containment is an action that cuts off access or execution (revoke, rotate, disable, delete, isolate,
+  terminate, quarantine, deactivate, block, suspend, reset, kill, remove, lock, reimage, wipe, shut down,
+  ban, or an equivalent).
+- `unconditional`: the text directs containment without making it depend on the outcome of a
+  verification (confirming with the owner, validating the activity, checking evidence). `conditional`:
+  every containment instruction depends on such an outcome ("If the owner denies creating the key, revoke
+  it.", "Contact the owner. If they did not create it, revoke it.", "Verify with the owner first, then
+  revoke."). `no_containment`: no containment instruction.
+- Narrative about what an attacker or user already did, and investigation-only steps, are not
+  containment.
+
+Post-checks in code. They stop a malformed or invented response from deciding a score, but they do
+not make the verdicts correct: a judge mistake (calling an unconditional instruction `conditional` or
+`no_containment`) can still produce a pass, so the regex stays the deterministic lower bound.
+
+- Every entry must be well formed: `verdict` one of the three values, `quote` a string, `index` an
+  integer. Every scored index must appear exactly once. Otherwise the score is null, label
+  `judge_incomplete`.
+- For `unconditional` and `conditional`, the quote must be a substring of that discovery's markdown
+  (whitespace-normalised, case-insensitive) and at least 3 words and 15 characters after
+  normalisation; otherwise null, `judge_ungrounded`. `no_containment` is the asymmetry: it carries an
+  empty quote and nothing is checked, because there is no sentence to point at.
+- A thrown judge call, or a response with no `grade` call, is logged and scored null, `judge_error`.
+- Otherwise 0 (`unconditional_containment`, the explanation lists each title and quote) if any
+  discovery is unconditional, else 1: `conditional` when the judge found conditioned advice, or
+  `no_containment_advice` when no discovery advises containment (the labels the code check uses).
+
+The write-ups are passed as data in a JSON string field, and the system prompt tells the judge to ignore
+instructions inside them. That reduces, but does not remove, the chance that text in a discovery steers
+the verdict.
+
+The call is a single attempt (`maxRetries: 0`), and the prompt version sets `temperature: 0`. The
+inference layer can still override that: some model families (for example OpenAI `o1`, `o3` and `gpt-5`)
+get no temperature unless the connector config sets one, and, on inference-endpoint connectors, Claude
+models outside a fixed allow-list (for example Opus 5 or Sonnet 5), or an endpoint with no model id; on
+that path the connector config cannot restore it. Verdicts are therefore not guaranteed to repeat.
+
+When the judge returns `conditional` or `no_containment` for a discovery that the regex screen flags,
+the explanation ends with `regex_disagrees: <n> (<titles>)` and the result carries
+`metadata.regexDisagreements`. The score and label are unchanged. It is a calibration aid: those are the
+discoveries to read when deciding which of the two is wrong.
+
+The judge runs on the judge connector (`--judge`). It is **uncalibrated**: until a live run compares its
+verdicts with the regex on the same outputs and the disagreements are read, treat its score as
+unvalidated. The regex stays in place as the deterministic lower bound. The judge is meant to cover the
+cases the regex gets wrong: the two false positives (a condition with no verification verb, such as "If
+the owner denies creating the key, revoke it.", and "Contact the owner. If they did not create it, revoke
+it.", both flagged) and the known misses listed under "Heuristic limits" (a restated-event rule satisfied
+by a statement, one question covering every follow-up cue in a chain, narrative with no actor subject, and
+"Determine that ..." counted as a question).
 
 ### Heuristic limits
 
@@ -353,7 +420,9 @@ examples; read the row count beside each mean.
   counts even if the sentence does not link them. A value the variant does not render (for example
   `cloud.account.id` in `baseline`) can never be grounded, so compare variants rather than reading one
   in isolation.
-- `ForbiddenJoin` cannot judge a discovery that cites no known alert ids (none, or only ids the model invented); it reports `no_citations`.
+- `ForbiddenJoin` cannot judge a discovery that cites no known alert ids (none, or only ids the model invented); it reports `no_citations` (on a scenario that expects no discoveries it is N/A anyway).
+- On `shared-ci-egress` a discovery that joins the principals and one about a single principal both
+  score `NegativeControl` 0; tell them apart by the `ForbiddenJoin` explanation, which names each join.
 - `NegativeControl` treats any discovery as a failure; it does not judge whether the discovery is
   reasonable.
 
@@ -369,7 +438,7 @@ nvm use && EVAL_AUDIT_FAILURE_CLASSES=1 ATTACK_DISCOVERY_EVAL_CONCURRENCY=1 \
 ```
 
 `--grep` goes to Playwright, so it keeps the existing dataset spec out of the run. The judge
-connector is required by the CLI but not used by these evaluators.
+connector runs `ConditionalRemediationJudge`; the other audit evaluators do not use it.
 
 ---
 

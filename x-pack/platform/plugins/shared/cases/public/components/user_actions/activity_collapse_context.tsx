@@ -7,7 +7,7 @@
 
 import type { FC, PropsWithChildren } from 'react';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { EuiButtonEmpty, EuiFlexGroup, EuiFlexItem, EuiToolTip } from '@elastic/eui';
+import { EuiButtonEmpty, EuiFlexGroup, EuiFlexItem, EuiText, EuiToolTip } from '@elastic/eui';
 import * as i18n from './translations';
 
 /**
@@ -23,9 +23,16 @@ export interface ActivityCollapseParticipant {
   expandAll: () => void;
 }
 
+export interface ActivityFeedCount {
+  hidden: number;
+  total: number;
+}
+
 interface ActivityCollapseContextValue {
   participants: Record<string, ActivityCollapseParticipant>;
   setParticipant: (id: string, participant: ActivityCollapseParticipant | undefined) => void;
+  feedCount: ActivityFeedCount | undefined;
+  setFeedCount: (feedCount: ActivityFeedCount | undefined) => void;
 }
 
 const ActivityCollapseContext = createContext<ActivityCollapseContextValue | undefined>(undefined);
@@ -39,6 +46,7 @@ const ActivityCollapseContext = createContext<ActivityCollapseContextValue | und
  */
 export const ActivityCollapseProvider: FC<PropsWithChildren> = ({ children }) => {
   const [participants, setParticipants] = useState<Record<string, ActivityCollapseParticipant>>({});
+  const [feedCount, setFeedCount] = useState<ActivityFeedCount | undefined>();
 
   const setParticipant = useCallback(
     (id: string, participant: ActivityCollapseParticipant | undefined) => {
@@ -54,7 +62,10 @@ export const ActivityCollapseProvider: FC<PropsWithChildren> = ({ children }) =>
     []
   );
 
-  const value = useMemo(() => ({ participants, setParticipant }), [participants, setParticipant]);
+  const value = useMemo(
+    () => ({ participants, setParticipant, feedCount, setFeedCount }),
+    [participants, setParticipant, feedCount]
+  );
 
   return (
     <ActivityCollapseContext.Provider value={value}>{children}</ActivityCollapseContext.Provider>
@@ -82,6 +93,20 @@ export const useRegisterActivityCollapseControls = (
   }, [setParticipant, id, canCollapse, allCollapsed, allExpanded, collapseAll, expandAll]);
 };
 
+export const useRegisterActivityFeedCount = ({ hidden, total }: ActivityFeedCount) => {
+  const { setFeedCount } = useContext(ActivityCollapseContext) ?? {};
+
+  useEffect(() => {
+    if (!setFeedCount) {
+      return;
+    }
+
+    setFeedCount({ hidden, total });
+
+    return () => setFeedCount(undefined);
+  }, [setFeedCount, hidden, total]);
+};
+
 /**
  * Explains a disabled control on hover. A disabled EuiButtonEmpty does not fire pointer events, so
  * the tooltip has to wrap it from the outside to be reachable at all.
@@ -104,7 +129,9 @@ DisabledReason.displayName = 'DisabledReason';
  * contents of the feed reads as instability; a disabled one that says why does not.
  */
 export const ActivityCollapseControls: FC = () => {
-  const participants = Object.values(useContext(ActivityCollapseContext)?.participants ?? {});
+  const context = useContext(ActivityCollapseContext);
+  const participants = Object.values(context?.participants ?? {});
+  const feedCount = context?.feedCount;
   const collapsible = participants.filter((participant) => participant.canCollapse);
 
   const canCollapse = collapsible.length > 0;
@@ -118,7 +145,14 @@ export const ActivityCollapseControls: FC = () => {
   return (
     /* Right-aligned and icon-led, matching the attachments tab's equivalent control so the same
        gesture looks the same, and sits in the same place, on both tabs. */
-    <EuiFlexGroup gutterSize="s" responsive={false} justifyContent="flexEnd">
+    <EuiFlexGroup gutterSize="s" responsive={false} justifyContent="flexEnd" alignItems="center">
+      {feedCount && feedCount.hidden > 0 ? (
+        <EuiFlexItem grow={false}>
+          <EuiText size="xs" color="subdued" data-test-subj="case-user-actions-showing-count">
+            {i18n.SHOWING_ACTIVITIES(feedCount.total - feedCount.hidden, feedCount.total)}
+          </EuiText>
+        </EuiFlexItem>
+      ) : null}
       <EuiFlexItem grow={false}>
         <DisabledReason show={!canCollapse}>
           <EuiButtonEmpty

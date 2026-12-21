@@ -31,7 +31,6 @@ export function VisualizeESQL({
   esqlColumns: EsqlResults['data']['columns'] | undefined;
   esqlQuery: string;
   preferredChartType?: ChartType;
-  errorMessages?: string[];
   timeRange?: TimeRange;
 }) {
   const { lens, dataViews } = services;

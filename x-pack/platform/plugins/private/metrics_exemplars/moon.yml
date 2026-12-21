@@ -32,6 +32,8 @@ dependsOn:
   - '@kbn/apm-sources-access-plugin'
   - '@kbn/logs-data-access-plugin'
   - '@kbn/metrics-exemplars-common'
+  - '@kbn/data-plugin'
+  - '@kbn/es-query'
 tags:
   - plugin
   - prod

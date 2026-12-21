@@ -5,34 +5,29 @@
  * 2.0.
  */
 
+import { castArray, uniq } from 'lodash';
 import type { StartType } from '../../../common/mobile/app_starts';
 import { HANG_DURATION_BINS, type HangDurationBin } from '../../../common/mobile/freezes';
-import {
-  MOBILE_OS_NAMES,
-  MOBILE_SDK_NAME_BY_PLATFORM,
-  type MobilePlatform,
-} from '../../../common/otel_data';
+import { MOBILE_OS_NAMES, type MobilePlatform } from '../../../common/otel_data';
+import { MAX_SCREEN_NAME_LENGTH, codePointLength } from '../../../common/filter_lengths';
 import { numberOr, stringOrNull } from '../../lib/helpers/values';
 import type { MobileSessionDocument } from './mobile_sessions_index';
 import type { MobileSessionAttribute } from './mobile_summary_queries';
 import { searchValues, type EsqlRow } from './summary_documents';
 import { attributeColumn } from './summary_queries';
 
+/** Keeps a summary small even when an app sends a screen name per record. */
+const MAX_SCREEN_NAMES_PER_SUMMARY = 100;
+
 const attributeOf = (row: EsqlRow, attribute: MobileSessionAttribute): string | null =>
   stringOrNull(row[attributeColumn(attribute)]);
 
-/** The platform by `os.name`, or by the SDK name of an older EDOT SDK, which sends no OS. */
-export const platformOf = (os: string | null, sdkName: string | null): MobilePlatform | null => {
+/** The platform by `os.name`. */
+export const platformOf = (os: string | null): MobilePlatform | null => {
   if (MOBILE_OS_NAMES.android.some((name) => name === os)) {
     return 'android';
   }
   if (MOBILE_OS_NAMES.ios.some((name) => name === os)) {
-    return 'ios';
-  }
-  if (sdkName === MOBILE_SDK_NAME_BY_PLATFORM.android) {
-    return 'android';
-  }
-  if (sdkName === MOBILE_SDK_NAME_BY_PLATFORM.ios) {
     return 'ios';
   }
   return null;
@@ -51,6 +46,28 @@ const hangThresholdsOf = (value: unknown): number[] =>
       )
     ),
   ].sort((a, b) => a - b);
+
+/**
+ * The summed duration and count of a session's timed request spans, each span once, from the
+ * request duration query's columns joined to the row.
+ */
+const requestDurationOf = (row: EsqlRow): { sum_ms: number; count: number } => ({
+  sum_ms: numberOr(row.http_request_duration_sum_ms, 0),
+  count: numberOr(row.http_request_duration_count, 0),
+});
+
+/** The distinct screen names of a `VALUES` column the screen filter accepts, sorted and bounded. */
+export const screenNamesOf = (value: unknown): string[] =>
+  uniq(
+    castArray(value ?? []).filter(
+      (name): name is string =>
+        typeof name === 'string' &&
+        name.length > 0 &&
+        codePointLength(name) <= MAX_SCREEN_NAME_LENGTH
+    )
+  )
+    .sort()
+    .slice(0, MAX_SCREEN_NAMES_PER_SUMMARY);
 
 /** One summary per row of the mobile summary query. */
 export const toMobileSessionDocuments = (rows: EsqlRow[]): MobileSessionDocument[] =>
@@ -95,10 +112,12 @@ export const toMobileSessionDocuments = (rows: EsqlRow[]): MobileSessionDocument
           warm: startOf(row, 'warm'),
         },
         screen_view_count: numberOr(row.screen_view_count, 0),
+        screen_names: screenNamesOf(row.screen_names),
         tap_count: numberOr(row.tap_count, 0),
         http_request_count: numberOr(row.http_request_count, 0),
         http_failed_request_count: numberOr(row.http_failed_request_count, 0),
-        platform: platformOf(os, stringOrNull(row.sdk_name)),
+        http_request_duration: requestDurationOf(row),
+        platform: platformOf(os),
         environment: attributeOf(row, 'environment'),
         user: { key: user },
         app: {
