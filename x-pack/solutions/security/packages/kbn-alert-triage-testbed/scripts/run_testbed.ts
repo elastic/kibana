@@ -12,6 +12,7 @@ import {
   THIN_PACK,
   NOVELTY_PACK,
   noveltyRuleBodies,
+  packNameOf,
   GENEVE_PACK,
   blindItemOf,
   blindOrder,
@@ -167,7 +168,7 @@ const renderCloudPack = async (corpusDir: string, args: string[]): Promise<numbe
     user: flagFrom(args, '--user', 'elastic'),
     password: flagFrom(args, '--password', 'changeme'),
   });
-  const novelty = flagFrom(args, '--pack', 'main') === 'novelty';
+  const novelty = packNameOf(flagFrom(args, '--pack', 'main')) === 'novelty';
   const result = await renderPack(
     stack,
     novelty ? NOVELTY_PACK : [...CLOUD_PACK, ...THIN_PACK, ...GENEVE_PACK],

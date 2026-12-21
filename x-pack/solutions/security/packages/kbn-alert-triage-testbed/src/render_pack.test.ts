@@ -7,7 +7,7 @@
 
 import type { PackScenario } from './pack';
 import { planRecords } from './render';
-import { clearStreams, pruneOptional, rejectedKeys } from './render_pack';
+import { clearStreams, packNameOf, pruneOptional, rejectedKeys } from './render_pack';
 import type { Stack } from './stack';
 import type { VariantKind } from './schema';
 
@@ -169,5 +169,15 @@ describe('clearStreams', () => {
     await expect(clearStreams(stack, ['logs-okta.system-default'], false)).rejects.toThrow(
       'still holds 3 events'
     );
+  });
+});
+
+describe('packNameOf', () => {
+  it('accepts the two packs', () => {
+    expect([packNameOf('main'), packNameOf('novelty')]).toEqual(['main', 'novelty']);
+  });
+
+  it('rejects a typo instead of rendering the main pack, which would reset its streams', () => {
+    expect(() => packNameOf('noveltY')).toThrow('--pack must be one of main, novelty, got "noveltY"');
   });
 });

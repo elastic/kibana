@@ -45,7 +45,7 @@ export { CLOUD_PACK } from './src/packs/cloud_pack';
 export { THIN_PACK } from './src/packs/thin_pack';
 export { GENEVE_PACK } from './src/packs/geneve_pack';
 export { NOVELTY_PACK, noveltyRuleBodies } from './src/packs/novelty_rules';
-export { renderPack } from './src/render_pack';
+export { packNameOf, renderPack } from './src/render_pack';
 export { renderReplay } from './src/render_replay';
 export type { RenderResult } from './src/render_pack';
 export { planRecords, normalizeAlert, toRecord } from './src/render';

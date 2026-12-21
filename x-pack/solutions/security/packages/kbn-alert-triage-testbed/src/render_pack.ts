@@ -219,6 +219,15 @@ const entryOf = (
   );
 };
 
+export const PACK_NAMES = ['main', 'novelty'] as const;
+export type PackName = (typeof PACK_NAMES)[number];
+
+export const packNameOf = (value: string): PackName => {
+  const found = PACK_NAMES.find((name) => name === value);
+  if (!found) throw new Error(`--pack must be one of ${PACK_NAMES.join(', ')}, got "${value}"`);
+  return found;
+};
+
 const isMissing = (error: unknown): boolean =>
   error instanceof Error && error.message.includes('failed with 404');
 
