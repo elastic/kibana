@@ -173,21 +173,37 @@ export const createKafkaClientFreshness = (context: PlatformContext): PlatformCo
 };
 
 const UNREADABLE_TOPIC_ERROR = 'UNKNOWN_TOPIC_ID';
-const UNREADABLE_WINDOW_MS = 90_000;
-const COLLECTOR_LOG_TAIL = 300;
+const UNREADABLE_WINDOW_MS = 120_000;
+const STILL_FAILING_MS = 30_000;
+const PERSISTENT_AFTER_MS = 30_000;
+const COLLECTOR_LOG_TAIL = 400;
 
-/** The topics a collector's log shows it failing to read within the last minute and a half. */
+/**
+ * The topics a collector's log shows it stuck failing to read: it failed again in the last
+ * half minute and has been failing for at least that long. A collector that has just
+ * reconnected to a restarted broker fails for a few seconds and then recovers, which is not
+ * reported.
+ */
 export const findUnreadableTopics = (collectorLog: string, nowMs: number): string[] => {
-  const topics = collectorLog
-    .split('\n')
-    .filter((line) => line.includes(UNREADABLE_TOPIC_ERROR))
-    .flatMap((line) => {
-      const timestamp = /"@timestamp":"([^"]+)"/.exec(line)?.[1];
-      const topic = /"topic":"([^"]+)"/.exec(line)?.[1];
-      const isRecent = nowMs - Date.parse(timestamp ?? '') < UNREADABLE_WINDOW_MS;
-      return topic !== undefined && isRecent ? [topic] : [];
-    });
-  return [...new Set(topics)].sort();
+  const failuresByTopic = new Map<string, number[]>();
+  for (const line of collectorLog.split('\n')) {
+    if (!line.includes(UNREADABLE_TOPIC_ERROR)) {
+      continue;
+    }
+    const failedAt = Date.parse(/"@timestamp":"([^"]+)"/.exec(line)?.[1] ?? '');
+    const topic = /"topic":"([^"]+)"/.exec(line)?.[1];
+    if (topic !== undefined && nowMs - failedAt < UNREADABLE_WINDOW_MS) {
+      failuresByTopic.set(topic, [...(failuresByTopic.get(topic) ?? []), failedAt]);
+    }
+  }
+  return [...failuresByTopic]
+    .filter(([, failures]) => {
+      const first = Math.min(...failures);
+      const last = Math.max(...failures);
+      return nowMs - last < STILL_FAILING_MS && last - first >= PERSISTENT_AFTER_MS;
+    })
+    .map(([topic]) => topic)
+    .sort();
 };
 
 /**
@@ -221,7 +237,8 @@ export const checkUnitTopics = async ({
       };
 };
 
-const RESTART_SETTLE_MS = 20_000;
+// Long enough for a restarted collector's failures to count as persistent.
+const RESTART_SETTLE_MS = 60_000;
 const SETTLE_POLL_MS = 4000;
 
 /**

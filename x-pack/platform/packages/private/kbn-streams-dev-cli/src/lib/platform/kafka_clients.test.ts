@@ -66,8 +66,10 @@ describe('findUnreadableTopics', () => {
       topic,
     });
 
-  it('names each topic the collector recently failed to read, once', () => {
+  it('names each topic the collector keeps failing to read, once', () => {
     const log = [
+      fetchError('2026-12-17T11:56:05Z', 'mi.raw.traces.dev.default'),
+      fetchError('2026-12-17T11:56:10Z', 'mi.raw.logs.dev.default'),
       fetchError('2026-12-17T11:56:40Z', 'mi.raw.traces.dev.default'),
       fetchError('2026-12-17T11:56:42Z', 'mi.raw.logs.dev.default'),
       fetchError('2026-12-17T11:56:52Z', 'mi.raw.logs.dev.default'),
@@ -79,9 +81,19 @@ describe('findUnreadableTopics', () => {
     ]);
   });
 
+  it('ignores a collector that failed briefly after reconnecting', () => {
+    const log = [
+      fetchError('2026-12-17T11:56:45Z', 'mi.raw.logs.dev.default'),
+      fetchError('2026-12-17T11:56:55Z', 'mi.raw.logs.dev.default'),
+    ].join('\n');
+
+    expect(findUnreadableTopics(log, NOW_MS)).toEqual([]);
+  });
+
   it('ignores errors the collector has since recovered from, and other log lines', () => {
     const log = [
-      fetchError('2026-12-17T11:45:53Z', 'mi.raw.logs.dev.default'),
+      fetchError('2026-12-17T11:55:10Z', 'mi.raw.logs.dev.default'),
+      fetchError('2026-12-17T11:56:00Z', 'mi.raw.logs.dev.default'),
       '{"log.level":"info","@timestamp":"2026-12-17T11:56:50Z","message":"metadata update triggered"}',
       'not json',
     ].join('\n');
