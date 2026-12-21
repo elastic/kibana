@@ -530,7 +530,7 @@ const UnifiedHistoryTableComponent = () => {
       if (row.packId) {
         return (
           existingPackIds.includes(row.packId) &&
-          !!permissions.runSavedQueries &&
+          !!(permissions.runSavedQueries || permissions.writeLiveQueries) &&
           !!permissions.readPacks
         );
       }

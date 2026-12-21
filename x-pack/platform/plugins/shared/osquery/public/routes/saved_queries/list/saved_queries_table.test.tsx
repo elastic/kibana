@@ -192,8 +192,30 @@ describe('SavedQueriesTable', () => {
   });
 
   describe('permissions', () => {
-    it('should render run button as disabled when user lacks runSavedQueries', () => {
-      setupKibana({ runSavedQueries: false });
+    it('should render run button as enabled when user has writeLiveQueries without runSavedQueries', () => {
+      setupKibana({ runSavedQueries: false, writeLiveQueries: true });
+
+      renderComponent();
+
+      const runButtons = screen.getAllByLabelText(/Run query/);
+      runButtons.forEach((btn) => {
+        expect(btn).not.toBeDisabled();
+      });
+    });
+
+    it('should render run button as enabled when user has runSavedQueries without writeLiveQueries', () => {
+      setupKibana({ runSavedQueries: true, writeLiveQueries: false });
+
+      renderComponent();
+
+      const runButtons = screen.getAllByLabelText(/Run query/);
+      runButtons.forEach((btn) => {
+        expect(btn).not.toBeDisabled();
+      });
+    });
+
+    it('should render run button as disabled when user lacks runSavedQueries and writeLiveQueries', () => {
+      setupKibana({ runSavedQueries: false, writeLiveQueries: false });
 
       renderComponent();
 

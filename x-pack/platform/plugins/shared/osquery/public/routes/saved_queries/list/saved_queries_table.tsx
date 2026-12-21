@@ -194,9 +194,12 @@ const SavedQueriesTableComponent = () => {
 
   const renderPlayAction = useCallback(
     (item: SavedQuerySO) => (
-      <PlayButton savedQuery={item} disabled={!permissions.runSavedQueries} />
+      <PlayButton
+        savedQuery={item}
+        disabled={!(permissions.runSavedQueries || permissions.writeLiveQueries)}
+      />
     ),
-    [permissions.runSavedQueries]
+    [permissions.runSavedQueries, permissions.writeLiveQueries]
   );
 
   const renderCreatedByColumn = useCallback(

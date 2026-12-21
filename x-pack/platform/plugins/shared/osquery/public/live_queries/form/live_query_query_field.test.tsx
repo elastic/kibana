@@ -198,6 +198,42 @@ describe('LiveQueryQueryField', () => {
       expect(screen.getByTestId('savedQueriesDropdown')).toBeInTheDocument();
     });
 
+    it('should render saved queries dropdown with writeLiveQueries and readSavedQueries without runSavedQueries', () => {
+      setupKibana({ writeLiveQueries: true, runSavedQueries: false, readSavedQueries: true });
+
+      render(
+        <FormWrapper>
+          <LiveQueryQueryField />
+        </FormWrapper>
+      );
+
+      expect(screen.getByTestId('savedQueriesDropdown')).toBeInTheDocument();
+    });
+
+    it('should render saved queries dropdown with runSavedQueries and readSavedQueries without writeLiveQueries', () => {
+      setupKibana({ writeLiveQueries: false, runSavedQueries: true, readSavedQueries: true });
+
+      render(
+        <FormWrapper>
+          <LiveQueryQueryField />
+        </FormWrapper>
+      );
+
+      expect(screen.getByTestId('savedQueriesDropdown')).toBeInTheDocument();
+    });
+
+    it('should not render saved queries dropdown with writeLiveQueries but without readSavedQueries', () => {
+      setupKibana({ writeLiveQueries: true, runSavedQueries: false, readSavedQueries: false });
+
+      render(
+        <FormWrapper>
+          <LiveQueryQueryField />
+        </FormWrapper>
+      );
+
+      expect(screen.queryByTestId('savedQueriesDropdown')).not.toBeInTheDocument();
+    });
+
     it('should not render saved queries dropdown for reader role', () => {
       setupKibana(ROLE_CAPABILITIES.reader);
 

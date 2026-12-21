@@ -134,8 +134,9 @@ const LiveQueryQueryFieldComponent: React.FC<LiveQueryQueryFieldProps> = ({
     [permissions.readSavedQueries, permissions.runSavedQueries, permissions.writeLiveQueries]
   );
   const isSavedQueryDisabled = useMemo(
-    () => !permissions.runSavedQueries || !permissions.readSavedQueries,
-    [permissions.readSavedQueries, permissions.runSavedQueries]
+    () =>
+      !permissions.readSavedQueries || !(permissions.runSavedQueries || permissions.writeLiveQueries),
+    [permissions.readSavedQueries, permissions.runSavedQueries, permissions.writeLiveQueries]
   );
 
   const commands = useMemo(
