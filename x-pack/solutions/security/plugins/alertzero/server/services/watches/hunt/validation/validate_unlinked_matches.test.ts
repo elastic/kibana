@@ -161,25 +161,41 @@ describe('validateMatchesWithinBudget', () => {
     });
   });
 
-  it('aborts the calls still running when the hunt runs out of time', async () => {
+  it('cuts the calls still running when the hunt runs out of time at the time left, and starts none after', async () => {
     const signals: AbortSignal[] = [];
     const { validate } = slowCalls(17_000);
 
-    const { pending } = start(matches(12), (input, signal) => {
+    // Three rounds end at 51 s, so the fourth round starts with 9 s left and is cut at 60 s.
+    const { pending, settledAfterMs } = start(matches(15), (input, signal) => {
       signals.push(signal);
       return validate(input, signal);
     });
-    await jest.advanceTimersByTimeAsync(60_000);
+    await jest.advanceTimersByTimeAsync(59_999);
+    const abortedBeforeTheEnd = signals.slice(-3).map(({ aborted }) => aborted);
+    await jest.advanceTimersByTimeAsync(1);
     const settled = await pending;
 
     expect({
       calls: signals.length,
+      abortedBeforeTheEnd,
       abortedAtTheEnd: signals.slice(-3).map(({ aborted }) => aborted),
+      settledAfterMs: settledAfterMs(),
       outcomes: countBy(settled),
+      cut: [...settled].flatMap(([id, { validation }]) =>
+        validation.reason_code === 'check_failed' ? [id] : []
+      ),
+      warned: logger.warn.mock.calls.map(([line]) => String(line)),
     }).toEqual({
       calls: 12,
+      abortedBeforeTheEnd: [false, false, false],
       abortedAtTheEnd: [true, true, true],
-      outcomes: { attack: 9, check_failed: 3 },
+      settledAfterMs: 60_000,
+      outcomes: { attack: 9, check_failed: 3, not_validated: 3 },
+      cut: ['T1009', 'T1010', 'T1011'],
+      warned: ['T1009', 'T1010', 'T1011'].map(
+        (id) =>
+          `[hunt:validate] ${id}: the model call passed its 9.0s deadline; recorded check_failed.`
+      ),
     });
   });
 

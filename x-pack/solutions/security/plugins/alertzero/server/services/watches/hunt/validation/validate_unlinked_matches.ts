@@ -103,8 +103,6 @@ export const validateMatchesWithinBudget = async ({
     settled.set(match.techniqueId, settle(match, { kind: 'not_called', budgetSpent: false }));
   }
 
-  const hunt = new AbortController();
-  const huntTimer = setTimeout(() => hunt.abort(), HUNT_BUDGET_MS);
   let calls = 0;
   const worker = async (): Promise<void> => {
     let match = queue.shift();
@@ -118,7 +116,6 @@ export const validateMatchesWithinBudget = async ({
         const deadlineMs = Math.min(CALL_BUDGET_MS, left);
         let timedOut = false;
         const answer = await runWithinDeadline<HuntMatchValidation | undefined>({
-          abortSignal: hunt.signal,
           deadlineMs,
           onDeadline: () => {
             timedOut = true;
@@ -151,13 +148,9 @@ export const validateMatchesWithinBudget = async ({
       match = queue.shift();
     }
   };
-  try {
-    await Promise.all(
-      Array.from({ length: Math.min(MAX_CALLS_IN_FLIGHT, queue.length) }, () => worker())
-    );
-  } finally {
-    clearTimeout(huntTimer);
-  }
+  await Promise.all(
+    Array.from({ length: Math.min(MAX_CALLS_IN_FLIGHT, queue.length) }, () => worker())
+  );
 
   const counts = Object.entries(
     countBy([...settled.values()], ({ validation }) => validation.reason_code)
