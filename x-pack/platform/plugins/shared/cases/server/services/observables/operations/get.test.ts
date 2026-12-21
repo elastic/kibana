@@ -14,6 +14,7 @@ import {
   CASE_OBSERVABLE_SAVED_OBJECT,
   CASE_SAVED_OBJECT,
   MAX_DOCS_PER_PAGE,
+  MAX_OBSERVABLE_VALUE_LENGTH,
   MAX_OBSERVABLES_PER_CASE,
 } from '../../../../common/constants';
 import type { ObservablePersistedAttributes } from '../../../common/types/observable';
@@ -136,6 +137,25 @@ describe('ObservableGetter', () => {
     ['findExisting', () => getter.findExisting(CASE_ID, []), []],
     ['getPreviews', () => getter.getPreviews([]), new Map()],
     ['findIdsForCases', () => getter.findIdsForCases([], 1_000), []],
+    [
+      'findCaseIdsByValue without a search',
+      () => getter.findCaseIdsByValue({ search: '', size: 1_000 }),
+      [],
+    ],
+    [
+      'findCaseIdsByValue without an owner',
+      () => getter.findCaseIdsByValue({ search: '10.0', owners: [], size: 1_000 }),
+      [],
+    ],
+    [
+      'findCaseIdsByValue with a search longer than any value',
+      () =>
+        getter.findCaseIdsByValue({
+          search: 'a'.repeat(MAX_OBSERVABLE_VALUE_LENGTH + 1),
+          size: 1_000,
+        }),
+      [],
+    ],
   ])('%s does not call Elasticsearch with nothing to look up', async (_method, run, expected) => {
     await expect(run()).resolves.toEqual(expected);
     expect(unsecuredSavedObjectsClient.bulkGet).not.toHaveBeenCalled();
@@ -496,8 +516,8 @@ describe('ObservableGetter', () => {
                 caseReferenceQuery([CASE_ID]),
                 { terms: { 'cases-observables.type_key': ['observable-type-ipv4'] } },
                 {
-                  prefix: {
-                    'cases-observables.value': { value: '10.0', case_insensitive: true },
+                  wildcard: {
+                    'cases-observables.value.wildcard': { value: '*10.0*', case_insensitive: true },
                   },
                 },
               ],
@@ -553,6 +573,100 @@ describe('ObservableGetter', () => {
         expect(unsecuredSavedObjectsClient.search).not.toHaveBeenCalled();
       }
     );
+  });
+
+  describe('findCaseIdsByValue', () => {
+    const caseIdsAggregations = {
+      refs: {
+        nested: { path: 'references' },
+        aggs: {
+          cases: {
+            filter: { term: { 'references.type': CASE_SAVED_OBJECT } },
+            aggs: { caseIds: { terms: { field: 'references.id', size: 1_000 } } },
+          },
+        },
+      },
+    };
+    const valueContains = {
+      wildcard: { 'cases-observables.value.wildcard': { value: '*10.0*', case_insensitive: true } },
+    };
+
+    it("groups the owners' objects whose value contains the search by case, in the request's space", async () => {
+      unsecuredSavedObjectsClient.search.mockResolvedValueOnce(
+        searchResponse({
+          aggregations: {
+            refs: { cases: { caseIds: { buckets: [{ key: 'case-1' }, { key: 'case-2' }] } } },
+          },
+        })
+      );
+
+      await expect(
+        getter.findCaseIdsByValue({
+          search: '10.0',
+          owners: ['securitySolution', 'cases'],
+          size: 1_000,
+        })
+      ).resolves.toEqual(['case-1', 'case-2']);
+      expect(unsecuredSavedObjectsClient.search).toHaveBeenCalledWith({
+        type: CASE_OBSERVABLE_SAVED_OBJECT,
+        namespaces: [NAMESPACE],
+        size: 0,
+        query: {
+          bool: {
+            filter: [
+              valueContains,
+              { terms: { 'cases-observables.owner': ['securitySolution', 'cases'] } },
+            ],
+          },
+        },
+        aggs: caseIdsAggregations,
+      });
+    });
+
+    it('reads every owner when none is given', async () => {
+      unsecuredSavedObjectsClient.search.mockResolvedValueOnce(searchResponse({}));
+
+      await expect(getter.findCaseIdsByValue({ search: '10.0', size: 1_000 })).resolves.toEqual([]);
+      expect(unsecuredSavedObjectsClient.search).toHaveBeenCalledWith(
+        expect.objectContaining({ query: { bool: { filter: [valueContains] } } })
+      );
+    });
+
+    it('matches the wildcard characters of the search literally', async () => {
+      unsecuredSavedObjectsClient.search.mockResolvedValueOnce(searchResponse({}));
+
+      await getter.findCaseIdsByValue({ search: 'C:\\a*b?.exe', size: 1_000 });
+
+      expect(unsecuredSavedObjectsClient.search).toHaveBeenCalledWith(
+        expect.objectContaining({
+          query: {
+            bool: {
+              filter: [
+                {
+                  wildcard: {
+                    'cases-observables.value.wildcard': {
+                      value: '*C:\\\\a\\*b\\?.exe*',
+                      case_insensitive: true,
+                    },
+                  },
+                },
+              ],
+            },
+          },
+        })
+      );
+    });
+
+    it('rejects and logs when the search fails', async () => {
+      const error = new Error('search failed');
+      unsecuredSavedObjectsClient.search.mockRejectedValueOnce(error);
+
+      await expect(getter.findCaseIdsByValue({ search: '10.0', size: 1_000 })).rejects.toBe(error);
+      expect(log.error).toHaveBeenCalledWith(
+        'Failed to find up to 1000 cases by part of an observable value: Error: search failed',
+        { error }
+      );
+    });
   });
 
   describe('getPreviews', () => {

@@ -323,6 +323,42 @@ export const mobileEndpointsQuery = (
   );
 };
 
+/**
+ * The most trace and host pairs the coverage reads. An ES|QL query has no cursor to page with, and
+ * returns 10,000 rows at most, whatever its `LIMIT`: one more than this is asked for, which stays
+ * under that cap and tells whether there are more.
+ */
+export const MOBILE_HOST_TRACES_ROWS = 9_999;
+
+/** One row of `mobileHostTracesQuery`: a trace, a host it called, and the time of its requests. */
+export interface MobileHostTraceRow {
+  trace_id: string;
+  [RESULT_COLUMNS.host]: string;
+  /** The remote cluster the spans were read from; empty for this cluster's. */
+  request_cluster?: string | null;
+  first_seen: string;
+  last_seen: string;
+}
+
+/**
+ * The app's HTTP requests by trace and host, with the time of each trace's requests there, to look
+ * for the backend spans of the traces, in the order of the trace so that the same traces make the
+ * cut at the row limit on every read. Each request counts once (`requestsPerSpan`), with the page's
+ * filters, the environment and the tab's KQL query.
+ */
+export const mobileHostTracesQuery = (
+  filters: MobilePanelFilters,
+  options: MobileRequestOptions
+): ComposerQuery => {
+  const host = resultColumn('host');
+  const timestamp = esql.col('@timestamp');
+  return requestsPerSpan(filters, options, { byEndpoint: true })
+    .pipe`WHERE trace_id IS NOT NULL AND ${host} IS NOT NULL`
+    .pipe`STATS first_seen = MIN(${timestamp}), last_seen = MAX(${timestamp})
+      BY trace_id, ${host}, request_cluster`.pipe`SORT trace_id, ${host}, request_cluster`
+    .pipe`LIMIT ${MOBILE_HOST_TRACES_ROWS + 1}`;
+};
+
 /** The request of a `TOP` sample payload and its duration. */
 const toSampleRequest = (
   sample: string | null | undefined,
@@ -492,6 +528,7 @@ export const MOBILE_REQUEST_FILTER_COLUMNS: Readonly<Record<MobileFilterName, st
   device: 'request_device',
   network: 'request_network',
   country: 'request_country',
+  screen: 'request_screen',
 };
 
 /**
@@ -505,7 +542,8 @@ export const mobileRequestFilterSource = (
   filters: MobilePanelFilters,
   options: MobileRequestOptions
 ): ComposerQuery => {
-  const { release, os, osVersion, device, network, country } = MOBILE_REQUEST_FILTER_COLUMNS;
+  const { release, os, osVersion, device, network, country, screen } =
+    MOBILE_REQUEST_FILTER_COLUMNS;
   return mobileHttpRequestSpans(filters, options).pipe`WHERE ${mobileColumn('spanId')} IS NOT NULL`
     .pipe`EVAL
       ${esql.col(release)} = ${MOBILE_FILTER_VALUES.release()},
@@ -513,7 +551,8 @@ export const mobileRequestFilterSource = (
       ${esql.col(osVersion)} = ${mobileColumn('osVersion')},
       ${esql.col(device)} = ${MOBILE_FILTER_VALUES.device()},
       ${esql.col(network)} = ${MOBILE_FILTER_VALUES.network()},
-      ${esql.col(country)} = ${MOBILE_FILTER_VALUES.country()}`;
+      ${esql.col(country)} = ${MOBILE_FILTER_VALUES.country()},
+      ${esql.col(screen)} = ${MOBILE_FILTER_VALUES.screen()}`;
 };
 
 /**

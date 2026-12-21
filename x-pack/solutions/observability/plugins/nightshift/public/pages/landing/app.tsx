@@ -181,9 +181,6 @@ export function NightshiftApp({
     [unfilteredSeverityCounts]
   );
 
-  const needsYouCount =
-    severityCounts.critical + severityCounts.high + severityCounts.medium + severityCounts.low;
-
   // Investigations are Agent Builder conversations listed by the agentic investigations API.
   const isInvestigationsAvailable =
     nightshiftInvestigations?.investigationsClient != null &&
@@ -471,7 +468,6 @@ export function NightshiftApp({
         }
         hasSeverityCountsError={hasSeverityCountsError}
         activeInvestigationCount={activeInvestigationCount}
-        needsYouCount={needsYouCount}
         severityCounts={severityCounts}
       />
 

@@ -9,6 +9,7 @@ import React from 'react';
 import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { EuiProvider } from '@elastic/eui';
+import type { FlyoutTemplateProps } from '@kbn/flyout-template';
 import { I18nProvider } from '@kbn/i18n-react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import type { UseInvestigationResult } from '@kbn/investigation-output';
@@ -19,6 +20,17 @@ import {
   markInvestigationRequested,
 } from '../../../data/investigations/requested_investigations_store';
 import type { SignificantEventResponse } from '@kbn/significant-events-schema';
+
+let mockFlyoutTemplateProps: FlyoutTemplateProps | undefined;
+jest.mock('@kbn/flyout-template', () => {
+  const actual = jest.requireActual<typeof import('@kbn/flyout-template')>('@kbn/flyout-template');
+  const react = jest.requireActual<typeof import('react')>('react');
+  const Capture = (props: FlyoutTemplateProps) => {
+    mockFlyoutTemplateProps = props;
+    return react.createElement(actual.FlyoutTemplate, props);
+  };
+  return { ...actual, FlyoutTemplate: Object.assign(Capture, actual.FlyoutTemplate) };
+});
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: false } },
@@ -214,6 +226,7 @@ const mockEvent: SignificantEventResponse = {
 
 describe('EventFlyout', () => {
   beforeEach(() => {
+    mockFlyoutTemplateProps = undefined;
     queryClient.clear();
     mockOpenChat.mockClear();
     mockFocusedSignificantEventService.setFocusedEvent.mockClear();
@@ -262,6 +275,14 @@ describe('EventFlyout', () => {
     expect(screen.getByText('Confidence 80%')).toBeInTheDocument();
     expect(screen.getByText('Active')).toBeInTheDocument();
     expect(screen.queryByText('Investigating')).not.toBeInTheDocument();
+  });
+
+  it('joins the history group of the flyout it opens from', () => {
+    const historyKey = Symbol('investigation');
+
+    renderFlyout({ historyKey });
+
+    expect(mockFlyoutTemplateProps?.historyKey).toBe(historyKey);
   });
 
   it('formats the event timestamp using the dateFormat advanced setting', () => {

@@ -11,6 +11,7 @@ import type { ProposalsService } from '../services/proposals_service';
 import type { ResolveProposalUser } from '../services/resolve_proposal_user';
 import type { ResolveWorkerUser } from '../services/resolve_worker_user';
 import type { ProposalPrivilegesChecker } from '../services/check_proposal_privileges';
+import { getAbortProposalStepDefinition } from './abort_proposal_step';
 import { getCheckDecidePrivilegesStepDefinition } from './check_decide_privileges_step';
 import { getCloneProposalStepDefinition } from './clone_proposal_step';
 import { getCreateProposalStepDefinition } from './create_proposal_step';
@@ -53,6 +54,9 @@ export const registerStepDefinitions = ({
     })
   );
   workflowsExtensions.registerStepDefinition(
+    getAbortProposalStepDefinition({ getProposalsService, getSpaceId, privileges })
+  );
+  workflowsExtensions.registerStepDefinition(
     getSettleIncompleteProposalStepDefinition({ getProposalsService, getSpaceId })
   );
   workflowsExtensions.registerStepDefinition(
@@ -69,6 +73,7 @@ export const registerStepDefinitions = ({
   );
 };
 
+export { getAbortProposalStepDefinition } from './abort_proposal_step';
 export { getCheckDecidePrivilegesStepDefinition } from './check_decide_privileges_step';
 export { getCloneProposalStepDefinition } from './clone_proposal_step';
 export { getCreateProposalStepDefinition } from './create_proposal_step';

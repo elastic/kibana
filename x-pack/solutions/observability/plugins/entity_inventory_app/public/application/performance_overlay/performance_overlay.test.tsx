@@ -177,6 +177,38 @@ describe('PerformanceOverlay', () => {
     expect(section).toHaveTextContent('7 rows');
   });
 
+  it('shows the alert count queries of both alert systems in the same section', async () => {
+    const { recorder } = renderOverlay(true);
+    act(() => {
+      recorder.record({
+        route: 'host/_list',
+        startedAt: Date.UTC(2026, 10, 19, 10),
+        browserMs: 60,
+        status: 'ok',
+        serverMs: TIMINGS_FIXTURE.totalMs,
+        errorMessage: null,
+        list: {
+          queries: QUERIES_FIXTURE,
+          probes: PROBES_FIXTURE,
+          timings: TIMINGS_FIXTURE,
+          truncated: false,
+          unavailableColumns: [],
+          alertCountsQuery: { ...QUERIES_FIXTURE[0], indexPattern: '.alerts-*', rowCount: 7 },
+          alertCountsV2Query: { ...QUERIES_FIXTURE[0], indexPattern: '.rule-events', rowCount: 3 },
+          rowCount: 120,
+        },
+      });
+    });
+
+    fireEvent.click(await screen.findByTestId('entityInventoryPerformanceBadge'));
+
+    const section = await screen.findByTestId('entityInventoryPerformanceAlertCounts');
+    expect(section).toHaveTextContent('.alerts-*');
+    expect(section).toHaveTextContent('7 rows');
+    expect(section).toHaveTextContent('.rule-events');
+    expect(section).toHaveTextContent('3 rows');
+  });
+
   it('opens a flyout showing the timings and every query and probe of the latest list call', async () => {
     const { recorder } = renderOverlay(true);
     act(() => {

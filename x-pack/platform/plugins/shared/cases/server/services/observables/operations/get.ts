@@ -14,6 +14,7 @@ import {
   CASE_OBSERVABLE_SAVED_OBJECT,
   CASE_SAVED_OBJECT,
   MAX_DOCS_PER_PAGE,
+  MAX_OBSERVABLE_VALUE_LENGTH,
 } from '../../../../common/constants';
 import type { Observable } from '../../../../common/types/domain';
 import type { ObservablePersistedAttributes } from '../../../common/types/observable';
@@ -28,9 +29,10 @@ import type {
   ObservablesPageItem,
   ObservablesPreview,
 } from '../types';
-import type { PreviewAggregations } from '../utils';
+import type { CaseIdsAggregations, PreviewAggregations } from '../utils';
 import {
   assertSizeInRange,
+  buildCaseIdsAggregations,
   buildPreviewAggregations,
   buildSort,
   caseObservablesQuery,
@@ -42,10 +44,12 @@ import {
   keysQuery,
   logged,
   observableField,
+  OBSERVABLE_VALUE_SUBSTRING_FIELD,
   OLDEST_FIRST,
   sortValueFilters,
   throwOnErrors,
   toObservable,
+  valueContainsQuery,
 } from '../utils';
 
 /** Hits one search reads when it walks every match. */
@@ -185,9 +189,7 @@ export class ObservableGetter {
         }
 
         if (search != null && search.length > 0) {
-          filters.push({
-            prefix: { [observableField('value')]: { value: search, case_insensitive: true } },
-          });
+          filters.push(valueContainsQuery(OBSERVABLE_VALUE_SUBSTRING_FIELD, search));
         }
 
         const query = caseObservablesQuery([caseId], filters);
@@ -285,6 +287,50 @@ export class ObservableGetter {
     return page.hits.hits
       .map((hit) => ({ observable: this.toObservableFromRaw(hit), sort: values }))
       .sort((a, b) => compareIds(a.observable.id, b.observable.id));
+  }
+
+  /**
+   * The ids of up to `size` cases in the request's space holding an object whose value contains
+   * `search`, ignoring case, the cases holding the most matches first. Only objects of `owners`
+   * match when it is given, so none do when it is empty.
+   */
+  public async findCaseIdsByValue({
+    search,
+    owners,
+    size,
+  }: {
+    search: string;
+    owners?: string[];
+    size: number;
+  }): Promise<string[]> {
+    if (
+      search.length === 0 ||
+      search.length > MAX_OBSERVABLE_VALUE_LENGTH ||
+      owners?.length === 0
+    ) {
+      return [];
+    }
+
+    return logged(
+      this.context.log,
+      `find up to ${size} cases by part of an observable value`,
+      async () => {
+        const response = await this.search<CaseIdsAggregations>({
+          size: 0,
+          query: {
+            bool: {
+              filter: [
+                valueContainsQuery(OBSERVABLE_VALUE_SUBSTRING_FIELD, search),
+                ...(owners != null ? [{ terms: { [observableField('owner')]: owners } }] : []),
+              ],
+            },
+          },
+          aggs: buildCaseIdsAggregations(size),
+        });
+
+        return (response.aggregations?.refs.cases.caseIds.buckets ?? []).map(({ key }) => key);
+      }
+    );
   }
 
   /**

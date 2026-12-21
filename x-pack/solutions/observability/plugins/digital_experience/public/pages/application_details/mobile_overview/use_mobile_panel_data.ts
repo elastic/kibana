@@ -34,16 +34,19 @@ export interface MobilePanelDataState<TResponse> {
 
 /**
  * A section of a mobile application's tab, over the URL's filters and range and the tab's KQL
- * query, the Overview's by default.
+ * query, the Overview's by default; a section on data the query isn't on leaves it out.
  */
 export const useMobilePanelData = <TResponse>(
   request: MobilePanelRequest<TResponse>,
   serviceName: string,
-  tab: MobileApplicationTabId = 'overview'
+  {
+    tab = 'overview',
+    appliesKuery = true,
+  }: { tab?: MobileApplicationTabId; appliesKuery?: boolean } = {}
 ): MobilePanelDataState<TResponse> => {
   const apiClient = useApiClient();
   const { timeZone } = useFormatters();
-  const { toQuery, key } = useMobileFiltersQuery({ timeZone, tab });
+  const { toQuery, key } = useMobileFiltersQuery({ timeZone, tab, appliesKuery });
   // The URL's params, not the times they resolve to, so a refresh resolves "now" again
   const paramsKey = JSON.stringify([serviceName, key]);
 

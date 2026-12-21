@@ -135,9 +135,11 @@ const isScalarUnion = (node: JsonSchema): boolean =>
 
 const parseProperty = (
   name: string,
-  schema: JsonSchema,
+  property: JsonSchema | null | undefined,
   requiredNames: ReadonlySet<string>
 ): SchemaPropertyField => {
+  // A property with no schema yet (`input_1:` while it is typed) is `null`: a field of the default type.
+  const schema: JsonSchema = property && typeof property === 'object' ? property : {};
   const type = readType(schema);
   const enumValues = Array.isArray(schema.enum) ? enumToStrings(schema.enum) : [];
   const examplesRaw = (schema as { examples?: unknown }).examples;

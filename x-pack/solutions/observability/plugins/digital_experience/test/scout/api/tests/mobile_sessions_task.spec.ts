@@ -172,7 +172,12 @@ const buildEvents = (startMs: number) => {
     };
   };
   const screenView = (offsetMs: number, name: string) =>
-    span(offsetMs, { kind: 'Internal', name, scope: { name: 'UIViewController' }, attributes: {} });
+    span(offsetMs, {
+      kind: 'Internal',
+      name,
+      scope: { name: 'UIViewController' },
+      attributes: { 'app.screen.name': name },
+    });
   const request = (offsetMs: number, statusCode: number) =>
     span(offsetMs, {
       kind: 'Client',
@@ -383,6 +388,7 @@ apiTest.describe(
           hang_thresholds_ms: [],
           app_start: { cold: { sum_ms: 0, count: 0 }, warm: { sum_ms: 0, count: 0 } },
           screen_view_count: 2,
+          screen_names: ['CartViewController', 'CatalogViewController'],
           tap_count: 1,
           http_request_count: 2,
           http_failed_request_count: 1,

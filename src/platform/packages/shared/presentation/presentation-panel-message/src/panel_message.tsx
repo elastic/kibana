@@ -22,7 +22,6 @@ interface PanelMessageActionBase {
   readonly label: string;
   /** Overrides the accessible name of the action when the visible label is not specific enough. */
   readonly 'aria-label'?: string;
-  readonly 'data-test-subj'?: string;
 }
 
 /** An action that runs a handler, such as reloading the panel. */
@@ -41,6 +40,8 @@ interface PanelMessageLinkAction extends PanelMessageActionBase {
 }
 
 export type PanelMessageAction = PanelMessageHandlerAction | PanelMessageLinkAction;
+
+type PanelMessageLink = PanelMessageAction & { readonly dataTestSubj: string };
 
 export interface PanelMessageProps {
   readonly severity: PanelMessageSeverity;
@@ -121,16 +122,21 @@ export const PanelMessage = ({
 }: PanelMessageProps): JSX.Element => {
   const { type: iconType, color: iconColor, label: iconLabel } = SEVERITY_ICONS[severity];
 
-  const links: readonly PanelMessageAction[] = onViewDetails
+  // Secondary links share one subject, so tests tell them apart by their text.
+  const secondaryLinks: readonly PanelMessageLink[] = secondaryActions.map((action) => ({
+    ...action,
+    dataTestSubj: `${dataTestSubj}-secondaryAction`,
+  }));
+  const links: readonly PanelMessageLink[] = onViewDetails
     ? [
-        ...secondaryActions,
+        ...secondaryLinks,
         {
           label: VIEW_DETAILS_LABEL,
           onClick: onViewDetails,
-          'data-test-subj': `${dataTestSubj}-viewDetails`,
+          dataTestSubj: `${dataTestSubj}-viewDetails`,
         },
       ]
-    : secondaryActions;
+    : secondaryLinks;
 
   // Each link is appended through a translated message, so translators control the spacing and
   // punctuation around it.
@@ -146,7 +152,7 @@ export const PanelMessage = ({
             <EuiLink
               {...getActionLinkProps(action)}
               aria-label={action['aria-label']}
-              data-test-subj={action['data-test-subj']}
+              data-test-subj={action.dataTestSubj}
             >
               {action.label}
             </EuiLink>
@@ -185,7 +191,7 @@ export const PanelMessage = ({
               size="s"
               {...getActionLinkProps(primaryAction)}
               aria-label={primaryAction['aria-label']}
-              data-test-subj={primaryAction['data-test-subj'] ?? `${dataTestSubj}-primaryAction`}
+              data-test-subj={`${dataTestSubj}-primaryAction`}
             >
               {primaryAction.label}
             </EuiButton>
