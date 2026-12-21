@@ -38,6 +38,25 @@ interface ResourceGroup extends GroupInfo {
 }
 
 /**
+ * Group id. Each source is encoded, so a service named `orders|1` does not share the
+ * bidirectional id of `orders`, and a `;` inside a name does not look like two sources.
+ * A one-way group of plain names keeps the id it had before direction was part of the key.
+ */
+function resourceGroupId(
+  sources: readonly string[],
+  bidirectionalSources: ReadonlySet<string>
+): string {
+  const sourceKey = sources.map((source) => encodeURIComponent(source)).join(';');
+  if (bidirectionalSources.size === 0) {
+    return `resourceGroup{${sourceKey}}`;
+  }
+  const directionKey = sources
+    .map((source) => (bidirectionalSources.has(source) ? '1' : '0'))
+    .join('');
+  return `resourceGroup{${sourceKey}|${directionKey}}`;
+}
+
+/**
  * Find groups of nodes that share the same sources and have ≥ `MINIMUM_GROUP_SIZE` targets.
  * Members must also share each source's direction: a topic that flows back is not grouped
  * with topics that do not, so one reverse topic cannot mark the whole group bidirectional.
@@ -67,15 +86,7 @@ function findGroups(nodes: ServiceMapNode[], edges: ServiceMapEdge[]): ResourceG
   for (const [target, links] of linksByTarget) {
     const sources = [...links.keys()].sort();
     const bidirectionalSources = new Set(sources.filter((source) => links.get(source)));
-    const sourceKey = sources.join(';');
-    const directionKey = sources
-      .map((source) => (bidirectionalSources.has(source) ? '1' : '0'))
-      .join('');
-    // A one-way group keeps the id it had before direction was part of the key.
-    const groupId =
-      bidirectionalSources.size > 0
-        ? `resourceGroup{${sourceKey}|${directionKey}}`
-        : `resourceGroup{${sourceKey}}`;
+    const groupId = resourceGroupId(sources, bidirectionalSources);
     const group = groups.get(groupId) ?? {
       id: groupId,
       sources,

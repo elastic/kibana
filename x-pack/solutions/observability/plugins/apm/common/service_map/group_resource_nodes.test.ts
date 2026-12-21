@@ -635,6 +635,77 @@ describe('groupResourceNodes', () => {
       ).toEqual(published);
     });
 
+    it('does not merge a bidirectional orders group with a one-way group for orders|1', () => {
+      const consumed = ['kafka/a', 'kafka/b', 'kafka/c', 'kafka/d'];
+      const published = ['kafka/e', 'kafka/f', 'kafka/g', 'kafka/h'];
+      const nodes = [
+        createServiceNode('orders'),
+        createServiceNode('orders|1'),
+        ...[...consumed, ...published].map((id) => createDependencyNode(id, 'messaging', 'kafka')),
+      ];
+      const edges = [
+        ...consumed.map((id) => createBidirectionalEdge(id, 'orders')),
+        ...published.map((id) => createEdge('orders|1', id)),
+      ];
+
+      const result = groupResourceNodes(nodes, edges);
+
+      const grouped = result.nodes.filter((n) => n.type === 'groupedResources');
+      expect(grouped.map((node) => node.id).sort()).toEqual([
+        'resourceGroup{orders%7C1}',
+        'resourceGroup{orders|1}',
+      ]);
+
+      const nodeIds = new Set(result.nodes.map((node) => node.id));
+      expect(
+        result.edges.every((edge) => nodeIds.has(edge.source) && nodeIds.has(edge.target))
+      ).toBe(true);
+
+      const bidirectional = result.edges.filter((edge) => edge.data?.isBidirectional);
+      const oneWay = result.edges.filter((edge) => !edge.data?.isBidirectional);
+      expect(bidirectional).toHaveLength(1);
+      expect(bidirectional[0].source).toBe('orders');
+      expect(
+        bidirectional[0].data?.groupedConnections?.map((connection) => connection.label).sort()
+      ).toEqual(consumed);
+      expect(oneWay).toHaveLength(1);
+      expect(oneWay[0].source).toBe('orders|1');
+      expect(
+        oneWay[0].data?.groupedConnections?.map((connection) => connection.label).sort()
+      ).toEqual(published);
+    });
+
+    it('keeps one group when two services publish and only one consumes', () => {
+      const topics = ['kafka/a', 'kafka/b', 'kafka/c', 'kafka/d'];
+      const nodes = [
+        createServiceNode('orders'),
+        createServiceNode('billing'),
+        ...topics.map((id) => createDependencyNode(id, 'messaging', 'kafka')),
+      ];
+      // Both publish to the same four topics. Only orders consumes them, kept as queue → service.
+      const edges = [
+        ...topics.map((id) => createBidirectionalEdge(id, 'orders')),
+        ...topics.map((id) => createEdge('billing', id)),
+      ];
+
+      const result = groupResourceNodes(nodes, edges);
+
+      const grouped = result.nodes.filter((n) => n.type === 'groupedResources');
+      expect(grouped).toHaveLength(1);
+      expect((grouped[0].data as GroupedNodeData).count).toBe(4);
+
+      const incoming = result.edges.filter((edge) => edge.target === grouped[0].id);
+      expect(incoming.map((edge) => edge.source).sort()).toEqual(['billing', 'orders']);
+
+      const fromOrders = incoming.find((edge) => edge.source === 'orders');
+      const fromBilling = incoming.find((edge) => edge.source === 'billing');
+      expect(fromOrders?.data?.isBidirectional).toBe(true);
+      expect(fromOrders?.markerStart).toBeDefined();
+      expect(fromOrders?.data?.groupedConnections).toHaveLength(4);
+      expect(fromBilling?.data?.isBidirectional).toBe(false);
+      expect(fromBilling?.markerStart).toBeUndefined();
+    });
+
     it('keeps service → resources bidirectional when the member edges are', () => {
       const resources = ['resource-0', 'resource-1', 'resource-2', 'resource-3'];
       const nodes = [

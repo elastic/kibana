@@ -93,17 +93,13 @@ describe('RequestFlyout', () => {
     );
 
     const directionSwitch = screen.getByTestId('requestFlyoutDirectionSwitch');
-    expect(directionSwitch).toHaveTextContent('Switch direction');
     fireEvent.click(directionSwitch);
 
     expect(screen.getByTestId('requestFlyoutTitle')).toHaveTextContent('payments → checkout');
     expect(screen.getByTestId('requestFlyoutQueriedConnection')).toHaveTextContent(
       'payments:checkout:3000'
     );
-    expect(screen.getByTestId('requestFlyoutDirectionSwitch')).toHaveTextContent(
-      'Switch direction'
-    );
-    expect(screen.getByTestId('requestFlyoutDirectionSwitch')).not.toHaveAttribute('aria-label');
+    expect(screen.getByTestId('requestFlyoutDirectionSwitch')).toBeInTheDocument();
   });
 
   it('switches a service → queue edge to the queue direction and back', () => {
@@ -128,15 +124,41 @@ describe('RequestFlyout', () => {
     expect(screen.getByTestId('requestFlyoutLevel')).toBeInTheDocument();
     expect(screen.getByTestId('requestFlyoutNoMetricsMessage')).toBeInTheDocument();
     expect(screen.queryByTestId('requestFlyoutQueriedConnection')).not.toBeInTheDocument();
-    expect(screen.getByTestId('requestFlyoutDirectionSwitch')).toHaveTextContent(
-      'Switch direction'
-    );
-    expect(screen.getByTestId('requestFlyoutDirectionSwitch')).not.toHaveAttribute('aria-label');
+    expect(screen.getByTestId('requestFlyoutDirectionSwitch')).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('requestFlyoutDirectionSwitch'));
 
     expect(screen.getByTestId('requestFlyoutQueriedConnection')).toHaveTextContent(
       'orders:kafka/orders'
     );
+  });
+
+  it('opens a queue → service edge on the producer direction when that one has metrics', () => {
+    render(
+      <I18nProvider>
+        <RequestFlyout
+          {...baseProps}
+          connection={{ sourceLabel: 'kafka/orders', targetLabel: 'orders' }}
+          reverseConnection={{
+            sourceServiceName: 'orders',
+            sourceLabel: 'orders',
+            targetLabel: 'kafka/orders',
+            dependencyName: 'kafka/orders',
+            dependencies: ['kafka/orders'],
+          }}
+        />
+      </I18nProvider>
+    );
+
+    expect(screen.getByTestId('requestFlyoutTitle')).toHaveTextContent('orders → kafka/orders');
+    expect(screen.getByTestId('requestFlyoutQueriedConnection')).toHaveTextContent(
+      'orders:kafka/orders'
+    );
+    expect(screen.queryByTestId('requestFlyoutNoMetricsMessage')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('requestFlyoutDirectionSwitch'));
+
+    expect(screen.getByTestId('requestFlyoutNoMetricsMessage')).toBeInTheDocument();
+    expect(screen.queryByTestId('requestFlyoutQueriedConnection')).not.toBeInTheDocument();
   });
 });

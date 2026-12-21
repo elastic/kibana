@@ -46,8 +46,10 @@ export function RequestFlyout({
   onClose,
 }: RequestFlyoutProps) {
   const { start, end } = useTimeRange({ rangeFrom, rangeTo });
-  // The flyout is keyed by edge id, so opening another edge starts on the drawn direction.
-  const [reversed, setReversed] = useState(false);
+  // Keyed by edge id. When only the other direction has metrics, open on that one.
+  const [reversed, setReversed] = useState(
+    () => !!reverseConnection && !hasMetrics(connection) && hasMetrics(reverseConnection)
+  );
   const activeConnection = reversed && reverseConnection ? reverseConnection : connection;
 
   const filters = useMemo(
@@ -86,7 +88,6 @@ export function RequestFlyout({
               title
             )
           }
-          // The flyout menu needs the plain direction string.
           titleText={reverseConnection ? title : undefined}
           onClose={onClose}
           session="start"
