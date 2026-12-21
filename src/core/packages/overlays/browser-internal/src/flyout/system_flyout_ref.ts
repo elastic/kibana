@@ -9,6 +9,7 @@
 
 import { Subject, firstValueFrom } from 'rxjs';
 import { unmountComponentAtNode } from 'react-dom';
+import type { Root } from 'react-dom/client';
 import type { OverlayRef } from '@kbn/core-mount-utils-browser';
 
 /**
@@ -20,11 +21,13 @@ export class SystemFlyoutRef implements OverlayRef {
   private _isClosed = false;
   private closeSubject = new Subject<void>();
   private container: HTMLElement;
+  private root: Root | null;
   /** Wired by the service once the flyout is rendered. */
   public titleSetter: ((title: string) => void) | null = null;
 
-  constructor(container: HTMLElement) {
+  constructor(container: HTMLElement, root?: Root) {
     this.container = container;
+    this.root = root ?? null;
     this.onClose = firstValueFrom(this.closeSubject);
   }
 
@@ -39,7 +42,11 @@ export class SystemFlyoutRef implements OverlayRef {
   public close(): Promise<void> {
     if (!this._isClosed) {
       this._isClosed = true;
-      unmountComponentAtNode(this.container);
+      if (this.root) {
+        this.root.unmount();
+      } else {
+        unmountComponentAtNode(this.container);
+      }
       this.container.remove();
 
       this.closeSubject.next();

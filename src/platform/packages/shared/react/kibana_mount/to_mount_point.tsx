@@ -13,6 +13,8 @@ import type { KibanaRenderContextProviderProps } from '@kbn/react-kibana-context
 import { KibanaRenderContextProvider } from '@kbn/react-kibana-context-render';
 import React from 'react';
 import ReactDOM from 'react-dom';
+import { createRoot } from 'react-dom/client';
+import { mountReactRoot } from './mount_react_root';
 
 /**
  * @deprecated Pass RenderingService as the second parameter to toMountPoint instead
@@ -23,6 +25,14 @@ type ToMountPointParamsDeprecated = Pick<
 >;
 
 export type ToMountPointParams = ToMountPointParamsDeprecated | RenderingService;
+
+export interface ToMountPointOptions {
+  /**
+   * Opt into React 18 `createRoot`. Defaults to `false` to preserve legacy
+   * behavior for existing callers until their apps migrate.
+   */
+  concurrent?: boolean;
+}
 
 function isParamsUsingPreferred(params?: ToMountPointParams): params is RenderingService {
   return (
@@ -35,16 +45,25 @@ function isParamsUsingPreferred(params?: ToMountPointParams): params is Renderin
  *
  * @param node React node to get a mount point for
  * @param params services needed for rendering fully-featured React nodes in Kibana
+ * @param options mount configuration such as opting into React 18 `createRoot`
  */
-export const toMountPoint = (node: React.ReactNode, params: ToMountPointParams): MountPoint => {
-  let mount: ((element: HTMLElement) => () => boolean) & {
+export const toMountPoint = (
+  node: React.ReactNode,
+  params: ToMountPointParams,
+  options?: ToMountPointOptions
+): MountPoint => {
+  const concurrent = options?.concurrent === true;
+  let mount: MountPoint & {
     __reactMount__?: React.ReactNode;
   };
 
   if (isParamsUsingPreferred(params)) {
+    mount = (element: HTMLElement) => mountReactRoot(element, node, params, { concurrent });
+  } else if (concurrent) {
     mount = (element: HTMLElement) => {
-      ReactDOM.render(params.addContext(node), element);
-      return () => ReactDOM.unmountComponentAtNode(element);
+      const root = createRoot(element);
+      root.render(<KibanaRenderContextProvider {...params}>{node}</KibanaRenderContextProvider>);
+      return () => root.unmount();
     };
   } else {
     mount = (element: HTMLElement) => {
@@ -52,7 +71,9 @@ export const toMountPoint = (node: React.ReactNode, params: ToMountPointParams):
         <KibanaRenderContextProvider {...params}>{node}</KibanaRenderContextProvider>,
         element
       );
-      return () => ReactDOM.unmountComponentAtNode(element);
+      return () => {
+        ReactDOM.unmountComponentAtNode(element);
+      };
     };
   }
 
