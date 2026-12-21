@@ -23,7 +23,7 @@ import { createDiscoverServicesMock } from '../../../../__mocks__/services';
 import { DiscoverTestProvider } from '../../../../__mocks__/test_provider';
 import { isEqual } from 'lodash';
 import { render, screen } from '@testing-library/react';
-import React from 'react';
+import React, { useLayoutEffect, useRef } from 'react';
 
 const DEFAULT_RESIZABLE_PANEL_SIZE = 304;
 const MOCK_SIDEBAR_KEY = SIDEBAR_WIDTH_KEY;
@@ -254,5 +254,46 @@ describe('DiscoverResizableLayout', () => {
     );
 
     expect(lastResizableLayoutProps?.direction).toBe(ResizableLayoutDirection.Vertical);
+  });
+
+  it('attaches reverse-portaled panels to the document before children run layout effects', () => {
+    let mainPanelConnected = false;
+    let sidebarPanelConnected = false;
+
+    const ConnectionProbe = ({ onCheck }: { onCheck: (connected: boolean) => void }) => {
+      const elementRef = useRef<HTMLDivElement>(null);
+      useLayoutEffect(() => {
+        onCheck(Boolean(elementRef.current?.isConnected));
+      }, [onCheck]);
+      return <div ref={elementRef} />;
+    };
+
+    render(
+      <DiscoverResizableLayout
+        mainPanel={
+          <ConnectionProbe
+            onCheck={(connected) => {
+              mainPanelConnected = connected;
+            }}
+          />
+        }
+        sidebarPanel={
+          <ConnectionProbe
+            onCheck={(connected) => {
+              sidebarPanelConnected = connected;
+            }}
+          />
+        }
+        sidebarToggleState$={
+          new BehaviorSubject<SidebarToggleState>({
+            isCollapsed: false,
+            toggle: () => {},
+          })
+        }
+      />
+    );
+
+    expect(mainPanelConnected).toBe(true);
+    expect(sidebarPanelConnected).toBe(true);
   });
 });
