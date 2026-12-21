@@ -5,11 +5,14 @@
  * 2.0.
  */
 
+import type { Document } from 'yaml';
+import { isScalar } from 'yaml';
 import type { ESQLCallbacks } from '@kbn/esql-types';
 import {
   collectAllSteps,
   collectIgnoredKibanaFetcherOccurrences,
   DEPRECATED_SETTINGS_TIMEZONE_MESSAGE,
+  findRunAsMode,
   IGNORED_KIBANA_FETCHER_SETTING_MESSAGE,
   validateStepNameUniqueness,
 } from '@kbn/workflows';
@@ -29,6 +32,7 @@ import { collectStepExposureDiagnostics } from './collect_step_exposure_diagnost
 import { collectVariableDiagnostics } from './collect_variable_diagnostics';
 import { connectorParamsSchemaResolver } from './connector_params_schema_resolver';
 import { collectEsqlDiagnostics } from './esql_validation/collect_esql_diagnostics';
+import { getRunAsModeUnavailableMessage } from './validate_service_account_reference';
 import type { TriggerDefinitionForValidateTriggers } from './validate_triggers';
 import { validateTriggers } from './validate_triggers';
 
@@ -81,6 +85,13 @@ export interface ValidateWorkflowYamlOptions {
    * in `notChecked`. Unlimited when omitted.
    */
   esqlMaxSteps?: number;
+  /**
+   * When true, reports an error diagnostic when `settings.run_as` names an
+   * unavailable Run as mode (`owner` / `initiator`). Enabled by
+   * `POST /api/workflows/validate` so validation agrees with save and test runs,
+   * while `applyYamlUpdate` preview keeps parsing drafts for impact checks.
+   */
+  checkRunAsModeAvailability?: boolean;
 }
 
 // Ids of the workflows `workflow.execute` steps run, when written out rather than templated.
@@ -289,6 +300,26 @@ const collectWorkflowDiagnostics = async (
   };
 };
 
+const collectRunAsModeDiagnostics = (document?: Document): WorkflowDiagnostic[] => {
+  const node = document?.getIn(['settings', 'run_as'], true);
+  if (!isScalar(node) || typeof node.value !== 'string') {
+    return [];
+  }
+  const mode = findRunAsMode(node.value);
+  if (!mode) {
+    return [];
+  }
+  return [
+    {
+      severity: 'error',
+      message: getRunAsModeUnavailableMessage(mode),
+      source: 'service-account-validation',
+      path: ['settings', 'run_as'],
+      ruleId: 'runAsModeUnavailable',
+    },
+  ];
+};
+
 export async function validateWorkflowYaml(
   yaml: string,
   zodSchema: z.ZodType,
@@ -307,6 +338,10 @@ export async function validateWorkflowYaml(
     parsed = { diagnostics: collectParseErrorDiagnostics(parseResult.error), notChecked: [] };
   }
 
+  const runAsModeDiagnostics = options.checkRunAsModeAvailability
+    ? collectRunAsModeDiagnostics(parseResult.document)
+    : [];
+
   const liquidDiagnostics: WorkflowDiagnostic[] = validateLiquidTemplate(
     yaml,
     parseResult.document
@@ -321,7 +356,12 @@ export async function validateWorkflowYaml(
     ? await collectEsqlDiagnostics(yaml, options.esqlCallbacks, options.esqlMaxSteps)
     : { diagnostics: [], notChecked: [] };
 
-  const diagnostics = [...parsed.diagnostics, ...liquidDiagnostics, ...esqlValidation.diagnostics];
+  const diagnostics = [
+    ...parsed.diagnostics,
+    ...runAsModeDiagnostics,
+    ...liquidDiagnostics,
+    ...esqlValidation.diagnostics,
+  ];
   const notChecked = [...parsed.notChecked, ...esqlValidation.notChecked];
 
   return {

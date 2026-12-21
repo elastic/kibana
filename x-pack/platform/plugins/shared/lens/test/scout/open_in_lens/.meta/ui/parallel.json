@@ -1,5 +1,5 @@
 {
-  "sha1": "5a812eac406be6fbc11ff3788097e0f5b2a9d256",
+  "sha1": "265c7c3277b1910b0588024e5350590bdc01f8ff",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -644,7 +644,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/open_in_lens/ui/parallel_tests/agg_based/xy.spec.ts",
-        "line": 56,
+        "line": 52,
         "column": 7
       }
     },
@@ -664,7 +664,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/open_in_lens/ui/parallel_tests/agg_based/xy.spec.ts",
-        "line": 68,
+        "line": 64,
         "column": 13
       }
     },
@@ -684,7 +684,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/open_in_lens/ui/parallel_tests/agg_based/xy.spec.ts",
-        "line": 84,
+        "line": 80,
         "column": 4
       }
     },
@@ -704,7 +704,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/open_in_lens/ui/parallel_tests/agg_based/xy.spec.ts",
-        "line": 91,
+        "line": 87,
         "column": 70
       }
     },
@@ -724,7 +724,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/open_in_lens/ui/parallel_tests/agg_based/xy.spec.ts",
-        "line": 106,
+        "line": 102,
         "column": 24
       }
     },
@@ -744,7 +744,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/open_in_lens/ui/parallel_tests/agg_based/xy.spec.ts",
-        "line": 120,
+        "line": 116,
         "column": 75
       }
     },
@@ -764,7 +764,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/open_in_lens/ui/parallel_tests/agg_based/xy.spec.ts",
-        "line": 124,
+        "line": 120,
         "column": 16
       }
     },
@@ -784,7 +784,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/open_in_lens/ui/parallel_tests/agg_based/xy.spec.ts",
-        "line": 138,
+        "line": 134,
         "column": 72
       }
     },
@@ -804,7 +804,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/open_in_lens/ui/parallel_tests/agg_based/xy.spec.ts",
-        "line": 145,
+        "line": 141,
         "column": 23
       }
     },
@@ -824,7 +824,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/open_in_lens/ui/parallel_tests/agg_based/xy.spec.ts",
-        "line": 158,
+        "line": 154,
         "column": 16
       }
     },
@@ -844,7 +844,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/open_in_lens/ui/parallel_tests/agg_based/xy.spec.ts",
-        "line": 175,
+        "line": 171,
         "column": 22
       }
     },
@@ -864,7 +864,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/open_in_lens/ui/parallel_tests/agg_based/xy.spec.ts",
-        "line": 188,
+        "line": 184,
         "column": 11
       }
     },
@@ -924,7 +924,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/open_in_lens/ui/parallel_tests/tsvb/gauge.spec.ts",
-        "line": 22,
+        "line": 27,
         "column": 13
       }
     },
@@ -944,8 +944,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/open_in_lens/ui/parallel_tests/tsvb/gauge.spec.ts",
-        "line": 30,
-        "column": 25
+        "line": 35,
+        "column": 57
       }
     },
     {
@@ -964,7 +964,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/open_in_lens/ui/parallel_tests/tsvb/gauge.spec.ts",
-        "line": 44,
+        "line": 41,
         "column": 5
       }
     },
@@ -984,7 +984,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/open_in_lens/ui/parallel_tests/tsvb/gauge.spec.ts",
-        "line": 48,
+        "line": 45,
         "column": 21
       }
     },
@@ -1004,7 +1004,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/open_in_lens/ui/parallel_tests/tsvb/gauge.spec.ts",
-        "line": 81,
+        "line": 83,
         "column": 29
       }
     },
@@ -1024,7 +1024,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/open_in_lens/ui/parallel_tests/tsvb/gauge.spec.ts",
-        "line": 88,
+        "line": 85,
         "column": 12
       }
     },
@@ -1044,7 +1044,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/open_in_lens/ui/parallel_tests/tsvb/metric.spec.ts",
-        "line": 22,
+        "line": 27,
         "column": 13
       }
     },
@@ -1064,8 +1064,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/open_in_lens/ui/parallel_tests/tsvb/metric.spec.ts",
-        "line": 30,
-        "column": 25
+        "line": 35,
+        "column": 57
       }
     },
     {
@@ -1084,7 +1084,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/open_in_lens/ui/parallel_tests/tsvb/metric.spec.ts",
-        "line": 43,
+        "line": 40,
         "column": 7
       }
     },
@@ -1104,7 +1104,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/open_in_lens/ui/parallel_tests/tsvb/metric.spec.ts",
-        "line": 47,
+        "line": 44,
         "column": 24
       }
     },
@@ -1124,7 +1124,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/open_in_lens/ui/parallel_tests/tsvb/metric.spec.ts",
-        "line": 56,
+        "line": 53,
         "column": 59
       }
     },
@@ -1144,7 +1144,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/open_in_lens/ui/parallel_tests/tsvb/metric.spec.ts",
-        "line": 77,
+        "line": 74,
         "column": 18
       }
     },
@@ -1164,7 +1164,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/open_in_lens/ui/parallel_tests/tsvb/metric.spec.ts",
-        "line": 81,
+        "line": 78,
         "column": 11
       }
     },
@@ -1184,7 +1184,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/open_in_lens/ui/parallel_tests/tsvb/table.spec.ts",
-        "line": 22,
+        "line": 27,
         "column": 13
       }
     },
@@ -1204,8 +1204,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/open_in_lens/ui/parallel_tests/tsvb/table.spec.ts",
-        "line": 68,
-        "column": 25
+        "line": 57,
+        "column": 57
       }
     },
     {
@@ -1224,7 +1224,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/open_in_lens/ui/parallel_tests/tsvb/table.spec.ts",
-        "line": 89,
+        "line": 70,
         "column": 18
       }
     },
@@ -1244,7 +1244,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/open_in_lens/ui/parallel_tests/tsvb/table.spec.ts",
-        "line": 97,
+        "line": 78,
         "column": 31
       }
     },
@@ -1264,7 +1264,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/open_in_lens/ui/parallel_tests/tsvb/table.spec.ts",
-        "line": 107,
+        "line": 88,
         "column": 24
       }
     },
@@ -1284,7 +1284,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/open_in_lens/ui/parallel_tests/tsvb/table.spec.ts",
-        "line": 123,
+        "line": 104,
         "column": 20
       }
     },
@@ -1304,7 +1304,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/open_in_lens/ui/parallel_tests/tsvb/table.spec.ts",
-        "line": 134,
+        "line": 115,
         "column": 20
       }
     },
@@ -1324,7 +1324,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/open_in_lens/ui/parallel_tests/tsvb/table.spec.ts",
-        "line": 166,
+        "line": 147,
         "column": 28
       }
     },
@@ -1344,7 +1344,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/open_in_lens/ui/parallel_tests/tsvb/timeseries.spec.ts",
-        "line": 22,
+        "line": 27,
         "column": 13
       }
     },
@@ -1364,8 +1364,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/open_in_lens/ui/parallel_tests/tsvb/timeseries.spec.ts",
-        "line": 30,
-        "column": 25
+        "line": 35,
+        "column": 57
       }
     },
     {
@@ -1384,7 +1384,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/open_in_lens/ui/parallel_tests/tsvb/timeseries.spec.ts",
-        "line": 46,
+        "line": 43,
         "column": 71
       }
     },
@@ -1404,7 +1404,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/open_in_lens/ui/parallel_tests/tsvb/timeseries.spec.ts",
-        "line": 55,
+        "line": 52,
         "column": 18
       }
     },
@@ -1424,7 +1424,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/open_in_lens/ui/parallel_tests/tsvb/timeseries.spec.ts",
-        "line": 59,
+        "line": 56,
         "column": 22
       }
     },
@@ -1444,7 +1444,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/open_in_lens/ui/parallel_tests/tsvb/timeseries.spec.ts",
-        "line": 81,
+        "line": 78,
         "column": 44
       }
     },
@@ -1464,7 +1464,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/open_in_lens/ui/parallel_tests/tsvb/timeseries.spec.ts",
-        "line": 93,
+        "line": 90,
         "column": 11
       }
     },
@@ -1484,7 +1484,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/open_in_lens/ui/parallel_tests/tsvb/timeseries.spec.ts",
-        "line": 103,
+        "line": 100,
         "column": 26
       }
     },
@@ -1504,7 +1504,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/open_in_lens/ui/parallel_tests/tsvb/timeseries.spec.ts",
-        "line": 109,
+        "line": 106,
         "column": 44
       }
     },
@@ -1524,7 +1524,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/open_in_lens/ui/parallel_tests/tsvb/timeseries.spec.ts",
-        "line": 121,
+        "line": 118,
         "column": 5
       }
     },
@@ -1544,7 +1544,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/open_in_lens/ui/parallel_tests/tsvb/timeseries.spec.ts",
-        "line": 128,
+        "line": 125,
         "column": 18
       }
     },
@@ -1564,7 +1564,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/open_in_lens/ui/parallel_tests/tsvb/top_n.spec.ts",
-        "line": 22,
+        "line": 27,
         "column": 13
       }
     },
@@ -1584,8 +1584,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/open_in_lens/ui/parallel_tests/tsvb/top_n.spec.ts",
-        "line": 48,
-        "column": 27
+        "line": 45,
+        "column": 59
       }
     },
     {
@@ -1604,7 +1604,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/open_in_lens/ui/parallel_tests/tsvb/top_n.spec.ts",
-        "line": 68,
+        "line": 57,
         "column": 62
       }
     },
@@ -1624,7 +1624,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/open_in_lens/ui/parallel_tests/tsvb/top_n.spec.ts",
-        "line": 76,
+        "line": 65,
         "column": 27
       }
     },
@@ -1644,7 +1644,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/open_in_lens/ui/parallel_tests/tsvb/top_n.spec.ts",
-        "line": 86,
+        "line": 75,
         "column": 24
       }
     },
@@ -1664,7 +1664,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/open_in_lens/ui/parallel_tests/tsvb/top_n.spec.ts",
-        "line": 119,
+        "line": 108,
         "column": 29
       }
     },
@@ -1684,7 +1684,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/open_in_lens/ui/parallel_tests/tsvb/top_n.spec.ts",
-        "line": 130,
+        "line": 119,
         "column": 38
       }
     },
@@ -1704,7 +1704,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/open_in_lens/ui/parallel_tests/tsvb/top_n.spec.ts",
-        "line": 139,
+        "line": 128,
         "column": 30
       }
     },
@@ -1724,7 +1724,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/open_in_lens/ui/parallel_tests/tsvb/top_n.spec.ts",
-        "line": 142,
+        "line": 131,
         "column": 20
       }
     },
@@ -1744,7 +1744,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/open_in_lens/ui/parallel_tests/tsvb/top_n.spec.ts",
-        "line": 121,
+        "line": 125,
         "column": 29
       }
     }

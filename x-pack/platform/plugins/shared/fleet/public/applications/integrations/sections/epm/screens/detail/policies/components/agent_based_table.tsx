@@ -30,6 +30,11 @@ import { Persona } from '../persona';
 
 import { PackagePolicyAgentsCell } from './package_policy_agents_cell';
 import { PackagePolicyUpgradeCell } from './package_policy_upgrade_cell';
+import {
+  getPackagePolicyFormHref,
+  getReturnTargetQuery,
+  type PackagePolicyReturnTarget,
+} from '../../../../../../../../services/package_policy_return_target';
 
 export const AgentBasedPackagePoliciesTable = ({
   isLoading,
@@ -39,7 +44,7 @@ export const AgentBasedPackagePoliciesTable = ({
   pagination,
   addAgentToPolicyIdFromParams,
   showAddAgentHelpForPolicyId,
-  from,
+  returnTarget,
 }: {
   isLoading: boolean;
   packagePolicies: Array<{
@@ -52,7 +57,8 @@ export const AgentBasedPackagePoliciesTable = ({
   pagination: ReturnType<typeof usePagination>;
   addAgentToPolicyIdFromParams?: string | null;
   showAddAgentHelpForPolicyId?: string | null;
-  from?: 'installed-integrations';
+  /** The page the edit, copy and upgrade pages return to. */
+  returnTarget: PackagePolicyReturnTarget;
 }) => {
   const { getHref } = useLink();
   const getOnboardingInstanceUrl = useOnboardingInstanceUrl();
@@ -121,8 +127,12 @@ export const AgentBasedPackagePoliciesTable = ({
               defaultMessage: 'Integration policy',
             }),
             render(_, { agentPolicies, packagePolicy }) {
-              const editHref = getHref('integration_policy_edit', {
+              const editHref = getPackagePolicyFormHref({
+                getHref,
+                action: 'edit',
                 packagePolicyId: packagePolicy.id,
+                returnTarget,
+                useIntegrationsRoute: true,
               });
               // A policy managed by a cloud onboarding instance is edited in the onboarding flow.
               const onboardingInstanceUrl =
@@ -132,7 +142,7 @@ export const AgentBasedPackagePoliciesTable = ({
                 <EuiLink
                   className="eui-textTruncate"
                   data-test-subj="integrationNameLink"
-                  href={onboardingInstanceUrl || (from ? `${editHref}?from=${from}` : editHref)}
+                  href={onboardingInstanceUrl || editHref}
                 >
                   {packagePolicy.name}
                 </EuiLink>
@@ -164,6 +174,7 @@ export const AgentBasedPackagePoliciesTable = ({
                   <PackagePolicyUpgradeCell
                     packagePolicy={packagePolicy}
                     agentPolicies={agentPolicies}
+                    returnTarget={returnTarget}
                   />
                 </EuiFlexGroup>
               );
@@ -291,7 +302,6 @@ export const AgentBasedPackagePoliciesTable = ({
               packagePolicy: InMemoryPackagePolicy;
             }) {
               const agentPolicy = agentPolicies[0]; // TODO: handle multiple agent policies
-              const upgradeFrom = from || 'integrations-policy-list';
               return (
                 <PackagePolicyActionsMenu
                   agentPolicies={agentPolicies}
@@ -302,10 +312,10 @@ export const AgentBasedPackagePoliciesTable = ({
                       ? `${getHref('upgrade_package_policy', {
                           policyId: agentPolicy.id,
                           packagePolicyId: packagePolicy.id,
-                        })}?from=${upgradeFrom}`
+                        })}?${getReturnTargetQuery(returnTarget)}`
                       : undefined
                   }
-                  from={from}
+                  returnTarget={returnTarget}
                 />
               );
             },

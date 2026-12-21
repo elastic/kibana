@@ -45,6 +45,7 @@ describe('workflow validation rules registry', () => {
         "managedOnlyStepType",
         "missingRequiredInput",
         "parallelFanOutExceedsLimit",
+        "runAsModeUnavailable",
         "schemaViolation",
         "serviceAccountNotFound",
         "serviceAccountUnavailable",

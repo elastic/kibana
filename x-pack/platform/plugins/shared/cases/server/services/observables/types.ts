@@ -7,7 +7,10 @@
 
 import type { estypes } from '@elastic/elasticsearch';
 import type { ISavedObjectsSerializer, Logger, SavedObjectsClientContract } from '@kbn/core/server';
+import type { ObservableSortField } from '../../../common/types/api';
 import type { Observable } from '../../../common/types/domain';
+
+export type { ObservableSortField };
 
 export interface ObservableServiceContext {
   log: Logger;
@@ -17,7 +20,11 @@ export interface ObservableServiceContext {
   namespace: string;
 }
 
-export type ObservableSortField = 'createdAt' | 'value' | 'typeKey';
+/**
+ * The values an observable sorts by, as `getSortFields` lists the fields. `null` is a keyword the
+ * index could not sort on because it is longer than the mapping's `ignore_above`.
+ */
+export type ObservableSortValues = Array<string | number | null>;
 
 export interface ObservableKey {
   typeKey: string;
@@ -57,14 +64,16 @@ export interface ObservablesPreview {
 
 export interface ObservablesPageItem {
   observable: Observable;
-  /** The sort values of the item; pass the last item's as `searchAfter` to get the next page. */
-  sort: estypes.SortResults;
+  /** The indexed sort values; items with identical values are ordered by observable ID. */
+  sort: ObservableSortValues;
 }
 
 export interface FindObservablesPageArgs {
   caseId: string;
   perPage: number;
-  searchAfter?: estypes.SortResults;
+  searchAfter?: ObservableSortValues;
+  /** Resume within a split group of equal sort values, after this saved-object ID. */
+  afterTieId?: string;
   sortField: ObservableSortField;
   sortOrder: estypes.SortOrder;
   typeKeys?: string[];

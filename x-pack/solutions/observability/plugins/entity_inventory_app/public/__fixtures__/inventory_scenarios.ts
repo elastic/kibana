@@ -11,13 +11,20 @@
  */
 
 import type {
+  AlertCountsDiagnostic,
+  CombinedAlertCounts,
   ListProbeDiagnostic,
   ListQueryDiagnostic,
   ListResponse,
   SourceError,
 } from '@kbn/entity-inventory-plugin/common';
 import type { EntityInventoryApiClient } from '../inventory_api/client';
-import { LIST_FIXTURES_BY_TYPE, NORMAL_ROW_COUNT } from './inventory_data';
+import {
+  buildAlertCountsFixture,
+  buildAlertCountsV2Fixture,
+  LIST_FIXTURES_BY_TYPE,
+  NORMAL_ROW_COUNT,
+} from './inventory_data';
 import { createFixtureEntityInventoryApiClient, throwIfAborted } from './inventory_client';
 
 /** The list scenarios the scenario client can return. */
@@ -198,9 +205,89 @@ export const buildScenarioListResponse = (
   }
 };
 
+/**
+ * The alert counts a list response carries when the request asks for them: the classic counts
+ * only, as on a stack without alerting v2, or the counts of both systems, one of which may fail.
+ * Each is the response the server sends: the counts of both systems added into `alertCounts`, and
+ * each system's own query and errors in `alertCountsBySystem`.
+ */
+export type AlertCountsScenario = 'classicOnly' | 'bothSystems' | 'v2Failed' | 'classicFailed';
+
+const KNOWN_DIAGNOSTIC: AlertCountsDiagnostic = { query: null, errors: [] };
+
+const failedDiagnostic = (indexPattern: string): AlertCountsDiagnostic => ({
+  query: null,
+  errors: [{ indexPattern, kind: 'failed', status: 500, reason: 'circuit_breaking_exception' }],
+});
+
+/** The counts the server shows when the counts of the other system failed. */
+const withUncountedAlerts = (
+  alertCounts: CombinedAlertCounts,
+  failedIndexPattern: string
+): CombinedAlertCounts => ({
+  ...alertCounts,
+  errors: [
+    ...alertCounts.errors,
+    {
+      indexPattern: failedIndexPattern,
+      kind: 'partial',
+      status: null,
+      reason: 'some of the active alerts could not be counted',
+    },
+  ],
+});
+
+const addCounts = (
+  first: Record<string, number>,
+  second: Record<string, number>
+): Record<string, number> => {
+  const sums = { ...first };
+  for (const [entityId, count] of Object.entries(second)) {
+    sums[entityId] = (sums[entityId] ?? 0) + count;
+  }
+  return sums;
+};
+
+/** Builds the alert counts of `rows` for `scenario`. */
+export const buildScenarioAlertCounts = (
+  rows: ListResponse['rows'],
+  scenario: AlertCountsScenario
+): Pick<ListResponse, 'alertCounts' | 'alertCountsBySystem'> => {
+  const classic = buildAlertCountsFixture(rows);
+  const v2 = buildAlertCountsV2Fixture(rows);
+  switch (scenario) {
+    case 'classicOnly':
+      return { alertCounts: classic, alertCountsBySystem: { classic: KNOWN_DIAGNOSTIC } };
+    case 'bothSystems':
+      return {
+        alertCounts: {
+          byEntityId: addCounts(classic.byEntityId, v2.byEntityId),
+          inMaintenanceByEntityId: addCounts(
+            classic.inMaintenanceByEntityId,
+            v2.inMaintenanceByEntityId
+          ),
+          errors: [],
+        },
+        alertCountsBySystem: { classic: KNOWN_DIAGNOSTIC, v2: KNOWN_DIAGNOSTIC },
+      };
+    case 'v2Failed':
+      return {
+        alertCounts: withUncountedAlerts(classic, '.rule-events'),
+        alertCountsBySystem: { classic: KNOWN_DIAGNOSTIC, v2: failedDiagnostic('.rule-events') },
+      };
+    case 'classicFailed':
+      return {
+        alertCounts: withUncountedAlerts(v2, '.alerts-*'),
+        alertCountsBySystem: { classic: failedDiagnostic('.alerts-*'), v2: KNOWN_DIAGNOSTIC },
+      };
+  }
+};
+
 export interface ScenarioEntityInventoryApiClientOptions {
   /** The list response returned for every known type. Defaults to `normal`. */
   scenario?: FixtureScenario;
+  /** The alert counts of a list response, when the request asks for them. Defaults to `classicOnly`. */
+  alertCounts?: AlertCountsScenario;
   /** When set, every list request rejects with this error. */
   failWith?: Error;
 }
@@ -208,10 +295,11 @@ export interface ScenarioEntityInventoryApiClientOptions {
 /** The fixture client with a chosen list scenario, or with every list request failing. */
 export const createScenarioEntityInventoryApiClient = ({
   scenario = 'normal',
+  alertCounts = 'classicOnly',
   failWith,
 }: ScenarioEntityInventoryApiClientOptions = {}): EntityInventoryApiClient => ({
   ...createFixtureEntityInventoryApiClient(),
-  getEntities: async (type, _request, { signal }) => {
+  getEntities: async (type, request, { signal }) => {
     throwIfAborted(signal);
     if (failWith) {
       throw failWith;
@@ -220,6 +308,8 @@ export const createScenarioEntityInventoryApiClient = ({
     if (!response) {
       throw new Error(`Entity type "${type}" not found`);
     }
-    return response;
+    return request.includeAlertCounts
+      ? { ...response, ...buildScenarioAlertCounts(response.rows, alertCounts) }
+      : response;
   },
 });

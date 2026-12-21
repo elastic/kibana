@@ -117,7 +117,7 @@ export const ENDPOINT_POLICY_MANAGEMENT_APPLY_WORKFLOW = {
   id: ENDPOINT_POLICY_MANAGEMENT_APPLY_WORKFLOW_ID,
   management: MANAGEMENT,
   pluginId: PLUGIN_ID,
-  version: 1,
+  version: 2,
   get yaml() {
     return readManagedWorkflowYaml(__dirname, 'apply.yaml');
   },

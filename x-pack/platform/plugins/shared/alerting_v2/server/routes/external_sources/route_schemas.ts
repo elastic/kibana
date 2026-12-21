@@ -13,7 +13,7 @@ export const externalSourceIdParamsSchema = lazySchema(() =>
   z
     .object({
       id: entityIdSchema.describe(
-        'The ID of the external source. Copy it from the response when you fetch one external source or the external source list.'
+        'The ID of the external source. Copy it from the response when you create an external source, fetch one external source, or fetch the external source list.'
       ),
     })
     .strict()

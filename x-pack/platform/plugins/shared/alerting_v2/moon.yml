@@ -19,6 +19,7 @@ project:
 dependsOn:
   - '@kbn/actions-plugin'
   - '@kbn/agent-builder-elastic-ai-index-ki-types'
+  - '@kbn/connector-specs'
   - '@kbn/core'
   - '@kbn/task-manager-plugin'
   - '@kbn/features-plugin'
@@ -33,7 +34,6 @@ dependsOn:
   - '@kbn/logging'
   - '@kbn/core-di'
   - '@kbn/core-di-browser'
-  - '@kbn/connector-specs'
   - '@kbn/core-di-server'
   - '@kbn/esql'
   - '@kbn/esql-utils'
@@ -190,6 +190,7 @@ fileGroups:
     - public/**/*
     - test/scout/**/*
     - test/scout_alerting_v2_custom_config/**/*
+    - test/scout_ebt_helpers/**/*
     - '!target/**/*'
     - '!.storybook/**/*.js'
 tasks: {}

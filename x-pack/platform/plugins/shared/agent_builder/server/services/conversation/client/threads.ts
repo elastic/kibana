@@ -12,6 +12,7 @@ import type {
   ConversationEvent,
   ConversationRound,
   ConversationWithPermissions,
+  ConversationWithoutRounds,
   CurrentUser,
   EventActor,
   Thread,
@@ -25,9 +26,11 @@ import {
   canStartThreadAt,
   createBadRequestError,
   isExecutionTerminatedEvent,
+  isThread,
   isThreadStartedEvent,
   isUserMessageEvent,
 } from '@kbn/agent-builder-common';
+import { withThreadPermissions } from './converters';
 import { eventsToRounds } from './events_to_rounds';
 import type { ConversationProperties } from './storage';
 import { isReadBy } from './read_by';
@@ -60,21 +63,14 @@ export const threadCreatedEvent = (
   ...envelope,
 });
 
-/** Threads store no access control of their own: their parent's decides. */
-export const threadAccessControlError = (conversationId: string) =>
-  createBadRequestError(
-    `Conversation ${conversationId} is a thread: its access control follows its parent`
-  );
-
-/** Threads store no template or metadata of their own: their parent's apply. */
-export const threadMetadataError = (conversationId: string) =>
-  createBadRequestError(
-    `Conversation ${conversationId} is a thread: its template and metadata follow its parent`
-  );
-
-/** Threads are one level deep: a thread cannot have threads. */
-export const nestedThreadError = (conversationId: string) =>
-  createBadRequestError(`Conversation ${conversationId} is a thread and cannot have threads`);
+/** Refuses an operation a thread does not support. */
+export const assertIsNotThread = (conversation: ConversationWithoutRounds): void => {
+  if (isThread(conversation)) {
+    throw createBadRequestError(
+      `Conversation ${conversation.id} is a thread: this operation is not supported on threads`
+    );
+  }
+};
 
 /** The most threads a parent lists, and so the most it can have. */
 export const THREADS_PER_PARENT_MAX = 100;
@@ -89,6 +85,13 @@ export const buildThreadsOfParentConversationsFilter = (
   { terms: { 'parent_conversation.id': parentConversationIds } },
   { term: { 'parent_conversation.relation': ConversationParentRelation.thread } },
 ];
+
+/** Matches every conversation except threads. */
+export const excludeThreadsFilter: QueryDslQueryContainer = {
+  bool: {
+    must_not: [{ term: { 'parent_conversation.relation': ConversationParentRelation.thread } }],
+  },
+};
 
 /** A parent lists at most `THREADS_PER_PARENT_MAX` threads, so it cannot have more. */
 export const threadLimitError = (conversationId: string) =>
@@ -223,35 +226,44 @@ export const toThread = ({
   id,
   source,
   user,
+  parent,
 }: {
   id: string;
   source: ConversationProperties;
   user: CurrentUser;
-}): Thread => ({
-  id,
-  user: { id: source.user_id, username: source.user_name, type: source.user_type },
-  title: source.title,
-  created_at: source.created_at,
-  updated_at: source.updated_at,
-  read: isReadBy({ source, user }),
-  ...(source.status ? { status: source.status } : {}),
-});
+  parent: ConversationWithoutRounds;
+}): Thread =>
+  withThreadPermissions({
+    conversation: {
+      id,
+      user: { id: source.user_id, username: source.user_name, type: source.user_type },
+      title: source.title,
+      created_at: source.created_at,
+      updated_at: source.updated_at,
+      read: isReadBy({ source, user }),
+      ...(source.status ? { status: source.status } : {}),
+    },
+    parent,
+    user,
+  });
 
 /** What a parent shows of a thread, read from the thread's own events after `thread_started`. */
 export const toThreadSummary = ({
   id,
   source,
   user,
+  parent,
 }: {
   id: string;
   source: ConversationProperties;
   user: CurrentUser;
+  parent: ConversationWithoutRounds;
 }): Thread => {
   const ownEvents = ownThreadEvents(source.events ?? []);
   const firstMessage = ownEvents.find(isUserMessageEvent);
 
   return {
-    ...toThread({ id, source, user }),
+    ...toThread({ id, source, user, parent }),
     ...(firstMessage ? { user_message: firstMessage } : {}),
     message_count: ownEvents.filter(isMessage).length,
     participant_count: countParticipants(ownEvents),

@@ -12,14 +12,18 @@ import {
   getRecoverEsqlQuery,
   validateEsqlQuery,
 } from '@kbn/alerting-v2-schemas';
+import { escapeStringValue } from '@kbn/esql-utils';
+import qs from 'query-string';
+import { MAX_RELEASE_LENGTH } from './filter_lengths';
 import { parseAlertRuleQuery } from './alert_rule_query';
+import { CRASH_FRAME_RULES } from './mobile/crash_fingerprint';
+import { mobileFiltersParam, type MobileFilters } from './mobile/mobile_filters';
 import {
   buildAlertGroupViewUrl,
   buildAlertRuleData,
   buildAlertSessionUrl,
   buildAlertViewUrl,
   getAlertTemplateDefaults,
-  getErrorGroupId,
 } from './alert_templates';
 import {
   ALERT_GROUP_BY_FIELDS,
@@ -35,6 +39,11 @@ import {
   type CreateAlertRuleInput,
 } from './types/alerts';
 
+const include = (value: string): MobileFilters['release'] => [{ value, exclude: false }];
+const searchParamsOf = (url: string) => new URLSearchParams(url.split('?')[1]);
+const releaseInViewUrl = (release: string) =>
+  `${qs.stringify({ mobileFilters: mobileFiltersParam.encode({ release: include(release) }) })}&`;
+
 const GROUPING_COMBINATIONS: ReadonlyArray<readonly [readonly AlertGroupByField[]]> = [
   [[]],
   [['page']],
@@ -46,8 +55,10 @@ const GROUPING_COMBINATIONS: ReadonlyArray<readonly [readonly AlertGroupByField[
   [['page', 'version', 'environment']],
 ];
 
+const groupableTemplates = ALERT_TEMPLATE_IDS.filter((id) => id !== 'release_regression');
+
 const sampleInputFor = (
-  templateId: (typeof ALERT_TEMPLATE_IDS)[number],
+  templateId: (typeof groupableTemplates)[number],
   groupBy: readonly AlertGroupByField[] = []
 ): CreateAlertRuleInput => {
   const mutableGroupBy = [...groupBy];
@@ -91,12 +102,12 @@ describe('getAlertTemplateDefaults', () => {
     });
   });
 
-  it('defaults traffic_drop to a 30m lookback and others to 15m', () => {
+  it('defaults traffic_drop to a 30m lookback and other groupable rules to 15m', () => {
     expect(getAlertTemplateDefaults('traffic_drop')).toMatchObject({
       every: DEFAULT_ALERT_EVERY,
       lookback: TRAFFIC_DROP_DEFAULT_LOOKBACK,
     });
-    for (const id of ALERT_TEMPLATE_IDS.filter((templateId) => templateId !== 'traffic_drop')) {
+    for (const id of groupableTemplates.filter((templateId) => templateId !== 'traffic_drop')) {
       expect(getAlertTemplateDefaults(id)).toMatchObject({
         every: DEFAULT_ALERT_EVERY,
         lookback: DEFAULT_ALERT_LOOKBACK,
@@ -115,7 +126,90 @@ describe('getAlertTemplateDefaults', () => {
 });
 
 describe('buildAlertRuleData schema and ES|QL validation', () => {
-  describe.each(ALERT_TEMPLATE_IDS)('template %s', (templateId) => {
+  it.each(['lcp', 'inp', 'cls', 'js_error_rate'] as const)(
+    'compares consecutive releases for %s independently per environment',
+    (metric) => {
+      const input = { templateId: 'release_regression', serviceName: 'shop', metric } as const;
+      const rule = buildAlertRuleData(input);
+      expect(rule.schedule).toEqual({ every: '15m', lookback: '31d' });
+      expect(rule.grouping?.fields).toEqual([
+        'application',
+        'environment',
+        'current_version',
+        'previous_version',
+      ]);
+      const parsed = createRuleDataSchema.safeParse(rule);
+      expect(parsed.success ? true : parsed.error.issues).toBe(true);
+      const query = getBreachEsqlQuery(rule.query);
+      expect(validateEsqlQuery(query)).toBeUndefined();
+      expect(parseAlertRuleQuery(query)).toMatchObject({ ...input, threshold: 0.2 });
+      expect(query).toContain('MIN(@timestamp)');
+      expect(query).toContain('TO_DATETIME(?_tend) - 24 hours');
+      expect(query).toContain('samples >= 50');
+      expect(query).toContain('previous_value > 0');
+      expect(query).toContain('value >= threshold');
+      expect(rule.no_data?.strategy).toBe('keep_last');
+      for (const field of ['current_version', 'previous_version']) {
+        expect(rule.reason?.template).toContain(`{{data.${field}}}`);
+      }
+      for (const field of ['previous_value', 'current_value']) {
+        expect(rule.reason?.template).toContain(`{{data.${field} | round:`);
+      }
+    }
+  );
+
+  it.each(['lcp', 'inp', 'cls'] as const)(
+    'floors %s releases on the recorded sessions that reported it, not on the sessions sampling stands for',
+    (metric) => {
+      const query = getBreachEsqlQuery(
+        buildAlertRuleData({ templateId: 'release_regression', serviceName: 'shop', metric }).query
+      );
+      expect(query).toContain('sessions = COUNT_DISTINCT(session_id)');
+      expect(query).not.toContain('session_rate');
+    }
+  );
+
+  it('floors JS error releases on recorded sessions while the counts stay extrapolated', () => {
+    const query = getBreachEsqlQuery(
+      buildAlertRuleData({
+        templateId: 'release_regression',
+        serviceName: 'shop',
+        metric: 'js_error_rate',
+      }).query
+    );
+    expect(query).toContain('sessions = SUM(recorded)');
+    expect(query).not.toContain('SUM(recorded / session_rate)');
+    // Sessions that only sent spans, resource timings or web vitals measure neither count.
+    expect(query).toContain(
+      'AND (event_name == "exception" OR event_name == "browser.navigation_timing")'
+    );
+    expect(query).toContain('js_errors = ROUND(SUM(errors / session_rate))');
+    expect(query).toContain('page_loads = ROUND(SUM(loads / session_rate))');
+  });
+
+  it.each([
+    ['lcp', /event_name == "browser\.web_vital" AND .*?== "lcp"/],
+    ['inp', /event_name == "browser\.web_vital" AND .*?== "inp"/],
+    ['cls', /event_name == "browser\.web_vital" AND .*?== "cls"/],
+    ['js_error_rate', /event_name == "exception" OR event_name == "browser\.navigation_timing"/],
+  ] as const)(
+    'dates %s releases from the events it measures and ignores versions below the floor',
+    (metric, measured) => {
+      const query = getBreachEsqlQuery(
+        buildAlertRuleData({ templateId: 'release_regression', serviceName: 'shop', metric }).query
+      );
+      // The 31 day branch aggregates the measured events only, not every log and span.
+      const firstSighting = new RegExp(
+        `\\(WHERE ${measured.source}\\s*\\| STATS first_seen = MIN\\(@timestamp\\), seen = COUNT\\(\\*\\) BY application, environment, app_version\\)`
+      );
+      expect(query).toMatch(firstSighting);
+      // A version with fewer events than the floor is not a release, whether newest or predecessor.
+      expect(query).toContain('sightings = MAX(seen)');
+      expect(query).toMatch(/\| WHERE sightings >= 50 \| EVAL version_key/);
+    }
+  );
+
+  describe.each(groupableTemplates)('template %s', (templateId) => {
     it.each(GROUPING_COMBINATIONS)(
       'produces a valid CreateRuleData and ES|QL for grouping %j',
       (groupBy) => {
@@ -227,7 +321,7 @@ describe('template-specific ES|QL queries', () => {
     expect(rule.query.breach?.segment).toContain('samples >= 25 AND value > 0.08');
   });
 
-  it('builds error_group_spike using #49 identity (type + stacktrace) with optional scoping', () => {
+  it('builds error_group_spike on the fingerprint of the Errors tab, with optional scoping', () => {
     const unscoped = buildAlertRuleData({
       templateId: 'error_group_spike',
       serviceName: 'otel-shop',
@@ -236,12 +330,9 @@ describe('template-specific ES|QL queries', () => {
     expect(unscoped.query.base).toContain(
       'exception_type = COALESCE(TO_STRING(attributes.exception.type), "")'
     );
-    expect(unscoped.query.base).toContain(
-      'exception_stacktrace = COALESCE(TO_STRING(attributes.exception.stacktrace), "")'
-    );
-    expect(unscoped.query.base).toContain(
-      'error_group = SHA256(CONCAT(exception_type, "|", exception_stacktrace))'
-    );
+    expect(unscoped.query.base).toContain('| EVAL error_group = SHA256(CONCAT(COALESCE(');
+    expect(unscoped.query.base).toContain('TO_STRING(`attributes.exception.stacktrace`)');
+    expect(unscoped.query.base).toContain('TO_STRING(`attributes.exception.message`)');
     expect(unscoped.grouping?.fields).toEqual(['application', 'error_group']);
     expect(unscoped.query.breach?.segment).toContain('WHERE value > 15');
 
@@ -249,19 +340,72 @@ describe('template-specific ES|QL queries', () => {
       templateId: 'error_group_spike',
       serviceName: 'otel-shop',
       errorType: 'TypeError',
-      errorGroupId: getErrorGroupId('TypeError', ''),
+      errorGroupId: 'f19b4db68b7b40f5578a948290577ff6da1871ca1832217f77eaea53cb0f3ffa',
     });
     expect(scoped.query.base).toContain('exception_type == "TypeError"');
     expect(scoped.query.base).toContain(
-      '| WHERE error_group == "3f502e923ffbe2dc25e1e666dae5b96c82ac38170cfb6019cda682cdcc339906"'
+      '| WHERE error_group == "f19b4db68b7b40f5578a948290577ff6da1871ca1832217f77eaea53cb0f3ffa"'
     );
     expect(createRuleDataSchema.safeParse(scoped).success).toBe(true);
   });
 
-  it('identifies an error group by a hash, so a long stack trace stays out of the query', () => {
-    const errorGroupId = getErrorGroupId('TypeError', 'at handler (app.js:1:1)\n'.repeat(400));
-    expect(errorGroupId).toMatch(/^[0-9a-f]{64}$/);
-    expect(errorGroupId).not.toContain('app.js');
+  it('prefers nonempty v1 fingerprints before scoping a spike alert to a group', () => {
+    const { base } = buildAlertRuleData({
+      templateId: 'error_group_spike',
+      serviceName: 'otel-shop',
+      errorGroupId: 'a'.repeat(64),
+    }).query;
+
+    expect(base).toMatch(/^SET unmapped_fields = "NULLIFY";/);
+    expect(base).toContain(
+      'stored_fingerprint = CASE(TO_STRING(`attributes.browser.error.fingerprint_version`) == "1" AND TO_STRING(`attributes.browser.error.fingerprint`) != "", TO_STRING(`attributes.browser.error.fingerprint`), NULL)'
+    );
+    expect(base).toContain(
+      'REPLACE(CASE(stored_fingerprint IS NULL, TO_STRING(`attributes.exception.stacktrace`), NULL),'
+    );
+    expect(base).toContain(
+      'REPLACE(CASE(stored_fingerprint IS NULL AND COALESCE(stack_body, "") == "", TO_STRING(`attributes.exception.message`), NULL),'
+    );
+    expect(base).toContain('exception_type, stored_fingerprint, stack_body, no_frames_message');
+    expect(base).toContain('exception_type, stored_fingerprint, stack_outline, no_frames_message');
+    expect(base).toContain(
+      '| EVAL error_group = COALESCE(stored_fingerprint, error_group)\n| WHERE error_group =='
+    );
+  });
+
+  it('keeps scoped error alerts with long page filters valid and editable', () => {
+    const pageUrl = Array.from({ length: 10 }, (_, index) => {
+      const path = `/products/${index}/`.padEnd(320, 'x');
+      return { value: `${path}?ref=shop`, exclude: index === 9 };
+    });
+    const input = {
+      templateId: 'error_group_spike' as const,
+      serviceName: 'otel-shop',
+      errorType: 'TypeError',
+      errorGroupId: 'a'.repeat(64),
+      filters: { pageUrl },
+    };
+    const rule = buildAlertRuleData(input);
+    const parsed = createRuleDataSchema.safeParse(rule);
+    expect(parsed.success ? true : parsed.error.issues).toBe(true);
+    expect(rule.query.base).toContain(
+      'SHA256(filter_page_url) IN ("19cbb59f1d71b11b4f0ea3f60260490de51d983cf526ed6e33257f6ebd4e2a72"'
+    );
+    expect(rule.query.base).toContain(
+      'filter_page_url IS NULL OR NOT SHA256(filter_page_url) IN ("ffade3e5985413464c21c6a55f1cfe468c9d102989cd9a1b04f313d0e5192aef")'
+    );
+    expect(parseAlertRuleQuery(getBreachEsqlQuery(rule.query))).toMatchObject(input);
+  });
+
+  it('applies the frame rules of the Errors tab to the stack trace in the query', () => {
+    const { base } = buildAlertRuleData({
+      templateId: 'error_group_spike',
+      serviceName: 'otel-shop',
+      threshold: 15,
+    }).query;
+    CRASH_FRAME_RULES.browserStack.forEach(({ pattern }) => {
+      expect(base).toContain(pattern.replace(/\\/g, '\\\\'));
+    });
   });
 
   it('builds traffic_drop for sessions and page_loads with 30m lookback and keep_last no_data', () => {
@@ -349,6 +493,24 @@ describe('template-specific ES|QL queries', () => {
     expect(createRuleDataSchema.safeParse(rule).success).toBe(true);
   });
 
+  it.each(['mobile_crash_free_sessions', 'mobile_freeze_rate'] as const)(
+    'selects the documents of %s by the Elastic distro on a mobile OS, not by the SDK name',
+    (templateId) => {
+      const { base } = buildAlertRuleData({
+        templateId,
+        serviceName: 'shop-mobile',
+        freezeKind: 'anr',
+        groupBy: ['version'],
+      }).query;
+
+      // The whole condition, so the selector stays ANDed with the service
+      expect(base).toContain(
+        '| WHERE `resource.attributes.telemetry.distro.name` == "elastic" AND (`resource.attributes.os.name` IN ("Android", "iOS", "iPadOS")) AND COALESCE(`telemetry.sdk.language`, "") != "webjs" AND service.name == "shop-mobile"'
+      );
+      expect(base).not.toContain('telemetry.sdk.name');
+    }
+  );
+
   it('scopes mobile rules and their view to the selected release', () => {
     const rule = buildAlertRuleData({
       templateId: 'mobile_crash_free_sessions',
@@ -356,7 +518,7 @@ describe('template-specific ES|QL queries', () => {
       release: '8.4.0',
     });
     expect(rule.query.base).toContain('service.version == "8.4.0"');
-    expect(rule.query.base).toContain('release=8.4.0');
+    expect(rule.query.base).toContain(releaseInViewUrl('8.4.0'));
     expect(createRuleDataSchema.safeParse(rule).success).toBe(true);
   });
 
@@ -379,9 +541,10 @@ describe('template-specific ES|QL queries', () => {
       environment: 'production',
       groupBy: ['version', 'environment'],
     });
-    expect(rule.query.base).toContain('release=8.4.0');
+    expect(rule.query.base).toContain(releaseInViewUrl('8.4.0'));
     expect(rule.query.base).toContain('environment=production');
-    expect(rule.query.base).not.toContain('"&release="');
+    expect(rule.query.base).not.toContain('REPLACE(REPLACE(version');
+    expect(rule.query.base.match(/mobileFilters=/g)).toHaveLength(1);
     expect(rule.query.base).not.toContain('"&environment="');
 
     const unscoped = buildAlertRuleData({
@@ -389,8 +552,8 @@ describe('template-specific ES|QL queries', () => {
       serviceName: 'shop-mobile',
       groupBy: ['version', 'environment'],
     });
-    expect(unscoped.query.base).toContain('"&release=", REPLACE(');
-    expect(unscoped.query.base).toContain('"&environment=", REPLACE(');
+    expect(unscoped.query.base).toContain('"&mobileFilters=');
+    expect(unscoped.query.base).toContain('"&environment=", URL_ENCODE_COMPONENT(environment)');
   });
 
   it('builds mobile_freeze_rate for Android ANRs and iOS hangs per #67', () => {
@@ -419,6 +582,81 @@ describe('template-specific ES|QL queries', () => {
     expect(hangRule.query.base).toContain('attributes.app.screen.name');
     expect(hangRule.query.breach?.segment).toContain('samples >= 30 AND value > 0.02');
     expect(createRuleDataSchema.safeParse(hangRule).success).toBe(true);
+  });
+});
+
+describe('the view KQL query', () => {
+  const KUERY = 'user_agent.name : "Chrome" and not url.path : "C:\\temp"';
+  const KQL_LINE = `| WHERE KQL(${escapeStringValue(KUERY)})`;
+  // A release rule follows every release of the application, so no view filter narrows it.
+  const WEB_TEMPLATES = groupableTemplates.filter(
+    (templateId) => !templateId.startsWith('mobile_')
+  );
+
+  const withKuery = (
+    templateId: (typeof groupableTemplates)[number],
+    groupBy: readonly AlertGroupByField[] = []
+  ): CreateAlertRuleInput => ({ ...sampleInputFor(templateId, groupBy), kuery: KUERY }) as never;
+
+  it.each(WEB_TEMPLATES)(
+    'narrows the documents of %s right after its base conditions, as the view does',
+    (templateId) => {
+      const { query } = buildAlertRuleData(withKuery(templateId));
+      const lines = query.base.split('\n');
+      const kqlIndex = lines.indexOf(KQL_LINE);
+
+      expect(kqlIndex).toBeGreaterThan(0);
+      expect(lines.filter((line) => line.includes('KQL('))).toHaveLength(1);
+      // Only the application's conditions come before it, so the KQL reads the raw documents.
+      expect(lines.slice(0, kqlIndex).every((line) => !line.startsWith('| EVAL'))).toBe(true);
+      expect(lines[kqlIndex - 1]).toMatch(/^\| WHERE /);
+      expect(validateEsqlQuery(getBreachEsqlQuery(query))).toBeUndefined();
+    }
+  );
+
+  it.each([
+    ['traffic_drop on sessions, from logs and traces', { metric: 'sessions' as const }],
+    ['traffic_drop on page loads', { metric: 'page_loads' as const }],
+    ['traffic_drop grouped by page', { metric: 'sessions' as const, groupBy: ['page' as const] }],
+  ])('keeps a valid query for %s', (_, extra) => {
+    const { query } = buildAlertRuleData({
+      templateId: 'traffic_drop',
+      serviceName: 'otel-shop',
+      kuery: KUERY,
+      ...extra,
+    });
+
+    expect(query.base).toContain(KQL_LINE);
+    expect(validateEsqlQuery(getBreachEsqlQuery(query))).toBeUndefined();
+  });
+
+  it('leaves the query as it was for a blank KQL query', () => {
+    const input = sampleInputFor('js_error_rate');
+
+    expect(buildAlertRuleData({ ...input, kuery: '   ' } as never).query).toEqual(
+      buildAlertRuleData(input).query
+    );
+  });
+
+  it('links to the view with the KQL query, for the rule and for a firing group', () => {
+    const input = { ...sampleInputFor('error_group_spike'), kuery: KUERY } as CreateAlertRuleInput;
+    const baseViewUrl = buildAlertViewUrl(input, { spaceId: 'obs' });
+
+    expect(baseViewUrl.split('?')[0]).toBe('/s/obs/app/digital_experience/otel-shop/errors');
+    expect(Object.fromEntries(searchParamsOf(baseViewUrl))).toMatchObject({ kuery: KUERY });
+
+    const groupUrl = buildAlertGroupViewUrl({
+      serviceName: 'otel-shop',
+      templateId: 'error_group_spike',
+      baseViewUrl,
+      groupValues: { page: '/checkout' },
+      spaceId: 'obs',
+    });
+    expect(Object.fromEntries(searchParamsOf(groupUrl))).toMatchObject({ kuery: KUERY });
+  });
+
+  it('puts no KQL query in the link of a rule without one', () => {
+    expect(buildAlertViewUrl(sampleInputFor('js_error_rate'))).not.toContain('kuery');
   });
 });
 
@@ -453,13 +691,131 @@ describe('grouping cap, view links, tags, and escaping', () => {
       '/app/digital_experience/otel-shop/errors?source=otel'
     );
 
-    expect(
-      buildAlertViewUrl({
+    const mobileUrl = buildAlertViewUrl({
+      templateId: 'mobile_crash_free_sessions',
+      serviceName: 'shop-mobile',
+      osName: 'Android',
+      release: '2.0.0',
+    });
+    expect(mobileUrl.split('?')[0]).toBe('/app/digital_experience/shop-mobile');
+    expect(Object.fromEntries(searchParamsOf(mobileUrl))).toEqual({
+      applicationType: 'mobile',
+      mobileFilters: mobileFiltersParam.encode({
+        os: include('Android'),
+        release: include('2.0.0'),
+      }),
+      source: 'otel',
+    });
+  });
+
+  it("puts a mobile group's release in the view link's filters, with the rule's OS", () => {
+    const rule = buildAlertRuleData({
+      templateId: 'mobile_crash_free_sessions',
+      serviceName: 'shop-mobile',
+      osName: 'Android',
+      groupBy: ['version'],
+    });
+    // The ES|QL writes the release as a quoted rison string, as rison writes `2.0.0`.
+    const [before, after] = qs
+      .stringify({
+        mobileFilters: mobileFiltersParam.encode({
+          os: include('Android'),
+          release: include('2.0.0'),
+        }),
+      })
+      .split('%272.0.0%27');
+
+    expect(rule.query.base).toContain(escapeStringValue(`&${before}`));
+    expect(rule.query.base).toContain(escapeStringValue(after));
+    expect(rule.query.base).toContain(`REPLACE(REPLACE(version, "!", "!!"), "'", "!'")`);
+    // Both CASE branches use one complete mobileFilters param.
+    expect(rule.query.base.match(/mobileFilters=/g)).toHaveLength(2);
+    expect(validateEsqlQuery(getBreachEsqlQuery(rule.query))).toBeUndefined();
+  });
+  it.each([
+    ['group_release', "1.0'beta!"],
+    ['group_release_ group_release__', '2.0.0'],
+  ])(
+    "keeps the rule's OS %p apart from the group's release %p in the view link",
+    (osName, release) => {
+      const { query } = buildAlertRuleData({
         templateId: 'mobile_crash_free_sessions',
         serviceName: 'shop-mobile',
-        osName: 'Android',
-      })
-    ).toBe('/app/digital_experience/shop-mobile?applicationType=mobile&osName=Android&source=otel');
+        osName,
+        groupBy: ['version'],
+      });
+      // The view link the ES|QL writes for a group of `release`
+      const releaseExpr = `URL_ENCODE_COMPONENT(CONCAT("'", REPLACE(REPLACE(version, "!", "!!"), "'", "!'"), "'"))`;
+      const at = query.base.indexOf(releaseExpr);
+      const [, before] = query.base.slice(0, at).match(/("(?:[^"\\]|\\.)*"), $/) ?? [];
+      const [, after] =
+        query.base.slice(at + releaseExpr.length).match(/^, ("(?:[^"\\]|\\.)*")/) ?? [];
+      const risonRelease = `'${release.replace(/!/g, '!!').replace(/'/g, "!'")}'`;
+      const params = new URLSearchParams(
+        `${JSON.parse(before)}${encodeURIComponent(risonRelease)}${JSON.parse(after)}`
+      );
+
+      expect(mobileFiltersParam.read(params.get('mobileFilters') ?? undefined)).toEqual({
+        os: include(osName),
+        release: include(release),
+      });
+    }
+  );
+
+  it("links a mobile group to its release, in the base link's filters", () => {
+    const baseViewUrl = buildAlertViewUrl({
+      templateId: 'mobile_crash_free_sessions',
+      serviceName: 'shop-mobile',
+      osName: 'iOS',
+      release: '1.0.0',
+    });
+
+    const groupUrl = buildAlertGroupViewUrl({
+      serviceName: 'shop-mobile',
+      templateId: 'mobile_crash_free_sessions',
+      baseViewUrl,
+      groupValues: { version: '2.0.0' },
+    });
+
+    expect(
+      mobileFiltersParam.read(searchParamsOf(groupUrl).get('mobileFilters') ?? undefined)
+    ).toEqual({ os: include('iOS'), release: include('2.0.0') });
+    expect(searchParamsOf(groupUrl).has('release')).toBe(false);
+  });
+
+  it("keeps a mobile rule's OS in notification links when the grouped release is too long", () => {
+    const osOnly = { os: include('iOS') };
+    const baseViewUrl = buildAlertViewUrl({
+      templateId: 'mobile_crash_free_sessions',
+      serviceName: 'shop-mobile',
+      osName: 'iOS',
+    });
+    const groupUrl = buildAlertGroupViewUrl({
+      serviceName: 'shop-mobile',
+      templateId: 'mobile_crash_free_sessions',
+      baseViewUrl,
+      groupValues: { version: 'x'.repeat(MAX_RELEASE_LENGTH + 1) },
+    });
+
+    expect(
+      mobileFiltersParam.read(searchParamsOf(groupUrl).get('mobileFilters') ?? undefined)
+    ).toEqual(osOnly);
+  });
+
+  it("keeps a mobile rule's OS in generated alert links when the grouped release is too long", () => {
+    const osOnly = { os: include('iOS') };
+    const rule = buildAlertRuleData({
+      templateId: 'mobile_crash_free_sessions',
+      serviceName: 'shop-mobile',
+      osName: 'iOS',
+      groupBy: ['version'],
+    });
+    const staticFilters = mobileFiltersParam.encode(osOnly);
+    const fallback = `&${qs.stringify({ mobileFilters: staticFilters })}`;
+
+    expect(rule.query.base).toContain(`CASE(LENGTH(version) <= ${MAX_RELEASE_LENGTH}`);
+    expect(rule.query.base).toContain(escapeStringValue(fallback));
+    expect(validateEsqlQuery(getBreachEsqlQuery(rule.query))).toBeUndefined();
   });
 
   it('keeps service names longer than a tag', () => {
@@ -483,8 +839,7 @@ describe('grouping cap, view links, tags, and escaping', () => {
   });
 
   it('URL-encodes the environment and release group values it adds to the view link', () => {
-    const encoded = (column: string) =>
-      `REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(${column}, "%", "%25"), "&", "%26"), "#", "%23"), "\\\\+", "%2B"), "\\\\?", "%3F"), "=", "%3D"), " ", "%20")`;
+    const encoded = (column: string) => `URL_ENCODE_COMPONENT(${column})`;
     const rule = buildAlertRuleData({
       templateId: 'mobile_crash_free_sessions',
       serviceName: 'shop-mobile',
@@ -492,12 +847,14 @@ describe('grouping cap, view links, tags, and escaping', () => {
     });
 
     expect(rule.query.base).toContain(`"&environment=", ${encoded('environment')}`);
-    expect(rule.query.base).toContain(`"&release=", ${encoded('version')}`);
+    expect(rule.query.base).toContain(
+      encoded(`CONCAT("'", REPLACE(REPLACE(version, "!", "!!"), "'", "!'"), "'")`)
+    );
     expect(validateEsqlQuery(getBreachEsqlQuery(rule.query))).toBeUndefined();
   });
 
-  it('includes up to 5 sample_sessions and time range params in every template query', () => {
-    for (const templateId of ALERT_TEMPLATE_IDS) {
+  it('includes up to 5 sample_sessions and time range params in every groupable template query', () => {
+    for (const templateId of groupableTemplates) {
       const rule = buildAlertRuleData(sampleInputFor(templateId));
       expect(rule.query.base).toContain('sample_sessions = VALUES(session_id)');
       expect(rule.query.base).toContain('MV_SLICE(sample_sessions, 0, 4)');

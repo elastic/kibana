@@ -24,3 +24,14 @@ export const NOT_IN_APM_REASON = i18n.translate('xpack.digitalExperience.trace.n
   defaultMessage:
     'APM cannot open this trace, as no service reported a transaction for it, only OpenTelemetry spans.',
 });
+
+/**
+ * Why a trace APM could open is read in Discover instead, where its request was read from a remote
+ * cluster: APM reads this cluster's indices only.
+ */
+export const REMOTE_CLUSTER_REASON = i18n.translate(
+  'xpack.digitalExperience.trace.remoteClusterReason',
+  {
+    defaultMessage: "It was read from a remote cluster, and APM reads this cluster's traces only.",
+  }
+);

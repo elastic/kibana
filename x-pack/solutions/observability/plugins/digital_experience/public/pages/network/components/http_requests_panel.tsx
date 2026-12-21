@@ -13,10 +13,14 @@ import { EmptyCellValue } from '@kbn/shared-ux-column-presets';
 import type { HttpRequestGroup } from '../../../../common/types/network';
 import { useFormatters } from '../../../hooks/use_formatters';
 import { formatDurationMs } from '../../../utils/format_duration';
-import { badgeColumnPreset, metricColumnPreset } from '../../../utils/column_presets';
+import {
+  badgeColumnPreset,
+  metricColumnPreset,
+  textActionColumnPreset,
+} from '../../../utils/column_presets';
 import { DataPanel } from '../../../components/data_panel';
 import { TruncatedUrl } from '../../../components/truncated_url';
-import { RequestTraces } from './request_traces';
+import { requestTraceActions, TRACE_COLUMN_DESCRIPTION } from './request_traces';
 
 const TITLE = i18n.translate('xpack.digitalExperience.network.httpRequests.title', {
   defaultMessage: 'HTTP requests',
@@ -120,15 +124,10 @@ export function HttpRequestsPanel({
       },
     },
     {
+      ...textActionColumnPreset<HttpRequestGroup>(),
       name: TRACE_LABEL,
-      render: ({ slowestRequest, slowestFailedRequest }: HttpRequestGroup) => {
-        return (
-          <RequestTraces
-            slowestRequest={slowestRequest}
-            slowestFailedRequest={slowestFailedRequest}
-          />
-        );
-      },
+      description: TRACE_COLUMN_DESCRIPTION,
+      actions: requestTraceActions<HttpRequestGroup>(),
     },
   ];
 
@@ -147,6 +146,7 @@ export function HttpRequestsPanel({
         items={requests}
         columns={columns}
         rowHeader="url"
+        scrollableInline
         sorting={{ sort: { field: 'count', direction: 'desc' } }}
       />
     </DataPanel>
