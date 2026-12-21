@@ -111,9 +111,9 @@ export const getDetectionBatches = (attachments: AttachmentStateManager): Detect
 
 /**
  * One case of the conversation's batches, for a tool call. `detectionId` names it, in whichever
- * batch holds it; with no id, a case is read only when it is the only one across all batches.
- * Undefined otherwise, and for an id that two cases share (it names no single case): the tools
- * answer `no_case` and read nothing.
+ * batch holds it; when several batches hold the id (a caller sent the same detection again), the
+ * newest one wins. With no id, a case is read only when it is the only one across all batches.
+ * Undefined otherwise: the tools answer `no_case` and read nothing.
  */
 export const getBatchCase = (
   attachments: AttachmentStateManager,
@@ -123,8 +123,7 @@ export const getBatchCase = (
   if (detectionId === undefined) {
     return cases.length === 1 ? cases[0] : undefined;
   }
-  const named = cases.filter(({ detection_id: id }) => id === detectionId);
-  return named.length === 1 ? named[0] : undefined;
+  return cases.findLast(({ detection_id: id }) => id === detectionId);
 };
 
 /**

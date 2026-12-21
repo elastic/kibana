@@ -41,8 +41,8 @@ export type ReadDependenciesInput = z.infer<typeof readDependenciesInputSchema>;
 /**
  * Edges around a name, bounded as the dependency map's neighborhood is (5 hops, 100 edges).
  * It carries the `detection_id` of the case it was read for: `in_topology` is relative to that
- * case's map. `no_case` when the conversation has no such case: no batch, an id outside it or shared
- * by two cases, or no id with several cases.
+ * case's map. `no_case` when the conversation has no such case: no batch, an id outside it, or no id
+ * with several cases.
  */
 export type ReadDependenciesToolResult =
   | {

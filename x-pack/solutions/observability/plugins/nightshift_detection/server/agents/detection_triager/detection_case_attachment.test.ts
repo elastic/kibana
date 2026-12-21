@@ -152,16 +152,23 @@ describe('getBatchCase', () => {
     expect(getBatchCase(attachments, 'detection-2')?.detection_id).toBe('detection-2');
   });
 
-  it('finds nothing for a detection_id that two batches share', () => {
+  it('finds the newest case for a detection_id that two batches share', () => {
+    const older = detectionBatchData([
+      detectionCaseData({ detection_id: 'detection-1', source_id: 'older' }),
+    ]);
+    const newer = detectionBatchData([
+      detectionCaseData({ detection_id: 'detection-1', source_id: 'newer' }),
+    ]);
     const attachments = {
       getActive: () => [
         { id: 'case-1', type: NIGHTSHIFT_DETECTION_CASE_ATTACHMENT_TYPE },
         { id: 'case-2', type: NIGHTSHIFT_DETECTION_CASE_ATTACHMENT_TYPE },
       ],
-      get: () => ({ data: { data: batch } }),
+      get: (id: string) => ({ data: { data: id === 'case-1' ? older : newer } }),
     } as unknown as AttachmentStateManager;
 
-    expect(getBatchCase(attachments, 'detection-1')).toBeUndefined();
+    expect(getBatchCase(attachments, 'detection-1')?.source_id).toBe('newer');
+    expect(getBatchCase(attachments)).toBeUndefined();
   });
 
   it.each([

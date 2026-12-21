@@ -40,7 +40,7 @@ type ReadEvidenceOutcome =
 /**
  * What the tool returns: up to 5 rows of one evidence item, cells cut at 500, as the case's
  * attachment holds them, with the `detection_id` of the case read. `no_case` when the
- * conversation has no such case: no batch, an id outside it or shared by two cases, or no id with several cases.
+ * conversation has no such case: no batch, an id outside it, or no id with several cases.
  */
 export type ReadEvidenceToolResult =
   | (ReadEvidenceOutcome & { detection_id: string })
