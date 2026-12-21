@@ -147,9 +147,20 @@ export class SearchBoostPage {
 
   /** Opens the delete modal of the given rule or profile from its row. */
   async openDelete(table: Locator, name: string) {
-    await this.row(table, name)
-      .getByTestId(/^searchBoostDelete(Rule|Profile)$/)
-      .click();
+    await this.clickRowAction(table, name, /^searchBoostDelete(Rule|Profile)$/);
+  }
+
+  /** Clicks a row action, from the row's "All actions" menu when it isn't shown in the row. */
+  async clickRowAction(table: Locator, name: string, testId: string | RegExp) {
+    const row = this.row(table, name);
+    await row.waitFor();
+    const inlineAction = row.getByTestId(testId);
+    if ((await inlineAction.count()) > 0) {
+      await inlineAction.click();
+      return;
+    }
+    await row.getByRole('button', { name: /^All actions/ }).click();
+    await this.page.getByRole('dialog').getByTestId(testId).click();
   }
 
   /** Closes the toasts, which can cover the actions on the right of a row or flyout. */
@@ -168,12 +179,10 @@ export class SearchBoostPage {
     await this.ruleFlyout.getByTestId('searchBoostRuleFlyoutSave').click();
   }
 
-  /** Opens the edit flyout of the given rule or profile from its row. */
+  /** Opens the edit flyout of the given rule or profile from its row, or its "All actions" menu. */
   async openEdit(table: Locator, name: string) {
     await this.dismissToasts();
-    await this.row(table, name)
-      .getByTestId(/^searchBoostEdit(Rule|Profile)$/)
-      .click();
+    await this.clickRowAction(table, name, /^searchBoostEdit(Rule|Profile)$/);
   }
 
   /**
@@ -213,9 +222,14 @@ export class SearchBoostPage {
     await this.page.getByTestId(`searchBoostRuleFlyoutProfileOption-${profile}`).click();
   }
 
+  /** Opens the overflow menu of a details page's header. */
+  async openHeaderMenu() {
+    await this.page.getByTestId('app-menu-overflow-button').click();
+  }
+
   /** Opens the delete modal from the overflow menu of a details page's header. */
   async openHeaderDelete() {
-    await this.page.getByTestId('app-menu-overflow-button').click();
+    await this.openHeaderMenu();
     await this.page.getByTestId(/^searchBoostDetailsDelete(Rule|Profile)$/).click();
   }
 
