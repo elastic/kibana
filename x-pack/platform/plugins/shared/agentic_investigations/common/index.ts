@@ -190,6 +190,7 @@ export type {
   InvestigationRunFailureStatus,
   InvestigationSeverity,
   InvestigationSeverityCounts,
+  SeverityTierCounts,
   InvestigationSeverityFilterValue,
   InvestigationsSortField,
   InvestigationSubjectResponse,

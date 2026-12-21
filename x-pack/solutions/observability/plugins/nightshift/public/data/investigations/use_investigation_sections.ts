@@ -11,6 +11,7 @@ import type { Severity, SeverityCounts } from '@kbn/nightshift-investigations-pl
 import type {
   InvestigationSeverityCounts,
   InvestigationSummary,
+  SeverityTierCounts,
 } from '@kbn/agentic-investigations-plugin/common';
 import { useStatusSignal } from '@kbn/agentic-investigations-plugin/public';
 import {
@@ -46,8 +47,10 @@ export interface InvestigationSectionState extends FetchInvestigationsResult {
 export interface InvestigationSectionsResult {
   sections: InvestigationSectionState[];
   severityCounts: SeverityCounts;
-  /** How many of those counted investigations did not finish their latest run. */
+  /** How many of those counted investigations did not finish their latest run and recorded nothing. */
   failedSeverityCounts: SeverityCounts;
+  /** How many did not finish their latest run but recorded some output. */
+  incompleteSeverityCounts: SeverityCounts;
   /**
    * Open finished counts with the page time window but without the search query.
    * Tiles use this so a filter that zeros a tier does not treat that tier as never present.
@@ -85,7 +88,7 @@ const tierSection = (severity: Severity) => ({
   severities: [severity],
 });
 
-const toSeverityCounts = (counts: InvestigationSeverityCounts | undefined): SeverityCounts => ({
+const toSeverityCounts = (counts: SeverityTierCounts | undefined): SeverityCounts => ({
   critical: counts?.critical ?? 0,
   high: counts?.high ?? 0,
   medium: counts?.medium ?? 0,
@@ -169,7 +172,8 @@ export const useInvestigationSections = ({
 
   // A running investigation starts at medium and its severity can still change, so it is not
   // counted under a tier until it finishes — same as the sections below. Open-only so tiles,
-  // section lists, and the hero "needs you" / status dot stay aligned.
+  // section lists, and the hero "needs you" / status dot stay aligned. The counts also say how
+  // many of each tier did not finish their latest run, failed or incomplete, for the tile dots.
   const severityCountsQuery = useQuery({
     queryKey: [
       ...NIGHTSHIFT_INVESTIGATIONS_QUERY_KEY,
@@ -181,25 +185,6 @@ export const useInvestigationSections = ({
     enabled: agenticInvestigations != null,
     queryFn: ({ signal }) =>
       fetchSeverityCounts({ ...(query ? { query } : {}), ...severityCountsTimeQuery }, signal),
-    keepPreviousData: true,
-  });
-
-  // The same counts narrowed to investigations whose latest run did not finish, so a tile can mark
-  // a tier that holds one. Like the filtered counts, it follows the search.
-  const failedSeverityCountsQuery = useQuery({
-    queryKey: [
-      ...NIGHTSHIFT_INVESTIGATIONS_QUERY_KEY,
-      'failedSeverityCounts',
-      query,
-      updatedAfter,
-      updatedBefore,
-    ],
-    enabled: agenticInvestigations != null,
-    queryFn: ({ signal }) =>
-      fetchSeverityCounts(
-        { failed: true, ...(query ? { query } : {}), ...severityCountsTimeQuery },
-        signal
-      ),
     keepPreviousData: true,
   });
 
@@ -225,7 +210,6 @@ export const useInvestigationSections = ({
   const { refetch: refetchNotRated } = notRated;
   const { refetch: refetchClosed } = closed;
   const { refetch: refetchSeverityCounts } = severityCountsQuery;
-  const { refetch: refetchFailedSeverityCounts } = failedSeverityCountsQuery;
   const { refetch: refetchUnfilteredSeverityCounts } = unfilteredSeverityCountsQuery;
 
   // An investigation leaving the in-progress section landed in one of the others, so the rest are
@@ -281,7 +265,6 @@ export const useInvestigationSections = ({
     refetchNotRated();
     refetchClosed();
     void refetchSeverityCounts();
-    void refetchFailedSeverityCounts();
     if (hasSearchQuery) {
       void refetchUnfilteredSeverityCounts();
     }
@@ -304,7 +287,6 @@ export const useInvestigationSections = ({
     refetchNotRated,
     refetchClosed,
     refetchSeverityCounts,
-    refetchFailedSeverityCounts,
     refetchUnfilteredSeverityCounts,
   ]);
 
@@ -331,8 +313,13 @@ export const useInvestigationSections = ({
   );
 
   const failedSeverityCounts = useMemo(
-    () => toSeverityCounts(failedSeverityCountsQuery.data),
-    [failedSeverityCountsQuery.data]
+    () => toSeverityCounts(severityCountsQuery.data?.failed),
+    [severityCountsQuery.data?.failed]
+  );
+
+  const incompleteSeverityCounts = useMemo(
+    () => toSeverityCounts(severityCountsQuery.data?.incomplete),
+    [severityCountsQuery.data?.incomplete]
   );
 
   const unfilteredSeverityCounts = useMemo(() => {
@@ -354,17 +341,10 @@ export const useInvestigationSections = ({
       section.refetch();
     }
     void refetchSeverityCounts();
-    void refetchFailedSeverityCounts();
     if (hasSearchQuery) {
       void refetchUnfilteredSeverityCounts();
     }
-  }, [
-    sections,
-    refetchSeverityCounts,
-    refetchFailedSeverityCounts,
-    hasSearchQuery,
-    refetchUnfilteredSeverityCounts,
-  ]);
+  }, [sections, refetchSeverityCounts, hasSearchQuery, refetchUnfilteredSeverityCounts]);
 
   // Status toggles in the investigation flyout run on an isolated QueryClient, so closing a
   // finished investigation would not refresh this page's open/closed lists and counts otherwise.
@@ -374,6 +354,7 @@ export const useInvestigationSections = ({
     sections,
     severityCounts,
     failedSeverityCounts,
+    incompleteSeverityCounts,
     unfilteredSeverityCounts,
     areSeverityCountsLoading: severityCountsQuery.isInitialLoading,
     areUnfilteredSeverityCountsLoading:

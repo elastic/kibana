@@ -73,11 +73,6 @@ export const investigationFiltersSchema = lazySchema(() =>
     severity: multiValued(z.enum([...INVESTIGATION_SEVERITIES, INVESTIGATION_SEVERITY_NONE])),
     /** True: only investigations a worker is running for now (see `in_progress`). False: the rest. */
     in_progress: booleanFilter(),
-    /**
-     * True: only investigations whose latest run did not succeed (see `last_run_status`). False:
-     * the rest. An investigation cannot be both in progress and failed.
-     */
-    failed: booleanFilter(),
     subject_type: multiValued(z.enum(INVESTIGATION_SUBJECT_TYPES)),
     subject_id: multiValued(z.string().min(1).max(MAX_SUBJECT_ID_LENGTH)),
     /** Impacted entity id or name, matched exactly. */
@@ -225,5 +220,15 @@ export interface ListInvestigationsResponse {
   pagination: { total: number; page: number; per_page: number };
 }
 
-/** Filtered investigations per severity. Investigations without a severity are not counted. */
-export type InvestigationSeverityCounts = Record<InvestigationSeverity, number>;
+/** Investigations per severity. */
+export type SeverityTierCounts = Record<InvestigationSeverity, number>;
+
+/**
+ * Filtered investigations per severity. Investigations without a severity are not counted.
+ * `failed` and `incomplete` count, among them, those whose latest run did not succeed, split as
+ * `getInvestigationFailure` reads them.
+ */
+export type InvestigationSeverityCounts = SeverityTierCounts & {
+  failed: SeverityTierCounts;
+  incomplete: SeverityTierCounts;
+};

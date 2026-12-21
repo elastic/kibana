@@ -50,6 +50,13 @@ const getFailedDotTitle = (count: number): string =>
     values: { count },
   });
 
+const getIncompleteDotTitle = (count: number): string =>
+  i18n.translate('xpack.nightshift.investigations.severityTileIncompleteDotTitle', {
+    defaultMessage:
+      '{count, plural, one {# investigation incomplete} other {# investigations incomplete}}',
+    values: { count },
+  });
+
 /**
  * `muted` — tier never present on the unfiltered page (no fill, grey icon).
  * `present` — tier exists unfiltered but has no scroll target right now (keep fill + colour; no hover).
@@ -175,8 +182,10 @@ const getSeverityTileStyles = (
 
 export interface InvestigationSeverityTilesProps {
   severityCounts: SeverityCounts;
-  /** How many of each tier's counted investigations did not finish their latest run. */
+  /** How many of each tier's counted investigations did not finish their latest run and recorded nothing. */
   failedSeverityCounts: SeverityCounts;
+  /** How many did not finish their latest run but recorded some output. */
+  incompleteSeverityCounts: SeverityCounts;
   /** Severities that have at least one open investigation before search/list filters. */
   presentSeverities: ReadonlySet<Severity>;
   /** Severities whose list section is currently rendered (and can be scrolled to). */
@@ -190,6 +199,7 @@ export interface InvestigationSeverityTilesProps {
 export const InvestigationSeverityTiles = ({
   severityCounts,
   failedSeverityCounts,
+  incompleteSeverityCounts,
   presentSeverities,
   scrollableSeverities,
   newCounts,
@@ -219,6 +229,11 @@ export const InvestigationSeverityTiles = ({
         const newCount = newCounts?.[severity] ?? 0;
         const hasNew = !countIsMuted && newCount > 0;
         const failedCount = failedSeverityCounts[severity];
+        const incompleteCount = incompleteSeverityCounts[severity];
+        // One marker per tile, by what needs the user most: new results, then failed runs, then
+        // incomplete ones. The others stay marked in the list.
+        const hasFailed = !hasNew && failedCount > 0;
+        const hasIncomplete = !hasNew && !hasFailed && incompleteCount > 0;
 
         return (
           <EuiFlexItem key={severity} css={isMobile ? styles.mobileTile : undefined}>
@@ -297,7 +312,7 @@ export const InvestigationSeverityTiles = ({
                             {count}
                           </span>
                         </EuiTitle>
-                        {(hasNew || failedCount > 0) && (
+                        {(hasNew || hasFailed || hasIncomplete) && (
                           <span css={styles.markers}>
                             {hasNew && (
                               <span data-test-subj={`nightshiftSeverityTileNew-${severity}`}>
@@ -312,13 +327,22 @@ export const InvestigationSeverityTiles = ({
                                 />
                               </span>
                             )}
-                            {failedCount > 0 && (
+                            {hasFailed && (
                               <EuiIcon
                                 type="dot"
                                 color="danger"
                                 size="s"
                                 title={getFailedDotTitle(failedCount)}
                                 data-test-subj={`nightshiftSeverityTileFailedDot-${severity}`}
+                              />
+                            )}
+                            {hasIncomplete && (
+                              <EuiIcon
+                                type="dot"
+                                color="warning"
+                                size="s"
+                                title={getIncompleteDotTitle(incompleteCount)}
+                                data-test-subj={`nightshiftSeverityTileIncompleteDot-${severity}`}
                               />
                             )}
                           </span>

@@ -38,10 +38,15 @@ import type {
   InvestigationSummary,
   ListInvestigationsQuery,
   ListInvestigationsResponse,
+  SeverityTierCounts,
 } from '../../../common/investigations/investigation';
 import { countPendingProposals } from './count_pending_proposals';
 import { isInvestigationSeverity } from '../../../common/investigations/severity';
 import { isInvestigationTitlePending } from '../../../common/investigations/title';
+import {
+  getInvestigationFailure,
+  type InvestigationFailure,
+} from '../../../common/investigations/run_outcome';
 import type {
   InvestigationSubject,
   InvestigationSubjectKey,
@@ -145,7 +150,7 @@ export class InvestigationsQueryService {
         conversation,
         runState: runStates.get(id),
         subjects: subjects.filter(({ id: docId }) => !removed.has(docId)),
-        impact: impact && !removed.has(impact.id) ? impact : undefined,
+        impact: visibleImpact(impact, removed),
       }),
       ...(pendingProposalCounts && {
         pending_proposal_count: pendingProposalCounts.get(id) ?? 0,
@@ -196,7 +201,7 @@ export class InvestigationsQueryService {
     const spaceId = this.deps.getSpaceId(request);
     const client = await this.deps.getConversationClient(request);
 
-    const { candidates } = await this.findCandidates({
+    const { candidates, runStates } = await this.findCandidates({
       request,
       client,
       spaceId,
@@ -205,11 +210,35 @@ export class InvestigationsQueryService {
       compare: compareConversations('updated_at', 'desc'),
     });
 
-    const counts: InvestigationSeverityCounts = { low: 0, medium: 0, high: 0, critical: 0 };
-    for (const conversation of candidates) {
+    const rated = candidates.flatMap((conversation) => {
       const { severity } = toMetadata(conversation.metadata);
-      if (severity) {
-        counts[severity] += 1;
+      return severity ? [{ conversation, severity }] : [];
+    });
+    const ratedConversations = rated.map(({ conversation }) => conversation);
+    // Without an `in_progress` filter the run states are not read yet, and the split needs them.
+    const states =
+      runStates ??
+      (await this.deps.inProgress.findRunStates(request, spaceId, ratedConversations, {
+        includeDetails: false,
+      }));
+    const failures = await this.readFailures({
+      request,
+      client,
+      spaceId,
+      conversations: ratedConversations,
+      runStates: states,
+    });
+
+    const counts: InvestigationSeverityCounts = {
+      ...emptySeverityTierCounts(),
+      failed: emptySeverityTierCounts(),
+      incomplete: emptySeverityTierCounts(),
+    };
+    for (const { conversation, severity } of rated) {
+      counts[severity] += 1;
+      const failure = failures.get(conversation.id);
+      if (failure) {
+        counts[failure][severity] += 1;
       }
     }
     return counts;
@@ -260,12 +289,11 @@ export class InvestigationsQueryService {
   }
 
   /**
-   * The candidates, narrowed by `in_progress` and `failed` when they are set. Both need workflow
-   * execution reads, so they are resolved once, over the capped candidates only: an investigation
-   * in progress or failed beyond the first {@link MAX_INVESTIGATION_CANDIDATES} is not found, and
-   * the candidates the filters remove are not replaced. The run states are returned so the page
-   * reports the state the filters used. They hold no run details: the page adds those for the
-   * investigations it shows.
+   * The candidates, narrowed by `in_progress` when it is set. That needs workflow execution reads,
+   * so they are resolved once, over the capped candidates only: an investigation in progress
+   * beyond the first {@link MAX_INVESTIGATION_CANDIDATES} is not found, and the candidates the
+   * filter removes are not replaced. The run states are returned so the page reports the state the
+   * filter used. They hold no run details: the page adds those for the investigations it shows.
    */
   private async findCandidates({
     request,
@@ -281,27 +309,83 @@ export class InvestigationsQueryService {
     compare: (a: ConversationSummary, b: ConversationSummary) => number;
   }): Promise<{ candidates: ConversationSummary[]; runStates?: Map<string, RunState> }> {
     const candidates = await this.readCandidates({ spaceId, filters, ...rest });
-    const { in_progress: inProgress, failed } = filters;
-    if (inProgress === undefined && failed === undefined) {
+    const { in_progress: inProgress } = filters;
+    if (inProgress === undefined) {
       return { candidates };
     }
     const runStates = await this.deps.inProgress.findRunStates(request, spaceId, candidates, {
       includeDetails: false,
     });
     return {
-      candidates: candidates.filter(({ id }) => {
-        const state = runStates.get(id);
-        return (
-          (inProgress === undefined || (state?.inProgress ?? false) === inProgress) &&
-          (failed === undefined || (state?.lastUnsuccessfulRun !== undefined) === failed)
-        );
-      }),
+      candidates: candidates.filter(
+        ({ id }) => (runStates.get(id)?.inProgress ?? false) === inProgress
+      ),
       runStates,
     };
   }
 
   /**
-   * Every investigation the caller can read that matches the filters other than `in_progress` and `failed`,
+   * How each conversation whose latest run did not succeed reads. It depends on what the run
+   * recorded, so the impact and pending proposals of those conversations are read once for all of
+   * them, and judged from the summary the list reports, so a count and a row cannot disagree.
+   */
+  private async readFailures({
+    request,
+    client,
+    spaceId,
+    conversations,
+    runStates,
+  }: {
+    request: KibanaRequest;
+    client: ConversationPublicClient;
+    spaceId: string;
+    conversations: ConversationSummary[];
+    runStates: Map<string, RunState>;
+  }): Promise<Map<string, InvestigationFailure>> {
+    const failed = conversations.filter(({ id }) => runStates.get(id)?.lastUnsuccessfulRun);
+    if (failed.length === 0) {
+      return new Map();
+    }
+    const ids = failed.map(({ id }) => id);
+    const [impacts, pendingProposalCounts] = await Promise.all([
+      this.deps.getImpactService().listByConversationIds(ids, spaceId),
+      countPendingProposals({
+        proposals: this.deps.getProposals(),
+        request,
+        conversationIds: ids,
+        spaceId,
+        logger: this.deps.logger,
+      }),
+    ]);
+    const impactByConversation = new Map(impacts.map((impact) => [impact.conversationId, impact]));
+    const removed = await this.findRemovedDocumentIds(
+      client,
+      failed.flatMap((conversation) => {
+        const impact = impactByConversation.get(conversation.id);
+        return impact ? [{ conversation, documentIds: [impact.id] }] : [];
+      })
+    );
+
+    const failures = new Map<string, InvestigationFailure>();
+    for (const conversation of failed) {
+      const failure = getInvestigationFailure({
+        ...toSummary({
+          conversation,
+          runState: runStates.get(conversation.id),
+          subjects: [],
+          impact: visibleImpact(impactByConversation.get(conversation.id), removed),
+        }),
+        pending_proposal_count: pendingProposalCounts?.get(conversation.id),
+      });
+      if (failure) {
+        failures.set(conversation.id, failure);
+      }
+    }
+    return failures;
+  }
+
+  /**
+   * Every investigation the caller can read that matches the filters other than `in_progress`,
    * capped at {@link MAX_INVESTIGATION_CANDIDATES}, the first ones in `compare` order. The cap
    * applies only after the access check and those filters, so investigations the caller cannot
    * read, or that a filter Agent Builder cannot apply drops, never take a candidate slot.
@@ -523,7 +607,7 @@ export class InvestigationsQueryService {
         subjects: (subjectsByConversation.get(conversation.id) ?? []).filter(
           ({ id }) => !removed.has(id)
         ),
-        impact: impact && !removed.has(impact.id) ? impact : undefined,
+        impact: visibleImpact(impact, removed),
       });
       return pendingProposalCounts
         ? { ...summary, pending_proposal_count: pendingProposalCounts.get(conversation.id) ?? 0 }
@@ -641,10 +725,9 @@ const buildSearchFilter = (filters: InvestigationFilters): KueryNode => {
     const closed = nodeBuilder.is('metadata.status', 'closed');
     clauses.push(statuses[0] === 'closed' ? closed : nodeTypes.function.buildNode('not', closed));
   }
-  if (filters.in_progress === true || filters.failed === true) {
-    // Only an open investigation with a recorded workflow execution can be in progress or have a
-    // failed run. The lone wildcard node is an `exists` query; the string '*' would match that
-    // literal value.
+  if (filters.in_progress === true) {
+    // Only an open investigation with a recorded workflow execution can be in progress. The lone
+    // wildcard node is an `exists` query; the string '*' would match that literal value.
     clauses.push(
       nodeTypes.function.buildNode('not', nodeBuilder.is('metadata.status', 'closed')),
       nodeBuilder.is('metadata.workflow_execution_ids', nodeTypes.wildcard.buildNode('*'))
@@ -755,6 +838,19 @@ const optionalTextList = (value: MetadataFieldValue | undefined): string[] | und
     : [];
   return items.length > 0 ? items : undefined;
 };
+
+/** The impact, unless the user removed its attachment from the investigation. */
+const visibleImpact = (
+  impact: Impact | undefined,
+  removed: ReadonlySet<string>
+): Impact | undefined => (impact && !removed.has(impact.id) ? impact : undefined);
+
+const emptySeverityTierCounts = (): SeverityTierCounts => ({
+  low: 0,
+  medium: 0,
+  high: 0,
+  critical: 0,
+});
 
 export const toMetadata = (
   metadata: Record<string, MetadataFieldValue> | undefined

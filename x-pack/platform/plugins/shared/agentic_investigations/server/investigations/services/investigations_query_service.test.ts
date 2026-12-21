@@ -652,48 +652,12 @@ describe('InvestigationsQueryService', () => {
       ]);
     });
 
-    describe('failed filter', () => {
+    describe('failed runs', () => {
       const failedRun: UnsuccessfulRun = {
         status: 'failed',
         executionId: 'exec-1',
         reason: 'boom',
       };
-      const seed = () =>
-        setup({
-          searchResults: [
-            conversation('failed', {
-              created_at: '2026-01-03T00:00:00.000Z',
-              title: DEFAULT_CONVERSATION_TITLE,
-            }),
-            conversation('fine', { created_at: '2026-01-02T00:00:00.000Z' }),
-            conversation('busy', { created_at: '2026-01-01T00:00:00.000Z' }),
-          ],
-          inProgressIds: ['busy'],
-          unsuccessfulRuns: { failed: failedRun },
-        });
-
-      it('returns only the investigations whose latest run did not succeed for failed=true', async () => {
-        const { service, inProgress } = seed();
-
-        const response = await service.list(request, parseQuery({ failed: 'true' }));
-
-        expect(response.pagination.total).toBe(1);
-        expect(response.results).toEqual([
-          expect.objectContaining({
-            id: 'failed',
-            last_run_status: 'failed',
-            failure_reason: 'boom',
-          }),
-        ]);
-        expect(inProgress.findRunStates).toHaveBeenCalledTimes(1);
-        expect(inProgress.findRunStates).toHaveBeenCalledWith(
-          request,
-          SPACE_ID,
-          expect.any(Array),
-          { includeDetails: false }
-        );
-        expect([...inProgress.addRunDetails.mock.calls[0][2].keys()]).toEqual(['failed']);
-      });
 
       it('reads the details of a failed run only for an investigation without a title yet', async () => {
         const { service, inProgress } = setup({
@@ -704,56 +668,16 @@ describe('InvestigationsQueryService', () => {
           unsuccessfulRuns: { untitled: failedRun, titled: failedRun },
         });
 
-        const response = await service.list(request, parseQuery({ failed: 'true' }));
+        const response = await service.list(request, parseQuery({}));
 
         expect([...inProgress.addRunDetails.mock.calls[0][2].keys()]).toEqual(['untitled']);
-        expect(response.results.map(({ id }) => id).sort()).toEqual(['titled', 'untitled']);
-      });
-
-      it('leaves them out for failed=false', async () => {
-        const { service } = seed();
-
-        const response = await service.list(request, parseQuery({ failed: 'false' }));
-
-        expect(response.results.map(({ id }) => id).sort()).toEqual(['busy', 'fine']);
-      });
-
-      it('combines with in_progress', async () => {
-        const { service } = seed();
-
-        const response = await service.list(
-          request,
-          parseQuery({ failed: 'false', in_progress: 'false' })
+        expect(response.results).toContainEqual(
+          expect.objectContaining({
+            id: 'untitled',
+            last_run_status: 'failed',
+            failure_reason: 'boom',
+          })
         );
-
-        expect(response.results.map(({ id }) => id)).toEqual(['fine']);
-      });
-
-      it('narrows the search to open investigations with workflow executions for failed=true', async () => {
-        const { service, client } = seed();
-
-        await service.list(request, parseQuery({ failed: 'true' }));
-
-        const filter = searchFilter(client);
-        expect(filter).toContain('NOT metadata.status: closed');
-        expect(filter).toContain('metadata.workflow_execution_ids: *');
-      });
-
-      it('leaves the failed investigations out of the severity counts for failed=false', async () => {
-        const { service } = setup({
-          searchResults: [
-            conversation('failed', { metadata: { severity: 'medium' } }),
-            conversation('fine', { metadata: { severity: 'medium' } }),
-          ],
-          unsuccessfulRuns: { failed: failedRun },
-        });
-
-        await expect(service.severityCounts(request, { failed: false })).resolves.toEqual({
-          low: 0,
-          medium: 1,
-          high: 0,
-          critical: 0,
-        });
       });
     });
 
@@ -1036,7 +960,7 @@ describe('InvestigationsQueryService', () => {
 
   describe('severityCounts', () => {
     it('counts the filtered investigations per severity, zero-filled', async () => {
-      const { service, inProgress } = setup({
+      const { service } = setup({
         searchResults: [
           conversation('a', { metadata: { severity: 'high' } }),
           conversation('b', { metadata: { severity: 'high' } }),
@@ -1050,8 +974,41 @@ describe('InvestigationsQueryService', () => {
         medium: 0,
         high: 2,
         critical: 0,
+        failed: { low: 0, medium: 0, high: 0, critical: 0 },
+        incomplete: { low: 0, medium: 0, high: 0, critical: 0 },
       });
-      expect(inProgress.findRunStates).not.toHaveBeenCalled();
+    });
+
+    // A failed run reads as incomplete once it recorded output: a summary or an impact here. An
+    // impact the user removed is not output, as the row and the flyout read it.
+    it('counts the failed and incomplete investigations of each tier', async () => {
+      const failedRun: UnsuccessfulRun = { status: 'failed', executionId: 'exec-1' };
+      const { service } = setup({
+        searchResults: [
+          conversation('blank', { metadata: { severity: 'low' } }),
+          conversation('summarized', { metadata: { severity: 'medium', summary: 'Partial' } }),
+          conversation('impacted', { metadata: { severity: 'high' } }),
+          conversation('retracted', { metadata: { severity: 'critical' } }),
+          conversation('fine', { metadata: { severity: 'critical' } }),
+        ],
+        impacts: [impact('impacted'), impact('retracted')],
+        attachmentHolders: [conversation('retracted')],
+        unsuccessfulRuns: {
+          blank: failedRun,
+          summarized: failedRun,
+          impacted: failedRun,
+          retracted: failedRun,
+        },
+      });
+
+      await expect(service.severityCounts(request, {})).resolves.toEqual({
+        low: 1,
+        medium: 1,
+        high: 1,
+        critical: 2,
+        failed: { low: 1, medium: 0, high: 0, critical: 1 },
+        incomplete: { low: 0, medium: 1, high: 1, critical: 0 },
+      });
     });
 
     it('leaves the investigations in progress out of the counts for in_progress=false', async () => {
@@ -1063,7 +1020,7 @@ describe('InvestigationsQueryService', () => {
         inProgressIds: ['busy'],
       });
 
-      await expect(service.severityCounts(request, { in_progress: false })).resolves.toEqual({
+      await expect(service.severityCounts(request, { in_progress: false })).resolves.toMatchObject({
         low: 0,
         medium: 0,
         high: 1,

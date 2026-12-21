@@ -14,6 +14,7 @@ const renderTiles = ({
   isLoading,
   severityCounts = { critical: 2, high: 1, medium: 0, low: 0 },
   failedSeverityCounts = { critical: 0, high: 0, medium: 0, low: 0 },
+  incompleteSeverityCounts = { critical: 0, high: 0, medium: 0, low: 0 },
   presentSeverities = new Set(['critical', 'high'] as const),
   scrollableSeverities = new Set(['critical', 'high'] as const),
   newCounts,
@@ -22,6 +23,7 @@ const renderTiles = ({
   isLoading: boolean;
   severityCounts?: { critical: number; high: number; medium: number; low: number };
   failedSeverityCounts?: { critical: number; high: number; medium: number; low: number };
+  incompleteSeverityCounts?: { critical: number; high: number; medium: number; low: number };
   presentSeverities?: ReadonlySet<'critical' | 'high' | 'medium' | 'low'>;
   scrollableSeverities?: ReadonlySet<'critical' | 'high' | 'medium' | 'low'>;
   newCounts?: { critical: number; high: number; medium: number; low: number };
@@ -32,6 +34,7 @@ const renderTiles = ({
       <InvestigationSeverityTiles
         severityCounts={severityCounts}
         failedSeverityCounts={failedSeverityCounts}
+        incompleteSeverityCounts={incompleteSeverityCounts}
         presentSeverities={presentSeverities}
         scrollableSeverities={scrollableSeverities}
         newCounts={newCounts}
@@ -66,6 +69,24 @@ describe('InvestigationSeverityTiles', () => {
 
     expect(screen.getByTestId('nightshiftSeverityTileFailedDot-critical')).toBeInTheDocument();
     expect(screen.queryByTestId('nightshiftSeverityTileFailedDot-high')).toBeNull();
+  });
+
+  it('shows one dot per tier: new results, then failed, then incomplete', () => {
+    renderTiles({
+      isLoading: false,
+      severityCounts: { critical: 3, high: 2, medium: 0, low: 1 },
+      newCounts: { critical: 1, high: 0, medium: 0, low: 0 },
+      failedSeverityCounts: { critical: 1, high: 1, medium: 0, low: 0 },
+      incompleteSeverityCounts: { critical: 1, high: 1, medium: 0, low: 1 },
+    });
+    const dotsOf = (severity: string) =>
+      ['New', 'FailedDot', 'IncompleteDot'].filter((dot) =>
+        screen.queryByTestId(`nightshiftSeverityTile${dot}-${severity}`)
+      );
+
+    expect(dotsOf('critical')).toEqual(['New']);
+    expect(dotsOf('high')).toEqual(['FailedDot']);
+    expect(dotsOf('low')).toEqual(['IncompleteDot']);
   });
 
   it('keeps a filtered-to-zero tier filled when it was present before the filter', () => {
@@ -125,6 +146,7 @@ describe('InvestigationSeverityTiles', () => {
         <InvestigationSeverityTiles
           severityCounts={{ critical: 2, high: 3, medium: 0, low: 0 }}
           failedSeverityCounts={{ critical: 0, high: 0, medium: 0, low: 0 }}
+          incompleteSeverityCounts={{ critical: 0, high: 0, medium: 0, low: 0 }}
           presentSeverities={new Set(['critical', 'high'])}
           scrollableSeverities={new Set(['critical', 'high'])}
           newCounts={newCounts}

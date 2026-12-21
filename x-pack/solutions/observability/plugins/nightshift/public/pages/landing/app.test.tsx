@@ -179,6 +179,7 @@ function setSections({
     severityCounts,
     // Tests without a search treat filtered and unfiltered counts as the same.
     failedSeverityCounts: { critical: 0, high: 0, medium: 0, low: 0 },
+    incompleteSeverityCounts: { critical: 0, high: 0, medium: 0, low: 0 },
     unfilteredSeverityCounts: severityCounts,
     areSeverityCountsLoading,
     areUnfilteredSeverityCountsLoading: false,

@@ -130,7 +130,14 @@ describe('useInvestigationSections', () => {
     jest.clearAllMocks();
     httpGet.mockImplementation((url: string) => {
       if (String(url).includes('_severity_counts')) {
-        return Promise.resolve({ critical: 3, high: 1, medium: 0, low: 2 });
+        return Promise.resolve({
+          critical: 3,
+          high: 1,
+          medium: 0,
+          low: 2,
+          failed: { critical: 1, high: 0, medium: 0, low: 0 },
+          incomplete: { critical: 0, high: 1, medium: 0, low: 0 },
+        });
       }
       return Promise.resolve({
         results: [],
@@ -208,17 +215,23 @@ describe('useInvestigationSections', () => {
         low: 2,
       })
     );
+    expect(result.current.failedSeverityCounts).toEqual({
+      critical: 1,
+      high: 0,
+      medium: 0,
+      low: 0,
+    });
+    expect(result.current.incompleteSeverityCounts).toEqual({
+      critical: 0,
+      high: 1,
+      medium: 0,
+      low: 0,
+    });
     expect(httpGet).toHaveBeenCalledWith(
       '/internal/investigations/investigations/_severity_counts',
       expect.objectContaining({
         query: { in_progress: false, status: 'open', query: 'checkout' },
         version: '1',
-      })
-    );
-    expect(httpGet).toHaveBeenCalledWith(
-      '/internal/investigations/investigations/_severity_counts',
-      expect.objectContaining({
-        query: { in_progress: false, status: 'open', failed: true, query: 'checkout' },
       })
     );
   });
@@ -263,8 +276,7 @@ describe('useInvestigationSections', () => {
 
     await waitFor(() => expect(result.current.severityCounts.critical).toBe(3));
     expect(result.current.unfilteredSeverityCounts).toEqual(result.current.severityCounts);
-    // The tier counts and the failed tier counts.
-    expect(httpGet).toHaveBeenCalledTimes(2);
+    expect(httpGet).toHaveBeenCalledTimes(1);
   });
 
   it('falls back to filtered counts when the no-search baseline fails', async () => {
@@ -489,6 +501,6 @@ describe('useInvestigationSections', () => {
     expect(refetchBySeverity.low).toHaveBeenCalledTimes(1);
     expect(refetchBySeverity.none).toHaveBeenCalledTimes(1);
     expect(refetchBySeverity.closed).toHaveBeenCalledTimes(1);
-    await waitFor(() => expect(httpGet).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(httpGet).toHaveBeenCalledTimes(1));
   });
 });
