@@ -26,11 +26,13 @@ import { getCoreVitalsComponent } from '@kbn/observability-plugin/public';
 import { ALERT_WEB_VITALS, type AlertWebVital } from '../../../../../common/types/alerts';
 import type { DurationVital, WebVitals } from '../../../../../common/types/applications';
 import { CREATE_ALERT_LABEL, CREATE_SLO_LABEL } from '../../../../labels';
-import { PageFilterNote } from '../../../../components/page_filter_support';
 import { formatDurationMs } from '../../../../utils/format_duration';
 import { useCreateAlert, type OverviewAlertContext } from '../../../alerts/create_alert_context';
 import { useSlos } from '../../../slos/slo_context';
 import { toUxMetrics } from '../utils/to_ux_metrics';
+import { ScopeNote } from '../../../../components/data_panel';
+import { usePageFilterScope } from '../../../../hooks/use_page_filter_scope';
+import { scopeNoteOf, VITALS_URL_TEXT_NOTE } from '../../../../utils/page_filter_notes';
 
 const OTHER_METRICS_TITLE = i18n.translate(
   'xpack.digitalExperience.overview.vitals.otherMetricsTitle',
@@ -108,6 +110,7 @@ export function CoreWebVitalsPanel({
   isLoading: boolean;
   alertContext?: OverviewAlertContext;
 }) {
+  const scopeNote = scopeNoteOf(usePageFilterScope(), { urlText: VITALS_URL_TEXT_NOTE });
   const { canManageRules, openCreateAlert } = useCreateAlert();
   const { canWriteSlos, openCreateSlo } = useSlos();
   const [isAlertMenuOpen, setIsAlertMenuOpen] = useState(false);
@@ -140,10 +143,14 @@ export function CoreWebVitalsPanel({
   return (
     <EuiPanel hasBorder data-test-subj="digitalExperienceOverviewVitals">
       {coreVitals}
-      <PageFilterNote
-        panel="coreWebVitals"
-        data-test-subj="digitalExperienceVitalsPageFilterNote"
-      />
+      {scopeNote && (
+        <>
+          <EuiSpacer size="s" />
+          <ScopeNote data-test-subj="digitalExperienceOverviewVitalsScopeNote">
+            {scopeNote}
+          </ScopeNote>
+        </>
+      )}
       {canManageRules && alertContext && (
         <>
           <EuiSpacer size="s" />

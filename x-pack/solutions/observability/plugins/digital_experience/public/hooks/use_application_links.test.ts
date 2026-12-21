@@ -189,17 +189,12 @@ describe('useApplicationLinks', () => {
     expect(paramsOf(sessionsHref(sessionsQuery))).toMatchObject(query);
   });
 
-  describe('the Overview filters the Sessions list has no facet for', () => {
+  describe('the page filters, which the Sessions list has no facet for', () => {
     const page = { value: '/cart', exclude: false };
-    const device = { value: 'Mobile', exclude: false };
+    const browser = { value: 'Chrome', exclude: false };
 
-    it('carries the page filters, device, query and percentile to Sessions and a session', () => {
-      const filters =
-        encodeOverviewFilters({
-          browser: [{ value: 'Chrome', exclude: false }],
-          pageUrl: [page],
-          device: [device],
-        }) ?? '';
+    it('carries them, the query and the percentile to Sessions and a session', () => {
+      const filters = encodeOverviewFilters({ browser: [browser], pageUrl: [page] }) ?? '';
       mockSearch(`?source=otel&filters=${filters}&kuery=user.id:1&percentile=95`);
       mockRouteQuery({ source: 'otel', filters, kuery: 'user.id:1', percentile: '95' });
 
@@ -208,19 +203,16 @@ describe('useApplicationLinks', () => {
 
       [sessionsHref(), sessionHref('s-1')].forEach((href) => {
         const params = paramsOf(href);
-        // The shared ones are the list's facets, not in `filters` as well.
-        expect(readOverviewFilters(params.filters)).toEqual({ pageUrl: [page], device: [device] });
+        // The shared ones are the list's facets, so they are not in `filters` as well.
+        expect(readOverviewFilters(params.filters)).toEqual({ pageUrl: [page] });
         expect(params.kuery).toBe('user.id:1');
         expect(params.percentile).toBe('95');
-        expect(decodeSessionFacets(params)).toEqual({
-          browser: [{ value: 'Chrome', exclude: false }],
-        });
+        expect(decodeSessionFacets(params)).toEqual({ browser: [browser] });
       });
     });
 
-    it('adds no filters to Sessions without any', () => {
-      const filters =
-        encodeOverviewFilters({ browser: [{ value: 'Chrome', exclude: false }] }) ?? '';
+    it('adds no filters to Sessions without a page filter', () => {
+      const filters = encodeOverviewFilters({ browser: [browser] }) ?? '';
       mockSearch(`?source=otel&filters=${filters}`);
       mockRouteQuery({ source: 'otel', filters });
 
@@ -230,9 +222,9 @@ describe('useApplicationLinks', () => {
     });
 
     it("restores them with the list's facets on the way back to the Overview and the tabs", () => {
-      const sessionFacets = encodeSessionFacets({ browser: [{ value: 'Firefox', exclude: true }] });
-      const filters = encodeOverviewFilters({ pageUrl: [page], device: [device] }) ?? '';
-      mockSearch(`?${new URLSearchParams({ ...sessionFacets, source: 'otel', filters })}`);
+      const facets = encodeSessionFacets({ browser: [{ value: 'Firefox', exclude: true }] });
+      const filters = encodeOverviewFilters({ pageUrl: [page] }) ?? '';
+      mockSearch(`?${new URLSearchParams({ ...facets, source: 'otel', filters })}`);
       mockRouteQuery({ source: 'otel', filters });
 
       const { result } = renderHook(() => useApplicationLinks('shop', 'otel'));
@@ -242,7 +234,6 @@ describe('useApplicationLinks', () => {
         expect(readOverviewFilters(paramsOf(href).filters)).toEqual({
           browser: [{ value: 'Firefox', exclude: true }],
           pageUrl: [page],
-          device: [device],
         })
       );
     });
@@ -283,7 +274,7 @@ describe('useApplicationLinks', () => {
     ).toBe('true');
   });
 
-  it("keeps a mobile application's crash kind and Crashes and Network queries, so their tabs still show them on the way back", () => {
+  it("keeps a mobile application's crash kind and Sessions, Crashes and Network queries, so their tabs still show them on the way back", () => {
     jest
       .mocked(useListQuery)
       .mockReturnValue({ rangeFrom: 'now-15m', rangeTo: 'now', applicationType: 'mobile' });
@@ -292,6 +283,7 @@ describe('useApplicationLinks', () => {
       source: 'otel',
       applicationType: 'mobile',
       crashKind: 'freezes',
+      sessionsKuery: 'maya',
       crashesKuery: 'release : "1.0.0"',
       networkKuery: 'host : "api.example.com"',
     });
@@ -302,6 +294,7 @@ describe('useApplicationLinks', () => {
     [overviewHref, crashesHref, networkHref].forEach((href) => {
       const { searchParams } = new URL(href, 'http://localhost');
       expect(searchParams.get('crashKind')).toBe('freezes');
+      expect(searchParams.get('sessionsKuery')).toBe('maya');
       expect(searchParams.get('crashesKuery')).toBe('release : "1.0.0"');
       expect(searchParams.get('networkKuery')).toBe('host : "api.example.com"');
     });

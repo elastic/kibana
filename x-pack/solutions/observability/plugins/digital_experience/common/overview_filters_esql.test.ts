@@ -134,26 +134,35 @@ describe('overview filters as ES|QL', () => {
   });
 
   describe('esqlPageViewCondition', () => {
-    it('has no condition without a page filter', () => {
+    it('has none without a page filter, which counts every session', () => {
       expect(esqlPageViewCondition({})).toBeUndefined();
       expect(
         esqlPageViewCondition({ browser: [{ value: 'Chrome', exclude: false }] })
       ).toBeUndefined();
     });
 
-    it('is a page load or a route change, which the page route leaves to the logs filter', () => {
-      const condition = esqlPageViewCondition({ pageUrl: [{ value: '/cart', exclude: false }] });
-
-      expect(condition).toContain('browser.navigation_timing');
-      expect(condition).toContain('browser.navigation');
-      expect(condition).toContain('browser.navigation.same_document == true');
-      expect(condition).not.toContain('/cart');
+    it('takes any log for a page route, which is on every log of the page but not on the spans', () => {
+      expect(esqlPageViewCondition({ pageUrl: [{ value: '/cart', exclude: false }] })).toBe(
+        'event_name IS NOT NULL'
+      );
     });
 
-    it('also keeps the views whose URL contains the text', () => {
+    it('takes the page loads of the URL text, which only they carry', () => {
+      const condition = esqlPageViewCondition({
+        pageContains: [{ value: 'checkout', exclude: false }],
+      });
+
+      expect(condition).toMatch(/^event_name == "browser.navigation_timing" AND /);
+      expect(condition).toContain('checkout');
+    });
+
+    it('takes the page loads for both, which the route has narrowed already', () => {
       expect(
-        esqlPageViewCondition({ pageContains: [{ value: 'Cart', exclude: false }] })
-      ).toContain('TO_LOWER(attributes.url.full) LIKE "*cart*"');
+        esqlPageViewCondition({
+          pageUrl: [{ value: '/cart', exclude: false }],
+          pageContains: [{ value: 'checkout', exclude: false }],
+        })
+      ).toMatch(/^event_name == "browser.navigation_timing" AND /);
     });
   });
 });

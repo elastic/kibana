@@ -67,6 +67,8 @@ export interface ApplicationLinks {
    */
   pageErrorsHref: (page: string) => string;
   crashesHref: string;
+  /** The Crashes tab with a specific crash/freeze group flyout open. */
+  crashesGroupHref: (crashGroup: string) => string;
   alertsHref: string;
   scorecardReportHref: string;
   sessionsHref: (sessionsQuery?: SessionsListUrlQuery) => string;
@@ -74,7 +76,8 @@ export interface ApplicationLinks {
   sessionHref: (
     sessionId: string,
     sessionsQuery?: SessionsListUrlQuery,
-    focus?: SessionDetailFocus
+    focus?: SessionDetailFocus,
+    options?: { fromCrash?: string; cluster?: string }
   ) => string;
 }
 
@@ -90,7 +93,7 @@ export const useApplicationLinks = (
   const { query: urlQuery } = useDigitalExperienceParams('/');
   // Every page using these links is an application's, so the route has validated these already.
   const {
-    query: { mobileFilters, compare, crashKind, crashesKuery, networkKuery },
+    query: { mobileFilters, compare, crashKind, sessionsKuery, crashesKuery, networkKuery },
   } = useDigitalExperienceParams('/{serviceName}');
   const { search } = useLocation();
 
@@ -99,32 +102,36 @@ export const useApplicationLinks = (
       application.getUrlForApp(DIGITAL_EXPERIENCE_FEATURE_ID, { path });
     // The tabs of the Overview's family keep all of its filters and query, so they narrow the
     // errors, and they are still there on the way back.
-    // On the Sessions pages the filters they share are their facets, and the others (device and
-    // the page filters) stay in `filters`, which the list ignores, so they carry back.
+    // On the Sessions pages the filters they share are their facets, and the page filters stay in
+    // `filters`, which the list ignores, so they carry back.
     const overviewFilters = readOverviewFilters(urlQuery.filters);
-    const filters = encodeOverviewFilters({
-      ...overviewFilters,
-      ...sessionsFiltersOf(search),
-    });
+    const filters = encodeOverviewFilters({ ...overviewFilters, ...sessionsFiltersOf(search) });
     const tabQuery = {
       ...listQuery,
       ...pick(urlQuery, OVERVIEW_QUERY_KEYS),
       ...(filters ? { filters } : {}),
       // Compare, so it is still on back on the Overview after another tab.
       compare,
-      // The mobile page's filters, its crash kind and its Crashes and Network tabs' queries; the list's
+      // The mobile page's filters, its crash kind and its Sessions, Crashes and Network tabs' queries; the list's
       // `applicationType` gives it the mobile page.
       ...(listQuery.applicationType === APPLICATION_TYPE.mobile
-        ? { [MOBILE_FILTERS_URL_PARAM]: mobileFilters, crashKind, crashesKuery, networkKuery }
+        ? {
+            [MOBILE_FILTERS_URL_PARAM]: mobileFilters,
+            crashKind,
+            sessionsKuery,
+            crashesKuery,
+            networkKuery,
+          }
         : {}),
       source,
     };
     const baseQuery = { ...listQuery, compare, source };
-    // What the Sessions pages carry of the Overview besides their facets: its query and percentile,
-    // and the filters they have no facet for, so a drilldown from Top pages and the way back keep
-    // the page filter.
+    // What a web application's Sessions pages carry of the Overview besides their facets: its query
+    // and percentile, and the page filters they have no facet for, so a drilldown from Top pages
+    // and the way back keep the page filter.
     const carriedFilters = encodeOverviewFilters(pick(overviewFilters, OVERVIEW_ONLY_FILTER_NAMES));
-    const sessionsCarried = {
+    const webSessionsQuery = {
+      ...baseQuery,
       ...pick(urlQuery, OVERVIEW_QUERY_KEYS),
       ...(carriedFilters ? { filters: carriedFilters } : {}),
     };
@@ -182,6 +189,13 @@ export const useApplicationLinks = (
       crashesHref: toHref(
         router.link('/{serviceName}/crashes', { path: { serviceName }, query: tabQuery })
       ),
+      crashesGroupHref: (crashGroup) =>
+        toHref(
+          router.link('/{serviceName}/crashes', {
+            path: { serviceName },
+            query: { ...tabQuery, crashGroup },
+          })
+        ),
       alertsHref: toHref(
         router.link('/{serviceName}/alerts', { path: { serviceName }, query: tabQuery })
       ),
@@ -196,18 +210,23 @@ export const useApplicationLinks = (
         toHref(
           router.link('/{serviceName}/sessions', {
             path: { serviceName },
-            query: { ...baseQuery, ...sessionsCarried, ...withSharedFilters(sessionsQuery) },
+            query:
+              listQuery.applicationType === APPLICATION_TYPE.mobile
+                ? { ...tabQuery, ...sessionsQuery }
+                : { ...webSessionsQuery, ...withSharedFilters(sessionsQuery) },
           })
         ),
-      sessionHref: (sessionId, sessionsQuery, focus) =>
+      sessionHref: (sessionId, sessionsQuery, focus, options) =>
         toHref(
           router.link('/{serviceName}/sessions/{sessionId}', {
             path: { serviceName, sessionId },
             query: {
-              ...baseQuery,
-              ...sessionsCarried,
-              ...withSharedFilters(sessionsQuery),
+              ...(listQuery.applicationType === APPLICATION_TYPE.mobile
+                ? { ...tabQuery, ...sessionsQuery }
+                : { ...webSessionsQuery, ...withSharedFilters(sessionsQuery) }),
               ...(focus ? { focus } : {}),
+              ...(options?.fromCrash ? { fromCrash: options.fromCrash } : {}),
+              ...(options?.cluster ? { cluster: options.cluster } : {}),
             },
           })
         ),
@@ -224,6 +243,7 @@ export const useApplicationLinks = (
     mobileFilters,
     compare,
     crashKind,
+    sessionsKuery,
     crashesKuery,
     networkKuery,
   ]);

@@ -22,7 +22,6 @@ import {
 import { ExperienceScoreInfo } from '../../../../components/experience_info';
 import { ExperienceScore } from '../../../../components/apdex_score';
 import { OpenInDiscoverButton } from '../../../../components/open_in_discover_button';
-import type { PageFilterName } from '../../../../components/page_filter_support';
 import { canSetApdexThreshold } from '../../../../capabilities';
 import { APPLICATION_OVERVIEW_EBT_ELEMENTS } from '../../../../ebt_constants';
 import { useFormatters } from '../../../../hooks/use_formatters';
@@ -41,6 +40,14 @@ import type {
 } from '../../../alerts/create_alert_context';
 import { CreateAlertIconButton } from '../../../alerts/create_alert_icon_button';
 import { ApdexThresholdPopover } from './apdex_threshold_popover';
+import { usePageFilterScope } from '../../../../hooks/use_page_filter_scope';
+import {
+  ERROR_FREE_PAGE_NOTE,
+  ERROR_FREE_URL_TEXT_NOTE,
+  JS_ERRORS_URL_TEXT_NOTE,
+  REQUESTS_NOTE,
+  SESSIONS_PAGE_NOTE,
+} from '../../../../utils/page_filter_notes';
 
 type Kpi = Exclude<
   keyof ApplicationOverviewKpisResponse,
@@ -89,42 +96,6 @@ const NO_SESSIONS_APDEX_HINT = i18n.translate(
   { defaultMessage: 'No sessions in the time range to rate.' }
 );
 
-const NOT_FILTERED_BY_PAGE_LABEL = i18n.translate(
-  'xpack.digitalExperience.overview.kpis.notFilteredByPage',
-  { defaultMessage: 'Not available' }
-);
-
-const HTTP_NOT_FILTERED_BY_PAGE_HINT = i18n.translate(
-  'xpack.digitalExperience.overview.kpis.httpNotFilteredByPage',
-  {
-    defaultMessage:
-      "HTTP requests carry the URL they request, not the page that sent them, so a page filter can't narrow them. Clear it to see the application's requests.",
-  }
-);
-
-const JS_ERRORS_NOT_FILTERED_BY_URL_HINT = i18n.translate(
-  'xpack.digitalExperience.overview.kpis.jsErrorsNotFilteredByUrl',
-  {
-    defaultMessage:
-      "JS errors carry the route of their page but no URL, so URL contains can't narrow them. Filter by page instead.",
-  }
-);
-
-/**
- * The tiles a page filter can't narrow, with what to say in their place: their events don't carry
- * what the filter matches, so a number would be the application's, as if it were the page's.
- */
-const PAGE_FILTER_UNSUPPORTED: Partial<
-  Record<Kpi, { filters: readonly PageFilterName[]; hint: string }>
-> = {
-  failedHttpRequests: {
-    filters: ['pageUrl', 'pageContains'],
-    hint: HTTP_NOT_FILTERED_BY_PAGE_HINT,
-  },
-  requestLatency: { filters: ['pageUrl', 'pageContains'], hint: HTTP_NOT_FILTERED_BY_PAGE_HINT },
-  jsErrors: { filters: ['pageContains'], hint: JS_ERRORS_NOT_FILTERED_BY_URL_HINT },
-};
-
 const apdexTargetLabel = ({ thresholdMs, isDefault }: ApdexThreshold) => {
   const threshold = formatApdexThreshold(thresholdMs);
   return isDefault
@@ -152,12 +123,22 @@ const failedHttpHint = (failedCount: number, count: number) =>
     values: { failedCount, count },
   });
 
-const errorFreeSessionsHint = (sessionsWithErrors: number) =>
-  i18n.translate('xpack.digitalExperience.overview.kpis.errorFreeSessionsTooltip', {
+const ERROR_FREE_UNKNOWN_HINT = i18n.translate(
+  'xpack.digitalExperience.overview.kpis.errorFreeSessionsUnknownTooltip',
+  {
     defaultMessage:
-      'The share of the sessions without a JS error or a failed HTTP request. {sessionsWithErrors, plural, one {# session} other {# sessions}} had one.',
-    values: { sessionsWithErrors },
-  });
+      'The share of the sessions without a JS error or a failed HTTP request. It is not known with URL contains: JS errors carry no URL.',
+  }
+);
+
+const errorFreeSessionsHint = (sessionsWithErrors: number | null) =>
+  sessionsWithErrors === null
+    ? ERROR_FREE_UNKNOWN_HINT
+    : i18n.translate('xpack.digitalExperience.overview.kpis.errorFreeSessionsTooltip', {
+        defaultMessage:
+          'The share of the sessions without a JS error or a failed HTTP request. {sessionsWithErrors, plural, one {# session} other {# sessions}} had one.',
+        values: { sessionsWithErrors },
+      });
 
 type KpiPanel = Pick<
   ComparedKpiPanelProps,
@@ -178,9 +159,12 @@ const kpiPanels = ({
   formatNumber,
   formatDecimal,
   formatKpiPercent,
+  hasUrlText,
 }: {
   percentile: OverviewPercentile;
   counts: KpiCounts;
+  /** URL text is set, which the sessions with an error can't be told for. */
+  hasUrlText: boolean;
   formatNumber: (value: number) => string;
   formatDecimal: (value: number, decimals: number) => string;
   formatKpiPercent: (share: number) => string;
@@ -203,7 +187,7 @@ const kpiPanels = ({
     title: SESSIONS_LABEL,
     tooltip: i18n.translate('xpack.digitalExperience.overview.kpis.sessionsTooltip', {
       defaultMessage:
-        'Sessions with activity in the time range; with a page filter, the sessions that viewed the page. Counts read from single events, as with a query or a page filter, are approximate above a few thousand.',
+        'Sessions with activity in the time range. Counts read from single events, as with a query or a page filter, are approximate above a few thousand.',
     }),
     formatValue: formatNumber,
     changeUnit: 'relative',
@@ -214,7 +198,7 @@ const kpiPanels = ({
     title: i18n.translate('xpack.digitalExperience.overview.kpis.errorFreeSessionsLabel', {
       defaultMessage: 'Error-free sessions',
     }),
-    tooltip: errorFreeSessionsHint(counts.sessionsWithErrors),
+    tooltip: errorFreeSessionsHint(hasUrlText ? null : counts.sessionsWithErrors),
     formatValue: formatKpiPercent,
     changeUnit: 'percentagePoints',
     higherIsBetter: true,
@@ -356,7 +340,6 @@ export function OverviewKpis({
   isLoading,
   alertContext,
   hasPageFilterOrQuery,
-  selectedPageFilters = [],
   onApdexThresholdSaved,
 }: {
   serviceName: string;
@@ -372,8 +355,6 @@ export function OverviewKpis({
   alertContext?: OverviewAlertContext;
   /** A page filter or a KQL query applies, which the Session Apdex of the application ignores. */
   hasPageFilterOrQuery: boolean;
-  /** The page filters with a selection, which some tiles can't apply. */
-  selectedPageFilters?: readonly PageFilterName[];
   /** Called once the Apdex target is saved, to load the figures that depend on it again. */
   onApdexThresholdSaved: () => void;
 }) {
@@ -382,32 +363,48 @@ export function OverviewKpis({
   const canEditThreshold = canSetApdexThreshold(application.capabilities);
   const { formatNumber, formatDecimal, formatKpiPercent } = useFormatters();
   const counts = kpis?.counts ?? NO_COUNTS;
+  const { hasPageFilter, hasUrlText } = usePageFilterScope();
+  /** What a page filter does to a tile, when it doesn't simply narrow it. */
+  const scopeNoteOf = (kpi: string): string | undefined => {
+    switch (kpi) {
+      case 'sessions':
+        return hasPageFilter ? SESSIONS_PAGE_NOTE : undefined;
+      case 'errorFreeSessions':
+        return hasUrlText
+          ? ERROR_FREE_URL_TEXT_NOTE
+          : hasPageFilter
+            ? ERROR_FREE_PAGE_NOTE
+            : undefined;
+      case 'jsErrors':
+        return hasUrlText ? JS_ERRORS_URL_TEXT_NOTE : undefined;
+      case 'failedHttpRequests':
+      case 'requestLatency':
+        return hasPageFilter ? REQUESTS_NOTE : undefined;
+      default:
+        return undefined;
+    }
+  };
   const panels = kpiPanels({
     percentile,
     counts,
     formatNumber,
     formatDecimal,
     formatKpiPercent,
+    hasUrlText,
   });
 
   return (
     <div css={{ containerType: 'inline-size' }}>
       <div css={kpiGridCss(euiTheme.size.m)} data-test-subj="digitalExperienceOverviewKpis">
         {panels.map(({ kpi, ...panel }) => {
-          const unsupported = PAGE_FILTER_UNSUPPORTED[kpi];
-          const isUnfiltered =
-            unsupported?.filters.some((name) => selectedPageFilters.includes(name)) ?? false;
           const apdexThreshold = kpi === 'experienceScore' ? kpis?.apdexThreshold : undefined;
-          const discoverHref =
-            kpi === 'experienceScore' || isUnfiltered ? undefined : discoverHrefs[kpi];
+          const discoverHref = kpi === 'experienceScore' ? undefined : discoverHrefs[kpi];
           const alertPrefill = alertContext ? kpiAlertPrefill(kpi, alertContext) : undefined;
           return (
             <ComparedKpiPanel
               key={kpi}
               {...panel}
-              tooltip={isUnfiltered ? unsupported?.hint : panel.tooltip}
-              emptyLabel={isUnfiltered ? NOT_FILTERED_BY_PAGE_LABEL : panel.emptyLabel}
-              value={isUnfiltered ? undefined : kpis?.[kpi]}
+              value={kpis?.[kpi]}
               infoAction={
                 apdexThreshold && (
                   <ExperienceScoreInfo
@@ -427,15 +424,23 @@ export function OverviewKpis({
                 )
               }
               footer={
-                apdexThreshold &&
-                kpis && (
+                (!apdexThreshold && scopeNoteOf(kpi) && (
+                  <EuiText
+                    size="xs"
+                    color="subdued"
+                    data-test-subj={`${panel['data-test-subj']}ScopeNote`}
+                  >
+                    {scopeNoteOf(kpi)}
+                  </EuiText>
+                )) ||
+                (apdexThreshold && kpis && (
                   <SessionApdexFooter
                     experienceScore={kpis.experienceScore.value}
                     apdexThreshold={apdexThreshold}
                     counts={counts}
                     hasPageFilterOrQuery={hasPageFilterOrQuery}
                   />
-                )
+                ))
               }
               alertAction={
                 alertPrefill && (

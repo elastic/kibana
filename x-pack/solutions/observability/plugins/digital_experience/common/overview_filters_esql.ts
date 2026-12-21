@@ -5,22 +5,20 @@
  * 2.0.
  */
 
-import { OTEL_EVENT_NAME } from '@kbn/apm-types';
 import { Sha256 } from '@kbn/crypto-browser';
+import { OTEL_EVENT_NAME } from '@kbn/apm-types';
 import { escapeStringValue } from '@kbn/esql-utils';
 import { partitionFilterValues } from './filter_values';
 import { matchedFilterValues } from './page_url';
 import {
   OVERVIEW_FILTER_NAMES,
-  PAGE_FILTER_NAMES,
   URL_FILTER_NAMES,
   isFreeTextFilter,
   type OverviewFilterName,
   type OverviewFilters,
 } from './overview_filters';
 import { cleanedValue } from './esql_values';
-import { EVENT_NAVIGATION, EVENT_NAVIGATION_TIMING } from './otel_data';
-import { SOURCE_NAVIGATION_SAME_DOCUMENT_FIELD } from './otel_source_fields';
+import { EVENT_NAVIGATION_TIMING } from './otel_data';
 import {
   FIELD_VALUE_LABELS,
   FILTER_SOURCE_FIELDS,
@@ -157,16 +155,18 @@ export const esqlPageLoadConditions = (filters: OverviewFilters): string[] =>
   URL_FILTER_NAMES.flatMap((name) => filterConditions(name, filters));
 
 /**
- * The condition of the events that are a view of a page, for the page filters that are selected:
- * a page load or an in-app route change, which the page route (applied to the logs already) and
- * the URL text (`esqlPageLoadConditions`) narrow to the page. A session that viewed the page has
- * one; an HTTP request span, a click or an error of the session is not a view, as spans carry the
- * URL they request, not the page's. `undefined` without a page filter.
+ * The condition of the documents that tell a session viewed the page the page filters select, or
+ * `undefined` without a page filter. A page route is on every log of the page, so any log left by
+ * the route's filter (`esqlLogConditions`) is a view of it; the URL text is on the page loads
+ * only, which are then the views. The HTTP request spans carry the URL they request, so a session
+ * with nothing but spans, or with logs of other pages, is not one that viewed the page.
  */
-export const esqlPageViewCondition = (filters: OverviewFilters): string | undefined =>
-  PAGE_FILTER_NAMES.some((name) => isSelected(name, filters))
-    ? [
-        `(${OTEL_EVENT_NAME} == ${escapeStringValue(EVENT_NAVIGATION_TIMING)} OR (${OTEL_EVENT_NAME} == ${escapeStringValue(EVENT_NAVIGATION)} AND ${SOURCE_NAVIGATION_SAME_DOCUMENT_FIELD} == true))`,
-        ...esqlPageLoadConditions(filters),
-      ].join(' AND ')
-    : undefined;
+export const esqlPageViewCondition = (filters: OverviewFilters): string | undefined => {
+  const urlText = esqlPageLoadConditions(filters);
+  if (urlText.length > 0) {
+    return [`${OTEL_EVENT_NAME} == ${escapeStringValue(EVENT_NAVIGATION_TIMING)}`, ...urlText].join(
+      ' AND '
+    );
+  }
+  return esqlLogConditions(filters).length > 0 ? `${OTEL_EVENT_NAME} IS NOT NULL` : undefined;
+};

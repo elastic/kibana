@@ -21,7 +21,6 @@ import { i18n } from '@kbn/i18n';
 import { CORE_WEB_VITAL, CORE_WEB_VITALS } from '../../../../../common/core_web_vitals';
 import type { CoreWebVital } from '../../../../../common/core_web_vitals';
 import { vitalTrendQuery, vitalTrendSummariesQuery } from '../../../../../common/vitals_trend_esql';
-import { usePageFilterNote } from '../../../../components/page_filter_support';
 import { useEnvironment } from '../../../../hooks/use_environment';
 import { useIndices } from '../../../../hooks/use_indices';
 import { useProjectRouting } from '../../../../hooks/use_project_routing';
@@ -33,6 +32,9 @@ import { useTimeRange } from '../../../../hooks/use_time_range';
 import { VITAL_LABELS } from '../../../../utils/web_vitals';
 import type { TrendChartProps } from '../hooks/use_trend_source';
 import { vitalTrendAttributes, vitalTrendConfig } from '../utils/vital_trend_lens';
+import { ScopeNote } from '../../../../components/data_panel';
+import { usePageFilterScope } from '../../../../hooks/use_page_filter_scope';
+import { scopeNoteOf, VITALS_URL_TEXT_NOTE } from '../../../../utils/page_filter_notes';
 
 const VITAL_STORAGE_KEY = 'xpack.digitalExperience.overview.vitalTrend';
 
@@ -74,12 +76,12 @@ const CHART_HEIGHT = 220;
  */
 export function VitalsTrendPanel({ serviceName, source, lastReloadRequestTime }: TrendChartProps) {
   const { lens } = useKibanaServices();
-  const pageFilterNote = usePageFilterNote('vitalsTrend');
   const projectRouting = useProjectRouting();
   const { indices, isLoading: isIndicesLoading } = useIndices();
   const { euiTheme } = useEuiTheme();
   const { environment } = useEnvironment();
   const { filters } = useOverviewFilters();
+  const scopeNote = scopeNoteOf(usePageFilterScope(), { urlText: VITALS_URL_TEXT_NOTE });
   const { kuery } = useOverviewKuery();
   const {
     timeRange: { rangeFrom, rangeTo },
@@ -128,8 +130,13 @@ export function VitalsTrendPanel({ serviceName, source, lastReloadRequestTime }:
               <h2>{TITLE}</h2>
             </EuiTitle>
             <EuiText size="xs" color="subdued">
-              {SUBTITLE} {scope && ESTIMATE} {pageFilterNote}
+              {SUBTITLE} {scope && ESTIMATE}
             </EuiText>
+            {scopeNote && (
+              <ScopeNote data-test-subj="digitalExperienceOverviewVitalTrendScopeNote">
+                {scopeNote}
+              </ScopeNote>
+            )}
           </EuiFlexItem>
           <EuiFlexItem grow={false}>
             <EuiButtonGroup

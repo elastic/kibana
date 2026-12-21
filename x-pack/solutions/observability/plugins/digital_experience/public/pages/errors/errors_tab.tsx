@@ -9,7 +9,7 @@ import React from 'react';
 import { omit } from 'lodash';
 import { EuiFlexItem, EuiSpacer } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import { OVERVIEW_FILTER_NAMES, URL_FILTER_NAMES } from '../../../common/overview_filters';
+import { URL_FILTER_NAMES } from '../../../common/overview_filters';
 import {
   decodeTabFacets,
   ERROR_FILTER_NAMES,
@@ -24,7 +24,6 @@ import { useEnvironment } from '../../hooks/use_environment';
 import { useLastTabOptions } from '../../hooks/use_last_environments';
 import { useOverviewFilters } from '../../hooks/use_overview_filters';
 import { useOverviewKuery } from '../../hooks/use_overview_search';
-import { UnappliedFiltersNote } from '../../components/unapplied_filters_note';
 import { useQueryParam } from '../../hooks/use_query_param';
 import {
   FILTER_LABELS,
@@ -54,19 +53,6 @@ const ERROR_FILTERS: FacetConfig<ErrorFilterName> = {
   elements: { ...FILTER_EBT_ELEMENTS, errorType: ERRORS_EBT_ELEMENTS.ERROR_TYPE_FILTER },
   actions: ERRORS_EBT_ELEMENTS,
 };
-
-/** The filters the Errors tab applies: the exceptions carry the route of their page, no URL. */
-const APPLIED_FILTER_NAMES = OVERVIEW_FILTER_NAMES.filter(
-  (name) => !URL_FILTER_NAMES.some((url) => url === name)
-);
-
-const ERRORS_TAB_LABEL = i18n.translate('xpack.digitalExperience.errors.tabLabel', {
-  defaultMessage: 'Errors',
-});
-
-const URL_FILTER_REASON = i18n.translate('xpack.digitalExperience.errors.urlFilterReason', {
-  defaultMessage: 'errors carry the route of their page but no URL. Filter by page instead.',
-});
 
 export function ErrorsTab({ serviceName }: { serviceName: string }) {
   const {
@@ -100,13 +86,6 @@ export function ErrorsTab({ serviceName }: { serviceName: string }) {
         environments={options?.environments}
         isLoading={isLoading}
         onRefresh={refresh}
-      />
-      <UnappliedFiltersNote
-        tab={ERRORS_TAB_LABEL}
-        filters={filters}
-        appliedFilters={APPLIED_FILTER_NAMES}
-        reason={URL_FILTER_REASON}
-        data-test-subj="digitalExperienceErrorsUnappliedFiltersNote"
       />
       <EuiSpacer size="m" />
       {error ? (

@@ -64,7 +64,8 @@ export const IS_JS_ERROR = `event == ${escapeStringValue(EVENT_EXCEPTION)}`;
  * environment and KQL. The selected filters narrow every document, the page every log (the HTTP
  * request spans carry the URL they request, not the page's route) and the URL text the page loads
  * only, as on the rest of the Overview. Sessions count every event's session, so a session with
- * only clicks counts too.
+ * only clicks counts too, unless a page filter is set: then those that viewed the page
+ * (`esqlPageViewCondition`).
  */
 export const kpisDocuments = (
   filters: OverviewFilters,
@@ -77,6 +78,7 @@ export const kpisDocuments = (
     `event == ${escapeStringValue(EVENT_NAVIGATION_TIMING)}`,
     ...esqlPageLoadConditions(filters),
   ].join(' AND ');
+  const pageView = esqlPageViewCondition(filters);
 
   return [
     `FROM ${indices.telemetryLogs}, ${indices.traces}`,
@@ -92,7 +94,22 @@ export const kpisDocuments = (
        ${HTTP_REQUEST_EVALS}`,
     `| EVAL is_page_load = ${isPageLoad},
        is_failed_request = ${HTTP_REQUEST_CONDITIONS.http_failed_request_count}`,
+    // The spans and the logs of other pages carry sessions that never viewed the page
+    ...(pageView ? [`| EVAL is_page_view = ${pageView}`] : []),
   ];
+};
+
+/**
+ * The ES|QL `STATS` expression of the sessions: the distinct sessions of the documents, or with a
+ * page filter those that viewed the page (`kpisDocuments`'s `is_page_view`). `and` narrows it
+ * further, e.g. to the sessions with an error.
+ */
+export const sessionsStat = (filters: OverviewFilters, and?: string): string => {
+  const conditions = [
+    ...(and ? [`(${and})`] : []),
+    ...(esqlPageViewCondition(filters) ? ['is_page_view'] : []),
+  ];
+  return `COUNT_DISTINCT(session_id)${conditions.length > 0 ? ` WHERE ${conditions.join(' AND ')}` : ''}`;
 };
 
 /** OTel attributes that one of the indices doesn't map read as null instead of failing the query. */
@@ -124,46 +141,20 @@ export const overviewKpisQuery = (
  * The counts of the same documents per session rate. The route adds them up with each standing for
  * `1 / rate` times as many, as a session is sampled in as a whole and keeps its rate: the sessions
  * of a rate are distinct sessions of that rate, and a count over all of them needs the rates apart.
- *
- * With a page filter, the sessions are those that viewed the page (`esqlPageViewCondition`), not
- * every session with an event: the HTTP request spans carry no page, and the URL text narrows page
- * loads only. A session is then counted once as a whole, with an error of any kind it had.
  */
 export const overviewKpiCountsQuery = (
   filters: OverviewFilters,
   indices: DigitalExperienceIndices
 ): ComposerQuery => {
-  const pageView = esqlPageViewCondition(filters);
-  const counts = [
-    'page_loads = COUNT(*) WHERE is_page_load',
-    `js_errors = COUNT(*) WHERE ${IS_JS_ERROR}`,
-    `http_requests = COUNT(*) WHERE ${HTTP_REQUEST_CONDITIONS.http_request_count}`,
-    'failed_http_requests = COUNT(*) WHERE is_failed_request',
-  ];
-  if (pageView) {
-    return withUnmappedAsNull(
-      [
-        ...kpisDocuments(filters, indices),
-        `| STATS ${counts.join(',\n       ')},
-       page_views = COUNT(*) WHERE ${pageView},
-       errors = COUNT(*) WHERE ${IS_JS_ERROR} OR is_failed_request
-       BY session_id, ${SESSION_RATE_COLUMN}`,
-        `| STATS page_loads = SUM(page_loads),
-       js_errors = SUM(js_errors),
-       http_requests = SUM(http_requests),
-       failed_http_requests = SUM(failed_http_requests),
-       sessions = COUNT(*) WHERE session_id IS NOT NULL AND page_views > 0,
-       sessions_with_errors = COUNT(*) WHERE session_id IS NOT NULL AND page_views > 0 AND errors > 0
-       BY ${SESSION_RATE_COLUMN}`,
-      ].join('\n')
-    );
-  }
   return withUnmappedAsNull(
     [
       ...kpisDocuments(filters, indices),
-      `| STATS ${counts.join(',\n       ')},
-       sessions = COUNT_DISTINCT(session_id),
-       sessions_with_errors = COUNT_DISTINCT(session_id) WHERE ${IS_JS_ERROR} OR is_failed_request
+      `| STATS page_loads = COUNT(*) WHERE is_page_load,
+       js_errors = COUNT(*) WHERE ${IS_JS_ERROR},
+       http_requests = COUNT(*) WHERE ${HTTP_REQUEST_CONDITIONS.http_request_count},
+       failed_http_requests = COUNT(*) WHERE is_failed_request,
+       sessions = ${sessionsStat(filters)},
+       sessions_with_errors = ${sessionsStat(filters, `${IS_JS_ERROR} OR is_failed_request`)}
        BY ${SESSION_RATE_COLUMN}`,
     ].join('\n')
   );

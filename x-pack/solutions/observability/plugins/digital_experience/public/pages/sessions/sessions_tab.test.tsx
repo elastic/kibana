@@ -21,6 +21,7 @@ import {
   type SessionsStatus,
   type SessionSummary,
 } from '../../../common/sessions';
+import { encodeOverviewFilters } from '../../../common/overview_filters_param';
 import { useKibanaServices } from '../../hooks/use_kibana_services';
 import { useTimeRange } from '../../hooks/use_time_range';
 import { useDigitalExperienceRouter } from '../../hooks/use_digital_experience_router';
@@ -140,6 +141,7 @@ const listResponse = (overrides: Partial<SessionListResponse> = {}): SessionList
   facets: {
     browsers: [{ key: 'Chrome', count: 8 }],
     os: [{ key: 'macOS', count: 5 }],
+    devices: [{ key: 'Desktop', count: 6 }],
     countries: [{ key: 'NL', count: 3 }],
     appVersions: [{ key: '2.1.0', count: 4 }],
     entryPages: [{ key: '/', count: 9 }],
@@ -561,6 +563,27 @@ describe('SessionsTab', () => {
       'Check the Kibana server logs'
     );
     expect(await screen.findByTestId('digitalExperienceSessionRow-session-1')).toBeInTheDocument();
+  });
+
+  it('says the Overview page filter in the URL does not apply to the list', async () => {
+    respondWith({ sessionsStatus: status({}) });
+    const filters = encodeOverviewFilters({ pageUrl: [{ value: '/cart', exclude: false }] });
+    renderTab({ search: `&filters=${filters}` });
+
+    expect(await screen.findByTestId('digitalExperienceSessionRow-session-1')).toBeInTheDocument();
+    expect(screen.getByTestId('digitalExperienceSessionsUnappliedPageFilters')).toHaveTextContent(
+      'The filter Page set on the Overview does not apply to this tab.'
+    );
+  });
+
+  it('says nothing about page filters without one', async () => {
+    respondWith({ sessionsStatus: status({}) });
+    renderTab();
+
+    expect(await screen.findByTestId('digitalExperienceSessionRow-session-1')).toBeInTheDocument();
+    expect(
+      screen.queryByTestId('digitalExperienceSessionsUnappliedPageFilters')
+    ).not.toBeInTheDocument();
   });
 
   it('warns when sessions are behind, with how far, above the list', async () => {

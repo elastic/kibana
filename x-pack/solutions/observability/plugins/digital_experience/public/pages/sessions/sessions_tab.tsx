@@ -23,10 +23,12 @@ import { FormattedMessage } from '@kbn/i18n-react';
 import { KbnInfoCallout } from '@kbn/ui-callout';
 import { EBT_CLICK_ACTIONS, getEbtProps } from '@kbn/ebt-click';
 import { getDateISORange } from '@kbn/timerange';
+import { OVERVIEW_FILTER_LABELS } from '../../../common/describe_overview_filters';
+import { PAGE_FILTER_NAMES } from '../../../common/overview_filters';
 import { SESSIONS_LOOKBACK_DAYS, type SessionsStatus } from '../../../common/sessions';
 import type { ApplicationSource } from '../../../common/types/applications';
+import { ScopeNote } from '../../components/data_panel';
 import { LoadErrorPrompt } from '../../components/load_error_prompt';
-import { UnappliedFiltersNote } from '../../components/unapplied_filters_note';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS, SESSIONS_EBT_ELEMENTS } from '../../ebt_constants';
 import { useApplicationLinks } from '../../hooks/use_application_links';
 import { useDigitalExperienceParams } from '../../hooks/use_digital_experience_params';
@@ -40,6 +42,7 @@ import { useOverviewFilters } from '../../hooks/use_overview_filters';
 import { useRemoteClustersStatusState } from '../../hooks/use_remote_clusters_status';
 import { useTimeRange, type TimeRange } from '../../hooks/use_time_range';
 import { useVisibleColumns } from '../../hooks/use_visible_columns';
+import { unappliedPageFiltersNote } from '../../utils/page_filter_notes';
 import { EDOT_BROWSER_DOCS_URL } from '../../utils/doc_links';
 import { SessionsFilters } from './components/sessions_filters';
 import { SessionsHistogram } from './components/sessions_histogram';
@@ -327,8 +330,11 @@ function SessionsList({
       refreshSessions();
     }
   }, [rebuilding, lastWriteAt, refreshSessions]);
-  // The Overview's filters the list has no facet for, which stay in the URL for the way back.
+  // The Overview's page filters stay in the URL for the way back, but the list has no facet for them
   const { filters: overviewFilters } = useOverviewFilters();
+  const unappliedPageFilters = PAGE_FILTER_NAMES.filter(
+    (name) => (overviewFilters[name] ?? []).length > 0
+  ).map((name) => OVERVIEW_FILTER_LABELS[name]);
   // Nothing has been fetched before the first request starts.
   const isLoading = loading || (!response && !error);
 
@@ -422,13 +428,11 @@ function SessionsList({
           )
         }
       />
-      <UnappliedFiltersNote
-        tab={SESSIONS_TAB_LABEL}
-        filters={overviewFilters}
-        appliedFilters={[]}
-        reason={UNAPPLIED_FILTERS_REASON}
-        data-test-subj="digitalExperienceSessionsUnappliedFiltersNote"
-      />
+      {unappliedPageFilters.length > 0 && (
+        <ScopeNote data-test-subj="digitalExperienceSessionsUnappliedPageFilters">
+          {unappliedPageFiltersNote(unappliedPageFilters)}
+        </ScopeNote>
+      )}
       <EuiSpacer size="m" />
       <SessionsRetentionErrorCallout status={status} />
       <SessionsRetentionCallout
@@ -483,18 +487,6 @@ function SessionsList({
  * The Sessions tab of an application: sets sessions up when they aren't yet, flags when they need
  * attention, and lists the application's sessions.
  */
-const SESSIONS_TAB_LABEL = i18n.translate('xpack.digitalExperience.sessions.tabLabel', {
-  defaultMessage: 'Sessions',
-});
-
-const UNAPPLIED_FILTERS_REASON = i18n.translate(
-  'xpack.digitalExperience.sessions.unappliedFiltersReason',
-  {
-    defaultMessage:
-      'the list filters by its own facets: use Entry page for the page a session started on. The selection applies again on the Overview.',
-  }
-);
-
 export function SessionsTab({
   serviceName,
   source,

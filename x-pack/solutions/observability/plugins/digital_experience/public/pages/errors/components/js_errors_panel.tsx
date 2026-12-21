@@ -25,7 +25,6 @@ import { ERROR_GROUPS_ROWS } from '../../../../common/top_rows';
 import type { OverviewFilters } from '../../../../common/overview_filters';
 import type { ApplicationErrorsResponse, JsErrorGroup } from '../../../../common/types/errors';
 import { DataPanel } from '../../../components/data_panel';
-import { usePageFilterNote, withNote } from '../../../components/page_filter_support';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS, ERRORS_EBT_ELEMENTS } from '../../../ebt_constants';
 import { useFormatters } from '../../../hooks/use_formatters';
 import type { QueryParamState } from '../../../hooks/use_query_param';
@@ -61,7 +60,7 @@ const SUBTITLE = i18n.translate('xpack.digitalExperience.errors.table.subtitle',
 const sessionSubtitle = (count: number) =>
   i18n.translate('xpack.digitalExperience.errors.table.sessionSubtitle', {
     defaultMessage:
-      '{count, plural, one {# exception} other {# exceptions}} in session summaries, before adjusting for sampling. Groups and stack traces come only from available events.',
+      '{count, plural, one {# exception} other {# exceptions}} in session summaries, extrapolated for sampling. Groups and stack traces come only from available events.',
     values: { count },
   });
 
@@ -175,7 +174,6 @@ const JsErrorsTable = React.memo(function JsErrorsTable({
 }: JsErrorsPanelProps & { setHighlighted: (fingerprint?: string) => void }) {
   const { formatNumber, formatDate, formatKpiPercent } = useFormatters();
   const { canManageRules } = useCreateAlert();
-  const pageFilterNote = usePageFilterNote('topErrors');
   // The fingerprint identifies a group across responses, whose latest stack trace changes.
   const [localFingerprint, setLocalFingerprint] = useState<string>();
   const { value: selectedFingerprint, setValue: setSelectedFingerprint } = selection ?? {
@@ -387,10 +385,7 @@ const JsErrorsTable = React.memo(function JsErrorsTable({
       )}
       <DataPanel
         title={isCompact ? TOP_TITLE : TITLE}
-        subtitle={withNote(
-          isCompact ? compactSubtitle : hasMoreErrors ? TRUNCATED_SUBTITLE : undefined,
-          pageFilterNote
-        )}
+        subtitle={isCompact ? compactSubtitle : hasMoreErrors ? TRUNCATED_SUBTITLE : undefined}
         actions={
           summary ? (
             <EuiText size="xs" color="subdued">

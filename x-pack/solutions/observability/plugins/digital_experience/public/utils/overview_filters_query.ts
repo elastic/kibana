@@ -35,12 +35,12 @@ export const overviewQueryProps = {
 };
 
 /** The filters the Sessions list has too, and so the tabs' links keep. */
-export const SHARED_FILTER_NAMES = ['browser', 'os', 'country', 'appVersion'] as const;
+export const SHARED_FILTER_NAMES = ['browser', 'os', 'device', 'country', 'appVersion'] as const;
 
 /**
- * The Overview's filters the Sessions list has no facet for (device and the page filters). On the
- * Sessions pages they stay in the `filters` param, which the list ignores, so the tabs' links
- * restore them on the way back; the shared ones are the list's facets there.
+ * The Overview's filters the Sessions list has no facet for: the page filters. On the Sessions pages
+ * they stay in the `filters` param, which the list ignores, so the links back restore them; the
+ * shared ones are the list's facets there.
  */
 export const OVERVIEW_ONLY_FILTER_NAMES: readonly OverviewFilterName[] =
   OVERVIEW_FILTER_NAMES.filter((name) => !SHARED_FILTER_NAMES.some((shared) => shared === name));
