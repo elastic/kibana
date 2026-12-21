@@ -45,6 +45,9 @@ import {
   bulkMigrateLegacyActions,
   deleteLegacyActionsForRules,
   migrateLegacyLastRunOutcomeMsg,
+  getReferencedConnectorIds,
+  validateNewRuleKeyConnectorAccess,
+  validateRuleKeyConnectorAccess,
 } from '../../../../rules_client/lib';
 import type { RulesClientContext, BulkOperationError } from '../../../../rules_client/types';
 import { validateScheduleLimit } from '../get_schedule_frequency';
@@ -282,6 +285,22 @@ const bulkEnableRulesWithOCC = async (
                   refresh: false,
                 })
               : undefined;
+
+            const connectorIds = getReferencedConnectorIds(rule.references);
+            if (newApiKeyAttributes) {
+              await validateNewRuleKeyConnectorAccess(context, {
+                connectorIds,
+                keySet: newApiKeyAttributes,
+              });
+            } else if (!rule.attributes.enabled) {
+              // A rule that is already enabled keeps running on its key, so checking it changes nothing.
+              await validateRuleKeyConnectorAccess(context, {
+                connectorIds,
+                apiKey: rule.attributes.apiKey,
+                uiamApiKey: rule.attributes.uiamApiKey,
+                uiamApiKeyExternal: rule.attributes.uiamApiKeyExternal,
+              });
+            }
 
             const updatedAttributes = updateMetaAttributes(context, {
               ...(newApiKeyAttributes

@@ -1052,6 +1052,113 @@ describe('RulesClientFactory', () => {
     expect(rulesClientFactoryParams.eventLog.getClient).not.toHaveBeenCalled();
   });
 
+  describe('rule key connector access', () => {
+    test('gives the rules client the OLS delegate of the security service', async () => {
+      const ols = securityServiceMock.createOls();
+      securityService.authz.ols = ols;
+      const factory = new RulesClientFactory();
+      factory.initialize({ ...rulesClientFactoryParams, securityService });
+
+      await factory.create(mockRouter.createKibanaRequest(), savedObjectsService);
+
+      const constructorCall = jest.requireMock('./rules_client').RulesClient.mock.calls[0][0];
+      expect(constructorCall.ols).toBe(ols);
+    });
+
+    test('gives the rules client a null OLS delegate when OLS is disabled', async () => {
+      securityService.authz.ols = null;
+      const factory = new RulesClientFactory();
+      factory.initialize({ ...rulesClientFactoryParams, securityService });
+
+      await factory.create(mockRouter.createKibanaRequest(), savedObjectsService);
+
+      const constructorCall = jest.requireMock('./rules_client').RulesClient.mock.calls[0][0];
+      expect(constructorCall.ols).toBeNull();
+    });
+
+    test('getActionsClientWithRequest() builds the client for the given request', async () => {
+      const factory = new RulesClientFactory();
+      factory.initialize(rulesClientFactoryParams);
+      const request = mockRouter.createKibanaRequest();
+      const otherRequest = mockRouter.createKibanaRequest();
+      await factory.create(request, savedObjectsService);
+      const constructorCall = jest.requireMock('./rules_client').RulesClient.mock.calls[0][0];
+
+      await constructorCall.getActionsClientWithRequest(otherRequest);
+
+      expect(rulesClientFactoryParams.actions.getActionsClientWithRequest).toHaveBeenCalledWith(
+        otherRequest
+      );
+      expect(
+        rulesClientFactoryParams.actions.getActionsClientWithRequestInSpace
+      ).not.toHaveBeenCalled();
+    });
+
+    test('getActionsClientWithRequest() uses the space with an explicit space', async () => {
+      const factory = new RulesClientFactory();
+      factory.initialize(rulesClientFactoryParams);
+      const request = mockRouter.createKibanaRequest();
+      const otherRequest = mockRouter.createKibanaRequest();
+      savedObjectsService.getScopedClient.mockReturnValue(savedObjectsClient);
+      alertingAuthorizationClientFactory.createForSpace.mockResolvedValue(
+        alertingAuthorization as unknown as AlertingAuthorization
+      );
+      await factory.createWithSpaceId(request, savedObjectsService, asSpaceId('custom-space'));
+      const constructorCall = jest.requireMock('./rules_client').RulesClient.mock.calls[0][0];
+
+      await constructorCall.getActionsClientWithRequest(otherRequest);
+
+      expect(
+        rulesClientFactoryParams.actions.getActionsClientWithRequestInSpace
+      ).toHaveBeenCalledWith(otherRequest, 'custom-space');
+      expect(rulesClientFactoryParams.actions.getActionsClientWithRequest).not.toHaveBeenCalled();
+    });
+
+    const cloneWithRefresh = async (...args: [string, ('wait_for' | boolean)?]) => {
+      const factory = new RulesClientFactory();
+      factory.initialize({
+        ...rulesClientFactoryParams,
+        securityService,
+        securityPluginSetup,
+        securityPluginStart,
+      });
+      securityService.authc.apiKeys.cloneAsInternalUser.mockResolvedValueOnce({
+        id: 'cloned-id',
+        name: 'test-rule-key',
+        api_key: 'cloned-secret',
+        encoded: 'encoded-value',
+      });
+      const apiKeyCredentials = Buffer.from('key-id:key-secret').toString('base64');
+      const request = mockRouter.createKibanaRequest({
+        headers: { authorization: `ApiKey ${apiKeyCredentials}` },
+      });
+      await factory.create(request, savedObjectsService);
+      const constructorCall = jest.requireMock('./rules_client').RulesClient.mock.calls[0][0];
+
+      await constructorCall.cloneAPIKey(...args);
+      return request;
+    };
+
+    test('cloneAPIKey() forwards the refresh to cloneAsInternalUser', async () => {
+      const request = await cloneWithRefresh('test-rule-key', 'wait_for');
+
+      expect(securityService.authc.apiKeys.cloneAsInternalUser).toHaveBeenCalledWith(request, {
+        name: 'test-rule-key',
+        metadata: { managed: true, kibana: { type: 'alerting_rule' } },
+        refresh: 'wait_for',
+      });
+    });
+
+    test('cloneAPIKey() passes no refresh when none is given', async () => {
+      const request = await cloneWithRefresh('test-rule-key');
+
+      expect(securityService.authc.apiKeys.cloneAsInternalUser).toHaveBeenCalledWith(request, {
+        name: 'test-rule-key',
+        metadata: { managed: true, kibana: { type: 'alerting_rule' } },
+      });
+    });
+  });
+
   test('getAuthenticationAPIKey() throws when a UIAM API key is used in a non-serverless environment', async () => {
     const factory = new RulesClientFactory();
     factory.initialize({
