@@ -110,7 +110,7 @@ describe('UiamService', () => {
             enabled: true,
             url: 'https://uiam.service',
             sharedSecret: 'secret',
-            ssl: { certificateAuthorities: '/some/ca/path' },
+            ssl: { ...UIAM_SSL, certificateAuthorities: '/some/ca/path' },
           },
         },
         { serverless: true }
@@ -180,20 +180,46 @@ describe('UiamService', () => {
       ).toThrow('UIAM shared secret is not configured.');
     });
 
-    it('does not create custom dispatcher for `full` verification without custom TLS settings', () => {
-      agentSpy.mockClear();
-      new UiamService(
-        loggingSystemMock.createLogger(),
-        {
-          assertionExpiration: ASSERTION_EXPIRATION,
-          enabled: true,
-          url: 'https://uiam.service',
-          sharedSecret: 'secret',
-          ssl: { verificationMode: 'full' },
-        },
-        { kibanaServerResourceURL: 'https://kibana.test', kibanaVersion: '9.0.0' }
-      );
-      expect(agentSpy).not.toHaveBeenCalled();
+    it.each([
+      ['certificate', { key: UIAM_KEY_PATH }],
+      ['key', { certificate: UIAM_CERTIFICATE_PATH }],
+      ['certificate and key', {}],
+    ])('fails if the UIAM client %s is not configured', (_, ssl) => {
+      expect(
+        () =>
+          new UiamService(
+            loggingSystemMock.createLogger(),
+            {
+              assertionExpiration: ASSERTION_EXPIRATION,
+              enabled: true,
+              url: 'https://uiam.service',
+              sharedSecret: 'secret',
+              ssl: { verificationMode: 'full', ...ssl },
+            },
+            { kibanaServerResourceURL: 'https://kibana.test', kibanaVersion: '9.0.0' }
+          )
+      ).toThrow('UIAM client certificate and key are not configured.');
+    });
+
+    it('fails if the UIAM client certificate cannot sign assertions', () => {
+      expect(
+        () =>
+          new UiamService(
+            loggingSystemMock.createLogger(),
+            {
+              assertionExpiration: ASSERTION_EXPIRATION,
+              enabled: true,
+              url: 'https://uiam.service',
+              sharedSecret: 'secret',
+              ssl: {
+                verificationMode: 'full',
+                certificate: '/path/to/other-cert.pem',
+                key: '/path/to/other-key.pem',
+              },
+            },
+            { kibanaServerResourceURL: 'https://kibana.test', kibanaVersion: '9.0.0' }
+          )
+      ).toThrow('UIAM assertion signer: the certificate file contains no certificates.');
     });
 
     it('creates a custom dispatcher for `full` verification when custom CAs are needed', () => {
@@ -205,7 +231,7 @@ describe('UiamService', () => {
           enabled: true,
           url: 'https://uiam.service',
           sharedSecret: 'secret',
-          ssl: { verificationMode: 'full', certificateAuthorities: '/some/ca/path' },
+          ssl: { ...UIAM_SSL, verificationMode: 'full', certificateAuthorities: '/some/ca/path' },
         },
         { kibanaServerResourceURL: 'https://kibana.test', kibanaVersion: '9.0.0' }
       );
@@ -213,6 +239,8 @@ describe('UiamService', () => {
       expect(agentSpy).toHaveBeenCalledWith({
         connect: {
           ca: ['mocked file content for /some/ca/path'],
+          cert: UIAM_CERTIFICATE,
+          key: UIAM_KEY,
           allowPartialTrustChain: true,
           rejectUnauthorized: true,
         },
@@ -227,6 +255,7 @@ describe('UiamService', () => {
           url: 'https://uiam.service',
           sharedSecret: 'secret',
           ssl: {
+            ...UIAM_SSL,
             verificationMode: 'full',
             certificateAuthorities: ['/some/ca/path-1', '/some/ca/path-2'],
           },
@@ -240,6 +269,8 @@ describe('UiamService', () => {
             'mocked file content for /some/ca/path-1',
             'mocked file content for /some/ca/path-2',
           ],
+          cert: UIAM_CERTIFICATE,
+          key: UIAM_KEY,
           allowPartialTrustChain: true,
           rejectUnauthorized: true,
         },
@@ -255,7 +286,11 @@ describe('UiamService', () => {
           enabled: true,
           url: 'https://uiam.service',
           sharedSecret: 'secret',
-          ssl: { verificationMode: 'certificate', certificateAuthorities: '/some/ca/path' },
+          ssl: {
+            ...UIAM_SSL,
+            verificationMode: 'certificate',
+            certificateAuthorities: '/some/ca/path',
+          },
         },
         { kibanaServerResourceURL: 'https://kibana.test', kibanaVersion: '9.0.0' }
       );
@@ -263,6 +298,8 @@ describe('UiamService', () => {
       expect(agentSpy).toHaveBeenCalledWith({
         connect: {
           ca: ['mocked file content for /some/ca/path'],
+          cert: UIAM_CERTIFICATE,
+          key: UIAM_KEY,
           allowPartialTrustChain: true,
           rejectUnauthorized: true,
           checkServerIdentity: expect.any(Function),
@@ -277,13 +314,15 @@ describe('UiamService', () => {
           enabled: true,
           url: 'https://uiam.service',
           sharedSecret: 'secret',
-          ssl: { verificationMode: 'certificate' },
+          ssl: { ...UIAM_SSL, verificationMode: 'certificate' },
         },
         { kibanaServerResourceURL: 'https://kibana.test', kibanaVersion: '9.0.0' }
       );
       expect(agentSpy).toHaveBeenCalledTimes(1);
       expect(agentSpy).toHaveBeenCalledWith({
         connect: {
+          cert: UIAM_CERTIFICATE,
+          key: UIAM_KEY,
           allowPartialTrustChain: true,
           rejectUnauthorized: true,
           checkServerIdentity: expect.any(Function),
@@ -300,13 +339,18 @@ describe('UiamService', () => {
           enabled: true,
           url: 'https://uiam.service',
           sharedSecret: 'secret',
-          ssl: { verificationMode: 'none' },
+          ssl: { ...UIAM_SSL, verificationMode: 'none' },
         },
         { kibanaServerResourceURL: 'https://kibana.test', kibanaVersion: '9.0.0' }
       );
       expect(agentSpy).toHaveBeenCalledTimes(1);
       expect(agentSpy).toHaveBeenCalledWith({
-        connect: { allowPartialTrustChain: true, rejectUnauthorized: false },
+        connect: {
+          cert: UIAM_CERTIFICATE,
+          key: UIAM_KEY,
+          allowPartialTrustChain: true,
+          rejectUnauthorized: false,
+        },
       });
     });
 
@@ -1283,31 +1327,6 @@ describe('UiamService', () => {
       expect(getErrorStatusCode(error)).toBe(401);
       expect(uiamServiceLogger.error).toHaveBeenCalledTimes(1);
     });
-
-    it('throws without calling UIAM when no client certificate is configured', async () => {
-      await expect(
-        createService({ ssl: {} }).getEphemeralTokenHeaders(createUiamRequest('secret'))
-      ).rejects.toThrow('UIAM assertion signer is not available.');
-      expect(uiamServiceLogger.error).not.toHaveBeenCalled();
-      expect(fetchSpy).not.toHaveBeenCalled();
-    });
-
-    it('logs a certificate that cannot sign assertions and throws without calling UIAM', async () => {
-      const service = createService({
-        ssl: { certificate: '/path/to/other-cert.pem', key: '/path/to/other-key.pem' },
-      });
-
-      expect(uiamServiceLogger.error).toHaveBeenCalledTimes(1);
-      const [[getMessage]] = uiamServiceLogger.error.mock.calls;
-      expect(typeof getMessage === 'function' ? getMessage() : getMessage).toContain(
-        'Failed to create the UIAM assertion signer'
-      );
-
-      await expect(service.getEphemeralTokenHeaders(createUiamRequest('secret'))).rejects.toThrow(
-        'UIAM assertion signer is not available.'
-      );
-      expect(fetchSpy).not.toHaveBeenCalled();
-    });
   });
 
   describe('#grantApiKey', () => {
@@ -1532,7 +1551,7 @@ describe('UiamService', () => {
                 enabled: true,
                 url: 'https://uiam.service',
                 sharedSecret: 'secret',
-                ssl: { certificateAuthorities: '/some/ca/path' },
+                ssl: { ...UIAM_SSL, certificateAuthorities: '/some/ca/path' },
                 unsafe: { grantedApiKeyDefaultExpiration: '4h' },
               },
             },
@@ -1590,7 +1609,14 @@ describe('UiamService', () => {
       new UiamService(
         logger,
         ConfigSchema.validate(
-          { uiam: { enabled: true, url: 'https://uiam.service', sharedSecret: 'secret' } },
+          {
+            uiam: {
+              enabled: true,
+              url: 'https://uiam.service',
+              sharedSecret: 'secret',
+              ssl: UIAM_SSL,
+            },
+          },
           { serverless: true }
         ).uiam,
         {
@@ -1954,7 +1980,7 @@ describe('UiamService', () => {
               enabled: true,
               url: 'https://uiam.service',
               sharedSecret: 'secret',
-              ssl: { certificateAuthorities: '/some/ca/path' },
+              ssl: { ...UIAM_SSL, certificateAuthorities: '/some/ca/path' },
             },
           },
           { serverless: true }
