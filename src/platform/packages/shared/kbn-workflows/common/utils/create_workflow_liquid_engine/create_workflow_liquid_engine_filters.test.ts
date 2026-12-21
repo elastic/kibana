@@ -498,6 +498,28 @@ describe('createWorkflowLiquidEngine — built-in custom filters (B5)', () => {
   });
 
   // -----------------------------------------------------------------------
+  describe('flatten_keys filter', () => {
+    it('joins the path to each leaf with dots', () => {
+      const engine = createWorkflowLiquidEngine({ strictFilters: true });
+      const result = engine.parseAndRenderSync('{{ obj | flatten_keys | json }}', {
+        obj: { session: { user_agents: ['curl'], source_ips: ['10.0.0.1'] } },
+      });
+      expect(JSON.parse(result)).toEqual({
+        'session.user_agents': ['curl'],
+        'session.source_ips': ['10.0.0.1'],
+      });
+    });
+
+    it('lets a template iterate the dotted names', () => {
+      const engine = createWorkflowLiquidEngine({ strictFilters: true });
+      const result = engine.parseAndRenderSync(
+        '{% assign flat = obj | flatten_keys %}{% for c in flat %}{{ c[0] }};{% endfor %}',
+        { obj: { a: { b: 1, c: 2 } } }
+      );
+      expect(result).toBe('a.b;a.c;');
+    });
+  });
+
   // pick
   // -----------------------------------------------------------------------
   describe('pick filter', () => {

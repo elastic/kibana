@@ -177,6 +177,14 @@ export const LIQUID_FILTERS = [
     example: '{{ [1, 2, 3] | first }} => 1',
   },
   {
+    name: 'flatten_keys',
+    description:
+      'Flattens a nested object into one whose keys are the dotted paths to its leaves. Arrays are leaves, so they are kept as they are',
+    insertText: 'flatten_keys',
+    example:
+      '{{ {"session": {"ips": ["10.0.0.1"]}} | flatten_keys | json }} => {"session.ips":["10.0.0.1"]}',
+  },
+  {
     name: 'floor',
     description: 'Rounds a number down to the nearest integer',
     insertText: 'floor',

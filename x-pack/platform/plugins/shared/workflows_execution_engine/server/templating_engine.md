@@ -172,3 +172,19 @@ Filters are applied during rendering and can be chained:
 name: "{{ user.name | upcase }}"
 data: "{{ jsonString | json_parse | json }}"
 ```
+
+#### `flatten_keys`
+
+Flattens a nested object into one whose keys are the dotted paths to its leaves. Use it when a
+name that contains dots was split into nested objects, such as the ES|QL columns of an alert
+(`Esql.session.user_agents`), so each name reads as one entry again. Arrays and empty objects are
+leaves, and a value that is not an object is returned unchanged.
+
+```yaml
+# alert.Esql is { session: { user_agents: ['curl/8'], source_ips: ['10.0.0.1'] } }
+columns: "${{ alert.Esql | flatten_keys }}"
+# => { 'session.user_agents': ['curl/8'], 'session.source_ips': ['10.0.0.1'] }
+```
+
+A path with `__proto__` in it is dropped before the filter runs, and keys that collide when they
+are nested (`a` and `a.b`) cannot be told apart afterwards.

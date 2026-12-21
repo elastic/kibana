@@ -11,6 +11,7 @@ import type { SafeLiquidEngine, SafeLiquidEngineOptions } from '@kbn/liquid-engi
 import { createSafeLiquidEngine } from '@kbn/liquid-engine';
 import { registerDigestFilters } from './digest';
 import { registerJwtFilters } from './jwt';
+import { flattenObjectKeys } from '../flatten_object_keys/flatten_object_keys';
 import { pickObjectFields } from '../pick_object_fields/pick_object_fields';
 
 /**
@@ -159,6 +160,10 @@ export const registerWorkflowLiquidFilters = (engine: SafeLiquidEngine): void =>
       paths.filter((path): path is string => typeof path === 'string')
     );
   });
+
+  // Flattens a nested object into one whose keys are the dotted paths to its leaves, so a name
+  // that was split on its dots (`{ session: { ips } }`) reads as one entry again (`session.ips`).
+  engine.registerFilter('flatten_keys', (value: unknown): unknown => flattenObjectKeys(value));
 
   // Splits an array into consecutive groups of at most `size` items, so a `foreach` can
   // iterate batches instead of single items

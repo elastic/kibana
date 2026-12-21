@@ -50,6 +50,7 @@ describe('liquid_completions', () => {
       expect(filterNames).toContain('hmac_sha1');
       expect(filterNames).toContain('hmac_sha256');
       expect(filterNames).toContain('hmac_sha512');
+      expect(filterNames).toContain('flatten_keys');
     });
 
     it('should have proper structure for each filter', () => {
