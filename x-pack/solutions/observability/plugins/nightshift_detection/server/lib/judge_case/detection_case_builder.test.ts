@@ -256,6 +256,56 @@ describe('DetectionCaseBuilder', () => {
       expect(runEvidenceMock).toHaveBeenCalledTimes(2);
     });
 
+    it('builds the cases that map and lists the others with why, when only some map', async () => {
+      const { builder, request } = setup();
+
+      const batch = await builder.buildBatch({
+        request,
+        spaceId: 'default',
+        detections: [
+          checkoutAt('mapped', '2026-11-13T10:01:00.000Z'),
+          detection({ detection_id: 'unknown', rule_uuid: 'unknown-rule' }),
+        ],
+      });
+
+      expect(batch.cases.map(({ detection_id: id }) => id)).toEqual(['mapped']);
+      expect(batch.unmapped).toEqual([{ detection_id: 'unknown', reason: 'rule_not_found' }]);
+    });
+
+    it('keeps each case on its own signal when the unmapped detection comes first', async () => {
+      const { builder, request } = setup();
+
+      const batch = await builder.buildBatch({
+        request,
+        spaceId: 'default',
+        detections: [
+          detection({ detection_id: 'unknown', rule_uuid: 'unknown-rule' }),
+          checkoutAt('checkout', '2026-11-13T10:01:00.000Z'),
+          paymentAt('payment', '2026-11-13T10:05:00.000Z'),
+        ],
+      });
+
+      expect(
+        batch.cases.map(({ detection_id: id, case: { signal } }) => [id, signal.title])
+      ).toEqual([
+        ['checkout', 'Checkout errors'],
+        ['payment', 'Payment errors'],
+      ]);
+      expect(batch.unmapped).toEqual([{ detection_id: 'unknown', reason: 'rule_not_found' }]);
+    });
+
+    it('leaves `unmapped` out when every detection maps', async () => {
+      const { builder, request } = setup();
+
+      const batch = await builder.buildBatch({
+        request,
+        spaceId: 'default',
+        detections: [checkoutAt('mapped', '2026-11-13T10:01:00.000Z')],
+      });
+
+      expect(batch).not.toHaveProperty('unmapped');
+    });
+
     it.each([
       ['no detection', []],
       [

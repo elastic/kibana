@@ -84,6 +84,11 @@ describe('detection case attachment', () => {
         }))
       ),
     ],
+    ['an empty detection_id', JSON.stringify({ ...DETECTION, detection_id: '' })],
+    [
+      'a detection_id over 128 characters',
+      JSON.stringify({ ...DETECTION, detection_id: 'x'.repeat(129) }),
+    ],
   ])('refuses %s without building a case', async (_name, origin) => {
     const { buildBatch, resolve } = setup();
 

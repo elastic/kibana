@@ -58,6 +58,17 @@ export interface DetectionCaseData {
  */
 export interface DetectionBatchData {
   cases: DetectionCaseData[];
+  /** The detections that map to no signal, so have no case, with why. Absent when all mapped. */
+  unmapped?: UnmappedCase[];
+}
+
+/** The longest `reason` an unmapped detection keeps; the attachment's schema bounds it the same. */
+export const UNMAPPED_REASON_MAX_LENGTH = 1_024;
+
+/** A detection of the batch that got no case. */
+export interface UnmappedCase {
+  detection_id: string;
+  reason: string;
 }
 
 type Neighborhood = Awaited<ReturnType<IDependencyMap['neighborhoodOf']>>;
@@ -149,7 +160,9 @@ export class DetectionCaseBuilder {
    * join scoring relates to an earlier signal of the batch is a `join` case: each such signal is
    * a candidate event of one member, ranked and limited by the same join decision the engine uses.
    * Its candidate's event id is that case's `detection_id`. Rejects a duplicate `detection_id` and
-   * more than the cap before any query runs, and a detection that maps to no signal.
+   * more than the cap before any query runs. A detection that maps to no signal gets no case and
+   * is listed in `unmapped` with its reason, so one bad detection does not cost the others;
+   * rejects only when none maps.
    */
   public async buildBatch({
     request,
@@ -177,18 +190,25 @@ export class DetectionCaseBuilder {
       );
     }
 
-    const planned = await this.asAccount({
+    const { planned, unmapped } = await this.asAccount({
       request,
       spaceId,
       fn: (scope) => this.planBatch({ scope, spaceId, detections }),
     });
+    if (unmapped.length > 0) {
+      this.logger.warn(
+        `Detection case batch skipped ${unmapped.length} unmapped detection(s): ${unmapped
+          .map(({ detection_id: id, reason }) => `${id} (${reason})`)
+          .join(', ')}`
+      );
+    }
     // One reader for the batch: a join case's E2 is an earlier case's E1, read once, and the
     // query cap covers the whole batch.
     const reader = createEvidenceReader({
       esClient: this.elasticsearch.client.asScoped(request).asCurrentUser,
     });
     const cases = await Promise.all(planned.map((plan) => this.readCase({ reader, ...plan })));
-    return { cases };
+    return unmapped.length > 0 ? { cases, unmapped } : { cases };
   }
 
   /** The dependency map around a name in a source's map, as `lookup_service_topology` returns it. */
@@ -217,7 +237,10 @@ export class DetectionCaseBuilder {
     });
   }
 
-  /** The signal of each detection, in the detections' order; a detection with none fails the call. */
+  /**
+   * The detections that map to a signal, in the detections' order, and those that do not, with
+   * why. Rejects when none maps, with the reason of the first.
+   */
   private async mapDetections({
     scope,
     spaceId,
@@ -226,7 +249,7 @@ export class DetectionCaseBuilder {
     scope: AccountScopeContainer;
     spaceId: string;
     detections: CaseDetection[];
-  }): Promise<MappedDetection[]> {
+  }): Promise<{ mapped: MappedDetection[]; unmapped: UnmappedCase[] }> {
     const knowledge = scope.get(KnowledgeIndicators);
     const sourceIds = [...new Set(detections.map(({ source_id: sourceId }) => sourceId))];
     const [knowledgeIndicators, features] = await Promise.all([
@@ -240,17 +263,27 @@ export class DetectionCaseBuilder {
       spaceId,
       cpsEnabled: this.cps?.getCpsEnabled() ?? false,
     });
-    const [firstUnmapped] = unmapped;
-    if (firstUnmapped) {
+    const skipped = unmapped.map(({ detection_id: detectionId, reason, note }): UnmappedCase => ({
+      detection_id: detectionId,
+      reason: (note ?? reason ?? 'unmapped').slice(0, UNMAPPED_REASON_MAX_LENGTH),
+    }));
+    const [firstSkipped] = skipped;
+    if (firstSkipped && signals.length === 0) {
       throw new EngineHttpError(
         getDetectionNotMappedMessage({
-          detectionId: firstUnmapped.detection_id,
-          reason: firstUnmapped.note ?? firstUnmapped.reason ?? 'unmapped',
+          detectionId: firstSkipped.detection_id,
+          reason: firstSkipped.reason,
         }),
         400
       );
     }
-    return detections.map((detection, index) => ({ detection, signal: signals[index] }));
+    // The signals keep the order of the detections that mapped, ids being unique in a batch.
+    const skippedIds = new Set(skipped.map(({ detection_id: id }) => id));
+    const mappedDetections = detections.filter(({ detection_id: id }) => !skippedIds.has(id));
+    return {
+      mapped: mappedDetections.map((detection, index) => ({ detection, signal: signals[index] })),
+      unmapped: skipped,
+    };
   }
 
   /**
@@ -265,8 +298,8 @@ export class DetectionCaseBuilder {
     scope: AccountScopeContainer;
     spaceId: string;
     detections: CaseDetection[];
-  }): Promise<PlannedCase[]> {
-    const mapped = await this.mapDetections({ scope, spaceId, detections });
+  }): Promise<{ planned: PlannedCase[]; unmapped: UnmappedCase[] }> {
+    const { mapped, unmapped } = await this.mapDetections({ scope, spaceId, detections });
     const ordered = [...mapped].sort(
       (a, b) =>
         a.signal.data.bucket_end - b.signal.data.bucket_end ||
@@ -279,7 +312,7 @@ export class DetectionCaseBuilder {
       logger: this.logger,
     });
 
-    return Promise.all(
+    const planned = await Promise.all(
       ordered.map(async (entry, index): Promise<PlannedCase> => {
         const earlier = ordered.slice(0, index);
         const signal = toJoinSignal(entry.signal, nodes);
@@ -300,6 +333,7 @@ export class DetectionCaseBuilder {
         };
       })
     );
+    return { planned, unmapped };
   }
 
   /** The case of one mapped detection, with the rows of its found evidence. */

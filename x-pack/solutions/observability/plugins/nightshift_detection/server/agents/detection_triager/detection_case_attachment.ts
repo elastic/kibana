@@ -20,6 +20,7 @@ import {
   getTriagerBatchOutputSchema,
 } from '../../../common/detection_triager_answer';
 import { getInvalidCaseOriginMessage } from '../../lib/error_messages';
+import { UNMAPPED_REASON_MAX_LENGTH } from '../../lib/judge_case/detection_case_builder';
 import type {
   DetectionBatchData,
   DetectionCaseBuilder,
@@ -67,7 +68,18 @@ const caseDetectionsSchema = lazySchema(() =>
 
 const detectionBatchDataSchema = lazySchema(() =>
   z
-    .object({ cases: z.array(detectionCaseDataSchema).min(1).max(TRIAGER_BATCH_MAX) })
+    .object({
+      cases: z.array(detectionCaseDataSchema).min(1).max(TRIAGER_BATCH_MAX),
+      unmapped: z
+        .array(
+          z.object({
+            detection_id: z.string().min(1).max(TRIAGER_ANSWER_LIMITS.event_id_max_length),
+            reason: z.string().max(UNMAPPED_REASON_MAX_LENGTH),
+          })
+        )
+        .max(TRIAGER_BATCH_MAX)
+        .optional(),
+    })
     .refine(({ cases }) => new Set(cases.map(({ detection_id: id }) => id)).size === cases.length, {
       message: 'two cases share a detection_id',
     })

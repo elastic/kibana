@@ -13,6 +13,7 @@ import type { Feature, QueryLink } from '@kbn/significant-events-schema';
 import type { DetectionSignal } from '../../../common/detection_signal';
 import type { CaseDetection, UnmappedDetection } from '../../../common/detection_case';
 import { MINUTE_MS } from '../../../common/time';
+import { getErrorMessage } from '../errors/get_error_message';
 import { wrapReading } from '../signals/wrap_reading';
 import { compileEvidenceQuery } from '../strategies/known_failures/compile_known_failure_query';
 import { resolveEntity } from '../strategies/known_failures/resolve_entity';
@@ -155,7 +156,7 @@ function compileEvidence(
   try {
     return { esql: compileEvidenceQuery(range) };
   } catch (error) {
-    return { error: error instanceof Error ? error.message : String(error) };
+    return { error: getErrorMessage(error) };
   }
 }
 

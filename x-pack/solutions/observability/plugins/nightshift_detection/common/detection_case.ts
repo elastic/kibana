@@ -6,8 +6,8 @@
  */
 
 import { detectionSchema } from '@kbn/significant-events-schema';
-import { lazySchema } from '@kbn/zod/v4';
-import type { z } from '@kbn/zod/v4';
+import { lazySchema, z } from '@kbn/zod/v4';
+import { TRIAGER_ANSWER_LIMITS } from './detection_triager_answer';
 
 /**
  * The conversation attachment the triager reads its cases from. A caller adds it by reference: the
@@ -19,10 +19,13 @@ export const NIGHTSHIFT_DETECTION_CASE_ATTACHMENT_TYPE =
 
 /**
  * A significant-events detection as stored in `.significant_events-detections` (what Discovery
- * reads), without the fields derived at read time.
+ * reads), without the fields derived at read time. Its `detection_id` is bounded as the case data
+ * and the answer schema bound it, so an id the triager could not echo back fails before any query runs.
  */
 export const caseDetectionSchema = lazySchema(() =>
-  detectionSchema.omit({ processed: true, skip: true })
+  detectionSchema.omit({ processed: true, skip: true }).extend({
+    detection_id: z.string().min(1).max(TRIAGER_ANSWER_LIMITS.event_id_max_length),
+  })
 );
 
 export type CaseDetection = z.infer<typeof caseDetectionSchema>;
