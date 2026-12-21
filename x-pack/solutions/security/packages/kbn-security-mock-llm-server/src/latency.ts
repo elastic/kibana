@@ -45,3 +45,19 @@ export const sampleLatencyMs = (
   const sample = Math.exp(mu + sigma * sampleStandardNormal(random));
   return Math.round(Math.min(sample, maxMs ?? p95Ms * 4));
 };
+
+// Share of the delay spent before the first streamed chunk; the rest is spread over the gaps after it.
+const TIME_TO_FIRST_CHUNK_SHARE = 0.3;
+
+/** Splits a response delay into the wait before the first chunk and the wait between chunks. */
+export const splitStreamDelay = (
+  delayMs: number,
+  chunkCount: number
+): { firstChunkDelayMs: number; chunkDelayMs: number } => {
+  const gaps = chunkCount - 1;
+  if (gaps <= 0) {
+    return { firstChunkDelayMs: delayMs, chunkDelayMs: 0 };
+  }
+  const firstChunkDelayMs = Math.round(delayMs * TIME_TO_FIRST_CHUNK_SHARE);
+  return { firstChunkDelayMs, chunkDelayMs: Math.round((delayMs - firstChunkDelayMs) / gaps) };
+};

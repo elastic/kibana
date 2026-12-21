@@ -27,6 +27,7 @@ import {
   createInternalError,
   createNonInteractiveConfig,
   isAgentBuilderError,
+  isThread,
   normalizeInteractive,
 } from '@kbn/agent-builder-common';
 import type { InteractivityConfig } from '@kbn/agent-builder-common';
@@ -344,8 +345,27 @@ export const createRunner = (deps: CreateRunnerDeps): InternalRunner => {
     const skillsStore = createSkillsStore({ skills: [] });
     const skillLoads = createSkillLoadLog();
 
+    let parentConversation: Conversation | undefined;
+
+    if (isThread(conversation)) {
+      const conversationClient = await runnerDeps.conversationService.getScopedClientAsUser({
+        request,
+        user: owner && { ...owner, isAdmin: false },
+        runAs: runAs?.serviceAccountId,
+      });
+
+      try {
+        parentConversation = await conversationClient.get(conversation.parent_conversation.id);
+      } catch (error) {
+        runnerDeps.logger.warn(
+          `Could not read the parent of thread ${conversation.id}: ${error.message}`
+        );
+      }
+    }
+
     const attachmentStateManager = createAttachmentStateManager(conversation?.attachments ?? [], {
       getTypeDefinition: runnerDeps.attachmentsService.getTypeDefinition,
+      parentConversationAttachments: parentConversation?.attachments,
     });
 
     const stateManager = createConversationStateManager(conversation);
