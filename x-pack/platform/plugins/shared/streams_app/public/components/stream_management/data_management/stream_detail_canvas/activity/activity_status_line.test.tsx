@@ -131,6 +131,25 @@ describe('ActivityStatusLine', () => {
       expect(lineText()).toBe(expected);
     });
 
+    it('opens the tooltip by keyboard focus, and is only focusable with a reason', async () => {
+      const { unmount } = renderLine(
+        ACTIVITY_STATUS.somethingWentWrong,
+        ACTIVITY_LINE_VARIANT.dot,
+        ERROR
+      );
+
+      act(() => {
+        screen.getByTestId(TEST_ID).focus();
+      });
+
+      expect(await screen.findByText('Elasticsearch is unavailable (unavailable)')).toBeTruthy();
+
+      unmount();
+      renderLine(ACTIVITY_STATUS.somethingWentWrong, ACTIVITY_LINE_VARIANT.dot);
+
+      expect(screen.getByTestId(TEST_ID).hasAttribute('tabindex')).toBe(false);
+    });
+
     it('shows the reason and the code in a tooltip', async () => {
       renderLine(ACTIVITY_STATUS.somethingWentWrong, ACTIVITY_LINE_VARIANT.dot, ERROR);
 

@@ -106,7 +106,13 @@ export const ActivityStatusLine = ({
     const text =
       variant === ACTIVITY_LINE_VARIANT.compact ? COMPACT_FAILED_TEXT : LABELS.somethingWentWrong;
     const line = (
-      <EuiText size="xs" color="danger" data-test-subj={dataTestSubj}>
+      <EuiText
+        size="xs"
+        color="danger"
+        // With a reason, the text anchors a tooltip, so it takes focus to open it by keyboard.
+        tabIndex={error ? 0 : undefined}
+        data-test-subj={dataTestSubj}
+      >
         {text}
       </EuiText>
     );
