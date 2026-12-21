@@ -41,6 +41,7 @@ const mockResolveRunRequest = jest.fn(
   })
 );
 jest.mock('./lib/resolve_run_request', () => ({
+  ...jest.requireActual('./lib/resolve_run_request'),
   resolveRunRequest: (args: { starterRequest: KibanaRequest }) => mockResolveRunRequest(args),
 }));
 
@@ -76,7 +77,7 @@ jest.mock('./concurrency/concurrency_manager', () => ({
   })),
 }));
 
-const workflow: WorkflowExecutionEngineModel = {
+const workflow = {
   id: 'wf-1',
   name: 'Workflow',
   enabled: true,
@@ -89,7 +90,7 @@ const workflow: WorkflowExecutionEngineModel = {
   },
   yaml: 'name: Workflow',
   isTestRun: false,
-};
+} satisfies WorkflowExecutionEngineModel;
 
 describe('starter and run requests', () => {
   let pluginStart: Awaited<ReturnType<WorkflowsExecutionEnginePlugin['start']>>;

@@ -19,6 +19,19 @@ export interface RunRequests {
   effectiveIdentity?: WorkflowEffectiveIdentity;
 }
 
+/** Rejects reserved user `run_as` modes that this Kibana version cannot execute yet. */
+export const assertRunAsModeSupported = (
+  workflow: Pick<WorkflowExecutionEngineModel, 'definition'>
+): void => {
+  const runAs = workflow.definition?.settings?.run_as;
+  const mode = runAs ? findRunAsMode(runAs) : undefined;
+  if (mode) {
+    throw Boom.badRequest(
+      `Workflow run_as mode "${mode}" is not supported by this Kibana version.`
+    );
+  }
+};
+
 /** Resolves who started a run, and which credential and identity it runs with. */
 export const resolveRunRequest = async ({
   starterRequest,
@@ -29,13 +42,8 @@ export const resolveRunRequest = async ({
   workflow: WorkflowExecutionEngineModel;
   inheritedIdentity?: WorkflowEffectiveIdentity;
 }): Promise<RunRequests> => {
+  assertRunAsModeSupported(workflow);
   const runAs = workflow.definition?.settings?.run_as;
-  const mode = runAs ? findRunAsMode(runAs) : undefined;
-  if (mode) {
-    throw Boom.badRequest(
-      `Workflow run_as mode "${mode}" is not supported by this Kibana version.`
-    );
-  }
   const effectiveIdentity: WorkflowEffectiveIdentity | undefined =
     inheritedIdentity ?? (runAs ? { type: 'service_account', id: runAs } : undefined);
   // A service account run mints its credential when it runs, so it is started with the starter's.

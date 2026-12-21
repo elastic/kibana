@@ -139,7 +139,7 @@ async function runWorkflowWithRequest({
   const isDebugRun =
     (execution.context?.debug as { enabled?: boolean } | undefined)?.enabled === true;
   const requiredPermission =
-    (execution.isTestRun && execution.isEphemeral !== false) || isDebugRun ? 'edit' : 'execute';
+    execution.isTestRun && (execution.isEphemeral !== false || isDebugRun) ? 'edit' : 'execute';
   if (
     currentWorkflow &&
     !(await hasExecutionAccess(currentWorkflow, execution, fakeRequest, dependencies.coreStart, {
