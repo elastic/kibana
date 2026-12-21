@@ -129,10 +129,22 @@ export const IdiraIdentity: ConnectorSpec = {
       isTool: true,
       scope: 'read',
       description:
-        'Get one Identity user by unique ID: Name (user name), DisplayName, Mail, MobileNumber, State (locked, enabled or expired), CreateDate, LastModifiedDate and LastPasswordChangeDate. Use searchUsers first to turn the user name or email an alert carries into the ID. Needs the User Management right.',
+        'Get one Identity user by unique ID: Uuid, Name (user name), DisplayName, Mail, MobileNumber, State (None for an enabled user, Disabled for a disabled one), CreateDate, LastModifiedDate and LastPasswordChangeDate. Use searchUsers first to turn the user name or email an alert carries into the ID. Needs the User Management right.',
       input: UserIdInputSchema,
-      handler: async (ctx, input: UserIdInput) =>
-        identityPost(ctx, '/CDirectoryService/GetUser', { data: { ID: input.userId } }),
+      handler: async (ctx, input: UserIdInput) => {
+        const user = await identityPost<Record<string, unknown>>(
+          ctx,
+          '/CDirectoryService/GetUser',
+          {
+            data: { ID: input.userId },
+          }
+        );
+        // Identity answers an unknown ID with success and a null Result.
+        if (!user?.Uuid) {
+          throw new Error(`Idira Identity user ${input.userId} not found`);
+        }
+        return user;
+      },
     },
 
     searchUsers: {
@@ -157,7 +169,7 @@ export const IdiraIdentity: ConnectorSpec = {
       isTool: true,
       scope: 'read',
       description:
-        'Whether an Identity user account is locked (the lock lockUser sets), to confirm that lockUser or unlockUser took effect. Returns userId and locked. A disabled account is not a locked one: read State with getUser.',
+        'Whether an Identity user account is locked (the lock lockUser sets), to confirm that lockUser or unlockUser took effect. Returns userId and locked. A disabled account is not a locked one: read State with getUser. State does not show a lock.',
       input: UserIdInputSchema,
       handler: async (ctx, input: UserIdInput) => {
         const result = await identityPost<boolean | string>(ctx, '/UserMgmt/IsUserCloudLocked', {
@@ -172,7 +184,7 @@ export const IdiraIdentity: ConnectorSpec = {
       isTool: false,
       scope: 'destroy',
       description:
-        'Sign an Identity user out of every application and portal: all of the user’s sessions and cookies are deleted and the user must sign in again. The fastest way to cut off a session that may be stolen. It does not stop a new sign-in: add disableUser or lockUser for that. Returns userId and closed: true.',
+        'Sign an Identity user out of every application and portal: all of the user’s sessions and cookies are deleted and the user must sign in again. The fastest way to cut off a session that may be stolen. It does not stop a new sign-in: add disableUser or lockUser for that. Identity answers success for an ID that does not exist, so closed: true does not prove the user exists: read the user with getUser first. Returns userId and closed: true.',
       input: UserIdInputSchema,
       handler: async (ctx, input: UserIdInput) => {
         await identityPost(ctx, '/UserMgmt/SignOutEverywhere', { params: { id: input.userId } });
@@ -185,7 +197,7 @@ export const IdiraIdentity: ConnectorSpec = {
       isTool: false,
       scope: 'destroy',
       description:
-        'Disable an Identity user account so it cannot sign in, to contain a compromised or offboarded identity. Existing sessions are not ended: run closeUserSessions too. A service user cannot change its own state. Returns userId and enabled: false. Reverse with enableUser.',
+        'Disable an Identity user account so it cannot sign in, to contain a compromised or offboarded identity. Existing sessions are not ended: run closeUserSessions too. Do not disable the service user the connector signs in with: the call succeeds and the connector loses access. Returns userId and enabled: false. Reverse with enableUser.',
       input: UserIdInputSchema,
       handler: async (ctx, input: UserIdInput) => setUserState(ctx, input.userId, false),
     },
@@ -240,7 +252,7 @@ export const IdiraIdentity: ConnectorSpec = {
       isTool: false,
       scope: 'destroy',
       description:
-        'Add an Identity user to a role. Adding the user to a restricted role, one that a sign-in policy blocks, stops future sign-ins without disabling the account. Returns userId and roleId. Needs the Role Management right. Reverse with removeUserFromRole.',
+        'Add an Identity user to a role. Adding the user to a restricted role, one that a sign-in policy blocks, stops future sign-ins without disabling the account. Identity answers success for a user ID that does not exist or that is already in the role: read the user with getUser first. Returns userId and roleId. Needs the Role Management right. Reverse with removeUserFromRole.',
       input: UserRoleInputSchema,
       handler: async (ctx, input: UserRoleInput) =>
         changeRoleMembers(ctx, '/SaasManage/AddUsersAndGroupsToRole', input),
@@ -251,7 +263,7 @@ export const IdiraIdentity: ConnectorSpec = {
       isTool: false,
       scope: 'destroy',
       description:
-        'Remove an Identity user from a role: restores access after a restriction, or removes standing access. Returns userId and roleId. Needs the Role Management right.',
+        'Remove an Identity user from a role: restores access after a restriction, or removes standing access. Identity answers success for a user ID that does not exist or that is not in the role. Returns userId and roleId. Needs the Role Management right.',
       input: UserRoleInputSchema,
       handler: async (ctx, input: UserRoleInput) =>
         changeRoleMembers(ctx, '/SaasManage/RemoveUsersAndGroupsFromRole', input),

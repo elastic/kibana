@@ -70,27 +70,27 @@ User IDs are UUIDs, such as `a3e5bab3-9104-49cb-b4a8-3b6d3e5d0c11`. Use `searchU
 ### Investigate a user [idira-identity-investigate]
 
 `getUser`
-:   Get one user by ID, with `Name`, `DisplayName`, `Mail`, `MobileNumber`, `State` (locked, enabled, or expired), `CreateDate`, `LastModifiedDate`, and `LastPasswordChangeDate`.
+:   Get one user by ID, with `Uuid`, `Name`, `DisplayName`, `Mail`, `MobileNumber`, `State` (`None` for an enabled user, `Disabled` for a disabled one; it doesn't show a lock), `CreateDate`, `LastModifiedDate`, and `LastPasswordChangeDate`.
     - `userId` (required): The user's unique ID.
 
 `searchUsers`
 :   Find users by text matched anywhere in the user name, display name, or email address. Returns one page: the users in `value` (each with `ID`, `Username`, `DisplayName`, `Email`, `MobileNumber`, and `LastLogin`), the number of matching users in `count`, and `nextPage` when another page follows.
     - `search` (optional): The text to match, up to 100 characters, without quotes or backslashes. Omit it to list all users.
-    - `page` (optional): The page number, starting at 1. To read the next page, pass `nextPage` from the previous result.
+    - `page` (optional): The page number, starting at 1. Defaults to 1. To read the next page, pass `nextPage` from the previous result.
     - `pageSize` (optional): Page size, 1–1,000. Defaults to 50.
 
 `getUserLockState`
-:   Whether a user account is locked. Returns `userId` and `locked`. A disabled account isn't a locked one: read `State` with `getUser`.
+:   Whether a user account is locked, to confirm `lockUser` or `unlockUser`. Returns `userId` and `locked`. A disabled account isn't a locked one: read `State` with `getUser`.
     - `userId` (required): The user's unique ID.
 
 ### Contain a compromised account [idira-identity-contain]
 
 `closeUserSessions` _(Not exposed to agents)_
-:   Sign a user out of every application and portal. All of the user's sessions and cookies are deleted, and the user must sign in again. It doesn't stop a new sign-in: add `disableUser` or `lockUser` for that. Returns `userId` and `closed: true`.
+:   Sign a user out of every application and portal. All of the user's sessions and cookies are deleted, and the user must sign in again. It doesn't stop a new sign-in: add `disableUser` or `lockUser` for that. Identity answers success for an ID that doesn't exist, so `closed: true` doesn't prove that the user exists: read the user with `getUser` first. Returns `userId` and `closed: true`.
     - `userId` (required): The user's unique ID.
 
 `disableUser` _(Not exposed to agents)_
-:   Disable a user account so it can't sign in. A service user can't change its own state. Returns `userId` and `enabled: false`.
+:   Disable a user account so it can't sign in. Don't disable the service user that the connector signs in with: the call succeeds, and the connector loses access. Returns `userId` and `enabled: false`.
     - `userId` (required): The user's unique ID.
 
 `lockUser` _(Not exposed to agents)_
@@ -102,7 +102,7 @@ User IDs are UUIDs, such as `a3e5bab3-9104-49cb-b4a8-3b6d3e5d0c11`. Use `searchU
     - `userId` (required): The user's unique ID.
 
 `addUserToRole` _(Not exposed to agents)_
-:   Add a user to a role. Adding the user to a restricted role, one that a sign-in policy blocks, stops future sign-ins without disabling the account. Returns `userId` and `roleId`.
+:   Add a user to a role. Adding the user to a restricted role, one that a sign-in policy blocks, stops future sign-ins without disabling the account. Identity answers success for a user ID that doesn't exist, and when the user is already in the role: read the user with `getUser` first. Returns `userId` and `roleId`.
     - `userId` (required): The user's unique ID.
     - `roleId` (required): The role's unique ID.
 
@@ -117,7 +117,7 @@ User IDs are UUIDs, such as `a3e5bab3-9104-49cb-b4a8-3b6d3e5d0c11`. Use `searchU
     - `userId` (required): The user's unique ID.
 
 `removeUserFromRole` _(Not exposed to agents)_
-:   Remove a user from a role, which restores access after a restriction or removes standing access. Returns `userId` and `roleId`.
+:   Remove a user from a role, which restores access after a restriction or removes standing access. Identity answers success for a user ID that doesn't exist or that isn't in the role. Returns `userId` and `roleId`.
     - `userId` (required): The user's unique ID.
     - `roleId` (required): The role's unique ID.
 
@@ -126,7 +126,7 @@ User IDs are UUIDs, such as `a3e5bab3-9104-49cb-b4a8-3b6d3e5d0c11`. Use `searchU
 `listRoles`
 :   List the roles of the tenant. Returns one page: the roles in `value` (each with `ID`, `Name`, and `Description`), `count`, and `nextPage` when another page follows.
     - `search` (optional): Text matched anywhere in the role name.
-    - `page` (optional): The page number, starting at 1.
+    - `page` (optional): The page number, starting at 1. Defaults to 1.
     - `pageSize` (optional): Page size, 1–1,000. Defaults to 50.
 
 `listRoleMembers`

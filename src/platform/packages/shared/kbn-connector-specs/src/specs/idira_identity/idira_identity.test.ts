@@ -91,9 +91,10 @@ describe('Idira Identity connector', () => {
 
   it('calls the API on the host of the token URL, without following redirects', async () => {
     const { ctx, post } = createContext();
-    post.mockResolvedValue(ok({ Name: 'jsmith@acme', State: 'None' }));
+    post.mockResolvedValue(ok({ Uuid: USER_ID, Name: 'jsmith@acme', State: 'None' }));
 
     await expect(run('getUser', ctx, { userId: USER_ID })).resolves.toEqual({
+      Uuid: USER_ID,
       Name: 'jsmith@acme',
       State: 'None',
     });
@@ -101,6 +102,15 @@ describe('Idira Identity connector', () => {
       `${TENANT}/CDirectoryService/GetUser`,
       { ID: USER_ID },
       { params: undefined, maxRedirects: 0 }
+    );
+  });
+
+  it('getUser fails for an unknown user, which Identity answers with a null Result', async () => {
+    const { ctx, post } = createContext();
+    post.mockResolvedValue(ok(null));
+
+    await expect(run('getUser', ctx, { userId: USER_ID })).rejects.toThrow(
+      `Idira Identity user ${USER_ID} not found`
     );
   });
 
