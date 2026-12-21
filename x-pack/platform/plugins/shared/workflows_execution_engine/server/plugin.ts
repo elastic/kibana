@@ -110,6 +110,7 @@ import {
   ensureWorkflowCallerAvailable,
   getExecutionTaskRunAs,
   getServiceAccountCallerTaskRunAs,
+  getUnsupportedUserIdentityError,
   getWorkflowOriginalRequest,
   getWorkflowTaskRunAs,
   isPermanentMintFailure,
@@ -342,6 +343,62 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
               workflowRunId,
               spaceId
             );
+            const failStart = async (
+              failedExec: NonNullable<typeof execution>,
+              type: string,
+              message: string,
+              logMessage: string
+            ) => {
+              const [, pluginsStart] = await core.getStartServices();
+              const failedExecution = await finalizeWorkflowStartFailure({
+                workflowRunId,
+                spaceId,
+                error: { type, message },
+                workflowExecutionRepository,
+                stepExecutionRepository,
+              });
+              const current =
+                failedExecution ??
+                (await workflowExecutionRepository.getWorkflowExecutionById(
+                  workflowRunId,
+                  spaceId
+                ));
+              if (current) {
+                await completeStartFailureCleanup(current, {
+                  workflowRunId,
+                  spaceId,
+                  logger: this.logger,
+                  workflowExecutionRepository,
+                  stepExecutionRepository,
+                  internalResumeWorkflowExecution: this.internalResumeWorkflowExecutionHandler,
+                  workflowTaskManager: new WorkflowTaskManager(pluginsStart.taskManager),
+                  meteringService: this.meteringService,
+                  cloudSetup: this.setupDependencies?.cloudSetup,
+                });
+              }
+              const outcome = current && mapExecutionStatusToOutcome(current.status);
+              if (outcome) {
+                stampWorkflowTaskRunEventFields(setCustomTaskRunEventFields, {
+                  workflow_execution_id: workflowRunId,
+                  workflow_id: failedExec.workflowId,
+                  space_id: spaceId,
+                  outcome,
+                });
+              }
+              this.logger.warn(logMessage);
+            };
+            const unsupportedUserIdentityError = execution
+              ? getUnsupportedUserIdentityError(execution)
+              : undefined;
+            if (execution && unsupportedUserIdentityError) {
+              await failStart(
+                execution,
+                'UnsupportedRunAsModeError',
+                unsupportedUserIdentityError.message,
+                `Failed workflow execution ${workflowRunId}: ${unsupportedUserIdentityError.message}`
+              );
+              return;
+            }
             const executionRunAs = execution ? getExecutionTaskRunAs(execution) : undefined;
             if (!execution || !executionRunAs) {
               taskRunner = createTaskRunner(context);
@@ -399,49 +456,12 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
               }
               // Without a request the runner can't start, so fail the execution here rather than
               // leave it waiting for a task that can't mint either.
-              const [, pluginsStart] = await core.getStartServices();
-              const failedExecution = await finalizeWorkflowStartFailure({
-                workflowRunId,
-                spaceId,
-                error: {
-                  type: 'ServiceAccountExecutionError',
-                  message: error instanceof Error ? error.message : String(error),
-                },
-                workflowExecutionRepository,
-                stepExecutionRepository,
-              });
-              const current =
-                failedExecution ??
-                (await workflowExecutionRepository.getWorkflowExecutionById(
-                  workflowRunId,
-                  spaceId
-                ));
-              if (current) {
-                await completeStartFailureCleanup(current, {
-                  workflowRunId,
-                  spaceId,
-                  logger: this.logger,
-                  workflowExecutionRepository,
-                  stepExecutionRepository,
-                  internalResumeWorkflowExecution: this.internalResumeWorkflowExecutionHandler,
-                  workflowTaskManager: new WorkflowTaskManager(pluginsStart.taskManager),
-                  meteringService: this.meteringService,
-                  cloudSetup: this.setupDependencies?.cloudSetup,
-                });
-              }
-              const outcome = current && mapExecutionStatusToOutcome(current.status);
-              if (outcome) {
-                stampWorkflowTaskRunEventFields(setCustomTaskRunEventFields, {
-                  workflow_execution_id: workflowRunId,
-                  workflow_id: execution.workflowId,
-                  space_id: spaceId,
-                  outcome,
-                });
-              }
-              this.logger.warn(
-                `Failed workflow execution ${workflowRunId}: its service account request could not be minted: ${
-                  error instanceof Error ? error.message : String(error)
-                }`
+              const errorMessage = error instanceof Error ? error.message : String(error);
+              await failStart(
+                execution,
+                'ServiceAccountExecutionError',
+                errorMessage,
+                `Failed workflow execution ${workflowRunId}: its service account request could not be minted: ${errorMessage}`
               );
             }
           },

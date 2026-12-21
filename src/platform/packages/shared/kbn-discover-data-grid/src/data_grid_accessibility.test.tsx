@@ -92,6 +92,7 @@ describe('DataGrid accessibility', () => {
     const cell = screen.getByRole('gridcell', { name: 'Open row-0' });
     expect(within(cell).getByRole('link', { name: 'Open row-0' })).toBeVisible();
 
+    focusElement(cell);
     // user-event's copy() dispatches nothing without a text selection.
     const setData = jest.fn();
     fireEvent.copy(cell, { clipboardData: { setData } });
@@ -151,6 +152,7 @@ describe('DataGrid accessibility', () => {
   it('re-announces repeated copy outcomes', async () => {
     renderGrid();
     const cell = screen.getByRole('gridcell', { name: '0' });
+    focusElement(cell);
     const clipboardData = { setData: jest.fn() };
 
     fireEvent.copy(cell, { clipboardData });

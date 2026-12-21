@@ -62,6 +62,9 @@ export const ESQL_QUERY_ROW_LIMIT = 10_000;
  *
  * `limit` is `xpack.alerting_v2.dispatcher.run.alerts.max` (at most `ESQL_QUERY_ROW_LIMIT`),
  * inlined as a literal like every other dispatcher `LIMIT`.
+ *
+ * `routing.tags` is `LAST(routing.tags, @timestamp)` of the latest event row. The matcher
+ * uses that value when the event has it, and falls back to the rule when it is null.
  */
 export const getDispatchableAlertEventsQuery = ({
   gte,
@@ -88,12 +91,13 @@ export const getDispatchableAlertEventsQuery = ({
           last_event_timestamp = MAX(@timestamp) WHERE type IS NOT NULL,
           last_alert_status = LAST(alert_status, @timestamp) WHERE type IS NOT NULL,
           severity = LAST(severity, @timestamp) WHERE type IS NOT NULL,
+          \`routing.tags\` = LAST(routing.tags, @timestamp) WHERE type IS NOT NULL,
           source = LAST(source, @timestamp) WHERE type IS NOT NULL,
           space_id = LAST(space_id, @timestamp) WHERE type IS NOT NULL,
           rule_id = LAST(rule_id, @timestamp) WHERE type IS NOT NULL
           BY subject, group_hash, alert_id
       | WHERE last_event_timestamp IS NOT NULL
-      | KEEP last_event_timestamp, rule_id, source, space_id, group_hash, alert_id, last_alert_status, severity
+      | KEEP last_event_timestamp, rule_id, source, space_id, group_hash, alert_id, last_alert_status, severity, \`routing.tags\`
       | RENAME last_alert_status AS alert_status
       | SORT last_event_timestamp asc
       | LIMIT ${limit}`.toRequest();

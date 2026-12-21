@@ -26,7 +26,6 @@ describe('seedExistingQueries', () => {
         {
           id: 'seed-query',
           title: 'Existing failure',
-          type: 'match',
           severity_score: 80,
           description: 'Detects an existing failure',
           esql: 'FROM logs | WHERE message:"failure"',
@@ -55,7 +54,6 @@ describe('seedExistingQueries', () => {
           'source.id': 'source-uuid',
           query: {
             esql: 'FROM logs | WHERE message:"failure"',
-            query_type: 'match',
             severity_score: 80,
             rule_backed: false,
             features: [],

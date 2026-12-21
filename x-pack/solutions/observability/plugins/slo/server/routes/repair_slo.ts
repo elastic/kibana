@@ -6,7 +6,6 @@
  */
 import { repairParamsSchema } from '@kbn/slo-schema';
 import { createSloServerRoute } from './utils/create_slo_server_route';
-import { assertPlatinumLicense } from './utils/assert_platinum_license';
 import { RepairSLO } from '../services/repair_slo';
 
 export const repairSLORoute = createSloServerRoute({
@@ -18,9 +17,7 @@ export const repairSLORoute = createSloServerRoute({
     },
   },
   params: repairParamsSchema,
-  handler: async ({ request, response, params, logger, plugins, getScopedClients }) => {
-    await assertPlatinumLicense(plugins);
-
+  handler: async ({ request, response, params, logger, getScopedClients }) => {
     const { scopedClusterClient, repository, transformManager, summaryTransformManager } =
       await getScopedClients({
         request,
