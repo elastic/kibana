@@ -6,14 +6,12 @@
  */
 
 import type { CoreSetup, Logger } from '@kbn/core/server';
-import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import type { SecurityPluginSetup } from '@kbn/security-plugin/server';
 import type { GetScopedClients } from '../routes/utils/types';
 import type { ResourceInstallState } from '../services';
 import type { SLOPluginStartDependencies } from '../types';
 import type { SloClientFactory } from '.';
 import { createSloClient } from '.';
-import { getRequestScopedClients } from './create_get_scoped_clients';
 
 interface Params {
   core: CoreSetup<SLOPluginStartDependencies>;
@@ -21,7 +19,6 @@ interface Params {
   resourceInstallState: Pick<ResourceInstallState, 'ensureInstalled'>;
   authz?: SecurityPluginSetup['authz'];
   logger: Logger;
-  isDev: boolean;
 }
 
 export const createSloClientFactory = ({
@@ -30,23 +27,17 @@ export const createSloClientFactory = ({
   resourceInstallState,
   authz,
   logger,
-  isDev,
 }: Params): SloClientFactory => {
   return async (request) => {
-    const [coreStart, pluginsStart] = await core.getStartServices();
-    const { soClient, scopedClusterClient } = await getRequestScopedClients({
-      coreStart,
-      request,
-      isDev,
-    });
+    const [[, pluginsStart], scopedClients] = await Promise.all([
+      core.getStartServices(),
+      getScopedClients({ request, logger }),
+    ]);
 
     return createSloClient({
       request,
       logger,
-      spaceId: pluginsStart.spaces?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID,
-      scopedClusterClient,
-      soClient,
-      getScopedClients,
+      scopedClients,
       resourceInstallState,
       licensing: pluginsStart.licensing,
       authz,

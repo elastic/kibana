@@ -4,12 +4,7 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
-import type {
-  IScopedClusterClient,
-  KibanaRequest,
-  Logger,
-  SavedObjectsClientContract,
-} from '@kbn/core/server';
+import type { KibanaRequest, Logger } from '@kbn/core/server';
 import type { LicensingPluginStart } from '@kbn/licensing-plugin/server';
 import type { SecurityPluginSetup } from '@kbn/security-plugin/server';
 import type {
@@ -29,12 +24,10 @@ import type {
 } from '@kbn/slo-schema';
 import { sloDefinitionResponseSchema } from '@kbn/slo-schema';
 import { once } from 'lodash';
-import type { GetScopedClients } from '../routes/utils/types';
+import type { RouteHandlerScopedClients } from '../routes/utils/types';
 import { FindSLO } from '../services/find_slo';
 import { FindSLODefinitions } from '../services/find_slo_definitions';
 import { GetSLOGroupedStats } from '../services/get_slo_grouped_stats';
-import { DefaultSLODefinitionRepository } from '../services/slo_definition_repository';
-import { DefaultSLOSettingsRepository } from '../services/slo_settings_repository';
 import { DefaultSummarySearchClient } from '../services/summary_search_client/summary_search_client';
 import { getSummaryIndices } from '../services/utils/get_summary_indices';
 import type { ResourceInstallState } from '../services';
@@ -65,13 +58,25 @@ export interface SloClient {
 
 export type SloClientFactory = (request: KibanaRequest) => Promise<SloClient>;
 
+export type SloClientScopedClients = Pick<
+  RouteHandlerScopedClients,
+  | 'scopedClusterClient'
+  | 'internalSoClient'
+  | 'spaceId'
+  | 'repository'
+  | 'settingsRepository'
+  | 'transformManager'
+  | 'summaryTransformManager'
+  | 'telemetry'
+  | 'username'
+  | 'basePath'
+  | 'getRulesClient'
+>;
+
 export interface CreateSloClientParams {
   request: KibanaRequest;
   logger: Logger;
-  spaceId: string;
-  scopedClusterClient: IScopedClusterClient;
-  soClient: SavedObjectsClientContract;
-  getScopedClients: GetScopedClients;
+  scopedClients: SloClientScopedClients;
   resourceInstallState: Pick<ResourceInstallState, 'ensureInstalled'>;
   licensing: LicensingPluginStart;
   authz?: SecurityPluginSetup['authz'];
@@ -80,16 +85,24 @@ export interface CreateSloClientParams {
 export const createSloClient = ({
   request,
   logger,
-  spaceId,
-  scopedClusterClient,
-  soClient,
-  getScopedClients,
+  scopedClients,
   resourceInstallState,
   licensing,
   authz,
 }: CreateSloClientParams): SloClient => {
-  const settingsRepository = new DefaultSLOSettingsRepository(soClient);
-  const repository = new DefaultSLODefinitionRepository(soClient, logger);
+  const {
+    scopedClusterClient,
+    internalSoClient,
+    spaceId,
+    repository,
+    settingsRepository,
+    transformManager,
+    summaryTransformManager,
+    telemetry,
+    username,
+    basePath,
+    getRulesClient,
+  } = scopedClients;
 
   const getSummaryIndicesOnce = once(async () => {
     const settings = await settingsRepository.get();
@@ -97,15 +110,6 @@ export const createSloClient = ({
 
     return indices;
   });
-
-  let scopedClientsPromise: ReturnType<GetScopedClients> | undefined;
-  const getScopedClientsOnce = (): ReturnType<GetScopedClients> => {
-    scopedClientsPromise ??= getScopedClients({ request, logger }).catch((error) => {
-      scopedClientsPromise = undefined;
-      throw error;
-    });
-    return scopedClientsPromise;
-  };
 
   const assertAccess = async (privilege: SloApiPrivilege) => {
     await assertSloLicense(licensing);
@@ -117,7 +121,6 @@ export const createSloClient = ({
     if (install) {
       await resourceInstallState.ensureInstalled();
     }
-    return await getScopedClientsOnce();
   };
 
   return {
@@ -162,20 +165,11 @@ export const createSloClient = ({
     },
 
     create: async (params: CreateSLOParams) => {
-      const {
-        scopedClusterClient: scopedClient,
-        internalSoClient,
-        repository: writeRepository,
-        transformManager,
-        summaryTransformManager,
-        telemetry,
-        username,
-        basePath,
-      } = await prepareWrite({ install: true });
+      await prepareWrite({ install: true });
 
       const createSLO = new CreateSLO(
-        scopedClient,
-        writeRepository,
+        scopedClusterClient,
+        repository,
         internalSoClient,
         transformManager,
         summaryTransformManager,
@@ -190,21 +184,13 @@ export const createSloClient = ({
     },
 
     update: async (sloId: string, params: UpdateSLOParams) => {
-      const {
-        scopedClusterClient: scopedClient,
-        repository: writeRepository,
-        transformManager,
-        summaryTransformManager,
-        telemetry,
-        username,
-        basePath,
-      } = await prepareWrite({ install: true });
+      await prepareWrite({ install: true });
 
       const updateSLO = new UpdateSLO(
-        writeRepository,
+        repository,
         transformManager,
         summaryTransformManager,
-        scopedClient,
+        scopedClusterClient,
         logger,
         spaceId,
         basePath,
@@ -216,21 +202,14 @@ export const createSloClient = ({
     },
 
     delete: async (sloId: string) => {
-      const {
-        scopedClusterClient: scopedClient,
-        repository: writeRepository,
-        transformManager,
-        summaryTransformManager,
-        rulesClient,
-        telemetry,
-      } = await prepareWrite({ install: false });
+      await prepareWrite({ install: false });
 
       const deleteSLO = new DeleteSLO(
-        writeRepository,
+        repository,
         transformManager,
         summaryTransformManager,
-        scopedClient,
-        rulesClient,
+        scopedClusterClient,
+        await getRulesClient(),
         logger,
         telemetry
       );

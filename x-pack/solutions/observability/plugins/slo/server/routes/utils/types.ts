@@ -46,9 +46,9 @@ export interface RouteHandlerScopedClients {
   internalSoClient: SavedObjectsClientContract;
   spaceId: string;
   isCpsAvailable: boolean;
-  dataViewsService: DataViewsService;
-  rulesClient: RulesClientApi;
-  racClient: AlertsClient;
+  getDataViewsService: () => Promise<DataViewsService>;
+  getRulesClient: () => Promise<RulesClientApi>;
+  getRacClient: () => Promise<AlertsClient>;
   repository: SLODefinitionRepository;
   compositeRepository: CompositeSLORepository;
   settingsRepository: SLOSettingsRepository;

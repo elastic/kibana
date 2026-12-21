@@ -5,9 +5,11 @@
  * 2.0.
  */
 
-import type { CoreSetup, CoreStart, KibanaRequest } from '@kbn/core/server';
+import type { CoreSetup } from '@kbn/core/server';
 import { SavedObjectsClient } from '@kbn/core/server';
+import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import type { CPSServerSetup } from '@kbn/cps/server';
+import { once } from 'lodash';
 import { getScopedClusterClientWithInspect } from '../lib/inspect/create_inspectable_scoped_cluster_client';
 import type { SloTelemetryService } from '../lib/telemetry';
 import { toEventOrigin } from '../lib/telemetry';
@@ -26,29 +28,6 @@ import { generateSummaryTransform } from '../services/summary_transform_generato
 import { generateRollupTransform } from '../services/transform_generators';
 import { REQUEST_RETRY_OPTIONS } from '../utils/retry';
 import type { SLOPluginStartDependencies } from '../types';
-
-/** Builds the request-scoped saved objects and inspectable cluster clients. */
-export const getRequestScopedClients = async ({
-  coreStart,
-  request,
-  isDev,
-}: {
-  coreStart: CoreStart;
-  request: KibanaRequest;
-  isDev: boolean;
-}) => {
-  const soClient = coreStart.savedObjects.getScopedClient(request, {
-    includedHiddenTypes: [SO_SLO_TEMPLATE_TYPE, SO_SLO_COMPOSITE_TYPE, SO_SLO_GLOBAL_SETTINGS_TYPE],
-  });
-  const scopedClusterClient = await getScopedClusterClientWithInspect({
-    scopedClusterClient: coreStart.elasticsearch.client.asScoped(request),
-    uiSettingsClient: coreStart.uiSettings.asScopedToClient(soClient),
-    request,
-    isDev,
-  });
-
-  return { soClient, scopedClusterClient };
-};
 
 interface Params {
   core: CoreSetup<SLOPluginStartDependencies>;
@@ -74,20 +53,30 @@ export const createGetScopedClients = ({
       coreStart.savedObjects.createInternalRepository()
     );
 
-    const { soClient, scopedClusterClient } = await getRequestScopedClients({
-      coreStart,
+    const soClient = coreStart.savedObjects.getScopedClient(request, {
+      includedHiddenTypes: [
+        SO_SLO_TEMPLATE_TYPE,
+        SO_SLO_COMPOSITE_TYPE,
+        SO_SLO_GLOBAL_SETTINGS_TYPE,
+      ],
+    });
+    const scopedClusterClient = await getScopedClusterClientWithInspect({
+      scopedClusterClient: coreStart.elasticsearch.client.asScoped(request),
+      uiSettingsClient: coreStart.uiSettings.asScopedToClient(soClient),
       request,
       isDev,
     });
 
-    const [dataViewsService, rulesClient, { id: spaceId }, racClient, isCpsAvailable] =
-      await Promise.all([
-        pluginsStart.dataViews.dataViewsServiceFactory(soClient, scopedClusterClient.asCurrentUser),
-        pluginsStart.alerting.getRulesClientWithRequest(request),
-        pluginsStart.spaces?.spacesService.getActiveSpace(request) ?? { id: 'default' },
-        pluginsStart.ruleRegistry.getRacClientWithRequest(request),
-        isCpsEnabled ? (cps?.isTierEligible() ?? false) : false,
-      ]);
+    const [{ id: spaceId }, isCpsAvailable] = await Promise.all([
+      pluginsStart.spaces?.spacesService.getActiveSpace(request) ?? { id: DEFAULT_SPACE_ID },
+      isCpsEnabled ? (cps?.isTierEligible() ?? false) : false,
+    ]);
+
+    const getDataViewsService = once(() =>
+      pluginsStart.dataViews.dataViewsServiceFactory(soClient, scopedClusterClient.asCurrentUser)
+    );
+    const getRulesClient = once(() => pluginsStart.alerting.getRulesClientWithRequest(request));
+    const getRacClient = once(() => pluginsStart.ruleRegistry.getRacClientWithRequest(request));
 
     const repository = new DefaultSLODefinitionRepository(soClient, logger);
     const compositeRepository = new DefaultCompositeSLORepository(soClient, logger);
@@ -97,10 +86,10 @@ export const createGetScopedClients = ({
 
     const transformManager = new TransformManager(
       {
-        generate: (sloDefinition) =>
+        generate: async (sloDefinition) =>
           generateRollupTransform(sloDefinition, {
             spaceId,
-            dataViewsService,
+            dataViewsService: await getDataViewsService(),
             isServerless,
             isCpsAvailable,
           }),
@@ -126,8 +115,8 @@ export const createGetScopedClients = ({
       scopedClusterClient,
       soClient,
       internalSoClient,
-      dataViewsService,
-      rulesClient,
+      getDataViewsService,
+      getRulesClient,
       spaceId,
       isCpsAvailable,
       repository,
@@ -137,7 +126,7 @@ export const createGetScopedClients = ({
       templateRepository,
       transformManager,
       summaryTransformManager,
-      racClient,
+      getRacClient,
       telemetry: telemetryService.getReporter(toEventOrigin(request)),
       username: coreStart.security.authc.getCurrentUser(request)?.username,
       basePath: coreStart.http.basePath,

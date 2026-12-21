@@ -8,6 +8,7 @@
 import {
   elasticsearchServiceMock,
   httpServerMock,
+  httpServiceMock,
   loggingSystemMock,
   savedObjectsClientMock,
 } from '@kbn/core/server/mocks';
@@ -15,6 +16,7 @@ import { licenseMock } from '@kbn/licensing-plugin/common/licensing.mock';
 import { licensingMock } from '@kbn/licensing-plugin/server/mocks';
 import { createSloClient } from '../client';
 import { SLOResourcesNotInstalled } from '../errors';
+import { createSLORepositoryMock, createTransformManagerMock } from '../services/mocks';
 import { createSLORoute } from './create_slo';
 import { resetSLORoute } from './reset_slo';
 import { updateSLORoute } from './update_slo';
@@ -28,6 +30,8 @@ const WRITE_ROUTES = [
 describe.each(WRITE_ROUTES)('%s SLO route install gate', (_name, routes) => {
   it('responds 503 before any SLO mutation when the resources are not installed', async () => {
     const [route] = Object.values(routes);
+    const repository = createSLORepositoryMock();
+    const transformManager = createTransformManagerMock();
     const getScopedClients = jest.fn();
     const ensureInstalled = jest.fn().mockRejectedValue(new SLOResourcesNotInstalled('not ready'));
     const request = httpServerMock.createKibanaRequest();
@@ -39,10 +43,19 @@ describe.each(WRITE_ROUTES)('%s SLO route install gate', (_name, routes) => {
       createSloClient({
         request,
         logger: loggingSystemMock.createLogger(),
-        spaceId: 'default',
-        scopedClusterClient: elasticsearchServiceMock.createScopedClusterClient(),
-        soClient: savedObjectsClientMock.create(),
-        getScopedClients,
+        scopedClients: {
+          scopedClusterClient: elasticsearchServiceMock.createScopedClusterClient(),
+          internalSoClient: savedObjectsClientMock.create(),
+          spaceId: 'default',
+          repository,
+          settingsRepository: { get: jest.fn(), save: jest.fn() },
+          transformManager,
+          summaryTransformManager: createTransformManagerMock(),
+          telemetry: { report: jest.fn() },
+          username: 'elastic',
+          basePath: httpServiceMock.createBasePath(),
+          getRulesClient: jest.fn(),
+        },
         resourceInstallState: { ensureInstalled },
         licensing,
       });
@@ -66,5 +79,8 @@ describe.each(WRITE_ROUTES)('%s SLO route install gate', (_name, routes) => {
 
     expect(ensureInstalled).toHaveBeenCalledTimes(1);
     expect(getScopedClients).not.toHaveBeenCalled();
+    expect(repository.create).not.toHaveBeenCalled();
+    expect(repository.update).not.toHaveBeenCalled();
+    expect(transformManager.install).not.toHaveBeenCalled();
   });
 });

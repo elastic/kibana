@@ -236,7 +236,6 @@ export class SLOPlugin implements Plugin<
       resourceInstallState,
       authz: plugins.security?.authz,
       logger: this.logger,
-      isDev: this.isDev,
     });
     this.getSloClient = getSloClient;
 

@@ -39,9 +39,6 @@ jest.mock('../services/update_slo', () => ({
 jest.mock('../services/delete_slo', () => ({
   DeleteSLO: jest.fn().mockImplementation(() => ({ execute: mockDeleteExecute })),
 }));
-jest.mock('../services/slo_definition_repository', () => ({
-  DefaultSLODefinitionRepository: jest.fn().mockImplementation(() => mockRepository),
-}));
 jest.mock('../services/find_slo_definitions', () => ({
   FindSLODefinitions: jest.fn().mockImplementation(() => ({
     execute: mockFindDefinitionsExecute,
@@ -79,34 +76,31 @@ describe('SloClient', () => {
     authz.checkPrivilegesWithRequest.mockReturnValue({ atSpace });
 
     const repository = mockRepository;
-    const scopedClusterClient = elasticsearchServiceMock.createScopedClusterClient();
-    const getScopedClients = jest.fn().mockResolvedValue({
-      scopedClusterClient,
-      internalSoClient: savedObjectsClientMock.create(),
-      spaceId: 'my-space',
-      repository,
-      transformManager: createTransformManagerMock(),
-      summaryTransformManager: createSummaryTransformManagerMock(),
-      rulesClient: {},
-      telemetry: {},
-      username: 'elastic',
-      basePath: httpServiceMock.createBasePath(),
-    });
+    const getRulesClient = jest.fn().mockResolvedValue({});
     const resourceInstallState = { ensureInstalled: jest.fn().mockResolvedValue(undefined) };
 
     const client = createSloClient({
       request,
       logger: loggingSystemMock.createLogger(),
-      spaceId: 'my-space',
-      scopedClusterClient,
-      soClient: savedObjectsClientMock.create(),
-      getScopedClients,
+      scopedClients: {
+        scopedClusterClient: elasticsearchServiceMock.createScopedClusterClient(),
+        internalSoClient: savedObjectsClientMock.create(),
+        spaceId: 'my-space',
+        repository,
+        settingsRepository: { get: jest.fn(), save: jest.fn() },
+        transformManager: createTransformManagerMock(),
+        summaryTransformManager: createSummaryTransformManagerMock(),
+        telemetry: { report: jest.fn() },
+        username: 'elastic',
+        basePath: httpServiceMock.createBasePath(),
+        getRulesClient,
+      },
       resourceInstallState,
       licensing,
       authz,
     });
 
-    return { client, atSpace, getScopedClients, repository, resourceInstallState };
+    return { client, atSpace, getRulesClient, repository, resourceInstallState };
   };
 
   beforeEach(() => {
@@ -166,12 +160,20 @@ describe('SloClient', () => {
 
   describe('delete', () => {
     it('deletes the SLO without installing the resources', async () => {
-      const { client, atSpace, resourceInstallState } = setup();
+      const { client, atSpace, resourceInstallState, getRulesClient } = setup();
 
       await expect(client.delete('slo-id')).resolves.toBeUndefined();
       expect(atSpace).toHaveBeenCalledWith('my-space', { kibana: ['api:slo_write'] });
       expect(resourceInstallState.ensureInstalled).not.toHaveBeenCalled();
+      expect(getRulesClient).toHaveBeenCalledTimes(1);
       expect(mockDeleteExecute).toHaveBeenCalledWith('slo-id');
+    });
+
+    it('does not build the rules client without the write privilege', async () => {
+      const { client, getRulesClient } = setup({ authorized: false });
+
+      await expect(client.delete('slo-id')).rejects.toBeInstanceOf(SecurityException);
+      expect(getRulesClient).not.toHaveBeenCalled();
     });
   });
 
@@ -227,35 +229,18 @@ describe('SloClient', () => {
     });
   });
 
-  it('builds the scoped clients once per client for writes', async () => {
-    const { client, getScopedClients } = setup();
+  it('does not build the rules client for reads and other writes', async () => {
+    const { client, getRulesClient, repository } = setup();
+    repository.findById.mockResolvedValue(createSLO({ id: 'my-slo-id' }));
+    mockFindDefinitionsExecute.mockResolvedValue({ page: 1, perPage: 25, total: 0, results: [] });
     mockCreateExecute.mockResolvedValue({ id: 'slo-id' });
     mockUpdateExecute.mockResolvedValue({ id: 'slo-id' });
 
+    await client.getDefinition('my-slo-id');
+    await client.findDefinitions();
     await client.create(createParams);
     await client.update('slo-id', { name: 'new name' });
 
-    expect(getScopedClients).toHaveBeenCalledTimes(1);
-  });
-
-  it('retries building the scoped clients after a failure', async () => {
-    const { client, getScopedClients } = setup();
-    getScopedClients.mockRejectedValueOnce(new Error('transient'));
-    mockCreateExecute.mockResolvedValue({ id: 'slo-id' });
-
-    await expect(client.create(createParams)).rejects.toThrow('transient');
-    await expect(client.create(createParams)).resolves.toEqual({ id: 'slo-id' });
-    expect(getScopedClients).toHaveBeenCalledTimes(2);
-  });
-
-  it('does not build the scoped clients for reads', async () => {
-    const { client, getScopedClients, repository } = setup();
-    repository.findById.mockResolvedValue(createSLO({ id: 'my-slo-id' }));
-    mockFindDefinitionsExecute.mockResolvedValue({ page: 1, perPage: 25, total: 0, results: [] });
-
-    await client.getDefinition('my-slo-id');
-    await client.findDefinitions();
-
-    expect(getScopedClients).not.toHaveBeenCalled();
+    expect(getRulesClient).not.toHaveBeenCalled();
   });
 });
