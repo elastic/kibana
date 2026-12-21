@@ -80,24 +80,12 @@ describe('Idira PAM SaaS connector', () => {
       });
     });
 
-    it('names the CPM permission on a 403', async () => {
-      const { ctx, request } = createContext();
-      request.mockRejectedValue(httpError(403));
-
-      await expect(run('reconcileAccountCredentials', ctx, { accountId: '12_3' })).rejects.toThrow(
-        'Initiate CPM account management operations'
-      );
-    });
-
     it('does not retry a CPM operation after a gateway error, so it is never queued twice', async () => {
       const { ctx, request } = createContext();
       request.mockRejectedValue(httpError(504));
 
       const error = await run('changeAccountPassword', ctx, { accountId: '12_3' }).catch((e) => e);
-      expect(error.message).toContain('Privilege Cloud error 504');
-      expect(error.message).toContain(
-        'Privilege Cloud may have applied the change: check the current state before you run the action again.'
-      );
+      expect(error.message).toContain('status code 504');
       expect(request).toHaveBeenCalledTimes(1);
     });
 
@@ -106,7 +94,7 @@ describe('Idira PAM SaaS connector', () => {
       request.mockRejectedValue(httpError(429, {}, { 'retry-after': '30' }));
 
       await expect(run('verifyAccountCredentials', ctx, { accountId: '12_3' })).rejects.toThrow(
-        'Privilege Cloud asks to wait 30 s before the next request (Retry-After).'
+        'Retry after 30 s.'
       );
       expect(request).toHaveBeenCalledTimes(1);
     });
@@ -162,8 +150,8 @@ describe('Idira PAM SaaS connector', () => {
         newCredentials: CANARY,
       }).catch((e) => e);
 
-      expect(rejected.message).toContain('Privilege Cloud rejected the request');
-      expect(failed.message).toContain('Privilege Cloud may have applied the change');
+      expect(rejected.message).toContain('status code 400');
+      expect(failed.message).toContain('status code 503');
       for (const error of [rejected, failed]) {
         expect(error.message).toContain("Privilege Cloud's message is not quoted");
         expect(error.message).not.toContain(CANARY);

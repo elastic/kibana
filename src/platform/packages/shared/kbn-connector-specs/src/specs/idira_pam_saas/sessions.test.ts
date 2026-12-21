@@ -9,7 +9,7 @@
 
 import { nextOffsetFromTotal } from './client';
 import { ListSessionsInputSchema, SESSIONS_DEFAULT_LIMIT, SessionIdInputSchema } from './types';
-import { BASE, httpError, createContext, run, sent } from './test_helpers';
+import { BASE, createContext, run, sent } from './test_helpers';
 
 describe('Idira PAM SaaS connector', () => {
   const session = {
@@ -92,15 +92,6 @@ describe('Idira PAM SaaS connector', () => {
         `HTTP 200 and an HTML page titled "Sign in" instead of the ${field} list`
       );
     });
-
-    it('names the permission on 403', async () => {
-      const { ctx, request } = createContext();
-      request.mockRejectedValue(httpError(403, { ErrorCode: 'PASWS013E', ErrorMessage: 'denied' }));
-
-      await expect(run(action, ctx, {})).rejects.toThrow(
-        'The service user lacks the permission to view the sessions of the safe.'
-      );
-    });
   });
 
   describe('ListSessionsInputSchema', () => {
@@ -119,10 +110,10 @@ describe('Idira PAM SaaS connector', () => {
   });
 
   describe.each([
-    ['terminateSession', 'Terminate', 'Terminating'],
-    ['suspendSession', 'Suspend', 'Suspending'],
-    ['resumeSession', 'Resume', 'Suspending'],
-  ] as const)('%s', (action, operation, list) => {
+    ['terminateSession', 'Terminate'],
+    ['suspendSession', 'Suspend'],
+    ['resumeSession', 'Resume'],
+  ] as const)('%s', (action, operation) => {
     it(`posts to /LiveSessions/{SessionGuid}/${operation} and returns the session ID`, async () => {
       const { ctx, request } = createContext();
       request.mockResolvedValue({ status: 200, data: '' });
@@ -136,24 +127,6 @@ describe('Idira PAM SaaS connector', () => {
         params: undefined,
         data: undefined,
       });
-    });
-
-    it('names the live sessions setting on 403', async () => {
-      const { ctx, request } = createContext();
-      request.mockRejectedValue(httpError(403, { ErrorCode: 'PASWS013E', ErrorMessage: 'denied' }));
-
-      await expect(run(action, ctx, { sessionId: 'abc' })).rejects.toThrow(
-        `"${list} Live Sessions Users and Groups"`
-      );
-    });
-
-    it('reports a session that is not live as not found', async () => {
-      const { ctx, request } = createContext();
-      request.mockRejectedValue(httpError(404, { ErrorCode: 'PASWS001E', ErrorMessage: 'gone' }));
-
-      await expect(run(action, ctx, { sessionId: 'abc' })).rejects.toThrow(
-        'Not found: live session abc'
-      );
     });
   });
 

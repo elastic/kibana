@@ -151,16 +151,13 @@ export const ListAccountsInputSchema = lazySchema(() =>
     safeName: SafeNameSchema.optional().describe(
       'Only accounts in this safe, for example "SOC-Servers". Sent as the filter condition safeName eq <value>.'
     ),
-    platformId: PlatformIdSchema.optional().describe(
-      'Only accounts managed by this platform, for example "WinServerLocal" or "UnixSSH". Sent as the filter condition platformId eq <value> (platformId is one of the advanced search properties the filter accepts).'
-    ),
     filter: z
       .string()
       .trim()
       .max(500)
       .optional()
       .describe(
-        'Raw filter expression, for example "modificationTime gte 1700000000" or "userName contains admin AND address contains 10.0.0". Joined with AND to the safeName and platformId conditions.'
+        'Raw filter expression. PAM SaaS accepts only "safeName eq <name>" and "modificationTime gte <Unix seconds>", for example "modificationTime gte 1700000000"; to match a user name, address or platform use search. Joined with AND to the safeName condition.'
       ),
     savedFilter: z
       .enum(ACCOUNT_SAVED_FILTERS)
@@ -583,15 +580,6 @@ export type SessionIdInput = z.infer<typeof SessionIdInputSchema>;
 // Vault users
 // ---------------------------------------------------------------------------
 
-/** Users page size of listUsers. The vendor SDK reads users in pages of 200; 100 keeps a page small for an agent. */
-export const USERS_DEFAULT_LIMIT = 100;
-/**
- * User names, user types and other values sent inside a `<property> eq <value>` filter cannot
- * contain control characters; a value with " AND " adds a condition, which allows nothing a
- * caller of the API could not already ask for.
- */
-const FILTER_VALUE_PATTERN = /^[^\u0000-\u001f]+$/;
-
 /** Properties the Get users API sorts by. */
 export const USERS_SORT_FIELDS = [
   'username',
@@ -620,31 +608,7 @@ export const ListUsersInputSchema = lazySchema(() =>
       .max(500)
       .optional()
       .describe(
-        'Keywords matched against the user name, first name and last name, for example "jsmith".'
-      ),
-    userName: z
-      .string()
-      .trim()
-      .min(1)
-      .max(128)
-      .regex(FILTER_VALUE_PATTERN, 'User names cannot contain control characters.')
-      .optional()
-      .describe(
-        'Exact vault user name, for example "jsmith@corp.example.com", sent as the filter condition userName eq <value>. Use it to turn the user name an alert carries into the numeric user ID.'
-      ),
-    userType: z
-      .string()
-      .trim()
-      .min(1)
-      .max(50)
-      .regex(/^[A-Za-z0-9_]+$/, 'User types contain only letters, digits and "_".')
-      .optional()
-      .describe('Only users of this type, for example "EPVUser". Sent as userType eq <value>.'),
-    componentUser: z
-      .boolean()
-      .optional()
-      .describe(
-        'true: only component (application) users; false: only personal users. Sent as componentUser eq <value>.'
+        'Keywords matched against the user name, first name and last name, for example "jsmith". Omit to list every vault user.'
       ),
     sort: z
       .string()
@@ -663,14 +627,6 @@ export const ListUsersInputSchema = lazySchema(() =>
       .describe(
         'true also returns enabled, suspended (true after too many failed logons), groupsMembership and, for LDAP users, userDN. Sent as ExtendedDetails; the API default is false.'
       ),
-    offset: OffsetSchema,
-    limit: z
-      .number()
-      .int()
-      .min(1)
-      .max(MAX_PAGE_SIZE)
-      .optional()
-      .describe(`Page size, 1 to ${MAX_PAGE_SIZE} (default ${USERS_DEFAULT_LIMIT}).`),
   })
 );
 export type ListUsersInput = z.infer<typeof ListUsersInputSchema>;

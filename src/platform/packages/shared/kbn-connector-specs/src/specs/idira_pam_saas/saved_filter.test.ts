@@ -40,13 +40,11 @@ describe('Idira PAM SaaS connector', () => {
         savedFilter: 'FailedChange',
         search: 'svc-backup',
         safeName: 'SOC-Servers',
-        platformId: 'WinServerLocal',
         filter: 'modificationTime gte 1700000000',
       });
       expect(sent(request).params).toMatchObject({
         search: 'svc-backup',
-        filter:
-          'safeName eq SOC-Servers AND platformId eq WinServerLocal AND modificationTime gte 1700000000',
+        filter: 'safeName eq SOC-Servers AND modificationTime gte 1700000000',
         savedfilter: 'FailedChange',
       });
     });
@@ -65,7 +63,7 @@ describe('Idira PAM SaaS connector', () => {
       [{ filter: 'userName contains admin AND address contains 10.0.0' }],
       [{ filter: 'userName contains admin OR address contains 10.0.0' }],
       [{ filter: 'userName contains admin and address contains 10.0.0', safeName: 'S1' }],
-      [{ filter: '   ', safeName: 'S1', platformId: 'P1' }],
+      [{ filter: '   ', safeName: 'S1' }],
       // Lower-case words inside values are not operators.
       [{ filter: 'name contains or', safeName: 'S1' }],
       [{ filter: 'a eq 1 or b eq 2', safeName: 'S1' }],
@@ -74,7 +72,6 @@ describe('Idira PAM SaaS connector', () => {
         {
           filter: 'a eq 1 AND b eq 2 AND c eq 3 AND d eq 4 AND e eq 5 AND f eq 6',
           safeName: 'S1',
-          platformId: 'P1',
         },
       ],
       [{ filter: 'a eq 1 AND b eq 2 OR c eq 3' }],
@@ -82,7 +79,6 @@ describe('Idira PAM SaaS connector', () => {
         {
           filter: 'a eq 1 AND b eq 2 AND c eq 3 AND d eq 4 AND e eq 5 AND f eq 6 AND g eq 7',
           safeName: 'S1',
-          platformId: 'P1',
         },
       ],
     ])('accepts %j', (input) => {

@@ -10,6 +10,7 @@
 import { isAxiosError } from 'axios';
 import type { Method } from 'axios';
 import type { ActionContext } from '../../connector_spec';
+import { isRecord } from '../../lib/is_record';
 
 /** Every Privilege Cloud REST route sits under this path on the tenant's Privilege Cloud host. */
 export const API_BASE_PATH = '/PasswordVault/API';
@@ -18,10 +19,7 @@ export const API_BASE_PATH = '/PasswordVault/API';
 export class IdiraApiError extends Error {
   constructor(
     message: string,
-    public readonly status?: number,
-    public readonly code?: string,
-    /** The vendor ErrorMessage, with any secret the call sent left out. */
-    public readonly vendorMessage?: string
+    public readonly status?: number
   ) {
     super(message);
     this.name = 'IdiraApiError';
@@ -125,54 +123,29 @@ export const requestTimeout = (ctx: ActionContext): number => {
     : REQUEST_TIMEOUT_MS;
 };
 
-/**
- * Axios error codes that mean the request never reached Privilege Cloud: the host name did not
- * resolve, the connection was refused, the TLS handshake failed, or the URL or an option was invalid.
- */
-const NOT_SENT_CODES: ReadonlySet<string> = new Set([
-  'ECONNREFUSED',
-  'ENOTFOUND',
-  'EAI_AGAIN',
-  'ERR_INVALID_URL',
-  'ERR_BAD_OPTION',
-  'ERR_BAD_OPTION_VALUE',
-  'CERT_HAS_EXPIRED',
-  'CERT_NOT_YET_VALID',
-  'DEPTH_ZERO_SELF_SIGNED_CERT',
-  'SELF_SIGNED_CERT_IN_CHAIN',
-  'UNABLE_TO_VERIFY_LEAF_SIGNATURE',
-  'UNABLE_TO_GET_ISSUER_CERT',
-  'UNABLE_TO_GET_ISSUER_CERT_LOCALLY',
-  'ERR_TLS_CERT_ALTNAME_INVALID',
-]);
+export interface IdiraRequestOptions {
+  method: Method;
+  /** Path below /PasswordVault/API, starting with "/". Every interpolated value must already be encoded. */
+  path: string;
+  params?: Record<string, string | number | boolean | undefined>;
+  data?: unknown;
+  /** Values that must never appear in an error message (a password the call sends). */
+  redact?: Array<string | undefined>;
+}
 
-/**
- * Whether a failed request never reached Privilege Cloud. An error that is not an Axios error was
- * thrown before the request was sent, for example by the Actions allowedHosts check; an Axios error
- * says so by its code. A timeout or a connection reset after sending is not in this group.
- */
-const wasNotSent = (error: unknown): boolean => {
-  if (!isAxiosError(error)) {
-    return true;
-  }
-  const { code } = error;
-  return typeof code === 'string' && (NOT_SENT_CODES.has(code) || /^ERR_SSL_/.test(code));
-};
+interface IdiraErrorBody {
+  ErrorCode?: string;
+  ErrorMessage?: string;
+  /** The error text of the services behind PAM SaaS, such as the CPM rotation service. */
+  Message?: string;
+}
 
-const MAY_HAVE_APPLIED_TEXT =
-  'Privilege Cloud may have applied the change: check the current state before you run the action again.';
+/** Whether the call sends a secret: its errors then never quote what Privilege Cloud answered. */
+const sendsSecret = (options: Pick<IdiraRequestOptions, 'redact'>): boolean =>
+  options.redact?.some(Boolean) ?? false;
 
-/**
- * The Axios text for a response cut at the response size limit, for example "maxContentLength size
- * of 1048576 exceeded". The message keeps it: Workflows reads it to report the step's own limit.
- */
-const responseTooLargeText = (error: unknown): string | undefined =>
-  error instanceof Error
-    ? /maxContentLength size of \d+ exceeded/.exec(error.message)?.[0]
-    : undefined;
-
-const RESPONSE_TOO_LARGE_TEXT =
-  "The response is larger than the response size limit: the step's max-step-size in a workflow, otherwise the xpack.actions.maxResponseContentLength setting. Request a smaller page with a lower limit (or narrow the search), or raise the limit.";
+const NOT_QUOTED_TEXT =
+  "Privilege Cloud's message is not quoted, because the request carried a secret";
 
 /** Seconds (or an HTTP date) from a Retry-After header, as milliseconds. */
 export const parseRetryAfter = (value: unknown): number | undefined => {
@@ -187,147 +160,33 @@ export const parseRetryAfter = (value: unknown): number | undefined => {
   return Number.isNaN(date) ? undefined : Math.max(0, date - Date.now());
 };
 
-/** The Retry-After hint of an answer as a sentence, or an empty string when there is none. */
+/** The wait of a Retry-After header, as a sentence. */
+
 const waitHint = (headers: unknown): string => {
-  const value =
-    typeof headers === 'object' && headers !== null
-      ? (headers as Record<string, unknown>)['retry-after']
-      : undefined;
+  const value = isRecord(headers) ? headers['retry-after'] : undefined;
   const waitMs = parseRetryAfter(value);
-  return waitMs === undefined
-    ? ''
-    : ` Privilege Cloud asks to wait ${Math.ceil(
-        waitMs / 1000
-      )} s before the next request (Retry-After).`;
+  return waitMs === undefined ? '' : ` Retry after ${Math.ceil(waitMs / 1000)} s.`;
 };
 
-export interface IdiraRequestOptions {
-  method: Method;
-  /** Path below /PasswordVault/API, starting with "/". Every interpolated value must already be encoded. */
-  path: string;
-  params?: Record<string, string | number | boolean | undefined>;
-  data?: unknown;
-  /** What the call needs on the safe or vault; named in the error when the API answers 403. */
-  permission: string;
-  /** What the call acts on, for the 404 message, for example "account 12_3". */
-  target: string;
-  /** What already exists when the API answers 409; defaults to target. */
-  conflictTarget?: string;
-  /** Values that must never appear in an error message (a password the call sends). */
-  redact?: Array<string | undefined>;
-  /** Extra sentence for a 403 or 404 answer. */
-  accessHint?: string;
-}
-
-interface IdiraErrorBody {
-  ErrorCode?: string;
-  ErrorMessage?: string;
-  Details?: unknown;
-}
-
 /**
- * A secret shorter than this could match ordinary words of a message, so it is not cut out of the
- * text: a vendor or network message that contains it is left out instead.
+ * Adds Privilege Cloud's own error text, and for a 429 the Retry-After wait, to a failed request
+ * and rethrows the same error, so its HTTP status is kept. A call that sends a secret is thrown as
+ * a new error without the answer and without the request config, which holds the secret.
  */
-const MIN_REDACT_LENGTH = 8;
-
-const redactSecrets = (text: string, secrets: Array<string | undefined> = []): string =>
-  secrets.reduce<string>(
-    (acc, secret) =>
-      secret && secret.length >= MIN_REDACT_LENGTH ? acc.split(secret).join('[REDACTED]') : acc,
-    text
-  );
-
-/** The text, or a placeholder when it contains a secret too short to cut out. */
-const withoutShortSecrets = (text: string, secrets: Array<string | undefined> = []): string =>
-  secrets.some((secret) => secret && secret.length < MIN_REDACT_LENGTH && text.includes(secret))
-    ? '(message left out because it contains a value the call sent)'
-    : text;
-
-/** Whether the call sends a secret: its errors then never quote what Privilege Cloud answered. */
-const sendsSecret = (options: Pick<IdiraRequestOptions, 'redact'>): boolean =>
-  options.redact?.some(Boolean) ?? false;
-
-const NOT_QUOTED_TEXT =
-  "Privilege Cloud's message is not quoted, because the request carried a secret";
-
-/**
- * Turns an Axios error into a message that says what failed and what to do. It quotes only the
- * vendor's ErrorCode and ErrorMessage, never the request body, and for a call that sends a secret
- * not even those: only the HTTP status.
- * A Retry-After hint is reported for every method. When a request that changes data was sent and
- * then timed out, lost its connection or got a 5xx answer, the message says the change may have been
- * applied; a request that was never sent does not get that note.
- */
-export const formatIdiraError = (error: unknown, options: IdiraRequestOptions): IdiraApiError => {
-  const label = `${options.method.toUpperCase()} ${API_BASE_PATH}${options.path}`;
-  const isWrite = options.method.toUpperCase() !== 'GET';
-  const tooLarge = responseTooLargeText(error);
-  if (tooLarge) {
-    return new IdiraApiError(
-      `Privilege Cloud request ${label} failed (${tooLarge}). ${RESPONSE_TOO_LARGE_TEXT}`
-    );
-  }
+export const withVendorMessage = (error: unknown, options: IdiraRequestOptions): never => {
   if (!isAxiosError(error) || !error.response) {
-    const reason = withoutShortSecrets(
-      error instanceof Error ? error.message : String(error),
-      options.redact
-    );
-    const uncertain = isWrite && !wasNotSent(error);
-    return new IdiraApiError(
-      redactSecrets(
-        `Privilege Cloud request ${label} failed: ${reason}.${
-          uncertain ? ` ${MAY_HAVE_APPLIED_TEXT}` : ''
-        }`,
-        options.redact
-      )
-    );
+    throw error;
   }
   const { status, data, headers } = error.response;
-  const body = (typeof data === 'object' && data !== null ? data : undefined) as
-    | IdiraErrorBody
-    | undefined;
-  const quoted = !sendsSecret(options);
-  const code = quoted && typeof body?.ErrorCode === 'string' ? body.ErrorCode : undefined;
-  const vendorMessage = quoted
-    ? typeof body?.ErrorMessage === 'string'
-      ? body.ErrorMessage
-      : error.message
-    : NOT_QUOTED_TEXT;
-  const detail = `HTTP ${status}${code ? ` ${code}` : ''}: ${vendorMessage}`;
-  const hint = options.accessHint ? ` ${options.accessHint}` : '';
-  const wait = waitHint(headers);
-
-  let message: string;
-  if (status === 400) {
-    message = `Privilege Cloud rejected the request ${label} (${detail}).`;
-  } else if (status === 401) {
-    message = `Authentication failed for ${label} (${detail}). Check the token URL (your identity tenant), the client ID and the client secret. The cached token was discarded, so the next call requests a new one.`;
-  } else if (status === 403) {
-    message = `Forbidden: ${label} (${detail}). The service user lacks ${options.permission}.${hint}`;
-  } else if (status === 404) {
-    message = `Not found: ${options.target} (${detail}).${hint}`;
-  } else if (status === 409) {
-    message = `Already exists: ${options.conflictTarget ?? options.target} (${detail}).`;
-  } else if (status === 429) {
-    message = `Rate limited by Privilege Cloud on ${label} (${detail}).${
-      wait || ' Wait, then run the action again.'
-    }`;
-  } else if (status >= 500) {
-    message = `Privilege Cloud error ${status} on ${label} (${detail}).${wait}${
-      isWrite ? ` ${MAY_HAVE_APPLIED_TEXT}` : ''
-    }`;
-  } else {
-    message = `Privilege Cloud error ${status} on ${label} (${detail}).${wait}`;
+  if (sendsSecret(options)) {
+    throw new IdiraApiError(`${error.message}: ${NOT_QUOTED_TEXT}.`, status);
   }
-  // The target and conflict target can carry caller input (an account name), so the composed
-  // message is redacted too.
-  return new IdiraApiError(
-    redactSecrets(message, options.redact),
-    status,
-    code,
-    quoted ? vendorMessage : undefined
-  );
+  const body = isRecord(data) ? (data as IdiraErrorBody) : undefined;
+  const text = body?.ErrorMessage ?? body?.Message;
+  error.message = `${error.message}${typeof text === 'string' ? `: ${text}` : ''}${
+    status === 429 ? waitHint(headers) : ''
+  }`;
+  throw error;
 };
 
 /**
@@ -354,7 +213,7 @@ export const idiraRequest = async <T>(
     });
     return { status: response.status, data: response.data };
   } catch (error) {
-    throw formatIdiraError(error, options);
+    throw withVendorMessage(error, options);
   }
 };
 
@@ -415,7 +274,7 @@ export const describeUnexpectedBody = (data: unknown, field = 'value', noun = 'l
  * empty body, an object without the list field), so it is never reported as an empty result.
  */
 export const unexpectedListBodyError = (
-  options: Pick<IdiraRequestOptions, 'method' | 'path' | 'target'>,
+  options: Pick<IdiraRequestOptions, 'method' | 'path'>,
   status: number,
   data: unknown,
   field = 'value'
@@ -426,9 +285,7 @@ export const unexpectedListBodyError = (
     } with HTTP ${status} and ${describeUnexpectedBody(
       data,
       field
-    )} instead of the ${field} list (${
-      options.target
-    }). Check the Privilege Cloud URL: enter the tenant's Privilege Cloud address, not the portal or identity tenant address.`
+    )} instead of the ${field} list. Check the Privilege Cloud URL: enter the tenant's Privilege Cloud address, not the portal or identity tenant address.`
   );
 
 /** Whether a response body is a record: a JSON object with a non-empty `field` (default id). */
@@ -446,7 +303,7 @@ export const isRecordBody = (data: unknown, field = 'id'): data is Record<string
  * call sent a secret, the body is not quoted at all, because the answer may echo the secret.
  */
 export const unexpectedRecordBodyError = (
-  options: Pick<IdiraRequestOptions, 'method' | 'path' | 'target' | 'redact'>,
+  options: Pick<IdiraRequestOptions, 'method' | 'path' | 'redact'>,
   status: number,
   data: unknown,
   record: string,
@@ -457,9 +314,7 @@ export const unexpectedRecordBodyError = (
       sendsSecret(options)
         ? 'an unexpected body (not quoted, because the request carried a secret)'
         : describeUnexpectedBody(data, field, '')
-    } instead of ${record} (${
-      options.target
-    }). Check the Privilege Cloud URL: enter the tenant's Privilege Cloud address, not the portal or identity tenant address.`
+    } instead of ${record}. Check the Privilege Cloud URL: enter the tenant's Privilege Cloud address, not the portal or identity tenant address.`
   );
 
 /** Sends one request whose answer must be a record with an `id`, such as an account or a vault user. */
@@ -595,32 +450,14 @@ export const idiraTotalPage = async <T>(
   };
 };
 
-/** "safeName eq X AND platformId eq Y AND <raw filter>", or undefined when there is no condition. */
+/** "safeName eq X AND <raw filter>", or undefined when there is no condition. */
 export const buildAccountsFilter = (conditions: {
   safeName?: string;
-  platformId?: string;
   filter?: string;
 }): string | undefined => {
   const parts = [
     conditions.safeName ? `safeName eq ${conditions.safeName}` : undefined,
-    conditions.platformId ? `platformId eq ${conditions.platformId}` : undefined,
     conditions.filter?.trim() ? conditions.filter.trim() : undefined,
-  ].filter((part): part is string => part !== undefined);
-  return parts.length > 0 ? parts.join(' AND ') : undefined;
-};
-
-/** "userType eq X AND componentUser eq true AND userName eq Y", as the vendor SDK builds it, or undefined. */
-export const buildUsersFilter = (conditions: {
-  userType?: string;
-  componentUser?: boolean;
-  userName?: string;
-}): string | undefined => {
-  const parts = [
-    conditions.userType ? `userType eq ${conditions.userType}` : undefined,
-    conditions.componentUser === undefined
-      ? undefined
-      : `componentUser eq ${String(conditions.componentUser)}`,
-    conditions.userName ? `userName eq ${conditions.userName}` : undefined,
   ].filter((part): part is string => part !== undefined);
   return parts.length > 0 ? parts.join(' AND ') : undefined;
 };

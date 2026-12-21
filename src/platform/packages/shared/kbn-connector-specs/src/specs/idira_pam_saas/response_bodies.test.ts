@@ -29,7 +29,7 @@ describe('Idira PAM SaaS connector', () => {
       request.mockResolvedValue({ status: 200, data });
 
       await expect(run('getAccountDetails', ctx, { accountId: '12_3' })).rejects.toThrow(
-        `Privilege Cloud answered GET /PasswordVault/API/Accounts/12_3 with HTTP 200 and ${described} instead of the account record (account 12_3).`
+        `Privilege Cloud answered GET /PasswordVault/API/Accounts/12_3 with HTTP 200 and ${described} instead of the account record.`
       );
     });
   });
@@ -84,7 +84,7 @@ describe('Idira PAM SaaS connector', () => {
           operations: [{ op: 'replace', path: '/address', value: '10.0.0.6' }],
         })
       ).rejects.toThrow(
-        `Privilege Cloud answered PATCH /PasswordVault/API/Accounts/12_3 with HTTP 200 and ${described} instead of the updated account record (account 12_3).`
+        `Privilege Cloud answered PATCH /PasswordVault/API/Accounts/12_3 with HTTP 200 and ${described} instead of the updated account record.`
       );
     });
   });
@@ -123,7 +123,7 @@ describe('Idira PAM SaaS connector', () => {
             permissions: { listAccounts: true },
           })
         ).rejects.toThrow(
-          `Privilege Cloud answered POST /PasswordVault/API/Safes/SOC-Servers/Members with HTTP ${status} and ${described} instead of the safe member record (safe SOC-Servers or member jsmith).`
+          `Privilege Cloud answered POST /PasswordVault/API/Safes/SOC-Servers/Members with HTTP ${status} and ${described} instead of the safe member record.`
         );
       }
     );
@@ -191,22 +191,19 @@ describe('Idira PAM SaaS connector', () => {
       ],
     ] as const;
 
-    it.each(WRITES)(
-      '%s fails on HTTP 200 with an HTML page',
-      async (name, input, method, path, target) => {
-        const { ctx, request } = createContext();
-        request.mockResolvedValue({ status: 200, data: '<html><title>Sign in</title></html>' });
+    it.each(WRITES)('%s fails on HTTP 200 with an HTML page', async (name, input, method, path) => {
+      const { ctx, request } = createContext();
+      request.mockResolvedValue({ status: 200, data: '<html><title>Sign in</title></html>' });
 
-        // setAccountPassword sends a password, so its error never quotes the answer.
-        const described =
-          name === 'setAccountPassword'
-            ? 'an unexpected body (not quoted, because the request carried a secret)'
-            : 'an HTML page titled "Sign in"';
-        await expect(run(name, ctx, input)).rejects.toThrow(
-          `Privilege Cloud answered ${method} /PasswordVault/API${path} with HTTP 200 and ${described} instead of an empty or JSON answer (${target}).`
-        );
-      }
-    );
+      // setAccountPassword sends a password, so its error never quotes the answer.
+      const described =
+        name === 'setAccountPassword'
+          ? 'an unexpected body (not quoted, because the request carried a secret)'
+          : 'an HTML page titled "Sign in"';
+      await expect(run(name, ctx, input)).rejects.toThrow(
+        `Privilege Cloud answered ${method} /PasswordVault/API${path} with HTTP 200 and ${described} instead of an empty or JSON answer.`
+      );
+    });
 
     it.each(
       WRITES.flatMap(([name, input, , , , result]) => [

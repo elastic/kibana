@@ -9,7 +9,7 @@
 
 import { IdiraPamSaas } from './idira_pam_saas';
 import { UserIdInputSchema } from './types';
-import { BASE, httpError, createContext, run, sent } from './test_helpers';
+import { BASE, createContext, run, sent } from './test_helpers';
 
 describe('Idira PAM SaaS connector', () => {
   afterEach(() => {
@@ -31,28 +31,6 @@ describe('Idira PAM SaaS connector', () => {
         params: undefined,
         data: undefined,
       });
-    });
-
-    it.each([
-      [403, 'disableUser', 'disable'],
-      [404, 'disableUser', 'disable'],
-      [403, 'enableUser', 'enable'],
-      [404, 'enableUser', 'enable'],
-    ] as const)(
-      'explains that a %s on %s can mean an Identity-managed user, and says to %s it there',
-      async (status, action, verb) => {
-        const { ctx, request } = createContext();
-        request.mockRejectedValue(httpError(status));
-
-        await expect(run(action, ctx, { userId: 42 })).rejects.toThrow(
-          `${verb} that user in Identity Administration instead.`
-        );
-      }
-    );
-
-    it('explains the 403 and 404 answers for Identity-managed users in both descriptions', () => {
-      expect(IdiraPamSaas.actions.disableUser.description).toContain('answer 403 or 404');
-      expect(IdiraPamSaas.actions.enableUser.description).toContain('answer 403 or 404');
     });
 
     it.each([
@@ -142,24 +120,6 @@ describe('Idira PAM SaaS connector', () => {
       expect(action.description).toContain('Audit users');
     });
 
-    it('fails with a not-found error naming the user', async () => {
-      const { ctx, request } = createContext();
-      request.mockRejectedValue(httpError(404, { ErrorCode: 'PASWS005E' }));
-
-      await expect(run('getVaultUser', ctx, { userId: 999 })).rejects.toThrow(
-        'Not found: vault user 999'
-      );
-    });
-
-    it('names the Audit users authorization on a 403', async () => {
-      const { ctx, request } = createContext();
-      request.mockRejectedValue(httpError(403));
-
-      await expect(run('getVaultUser', ctx, { userId: 42 })).rejects.toThrow(
-        'The service user lacks the Audit users vault authorization.'
-      );
-    });
-
     it.each([
       ['<html><title>Sign in</title></html>', 'an HTML page titled "Sign in"'],
       ['', 'an empty body'],
@@ -169,7 +129,7 @@ describe('Idira PAM SaaS connector', () => {
       request.mockResolvedValue({ status: 200, data });
 
       await expect(run('getVaultUser', ctx, { userId: 42 })).rejects.toThrow(
-        `Privilege Cloud answered GET /PasswordVault/API/Users/42 with HTTP 200 and ${described} instead of the vault user record (vault user 42).`
+        `Privilege Cloud answered GET /PasswordVault/API/Users/42 with HTTP 200 and ${described} instead of the vault user record.`
       );
     });
   });
@@ -192,13 +152,5 @@ describe('Idira PAM SaaS connector', () => {
         expect(sent(request, 1).url).toBe(`${BASE}/Users/42/${route}`);
       }
     );
-
-    it('enableUser of an unknown user fails with a not-found error naming the user, after one request', async () => {
-      const { ctx, request } = createContext();
-      request.mockRejectedValue(httpError(404));
-
-      await expect(run('enableUser', ctx, { userId: 999 })).rejects.toThrow('vault user 999');
-      expect(request).toHaveBeenCalledTimes(1);
-    });
   });
 });

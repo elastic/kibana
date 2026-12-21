@@ -9,7 +9,8 @@
 
 /** Shapes the answers of getAccountActivity, getVaultUser and addSafeMember. */
 
-import { IdiraApiError } from './client';
+import { isAxiosError } from 'axios';
+import { isRecord } from '../../lib/is_record';
 import { ACTIVITIES_DEFAULT_LIMIT } from './types';
 
 /** 2026-11-27, 2026-11-27T10:00:00Z, 2026-11-27 10:00:00.1234567+01:00 (ASCII digits only). */
@@ -75,15 +76,20 @@ export const newestActivities = (body: unknown, limit = ACTIVITIES_DEFAULT_LIMIT
 
 /**
  * Whether an addSafeMember error means the member is already in the safe: HTTP 409, or the
- * documented UserAlreadyMemberException in the vendor ErrorCode or ErrorMessage (never matched
- * against the rest of the message, which quotes the request path and so the member name).
+ * documented UserAlreadyMemberException in the vendor ErrorCode or ErrorMessage.
  */
-export const isAlreadyMemberError = (error: unknown): boolean =>
-  error instanceof IdiraApiError &&
-  (error.status === 409 ||
-    [error.code, error.vendorMessage].some(
+export const isAlreadyMemberError = (error: unknown): boolean => {
+  if (!isAxiosError(error)) {
+    return false;
+  }
+  const body = isRecord(error.response?.data) ? error.response?.data : undefined;
+  return (
+    error.response?.status === 409 ||
+    [body?.ErrorCode, body?.ErrorMessage].some(
       (text) => typeof text === 'string' && text.includes('UserAlreadyMemberException')
-    ));
+    )
+  );
+};
 
 /**
  * A vault user record plus `enabled`, the user's state: the vendor docs name it enableUser in the

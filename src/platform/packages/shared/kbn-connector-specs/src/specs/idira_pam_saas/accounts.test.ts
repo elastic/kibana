@@ -14,7 +14,7 @@ import {
   UpdateAccountInputSchema,
 } from './types';
 import { IdiraPamSaas } from './idira_pam_saas';
-import { BASE, httpError, createContext, run, sent, ACCOUNT } from './test_helpers';
+import { BASE, createContext, run, sent, ACCOUNT } from './test_helpers';
 
 describe('Idira PAM SaaS connector', () => {
   afterEach(() => {
@@ -33,7 +33,6 @@ describe('Idira PAM SaaS connector', () => {
         search: 'svc-backup 10.0.0.5',
         searchType: 'startswith',
         safeName: 'SOC-Servers',
-        platformId: 'WinServerLocal',
         filter: 'modificationTime gte 1700000000',
         sort: 'userName asc',
         offset: 50,
@@ -47,8 +46,7 @@ describe('Idira PAM SaaS connector', () => {
         params: {
           search: 'svc-backup 10.0.0.5',
           searchType: 'startswith',
-          filter:
-            'safeName eq SOC-Servers AND platformId eq WinServerLocal AND modificationTime gte 1700000000',
+          filter: 'safeName eq SOC-Servers AND modificationTime gte 1700000000',
           savedfilter: undefined,
           sort: 'userName asc',
           offset: 50,
@@ -119,15 +117,6 @@ describe('Idira PAM SaaS connector', () => {
       expect(request.mock.calls[1][0].params.offset).toBe(1);
     });
 
-    it('names the missing permission on a 403', async () => {
-      const { ctx, request } = createContext();
-      request.mockRejectedValue(httpError(403, { ErrorCode: 'ITATS629E' }));
-
-      await expect(run('listAccounts', ctx, {})).rejects.toThrow(
-        'The service user lacks the List accounts permission on the safe.'
-      );
-    });
-
     describe('input bounds', () => {
       const parse = (input: unknown) => ListAccountsInputSchema.safeParse(input).success;
 
@@ -173,16 +162,6 @@ describe('Idira PAM SaaS connector', () => {
       ])('safeName %j -> %s', (safeName, valid) => {
         expect(parse({ safeName })).toBe(valid);
       });
-
-      it.each([
-        ['WinServerLocal', true],
-        ['Unix-SSH_Keys.v2', true],
-        ['Win Server', false],
-        ['x AND safeName eq other', false],
-        ['x'.repeat(101), false],
-      ])('platformId %j -> %s', (platformId, valid) => {
-        expect(parse({ platformId })).toBe(valid);
-      });
     });
   });
 
@@ -198,15 +177,6 @@ describe('Idira PAM SaaS connector', () => {
         params: undefined,
         data: undefined,
       });
-    });
-
-    it('fails with a not-found error naming the account', async () => {
-      const { ctx, request } = createContext();
-      request.mockRejectedValue(httpError(404, { ErrorCode: 'ITATS982I', ErrorMessage: 'gone' }));
-
-      await expect(run('getAccountDetails', ctx, { accountId: '12_3' })).rejects.toThrow(
-        'Not found: account 12_3 (HTTP 404 ITATS982I: gone).'
-      );
     });
 
     it.each([
@@ -327,107 +297,6 @@ describe('Idira PAM SaaS connector', () => {
       });
       expect(result).toEqual(ACCOUNT);
     });
-
-    it('fails with "Already exists" on a 409', async () => {
-      const { ctx, request } = createContext();
-      request.mockRejectedValue(
-        httpError(409, { ErrorCode: 'PASWS027E', ErrorMessage: 'The object already exists' })
-      );
-
-      await expect(
-        run('addAccount', ctx, { safeName: 'SOC-Servers', platformId: 'WinServerLocal' })
-      ).rejects.toThrow('Already exists');
-    });
-
-    it.each([
-      [
-        { userName: 'svc-backup', address: '10.0.0.5' },
-        'the account svc-backup@10.0.0.5 in safe SOC-Servers',
-      ],
-      [{ name: 'db01-svc', userName: 'svc-backup' }, 'the account db01-svc in safe SOC-Servers'],
-      [{ address: '10.0.0.5' }, 'the account 10.0.0.5 in safe SOC-Servers'],
-      [{}, 'the account in safe SOC-Servers'],
-    ])(
-      'names the duplicate account, not the safe or platform, on a 409 (%j)',
-      async (extra, named) => {
-        const { ctx, request } = createContext();
-        request.mockRejectedValue(
-          httpError(409, { ErrorCode: 'PASWS027E', ErrorMessage: 'The object already exists' })
-        );
-
-        await expect(
-          run('addAccount', ctx, {
-            safeName: 'SOC-Servers',
-            platformId: 'WinServerLocal',
-            ...extra,
-          })
-        ).rejects.toThrow(
-          `Already exists: ${named} (HTTP 409 PASWS027E: The object already exists).`
-        );
-      }
-    );
-
-    it('still names the safe or platform on a 404', async () => {
-      const { ctx, request } = createContext();
-      request.mockRejectedValue(httpError(404, { ErrorCode: 'ITATS982I', ErrorMessage: 'gone' }));
-
-      await expect(
-        run('addAccount', ctx, { safeName: 'SOC-Servers', platformId: 'WinServerLocal' })
-      ).rejects.toThrow('Not found: safe SOC-Servers or platform WinServerLocal');
-    });
-
-    it.each([
-      [{ safeName: 'x'.repeat(28), platformId: 'P' }, true],
-      [{ safeName: 'x'.repeat(29), platformId: 'P' }, false],
-      [{ platformId: 'P' }, false],
-      [{ safeName: 'S' }, false],
-      [{ safeName: 'S', platformId: 'P', address: 'a'.repeat(256) }, false],
-      [{ safeName: 'S', platformId: 'P', userName: 'u'.repeat(128) }, true],
-      [{ safeName: 'S', platformId: 'P', userName: 'u'.repeat(129) }, false],
-      [
-        { safeName: 'S', platformId: 'P', platformAccountProperties: { k: 'v'.repeat(1000) } },
-        true,
-      ],
-      [
-        { safeName: 'S', platformId: 'P', platformAccountProperties: { k: 'v'.repeat(1001) } },
-        false,
-      ],
-      [
-        {
-          safeName: 'S',
-          platformId: 'P',
-          secretManagement: { manualManagementReason: 'r'.repeat(256) },
-        },
-        false,
-      ],
-      [{ safeName: 'S', platformId: 'P', secretManagement: { unknown: true } }, false],
-      [
-        {
-          safeName: 'S',
-          platformId: 'P',
-          platformAccountProperties: Object.fromEntries(
-            Array.from({ length: 50 }, (_, i) => [`k${i}`, 'v'])
-          ),
-        },
-        true,
-      ],
-      [
-        {
-          safeName: 'S',
-          platformId: 'P',
-          platformAccountProperties: Object.fromEntries(
-            Array.from({ length: 51 }, (_, i) => [`k${i}`, 'v'])
-          ),
-        },
-        false,
-      ],
-      [
-        { safeName: 'S', platformId: 'P', platformAccountProperties: { ['k'.repeat(101)]: 'v' } },
-        false,
-      ],
-    ])('%j -> %s', (input, valid) => {
-      expect(AddAccountInputSchema.safeParse(input).success).toBe(valid);
-    });
   });
 
   describe('updateAccount', () => {
@@ -490,20 +359,6 @@ describe('Idira PAM SaaS connector', () => {
   });
 
   describe('repeat calls', () => {
-    it('addAccount called twice fails the second time with "Already exists" and creates nothing more', async () => {
-      const { ctx, request } = createContext();
-      request
-        .mockResolvedValueOnce({ status: 201, data: ACCOUNT })
-        .mockRejectedValueOnce(
-          httpError(409, { ErrorCode: 'PASWS027E', ErrorMessage: 'The object already exists' })
-        );
-      const input = { safeName: 'SOC-Servers', platformId: 'WinServerLocal', address: '10.0.0.5' };
-
-      await expect(run('addAccount', ctx, input)).resolves.toEqual(ACCOUNT);
-      await expect(run('addAccount', ctx, input)).rejects.toThrow('Already exists');
-      expect(request).toHaveBeenCalledTimes(2);
-    });
-
     it('updateAccount called twice sends the same operations and returns the same record', async () => {
       const { ctx, request } = createContext();
       const updated = { ...ACCOUNT, address: '10.0.0.6' };

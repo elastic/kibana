@@ -38,8 +38,12 @@ describe('Idira PAM SaaS connector', () => {
     );
 
     it.each([
-      [400, { ErrorCode: 'SFWS0007E', ErrorMessage: 'Member not found' }, 'rejected the request'],
-      [403, {}, 'Manage Safe members'],
+      [
+        400,
+        { ErrorCode: 'SFWS0007E', ErrorMessage: 'Member not found' },
+        'status code 400: Member not found',
+      ],
+      [403, {}, 'status code 403'],
     ])(
       'still fails on %p without the exception, even for a member named like it',
       async (status, body, text) => {

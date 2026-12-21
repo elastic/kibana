@@ -8,7 +8,7 @@
  */
 
 import { AccountActivityInputSchema, ACTIVITIES_DEFAULT_LIMIT } from './types';
-import { BASE, httpError, createContext, run } from './test_helpers';
+import { BASE, createContext, run } from './test_helpers';
 
 describe('Idira PAM SaaS connector', () => {
   describe('getAccountActivity', () => {
@@ -192,15 +192,6 @@ describe('Idira PAM SaaS connector', () => {
 
     it('accepts a call without limit', () => {
       expect(AccountActivityInputSchema.safeParse({ accountId: '12_3' }).success).toBe(true);
-    });
-
-    it('names View audit log on a 403', async () => {
-      const { ctx, request } = createContext();
-      request.mockRejectedValue(httpError(403));
-
-      await expect(run('getAccountActivity', ctx, { accountId: '12_3' })).rejects.toThrow(
-        'View audit log'
-      );
     });
 
     it.each([

@@ -51,8 +51,6 @@ const createContext = (config: Record<string, unknown> = { apiUrl: API_URL }) =>
 const get = (overrides: Partial<IdiraRequestOptions> = {}): IdiraRequestOptions => ({
   method: 'GET',
   path: '/Accounts/12_3',
-  permission: 'the List accounts permission on the safe',
-  target: 'account 12_3',
   ...overrides,
 });
 
@@ -187,152 +185,82 @@ describe('Idira PAM SaaS client', () => {
       });
     });
 
-    describe('a 429 is not retried', () => {
-      const tooMany = (headers: Record<string, string> = {}) =>
-        httpError(
-          429,
-          { ErrorCode: 'TOO_MANY_REQUESTS', ErrorMessage: 'Too many requests' },
-          headers
-        );
-
-      it('fails after one request and gives the Retry-After wait', async () => {
+    describe('errors', () => {
+      it('keeps the HTTP error and adds the vendor ErrorMessage', async () => {
         const { ctx, request } = createContext();
-        request
-          .mockRejectedValueOnce(tooMany({ 'retry-after': '7' }))
-          .mockResolvedValueOnce({ status: 200, data: { id: '12_3' } });
+        const failure = httpError(404, { ErrorCode: 'PASWS001E', ErrorMessage: 'Invalid request' });
+        request.mockRejectedValue(failure);
 
         const error = await idiraRequest(ctx, get()).catch((e) => e);
-        expect(error).toBeInstanceOf(IdiraApiError);
-        expect(error.status).toBe(429);
-        expect(error.message).toBe(
-          'Rate limited by Privilege Cloud on GET /PasswordVault/API/Accounts/12_3 (HTTP 429 TOO_MANY_REQUESTS: Too many requests). Privilege Cloud asks to wait 7 s before the next request (Retry-After).'
-        );
+        expect(error).toBe(failure);
+        expect(error.response.status).toBe(404);
+        expect(error.message).toBe('Request failed with status code 404: Invalid request');
         expect(request).toHaveBeenCalledTimes(1);
       });
 
-      it('says to wait and run the action again when there is no Retry-After', async () => {
+      it('quotes the Message field that services behind PAM SaaS return', async () => {
         const { ctx, request } = createContext();
-        request.mockRejectedValue(tooMany());
+        request.mockRejectedValue(httpError(409, { Message: "SRS action 'verify-secret' failed" }));
+
+        const error = await idiraRequest(ctx, get({ method: 'POST' })).catch((e) => e);
+        expect(error.message).toBe(
+          "Request failed with status code 409: SRS action 'verify-secret' failed"
+        );
+      });
+
+      it('leaves the message alone when the answer has no vendor text', async () => {
+        const { ctx, request } = createContext();
+        request.mockRejectedValue(httpError(502, '<html>Bad gateway</html>'));
+
+        const error = await idiraRequest(ctx, get()).catch((e) => e);
+        expect(error.message).toBe('Request failed with status code 502');
+      });
+
+      it('does not retry a 429 and gives the Retry-After wait', async () => {
+        const { ctx, request } = createContext();
+        request.mockRejectedValue(
+          httpError(429, { ErrorMessage: 'Too many' }, { 'retry-after': '30' })
+        );
 
         const error = await idiraRequest(ctx, get()).catch((e) => e);
         expect(error.message).toBe(
-          'Rate limited by Privilege Cloud on GET /PasswordVault/API/Accounts/12_3 (HTTP 429 TOO_MANY_REQUESTS: Too many requests). Wait, then run the action again.'
+          'Request failed with status code 429: Too many Retry after 30 s.'
         );
         expect(request).toHaveBeenCalledTimes(1);
       });
-
-      it.each(['POST', 'PATCH', 'DELETE'] as const)(
-        'sends a rate-limited %s once and gives the Retry-After wait',
-        async (method) => {
-          const { ctx, request } = createContext();
-          request.mockRejectedValue(tooMany({ 'retry-after': '3' }));
-
-          const error = await idiraRequest(ctx, get({ method })).catch((e) => e);
-          expect(error.message).toContain(
-            'Privilege Cloud asks to wait 3 s before the next request (Retry-After).'
-          );
-          expect(error.message).not.toContain('may have applied');
-          expect(request).toHaveBeenCalledTimes(1);
-        }
-      );
-    });
-
-    describe('every other error is sent once', () => {
-      it.each([500, 502, 503, 504])(
-        'fails a %s on a GET after one request, without a may-have-applied note',
-        async (status) => {
-          const { ctx, request } = createContext();
-          request.mockRejectedValue(httpError(status, { ErrorMessage: 'Service unavailable' }));
-
-          const error = await idiraRequest(ctx, get()).catch((e) => e);
-          expect(error.message).toBe(
-            `Privilege Cloud error ${status} on GET /PasswordVault/API/Accounts/12_3 (HTTP ${status}: Service unavailable).`
-          );
-          expect(request).toHaveBeenCalledTimes(1);
-        }
-      );
-
-      it('reports the Retry-After of a 503', async () => {
-        const { ctx, request } = createContext();
-        request.mockRejectedValue(httpError(503, {}, { 'retry-after': '120' }));
-
-        await expect(idiraRequest(ctx, get())).rejects.toThrow(
-          'Privilege Cloud asks to wait 120 s before the next request (Retry-After).'
-        );
-      });
-
-      it.each(['POST', 'PATCH', 'DELETE'] as const)(
-        'says a %s that got a 5xx may have been applied, and does not resend it',
-        async (method) => {
-          const { ctx, request } = createContext();
-          request.mockRejectedValue(httpError(503, { ErrorMessage: 'Service unavailable' }));
-
-          const error = await idiraRequest(ctx, get({ method })).catch((e) => e);
-          expect(error.message).toBe(
-            `Privilege Cloud error 503 on ${method} /PasswordVault/API/Accounts/12_3 (HTTP 503: Service unavailable). Privilege Cloud may have applied the change: check the current state before you run the action again.`
-          );
-          expect(request).toHaveBeenCalledTimes(1);
-        }
-      );
 
       it.each([
         [
           'a timeout',
-          Object.assign(new Error('timeout of 30000ms exceeded'), {
-            isAxiosError: true,
-            code: 'ECONNABORTED',
-          }),
+          Object.assign(new Error('timeout of 30000ms exceeded'), { code: 'ECONNABORTED' }),
         ],
-        [
-          'a connection reset after sending',
-          Object.assign(new Error('socket hang up'), { isAxiosError: true, code: 'ECONNRESET' }),
-        ],
-      ])('says a write cut by %s may have been applied', async (_name, failure) => {
+        ['a network failure', new Error('connect ECONNREFUSED')],
+      ])('rethrows %s as it is', async (_name, failure) => {
         const { ctx, request } = createContext();
         request.mockRejectedValue(failure);
 
-        const error = await idiraRequest(
-          ctx,
-          get({ method: 'POST', path: '/Accounts/12_3/Change' })
-        ).catch((e) => e);
-        expect(error.message).toContain(
-          'Privilege Cloud request POST /PasswordVault/API/Accounts/12_3/Change failed: '
-        );
-        expect(error.message).toContain('Privilege Cloud may have applied the change');
-        expect(request).toHaveBeenCalledTimes(1);
+        await expect(idiraRequest(ctx, get())).rejects.toBe(failure);
       });
 
-      it('does not say a write was applied when the connection was refused', async () => {
+      it('never quotes the answer of a call that sends a secret, nor returns the request config', async () => {
         const { ctx, request } = createContext();
+        const secret = 'Sup3r-Secret-Pw!';
         request.mockRejectedValue(
-          Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:443'), {
-            isAxiosError: true,
-            code: 'ECONNREFUSED',
+          Object.assign(httpError(409, { ErrorMessage: `bad value ${secret}` }), {
+            config: { data: JSON.stringify({ NewCredentials: secret }) },
           })
         );
 
-        const error = await idiraRequest(ctx, get({ method: 'POST' })).catch((e) => e);
-        expect(error.message).toBe(
-          'Privilege Cloud request POST /PasswordVault/API/Accounts/12_3 failed: connect ECONNREFUSED 127.0.0.1:443.'
+        const error = await idiraRequest(ctx, get({ method: 'POST', redact: [secret] })).catch(
+          (e) => e
         );
-      });
-
-      it('does not add the may-have-applied note to a read that timed out', async () => {
-        const { ctx, request } = createContext();
-        request.mockRejectedValue(
-          Object.assign(new Error('timeout of 30000ms exceeded'), {
-            isAxiosError: true,
-            code: 'ECONNABORTED',
-          })
-        );
-
-        const error = await idiraRequest(ctx, get()).catch((e) => e);
-        expect(error.message).toBe(
-          'Privilege Cloud request GET /PasswordVault/API/Accounts/12_3 failed: timeout of 30000ms exceeded.'
-        );
+        expect(error).toBeInstanceOf(IdiraApiError);
+        expect(error.status).toBe(409);
+        expect(error.config).toBeUndefined();
+        expect(error.message).not.toContain(secret);
+        expect(error.message).toContain('not quoted, because the request carried a secret');
       });
     });
-
     describe('request timeout', () => {
       const withConfiguredTimeout = (timeout: number | undefined) => {
         const { ctx, request } = createContext();
@@ -358,128 +286,6 @@ describe('Idira PAM SaaS client', () => {
         const { ctx } = withConfiguredTimeout(value);
         expect(requestTimeout(ctx)).toBe(REQUEST_TIMEOUT_MS);
       });
-    });
-
-    it.each([
-      [
-        400,
-        'Privilege Cloud rejected the request GET /PasswordVault/API/Accounts/12_3 (HTTP 400 PASWS001E: Invalid request).',
-      ],
-      [
-        401,
-        'Authentication failed for GET /PasswordVault/API/Accounts/12_3 (HTTP 401 PASWS001E: Invalid request). Check the token URL',
-      ],
-      [
-        403,
-        'Forbidden: GET /PasswordVault/API/Accounts/12_3 (HTTP 403 PASWS001E: Invalid request). The service user lacks the List accounts permission on the safe.',
-      ],
-      [404, 'Not found: account 12_3 (HTTP 404 PASWS001E: Invalid request).'],
-      [409, 'Already exists: account 12_3 (HTTP 409 PASWS001E: Invalid request).'],
-    ])('maps a %s after one request', async (status, message) => {
-      const { ctx, request } = createContext();
-      request.mockRejectedValue(
-        httpError(status, { ErrorCode: 'PASWS001E', ErrorMessage: 'Invalid request' })
-      );
-
-      const error = await idiraRequest(ctx, get()).catch((e) => e);
-      expect(error).toBeInstanceOf(IdiraApiError);
-      expect(error.message).toContain(message);
-      expect(error.status).toBe(status);
-      expect(error.code).toBe('PASWS001E');
-      expect(request).toHaveBeenCalledTimes(1);
-    });
-
-    it('gives 401 and 403 different explanations', async () => {
-      const { ctx, request } = createContext();
-      request.mockRejectedValueOnce(httpError(401)).mockRejectedValueOnce(httpError(403));
-
-      const unauthorized = await idiraRequest(ctx, get()).catch((e) => e);
-      const forbidden = await idiraRequest(ctx, get()).catch((e) => e);
-      expect(unauthorized.message).toContain('client secret');
-      expect(unauthorized.message).not.toContain('lacks');
-      expect(forbidden.message).toContain('lacks the List accounts permission');
-      expect(forbidden.message).not.toContain('client secret');
-    });
-
-    it('adds the access hint to a 403 and a 404', async () => {
-      const { ctx, request } = createContext();
-      request.mockRejectedValue(httpError(404));
-
-      await expect(idiraRequest(ctx, get({ accessHint: 'Managed in Identity.' }))).rejects.toThrow(
-        'Managed in Identity.'
-      );
-    });
-
-    it('never quotes a secret the call sent, even when the vendor echoes it', async () => {
-      const { ctx, request } = createContext();
-      const secret = 'Canary-Pa55-7f3e';
-      request.mockRejectedValue(
-        httpError(400, {
-          ErrorCode: 'PASWS013E',
-          ErrorMessage: `Password ${secret} does not meet the policy`,
-        })
-      );
-
-      const error = await idiraRequest(
-        ctx,
-        get({ method: 'POST', data: { NewCredentials: secret }, redact: [secret] })
-      ).catch((e) => e);
-      expect(error.message).toBe(
-        `Privilege Cloud rejected the request POST /PasswordVault/API/Accounts/12_3 (HTTP 400: Privilege Cloud's message is not quoted, because the request carried a secret).`
-      );
-      expect(error.status).toBe(400);
-      expect(error.code).toBeUndefined();
-      expect(error.vendorMessage).toBeUndefined();
-      expect(JSON.stringify(error)).not.toContain(secret);
-    });
-
-    it.each([
-      ['an escaped echo', 'Password Canary\\"Pa55 is too weak', 'Canary"Pa55'],
-      ['a partial echo', 'Password starting with Canary-Pa is too weak', 'Canary-Pa55-7f3e'],
-    ])(
-      'quotes no vendor text or code for a call that sends a secret (%s)',
-      async (_label, text, secret) => {
-        const { ctx, request } = createContext();
-        request.mockRejectedValue(httpError(400, { ErrorCode: 'PASWS013E', ErrorMessage: text }));
-
-        const error = await idiraRequest(
-          ctx,
-          get({ method: 'POST', data: { NewCredentials: secret }, redact: [secret] })
-        ).catch((e) => e);
-        expect(error.message).toContain(
-          "(HTTP 400: Privilege Cloud's message is not quoted, because the request carried a secret)"
-        );
-        expect(error.message).not.toContain('Canary');
-        expect(error.message).not.toContain('PASWS013E');
-      }
-    );
-
-    it('explains a response cut at the maximum response size instead of a network failure', async () => {
-      const { ctx, request } = createContext();
-      request.mockRejectedValue(
-        Object.assign(new Error('maxContentLength size of 1048576 exceeded'), {
-          isAxiosError: true,
-          code: 'ERR_BAD_RESPONSE',
-        })
-      );
-
-      const error = await idiraRequest(ctx, get({ path: '/Accounts' })).catch((e) => e);
-      expect(error).toBeInstanceOf(IdiraApiError);
-      expect(error.message).toBe(
-        "Privilege Cloud request GET /PasswordVault/API/Accounts failed (maxContentLength size of 1048576 exceeded). The response is larger than the response size limit: the step's max-step-size in a workflow, otherwise the xpack.actions.maxResponseContentLength setting. Request a smaller page with a lower limit (or narrow the search), or raise the limit."
-      );
-      expect(request).toHaveBeenCalledTimes(1);
-    });
-
-    it('does not quote an HTML error page body', async () => {
-      const { ctx, request } = createContext();
-      request.mockRejectedValue(httpError(502, '<html>Bad gateway</html>'));
-
-      const error = await idiraRequest(ctx, get({ method: 'POST' })).catch((e) => e);
-      expect(error.message).toBe(
-        'Privilege Cloud error 502 on POST /PasswordVault/API/Accounts/12_3 (HTTP 502: Request failed with status code 502). Privilege Cloud may have applied the change: check the current state before you run the action again.'
-      );
-      expect(error.message).not.toContain('<html>');
     });
   });
 
@@ -625,12 +431,9 @@ describe('Idira PAM SaaS client', () => {
       expect(
         buildAccountsFilter({
           safeName: 'SOC Servers',
-          platformId: 'WinServerLocal',
           filter: ' modificationTime gte 1700000000 ',
         })
-      ).toBe(
-        'safeName eq SOC Servers AND platformId eq WinServerLocal AND modificationTime gte 1700000000'
-      );
+      ).toBe('safeName eq SOC Servers AND modificationTime gte 1700000000');
     });
 
     it('returns undefined without conditions', () => {

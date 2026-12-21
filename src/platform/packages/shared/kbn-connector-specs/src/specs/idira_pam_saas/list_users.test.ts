@@ -7,8 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { buildUsersFilter } from './client';
-import { ListUsersInputSchema, USERS_DEFAULT_LIMIT } from './types';
+import { ListUsersInputSchema } from './types';
 import { BASE, httpError, createContext, run, sent } from './test_helpers';
 
 describe('Idira PAM SaaS connector', () => {
@@ -22,72 +21,48 @@ describe('Idira PAM SaaS connector', () => {
       location: '\\',
     });
 
-    it('sends the exact user name as a filter and pages with pageOffset and pageSize', async () => {
+    it('sends search, sort and ExtendedDetails and returns every user with the Total', async () => {
       const { ctx, request } = createContext();
-      request.mockResolvedValue({ status: 200, data: { Users: [user(42)], Total: 1 } });
+      request.mockResolvedValue({ status: 200, data: { Users: [user(42), user(43)], Total: 2 } });
 
       await expect(
-        run('listUsers', ctx, { userName: ' jsmith@corp.example.com ' })
-      ).resolves.toEqual({ value: [user(42)], count: 1 });
+        run('listUsers', ctx, {
+          search: ' jsmith ',
+          sort: ' lastname asc , firstname ',
+          extendedDetails: true,
+        })
+      ).resolves.toEqual({ value: [user(42), user(43)], count: 2 });
       expect(sent(request)).toEqual({
         method: 'GET',
         url: `${BASE}/Users`,
-        params: {
-          search: undefined,
-          filter: 'userName eq jsmith@corp.example.com',
-          sort: undefined,
-          ExtendedDetails: undefined,
-          pageOffset: 0,
-          pageSize: USERS_DEFAULT_LIMIT,
-        },
+        params: { search: 'jsmith', sort: 'lastname asc,firstname', ExtendedDetails: true },
         data: undefined,
       });
     });
 
-    it('sends search keywords, and a whitespace-only search counts as not set', async () => {
+    it('returns an empty list without an error', async () => {
       const { ctx, request } = createContext();
       request.mockResolvedValue({ status: 200, data: { Users: [], Total: 0 } });
 
-      await run('listUsers', ctx, { search: '  jsmith  ' });
-      expect(request.mock.calls[0][0].params).toMatchObject({
-        search: 'jsmith',
-        filter: undefined,
-      });
-
-      await run('listUsers', ctx, { search: '   ' });
-      expect(request.mock.calls[1][0].params).toMatchObject({ search: undefined });
+      await expect(run('listUsers', ctx, {})).resolves.toEqual({ value: [], count: 0 });
     });
 
-    it('joins userType, componentUser and userName with AND, as the vendor SDK does', async () => {
+    it('fails when the answer is not a Users list', async () => {
       const { ctx, request } = createContext();
-      request.mockResolvedValue({ status: 200, data: { Users: [], Total: 0 } });
+      request.mockResolvedValue({ status: 200, data: '<html><title>Sign in</title></html>' });
 
-      await run('listUsers', ctx, {
-        userType: 'EPVUser',
-        componentUser: false,
-        userName: 'jsmith',
-        offset: 200,
-        limit: 50,
-      });
-      expect(request.mock.calls[0][0].params).toEqual({
-        search: undefined,
-        filter: 'userType eq EPVUser AND componentUser eq false AND userName eq jsmith',
-        sort: undefined,
-        ExtendedDetails: undefined,
-        pageOffset: 200,
-        pageSize: 50,
-      });
+      await expect(run('listUsers', ctx, {})).rejects.toThrow(
+        /HTTP 200 and an HTML page titled "Sign in" instead of the Users list/
+      );
     });
 
-    it('sends sort and ExtendedDetails', async () => {
+    it('keeps the HTTP error of a 403 and adds the vendor text', async () => {
       const { ctx, request } = createContext();
-      request.mockResolvedValue({ status: 200, data: { Users: [], Total: 0 } });
+      request.mockRejectedValue(httpError(403, { ErrorCode: 'PASWS013E', ErrorMessage: 'denied' }));
 
-      await run('listUsers', ctx, { sort: ' lastname asc, firstname ', extendedDetails: true });
-      expect(request.mock.calls[0][0].params).toMatchObject({
-        sort: 'lastname asc, firstname',
-        ExtendedDetails: true,
-      });
+      await expect(run('listUsers', ctx, {})).rejects.toThrow(
+        'Request failed with status code 403: denied'
+      );
     });
 
     it.each([
@@ -106,84 +81,6 @@ describe('Idira PAM SaaS connector', () => {
       ['username;source'],
     ])('rejects the sort %p', (sort) => {
       expect(ListUsersInputSchema.safeParse({ sort }).success).toBe(false);
-    });
-
-    it('returns the users as Privilege Cloud sends them, without paging them itself', async () => {
-      const all = Array.from({ length: 5 }, (_, index) => user(index + 1));
-      const { ctx, request } = createContext();
-      request.mockResolvedValue({ status: 200, data: { Users: all, Total: 5 } });
-
-      await expect(run('listUsers', ctx, { offset: 2, limit: 2 })).resolves.toEqual({
-        value: all,
-        count: 5,
-      });
-    });
-
-    it('returns nextOffset while fewer than Total users have been read', async () => {
-      const { ctx, request } = createContext();
-      request.mockResolvedValue({ status: 200, data: { Users: [user(1), user(2)], Total: 5 } });
-
-      await expect(run('listUsers', ctx, { limit: 2 })).resolves.toEqual({
-        value: [user(1), user(2)],
-        count: 5,
-        nextOffset: 2,
-      });
-    });
-
-    it('leaves out nextOffset on the last page', async () => {
-      const { ctx, request } = createContext();
-      request.mockResolvedValue({ status: 200, data: { Users: [user(5)], Total: 5 } });
-
-      await expect(run('listUsers', ctx, { offset: 4, limit: 2 })).resolves.toEqual({
-        value: [user(5)],
-        count: 5,
-      });
-    });
-
-    it.each([
-      ['an HTML page', '<html><title>Sign in</title></html>', /an HTML page titled "Sign in"/],
-      ['an empty body', '', /an empty body/],
-      ['an object without Users', { Total: 3 }, /a JSON body without the Users list/],
-    ])('fails on %s instead of the Users list', async (_label, data, message) => {
-      const { ctx, request } = createContext();
-      request.mockResolvedValue({ status: 200, data });
-
-      await expect(run('listUsers', ctx, {})).rejects.toThrow(message);
-    });
-
-    it('names the Audit users authorization on 403', async () => {
-      const { ctx, request } = createContext();
-      request.mockRejectedValue(httpError(403, { ErrorCode: 'PASWS041E', ErrorMessage: 'denied' }));
-
-      await expect(run('listUsers', ctx, {})).rejects.toThrow(
-        'The service user lacks the Audit users vault authorization.'
-      );
-    });
-
-    it.each([
-      [{ limit: 0 }],
-      [{ limit: 1001 }],
-      [{ offset: -1 }],
-      [{ userName: '' }],
-      [{ userName: 'x'.repeat(129) }],
-      [{ userName: 'a\tb' }],
-      [{ userType: 'EPV User' }],
-    ])('rejects %j', (input) => {
-      expect(ListUsersInputSchema.safeParse(input).success).toBe(false);
-    });
-  });
-
-  describe('buildUsersFilter', () => {
-    it.each([
-      [{}, undefined],
-      [{ componentUser: true }, 'componentUser eq true'],
-      [{ userType: 'AppProvider' }, 'userType eq AppProvider'],
-      [
-        { userName: 'jsmith', componentUser: false },
-        'componentUser eq false AND userName eq jsmith',
-      ],
-    ])('%j gives %p', (conditions, filter) => {
-      expect(buildUsersFilter(conditions)).toBe(filter);
     });
   });
 });

@@ -95,14 +95,13 @@ Account IDs look like `12_3` and come from `listAccounts`. Safe names come from 
 
 `listAccounts`
 :   Search privileged accounts. Returns one page: the accounts in `value` (each with `id`, `name`, `address`, `userName`, `platformId`, `safeName`, `secretType`, and `secretManagement`), the number of matching accounts in `count`, and `nextOffset` when another page follows. Only accounts in safes where the service user has the List accounts permission are returned; accounts in other safes are left out without an error.
-    - `search` (optional): Space-separated keywords matched against account name, address, and user name, for example `svc-backup 192.0.2.5`.
+    - `search` (optional): Space-separated keywords matched against account name, address, user name, and platform, for example `svc-backup 192.0.2.5` or `UnixSSH`.
     - `searchType` (optional): `contains` (default) or `startswith`.
     - `safeName` (optional): Only accounts in this safe.
-    - `platformId` (optional): Only accounts on this platform, for example `WinServerLocal`.
-    - `filter` (optional): A filter expression, for example `modificationTime gte 1700000000` or `userName contains admin AND address contains 192.0.2`. The connector joins `safeName` and `platformId` to the filter with `AND`.
+    - `filter` (optional): A filter expression. PAM SaaS accepts only `safeName eq <name>` and `modificationTime gte <Unix seconds>`, for example `modificationTime gte 1700000000`. To match a user name, an address, or a platform, use `search`. The connector joins `safeName` to the filter with `AND`.
     - `savedFilter` (optional): A saved filter: `Regular`, `Recently`, `New`, `Link`, `Deleted`, `PolicyFailures`, `AccessedByUsers`, `ModifiedByUsers`, `ModifiedByCPM`, `DisabledPasswordByUser`, `DisabledPasswordByCPM`, `ScheduledForChange`, `ScheduledForVerify`, `ScheduledForReconcile`, `SuccessfullyReconciled`, `FailedChange`, `FailedVerify`, `FailedReconcile`, `LockedOrNew`, `Locked` (only accounts locked by the service user), or `Favorites`. Can be combined with the other search and filter parameters.
     - `sort` (optional): Property and direction, for example `userName asc`.
-    - `offset` (optional): Index of the first result. To read the next page, pass `nextOffset` from the previous result.
+    - `offset` (optional): Index of the first result. To read the next page, pass `nextOffset` from the previous result. Defaults to 0.
     - `limit` (optional): Page size, 1–1,000. Defaults to 50.
 
 `getAccountDetails`
@@ -115,15 +114,17 @@ Account IDs look like `12_3` and come from `listAccounts`. Safe names come from 
     - `limit` (optional): The most activities to return, from 1 to 1000. Defaults to 100.
 
 `addAccount` _(Not exposed to agents)_
-:   Add a privileged account to a safe. Returns the new account's `id`, `name`, `address`, `userName`, `platformId`, `safeName`, `secretType`, `platformAccountProperties`, `secretManagement`, and `createdTime`. The connector doesn't send a credential: to set one, have the CPM reconcile the account with `reconcileAccountCredentials` when its platform has a reconcile account. When the account is already in the safe, the action fails with an `Already exists` error that names the account and the safe.
+:   Add a privileged account to a safe. Returns the new account's `id`, `name`, `address`, `userName`, `platformId`, `safeName`, `secretType`, `platformAccountProperties`, `secretManagement`, and `createdTime`. The connector doesn't send a credential: to set one, have the CPM reconcile the account with `reconcileAccountCredentials` when its platform has a reconcile account. When the account is already in the safe, the action fails with HTTP 409.
     - `safeName` (required): The safe, at most 28 characters. Safe names can't contain `\ / : * < > " . | ? % & +`.
     - `platformId` (required): The platform that manages the account.
-    - `address`, `userName`, `name` (optional): The target address, the account's user name, and the account name in the vault. The vault generates a name when you omit it.
+    - `address` (optional): The target address, for example `192.0.2.5`.
+    - `userName` (optional): The account's user name on the target.
+    - `name` (optional): The account name in the vault. The vault generates a name when you omit it.
     - `platformAccountProperties` (optional): Platform properties as string values, for example `{"LogonDomain": "corp"}`.
     - `secretManagement` (optional): `automaticManagementEnabled` and `manualManagementReason`.
 
 `updateAccount` _(Not exposed to agents)_
-:   Replace stored properties of an account with JSON Patch `replace` operations. Properties that the operations don't name keep their values. The credential doesn't change. Returns the updated account.
+:   Replace stored properties of an account with JSON Patch `replace` operations. Properties that the operations don't name keep their values. The credential doesn't change. Returns the updated account. Changing the name can give the account a new `id`: use the `id` in the result for later calls.
     - `accountId` (required): The account ID.
     - `operations` (required): 1–50 operations (a limit of the connector), each like `{"op": "replace", "path": "/address", "value": "192.0.2.6"}`. The `path` is `/address`, `/name`, `/platformId`, `/userName`, or `/platformAccountProperties/` followed by a property name.
 
@@ -158,7 +159,7 @@ The CPM runs these operations in the background. Each action returns `accountId`
     - `search` (optional): Member name keywords.
     - `filter` (optional): A filter expression, for example `memberType eq User`.
     - `sort` (optional): Property and direction, for example `memberName asc`.
-    - `offset` (optional): Index of the first result.
+    - `offset` (optional): Index of the first result. Defaults to 0.
     - `limit` (optional): Page size, 1–1,000 (a limit of the connector). Defaults to 25.
 
 `addSafeMember` _(Not exposed to agents)_
@@ -175,7 +176,7 @@ The CPM runs these operations in the background. Each action returns `accountId`
     - `membershipExpirationDate` (optional): When the membership ends, in epoch seconds. Must be in the future.
 
 `removeSafeMember` _(Not exposed to agents)_
-:   Remove a member and all of its permissions from a safe. Returns `safeName`, `memberName`, and `removed: true`. Fails with a `Not found` error when the member isn't in the safe or the safe doesn't exist.
+:   Remove a member and all of its permissions from a safe. Returns `safeName`, `memberName`, and `removed: true`. Fails with HTTP 404 when the member isn't in the safe or the safe doesn't exist.
     - `safeName` (required): The safe name.
     - `memberName` (required): The member name, as `listSafeMembers` returns it.
 
@@ -184,18 +185,26 @@ The CPM runs these operations in the background. Each action returns `accountId`
 Session IDs are the `SessionGuid` values that `listLiveSessions` returns. The session actions work on sessions through the session manager (PSM); sessions through PSM for SSH can't be ended, suspended, or resumed this way.
 
 `listLiveSessions`
-:   List the live privileged sessions. Returns one page: the sessions in `value`, as PAM SaaS returns them (for example with `SessionGuid`, `User`, `AccountUsername`, `AccountAddress`, `SafeName`, `Protocol`, `Start`, `RiskScore`, `CanTerminate`, and `CanSuspend`), the `Total` that PAM SaaS reports in `count`, and `nextOffset` when another page follows. To find the riskiest session first, set `sort` to `-RiskScore`. To act on a session's account, find its ID with `listAccounts` by searching for the account's user name and address. When PAM SaaS answers HTTP 403, the error says that the service user lacks the permission to view the sessions of the safe.
+:   List the live privileged sessions. Returns one page: the sessions in `value`, as PAM SaaS returns them (for example with `SessionGuid`, `User`, `AccountUsername`, `AccountAddress`, `SafeName`, `Protocol`, `Start`, `RiskScore`, `CanTerminate`, and `CanSuspend`), the `Total` that PAM SaaS reports in `count`, and `nextOffset` when another page follows. To find the riskiest session first, set `sort` to `-RiskScore`. To act on a session's account, find its ID with `listAccounts` by searching for the account's user name and address.
     - `fromTime` (optional): Only sessions that started at or after this Unix time, in seconds.
     - `toTime` (optional): Only sessions that started at or before this Unix time, in seconds. Can't be earlier than `fromTime`.
     - `safeName` (optional): Only sessions that use an account in this safe.
     - `search` (optional): Keywords matched against session properties, such as the vault user, the account's user name, or the target address.
     - `activities` (optional): Only sessions with these recorded activities.
     - `sort` (optional): The property to sort by: `RiskScore`, `FileName`, `SafeName`, `FolderName`, `PSMVaultUserName`, `FromIP`, `RemoteMachine`, `Client`, `Protocol`, `AccountUserName`, `AccountAddress`, `AccountPlatformID`, `PSMStartTime`, or `TicketID`. Add a leading `-` to sort in descending order. When it's not set, PAM SaaS sorts by start time, newest first.
-    - `offset` (optional): Index of the first result. To read the next page, pass `nextOffset` from the previous result.
+    - `offset` (optional): Index of the first result. To read the next page, pass `nextOffset` from the previous result. Defaults to 0.
     - `limit` (optional): Page size, 1–1,000. Defaults to 25.
 
 `listRecordings`
-:   List recorded sessions that have ended, to attach session evidence to an investigation. Takes the same inputs as `listLiveSessions`. Returns one page: the recordings in `value`, as PAM SaaS returns them (for example with `SessionID`, `SessionGuid`, `User`, `AccountUsername`, `AccountAddress`, `SafeName`, `Start`, `End`, `Duration`, `RiskScore`, and `RecordingFiles` with the metadata of each recording file), `count`, and `nextOffset` when another page follows. It returns metadata only: the recording itself is a video stream, which you watch in the PAM SaaS portal.
+:   List recorded sessions that have ended, to attach session evidence to an investigation. Returns one page: the recordings in `value`, as PAM SaaS returns them (for example with `SessionID`, `SessionGuid`, `User`, `AccountUsername`, `AccountAddress`, `SafeName`, `Start`, `End`, `Duration`, `RiskScore`, and `RecordingFiles` with the metadata of each recording file), `count`, and `nextOffset` when another page follows. It returns metadata only: the recording itself is a video stream, which you watch in the PAM SaaS portal.
+    - `fromTime` (optional): Only sessions that started at or after this Unix time, in seconds.
+    - `toTime` (optional): Only sessions that started at or before this Unix time, in seconds. Can't be earlier than `fromTime`.
+    - `safeName` (optional): Only sessions that use an account in this safe.
+    - `search` (optional): Keywords matched against session properties, such as the vault user, the account's user name, or the target address.
+    - `activities` (optional): Only sessions with these recorded activities.
+    - `sort` (optional): The property to sort by: `RiskScore`, `FileName`, `SafeName`, `FolderName`, `PSMVaultUserName`, `FromIP`, `RemoteMachine`, `Client`, `Protocol`, `AccountUserName`, `AccountAddress`, `AccountPlatformID`, `PSMStartTime`, or `TicketID`. Add a leading `-` to sort in descending order. When it's not set, PAM SaaS sorts by start time, newest first.
+    - `offset` (optional): Index of the first result. To read the next page, pass `nextOffset` from the previous result. Defaults to 0.
+    - `limit` (optional): Page size, 1–1,000. Defaults to 25.
 
 `terminateSession` _(Not exposed to agents)_
 :   End a live session. The user is disconnected from the target at once. Returns `sessionId`.
@@ -216,15 +225,10 @@ The security events API of Privileged Threat Analytics (PTA) is available only f
 The vault user actions take a numeric user ID. To find it from the user name that an alert carries, use `listUsers`. The `enabled` value in the result of `disableUser` and `enableUser` repeats what the action requested. To confirm the user's state, read the user with `getVaultUser`, or with `listUsers` and `extendedDetails` set to `true`.
 
 `listUsers`
-:   Find vault users. Returns one page: `value` (the users as Privilege Cloud returns them, each with `id`, `username`, `source`, `userType`, `componentUser`, and `location`), `count` (the `Total` that Privilege Cloud reports), and `nextOffset` when another page follows. Covers vault users only, not Identity directory accounts. Needs the **Audit users** vault authorization.
-    - `userName` (optional): The exact vault user name, for example `jsmith@corp.example.com`.
-    - `search` (optional): Keywords matched against the user name, first name, and last name.
-    - `userType` (optional): Only users of this type, for example `EPVUser`.
-    - `componentUser` (optional): `true` returns only component (application) users; `false` returns only personal users.
+:   Find vault users. Returns `value` (every matching user as Privilege Cloud returns it, each with `id`, `username`, `source`, `userType`, `componentUser`, and `location`) and `count` (the `Total` that Privilege Cloud reports). The API doesn't page or filter by user type: it returns all matching users in one answer, so narrow the result with `search`. Covers vault users only, not Identity directory accounts. Needs the **Audit users** vault authorization.
+    - `search` (optional): Keywords matched against the user name, first name, and last name, for example `jsmith`.
     - `sort` (optional): Up to three of `username`, `source`, `userType`, `location`, `lastname`, `firstname`, and `middlename`, separated by commas, each optionally followed by `asc` (default) or `desc`. For example, `lastname asc, firstname`.
     - `extendedDetails` (optional): `true` also returns each user's `enabled` and `suspended` state, `groupsMembership`, and, for LDAP users, `userDN`. Defaults to `false`.
-    - `offset` (optional): Index of the first result. To read the next page, pass `nextOffset` from the previous result.
-    - `limit` (optional): Page size, 1–1,000. Defaults to 100.
 
 `disableUser` _(Not exposed to agents)_
 :   Disable a vault user, so the user can no longer sign in to the vault. This doesn't change the user's Identity directory account. Returns `userId` and `enabled: false`.
@@ -242,8 +246,8 @@ The vault user actions take a numeric user ID. To find it from the user name tha
 
 - When Privilege Cloud rate-limits a request (HTTP 429), the action fails with an error that gives the `Retry-After` wait when Privilege Cloud sends one. Run the action again after that wait. The connector doesn't retry any request.
 - Each request times out after 30 seconds, or after the {{kib}} Actions timeout (`xpack.actions.responseTimeout`) when that's shorter.
-- When a request that changes data times out, loses its connection, or gets HTTP 500 or higher, Privilege Cloud might have applied the change, and the error says so. To avoid queuing a rotation twice, check the current state before you run the action again. For example, use `getAccountDetails` after a credential operation, or `listSafeMembers` after a membership change. An error for a request that was never sent doesn't carry that note. This happens, for example, when the host isn't in `xpack.actions.allowedHosts`, the TLS handshake fails, or the host name doesn't resolve.
+- When a request that changes data times out, loses its connection, or gets HTTP 500 or higher, such as the intermittent HTTP 502 that Privilege Cloud's gateway can return, Privilege Cloud might have applied the change, and the connector doesn't retry it. To avoid queuing a rotation twice, check the current state before you run the action again. For example, use `getAccountDetails` after a credential operation, or `listSafeMembers` after a membership change.
 - A response larger than the response size limit fails with an error that says so. In a workflow the limit is the step's `max-step-size`, otherwise `xpack.actions.maxResponseContentLength` (1 MB by default). Request a smaller page with `limit`, narrow the search, or raise the limit.
-- An HTTP 403 error names the permission that the action needs.
+- An error keeps the HTTP status of the answer and adds Privilege Cloud's own message, for example `Request failed with status code 403: ...`. Privilege Cloud sets permissions per safe, so a 403 on one safe and not on another means the service user lacks the permission of the action on that safe: see [Required permissions](#idira-pam-saas-required-permissions).
 - When Privilege Cloud answers with something an action doesn't expect, such as an HTML sign-in page, the action fails and the error quotes what came back. For `setAccountPassword`, which sends a secret, the error doesn't quote the answer. An empty list is a valid answer and returns no items.
-- The connector removes leading and trailing spaces from text inputs such as `search`, `filter`, `sort`, and `userName` before it checks them. A value of only spaces counts as not set.
+- The connector removes leading and trailing spaces from text inputs such as `search`, `filter`, and `sort` before it checks them. A value of only spaces counts as not set.

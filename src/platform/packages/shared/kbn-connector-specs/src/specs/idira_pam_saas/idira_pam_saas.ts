@@ -26,7 +26,6 @@ import { UISchemas } from '../../connector_spec_ui';
 import {
   API_URL_QUERY_MESSAGE,
   buildAccountsFilter,
-  buildUsersFilter,
   describeUnexpectedBody,
   hasNoQueryOrFragment,
   IdiraApiError,
@@ -66,7 +65,6 @@ import {
   SetAccountPasswordInputSchema,
   UpdateAccountInputSchema,
   UserIdInputSchema,
-  USERS_DEFAULT_LIMIT,
 } from './types';
 import type {
   AccountActivityInput,
@@ -85,22 +83,6 @@ import type {
   UserIdInput,
 } from './types';
 
-const LIST_ACCOUNTS = 'the List accounts permission on the safe';
-const CPM_OPERATIONS = 'the Initiate CPM account management operations permission on the safe';
-const MANAGE_MEMBERS = 'the Manage Safe members permission on the safe';
-const MANAGE_USERS = 'the vault authorization to manage users';
-const AUDIT_USERS = 'the Audit users vault authorization';
-// The Get active sessions and Get recordings APIs document no required permission.
-const MONITOR_SESSIONS = 'the permission to view the sessions of the safe';
-/** Terminate, suspend and resume: set in the Live Sessions Monitoring Settings of the tenant. */
-const controlSessionPermission = (list: 'Terminating' | 'Suspending') =>
-  `membership in "${list} Live Sessions Users and Groups" (Live Sessions Monitoring Settings, with AllowPSMNotifications set to Yes)`;
-/** The 403 and 404 hint of disableUser and enableUser: an Identity-managed user is changed in Identity Administration. */
-const identityManagedHint = (enabled: boolean) =>
-  `On tenants that manage users in Identity Administration, an Identity-managed user cannot be changed through the vault Users API and answers 403 or 404: ${
-    enabled ? 'enable' : 'disable'
-  } that user in Identity Administration instead.`;
-
 const accountPath = (accountId: string, suffix = '') =>
   `/Accounts/${pathSegment(accountId)}${suffix}`;
 const sessionPath = (sessionId: string, suffix: string) =>
@@ -118,8 +100,6 @@ const queueCpmOperation = async (
     method: 'POST',
     path: accountPath(accountId, `/${operation}`),
     data,
-    permission: CPM_OPERATIONS,
-    target: `account ${accountId}`,
   });
   return { accountId, queued: true };
 };
@@ -138,12 +118,6 @@ const NEW_ACCOUNT_FIELDS = [
   'createdTime',
 ] as const;
 
-/** The account addAccount creates, for the 409 message: its name, or user name and address, and its safe. */
-const describeNewAccount = (input: AddAccountInput): string => {
-  const account = input.name ?? [input.userName, input.address].filter(Boolean).join('@');
-  return `the account ${account ? `${account} ` : ''}in safe ${input.safeName}`;
-};
-
 /** Terminates, suspends or resumes a live privileged session. */
 const controlSession = async (
   ctx: ActionContext,
@@ -153,8 +127,6 @@ const controlSession = async (
   await idiraWrite(ctx, {
     method: 'POST',
     path: sessionPath(sessionId, `/${operation}`),
-    permission: controlSessionPermission(operation === 'Terminate' ? 'Terminating' : 'Suspending'),
-    target: `live session ${sessionId}`,
   });
   return { sessionId };
 };
@@ -183,8 +155,6 @@ const listSessions = (
       offset,
       Limit: limit,
     },
-    permission: MONITOR_SESSIONS,
-    target: path === '/LiveSessions' ? 'live sessions' : 'recordings',
   });
 };
 
@@ -193,9 +163,6 @@ const setUserEnabled = async (ctx: ActionContext, userId: number, enabled: boole
   await idiraWrite(ctx, {
     method: 'POST',
     path: userPath(userId, `/${enabled ? 'enable' : 'disable'}`),
-    permission: MANAGE_USERS,
-    target: `vault user ${userId}`,
-    accessHint: identityManagedHint(enabled),
   });
   return { userId, enabled };
 };
@@ -281,7 +248,7 @@ export const IdiraPamSaas: ConnectorSpec = {
       isTool: true,
       scope: 'read',
       description:
-        'Search privileged accounts in the vault. Use it first to turn what an alert carries (an account user name, a host address) into an account ID: pass those as search keywords, and narrow with safeName, platformId, a raw filter or a savedFilter such as FailedChange or Recently. Returns one page: value (accounts with id, name, address, userName, platformId, safeName, secretType and secretManagement), count (matching accounts), and nextOffset when another page follows; call again with offset set to nextOffset. Only covers safes where the service user has List accounts.',
+        'Search privileged accounts in the vault. Use it first to turn what an alert carries (an account user name, a host address) into an account ID: pass those as search keywords (they also match the platform name, for example UnixSSH), and narrow with safeName, a raw filter (only safeName eq and modificationTime gte) or a savedFilter such as FailedChange or Recently. Returns one page: value (accounts with id, name, address, userName, platformId, safeName, secretType and secretManagement), count (matching accounts), and nextOffset when another page follows; call again with offset set to nextOffset. Only covers safes where the service user has List accounts.',
       input: ListAccountsInputSchema,
       handler: async (ctx, input: ListAccountsInput) => {
         const offset = input.offset ?? 0;
@@ -298,8 +265,6 @@ export const IdiraPamSaas: ConnectorSpec = {
             offset,
             limit: input.limit ?? ACCOUNTS_DEFAULT_LIMIT,
           },
-          permission: LIST_ACCOUNTS,
-          target: 'accounts',
         });
       },
     },
@@ -316,8 +281,6 @@ export const IdiraPamSaas: ConnectorSpec = {
           {
             method: 'GET',
             path: accountPath(input.accountId),
-            permission: LIST_ACCOUNTS,
-            target: `account ${input.accountId}`,
           },
           'the account record'
         ),
@@ -333,8 +296,6 @@ export const IdiraPamSaas: ConnectorSpec = {
         const options = {
           method: 'GET' as const,
           path: accountPath(input.accountId, '/Activities'),
-          permission: 'the View audit log permission on the safe',
-          target: `activities of account ${input.accountId}`,
         };
         const { status, data } = await idiraRequest<unknown>(ctx, options);
         if (!isListBody(data, 'Activities')) {
@@ -448,8 +409,6 @@ export const IdiraPamSaas: ConnectorSpec = {
               ? {}
               : { ChangeImmediately: input.changeImmediately }),
           },
-          permission: `${CPM_OPERATIONS}, and Specify next account content`,
-          target: `account ${input.accountId}`,
           redact: [input.newCredentials],
         });
         return { accountId: input.accountId, queued: true };
@@ -462,7 +421,7 @@ export const IdiraPamSaas: ConnectorSpec = {
       isTool: false,
       scope: 'write',
       description:
-        'Onboard a privileged account into a safe so the vault stores and the CPM manages its credential. safeName and platformId are required; address, userName, name, platformAccountProperties and secretManagement are optional. No credential is sent: have the CPM set one afterwards, for example with reconcileAccountCredentials when the platform has a reconcile account. Returns the id, name, address, userName, platformId, safeName, secretType, platformAccountProperties, secretManagement and createdTime of the new account. Fails with "Already exists" when the account is already in the safe. Needs Add accounts on the safe (and Update account properties when setting properties).',
+        'Onboard a privileged account into a safe so the vault stores and the CPM manages its credential. safeName and platformId are required; address, userName, name, platformAccountProperties and secretManagement are optional. No credential is sent: have the CPM set one afterwards, for example with reconcileAccountCredentials when the platform has a reconcile account. Returns the id, name, address, userName, platformId, safeName, secretType, platformAccountProperties, secretManagement and createdTime of the new account. Fails with HTTP 409 when the account is already in the safe. Needs Add accounts on the safe (and Update account properties when setting properties).',
       input: AddAccountInputSchema,
       handler: async (ctx, input: AddAccountInput) => {
         const account = await idiraRecord(
@@ -471,9 +430,6 @@ export const IdiraPamSaas: ConnectorSpec = {
             method: 'POST',
             path: '/Accounts',
             data: input,
-            permission: 'the Add accounts permission on the safe',
-            target: `safe ${input.safeName} or platform ${input.platformId}`,
-            conflictTarget: describeNewAccount(input),
           },
           'the new account record'
         );
@@ -492,7 +448,7 @@ export const IdiraPamSaas: ConnectorSpec = {
       isTool: false,
       scope: 'destroy',
       description:
-        'Replace stored properties of a privileged account: address, name, platformId, userName, or a platform account property, as JSON Patch replace operations (at most 50). Properties the operations do not name keep their values. It does not change the credential. Returns the updated account record. Read the account with getAccountDetails first to record the old values. Needs Update account properties on the safe, and Rename accounts to change the name.',
+        'Replace stored properties of a privileged account: address, name, platformId, userName, or a platform account property, as JSON Patch replace operations (at most 50). Properties the operations do not name keep their values. It does not change the credential. Returns the updated account record: changing the name can give the account a new id, so use the id in the result for later calls. Read the account with getAccountDetails first to record the old values. Needs Update account properties on the safe, and Rename accounts to change the name.',
       input: UpdateAccountInputSchema,
       handler: async (ctx, input: UpdateAccountInput) =>
         idiraRecord(
@@ -501,8 +457,6 @@ export const IdiraPamSaas: ConnectorSpec = {
             method: 'PATCH',
             path: accountPath(input.accountId),
             data: input.operations,
-            permission: 'the Update account properties permission on the safe',
-            target: `account ${input.accountId}`,
           },
           'the updated account record'
         ),
@@ -527,8 +481,6 @@ export const IdiraPamSaas: ConnectorSpec = {
             offset,
             limit: input.limit ?? MEMBERS_DEFAULT_LIMIT,
           },
-          permission: 'the View Safe members permission on the safe',
-          target: `safe ${input.safeName}`,
         });
       },
     },
@@ -551,8 +503,6 @@ export const IdiraPamSaas: ConnectorSpec = {
             membershipExpirationDate: input.membershipExpirationDate,
             permissions: input.permissions,
           },
-          permission: MANAGE_MEMBERS,
-          target: `safe ${input.safeName} or member ${input.memberName}`,
         };
         let answer: { status: number; data: unknown };
         try {
@@ -608,14 +558,12 @@ export const IdiraPamSaas: ConnectorSpec = {
       isTool: false,
       scope: 'destroy',
       description:
-        'Remove a member, and all of its permissions, from a safe: the fastest way to cut access to the accounts in it without touching the credentials. Returns safeName, memberName and removed: true. Fails with "Not found" when the member is not in the safe or the safe does not exist. Record the permissions with listSafeMembers first: addSafeMember restores them. Needs Manage Safe members on the safe.',
+        'Remove a member, and all of its permissions, from a safe: the fastest way to cut access to the accounts in it without touching the credentials. Returns safeName, memberName and removed: true. Fails with HTTP 404 when the member is not in the safe or the safe does not exist. Record the permissions with listSafeMembers first: addSafeMember restores them. Needs Manage Safe members on the safe.',
       input: RemoveSafeMemberInputSchema,
       handler: async (ctx, input: RemoveSafeMemberInput) => {
         await idiraWrite(ctx, {
           method: 'DELETE',
           path: memberPath(input.safeName, input.memberName),
-          permission: MANAGE_MEMBERS,
-          target: `member ${input.memberName} of safe ${input.safeName}`,
         });
         return { safeName: input.safeName, memberName: input.memberName, removed: true };
       },
@@ -645,28 +593,24 @@ export const IdiraPamSaas: ConnectorSpec = {
       isTool: true,
       scope: 'read',
       description:
-        'Find vault users, to turn the user name an alert carries into the numeric user ID that getVaultUser takes: pass userName for an exact match, or search keywords (user name, first and last name); narrow with userType or componentUser, and sort. Set extendedDetails to true to also get the enabled and suspended state of each user and group memberships. Returns one page: value (users as Privilege Cloud returns them, each with id, username, source, userType, componentUser and location), count (the Total Privilege Cloud reports), and nextOffset when another page follows; call again with offset set to nextOffset. Vault users only, not Identity directory accounts. Needs the Audit users vault authorization.',
+        'Find vault users, to turn the user name an alert carries into the numeric user ID that getVaultUser takes: pass search keywords (user name, first and last name), and sort. Set extendedDetails to true to also get the enabled and suspended state of each user and group memberships. Returns value (every matching user as Privilege Cloud returns it, each with id, username, source, userType, componentUser and location) and count (the Total Privilege Cloud reports). The API has no paging or other filters: it returns all matching users in one answer, so narrow with search. Vault users only, not Identity directory accounts. Needs the Audit users vault authorization.',
       input: ListUsersInputSchema,
       handler: async (ctx, input: ListUsersInput) => {
-        const offset = input.offset ?? 0;
-        const limit = input.limit ?? USERS_DEFAULT_LIMIT;
-        return idiraTotalPage(ctx, {
-          method: 'GET',
+        const options = {
+          method: 'GET' as const,
           path: '/Users',
-          field: 'Users',
-          offset,
-          limit,
           params: {
             search: input.search || undefined,
-            filter: buildUsersFilter(input),
-            sort: input.sort || undefined,
+            // The API splits the list on the comma and rejects a space after it.
+            sort: input.sort?.replace(/\s*,\s*/g, ',') || undefined,
             ExtendedDetails: input.extendedDetails,
-            pageOffset: offset,
-            pageSize: limit,
           },
-          permission: AUDIT_USERS,
-          target: 'vault users',
-        });
+        };
+        const { status, data } = await idiraRequest<Record<string, unknown>>(ctx, options);
+        if (!isListBody(data, 'Users')) {
+          throw unexpectedListBodyError(options, status, data, 'Users');
+        }
+        return { value: data.Users, count: data.Total };
       },
     },
 
@@ -683,8 +627,6 @@ export const IdiraPamSaas: ConnectorSpec = {
             {
               method: 'GET',
               path: userPath(input.userId),
-              permission: AUDIT_USERS,
-              target: `vault user ${input.userId}`,
             },
             'the vault user record'
           )
@@ -701,7 +643,7 @@ export const IdiraPamSaas: ConnectorSpec = {
     '- An alert carries a user name or host address, not an account ID. Call `listAccounts` with them as `search` keywords (narrow with `safeName` or `platformId`), then use `value[].id` (for example "12_3") with the other account actions.',
     '- If several accounts match, compare `address`, `userName` and `safeName`, or ask; never act on a guessed ID.',
     '- `safeName` from an account record is the input for `listSafeMembers`.',
-    '- A vault user name from an alert becomes a numeric user ID with `listUsers` (`userName` for an exact match, `search` for keywords); `getVaultUser` takes that ID.',
+    '- A vault user name from an alert becomes a numeric user ID with `listUsers` (`search` with the user name; the answer has every match, so compare `username`); `getVaultUser` takes that ID.',
     '',
     '### Privileged sessions',
     '- `listLiveSessions` lists live privileged sessions; set `sort` to "-RiskScore" for the riskiest first, and narrow with `fromTime`/`toTime` (Unix seconds), `safeName` or `search`. `SessionGuid` identifies a session.',
@@ -718,8 +660,8 @@ export const IdiraPamSaas: ConnectorSpec = {
     '### Gotchas',
     '- Rotating and reconciling change production credentials: act only on a confirmed incident or an explicit request, and say what you are about to do.',
     '- `verifyAccountCredentials` changes no credential, but a failed verification marks the account as failed.',
-    '- Permissions are per safe: a 403 on one safe and not another means the service user lacks the named permission on that safe.',
-    '- `listAccounts`, `listSafeMembers`, `listLiveSessions`, `listRecordings` and `listUsers` return one page; continue with `offset` set to `nextOffset` until `nextOffset` is absent.',
+    '- Permissions are per safe: a 403 on one safe and not another means the service user lacks the needed permission on that safe.',
+    '- `listAccounts`, `listSafeMembers`, `listLiveSessions` and `listRecordings` return one page; continue with `offset` set to `nextOffset` until `nextOffset` is absent.',
   ].join('\n'),
 
   test: {
@@ -733,8 +675,6 @@ export const IdiraPamSaas: ConnectorSpec = {
         method: 'GET',
         path: '/Accounts',
         params: { limit: 1 },
-        permission: 'Privilege Cloud API access (a role with Privilege Cloud access)',
-        target: 'the Privilege Cloud Accounts API (check the Privilege Cloud URL)',
       });
       if (!isListBody(data)) {
         throw new IdiraApiError(
