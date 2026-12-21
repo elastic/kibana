@@ -1,0 +1,10 @@
+{
+  "_test": {
+    "queries": [
+      {
+        "method": "POST",
+        "path": "/webhooks/incoming/kibana_webhooks"
+      }
+    ]
+  }
+}
