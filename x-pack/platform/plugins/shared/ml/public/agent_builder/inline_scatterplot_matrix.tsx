@@ -227,7 +227,6 @@ export const InlineScatterplotMatrix = ({
 
   return (
     <VisualizationPreviewShell
-      showTimePicker={false}
       actionButtons={actionButtons}
       registerActionButtons={registerActionButtons}
       height={CHART_PREVIEW_HEIGHT}
