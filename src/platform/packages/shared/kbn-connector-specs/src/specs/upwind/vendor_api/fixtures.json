@@ -239,7 +239,7 @@
         {
           "field": "severity",
           "operator": "in",
-          "value": ["CRITICAL", "HIGH"]
+          "value": ["critical", "high"]
         }
       ],
       "limit": 50
@@ -258,7 +258,7 @@
       "organizationId": "org_fixture01"
     },
     "input": {
-      "findingId": "vuln-0001"
+      "findingId": "uvf-0001"
     }
   },
   "searchApiEndpoints": {

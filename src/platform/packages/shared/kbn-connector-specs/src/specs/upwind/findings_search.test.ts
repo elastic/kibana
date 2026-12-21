@@ -27,6 +27,19 @@ const SEARCHES = [
   ['searchAsmFindings', '/asm/findings/search'],
 ] as const;
 
+/** Largest page and the page size sent when the caller sets none (undefined: the vendor default). */
+const LIMITS: Record<string, { max: number; sentByDefault?: number }> = {
+  searchApiEndpoints: { max: 100 },
+  listVulnerabilityFindings: { max: 50, sentByDefault: 10 },
+  searchAsmFindings: { max: 100 },
+};
+
+const SORTS: Record<string, string> = {
+  searchApiEndpoints: 'last_24h_request_count:desc,first_seen_time',
+  listVulnerabilityFindings: 'severity:desc,epss_severity,first_seen_time:asc',
+  searchAsmFindings: 'impact_level,mode:asc,last_evaluation_time:desc',
+};
+
 const PAGES: Record<string, unknown[]> = {
   searchApiEndpoints: [
     {
@@ -46,7 +59,7 @@ const PAGES: Record<string, unknown[]> = {
       first_seen_time: '2026-11-01T00:00:00Z',
       package: { name: 'openssl', version: '3.0.1', in_use: true },
       resource: { name: 'checkout', type: 'kubernetes_deployment', upwind_asset_id: 'uwr-1' },
-      vulnerability: { name: 'CVE-2024-0001', severity: 'HIGH', exploitable: true },
+      vulnerability: { name: 'CVE-2024-0001', severity: 'high', exploitable: true },
       remediation: [{ type: 'official_fix', data: { fixed_in_version: '3.0.2' } }],
     },
   ],
@@ -80,22 +93,26 @@ describe.each(SEARCHES)('Upwind %s', (action, route) => {
     });
   });
 
-  it('sends an empty condition list when none is given, and no paging keys', async () => {
+  it('sends an empty condition list when none is given, and only the default page size', async () => {
     request.mockResolvedValueOnce(ok({ items: [], metadata: {} }));
     await run(action, {});
     expect(sent().data).toEqual({ conditions: [] });
-    expect(sent().params).toEqual({ limit: undefined, cursor: undefined, sort: undefined });
+    expect(sent().params).toEqual({
+      limit: LIMITS[action].sentByDefault,
+      cursor: undefined,
+      sort: undefined,
+    });
   });
 
   it('sends limit, cursor and sort as query parameters, never in the body', async () => {
     request.mockResolvedValueOnce(ok({ items: [], metadata: {} }));
     await run(action, {
       conditions: [condition],
-      limit: 100,
+      limit: 50,
       cursor: 'c-1',
       sort: 'first_seen_time:desc',
     });
-    expect(sent().params).toEqual({ limit: 100, cursor: 'c-1', sort: 'first_seen_time:desc' });
+    expect(sent().params).toEqual({ limit: 50, cursor: 'c-1', sort: 'first_seen_time:desc' });
     expect(Object.keys(sent().data)).toEqual(['conditions']);
   });
 
@@ -128,17 +145,40 @@ describe.each(SEARCHES)('Upwind %s', (action, route) => {
     });
   });
 
-  it.each([1, 100])('accepts the limit %d', (limit) => {
-    expect(parseInput(action, { limit }).success).toBe(true);
+  it('sends several sort fields as one comma-separated sort parameter', async () => {
+    request.mockResolvedValueOnce(ok({ items: [], metadata: {} }));
+    await run(action, { sort: SORTS[action] });
+    expect(sent().params.sort).toBe(SORTS[action]);
   });
 
-  it.each([0, 101, 1.5, '10'])('refuses the limit %j before any request', (limit) => {
-    expect(parseInput(action, { limit }).success).toBe(false);
+  it('accepts the limit 1 and the largest page', () => {
+    expect(parseInput(action, { limit: 1 }).success).toBe(true);
+    expect(parseInput(action, { limit: LIMITS[action].max }).success).toBe(true);
+  });
+
+  it('refuses a limit of 0, one above the largest page, a fraction or a string before any request', () => {
+    for (const limit of [0, LIMITS[action].max + 1, 1.5, '10']) {
+      expect(parseInput(action, { limit }).success).toBe(false);
+    }
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it('refuses an empty value list with a clear message before any request', () => {
+    const result = parseInput(action, {
+      conditions: [{ field: 'upwind_asset_id', operator: 'eq', value: [] }],
+    });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0].message).toBe(
+      'value must list at least one value; Upwind refuses an empty list'
+    );
     expect(request).not.toHaveBeenCalled();
   });
 
   it.each([
-    ['an unknown operator (exists)', [{ field: 'upwind_asset_id', operator: 'exists', value: [] }]],
+    [
+      'an unknown operator (exists)',
+      [{ field: 'upwind_asset_id', operator: 'exists', value: ['x'] }],
+    ],
     ['an unknown field', [{ field: 'not_a_field', operator: 'eq', value: ['x'] }]],
     ['a condition without values', [{ field: 'upwind_asset_id', operator: 'eq' }]],
     [
@@ -198,6 +238,19 @@ describe('Upwind listVulnerabilityFindings operators', () => {
       [true],
       [2024],
     ]);
+  });
+});
+
+describe('Upwind searchAsmFindings values', () => {
+  it('sends the type, impact_level and mode values Upwind accepts as they are', async () => {
+    const conditions = [
+      { field: 'type', operator: 'in', value: ['api', 'cloud_exposure'] },
+      { field: 'impact_level', operator: 'eq', value: ['public_exposure'] },
+      { field: 'mode', operator: 'eq', value: ['read'] },
+    ];
+    request.mockResolvedValueOnce(ok({ items: [], metadata: {} }));
+    await run('searchAsmFindings', { conditions });
+    expect(sent().data).toEqual({ conditions });
   });
 });
 

@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { AxiosResponse } from 'axios';
+import type { AxiosError, AxiosResponse } from 'axios';
 import type { ActionContext } from '../../connector_spec';
 import type { Region } from './constants';
 import { DEFAULT_REGION, ORG_ID_MAX, REGION_SERVERS, TOKEN_URLS, VENDOR } from './constants';
@@ -87,19 +87,57 @@ export interface VendorRequest {
   data?: unknown;
 }
 
-/** Sends one request; a failure is thrown as the platform error with its HTTP status. */
+/** Statuses whose message stays as it is: the actions name the 404 and 409 cases, and 401, 403 and 429 are clear. */
+const KEEP_MESSAGE_STATUSES: ReadonlySet<number> = new Set([401, 403, 404, 409, 429]);
+const VENDOR_DETAIL_MAX = 300;
+
+/** The code, message and field of each entry of a vendor errors body, as plain text of at most 300 characters. */
+export const vendorErrorDetail = (data: unknown): string | undefined => {
+  const errors = (data as { errors?: unknown } | undefined)?.errors;
+  if (!Array.isArray(errors)) return undefined;
+  const parts = errors.flatMap((entry) => {
+    const { code, message, field } = (entry ?? {}) as Record<string, unknown>;
+    const text = [code, message].filter((part) => typeof part === 'string' && part).join(': ');
+    if (!text) return [];
+    return [typeof field === 'string' && field ? `${text} (field ${field})` : text];
+  });
+  const detail = parts.join('; ').replace(/[\u0000-\u001f\u007f]+/g, ' ');
+  if (!detail) return undefined;
+  return detail.length > VENDOR_DETAIL_MAX
+    ? `${detail.slice(0, VENDOR_DETAIL_MAX - 3)}...`
+    : detail;
+};
+
+/**
+ * Sends one request; a failure is thrown as the platform error with its HTTP status. A 4xx answer other than
+ * 401, 403, 404, 409 and 429 gets the vendor's error code, message and field appended to its message.
+ */
 export const vendorRequest = <T = unknown>(
   ctx: ActionContext,
   { method, path, params, data }: VendorRequest
 ): Promise<AxiosResponse<T>> =>
-  ctx.client.request<T>({
-    method,
-    url: `${getApiOrigin(ctx)}${path}`,
-    params,
-    // The vendor spec sends a list as repeated keys (status=OPEN&status=ARCHIVED), never key[]=a.
-    paramsSerializer: { indexes: null },
-    data,
-  });
+  ctx.client
+    .request<T>({
+      method,
+      url: `${getApiOrigin(ctx)}${path}`,
+      params,
+      // The vendor spec sends a list as repeated keys (status=OPEN&status=ARCHIVED), never key[]=a.
+      paramsSerializer: { indexes: null },
+      data,
+    })
+    .catch((error: AxiosError) => {
+      const status = error?.response?.status;
+      if (
+        status !== undefined &&
+        status >= 400 &&
+        status < 500 &&
+        !KEEP_MESSAGE_STATUSES.has(status)
+      ) {
+        const detail = vendorErrorDetail(error.response?.data);
+        if (detail) error.message = `${error.message}: ${detail}`;
+      }
+      throw error;
+    });
 
 export interface SearchPage {
   items: unknown[];

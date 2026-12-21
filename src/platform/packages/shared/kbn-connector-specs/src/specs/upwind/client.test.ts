@@ -8,7 +8,7 @@
  */
 
 import type { ActionContext } from '../../connector_spec';
-import { getApiOrigin, idProblem, orgIdProblem, toSearchPage } from './client';
+import { getApiOrigin, idProblem, orgIdProblem, toSearchPage, vendorErrorDetail } from './client';
 import { TOKEN_URLS } from './constants';
 import {
   ctxWithConfig,
@@ -97,6 +97,53 @@ describe('Upwind requests', () => {
     await expect(run('listDetections', {})).rejects.toBe(failure);
     expect(request).toHaveBeenCalledTimes(1);
     expect(sent().url).toBe(`${V1}/threat-detections`);
+  });
+
+  const vendorBody = {
+    errors: [
+      {
+        code: 'InvalidParameter',
+        message: "Unsupported value for field 'impact_level': 'high'",
+        field: 'impact_level',
+      },
+    ],
+  };
+
+  it.each([400, 422])(
+    'adds the code, message and field of the vendor errors body to a %d and keeps the status',
+    async (status) => {
+      const failure = httpError(status, vendorBody);
+      request.mockRejectedValue(failure);
+      await expect(run('searchAsmFindings', {})).rejects.toBe(failure);
+      expect(failure.message).toBe(
+        `Request failed with status code ${status}: InvalidParameter: Unsupported value for field 'impact_level': 'high' (field impact_level)`
+      );
+      expect(failure.response.status).toBe(status);
+      expect(failure.message).not.toMatch(/Bearer|unit-test-token|Authorization/);
+    }
+  );
+
+  it.each([401, 403, 404, 409, 429, 500])('keeps the platform message of a %d', async (status) => {
+    const failure = httpError(status, vendorBody);
+    request.mockRejectedValue(failure);
+    await expect(run('listDetections', {})).rejects.toBe(failure);
+    expect(failure.message).toBe(`Request failed with status code ${status}`);
+  });
+
+  it('keeps the platform message when the body has no vendor errors list', async () => {
+    const failure = httpError(400, { message: 'bad request' });
+    request.mockRejectedValue(failure);
+    await expect(run('searchAsmFindings', {})).rejects.toBe(failure);
+    expect(failure.message).toBe('Request failed with status code 400');
+  });
+
+  it('joins several vendor errors and cuts the detail at 300 characters of plain text', () => {
+    expect(
+      vendorErrorDetail({ errors: [{ code: 'A', message: 'one' }, { message: 'two\nlines' }] })
+    ).toBe('A: one; two lines');
+    const detail = vendorErrorDetail({ errors: [{ message: 'x'.repeat(400) }] });
+    expect(detail).toHaveLength(300);
+    expect(detail?.endsWith('...')).toBe(true);
   });
 
   it('sets no connector timeout and no redirect rule', async () => {

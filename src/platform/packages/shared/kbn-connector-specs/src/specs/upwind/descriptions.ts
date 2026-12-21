@@ -34,13 +34,13 @@ export const ACTION_DESCRIPTIONS = {
   getConfigurationFinding:
     'Get one Upwind configuration finding by ID (the id of a search item works) with its rule, framework, resource, status and severity. Returns a longer composite id and more framework fields than the search item.',
   listVulnerabilityFindings:
-    'Search Upwind vulnerability findings by CVE, severity, asset, exploitability, fix availability, package or image. Returns one page of findings and metadata.next_cursor.',
+    'Search Upwind vulnerability findings by CVE, severity, asset, exploitability, fix availability, package or image (values in lower case, for example severity critical). Returns one page of findings (10 by default, at most 50: a finding is estimated at 4 to 10 KB) and metadata.next_cursor; sort by severity, epss_severity or first_seen_time (default first_seen_time:asc).',
   getVulnerabilityFinding:
-    'Get one Upwind vulnerability finding by ID: CVE details and scores, package, image, affected resource, remediation and status.',
+    'Get one Upwind vulnerability finding by ID (it starts with uvf-): CVE details and scores, package, image, affected resource, remediation and status. The answer uses upper-case values (HIGH, SENSOR) and scores as strings; status can be missing and source can be RUNTIME_SCAN.',
   searchApiEndpoints:
-    'Search API endpoints Upwind discovered in your cloud by method, domain, authentication state, internet ingress, vulnerabilities, sensitive data or asset. Returns one page of endpoints and metadata.next_cursor.',
+    'Search API endpoints Upwind discovered in your cloud by method, domain, authentication state, internet ingress, vulnerabilities, sensitive data or asset (method and cloud_provider in upper case: GET, AWS). Returns one page of endpoints and metadata.next_cursor; stop when a page has no items. The cursor is one timestamp, so endpoints sharing it can be skipped between pages: use a large limit or narrower conditions to read every endpoint.',
   searchAsmFindings:
-    'Search Upwind attack surface findings (types api and cloud_exposure) by impact level, asset, cloud account, domain or endpoint. Returns findings one page at a time with metadata.next_cursor.',
+    'Search Upwind attack surface findings (types api and cloud_exposure) by impact level (such as public_exposure, not a severity), mode (such as read), asset, cloud account, domain or endpoint. Returns findings one page at a time with metadata.next_cursor.',
   createMalwareIndicators:
     'Create SHA-1 file hash indicators in Upwind: allow marks a file as clean, detect as malicious. Hashes that already exist with the same action are skipped; one with the other action fails the call before anything is created. Returns created and skipped hashes. Fails, naming the hashes, when the answer does not list every hash it was asked to create.',
   searchMalwareIndicators:

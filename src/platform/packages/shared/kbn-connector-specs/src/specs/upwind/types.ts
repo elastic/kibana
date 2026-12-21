@@ -47,6 +47,8 @@ import {
   STORY_SORTS,
   TAG_PART_MAX,
   VULNERABILITY_FIELDS,
+  VULNERABILITY_LIMIT_DEFAULT,
+  VULNERABILITY_LIMIT_MAX,
   VULNERABILITY_OPERATORS,
 } from './constants';
 
@@ -87,9 +89,10 @@ const condition = <F extends z.ZodType, O extends z.ZodType>(field: F, operator:
       operator: operator.describe('Comparison operator'),
       value: z
         .array(conditionValue())
+        .min(1, { message: 'value must list at least one value; Upwind refuses an empty list' })
         .max(CONDITION_VALUES_MAX)
         .describe(
-          'Values to compare with; one value for eq, gt, lt, several for in. Some fields are case-sensitive, so use the case the results show; a value that matches nothing returns no results, not an error'
+          'Values to compare with, at least one; one value for eq, gt, lt, several for in. Some fields are case-sensitive, so use the case the results show; a value that matches nothing returns no results, not an error'
         ),
     })
     .strict();
@@ -125,14 +128,18 @@ const cursor = () =>
     .optional()
     .describe('metadata.next_cursor of the previous page; leave out for the first page');
 
-const sortExpression = () =>
+const sortExpression = (fields?: string) =>
   z
     .string()
     .trim()
     .min(1)
     .max(SORT_MAX)
     .optional()
-    .describe('Sort expression: field, field:asc or field:desc, for example first_seen_time:desc');
+    .describe(
+      fields
+        ? `Sort expression: field, field:asc or field:desc, several separated by commas. Fields: ${fields}`
+        : 'Sort expression: field, field:asc or field:desc, for example first_seen_time:desc'
+    );
 
 const timeFilters = {
   minFirstSeenTime: dateTime('Earliest first-seen time').optional(),
@@ -334,7 +341,8 @@ const findingSearch = <F extends z.ZodType, O extends z.ZodType>(
   operator: O,
   max: number,
   fieldsText: string,
-  required: boolean
+  required: boolean,
+  sortFields?: string
 ) =>
   z
     .object({
@@ -345,7 +353,7 @@ const findingSearch = <F extends z.ZodType, O extends z.ZodType>(
             .describe(`Leave out to match everything. ${fieldsText}`),
       limit: limit(max, 50),
       cursor: cursor(),
-      sort: sortExpression(),
+      sort: sortExpression(sortFields),
     })
     .strict();
 
@@ -371,10 +379,11 @@ export const SearchVulnerabilityFindingsInputSchema = lazySchema(() =>
   findingSearch(
     z.enum(VULNERABILITY_FIELDS),
     z.enum(VULNERABILITY_OPERATORS),
-    SEARCH_LIMIT_MAX,
-    'Common fields: cve_id, severity, epss_severity, upwind_asset_id, exploitable, fix_available, internet_exposure, package_name, image_name, resource_type, first_seen_time, sla_status; operators eq, in, like, gte, lte',
-    false
-  )
+    VULNERABILITY_LIMIT_MAX,
+    'Common fields: cve_id, severity, epss_severity, upwind_asset_id, exploitable, fix_available, internet_exposure, package_name, image_name, resource_type, first_seen_time, sla_status; values are lower case, for example severity critical or high; operators eq, in, like, gte, lte',
+    false,
+    'severity, epss_severity, first_seen_time (default first_seen_time:asc)'
+  ).extend({ limit: limitWithDefault(VULNERABILITY_LIMIT_MAX, VULNERABILITY_LIMIT_DEFAULT) })
 );
 export type SearchVulnerabilityFindingsInput = z.infer<
   typeof SearchVulnerabilityFindingsInputSchema
@@ -385,8 +394,9 @@ export const SearchApiEndpointsInputSchema = lazySchema(() =>
     z.enum(API_ENDPOINT_FIELDS),
     z.enum(EQ_IN_GT_LT),
     SEARCH_LIMIT_MAX,
-    'Fields: method, domain, authentication_state, has_internet_ingress, has_vulnerability, has_sensitive_data, upwind_asset_id, cloud_account_id, cloud_provider, cluster_id, namespace, first_seen_time, last_seen_time; operators eq, in, gt, lt',
-    false
+    'Fields: method, domain, authentication_state, has_internet_ingress, has_vulnerability, has_sensitive_data, upwind_asset_id, cloud_account_id, cloud_provider, cluster_id, namespace, first_seen_time, last_seen_time; method and cloud_provider values are upper case (GET, AWS); operators eq, in, gt, lt',
+    false,
+    'first_seen_time, last_seen_time, last_24h_request_count'
   )
 );
 export type SearchApiEndpointsInput = z.infer<typeof SearchApiEndpointsInputSchema>;
@@ -396,8 +406,9 @@ export const SearchAsmFindingsInputSchema = lazySchema(() =>
     z.enum(ASM_FIELDS),
     z.enum(EQ_IN_GT_LT),
     SEARCH_LIMIT_MAX,
-    'Fields: id, type (api, cloud_exposure), impact_level, mode, upwind_asset_id, cloud_provider, cloud_account_id, domains, api_endpoint_id, endpoint_uri and more; first_seen_time and last_evaluation_time take gt or lt, other fields eq or in',
-    false
+    'Fields: id, type (api, cloud_exposure), impact_level (exposure levels such as public_exposure, not severities such as high), mode (for example read), upwind_asset_id, cloud_provider, cloud_account_id, domains, api_endpoint_id, endpoint_uri and more; first_seen_time and last_evaluation_time take gt or lt, other fields eq or in. Upwind refuses an unsupported value with a 400 that names the field',
+    false,
+    'impact_level, mode, first_seen_time, last_evaluation_time'
   )
 );
 export type SearchAsmFindingsInput = z.infer<typeof SearchAsmFindingsInputSchema>;

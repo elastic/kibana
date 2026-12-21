@@ -19,7 +19,7 @@ You can use this connector in **Agent Builder** and **Workflows**. Actions that 
 
 * An Enterprise license for {{kib}}.
 * An Upwind user who can generate API credentials under **Settings** → **Credentials**.
-* Network access from {{kib}} to the Upwind API host of your region and to `auth.upwind.io`. In self-managed {{kib}}, both hosts must be in the allowed hosts list (`xpack.actions.allowedHosts`). {{serverless-short}} projects have no such setting.
+* Network access from {{kib}} to the Upwind API host of your region and to `auth.upwind.io`. In self-managed {{kib}}, both hosts must be in the allowed hosts list (`xpack.actions.allowedHosts`). {{serverless-full}} projects have no such setting.
 
 ## Create connectors in {{kib}} [define-upwind-ui]
 
@@ -57,7 +57,7 @@ Client ID and Client secret
 
 ### Connector networking configuration [upwind-connector-networking-configuration]
 
-In self-managed {{kib}}, use the [Action configuration settings](/reference/configuration-reference/alerting-settings.md#action-settings) to customize connector networking, such as proxies, certificates, or TLS settings. You can set configurations that apply to all your connectors or use `xpack.actions.customHostSettings` to set per-host configurations. {{serverless-short}} projects don't have these settings.
+In self-managed {{kib}}, use the [Action configuration settings](/reference/configuration-reference/alerting-settings.md#action-settings) to customize connector networking, such as proxies, certificates, or TLS settings. You can set configurations that apply to all your connectors or use `xpack.actions.customHostSettings` to set per-host configurations. {{serverless-full}} projects don't have these settings.
 
 ### Test connectors [upwind-connector-test]
 
@@ -65,17 +65,22 @@ You can test connectors when you create or edit the connector in {{kib}}. The te
 
 ## Connector actions [upwind-connector-actions]
 
-Search actions take `conditions`, a list of `{field, operator, value}` objects where `value` is a list, for example `{"field": "severity", "operator": "in", "value": ["CRITICAL", "HIGH"]}`. A search returns one page and `metadata.next_cursor` when more data exists. Pass it back as `cursor` with the same conditions to read the next page. Upwind can return `metadata.next_cursor` on the last page too, so stop when a page has no items.
+Search actions take `conditions`, a list of `{field, operator, value}` objects where `value` is a list, for example `{"field": "severity", "operator": "in", "value": ["critical", "high"]}`. A search returns one page and `metadata.next_cursor` when more data exists. Pass it back as `cursor` with the same conditions to read the next page. Upwind can return `metadata.next_cursor` on the last page too, so stop when a page has no items.
 
 Upwind compares some condition values case-sensitively and others not:
 
 * In `searchAssets`, `cloud_provider` takes `aws`, and `AWS` matches nothing.
 * In `searchConfigurationFindings`, `status` `FAIL` and `severity` `HIGH` match like `fail` and `high`.
 * In `listPolicies`, `name` matches in any case, but `severity` `LOW` matches nothing.
+* In `searchApiEndpoints`, `method` and `cloud_provider` take upper case (`GET`, `AWS`). The value `get` fails with status 400, and `aws` matches nothing.
 
-A value that matches nothing returns no results, not an error.
+A value that matches nothing returns no results, not an error. The connector refuses an empty `value` list before it sends the request.
 
-A get action fails for an unknown ID with the message `Upwind found no <resource> with ID <id>`. A change action fails for an unknown ID and changes nothing. Any other failed request fails the action with the HTTP status that Upwind returned. For example, an unknown `cursor` or an empty `value` list fails with `Request failed with status code 400`.
+In `searchApiEndpoints`, the Upwind cursor is a single timestamp, so endpoints that share a timestamp can be skipped between pages. In a test with 27 endpoints, paging with `limit` 5 returned 16 of them. Use a larger `limit` or narrower conditions to read every endpoint.
+
+A get action fails for an unknown ID with the message `Upwind found no <resource> with ID <id>`. A change action fails for an unknown ID and changes nothing. Any other failed request fails the action with the HTTP status that Upwind returned.
+
+For a 4xx status other than 401, 403, 404, 409, and 429, the message also carries the error code, message, and field that Upwind sent, up to 300 characters. For example, `impact_level` `high` in `searchAsmFindings` fails with `Request failed with status code 400: InvalidParameter: Unsupported value for field 'impact_level': 'high' (field impact_level)`.
 
 The Upwind Security connector exposes the following actions:
 
@@ -116,16 +121,16 @@ The Upwind Security connector exposes the following actions:
 :   Returns one configuration finding by `findingId`, with its rule, framework, resource, status, and severity. The `id` of a `searchConfigurationFindings` item works as `findingId`. The answer carries a longer composite `id`, a numeric `rule.id`, and more `framework` fields than the search item.
 
 `listVulnerabilityFindings`
-:   Searches vulnerability findings by CVE, severity, asset, exploitability, fix availability, package, or image. Leave `conditions` out to match every finding. Takes `limit` (1 to 100) and returns `metadata.next_cursor`.
+:   Searches vulnerability findings by CVE, severity, asset, exploitability, fix availability, package, or image, with lower case values such as `critical`. Leave `conditions` out to match every finding. Returns one page (`limit` 1 to 50, default 10, an estimated 4 to 10 KB per finding) and `metadata.next_cursor`. `sort` takes `severity`, `epss_severity`, or `first_seen_time` (default `first_seen_time:asc`).
 
 `getVulnerabilityFinding`
-:   Returns one vulnerability finding by `findingId`: the CVE details and scores, package, image, affected resource, remediation, and status.
+:   Returns one vulnerability finding by `findingId`: the CVE details and scores, package, image, affected resource, remediation, and status. The ID starts with `uvf-`, and Upwind answers 400 for other IDs. The answer comes from API v1, so its values are upper case (`HIGH`, `SENSOR`), scores are strings, `status` can be missing, and `source` can be `RUNTIME_SCAN`.
 
 `searchApiEndpoints`
-:   Searches the API endpoints that Upwind discovered in your cloud by method, domain, authentication state, internet ingress, vulnerabilities, sensitive data, or asset. Returns up to 100 endpoints per page (`limit`) and `metadata.next_cursor`.
+:   Searches the API endpoints that Upwind discovered in your cloud by method, domain, authentication state, internet ingress, vulnerabilities, sensitive data, or asset. Returns up to 100 endpoints per page (`limit`) and `metadata.next_cursor`. `sort` takes `first_seen_time`, `last_seen_time`, or `last_24h_request_count`, each with an optional `:asc` or `:desc`, and several fields separated by commas.
 
 `searchAsmFindings`
-:   Searches attack surface findings (types `api` and `cloud_exposure`) by impact level, asset, cloud account, domain, or endpoint. Returns up to 100 attack surface findings per page (`limit`) and `metadata.next_cursor`.
+:   Searches attack surface findings (types `api` and `cloud_exposure`) by impact level, asset, cloud account, domain, or endpoint. Returns up to 100 attack surface findings per page (`limit`) and `metadata.next_cursor`. `impact_level` takes exposure levels such as `public_exposure`, not severities such as `high`, and `mode` takes values such as `read`. `sort` takes `impact_level`, `mode`, `first_seen_time`, or `last_evaluation_time`.
 
 `createMalwareIndicators`
 :   Creates 1 to 1000 SHA-1 file hash indicators: `allow` marks a file as clean, `detect` as malicious, with an optional `reason` (up to 256 characters). Hashes that exist with the same action are returned in `skipped`. A hash that exists with the other action fails the action before anything is created. Returns `created` and `skipped`, or fails and names the hashes Upwind didn't confirm.
