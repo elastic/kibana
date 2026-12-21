@@ -47,6 +47,7 @@ import { UserStorageService } from '@kbn/core-user-storage-browser-internal';
 import { version as REACT_VERSION } from 'react';
 import { muteLegacyRootWarning } from '@kbn/react-mute-legacy-root-warning';
 import { CoreInjectionService } from '@kbn/core-di-browser-internal';
+import { dismissBootSplash } from './boot_splash';
 import { KBN_LOAD_MARKS } from './events';
 import { fetchOptionalMemoryInfo } from './fetch_optional_memory_info';
 import {
@@ -456,6 +457,9 @@ export class CoreSystem {
       };
 
       await this.plugins.start(core);
+
+      // Let the boot splash ring settle and fade before the splash is replaced
+      await dismissBootSplash();
 
       // ensure the rootDomElement is empty
       this.rootDomElement.textContent = '';

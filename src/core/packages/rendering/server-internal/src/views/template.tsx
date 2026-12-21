@@ -50,6 +50,17 @@ export const Template: FunctionComponent<Props> = ({
   ) : (
     <Logo />
   );
+  const loadingLabel = i18n.translate('core.ui.loadingElasticAriaLabel', {
+    defaultMessage: 'Loading Elastic',
+  });
+  // The default splash is EUI's loading ring. The server only sends the element that EUI's ring
+  // script replaces with the ring (see `loading_elastic_ring.js` below), because the server must
+  // not load EUI (`node scripts/check_server_import_graph`). The splash is hidden until the
+  // bootstrap script shows it, which comes after the ring script. `label` is the accessible
+  // name of the ring. Like the `kbn-*` elements below, the tag is not a registered element.
+  const loadingLogo = customBranding.logo
+    ? logo
+    : createElement('eui-loading-elastic-ring', { label: loadingLabel });
   return (
     <html lang={locale}>
       <head>
@@ -102,19 +113,16 @@ export const Template: FunctionComponent<Props> = ({
           data-test-subj="kbnLoadingMessage"
         >
           {/*
-           * `role="progressbar"` + `aria-label` mirror what
-           * `<EuiLoadingElastic />` exposes. The wrapper owns the
-           * loading announcement so the inline SVG in `<Logo />` can
-           * stay decorative (`aria-hidden`).
+           * The default splash ring, which the ring script builds, has the `progressbar`
+           * role and the label (like `<EuiLoadingElastic />`). A custom logo is a static
+           * image, so the wrapper has them there. Neither is a live region, so nothing is
+           * announced by itself.
            */}
           <div
             className="kbnLoaderWrap"
-            role="progressbar"
-            aria-label={i18n.translate('core.ui.loadingElasticAriaLabel', {
-              defaultMessage: 'Loading Elastic',
-            })}
+            {...(customBranding.logo ? { role: 'progressbar', 'aria-label': loadingLabel } : {})}
           >
-            {logo}
+            {loadingLogo}
             <div
               className="kbnWelcomeText"
               data-error-message-title={i18n.translate('core.ui.welcomeErrorMessageTitle', {
@@ -132,7 +140,7 @@ export const Template: FunctionComponent<Props> = ({
                 defaultMessage: 'Loading Elastic',
               })}
             </div>
-            <div className="kbnProgress" />
+            {customBranding.logo ? <div className="kbnProgress" /> : null}
           </div>
         </div>
 
@@ -151,6 +159,11 @@ export const Template: FunctionComponent<Props> = ({
             })}
           </div>
         </div>
+
+        {/* The ring script finds the `eui-loading-elastic-ring` element above, so it comes after the
+            splash markup. It comes before the bootstrap script, which shows the splash and uses
+            the ring */}
+        {customBranding.logo ? null : <script src={`${uiPublicUrl}/eui/loading_elastic_ring.js`} />}
 
         <script>
           {`// kbnUnsafeInlineTest do not remove this comment:

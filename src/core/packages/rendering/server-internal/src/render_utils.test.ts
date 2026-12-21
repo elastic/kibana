@@ -19,6 +19,7 @@ describe('getCommonStylesheetPaths', () => {
       Array [
         "/base-path/bundles/kbn-ui-shared-deps-src/kbn-ui-shared-deps-src.css",
         "/base-path/ui/legacy_styles.css",
+        "/base-path/ui/eui/loading_elastic_ring.css",
       ]
     `);
   });
