@@ -166,7 +166,7 @@ const createEmptySourceTree = (): ESQLSourceTree => ({
 
 /** The FROM, TS or EQL command whose sources a query or subquery reads rows from. */
 const findIndexSourceCommand = (commands: ESQLCommand[]): ESQLCommand | undefined =>
-  commands.find(({ name }) => INDEX_PATTERN_COMMANDS.has(name.toUpperCase()));
+  commands.find(({ name }) => INDEX_PATTERN_COMMANDS.includes(name.toLowerCase()));
 
 const splitSourceName = (name: string): string[] =>
   name
