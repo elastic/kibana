@@ -7,6 +7,7 @@
 
 import { REPLAY_RULES } from './packs/replay_rules';
 import {
+  assertNotTruncated,
   blockTimesOf,
   cloneScript,
   ORIGINAL_HOST,
@@ -113,5 +114,22 @@ describe('REPLAY_RULES', () => {
     expect(new Set(REPLAY_RULES.map((rule) => rule.kind))).toEqual(
       new Set(['process', 'file', 'registry'])
     );
+  });
+});
+
+describe('assertNotTruncated', () => {
+  it('passes when every preview alert was read', () => {
+    expect(() =>
+      assertNotTruncated({ hits: { total: { value: 2 }, hits: [{}, {}] } }, 'rule-a')
+    ).not.toThrow();
+  });
+
+  it('fails when the search returned fewer alerts than the rule produced, instead of dropping scenarios silently', () => {
+    expect(() =>
+      assertNotTruncated(
+        { hits: { total: { value: 10001 }, hits: new Array(10000).fill({}) } },
+        'rule-a'
+      )
+    ).toThrow('rule rule-a produced 10001 preview alerts but only 10000 could be read');
   });
 });

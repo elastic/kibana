@@ -155,6 +155,17 @@ export const pickAlerts = (alerts: AlertRef[]): AlertRef[] => {
     : [ordered[0], ordered[ordered.length - 1]];
 };
 
+export const assertNotTruncated = (response: Record<string, unknown>, ruleId: string): void => {
+  const { hits } = response as { hits?: { total?: { value?: number }; hits?: unknown[] } };
+  const total = hits?.total?.value ?? 0;
+  const returned = hits?.hits?.length ?? 0;
+  if (total > returned) {
+    throw new Error(
+      `rule ${ruleId} produced ${total} preview alerts but only ${returned} could be read, so scenarios would be lost`
+    );
+  }
+};
+
 export interface ReplayResult {
   records: CorpusRecord[];
   scenarios: number;
@@ -222,9 +233,11 @@ export const renderReplay = async (
     );
     await stack.es('POST', `/${PREVIEW_ALERTS}/_refresh`);
     const response = await stack.es('POST', `/${PREVIEW_ALERTS}/_search`, {
-      size: 1000,
+      size: MAX_SIGNALS,
+      track_total_hits: true,
       query: { term: { 'kibana.alert.rule.rule_id': pin.ruleId } },
     });
+    assertNotTruncated(response, pin.ruleId);
     const hits = hitsOf(response);
     const blockTimes = blockTimesOf(hits.map((hit) => hit._source));
     const groups = new Map<string, AlertRef[]>();
