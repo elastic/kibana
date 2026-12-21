@@ -719,7 +719,7 @@ const useRegionColumns = (
         }),
         width: '140px',
         sortable: (row: Entity) => row.tags.application,
-        render: (row: Entity) => <EuiBadge color="hollow">{row.tags.application}</EuiBadge>,
+        render: (row: Entity) => row.tags.application,
       },
     ],
     [onSelectEntity]

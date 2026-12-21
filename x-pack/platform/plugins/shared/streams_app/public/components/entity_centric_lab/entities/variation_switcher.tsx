@@ -36,7 +36,7 @@ import type { VariationDimension } from './variation_registry';
  * Lab prototype build number shown in the variation selector.
  * Bump by 0.01 on each prototype push (e.g. 1.00 → 1.01 → 1.02).
  */
-export const PROTOTYPE_VERSION = '1.47';
+export const PROTOTYPE_VERSION = '1.48';
 
 /**
  * Newest-first change log for the About tab. Update on each prototype push
@@ -48,6 +48,13 @@ const PROTOTYPE_CHANGELOG: readonly {
   readonly summary: string;
   readonly details?: string;
 }[] = [
+  {
+    date: '2026-12-21',
+    summary:
+      'Phase 1 save is name only, identity columns are plain text, and the Traces tab is off.',
+    details:
+      'Saving or editing a view in Phase 1 asks only for the name. Description, set as default, and store time stay on Phase 3, and a Phase 1 update keeps the values already stored. View names must be unique, ignoring case. The header save note says the view appears in the header selector. Alerts and SLOs add a muted Create rule and Create SLO button. Cluster, namespace, and tag columns use plain text. Alerts stay badges, and Health stays a badge in Phase 3. The Traces tab stays hidden until Traces tab is On in the variant selector. Bump to v1.48.',
+  },
   {
     date: '2026-12-17',
     summary: 'The view selector scrolls and can be searched, and manage shows descriptions.',

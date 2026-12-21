@@ -767,24 +767,49 @@ export const AlertsTab = ({ alerts, entityName }: AlertsTabProps) => {
 
       <EuiSpacer size="s" />
 
-      <EuiTitle size="xxs">
-        <h4>
-          {i18n.translate('entityCentricLabFlyout.flyout.alerts.detailsTitle', {
-            defaultMessage: 'Active alerts details',
-          })}
-        </h4>
-      </EuiTitle>
-      <EuiText size="s" color="subdued">
-        {i18n.translate('entityCentricLabFlyout.flyout.alerts.showingCount', {
-          defaultMessage:
-            'Showing {start}-{end} of {total} {total, plural, one {Alert} other {Alerts}}',
-          values: {
-            start: pageIndex * pageSize + 1,
-            end: Math.min((pageIndex + 1) * pageSize, details.length),
-            total: details.length,
-          },
-        })}
-      </EuiText>
+      <EuiFlexGroup
+        alignItems="center"
+        justifyContent="spaceBetween"
+        gutterSize="s"
+        responsive={false}
+      >
+        <EuiFlexItem>
+          <EuiTitle size="xxs">
+            <h4>
+              {i18n.translate('entityCentricLabFlyout.flyout.alerts.detailsTitle', {
+                defaultMessage: 'Active alerts details',
+              })}
+            </h4>
+          </EuiTitle>
+          <EuiText size="s" color="subdued">
+            {i18n.translate('entityCentricLabFlyout.flyout.alerts.showingCount', {
+              defaultMessage:
+                'Showing {start}-{end} of {total} {total, plural, one {Alert} other {Alerts}}',
+              values: {
+                start: pageIndex * pageSize + 1,
+                end: Math.min((pageIndex + 1) * pageSize, details.length),
+                total: details.length,
+              },
+            })}
+          </EuiText>
+        </EuiFlexItem>
+        <EuiFlexItem grow={false}>
+          <EuiButton
+            size="s"
+            color="primary"
+            iconType="plus"
+            href={kibanaAppHref(
+              `/app/rules/create/${encodeURIComponent(CREATE_ALERT_RULE_TYPE_ID)}`
+            )}
+            target="_blank"
+            data-test-subj="entityCentricLabAlertsCreateRule"
+          >
+            {i18n.translate('entityCentricLabFlyout.flyout.alerts.createRuleButton', {
+              defaultMessage: 'Create rule',
+            })}
+          </EuiButton>
+        </EuiFlexItem>
+      </EuiFlexGroup>
       <EuiSpacer size="s" />
       <div css={tableCss}>
         <EuiBasicTable<AlertRow>

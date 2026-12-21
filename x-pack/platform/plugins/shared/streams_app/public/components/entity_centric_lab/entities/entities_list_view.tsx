@@ -237,7 +237,7 @@ const useColumns = (
         }),
         width: '140px',
         sortable: (row: Entity) => row.tags.application,
-        render: (row: Entity) => <EuiBadge color="hollow">{row.tags.application}</EuiBadge>,
+        render: (row: Entity) => row.tags.application,
       },
       {
         name: i18n.translate('xpack.streams.entityCentricLab.entities.list.columns.environment', {
@@ -245,7 +245,7 @@ const useColumns = (
         }),
         width: '120px',
         sortable: (row: Entity) => row.tags.environment,
-        render: (row: Entity) => <EuiBadge color="hollow">{row.tags.environment}</EuiBadge>,
+        render: (row: Entity) => row.tags.environment,
       },
       {
         name: i18n.translate('xpack.streams.entityCentricLab.entities.list.columns.team', {
@@ -253,7 +253,7 @@ const useColumns = (
         }),
         width: '140px',
         sortable: (row: Entity) => row.tags.team,
-        render: (row: Entity) => <EuiBadge color="hollow">{row.tags.team}</EuiBadge>,
+        render: (row: Entity) => row.tags.team,
       },
       {
         name: i18n.translate('xpack.streams.entityCentricLab.entities.list.columns.region', {
@@ -261,7 +261,7 @@ const useColumns = (
         }),
         width: '120px',
         sortable: (row: Entity) => row.tags.region,
-        render: (row: Entity) => <EuiBadge color="hollow">{row.tags.region}</EuiBadge>,
+        render: (row: Entity) => row.tags.region,
       },
       {
         field: 'lastHealthChange',

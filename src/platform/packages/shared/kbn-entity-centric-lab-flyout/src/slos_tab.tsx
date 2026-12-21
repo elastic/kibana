@@ -234,24 +234,47 @@ export const SlosTab = ({ slos }: SlosTabProps) => {
       </EuiFlexGroup>
 
       <EuiSpacer size="s" />
-      <EuiTitle size="xxs">
-        <h4>
-          {i18n.translate('entityCentricLabFlyout.flyout.slos.detailsTitle', {
-            defaultMessage: 'SLO details',
-          })}
-        </h4>
-      </EuiTitle>
-      <EuiText size="s" color="subdued">
-        {i18n.translate('entityCentricLabFlyout.flyout.slos.showingCount', {
-          defaultMessage:
-            'Showing {start}-{end} of {total} {total, plural, one {SLO} other {SLOs}}',
-          values: {
-            start: pageIndex * pageSize + 1,
-            end: Math.min((pageIndex + 1) * pageSize, slos.slos.length),
-            total: slos.slos.length,
-          },
-        })}
-      </EuiText>
+      <EuiFlexGroup
+        alignItems="center"
+        justifyContent="spaceBetween"
+        gutterSize="s"
+        responsive={false}
+      >
+        <EuiFlexItem>
+          <EuiTitle size="xxs">
+            <h4>
+              {i18n.translate('entityCentricLabFlyout.flyout.slos.detailsTitle', {
+                defaultMessage: 'SLO details',
+              })}
+            </h4>
+          </EuiTitle>
+          <EuiText size="s" color="subdued">
+            {i18n.translate('entityCentricLabFlyout.flyout.slos.showingCount', {
+              defaultMessage:
+                'Showing {start}-{end} of {total} {total, plural, one {SLO} other {SLOs}}',
+              values: {
+                start: pageIndex * pageSize + 1,
+                end: Math.min((pageIndex + 1) * pageSize, slos.slos.length),
+                total: slos.slos.length,
+              },
+            })}
+          </EuiText>
+        </EuiFlexItem>
+        <EuiFlexItem grow={false}>
+          <EuiButton
+            size="s"
+            color="primary"
+            iconType="plus"
+            href={kibanaAppHref('/app/slos/create')}
+            target="_blank"
+            data-test-subj="entityCentricLabSlosCreateCta"
+          >
+            {i18n.translate('entityCentricLabFlyout.flyout.slos.createButton', {
+              defaultMessage: 'Create SLO',
+            })}
+          </EuiButton>
+        </EuiFlexItem>
+      </EuiFlexGroup>
       <EuiSpacer size="s" />
       <div css={tableCss}>
         <EuiBasicTable<SloRow>

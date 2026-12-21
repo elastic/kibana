@@ -9,6 +9,7 @@ import React, { useCallback, useMemo, useState } from 'react';
 import {
   EuiBadge,
   EuiBasicTable,
+  EuiButton,
   EuiButtonIcon,
   EuiFlexGroup,
   EuiFlexItem,
@@ -33,6 +34,15 @@ import {
 } from '@kbn/entity-centric-lab-flyout';
 import type { AlertRow, AlertsTabData } from '@kbn/entity-centric-lab-flyout';
 import { StreamsFlyoutChartPanel } from './flyout_chart_panel';
+
+const CREATE_ALERT_RULE_TYPE_ID = 'observability.rules.custom_threshold';
+
+/** App path under the current Kibana base path, opened from a flyout link. */
+const kibanaAppHref = (appPath: string): string => {
+  const appIndex = window.location.pathname.indexOf('/app/');
+  const basePath = appIndex > 0 ? window.location.pathname.slice(0, appIndex) : '';
+  return `${basePath}${appPath}`;
+};
 
 /** Lets Rule name and Reason wrap inside the fixed table layout. */
 const wrappingCellCss = css`
@@ -361,24 +371,49 @@ export const StreamsElasticOnAlertsTab = ({
 
       <EuiSpacer size="s" />
 
-      <EuiTitle size="xxs">
-        <h4>
-          {i18n.translate('entityCentricLabFlyout.flyout.alerts.detailsTitle', {
-            defaultMessage: 'Active alerts details',
-          })}
-        </h4>
-      </EuiTitle>
-      <EuiText size="s" color="subdued">
-        {i18n.translate('entityCentricLabFlyout.flyout.alerts.showingCount', {
-          defaultMessage:
-            'Showing {start}-{end} of {total} {total, plural, one {Alert} other {Alerts}}',
-          values: {
-            start: pageIndex * pageSize + 1,
-            end: Math.min((pageIndex + 1) * pageSize, alerts.details.length),
-            total: alerts.details.length,
-          },
-        })}
-      </EuiText>
+      <EuiFlexGroup
+        alignItems="center"
+        justifyContent="spaceBetween"
+        gutterSize="s"
+        responsive={false}
+      >
+        <EuiFlexItem>
+          <EuiTitle size="xxs">
+            <h4>
+              {i18n.translate('entityCentricLabFlyout.flyout.alerts.detailsTitle', {
+                defaultMessage: 'Active alerts details',
+              })}
+            </h4>
+          </EuiTitle>
+          <EuiText size="s" color="subdued">
+            {i18n.translate('entityCentricLabFlyout.flyout.alerts.showingCount', {
+              defaultMessage:
+                'Showing {start}-{end} of {total} {total, plural, one {Alert} other {Alerts}}',
+              values: {
+                start: pageIndex * pageSize + 1,
+                end: Math.min((pageIndex + 1) * pageSize, alerts.details.length),
+                total: alerts.details.length,
+              },
+            })}
+          </EuiText>
+        </EuiFlexItem>
+        <EuiFlexItem grow={false}>
+          <EuiButton
+            size="s"
+            color="primary"
+            iconType="plus"
+            href={kibanaAppHref(
+              `/app/rules/create/${encodeURIComponent(CREATE_ALERT_RULE_TYPE_ID)}`
+            )}
+            target="_blank"
+            data-test-subj="streamsElasticOnAlertsCreateRule"
+          >
+            {i18n.translate('entityCentricLabFlyout.flyout.alerts.createRuleButton', {
+              defaultMessage: 'Create rule',
+            })}
+          </EuiButton>
+        </EuiFlexItem>
+      </EuiFlexGroup>
       <EuiSpacer size="s" />
       <div css={tableCss}>
         <EuiBasicTable<AlertRow>

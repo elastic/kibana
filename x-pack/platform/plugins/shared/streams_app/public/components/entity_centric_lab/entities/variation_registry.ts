@@ -370,6 +370,33 @@ export const NAV_BADGES_DIMENSION: VariationDimension = {
   ],
 };
 
+/** Entity flyout and detail-page Traces tab. Off until the tab is ready to show. */
+export type TracesTabVariation = 'off' | 'on';
+
+export const TRACES_TAB_DIMENSION: VariationDimension = {
+  id: 'tracesTab',
+  label: 'Traces tab',
+  defaultOption: 'off',
+  options: [
+    {
+      id: 'off',
+      label: 'Off',
+      description: 'Hide the Traces tab on the entity flyout and detail page',
+    },
+    {
+      id: 'on',
+      label: 'On',
+      description: 'Show the Traces tab after Logs',
+    },
+  ],
+};
+
+/** Tab ids hidden for the current phase and the Traces tab variation. */
+export const hiddenEntityTabIds = (isPhase1: boolean, showTracesTab: boolean): string[] => [
+  ...(isPhase1 ? ['custom', 'relationships', 'profiling'] : []),
+  ...(showTracesTab ? [] : ['traces']),
+];
+
 export const DASHBOARD_THUMBNAILS_DIMENSION: VariationDimension = {
   id: 'dashboardThumbnails',
   label: 'Dashboard thumbnails',
@@ -428,6 +455,7 @@ export const VARIATION_DIMENSIONS: readonly VariationDimension[] = [
   DATA_DIMENSION,
   DETAIL_DIMENSION,
   FLYOUT_PRESENTATION_DIMENSION,
+  TRACES_TAB_DIMENSION,
   COLOR_PALETTE_DIMENSION,
   TABLE_FONT_SIZE_DIMENSION,
   NAV_BADGES_DIMENSION,

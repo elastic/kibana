@@ -1142,7 +1142,7 @@ export const EntityDataGridSection = ({
         case 'environment':
         case 'team':
         case 'region':
-          return centerBadge(<EuiBadge color="hollow">{entity.tags[columnId]}</EuiBadge>);
+          return entity.tags[columnId];
         case 'lastHealthChange':
           return entity.lastHealthChange;
         case 'age':
@@ -1172,7 +1172,7 @@ export const EntityDataGridSection = ({
       }
       if (K8S_CONTEXT_KEYS.includes(columnId as K8sContextKey)) {
         const value = getK8sContextValue(entity, columnId as K8sContextKey);
-        return value ? centerBadge(<EuiBadge color="hollow">{value}</EuiBadge>) : '—';
+        return value || '—';
       }
       if (columnId.startsWith(METRIC_PREFIX)) {
         const metric = findMetric(

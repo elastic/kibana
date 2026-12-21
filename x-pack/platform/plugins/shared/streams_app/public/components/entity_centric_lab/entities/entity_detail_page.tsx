@@ -108,7 +108,7 @@ import { entityTypeLogo } from './entity_type_logo';
 import { entityAlertBadgePresentation, entityInMaintenanceCount } from './entity_alert_badge';
 import { VariationProvider, useVariation } from './variation_context';
 import { VariationSwitcher } from './variation_switcher';
-import type { DataVariation } from './variation_registry';
+import { hiddenEntityTabIds, type DataVariation } from './variation_registry';
 import {
   getInventoryPushShellCss,
   inventoryPushBodyCss,
@@ -380,7 +380,12 @@ const EntityDetailPageInner = () => {
     | 'list'
     | 'listWithPreview';
   const showDashboardThumbnails = useVariation('dashboardThumbnails') === 'show';
+  const showTracesTab = useVariation('tracesTab') === 'on';
   const isPhase1 = phaseVariation === 'phase1';
+  const hiddenTabIds = useMemo(
+    () => hiddenEntityTabIds(isPhase1, showTracesTab),
+    [isPhase1, showTracesTab]
+  );
   const awsReinventOn = useVariation('awsReinvent') === 'on';
   const showDensityPicker = useVariation('densityPicker') === 'on';
   const flyoutTabSize = useVariation('tableFontSize') === 'medium' ? 'm' : 's';
@@ -670,15 +675,9 @@ const EntityDetailPageInner = () => {
     entityTypeId,
   ]);
 
-  // Phase-1 exclusion: drop Custom and Relationships tabs.
   const visibleTabs = useMemo(
-    () =>
-      isPhase1
-        ? tabs.filter(
-            (tab) => tab.id !== 'custom' && tab.id !== 'relationships' && tab.id !== 'profiling'
-          )
-        : tabs,
-    [tabs, isPhase1]
+    () => tabs.filter((tab) => !hiddenTabIds.includes(tab.id)),
+    [tabs, hiddenTabIds]
   );
 
   const rememberTab = useCallback((tab: TabId) => {
@@ -1361,7 +1360,7 @@ const EntityDetailPageInner = () => {
           hideAiSummary={isPhase1}
           hideOwnership={isPhase1}
           hideEvents={isPhase1}
-          hiddenTabIds={isPhase1 ? ['custom', 'relationships', 'profiling'] : undefined}
+          hiddenTabIds={hiddenTabIds}
           dashboardStyle={dashboardStyleVariation}
           showDashboardThumbnails={showDashboardThumbnails}
         />

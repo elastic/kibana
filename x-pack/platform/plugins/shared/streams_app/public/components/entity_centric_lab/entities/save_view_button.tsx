@@ -28,7 +28,9 @@ import {
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import {
+  isViewNameTaken,
   MAX_VIEW_DESCRIPTION_LENGTH,
+  uniqueViewCopyName,
   type SavedView,
   type SavedViewState,
 } from './use_saved_views';
@@ -85,6 +87,12 @@ interface Props {
   ) => void;
   /** Show the "Set as default" toggle (ElasticOn only). */
   readonly showMakeDefault?: boolean;
+  /**
+   * Phase 3 extras: description, set as default, and store time. Phase 1 leaves
+   * these off. Updating a view while they are hidden keeps the values already
+   * stored on that view.
+   */
+  readonly showExtendedFields?: boolean;
   /** Whether the currently loaded view is already the default. */
   readonly isLoadedViewDefault?: boolean;
   /** Render the toolbar button at the compact (32px) height. */
@@ -105,6 +113,10 @@ interface Props {
    * view is loaded).
    */
   readonly openMode?: SaveMode;
+  /** Saved views are chosen from the header, so the save copy should say so. */
+  readonly inHeader?: boolean;
+  /** Existing views, so a new name can be rejected when it matches one, ignoring case. */
+  readonly existingViews?: readonly { readonly name: string }[];
 }
 
 export const SaveViewButton = ({
@@ -114,6 +126,7 @@ export const SaveViewButton = ({
   onUpdate,
   onSaveAsNew,
   showMakeDefault = false,
+  showExtendedFields = true,
   isLoadedViewDefault = false,
   compact = false,
   neutral = false,
@@ -121,6 +134,8 @@ export const SaveViewButton = ({
   hideButton = false,
   openRequest = 0,
   openMode,
+  inHeader = false,
+  existingViews = [],
 }: Props) => {
   const [isOpen, setIsOpen] = useState(false);
   // When a view is loaded the modal opens on the update/new choice; default to
@@ -137,7 +152,14 @@ export const SaveViewButton = ({
       setMode(modeOverride ?? (loadedView ? 'update' : 'new'));
       // Seed the name for the "save as new" path with a helpful copy suffix when
       // forking a loaded view, else empty.
-      setName(loadedView ? `${loadedView.name} (copy)`.slice(0, MAX_VIEW_NAME_LENGTH) : '');
+      setName(
+        loadedView
+          ? uniqueViewCopyName(
+              loadedView.name,
+              existingViews.map((view) => view.name)
+            )
+          : ''
+      );
       setDescription(loadedView?.description ?? '');
       // Pre-check the toggle when re-saving a view that's already the default so
       // an "update" doesn't silently drop its default status.
@@ -147,7 +169,7 @@ export const SaveViewButton = ({
       setStoreTime(Boolean(loadedView?.state.storeTime));
       setIsOpen(true);
     },
-    [loadedView, isLoadedViewDefault]
+    [existingViews, loadedView, isLoadedViewDefault]
   );
 
   const openRequestRef = useRef(openRequest);
@@ -172,15 +194,26 @@ export const SaveViewButton = ({
   }, [isOpen, mode]);
 
   const handleConfirm = useCallback(() => {
-    const nextDescription = description.trim().slice(0, MAX_VIEW_DESCRIPTION_LENGTH) || undefined;
+    const editedDescription = description.trim().slice(0, MAX_VIEW_DESCRIPTION_LENGTH) || undefined;
+    const nextDescription = showExtendedFields ? editedDescription : loadedView?.description;
+    const nextStoreTime = showExtendedFields ? storeTime : Boolean(loadedView?.state.storeTime);
+    const nextMakeDefault = showExtendedFields
+      ? showMakeDefault && makeDefault
+      : isLoadedViewDefault;
     if (loadedView && mode === 'update') {
-      onUpdate(currentState, showMakeDefault && makeDefault, storeTime, nextDescription);
+      onUpdate(currentState, nextMakeDefault, nextStoreTime, nextDescription);
       setIsOpen(false);
       return;
     }
     const trimmed = name.trim().slice(0, MAX_VIEW_NAME_LENGTH);
-    if (!trimmed) return;
-    onSaveAsNew(trimmed, currentState, showMakeDefault && makeDefault, storeTime, nextDescription);
+    if (!trimmed || isViewNameTaken(trimmed, existingViews)) return;
+    onSaveAsNew(
+      trimmed,
+      currentState,
+      showExtendedFields && showMakeDefault && makeDefault,
+      showExtendedFields && storeTime,
+      showExtendedFields ? editedDescription : undefined
+    );
     setIsOpen(false);
   }, [
     loadedView,
@@ -191,12 +224,16 @@ export const SaveViewButton = ({
     onSaveAsNew,
     currentState,
     showMakeDefault,
+    showExtendedFields,
+    isLoadedViewDefault,
+    existingViews,
     makeDefault,
     storeTime,
   ]);
 
   const showNameField = !loadedView || mode === 'new';
-  const isConfirmDisabled = showNameField && !name.trim();
+  const nameTaken = showNameField && isViewNameTaken(name, existingViews);
+  const isConfirmDisabled = showNameField && (!name.trim() || nameTaken);
 
   return (
     <>
@@ -280,13 +317,21 @@ export const SaveViewButton = ({
               <>
                 <EuiText size="s">
                   <p>
-                    {i18n.translate(
-                      'xpack.streams.entityCentricLab.savedViews.saveViewButton.body',
-                      {
-                        defaultMessage:
-                          'Captures the active category, view mode, search, and tag filters. It will appear under Saved views in the left navigation.',
-                      }
-                    )}
+                    {inHeader
+                      ? i18n.translate(
+                          'xpack.streams.entityCentricLab.savedViews.saveViewButton.bodyHeader',
+                          {
+                            defaultMessage:
+                              'Captures the active category, view mode, search, and tag filters. It will appear in the view selector in the header.',
+                          }
+                        )
+                      : i18n.translate(
+                          'xpack.streams.entityCentricLab.savedViews.saveViewButton.body',
+                          {
+                            defaultMessage:
+                              'Captures the active category, view mode, search, and tag filters. It will appear under Saved views in the left navigation.',
+                          }
+                        )}
                   </p>
                 </EuiText>
                 <EuiSpacer size="m" />
@@ -299,6 +344,14 @@ export const SaveViewButton = ({
                   { defaultMessage: 'View name' }
                 )}
                 fullWidth
+                isInvalid={nameTaken}
+                error={
+                  nameTaken
+                    ? i18n.translate('xpack.streams.entityCentricLab.savedViews.nameTaken', {
+                        defaultMessage: 'A view with this name already exists.',
+                      })
+                    : undefined
+                }
               >
                 <EuiFieldText
                   fullWidth
@@ -317,72 +370,76 @@ export const SaveViewButton = ({
                 />
               </EuiFormRow>
             ) : null}
-            <EuiSpacer size="m" />
-            <EuiFormRow
-              label={i18n.translate(
-                'xpack.streams.entityCentricLab.savedViews.saveViewButton.descriptionLabel',
-                { defaultMessage: 'Description' }
-              )}
-              fullWidth
-            >
-              <EuiTextArea
-                fullWidth
-                compressed
-                rows={3}
-                maxLength={MAX_VIEW_DESCRIPTION_LENGTH}
-                value={description}
-                onChange={(event) => setDescription(event.target.value)}
-                data-test-subj="entityCentricLabSaveViewButtonDescription"
-              />
-            </EuiFormRow>
-            {showMakeDefault ? (
+            {showExtendedFields ? (
               <>
+                <EuiSpacer size="m" />
+                <EuiFormRow
+                  label={i18n.translate(
+                    'xpack.streams.entityCentricLab.savedViews.saveViewButton.descriptionLabel',
+                    { defaultMessage: 'Description' }
+                  )}
+                  fullWidth
+                >
+                  <EuiTextArea
+                    fullWidth
+                    compressed
+                    rows={3}
+                    maxLength={MAX_VIEW_DESCRIPTION_LENGTH}
+                    value={description}
+                    onChange={(event) => setDescription(event.target.value)}
+                    data-test-subj="entityCentricLabSaveViewButtonDescription"
+                  />
+                </EuiFormRow>
+                {showMakeDefault ? (
+                  <>
+                    <EuiSpacer size="m" />
+                    <EuiSwitch
+                      label={i18n.translate(
+                        'xpack.streams.entityCentricLab.savedViews.saveViewButton.makeDefault',
+                        { defaultMessage: 'Set as default view' }
+                      )}
+                      checked={makeDefault}
+                      onChange={(event) => setMakeDefault(event.target.checked)}
+                      data-test-subj="entityCentricLabSaveViewButtonMakeDefault"
+                    />
+                    <EuiSpacer size="xs" />
+                    <EuiText size="xs" color="subdued">
+                      <p>
+                        {i18n.translate(
+                          'xpack.streams.entityCentricLab.savedViews.saveViewButton.makeDefaultHelp',
+                          {
+                            defaultMessage:
+                              'Opens automatically the first time you visit Infrastructure in a new session.',
+                          }
+                        )}
+                      </p>
+                    </EuiText>
+                  </>
+                ) : null}
                 <EuiSpacer size="m" />
                 <EuiSwitch
                   label={i18n.translate(
-                    'xpack.streams.entityCentricLab.savedViews.saveViewButton.makeDefault',
-                    { defaultMessage: 'Set as default view' }
+                    'xpack.streams.entityCentricLab.savedViews.saveViewButton.storeTime',
+                    { defaultMessage: 'Store time with view' }
                   )}
-                  checked={makeDefault}
-                  onChange={(event) => setMakeDefault(event.target.checked)}
-                  data-test-subj="entityCentricLabSaveViewButtonMakeDefault"
+                  checked={storeTime}
+                  onChange={(event) => setStoreTime(event.target.checked)}
+                  data-test-subj="entityCentricLabSaveViewButtonStoreTime"
                 />
                 <EuiSpacer size="xs" />
                 <EuiText size="xs" color="subdued">
                   <p>
                     {i18n.translate(
-                      'xpack.streams.entityCentricLab.savedViews.saveViewButton.makeDefaultHelp',
+                      'xpack.streams.entityCentricLab.savedViews.saveViewButton.storeTimeHelp',
                       {
                         defaultMessage:
-                          'Opens automatically the first time you visit Infrastructure in a new session.',
+                          'This changes the time filter to the currently selected time each time the view is loaded.',
                       }
                     )}
                   </p>
                 </EuiText>
               </>
             ) : null}
-            <EuiSpacer size="m" />
-            <EuiSwitch
-              label={i18n.translate(
-                'xpack.streams.entityCentricLab.savedViews.saveViewButton.storeTime',
-                { defaultMessage: 'Store time with view' }
-              )}
-              checked={storeTime}
-              onChange={(event) => setStoreTime(event.target.checked)}
-              data-test-subj="entityCentricLabSaveViewButtonStoreTime"
-            />
-            <EuiSpacer size="xs" />
-            <EuiText size="xs" color="subdued">
-              <p>
-                {i18n.translate(
-                  'xpack.streams.entityCentricLab.savedViews.saveViewButton.storeTimeHelp',
-                  {
-                    defaultMessage:
-                      'This changes the time filter to the currently selected time each time the view is loaded.',
-                  }
-                )}
-              </p>
-            </EuiText>
           </EuiModalBody>
           <EuiModalFooter>
             <EuiButtonEmpty onClick={closeModal}>

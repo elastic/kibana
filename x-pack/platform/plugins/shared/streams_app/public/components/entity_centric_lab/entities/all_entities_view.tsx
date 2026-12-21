@@ -172,10 +172,11 @@ import { labThing, labThings, labThingsLabel } from '../lab_terminology';
 import { VariationProvider, useVariation, useVariationContext } from './variation_context';
 import { openManageSavedViews } from './nav_latest';
 import { VariationSwitcher } from './variation_switcher';
-import type {
-  DataVariation,
-  DetailVariation,
-  FlyoutPresentationVariation,
+import {
+  hiddenEntityTabIds,
+  type DataVariation,
+  type DetailVariation,
+  type FlyoutPresentationVariation,
 } from './variation_registry';
 import {
   getInventoryPushShellCss,
@@ -1299,6 +1300,11 @@ const AllEntitiesViewInner = ({
     | 'list'
     | 'listWithPreview';
   const showDashboardThumbnails = useVariation('dashboardThumbnails') === 'show';
+  const showTracesTab = useVariation('tracesTab') === 'on';
+  const hiddenTabIds = useMemo(
+    () => hiddenEntityTabIds(isPhase1, showTracesTab),
+    [isPhase1, showTracesTab]
+  );
   const savedViewsInHeader = useVariation('savedViewPlacement') === 'header';
   const scenarioVariation = useVariation('scenario');
   const variationCtx = useVariationContext();
@@ -3349,8 +3355,9 @@ const AllEntitiesViewInner = ({
       description?: string
     ) => {
       const persisted = withStoredTime(state, storeTime);
-      restoreSectionAlertsFilter();
       const view = savedViewsApi.saveView(name, persisted, description);
+      if (!view) return;
+      restoreSectionAlertsFilter();
       if (makeDefault) savedViewsApi.setDefaultView(view.id);
       const params = new URLSearchParams(location.search);
       params.delete(ALERTS_FILTER_QUERY_PARAM);
@@ -3547,10 +3554,10 @@ const AllEntitiesViewInner = ({
             ...savedViewsList.map((view) => ({
               id: `savedView-${view.id}`,
               label: view.name,
-              description: view.description,
+              description: isPhase1 ? undefined : view.description,
               isSelected: loadedView?.id === view.id,
               labelBadgeText:
-                defaultViewId === view.id
+                !isPhase1 && defaultViewId === view.id
                   ? i18n.translate(
                       'xpack.streams.entityCentricLab.savedViews.headerSelector.default',
                       { defaultMessage: 'Default' }
@@ -3570,7 +3577,8 @@ const AllEntitiesViewInner = ({
               pinned: true,
               run: () =>
                 openManageSavedViews({
-                  showDefault: true,
+                  showDefault: !isPhase1,
+                  showExtendedFields: !isPhase1,
                   getTime: () => ({ from: rangeFrom, to: rangeTo }),
                 }),
               testId: 'entityCentricLabSavedViewsSelectorManage',
@@ -3733,7 +3741,7 @@ const AllEntitiesViewInner = ({
         content={
           <p>
             Capture your current filters, grouping, and layout as a saved view. Access it from the
-            left nav or share the link with your team.
+            {savedViewsInHeader ? 'header' : 'left nav'} or share the link with your team.
           </p>
         }
         onFinish={closeTour}
@@ -3840,7 +3848,10 @@ const AllEntitiesViewInner = ({
             isModified={isLoadedViewModified}
             onUpdate={handleUpdateLoadedView}
             onSaveAsNew={handleSaveAsNewView}
-            showMakeDefault
+            showMakeDefault={!isPhase1}
+            showExtendedFields={!isPhase1}
+            inHeader={savedViewsInHeader}
+            existingViews={savedViewsApi.views}
             isLoadedViewDefault={
               Boolean(loadedView) && savedViewsApi.defaultViewId === loadedView?.id
             }
@@ -4445,7 +4456,10 @@ const AllEntitiesViewInner = ({
                           isModified={isLoadedViewModified}
                           onUpdate={handleUpdateLoadedView}
                           onSaveAsNew={handleSaveAsNewView}
-                          showMakeDefault={isElasticOn}
+                          showMakeDefault={isElasticOn && !isPhase1}
+                          showExtendedFields={!isElasticOn || !isPhase1}
+                          inHeader={savedViewsInHeader}
+                          existingViews={savedViewsApi.views}
                           isLoadedViewDefault={
                             Boolean(loadedView) && savedViewsApi.defaultViewId === loadedView?.id
                           }
@@ -4616,7 +4630,7 @@ const AllEntitiesViewInner = ({
                   hideAiSummary={isPhase1}
                   hideOwnership={isPhase1}
                   hideEvents={isPhase1}
-                  hiddenTabIds={isPhase1 ? ['custom', 'relationships', 'profiling'] : undefined}
+                  hiddenTabIds={hiddenTabIds}
                   dashboardStyle={dashboardStyleVariation}
                   showDashboardThumbnails={showDashboardThumbnails}
                   tabIntent={flyoutTabIntent}
@@ -4665,7 +4679,7 @@ const AllEntitiesViewInner = ({
                     hideAiSummary={isPhase1}
                     hideOwnership={isPhase1}
                     hideEvents={isPhase1}
-                    hiddenTabIds={isPhase1 ? ['custom', 'relationships', 'profiling'] : undefined}
+                    hiddenTabIds={hiddenTabIds}
                     dashboardStyle={dashboardStyleVariation}
                     showDashboardThumbnails={showDashboardThumbnails}
                     tabIntent={childFlyoutTabIntent}

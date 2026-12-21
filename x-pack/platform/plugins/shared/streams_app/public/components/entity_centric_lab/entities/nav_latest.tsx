@@ -67,7 +67,7 @@ import useObservable from 'react-use/lib/useObservable';
 import { BehaviorSubject } from 'rxjs';
 import { setIntegrationsSearch, useIntegrationsSearch } from '@kbn/entity-centric-lab-flyout';
 import type { SavedView } from './use_saved_views';
-import { MAX_VIEW_DESCRIPTION_LENGTH, useSavedViews } from './use_saved_views';
+import { isViewNameTaken, MAX_VIEW_DESCRIPTION_LENGTH, useSavedViews } from './use_saved_views';
 
 const LAB_MODE_SETTING = 'discover:labMode';
 // `latest` and its `elasticOn` clone both light up the Latest-only Inventory
@@ -137,6 +137,11 @@ const setSavedViewsExpanded = (expanded: boolean): void => {
 interface ManageSavedViewsRequest {
   readonly open: boolean;
   readonly showDefault: boolean;
+  /**
+   * Phase 3 extras in the edit form and the row list: description, default, and
+   * stored time. Phase 1 keeps the dialog to the view name.
+   */
+  readonly showExtendedFields?: boolean;
   readonly getTime?: () => { from: string; to: string };
 }
 
@@ -300,7 +305,15 @@ export const SavedViewsSectionAction = ({
               color="text"
               size="xs"
               aria-label={manageLabel}
-              onClick={() => openManageSavedViews({ showDefault: isElasticOn, getTime })}
+              onClick={() =>
+                openManageSavedViews({
+                  showDefault:
+                    isElasticOn && window.localStorage.getItem('elasticOn_v_phase') === 'phase3',
+                  showExtendedFields:
+                    !isElasticOn || window.localStorage.getItem('elasticOn_v_phase') === 'phase3',
+                  getTime,
+                })
+              }
               data-test-subj="entityCentricLabManageSavedViewsButton"
             />
           </EuiToolTip>
@@ -322,6 +335,7 @@ export const ManageSavedViewsHost = ({ coreStart }: { coreStart: CoreStart }) =>
     <ManageSavedViewsModal
       onClose={closeManageSavedViews}
       showDefault={request.showDefault}
+      showExtendedFields={request.showExtendedFields ?? true}
       getTime={request.getTime}
     />
   );
@@ -347,10 +361,12 @@ const dragHandleCss = css`
 const ManageSavedViewsModal = ({
   onClose,
   showDefault = false,
+  showExtendedFields = true,
   getTime,
 }: {
   onClose: () => void;
   showDefault?: boolean;
+  showExtendedFields?: boolean;
   getTime?: () => { from: string; to: string };
 }) => {
   const { euiTheme } = useEuiTheme();
@@ -390,7 +406,7 @@ const ManageSavedViewsModal = ({
   const handleRename = useCallback(() => {
     if (!renameTarget) return;
     const name = renameValue.trim().slice(0, MAX_VIEW_NAME_LENGTH);
-    if (!name) return;
+    if (!name || isViewNameTaken(name, views, renameTarget.id)) return;
     if (name !== renameTarget.name) {
       renameView(renameTarget.id, name);
     }
@@ -418,6 +434,7 @@ const ManageSavedViewsModal = ({
     setDefaultView,
     defaultViewId,
     getTime,
+    views,
   ]);
 
   const handleDelete = useCallback(() => {
@@ -435,6 +452,7 @@ const ManageSavedViewsModal = ({
   );
 
   const canReorder = views.length > 1;
+  const nameTaken = renameTarget != null && isViewNameTaken(renameValue, views, renameTarget.id);
   const editUnchanged =
     renameTarget != null &&
     renameValue.trim() === renameTarget.name &&
@@ -476,6 +494,14 @@ const ManageSavedViewsModal = ({
                 { defaultMessage: 'View name' }
               )}
               fullWidth
+              isInvalid={nameTaken}
+              error={
+                nameTaken
+                  ? i18n.translate('xpack.streams.entityCentricLab.savedViews.nameTaken', {
+                      defaultMessage: 'A view with this name already exists.',
+                    })
+                  : undefined
+              }
             >
               <EuiFieldText
                 fullWidth
@@ -486,72 +512,76 @@ const ManageSavedViewsModal = ({
                 data-test-subj="entityCentricLabManageSavedViewsRenameInput"
               />
             </EuiFormRow>
-            <EuiSpacer size="m" />
-            <EuiFormRow
-              label={i18n.translate(
-                'xpack.streams.entityCentricLab.savedViews.manageModal.descriptionLabel',
-                { defaultMessage: 'Description' }
-              )}
-              fullWidth
-            >
-              <EuiTextArea
-                fullWidth
-                compressed
-                rows={3}
-                maxLength={MAX_VIEW_DESCRIPTION_LENGTH}
-                value={renameDescription}
-                onChange={(event) => setRenameDescription(event.target.value)}
-                data-test-subj="entityCentricLabManageSavedViewsDescriptionInput"
-              />
-            </EuiFormRow>
-            <EuiSpacer size="m" />
-            {showDefault ? (
+            {showExtendedFields ? (
               <>
+                <EuiSpacer size="m" />
+                <EuiFormRow
+                  label={i18n.translate(
+                    'xpack.streams.entityCentricLab.savedViews.manageModal.descriptionLabel',
+                    { defaultMessage: 'Description' }
+                  )}
+                  fullWidth
+                >
+                  <EuiTextArea
+                    fullWidth
+                    compressed
+                    rows={3}
+                    maxLength={MAX_VIEW_DESCRIPTION_LENGTH}
+                    value={renameDescription}
+                    onChange={(event) => setRenameDescription(event.target.value)}
+                    data-test-subj="entityCentricLabManageSavedViewsDescriptionInput"
+                  />
+                </EuiFormRow>
+                <EuiSpacer size="m" />
+                {showDefault ? (
+                  <>
+                    <EuiSwitch
+                      label={i18n.translate(
+                        'xpack.streams.entityCentricLab.savedViews.manageModal.setAsDefault',
+                        { defaultMessage: 'Set as default view' }
+                      )}
+                      checked={renameIsDefault}
+                      onChange={(event) => setRenameIsDefault(event.target.checked)}
+                      data-test-subj="entityCentricLabManageSavedViewsDefault"
+                    />
+                    <EuiSpacer size="xs" />
+                    <EuiText size="xs" color="subdued">
+                      <p>
+                        {i18n.translate(
+                          'xpack.streams.entityCentricLab.savedViews.manageModal.setAsDefaultHelp',
+                          {
+                            defaultMessage:
+                              'The default view is automatically loaded when opening the inventory.',
+                          }
+                        )}
+                      </p>
+                    </EuiText>
+                    <EuiSpacer size="m" />
+                  </>
+                ) : null}
                 <EuiSwitch
                   label={i18n.translate(
-                    'xpack.streams.entityCentricLab.savedViews.manageModal.setAsDefault',
-                    { defaultMessage: 'Set as default view' }
+                    'xpack.streams.entityCentricLab.savedViews.manageModal.storeTime',
+                    { defaultMessage: 'Store time with view' }
                   )}
-                  checked={renameIsDefault}
-                  onChange={(event) => setRenameIsDefault(event.target.checked)}
-                  data-test-subj="entityCentricLabManageSavedViewsDefault"
+                  checked={renameStoreTime}
+                  onChange={(event) => setRenameStoreTime(event.target.checked)}
+                  data-test-subj="entityCentricLabManageSavedViewsStoreTime"
                 />
                 <EuiSpacer size="xs" />
                 <EuiText size="xs" color="subdued">
                   <p>
                     {i18n.translate(
-                      'xpack.streams.entityCentricLab.savedViews.manageModal.setAsDefaultHelp',
+                      'xpack.streams.entityCentricLab.savedViews.manageModal.storeTimeHelp',
                       {
                         defaultMessage:
-                          'The default view is automatically loaded when opening the inventory.',
+                          'This changes the time filter to the currently selected time each time the view is loaded.',
                       }
                     )}
                   </p>
                 </EuiText>
-                <EuiSpacer size="m" />
               </>
             ) : null}
-            <EuiSwitch
-              label={i18n.translate(
-                'xpack.streams.entityCentricLab.savedViews.manageModal.storeTime',
-                { defaultMessage: 'Store time with view' }
-              )}
-              checked={renameStoreTime}
-              onChange={(event) => setRenameStoreTime(event.target.checked)}
-              data-test-subj="entityCentricLabManageSavedViewsStoreTime"
-            />
-            <EuiSpacer size="xs" />
-            <EuiText size="xs" color="subdued">
-              <p>
-                {i18n.translate(
-                  'xpack.streams.entityCentricLab.savedViews.manageModal.storeTimeHelp',
-                  {
-                    defaultMessage:
-                      'This changes the time filter to the currently selected time each time the view is loaded.',
-                  }
-                )}
-              </p>
-            </EuiText>
           </>
         ) : views.length === 0 ? (
           <EuiEmptyPrompt
@@ -625,6 +655,7 @@ const ManageSavedViewsModal = ({
                           onDelete={() => setDeleteTargetId(view.id)}
                           onCancelDelete={() => setDeleteTargetId(null)}
                           onConfirmDelete={handleDelete}
+                          showDescription={showExtendedFields}
                           onMoveUp={() => reorderViews(index, index - 1)}
                           onMoveDown={() => reorderViews(index, index + 1)}
                         />
@@ -651,7 +682,7 @@ const ManageSavedViewsModal = ({
               <EuiButton
                 fill
                 onClick={handleRename}
-                isDisabled={!renameValue.trim() || editUnchanged}
+                isDisabled={!renameValue.trim() || editUnchanged || nameTaken}
                 data-test-subj="entityCentricLabManageSavedViewsRenameConfirm"
               >
                 {i18n.translate(
@@ -678,6 +709,7 @@ const ManageSavedViewRow = ({
   onDelete,
   onCancelDelete,
   onConfirmDelete,
+  showDescription,
   onMoveUp,
   onMoveDown,
 }: {
@@ -691,6 +723,7 @@ const ManageSavedViewRow = ({
   readonly onDelete: () => void;
   readonly onCancelDelete: () => void;
   readonly onConfirmDelete: () => void;
+  readonly showDescription: boolean;
   readonly onMoveUp: () => void;
   readonly onMoveDown: () => void;
 }) => {
@@ -734,7 +767,7 @@ const ManageSavedViewRow = ({
           <EuiText size="s" truncate>
             <span title={view.name}>{view.name}</span>
           </EuiText>
-          {view.description ? (
+          {showDescription && view.description ? (
             <EuiText size="xs" color="subdued" truncate>
               <span
                 title={view.description}

@@ -35,7 +35,7 @@ import {
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 import type { SavedView, SavedViewState, UseSavedViewsResult } from './use_saved_views';
-import { areStatesEqual } from './use_saved_views';
+import { areStatesEqual, isViewNameTaken, uniqueViewCopyName } from './use_saved_views';
 
 /**
  * Toolbar row that sits above the search / filters row on the entity
@@ -62,49 +62,6 @@ const ROW_CSS = css`
  * layout. Long names are additionally ellipsis-truncated on display.
  */
 const MAX_VIEW_NAME_LENGTH = 50;
-
-// Matches a trailing " (copy)" or " (copy 3)" marker, case-insensitive.
-const COPY_SUFFIX_RE = /\s*\(copy(?:\s+\d+)?\)$/i;
-
-/**
- * Strip every trailing "(copy)" / "(copy N)" marker to recover the
- * original root name. Repeated so an already-mangled
- * `Nico (copy) (copy) (copy)` collapses back to `Nico` instead of
- * growing another suffix each time it's duplicated.
- */
-const stripCopySuffix = (name: string): string => {
-  let result = name.trim();
-  while (COPY_SUFFIX_RE.test(result)) {
-    result = result.replace(COPY_SUFFIX_RE, '').trim();
-  }
-  return result;
-};
-
-/**
- * Build the default name for "Save as new view": `root (copy)`, then
- * `root (copy 2)`, `root (copy 3)`, … picking the first that doesn't
- * collide with an existing name (case-insensitive). The numeric suffix
- * is always preserved within {@link MAX_VIEW_NAME_LENGTH} — we trim the
- * root, not the marker — so copies stay bounded and readable instead of
- * stacking " (copy) (copy) (copy)".
- */
-const buildCopyName = (baseName: string, existingNames: readonly string[]): string => {
-  const root = stripCopySuffix(baseName) || baseName.trim();
-  const taken = new Set(existingNames.map((name) => name.toLowerCase()));
-  const candidate = (n: number): string => {
-    const suffix = n === 1 ? ' (copy)' : ` (copy ${n})`;
-    const room = Math.max(0, MAX_VIEW_NAME_LENGTH - suffix.length);
-    const trimmedRoot = root.length > room ? root.slice(0, room).trimEnd() : root;
-    return `${trimmedRoot}${suffix}`;
-  };
-  let n = 1;
-  let name = candidate(n);
-  while (taken.has(name.toLowerCase())) {
-    n += 1;
-    name = candidate(n);
-  }
-  return name;
-};
 
 /**
  * Ellipsis-truncate a view name for inline display (e.g. the
@@ -161,7 +118,7 @@ export const SavedViewsBar = ({ currentState, onApplyView, savedViews }: Props) 
     // never stacks " (copy) (copy) (copy)". Empty when nothing is loaded.
     setSaveName(
       currentView
-        ? buildCopyName(
+        ? uniqueViewCopyName(
             currentView.name,
             views.map((view) => view.name)
           )
@@ -172,12 +129,17 @@ export const SavedViewsBar = ({ currentState, onApplyView, savedViews }: Props) 
 
   const closeSaveModal = useCallback(() => setSaveOpen(false), []);
 
+  const saveNameTaken = isViewNameTaken(saveName, views);
+  const renameNameTaken =
+    renameTarget != null && isViewNameTaken(renameValue, views, renameTarget.id);
+
   const handleSave = useCallback(() => {
     const name = saveName.trim().slice(0, MAX_VIEW_NAME_LENGTH);
-    if (!name) return;
-    saveView(name, currentState);
+    if (!name || isViewNameTaken(name, views)) return;
+    const saved = saveView(name, currentState);
+    if (!saved) return;
     setSaveOpen(false);
-  }, [saveName, saveView, currentState]);
+  }, [saveName, saveView, currentState, views]);
 
   const handleUpdateCurrent = useCallback(() => {
     if (!currentView) return;
@@ -195,10 +157,10 @@ export const SavedViewsBar = ({ currentState, onApplyView, savedViews }: Props) 
   const handleRename = useCallback(() => {
     if (!renameTarget) return;
     const name = renameValue.trim().slice(0, MAX_VIEW_NAME_LENGTH);
-    if (!name) return;
+    if (!name || isViewNameTaken(name, views, renameTarget.id)) return;
     renameView(renameTarget.id, name);
     setRenameTarget(null);
-  }, [renameTarget, renameValue, renameView]);
+  }, [renameTarget, renameValue, renameView, views]);
 
   const openDelete = useCallback((view: SavedView) => {
     setDeleteTarget(view);
@@ -414,6 +376,14 @@ export const SavedViewsBar = ({ currentState, onApplyView, savedViews }: Props) 
                 { defaultMessage: 'View name' }
               )}
               fullWidth
+              isInvalid={saveNameTaken}
+              error={
+                saveNameTaken
+                  ? i18n.translate('xpack.streams.entityCentricLab.savedViews.nameTaken', {
+                      defaultMessage: 'A view with this name already exists.',
+                    })
+                  : undefined
+              }
             >
               <EuiFieldText
                 fullWidth
@@ -441,7 +411,7 @@ export const SavedViewsBar = ({ currentState, onApplyView, savedViews }: Props) 
             <EuiButton
               fill
               onClick={handleSave}
-              isDisabled={!saveName.trim()}
+              isDisabled={!saveName.trim() || saveNameTaken}
               data-test-subj="entityCentricLabSavedViewsSaveConfirm"
             >
               {i18n.translate('xpack.streams.entityCentricLab.savedViews.saveModal.confirm', {
@@ -473,6 +443,14 @@ export const SavedViewsBar = ({ currentState, onApplyView, savedViews }: Props) 
                 { defaultMessage: 'View name' }
               )}
               fullWidth
+              isInvalid={renameNameTaken}
+              error={
+                renameNameTaken
+                  ? i18n.translate('xpack.streams.entityCentricLab.savedViews.nameTaken', {
+                      defaultMessage: 'A view with this name already exists.',
+                    })
+                  : undefined
+              }
             >
               <EuiFieldText
                 fullWidth
@@ -496,7 +474,9 @@ export const SavedViewsBar = ({ currentState, onApplyView, savedViews }: Props) 
             <EuiButton
               fill
               onClick={handleRename}
-              isDisabled={!renameValue.trim() || renameValue.trim() === renameTarget.name}
+              isDisabled={
+                !renameValue.trim() || renameValue.trim() === renameTarget.name || renameNameTaken
+              }
               data-test-subj="entityCentricLabSavedViewsRenameConfirm"
             >
               {i18n.translate('xpack.streams.entityCentricLab.savedViews.renameModal.confirm', {

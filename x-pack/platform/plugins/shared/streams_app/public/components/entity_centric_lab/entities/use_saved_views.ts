@@ -503,6 +503,49 @@ export const consumePendingSearch = (): string | null => {
   }
 };
 
+const VIEW_NAME_MAX_LENGTH = 50;
+const COPY_SUFFIX_RE = /\s*\(copy(?:\s+\d+)?\)$/i;
+
+const stripCopySuffix = (name: string): string => {
+  let result = name.trim();
+  while (COPY_SUFFIX_RE.test(result)) {
+    result = result.replace(COPY_SUFFIX_RE, '').trim();
+  }
+  return result;
+};
+
+/** First free "name (copy)" / "name (copy 2)" that does not match an existing name, ignoring case. */
+export const uniqueViewCopyName = (baseName: string, existingNames: readonly string[]): string => {
+  const root = stripCopySuffix(baseName) || baseName.trim();
+  const taken = new Set(existingNames.map((name) => name.trim().toLowerCase()));
+  const candidate = (n: number): string => {
+    const suffix = n === 1 ? ' (copy)' : ` (copy ${n})`;
+    const room = Math.max(0, VIEW_NAME_MAX_LENGTH - suffix.length);
+    const trimmedRoot = root.length > room ? root.slice(0, room).trimEnd() : root;
+    return `${trimmedRoot}${suffix}`;
+  };
+  let n = 1;
+  let name = candidate(n);
+  while (taken.has(name.toLowerCase())) {
+    n += 1;
+    name = candidate(n);
+  }
+  return name;
+};
+
+/** True when another view already uses this name, ignoring case and surrounding spaces. */
+export const isViewNameTaken = (
+  name: string,
+  views: readonly { readonly id?: string; readonly name: string }[],
+  exceptId?: string
+): boolean => {
+  const normalized = name.trim().toLowerCase();
+  if (!normalized) return false;
+  return views.some(
+    (view) => view.id !== exceptId && view.name.trim().toLowerCase() === normalized
+  );
+};
+
 // ---------------------------------------------------------------------------
 // Hook
 // ---------------------------------------------------------------------------
@@ -513,7 +556,11 @@ export interface UseSavedViewsResult {
   readonly currentView: SavedView | undefined;
   /** The view marked as the session-landing default, or `null` when unset. */
   readonly defaultViewId: string | null;
-  readonly saveView: (name: string, state: SavedViewState, description?: string) => SavedView;
+  readonly saveView: (
+    name: string,
+    state: SavedViewState,
+    description?: string
+  ) => SavedView | null;
   readonly updateViewState: (id: string, state: SavedViewState) => void;
   /** Set or clear the note shown under the view name. Empty clears it. */
   readonly setViewDescription: (id: string, description?: string) => void;
@@ -568,11 +615,14 @@ export const useSavedViews = (): UseSavedViewsResult => {
   }, []);
 
   const saveView = useCallback(
-    (name: string, state: SavedViewState, description?: string): SavedView => {
+    (name: string, state: SavedViewState, description?: string): SavedView | null => {
+      const trimmed = name.trim().slice(0, VIEW_NAME_MAX_LENGTH);
+      const current = readViews();
+      if (!trimmed || isViewNameTaken(trimmed, current)) return null;
       const now = Date.now();
       const view: SavedView = {
         id: generateId(),
-        name,
+        name: trimmed,
         description: parseDescription(description),
         createdAt: now,
         updatedAt: now,
@@ -601,8 +651,11 @@ export const useSavedViews = (): UseSavedViewsResult => {
   }, []);
 
   const renameView = useCallback((id: string, name: string) => {
-    const next = readViews().map((view) =>
-      view.id === id ? { ...view, name, updatedAt: Date.now() } : view
+    const trimmed = name.trim().slice(0, VIEW_NAME_MAX_LENGTH);
+    const current = readViews();
+    if (!trimmed || isViewNameTaken(trimmed, current, id)) return;
+    const next = current.map((view) =>
+      view.id === id ? { ...view, name: trimmed, updatedAt: Date.now() } : view
     );
     writeViews(next);
   }, []);
