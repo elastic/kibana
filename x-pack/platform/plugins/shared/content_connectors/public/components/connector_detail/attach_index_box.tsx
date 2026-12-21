@@ -30,8 +30,8 @@ import { FormattedMessage } from '@kbn/i18n-react';
 import type { Connector } from '@kbn/search-connectors';
 import { MANAGED_CONNECTOR_INDEX_PREFIX } from '@kbn/search-connectors';
 
-import { useKibana } from '@kbn/kibana-react-plugin/public';
 import { AiButton } from '@kbn/shared-ux-ai-components';
+import { useKibanaContextForPlugin } from '../../utils/use_kibana';
 import { AttachIndexLogic } from './attach_index_logic';
 import { Status } from '../../../common/types/api';
 import { FetchAvailableIndicesAPILogic } from '../../api/index/fetch_available_indices_api_logic';
@@ -58,7 +58,7 @@ export interface AttachIndexBoxProps {
 export const AttachIndexBox: React.FC<AttachIndexBoxProps> = ({ connector }) => {
   const {
     services: { http },
-  } = useKibana();
+  } = useKibanaContextForPlugin();
   const { indexName } = useParams<{ indexName: string }>();
   const { createIndex, attachIndex, setConnector, checkIndexExists } = useActions(
     AttachIndexLogic({ http })
@@ -185,7 +185,7 @@ export const AttachIndexBox: React.FC<AttachIndexBoxProps> = ({ connector }) => 
 
   useEffect(() => {
     setConnector(connector);
-    makeRequest({});
+    makeRequest({ http });
     if (!connector.index_name && connector.name && sanitizedName) {
       checkIndexExists({ indexName: sanitizedName });
     }
@@ -193,7 +193,7 @@ export const AttachIndexBox: React.FC<AttachIndexBoxProps> = ({ connector }) => 
   }, [connector.id]);
 
   useEffect(() => {
-    makeRequest({ searchQuery: query?.searchValue || undefined });
+    makeRequest({ searchQuery: query?.searchValue || undefined, http });
     if (query?.searchValue) {
       checkIndexExists({ indexName: query.searchValue });
     }
@@ -382,7 +382,7 @@ export const AttachIndexBox: React.FC<AttachIndexBoxProps> = ({ connector }) => 
                 variant="accent"
                 iconType="sparkles"
                 onClick={() => {
-                  createIndex({ indexName: sanitizedName, language: null });
+                  createIndex({ indexName: sanitizedName, language: null, http });
                   setSelectedIndex({ label: sanitizedNameWithoutPrefix });
                 }}
                 isLoading={isSaveLoading || isExistLoading}
