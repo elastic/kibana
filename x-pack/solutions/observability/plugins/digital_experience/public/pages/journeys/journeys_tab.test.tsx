@@ -135,6 +135,7 @@ const timeRange = { rangeFrom: '2021-01-18T12:00:00.000Z', rangeTo: '2021-01-18T
 const fetch = jest.fn();
 const navigateToUrl = jest.fn();
 const chrome = { setIsVisible: jest.fn() };
+const toasts = { addWarning: jest.fn(), addDanger: jest.fn() };
 
 const EVIDENCE = {
   sessions: 2,
@@ -241,7 +242,7 @@ beforeEach(() => {
     },
     chrome,
     http: {},
-    notifications: { toasts: { addWarning: jest.fn(), addDanger: jest.fn() } },
+    notifications: { toasts },
     uiSettings: createUiSettingsMock(),
     unifiedSearch: { ui: { SearchBar: () => null } },
   } as unknown as ReturnType<typeof useKibanaServices>);
@@ -617,6 +618,57 @@ describe('JourneysTab', () => {
     expect(
       screen.queryByTestId('digitalExperienceJourneysInsightsTab-slowSteps')
     ).not.toBeInTheDocument();
+  });
+
+  it('watches a move into the other steps as the chart folds them, and says when none went that way', async () => {
+    const otherJourney: ApplicationJourneyResponse = {
+      ...JOURNEY,
+      columns: [
+        JOURNEY.columns[0],
+        {
+          offset: 1,
+          sessions: 2,
+          nodes: [{ id: JOURNEY_OTHER_NODE_ID, sessions: 2, otherSteps: 3 }],
+        },
+      ],
+      links: [{ ...JOURNEY.links[0], target: JOURNEY_OTHER_NODE_ID }],
+    };
+    respondWith(otherJourney);
+    renderJourneys(`&journeyAnchor=${encodeURIComponent('page:/cart')}`);
+    fireEvent.click(await screen.findByTestId('digitalExperienceJourneysInsightsTab-moves'));
+    const watch = () =>
+      within(screen.getByTestId('digitalExperienceJourneysMoveRow')).getByTestId(
+        'digitalExperienceJourneysMoveWatch'
+      );
+
+    fireEvent.click(watch());
+
+    // The other steps narrow the journey first, judged on the chart's columns, and the sessions are
+    // those of the step they came from: never the other steps of a journey narrowed to one step.
+    await waitFor(() => expect(navigateToUrl).toHaveBeenCalledTimes(1));
+    expect(fetch).toHaveBeenCalledWith(
+      STEP_ENDPOINT,
+      expect.objectContaining({
+        params: expect.objectContaining({
+          query: expect.objectContaining({
+            through: `[[1,"${JOURNEY_OTHER_NODE_ID}"]]`,
+            node: '[[0,"page:/cart"]]',
+          }),
+        }),
+      })
+    );
+
+    fetch.mockImplementation(async (endpoint: string) =>
+      endpoint === STEP_ENDPOINT ? { ...STEP, sessionIds: [] } : otherJourney
+    );
+    fireEvent.click(watch());
+
+    await waitFor(() =>
+      expect(toasts.addWarning).toHaveBeenCalledWith(
+        expect.objectContaining({ title: 'No sessions to watch' })
+      )
+    );
+    expect(navigateToUrl).toHaveBeenCalledTimes(1);
   });
 
   it('lists every transition of the chart, filters them, and narrows the journey to one', async () => {

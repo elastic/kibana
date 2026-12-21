@@ -6,7 +6,7 @@
  */
 
 import React, { useCallback, useMemo, useState } from 'react';
-import { omit, pick } from 'lodash';
+import { findLast, omit, pick } from 'lodash';
 import {
   EuiBadge,
   EuiButtonEmpty,
@@ -106,6 +106,16 @@ const SIGNALS_ERROR_TITLE = i18n.translate('xpack.digitalExperience.journeys.sig
 const WATCH_ERROR_TITLE = i18n.translate('xpack.digitalExperience.journeys.watchError', {
   defaultMessage: 'Could not open these sessions',
 });
+
+const WATCH_EMPTY_TITLE = i18n.translate('xpack.digitalExperience.journeys.watchEmpty', {
+  defaultMessage: 'No sessions to watch',
+});
+
+const WATCH_EMPTY_TEXT = i18n.translate('xpack.digitalExperience.journeys.watchEmptyText', {
+  defaultMessage: 'No session of the journey went this way. Load the journey again and retry.',
+});
+
+const isOtherNode = ({ id }: JourneyNodeRef) => id === JOURNEY_OTHER_NODE_ID;
 
 const LOADING_LABEL = i18n.translate('xpack.digitalExperience.journeys.loading', {
   defaultMessage: 'Loading the journeys',
@@ -473,11 +483,10 @@ export function JourneysTab({ serviceName }: { serviceName: string }) {
         (node) => !through.some(({ offset, id }) => offset === node.offset && id === node.id)
       );
       const offsets = new Set(added.map(({ offset }) => offset));
-      const isOther = ({ id }: JourneyNodeRef) => id === JOURNEY_OTHER_NODE_ID;
       return [
         ...through.filter(({ offset }) => !offsets.has(offset)),
-        ...added.filter(isOther),
-        ...added.filter((node) => !isOther(node)),
+        ...added.filter(isOtherNode),
+        ...added.filter((node) => !isOtherNode(node)),
       ];
     },
     [through]
@@ -487,8 +496,10 @@ export function JourneysTab({ serviceName }: { serviceName: string }) {
     [narrowedThrough, setSettings]
   );
 
-  // The sessions of a path are those of its last node in the journey narrowed through the nodes
-  // before it, the most troubled first, as the step's flyout lists them.
+  // The sessions of a path are those of its last step in the journey narrowed through its other
+  // nodes, the most troubled first, as the step's flyout lists them. What the other steps are is
+  // judged on the chart's columns: a node of them narrows the journey before the steps of the path,
+  // and is never the one asked for, as a journey narrowed to one step folds few steps, if any.
   const apiClient = useApiClient();
   const { timeRange } = useTimeRange();
   const { environment } = useEnvironment();
@@ -496,9 +507,9 @@ export function JourneysTab({ serviceName }: { serviceName: string }) {
   const { sessionsHref } = useApplicationLinks(serviceName, APPLICATION_SOURCE.otel);
   const watchPath = useCallback(
     async (nodes: JourneyNodeRef[]) => {
-      const target = nodes[nodes.length - 1];
+      const target = findLast(nodes, (node) => !isOtherNode(node)) ?? nodes[nodes.length - 1];
       try {
-        const pathThrough = narrowedThrough(nodes.slice(0, -1)).filter(
+        const pathThrough = narrowedThrough(nodes.filter((node) => node !== target)).filter(
           ({ offset }) => offset !== target.offset
         );
         const { sessionIds } = await apiClient.fetch(
@@ -517,9 +528,11 @@ export function JourneysTab({ serviceName }: { serviceName: string }) {
           }
         );
         const encoded = encodeSessionIds(sessionIds);
-        if (encoded) {
-          await application.navigateToUrl(sessionsHref({ sessionIds: encoded }));
+        if (!encoded) {
+          notifications.toasts.addWarning({ title: WATCH_EMPTY_TITLE, text: WATCH_EMPTY_TEXT });
+          return;
         }
+        await application.navigateToUrl(sessionsHref({ sessionIds: encoded }));
       } catch (error) {
         notifications.toasts.addDanger({
           title: WATCH_ERROR_TITLE,
