@@ -671,4 +671,11 @@ export const ConnectorIconsMap: Map<
     '.cloudflare',
     lazy(() => import(/* webpackChunkName: "connectorIconCloudflare" */ './specs/cloudflare/icon')),
   ],
+  [
+    '.idira_identity',
+    lazy(
+      () =>
+        import(/* webpackChunkName: "connectorIconIdiraIdentity" */ './specs/idira_identity/icon')
+    ),
+  ],
 ]);

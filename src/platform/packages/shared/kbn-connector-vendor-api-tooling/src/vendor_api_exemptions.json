@@ -55,6 +55,11 @@
     "apiType": "generic",
     "reason": "Generic connector: the endpoint and schema are whatever the user configures, so there is no vendor spec to pin"
   },
+  ".idira_identity": {
+    "category": "permanent",
+    "apiType": "spec_mismatch",
+    "reason": "Idira (formerly CyberArk) publishes OpenAPI 3.0 specs for the Identity services (/CDirectoryService, /UserMgmt, /Roles, /SaasManage) in the pages of api-docs.cyberark.com, but they are embedded in the portal page, not served as a downloadable file, and they do not cover two calls the connector depends on: /Redrock/query, which searchUsers and listRoles use, and the /oauth2/platformtoken service-user token endpoint (the OAuth2 spec covers only /OAuth2/Token/{app_id} and related routes). The specs also describe Roles/GetRoleMembers with a query parameter while the vendor SDK and community tooling send a JSON body."
+  },
   ".inboundWebhook": {
     "category": "permanent",
     "apiType": "not_an_api_client",
