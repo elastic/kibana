@@ -74304,6 +74304,7 @@ paths:
       summary: Get the global SLO settings
       tags:
         - slo
+      x-space-isolated: false
       x-state: Technical Preview; added in 9.7.0
       x-metaTags:
         - content: Kibana
@@ -74536,6 +74537,7 @@ paths:
       summary: Update the global SLO settings
       tags:
         - slo
+      x-space-isolated: false
       x-state: Technical Preview; added in 9.7.0
       x-metaTags:
         - content: Kibana
@@ -75974,6 +75976,7 @@ paths:
       summary: Retrieve the status of the bulk deletion
       tags:
         - slo
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -76911,6 +76914,7 @@ paths:
       summary: Batch delete SLO instances
       tags:
         - slo
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
