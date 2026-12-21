@@ -32,6 +32,9 @@ import {
   REPORTING_TRANSACTION_TYPE,
 } from '@kbn/reporting-server';
 
+/** Capture size for jobs created without layout dimensions, matching the default browser viewport. */
+export const DEFAULT_PNG_DIMENSIONS = { width: 1950, height: 1200 } as const;
+
 export class PngExportType extends ExportType<JobParamsPNGV2, TaskPayloadPNGV2> {
   id = PNG_REPORT_TYPE_V2;
   name = 'PNG';
@@ -104,10 +107,17 @@ export class PngExportType extends ExportType<JobParamsPNGV2, TaskPayloadPNGV2> 
             apmGetAssets?.end();
             apmGeneratePng = apmTrans.startSpan('generate-png-pipeline', 'execute');
 
-            const layout = { ...payload.layout, id: 'preserve_layout' as const };
-            if (!layout.dimensions) {
-              throw new Error(`LayoutParams.Dimensions is undefined.`);
+            const { dimensions } = payload.layout ?? {};
+            if (!dimensions) {
+              logger.warn(
+                `Report has no layout dimensions; capturing at the default size of ${DEFAULT_PNG_DIMENSIONS.width}x${DEFAULT_PNG_DIMENSIONS.height}.`
+              );
             }
+            const layout = {
+              ...payload.layout,
+              id: 'preserve_layout' as const,
+              dimensions: dimensions ?? DEFAULT_PNG_DIMENSIONS,
+            };
 
             const apmScreenshots = apmTrans?.startSpan('screenshots-pipeline', 'setup');
             let apmBuffer: typeof apm.currentSpan;

@@ -20,6 +20,7 @@ import { cryptoFactory } from '@kbn/reporting-server';
 import { createMockScreenshottingStart } from '@kbn/screenshotting-plugin/server/mock';
 import type { CaptureResult } from '@kbn/screenshotting-plugin/server/screenshots';
 import { PngExportType } from '.';
+import { DEFAULT_PNG_DIMENSIONS } from './png_v2';
 import type { FakeRawRequest, KibanaRequest } from '@kbn/core/server';
 
 let content: string;
@@ -153,4 +154,53 @@ test(`screenshotting plugin uses the logger provided by the PNG export-type`, as
   });
 
   expect(logSpy).toHaveBeenCalledWith('screenshotting');
+});
+
+describe('layout dimensions', () => {
+  const runWithLayout = (layout: unknown) =>
+    mockPngExportType.runTask({
+      jobId: 'pngJobId',
+      request: fakeRawRequest as unknown as KibanaRequest,
+      payload: getBasePayload({
+        layout,
+        locatorParams: [{ version: 'test', id: 'test' }] as LocatorParams[],
+        headers: encryptedHeaders,
+      }),
+      taskInstanceFields,
+      cancellationToken,
+      stream,
+    });
+
+  test(`captures at the job's own dimensions when it has them`, async () => {
+    await runWithLayout({ dimensions: { width: 800, height: 600 } });
+
+    expect(getScreenshotsSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        layout: expect.objectContaining({
+          id: 'preserve_layout',
+          dimensions: { width: 800, height: 600 },
+        }),
+      })
+    );
+  });
+
+  test.each([
+    ['a layout without dimensions', { id: 'preserve_layout' }],
+    ['no layout', undefined],
+  ])(`falls back to the default dimensions for %s, with a warning`, async (_label, layout) => {
+    const warnSpy = jest.spyOn(mockLogger, 'warn');
+
+    const { content_type: contentType } = await runWithLayout(layout);
+
+    expect(contentType).toBe('image/png');
+    expect(getScreenshotsSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        layout: expect.objectContaining({
+          id: 'preserve_layout',
+          dimensions: DEFAULT_PNG_DIMENSIONS,
+        }),
+      })
+    );
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringMatching(/no layout dimensions/));
+  });
 });
