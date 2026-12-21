@@ -13,7 +13,6 @@ import {
 } from '@kbn/slo-schema';
 import { toGlobalSettingsResponse, updateGlobalSettings } from '../services/global_settings';
 import { createSloServerRoute } from './utils/create_slo_server_route';
-import { assertPlatinumLicense } from './utils/assert_platinum_license';
 import { assertSloGlobalAdmin } from './utils/assert_slo_global_admin';
 
 const GLOBAL_ADMIN_DESCRIPTION =
@@ -40,14 +39,11 @@ export const getSLOGlobalSettingsRoute = createSloServerRoute({
     200: { description: 'Successful request', body: () => getSLOGlobalSettingsResponseSchema },
   },
   handler: async ({ request, logger, plugins, config, getScopedClients }) => {
-    await assertPlatinumLicense(plugins);
     await assertSloGlobalAdmin({ authz: plugins.security.setup.authz, request });
     const { globalSettingsRepository } = await getScopedClients({ request, logger });
 
-    return toGlobalSettingsResponse({
-      stored: await globalSettingsRepository.get(),
-      override: config.sliRetention,
-    });
+    const { settings, internal } = await globalSettingsRepository.getWithInternal();
+    return toGlobalSettingsResponse({ stored: settings, override: config.sliRetention, internal });
   },
 });
 
@@ -56,7 +52,7 @@ export const updateSLOGlobalSettingsRoute = createSloServerRoute({
   options: {
     access: 'public',
     summary: 'Update the global SLO settings',
-    description: `${GLOBAL_ADMIN_DESCRIPTION} To update \`sliRetention\`, you must also have the \`delete_index\` index privilege on \`.slo-observability.sli-*\`, because the SLI retention deletes SLI data for SLOs in all spaces. Each settings block is optional and replaced as a whole; send at least one. When \`xpack.slo.sliRetention\` is set in \`kibana.yml\`, the request still saves the value, and the \`kibana.yml\` value stays effective until it is removed. A saved \`sliIndexRounding\` is not applied to SLI data yet.`,
+    description: `${GLOBAL_ADMIN_DESCRIPTION} To update \`sliRetention\`, you must also have the \`delete_index\` index privilege on \`.slo-observability.sli-*\`, because the SLI retention deletes SLI data for SLOs in all spaces. Each settings block is optional and replaced as a whole; send at least one. When \`xpack.slo.sliRetention\` is set in \`kibana.yml\`, the request still saves the value, and the \`kibana.yml\` value stays effective until it is removed. A change of \`sliIndexRounding\` applies to SLI data from the next UTC day, or from the start of the pending segment of \`sliIndexRounding.schedule\` when there is one.`,
     operationId: 'updateSloGlobalSettingsOp',
     availability: AVAILABILITY,
     oasOperationObject: () => path.join(__dirname, 'examples/put_global_settings.yaml'),
@@ -71,7 +67,6 @@ export const updateSLOGlobalSettingsRoute = createSloServerRoute({
     200: { description: 'Successful request', body: () => putSLOGlobalSettingsResponseSchema },
   },
   handler: async ({ request, logger, params, plugins, config, getScopedClients }) => {
-    await assertPlatinumLicense(plugins);
     await assertSloGlobalAdmin({
       authz: plugins.security.setup.authz,
       request,
@@ -81,6 +76,8 @@ export const updateSLOGlobalSettingsRoute = createSloServerRoute({
 
     return updateGlobalSettings({
       repository: globalSettingsRepository,
+      taskManager: await plugins.taskManager.start(),
+      logger,
       override: config.sliRetention,
       settings: params.body,
     });

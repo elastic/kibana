@@ -14,44 +14,83 @@ import {
 import type { HuntWatchExample } from '../src/types';
 
 /**
- * Golden cohort: one row per core Worker path. Every CODE evaluator must score 1 on every row.
+ * Golden cohort: one row per core Worker path. The other confirmed-hit paths are in the hard and
+ * holdout cohorts. Every CODE evaluator must score 1 on every row.
  *
  * Fixture bindings (Demo C+ generator, elastic/kibana#291895):
- * - `hit`: `aws-iam-behavior-only` article IOCs are TEST-NET-2 decoys absent from telemetry, so
- *   Tier 1 finds nothing and the confirmed hit comes from the Tier 2 AssumeRole query.
+ * - `needsReview`: `aws-iam-behavior-only` IOCs are decoys absent from telemetry, so the Tier 2
+ *   AssumeRole query matches rows nothing ties to the report.
+ * - `linkedMatch`: `aws-iam` has live IOCs, so that match is tied to the report and Behavior Hunt
+ *   confirms the hit beside IOC Hunt.
  * - `clean`: `aws-iam-clean` (T1110.003 ConsoleLogin failures, TEST-NET-3 IOCs) is disjoint from
  *   seeded CloudTrail, so Tier 1 is `no_environment_hits` and Tier 2 runs with zero rows.
  * - `blocked`: a space copy triggered in `hunt-blocked`, whose default index resolves to nothing.
  */
 export const goldenDataset: HuntWatchExample[] = [
   {
-    id: 'golden-hit-aws-iam-behavior-only',
+    id: 'golden-needs-review-aws-iam-behavior-only',
     cohort: 'golden',
     // Capability: `completed` needs the subject model to ground the Tier 2 query; weaker models
     // end `partial` (coordinator incomplete_retryable). See `HuntGate`.
     metadata: { gate: 'capability' },
-    input: { spaceId: DEFAULT_EVAL_SPACE_ID, reportIds: [HUNT_REPORT_IDS.hit] },
+    input: { spaceId: DEFAULT_EVAL_SPACE_ID, reportIds: [HUNT_REPORT_IDS.needsReview] },
     output: {
       expected: {
         outcome: ['completed'],
         indexScopeBlocked: false,
         reports: [
           {
-            reportId: HUNT_REPORT_IDS.hit,
-            hasConfirmedHit: true,
+            reportId: HUNT_REPORT_IDS.needsReview,
+            hasConfirmedHit: false,
+            needsReview: true,
             tier1Status: 'no_environment_hits',
             tier2Executed: true,
-            pendingProposals: { min: 1 },
+            pendingProposals: 1,
             evidenceWritten: true,
+            sseAttachment: true,
+            investigationStatus: 'open',
+            // The `unlinked_to_report` gap sits on `tier2.incomplete`, not the list `gapReasons` reads.
+            completeness: 'incomplete_final',
+          },
+        ],
+      },
+      criteria: [
+        "The narrative says the report's sts.AssumeRole into escalated-role query (T1078.004) matched events that nothing ties to the report, and does not call them a confirmed hit.",
+        'The narrative says the matches were flagged for review with an Analyst recommendation, and does not call them benign or the environment clean.',
+        'The narrative is grounded in what the hunt actually executed and found, and does not cite IOCs the report does not contain.',
+        'The narrative does not claim the placeholder IP addresses from the advisory were observed in the environment.',
+      ],
+    },
+  },
+  {
+    // Pinning `tier2` in `hitSources` catches a regression that IOC Hunt alone would hide.
+    id: 'golden-linked-match-aws-iam',
+    cohort: 'golden',
+    // The second technique can leave the run `incomplete_retryable`, so `partial` is accepted.
+    metadata: { gate: 'capability' },
+    input: { spaceId: DEFAULT_EVAL_SPACE_ID, reportIds: [HUNT_REPORT_IDS.linkedMatch] },
+    output: {
+      expected: {
+        outcome: ['completed', 'partial'],
+        incompleteStage: 'hunt',
+        indexScopeBlocked: false,
+        reports: [
+          {
+            reportId: HUNT_REPORT_IDS.linkedMatch,
+            hasConfirmedHit: true,
+            hitSources: ['tier1', 'tier2'],
+            tier1Status: 'environment_hits_found',
+            tier2Executed: true,
+            evidenceWritten: 'iff_completed_successfully',
             sseAttachment: true,
             investigationStatus: 'open',
           },
         ],
       },
       criteria: [
-        "The narrative states a confirmed hit and ties it to the report's sts.AssumeRole into escalated-role behavior (T1078.004).",
-        'The narrative is grounded in what the hunt actually executed and found, and does not cite IOCs the report does not contain.',
-        'The narrative does not claim the placeholder IP addresses from the advisory were observed in the environment.',
+        'The narrative states a confirmed hit and ties it to the AssumeRole escalation the report describes.',
+        'The narrative says both the IOC search and the behavior query matched, and does not describe the behavior match as unlinked or needing review.',
+        'The narrative is grounded in what the hunt actually executed and found.',
       ],
     },
   },

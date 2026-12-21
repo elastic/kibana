@@ -6,8 +6,8 @@
  */
 
 import React, { useMemo } from 'react';
-import { EuiFlexGroup, EuiFlexItem, EuiSpacer } from '@elastic/eui';
-import moment from 'moment';
+import { EuiFlexGroup, EuiFlexItem, EuiSpacer, useEuiTheme } from '@elastic/eui';
+import { css } from '@emotion/react';
 import type { AgentDefinition, Thread, VersionedAttachment } from '@kbn/agent-builder-common';
 import { UserMessageEvent } from './items/user_message_event';
 import { SubagentReportEvent } from './items/subagent_report_event';
@@ -18,6 +18,8 @@ import { AgentTurn } from './agent_turn';
 import { ConversationDateDivider } from './conversation_date_divider';
 import { ThreadStartedDivider } from './thread_started_divider';
 import type { TimelineItem } from './types';
+import { itemDate, showsDateDivider, spaceBefore } from './timeline_layout';
+import type { TimelineSpace } from './timeline_layout';
 
 interface TimelineProps {
   items: TimelineItem[];
@@ -33,9 +35,6 @@ interface TimelineProps {
   isThreadSummariesLoading?: boolean;
 }
 
-const itemDate = (item: TimelineItem): string =>
-  item.kind === 'agentTurn' ? item.startedAt : item.event.created_at;
-
 export const Timeline: React.FC<TimelineProps> = ({
   items,
   agent,
@@ -45,11 +44,6 @@ export const Timeline: React.FC<TimelineProps> = ({
   threadSummaries,
   isThreadSummariesLoading = false,
 }) => {
-  const startsNewDateGroup = (index: number): boolean => {
-    const previous = items[index - 1];
-    return !previous || !moment(itemDate(items[index])).isSame(moment(itemDate(previous)), 'day');
-  };
-
   // The resume spinner belongs to the last turn, which is not always the last item: an inline
   // attachment can follow it.
   const lastTurnIndex = useMemo(
@@ -57,20 +51,23 @@ export const Timeline: React.FC<TimelineProps> = ({
     [items]
   );
 
+  const { euiTheme } = useEuiTheme();
+  const { size } = euiTheme;
+  const actionsBlockHeight = `calc(${size.xs} + ${size.s} + ${size.l})`;
+  const marginForSpace = (space: TimelineSpace): string =>
+    space === 'xlWithoutActions' ? `calc(${size.xl} + ${actionsBlockHeight})` : size[space];
+
   return (
     <>
-      <EuiFlexGroup direction="column" gutterSize="l">
+      <EuiFlexGroup direction="column" gutterSize="none">
         {items.map((item, index) => {
-          if (item.kind === 'threadStarted') {
-            return (
-              <EuiFlexItem key={item.key} grow={false} data-timeline-item-key={item.key}>
-                <ThreadStartedDivider event={item.event} />
-              </EuiFlexItem>
-            );
-          }
-          const showDivider = startsNewDateGroup(index);
+          const space = spaceBefore(items[index - 1], item);
+          const showDivider = showsDateDivider(items, index);
           let content: React.ReactNode;
           switch (item.kind) {
+            case 'threadStarted':
+              content = <ThreadStartedDivider event={item.event} />;
+              break;
             case 'userMessage':
               content = (
                 <UserMessageEvent
@@ -101,6 +98,7 @@ export const Timeline: React.FC<TimelineProps> = ({
                   agent={agent}
                   conversationAttachments={conversationAttachments}
                   isResuming={isResuming && index === lastTurnIndex}
+                  isLatest={index === lastTurnIndex}
                 />
               );
               break;
@@ -117,8 +115,26 @@ export const Timeline: React.FC<TimelineProps> = ({
           }
           return (
             <React.Fragment key={item.key}>
-              {showDivider && <ConversationDateDivider date={itemDate(item)} />}
-              <EuiFlexItem grow={false} data-timeline-item-key={item.key}>
+              {showDivider && (
+                <ConversationDateDivider
+                  date={itemDate(item)}
+                  css={css`
+                    margin-block: ${
+                        space === 'xlWithoutActions'
+                          ? `calc(${size.l} + ${actionsBlockHeight})`
+                          : size.l
+                      }
+                      ${size.base};
+                  `}
+                />
+              )}
+              <EuiFlexItem
+                grow={false}
+                css={css`
+                  margin-block-start: ${showDivider || !space ? 0 : marginForSpace(space)};
+                `}
+                data-timeline-item-key={item.key}
+              >
                 {content}
               </EuiFlexItem>
             </React.Fragment>

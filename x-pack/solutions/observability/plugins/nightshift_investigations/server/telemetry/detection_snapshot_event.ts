@@ -19,6 +19,9 @@ export interface DetectionSnapshotKnowledgeCounts {
   significant_events_open: number;
   slack_connected?: boolean;
   slack_channels_bound?: number;
+  scheduled_discovery_enabled?: boolean;
+  continuous_ki_extraction_enabled?: boolean;
+  detection_engine_paused?: boolean;
 }
 
 export type DetectionSnapshotContributor = (params: {
@@ -52,6 +55,15 @@ export interface DetectionSnapshotEvent extends Partial<DetectionSnapshotKnowled
   memory_pages?: number;
   custom_context_snippets: number;
   sandbox_allowlist_hosts: number;
+  quota_enabled: boolean;
+  quota_limit_automatic?: number;
+  quota_limit_manual?: number;
+  quota_limit_total?: number;
+  quota_limit_reached_today: boolean;
+  automations_daily_limit_configured: number;
+  decision_trees?: number;
+  nightshift_sources_total: number;
+  nightshift_sources_enabled: number;
 }
 
 const count = (description: string) => ({
@@ -61,6 +73,11 @@ const count = (description: string) => ({
 
 const optionalCount = (description: string) => ({
   type: 'long' as const,
+  _meta: { description, optional: true as const },
+});
+
+const optionalBoolean = (description: string) => ({
+  type: 'boolean' as const,
   _meta: { description, optional: true as const },
 });
 
@@ -149,6 +166,44 @@ const detectionSnapshotSchema: RootSchema<DetectionSnapshotEvent> = {
   slack_channels_bound: optionalCount(
     'Slack channels bound to this deployment. The binding is per deployment, so every space reports the same value.'
   ),
+  scheduled_discovery_enabled: optionalBoolean(
+    'Whether scheduled discovery is enabled in the space.'
+  ),
+  continuous_ki_extraction_enabled: optionalBoolean(
+    'Whether continuous Knowledge Indicator extraction is enabled in the space.'
+  ),
+  detection_engine_paused: optionalBoolean('Whether the detection engine is paused in the space.'),
+  quota_enabled: {
+    type: 'boolean',
+    _meta: {
+      description:
+        'Whether daily investigation run limits are enforced. The quota is per deployment, so every space reports the same value.',
+    },
+  },
+  quota_limit_automatic: optionalCount(
+    'Daily limit of investigations started by automations; absent when unlimited. Per deployment, so every space reports the same value.'
+  ),
+  quota_limit_manual: optionalCount(
+    'Daily limit of manually started investigations; absent when unlimited. Per deployment, so every space reports the same value.'
+  ),
+  quota_limit_total: optionalCount(
+    'Daily limit of all investigations; absent when unlimited. Per deployment, so every space reports the same value.'
+  ),
+  quota_limit_reached_today: {
+    type: 'boolean',
+    _meta: {
+      description:
+        'Whether an enforced run limit was reached today (UTC). Per deployment, so every space reports the same value.',
+    },
+  },
+  automations_daily_limit_configured: count(
+    'Automations in the space with a daily dispatch limit configured.'
+  ),
+  decision_trees: optionalCount(
+    'Decision trees in the space, up to 500; absent when decision trees are disabled.'
+  ),
+  nightshift_sources_total: count('Nightshift sources in the space.'),
+  nightshift_sources_enabled: count('Enabled Nightshift sources in the space.'),
 };
 
 export const detectionSnapshotEvent: EventTypeOpts<DetectionSnapshotEvent> = {

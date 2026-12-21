@@ -46,7 +46,7 @@ import {
   type MobileSeriesSearch,
 } from './mobile_params';
 import { isMobilePartialRead } from './partial_read';
-import { getMobileComparisonFrom } from '../../services/sessions/summaries_reach';
+import { getMobileSummariesCoverage } from '../../services/sessions/summaries_reach';
 
 export const MOBILE_KPIS_ENDPOINT =
   'GET /internal/digital_experience/mobile_applications/{serviceName}/kpis';
@@ -183,7 +183,12 @@ const kpisRoute = createDigitalExperienceServerRoute({
         toApplicationSearch({ params, context, request, logger }),
         getSessionsServices(),
       ]);
-    const summariesFrom = await getMobileComparisonFrom(taskManager, logger, end, indices);
+    const { comparisonFrom, scoredFrom } = await getMobileSummariesCoverage(
+      taskManager,
+      logger,
+      end,
+      indices
+    );
     const [kpis, isPartial] = await Promise.all([
       getMobileKpis({
         esClient,
@@ -192,7 +197,8 @@ const kpisRoute = createDigitalExperienceServerRoute({
         start,
         end,
         environment,
-        summariesFrom,
+        summariesFrom: comparisonFrom,
+        scoredFrom,
       }),
       isMobilePartialRead({
         context,

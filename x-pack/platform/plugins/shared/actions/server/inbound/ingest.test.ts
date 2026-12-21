@@ -973,7 +973,6 @@ describe('ingestInboundEvent', () => {
             `Pubsub event data is ${bytes} bytes, which exceeds the ${busDataCap} byte limit.`
           );
         }
-        return { id: event.id, acceptedAt: '2026-01-01T00:00:00.000Z' };
       });
       specEmitting([
         {

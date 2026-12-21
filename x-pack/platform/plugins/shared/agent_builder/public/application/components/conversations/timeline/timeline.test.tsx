@@ -189,7 +189,7 @@ describe('Timeline', () => {
   });
 
   describe('thread created card', () => {
-    it('renders the card for its thread, dated by its event', () => {
+    it('renders the card for its thread without a date divider of its own', () => {
       const { container } = render(
         <Timeline
           items={[
@@ -214,7 +214,7 @@ describe('Timeline', () => {
             ? 'divider'
             : el.getAttribute('data-timeline-item-key')
         )
-      ).toEqual(['divider', 'u1', 'divider', 'thread-created-1']);
+      ).toEqual(['u1', 'thread-created-1']);
       expect(screen.getByTestId('threadCreatedEvent')).toHaveAttribute(
         'data-thread-id',
         'thread-1'
@@ -257,7 +257,7 @@ describe('Timeline', () => {
       steps: [],
     });
 
-    it('draws one divider for items on the same day', () => {
+    it('draws no divider for items on the same day', () => {
       render(
         <Timeline
           items={[
@@ -268,7 +268,7 @@ describe('Timeline', () => {
         />
       );
 
-      expect(screen.getAllByRole('separator')).toHaveLength(1);
+      expect(screen.queryByRole('separator')).not.toBeInTheDocument();
     });
 
     it('draws a divider above the first item of each new day', () => {
@@ -289,22 +289,35 @@ describe('Timeline', () => {
           ? 'divider'
           : el.getAttribute('data-timeline-item-key')
       );
-      expect(kinds).toEqual(['divider', 'u1', 't1', 'divider', 'u2', 't2']);
+      expect(kinds).toEqual(['u1', 't1', 'divider', 'u2', 't2']);
     });
 
     it('labels a message sent now as today', () => {
-      render(<Timeline items={[message('u1', new Date().toISOString())]} />);
+      render(
+        <Timeline
+          items={[
+            message('u1', '2025-01-01T09:00:00.000Z'),
+            message('u2', new Date().toISOString()),
+          ]}
+        />
+      );
 
       expect(screen.getByRole('separator')).toHaveAttribute('aria-label', 'Today');
     });
 
-    it('dates an attachment item by its event', () => {
+    it('draws no divider before a reply or an attachment, even on a new day', () => {
       const attachment = createAttachmentItem({
         key: 'a1',
         event: createAttachmentAddedEvent({ id: 'a1', created_at: '2025-01-02T09:00:00.000Z' }),
       });
       const { container } = render(
-        <Timeline items={[message('u1', '2025-01-01T09:00:00.000Z'), attachment]} />
+        <Timeline
+          items={[
+            message('u1', '2025-01-01T09:00:00.000Z'),
+            attachment,
+            turn('t1', '2025-01-03T09:00:00.000Z'),
+          ]}
+        />
       );
 
       const children = Array.from(container.querySelector('.euiFlexGroup')!.children);
@@ -313,7 +326,21 @@ describe('Timeline', () => {
           ? 'divider'
           : el.getAttribute('data-timeline-item-key')
       );
-      expect(kinds).toEqual(['divider', 'u1', 'divider', 'a1']);
+      expect(kinds).toEqual(['u1', 'a1', 't1']);
+    });
+
+    it('compares a message with the previous person message, not with the replies between', () => {
+      render(
+        <Timeline
+          items={[
+            message('u1', '2025-01-01T09:00:00.000Z'),
+            turn('t1', '2025-01-02T09:00:00.000Z'),
+            message('u2', '2025-01-01T17:00:00.000Z'),
+          ]}
+        />
+      );
+
+      expect(screen.queryByRole('separator')).not.toBeInTheDocument();
     });
   });
 });

@@ -23,12 +23,46 @@ import type {
   JoinReplayStandIn,
 } from '../../../common/judge_case_replay';
 import type { JoinRelation, JoinTopology } from '../../../common/join_candidates';
+import type { JoinDecision, JoinDecisionSettings } from '../../../common/join_decision';
 
 const RELATION_LABEL: Record<JoinRelation, string> = {
   same_entity: 'Same entity',
+  source_wide_event: 'Source-wide event',
   ki_edge: 'KI edge',
+  shared_node: 'Shared node',
   shared_dependency: 'Shared dependency',
   same_source: 'Same source',
+};
+
+const formatDecision = ({
+  decision,
+  getTitle,
+}: {
+  decision: JoinDecision;
+  getTitle: (eventId: string) => string;
+}): string => {
+  switch (decision.decision) {
+    case 'join':
+      return `join "${getTitle(decision.candidate.event_id)}", because its relation is accepted`;
+    case 'new':
+      return 'open a new event, because there is no candidate';
+    case 'ask': {
+      const { candidates, omitted } = decision;
+      const count = candidates.length;
+      const subject =
+        omitted > 0
+          ? `ask the judge about the best ${count} of ${count + omitted} candidates`
+          : `ask the judge about ${count} ${count === 1 ? 'candidate' : 'candidates'}`;
+      switch (decision.rule) {
+        case 'tied_accept':
+          return `${subject}, because the best candidate is tied with another`;
+        case 'acceptance_off':
+          return `${subject}, because deterministic accept is off`;
+        case 'uncertain':
+          return `${subject}, because no candidate has an accepted relation`;
+      }
+    }
+  }
 };
 
 const OUTCOME_BADGE: Record<
@@ -36,11 +70,23 @@ const OUTCOME_BADGE: Record<
   { label: string; color: 'success' | 'warning' | 'hollow' }
 > = {
   candidate: { label: 'Candidate', color: 'success' },
+  over_fan_in: { label: 'Over fan-in cap', color: 'warning' },
   outside_window: { label: 'Outside window', color: 'warning' },
   no_relation: { label: 'No known relation', color: 'hollow' },
   newer: { label: 'Newer signal', color: 'hollow' },
   other_source: { label: 'Other source', color: 'hollow' },
 };
+
+/** The outcomes that name a relation. */
+const isRelated = (
+  outcome: JoinReplayOutcome
+): outcome is Extract<
+  JoinReplayOutcome,
+  { kind: 'candidate' | 'over_fan_in' | 'outside_window' }
+> =>
+  outcome.kind === 'candidate' ||
+  outcome.kind === 'over_fan_in' ||
+  outcome.kind === 'outside_window';
 
 const getWhy = ({ outcome }: JoinReplayStandIn): string => {
   switch (outcome.kind) {
@@ -48,6 +94,8 @@ const getWhy = ({ outcome }: JoinReplayStandIn): string => {
       return outcome.reason;
     case 'outside_window':
       return `${RELATION_LABEL[outcome.relation]} applies, but the signals are ${outcome.minutes_apart} minutes apart and its window is ${outcome.window_minutes}.`;
+    case 'over_fan_in':
+      return `${RELATION_LABEL[outcome.relation]} through ${outcome.via} would apply, but more than ${outcome.max_fan_in} services depend on it (the default cap), so it links nothing.`;
     case 'other_source':
       return 'It is in another source. Events join only within their own source.';
     case 'newer':
@@ -109,17 +157,64 @@ export const formatJoinsSummary = (joins?: JoinReplay): string => {
   return `${candidates.length} · best ${RELATION_LABEL[candidates[0].relation]}`;
 };
 
-const COLUMNS: Array<EuiBasicTableColumn<JoinReplayStandIn>> = [
+/** The settings as the decision line states them; a replay stored without them states none. */
+const formatDecisionSettings = (settings?: JoinDecisionSettings): string => {
+  if (!settings) {
+    return 'With the default settings';
+  }
+  const accepted = settings.deterministic_accept
+    ? settings.accept_relations.map((relation) => RELATION_LABEL[relation].toLowerCase())
+    : [];
+  return accepted.length === 0
+    ? 'With the settings of this replay (no relation joins on its own)'
+    : `With the settings of this replay (only ${accepted.join(', ')} joins on its own)`;
+};
+
+/**
+ * What the decision does with a candidate, by event id: it joins, the judge is shown it, or the
+ * judge is shown it and it would have joined with acceptance on.
+ */
+const getDecisionRoles = (decision?: JoinDecision): Map<string, string> => {
+  if (!decision || decision.decision === 'new') {
+    return new Map();
+  }
+  if (decision.decision === 'join') {
+    return new Map([[decision.candidate.event_id, 'Joins']]);
+  }
+  const roles = new Map(decision.candidates.map(({ event_id: id }) => [id, 'Sent to judge']));
+  if (decision.rule === 'acceptance_off') {
+    roles.set(decision.would_join.event_id, 'Sent to judge, would join');
+  }
+  return roles;
+};
+
+const getColumns = (roles: Map<string, string>): Array<EuiBasicTableColumn<JoinReplayStandIn>> => [
   {
     name: 'Outcome',
-    width: '10em',
-    render: ({ outcome }: JoinReplayStandIn) => {
+    // Fits the longest role badge, "Sent to judge, would join", on one line.
+    width: '16em',
+    render: ({ outcome, group_hash: groupHash }: JoinReplayStandIn) => {
       const { label, color } = OUTCOME_BADGE[outcome.kind];
-      return <EuiBadge color={color}>{label}</EuiBadge>;
+      const role = roles.get(groupHash);
+      return (
+        <EuiFlexGroup direction="column" gutterSize="xs" alignItems="flexStart" responsive={false}>
+          <EuiFlexItem grow={false}>
+            <EuiBadge color={color}>{label}</EuiBadge>
+          </EuiFlexItem>
+          {role && (
+            <EuiFlexItem grow={false}>
+              <EuiBadge color="primary" data-test-subj="nightshiftDetectionInspectorCaseJoinsRole">
+                {role}
+              </EuiBadge>
+            </EuiFlexItem>
+          )}
+        </EuiFlexGroup>
+      );
     },
   },
   {
     name: 'Other signal (standing in as an open event)',
+    width: '30%',
     render: ({ title, entity, strategy, group_hash: groupHash }: JoinReplayStandIn) => (
       <EuiFlexGroup direction="column" gutterSize="none" responsive={false}>
         <EuiFlexItem grow={false}>
@@ -142,23 +237,23 @@ const COLUMNS: Array<EuiBasicTableColumn<JoinReplayStandIn>> = [
     name: 'Relation',
     width: '11em',
     render: ({ outcome }: JoinReplayStandIn) =>
-      outcome.kind === 'candidate' || outcome.kind === 'outside_window'
-        ? RELATION_LABEL[outcome.relation]
-        : '-',
+      isRelated(outcome) ? RELATION_LABEL[outcome.relation] : '-',
   },
   {
     name: 'Via',
     width: '9em',
-    render: ({ outcome }: JoinReplayStandIn) =>
-      outcome.kind === 'candidate' || outcome.kind === 'outside_window' ? outcome.via : '-',
+    render: ({ outcome }: JoinReplayStandIn) => {
+      if (!isRelated(outcome)) {
+        return '-';
+      }
+      // The via of a source-wide event is the source id, which the signal line already shows.
+      return outcome.relation === 'source_wide_event' ? 'the source' : outcome.via;
+    },
   },
   {
     name: 'Minutes apart',
-    width: '8em',
-    render: ({ outcome }: JoinReplayStandIn) =>
-      outcome.kind === 'candidate' || outcome.kind === 'outside_window'
-        ? outcome.minutes_apart
-        : '-',
+    width: '7em',
+    render: ({ outcome }: JoinReplayStandIn) => (isRelated(outcome) ? outcome.minutes_apart : '-'),
   },
   {
     name: 'Why',
@@ -185,7 +280,12 @@ export function JoinsView({ joins, signalTitle }: JoinsViewProps) {
     );
   }
 
-  const { topology, stand_ins: standIns } = joins;
+  const {
+    topology,
+    stand_ins: standIns,
+    debug_decision: decision,
+    debug_decision_settings: decisionSettings,
+  } = joins;
   const { label, color, note } = getTopologyInfo(topology);
   const candidates = standIns.filter(({ outcome }) => outcome.kind === 'candidate');
   const candidateCount = candidates.length;
@@ -227,6 +327,17 @@ export function JoinsView({ joins, signalTitle }: JoinsViewProps) {
           {candidateCount === 1 ? 'is a candidate' : 'are candidates'} for {signalTitle} to join
         </strong>
       </EuiText>
+      {decision && (
+        <EuiText size="xs" data-test-subj="nightshiftDetectionInspectorCaseJoinsDecision">
+          {formatDecisionSettings(decisionSettings)}, join scoring would{' '}
+          {formatDecision({
+            decision,
+            getTitle: (eventId) =>
+              standIns.find(({ group_hash: id }) => id === eventId)?.title ?? eventId,
+          })}
+          .
+        </EuiText>
+      )}
       {candidateCount > 0 && (
         <EuiText
           size="xs"
@@ -243,7 +354,7 @@ export function JoinsView({ joins, signalTitle }: JoinsViewProps) {
       <EuiBasicTable
         tableCaption="Other breached signals read as open events, candidates first"
         items={standIns}
-        columns={COLUMNS}
+        columns={getColumns(getDecisionRoles(decision))}
         noItemsMessage="No other breached signal in this replay can stand in as an event."
         compressed
         data-test-subj="nightshiftDetectionInspectorCaseJoinsTable"
