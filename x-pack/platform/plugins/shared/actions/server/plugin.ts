@@ -142,6 +142,7 @@ import { OAuthRateLimiter } from './lib/oauth_rate_limiter';
 import type { GetAxiosInstanceWithAuthFnOpts, GetCredentialFnOpts } from './lib/get_axios_instance';
 import { getAxiosInstanceWithAuth, getCredentialWithAuth } from './lib/get_axios_instance';
 import { RelayClient, type RelayClientContract } from './lib/relay';
+import { createConnectorAclReader } from './lib/connector_acl_reader';
 import {
   buildTypeFromStoredSpec,
   CATALOG_REQUEST_WAIT_MS,
@@ -908,6 +909,9 @@ export class ActionsPlugin implements Plugin<
       getActionsAuthorizationWithRequest(request: KibanaRequest) {
         return instantiateAuthorization(request);
       },
+      readConnectorAcls: createConnectorAclReader({
+        esClient: core.elasticsearch.client.asInternalUser,
+      }),
       analyticsService: core.analytics,
       getCurrentUserProfileIdFromAPIKey,
       kibanaVersion: this.kibanaVersion,
