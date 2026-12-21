@@ -8,20 +8,20 @@
 import type { KibanaRequest } from '@kbn/core/server';
 import type { SecurityPluginStart } from '@kbn/security-plugin/server';
 import { ATTACK_DISCOVERY_API_ACTION_ALL } from '@kbn/security-solution-features/actions';
-import { WorkflowsManagementApiActions } from '@kbn/workflows';
+import { WorkflowsManagementOperationPrivileges } from '@kbn/workflows';
 
 /**
  * The API action privileges the acting principal must hold (evaluated together)
  * before Attack Discovery 2.0 runs any workflow.
  *
  * Built from canonical constants so there are no magic strings:
- * - `WorkflowsManagementApiActions.execute` (`workflowsManagement:execute`)
- * - `WorkflowsManagementApiActions.read` (`workflowsManagement:read`)
+ * - `WorkflowsManagementOperationPrivileges.execute`, the Workflows privileges the shared
+ *   operation map requires to run a workflow (`workflowsManagement:execute`). Loading the
+ *   workflow document to run it is internal and does not require `workflowsManagement:read`.
  * - `ATTACK_DISCOVERY_API_ACTION_ALL` (`securitySolution-attackDiscoveryAll`)
  */
 export const WORKFLOW_EXECUTION_REQUIRED_API_PRIVILEGES = [
-  WorkflowsManagementApiActions.execute,
-  WorkflowsManagementApiActions.read,
+  ...WorkflowsManagementOperationPrivileges.execute,
   ATTACK_DISCOVERY_API_ACTION_ALL,
 ] as const;
 

@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+export { aliasAlertIds, restoreAlertIds, restoreAlertIdsInDocuments } from './alert_id_aliases';
+export type { AliasedAlerts, RestoreAliasesStats } from './alert_id_aliases';
 export { getAnonymizedAlerts } from './default_attack_discovery_graph';
 
 export type {

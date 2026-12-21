@@ -82,4 +82,28 @@ describe('attachment event refs', () => {
     const refs = agentRefsByExecutionId(events, new Map([['r::execution::1', 'r::execution']]));
     expect(refs.get('r::execution')?.map((ref) => ref.attachment_id)).toEqual(['a1']);
   });
+
+  it('collapses an attachment added then updated in one turn into its latest version', () => {
+    const execution = { source: 'execution' as const };
+    const events = [
+      added({ id: 'e1', execution_id: 'x1', data: { ...execution, attachment_id: 'a1' } }),
+      added({ id: 'e2', execution_id: 'x1', data: { ...execution, attachment_id: 'b1' } }),
+      createAttachmentUpdatedEvent({
+        id: 'e3',
+        execution_id: 'x1',
+        data: {
+          ...createAttachmentUpdatedEvent().data,
+          ...execution,
+          format: 2,
+          attachment_id: 'a1',
+        },
+      }),
+    ];
+    const refs = agentRefsByExecutionId(events, new Map()).get('x1');
+    expect(refs?.map(({ attachment_id: id, version }) => [id, version])).toEqual([
+      ['a1', 2],
+      ['b1', 1],
+    ]);
+    expect(refs?.[0].operation).toBe(ATTACHMENT_REF_OPERATION.created);
+  });
 });

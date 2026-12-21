@@ -19,8 +19,8 @@ import { assertNightshiftSpace } from './assert_nightshift_space';
 /**
  * Ensures the Nightshift assistant agent, the Nightshift agent users pick in the Agent Builder UI.
  *
- * Only in the default space: Nightshift does not run elsewhere, so its agent must not show up in
- * another space's Agent Builder.
+ * Only in a space Nightshift runs in, so its agent does not show up in another space's Agent
+ * Builder.
  */
 export const installAssistantAgent = async ({
   agentBuilder,
@@ -31,7 +31,7 @@ export const installAssistantAgent = async ({
   spaceId: string;
   availability: AgentAvailabilityConfig;
 }): Promise<void> => {
-  assertNightshiftSpace(spaceId);
+  await assertNightshiftSpace(spaceId);
   await agentBuilder.agents.ensure({
     spaceId,
     availability,

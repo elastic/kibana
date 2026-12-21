@@ -235,7 +235,7 @@
       "endpoints": [
         "https://api.githubcopilot.com/mcp/"
       ],
-      "fetchedAt": "2026-11-17T15:08:02.098Z",
+      "fetchedAt": "2026-12-14T14:08:41.697Z",
       "format": "mcp",
       "tools": [
         "get_me.snap",

@@ -506,6 +506,32 @@ export interface RouteConfigOptions<Method extends RouteMethod> {
   discontinued?: string;
 
   /**
+   * Whether the resources targeted by this operation are isolated to the current
+   * Kibana space (the space in the `/s/{spaceId}` URL prefix, or the default space).
+   *
+   * Consider what the operation exposes or modifies, not its internal dependencies.
+   * For example, consulting global configuration to retrieve a resource exclusive
+   * to the current space does not break isolation.
+   *
+   * Set to `true` only if all target resources are exclusive to the current space.
+   * Set to `false` if the operation can target global resources, resources shared
+   * across spaces, or resources in other spaces. If isolation depends on configuration
+   * or request parameters, set `false` and explain the conditions in the route's
+   * `description`.
+   *
+   * Leave unset if isolation has not been assessed. Callers must not assume
+   * isolation when this option is absent.
+   *
+   * This option documents behavior only. It does not change routing or authorization.
+   * Callers should preserve the current space context regardless of this value,
+   * because authorization may still depend on the space.
+   *
+   * @remarks When set, this is surfaced in OAS documentation as `x-space-isolated`.
+   * @default undefined
+   */
+  spaceIsolated?: boolean;
+
+  /**
    * Whether this endpoint is being used to serve generated or static HTTP resources
    * like JS, CSS or HTML. _Do not set to `true` for HTTP APIs._
    *

@@ -19,9 +19,12 @@ import {
   isExecutionTerminatedEvent,
   isRoundCompleteEvent,
   TimelineEventType,
+  ToolResultType,
   type ChatCallbackEventResponse,
   type ChatCallbackExecutionTerminatedEvent,
   type ChatEvent,
+  type ToolCallEventData,
+  type ToolResultEvent,
 } from '@kbn/agent-builder-common';
 import type { AgentExecution } from '@kbn/agent-builder-server/execution';
 import type { AttachmentServiceStart } from '../../attachments';
@@ -135,14 +138,21 @@ const createExecutionTerminatedEvent = (
     data: { outcome },
   }) as unknown as ChatEvent;
 
-const createToolCallEvent = (data: Record<string, unknown>): ChatEvent =>
-  ({ type: ChatEventType.toolCall, data }) as unknown as ChatEvent;
+const createToolCallEvent = (data: ToolCallEventData): ChatEvent => ({
+  type: ChatEventType.toolCall,
+  data,
+});
 
-const createToolResultEvent = (toolCallId: string): ChatEvent =>
-  ({
-    type: ChatEventType.toolResult,
-    data: { tool_call_id: toolCallId, tool_id: 'search', results: [] },
-  }) as unknown as ChatEvent;
+const createToolResultEvent = (toolCallId: string): ToolResultEvent => ({
+  type: ChatEventType.toolResult,
+  data: {
+    tool_call_id: toolCallId,
+    tool_id: 'search',
+    results: [
+      { tool_result_id: `result-${toolCallId}`, type: ToolResultType.other, data: { hits: 1 } },
+    ],
+  },
+});
 
 /** Stores the attachments of the conversation the callback reads once the stream completes. */
 const storeAttachments = (attachments: unknown[]) =>
@@ -458,6 +468,58 @@ describe('deliverCallbackEvents', () => {
     renderPayload.mockRestore();
   });
 
+  it('matches out-of-order results by call ID without modifying the source events', async () => {
+    const { service } = createCallbackDeliveryServiceMock();
+    const firstCall = createToolCallEvent({
+      tool_call_id: 'tc_1',
+      tool_id: 'search',
+      params: {},
+      intent: 'Searching logs',
+    });
+    const secondCall = createToolCallEvent({
+      tool_call_id: 'tc_2',
+      tool_id: 'search',
+      params: {},
+      intent: 'Searching traces',
+    });
+    const firstResult = createToolResultEvent('tc_1');
+    const secondResult = createToolResultEvent('tc_2');
+
+    await deliverCallbackEvents({
+      execution: createConversationExecution(),
+      events$: of(firstCall, secondCall, secondResult, firstResult),
+      callbackDeliveryService: service,
+      ...surfacesDeps,
+      logger: loggerMock.create(),
+    });
+
+    expect(getDeliveredEvents(service)).toStrictEqual([
+      firstCall,
+      secondCall,
+      { ...secondResult, data: { ...secondResult.data, intent: 'Searching traces' } },
+      { ...firstResult, data: { ...firstResult.data, intent: 'Searching logs' } },
+    ]);
+    expect(firstResult.data).not.toHaveProperty('intent');
+    expect(secondResult.data).not.toHaveProperty('intent');
+  });
+
+  it('omits intent for a result with no preceding call or a call without intent', async () => {
+    const { service } = createCallbackDeliveryServiceMock();
+    const unmatched = createToolResultEvent('tc_1');
+    const call = createToolCallEvent({ tool_call_id: 'tc_2', tool_id: 'search', params: {} });
+    const result = createToolResultEvent('tc_2');
+
+    await deliverCallbackEvents({
+      execution: createConversationExecution(),
+      events$: of(unmatched, call, result),
+      callbackDeliveryService: service,
+      ...surfacesDeps,
+      logger: loggerMock.create(),
+    });
+
+    expect(getDeliveredEvents(service)).toStrictEqual([unmatched, call, result]);
+  });
+
   it("adds a summary of the stream's tool calls to execution_terminated, with their intent and without params or results", async () => {
     const { service } = createCallbackDeliveryServiceMock();
     const searchCall = createToolCallEvent({
@@ -473,8 +535,13 @@ describe('deliverCallbackEvents', () => {
         searchCall,
         createToolResultEvent('tc_1'),
         createToolCallEvent({ tool_call_id: 'tc_2', tool_id: 'execute_api', params: {} }),
-        // A repeated tool call is listed once.
-        searchCall,
+        // Reusing the ID updates the summary, but not the result already queued for delivery.
+        createToolCallEvent({
+          tool_call_id: 'tc_1',
+          tool_id: 'search',
+          params: {},
+          intent: 'Searching payment logs',
+        }),
         createRoundCompleteEvent(),
         createExecutionTerminatedEvent()
       ),
@@ -488,8 +555,12 @@ describe('deliverCallbackEvents', () => {
       | ChatCallbackExecutionTerminatedEvent
       | undefined;
 
+    expect(deliveredEvents[1]).toMatchObject({
+      type: ChatEventType.toolResult,
+      data: { intent: 'Searching checkout service logs' },
+    });
     expect(terminated?.tool_calls).toEqual([
-      { tool_call_id: 'tc_1', tool_id: 'search', intent: 'Searching checkout service logs' },
+      { tool_call_id: 'tc_1', tool_id: 'search', intent: 'Searching payment logs' },
       { tool_call_id: 'tc_2', tool_id: 'execute_api' },
     ]);
     expect(deliveredEvents.some(isRoundCompleteEvent)).toBe(false);

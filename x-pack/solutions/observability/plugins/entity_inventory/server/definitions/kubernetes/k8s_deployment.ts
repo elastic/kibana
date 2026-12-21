@@ -103,5 +103,6 @@ export const k8sDeploymentDefinition: RegistrableEntityDefinition = {
       'k8s.deployment.available',
       'last_seen',
     ],
+    category: 'kubernetes',
   },
 };

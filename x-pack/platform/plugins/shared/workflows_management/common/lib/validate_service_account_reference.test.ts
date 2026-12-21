@@ -21,6 +21,32 @@ const workflowYaml = (runAs: string) =>
 const account = { name: 'Workflow runner', enabled: true, assumable: true };
 
 describe('validateServiceAccountReference', () => {
+  it.each([
+    ['owner', 'owner'],
+    ['Initiator', 'initiator'],
+  ])(
+    'reports run_as: %s as an unavailable Run as mode without looking it up',
+    async (runAs, mode) => {
+      const lookup = jest.fn<ReturnType<ServiceAccountLookup>, [string]>(async () => ({
+        status: 'unknown',
+      }));
+
+      const results = await validate(workflowYaml(runAs), lookup);
+
+      expect(lookup).not.toHaveBeenCalled();
+      expect(results).toEqual([
+        expect.objectContaining({
+          owner: 'service-account-validation',
+          ruleId: 'runAsModeUnavailable',
+          severity: 'error',
+          message: `Run as ${mode} isn't available yet. Set settings.run_as to a service account id, or remove it.`,
+          startLineNumber: 3,
+          startColumn: 11,
+        }),
+      ]);
+    }
+  );
+
   it('reports an error when the service account does not exist', async () => {
     const lookup = jest.fn<ReturnType<ServiceAccountLookup>, [string]>(async () => ({
       status: 'not_found',

@@ -18,13 +18,14 @@ import {
 import type { ElasticAppsProvider, ElasticAppsServer } from '../types';
 import { SlackAppService } from './service';
 import { AppUnavailableError } from '../lib/errors';
-import { RELAY_APP_CONNECTION_SO_ID } from './saved_object';
+import { RELAY_APP_CONNECTION_SO_ID, type RelayAppConnectionAttributes } from './saved_object';
 
 const request = {} as unknown as KibanaRequest;
 
 // Shared across tests via `createHarness`'s injected `relayClient`, reset in `beforeEach`.
 const startInstall = jest.fn();
 const fetchClaim = jest.fn();
+const cancelInstall = jest.fn();
 const unbind = jest.fn();
 const getAgent = jest.fn();
 const getRegistry = jest.fn();
@@ -42,6 +43,7 @@ const providerApiKey: ElasticAppsProvider['apiKey'] = {
 interface HarnessOptions {
   hasProvider?: boolean;
   providerEnabled?: boolean;
+  providerGated?: boolean;
   /** Whether `server.relayClient` (provided by the Actions plugin) exists. */
   hasRelayClient?: boolean;
   /** `xpack.actions.relay.uiam.enabled`. Defaults to off, which keeps the API-key install. */
@@ -56,6 +58,7 @@ interface HarnessOptions {
 function createHarness({
   hasProvider = true,
   providerEnabled = true,
+  providerGated = true,
   hasRelayClient = true,
   uiamEnabled = false,
   isServerless = false,
@@ -69,15 +72,19 @@ function createHarness({
       .mockRejectedValue(
         SavedObjectsErrorHelpers.createGenericNotFoundError(RELAY_APP_CONNECTION_SO_TYPE)
       ),
-    create: jest.fn().mockResolvedValue({ id: RELAY_APP_CONNECTION_SO_ID }),
+    create: jest.fn().mockImplementation(async (_type, attributes) => ({
+      id: RELAY_APP_CONNECTION_SO_ID,
+      attributes,
+    })),
     delete: jest.fn().mockResolvedValue({}),
   };
   const grantAsInternalUser = jest.fn();
   const invalidateAsInternalUser = jest.fn().mockResolvedValue({});
   const isEnabled = jest.fn().mockResolvedValue(providerEnabled);
   const provider: ElasticAppsProvider = {
+    solution: 'observability',
     privileges: { read: 'read', manage: 'manage', configure: 'configure' },
-    isEnabled,
+    ...(providerGated ? { isEnabled } : {}),
     getAgentIds: () =>
       assistantEnabled
         ? ['nightshift.assistant', 'nightshift.investigation']
@@ -138,7 +145,9 @@ function createHarness({
     kibanaVersion: '9.2.0',
     isServerless,
     actions: { registerDynamicConnector, unregisterDynamicConnector, inMemoryConnectors },
-    relayClient: hasRelayClient ? { startInstall, fetchClaim, unbind, uiamEnabled } : undefined,
+    relayClient: hasRelayClient
+      ? { startInstall, fetchClaim, cancelInstall, unbind, uiamEnabled }
+      : undefined,
     core: {
       savedObjects: { getScopedClient: jest.fn().mockReturnValue(soClient) },
       elasticsearch: {
@@ -181,6 +190,7 @@ function createHarness({
 describe('SlackAppService', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    cancelInstall.mockReset().mockResolvedValue(undefined);
     getAgent.mockRejectedValue(createAgentNotFoundError({ agentId: 'nightshift.investigation' }));
     getRegistry.mockResolvedValue({ get: getAgent });
   });
@@ -753,8 +763,11 @@ describe('SlackAppService', () => {
       expect(isEnabled).toHaveBeenCalled();
     });
 
-    it('reports not_connected when no connection exists', async () => {
-      const { server } = createHarness();
+    it.each([
+      ['no connection exists', {}],
+      ['the provider adds no gate', { providerGated: false }],
+    ])('reports available and not_connected when %s', async (_, options) => {
+      const { server } = createHarness(options);
       await expect(
         new SlackAppService(server).getStatus(request, { canAdvanceInstall: true })
       ).resolves.toEqual({
@@ -1007,6 +1020,7 @@ describe('SlackAppService', () => {
 
     it('reports an expired install link when the relay no longer knows the claim', async () => {
       const { server, soClient } = createHarness();
+      cancelInstall.mockRejectedValue(new RelayRequestError('/v1/slack/install/cancel', 409));
       soClient.get.mockResolvedValue({
         attributes: {
           status: RELAY_APP_CONNECTION_STATUS.oauthInProgress,
@@ -1028,7 +1042,7 @@ describe('SlackAppService', () => {
       });
     });
 
-    it('keeps polling on transient (5xx / network) claim failures', async () => {
+    it.each([429, 502])('keeps polling on transient claim failures (%s)', async (statusCode) => {
       const { server, soClient, invalidateAsInternalUser } = createHarness();
       soClient.get.mockResolvedValue({
         attributes: {
@@ -1037,7 +1051,7 @@ describe('SlackAppService', () => {
           claimId: 'claim-1',
         },
       });
-      fetchClaim.mockRejectedValue(new RelayRequestError('/v1/slack/install/claim', 502));
+      fetchClaim.mockRejectedValue(new RelayRequestError('/v1/slack/install/claim', statusCode));
 
       const result = await new SlackAppService(server).getStatus(request, {
         canAdvanceInstall: true,
@@ -1225,6 +1239,195 @@ describe('SlackAppService', () => {
     });
   });
 
+  describe('cancelling a pending install', () => {
+    const pending = {
+      status: RELAY_APP_CONNECTION_STATUS.oauthInProgress,
+      claimId: 'claim-1',
+      apiKeyId: 'key-1',
+      tenantKey: null,
+    };
+    const cancel = { cancelPendingInstall: true };
+    const notCancellable = new RelayRequestError('/v1/slack/install/cancel', 409);
+    const missing = new RelayRequestError('/v1/slack/install/claim', 404);
+    const conflict = () =>
+      SavedObjectsErrorHelpers.createConflictError(
+        RELAY_APP_CONNECTION_SO_TYPE,
+        RELAY_APP_CONNECTION_SO_ID
+      );
+
+    it.each([undefined, 'T1'])(
+      'does not disconnect a workspace already confirmed by another admin (tenantKey: %s)',
+      async (tenantKey) => {
+        const { server, soClient, invalidateAsInternalUser, unregisterDynamicConnector } =
+          createHarness();
+        soClient.get.mockResolvedValue({
+          attributes: {
+            status: RELAY_APP_CONNECTION_STATUS.connected,
+            tenantKey: 'T1',
+            apiKeyId: 'key-1',
+          },
+        });
+        await expect(
+          new SlackAppService(server).disconnect(request, { ...cancel, tenantKey })
+        ).rejects.toMatchObject({ statusCode: 409 });
+        expect(cancelInstall).not.toHaveBeenCalled();
+        expect(unbind).not.toHaveBeenCalled();
+        expect(invalidateAsInternalUser).not.toHaveBeenCalled();
+        expect(unregisterDynamicConnector).not.toHaveBeenCalled();
+        expect(soClient.create).not.toHaveBeenCalled();
+      }
+    );
+
+    it('does not unbind or revoke when confirm wins the race with reject', async () => {
+      const { server, soClient, invalidateAsInternalUser } = createHarness();
+      const attributes = { ...pending, claimId: undefined, tenantKey: 'T1' };
+      soClient.get.mockResolvedValueOnce({ attributes, version: 'v1' }).mockResolvedValue({
+        attributes: { ...attributes, status: RELAY_APP_CONNECTION_STATUS.connected },
+        version: 'v2',
+      });
+      soClient.create.mockRejectedValueOnce(conflict());
+      await expect(
+        new SlackAppService(server).disconnect(request, { ...cancel, tenantKey: 'T1' })
+      ).rejects.toMatchObject({ statusCode: 409 });
+      expect(soClient.create.mock.calls[0][2].version).toBe('v1');
+      expect(unbind).not.toHaveBeenCalled();
+      expect(invalidateAsInternalUser).not.toHaveBeenCalled();
+    });
+
+    it('uninstalls only the workspace that completed before cancellation and retains it on failure', async () => {
+      const { server, soClient, registerDynamicConnector } = createHarness();
+      soClient.get.mockResolvedValue({ attributes: pending, version: 'v1' });
+      cancelInstall.mockRejectedValue(notCancellable);
+      fetchClaim.mockResolvedValue({ status: 'complete', tenant_key: 'T1' });
+      unbind.mockRejectedValueOnce(new RelayRequestError('/v1/slack/uninstall', 502));
+      await expect(new SlackAppService(server).disconnect(request, cancel)).rejects.toMatchObject({
+        statusCode: 502,
+      });
+      expect(unbind).toHaveBeenCalledWith('T1');
+      expect(registerDynamicConnector).not.toHaveBeenCalled();
+      expect(soClient.create).toHaveBeenLastCalledWith(
+        RELAY_APP_CONNECTION_SO_TYPE,
+        expect.objectContaining({ status: 'error', tenantKey: 'T1', apiKeyId: null }),
+        expect.anything()
+      );
+      const [, failed] = soClient.create.mock.lastCall;
+      soClient.get.mockResolvedValue({ attributes: failed, version: 'v3' });
+      unbind.mockResolvedValueOnce(undefined);
+      await expect(new SlackAppService(server).disconnect(request)).resolves.toEqual({
+        status: 'disconnected',
+      });
+      expect(unbind).toHaveBeenNthCalledWith(2, 'T1');
+      expect(cancelInstall).toHaveBeenCalledTimes(1);
+    });
+
+    it('replaces an unfinished install using the version returned by cancellation', async () => {
+      const { server, soClient, invalidateAsInternalUser, grantAsInternalUser } = createHarness();
+      soClient.get.mockResolvedValue({ attributes: pending, version: 'v1' });
+      soClient.create.mockImplementationOnce(async (_type, attributes) => ({
+        attributes,
+        version: 'v2',
+      }));
+      grantAsInternalUser.mockResolvedValue({ id: 'new', api_key: 'secret' });
+      startInstall.mockResolvedValue({ authorize_url: 'https://slack/oauth', claim_id: 'claim-2' });
+
+      await new SlackAppService(server).connect(request);
+
+      expect(cancelInstall).toHaveBeenCalledWith('claim-1');
+      expect(invalidateAsInternalUser).toHaveBeenCalledTimes(1);
+      expect(invalidateAsInternalUser).toHaveBeenCalledWith({ ids: ['key-1'] });
+      expect(soClient.create).toHaveBeenLastCalledWith(
+        RELAY_APP_CONNECTION_SO_TYPE,
+        expect.objectContaining({ claimId: 'claim-2', apiKeyId: 'new' }),
+        expect.objectContaining({ version: 'v2' })
+      );
+    });
+
+    it('clears an expired claim and allows a fresh install without an unscoped uninstall', async () => {
+      const { server, soClient, invalidateAsInternalUser, grantAsInternalUser } = createHarness();
+      const service = new SlackAppService(server);
+      soClient.get.mockResolvedValueOnce({ attributes: pending, version: 'v1' });
+      cancelInstall.mockRejectedValue(notCancellable);
+      fetchClaim.mockRejectedValue(missing);
+      await expect(service.disconnect(request, cancel)).rejects.toThrow('install link expired');
+      const [, expired] = soClient.create.mock.calls[0];
+      expect(expired.status).toBe('error');
+      expect(expired.claimId).toBeUndefined();
+      expect(invalidateAsInternalUser).toHaveBeenCalledWith({ ids: ['key-1'] });
+      expect(unbind).not.toHaveBeenCalled();
+
+      soClient.get.mockResolvedValue({ attributes: expired, version: 'v2' });
+      grantAsInternalUser.mockResolvedValue({ id: 'new', api_key: 'secret' });
+      startInstall.mockResolvedValue({ authorize_url: 'https://slack/oauth', claim_id: 'claim-2' });
+      await expect(service.connect(request)).resolves.toEqual({
+        authorizeUrl: 'https://slack/oauth',
+      });
+      expect(cancelInstall).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(['cancel', 'replace'])(
+      'preserves the attempt when the claim cannot be resolved during %s',
+      async (action) => {
+        const { server, soClient, invalidateAsInternalUser, grantAsInternalUser } = createHarness();
+        const service = new SlackAppService(server);
+        soClient.get.mockResolvedValue({ attributes: pending, version: 'v1' });
+        cancelInstall.mockRejectedValue(notCancellable);
+        fetchClaim.mockRejectedValue(new RelayRequestError('/v1/slack/install/claim', 502));
+        await expect(
+          action === 'cancel' ? service.disconnect(request, cancel) : service.connect(request)
+        ).rejects.toMatchObject({ statusCode: 502 });
+        expect(invalidateAsInternalUser).not.toHaveBeenCalled();
+        expect(grantAsInternalUser).not.toHaveBeenCalled();
+        expect(soClient.create).not.toHaveBeenCalled();
+      }
+    );
+
+    it.each(['poll', 'cancel'])(
+      'ends disconnected when %s persists cancellation first',
+      async (winner) => {
+        const { server, soClient, deleteServiceAccount } = createHarness({
+          uiamEnabled: true,
+          isServerless: true,
+          serviceAccountsEnabled: true,
+        });
+        const service = new SlackAppService(server);
+        let attributes: RelayAppConnectionAttributes = {
+          ...pending,
+          apiKeyId: null,
+          serviceAccountId: 'sa-1',
+        };
+        let version = 'v1';
+        soClient.get.mockImplementation(async () => ({ attributes, version }));
+        soClient.create.mockImplementation(async (_type, next, options) => {
+          if (options.version !== version) throw conflict();
+          attributes = next;
+          version = 'v2';
+          return { attributes, version };
+        });
+        const delayed = Promise.withResolvers<void>();
+        const started = Promise.withResolvers<void>();
+        const waitForWinner = async () => {
+          started.resolve();
+          await delayed.promise;
+        };
+        fetchClaim.mockRejectedValue(missing);
+        cancelInstall.mockImplementationOnce(waitForWinner);
+        const poll = () => service.getStatus(request, { canAdvanceInstall: true });
+        const disconnect = () => service.disconnect(request, cancel);
+        const loser = winner === 'poll' ? disconnect() : poll();
+        await started.promise;
+        const first = await (winner === 'poll' ? poll() : disconnect());
+        delayed.resolve();
+        const second = await loser;
+        expect([first.status, second.status].sort()).toEqual(['disconnected', 'not_connected']);
+        expect(attributes.status).toBe('not_connected');
+        expect(attributes.claimId).toBeUndefined();
+        expect(deleteServiceAccount).toHaveBeenCalledTimes(1);
+        expect(deleteServiceAccount).toHaveBeenCalledWith(request, 'sa-1', { force: true });
+        expect(unbind).not.toHaveBeenCalled();
+      }
+    );
+  });
+
   describe('disconnect', () => {
     it('rejects a workspace awaiting confirmation with a scoped Relay uninstall', async () => {
       const { server, soClient, invalidateAsInternalUser } = createHarness();
@@ -1267,7 +1470,7 @@ describe('SlackAppService', () => {
       });
 
       await expect(
-        new SlackAppService(server).disconnect(request, 'T0123ABC')
+        new SlackAppService(server).disconnect(request, { tenantKey: 'T0123ABC' })
       ).rejects.toMatchObject({ statusCode: 409 });
       expect(invalidateAsInternalUser).not.toHaveBeenCalled();
       expect(unbind).not.toHaveBeenCalled();
@@ -1303,7 +1506,7 @@ describe('SlackAppService', () => {
       expect(result).toEqual({ status: 'disconnected' });
     });
 
-    it('skips the Relay unbind when the binding is still in-progress (no tenantKey)', async () => {
+    it('cancels an in-progress claim without uninstalling a workspace', async () => {
       const { server, soClient, invalidateAsInternalUser } = createHarness();
       soClient.get.mockResolvedValue({
         attributes: {
@@ -1315,8 +1518,11 @@ describe('SlackAppService', () => {
         },
       });
 
-      const result = await new SlackAppService(server).disconnect(request);
+      const result = await new SlackAppService(server).disconnect(request, {
+        cancelPendingInstall: true,
+      });
 
+      expect(cancelInstall).toHaveBeenCalledWith('claim-1');
       expect(invalidateAsInternalUser).toHaveBeenCalledWith({ ids: ['key-1'] });
       expect(unbind).not.toHaveBeenCalled();
       expect(soClient.delete).not.toHaveBeenCalled();

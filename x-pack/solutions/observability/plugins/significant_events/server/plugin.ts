@@ -16,14 +16,18 @@ import type {
   PluginInitializerContext,
 } from '@kbn/core/server';
 import { registerRoutes } from '@kbn/server-route-repository';
-import { asSpaceId, DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
+import { asSpaceId, DEFAULT_SPACE_ID, type SpaceId } from '@kbn/core-spaces-common';
 import type { AlertActionsClientApi, AlertEventsClientApi } from '@kbn/alerting-v2-plugin/server';
 import { combineLatest, distinctUntilChanged, filter, skip, switchMap } from 'rxjs';
 import type { Subscription } from 'rxjs';
 import { PROJECT_ROUTING_ALL } from '@kbn/cps-server-utils';
-import { NIGHTSHIFT_ENABLED_FLAG } from '@kbn/nightshift-shared';
+import {
+  NIGHTSHIFT_ENABLED_FLAG,
+  NIGHTSHIFT_MULTI_SPACE_ENABLED_FLAG,
+} from '@kbn/nightshift-shared';
 import { SIGNIFICANT_EVENTS_SOURCE_RECONCILIATION_WORKFLOW_ID } from '@kbn/workflows/managed';
 import { GLOBAL_WORKFLOW_SPACE_ID } from '@kbn/workflows/server';
+import { nightshiftSpaceGate } from './lib/assert_nightshift_space';
 import {
   createSourceKnowledgeStateClient,
   sourceKnowledgeStateSavedObjectType,
@@ -61,7 +65,9 @@ import { EbtTelemetryService } from './lib/telemetry/ebt';
 import {
   getDetectionSnapshotKnowledgeCounts,
   getSlackSnapshotCounts,
+  getSpaceSettingsSnapshot,
 } from './lib/telemetry/detection_snapshot_contributor';
+import { createMaintenanceStateStore } from './lib/maintenance/state_store';
 import { significantEventsRouteRepository } from './routes';
 import type {
   GetScopedClients,
@@ -195,6 +201,7 @@ export class SignificantEventsPlugin implements Plugin<
       AbortSignal,
       Promise<Partial<Awaited<ReturnType<typeof getSlackSnapshotCounts>>>>
     >();
+    const maintenanceStateStore = createMaintenanceStateStore(this.server);
     plugins.nightshiftInvestigations?.registerDetectionSnapshotContributor(
       async ({ spaceId, request, signal }) => {
         const readSlackCountsOncePerRun = () => {
@@ -211,7 +218,7 @@ export class SignificantEventsPlugin implements Plugin<
           return counts;
         };
         const [coreStart, pluginsStart] = await core.getStartServices();
-        const [knowledgeCounts, slackCounts] = await Promise.all([
+        const [knowledgeCounts, slackCounts, spaceSettings] = await Promise.all([
           getDetectionSnapshotKnowledgeCounts({
             signal,
             esClient: coreStart.elasticsearch.client.asInternalUser,
@@ -223,8 +230,19 @@ export class SignificantEventsPlugin implements Plugin<
             logger: this.logger.get('knowledge_indicators'),
           }),
           readSlackCountsOncePerRun(),
+          getSpaceSettingsSnapshot({
+            uiSettingsClient: coreStart.uiSettings.asScopedToClient(
+              coreStart.savedObjects.getUnsafeInternalClient().asScopedToNamespace(spaceId)
+            ),
+            readState: maintenanceStateStore.readState,
+            spaceId: asSpaceId(spaceId),
+          }).catch((error: Error) => {
+            if (signal.aborted) throw error;
+            this.logger.warn(`Failed to read the space settings snapshot: ${error.message}`);
+            return {};
+          }),
         ]);
-        return { ...knowledgeCounts, ...slackCounts };
+        return { ...knowledgeCounts, ...slackCounts, ...spaceSettings };
       }
     );
 
@@ -728,6 +746,9 @@ export class SignificantEventsPlugin implements Plugin<
     core: CoreStart,
     plugins: SignificantEventsPluginStartDependencies
   ): SignificantEventsServerStart {
+    nightshiftSpaceGate.followMultiSpaceFlag(
+      core.featureFlags.getBooleanValue$(NIGHTSHIFT_MULTI_SPACE_ENABLED_FLAG, false)
+    );
     if (this.server) {
       this.server.core = core;
       this.server.isServerless = this.server.cloud?.isServerlessEnabled ?? false;
@@ -886,21 +907,26 @@ export class SignificantEventsPlugin implements Plugin<
 
     const { knowledgeIndicatorService } = this;
 
-    return {
-      getKnowledgeIndicatorReader: ({ spaceId }) => {
-        if (!knowledgeIndicatorService) {
-          throw new Error('Knowledge indicators are read only after the plugin is set up');
-        }
+    const getIndicatorReader = (spaceId: SpaceId) => {
+      if (!knowledgeIndicatorService) {
+        throw new Error('Knowledge indicators are read only after the plugin is set up');
+      }
+      // The data stream is read as the internal user, filtered by the space, as the plugin's own
+      // knowledge indicator client does.
+      return knowledgeIndicatorService.getReader({
+        esClient: core.elasticsearch.client.asInternalUser,
+        space: spaceId,
+      });
+    };
 
-        return createKnowledgeIndicatorReader({
-          // The data stream is read as the internal user, filtered by the space, as the plugin's
-          // own knowledge indicator client does.
-          indicatorReader: knowledgeIndicatorService.getReader({
-            esClient: core.elasticsearch.client.asInternalUser,
-            space: spaceId,
-          }),
-        });
-      },
+    return {
+      getKnowledgeIndicatorReader: ({ spaceId }) =>
+        createKnowledgeIndicatorReader({ indicatorReader: getIndicatorReader(spaceId) }),
+      getTopologySnapshotReader: ({ spaceId }) =>
+        new TopologySnapshotClient({
+          reader: getIndicatorReader(spaceId),
+          logger: this.logger.get('topology'),
+        }),
     };
   }
 

@@ -144,7 +144,16 @@ export const PresentationPanelError = ({ api, error }: PresentationPanelErrorPro
     };
   }, [api]);
 
-  const panelMessageProps = resolvePanelMessage(error);
+  const panelMessageProps = resolvePanelMessage(error, {
+    editAction:
+      isEditable && label && handleErrorClick
+        ? {
+            label,
+            'aria-label': ariaLabel,
+            onClick: handleErrorClick,
+          }
+        : undefined,
+  });
   const searchErrorDisplay = renderSearchError(error);
 
   const actions = searchErrorDisplay?.actions ?? [];

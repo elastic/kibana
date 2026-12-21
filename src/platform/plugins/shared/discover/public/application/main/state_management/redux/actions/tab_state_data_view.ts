@@ -75,7 +75,10 @@ export const setDataSource: InternalStateThunkActionCreator<
     }
   };
 
-/** Publishes the fetched ES|QL source as the tab's source when its empty columns differ from the current one's. */
+/**
+ * Publishes the fetched ES|QL source as the tab's source when its empty columns differ from the
+ * current one's, or when the current one has no columns (its schema lookup failed).
+ */
 export const publishFetchedEsqlSource: InternalStateThunkActionCreator<
   [TabActionPayload<{ dataSource: DataSource }>]
 > =
@@ -93,7 +96,13 @@ export const publishFetchedEsqlSource: InternalStateThunkActionCreator<
       return;
     }
 
-    if (isEqual(dataSource.getEmptyColumnNames(), currentSource.getEmptyColumnNames())) {
+    const isMissingColumns =
+      currentSource.resultColumns.length === 0 && dataSource.resultColumns.length > 0;
+
+    if (
+      !isMissingColumns &&
+      isEqual(dataSource.getEmptyColumnNames(), currentSource.getEmptyColumnNames())
+    ) {
       return;
     }
 

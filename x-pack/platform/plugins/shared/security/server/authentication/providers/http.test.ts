@@ -600,7 +600,7 @@ describe('HTTPAuthenticationProvider', () => {
         .fn()
         .mockResolvedValueOnce({ token: 'essu_service_account_initial' })
         .mockResolvedValueOnce({ token: 'essu_service_account_replacement' });
-      const registry = new ServiceAccountFakeRequests(logger, mintToken, 600_000);
+      const registry = new ServiceAccountFakeRequests(logger, mintToken, 600_000, 'uiam');
       const fakeRequest = await registry.create({ serviceAccountId: 'service-account' });
       const scopedClient = elasticsearchServiceMock.createScopedClusterClient();
       scopedClient.asCurrentUser.security.authenticate.mockResponse(mockAuthenticatedUser());

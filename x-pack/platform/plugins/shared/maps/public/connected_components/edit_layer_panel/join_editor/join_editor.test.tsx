@@ -25,11 +25,11 @@ class MockLayer {
 const defaultProps = {
   joins: [
     {
-      leftField: 'iso2',
+      left_field: 'iso2',
       right: {
         id: '673ff994-fc75-4c67-909b-69fcb0e1060e',
         term: 'geo.src',
-        indexPatternId: 'abcde',
+        index_pattern_id: 'abcde',
         metrics: [
           {
             type: 'count',
