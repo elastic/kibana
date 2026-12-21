@@ -174,6 +174,57 @@ describe('errorLogsGenerator', () => {
     });
   });
 
+  it.each([
+    { name: 'skips details at 80% with five samples', top: 80, last: 'crash', details: false },
+    { name: 'checks details above 80%', top: 81, last: 'crash', details: true },
+    {
+      name: 'checks details after deduplication leaves four samples',
+      top: 80,
+      last: 'timeout',
+      details: true,
+    },
+  ])('$name', async ({ top, last, details }) => {
+    const ts = '1970-01-01T00:00:00.150Z';
+    query
+      .mockResolvedValueOnce(schema('message', 'exception.message'))
+      .mockResolvedValueOnce(count(100))
+      .mockResolvedValueOnce(
+        patterns([
+          [top, 'failed', 'failed', ts],
+          [5, 'denied', 'denied', ts],
+          [5, 'timeout', 'timeout', ts],
+          [5, 'disconnected', 'disconnected', ts],
+          [100 - top - 15, last, 'crash', ts],
+        ])
+      );
+    if (details) {
+      query.mockResolvedValueOnce(count(0));
+    }
+    query.mockResolvedValueOnce(response(['_id', '_source'], []));
+    getSampleDocumentsEsqlMock.mockResolvedValueOnce({ hits: [], total: 0 });
+
+    await errorLogsGenerator.generate(options);
+    expect(
+      query.mock.calls.some(([{ query: esql }]) =>
+        esql.includes('WHERE exception.message IS NOT NULL')
+      )
+    ).toBe(details);
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
+
+  it('samples exceptions without a log body', async () => {
+    const ts = '1970-01-01T00:00:00.150Z';
+    const doc = { 'attributes.exception.message': 'disk full' };
+    query
+      .mockResolvedValueOnce(schema('attributes.exception.message'))
+      .mockResolvedValueOnce(count(1))
+      .mockResolvedValueOnce(patterns([[1, 'disk full', 'disk full', ts]]))
+      .mockResolvedValueOnce(response(['_id', '_source'], [['id', doc]]));
+    getSampleDocumentsEsqlMock.mockResolvedValueOnce({ hits: [], total: 0 });
+
+    expect(await errorLogsGenerator.generate(options)).toEqual({ samples: [doc] });
+  });
+
   it('keeps distinct exceptions behind a shared log and error message', async () => {
     const ts = '1970-01-01T00:00:00.150Z';
     const fields = [
@@ -187,11 +238,13 @@ describe('errorLogsGenerator', () => {
       columns: fields.map(([name, type]) => ({ name, type })),
       values: [],
     });
-    for (const [, , total] of fields) {
-      query.mockResolvedValueOnce(count(total));
-    }
-    for (const [, , total, sample] of fields) {
-      query.mockResolvedValueOnce(patterns([[total, sample, sample, ts]]));
+    for (const stage of [fields.slice(0, 1), fields.slice(1)]) {
+      for (const [, , total] of stage) {
+        query.mockResolvedValueOnce(count(total));
+      }
+      for (const [, , total, sample] of stage) {
+        query.mockResolvedValueOnce(patterns([[total, sample, sample, ts]]));
+      }
     }
     const documents = [
       { message: 'failed', 'error.message': 'request failed', 'exception.message': 'disk full' },

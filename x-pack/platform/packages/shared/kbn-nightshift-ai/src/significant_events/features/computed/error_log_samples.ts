@@ -33,6 +33,14 @@ export const ERROR_DETAIL_FIELDS = [
 type MessageField = (typeof LOG_MESSAGE_FIELDS)[number] | (typeof ERROR_DETAIL_FIELDS)[number];
 type Representative = TimestampedSampleRow & { field: MessageField };
 
+const DOMINANT_BODY_FRACTION = 0.8;
+
+function selectRepresentatives(candidates: Representative[], size: number): Representative[] {
+  const ranked = orderBy(candidates, ['count', 'pattern', 'sample'], ['desc', 'asc', 'asc']);
+  // One document can represent multiple patterns across fields or array values.
+  return uniqBy(uniqBy(ranked, 'pattern'), 'sample').slice(0, size * 2);
+}
+
 export async function getErrorLogSamples({
   target: { samplingSource: index },
   start,
@@ -55,39 +63,45 @@ export async function getErrorLogSamples({
     signal,
   });
   const types = new Map(columns.map(({ name, type }) => [name, type]));
-  const fields = [
-    ...LOG_MESSAGE_FIELDS.filter((field) => types.get(field) === 'text'),
-    ...ERROR_DETAIL_FIELDS.filter((field) => {
-      const type = types.get(field);
-      return type === 'text' || type === 'keyword';
-    }),
-  ];
-  if (!fields.length) return [];
+  const bodyFields = LOG_MESSAGE_FIELDS.filter((field) => types.get(field) === 'text');
+  const detailFields = ERROR_DETAIL_FIELDS.filter((field) => {
+    const type = types.get(field);
+    return type === 'text' || type === 'keyword';
+  });
+  if (!bodyFields.length && !detailFields.length) return [];
 
   const esClient = createTracedEsClient({ client, logger, abortSignal: signal, plugin: 'streams' });
-  const indices = [index];
-  const candidates = await Promise.all(
-    fields.map(async (field) => {
-      // A filtered COUNT inside STATS loads the field for every error; WHERE pushes it down.
-      const { values } = await esClient.esql<{ total: number }>('error_logs_count', {
-        query: buildCountQuery({ index, start, end, kql, populatedField: field }),
-      });
-      const rows = await categorizeTopPatterns({
-        esClient,
-        indices,
-        start,
-        end,
-        kql,
-        field,
-        size,
-        total: values[0]?.[0] ?? 0,
-      });
-      return rows.map((row) => ({ ...row, field }));
-    })
+  const categorize = async (field: MessageField) => {
+    // A filtered COUNT inside STATS loads the field for every error; WHERE pushes it down.
+    const { values } = await esClient.esql<{ total: number }>('error_logs_count', {
+      query: buildCountQuery({ index, start, end, kql, populatedField: field }),
+    });
+    const total = values[0]?.[0] ?? 0;
+    const rows = await categorizeTopPatterns({
+      esClient,
+      indices: [index],
+      start,
+      end,
+      kql,
+      field,
+      size,
+      total,
+    });
+    return { total, rows: rows.map((row) => ({ ...row, field })) };
+  };
+
+  const bodies = await Promise.all(bodyFields.map(categorize));
+  const candidates = bodies.flatMap(({ rows }) => rows);
+  let selected = selectRepresentatives(candidates, size);
+  // A dominant generic body can hide distinct failures even when the tail fills every slot.
+  const hasDominantBody = bodies.some(({ total, rows }) =>
+    rows.some(({ count }) => count > total * DOMINANT_BODY_FRACTION)
   );
-  const ranked = orderBy(candidates.flat(), ['count', 'pattern', 'sample'], ['desc', 'asc', 'asc']);
-  // One document can represent multiple patterns across fields or array values.
-  const selected = uniqBy(uniqBy(ranked, 'pattern'), 'sample').slice(0, size * 2);
+  if (detailFields.length && (selected.length < size || hasDominantBody)) {
+    signal.throwIfAborted();
+    const details = await Promise.all(detailFields.map(categorize));
+    selected = selectRepresentatives([...candidates, ...details.flatMap(({ rows }) => rows)], size);
+  }
   if (!selected.length) return [];
 
   const query = buildRepresentativeQuery({ index, start, end, kql, columns, selected });
