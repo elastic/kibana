@@ -92,6 +92,16 @@ export const bulkCreateAlertNotes = async ({
     tooManyUnassignedNotesError()
   );
 
+  const noteBytesByText = new Map<string, number>();
+  const getNoteBytes = (note: string): number => {
+    let bytes = noteBytesByText.get(note);
+    if (bytes === undefined) {
+      bytes = Buffer.byteLength(JSON.stringify(note));
+      noteBytesByText.set(note, bytes);
+    }
+    return bytes;
+  };
+
   const pendingNotes = [...noteByAlertId]
     .filter(([alertId]) => !alertIdsAtLimit.has(alertId))
     .map(([alertId, note]): PendingNote => {
@@ -101,7 +111,9 @@ export const bulkCreateAlertNotes = async ({
           pickSavedNote(null, { eventId: alertId, note, timelineId: '' }, request.user)
         ),
       };
-      return { alertId, object, bytes: Buffer.byteLength(JSON.stringify(object)) };
+      const objectWithoutNote = { ...object, attributes: { ...object.attributes, note: '' } };
+      const bytes = Buffer.byteLength(JSON.stringify(objectWithoutNote)) + getNoteBytes(note);
+      return { alertId, object, bytes };
     });
 
   const batches = batchPendingNotes(pendingNotes);
