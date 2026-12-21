@@ -16,7 +16,13 @@ import type { RecursiveReadonly } from '@kbn/utility-types';
 import type { SpaceId } from '@kbn/core-spaces-common';
 import type { HttpProtocol } from '../http_contract';
 import type { IKibanaSocket } from './socket';
-import type { RouteMethod, RouteConfigOptions, RouteSecurity, RouteDeprecationInfo } from './route';
+import type {
+  RouteMethod,
+  RouteConfigOptions,
+  RouteSecurity,
+  RouteDeprecationInfo,
+  RouteCsp,
+} from './route';
 import type { Headers } from './headers';
 import type { RequestTiming, TimingEvent } from './timing';
 
@@ -37,6 +43,7 @@ export interface KibanaRouteOptions extends RouteOptionsApp {
   excludeFromRateLimiter?: boolean;
   httpResponseLogLevel?: 'info';
   httpResponseLogRedact?: boolean;
+  csp?: RouteCsp;
 }
 
 /**

@@ -661,6 +661,9 @@ describe('restrictInternal post-auth handler', () => {
 describe('customHeaders pre-response handler', () => {
   let toolkit: ToolkitMock;
 
+  const requestWithCsp = (csp: NonNullable<KibanaRouteOptions['csp']>) =>
+    forgeRequest({ kibanaRouteOptions: { xsrfRequired: true, access: 'public', csp } });
+
   beforeEach(() => {
     toolkit = createToolkit();
   });
@@ -755,6 +758,151 @@ describe('customHeaders pre-response handler', () => {
         headerA: 'value-A',
         headerB: 'value-B',
       },
+    });
+  });
+
+  it('enforces narrower route directives alongside the global policy', () => {
+    const globalPolicy =
+      "default-src 'self'; form-action 'report-sample' 'self'; script-src 'self' https://cdn.example";
+    const config = createConfig({
+      csp: {
+        header: globalPolicy,
+        reportOnlyHeader: '',
+        disableEmbedding: false,
+      } as HttpConfig['csp'],
+    });
+    const handler = createCustomHeadersPreResponseHandler(config);
+
+    handler(
+      requestWithCsp({ 'form-action': ["'self'"], 'script-src': ["'self'"] }),
+      {} as OnPreResponseInfo,
+      toolkit
+    );
+
+    expect(toolkit.next).toHaveBeenCalledWith({
+      headers: expect.objectContaining({
+        'Content-Security-Policy': `${globalPolicy}, form-action 'self'; script-src 'self'`,
+      }),
+    });
+  });
+
+  it('rejects a route source that the global policy does not allow', () => {
+    const config = createConfig({
+      csp: {
+        header: "default-src 'self'",
+        reportOnlyHeader: '',
+        disableEmbedding: false,
+      } as HttpConfig['csp'],
+    });
+    const handler = createCustomHeadersPreResponseHandler(config);
+
+    expect(() =>
+      handler(
+        requestWithCsp({ 'script-src': ['https://example.com'] }),
+        {} as OnPreResponseInfo,
+        toolkit
+      )
+    ).toThrow('Route CSP directive [script-src] cannot add sources to the global policy');
+  });
+
+  it('checks worker sources against their global fallback', () => {
+    const config = createConfig({
+      csp: {
+        header: "script-src 'self'",
+        reportOnlyHeader: '',
+        disableEmbedding: false,
+      } as HttpConfig['csp'],
+    });
+    const handler = createCustomHeadersPreResponseHandler(config);
+
+    expect(() =>
+      handler(
+        requestWithCsp({ 'worker-src': ['https://example.com'] }),
+        {} as OnPreResponseInfo,
+        toolkit
+      )
+    ).toThrow('Route CSP directive [worker-src] cannot add sources to the global policy');
+  });
+
+  it('rejects an invalid framing source before replacing the global directive', () => {
+    const config = createConfig({
+      csp: {
+        header: "frame-ancestors 'self'",
+        reportOnlyHeader: '',
+        disableEmbedding: false,
+      } as HttpConfig['csp'],
+    });
+    const handler = createCustomHeadersPreResponseHandler(config);
+
+    expect(() =>
+      handler(requestWithCsp({ 'frame-ancestors': ["'none"] }), {} as OnPreResponseInfo, toolkit)
+    ).toThrow("Route CSP directive [frame-ancestors] requires 'none', 'self', or an HTTP origin");
+  });
+
+  it("sets X-Frame-Options DENY for a route with frame-ancestors 'none'", () => {
+    const config = createConfig({
+      csp: {
+        header: "default-src 'self'; frame-ancestors 'self'",
+        reportOnlyHeader: '',
+        disableEmbedding: false,
+      } as HttpConfig['csp'],
+    });
+    const handler = createCustomHeadersPreResponseHandler(config);
+
+    handler(requestWithCsp({ 'frame-ancestors': ["'none'"] }), {} as OnPreResponseInfo, toolkit);
+
+    expect(toolkit.next).toHaveBeenCalledWith({
+      headers: expect.objectContaining({
+        'Content-Security-Policy': "default-src 'self', frame-ancestors 'none'",
+        'X-Frame-Options': 'DENY',
+      }),
+    });
+  });
+
+  it('retains the global embedding restriction when a route allows other origins', () => {
+    const config = createConfig({
+      securityResponseHeaders: { 'X-Frame-Options': 'SAMEORIGIN' },
+      csp: {
+        header: "default-src 'self'; frame-ancestors 'self'",
+        reportOnlyHeader: '',
+        disableEmbedding: true,
+      } as HttpConfig['csp'],
+    });
+    const handler = createCustomHeadersPreResponseHandler(config);
+
+    handler(
+      requestWithCsp({ 'frame-ancestors': ['https://example.com'] }),
+      {} as OnPreResponseInfo,
+      toolkit
+    );
+
+    expect(toolkit.next).toHaveBeenCalledWith({
+      headers: expect.objectContaining({
+        'Content-Security-Policy':
+          "default-src 'self'; frame-ancestors 'self', frame-ancestors https://example.com",
+        'X-Frame-Options': 'SAMEORIGIN',
+      }),
+    });
+  });
+
+  it('uses DENY when a route forbids framing and embedding is disabled globally', () => {
+    const config = createConfig({
+      securityResponseHeaders: { 'X-Frame-Options': 'SAMEORIGIN' },
+      csp: {
+        header: "frame-ancestors 'self'",
+        reportOnlyHeader: '',
+        disableEmbedding: true,
+      } as HttpConfig['csp'],
+    });
+    const handler = createCustomHeadersPreResponseHandler(config);
+
+    handler(requestWithCsp({ 'frame-ancestors': ["'none'"] }), {} as OnPreResponseInfo, toolkit);
+
+    expect(toolkit.next).toHaveBeenCalledWith({
+      headers: expect.objectContaining({
+        'Content-Security-Policy': "frame-ancestors 'self', frame-ancestors 'none'",
+        'X-Frame-Options': 'DENY',
+      }),
     });
   });
 });

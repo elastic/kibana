@@ -486,9 +486,11 @@ export class CoreKibanaRequest<
 
     const excludeFromRateLimiter = this.isExcludedFromRateLimiter(request);
     const httpResponseLogLevel = this.getHttpResponseLogLevel(request);
+    const csp = ((request.route?.settings as RouteOptions)?.app as KibanaRouteOptions)?.csp;
     const options = {
       ...(excludeFromRateLimiter != null ? { excludeFromRateLimiter } : undefined),
       ...(httpResponseLogLevel != null ? { httpResponseLogLevel } : undefined),
+      ...(csp != null ? { csp } : undefined),
       authRequired: this.getAuthRequired(request),
       // TypeScript note: Casting to `RouterOptions` to fix the following error:
       //

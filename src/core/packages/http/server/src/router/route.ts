@@ -139,6 +139,30 @@ export interface RouteConfigOptionsBody {
  */
 export type RouteAccess = 'public' | 'internal';
 
+/** CSP source directives that a route may restrict. */
+export type RouteCspDirective =
+  | 'child-src'
+  | 'connect-src'
+  | 'default-src'
+  | 'font-src'
+  | 'form-action'
+  | 'frame-ancestors'
+  | 'frame-src'
+  | 'img-src'
+  | 'manifest-src'
+  | 'media-src'
+  | 'object-src'
+  | 'prefetch-src'
+  | 'script-src'
+  | 'script-src-attr'
+  | 'script-src-elem'
+  | 'style-src'
+  | 'style-src-attr'
+  | 'style-src-elem'
+  | 'worker-src';
+
+export type RouteCsp = Readonly<Partial<Record<RouteCspDirective, readonly string[]>>>;
+
 export type Privilege = string;
 
 /**
@@ -559,6 +583,14 @@ export interface RouteConfigOptions<Method extends RouteMethod> {
    * @default false
    */
   httpResponseLogRedact?: boolean;
+
+  /**
+   * Restricts the global Content-Security-Policy for this route. Source values
+   * must be allowed by the global policy, except for frame-ancestors, which
+   * replaces the global value unless embedding is disabled globally. Frame
+   * ancestors accept 'none', 'self', or exact HTTP(S) origins.
+   */
+  csp?: RouteCsp;
 
   /**
    * Based on the the ES API specification (see https://github.com/elastic/elasticsearch-specification)
