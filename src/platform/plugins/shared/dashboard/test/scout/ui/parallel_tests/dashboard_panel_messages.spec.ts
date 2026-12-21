@@ -94,6 +94,13 @@ const PANEL_MESSAGE_CASES: readonly PanelMessageCase[] = [
     messageTestSubj: 'dataSourceNotFoundMessage',
     expectedTexts: ['Data source not found', 'logstash-scout-missing'],
   },
+  {
+    state: 'an ES|QL panel whose remote cluster is not set up',
+    panelTitle: 'Missing remote cluster',
+    createPanel: esqlMetricPanel('FROM scout_missing_remote:logs | STATS count = COUNT(*)'),
+    messageTestSubj: 'remoteClusterNotFoundMessage',
+    expectedTexts: ['Remote cluster not found', 'scout_missing_remote'],
+  },
 ];
 
 // Local only: MKI runs with cross-project search, where Elasticsearch names only the first
