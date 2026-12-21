@@ -109,10 +109,10 @@ describe('mobileSessionSummaryQuery', () => {
 
   it('reads the foreground and background states of each SDK from its lifecycle events', () => {
     expect(query).toContain(
-      'is_foreground_lifecycle = event == "device.app.lifecycle" AND COALESCE(TO_STRING(attributes.ios.app.state) IN ("active", "inactive", "foreground") OR TO_STRING(attributes.android.app.state) IN ("created", "foreground"), false)'
+      'is_foreground_lifecycle = event == "device.app.lifecycle" AND (TO_STRING(attributes.ios.app.state) IN ("active", "inactive", "foreground") OR TO_STRING(attributes.android.app.state) IN ("created", "foreground"))'
     );
     expect(query).toContain(
-      'is_background_lifecycle = event == "device.app.lifecycle" AND COALESCE(TO_STRING(attributes.ios.app.state) IN ("background", "terminate") OR TO_STRING(attributes.android.app.state) IN ("background"), false)'
+      'is_background_lifecycle = event == "device.app.lifecycle" AND (TO_STRING(attributes.ios.app.state) IN ("background", "terminate") OR TO_STRING(attributes.android.app.state) IN ("background"))'
     );
   });
 
@@ -229,10 +229,10 @@ describe('mobileSessionSummaryQuery', () => {
 
   it('reads the release and OS version of an EDOT iOS report from the report, before ranking', () => {
     expect(query).toMatch(
-      /\| EVAL resource\.attributes\.service\.version = COALESCE\(CASE\([^\n]*Incident Identifier:[^\n]*, resource\.attributes\.service\.version\),/
+      /\| EVAL resource\.attributes\.service\.version = CASE\(CASE\([^\n]*Incident Identifier:[^\n]*, resource\.attributes\.service\.version\),/
     );
     expect(query).toMatch(
-      /resource\.attributes\.os\.version = COALESCE\(CASE\([^\n]*OS Version:[^\n]*, resource\.attributes\.os\.version\)\n\| EVAL event = /
+      /resource\.attributes\.os\.version = CASE\(CASE\([^\n]*OS Version:[^\n]*, resource\.attributes\.os\.version\)\n\| EVAL event = /
     );
   });
 
