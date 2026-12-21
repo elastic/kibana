@@ -394,12 +394,12 @@ describe('validateMatchesWithinBudget', () => {
     });
   });
 
-  it('logs one warning per failed call with the technique and the error, cutting a long message', async () => {
+  it('logs one warning per failed call with the technique and the error kind, never the error message', async () => {
     const settled = await validateMatchesWithinBudget({
       matches: [match('T1059'), match('T1105')],
       validate: async ({ technique }) => {
-        if (technique.id === 'T1059') throw new TypeError('synthetic model failure');
-        throw new Error(`long failure ${'x'.repeat(1_000)}`);
+        if (technique.id === 'T1059') throw new TypeError(`model said: ${REASON}`);
+        throw new Error(`could not parse ${REASON} ${'x'.repeat(1_000)}`);
       },
       logger,
     });
@@ -410,10 +410,8 @@ describe('validateMatchesWithinBudget', () => {
     }).toEqual({
       outcomes: { check_failed: 2 },
       warned: [
-        '[hunt:validate] T1059: the model call failed (TypeError: synthetic model failure); recorded check_failed.',
-        `[hunt:validate] T1105: the model call failed (Error: long failure ${'x'.repeat(
-          187
-        )}...); recorded check_failed.`,
+        '[hunt:validate] T1059: the model call failed (TypeError); recorded check_failed.',
+        '[hunt:validate] T1105: the model call failed (Error); recorded check_failed.',
       ],
     });
   });

@@ -25,17 +25,10 @@ export const MATCH_VALIDATION_FEATURE_FLAG = 'alertzero.hunt.matchValidation.ena
 const HUNT_BUDGET_MS = 60_000;
 const MIN_CALL_MS = 5_000;
 const MAX_CALLS_IN_FLIGHT = 3;
-const LOGGED_ERROR_MESSAGE_MAX = 200;
 const FIELDS_LEFT_OUT_OF_PROMPT: ReadonlySet<string> = new Set(['_id', '_index']);
 
-const describeError = (error: unknown): string => {
-  const { name, message } = error instanceof Error ? error : { name: typeof error, message: '' };
-  const cut =
-    message.length > LOGGED_ERROR_MESSAGE_MAX
-      ? `${message.slice(0, LOGGED_ERROR_MESSAGE_MAX)}...`
-      : message;
-  return cut ? `${name}: ${cut}` : name;
-};
+const describeError = (error: unknown): string =>
+  error instanceof Error ? error.name : typeof error;
 
 export interface MatchToValidate {
   techniqueId: string;
