@@ -8,6 +8,7 @@
 import { REPLAY_RULES } from './packs/replay_rules';
 import {
   assertNotTruncated,
+  assertOriginalsAttributed,
   blockTimesOf,
   cloneScript,
   ORIGINAL_HOST,
@@ -131,5 +132,44 @@ describe('assertNotTruncated', () => {
         'rule-a'
       )
     ).toThrow('rule rule-a produced 10001 preview alerts but only 10000 could be read');
+  });
+});
+
+describe('assertOriginalsAttributed', () => {
+  const original = (extra: Record<string, unknown> = {}) => ({
+    'host.name': ORIGINAL_HOST,
+    ...extra,
+  });
+
+  it('passes when an original alert carries its episode token', () => {
+    expect(() =>
+      assertOriginalsAttributed([original({ 'labels.episode_token': 'ep1' })], 'rule-a')
+    ).not.toThrow();
+  });
+
+  it('passes when the rule did not fire on any original, which is reported elsewhere as no attack', () => {
+    expect(() =>
+      assertOriginalsAttributed([{ 'host.name': REPLAY_VARIANTS[0].host }], 'rule-a')
+    ).not.toThrow();
+  });
+
+  it('fails when originals fired but none can be attributed, instead of returning an empty corpus', () => {
+    expect(() =>
+      assertOriginalsAttributed(
+        [original(), { 'host.name': REPLAY_VARIANTS[0].host, 'labels.episode_token': 'ep1' }],
+        'rule-a'
+      )
+    ).toThrow(
+      'rule rule-a fired on 1 original episode alerts but none carries labels.episode_token'
+    );
+  });
+
+  it('ignores building blocks, which carry no episode of their own', () => {
+    expect(() =>
+      assertOriginalsAttributed(
+        [original({ 'kibana.alert.building_block_type': 'default' })],
+        'rule-a'
+      )
+    ).not.toThrow();
   });
 });

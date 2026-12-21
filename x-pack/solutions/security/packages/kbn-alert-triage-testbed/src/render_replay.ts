@@ -155,6 +155,22 @@ export const pickAlerts = (alerts: AlertRef[]): AlertRef[] => {
     : [ordered[0], ordered[ordered.length - 1]];
 };
 
+export const assertOriginalsAttributed = (
+  sources: Array<Record<string, unknown>>,
+  ruleId: string
+): void => {
+  const originals = sources.filter(
+    (source) =>
+      textOf(source, 'host.name') === ORIGINAL_HOST &&
+      !textOf(source, 'kibana.alert.building_block_type')
+  );
+  if (originals.length && !originals.some((source) => textOf(source, 'labels.episode_token'))) {
+    throw new Error(
+      `rule ${ruleId} fired on ${originals.length} original episode alerts but none carries labels.episode_token, so no attack scenario can be attributed and the clones would be dropped`
+    );
+  }
+};
+
 export const assertNotTruncated = (response: Record<string, unknown>, ruleId: string): void => {
   const { hits } = response as { hits?: { total?: { value?: number }; hits?: unknown[] } };
   const total = hits?.total?.value ?? 0;
@@ -239,6 +255,10 @@ export const renderReplay = async (
     });
     assertNotTruncated(response, pin.ruleId);
     const hits = hitsOf(response);
+    assertOriginalsAttributed(
+      hits.map((hit) => hit._source),
+      pin.ruleId
+    );
     const blockTimes = blockTimesOf(hits.map((hit) => hit._source));
     const groups = new Map<string, AlertRef[]>();
     for (const hit of hits.filter(
