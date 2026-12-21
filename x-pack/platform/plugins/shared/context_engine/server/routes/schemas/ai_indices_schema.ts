@@ -546,7 +546,9 @@ export const queryAiIndicesBodySchema = schema.object({
           Object.keys(params).length > MAX_AI_INDEX_QUERY_PARAMS
             ? `must not have more than ${MAX_AI_INDEX_QUERY_PARAMS} entries`
             : undefined,
-        meta: { description: 'Values for `?name` placeholders in the query.' },
+        meta: {
+          description: `Values for \`?name\` placeholders in the query. At most ${MAX_AI_INDEX_QUERY_PARAMS} entries, with keys of up to ${MAX_AI_INDEX_QUERY_PARAM_KEY_LENGTH} characters and string values of up to ${MAX_AI_INDEX_QUERY_PARAM_VALUE_LENGTH} characters.`,
+        },
       }
     )
   ),

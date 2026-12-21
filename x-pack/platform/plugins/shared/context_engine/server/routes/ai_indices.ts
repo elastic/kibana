@@ -24,6 +24,8 @@ import {
   AI_INDEX_API_VERSION,
   AI_INDEX_INTERNAL_API_VERSION,
   MAX_AI_INDEX_DESCRIBE_FIELDS,
+  MAX_AI_INDEX_DESCRIBE_TAG_COUNTS,
+  MAX_AI_INDEX_DESCRIBE_TYPE_COUNTS,
   MAX_AI_INDEX_QUERY_LIMIT,
   MAX_AI_INDICES,
   AI_INDEX_BY_ID_PATH,
@@ -708,7 +710,7 @@ export const registerAiIndexRoutes = ({
       access: 'public',
       summary: 'Describe an AI Index',
       description: [
-        `Returns a free-form text context block for an agent. The block describes the AI Index and its ES|QL target. It also includes up to ${MAX_AI_INDEX_DESCRIBE_FIELDS} fields exposed by the backing indices, identifies which fields are semantic, provides knowledge item type and tag counts for the current space, and includes example ES|QL queries.`,
+        `Returns a free-form text context block for an agent. The block describes the AI Index and its ES|QL target. It also includes up to ${MAX_AI_INDEX_DESCRIBE_FIELDS} fields exposed by the backing indices, identifies which fields are semantic, provides counts for the top ${MAX_AI_INDEX_DESCRIBE_TYPE_COUNTS} knowledge item types and top ${MAX_AI_INDEX_DESCRIBE_TAG_COUNTS} tags in the current space, and includes example ES|QL queries. The counts include only active, unexpired knowledge items. A field with different types across the backing indices has the type \`conflict\`.`,
         'The API reads data as the current user. Elasticsearch index privileges limit which indices the current user can access. A caller who cannot read the backing indices gets a 403 response. When `user_id` is given, the counts are limited to documents with that `user_id` or no `user_id`.',
         'The space comes from the request URL (`/s/{spaceId}/…`) or defaults to the default space. It cannot be specified in any other way.',
         CONTEXT_ENGINE_DISABLED_NOTE,
