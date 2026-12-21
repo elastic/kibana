@@ -66,3 +66,38 @@ export const webExperienceRating = (
     failedRequestCount >= 1;
   return isTolerating ? 'tolerating' : 'good';
 };
+
+export interface MobileRatingInputs {
+  nativeCrashCount: number;
+  perceivedAnrCount: number;
+  hangCount: number;
+  exceptionCount: number;
+  failedRequestCount: number;
+  /** The session's average cold start, `null` without one. */
+  coldStartAvgMs: number | null;
+}
+
+/**
+ * The mobile session rating: frustrated on a crash, a perceived ANR or a hang; tolerating on an
+ * exception that is no crash, a failed request or an average cold start above
+ * `MOBILE_TOLERATING_COLD_START_MS`; good otherwise. The Overview counts its frustrated and
+ * tolerating sessions with the same rule in ES|QL (`MOBILE_FRUSTRATED_CONDITION`), and the sessions
+ * list filters with it as a query (`mobileExperienceQuery`): change them together.
+ */
+export const mobileExperienceRating = ({
+  nativeCrashCount,
+  perceivedAnrCount,
+  hangCount,
+  exceptionCount,
+  failedRequestCount,
+  coldStartAvgMs,
+}: MobileRatingInputs): ExperienceRating => {
+  if (nativeCrashCount > 0 || perceivedAnrCount > 0 || hangCount > 0) {
+    return 'frustrated';
+  }
+  const isTolerating =
+    exceptionCount > nativeCrashCount ||
+    failedRequestCount > 0 ||
+    (coldStartAvgMs !== null && coldStartAvgMs > MOBILE_TOLERATING_COLD_START_MS);
+  return isTolerating ? 'tolerating' : 'good';
+};

@@ -10,7 +10,14 @@ import { lazySchema, z } from '@kbn/zod/v4';
 import { FILTER_VALUE_CAP, singleIncludedValue, type FilterValue } from './filter_values';
 import { SESSIONS_LIST_MAX_FACET_LENGTHS } from './sessions';
 
-export const SESSION_FACET_NAMES = ['browser', 'os', 'country', 'appVersion', 'entryPage'] as const;
+export const SESSION_FACET_NAMES = [
+  'browser',
+  'os',
+  'device',
+  'country',
+  'appVersion',
+  'entryPage',
+] as const;
 export type SessionFacetName = (typeof SESSION_FACET_NAMES)[number];
 export type SessionFacetFilters = Partial<Record<SessionFacetName, FilterValue[]>>;
 type SessionFacetQuery = Partial<Record<SessionFacetName | 'facets', string>>;
@@ -38,6 +45,7 @@ const facetsSchema = lazySchema(() =>
     .strictObject({
       browser: facet('browser'),
       os: facet('os'),
+      device: facet('device'),
       country: facet('country'),
       appVersion: facet('appVersion'),
       entryPage: facet('entryPage'),
