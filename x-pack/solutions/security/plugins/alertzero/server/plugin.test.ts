@@ -14,7 +14,7 @@ import {
   TEMPLATE_ID_INVESTIGATION,
 } from '@kbn/alertzero-common';
 import { loggerMock } from '@kbn/logging-mocks';
-import { BehaviorSubject } from 'rxjs';
+import { BehaviorSubject, of } from 'rxjs';
 import type { AlertZeroConfig } from './config';
 import { ALERTZERO_API_PRIVILEGE_READ, ALERTZERO_API_PRIVILEGE_WRITE } from '../common/constants';
 import { AlertZeroPlugin } from './plugin';
@@ -460,6 +460,34 @@ describe('AlertZeroPlugin feature-flag gating', () => {
       await plugin.start(coreStart, {} as never);
 
       expect(routeDependencies().getClusterClient()).toBe(coreStart.elasticsearch.client);
+    });
+
+    it('hands routes the match validation flag, on before start, then following core feature flags until stop', async () => {
+      const plugin = new AlertZeroPlugin(createContext(createConfig({ enabled: true })));
+      setupEnabled(plugin);
+      const coreStart = coreMock.createStart();
+      const flag = new BehaviorSubject(true);
+      coreStart.featureFlags.getBooleanValue$.mockImplementation((key, fallback) =>
+        key === 'alertzero.hunt.matchValidation.enabled' ? flag : of(fallback)
+      );
+      const { isMatchValidationEnabled } = routeDependencies();
+      const seen = [isMatchValidationEnabled()];
+
+      await plugin.start(coreStart, {} as never);
+      flag.next(false);
+      seen.push(isMatchValidationEnabled());
+      flag.next(true);
+      seen.push(isMatchValidationEnabled());
+      plugin.stop();
+      flag.next(false);
+      seen.push(isMatchValidationEnabled());
+
+      expect({
+        seen,
+        fallback: coreStart.featureFlags.getBooleanValue$.mock.calls.find(
+          ([key]) => key === 'alertzero.hunt.matchValidation.enabled'
+        )?.[1],
+      }).toEqual({ seen: [true, false, true, true], fallback: true });
     });
 
     it('grants no agentic investigations or escalations API privileges with the feature', () => {

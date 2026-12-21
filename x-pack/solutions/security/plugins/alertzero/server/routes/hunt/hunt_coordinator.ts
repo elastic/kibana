@@ -76,6 +76,26 @@ const buildUnconfirmedSse = ({
   }
 };
 
+// The model's reason stays on the "Needs review" finding only, out of the behaviors the hunt child hands on.
+const withoutMatchReasons = (result: HuntCoordinatorResult): HuntCoordinatorResult =>
+  result.tier2
+    ? {
+        ...result,
+        tier2: {
+          ...result.tier2,
+          behaviors: result.tier2.behaviors.map((behavior) => {
+            const validation = behavior.unlinked_match?.validation;
+            if (!validation?.reason) return behavior;
+            const { reason: _reason, ...kept } = validation;
+            return {
+              ...behavior,
+              unlinked_match: { ...behavior.unlinked_match, validation: kept },
+            };
+          }),
+        },
+      }
+    : result;
+
 const MAX_LOGGED_NON_ERROR = 500;
 
 /** A thrown non-error, named by type with what it carried, for the server log only. */
@@ -163,7 +183,11 @@ const runHuntCoordinatorJob = async ({
         body = { ...body, unconfirmed_sse: unconfirmedSse };
       }
     }
-    envelope = { ...envelopeBase(runId, reportId), state: 'completed', result: body };
+    envelope = {
+      ...envelopeBase(runId, reportId),
+      state: 'completed',
+      result: withoutMatchReasons(body),
+    };
   } catch (err) {
     // InvalidHuntWindowError is safe to surface; everything else names its kind only.
     const message = isInvalidHuntWindow(err)
@@ -243,6 +267,7 @@ export const registerHuntCoordinatorRoute = ({
   logger,
   getSpaceId,
   getClusterClient,
+  isMatchValidationEnabled,
   isCpsEnabled,
   getHuntServices,
   getAgentBuilderAttachments,
@@ -368,6 +393,7 @@ export const registerHuntCoordinatorRoute = ({
               policySkippedPatterns: policySkipped,
               crossProjectSearch: isCpsEnabled(),
               run_id: runId,
+              validateMatches: isMatchValidationEnabled(),
             },
             attachmentsClient,
             conversationId,

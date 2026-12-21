@@ -90,11 +90,13 @@ const makeDeps = ({
   indexPatterns = UNIVERSE,
   agentBuilderStarted = true,
   cpsEnabled = false,
+  matchValidationEnabled = true,
 }: {
   spaceId?: string;
   indexPatterns?: string[];
   agentBuilderStarted?: boolean;
   cpsEnabled?: boolean;
+  matchValidationEnabled?: boolean;
 } = {}) => {
   const addVersion = jest.fn();
   const router = { versioned: { post: jest.fn().mockReturnValue({ addVersion }) } };
@@ -114,6 +116,7 @@ const makeDeps = ({
     logger,
     getSpaceId: () => spaceId,
     getClusterClient: () => clusterClient,
+    isMatchValidationEnabled: () => matchValidationEnabled,
     isCpsEnabled: () => cpsEnabled,
     getHuntServices: () =>
       ({
@@ -290,6 +293,17 @@ describe('registerHuntCoordinatorRoute', () => {
     expect(paramsOf(0).crossProjectSearch).toBe(false);
     expect(paramsOf(1).crossProjectSearch).toBe(true);
   });
+
+  it.each([true, false])(
+    'tells the coordinator whether to check each match with the model when the flag is %s',
+    async (enabled) => {
+      const { handler, context } = makeDeps({ matchValidationEnabled: enabled });
+
+      await handler(context, requestFor(), httpServerMock.createResponseFactory());
+
+      expect(paramsOf().validateMatches).toBe(enabled);
+    }
+  );
 
   it('reads reports as the internal user and searches as the current user', async () => {
     const { handler, context, scoped, asInternalUser } = makeDeps();
@@ -1031,6 +1045,57 @@ describe('registerHuntCoordinatorRoute', () => {
         impacted: undefined,
       });
     });
+
+    it.each(shapes.filter(([, , unconfirmed]) => unconfirmed.length > 0))(
+      'keeps the model reason on the Needs review finding and strips it from the stored behaviors, on %s',
+      async (_name, result) => {
+        const REASON = 'synthetic-model-reason-sentinel';
+        const withReason: HuntCoordinatorResult = {
+          ...result,
+          tier2: result.tier2 && {
+            ...result.tier2,
+            behaviors: result.tier2.behaviors.map((behavior) =>
+              behavior.unlinked_match
+                ? {
+                    ...behavior,
+                    unlinked_match: {
+                      ...behavior.unlinked_match,
+                      validation: {
+                        outcome: 'suspected',
+                        severity: 'high',
+                        reason_code: 'attack',
+                        verdict: 'needs_more_work',
+                        reason: REASON,
+                      },
+                    },
+                  }
+                : behavior
+            ),
+          },
+        };
+
+        const { stored } = await store(withReason);
+
+        expect({
+          finding: JSON.stringify(stored.unconfirmed_sse).includes(REASON),
+          behaviors: JSON.stringify(stored.tier2?.behaviors).includes(REASON),
+          outcomeKept: stored.tier2?.behaviors
+            .filter(({ unlinked_match: match }) => match !== undefined)
+            .map(({ unlinked_match: match }) => match?.validation),
+        }).toEqual({
+          finding: true,
+          behaviors: false,
+          outcomeKept: [
+            {
+              outcome: 'suspected',
+              severity: 'high',
+              reason_code: 'attack',
+              verdict: 'needs_more_work',
+            },
+          ],
+        });
+      }
+    );
 
     it('stores none for an ad hoc hunt, which has no report to attach to', async () => {
       const [[, matchesOnly]] = shapes;
