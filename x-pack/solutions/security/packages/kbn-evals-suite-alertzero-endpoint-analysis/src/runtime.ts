@@ -168,7 +168,7 @@ export class AlertZeroRuntime {
       body: JSON.stringify({ dismissReason: 'no_reason', rationale: 'AlertZero eval cleanup' }),
     });
   }
-  async cancelAll() {
+  async cancelAll(log: { warning: (message: string) => void }) {
     for (const id of this.executionIds) {
       const execution = await this.read(id);
       if (
@@ -189,8 +189,7 @@ export class AlertZeroRuntime {
         }).catch(async (error: Error) => {
           const after = await this.read(id);
           if (!isTerminalStatus(after.status)) throw error;
-          // eslint-disable-next-line no-console -- best-effort cleanup signal, no logger here
-          console.warn(
+          log.warning(
             `AlertZero eval cleanup: execution ${id} reached terminal state ${after.status} before the cancel landed: ${error.message}`
           );
         });

@@ -140,7 +140,7 @@ describe('AlertZeroRuntime.cancelAll', () => {
     }) as FetchMock;
     const runtime = new AlertZeroRuntime(fetch);
     runtime.executionIds.add('exec-1');
-    await runtime.cancelAll();
+    await runtime.cancelAll({ warning: jest.fn() });
     expect(fetch).toHaveBeenCalledWith(
       '/api/workflows/executions/exec-1/cancel',
       expect.objectContaining({ method: 'POST' })
@@ -148,48 +148,40 @@ describe('AlertZeroRuntime.cancelAll', () => {
   });
 
   it('does not throw when the execution reached a terminal state before the cancel landed', async () => {
-    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
-    try {
-      // Pre-read RUNNING, post-error re-read COMPLETED: the cancel failed only
-      // because the execution finished in between, so the error is tolerated.
-      const fetch = createFetch((path) => {
-        if (path.endsWith('/cancel')) throw new Error('500 Something went wrong');
-        return fetch.mock.calls.filter(([p]) => !p.endsWith('/cancel')).length <= 1
-          ? running
-          : { id: 'exec-1', status: ExecutionStatus.COMPLETED };
-      }) as FetchMock;
-      const runtime = new AlertZeroRuntime(fetch);
-      runtime.executionIds.add('exec-1');
-      await expect(runtime.cancelAll()).resolves.toBeUndefined();
-      expect(warn).toHaveBeenCalledWith(
-        expect.stringContaining('reached terminal state completed')
-      );
-    } finally {
-      warn.mockRestore();
-    }
+    const log = { warning: jest.fn() };
+    // Pre-read RUNNING, post-error re-read COMPLETED: the cancel failed only
+    // because the execution finished in between, so the error is tolerated.
+    const fetch = createFetch((path) => {
+      if (path.endsWith('/cancel')) throw new Error('500 Something went wrong');
+      return fetch.mock.calls.filter(([p]) => !p.endsWith('/cancel')).length <= 1
+        ? running
+        : { id: 'exec-1', status: ExecutionStatus.COMPLETED };
+    }) as FetchMock;
+    const runtime = new AlertZeroRuntime(fetch);
+    runtime.executionIds.add('exec-1');
+    await expect(runtime.cancelAll(log)).resolves.toBeUndefined();
+    expect(log.warning).toHaveBeenCalledWith(
+      expect.stringContaining('reached terminal state completed')
+    );
   });
 
   it('rejects when the cancel fails and the execution is still non-terminal', async () => {
-    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
-    try {
-      const fetch = createFetch((path) => {
-        if (path.endsWith('/cancel')) throw new Error('403 Forbidden');
-        return running;
-      }) as FetchMock;
-      const runtime = new AlertZeroRuntime(fetch);
-      runtime.executionIds.add('exec-1');
-      await expect(runtime.cancelAll()).rejects.toThrow('403 Forbidden');
-      expect(warn).not.toHaveBeenCalled();
-    } finally {
-      warn.mockRestore();
-    }
+    const log = { warning: jest.fn() };
+    const fetch = createFetch((path) => {
+      if (path.endsWith('/cancel')) throw new Error('403 Forbidden');
+      return running;
+    }) as FetchMock;
+    const runtime = new AlertZeroRuntime(fetch);
+    runtime.executionIds.add('exec-1');
+    await expect(runtime.cancelAll(log)).rejects.toThrow('403 Forbidden');
+    expect(log.warning).not.toHaveBeenCalled();
   });
 
   it('never issues a cancel for an already-terminal execution', async () => {
     const fetch = createFetch(() => ({ id: 'exec-1', status: ExecutionStatus.COMPLETED }));
     const runtime = new AlertZeroRuntime(fetch);
     runtime.executionIds.add('exec-1');
-    await runtime.cancelAll();
+    await runtime.cancelAll({ warning: jest.fn() });
     expect(fetch).not.toHaveBeenCalledWith(
       '/api/workflows/executions/exec-1/cancel',
       expect.anything()

@@ -106,3 +106,9 @@ Floor → Dark → Deep → Detection ladder, Investigation → Incident promoti
 two-document audit. Identity, requestedIndex, and dispatcher allowlist seams
 remain separate contracts. Those legacy semantics are not equivalent to the
 current Endpoint Analysis sweep, structured agent findings and proposals store.
+
+Model-quality depth is deliberately out of scope: the suite checks the contract on one conclusive
+host (encoded PowerShell) and one benign host (print spooler). It has no ambiguous,
+partial-evidence or multi-host case, so one stochastic miss flips `ContainmentProposed` or
+`BenignVerdict`. Treat a single failing run as a signal to repeat it (`--repetitions`), not as a
+model regression; comparing models needs a larger fixture set.

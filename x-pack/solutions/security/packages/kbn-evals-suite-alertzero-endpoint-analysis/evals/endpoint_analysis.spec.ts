@@ -222,7 +222,7 @@ evaluate.describe('AlertZero Endpoint Analysis L1–L4', { tag: tags.stateful.cl
         assertPersistedAttachments(attachments, fixture.kiId);
       } finally {
         await runAllCleanups([
-          () => runtime.cancelAll(),
+          () => runtime.cancelAll(log),
           () => runtime.restoreWorker(),
           async () => seededFixture?.cleanup(),
           restoreInference,
@@ -304,7 +304,7 @@ evaluate.describe('AlertZero Endpoint Analysis L1–L4', { tag: tags.stateful.cl
         assertBenignAnalysis(agentOutput?.structured_output, [fixture.endpointId]);
       } finally {
         await runAllCleanups([
-          () => runtime.cancelAll(),
+          () => runtime.cancelAll(log),
           () => runtime.restoreWorker(),
           async () => seededFixture?.cleanup(),
           restoreInference,
@@ -313,7 +313,7 @@ evaluate.describe('AlertZero Endpoint Analysis L1–L4', { tag: tags.stateful.cl
     }
   );
 
-  evaluate('L4 real AlertZero proposal persistence and dismissal', async ({ fetch }) => {
+  evaluate('L4 real AlertZero proposal persistence and dismissal', async ({ fetch, log }) => {
     const runtime = new AlertZeroRuntime(fetch);
     const conversation = await fetch<{ id: string }>('/api/agent_builder/conversations', {
       method: 'POST',
@@ -366,7 +366,7 @@ evaluate.describe('AlertZero Endpoint Analysis L1–L4', { tag: tags.stateful.cl
         decision: 'dismissed',
       });
     } finally {
-      await runtime.cancelAll();
+      await runtime.cancelAll(log);
       await fetch(`/api/agent_builder/conversations/${encodeURIComponent(conversation.id)}`, {
         method: 'DELETE',
         headers: { 'elastic-api-version': '2023-10-31', 'kbn-xsrf': 'true' },
