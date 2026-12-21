@@ -38,7 +38,7 @@ export const WORKFLOWS_API_VERSION = '2023-10-31';
 
 /**
  * The six branches the review workflow's `diagnose_rule` step can emit, in the
- * preference order its prompt declares (rule_tuning_review.yaml, root `oneOf`
+ * preference order its prompt declares (tuning_review.yaml, root `oneOf`
  * since upstream #288807, extended with `threshold` and `schedule` by #291874
  * and #294332).
  *
@@ -66,7 +66,7 @@ export const CONFIDENCE_LEVELS = ['low', 'medium', 'high'] as const;
 
 /**
  * `exception` branch operators mapped to the payload field each one requires
- * (see the `exception_entries` item union in rule_tuning_review.yaml). Operators
+ * (see the `exception_entries` item union in tuning_review.yaml). Operators
  * outside this map are not part of the workflow's schema.
  */
 export const EXCEPTION_OPERATOR_PAYLOAD = {
@@ -85,7 +85,7 @@ export const EXCEPTION_OPERATOR_PAYLOAD = {
  * is the intended contract, so the volume, new_terms and single-entity families were relabelled
  * `exception` and are no longer disputed. What remains is the low-value family (labeled
  * `risk_score`): its alerts share no entity beyond a process name, and exception still
- * outranks `risk_score` in the prompt's preference order (rule_tuning_review.yaml:341), so
+ * outranks `risk_score` in the prompt's preference order (tuning_review.yaml:538), so
  * these labels await the same sign-off. `ChangeTypeAccuracyUncontested` scores only the
  * remaining fixtures; the coverage-characterization test asserts this list stays well-formed.
  */
@@ -103,9 +103,14 @@ export const CONTESTED_FIXTURE_IDS = [
  * golden runs on 7 models (since 2026-10-11) these fixtures scored at or near 0 on their
  * label, and `exception` was the most common answer on most of them: each cluster's hosts
  * are few and stable, so an `is_one_of` exception covers them, and the prompt's
- * exception-first order (rule_tuning_review.yaml:341) ranks it above threshold, schedule,
+ * exception-first order (tuning_review.yaml:538) ranks it above threshold, schedule,
  * risk_score and manual. `ChangeTypeAccuracyDefensible` scores `exception` as correct here;
  * `ChangeTypeAccuracy` keeps the strict label so history stays comparable.
+ *
+ * The list comes from observed model answers, not from an independent label review, so
+ * `ChangeTypeAccuracyDefensible` is diagnostic only: never a gate or a headline number. On
+ * `fp-unfixable-noise` and `fp-unfixable-telemetry` (golden `manual`) it credits `exception`
+ * where declining to automate is the intended answer, which hides a miss on the manual path.
  */
 export const DEFENSIBLE_EXCEPTION_FIXTURE_IDS = [
   'fp-threshold-auditflood',
@@ -123,7 +128,7 @@ export const EVAL_TAG_PREFIX = 'eval-rule-tuning';
 
 /**
  * Tags the review workflow's `security.setAlertTags` steps write onto the harvested alerts,
- * mirroring `consts.*_tag` in `rule_tuning_review.yaml`. The approval spec asserts on these
+ * mirroring `consts.*_tag` in `tuning_review.yaml`. The approval spec asserts on these
  * tags as the observable side effect of each gate arm: `dismissed` only on a rejection,
  * `applied` only once `record_outcome.rule_patched` is true (i.e. the rule was really
  * patched). Keep in sync with the yaml — `approval_gate_contract.test.ts` fails if they drift.
@@ -135,7 +140,7 @@ export const ACKNOWLEDGED_TAG = 'detection-watch:tuning-acknowledged';
 
 /**
  * Step ids from the managed review workflow yaml
- * (`kbn-workflows/managed/definitions/alertzero/rule_tuning_review.yaml`). The
+ * (`kbn-workflows/managed/definitions/alertzero/detection/tuning_review.yaml`). The
  * `diagnose_rule` step is the `ai.agent` step this suite grades, and it is the
  * step whose persisted `conversation_id` the trace evaluators use as their
  * second join key.
@@ -157,11 +162,10 @@ export const RULE_TUNING_INVESTIGATE_TOOL_ID = 'investigate-rule.get_alerts_by_i
 /**
  * Agent Builder skill that owns `RULE_TUNING_INVESTIGATE_TOOL_ID`.
  *
- * The tuning eval stack's Scout config set does not enable it, so the review's
- * `diagnose_rule` step cannot call the tool at all and Tool Routing legitimately
- * has nothing to measure. The suite reads this from the stack's own
- * `/api/agent_builder/skills` catalog (src/agent_builder_catalog.ts) so a stack
- * defect is reported as UNMEASURED instead of a 0.000 routing score.
+ * The suite reads the stack's own `/api/agent_builder/skills` catalog
+ * (src/agent_builder_catalog.ts) before scoring Tool Routing. The tuning Scout
+ * config set enables the skill (see INVESTIGATE_RULE_SKILL_EXPECTED_IN_EVAL_STACK),
+ * so a catalog without it fails the run instead of scoring routing 0.000.
  */
 export const RULE_TUNING_INVESTIGATE_SKILL_ID = 'investigate-rule';
 
@@ -200,7 +204,7 @@ export const DETECTION_ENGINE_INDEX_API_PATH = '/api/detection_engine/index';
 
 /**
  * Step id of the worker's `workflow.output` step
- * (`kbn-workflows/managed/definitions/alertzero/rule_tuning_worker.yaml`). Its
+ * (`kbn-workflows/managed/definitions/alertzero/detection/tuning_sweep.yaml`). Its
  * step execution carries the emitted `harvest_failed` / `reviews_requested`
  * counters — the only place a *failed* harvest is distinguishable from a sweep
  * that found nothing to tune.

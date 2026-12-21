@@ -28,7 +28,7 @@ interface EsqlResponse {
  * OpenSpec reconciliation: #284701 is merged, so the trace evaluators are
  * unblocked). Adapted to the tuning review's investigate path: the review's
  * `diagnose_rule` step is instructed to retrieve the harvested false positives
- * with the `investigate-rule.get_alerts_by_ids` tool (rule_tuning_review.yaml),
+ * with the `investigate-rule.get_alerts_by_ids` tool (tuning_review.yaml),
  * so a model that diagnoses from the prompt alone — plausible prose with no
  * investigation behind it — never invokes it. This evaluator scores 1 when at
  * least one TOOL span invoking that tool is found for the run.
@@ -68,7 +68,7 @@ interface EsqlResponse {
  */
 /**
  * The diagnose step's Agent Builder conversation id, when the step persisted one
- * (`create-conversation: true` in rule_tuning_review.yaml). Exported so the
+ * (`create-conversation: true` in tuning_review.yaml). Exported so the
  * suite's setup probe joins spans exactly the way the evaluator does — a probe
  * that proves reachability on a different key would arm the evaluators
  * dishonestly.

@@ -101,7 +101,7 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
  * What the worker's `workflow.output` step emitted (`emit_result` in
- * rule_tuning_worker.yaml).
+ * tuning_sweep.yaml).
  */
 export interface WorkerOutput {
   reviews_requested?: number;

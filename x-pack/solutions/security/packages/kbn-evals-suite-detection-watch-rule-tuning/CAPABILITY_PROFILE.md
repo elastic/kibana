@@ -82,7 +82,7 @@ unratified for an MVP slice but requires sign-off before a Pilot promotion claim
 ## Out of scope (MVP)
 
 - Ratifying any numeric threshold (see above).
-- The sweep's harvesting behaviour (`rule_tuning_worker`) — its fan-out is exercised indirectly by
+- The sweep's harvesting behaviour (`tuning_sweep`) — its fan-out is exercised indirectly by
   every fixture run, but it is not scored here.
 - The approval-gate arms — approve → rule query patched + alerts tagged applied; reject → rule
   query byte-identical + alerts tagged dismissed. Driven end-to-end by

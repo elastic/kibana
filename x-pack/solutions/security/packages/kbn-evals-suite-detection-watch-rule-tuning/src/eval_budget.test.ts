@@ -18,7 +18,7 @@ import { join } from 'path';
  * exactly how that happens, so assert the relationship instead of trusting a hand-tuned number.
  *
  * Ported 2026-09-11 to the post-split architecture: the diagnose step now lives in
- * rule_tuning_review.yaml, the worker fans out one review per rule, and the old
+ * tuning_review.yaml, the worker fans out one review per rule, and the old
  * `concurrency_key` input no longer exists. Prompt-shape assertions re-derived against
  * the merged prompt text.
  */
@@ -181,7 +181,7 @@ describe('rule-tuning eval budget', () => {
     // `change_type` enum — the old enum probe no longer finds anything.
     const branches = [...schema.matchAll(/const:\s*([a-z_]+)/g)].map((match) => match[1]);
     if (branches.length === 0) {
-      throw new Error('rule_tuning_review.yaml no longer declares oneOf branch consts');
+      throw new Error('tuning_review.yaml no longer declares oneOf branch consts');
     }
 
     // The merged prompt names each branch in its guidance sentences (it no
