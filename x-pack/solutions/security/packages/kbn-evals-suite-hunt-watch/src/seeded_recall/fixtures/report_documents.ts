@@ -61,7 +61,7 @@ const titleCase = (s: string): string =>
 const redactSeededTokens = (text: string, seededTexts: string[], extraTokens: string[] = []) => {
   const tokens = new Set<string>();
   for (const seeded of seededTexts) {
-    for (const m of seeded.matchAll(/(?:^|\.)((?:user|host)\.name): ([A-Za-z0-9._\\-]+)\s*$/gm)) {
+    for (const m of seeded.matchAll(/(?:^|\.)((?:user|host)\.name): ([A-Za-z0-9._@\\-]+)\s*$/gm)) {
       tokens.add(m[2].split('@')[0]);
       tokens.add(m[2]);
     }
@@ -103,7 +103,13 @@ const behaviourNarrative = (
     chainSteps
       .map((s) => String(s.step ?? ''))
       .filter((s) => s.length > 0)
-      .map((s) => s.replace(/\(.*?\)/g, '').trim())
+      .map((s) =>
+        s
+          .replace(/\(.*?\)/g, '')
+          .replace(/\bT\d{4}(?:\.\d{3})?\b/g, '')
+          .replace(/\s{2,}/g, ' ')
+          .trim()
+      )
       .filter((s) => s.length > 0)
       .join('. '),
     seededTexts,
