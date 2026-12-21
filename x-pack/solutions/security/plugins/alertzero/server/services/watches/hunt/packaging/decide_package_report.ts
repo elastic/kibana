@@ -419,26 +419,19 @@ export const collectUnconfirmedMatches = ({
   /** What each unconfirmed finding names, by technique. */
   findings: Record<string, UnconfirmedFinding>;
 }): UnconfirmedMatch[] =>
-  behaviors.flatMap(({ technique_id: techniqueId, technique_name: techniqueName, execution }) => {
-    if (
-      !execution ||
-      !isUnlinkedExecution(execution) ||
-      corroboratedTechniques.includes(techniqueId)
-    ) {
-      return [];
-    }
-    const finding = findings[techniqueId];
-    return [
-      {
-        techniqueId,
-        ...(techniqueName ? { techniqueName } : {}),
-        rowCount: execution.row_count,
-        rowLimitReached: execution.row_limit_reached === true,
-        ...(finding ? { hosts: finding.hosts } : {}),
-        ...(finding?.suspectedSeverity ? { suspectedSeverity: finding.suspectedSeverity } : {}),
-      },
-    ];
-  });
+  behaviors.flatMap(({ technique_id: techniqueId, technique_name: techniqueName, execution }) =>
+    execution && isUnlinkedExecution(execution) && !corroboratedTechniques.includes(techniqueId)
+      ? [
+          {
+            techniqueId,
+            ...(techniqueName ? { techniqueName } : {}),
+            rowCount: execution.row_count,
+            rowLimitReached: execution.row_limit_reached === true,
+            ...findings[techniqueId],
+          },
+        ]
+      : []
+  );
 
 /**
  * What packaging does with a run's matches:

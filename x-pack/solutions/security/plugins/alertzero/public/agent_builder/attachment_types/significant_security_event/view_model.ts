@@ -108,7 +108,7 @@ export const NEEDS_REVIEW_LABEL = i18n.translate(
   { defaultMessage: 'Needs review' }
 );
 
-export const SUSPECTED_HIT_LABEL = i18n.translate(
+const SUSPECTED_HIT_LABEL = i18n.translate(
   'xpack.alertzero.agentBuilder.attachments.sse.suspectedHit',
   { defaultMessage: 'Suspected hit' }
 );
