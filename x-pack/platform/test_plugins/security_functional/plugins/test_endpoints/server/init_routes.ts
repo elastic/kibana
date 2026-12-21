@@ -9,7 +9,6 @@ import { type DiagnosticResult, errors } from '@elastic/elasticsearch';
 import Boom from '@hapi/boom';
 import { setTimeout as delay } from 'timers/promises';
 
-import { schema } from '@kbn/config-schema';
 import {
   type CoreSetup,
   type CoreStart,
@@ -18,7 +17,7 @@ import {
   type PluginInitializerContext,
   SavedObjectsErrorHelpers,
 } from '@kbn/core/server';
-import type { FakeRawRequest, Headers } from '@kbn/core-http-server';
+import type { Headers } from '@kbn/core-http-server';
 import { kibanaRequestFactory } from '@kbn/core-http-server-utils';
 import {
   ES_CLIENT_AUTHENTICATION_HEADER,
@@ -35,6 +34,7 @@ import {
   type TaskManagerSetupContract,
   type TaskManagerStartContract,
 } from '@kbn/task-manager-plugin/server';
+import { boundedString, z, lazySchema } from '@kbn/zod';
 
 import type { PluginStartDependencies } from '.';
 import {
@@ -42,14 +42,17 @@ import {
   credentialRecoverySchema,
   runConcurrentOperations,
 } from './credential_recovery';
+import { booleanSchema, durationSchema, numberSchema } from './validation';
 
 export const SESSION_INDEX_CLEANUP_TASK_NAME = 'session_cleanup';
 
 const SELF_CLIENT_ES_TARGET = '/internal/test_endpoints/self_client/fake_request';
 const SELF_CLIENT_OAUTH_TARGET = '/internal/test_endpoints/self_client/oauth_me';
 const SELF_CLIENT_PROFILE_TARGET = '/internal/test_endpoints/self_client/current_profile';
-const SELF_CLIENT_TARGET_PATH = schema.maybe(
-  schema.oneOf([schema.literal(SELF_CLIENT_ES_TARGET), schema.literal(SELF_CLIENT_OAUTH_TARGET)])
+const SELF_CLIENT_OAUTH_PROFILE_TARGET =
+  '/internal/test_endpoints/self_client/oauth_current_profile';
+const SELF_CLIENT_TARGET_PATH = lazySchema(() =>
+  z.enum([SELF_CLIENT_ES_TARGET, SELF_CLIENT_OAUTH_TARGET]).optional()
 );
 
 interface CurrentProfileBody {
@@ -68,6 +71,21 @@ const getReceivedSelfCallHeaders = (headers: Headers, uiam: UiamAPIKeysType | nu
     attestation: headers[UIAM_INTERNAL_CALLER_ATTESTATION_HEADER] !== undefined,
   };
 };
+
+/**
+ * A fake request that carries `credential`, for the routes that act on behalf of one. Without a
+ * credential, the incoming request is used as it is.
+ */
+const withCredential = (
+  request: KibanaRequest,
+  { authcScheme = 'ApiKey', credential }: { authcScheme?: string; credential?: string }
+): KibanaRequest =>
+  credential
+    ? kibanaRequestFactory({
+        headers: { ...request.headers, authorization: `${authcScheme} ${credential}` },
+        path: request.url.pathname,
+      })
+    : request;
 
 export function initRoutes(
   initializerContext: PluginInitializerContext,
@@ -290,8 +308,8 @@ export function initRoutes(
   };
 
   const holdIdParams = {
-    params: schema.object({
-      id: schema.string({ minLength: 1, maxLength: PREAUTH_HOLD_ID_MAX_LENGTH }),
+    params: z.strictObject({
+      id: boundedString({ minLength: 1, maxLength: PREAUTH_HOLD_ID_MAX_LENGTH }),
     }),
   };
 
@@ -354,10 +372,14 @@ export function initRoutes(
           },
         },
         validate: {
-          query: schema.object({
-            statusCode: schema.maybe(schema.number()),
-            message: schema.maybe(schema.string()),
-          }),
+          query: z
+            .strictObject({
+              statusCode: numberSchema.optional(),
+              message: boundedString
+                .warn({ maxLength: 4096, label: 'test_endpoints.authentication.message' })
+                .optional(),
+            })
+            .prefault({}),
         },
         ...(isAuthFlow ? { options: { tags: [ROUTE_TAG_AUTH_FLOW] } } : {}),
       },
@@ -388,7 +410,7 @@ export function initRoutes(
           reason: 'This route is opted out from authorization',
         },
       },
-      validate: { body: schema.object({ simulateUnauthorized: schema.boolean() }) },
+      validate: { body: z.strictObject({ simulateUnauthorized: booleanSchema }) },
       options: { xsrfRequired: false },
     },
     (context, request, response) => {
@@ -407,13 +429,9 @@ export function initRoutes(
         },
       },
       validate: {
-        body: schema.object({
-          duration: schema.duration(),
-          client: schema.oneOf([
-            schema.literal('request-context'),
-            schema.literal('start-contract'),
-            schema.literal('custom'),
-          ]),
+        body: z.strictObject({
+          duration: durationSchema,
+          client: z.enum(['request-context', 'start-contract', 'custom']),
         }),
       },
       options: { xsrfRequired: false },
@@ -526,12 +544,14 @@ export function initRoutes(
         },
       },
       validate: {
-        query: schema.object({
-          waitMs: schema.number({ min: 0, max: 20_000, defaultValue: 0 }),
-          count: schema.number({ min: 1, max: 3, defaultValue: 1 }),
-          concurrent: schema.boolean({ defaultValue: false }),
-          authenticateFirst: schema.boolean({ defaultValue: false }),
-        }),
+        query: z
+          .strictObject({
+            waitMs: numberSchema.pipe(z.number().min(0).max(20_000)).default(0),
+            count: numberSchema.pipe(z.number().min(1).max(3)).default(1),
+            concurrent: booleanSchema.default(false),
+            authenticateFirst: booleanSchema.default(false),
+          })
+          .prefault({}),
       },
     },
     async (context, request, response) => {
@@ -593,7 +613,7 @@ export function initRoutes(
         },
       },
       validate: {
-        params: schema.object({ taskId: schema.string({ minLength: 1, maxLength: 128 }) }),
+        params: z.strictObject({ taskId: boundedString({ minLength: 1, maxLength: 128 }) }),
       },
     },
     async (_context, request, response) => {
@@ -769,7 +789,7 @@ export function initRoutes(
           reason: 'This route is opted out from authorization',
         },
       },
-      validate: { body: schema.object({ enabled: schema.boolean() }) },
+      validate: { body: z.strictObject({ enabled: booleanSchema }) },
     },
     async (context, request, response) => {
       const [coreStart, { taskManager }] = await core.getStartServices();
@@ -852,8 +872,8 @@ export function initRoutes(
         },
       },
       validate: {
-        body: schema.object({
-          ids: schema.arrayOf(schema.string({ maxLength: 1024 }), { maxSize: 100 }),
+        body: z.strictObject({
+          ids: z.array(boundedString({ maxLength: 1024 })).max(100),
         }),
       },
     },
@@ -884,7 +904,7 @@ export function initRoutes(
           reason: 'This route is opted out from authorization',
         },
       },
-      validate: { body: schema.object({ simulateOpenPointInTimeFailure: schema.boolean() }) },
+      validate: { body: z.strictObject({ simulateOpenPointInTimeFailure: booleanSchema }) },
       options: { xsrfRequired: false },
     },
     async (context, request, response) => {
@@ -995,7 +1015,15 @@ export function initRoutes(
         },
         authz: { enabled: false, reason: 'Security test endpoint verifies target authorization.' },
       },
-      validate: { body: schema.object({ apiKey: schema.maybe(schema.string()) }) },
+      validate: {
+        body: z
+          .strictObject({
+            apiKey: boundedString
+              .warn({ maxLength: 4096, label: 'test_endpoints.self_client.apiKey' })
+              .optional(),
+          })
+          .prefault({}),
+      },
     },
     async (_context, request, response) => {
       const [coreStart] = await core.getStartServices();
@@ -1048,6 +1076,30 @@ export function initRoutes(
     }
   );
 
+  router.get(
+    {
+      path: SELF_CLIENT_OAUTH_PROFILE_TARGET,
+      security: {
+        authz: {
+          enabled: false,
+          reason:
+            'Security test endpoint verifies how the profile of a UIAM OAuth Bearer request resolves.',
+        },
+      },
+      validate: false,
+      options: { access: 'internal', tags: ['security:acceptUiamOAuth'] },
+    },
+    async (context, _request, response) => {
+      const { userProfile } = await context.core;
+      const profile = await userProfile.getCurrent();
+      const body: CurrentProfileBody = {
+        profileId: await userProfile.getCurrentProfileId(),
+        profileUid: profile?.uid ?? null,
+      };
+      return response.ok({ body });
+    }
+  );
+
   // Resolves the profile of an API key twice: in-process on a fake request, the way a background
   // task does, and through a real self HTTP call that is authenticated by the key.
   router.post(
@@ -1060,7 +1112,7 @@ export function initRoutes(
         },
         authz: { enabled: false, reason: 'Security test endpoint verifies target authorization.' },
       },
-      validate: { body: schema.object({ apiKey: schema.string({ maxLength: 1024 }) }) },
+      validate: { body: z.strictObject({ apiKey: boundedString({ maxLength: 1024 }) }) },
     },
     async (_context, request, response) => {
       const [coreStart] = await core.getStartServices();
@@ -1131,7 +1183,7 @@ export function initRoutes(
             reason: 'Security test endpoint verifies self-call attestation on the inbound request.',
           },
         },
-        validate: { body: schema.object({ path: SELF_CLIENT_TARGET_PATH }) },
+        validate: { body: z.strictObject({ path: SELF_CLIENT_TARGET_PATH }).prefault({}) },
         ...(tags ? { options: { tags } } : {}),
       },
       async (_context, request, response) => {
@@ -1183,7 +1235,12 @@ export function initRoutes(
     {
       path: '/test_endpoints/api_keys/_invalidate',
       validate: {
-        body: schema.object({ ids: schema.arrayOf(schema.string(), { minSize: 1 }) }),
+        body: z.strictObject({
+          ids: z
+            .array(boundedString.warn({ maxLength: 1024, label: 'test_endpoints.api_keys.ids' }))
+            .min(1)
+            .max(100),
+        }),
       },
       security: { authz: { enabled: false, reason: 'Mock IDP plugin for testing' } },
     },
@@ -1204,7 +1261,13 @@ export function initRoutes(
     {
       path: '/test_endpoints/uiam/secondary_auth',
       validate: {
-        body: schema.object({ apiKey: schema.maybe(schema.string()) }),
+        body: z
+          .strictObject({
+            apiKey: boundedString
+              .warn({ maxLength: 4096, label: 'test_endpoints.uiam.secondary_auth.apiKey' })
+              .optional(),
+          })
+          .prefault({}),
       },
       security: {
         authc: {
@@ -1237,7 +1300,13 @@ export function initRoutes(
     {
       path: '/test_endpoints/uiam/scoped_client/_call',
       validate: {
-        body: schema.object({ apiKey: schema.maybe(schema.string()) }),
+        body: z
+          .strictObject({
+            apiKey: boundedString
+              .warn({ maxLength: 4096, label: 'test_endpoints.uiam.scoped_client.apiKey' })
+              .optional(),
+          })
+          .prefault({}),
       },
       security: {
         authc: {
@@ -1358,14 +1427,20 @@ export function initRoutes(
     {
       path: '/test_endpoints/uiam/api_keys/_grant',
       validate: {
-        body: schema.object({
-          name: schema.string(),
-          expiration: schema.maybe(schema.string()),
+        body: z.strictObject({
+          name: boundedString.warn({ maxLength: 256, label: 'test_endpoints.uiam.grant.name' }),
+          expiration: boundedString
+            .warn({ maxLength: 256, label: 'test_endpoints.uiam.grant.expiration' })
+            .optional(),
           // Omit both to grant with the incoming request itself, which is how the callers that grant
           // on behalf of an end user do it, and the only way the request carries an authenticated
           // user.
-          authcScheme: schema.maybe(schema.string()),
-          credential: schema.maybe(schema.string()),
+          authcScheme: boundedString
+            .warn({ maxLength: 32, label: 'test_endpoints.uiam.grant.authcScheme' })
+            .optional(),
+          credential: boundedString
+            .warn({ maxLength: 4096, label: 'test_endpoints.uiam.grant.credential' })
+            .optional(),
         }),
       },
       security: {
@@ -1388,19 +1463,7 @@ export function initRoutes(
           });
         }
 
-        let requestToUse = request;
-        if (credential) {
-          // Create a new request with the provided authentication header
-          const requestHeaders: Headers = {
-            ...request.headers,
-            authorization: `${authcScheme} ${credential}`,
-          };
-          const fakeRawRequest: FakeRawRequest = {
-            headers: requestHeaders,
-            path: request.url.pathname,
-          };
-          requestToUse = kibanaRequestFactory(fakeRawRequest);
-        }
+        const requestToUse = withCredential(request, { authcScheme, credential });
 
         const result = await security.authc.apiKeys.uiam.grant(requestToUse, {
           name,
@@ -1424,16 +1487,74 @@ export function initRoutes(
     }
   );
 
+  // UIAM API Key Grant Or Clone Route
+  router.post(
+    {
+      path: '/test_endpoints/uiam/api_keys/_grant_or_clone',
+      validate: {
+        body: z.strictObject({
+          name: boundedString({ maxLength: 256 }),
+          // Omit both to use the incoming request's own credential, the way the callers that grant or
+          // clone on behalf of an end user do it.
+          authcScheme: boundedString({ maxLength: 32 }).optional(),
+          credential: boundedString({ maxLength: 4096 }).optional(),
+        }),
+      },
+      security: {
+        authc: {
+          enabled: 'optional',
+          reason:
+            'UIAM test endpoints may use explicit API key credentials instead of session auth',
+        },
+        authz: { enabled: false, reason: 'Test endpoint for UIAM API key operations' },
+      },
+    },
+    async (context, request, response) => {
+      try {
+        const { name, authcScheme, credential } = request.body;
+        const [{ security }] = await core.getStartServices();
+
+        if (!security.authc.apiKeys.uiam) {
+          return response.badRequest({
+            body: { message: 'UIAM API keys service is not available' },
+          });
+        }
+
+        const requestToUse = withCredential(request, { authcScheme, credential });
+
+        const result = await security.authc.apiKeys.uiam.grantOrClone(requestToUse, { name });
+
+        if (!result) {
+          return response.badRequest({
+            body: { message: 'Failed to grant or clone UIAM API key' },
+          });
+        }
+
+        return response.ok({ body: result });
+      } catch (err) {
+        logger.error(`Failed to grant or clone UIAM API key: ${err}`, err);
+        return response.customError({
+          statusCode: 500,
+          body: { message: err.message },
+        });
+      }
+    }
+  );
+
   // UIAM API Key Invalidate Route
   router.post(
     {
       path: '/test_endpoints/uiam/api_keys/_invalidate',
       validate: {
-        body: schema.object({
-          id: schema.string(),
-          authcScheme: schema.string({ defaultValue: 'ApiKey' }),
-          credential: schema.maybe(schema.string()),
-          taskId: schema.maybe(schema.string({ minLength: 1, maxLength: 1024 })),
+        body: z.strictObject({
+          id: boundedString.warn({ maxLength: 1024, label: 'test_endpoints.uiam.invalidate.id' }),
+          authcScheme: boundedString
+            .warn({ maxLength: 32, label: 'test_endpoints.uiam.invalidate.authcScheme' })
+            .default('ApiKey'),
+          credential: boundedString
+            .warn({ maxLength: 4096, label: 'test_endpoints.uiam.invalidate.credential' })
+            .optional(),
+          taskId: boundedString({ minLength: 1, maxLength: 1024 }).optional(),
         }),
       },
       security: {
@@ -1467,18 +1588,10 @@ export function initRoutes(
           credentialToUse = getUiamApiKeySecret(task.uiamApiKey);
         }
 
-        let requestToUse = request;
-        if (credentialToUse) {
-          const requestHeaders: Headers = {
-            ...request.headers,
-            authorization: `${authcScheme} ${credentialToUse}`,
-          };
-          const fakeRawRequest: FakeRawRequest = {
-            headers: requestHeaders,
-            path: request.url.pathname,
-          };
-          requestToUse = kibanaRequestFactory(fakeRawRequest);
-        }
+        const requestToUse = withCredential(request, {
+          authcScheme,
+          credential: credentialToUse,
+        });
 
         const result = await security.authc.apiKeys.uiam.invalidate(requestToUse, { id });
 
@@ -1504,8 +1617,13 @@ export function initRoutes(
     {
       path: '/test_endpoints/uiam/api_keys/_convert',
       validate: {
-        body: schema.object({
-          keys: schema.arrayOf(schema.string(), { minSize: 1 }),
+        body: z.strictObject({
+          keys: z
+            .array(
+              boundedString.warn({ maxLength: 4096, label: 'test_endpoints.uiam.convert.keys' })
+            )
+            .min(1)
+            .max(100),
         }),
       },
       security: {

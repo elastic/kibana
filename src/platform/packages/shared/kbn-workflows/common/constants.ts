@@ -29,6 +29,12 @@ export const WORKFLOWS_UI_SHOW_EXECUTOR_SETTING_ID = 'workflows:ui:showExecutor:
 export const WORKFLOWS_UI_SHOW_MANAGED_WORKFLOWS_SETTING_ID = 'workflows:ui:showManagedWorkflows';
 
 /**
+ * Global kill switch for workflow forms. Every form request reads it, so turning it off takes
+ * every form offline without a restart. Registered only with `workflowsManagement.forms.enabled`.
+ */
+export const WORKFLOWS_FORMS_ENABLED_SETTING_ID = 'workflows:forms:enabled';
+
+/**
  * Feature flag ID for enabling / disabling the workflow execution stats bar UI
  */
 export const WORKFLOW_EXECUTION_STATS_BAR_SETTING_ID = 'workflows:executionStatsBar:enabled';
@@ -45,10 +51,10 @@ export const WORKFLOWS_LIBRARY_ENABLED_SETTING_ID = 'workflowsManagement:library
 
 /**
  * How a workflow was created from a Workflow Template library template:
- * `install` (setup form), `import` (template file upload) or `remix`
- * (Remix with AI, saved from the editor).
+ * `catalog` (installed from a catalog template), `import` (installed from a
+ * template file) or `remix` (Remix with AI, saved from the editor).
  */
-export const WORKFLOW_TEMPLATE_ORIGINS = ['install', 'import', 'remix'] as const;
+export const WORKFLOW_TEMPLATE_ORIGINS = ['catalog', 'import', 'remix'] as const;
 
 /** Template slug stored when the source template is not in the library catalog. */
 export const CUSTOM_WORKFLOW_TEMPLATE_SLUG = 'custom';

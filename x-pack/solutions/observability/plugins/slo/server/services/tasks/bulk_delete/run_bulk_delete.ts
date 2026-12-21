@@ -59,6 +59,11 @@ export async function runBulkDelete(
     .filter((result) => result.success === true)
     .map((result) => result.id);
 
+  if (itemsDeletedSuccessfully.length === 0) {
+    logger.debug('No SLO deleted successfully, skipping data and rules deletion');
+    return results;
+  }
+
   try {
     await Promise.all([
       scopedClusterClient.asCurrentUser.deleteByQuery(

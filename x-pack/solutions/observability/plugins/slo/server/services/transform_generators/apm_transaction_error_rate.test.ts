@@ -14,10 +14,15 @@ import {
   createSLO,
   createSLOWithTimeslicesBudgetingMethod,
 } from '../fixtures/slo';
-import { ApmTransactionErrorRateTransformGenerator } from './apm_transaction_error_rate';
+import { generateApmTransactionErrorRateTransform } from './apm_transaction_error_rate';
 
 const SPACE_ID = 'custom-space';
-const generator = new ApmTransactionErrorRateTransformGenerator(SPACE_ID, dataViewsService, false);
+const ctx = {
+  spaceId: SPACE_ID,
+  dataViewsService,
+  isServerless: false,
+  isCpsAvailable: false,
+};
 
 describe('APM Transaction Error Rate Transform Generator', () => {
   it('returns the expected transform params with every specified indicator params', async () => {
@@ -25,7 +30,7 @@ describe('APM Transaction Error Rate Transform Generator', () => {
       id: 'irrelevant',
       indicator: createAPMTransactionErrorRateIndicator(),
     });
-    const transform = await generator.getTransformParams(slo);
+    const transform = await generateApmTransactionErrorRateTransform(slo, ctx);
 
     expect(transform).toMatchSnapshot();
   });
@@ -35,7 +40,7 @@ describe('APM Transaction Error Rate Transform Generator', () => {
       id: 'irrelevant',
       indicator: createAPMTransactionErrorRateIndicator(),
     });
-    const transform = await generator.getTransformParams(slo);
+    const transform = await generateApmTransactionErrorRateTransform(slo, ctx);
 
     expect(transform).toMatchSnapshot();
   });
@@ -50,7 +55,7 @@ describe('APM Transaction Error Rate Transform Generator', () => {
         timesliceWindow: twoMinute(),
       },
     });
-    const transform = await generator.getTransformParams(slo);
+    const transform = await generateApmTransactionErrorRateTransform(slo, ctx);
 
     expect(transform).toMatchSnapshot();
   });
@@ -64,7 +69,7 @@ describe('APM Transaction Error Rate Transform Generator', () => {
         transactionType: ALL_VALUE,
       }),
     });
-    const transform = await generator.getTransformParams(slo);
+    const transform = await generateApmTransactionErrorRateTransform(slo, ctx);
 
     expect(transform.source.query).toMatchSnapshot();
   });
@@ -76,7 +81,7 @@ describe('APM Transaction Error Rate Transform Generator', () => {
         index,
       }),
     });
-    const transform = await generator.getTransformParams(slo);
+    const transform = await generateApmTransactionErrorRateTransform(slo, ctx);
 
     expect(transform.source.index).toEqual(index);
   });
@@ -88,7 +93,7 @@ describe('APM Transaction Error Rate Transform Generator', () => {
         filter,
       }),
     });
-    const transform = await generator.getTransformParams(slo);
+    const transform = await generateApmTransactionErrorRateTransform(slo, ctx);
 
     expect(transform.source.query).toMatchSnapshot();
   });
@@ -103,7 +108,7 @@ describe('APM Transaction Error Rate Transform Generator', () => {
       }),
     });
 
-    const transform = await generator.getTransformParams(slo);
+    const transform = await generateApmTransactionErrorRateTransform(slo, ctx);
 
     expect(transform.source.query).toMatchSnapshot();
     expect(transform.pivot?.group_by).toMatchSnapshot();
@@ -119,7 +124,7 @@ describe('APM Transaction Error Rate Transform Generator', () => {
       }),
     });
 
-    const transform = await generator.getTransformParams(slo);
+    const transform = await generateApmTransactionErrorRateTransform(slo, ctx);
 
     expect(transform.source.query).toMatchSnapshot();
     expect(transform.pivot?.group_by).toMatchSnapshot();
@@ -135,7 +140,7 @@ describe('APM Transaction Error Rate Transform Generator', () => {
       }),
     });
 
-    const transform = await generator.getTransformParams(slo);
+    const transform = await generateApmTransactionErrorRateTransform(slo, ctx);
 
     expect(transform.source.query).toMatchSnapshot();
     expect(transform.pivot?.group_by).toMatchSnapshot();
@@ -151,7 +156,7 @@ describe('APM Transaction Error Rate Transform Generator', () => {
       }),
     });
 
-    const transform = await generator.getTransformParams(slo);
+    const transform = await generateApmTransactionErrorRateTransform(slo, ctx);
 
     expect(transform.source.query).toMatchSnapshot();
     expect(transform.pivot?.group_by).toMatchSnapshot();
@@ -168,7 +173,7 @@ describe('APM Transaction Error Rate Transform Generator', () => {
       },
     });
 
-    const transform = await generator.getTransformParams(slo);
+    const transform = await generateApmTransactionErrorRateTransform(slo, ctx);
 
     // @ts-ignore
     const rangeFilter = transform.source.query.bool.filter.find((f) => 'range' in f);
@@ -183,12 +188,12 @@ describe('APM Transaction Error Rate Transform Generator', () => {
   });
 
   describe('project_routing', () => {
-    const cpsGenerator = new ApmTransactionErrorRateTransformGenerator(
-      SPACE_ID,
+    const cpsCtx = {
+      spaceId: SPACE_ID,
       dataViewsService,
-      true,
-      true
-    );
+      isServerless: true,
+      isCpsAvailable: true,
+    };
 
     const sloWithSettings = (settings: {
       projectRoutings?: string | null;
@@ -207,30 +212,33 @@ describe('APM Transaction Error Rate Transform Generator', () => {
     };
 
     it('uses origin routing for legacy preventCrossProjectSearch true', async () => {
-      const transform = await cpsGenerator.getTransformParams(
-        sloWithSettings({ preventCrossProjectSearch: true })
+      const transform = await generateApmTransactionErrorRateTransform(
+        sloWithSettings({ preventCrossProjectSearch: true }),
+        cpsCtx
       );
       expect(transform.source.project_routing).toBe(LOCAL_PROJECT_ROUTING);
     });
 
     it('uses all-projects routing when both routing fields are unset', async () => {
-      const transform = await cpsGenerator.getTransformParams(sloWithSettings({}));
+      const transform = await generateApmTransactionErrorRateTransform(sloWithSettings({}), cpsCtx);
       expect(transform.source.project_routing).toBe(ALL_PROJECT_ROUTING);
     });
 
     it('uses all-projects routing when preventCrossProjectSearch is false', async () => {
-      const transform = await cpsGenerator.getTransformParams(
-        sloWithSettings({ preventCrossProjectSearch: false })
+      const transform = await generateApmTransactionErrorRateTransform(
+        sloWithSettings({ preventCrossProjectSearch: false }),
+        cpsCtx
       );
       expect(transform.source.project_routing).toBe(ALL_PROJECT_ROUTING);
     });
 
     it('lets stored projectRoutings win', async () => {
-      const transform = await cpsGenerator.getTransformParams(
+      const transform = await generateApmTransactionErrorRateTransform(
         sloWithSettings({
           projectRoutings: '_id:p1 AND _id:p2',
           preventCrossProjectSearch: true,
-        })
+        }),
+        cpsCtx
       );
       expect(transform.source.project_routing).toBe('_id:p1 AND _id:p2');
     });

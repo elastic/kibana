@@ -6,6 +6,7 @@
  */
 
 import { errors } from '@elastic/elasticsearch';
+import type { Type } from '@kbn/config-schema';
 import type { IRouter } from '@kbn/core/server';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import { WorkflowsManagementApiActions } from '@kbn/workflows';
@@ -24,10 +25,14 @@ import { MAX_WORKFLOW_ENTITY_ID_LENGTH } from '../utils/route_constants';
 import { executionIdParamSchema } from '../utils/schemas';
 import { createWorkflowManagementAuditLogMock } from '../utils/workflow_audit_logging.mock';
 
+type QuerySchema = Type<{ collapse?: string }>;
+
 describe('Execution Routes', () => {
-  let routeHandlers: Record<string, { handler: (...args: any[]) => Promise<any> }>;
+  let routeHandlers: Record<
+    string,
+    { handler: (...args: any[]) => Promise<any>; querySchema?: QuerySchema }
+  >;
   let mockApi: Record<string, jest.Mock>;
-  let mockSpaces: { getSpaceId: jest.Mock };
   let mockRouter: IRouter;
   let mockLogger: ReturnType<typeof loggingSystemMock.createLogger>;
   let mockBulkGetProfiles: jest.Mock;
@@ -96,7 +101,6 @@ describe('Execution Routes', () => {
     routeHandlers = {};
     mockLogger = loggingSystemMock.createLogger();
     mockBulkGetProfiles = jest.fn().mockResolvedValue([]);
-    mockSpaces = { getSpaceId: jest.fn().mockReturnValue('default') };
     mockApi = {
       getWorkflow: jest.fn(),
       runWorkflowWithAlertPreprocessing: jest.fn(),
@@ -123,15 +127,22 @@ describe('Execution Routes', () => {
     const createVersionedRoute = (method: string, path: string) => ({
       addVersion: jest
         .fn()
-        .mockImplementation((_config: unknown, handler: (...args: any[]) => Promise<any>) => {
-          routeHandlers[`${method}:${path}`] = {
-            handler: async (context, request, response) => {
-              request.authzResult ??= defaultAuthzResult;
-              return handler(context, request, response);
-            },
-          };
-          return { addVersion: jest.fn() };
-        }),
+        .mockImplementation(
+          (
+            { validate }: { validate?: { request?: { query?: QuerySchema } } },
+            handler: (...args: any[]) => Promise<any>
+          ) => {
+            routeHandlers[`${method}:${path}`] = {
+              querySchema: validate?.request?.query,
+              handler: async (context, request, response) => {
+                request.authzResult ??= defaultAuthzResult;
+                request.spaceId ??= 'default';
+                return handler(context, request, response);
+              },
+            };
+            return { addVersion: jest.fn() };
+          }
+        ),
     });
 
     const router = {
@@ -169,13 +180,20 @@ describe('Execution Routes', () => {
           .mockResolvedValue({ userProfile: { bulkGet: mockBulkGetProfiles } }),
       },
       logger: mockLogger,
-      spaces: mockSpaces as any,
       audit: createWorkflowManagementAuditLogMock(),
       config: { hitlExternalResume: { enabled: true } } as WorkflowsManagementConfig,
     } as unknown as RouteDependencies);
   });
 
   const handler = (method: string, path: string) => routeHandlers[`${method}:${path}`]?.handler;
+
+  it.each([
+    '/api/workflows/workflow/executions',
+    '/api/workflows/workflow/{workflowId}/executions',
+  ])('rejects workflowId as a collapse field on GET %s', (path) => {
+    const { querySchema } = routeHandlers[`GET:${path}`];
+    expect(() => querySchema?.validate({ collapse: 'workflowId' })).toThrow();
+  });
 
   describe('POST /api/workflows/workflow/{id}/run (run_workflow)', () => {
     const path = '/api/workflows/workflow/{id}/run';
@@ -509,6 +527,14 @@ describe('Execution Routes', () => {
 
   describe('GET /api/workflows/workflow/{workflowId}/executions (get_workflow_executions)', () => {
     const path = '/api/workflows/workflow/{workflowId}/executions';
+
+    it('accepts an empty first-page cursor for collapsed executions', () => {
+      const { querySchema } = routeHandlers[`GET:${path}`];
+      expect(querySchema?.validate({ collapse: 'status', searchAfter: '[]' })).toMatchObject({
+        collapse: 'status',
+        searchAfter: '[]',
+      });
+    });
 
     it('should register the route handler', () => {
       expect(handler('GET', path)).toBeDefined();
@@ -1191,7 +1217,6 @@ describe('Execution Routes', () => {
         router: mockRouter,
         api: mockApi as any,
         logger: loggingSystemMock.createLogger(),
-        spaces: mockSpaces as any,
         audit: createWorkflowManagementAuditLogMock(),
         config: { hitlExternalResume: { enabled: false } } as WorkflowsManagementConfig,
       } as unknown as RouteDependencies);

@@ -5,34 +5,59 @@
  * 2.0.
  */
 
-import { OTEL_EVENT_NAME, TELEMETRY_SDK_LANGUAGE, TELEMETRY_SDK_NAME } from '@kbn/apm-types';
-import { escapeStringValue } from '@kbn/esql-utils';
+import { BasicPrettyPrinter, esql, type ESQLAstExpression } from '@elastic/esql';
 import {
-  BROWSER_SDK_LANGUAGE,
+  DURATION,
+  HTTP_RESPONSE_STATUS_CODE,
+  KIND,
+  OTEL_EVENT_NAME,
+  TELEMETRY_SDK_LANGUAGE,
+} from '@kbn/apm-types';
+import { escapeStringValue } from '@kbn/esql-utils';
+import { uniq } from 'lodash';
+import {
   CRASH_EVENTS,
-  ELASTIC_DISTRO,
+  DATA_STREAM_TYPE,
   EVENT_WIDGET_CLICK,
-  MOBILE_OS_NAMES,
-  MOBILE_SDK_NAMES,
+  LOGS_DATA_STREAM_TYPE,
   OS_NAME,
-  OTEL_OBSERVED_TIMESTAMP,
   OTEL_SCOPE_NAME,
+  OTEL_LOGS_INDEX,
   OTEL_SPAN_ID,
+  OTEL_TRACE_ID,
+  OTEL_TRACES_INDEX,
+  SPAN_KIND_CLIENT,
   TELEMETRY_DISTRO_NAME,
   VIEW_CONTROLLER_SCOPE,
   resourceAttributeField,
 } from '../../../common/otel_data';
-import { SESSIONS_MAX_SESSION_HOURS } from '../../../common/sessions';
+import {
+  APP_START_EVENT,
+  MAX_APP_START_MS,
+  START_TYPE_LIST,
+} from '../../../common/mobile/app_starts';
+import { CRASH_TIME, SENT_LATE } from '../../../common/mobile/crash_time';
+import { mobileSelector } from '../../../common/mobile/selector';
+import {
+  JAVASCRIPT_EXCEPTION_SOURCE,
+  JAVASCRIPT_EXCEPTION_SUFFIX,
+  reportOsVersion,
+  reportRelease,
+} from '../../../common/mobile/crash_fingerprint';
+import { FREEZE_KINDS, MOBILE_FIELDS, nonEmpty } from '../../../common/mobile/fields';
+import { HTTP_CANCELLED_ERROR_TYPES } from '../../../common/mobile/network';
+import { BOUNDED_HANG_BINS, HANG_DURATION_BINS } from '../../../common/mobile/freezes';
+import { MOBILE_MAX_CRASH_DELAY_HOURS, SESSIONS_MAX_SESSION_HOURS } from '../../../common/sessions';
 import { SESSION_ATTRIBUTE_FIELDS } from '../../../common/session_attribute_fields';
 import {
+  NULLIFY_UNMAPPED_FIELDS,
   SOURCE_SERVICE_NAME_FIELD,
   SOURCE_SESSION_ID_FIELD,
 } from '../../../common/otel_source_fields';
 import {
+  CLEANED_PREFIX,
   ESQL_MAX_ROWS,
-  HTTP_REQUEST_CONDITIONS,
   HTTP_REQUEST_EVALS,
-  NULLIFY_UNMAPPED_FIELDS,
   RAW_PREFIX,
   attributeQueryParts,
   renderStats,
@@ -40,6 +65,7 @@ import {
   texts,
   type Stat,
   type SummaryQueryOf,
+  type SupplementQueryOf,
 } from './summary_queries';
 
 /** Candidate source fields per mobile attribute, in priority order. */
@@ -85,6 +111,7 @@ const ATTRIBUTE_RANK = `attribute_rank = CASE(is_crash, @timestamp - 100 years, 
 const {
   seenEvals: SEEN_EVALS,
   stats: ATTRIBUTE_STATS,
+  cleanedEvals: CLEANED_EVALS,
   evals: ATTRIBUTE_EVALS,
 } = attributeQueryParts(
   MOBILE_SESSION_ATTRIBUTE_FIELDS,
@@ -92,56 +119,155 @@ const {
   'attribute_rank'
 );
 
-/** How late a crash may be sent after it happened, as the next launch sends it. */
-const MAX_CRASH_DELAY_HOURS = 24;
-
 /**
  * How far before its window a changed mobile session is rebuilt from: a crash sent up to
- * `MAX_CRASH_DELAY_HOURS` late still sees every other event of its session.
+ * `MOBILE_MAX_CRASH_DELAY_HOURS` late still sees every other event of its session.
  */
-export const MOBILE_REBUILD_HOURS = SESSIONS_MAX_SESSION_HOURS + MAX_CRASH_DELAY_HOURS;
+export const MOBILE_REBUILD_HOURS = SESSIONS_MAX_SESSION_HOURS + MOBILE_MAX_CRASH_DELAY_HOURS;
 
-/**
- * A crash sent later than `MAX_CRASH_DELAY_HOURS`: its session's rebuild could start after its
- * other events, and the partial summary would replace the full one.
- */
+const NANOSECONDS_PER_MILLISECOND = 1_000_000;
+
 const LATE_CRASH = `COALESCE(${OTEL_EVENT_NAME} IN (${texts(
   CRASH_EVENTS
-)}) AND TO_DATETIME(${OTEL_OBSERVED_TIMESTAMP}) < @timestamp - ${MAX_CRASH_DELAY_HOURS} hours, false)`;
+)}) AND ${SENT_LATE}, false)`;
 
-const SDK_LANGUAGE = resourceAttributeField(TELEMETRY_SDK_LANGUAGE);
-
-// EDOT Browser is the Elastic distro too, and its resource could be enriched with the OS.
-const MOBILE_SDK = `(${resourceAttributeField(TELEMETRY_SDK_NAME)} IN (${texts(MOBILE_SDK_NAMES)})
-    OR (${resourceAttributeField(TELEMETRY_DISTRO_NAME)} == ${escapeStringValue(ELASTIC_DISTRO)}
-      AND ${resourceAttributeField(OS_NAME)} IN (${texts(Object.values(MOBILE_OS_NAMES).flat())})
-      AND (${SDK_LANGUAGE} IS NULL OR ${SDK_LANGUAGE} != ${escapeStringValue(
-  BROWSER_SDK_LANGUAGE
-)})))`;
+// The events of the indices' own resource attributes, which is where the sessions are read from.
+const MOBILE_SDK = BasicPrettyPrinter.print(
+  mobileSelector({
+    distroName: esql.col(resourceAttributeField(TELEMETRY_DISTRO_NAME)),
+    osName: esql.col(resourceAttributeField(OS_NAME)),
+    sdkLanguage: esql.col(resourceAttributeField(TELEMETRY_SDK_LANGUAGE)),
+  })
+);
 
 /** The EDOT Android and EDOT iOS events with a session and an application, but late crashes. */
-export const mobileSessionEvents = sessionEventsOf(`${MOBILE_SDK}
-  AND NOT ${LATE_CRASH}`);
+const MOBILE_SESSION_CONDITION = `${MOBILE_SDK}
+  AND NOT ${LATE_CRASH}`;
+
+export const mobileSessionEvents = sessionEventsOf(MOBILE_SESSION_CONDITION);
+
+/** `mobileSessionEvents` of the logs alone, which hold every crash and freeze. */
+export const mobileSessionLogEvents = sessionEventsOf(MOBILE_SESSION_CONDITION, OTEL_LOGS_INDEX);
+
+/** `mobileSessionEvents` of the traces alone, which hold every HTTP request span. */
+export const mobileSessionTraceEvents = sessionEventsOf(
+  MOBILE_SESSION_CONDITION,
+  OTEL_TRACES_INDEX
+);
+
+// A span can carry `elastic.error.kind` too, but only a log record is a freeze report, as the crash
+// groups and their detail read them.
+const IS_LOG_RECORD = `${DATA_STREAM_TYPE} == ${escapeStringValue(LOGS_DATA_STREAM_TYPE)}`;
+
+const {
+  errorKind: ERROR_KIND,
+  errorDuration: ERROR_DURATION,
+  errorThreshold: ERROR_THRESHOLD,
+  errorUserPerceived: ERROR_USER_PERCEIVED,
+  exceptionType: EXCEPTION_TYPE_FIELD,
+  exceptionSource: EXCEPTION_SOURCE_FIELD,
+  startType: START_TYPE_FIELD,
+  appStartDuration: APP_START_DURATION,
+} = MOBILE_FIELDS;
+
+/** The hang duration bins as conditions over `hang_duration_ms`: each from the end of the last. */
+const HANG_BIN_CONDITIONS = HANG_DURATION_BINS.map((bin) => {
+  const index = BOUNDED_HANG_BINS.findIndex((bounded) => bounded.bin === bin);
+  const previous = index < 0 ? BOUNDED_HANG_BINS.length - 1 : index - 1;
+  const from = previous >= 0 ? BOUNDED_HANG_BINS[previous].endMs : 0;
+  const upTo = index >= 0 ? ` AND hang_duration_ms < ${BOUNDED_HANG_BINS[index].endMs}` : '';
+  return { bin, condition: `is_hang AND hang_duration_ms >= ${from}${upTo}` };
+});
+
+/** `start_cold_ms` and `start_warm_ms`: the duration of a start of that type, null elsewhere. */
+const START_EVALS = START_TYPE_LIST.map(
+  (type) => `start_${type}_ms = CASE(
+         event == ${escapeStringValue(APP_START_EVENT)}
+           AND TO_STRING(${START_TYPE_FIELD}) == ${escapeStringValue(type)}
+           AND TO_DOUBLE(${APP_START_DURATION}) >= 0
+           AND TO_DOUBLE(${APP_START_DURATION}) <= ${MAX_APP_START_MS},
+         TO_DOUBLE(${APP_START_DURATION}),
+         null)`
+);
+
+const fromIosReport = (field: string, value: ESQLAstExpression): string =>
+  `${field} = COALESCE(${BasicPrettyPrinter.expression(nonEmpty(value))}, ${field})`;
+
+// An EDOT iOS report carries the release and OS that crashed, which the launch sending it may have
+// updated: a session with nothing but the report must not take the next launch's.
+const IOS_REPORT_EVALS = [
+  fromIosReport(MOBILE_SESSION_ATTRIBUTE_FIELDS.appVersion[0], reportRelease()),
+  fromIosReport(MOBILE_SESSION_ATTRIBUTE_FIELDS.osVersion[0], reportOsVersion()),
+];
+
+/**
+ * The requests with a known outcome, and the failed ones, as the Network tab classifies them: a
+ * 4xx or 5xx status, or no status with an error span status. The status 0 counts as none, as no
+ * response came back. The browser's summaries count any status of 400 or more, or any error span
+ * status, as failed. A filter counts null as false.
+ */
+const MOBILE_HTTP_STATUS = `TO_LONG(${HTTP_RESPONSE_STATUS_CODE})`;
+const MOBILE_HTTP_REQUEST_CONDITIONS = {
+  http_request_count: `is_http_request AND ((${MOBILE_HTTP_STATUS} IS NOT NULL AND ${MOBILE_HTTP_STATUS} != 0) OR no_response)`,
+  http_failed_request_count: `is_http_request AND ((${MOBILE_HTTP_STATUS} >= 400 AND ${MOBILE_HTTP_STATUS} < 600) OR (no_response AND (${MOBILE_HTTP_STATUS} IS NULL OR ${MOBILE_HTTP_STATUS} == 0)))`,
+};
 
 const MOBILE_SESSION_STATS: Stat[] = [
   ['start_time', 'MIN(event_time)'],
   ['end_time', 'MAX(event_time)'],
   ['event_count', 'COUNT(@timestamp)'],
   ['crash_count', 'COUNT(*) WHERE is_crash'],
+  ['exception_count', `COUNT(${EXCEPTION_TYPE_FIELD})`],
+  ['native_crash_count', 'COUNT(*) WHERE is_native_crash'],
+  ['anr_count', 'COUNT(*) WHERE is_anr'],
+  ['perceived_anr_count', 'COUNT(*) WHERE is_perceived_anr'],
+  ['hang_count', 'COUNT(*) WHERE is_hang'],
+  ...HANG_BIN_CONDITIONS.map(({ bin, condition }): Stat => [
+    `hang_bin_${bin}`,
+    `COUNT(*) WHERE ${condition}`,
+  ]),
+  ['hang_thresholds_ms', 'VALUES(hang_threshold_ms) WHERE is_hang'],
+  ...START_TYPE_LIST.flatMap((type): Stat[] => [
+    [`start_${type}_sum_ms`, `SUM(start_${type}_ms)`],
+    [`start_${type}_count`, `COUNT(start_${type}_ms)`],
+  ]),
   ['screen_view_count', 'COUNT(*) WHERE is_screen_view'],
+  // The screens the session showed, as the events name them, for the Overview's screen filter.
+  ['screen_names', `VALUES(${MOBILE_FIELDS.screenName})`],
   ['tap_count', `COUNT(*) WHERE event == ${escapeStringValue(EVENT_WIDGET_CLICK)}`],
   // EDOT Android and EDOT iOS export from a disk buffer at least once, so a retried export can
   // store the same span twice.
-  ...Object.entries(HTTP_REQUEST_CONDITIONS).map(
-    ([column, condition]): Stat => [column, `COUNT_DISTINCT(${OTEL_SPAN_ID}) WHERE ${condition}`]
-  ),
+  ...Object.entries(MOBILE_HTTP_REQUEST_CONDITIONS).map(([column, condition]): Stat => [
+    column,
+    `COUNT_DISTINCT(${OTEL_SPAN_ID}) WHERE ${condition}`,
+  ]),
   ...ATTRIBUTE_STATS,
 ];
 
 /**
+ * Leaves the requests the SDKs mark as cancelled out of the session's HTTP request counts and
+ * durations, as the Network tab drops them. No clause at all while no marker is agreed.
+ */
+export const cancelledRequestEval = (
+  cancelledErrorTypes: readonly string[] = HTTP_CANCELLED_ERROR_TYPES
+): string =>
+  cancelledErrorTypes.length > 0
+    ? `\n| EVAL is_http_request = is_http_request AND NOT COALESCE(${
+        MOBILE_FIELDS.errorType
+      } IN (${texts(cancelledErrorTypes)}), false)`
+    : '';
+
+/**
+ * Each id with its lowercase and uppercase: the sessions are keyed by the lowercased id, while the
+ * events keep the case their SDK sent, and `IN` compares case-sensitively.
+ */
+export const sessionIdVariants = (sessionIds: readonly string[]): string[] => [
+  ...new Set(sessionIds.flatMap((id) => [id, id.toLowerCase(), id.toUpperCase()])),
+];
+
+/**
  * One row per session of `sessionIds`, rebuilt from its events since `?rebuild_from`: its counts,
- * times and latest attributes. A crash counts at the time it happened, the earlier of its two
- * times: EDOT iOS sends it on the next launch with only its observed time set to the crash.
+ * times and latest attributes. A crash counts at the time it happened, as the Crashes tab does.
  */
 export const mobileSessionSummaryQuery: SummaryQueryOf = (
   { changedTo, rebuildFrom },
@@ -150,20 +276,71 @@ export const mobileSessionSummaryQuery: SummaryQueryOf = (
 ) => ({
   query: `${NULLIFY_UNMAPPED_FIELDS}
 ${mobileSessionEvents('rebuild_from', 'changed_to')}
-  AND ${SOURCE_SESSION_ID_FIELD} IN (${texts(sessionIds)})
+  AND ${SOURCE_SESSION_ID_FIELD} IN (${texts(sessionIdVariants(sessionIds))})
+| EVAL ${IOS_REPORT_EVALS.join(',\n       ')}
 | EVAL event = COALESCE(${OTEL_EVENT_NAME}, "")
 | EVAL is_crash = event IN (${texts(CRASH_EVENTS)}),
        is_screen_view = COALESCE(${OTEL_SCOPE_NAME} == ${escapeStringValue(
-    VIEW_CONTROLLER_SCOPE
-  )}, false),
+         VIEW_CONTROLLER_SCOPE
+       )}, false),
+       is_native_crash = is_crash AND NOT COALESCE(${EXCEPTION_TYPE_FIELD} LIKE ${escapeStringValue(
+         `*${JAVASCRIPT_EXCEPTION_SUFFIX}`
+       )} OR ${EXCEPTION_SOURCE_FIELD} == ${escapeStringValue(JAVASCRIPT_EXCEPTION_SOURCE)}, false),
+       error_kind = TO_STRING(${ERROR_KIND}),
        ${HTTP_REQUEST_EVALS},
        ${ATTRIBUTE_RANK},
-       ${SEEN_EVALS.join(',\n       ')}
-| EVAL event_time = CASE(is_crash, LEAST(@timestamp, COALESCE(TO_DATETIME(${OTEL_OBSERVED_TIMESTAMP}), @timestamp)), @timestamp)
+       ${SEEN_EVALS.join(',\n       ')}${cancelledRequestEval()}
+| EVAL is_anr = ${IS_LOG_RECORD} AND error_kind == ${escapeStringValue(FREEZE_KINDS.anr)},
+       is_hang = ${IS_LOG_RECORD} AND error_kind == ${escapeStringValue(FREEZE_KINDS.hang)}
+| EVAL is_perceived_anr = is_anr AND COALESCE(TO_BOOLEAN(${ERROR_USER_PERCEIVED}), true),
+       hang_duration_ms = TO_DOUBLE(${ERROR_DURATION}),
+       hang_threshold_ms = TO_LONG(${ERROR_THRESHOLD}),
+       ${START_EVALS.join(',\n       ')}
+| EVAL event_time = CASE(is_crash, ${CRASH_TIME}, @timestamp)
 | STATS ${renderStats(MOBILE_SESSION_STATS, '        ')}
-  BY service = ${SOURCE_SERVICE_NAME_FIELD}, session = ${SOURCE_SESSION_ID_FIELD}
+  BY service = ${SOURCE_SERVICE_NAME_FIELD}, session = TO_LOWER(${SOURCE_SESSION_ID_FIELD})
+| EVAL ${CLEANED_EVALS.join(',\n       ')}
 | EVAL ${ATTRIBUTE_EVALS.join(',\n       ')}
-| DROP ${RAW_PREFIX}*
+| DROP ${RAW_PREFIX}*, ${CLEANED_PREFIX}*
 | LIMIT ${maxRows}`,
   params: [{ rebuild_from: rebuildFrom }, { changed_to: changedTo }],
+});
+
+/**
+ * One row per session of `keys`, the sessions of `sessionIds` the summary query returned, with the
+ * summed duration and count of its timed HTTP requests, each request once: a retried export can
+ * store a span twice, so the durations are taken per trace and span id first. Requests without a
+ * span id are left out, as the request counts leave them out. The sessions and services are a
+ * Query DSL filter, so the statement does not grow with the batch. Its events are a subset of the
+ * summary query's, which returns every service and session of the batch unless one session filled
+ * it, so each row joins a summary row by `service` and `session`.
+ */
+export const mobileSessionRequestDurationQuery: SupplementQueryOf = (
+  { changedTo, rebuildFrom },
+  sessionIds,
+  keys,
+  maxRows = ESQL_MAX_ROWS
+) => ({
+  query: `${NULLIFY_UNMAPPED_FIELDS}
+${mobileSessionTraceEvents('rebuild_from', 'changed_to')}
+  AND ${KIND} == ${escapeStringValue(SPAN_KIND_CLIENT)}
+  AND TO_DOUBLE(${DURATION}) >= 0 AND ${OTEL_SPAN_ID} IS NOT NULL
+| EVAL ${HTTP_REQUEST_EVALS}${cancelledRequestEval()}
+| WHERE is_http_request
+| STATS http_duration_ms = MAX(TO_DOUBLE(${DURATION}) / ${NANOSECONDS_PER_MILLISECOND})
+  BY service = ${SOURCE_SERVICE_NAME_FIELD}, session = TO_LOWER(${SOURCE_SESSION_ID_FIELD}),
+     trace = ${OTEL_TRACE_ID}, span = ${OTEL_SPAN_ID}
+| STATS http_request_duration_sum_ms = SUM(http_duration_ms),
+        http_request_duration_count = COUNT(*)
+  BY service, session
+| LIMIT ${maxRows}`,
+  params: [{ rebuild_from: rebuildFrom }, { changed_to: changedTo }],
+  filter: {
+    bool: {
+      filter: [
+        { terms: { [SOURCE_SESSION_ID_FIELD]: sessionIdVariants(sessionIds) } },
+        { terms: { [SOURCE_SERVICE_NAME_FIELD]: uniq(keys.map(({ service }) => service)) } },
+      ],
+    },
+  },
 });

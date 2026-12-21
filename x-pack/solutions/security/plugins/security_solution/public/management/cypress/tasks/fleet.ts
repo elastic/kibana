@@ -6,26 +6,17 @@
  */
 
 import type {
-  Agent,
-  GetAgentsResponse,
   GetInfoResponse,
   GetPackagePoliciesResponse,
-  GetOneAgentPolicyResponse,
   CreateAgentPolicyResponse,
 } from '@kbn/fleet-plugin/common';
 import {
-  agentRouteService,
   epmRouteService,
   packagePolicyRouteService,
   API_VERSIONS,
   agentPolicyRouteService,
 } from '@kbn/fleet-plugin/common';
-import type {
-  GetOneAgentResponse,
-  PostAgentReassignResponse,
-  UpdateAgentPolicyResponse,
-} from '@kbn/fleet-plugin/common/types';
-import { logger } from './logger';
+import type { UpdateAgentPolicyResponse } from '@kbn/fleet-plugin/common/types';
 import type { IndexedFleetEndpointPolicyResponse } from '../../../../common/endpoint/data_loaders/index_fleet_endpoint_policy';
 import { request } from './common';
 
@@ -37,33 +28,6 @@ export const getEndpointIntegrationVersion = (): Cypress.Chainable<string> =>
       'elastic-api-version': API_VERSIONS.public.v1,
     },
   }).then((response) => response.body.item.version);
-
-export const getAgentByHostName = (hostname: string): Cypress.Chainable<Agent> =>
-  request<GetAgentsResponse>({
-    url: agentRouteService.getListPath(),
-    method: 'GET',
-    qs: {
-      kuery: `local_metadata.host.hostname: "${hostname}"`,
-    },
-    headers: {
-      'elastic-api-version': API_VERSIONS.public.v1,
-    },
-  }).then((response) => response.body.items[0]);
-
-export const reassignAgentPolicy = (
-  agentId: string,
-  agentPolicyId: string
-): Cypress.Chainable<Cypress.Response<PostAgentReassignResponse>> =>
-  request<PostAgentReassignResponse>({
-    url: agentRouteService.getReassignPath(agentId),
-    method: 'POST',
-    body: {
-      policy_id: agentPolicyId,
-    },
-    headers: {
-      'elastic-api-version': API_VERSIONS.public.v1,
-    },
-  });
 
 export const yieldEndpointPolicyRevision = (): Cypress.Chainable<number> =>
   request<GetPackagePoliciesResponse>({
@@ -136,131 +100,4 @@ export const enableAgentTamperProtectionFeatureFlagInPolicy = (
     headers: { 'Elastic-Api-Version': API_VERSIONS.public.v1 },
     ...(overwrite ?? {}),
   });
-};
-
-export const unenrollAgent = (agentId: string): Cypress.Chainable<boolean> => {
-  return request({
-    method: 'POST',
-    url: agentRouteService.getUnenrollPath(agentId),
-    headers: { 'Elastic-Api-Version': API_VERSIONS.public.v1 },
-  }).then(() => {
-    return waitForIsAgentUnenrolled(agentId);
-  });
-};
-
-export const fetchFleetAgentPolicy = (
-  agentPolicyId: string
-): Cypress.Chainable<GetOneAgentPolicyResponse['item']> => {
-  return request<GetOneAgentPolicyResponse>({
-    method: 'GET',
-    url: agentPolicyRouteService.getInfoPath(agentPolicyId),
-  }).then((res) => res.body.item);
-};
-
-export const reAssignFleetAgentToPolicy = (
-  agentId: string,
-  policyId: string
-): Cypress.Chainable<boolean> => {
-  return fetchFleetAgentPolicy(policyId)
-    .then((agentPolicy) => {
-      return request({
-        method: 'POST',
-        url: agentRouteService.getReassignPath(agentId),
-        body: {
-          policy_id: policyId,
-        },
-        headers: { 'Elastic-Api-Version': API_VERSIONS.public.v1 },
-      }).then(() => agentPolicy);
-    })
-    .then((agentPolicy) => {
-      return waitForHasAgentPolicyChanged(agentId, policyId, agentPolicy.revision);
-    });
-};
-
-// only used in "real" endpoint tests not in mocked ones
-export const uninstallAgentFromHost = (
-  hostname: string,
-  uninstallToken?: string
-): Cypress.Chainable<string> => {
-  return cy.task('uninstallAgentFromHost', {
-    hostname,
-    uninstallToken,
-  });
-};
-
-// only used in "real" endpoint tests not in mocked ones
-export const isAgentAndEndpointUninstalledFromHost = (
-  hostname: string
-): Cypress.Chainable<boolean> => {
-  return cy.task('isAgentAndEndpointUninstalledFromHost', {
-    hostname,
-  });
-};
-
-const waitForIsAgentUnenrolled = (agentId: string): Cypress.Chainable<boolean> => {
-  let isUnenrolled = false;
-  return cy
-    .waitUntil(
-      () => {
-        return request<GetOneAgentResponse>({
-          method: 'GET',
-          url: agentRouteService.getInfoPath(agentId),
-          headers: {
-            'elastic-api-version': API_VERSIONS.public.v1,
-          },
-        }).then((response) => {
-          if (response.body.item.status === 'unenrolled' && !response.body.item.active) {
-            isUnenrolled = true;
-            return true;
-          }
-
-          return false;
-        });
-      },
-      { timeout: 120000 }
-    )
-    .then(() => {
-      return isUnenrolled;
-    });
-};
-
-const waitForHasAgentPolicyChanged = (
-  agentId: string,
-  policyId: string,
-  /** The minimum revision number that the agent must report before it is considered "changed" */
-  policyRevision: number
-): Cypress.Chainable<boolean> => {
-  let isPolicyUpdated = false;
-
-  return cy
-    .waitUntil(
-      () => {
-        return request<GetOneAgentResponse>({
-          method: 'GET',
-          url: agentRouteService.getInfoPath(agentId),
-          headers: {
-            'elastic-api-version': API_VERSIONS.public.v1,
-          },
-        }).then((response) => {
-          const { status, policy_revision, policy_id } = response.body.item;
-
-          logger.debug('Checking policy data:', { status, policy_revision, policy_id });
-
-          if (
-            status !== 'updating' &&
-            (policy_revision ?? 0) >= policyRevision &&
-            policy_id === policyId
-          ) {
-            isPolicyUpdated = true;
-          }
-
-          return cy.wrap(isPolicyUpdated);
-        });
-      },
-      { timeout: 120000 },
-      `Wait for Fleet Agent to report policy id [${policyId}] with revision [${policyRevision}]`
-    )
-    .then(() => {
-      return isPolicyUpdated;
-    });
 };

@@ -8,9 +8,11 @@
 import type { KibanaRequest } from '@kbn/core/server';
 import type { NightshiftSource } from '@kbn/nightshift-shared';
 import type { SourcesClient } from '@kbn/nightshift-sources-plugin/server';
+import { TaskAlreadyRunningError } from '@kbn/task-manager-plugin/server';
 import { ExecutionStatus } from '@kbn/workflows';
 import type { SourceChangeEvent } from '@kbn/nightshift-sources-plugin/server';
 import type { SourceKnowledgeStateClient } from '../../../lib/knowledge_indicators/source_knowledge_state';
+import { loggerMock } from '@kbn/logging-mocks';
 import { StatusError } from '../../../lib/errors/status_error';
 import {
   createSourceChangeListener,
@@ -20,6 +22,7 @@ import {
 } from './reconcile_source_catalog';
 
 const request = { spaceId: 'default' } as KibanaRequest;
+const logger = loggerMock.create();
 
 // `makeSource` derives a slug as `<id>-slug`, so the id is recovered by stripping the suffix.
 const idOfSlug = (sourceSlug: string) => sourceSlug.replace(/-slug$/, '');
@@ -55,11 +58,15 @@ const makeSourcesClient = (sources: NightshiftSource[]): SourcesClient =>
       page: 1,
       per_page: 100,
     }),
-  } as unknown as SourcesClient);
+  }) as unknown as SourcesClient;
 
 const makeKiClient = (reconcileIds: string[] = [], ownedRuleIds: string[] = reconcileIds) => ({
   setSourceRulesEnabled: jest.fn().mockResolvedValue(undefined),
   findSourceIdsWithOwnedRules: jest.fn().mockResolvedValue(ownedRuleIds),
+  // Every source asked about is out of line by default, so its rules are toggled as before.
+  findSourceIdsWithRulesInState: jest.fn(
+    async (sourceIds: string[], _enabled: boolean) => sourceIds
+  ),
   getSourceIdsToReconcile: jest.fn().mockResolvedValue(reconcileIds),
   deleteOwnedRules: jest.fn().mockResolvedValue(undefined),
   deleteAllQueries: jest.fn().mockResolvedValue(undefined),
@@ -85,6 +92,7 @@ describe('reconcileSourceCatalog', () => {
       onboardingClient: onboardingWithRuns(['disabled-source-slug']),
       maintenanceService: { getState: jest.fn().mockResolvedValue('enabled') },
       request,
+      logger,
     });
 
     expect(cancelBySource).toHaveBeenCalledWith({
@@ -113,6 +121,7 @@ describe('reconcileSourceCatalog', () => {
         onboardingClient: onboardingWithRuns(['first-slug', 'orphan-slug']),
         maintenanceService: { getState: jest.fn().mockResolvedValue('enabled') },
         request,
+        logger,
       })
     ).rejects.toThrow('cancel rejected');
 
@@ -139,6 +148,7 @@ describe('reconcileSourceCatalog', () => {
       }),
       write: jest.fn(),
       retire: jest.fn(),
+      getStates: jest.fn().mockResolvedValue(new Map()),
       listSourceIds: jest.fn(),
     };
 
@@ -153,6 +163,7 @@ describe('reconcileSourceCatalog', () => {
         sourceKnowledgeState,
         maintenanceService: { getState: jest.fn().mockResolvedValue('enabled') },
         request,
+        logger,
       })
     ).resolves.toEqual(expect.objectContaining({ reconcileIds: ['busy', 'idle'] }));
 
@@ -175,6 +186,7 @@ describe('reconcileSourceCatalog', () => {
       }),
       write: jest.fn(),
       retire: jest.fn(),
+      getStates: jest.fn().mockResolvedValue(new Map()),
       listSourceIds: jest.fn(),
     };
     const scheduleSourceOnboarding = jest.fn(async () => true);
@@ -191,6 +203,7 @@ describe('reconcileSourceCatalog', () => {
       maxScheduled: 2,
       maintenanceService: { getState: jest.fn().mockResolvedValue('enabled') },
       request,
+      logger,
     });
 
     // One slot is taken by the run already going, so only one new source starts.
@@ -214,6 +227,7 @@ describe('reconcileSourceCatalog', () => {
       }),
       write: jest.fn(),
       retire: jest.fn(),
+      getStates: jest.fn().mockResolvedValue(new Map()),
       listSourceIds: jest.fn(),
     };
 
@@ -228,6 +242,7 @@ describe('reconcileSourceCatalog', () => {
       sourceKnowledgeState,
       maintenanceService: { getState: jest.fn().mockResolvedValue('enabled') },
       request,
+      logger,
     });
 
     // The first lease is the revision reconcile; the enabled-flag alignment must cancel before its own.
@@ -245,6 +260,7 @@ describe('reconcileSourceCatalog', () => {
         onboardingClient: onboardingWithRuns(['orphan-a-slug', 'orphan-b-slug']),
         maintenanceService: { getState: jest.fn().mockResolvedValue('enabled') },
         request,
+        logger,
       })
     ).rejects.toThrow('orphan cancel rejected');
 
@@ -253,6 +269,71 @@ describe('reconcileSourceCatalog', () => {
       sourceSlug: 'orphan-b-slug',
       request,
     });
+    expect(kiClient.deleteOwnedRules).toHaveBeenCalledWith('gone-1');
+  });
+
+  it("does not fail the sweep when an orphan run's task is already running, and still retires gone sources", async () => {
+    const kiClient = makeKiClient(['gone-1']);
+    cancelBySource.mockRejectedValueOnce(new TaskAlreadyRunningError('workflow-wake-1'));
+
+    await expect(
+      reconcileSourceCatalog({
+        sourcesClient: makeSourcesClient([]),
+        kiClient,
+        onboardingClient: onboardingWithRuns(['orphan-a-slug']),
+        maintenanceService: { getState: jest.fn().mockResolvedValue('enabled') },
+        request,
+        logger,
+      })
+    ).resolves.toEqual(expect.objectContaining({ reconcileIds: [] }));
+
+    expect(cancelBySource).toHaveBeenCalledTimes(1);
+    expect(kiClient.deleteOwnedRules).toHaveBeenCalledWith('gone-1');
+  });
+
+  it('does not fail the sweep when every orphan cancel failure is a retryable conflict', async () => {
+    const kiClient = makeKiClient(['gone-1']);
+    cancelBySource.mockRejectedValueOnce(
+      new AggregateError(
+        [new TaskAlreadyRunningError('workflow-wake-1'), new StatusError('lease held', 409)],
+        'Failed to cancel several executions'
+      )
+    );
+
+    await expect(
+      reconcileSourceCatalog({
+        sourcesClient: makeSourcesClient([]),
+        kiClient,
+        onboardingClient: onboardingWithRuns(['orphan-a-slug']),
+        maintenanceService: { getState: jest.fn().mockResolvedValue('enabled') },
+        request,
+        logger,
+      })
+    ).resolves.toEqual(expect.objectContaining({ reconcileIds: [] }));
+
+    expect(kiClient.deleteOwnedRules).toHaveBeenCalledWith('gone-1');
+  });
+
+  it('still reports an orphan cancel failure that arrives with a task already running', async () => {
+    const kiClient = makeKiClient(['gone-1']);
+    cancelBySource.mockRejectedValueOnce(
+      new AggregateError(
+        [new TaskAlreadyRunningError('workflow-wake-1'), new Error('cancel rejected')],
+        'Failed to cancel several executions'
+      )
+    );
+
+    await expect(
+      reconcileSourceCatalog({
+        sourcesClient: makeSourcesClient([]),
+        kiClient,
+        onboardingClient: onboardingWithRuns(['orphan-a-slug']),
+        maintenanceService: { getState: jest.fn().mockResolvedValue('enabled') },
+        request,
+        logger,
+      })
+    ).rejects.toThrow('Failed to cancel several executions');
+
     expect(kiClient.deleteOwnedRules).toHaveBeenCalledWith('gone-1');
   });
 
@@ -267,6 +348,7 @@ describe('reconcileSourceCatalog', () => {
         onboardingClient: onboardingWithRuns([]),
         maintenanceService: { getState: jest.fn().mockResolvedValue('enabled') },
         request,
+        logger,
       })
     ).rejects.toThrow('rules unavailable');
 
@@ -281,6 +363,7 @@ describe('reconcileSourceCatalog', () => {
       onboardingClient: onboardingWithRuns(['enabled-source-slug']),
       maintenanceService: { getState: jest.fn().mockResolvedValue('enabled') },
       request,
+      logger,
     });
 
     expect(kiClient.setSourceRulesEnabled).toHaveBeenCalledWith('enabled-source', true);
@@ -299,6 +382,7 @@ describe('reconcileSourceCatalog', () => {
       onboardingClient: onboardingWithRuns(['disabled-source-slug']),
       maintenanceService: { getState: jest.fn().mockResolvedValue('paused') },
       request,
+      logger,
     });
 
     expect(kiClient.setSourceRulesEnabled).toHaveBeenCalledTimes(1);
@@ -317,20 +401,39 @@ describe('reconcileSourceCatalog', () => {
       kiClient,
       maintenanceService: { getState: jest.fn().mockResolvedValue('enabled') },
       request,
+      logger,
     });
 
     expect(kiClient.setSourceRulesEnabled).toHaveBeenCalledWith('disabled-source', false);
     expect(cancelBySource).not.toHaveBeenCalled();
   });
 
-  it('cancels a disabled source that owns no rules without toggling rules', async () => {
+  it('cancels a disabled source that owns no rules without toggling rules or taking a second lease', async () => {
     const kiClient = makeKiClient([], []);
+    const disabled = makeSource({ id: 'disabled-source', enabled: false });
+    const sourceKnowledgeState: SourceKnowledgeStateClient = {
+      runExclusive: jest.fn(async ({ run }) =>
+        run(
+          { revision: disabled.esql_updated_at, onboardingScheduled: false, lease: null },
+          jest.fn()
+        )
+      ),
+      write: jest.fn(),
+      retire: jest.fn(),
+      getStates: jest.fn().mockResolvedValue(new Map()),
+      listSourceIds: jest.fn(),
+    };
     await reconcileSourceCatalog({
-      sourcesClient: makeSourcesClient([makeSource({ id: 'disabled-source', enabled: false })]),
+      sourcesClient: {
+        ...makeSourcesClient([disabled]),
+        get: jest.fn(async () => ({ source: disabled })),
+      } as unknown as SourcesClient,
       kiClient,
       onboardingClient: onboardingWithRuns(['disabled-source-slug']),
+      sourceKnowledgeState,
       maintenanceService: { getState: jest.fn().mockResolvedValue('enabled') },
       request,
+      logger,
     });
 
     expect(cancelBySource).toHaveBeenCalledWith({
@@ -339,6 +442,165 @@ describe('reconcileSourceCatalog', () => {
       request,
     });
     expect(kiClient.setSourceRulesEnabled).not.toHaveBeenCalled();
+    // Only the revision reconcile locks: with no rule to toggle, the second lease guards nothing.
+    expect(sourceKnowledgeState.runExclusive).toHaveBeenCalledTimes(1);
+  });
+
+  describe('locking a source only when its revision needs reconciling', () => {
+    const revision = '2026-01-01T00:00:00.000Z';
+    type StoredState = Parameters<
+      Parameters<SourceKnowledgeStateClient['runExclusive']>[0]['run']
+    >[0];
+
+    it.each<
+      [string, { enabled: boolean; stored?: StoredState; readFails?: boolean; locks: boolean }]
+    >([
+      ['a source with no state object yet', { enabled: true, locks: true }],
+      [
+        'a source whose query changed',
+        {
+          enabled: true,
+          stored: { revision: 'older', onboardingScheduled: true, lease: null },
+          locks: true,
+        },
+      ],
+      [
+        'an enabled source that still needs onboarding',
+        {
+          enabled: true,
+          stored: { revision, onboardingReservedAt: null, lease: null },
+          locks: true,
+        },
+      ],
+      [
+        'any source when the states cannot be read',
+        {
+          enabled: false,
+          stored: { revision, lease: null },
+          readFails: true,
+          locks: true,
+        },
+      ],
+      [
+        'an enabled source whose onboarding is already scheduled',
+        {
+          enabled: true,
+          stored: { revision, onboardingScheduled: true, lease: null },
+          locks: false,
+        },
+      ],
+      [
+        'an unchanged disabled source',
+        { enabled: false, stored: { revision, lease: null }, locks: false },
+      ],
+    ])('%s', async (_, { enabled, stored, readFails = false, locks }) => {
+      const source = makeSource({ id: 'source', enabled, esql_updated_at: revision });
+      const sourceKnowledgeState: SourceKnowledgeStateClient = {
+        runExclusive: jest.fn(async ({ run }) =>
+          run(stored ?? { lease: null, onboardingScheduled: false }, jest.fn())
+        ),
+        getStates: readFails
+          ? jest.fn().mockRejectedValue(new Error('read failed'))
+          : jest.fn().mockResolvedValue(new Map(stored ? [['source', stored]] : [])),
+        write: jest.fn(),
+        retire: jest.fn(),
+        listSourceIds: jest.fn().mockResolvedValue([]),
+      };
+
+      await reconcileSourceCatalog({
+        sourcesClient: {
+          ...makeSourcesClient([source]),
+          get: jest.fn(async () => ({ source })),
+        } as unknown as SourcesClient,
+        // No owned rules, so the rule toggle takes no lease and every lease is the revision's.
+        kiClient: makeKiClient([], []),
+        onboardingClient: {
+          ...onboardingWithRuns([]),
+          getLatestExecution: jest.fn().mockResolvedValue(undefined),
+        },
+        sourceKnowledgeState,
+        scheduleSourceOnboarding: jest.fn(async () => true),
+        maintenanceService: { getState: jest.fn().mockResolvedValue('enabled') },
+        request,
+        logger,
+      });
+
+      if (locks) {
+        expect(sourceKnowledgeState.runExclusive).toHaveBeenCalled();
+      } else {
+        expect(sourceKnowledgeState.runExclusive).not.toHaveBeenCalled();
+      }
+    });
+  });
+
+  describe('toggling rules only for a source whose rules are out of line', () => {
+    it.each<
+      [
+        string,
+        {
+          enabled: boolean;
+          rulesOn: boolean;
+          paused?: boolean;
+          readFails?: boolean;
+          toggledTo?: boolean;
+        },
+      ]
+    >([
+      ['an enabled source whose rules are off', { enabled: true, rulesOn: false, toggledTo: true }],
+      ['a disabled source whose rules are on', { enabled: false, rulesOn: true, toggledTo: false }],
+      [
+        'any source that owns rules when the rule states cannot be read',
+        { enabled: true, rulesOn: true, readFails: true, toggledTo: true },
+      ],
+      ['an enabled source whose rules are on', { enabled: true, rulesOn: true }],
+      ['a disabled source whose rules are off', { enabled: false, rulesOn: false }],
+      [
+        'an enabled source whose rules are off while maintenance is paused',
+        { enabled: true, rulesOn: false, paused: true },
+      ],
+    ])('%s', async (_, { enabled, rulesOn, paused = false, readFails = false, toggledTo }) => {
+      const revision = '2026-01-01T00:00:00.000Z';
+      const stored = { revision, onboardingScheduled: true, lease: null };
+      const source = makeSource({ id: 'source', enabled, esql_updated_at: revision });
+      const kiClient = makeKiClient([], ['source']);
+      kiClient.findSourceIdsWithRulesInState.mockImplementation(
+        async (sourceIds: string[], state: boolean) => {
+          if (readFails) {
+            throw new Error('rules unavailable');
+          }
+          return state === rulesOn ? sourceIds : [];
+        }
+      );
+      const sourceKnowledgeState: SourceKnowledgeStateClient = {
+        runExclusive: jest.fn(async ({ run }) => run(stored, jest.fn())),
+        getStates: jest.fn().mockResolvedValue(new Map([['source', stored]])),
+        write: jest.fn(),
+        retire: jest.fn(),
+        listSourceIds: jest.fn().mockResolvedValue([]),
+      };
+
+      await reconcileSourceCatalog({
+        sourcesClient: makeSourcesClient([source]),
+        kiClient,
+        onboardingClient: onboardingWithRuns([]),
+        sourceKnowledgeState,
+        scheduleSourceOnboarding: jest.fn(async () => true),
+        maintenanceService: {
+          getState: jest.fn().mockResolvedValue(paused ? 'paused' : 'enabled'),
+        },
+        request,
+        logger,
+      });
+
+      // The revision is unchanged and onboarding scheduled, so the only lease is the rule toggle's.
+      if (toggledTo === undefined) {
+        expect(kiClient.setSourceRulesEnabled).not.toHaveBeenCalled();
+        expect(sourceKnowledgeState.runExclusive).not.toHaveBeenCalled();
+      } else {
+        expect(kiClient.setSourceRulesEnabled).toHaveBeenCalledWith('source', toggledTo);
+        expect(sourceKnowledgeState.runExclusive).toHaveBeenCalledTimes(1);
+      }
+    });
   });
 
   it('leaves a disabled source alone when it has no running execution and no rules', async () => {
@@ -349,6 +611,7 @@ describe('reconcileSourceCatalog', () => {
       onboardingClient: onboardingWithRuns([]),
       maintenanceService: { getState: jest.fn().mockResolvedValue('enabled') },
       request,
+      logger,
     });
 
     expect(cancelBySource).not.toHaveBeenCalled();
@@ -363,6 +626,7 @@ describe('reconcileSourceCatalog', () => {
       onboardingClient: onboardingWithRuns([]),
       maintenanceService: { getState: jest.fn().mockResolvedValue('enabled') },
       request,
+      logger,
     });
 
     expect(kiClient.deleteOwnedRules).toHaveBeenCalledWith('gone-source');
@@ -377,6 +641,7 @@ describe('reconcileSourceCatalog', () => {
       runExclusive: jest.fn(),
       write: jest.fn(),
       retire,
+      getStates: jest.fn().mockResolvedValue(new Map()),
       listSourceIds: jest.fn().mockResolvedValue(['live-source', 'gone-source']),
     };
 
@@ -386,6 +651,7 @@ describe('reconcileSourceCatalog', () => {
       sourceKnowledgeState,
       maintenanceService: { getState: jest.fn().mockResolvedValue('enabled') },
       request,
+      logger,
     });
 
     expect(retire).toHaveBeenCalledTimes(1);
@@ -405,6 +671,7 @@ describe('reconcileSourceCatalog', () => {
       runExclusive: jest.fn(),
       write: jest.fn(),
       retire,
+      getStates: jest.fn().mockResolvedValue(new Map()),
       listSourceIds: jest.fn().mockResolvedValue(['busy-gone', 'idle-gone']),
     };
     const kiClient = makeKiClient([]);
@@ -416,6 +683,7 @@ describe('reconcileSourceCatalog', () => {
         sourceKnowledgeState,
         maintenanceService: { getState: jest.fn().mockResolvedValue('enabled') },
         request,
+        logger,
       })
     ).resolves.toEqual(expect.objectContaining({ reconcileIds: [] }));
 
@@ -431,6 +699,7 @@ describe('reconcileSourceCatalog', () => {
       write: jest.fn(),
       retire,
       // The source and its state object appear while the sweep is listing state objects.
+      getStates: jest.fn().mockResolvedValue(new Map()),
       listSourceIds: jest.fn(async () => {
         catalog.push(makeSource({ id: 'new-source' }));
         return ['new-source'];
@@ -451,6 +720,7 @@ describe('reconcileSourceCatalog', () => {
       sourceKnowledgeState,
       maintenanceService: { getState: jest.fn().mockResolvedValue('enabled') },
       request,
+      logger,
     });
 
     expect(retire).not.toHaveBeenCalled();
@@ -466,6 +736,7 @@ describe('reconcileSourceCatalog', () => {
       getDetectionClient: jest.fn().mockResolvedValue({ markSourceDetectionsProcessed }),
       maintenanceService: { getState: jest.fn().mockResolvedValue('enabled') },
       request,
+      logger,
     });
 
     expect(markSourceDetectionsProcessed).toHaveBeenCalledTimes(1);
@@ -487,6 +758,7 @@ describe('reconcileSourceCatalog', () => {
         getDetectionClient: jest.fn().mockResolvedValue({ markSourceDetectionsProcessed }),
         maintenanceService: { getState: jest.fn().mockResolvedValue('enabled') },
         request,
+        logger,
       })
     ).rejects.toThrow('write failed');
 
@@ -502,6 +774,7 @@ describe('reconcileSourceCatalog', () => {
       onboardingClient: onboardingWithRuns(['gone-source-slug', 'enabled-source-slug']),
       maintenanceService: { getState: jest.fn().mockResolvedValue('enabled') },
       request,
+      logger,
     });
 
     expect(cancelBySource).toHaveBeenCalledTimes(1);
@@ -521,6 +794,7 @@ describe('reconcileSourceCatalog', () => {
       onboardingClient: onboardingWithRuns(['gone-source-slug']),
       maintenanceService: { getState: jest.fn().mockResolvedValue('enabled') },
       request,
+      logger,
     });
 
     expect(cancelBySource).toHaveBeenCalledWith({
@@ -543,6 +817,7 @@ describe('reconcileSourceCatalog', () => {
       onboardingClient: onboardingWithRuns(['gone-source-slug']),
       maintenanceService: { getState: jest.fn().mockResolvedValue('enabled') },
       request: otherRequest,
+      logger,
     });
 
     expect(cancelBySource).toHaveBeenCalledWith({
@@ -691,6 +966,51 @@ describe('createSourceChangeListener', () => {
     expect(syncScheduledDiscovery).not.toHaveBeenCalled();
   });
 
+  // A space set up while the multi-space flag was on must still be taken down once it is off.
+  it.each<SourceChangeEvent>([
+    { type: 'deleted', source, request: { spaceId: 'marketing' } as KibanaRequest },
+    {
+      type: 'updated',
+      source: { ...source, enabled: false },
+      previous: source,
+      request: { spaceId: 'marketing' } as KibanaRequest,
+    },
+  ])('tears down a $type change outside the default space', async (event) => {
+    const {
+      listener,
+      enqueueReconciliation,
+      ensurePeriodicReconciliation,
+      syncContinuousOnboarding,
+      syncScheduledDiscovery,
+    } = setup();
+
+    await listener(event);
+
+    expect(enqueueReconciliation).toHaveBeenCalledWith({
+      sourceId: source.id,
+      sourceSlug: source.slug,
+      request: event.request,
+    });
+    expect(syncContinuousOnboarding).toHaveBeenCalledWith(event);
+    expect(syncScheduledDiscovery).toHaveBeenCalledWith(event);
+    // Periodic repair enables a workflow, which a space Nightshift does not run in must not get.
+    expect(ensurePeriodicReconciliation).not.toHaveBeenCalled();
+  });
+
+  it('ignores an enabling update made outside the default space', async () => {
+    const { listener, enqueueReconciliation } = setup();
+    const otherRequest = { spaceId: 'marketing' } as KibanaRequest;
+
+    await listener({
+      type: 'updated',
+      source: { ...source, esql_updated_at: 'new revision' },
+      previous: source,
+      request: otherRequest,
+    });
+
+    expect(enqueueReconciliation).not.toHaveBeenCalled();
+  });
+
   it('retains queued cleanup when periodic recovery setup fails', async () => {
     const { listener, enqueueReconciliation, ensurePeriodicReconciliation } = setup();
     ensurePeriodicReconciliation.mockRejectedValue(new Error('workflow installation unavailable'));
@@ -783,6 +1103,7 @@ describe('durable source revision reconciliation', () => {
       runExclusive: jest.fn(async ({ run }) => run({ ...state }, checkpoint)),
       write: jest.fn(),
       retire: jest.fn(),
+      getStates: jest.fn().mockResolvedValue(new Map()),
       listSourceIds: jest.fn(),
     };
     const scheduleSourceOnboarding = jest.fn(async () => true);

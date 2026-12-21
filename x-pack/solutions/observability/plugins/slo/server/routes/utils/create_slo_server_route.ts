@@ -8,14 +8,17 @@ import { createServerRouteFactory } from '@kbn/server-route-repository';
 import type { Boom } from '@hapi/boom';
 import { forbidden, notFound, conflict, badRequest, serverUnavailable } from '@hapi/boom';
 import { addSpanLabels } from '@kbn/apm-utils';
+import type { DefaultRouteCreateOptions } from '@kbn/server-route-repository-utils';
 import type { CreateServerRouteFactory } from '@kbn/server-route-repository-utils/src/typings';
 import { inspectableEsQueriesMap } from '../../lib/inspect/inspectable_es_queries_map';
 import type { SLORouteHandlerResources } from './types';
+import { assertPlatinumLicense } from './assert_platinum_license';
 import {
   SLOError,
   SLONotFound,
   SLOIdConflict,
   SLOOperationTimeout,
+  SLOResourcesNotInstalled,
   SecurityException,
   SLOTemplateNotFound,
 } from '../../errors';
@@ -37,24 +40,36 @@ export function handleSLOError(error: SLOError): Boom {
     return forbidden(error.message);
   }
 
-  if (error instanceof SLOOperationTimeout) {
+  if (error instanceof SLOOperationTimeout || error instanceof SLOResourcesNotInstalled) {
     return serverUnavailable(error.message);
   }
 
   return badRequest(error.message);
 }
 
-const createPlainSloServerRoute = createServerRouteFactory<SLORouteHandlerResources>();
+export type SloRouteCreateOptions = Pick<DefaultRouteCreateOptions, 'tags'> & {
+  /** Platinum license is required unless set to false. */
+  license?: false;
+  /** Waits for the SLO common resources before running the handler. */
+  requiresResources?: true;
+};
+
+const createPlainSloServerRoute = createServerRouteFactory<
+  SLORouteHandlerResources,
+  SloRouteCreateOptions
+>();
 
 export const createSloServerRoute: CreateServerRouteFactory<
   SLORouteHandlerResources,
-  undefined
+  SloRouteCreateOptions
 > = ({ handler, ...config }) => {
+  const { license, requiresResources, ...routeOptions } = config.options ?? {};
+
   return createPlainSloServerRoute({
     ...config,
     options: {
-      ...config.options,
-      tags: [...(config.options?.tags ?? []), 'oas-tag:slo'],
+      ...routeOptions,
+      tags: [...(routeOptions.tags ?? []), 'oas-tag:slo'],
     },
     handler: async (options) => {
       addSpanLabels({ plugin: 'slo' });
@@ -62,6 +77,13 @@ export const createSloServerRoute: CreateServerRouteFactory<
       inspectableEsQueriesMap.set(request, []);
 
       try {
+        if (license !== false) {
+          await assertPlatinumLicense(options.plugins);
+        }
+        if (requiresResources) {
+          await options.resourceInstallState.ensureInstalled();
+        }
+
         const result = await handler(options);
 
         const inspectData = inspectableEsQueriesMap.get(request);

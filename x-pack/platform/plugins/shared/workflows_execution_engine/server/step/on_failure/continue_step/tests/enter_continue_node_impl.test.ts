@@ -47,12 +47,16 @@ describe('EnterContinueNodeImpl', () => {
     };
 
     fakeFailedContextManager = jest.mocked({
+      prepareContext: jest.fn().mockResolvedValue(undefined),
       evaluateBooleanExpressionInContext: jest.fn(),
     } as unknown as StepExecutionRuntime['contextManager']);
     fakeFailedContextManager.evaluateBooleanExpressionInContext.mockReturnValue(true);
     fakeFailedContext = {
       stepExecution: fakeStepExecutionDoc,
       contextManager: fakeFailedContextManager,
+      stepExecutionExists: jest.fn().mockReturnValue(true),
+      getCurrentStepState: jest.fn().mockReturnValue({ __inputRecorded: true }),
+      setCurrentStepState: jest.fn(),
     } as unknown as StepExecutionRuntime;
   });
 
@@ -80,6 +84,9 @@ describe('EnterContinueNodeImpl', () => {
 
       it('should call evaluateBooleanExpressionInContext with correct parameters', async () => {
         await underTest.catchError(fakeFailedContext);
+        expect(fakeFailedContextManager.prepareContext).toHaveBeenCalledWith(
+          node.configuration.condition
+        );
         expect(fakeFailedContextManager.evaluateBooleanExpressionInContext).toHaveBeenCalledWith(
           node.configuration.condition,
           {
@@ -104,11 +111,31 @@ describe('EnterContinueNodeImpl', () => {
         await underTest.catchError(fakeFailedContext);
         expect(workflowRuntime.navigateToNode).not.toHaveBeenCalled();
       });
+
+      it('should not mark the failed step as continued', async () => {
+        await underTest.catchError(fakeFailedContext);
+        expect(fakeFailedContext.setCurrentStepState).not.toHaveBeenCalled();
+      });
     });
 
     describe('when condition is met', () => {
       beforeEach(() => {
         fakeFailedContextManager.evaluateBooleanExpressionInContext.mockReturnValue(true);
+      });
+
+      it('should record on the failed step that execution continued past it', async () => {
+        await underTest.catchError(fakeFailedContext);
+        expect(fakeFailedContext.setCurrentStepState).toHaveBeenCalledWith({
+          __inputRecorded: true,
+          continued: true,
+        });
+      });
+
+      it('should leave a failed context without a step execution alone', async () => {
+        jest.mocked(fakeFailedContext.stepExecutionExists).mockReturnValue(false);
+        await underTest.catchError(fakeFailedContext);
+        expect(fakeFailedContext.setCurrentStepState).not.toHaveBeenCalled();
+        expect(workflowRuntime.navigateToNode).toHaveBeenCalledWith(node.exitNodeId);
       });
 
       it('should log debug message about error caught', async () => {

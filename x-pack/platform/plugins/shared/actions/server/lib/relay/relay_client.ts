@@ -10,6 +10,7 @@ import type { AxiosResponse } from 'axios';
 import type { Logger } from '@kbn/core/server';
 import type { SystemIdentity } from '@kbn/security-plugin-types-server';
 import type { ActionsConfigurationUtilities } from '../../actions_config';
+import type { AgentBuilderRunContext } from '../action_execution_source';
 import { request } from '../axios_utils';
 import { RelayRequestError } from './relay_error';
 import type {
@@ -50,10 +51,15 @@ export interface RelayClientOptions {
    * derived from. Either is a misconfiguration when `useSystemIdentity` is on.
    */
   getSystemIdentity: () => SystemIdentity | undefined;
+  runContext?: AgentBuilderRunContext;
 }
+
+const CONVERSATION_ID_HEADER = 'x-elastic-conversation-id';
 
 /** Largest page size the Relay accepts on its cursor-paginated list endpoints. */
 const RELAY_MAX_PAGE_LIMIT = 200;
+
+const RELAY_NOT_BOUND_REASON = 'not_bound';
 
 interface RelayErrorResponse {
   message?: string;
@@ -118,24 +124,26 @@ export class RelayClient implements RelayClientContract {
   private readonly logger: Logger;
   private readonly useSystemIdentity: boolean;
   private readonly getSystemIdentity: RelayClientOptions['getSystemIdentity'];
+  private readonly options: RelayClientOptions;
 
   /** `xpack.actions.relay.uiam.enabled`. */
   public get uiamEnabled(): boolean {
     return this.useSystemIdentity;
   }
 
-  constructor({
-    baseUrl,
-    configurationUtilities,
-    logger,
-    useSystemIdentity,
-    getSystemIdentity,
-  }: RelayClientOptions) {
+  constructor(options: RelayClientOptions) {
+    const { baseUrl, configurationUtilities, logger, useSystemIdentity, getSystemIdentity } =
+      options;
+    this.options = options;
     this.baseUrl = new URL(baseUrl);
     this.configurationUtilities = configurationUtilities;
     this.logger = logger;
     this.useSystemIdentity = useSystemIdentity;
     this.getSystemIdentity = getSystemIdentity;
+  }
+
+  withRunContext(runContext: AgentBuilderRunContext): RelayClient {
+    return new RelayClient({ ...this.options, runContext });
   }
 
   async startInstall(body: RelayInstallRequest): Promise<RelayInstallResponse> {
@@ -165,6 +173,10 @@ export class RelayClient implements RelayClientContract {
       ...(typeof claim?.tenant_name === 'string' ? { tenant_name: claim.tenant_name } : {}),
       ...(typeof claim?.tenant_url === 'string' ? { tenant_url: claim.tenant_url } : {}),
     };
+  }
+
+  async cancelInstall(claimId: string): Promise<void> {
+    await this.post('/v1/slack/install/cancel', { claim_id: claimId });
   }
 
   /** Unbind a single workspace binding identified by its tenant key. */
@@ -219,6 +231,26 @@ export class RelayClient implements RelayClientContract {
     return { bindings, nextCursor: body?.next_cursor };
   }
 
+  async isChannelBound(tenantKey: string, channelId: string): Promise<boolean> {
+    try {
+      await this.get(
+        `/v1/slack/tenants/${encodeURIComponent(tenantKey)}/bindings/${encodeURIComponent(
+          channelId
+        )}`
+      );
+      return true;
+    } catch (error) {
+      if (
+        error instanceof RelayRequestError &&
+        error.statusCode === 404 &&
+        error.reason === RELAY_NOT_BOUND_REASON
+      ) {
+        return false;
+      }
+      throw error;
+    }
+  }
+
   async listAvailableChannels(tenantKey: string): Promise<RelayAvailableChannelsPage> {
     const path = `/v1/slack/tenants/${encodeURIComponent(tenantKey)}/channels`;
     const response = await this.get(`${path}?status=available`);
@@ -268,12 +300,14 @@ export class RelayClient implements RelayClientContract {
     threadTs,
     messageTs,
   }: RelayTriggerInput): Promise<RelayTriggerResponse> {
+    const executionId = this.options.runContext?.executionId;
     const response = await this.post('/v1/slack/trigger', {
       tenant_key: tenantKey,
       channel,
       message,
       ...(blocks && blocks.length > 0 ? { blocks } : {}),
       ...(messageTs ? { message_ts: messageTs } : threadTs ? { thread_ts: threadTs } : {}),
+      ...(executionId ? { execution_id: executionId } : {}),
     });
 
     const body = response.data as RelayTriggerResponseBody | undefined;
@@ -318,7 +352,9 @@ export class RelayClient implements RelayClientContract {
     path: string,
     { oldest, latest, limit }: RelayReadMessagesInput
   ): Promise<RelayReadResponse> {
+    const executionId = this.options.runContext?.executionId;
     const query = new URLSearchParams();
+    if (executionId) query.set('execution_id', executionId);
     if (oldest) query.set('oldest', oldest);
     if (latest) query.set('latest', latest);
     if (limit !== undefined) query.set('limit', String(limit));
@@ -440,6 +476,9 @@ export class RelayClient implements RelayClientContract {
       headers: {
         'Content-Type': 'application/json',
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(this.options.runContext?.conversationId
+          ? { [CONVERSATION_ID_HEADER]: this.options.runContext.conversationId }
+          : {}),
       },
       configurationUtilities: this.configurationUtilities,
       sslOverrides: this.configurationUtilities.getRelaySSLSettings(),

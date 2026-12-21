@@ -16,7 +16,7 @@ const SEMANTIC_INDICATOR_PREFIX = 'semantic_indicator:';
 const semanticIndicatorBasis = (basis: string): string =>
   `${SEMANTIC_INDICATOR_PREFIX}${basis}`.slice(0, MAX_IOC_TIER_BASIS_LENGTH);
 
-/** Candidates per model call (matches approved_ioc_candidate_ids schema max). */
+/** Candidates per model call; also bounds how many distinct approved ids one call can contribute. */
 export const MAX_SEMANTIC_CANDIDATES_PER_BATCH = 300;
 /**
  * Hard cap on adjudication *batches* (candidate groups of MAX_SEMANTIC_CANDIDATES_PER_BATCH),
@@ -131,7 +131,14 @@ const isSameOrigin = (ioc: ExtractedIoc, articleUrl?: string): boolean => {
   return ioc.type === 'domain' && ioc.value.toLowerCase() === articleHost;
 };
 
-const SEMANTIC_CANDIDATE_TYPES: ReadonlySet<IocType> = new Set(['url', 'domain', 'hash']);
+const SEMANTIC_CANDIDATE_TYPES: ReadonlySet<IocType> = new Set([
+  'url',
+  'domain',
+  'hash',
+  'email',
+  'ip',
+  'cidr',
+]);
 const isSemanticCandidateType = (type: IocType): boolean => SEMANTIC_CANDIDATE_TYPES.has(type);
 
 /**
@@ -143,17 +150,48 @@ const isSemanticCandidateType = (type: IocType): boolean => SEMANTIC_CANDIDATE_T
  */
 const PROSE_HASH_BASES: ReadonlySet<string> = new Set(['hash_high_entropy']);
 
+/**
+ * Email tier bases the extractor assigns from prose alone. A placeholder host
+ * (`placeholder_email`), an email written defanged (`defanged_source`) and one under an IOC
+ * heading (`ioc_section`) are decided by the value or its placement and keep their tier. Only a
+ * plain-prose address on a real domain goes to review: the same address is a phishing sender in
+ * one paragraph and a publisher's contact line in another, and only the text around it says which.
+ */
+const PROSE_EMAIL_BASES: ReadonlySet<string> = new Set(['uncertain_default']);
+
+const isIpLike = (ioc: ExtractedIoc): boolean => ioc.type === 'ip' || ioc.type === 'cidr';
+
+/** Only ip and cidr values flagged `version_wording` are reviewed; the rest keep their tier. */
+const isVersionSuspect = (ioc: ExtractedIoc): boolean =>
+  isIpLike(ioc) && ioc.tier_basis === 'version_wording';
+
 /** Whether this IOC, at its extract-time tier and basis, is one the model pass judges. */
 const isSemanticCandidate = (ioc: ExtractedIoc): boolean =>
   isSemanticCandidateType(ioc.type) &&
   PROMOTABLE_TIERS.has(ioc.tier) &&
-  (ioc.type !== 'hash' || PROSE_HASH_BASES.has(ioc.tier_basis));
+  (ioc.type !== 'hash' || PROSE_HASH_BASES.has(ioc.tier_basis)) &&
+  (ioc.type !== 'email' || PROSE_EMAIL_BASES.has(ioc.tier_basis)) &&
+  (!isIpLike(ioc) || isVersionSuspect(ioc));
 
 const tierPriority = (tier: IocTier): number => {
   if (tier === 'discriminating') return 0;
   if (tier === 'contextual') return 1;
   return 2;
 };
+
+/**
+ * Within a tier, emails go after urls, domains and hashes. extract_iocs emits emails first, so
+ * ordering by index alone would let a long address list (a recipient list, a breach notice) fill
+ * the full-source first batch and the batch budget ahead of every url, domain and hash.
+ */
+const typePriority = (type: IocType): number => (type === 'email' ? 1 : 0);
+
+/**
+ * Flagged IPs that always sort ahead of the other candidates. The rest sort last, so a list of
+ * versions cannot crowd out urls, domains and hashes, and the first few can never be the ones a
+ * batch budget or an overflow retry cuts.
+ */
+export const RESERVED_SUSPECT_SLOTS = 10;
 
 const downgrade = (ioc: ExtractedIoc, basis: string): ExtractedIoc => ({
   ...ioc,
@@ -182,7 +220,7 @@ export const prepareIocAdjudication = (
   const output = [...params.iocs];
   let deterministicReferences = 0;
 
-  const candidates = params.iocs
+  const ordered = params.iocs
     .map((ioc, originalIndex) => ({ ioc, originalIndex }))
     .filter(({ ioc }) => isSemanticCandidate(ioc))
     .filter(({ ioc, originalIndex }) => {
@@ -199,8 +237,15 @@ export const prepareIocAdjudication = (
     .sort(
       (left, right) =>
         tierPriority(left.ioc.tier) - tierPriority(right.ioc.tier) ||
+        typePriority(left.ioc.type) - typePriority(right.ioc.type) ||
         left.originalIndex - right.originalIndex
     );
+  const suspects = ordered.filter(({ ioc }) => isVersionSuspect(ioc));
+  const candidates = [
+    ...suspects.slice(0, RESERVED_SUSPECT_SLOTS),
+    ...ordered.filter(({ ioc }) => !isVersionSuspect(ioc)),
+    ...suspects.slice(RESERVED_SUSPECT_SLOTS),
+  ];
 
   // Apply the call budget before batching: an IOC-rich report cannot spend an
   // unbounded number of model calls.
@@ -236,16 +281,82 @@ export const prepareIocAdjudication = (
 };
 
 /**
+ * First index of `value` in `context`. A dotted number must not match inside a longer one
+ * (`5.9.148.21` in `145.9.148.211`); when only embedded matches exist, the first one is used.
+ */
+const indexOfValue = (context: string, value: string): number => {
+  const first = context.indexOf(value);
+  if (first < 0 || !/^\d[\d./]*$/.test(value)) return first;
+  for (let index = first; index >= 0; index = context.indexOf(value, index + 1)) {
+    const embedded =
+      /\d\.?$/.test(context.slice(0, index)) || /^\.?\d/.test(context.slice(index + value.length));
+    if (!embedded) return index;
+  }
+  return first;
+};
+
+/** Non-embedded indexes of an IP-shaped `value` in `context`, in order. */
+const ipMentionIndexes = (context: string, value: string): number[] => {
+  if (!/^\d[\d./]*$/.test(value)) return [];
+  const indexes: number[] = [];
+  for (let index = context.indexOf(value); index >= 0; index = context.indexOf(value, index + 1)) {
+    const embedded =
+      /\d\.?$/.test(context.slice(0, index)) || /^\.?\d/.test(context.slice(index + value.length));
+    if (!embedded) indexes.push(index);
+  }
+  return indexes;
+};
+
+const TWO_MENTION_JOINER = '\n…\n';
+// Characters kept after a mention in each half of a two-mention window. Cues usually precede
+// the value, so the rest of the half goes before it.
+const TWO_MENTION_TRAILING_CHARS = 8;
+// Least prose, besides the value itself, a half must hold to be worth keeping.
+const TWO_MENTION_MIN_PROSE_CHARS = 24;
+
+/**
+ * An IP-shaped value mentioned more than once: one window over the span from the first to the
+ * last mention when that leaves room for prose before the first, else the first and the last
+ * mention, each with its own share. Null when there is one mention or a share would be too
+ * small to hold any prose.
+ */
+const shrinkAroundFirstAndLastMention = (
+  context: string,
+  value: string,
+  maxChars: number
+): string | null => {
+  const indexes = ipMentionIndexes(context, value);
+  if (indexes.length < 2) return null;
+  const first = indexes[0];
+  const last = indexes[indexes.length - 1];
+  const half = Math.floor((maxChars - TWO_MENTION_JOINER.length) / 2);
+  const span = last + value.length - first;
+  const slack = maxChars - span - TWO_MENTION_TRAILING_CHARS;
+  if (slack >= TWO_MENTION_MIN_PROSE_CHARS) {
+    const start = Math.max(0, Math.min(first - slack, context.length - maxChars));
+    return context.slice(start, start + maxChars);
+  }
+  if (half < value.length + TWO_MENTION_MIN_PROSE_CHARS) return null;
+  const around = (index: number): string => {
+    const start = Math.max(0, index - (half - value.length - TWO_MENTION_TRAILING_CHARS));
+    return context.slice(start, start + half);
+  };
+  return `${around(first)}${TWO_MENTION_JOINER}${around(last)}`;
+};
+
+/**
  * Keep a maxChars window centered on the IOC mention. A leading prefix slice
  * would drop the URL/domain when `contextFor` already spent its budget on
  * preceding prose.
  */
 const shrinkContextAroundIoc = (context: string, value: string, maxChars: number): string => {
   if (context.length <= maxChars) return context;
+  const bothMentions = shrinkAroundFirstAndLastMention(context, value, maxChars);
+  if (bothMentions !== null) return bothMentions;
   // Prefer an exact match so case-sensitive URL paths stay centered correctly.
-  let index = context.indexOf(value);
+  let index = indexOfValue(context, value);
   if (index < 0) {
-    index = context.toLowerCase().indexOf(value.toLowerCase());
+    index = indexOfValue(context.toLowerCase(), value.toLowerCase());
   }
   if (index < 0) {
     const start = Math.max(0, Math.floor((context.length - maxChars) / 2));
@@ -410,10 +521,10 @@ export const reconcileIocAdjudication = (
         );
   }
 
-  // Deferred URL/domain/prose-hash candidates keep heuristic tiers in `iocs`, but
-  // stay out of anchors / promotion until a model pass reviews them. Candidacy is
-  // read off the pre-verdict output, since a verdict rewrites the basis. Correlation
-  // hash is separate.
+  // Deferred URL/domain/prose-hash/prose-email/version-flagged ip and cidr candidates keep
+  // heuristic tiers in `iocs`, but stay out of anchors / promotion until a model pass reviews
+  // them. Candidacy is read off the pre-verdict output, since a verdict rewrites the basis.
+  // Correlation hash is separate.
   const candidateIndexes = new Set(
     prepared.output.flatMap((ioc, index) => (isSemanticCandidate(ioc) ? [index] : []))
   );

@@ -35,6 +35,10 @@ describe('toApplication', () => {
     expect(toApplication(bucket(0, 3)).jsErrors).toEqual({ count: 3, perPageLoad: null });
   });
 
+  it('has no Session Apdex, as Classic RUM has no session', () => {
+    expect(toApplication(bucket(10, 0)).experience).toBeNull();
+  });
+
   it('lists no environments when the application has none', () => {
     expect(toApplication(bucket(1, 0)).environments).toEqual([]);
   });

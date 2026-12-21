@@ -17,6 +17,7 @@ import type {
   ExecutionContext,
   StepExecutionData,
 } from '../execution_context/build_execution_context';
+import { createStepFragmentModelUri } from '../step_fragment/step_fragment_models';
 
 jest.mock('../hover/get_intercepted_hover', () => ({
   getInterceptedHover: jest.fn().mockResolvedValue(null),
@@ -91,7 +92,7 @@ const createMockModel = (content: string = '  message: "{{ steps.search.output.h
     getOffsetAt: jest.fn().mockReturnValue(10),
     getLineContent: jest.fn().mockReturnValue(content),
     getLineDecorations: jest.fn().mockReturnValue([]),
-  } as unknown as monaco.editor.ITextModel);
+  }) as unknown as monaco.editor.ITextModel;
 
 const createMockPosition = (line = 1, column = 25) => new monaco.Position(line, column);
 
@@ -539,7 +540,7 @@ describe('UnifiedHoverProvider - lazy-loading step I/O', () => {
         getYamlDocument: () =>
           ({
             getIn: jest.fn().mockReturnValue(null),
-          } as never),
+          }) as never,
       });
 
       const result = await deprecatedHoverProvider.provideHover(
@@ -616,7 +617,7 @@ describe('UnifiedHoverProvider - lazy-loading step I/O', () => {
           getYamlDocument: () =>
             ({
               getIn: jest.fn().mockReturnValue(null),
-            } as never),
+            }) as never,
         });
 
         const result = await stepExposureHoverProvider.provideHover(
@@ -646,6 +647,22 @@ describe('UnifiedHoverProvider - lazy-loading step I/O', () => {
 
       expect(result).toBeNull();
       expect(getModelMarkersSpy).not.toHaveBeenCalled();
+      expect(getInterceptedHover).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('step-fragment models', () => {
+    it('returns null without resolving custom hover on a step-fragment editor model', async () => {
+      const fragmentModel = {
+        ...createMockModel('type: kibana.createCaseDefaultSpace'),
+        uri: createStepFragmentModelUri(),
+      } as unknown as monaco.editor.ITextModel;
+
+      const result = await provider.provideHover(fragmentModel, createMockPosition(1, 15), {
+        isCancellationRequested: false,
+      } as monaco.CancellationToken);
+
+      expect(result).toBeNull();
       expect(getInterceptedHover).not.toHaveBeenCalled();
     });
   });

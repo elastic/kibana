@@ -48,8 +48,10 @@ describe('huntCompletenessOf', () => {
     'unknown_technique_id',
     'rows_unclassifiable',
     'refs_unavailable',
+    'unlinked_to_report',
     'nothing_searched',
     'input_truncated',
+    'catalog_disabled',
   ])('treats %s as final, so the report is retired rather than re-swept', (reason) => {
     expect(huntCompletenessOf([gap(reason)])).toBe('incomplete_final');
     // Retired, because re-running reproduces the same gap and re-spends the run.

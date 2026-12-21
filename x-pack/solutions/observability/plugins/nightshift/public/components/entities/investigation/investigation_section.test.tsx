@@ -20,13 +20,20 @@ jest.mock('../../../hooks/use_kibana', () => ({
           investigation: item,
           onClick,
           actions,
+          ...rest
         }: {
           investigation: InvestigationSummary;
           onClick?: (investigation: InvestigationSummary) => void;
           actions?: React.ReactNode;
         }) => (
           <div data-test-subj="investigationCard">
-            <button type="button" onClick={() => onClick?.(item)}>
+            <button
+              type="button"
+              onClick={() => onClick?.(item)}
+              {...Object.fromEntries(
+                Object.entries(rest).filter(([key]) => key.startsWith('data-ebt-'))
+              )}
+            >
               {item.title}
             </button>
             {actions}
@@ -44,12 +51,11 @@ jest.mock('./investigation_card_actions', () => ({
 }));
 
 const mockUseInvestigationAssignees = jest.fn(
-  (_investigations: InvestigationSummary[]) => (item: InvestigationSummary) =>
-    (
-      <button type="button" data-test-subj={`assignees-${item.id}`}>
-        {(item.metadata.assignees ?? []).join(',')}
-      </button>
-    )
+  (_investigations: InvestigationSummary[]) => (item: InvestigationSummary) => (
+    <button type="button" data-test-subj={`assignees-${item.id}`}>
+      {(item.metadata.assignees ?? []).join(',')}
+    </button>
+  )
 );
 
 jest.mock('./use_investigation_assignees', () => ({
@@ -238,6 +244,28 @@ describe('InvestigationSection', () => {
     expect(onInvestigationClick).toHaveBeenCalledWith(investigation);
   });
 
+  it('tags only the card button as viewInvestigation, not the list item that holds the actions', () => {
+    render(
+      <I18nProvider>
+        <InvestigationSection
+          id="critical"
+          investigations={[investigation]}
+          total={1}
+          hasMore={false}
+          onShowMore={jest.fn()}
+          onRetry={jest.fn()}
+          onInvestigationClick={jest.fn()}
+        />
+      </I18nProvider>
+    );
+
+    expect(screen.getByText('Checkout errors')).toHaveAttribute(
+      'data-ebt-action',
+      'viewInvestigation'
+    );
+    expect(screen.getByTestId('assignees-investigation-1').closest('[data-ebt-action]')).toBeNull();
+  });
+
   it('retries a failed section load', () => {
     const onRetry = jest.fn();
     renderSection({ error: new Error('Network unavailable'), onRetry });
@@ -245,5 +273,58 @@ describe('InvestigationSection', () => {
     fireEvent.click(screen.getByTestId('nightshiftInvestigationSectionRetry-critical'));
     expect(onRetry).toHaveBeenCalledTimes(1);
     expect(screen.queryByText('No open investigations')).not.toBeInTheDocument();
+  });
+
+  it('shows the refresh warning callout when a collapsed Closed section has rows and refetch fails', () => {
+    const onRetry = jest.fn();
+    const closedInvestigation: InvestigationSummary = {
+      ...investigation,
+      metadata: { ...investigation.metadata, status: 'closed' },
+    };
+    const { rerender } = render(
+      <I18nProvider>
+        <InvestigationSection
+          id="closed"
+          investigations={[closedInvestigation]}
+          total={1}
+          hasMore={false}
+          isOpen={false}
+          onShowMore={jest.fn()}
+          onRetry={onRetry}
+        />
+      </I18nProvider>
+    );
+
+    expect(
+      screen.queryByText('Showing the last loaded results; refreshing failed.')
+    ).not.toBeInTheDocument();
+
+    rerender(
+      <I18nProvider>
+        <InvestigationSection
+          id="closed"
+          investigations={[closedInvestigation]}
+          total={1}
+          hasMore={false}
+          isOpen={false}
+          error={new Error('Network unavailable')}
+          onShowMore={jest.fn()}
+          onRetry={onRetry}
+        />
+      </I18nProvider>
+    );
+
+    expect(screen.getByText('Showing the last loaded results; refreshing failed.')).toBeVisible();
+    expect(screen.queryByText('Unable to load investigations')).not.toBeInTheDocument();
+    expect(screen.getByTestId('nightshiftInvestigationSectionToggle-closed')).toHaveAttribute(
+      'aria-expanded',
+      'false'
+    );
+    expect(screen.getByTestId('nightshiftInvestigationSectionCount-closed')).toHaveTextContent('1');
+
+    const retry = screen.getByRole('button', { name: 'Retry loading Closed investigations' });
+    expect(retry).toBeVisible();
+    fireEvent.click(retry);
+    expect(onRetry).toHaveBeenCalledTimes(1);
   });
 });

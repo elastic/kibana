@@ -12,16 +12,18 @@ import {
   EVENT_RAGE_CLICK,
 } from '../../../../common/otel_data';
 import { formatDurationMs } from '../../../utils/format_duration';
-import type {
-  SessionPageLoad,
-  SessionPageVisit,
-  SessionRequest,
-  SessionTimelineEvent,
+import {
+  SESSION_ACTIVITY_KINDS,
+  type SessionActivityKind,
+  type SessionPageLoad,
+  type SessionPageVisit,
+  type SessionRequest,
+  type SessionTimelineEvent,
 } from '../../../../common/sessions';
 
 /** What the journey can be filtered to. */
-export const ACTIVITY_KINDS = ['request', 'click', 'error', 'frustration', 'web_vital'] as const;
-export type ActivityKind = (typeof ACTIVITY_KINDS)[number];
+export const ACTIVITY_KINDS = SESSION_ACTIVITY_KINDS;
+export type ActivityKind = SessionActivityKind;
 
 export interface ActivityFilters {
   kinds: ReadonlySet<ActivityKind>;

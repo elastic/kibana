@@ -36,12 +36,14 @@ import type {
   ToolProvider,
   WritableToolResultStore,
   WritableSkillsStore,
+  SkillLoadLog,
   AttachmentsService,
   PromptManager,
   ConversationStateManager,
   SkillsService,
   PluginsService,
   ConnectorSkillsService,
+  ContextEngineService,
   RenderersService,
   ConversationEventTypesService,
   ToolManager,
@@ -192,8 +194,8 @@ export interface SubAgentExecution {
 export interface ExperimentalFeatures {
   /** Whether the skills feature is enabled */
   skills: boolean;
-  /** Whether AI index instructions are enabled by the Context Engine setting */
-  aiIndices: boolean;
+  /** Whether memory tools such as `recall` may be offered. */
+  memoryTools: boolean;
   /** Whether SML is available, which follows the Agent Builder experimental setting */
   sml: boolean;
   /** Whether context-aware skill filtering is enabled */
@@ -204,11 +206,6 @@ export interface ExperimentalFeatures {
   bash: boolean;
   /** Whether the `discover_apis` tool is enabled. */
   apiDiscovery: boolean;
-  /**
-   * Whether dynamically loaded tools (skill and attachment-bound tools) are exposed through the
-   * `execute_dynamic_tool` meta-tool instead of being added to the native tool list.
-   */
-  dynamicTools: boolean;
 }
 
 /**
@@ -347,6 +344,10 @@ export interface AgentHandlerContext {
    */
   connectorSkills: ConnectorSkillsService;
   /**
+   * Context Engine operations for this run, performed as the current user.
+   */
+  contextEngine: ContextEngineService;
+  /**
    * Tool manager to manage active tools for the agent.
    */
   toolManager: ToolManager;
@@ -359,6 +360,10 @@ export interface AgentHandlerContext {
    * Backs the skills volume in the virtual filesystem.
    */
   skillsStore: WritableSkillsStore;
+  /**
+   * The skills loaded during the run, drained into `skill_loaded` timeline events.
+   */
+  skillLoads: SkillLoadLog;
   /**
    * Attachment state manager to manage conversation attachments during execution.
    */

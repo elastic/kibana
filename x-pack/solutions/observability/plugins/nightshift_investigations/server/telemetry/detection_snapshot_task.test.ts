@@ -16,8 +16,9 @@ import type { SnapshotRule } from './is_rule_wired';
 
 const automation = (
   row: SnapshotAutomation['trigger']['rows'][number],
-  isEnabled = true
-): SnapshotAutomation => ({ isEnabled, workflowId: 'workflow', trigger: { rows: [row] } });
+  isEnabled = true,
+  runtime: SnapshotAutomation['runtime'] = {}
+): SnapshotAutomation => ({ isEnabled, workflowId: 'workflow', trigger: { rows: [row] }, runtime });
 
 const setup = ({
   automations = [],
@@ -35,7 +36,12 @@ const setup = ({
       rules: rules.slice((page - 1) * perPage, page * perPage),
       total: rules.length,
     })),
-    listExternalConnectorSources: jest.fn().mockResolvedValue(['datadog', 'datadog', 'other']),
+    listConnectors: jest.fn().mockResolvedValue([
+      { actionTypeId: '.datadog', isInboundEventsEnabled: true },
+      { actionTypeId: '.datadog', isInboundEventsEnabled: true },
+      { actionTypeId: '.datadog', isInboundEventsEnabled: false },
+      { actionTypeId: '.slack2', isInboundEventsEnabled: true },
+    ]),
     getAlertActivity: jest.fn().mockResolvedValue({
       activeConnectorSources: ['datadog'],
       external_sources_active_24h: 2,
@@ -43,9 +49,16 @@ const setup = ({
       significant_events_24h: 3,
     }),
     countMemoryPages: jest.fn().mockResolvedValue(undefined),
-    getSettings: jest
-      .fn()
-      .mockResolvedValue({ custom_context_snippets: 4, sandbox_allowlist_hosts: 5 }),
+    getSettings: jest.fn().mockResolvedValue({
+      custom_context_snippets: 4,
+      sandbox_allowlist_hosts: 5,
+      quota_enabled: true,
+      quota_limit_total: 10,
+      quota_limit_reached_today: false,
+      decision_trees: 2,
+      nightshift_sources_total: 3,
+      nightshift_sources_enabled: 1,
+    }),
     getKnowledgeCounts: jest.fn().mockResolvedValue(undefined),
   };
   const analytics = { reportEvent: jest.fn() };
@@ -63,7 +76,7 @@ describe('reportDetectionSnapshots', () => {
     const { analytics, run } = setup({
       automations: [
         automation({ kind: 'alert', tags: ['payments'] }),
-        automation({ kind: 'alert', ruleNames: ['disk full'] }, false),
+        automation({ kind: 'alert', ruleNames: ['disk full'] }, false, { dailyDispatchLimit: 3 }),
       ],
       rules: [
         { id: '1', name: 'checkout latency', tags: ['payments'] },
@@ -88,7 +101,13 @@ describe('reportDetectionSnapshots', () => {
       automations_schedule_enabled: 0,
       automations_slack_total: 0,
       automations_slack_enabled: 0,
-      external_connectors_configured: 3,
+      automations_daily_limit_configured: 1,
+      connectors_configured: 4,
+      connectors_by_type: [
+        { connector_type: '.datadog', count: 3 },
+        { connector_type: '.slack2', count: 1 },
+      ],
+      external_connectors_configured: 2,
       external_connectors_active_24h: 2,
       external_sources_active_24h: 2,
       external_alerts_24h: 7,
@@ -96,6 +115,12 @@ describe('reportDetectionSnapshots', () => {
       memory_enabled: false,
       custom_context_snippets: 4,
       sandbox_allowlist_hosts: 5,
+      quota_enabled: true,
+      quota_limit_total: 10,
+      quota_limit_reached_today: false,
+      decision_trees: 2,
+      nightshift_sources_total: 3,
+      nightshift_sources_enabled: 1,
     });
   });
 
@@ -105,6 +130,7 @@ describe('reportDetectionSnapshots', () => {
         {
           isEnabled: true,
           workflowId: 'workflow',
+          runtime: {},
           trigger: {
             rows: [
               { kind: 'slack', event: 'message' },

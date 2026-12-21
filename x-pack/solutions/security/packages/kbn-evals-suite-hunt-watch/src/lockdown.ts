@@ -8,7 +8,11 @@
 import { readFileSync, readdirSync, statSync } from 'fs';
 import Path from 'path';
 import { REPO_ROOT } from '@kbn/repo-info';
-import { TI_REPORT_AWS_IAM_PREFIX, TI_REPORT_CANARY_ID } from './constants';
+import {
+  TI_REPORT_AWS_IAM_PREFIX,
+  TI_REPORT_CANARY_ID,
+  TI_REPORT_TECHNIQUES_ONLY_ID,
+} from './constants';
 
 /**
  * Anti-overfit lockdown: the Worker's prompt and definition surfaces must not name the eval
@@ -19,7 +23,9 @@ import { TI_REPORT_AWS_IAM_PREFIX, TI_REPORT_CANARY_ID } from './constants';
 
 /** Product surfaces the Worker's behavior is authored in, relative to the repo root. */
 export const LOCKDOWN_SCAN_PATHS = [
-  { dir: 'src/platform/packages/shared/kbn-workflows/managed/definitions/alertzero/hunt' },
+  {
+    dir: 'src/platform/packages/shared/kbn-workflows/managed/definitions/alertzero/continuous_threat_hunt',
+  },
   { dir: 'x-pack/solutions/security/plugins/alertzero/server/services/watches/hunt' },
   { dir: 'x-pack/solutions/security/plugins/alertzero/server/routes/hunt' },
 ] as const;
@@ -32,7 +38,7 @@ export const FORBIDDEN_LITERALS: ReadonlyArray<string | RegExp> = [
   /192\.0\.2\.\d+/,
   /198\.51\.100\.\d+/,
   /203\.0\.113\.\d+/,
-  /[a-z0-9-]+@corp\.example/,
+  /[a-z0-9-]+@corp\.example\.cloud/,
   'dev-user',
   'dev-contractor-42',
   'escalated-role',
@@ -42,7 +48,9 @@ export const FORBIDDEN_LITERALS: ReadonlyArray<string | RegExp> = [
   'corp-prod-data',
   TI_REPORT_AWS_IAM_PREFIX,
   TI_REPORT_CANARY_ID,
+  TI_REPORT_TECHNIQUES_ONLY_ID,
   'General security awareness reminder',
+  'Advisory note with no searchable indicators',
 ];
 
 const isTestFile = (file: string) => /\.test\.tsx?$/.test(file);

@@ -65,7 +65,7 @@ const coordinatesOf = ({
 }: ServiceAccountWorkloadBinding) => ({ pluginId, workloadType, workloadId, spaceId });
 
 const clusterPrivilegesResponse = (authorized: boolean) =>
-  ({ hasAllRequested: authorized } as unknown as CheckPrivilegesResponse);
+  ({ hasAllRequested: authorized }) as unknown as CheckPrivilegesResponse;
 
 describe('ServiceAccountsManagement', () => {
   let management: ServiceAccountsManagement;
@@ -261,8 +261,8 @@ describe('ServiceAccountsManagement', () => {
     it('lists the verified bound workloads after checking `manage_security`, without their spaces', async () => {
       const bindings = [binding(), binding({ workloadId: 'workflow-2', spaceId: 'other' })];
       store.findByServiceAccountId.mockResolvedValue(bindings);
-      store.getVerified.mockImplementation(
-        async ({ workloadId }) => bindings.find((candidate) => candidate.workloadId === workloadId)!
+      store.getVerified.mockImplementation(async ({ workloadId }) =>
+        bindings.find((candidate) => candidate.workloadId === workloadId)!
       );
 
       const workloads = await management.listWorkloads(request, SERVICE_ACCOUNT_ID);
@@ -276,6 +276,10 @@ describe('ServiceAccountsManagement', () => {
       });
       expect(store.findByServiceAccountId).toHaveBeenCalledWith(SERVICE_ACCOUNT_ID);
       expect(store.getVerified).toHaveBeenCalledTimes(2);
+      // Counted under its own reader, should a binding fail verification.
+      for (const call of store.getVerified.mock.calls) {
+        expect(call[1]).toBe('bound_workloads');
+      }
     });
 
     it('lists the same workloads a delete would be refused for', async () => {
@@ -365,7 +369,7 @@ describe('ServiceAccountsManagement', () => {
         management.delete(request, SERVICE_ACCOUNT_ID, { force: false })
       ).resolves.toEqual({ deleted: false, workloads: [workloadOf(bound)] });
 
-      expect(store.getVerified).toHaveBeenCalledWith(coordinatesOf(bound));
+      expect(store.getVerified).toHaveBeenCalledWith(coordinatesOf(bound), 'bound_workloads');
       expect(backend.delete).not.toHaveBeenCalled();
     });
 

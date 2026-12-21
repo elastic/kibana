@@ -21,7 +21,7 @@ import { WORKFLOW_TEMPLATE_ORIGINS } from '../common/constants';
 import type { StepDeprecationInfo } from '../spec/deprecated_step_metadata';
 import type {
   SerializedError,
-  WorkflowEffectiveIdentitySchema,
+  WorkflowEffectiveIdentity,
   WorkflowStepTokenUsageSchema,
   WorkflowTokenUsageSchema,
   WorkflowYaml,
@@ -148,6 +148,13 @@ export interface WorkflowExecutionExecutedByUser {
   profileUid?: string;
 }
 
+/** One ancestor in a sub-workflow chain, and how it invoked the next run down. */
+export interface ExecutionChainHop {
+  readonly executionId: string;
+  readonly invocation: 'sync' | 'async';
+  readonly workflowId: string;
+}
+
 export interface EsWorkflowExecution {
   spaceId: string;
   id: string;
@@ -177,7 +184,12 @@ export interface EsWorkflowExecution {
   createdAt: string;
   error: SerializedError | null;
   createdBy?: string; // Keep for backwards compatibility with existing documents
-  effectiveIdentity?: z.infer<typeof WorkflowEffectiveIdentitySchema>;
+  effectiveIdentity?: WorkflowEffectiveIdentity;
+  /**
+   * The profile that passed the start-time access check of a private workflow. Later checks of the
+   * run use it, because `executedByUser.profileUid` is empty for an API key caller.
+   */
+  admittedProfileUid?: string;
   executedBy?: string; // User who triggered the workflow
   /** Identity snapshot of the user who triggered the workflow, captured at trigger time. */
   executedByUser?: WorkflowExecutionExecutedByUser;
@@ -210,6 +222,12 @@ export interface EsWorkflowExecution {
   eventChainVisitedWorkflowIds?: string[];
   /** Trigger dispatch id from event-driven scheduling (`context.metadata.eventId`), when set */
   dispatchEventId?: string;
+  /**
+   * Every run above this one in a sub-workflow chain, root first and direct parent last.
+   * Indexed copy of `context.executionChain`, so the runs below any run can be queried.
+   * Absent on top-level runs and on child runs created before the field existed.
+   */
+  executionChain?: ExecutionChainHop[];
   /**
    * Aggregated LLM token usage across all token-consuming steps in this
    * execution, accumulated incrementally as each step finishes. Absent when no
@@ -270,6 +288,14 @@ export interface EsWorkflowStepExecution {
   error?: SerializedError;
   output?: JsonValue;
   input?: JsonValue;
+  /** IO document id for this step's input. Derived from the step execution id. */
+  inputId?: string;
+  /** Byte size of the input stored on the IO data stream. */
+  inputSize?: number;
+  /** IO document id for this step's output. Derived from the step execution id. */
+  outputId?: string;
+  /** Byte size of the output stored on the IO data stream. */
+  outputSize?: number;
 
   /** Specific step execution instance state. Used by loops, retries, etc to track execution context. */
   state?: Record<string, unknown>;
@@ -325,6 +351,7 @@ export interface WorkflowExecutionDto {
   originManagedWorkflowId?: string | null;
   managedVersion?: number | null;
   status: ExecutionStatus;
+  cancellationReason?: string;
   isTestRun: boolean;
   startedAt: string;
   error: SerializedError | null;
@@ -338,7 +365,7 @@ export interface WorkflowExecutionDto {
   /** Ordered step IDs returned by modern runs, which support pagination beyond the search window. */
   stepExecutionIds?: string[];
   duration: number | null;
-  effectiveIdentity?: z.infer<typeof WorkflowEffectiveIdentitySchema>;
+  effectiveIdentity?: WorkflowEffectiveIdentity;
   executedBy?: string; // User who triggered the workflow
   /** Profile of `executedBy`, resolved server-side so readers don't need `bulkGetUserProfiles`. */
   executedByProfile?: UserProfile<{ avatar?: UserProfileAvatarData }>;
@@ -404,6 +431,8 @@ export const EsWorkflowSchema = lazySchema(() =>
     billable: z.boolean().nullable().optional(),
     originManagedWorkflowId: z.string().nullable().optional(),
     managedVersion: z.number().nullable().optional(),
+    /** The user-supplied values a managed workflow's yaml was rendered from. */
+    managedTemplateValues: z.record(z.string(), z.unknown()).nullable().optional(),
     /** Workflow Template library slug, or `custom` for a template outside the catalog. */
     templateSlug: z.string().nullable().optional(),
     templateVersion: z.string().nullable().optional(),
@@ -578,25 +607,24 @@ export interface WorkflowListDto {
   total: number;
   results: WorkflowListItemDto[];
 }
-export interface WorkflowExecutionEngineModel
-  extends Pick<
-    EsWorkflow,
-    | 'id'
-    | 'name'
-    | 'enabled'
-    | 'definition'
-    | 'yaml'
-    | 'managed'
-    | 'managedBy'
-    | 'billable'
-    | 'originManagedWorkflowId'
-    | 'managedVersion'
-    | 'templateSlug'
-    | 'templateVersion'
-    | 'templateOrigin'
-    | 'version'
-    | 'workflowUid'
-  > {
+export interface WorkflowExecutionEngineModel extends Pick<
+  EsWorkflow,
+  | 'id'
+  | 'name'
+  | 'enabled'
+  | 'definition'
+  | 'yaml'
+  | 'managed'
+  | 'managedBy'
+  | 'billable'
+  | 'originManagedWorkflowId'
+  | 'managedVersion'
+  | 'templateSlug'
+  | 'templateVersion'
+  | 'templateOrigin'
+  | 'version'
+  | 'workflowUid'
+> {
   isTestRun?: boolean;
   isEphemeral?: boolean;
   spaceId?: string;
@@ -744,7 +772,7 @@ export interface InternalConnectorContract extends BaseConnectorContract {
 export interface EditorHandlers<
   Input extends z.ZodType = z.ZodType,
   Output extends z.ZodType = z.ZodType,
-  Config extends z.ZodObject = z.ZodObject
+  Config extends z.ZodObject = z.ZodObject,
 > {
   config?: EditorHandlersConfig<Config, Input>;
   input?: EditorHandlersInput<Input, Config>;
@@ -753,7 +781,7 @@ export interface EditorHandlers<
 
 export type EditorHandlersConfig<
   Config extends z.ZodObject = z.ZodObject,
-  Input extends z.ZodType = z.ZodType
+  Input extends z.ZodType = z.ZodType,
 > = {
   [K in DotKeysOf<z.infer<Config>>]?: StepPropertyHandler<
     DotObject<z.infer<Config>>[K],
@@ -764,7 +792,7 @@ export type EditorHandlersConfig<
 
 export type EditorHandlersInput<
   Input extends z.ZodType = z.ZodType,
-  Config extends z.ZodObject = z.ZodObject
+  Config extends z.ZodObject = z.ZodObject,
 > = Input extends z.ZodObject
   ? {
       [K in DotKeysOf<z.infer<Input>>]?: StepPropertyHandler<
@@ -781,7 +809,7 @@ export type EditorHandlersInput<
 export interface DynamicSchema<
   Input extends z.ZodType = z.ZodType,
   Output extends z.ZodType = z.ZodType,
-  Config extends z.ZodObject = z.ZodObject
+  Config extends z.ZodObject = z.ZodObject,
 > {
   /**
    * Dynamic Zod schema for validating step output based on input.
@@ -798,7 +826,7 @@ export interface DynamicSchema<
 export interface StepPropertyHandler<
   T = unknown,
   TConfig extends Record<string, unknown> = Record<string, unknown>,
-  TInput extends Record<string, unknown> = Record<string, unknown>
+  TInput extends Record<string, unknown> = Record<string, unknown>,
 > {
   /**
    * Entity selection configuration for the property.
@@ -815,10 +843,12 @@ export interface StepPropertyHandler<
 }
 
 type DependsOnValuePath = `config.${string}` | `input.${string}`;
+// `search`, `resolve` and `getDetails` use method syntax so a definition typed for its own
+// schemas stays assignable to `PublicStepDefinition`, e.g. in a `registerStepDefinitions` list.
 export interface PropertySelectionHandler<
   T = unknown,
   TConfig extends Record<string, unknown> = Record<string, unknown>,
-  TInput extends Record<string, unknown> = Record<string, unknown>
+  TInput extends Record<string, unknown> = Record<string, unknown>,
 > {
   /**
    * Dot paths (e.g. `config.proxy.ssl`, `input.owner`) whose values are passed in `context.values`
@@ -829,31 +859,25 @@ export interface PropertySelectionHandler<
    * Search for options matching the input query.
    * Used by autocomplete dropdowns when the user types.
    */
-  search: (
-    input: string,
-    context: SelectionContext<TConfig, TInput>
-  ) => Promise<SelectionOption<T>[]>;
+  search(input: string, context: SelectionContext<TConfig, TInput>): Promise<SelectionOption<T>[]>;
 
   /**
    * Resolve an entity by its value.
    * Used when loading existing values or when a value is pasted.
    * Returns null if the entity is not found.
    */
-  resolve: (
-    value: T,
-    context: SelectionContext<TConfig, TInput>
-  ) => Promise<SelectionOption<T> | null>;
+  resolve(value: T, context: SelectionContext<TConfig, TInput>): Promise<SelectionOption<T> | null>;
 
   /**
    * Get detailed information for the current value.
    * Used for decoration and metadata display in the editor.
    * The option parameter is the resolved entity from `resolve`, if available.
    */
-  getDetails: (
+  getDetails(
     input: string,
     context: SelectionContext<TConfig, TInput>,
     option: SelectionOption<T> | null
-  ) => Promise<SelectionDetails>;
+  ): Promise<SelectionDetails>;
 }
 
 export interface SelectionOption<T = unknown> {
@@ -888,7 +912,7 @@ export interface SelectionDetails {
  */
 export interface StepSelectionValues<
   TConfig extends Record<string, unknown> = Record<string, unknown>,
-  TInput extends Record<string, unknown> = Record<string, unknown>
+  TInput extends Record<string, unknown> = Record<string, unknown>,
 > {
   /** Root-level step properties (everything outside the `with` block). */
   config: RecursivePartial<TConfig>;
@@ -898,7 +922,7 @@ export interface StepSelectionValues<
 
 export interface SelectionContext<
   TConfig extends Record<string, unknown> = Record<string, unknown>,
-  TInput extends Record<string, unknown> = Record<string, unknown>
+  TInput extends Record<string, unknown> = Record<string, unknown>,
 > {
   /** The step type ID (e.g., "onechat.runAgent") */
   stepType: string;

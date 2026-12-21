@@ -51,6 +51,8 @@ export const ALERTING_ERROR_CODES = {
    * compose with its `query`.
    */
   INVALID_RULE_QUERY_CONFIG: 'INVALID_RULE_QUERY_CONFIG',
+  /** A rule's `reason.template` is not a valid template. */
+  INVALID_REASON_TEMPLATE: 'INVALID_REASON_TEMPLATE',
   /**
    * A by-query bulk operation was submitted with `force: true` and the filter
    * matched more resources than a single request may process. Rejected before
@@ -64,6 +66,8 @@ export const ALERTING_ERROR_CODES = {
    * `metadata.builder`. The transition to ES|QL mode must be explicit.
    */
   BUILDER_TYPE_NOT_CLEARED: 'BUILDER_TYPE_NOT_CLEARED',
+  /** `metadata.builder.type` is not a registered builder. */
+  BUILDER_TYPE_UNKNOWN: 'BUILDER_TYPE_UNKNOWN',
   /** PUT body changed a field flagged as immutable. */
   IMMUTABLE_FIELDS_CHANGED: 'IMMUTABLE_FIELDS_CHANGED',
   /** Filter expression is not valid KQL. */
@@ -140,6 +144,16 @@ export const ALERTING_ERROR_CODES = {
   /** A test notification targeted workflows that are not destinations of the action policy. */
   ACTION_POLICY_TEST_INVALID_DESTINATIONS: 'ACTION_POLICY_TEST_INVALID_DESTINATIONS',
 
+  // ─────────────────────── External sources ────────────────────
+  /** An external source with the given identifier does not exist. */
+  EXTERNAL_SOURCE_NOT_FOUND: 'EXTERNAL_SOURCE_NOT_FOUND',
+  /** An external source with the given identifier already exists. */
+  EXTERNAL_SOURCE_ALREADY_EXISTS: 'EXTERNAL_SOURCE_ALREADY_EXISTS',
+  /** An external source was modified by another writer since it was loaded. */
+  EXTERNAL_SOURCE_VERSION_CONFLICT: 'EXTERNAL_SOURCE_VERSION_CONFLICT',
+  /** The submitted external source body failed schema validation. */
+  INVALID_EXTERNAL_SOURCE_DATA: 'INVALID_EXTERNAL_SOURCE_DATA',
+
   // ──────────────────────── Alert actions ────────────────────
   /**
    * The supplied `series_id` is not a well-formed series identifier: not
@@ -196,6 +210,12 @@ export const ALERTING_ERROR_CODES = {
    * with status 503 before any route-specific work runs.
    */
   ALERTING_DISABLED: 'ALERTING_DISABLED',
+  /**
+   * An Elasticsearch resource the request needs (e.g. a data stream) is not
+   * initialized yet, typically while Kibana is starting. Emitted with status
+   * 503; the request can be retried.
+   */
+  ALERTING_NOT_READY: 'ALERTING_NOT_READY',
 
   // ──────────────────────────── Generic ──────────────────────
   /** Catch-all 5xx code when no domain-specific code applies. */
@@ -216,9 +236,9 @@ export type AlertingV2ErrorCode = (typeof ALERTING_ERROR_CODES)[keyof typeof ALE
  * The domain matches the subsystem that owns the failure, so an operator can
  * filter a whole area with a prefix: `ROUTES_*`, `RULE_*` (rule executor /
  * rules client), `DIRECTOR_*`, `DISPATCH_*`, `POLICY_*` / `ACTION_POLICY_*`,
- * `EXECUTION_HISTORY_*`, `EVENTS_*`, `STORAGE_*`, `QUERY_*`, `RESOURCES_*`,
- * `RETRY_*`, `MAINTENANCE_WINDOW_*`, `SAVED_OBJECTS_*`, `AGENT_BUILDER_*`,
- * `TASKS_*`, `TELEMETRY_*`.
+ * `EXTERNAL_SOURCE_*`, `EXECUTION_HISTORY_*`, `EVENTS_*`, `STORAGE_*`,
+ * `QUERY_*`, `RESOURCES_*`, `RETRY_*`, `MAINTENANCE_WINDOW_*`,
+ * `SAVED_OBJECTS_*`, `AGENT_BUILDER_*`, `TASKS_*`, `TELEMETRY_*`.
  *
  * The suffix encodes the outcome, from a closed vocabulary:
  * - `warn` (degraded but continued): `_FAILED`, `_SKIPPED`, `_TIMED_OUT`,
@@ -567,6 +587,23 @@ export const ALERTING_LOG_CODES = {
    */
   ACTION_POLICY_TEST_RUN_FAILED: 'ACTION_POLICY_TEST_RUN_FAILED',
 
+  // ─────────────────────────── External sources ────────────────────────
+  /**
+   * A stored external source has no `connector` saved object reference. Reads
+   * fall back to the `connector_id` attribute, which can point at the wrong
+   * connector after a saved object import or copy to space. The next update
+   * of the external source writes the reference again. Operator should check how the
+   * external source was written, since the external source client always writes it.
+   */
+  EXTERNAL_SOURCE_CONNECTOR_REFERENCE_NOT_FOUND: 'EXTERNAL_SOURCE_CONNECTOR_REFERENCE_NOT_FOUND',
+  /**
+   * The connector created for an external source could not be deleted after the
+   * external source failed to save. The request still returns its own error, so
+   * the connector is left behind. Operator should delete the connector named in
+   * `connector_id` from the connectors page.
+   */
+  EXTERNAL_SOURCE_CONNECTOR_DELETE_FAILED: 'EXTERNAL_SOURCE_CONNECTOR_DELETE_FAILED',
+
   // ─────────────────────────── Rule executor ─────────────────────────
   /**
    * A rule-execution pipeline step threw. The failing step's name is carried
@@ -767,6 +804,26 @@ export const ALERTING_LOG_CODES = {
    * for invalidation remain until the next scheduled run.
    */
   TASKS_API_KEY_INVALIDATION_RUN_FAILED: 'TASKS_API_KEY_INVALIDATION_RUN_FAILED',
+  /**
+   * An alert deletion cleanup failed. Alerts deleted before the failure stay
+   * deleted; the rest remain until the next cleanup.
+   */
+  TASKS_ALERT_DELETION_FAILED: 'TASKS_ALERT_DELETION_FAILED',
+  /**
+   * The Elasticsearch delete-by-query task behind an alert deletion cleanup
+   * could not be cancelled.
+   */
+  TASKS_ALERT_DELETION_ES_TASK_CLEANUP_FAILED: 'TASKS_ALERT_DELETION_ES_TASK_CLEANUP_FAILED',
+  /**
+   * A step of an alert deletion cleanup failed with a transient Elasticsearch
+   * error. The cleanup keeps its progress and resumes in a minute.
+   */
+  TASKS_ALERT_DELETION_STEP_FAILED: 'TASKS_ALERT_DELETION_STEP_FAILED',
+  /**
+   * The Elasticsearch delete-by-query task of a page no longer exists, for example
+   * because its node restarted. The page's delete is started again.
+   */
+  TASKS_ALERT_DELETION_ES_TASK_NOT_FOUND: 'TASKS_ALERT_DELETION_ES_TASK_NOT_FOUND',
 
   // ─────────────────────────────── Routes ──────────────────────────────
   /** An alerting v2 HTTP route handler failed with an unexpected 5xx error. */

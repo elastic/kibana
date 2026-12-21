@@ -53,18 +53,32 @@ export type IndexedHostsAndAlertsResponseExtended = IndexedHostsAndAlertsRespons
   spaceId: string;
 };
 
+/** The unique agent ids of one or more loaded data sets: the ids united metadata is expected to report. */
+const getUniqueAgentIds = (dataSets: IndexedHostsAndAlertsResponse[]): string[] =>
+  Array.from(
+    new Set(
+      dataSets
+        .flatMap(({ agents }) => agents.map((agent) => agent.agent?.id))
+        .filter((id): id is string => Boolean(id))
+    )
+  );
+
 // Document Generator override that uses a custom Endpoint Metadata generator and sets the
-// `agent.version` to the current version
-const createDocGeneratorClass = async (kbnClient: KbnClient, isServerless: boolean) => {
-  let version = kibanaPackageJson.version;
-  if (isServerless) {
+// `agent.version` to `agentVersion` when given, otherwise to the current version
+const createDocGeneratorClass = async (
+  kbnClient: KbnClient,
+  isServerless: boolean,
+  agentVersion?: string
+) => {
+  let version = agentVersion ?? kibanaPackageJson.version;
+  if (agentVersion === undefined && isServerless) {
     version = await fetchFleetLatestAvailableAgentVersion(kbnClient);
   }
   // TS doesn't like the `version` let being used in the class definition
   const capturedVersion = version;
 
   return class extends EndpointDocGenerator {
-    constructor(seedValue: string | seedrandom.prng) {
+    constructor(seedValue: string | seedrandom.PRNG) {
       const MetadataGenerator = class extends EndpointMetadataGenerator {
         protected randomVersion(): string {
           return capturedVersion;
@@ -123,6 +137,7 @@ export function EndpointTestResourcesProvider({ getService }: FtrProviderContext
      * @param [options.waitUntilTransformed=true] If set to `true`, the data loading process will wait until the endpoint hosts metadata is processed by the transform
      * @param [options.waitTimeout=120000] If waitUntilTransformed=true, number of ms to wait until timeout
      * @param [options.customIndexFn] If provided, will use this function to generate and index data instead
+     * @param [options.agentVersion] The `agent.version` of the loaded hosts, which decides their capabilities. Defaults to the Kibana version (on serverless, Fleet's latest available agent version)
      */
     async loadEndpointData(
       options: Partial<{
@@ -136,6 +151,7 @@ export function EndpointTestResourcesProvider({ getService }: FtrProviderContext
         customIndexFn: () => Promise<IndexedHostsAndAlertsResponse>;
         spaceId: string;
         withResponseActions: boolean;
+        agentVersion: string;
       }> = {}
     ): Promise<IndexedHostsAndAlertsResponseExtended> {
       const {
@@ -149,6 +165,7 @@ export function EndpointTestResourcesProvider({ getService }: FtrProviderContext
         customIndexFn,
         spaceId = DEFAULT_SPACE_ID,
         withResponseActions = true,
+        agentVersion,
       } = options;
 
       const client = this.getScopedKbnClient(spaceId);
@@ -162,7 +179,11 @@ export function EndpointTestResourcesProvider({ getService }: FtrProviderContext
       }
 
       const isServerless = await isServerlessKibanaFlavor(client);
-      const CurrentKibanaVersionDocGenerator = await createDocGeneratorClass(client, isServerless);
+      const CurrentKibanaVersionDocGenerator = await createDocGeneratorClass(
+        client,
+        isServerless,
+        agentVersion
+      );
 
       // load data into the system
       const indexedData = customIndexFn
@@ -186,17 +207,13 @@ export function EndpointTestResourcesProvider({ getService }: FtrProviderContext
             undefined,
             undefined,
             undefined,
-            this.log
+            this.log,
+            undefined,
+            waitUntilTransformed
           );
 
       if (waitUntilTransformed) {
-        const agentIds = Array.from(
-          new Set(
-            indexedData.agents
-              .map((agent) => agent.agent?.id)
-              .filter((id): id is string => Boolean(id))
-          )
-        );
+        const agentIds = getUniqueAgentIds([indexedData]);
 
         if (customIndexFn) {
           // United metadata joins fleet agents, not host-only metadata docs.
@@ -311,6 +328,31 @@ export function EndpointTestResourcesProvider({ getService }: FtrProviderContext
           };
 
       await this.waitForIndex(ids, METADATA_UNITED_INDEX, body, timeout);
+    }
+
+    /**
+     * Re-establishes the metadata transforms and waits until united metadata is available for every
+     * agent in the data sets provided. Rejects if it does not become available in time.
+     *
+     * Each `loadEndpointData()` call reinstalls the Endpoint Fleet package, which recreates the
+     * transforms that every space's metadata is derived from. A suite that loads data more than once
+     * must therefore re-establish them after the last load, since the readiness gate of an earlier
+     * load no longer holds.
+     *
+     * @param dataSets the responses of every `loadEndpointData()` call made by the suite
+     * @param [spaceId] space used to look up the installed Endpoint package version
+     */
+    async ensureUnitedMetadata(
+      dataSets: IndexedHostsAndAlertsResponse[],
+      spaceId: string = DEFAULT_SPACE_ID
+    ): Promise<void> {
+      const agentIds = getUniqueAgentIds(dataSets);
+      const endpointPackage = await getEndpointPackageInfo(this.getScopedKbnClient(spaceId));
+
+      // `startMetadataTransforms` only warns when a transform is still missing, so wait for the
+      // agents explicitly: this fails here instead of later in the suite on an empty response.
+      await startMetadataTransforms(this.esClient, agentIds, endpointPackage.version);
+      await this.waitForUnitedEndpoints(agentIds);
     }
 
     /**

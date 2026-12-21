@@ -71,14 +71,20 @@ const toShardStats = (
 /** Options for {@link executeEsql}. */
 export interface ExecuteEsqlOptions {
   signal?: AbortSignal;
+  /** Sent as the request `filter`, so it narrows the documents before the query runs. */
+  filter?: estypes.QueryDslQueryContainer;
 }
 
 /** Builds the `POST /_query` body for one generated query; the only place that body is built. */
-export const toEsqlRequestBody = ({ esql, params }: GeneratedQuery): EsqlRequestBody => ({
+export const toEsqlRequestBody = (
+  { esql, params }: GeneratedQuery,
+  filter?: estypes.QueryDslQueryContainer
+): EsqlRequestBody => ({
   query: esql,
   params,
   // `drop_null_columns` stays off so every plan returns the same column list.
   include_execution_metadata: true,
+  ...(filter && { filter }),
 });
 
 /**
@@ -88,10 +94,10 @@ export const toEsqlRequestBody = ({ esql, params }: GeneratedQuery): EsqlRequest
 export const executeEsql = async (
   client: ElasticsearchClient,
   query: GeneratedQuery,
-  { signal }: ExecuteEsqlOptions = {}
+  { signal, filter }: ExecuteEsqlOptions = {}
 ): Promise<EsqlQueryResult> => {
   const rawResponse: EsqlQueryResponseWithStats = await client.esql.query(
-    toEsqlRequestBody(query),
+    toEsqlRequestBody(query, filter),
     { signal }
   );
 

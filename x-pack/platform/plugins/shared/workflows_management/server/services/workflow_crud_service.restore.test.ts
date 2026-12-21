@@ -22,6 +22,7 @@ import {
   WorkflowChangeHistoryAction,
 } from '../../common/lib/workflow_change_history/constants';
 import { getWorkflowZodSchema } from '../../common/schema';
+import { getRunAsModeUnavailableMessage } from '../api/lib/workflow_prepare';
 import { WorkflowChangeHistoryDisabledError } from '../lib/workflow_change_history_disabled_error';
 import { WorkflowHistoryEventNotFoundError } from '../lib/workflow_history_event_not_found_error';
 import type { WorkflowProperties } from '../storage/workflow_storage';
@@ -48,7 +49,7 @@ const makeHistoryEvent = (overrides: Partial<ChangeHistoryDocument> = {}): Chang
     ecs: { version: '9.3.0' },
     service: { type: 'kibana', version: '9.0.0' },
     ...overrides,
-  } as ChangeHistoryDocument);
+  }) as ChangeHistoryDocument;
 
 const makeChangeHistoryService = (
   overrides: Partial<IWorkflowChangeHistoryService> = {}
@@ -159,6 +160,7 @@ describe('WorkflowCrudService.restoreWorkflowVersion', () => {
       'default',
       request,
       WorkflowChangeHistoryAction.workflowRestore,
+      { isManaged: false },
       {
         eventId: 'event-v3',
         sequence: 3,
@@ -328,7 +330,7 @@ describe('WorkflowCrudService.restoreWorkflowVersion integration', () => {
           authc: {
             getCurrentUser: jest.fn().mockReturnValue({ username: 'alice' }),
           },
-        } as any),
+        }) as any,
       workflowsExtensions: { getAllTriggerDefinitions: () => [] } as any,
       getTaskScheduler: () => null,
       executionQueryService: {
@@ -394,6 +396,18 @@ describe('WorkflowCrudService.restoreWorkflowVersion integration', () => {
         }),
       })
     );
+  });
+
+  it('refuses a snapshot with settings.run_as: owner and keeps the stored version', async () => {
+    const { service, client, scopedChangeHistory } = makeIntegrationService(
+      `${workflowYamlV1}\nsettings:\n  run_as: owner`
+    );
+
+    await expect(
+      service.restoreWorkflowVersion('wf-1', 'event-v3', 'default', request)
+    ).rejects.toThrow(getRunAsModeUnavailableMessage('owner'));
+    expect(client.index).not.toHaveBeenCalled();
+    expect(scopedChangeHistory.logBulk).not.toHaveBeenCalled();
   });
 
   it('restores enabled:false from a snapshot logged after a toggle-only update', async () => {

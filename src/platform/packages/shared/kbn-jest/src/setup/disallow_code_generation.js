@@ -79,8 +79,20 @@ function isCspProbe(args) {
   return args.length > 0 && args[0] === CSP_PROBE_MARKER;
 }
 
+// Joins the unmapped call sites. Leaving the test context's Error.prepareStackTrace undefined isn't
+// enough: Node then falls back to the main context's, where Jest installs source-map support.
+const formatCallSites = (error, callSites) => callSites.join('\n');
+
+// jest-mock creates every mock function through `new Function`, so this runs often. It reads the
+// first 100 frames whatever the test's Error.stackTraceLimit, without mapping them through source
+// maps: only file paths are matched.
 function isCallerAllowed() {
+  const { prepareStackTrace, stackTraceLimit } = Error;
+  Error.prepareStackTrace = formatCallSites;
+  Error.stackTraceLimit = 100;
   const stack = new Error().stack || '';
+  Error.prepareStackTrace = prepareStackTrace;
+  Error.stackTraceLimit = stackTraceLimit;
   return ALLOWED_CALLERS.some((pattern) => pattern.test(stack));
 }
 

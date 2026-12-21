@@ -7,12 +7,11 @@
 
 import type { Type } from '@kbn/config-schema';
 import { schema } from '@kbn/config-schema';
+import { MAX_KI_CONTENT_LENGTH } from '@kbn/context-engine-common';
 import {
   DEFAULT_AI_INDEX_QUERY_LIMIT,
   DEFAULT_FEEDBACK_ANALYSIS_INTERVAL,
   DEFAULT_FEEDBACK_ANALYSIS_SIGNAL_TIME_RANGE_FROM,
-  DEFAULT_KI_GROUP_PREVIEW_SIZE,
-  DEFAULT_KI_GROUPS,
   DEFAULT_KI_PAGE_SIZE,
   MAX_AI_INDEX_AUTOMATION_LENGTH,
   MAX_AI_INDEX_AUTOMATIONS,
@@ -35,12 +34,11 @@ import {
   MAX_FEEDBACK_ANALYSIS_SIGNAL_FILTER_LENGTH,
   MAX_FEEDBACK_ANALYSIS_TIME_RANGE_FROM_LENGTH,
   MAX_INDEX_NAME_BYTES,
-  MAX_KI_CONTENT_LENGTH,
   MAX_KI_EXCLUDE_TYPES,
-  MAX_KI_GROUP_PREVIEW_SIZE,
-  MAX_KI_GROUPS,
   MAX_KI_PAGE_SIZE,
   MAX_KI_SEARCH_QUERY_LENGTH,
+  MAX_KI_TYPE_COUNTS,
+  MAX_KI_TYPE_COUNTS_PATTERNS,
   MAX_KI_TYPE_FILTER_LENGTH,
   MIN_FEEDBACK_ANALYSIS_INTERVAL_MINUTES,
 } from '../../../common/constants';
@@ -54,7 +52,7 @@ import {
   type KiLifecycleStatus,
 } from '../../../common/step_types/ki';
 import {
-  validateIsoDate,
+  validateDate,
   validateAiIndexId,
   validateAiIndexQueryLimit,
   validateFeedbackAnalysisInterval,
@@ -102,7 +100,7 @@ const signalTimeRangeSchema = schema.oneOf(
       type: schema.literal('absolute'),
       from: schema.string({
         maxLength: MAX_FEEDBACK_ANALYSIS_TIME_RANGE_FROM_LENGTH,
-        validate: validateIsoDate,
+        validate: validateDate,
         meta: { description: 'ISO 8601 date to analyze signals since.' },
       }),
     }),
@@ -132,7 +130,8 @@ export const feedbackAnalysisSchema = schema.object(
     enabled: schema.boolean({
       meta: {
         description:
-          'Desired state of the recurring analysis. The scheduler stays authoritative for whether it is actually running.',
+          'Desired state of the recurring analysis. The scheduler stays authoritative for whether it is actually running. While Run automations is off for the AI Index, this is still the intended state and a write keeps the workflow disabled until Run automations is turned back on. Deprecated: there is no public replacement yet. The field keeps working, and the Context settings in Kibana manage this through an internal API.',
+        deprecated: true,
       },
     }),
     agent_id: schema.maybe(
@@ -149,7 +148,8 @@ export const feedbackAnalysisSchema = schema.object(
           maxLength: MAX_FEEDBACK_ANALYSIS_INTERVAL_LENGTH,
           validate: validateFeedbackAnalysisInterval,
           meta: {
-            description: `How often to analyze, for example \`1h\` or \`24h\`. At least ${MIN_FEEDBACK_ANALYSIS_INTERVAL_MINUTES} minutes.`,
+            description: `How often to analyze, for example \`1h\` or \`24h\`. At least ${MIN_FEEDBACK_ANALYSIS_INTERVAL_MINUTES} minutes. Deprecated: there is no public replacement yet. The field keeps working, and the Context settings in Kibana manage this through an internal API.`,
+            deprecated: true,
           },
         }),
       },
@@ -285,15 +285,6 @@ const aiIndexPropertiesSchema = {
       meta: { description: 'Human-readable description of the AI Index.' },
     })
   ),
-  memory_enabled: schema.maybe(
-    schema.boolean({
-      meta: {
-        description:
-          'Whether this AI index accepts memory writes. Defaults to true when omitted. Deprecated and ignored in Serverless and in Elastic 9.7 and later.',
-        deprecated: true,
-      },
-    })
-  ),
   feedback_analysis: schema.maybe(feedbackAnalysisSchema),
   dest: aiIndexDestSchema,
   automations: schema.arrayOf(aiIndexAutomationSchema, {
@@ -398,19 +389,6 @@ const kiExcludeTypesQuerySchema = (description: string) =>
     { meta: { description } }
   );
 
-const kiGroupTypesQuerySchema = schema.oneOf(
-  [
-    kiTypeQuerySchema('A Knowledge Indicator type.'),
-    schema.arrayOf(kiTypeQuerySchema('A Knowledge Indicator type.'), { maxSize: MAX_KI_GROUPS }),
-  ],
-  {
-    meta: {
-      description:
-        'When set, exactly these types are the groups (types without a match are left out) and `max_groups` is ignored. `total_other` counts all other KIs.',
-    },
-  }
-);
-
 const kiListSortQuerySchema = schema.oneOf(
   KI_LIST_SORTS.map((value) => schema.literal(value)) as [Type<KiListSort>],
   {
@@ -443,36 +421,77 @@ export const listKisQuerySchema = schema.object({
       'When set, leave out KIs of these types. KIs without a type are kept. `total` follows this filter, `summary` does not.'
     )
   ),
+  untyped: schema.maybe(
+    schema.boolean({
+      meta: {
+        description:
+          'When true, return only KIs without a type that `type` can filter by: no type, or one longer than the type filter limit. These are the KIs `_type_counts` counts as `untyped`.',
+      },
+    })
+  ),
   status: schema.maybe(kiListStatusesQuerySchema),
   sort: kiListSortQuerySchema,
   query: kiSearchQuerySchema,
 });
 
-export const listKiGroupsQuerySchema = schema.object({
-  max_groups: schema.number({
-    min: 1,
-    max: MAX_KI_GROUPS,
-    defaultValue: DEFAULT_KI_GROUPS,
-    validate: validateInteger,
-    meta: { description: 'The most type groups to return, biggest first.' },
+const kiTypeCountResponseSchema = schema.object({
+  type: schema.string({
+    minLength: 1,
+    maxLength: MAX_KI_TYPE_FILTER_LENGTH,
+    meta: { description: 'A Knowledge Indicator type.' },
   }),
-  types: schema.maybe(kiGroupTypesQuerySchema),
-  exclude_types: schema.maybe(
-    kiExcludeTypesQuerySchema(
-      'When set, KIs of these types are left out before grouping: `total`, the groups and `total_other` cover only the other KIs. KIs without a type are kept.'
+  count: schema.number({
+    meta: { description: 'How many Knowledge Indicators have this type.' },
+  }),
+});
+
+export const listKiTypeCountsQuerySchema = schema.object({
+  types: schema.maybe(
+    schema.oneOf(
+      [
+        kiTypeQuerySchema('A Knowledge Indicator type or pattern.'),
+        schema.arrayOf(kiTypeQuerySchema('A Knowledge Indicator type or pattern.'), {
+          maxSize: MAX_KI_TYPE_COUNTS_PATTERNS,
+        }),
+      ],
+      {
+        meta: {
+          description:
+            'When set, count only the types that match one of these. `*` matches any characters, so `entity.*` matches every type that starts with `entity.`. Without it, all types are counted.',
+        },
+      }
     )
   ),
-  preview_size: schema.number({
-    min: 1,
-    max: MAX_KI_GROUP_PREVIEW_SIZE,
-    defaultValue: DEFAULT_KI_GROUP_PREVIEW_SIZE,
-    validate: validateInteger,
-    meta: { description: 'The number of KIs returned in each group.' },
-  }),
   status: schema.maybe(kiListStatusesQuerySchema),
-  sort: kiListSortQuerySchema,
   query: kiSearchQuerySchema,
 });
+
+export const listKiTypeCountsResponseSchema = () =>
+  schema.object({
+    types: schema.arrayOf(kiTypeCountResponseSchema, {
+      maxSize: MAX_KI_TYPE_COUNTS,
+      meta: {
+        description: 'Matching types, `count` descending, then `type` ascending.',
+      },
+    }),
+    truncated: schema.boolean({
+      meta: {
+        description: `Whether more distinct types exist than the ${MAX_KI_TYPE_COUNTS} returned.`,
+      },
+    }),
+    total: schema.number({
+      meta: {
+        description:
+          'Every matching Knowledge Indicator, with or without a type, including types past the limit.',
+      },
+    }),
+    untyped: schema.number({
+      meta: {
+        description:
+          'Matching Knowledge Indicators without a type that the list `type` filter takes: no type, or one longer than the limit. List them with `untyped=true`.',
+      },
+    }),
+  });
 
 export const getKiQuerySchema = schema.object({
   index: schema.string({
@@ -593,7 +612,11 @@ const feedbackAnalysisResponseSchema = () =>
   schema.object(
     {
       enabled: schema.boolean({
-        meta: { description: 'Whether the recurring feedback analysis is desired to run.' },
+        meta: {
+          description:
+            'Whether the recurring feedback analysis is desired to run. Deprecated: there is no public replacement yet. The field keeps working, and the Context settings in Kibana manage this through an internal API.',
+          deprecated: true,
+        },
       }),
       agent_id: schema.maybe(
         schema.string({ meta: { description: 'Agent Builder agent ID that runs the analysis.' } })
@@ -602,7 +625,11 @@ const feedbackAnalysisResponseSchema = () =>
         schema.object(
           {
             interval: schema.string({
-              meta: { description: 'How often to analyze, for example `1h`.' },
+              meta: {
+                description:
+                  'How often to analyze, for example `1h`. Deprecated: there is no public replacement yet. The field keeps working, and the Context settings in Kibana manage this through an internal API.',
+                deprecated: true,
+              },
             }),
           },
           { meta: { description: 'When the analysis runs.' } }

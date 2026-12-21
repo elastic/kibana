@@ -26,7 +26,7 @@ const markdownPanelContentSchema = lazySchema(() =>
   z.object({
     type: z.literal('markdown'),
     config: markdownPanelConfigSchema.describe(
-      'Markdown panel config (e.g. { content }). On an existing panel, fully replaces its config.'
+      'Markdown panel config (e.g. { content }). On an existing panel, replaces its config.'
     ),
   })
 );
@@ -35,6 +35,10 @@ export const markdownPanelKind = defineConfigPanelKind({
   type: 'markdown',
   embeddableType: MARKDOWN_EMBEDDABLE_TYPE,
   label: 'markdown',
-  selection: { priority: 3, whenToUse: 'static text, links, or notes with no data.' },
+  selection: {
+    priority: 3,
+    whenToUse:
+      'static text, links, notes, or images from a URL (`![alt](url)`), with no data. For images next to live data, put the images in a markdown panel and the data in its own panel.',
+  },
   contentSchema: markdownPanelContentSchema,
 });

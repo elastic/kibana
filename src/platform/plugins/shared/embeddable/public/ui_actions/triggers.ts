@@ -75,18 +75,6 @@ export const isValueClickTriggerContext = (
   );
 };
 
-export const isMultiValueClickTriggerContext = (
-  context: ChartActionContext
-): context is MultiValueClickContext => {
-  return (
-    context.data &&
-    'data' in context.data &&
-    Array.isArray(context.data.data) &&
-    context.data.data.length > 0 &&
-    'cells' in context.data.data[0]
-  );
-};
-
 export const isRangeSelectTriggerContext = (
   context: ChartActionContext
 ): context is RangeSelectContext => context.data && 'range' in context.data;

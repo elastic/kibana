@@ -9,14 +9,16 @@ import { randomUUID } from 'crypto';
 import type { Logger } from '@kbn/logging';
 import {
   collectIgnoredKibanaFetcherOccurrences,
+  findRunAsMode,
   IGNORED_KIBANA_FETCHER_SETTING_MESSAGE,
   transformWorkflowYamlJsontoEsWorkflow,
 } from '@kbn/workflows';
 import type { EsWorkflow, EsWorkflowCreate, WorkflowYaml } from '@kbn/workflows';
-import { parseYamlToJSONWithoutValidation } from '@kbn/workflows-yaml';
+import { InvalidYamlSchemaError, parseYamlToJSONWithoutValidation } from '@kbn/workflows-yaml';
 import type { z } from '@kbn/zod/v4';
 
 import { generateWorkflowId } from '../../../common/lib/import';
+import { getRunAsModeUnavailableMessage } from '../../../common/lib/validate_service_account_reference';
 import { validateWorkflowYaml } from '../../../common/lib/validate_workflow_yaml';
 import { getCalledWorkflowIds } from '../../../common/lib/workflow_dependents/find_call_sites';
 import { updateWorkflowYamlFields } from '../../../common/lib/yaml';
@@ -72,6 +74,29 @@ export const workflowYamlDeclaresTopLevelEnabled = (yamlString: string): boolean
   return Object.prototype.hasOwnProperty.call(parsed.json, 'enabled');
 };
 
+export { getRunAsModeUnavailableMessage };
+
+/**
+ * Refuses YAML whose `settings.run_as` names a Run as mode. Other schema errors save the workflow
+ * as an invalid draft; this one must store nothing, because versions without Run as modes read any
+ * `settings.run_as` value as a service account id.
+ */
+export const assertRunAsModeAvailable = (yamlString: string): void => {
+  const parsed = parseYamlToJSONWithoutValidation(yamlString);
+  if (!parsed.success || parsed.json == null || typeof parsed.json !== 'object') {
+    return;
+  }
+  const { settings } = parsed.json as Record<string, unknown>;
+  if (settings == null || typeof settings !== 'object') {
+    return;
+  }
+  const { run_as: runAs } = settings as Record<string, unknown>;
+  const mode = typeof runAs === 'string' ? findRunAsMode(runAs) : undefined;
+  if (mode) {
+    throw new InvalidYamlSchemaError(getRunAsModeUnavailableMessage(mode));
+  }
+};
+
 /**
  * Reads `name`/`description`/`tags` straight off the YAML without requiring it to pass
  * schema validation, so a workflow that fails strict validation still keeps its
@@ -111,6 +136,8 @@ export const prepareWorkflowDocumentFromYaml = async (params: {
   logger?: Logger;
   /** Preserved across a full-document rewrite. Assigned when omitted. */
   workflowUid?: string;
+  /** Whether the document is a managed workflow: `managed_only` steps make other workflows invalid. */
+  isManaged: boolean;
 }): Promise<{ id: string; workflowData: WorkflowProperties; definition?: WorkflowYaml }> => {
   const {
     id: providedId,
@@ -123,7 +150,10 @@ export const prepareWorkflowDocumentFromYaml = async (params: {
     nameFallback,
     logger,
     workflowUid,
+    isManaged,
   } = params;
+
+  assertRunAsModeAvailable(yaml);
 
   const looseMetadata = extractLooseMetadataFields(yaml);
   let workflowToCreate: EsWorkflowCreate = {
@@ -139,13 +169,17 @@ export const prepareWorkflowDocumentFromYaml = async (params: {
     valid: false,
   };
 
-  const validation = await validateWorkflowYaml(yaml, zodSchema, { triggerDefinitions });
+  const validation = await validateWorkflowYaml(yaml, zodSchema, {
+    triggerDefinitions,
+    isManaged,
+  });
   if (validation.valid && validation.parsedWorkflow) {
     workflowToCreate = transformWorkflowYamlJsontoEsWorkflow(validation.parsedWorkflow);
   } else if (validation.parsedWorkflow) {
     workflowToCreate = transformWorkflowYamlJsontoEsWorkflow(validation.parsedWorkflow);
     workflowToCreate.valid = false;
     workflowToCreate.definition = undefined;
+    workflowToCreate.enabled = false;
   }
 
   const id = providedId || generateWorkflowId(workflowToCreate.name);
@@ -196,13 +230,18 @@ export const applyYamlUpdate = async (params: {
   triggerDefinitions: Array<{ id: string; eventSchema: z.ZodType }>;
   logger?: Logger;
   workflowId?: string;
+  /** Whether the updated workflow is managed: `managed_only` steps make other workflows invalid. */
+  isManaged: boolean;
 }): Promise<{
   updatedDataPatch: Partial<WorkflowProperties>;
   validationErrors: string[];
   shouldUpdateScheduler: boolean;
 }> => {
-  const { workflowYaml, zodSchema, triggerDefinitions, logger, workflowId } = params;
-  const validation = await validateWorkflowYaml(workflowYaml, zodSchema, { triggerDefinitions });
+  const { workflowYaml, zodSchema, triggerDefinitions, logger, workflowId, isManaged } = params;
+  const validation = await validateWorkflowYaml(workflowYaml, zodSchema, {
+    triggerDefinitions,
+    isManaged,
+  });
   logIgnoredKibanaFetcherOnPersist({
     logger,
     steps: validation.parsedWorkflow?.steps,

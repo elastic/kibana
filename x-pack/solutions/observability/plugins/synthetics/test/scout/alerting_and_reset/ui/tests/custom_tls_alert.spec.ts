@@ -9,8 +9,7 @@ import { tags } from '@kbn/scout-oblt';
 import { expect } from '@kbn/scout-oblt/ui';
 import { test } from '../../../common/ui/fixtures';
 
-// Failing: See https://github.com/elastic/kibana/issues/258036
-test.describe.skip(
+test.describe(
   'Creates a custom TLS alert rule',
   { tag: [...tags.stateful.classic, ...tags.serverless.observability.complete] },
   () => {
@@ -88,12 +87,10 @@ test.describe.skip(
     test('can create rule and fire alert', async ({ pageObjects, page }) => {
       await test.step('create TLS rule', async () => {
         await expect(pageObjects.syntheticsApp.ruleMonitorCount).toBeVisible({});
-        let requestMade = false;
-        page.on('request', (request) => {
-          if (request.url().includes('api/alerting/rule') && request.method() === 'POST') {
-            requestMade = true;
-          }
-        });
+        const ruleCreationResponse = page.waitForResponse(
+          (response) =>
+            response.url().includes('api/alerting/rule') && response.request().method() === 'POST'
+        );
 
         // 1 minute is the smallest interval valid everywhere: serverless enforces
         // xpack.alerting.rules.minimumScheduleInterval (1m), and a sub-minute value
@@ -108,13 +105,17 @@ test.describe.skip(
         await page.testSubj.locator('ruleDetailsNameInput').fill(tlsRuleName);
         await page.testSubj.click('ruleFlyoutFooterSaveButton');
         await page.testSubj.click('confirmModalConfirmButton');
-        expect(requestMade).toBe(true);
+
+        const response = await ruleCreationResponse;
+        expect(response.ok()).toBe(true);
       });
 
       await test.step('verify rule creation', async () => {
         await pageObjects.syntheticsApp.goToRulesPage();
-        // eslint-disable-next-line playwright/no-nth-methods
-        await expect(page.getByText(tlsRuleName).first()).toBeVisible();
+        // Search by name to force a fresh scoped query: the list fetches once on load, which can predate the new rule being queryable.
+        await page.testSubj.fill('ruleSearchField', tlsRuleName);
+        await page.testSubj.locator('ruleSearchField').press('Enter');
+        await expect(page.getByText(tlsRuleName)).toBeVisible();
       });
 
       await test.step('verify alert fires', async () => {

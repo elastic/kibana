@@ -52,10 +52,13 @@ import {
   createSavedObjectReferences,
   createCaseSavedObjectResponse,
   basicCaseFields,
+  basicESCaseFields,
   createSOFindResponse,
   createErrorSO,
 } from '../test_utils';
 import { AttachmentService } from '../attachments';
+import type { ObservableServiceMock } from '../mocks';
+import { createObservableServiceMock } from '../mocks';
 import type {
   CaseSavedObjectTransformed,
   CasePersistedAttributes,
@@ -183,13 +186,16 @@ describe('CasesService', () => {
   });
 
   let service: CasesService;
+  let observableService: ObservableServiceMock;
 
   beforeEach(() => {
     jest.resetAllMocks();
+    observableService = createObservableServiceMock();
     service = new CasesService({
       log: mockLogger,
       unsecuredSavedObjectsClient,
       attachmentService,
+      observableService,
       // Tests don't exercise the analytics v2 path; the no-op writers
       // keep every hook a tight no-op.
       analyticsV2Writer: V2_NOOP_WRITER,
@@ -662,11 +668,9 @@ describe('CasesService', () => {
           originalCase: {} as CaseSavedObjectTransformed,
         });
 
-        expect(unsecuredSavedObjectsClient.update.mock.calls[0][2]).toMatchInlineSnapshot(`
-          Object {
-            "total_observables": 0,
-          }
-        `);
+        expect(unsecuredSavedObjectsClient.update.mock.calls[0][2]).toMatchInlineSnapshot(
+          `Object {}`
+        );
         const updateOptions = unsecuredSavedObjectsClient.update.mock
           .calls[0][3] as SavedObjectsUpdateOptions<unknown>;
         expect(updateOptions.references).toBeUndefined();
@@ -690,7 +694,6 @@ describe('CasesService', () => {
               "name": "none",
               "type": ".none",
             },
-            "total_observables": 0,
           }
         `);
       });
@@ -4013,6 +4016,225 @@ describe('CasesService', () => {
         });
       });
     });
+
+    describe('searchCasesGroupedByID by observable value', () => {
+      const namespaces = ['default'];
+
+      const mockSearch = () => {
+        const searchMock = jest.fn().mockImplementation(async ({ type }: { type: string[] }) =>
+          type.includes(CASE_SAVED_OBJECT)
+            ? { hits: { hits: [], total: { value: 0 } } }
+            : {
+                hits: { hits: [] },
+                aggregations: {
+                  references: {
+                    cases: { caseIds: { buckets: [{ key: 'case-1' }, { key: 'case-2' }] } },
+                  },
+                },
+              }
+        );
+        Object.assign(unsecuredSavedObjectsClient, { search: searchMock });
+        jest
+          .spyOn(attachmentService.getter, 'getCaseAttatchmentStats')
+          .mockResolvedValue(new Map());
+        return searchMock;
+      };
+
+      it('joins the cases whose cases-observables objects match, once each, with the comment matches', async () => {
+        const searchMock = mockSearch();
+        observableService.getter.findCaseIdsByValuePrefix.mockResolvedValueOnce([
+          'case-2',
+          'case-3',
+        ]);
+
+        await service.searchCasesGroupedByID({
+          caseOptions: {
+            search: '10.0.0',
+            searchFields: ['cases.observables.value', 'cases-comments.comment'],
+          },
+          namespaces,
+          observableValueOwners: ['securitySolution'],
+        });
+
+        expect(observableService.getter.findCaseIdsByValuePrefix).toHaveBeenCalledWith({
+          prefix: '10.0.0',
+          owners: ['securitySolution'],
+          size: 1_000,
+        });
+        const listCall = searchMock.mock.calls.find(([{ type }]) =>
+          type.includes(CASE_SAVED_OBJECT)
+        )?.[0];
+        expect(listCall.query.bool.should).toContainEqual({
+          terms: { _id: ['cases:case-1', 'cases:case-2', 'cases:case-3'] },
+        });
+      });
+
+      it('rejects when the search of cases-observables objects fails', async () => {
+        const searchMock = mockSearch();
+        const error = new Error('cases-observables search failed');
+        observableService.getter.findCaseIdsByValuePrefix.mockRejectedValueOnce(error);
+
+        await expect(
+          service.searchCasesGroupedByID({
+            caseOptions: { search: '10.0.0', searchFields: ['cases.observables.value'] },
+            namespaces,
+          })
+        ).rejects.toThrow(error);
+
+        expect(searchMock.mock.calls.some(([{ type }]) => type.includes(CASE_SAVED_OBJECT))).toBe(
+          false
+        );
+      });
+
+      it.each([
+        ['observable values are not searched', { search: '10.0.0', searchFields: ['cases.title'] }],
+        ['there is no search', { searchFields: ['cases.observables.value'] }],
+      ])('does not search cases-observables objects when %s', async (_, caseOptions) => {
+        mockSearch();
+
+        await service.searchCasesGroupedByID({ caseOptions, namespaces });
+
+        expect(observableService.getter.findCaseIdsByValuePrefix).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('observables previews', () => {
+      const fieldObservable = {
+        id: 'field-1',
+        typeKey: 'observable-type-ipv4',
+        value: '10.0.0.1',
+        description: null,
+        createdAt: '2026-11-06T09:30:00.000Z',
+        updatedAt: null,
+      };
+      const typeObservable = { ...fieldObservable, id: 'type-1', value: '10.0.0.2' };
+
+      /**
+       * Resolves the attachment totals a macrotask later, and reports whether the previews were
+       * requested before then, which happens only when both run alongside.
+       */
+      const trackPreviewsRequestedBeforeTotals = (): (() => boolean) => {
+        let totalsResolved = false;
+        let previewsRequestedBeforeTotals = false;
+
+        jest
+          .spyOn(attachmentService.getter, 'getCaseAttatchmentStats')
+          .mockImplementation(async () => {
+            await new Promise(setImmediate);
+            totalsResolved = true;
+            return new Map();
+          });
+        observableService.getter.getPreviews.mockImplementation(async () => {
+          previewsRequestedBeforeTotals = !totalsResolved;
+          return new Map([['1', { count: 3, oldest: [typeObservable] }]]);
+        });
+
+        return () => previewsRequestedBeforeTotals;
+      };
+
+      describe('findCasesGroupedByID', () => {
+        beforeEach(() => {
+          unsecuredSavedObjectsClient.find.mockResolvedValue(
+            createSOFindResponse([
+              createFindSO({ caseId: '1', overrides: { observables: [fieldObservable] } }),
+              createFindSO({ caseId: '2' }),
+            ])
+          );
+        });
+
+        it('lists the field first, then the oldest objects, and counts both stores', async () => {
+          trackPreviewsRequestedBeforeTotals();
+
+          const { casesMap } = await service.findCasesGroupedByID({ caseOptions: {} });
+
+          expect(casesMap.get('1')).toMatchObject({
+            observables: [fieldObservable, typeObservable],
+            total_observables: 4,
+          });
+          expect(casesMap.get('2')).toMatchObject({ observables: [], total_observables: 0 });
+        });
+
+        it("requests every case's preview in one call, passing its field observables", async () => {
+          trackPreviewsRequestedBeforeTotals();
+
+          await service.findCasesGroupedByID({ caseOptions: {} });
+
+          expect(observableService.getter.getPreviews).toHaveBeenCalledTimes(1);
+          expect(observableService.getter.getPreviews).toHaveBeenCalledWith([
+            { id: '1', observables: [fieldObservable] },
+            { id: '2', observables: [] },
+          ]);
+        });
+
+        it('requests the previews alongside the attachment totals', async () => {
+          const previewsRequestedBeforeTotals = trackPreviewsRequestedBeforeTotals();
+
+          await service.findCasesGroupedByID({ caseOptions: {} });
+
+          expect(previewsRequestedBeforeTotals()).toBe(true);
+        });
+      });
+
+      describe('searchCasesGroupedByID', () => {
+        beforeEach(() => {
+          Object.assign(unsecuredSavedObjectsClient, {
+            search: jest.fn().mockResolvedValue({
+              hits: {
+                hits: [
+                  {
+                    _id: `${CASE_SAVED_OBJECT}:1`,
+                    _source: {
+                      cases: { ...basicESCaseFields, observables: [fieldObservable] },
+                      references: [],
+                    },
+                  },
+                  {
+                    _id: `${CASE_SAVED_OBJECT}:2`,
+                    _source: { cases: basicESCaseFields, references: [] },
+                  },
+                ],
+                total: { value: 2 },
+              },
+            }),
+          });
+        });
+
+        it('lists the field first, then the oldest objects, and counts both stores', async () => {
+          trackPreviewsRequestedBeforeTotals();
+
+          const { casesMap } = await service.searchCasesGroupedByID({
+            caseOptions: {},
+            namespaces: ['default'],
+          });
+
+          expect(casesMap.get('1')).toMatchObject({
+            observables: [fieldObservable, typeObservable],
+            total_observables: 4,
+          });
+          expect(casesMap.get('2')).toMatchObject({ observables: [], total_observables: 0 });
+        });
+
+        it("requests every case's preview in one call, passing its field observables", async () => {
+          trackPreviewsRequestedBeforeTotals();
+
+          await service.searchCasesGroupedByID({ caseOptions: {}, namespaces: ['default'] });
+
+          expect(observableService.getter.getPreviews).toHaveBeenCalledTimes(1);
+          expect(observableService.getter.getPreviews).toHaveBeenCalledWith([
+            expect.objectContaining({ id: '1', observables: [fieldObservable] }),
+            expect.objectContaining({ id: '2', observables: [] }),
+          ]);
+        });
+
+        it('requests the previews alongside the attachment totals', async () => {
+          const previewsRequestedBeforeTotals = trackPreviewsRequestedBeforeTotals();
+
+          await service.searchCasesGroupedByID({ caseOptions: {}, namespaces: ['default'] });
+
+          expect(previewsRequestedBeforeTotals()).toBe(true);
+        });
+      });
+    });
   });
 
   describe('cases-analytics v2 writer integration', () => {
@@ -4044,6 +4266,7 @@ describe('CasesService', () => {
         log: mockLogger,
         unsecuredSavedObjectsClient,
         attachmentService,
+        observableService,
         analyticsV2Writer,
         analyticsV2ActivityWriter,
         analyticsV2AttachmentsWriter,
@@ -4070,12 +4293,14 @@ describe('CasesService', () => {
         });
 
         const { svc, analyticsV2Writer, analyticsV2ActivityWriter } = makeServiceWithMockWriter();
-        await svc.bulkDeleteCaseEntities({
-          entities: [
-            { type: CASE_SAVED_OBJECT, id: 'case-A' },
-            { type: CASE_SAVED_OBJECT, id: 'case-B' },
-          ],
-        });
+        await expect(
+          svc.bulkDeleteCaseEntities({
+            entities: [
+              { type: CASE_SAVED_OBJECT, id: 'case-A' },
+              { type: CASE_SAVED_OBJECT, id: 'case-B' },
+            ],
+          })
+        ).resolves.toEqual(['case-A']);
 
         // Single bulk dispatch with only the successful case id — the
         // individual `deleteCase` path is unused on bulk operations now.
@@ -4120,6 +4345,20 @@ describe('CasesService', () => {
         expect(analyticsV2ActivityWriter.bulkDeleteActionsByCaseIds).toHaveBeenCalledWith([
           'case-A',
         ]);
+      });
+
+      it('logs the error and returns no case ids when the bulk delete fails', async () => {
+        unsecuredSavedObjectsClient.bulkDelete.mockRejectedValueOnce(new Error('es down'));
+
+        const { svc, analyticsV2Writer } = makeServiceWithMockWriter();
+        await expect(
+          svc.bulkDeleteCaseEntities({ entities: [{ type: CASE_SAVED_OBJECT, id: 'case-A' }] })
+        ).resolves.toEqual([]);
+
+        expect(mockLogger.error).toHaveBeenCalledWith(
+          expect.stringContaining('Error bulk deleting case entities')
+        );
+        expect(analyticsV2Writer.bulkDeleteCases).not.toHaveBeenCalled();
       });
     });
 

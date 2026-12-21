@@ -17,7 +17,8 @@ node "$(dirname "${0}")/ci_stats_start.ts"
 
 # We resolve the latest manifest URL at the beginning of the build to ensure that all steps in the build will use the same manifest
 # Otherwise, the manifest could change if a step is running around the time that a new one is promoted
-if [[ ! "${ES_SNAPSHOT_MANIFEST:-}" ]]; then
+# Custom ES builds don't use it, and the Kibana version might not have a verified snapshot yet
+if [[ ! "${ES_SNAPSHOT_MANIFEST:-}" && ! "${ES_SNAPSHOT_CUSTOM_BUILD:-}" =~ ^(1|true)$ ]]; then
   KIBANA_VERSION=$(cat package.json | jq -r .version)
   BUCKET=$(curl -s "$GCS_BASE_URL/$ES_SNAPSHOTS_DAILY_BUCKET/$KIBANA_VERSION/manifest-latest-verified.json" | jq -r .bucket)
   if [[ ! "$BUCKET" =~ ^"$ES_SNAPSHOTS_DAILY_BUCKET/$KIBANA_VERSION/archives/"$SNAPSHOT_ID_PATTERN$ ]]; then

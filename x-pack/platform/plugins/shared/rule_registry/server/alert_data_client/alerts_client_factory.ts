@@ -10,6 +10,7 @@ import type { ElasticsearchClient, KibanaRequest, Logger } from '@kbn/core/serve
 import type { RuleTypeRegistry } from '@kbn/alerting-plugin/server/types';
 import type { AlertingAuthorization, AlertingServerStart } from '@kbn/alerting-plugin/server';
 import type { SecurityPluginSetup } from '@kbn/security-plugin/server';
+import { DataViewFieldCache } from '@kbn/alerts-as-data-utils';
 import type { IRuleDataService } from '../rule_data_plugin_service';
 import { AlertsClient } from './alerts_client';
 
@@ -40,6 +41,8 @@ export class AlertsClientFactory {
   private getRuleType!: RuleTypeRegistry['get'];
   private getRuleList!: RuleTypeRegistry['list'];
   private getAlertIndicesAlias!: AlertingServerStart['getAlertIndicesAlias'];
+  // Shared by every client, so field types are not looked up again for each request.
+  private readonly dataViewFieldCache = new DataViewFieldCache();
 
   public initialize(options: AlertsClientFactoryProps) {
     /**
@@ -76,6 +79,7 @@ export class AlertsClientFactory {
       getRuleType: this.getRuleType,
       getRuleList: this.getRuleList,
       getAlertIndicesAlias: this.getAlertIndicesAlias,
+      dataViewFieldCache: this.dataViewFieldCache,
     });
   }
 }

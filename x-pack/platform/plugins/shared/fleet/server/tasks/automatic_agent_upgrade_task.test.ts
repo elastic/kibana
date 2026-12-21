@@ -156,9 +156,6 @@ describe('AutomaticAgentUpgradeTask', () => {
     };
 
     beforeEach(() => {
-      jest
-        .spyOn(appContextService, 'getExperimentalFeatures')
-        .mockReturnValue({ enableAutomaticAgentUpgrades: true } as any);
       mockDefaultAgentPolicy();
       mockedIsAgentUpgradeable.mockReturnValue(true);
       mockedSendAutomaticUpgradeAgentsActions.mockResolvedValue({ actionId: 'action-1' });
@@ -173,16 +170,6 @@ describe('AutomaticAgentUpgradeTask', () => {
 
       expect(mockAgentPolicyService.fetchAllAgentPolicies).not.toHaveBeenCalled();
       expect(result).toEqual(getDeleteTaskRunResult());
-    });
-
-    it('Should exit if the enableAutomaticAgentUpgrades feature flag is disabled', async () => {
-      jest
-        .spyOn(appContextService, 'getExperimentalFeatures')
-        .mockReturnValue({ enableAutomaticAgentUpgrades: false } as any);
-
-      await runTask();
-
-      expect(mockAgentPolicyService.fetchAllAgentPolicies).not.toHaveBeenCalled();
     });
 
     it('Should exit if the license is not at least Enterprise', async () => {

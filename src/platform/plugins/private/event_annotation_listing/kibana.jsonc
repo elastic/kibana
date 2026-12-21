@@ -18,10 +18,8 @@
       "visualizations",
       "dataViews",
       "kql",
-      "kibanaUtils",
       "contentManagement",
-      "embeddable",
-      "uiActions"
+      "embeddable"
     ],
     "optionalPlugins": [
       "savedObjectsTagging",

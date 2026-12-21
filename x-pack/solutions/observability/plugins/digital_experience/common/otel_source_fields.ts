@@ -15,7 +15,9 @@ import {
 } from '@kbn/apm-types';
 import {
   BROWSER_CSS_SELECTOR,
+  BROWSER_NAVIGATION_SAME_DOCUMENT,
   NAVIGATION_TIMING_LOAD_EVENT_END,
+  URL_TEMPLATE,
   WEB_VITAL_NAME,
   WEB_VITAL_VALUE,
   attributeField,
@@ -31,6 +33,11 @@ export const SOURCE_EVENT_NAME_FIELD = OTEL_EVENT_NAME;
 export const SOURCE_SESSION_ID_FIELD = attributeField(SESSION_ID);
 export const SOURCE_SERVICE_NAME_FIELD = resourceAttributeField(SERVICE_NAME);
 export const SOURCE_URL_FIELD = attributeField(URL_FULL);
+export const SOURCE_URL_TEMPLATE_FIELD = attributeField(URL_TEMPLATE);
+/** Whether a navigation stayed in the same document: an in-app route change, not a page load. */
+export const SOURCE_NAVIGATION_SAME_DOCUMENT_FIELD = attributeField(
+  BROWSER_NAVIGATION_SAME_DOCUMENT
+);
 export const SOURCE_CSS_SELECTOR_FIELD = attributeField(BROWSER_CSS_SELECTOR);
 export const SOURCE_WEB_VITAL_NAME_FIELD = attributeField(WEB_VITAL_NAME);
 export const SOURCE_WEB_VITAL_VALUE_FIELD = attributeField(WEB_VITAL_VALUE);
@@ -52,5 +59,7 @@ export const SOURCE_MOBILE_FIELDS = [
   resourceAttributeField('browser.mobile'),
   attributeField('browser.mobile'),
 ] as const;
+// OTel attributes that some index doesn't map read as null instead of failing the query.
+export const NULLIFY_UNMAPPED_FIELDS = 'SET unmapped_fields = "NULLIFY";';
 export const DEVICE_MOBILE_LABEL = 'Mobile';
 export const DEVICE_DESKTOP_LABEL = 'Desktop';

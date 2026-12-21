@@ -118,7 +118,6 @@ dependsOn:
   - '@kbn/server-route-repository'
   - '@kbn/ml-string-hash'
   - '@kbn/cloud-integration-saml-provider-plugin'
-  - '@kbn/ci-stats-reporter'
   - '@kbn/gen-ai-functional-testing'
   - '@kbn/sse-utils-server'
   - '@kbn/inference-common'
@@ -144,13 +143,13 @@ dependsOn:
   - '@kbn/connector-specs'
   - '@kbn/ui-actions-plugin'
   - '@kbn/product-doc-common'
-  - '@kbn/inbox-common'
   - '@kbn/core-spaces-common'
   - '@kbn/deeplinks-analytics'
   - '@kbn/core-user-profile-common'
   - '@kbn/alerting-v2-schemas'
   - '@kbn/core-chrome-browser-components'
   - '@kbn/content-list-common'
+  - '@kbn/osquery-plugin'
 tags:
   - test-helper
   - package
@@ -161,7 +160,6 @@ fileGroups:
   src:
     - index.d.ts
     - '**/*'
-    - ./api_integration/apis/telemetry/fixtures/*.json
     - ./monitoring_api_integration/fixtures/**/*.json
     - ./plugin_api_integration/test_suites/event_log/fixtures/*.json
     - '!target/**/*'

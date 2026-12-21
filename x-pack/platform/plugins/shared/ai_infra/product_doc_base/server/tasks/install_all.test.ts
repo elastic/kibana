@@ -30,9 +30,11 @@ const task = (fields: Partial<ConcreteTaskInstance>) => fields as ConcreteTaskIn
 
 describe('InstallAll task', () => {
   let installProductIfNeeded: jest.Mock;
+  let ensureOpenApiSpecUpToDate: jest.Mock;
   let wasUninstalledSince: jest.Mock;
   let getRepositoryVersion: jest.Mock;
   let withLock: jest.Mock;
+  let controller: AbortController;
   let logger: ReturnType<typeof loggerMock.create>;
   let taskManagerStart: ReturnType<typeof taskManagerMock.createStart>;
   let runTaskWith: (
@@ -42,7 +44,9 @@ describe('InstallAll task', () => {
   let runTask: () => Promise<unknown>;
 
   beforeEach(() => {
+    controller = new AbortController();
     installProductIfNeeded = jest.fn().mockResolvedValue(true);
+    ensureOpenApiSpecUpToDate = jest.fn().mockResolvedValue(undefined);
     wasUninstalledSince = jest.fn().mockResolvedValue(false);
     withLock = jest.fn((_lockId: string, callback: () => Promise<void>) => callback());
     getRepositoryVersion = jest.fn().mockResolvedValue(undefined);
@@ -57,20 +61,26 @@ describe('InstallAll task', () => {
         ({
           logger,
           taskManager: taskManagerStart,
-          packageInstaller: { installProductIfNeeded, wasUninstalledSince, getRepositoryVersion },
-        } as unknown as InternalServices),
+          packageInstaller: {
+            installProductIfNeeded,
+            ensureOpenApiSpecUpToDate,
+            wasUninstalledSince,
+            getRepositoryVersion,
+          },
+        }) as unknown as InternalServices,
     });
     const definition = taskManager.registerTaskDefinitions.mock.calls[0][0][INSTALL_ALL_TASK_TYPE];
     runTaskWith = (params, state = {}) =>
       definition
         .createTaskRunner({
           taskInstance: { id: 'install-task', params, state },
+          signal: controller.signal,
         } as unknown as RunContext)
         .run();
     runTask = () => runTaskWith({ inferenceId: '.elser', requestedAt });
   });
 
-  it('installs every product under the shared install lock and completes', async () => {
+  it('installs every product and then the OpenAPI spec under the shared install lock', async () => {
     const result = await runTask();
 
     expect(withLock).toHaveBeenCalledWith(
@@ -86,19 +96,87 @@ describe('InstallAll task', () => {
       inferenceId: '.elser',
       since,
     });
+    expect(ensureOpenApiSpecUpToDate).toHaveBeenCalledTimes(1);
+    expect(ensureOpenApiSpecUpToDate).toHaveBeenCalledWith({
+      inferenceId: '.elser',
+      since,
+      signal: controller.signal,
+    });
+    expect(ensureOpenApiSpecUpToDate.mock.invocationCallOrder[0]).toBeGreaterThan(
+      installProductIfNeeded.mock.invocationCallOrder[allProducts.length - 1]
+    );
     expect(result).toEqual({ state: {} });
   });
 
-  it('checks for a later product documentation uninstall before every product', async () => {
+  it('checks each resource for a later uninstall before installing it', async () => {
     await runTask();
 
-    expect(wasUninstalledSince).toHaveBeenCalledTimes(allProducts.length);
-    // Only product documentation counts: an OpenAPI-only uninstall must not cancel this install
-    expect(wasUninstalledSince).toHaveBeenCalledWith({
-      inferenceId: '.elser',
+    expect(wasUninstalledSince.mock.calls.map(([params]) => params)).toEqual([
+      ...allProducts.map(() => ({
+        inferenceId: '.elser',
+        since,
+        resourceType: ResourceTypes.productDoc,
+      })),
+      { inferenceId: '.elser', since, resourceType: ResourceTypes.openapiSpec },
+    ]);
+  });
+
+  it('skips only the spec after a later OpenAPI uninstall', async () => {
+    wasUninstalledSince.mockImplementation(
+      async ({ resourceType }) => resourceType === ResourceTypes.openapiSpec
+    );
+
+    await runTask();
+
+    expect(installProductIfNeeded).toHaveBeenCalledTimes(allProducts.length);
+    expect(ensureOpenApiSpecUpToDate).not.toHaveBeenCalled();
+  });
+
+  it('checks the spec even when a previous attempt already installed every product', async () => {
+    installProductIfNeeded.mockResolvedValue(false);
+    const inferenceId = '.jina-embeddings-v5-text-small';
+
+    await runTaskWith({ inferenceId, requestedAt });
+
+    expect(ensureOpenApiSpecUpToDate).toHaveBeenCalledWith({
+      inferenceId,
       since,
-      resourceType: ResourceTypes.productDoc,
+      signal: controller.signal,
     });
+  });
+
+  it('does not fail the product documentation install when the spec fails', async () => {
+    ensureOpenApiSpecUpToDate.mockRejectedValue(new Error('download failed'));
+
+    await expect(runTask()).resolves.toEqual({ state: {} });
+
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('download failed'));
+  });
+
+  it.each([1, allProducts.length])(
+    'retries instead of completing when aborted during product %i',
+    async (abortAt) => {
+      installProductIfNeeded.mockImplementation(async ({ productName }) => {
+        if (productName === allProducts[abortAt - 1]) {
+          controller.abort();
+        }
+        return true;
+      });
+
+      await expect(runTask()).rejects.toThrow('Product documentation install aborted');
+      expect(installProductIfNeeded).toHaveBeenCalledTimes(abortAt);
+      expect(ensureOpenApiSpecUpToDate).not.toHaveBeenCalled();
+    }
+  );
+
+  it('retries an interrupted OpenAPI install instead of swallowing the cancellation', async () => {
+    ensureOpenApiSpecUpToDate.mockImplementationOnce(async ({ signal }) => {
+      controller.abort();
+      signal.throwIfAborted();
+    });
+
+    await expect(runTask()).rejects.toThrow('Product documentation install aborted');
+    expect(logger.warn).not.toHaveBeenCalled();
   });
 
   it('stops installing once an uninstall requested after this install took effect', async () => {
@@ -107,6 +185,7 @@ describe('InstallAll task', () => {
     const result = await runTask();
 
     expect(installProductIfNeeded).toHaveBeenCalledTimes(1);
+    expect(ensureOpenApiSpecUpToDate).not.toHaveBeenCalled();
     expect(result).toEqual({ state: {} });
     expect(logger.info).toHaveBeenCalledWith(expect.stringContaining('superseded'));
   });
@@ -116,6 +195,7 @@ describe('InstallAll task', () => {
 
     await expect(runTask()).rejects.toThrow('boom');
     expect(installProductIfNeeded).toHaveBeenCalledTimes(1);
+    expect(ensureOpenApiSpecUpToDate).not.toHaveBeenCalled();
   });
 
   it('propagates status read failures instead of treating them as an uninstall', async () => {

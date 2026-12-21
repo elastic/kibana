@@ -32,9 +32,12 @@ const generate = (
     environment: 'test',
     from,
     withSessionId: true,
+    withPageRoute: true,
     includeRawAttribution: false,
     environments: false,
+    geo: false,
     edgeCases: false,
+    backendSpans: false,
     replayRate: 0,
     errorReplayRate: 0,
     replaySize: 'light' as ReplaySize,
@@ -43,6 +46,9 @@ const generate = (
     scale: 1,
     seed: 'digital-experience-replay-test',
     frustration: true,
+    idleRequests: true,
+    // Bots record no replay
+    bots: false,
     ...opts,
   }).flatMap((generator) =>
     Array.from(generator).flatMap((event): EdotBrowserDocument[] => event.serialize())
@@ -282,8 +288,11 @@ describe('digital experience session replay', () => {
       it('keeps typical sessions as they were before the option existed', () => {
         // Taken from the output of the scenario before `sessionLength` was added, with the browser
         // dataset's index names, and before users and frustration signals, which don't change
-        // anything else. Updated for app versions, diurnal traffic, incidents and the clicks
-        // retried after a failure, which do.
+        // anything else. Updated for app versions, diurnal traffic, incidents, the clicks retried
+        // after a failure but not after a slow success, the page routes and the pages they come
+        // with, the elastic-co-web catalogue app, the checkout journey, users who leave after a
+        // failure, web vital attribution, feature flags, the mid-run deploy, the error spike and
+        // the traffic drop.
         const docs = generate(
           {
             replaySize: 'light',
@@ -301,10 +310,10 @@ describe('digital experience session replay', () => {
           last: Math.max(...times),
           sha: createHash('sha256').update(JSON.stringify(docs)).digest('hex'),
         }).toEqual({
-          count: 7085,
-          first: 1792152000161,
+          count: 8282,
+          first: 1792152000053,
           last: 1792152597374,
-          sha: '926897f888373ae002838bfbf3691adf170933ca5e0b0f9fcd933c470c641a32',
+          sha: '5a8c69d9554760fb398302134aaad0b7d3da44b27a7b5a0f18c126728ab71285',
         });
       });
 
