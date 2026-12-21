@@ -106,36 +106,33 @@ export const bulkCreateAlertNotes = async ({
 
   const batches = batchPendingNotes(pendingNotes);
   for (const [batchIndex, batch] of batches.entries()) {
-    try {
-      // The saved objects index has one shard, so the last batch's refresh also makes the earlier batches visible.
-      const refresh = batchIndex === batches.length - 1 ? 'wait_for' : false;
-      const { saved_objects: savedObjects } =
-        await savedObjectsClient.bulkCreate<SavedObjectNoteWithoutExternalRefs>(
-          batch.map(({ object }) => object),
-          { refresh }
-        );
-      savedObjects.forEach((savedObject, index) => {
-        if (isSavedObjectErrorResult(savedObject)) {
-          const { message, statusCode } = savedObject.error;
-          result.errors.push({
-            alert_id: batch[index].alertId,
-            message,
-            status_code: statusCode,
-          });
-          return;
-        }
-        result.created.push(
-          convertSavedObjectToSavedNote(
-            noteFieldsMigrator.populateFieldsFromReferences(savedObject)
-          )
+    // The saved objects index has one shard, so the last batch's refresh also makes the earlier batches visible.
+    const refresh = batchIndex === batches.length - 1 ? 'wait_for' : false;
+    const response = await savedObjectsClient
+      .bulkCreate<SavedObjectNoteWithoutExternalRefs>(
+        batch.map(({ object }) => object),
+        { refresh }
+      )
+      .catch((error) => {
+        reportErrors(
+          batch.map(({ alertId }) => alertId),
+          error
         );
       });
-    } catch (error) {
-      reportErrors(
-        batch.map(({ alertId }) => alertId),
-        error
+    response?.saved_objects.forEach((savedObject, index) => {
+      if (isSavedObjectErrorResult(savedObject)) {
+        const { message, statusCode } = savedObject.error;
+        result.errors.push({
+          alert_id: batch[index].alertId,
+          message,
+          status_code: statusCode,
+        });
+        return;
+      }
+      result.created.push(
+        convertSavedObjectToSavedNote(noteFieldsMigrator.populateFieldsFromReferences(savedObject))
       );
-    }
+    });
   }
 
   return result;
