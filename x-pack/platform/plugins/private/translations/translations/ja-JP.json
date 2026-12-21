@@ -24750,7 +24750,6 @@
     "xpack.cases.workflowSteps.findCases.documentation.details": "このステップではケースを検索し、ページネーションに関するメタデータやケースステータスカウンターを含む一致する結果を返します。",
     "xpack.cases.workflowSteps.findCases.label": "ケース - ケースを検索",
     "xpack.cases.workflowSteps.findSimilarCases.description": "指定されたケースIDに類似したケースを検出します",
-    "xpack.cases.workflowSteps.findSimilarCases.documentation.details": "このステップでは、共有されるオブザーバブルに基づいて、指定されたケースに類似したケースをページネーションメタデータとともに返します。",
     "xpack.cases.workflowSteps.findSimilarCases.error.similarCasesCouldNotBeFound": "ケース「{caseId}」の類似ケースは見つかりませんでした。",
     "xpack.cases.workflowSteps.findSimilarCases.label": "ケース - 類似のケースを見つける",
     "xpack.cases.workflowSteps.getAllAttachments.description": "1回の呼び出しでケースのすべての添付ファイルを取得します",

@@ -24773,7 +24773,6 @@
     "xpack.cases.workflowSteps.findCases.documentation.details": "Esta etapa busca casos e retorna resultados correspondentes, incluindo metadados de paginação e contadores de status de caso.",
     "xpack.cases.workflowSteps.findCases.label": "Casos - Encontrar casos",
     "xpack.cases.workflowSteps.findSimilarCases.description": "Encontra casos semelhantes ao ID de caso especificado",
-    "xpack.cases.workflowSteps.findSimilarCases.documentation.details": "Esta etapa retorna casos semelhantes ao caso fornecido, com base em observáveis compartilhados, incluindo metadados de paginação.",
     "xpack.cases.workflowSteps.findSimilarCases.error.similarCasesCouldNotBeFound": "Casos semelhantes não foram encontrados para o caso \"{caseId}\".",
     "xpack.cases.workflowSteps.findSimilarCases.label": "Casos - Encontre casos semelhantes",
     "xpack.cases.workflowSteps.getAllAttachments.description": "Recupera todos os anexos de um caso em uma única chamada",

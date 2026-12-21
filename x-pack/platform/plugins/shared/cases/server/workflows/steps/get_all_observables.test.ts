@@ -67,6 +67,26 @@ describe('getAllObservablesStepDefinition', () => {
     expect(result).toEqual({ output: { observables: [ipObservable] } });
   });
 
+  it('passes the case to share observables with to the client', async () => {
+    const getAllObservables = jest.fn().mockResolvedValue([ipObservable]);
+    const { definition } = setup(getAllObservables);
+
+    const result = await definition.handler(
+      createContext({
+        case_id: 'case-1',
+        type_keys: ['observable-type-ipv4'],
+        in_common_with_case_id: 'case-2',
+      })
+    );
+
+    expect(getAllObservables).toHaveBeenCalledWith({
+      caseId: 'case-1',
+      typeKeys: ['observable-type-ipv4'],
+      inCommonWithCaseId: 'case-2',
+    });
+    expect(result).toEqual({ output: { observables: [ipObservable] } });
+  });
+
   it('returns no observables when the case holds none', async () => {
     const getAllObservables = jest.fn().mockResolvedValue([]);
     const { definition } = setup(getAllObservables);
@@ -81,6 +101,20 @@ describe('getAllObservablesStepDefinition', () => {
     const { definition, getCasesClient } = setup(getAllObservables);
 
     const result = await definition.handler(createContext({ case_id: 'case-1', type_keys: [] }));
+
+    expect(result).toHaveProperty('error');
+    expect(result).not.toHaveProperty('output');
+    expect(getCasesClient).not.toHaveBeenCalled();
+    expect(getAllObservables).not.toHaveBeenCalled();
+  });
+
+  it('returns an error without reading the case when in_common_with_case_id renders to nothing', async () => {
+    const getAllObservables = jest.fn();
+    const { definition, getCasesClient } = setup(getAllObservables);
+
+    const result = await definition.handler(
+      createContext({ case_id: 'case-1', in_common_with_case_id: '' })
+    );
 
     expect(result).toHaveProperty('error');
     expect(result).not.toHaveProperty('output');

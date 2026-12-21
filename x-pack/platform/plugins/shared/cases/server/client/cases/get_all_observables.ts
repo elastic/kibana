@@ -9,11 +9,11 @@ import { MAX_STORED_OBSERVABLES_PER_CASE } from '../../../common/constants';
 import type { GetAllObservablesRequest } from '../../../common/types/api';
 import { GetAllObservablesRequestSchema } from '../../../common/types/api';
 import type { Observable } from '../../../common/types/domain';
-import { Operations } from '../../authorization';
 import { createCaseError } from '../../common/error';
 import { decodeWithExcessOrThrowZod } from '../../common/runtime_types';
 import { compareIds, compareSortValues, getSortValues } from '../../services/observables/utils';
-import type { CasesClientArgs } from '../types';
+import type { CasesClient, CasesClientArgs } from '..';
+import { getAuthorizedCases, getKeysInCommon, toDedupeKey } from './observables_in_common';
 
 const compareOldestFirst = (a: Observable, b: Observable): number =>
   compareSortValues(getSortValues(a, 'createdAt'), getSortValues(b, 'createdAt'), 'asc') ||
@@ -21,30 +21,37 @@ const compareOldestFirst = (a: Observable, b: Observable): number =>
 
 /**
  * Returns up to 10,000 observables of a case from both stores in one call, oldest first, then by
- * type key, value, and ID. A case holds at most 10,000, so this is all of them.
+ * type key, value, and ID. A case holds at most 10,000, so this is all of them. With
+ * `inCommonWithCaseId`, only the ones whose type key and value that case also holds, matched exactly
+ * as similar cases matches them.
  */
 export const getAllObservables = async (
   params: GetAllObservablesRequest,
-  clientArgs: CasesClientArgs
+  clientArgs: CasesClientArgs,
+  casesClient: CasesClient
 ): Promise<Observable[]> => {
   const {
-    services: { caseService, observableService },
-    authorization,
+    services: { observableService },
     logger,
   } = clientArgs;
 
   try {
-    const { caseId, typeKeys } = decodeWithExcessOrThrowZod(GetAllObservablesRequestSchema)(params);
-    const theCase = await caseService.getCase({ id: caseId });
-
-    await authorization.ensureAuthorized({
-      operation: Operations.findObservables,
-      entities: [{ id: theCase.id, owner: theCase.attributes.owner }],
-    });
+    const { caseId, typeKeys, inCommonWithCaseId } = decodeWithExcessOrThrowZod(
+      GetAllObservablesRequestSchema
+    )(params);
+    const { theCase, otherCase } = await getAuthorizedCases(caseId, inCommonWithCaseId, clientArgs);
+    const inCommon = await getKeysInCommon(
+      otherCase,
+      theCase.attributes.owner,
+      clientArgs,
+      casesClient
+    );
 
     const typeKeySet = typeKeys != null && typeKeys.length > 0 ? new Set(typeKeys) : undefined;
     const inField = (theCase.attributes.observables ?? []).filter(
-      ({ typeKey }) => typeKeySet == null || typeKeySet.has(typeKey)
+      ({ typeKey, value }) =>
+        (typeKeySet == null || typeKeySet.has(typeKey)) &&
+        (inCommon == null || inCommon.keySet.has(toDedupeKey({ typeKey, value })))
     );
     // The full limit, not the limit minus the field's count: over the limit, a field observable
     // can be newer than the objects it would otherwise push out.
@@ -52,6 +59,7 @@ export const getAllObservables = async (
       caseId: theCase.id,
       size: MAX_STORED_OBSERVABLES_PER_CASE,
       typeKeys,
+      keys: inCommon?.keys,
     });
 
     // Adds that run at the same time, or a saved object import, can take a case past its limit.

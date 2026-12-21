@@ -24749,7 +24749,6 @@
     "xpack.cases.workflowSteps.findCases.documentation.details": "此步骤搜索案例并返回匹配结果，包括分页元数据和案例状态计数器。",
     "xpack.cases.workflowSteps.findCases.label": "案例 — 查找案例",
     "xpack.cases.workflowSteps.findSimilarCases.description": "查找与指定案例 ID 相似的案例",
-    "xpack.cases.workflowSteps.findSimilarCases.documentation.details": "此步骤返回与给定案例相似的案例，基于共享的可观察对象，带有分页元数据。",
     "xpack.cases.workflowSteps.findSimilarCases.error.similarCasesCouldNotBeFound": "没有找到与案例“{caseId}”类似的案例。",
     "xpack.cases.workflowSteps.findSimilarCases.label": "案例 - 查找类似案例",
     "xpack.cases.workflowSteps.getAllAttachments.description": "一次调用即可检索案件的所有附件",

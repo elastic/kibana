@@ -394,7 +394,7 @@ export const FIND_SIMILAR_CASES_STEP_DOCUMENTATION_DETAILS = i18n.translate(
   'xpack.cases.workflowSteps.findSimilarCases.documentation.details',
   {
     defaultMessage:
-      'This step returns cases similar to the given case, based on shared observables, with pagination metadata.',
+      'This step returns cases similar to the given case, based on shared observables, with pagination metadata. For each case, similarities.observables lists up to 50 of the observables it shares with the given case, and similarities.total_observables counts all of them. To read every one, use a cases.getAllObservables step with the similar case as case_id and the given case as in_common_with_case_id.',
   }
 );
 
@@ -866,7 +866,7 @@ export const GET_ALL_OBSERVABLES_STEP_DOCUMENTATION_DETAILS = i18n.translate(
   'xpack.cases.workflowSteps.getAllObservables.documentation.details',
   {
     defaultMessage:
-      'This step returns every observable of a case without pagination, up to 10,000, with their type keys, values, descriptions, and dates. A cases.getCase step lists at most 50 observables of a case. The observables are returned oldest first, then by type key, value, and ID. Set type_keys to return only the observables of those types. A step fails when its output is larger than its max-step-size, 10 MB by default. 10,000 short observables, such as IP addresses without a description, take about 2 MB, but 10,000 with values and descriptions at their maximum lengths take more than 30 MB. If a case holds many long observables, set type_keys or raise max-step-size on the step or the workflow. The step fails if the case does not exist or the workflow cannot read it.',
+      'This step returns every observable of a case without pagination, up to 10,000, with their type keys, values, descriptions, and dates. A cases.getCase step lists at most 50 observables of a case. The observables are returned oldest first, then by type key, value, and ID. Set type_keys to return only the observables of those types. Set in_common_with_case_id to the ID of another case to return only the observables whose type key and value that case also holds, of the observable types configured for the case, as cases.findSimilarCases matches them. With a similar case as case_id and the case it is similar to as in_common_with_case_id, the step returns every shared observable that similarities.total_observables counts. A step fails when its output is larger than its max-step-size, 10 MB by default. 10,000 short observables, such as IP addresses without a description, take about 2 MB, but 10,000 with values and descriptions at their maximum lengths take more than 30 MB. If a case holds many long observables, set type_keys or raise max-step-size on the step or the workflow. The step fails if the case, or the case set in in_common_with_case_id, does not exist or the workflow cannot read it.',
   }
 );
 

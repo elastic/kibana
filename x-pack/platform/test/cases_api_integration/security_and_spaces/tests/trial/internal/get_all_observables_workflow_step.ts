@@ -9,6 +9,7 @@ import expect from '@kbn/expect';
 import {
   MAX_BULK_CREATE_OBSERVABLES,
   MAX_OBSERVABLES_PER_CASE,
+  OBSERVABLE_TYPE_HOSTNAME,
   OBSERVABLE_TYPE_IPV4,
 } from '@kbn/cases-plugin/common/constants';
 import type { Observable } from '@kbn/cases-plugin/common/types/domain';
@@ -22,6 +23,7 @@ import {
 import type { User } from '../../../../common/lib/authentication/types';
 import { superUser } from '../../../../common/lib/authentication/users';
 import { getPostCaseRequest } from '../../../../common/lib/mock';
+import type { ObservableToSeed } from '../../../../common/lib/api';
 import {
   bulkCreateObservables,
   createCase,
@@ -31,8 +33,10 @@ import {
   getCase,
   getWorkflowStepExecutions,
   runWorkflow,
+  similarCases,
 } from '../../../../common/lib/api';
 import {
+  TYPE_IP,
   fieldIp,
   hostnames,
   ipPost,
@@ -43,6 +47,15 @@ import { toUser, workflowsAllRole } from './workflow_step_users';
 
 const STEP_ID = 'get_all_observables';
 const SEEDED_COUNT = 60;
+/** A type no configuration holds, as a custom type deleted from the case settings leaves behind. */
+const DELETED_TYPE = 'deleted-observable-type';
+
+const seededObject = (
+  id: string,
+  typeKey: string,
+  value: string,
+  createdAt = '2025-01-03T00:00:00.000Z'
+): ObservableToSeed => ({ id, typeKey, value, createdAt });
 
 const getObservablesOutput = (output?: Record<string, unknown>): Observable[] =>
   (output?.observables as Observable[] | undefined) ?? [];
@@ -86,16 +99,21 @@ export default ({ getService }: FtrProviderContext): void => {
     const runGetAllObservables = async ({
       caseId,
       typeKeys,
+      inCommonWithCaseId,
       user = superUser,
       space = null,
     }: {
       caseId: string;
       typeKeys?: string[];
+      inCommonWithCaseId?: string;
       user?: User;
       space?: string | null;
     }) => {
       const auth = { user, space };
       const typeKeysLine = typeKeys ? `\n      type_keys: ${JSON.stringify(typeKeys)}` : '';
+      const inCommonLine = inCommonWithCaseId
+        ? `\n      in_common_with_case_id: "${inCommonWithCaseId}"`
+        : '';
       const workflowId = await createWorkflow({
         supertest: supertestWithoutAuth,
         auth,
@@ -108,7 +126,7 @@ steps:
   - name: ${STEP_ID}
     type: cases.getAllObservables
     with:
-      case_id: "${caseId}"${typeKeysLine}
+      case_id: "${caseId}"${typeKeysLine}${inCommonLine}
 `,
       });
       workflows.push({ id: workflowId, auth });
@@ -196,6 +214,80 @@ steps:
       ]);
     });
 
+    it('reads every observable a case shares with another case, from both stores, as many as similar cases counts', async () => {
+      const source = await createCase(supertest, getPostCaseRequest());
+      const similar = await createCase(supertest, getPostCaseRequest());
+      // The source holds 10.0.0.1 in its field, and host-a, 10.0.0.2 and a key of a deleted type as
+      // objects.
+      await seedStoredObservables(source.id, {
+        field: [fieldIp],
+        type: [
+          seededObject(`${source.id}-host-a`, OBSERVABLE_TYPE_HOSTNAME.key, 'host-a'),
+          typeIp(source.id),
+          seededObject(`${source.id}-gone`, DELETED_TYPE, 'gone'),
+        ],
+      });
+      // The similar case holds three of them across both stores, plus a value it does not share, a
+      // shared value under another type, and the key of the deleted type.
+      const sharedInField: Observable[] = [
+        { ...fieldIp, id: 'similar-field-ip', value: '10.0.0.2' },
+        {
+          ...fieldIp,
+          id: 'similar-field-host',
+          typeKey: OBSERVABLE_TYPE_HOSTNAME.key,
+          value: 'host-a',
+        },
+      ];
+      const sharedInType = seededObject(
+        `${similar.id}-ip`,
+        OBSERVABLE_TYPE_IPV4.key,
+        fieldIp.value
+      );
+      await seedStoredObservables(similar.id, {
+        field: sharedInField,
+        type: [
+          sharedInType,
+          seededObject(`${similar.id}-not-shared`, OBSERVABLE_TYPE_IPV4.key, '10.0.0.7'),
+          seededObject(`${similar.id}-host-ip`, OBSERVABLE_TYPE_HOSTNAME.key, TYPE_IP),
+          seededObject(`${similar.id}-gone`, DELETED_TYPE, 'gone'),
+        ],
+      });
+
+      const stepExecution = await runGetAllObservables({
+        caseId: similar.id,
+        inCommonWithCaseId: source.id,
+      });
+
+      expect(stepExecution.status).to.be('completed');
+      const observables = getObservablesOutput(stepExecution.output);
+      // Both field observables share a created time, so the hostname type key sorts first.
+      expect(ids(observables)).to.eql(['similar-field-host', 'similar-field-ip', sharedInType.id]);
+
+      const { cases } = await similarCases({
+        supertest,
+        caseId: source.id,
+        body: { page: 1, perPage: 10 },
+      });
+      const similarities = cases.find(({ id }) => id === similar.id)?.similarities;
+      expect(similarities?.total_observables).to.be(observables.length);
+    });
+
+    it('fails and returns nothing when the case to share observables with does not exist', async () => {
+      const theCase = await createCase(supertest, getPostCaseRequest());
+      await seedStoredObservables(theCase.id, { field: [fieldIp] });
+
+      const stepExecution = await runGetAllObservables({
+        caseId: theCase.id,
+        inCommonWithCaseId: 'missing-case',
+      });
+
+      expect(stepExecution.status).to.be('failed');
+      expect(getObservablesOutput(stepExecution.output)).to.eql([]);
+      expect(JSON.stringify(stepExecution.error)).to.contain(
+        'Saved object [cases/missing-case] not found'
+      );
+    });
+
     describe('permissions', () => {
       // This config loads the file without the trial suite's index, which creates the spaces.
       before(() => createSpaces(getService));
@@ -250,6 +342,41 @@ steps:
         expect(JSON.stringify(stepExecution.error)).to.contain(
           `Saved object [cases/${caseId}] not found`
         );
+      });
+
+      it('fails and returns nothing when the workflow can read only one of the two cases, either way', async () => {
+        const securityCaseId = await createSecurityCaseWithObservables();
+        const auth = { user: superUser, space: 'space1' };
+        const observabilityCase = await createCase(
+          supertestWithoutAuth,
+          getPostCaseRequest({ owner: 'observabilityFixture' }),
+          200,
+          auth
+        );
+        await bulkCreateObservables({
+          supertest: supertestWithoutAuth,
+          caseId: observabilityCase.id,
+          params: { observables: [ipPost('10.0.6.1')] },
+          auth,
+        });
+
+        for (const [user, caseId, inCommonWithCaseId] of [
+          [secReadWorkflowsUser, securityCaseId, observabilityCase.id],
+          [obsWorkflowsUser, observabilityCase.id, securityCaseId],
+        ] as const) {
+          const stepExecution = await runGetAllObservables({
+            caseId,
+            inCommonWithCaseId,
+            user,
+            space: 'space1',
+          });
+
+          expect(stepExecution.status).to.be('failed');
+          expect(getObservablesOutput(stepExecution.output)).to.eql([]);
+          expect(JSON.stringify(stepExecution.error)).to.contain(
+            'Unauthorized to access observables with owners'
+          );
+        }
       });
 
       it('fails and returns nothing to a user who cannot read the case', async () => {

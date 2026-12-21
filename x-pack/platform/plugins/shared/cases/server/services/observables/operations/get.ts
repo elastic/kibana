@@ -302,21 +302,33 @@ export class ObservableGetter {
     caseId,
     size,
     typeKeys,
+    keys,
   }: {
     caseId: string;
     size: number;
     typeKeys?: string[];
+    /** Only the objects holding one of these type keys and values exactly, so none when empty. */
+    keys?: ObservableKey[];
   }): Promise<{ observables: Observable[]; total: number }> {
     assertSizeInRange('size', size, { min: 1, max: MAX_DOCS_PER_PAGE });
+
+    if (keys?.length === 0) {
+      return { observables: [], total: 0 };
+    }
 
     return logged(
       this.context.log,
       `get the oldest ${size} observables of case ${caseId}`,
       async () => {
-        const filters: estypes.QueryDslQueryContainer[] =
-          typeKeys != null && typeKeys.length > 0
-            ? [{ terms: { [observableField('type_key')]: typeKeys } }]
-            : [];
+        const filters: estypes.QueryDslQueryContainer[] = [];
+
+        if (typeKeys != null && typeKeys.length > 0) {
+          filters.push({ terms: { [observableField('type_key')]: typeKeys } });
+        }
+
+        if (keys != null) {
+          filters.push(keysQuery(keys));
+        }
 
         const response = await this.search({
           size,

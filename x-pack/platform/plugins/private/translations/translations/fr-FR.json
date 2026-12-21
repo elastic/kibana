@@ -24669,7 +24669,6 @@
     "xpack.cases.workflowSteps.findCases.documentation.details": "Cette étape recherche des cas et renvoie les résultats correspondants, y compris les métadonnées de pagination et les compteurs d'état des cas.",
     "xpack.cases.workflowSteps.findCases.label": "Cas - Rechercher des cas",
     "xpack.cases.workflowSteps.findSimilarCases.description": "Trouve des cas similaires à l'ID du cas spécifié",
-    "xpack.cases.workflowSteps.findSimilarCases.documentation.details": "Cette étape renvoie des cas similaires au cas donné, basés sur des observables partagés, avec des métadonnées de pagination.",
     "xpack.cases.workflowSteps.findSimilarCases.error.similarCasesCouldNotBeFound": "Aucun cas similaire au cas \"{caseId}\" n'a été trouvé.",
     "xpack.cases.workflowSteps.findSimilarCases.label": "Cas - Trouver des cas similaires",
     "xpack.cases.workflowSteps.getAllAttachments.description": "Récupère toutes les pièces jointes d’un cas en un seul appel",

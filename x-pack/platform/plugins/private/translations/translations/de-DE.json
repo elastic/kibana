@@ -24699,7 +24699,6 @@
     "xpack.cases.workflowSteps.findCases.documentation.details": "Dieser Schritt sucht Tickets und gibt übereinstimmende Ergebnisse zurück, einschließlich Metadaten zur Paginierung und Ticketstatuszählern.",
     "xpack.cases.workflowSteps.findCases.label": "Tickets – Tickets finden",
     "xpack.cases.workflowSteps.findSimilarCases.description": "Findet ähnliche Tickets zur angegebenen Ticket-ID",
-    "xpack.cases.workflowSteps.findSimilarCases.documentation.details": "Dieser Schritt gibt Tickets zurück, die dem angegebenen Ticket ähnlich sind, basierend auf gemeinsamen Observables, zusammen mit Metadaten zur Paginierung.",
     "xpack.cases.workflowSteps.findSimilarCases.error.similarCasesCouldNotBeFound": "Für das Ticket „{caseId}“ konnten keine vergleichbaren Tickets gefunden werden.",
     "xpack.cases.workflowSteps.findSimilarCases.label": "Tickets – Ähnliche Tickets finden",
     "xpack.cases.workflowSteps.getAllAttachments.description": "Ruft alle Anhänge für ein Ticket mit einem einzigen Aufruf ab",

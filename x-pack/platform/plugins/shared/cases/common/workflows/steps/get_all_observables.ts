@@ -11,11 +11,13 @@ import type { CommonStepDefinition } from '@kbn/workflows-extensions/common';
 import { CaseObservable } from '../../bundled-types.gen';
 import * as i18n from '../translations';
 import {
+  MAX_CASE_ID_LENGTH,
   MAX_OBSERVABLE_TYPE_KEY_LENGTH,
   MAX_OBSERVABLES_FIND_TYPE_KEYS,
   MAX_STORED_OBSERVABLES_PER_CASE,
 } from '../../constants';
 import { CasesStepCaseIdSchema } from './shared';
+import { FindSimilarCasesStepTypeId } from './find_similar_cases';
 
 export const GetAllObservablesStepTypeId = 'cases.getAllObservables';
 
@@ -30,6 +32,9 @@ const TypeKeysSchema = lazySchema(() =>
 
 const InputSchema = CasesStepCaseIdSchema.extend({
   type_keys: lazySchema(() => TypeKeysSchema.optional()),
+  in_common_with_case_id: lazySchema(() =>
+    z.string().min(1, 'in_common_with_case_id must not be empty').max(MAX_CASE_ID_LENGTH).optional()
+  ),
 });
 
 const OutputSchema = lazySchema(() =>
@@ -73,6 +78,23 @@ export const getAllObservablesStepCommonDefinition: CommonStepDefinition<
       - observable-type-ipv4
       - observable-type-ipv6
   # Use steps.get_ip_observables.output.observables to read the values.
+\`\`\``,
+      `## Read every observable each similar case shares with a case
+\`\`\`yaml
+- name: find_similar_cases
+  type: ${FindSimilarCasesStepTypeId}
+  with:
+    case_id: "abc-123-def-456"
+- name: each_similar_case
+  type: foreach
+  foreach: "\${{ steps.find_similar_cases.output.cases }}"
+  steps:
+    - name: get_shared_observables
+      type: ${GetAllObservablesStepTypeId}
+      with:
+        case_id: \${{ foreach.item.id }}
+        in_common_with_case_id: "abc-123-def-456"
+      # Returns every shared observable that foreach.item.similarities.total_observables counts.
 \`\`\``,
     ],
   },

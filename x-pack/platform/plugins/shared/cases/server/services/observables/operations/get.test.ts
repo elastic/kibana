@@ -707,6 +707,63 @@ describe('ObservableGetter', () => {
       );
     });
 
+    it('matches only the objects of the type keys holding one of the keys exactly', async () => {
+      unsecuredSavedObjectsClient.search.mockResolvedValueOnce(searchResponse({}));
+
+      await getter.findOldestForCase({
+        caseId: CASE_ID,
+        size: 10,
+        typeKeys: ['observable-type-ipv4'],
+        keys: [
+          { typeKey: 'observable-type-ipv4', value: '10.0.0.1' },
+          { typeKey: 'observable-type-hostname', value: 'host-a' },
+        ],
+      });
+
+      expect(unsecuredSavedObjectsClient.search).toHaveBeenCalledWith(
+        expect.objectContaining({
+          query: {
+            bool: {
+              filter: [
+                caseReferenceQuery([CASE_ID]),
+                { terms: { 'cases-observables.type_key': ['observable-type-ipv4'] } },
+                {
+                  bool: {
+                    should: [
+                      {
+                        bool: {
+                          filter: [
+                            { term: { 'cases-observables.type_key': 'observable-type-ipv4' } },
+                            { terms: { 'cases-observables.value': ['10.0.0.1'] } },
+                          ],
+                        },
+                      },
+                      {
+                        bool: {
+                          filter: [
+                            { term: { 'cases-observables.type_key': 'observable-type-hostname' } },
+                            { terms: { 'cases-observables.value': ['host-a'] } },
+                          ],
+                        },
+                      },
+                    ],
+                    minimum_should_match: 1,
+                  },
+                },
+              ],
+            },
+          },
+        })
+      );
+    });
+
+    it('finds nothing without searching when the keys are empty', async () => {
+      const result = await getter.findOldestForCase({ caseId: CASE_ID, size: 10, keys: [] });
+
+      expect(result).toEqual({ observables: [], total: 0 });
+      expect(unsecuredSavedObjectsClient.search).not.toHaveBeenCalled();
+    });
+
     it.each([0, MAX_DOCS_PER_PAGE + 1])(
       'rejects a size of %s with a 400 without searching',
       async (size) => {
