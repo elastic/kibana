@@ -973,4 +973,59 @@ steps:
       expect(result.diagnostics).toEqual([]);
     });
   });
+
+  describe('settings.run_as mode guard', () => {
+    it.each(['owner', 'initiator', ' OWNER '] as const)(
+      'reports runAsModeUnavailable for settings.run_as: %s when checkRunAsModeAvailability is enabled',
+      async (runAs) => {
+        const yaml = `
+version: '1'
+name: Test
+settings:
+  run_as: "${runAs}"
+triggers:
+  - type: manual
+steps:
+  - name: hello
+    type: console
+    with:
+      message: hi
+`;
+        const result = await validateWorkflowYaml(yaml, schema, {
+          checkRunAsModeAvailability: true,
+        });
+
+        expect(result.valid).toBe(false);
+        expect(result.diagnostics).toContainEqual(
+          expect.objectContaining({
+            severity: 'error',
+            ruleId: 'runAsModeUnavailable',
+            path: ['settings', 'run_as'],
+          })
+        );
+      }
+    );
+
+    it('keeps service account ids valid', async () => {
+      const yaml = `
+version: '1'
+name: Test
+settings:
+  run_as: kibana/workflow-sa
+triggers:
+  - type: manual
+steps:
+  - name: hello
+    type: console
+    with:
+      message: hi
+`;
+      const result = await validateWorkflowYaml(yaml, schema, {
+        checkRunAsModeAvailability: true,
+      });
+
+      expect(result.valid).toBe(true);
+      expect(result.diagnostics).toEqual([]);
+    });
+  });
 });

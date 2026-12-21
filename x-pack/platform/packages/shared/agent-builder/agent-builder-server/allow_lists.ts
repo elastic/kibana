@@ -149,6 +149,10 @@ export const AGENT_BUILDER_BUILTIN_TOOLS = [
   'nightshift_time_converter_tool',
   `${internalNamespaces.platformNightshift}.slack_read`,
 
+  // Nightshift – Detection triager
+  `${internalNamespaces.platformNightshift}.detection_read_case_evidence`,
+  `${internalNamespaces.platformNightshift}.lookup_service_topology`,
+
   // Nightshift – Decision trees
   'nightshift_submit_optimizer_result',
   'nightshift_record_system_learning',
@@ -204,6 +208,7 @@ export const AGENT_BUILDER_AGENT_TYPES = [
   chatAgentTypeId,
   `${internalNamespaces.platformNightshift}.investigation-type`,
   `${internalNamespaces.platformNightshift}.assistant-type`,
+  `${internalNamespaces.platformNightshift}.detection-triager-type`,
   `${internalNamespaces.platformSignificantEvents}.decision-tree-reinforcement-type`,
   `${internalNamespaces.platformSignificantEvents}.discovery-type`,
   `${internalNamespaces.security}.alertzero-type`,

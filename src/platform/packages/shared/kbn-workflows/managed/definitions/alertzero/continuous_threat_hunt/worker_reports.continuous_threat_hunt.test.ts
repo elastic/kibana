@@ -406,6 +406,7 @@ describe('Continuous Threat Hunt outcome reports', () => {
         proposals_dispatch_failed: 0,
         proposals_prepared: 0,
         tier2_invoked: true,
+        unlinked_matches: 0,
       });
     });
 
@@ -482,6 +483,7 @@ describe('Continuous Threat Hunt outcome reports', () => {
           proposals_dispatch_failed: 0,
           proposals_prepared: 3,
           tier2_invoked: true,
+          unlinked_matches: 0,
         },
       ],
       [
@@ -509,6 +511,7 @@ describe('Continuous Threat Hunt outcome reports', () => {
           proposals_dispatch_failed: 0,
           proposals_prepared: 0,
           tier2_invoked: false,
+          unlinked_matches: 0,
         },
       ],
       [
@@ -537,6 +540,7 @@ describe('Continuous Threat Hunt outcome reports', () => {
           proposals_dispatch_failed: 0,
           proposals_prepared: 0,
           tier2_invoked: undefined,
+          unlinked_matches: 0,
         },
       ],
       [
@@ -564,6 +568,7 @@ describe('Continuous Threat Hunt outcome reports', () => {
           proposals_dispatch_failed: 0,
           proposals_prepared: 0,
           tier2_invoked: undefined,
+          unlinked_matches: 0,
         },
       ],
       [
@@ -590,6 +595,7 @@ describe('Continuous Threat Hunt outcome reports', () => {
           proposals_dispatch_failed: 0,
           proposals_prepared: 0,
           tier2_invoked: undefined,
+          unlinked_matches: 0,
         },
       ],
       [
@@ -607,10 +613,58 @@ describe('Continuous Threat Hunt outcome reports', () => {
           proposals_dispatch_failed: 0,
           proposals_prepared: 0,
           tier2_invoked: undefined,
+          unlinked_matches: 0,
         },
       ],
     ])('renders %s', (_scenario, scenario, expected) => {
       expect(renderReport(report, packagingContext(scenario))).toEqual(expected);
+    });
+
+    const unlinkedGaps = [
+      { reason: 'unlinked_to_report', detail: 'matched 2 rows', technique_id: 'T1543.002' },
+      { reason: 'unlinked_to_report', detail: 'matched 1 row', technique_id: 'T1098.004' },
+      { reason: 'query_ungrounded', detail: 'no report value', technique_id: 'T1053.003' },
+    ];
+
+    it('counts the matches nothing ties to the report for a packaging step that threw', () => {
+      const context = packagingContext({ hit: false, huntStatus: 'retired_incomplete' });
+
+      expect(
+        renderReport(stepNamed(fallbackSteps, 'report_report_completed_package_failed'), {
+          ...context,
+          inputs: { ...Object(context.inputs), coverageGaps: unlinkedGaps },
+        })
+      ).toEqual(expect.objectContaining({ unlinked_matches: 2 }));
+    });
+
+    it.each([
+      ['the matches packaging flagged for review', 2, 2],
+      ['none when every unlinked gap is on a technique a confirmed finding corroborated', 0, 0],
+      ['none when packaging reported no flagged matches', undefined, 0],
+    ])('counts %s for the packaged run', (_scenario, unconfirmedMatches, expected) => {
+      const context = packagingContext({
+        hit: true,
+        huntStatus: 'retired_incomplete',
+        packaged: {
+          coverage: { skipped: [], written: [] },
+          dismiss: false,
+          proposals: [],
+          ...(unconfirmedMatches === undefined ? {} : { unconfirmedMatches }),
+        },
+      });
+
+      expect(
+        renderReport(report, {
+          ...context,
+          inputs: { ...Object(context.inputs), coverageGaps: unlinkedGaps },
+        })
+      ).toEqual(expect.objectContaining({ unlinked_matches: expected }));
+    });
+
+    it('counts no unlinked match when the Worker passes no coverage gaps', () => {
+      expect(renderReport(report, packagingContext({}))).toEqual(
+        expect.objectContaining({ unlinked_matches: 0 })
+      );
     });
 
     it('sends no report, host or proposal text', () => {
