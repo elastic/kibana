@@ -24,10 +24,9 @@ import { of } from 'rxjs';
 const componentServices = getExitFullScreenButtonServicesMock();
 const kibanaServices = getExitFullScreenButtonKibanaDependenciesMock();
 
-export const componentMount = (element: JSX.Element, options?: Parameters<typeof enzymeMount>[1]) =>
+export const componentMount = (element: JSX.Element) =>
   enzymeMount(
-    <ExitFullScreenButtonProvider {...componentServices}>{element}</ExitFullScreenButtonProvider>,
-    options
+    <ExitFullScreenButtonProvider {...componentServices}>{element}</ExitFullScreenButtonProvider>
   );
 
 export const kibanaMount = (element: JSX.Element) =>
@@ -79,20 +78,6 @@ describe('<ExitFullScreenButton />', () => {
       component.unmount();
 
       expect(componentServices.announceToScreenReader).not.toHaveBeenCalled();
-    });
-
-    test('hands focus to the main content on the way out, instead of the body', () => {
-      const main = document.createElement('main');
-      document.body.appendChild(main);
-
-      const component = componentMount(<ExitFullScreenButton onExit={jest.fn()} />, {
-        attachTo: document.body.appendChild(document.createElement('div')),
-      });
-
-      component.unmount();
-      expect(document.activeElement).toBe(main);
-
-      main.remove();
     });
 
     describe('onExit', () => {

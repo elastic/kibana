@@ -30,37 +30,6 @@ const exitedFullScreenMessage = i18n.translate(
 );
 
 /**
- * Where chrome's "Skip to main content" link leads to. Apps that render no main landmark are
- * covered by chrome's own scroll container, which holds the application. Kept in sync by hand with
- * MAIN_CONTENT_SELECTORS in @kbn/ui-chrome-layout, which a package shared with the server can't
- * import.
- */
-const MAIN_CONTENT_SELECTOR = 'main, [role="main"], #app-main-scroll';
-
-/**
- * Moves focus to the app's main content. Leaving full screen mode removes the only control it puts
- * on screen, and focus would otherwise fall to the body, where screen readers describe the whole
- * document instead of what changed.
- */
-const focusMainContent = () => {
-  const mainContent = document.querySelector<HTMLElement>(MAIN_CONTENT_SELECTOR);
-
-  if (!mainContent) {
-    return;
-  }
-
-  // Main content isn't focusable on its own, and stays reachable by mouse and keyboard as usual
-  if (!mainContent.hasAttribute('tabindex')) {
-    mainContent.setAttribute('tabindex', '-1');
-    mainContent.addEventListener('blur', () => mainContent.removeAttribute('tabindex'), {
-      once: true,
-    });
-  }
-
-  mainContent.focus();
-};
-
-/**
  * A service-enabled component that provides Kibana-specific functionality to the `ExitFullScreenButton`
  * pure component.
  */
@@ -101,10 +70,9 @@ export const ExitFullScreenButton = ({ onExit = () => {}, toggleChrome = true }:
     };
   }, [onKeyDown, toggleChrome, setIsFullscreen, onClick]);
 
-  // Entering and leaving are only visible on screen, so both are announced, and leaving also hands
-  // focus to the main content rather than letting it fall to the body with this button. This has an
-  // effect of its own because the one above re-runs whenever its handlers change identity, which
-  // would repeat the announcements.
+  // Entering and leaving are only visible on screen, so both are announced. This has an effect of
+  // its own because the one above re-runs whenever its handlers change identity, which would
+  // repeat the announcements.
   useEffect(() => {
     if (!toggleChrome) {
       return;
@@ -112,10 +80,7 @@ export const ExitFullScreenButton = ({ onExit = () => {}, toggleChrome = true }:
 
     announceToScreenReader(openedFullScreenMessage);
 
-    return () => {
-      announceToScreenReader(exitedFullScreenMessage);
-      focusMainContent();
-    };
+    return () => announceToScreenReader(exitedFullScreenMessage);
   }, [toggleChrome, announceToScreenReader]);
 
   useEffect(() => {
