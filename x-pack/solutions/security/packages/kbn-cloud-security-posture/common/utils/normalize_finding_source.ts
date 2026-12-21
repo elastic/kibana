@@ -7,11 +7,12 @@
 
 import { get } from 'lodash';
 import { set } from '@kbn/safer-lodash-set';
-import { unflattenObject } from '@kbn/object-utils';
+import { flattenObject, unflattenObject } from '@kbn/object-utils';
 
 /**
  * Fields requested through the fields API on findings searches. In `logsdb_columnar` index mode
- * `_source` omits constant_keyword values such as `data_stream.dataset`.
+ * `_source` omits constant_keyword values such as `data_stream.dataset`. Only add single-valued
+ * fields: `normalizeFindingHit` unwraps one-element arrays from the fields response.
  */
 export const FINDINGS_CONSTANT_FIELDS = ['data_stream.*'];
 
@@ -22,7 +23,7 @@ interface FindingHit<TSource> {
 
 /** Expands the dotted keys of a flat `_source` (`logsdb_columnar` index mode) into nested objects. */
 export const normalizeFindingSource = <TSource extends object>(source: TSource): TSource =>
-  unflattenObject(source) as TSource;
+  unflattenObject(flattenObject(source)) as TSource;
 
 /**
  * Returns the hit with a nested `_source`, whether the index stores it nested (standard index mode)

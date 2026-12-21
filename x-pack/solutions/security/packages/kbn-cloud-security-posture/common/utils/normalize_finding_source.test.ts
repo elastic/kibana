@@ -47,6 +47,18 @@ describe('normalizeFindingSource', () => {
     expect(normalizeFindingSource(mixedSource)).toEqual(nestedSource);
   });
 
+  it('keeps dotted keys that precede the nested object they belong to', () => {
+    const { rule, ...rest } = nestedSource;
+    const mixedSource = {
+      'rule.name': rule.name,
+      'rule.benchmark.id': 'cis_aws',
+      rule: { id: rule.id, tags: rule.tags },
+      ...rest,
+    };
+
+    expect(normalizeFindingSource(mixedSource)).toEqual(nestedSource);
+  });
+
   it('expands dotted keys inside arrays of objects', () => {
     expect(
       normalizeFindingSource({ 'vulnerability.reference': [{ 'link.url': 'https://cve.org' }] })
