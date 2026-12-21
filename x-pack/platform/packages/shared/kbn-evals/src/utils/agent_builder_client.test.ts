@@ -11,12 +11,13 @@ import {
   createAgentBuilderClient,
   isExecutionAlreadyExistsError,
   type AgentBuilderClient,
+  type AgentBuilderExecutionsClient,
 } from './agent_builder_client';
 
 describe('createAgentBuilderClient', () => {
   let http: ReturnType<typeof httpServiceMock.createStartContract>;
   let log: ToolingLog;
-  let client: AgentBuilderClient;
+  let client: AgentBuilderClient & AgentBuilderExecutionsClient;
 
   beforeEach(() => {
     http = httpServiceMock.createStartContract();

@@ -87,6 +87,7 @@ export {
 } from './src/utils/agent_builder_client';
 export type {
   AgentBuilderClient,
+  AgentBuilderExecutionsClient,
   AgentBuilderConverseAttachment,
   AgentBuilderConverseParams,
   AgentBuilderClientResponse,

@@ -172,6 +172,10 @@ export interface AgentBuilderClient {
    * synthesized message list.
    */
   getConversation<T = unknown>(conversationId: string): Promise<T>;
+}
+
+/** Runs turns as Agent Builder executions, which conversation targets follow and abort. */
+export interface AgentBuilderExecutionsClient {
   /**
    * Starts a turn through `converse/async` under a client-generated execution id and reads
    * its events until the stream ends. Never retried, so a turn is not started twice; follow
@@ -250,7 +254,7 @@ export function createAgentBuilderClient({
   fetch: HttpHandler;
   log: ToolingLog;
   connectorId: string;
-}): AgentBuilderClient {
+}): AgentBuilderClient & AgentBuilderExecutionsClient {
   const retryOnFail = <T>(operationName: string, fn: () => Promise<T>): Promise<T> =>
     pRetry(fn, {
       retries: RETRIES,

@@ -5,7 +5,12 @@
  * 2.0.
  */
 
-import type { AgentBuilderClient } from '../../utils/agent_builder_client';
+import type {
+  AgentBuilderClient,
+  AgentBuilderExecutionsClient,
+} from '../../utils/agent_builder_client';
+
+type TargetClient = AgentBuilderClient & AgentBuilderExecutionsClient;
 import { agentBuilderTarget } from './agent_builder_target';
 
 const RUN_KEY = { execution_id: 'exec', model: 'model', example_id: 'example-1', repetition: 0 };
@@ -24,7 +29,7 @@ const completedRound = {
   model_usage: { input_tokens: 100, output_tokens: 20, cached_input_tokens: 5 },
 };
 
-const createClient = (overrides: Partial<AgentBuilderClient> = {}) => {
+const createClient = (overrides: Partial<TargetClient> = {}) => {
   const client = {
     createConversation: jest.fn().mockResolvedValue({ id: 'conv-1' }),
     getConversation: jest.fn().mockResolvedValue({ rounds: [{}, completedRound] }),
@@ -34,10 +39,10 @@ const createClient = (overrides: Partial<AgentBuilderClient> = {}) => {
     converse: jest.fn(),
     ...overrides,
   };
-  return client as jest.Mocked<AgentBuilderClient>;
+  return client as jest.Mocked<TargetClient>;
 };
 
-const startSession = async (client: AgentBuilderClient, options = {}) => {
+const startSession = async (client: TargetClient, options = {}) => {
   const target = agentBuilderTarget({
     client,
     agentId: 'agent-1',
@@ -237,27 +242,50 @@ describe('agentBuilderTarget', () => {
     });
   });
 
-  it('records Agent Builder errors and interruptions', async () => {
-    const erroring = createClient({
-      startTurn: jest.fn().mockResolvedValue({
-        terminal: 'error',
-        error: { message: 'model failed' },
-        eventCount: 2,
-      }),
-    });
-    expect(await sendTurn(await startSession(erroring))).toMatchObject({
-      status: 'failed',
-      error: 'model failed',
+  it('records a turn error once following the execution repeats it', async () => {
+    const failed = { terminal: 'error', error: { message: 'model failed' }, eventCount: 2 };
+    const client = createClient({
+      startTurn: jest.fn().mockResolvedValue(failed),
+      followExecution: jest.fn().mockResolvedValue(failed),
     });
 
-    const interrupted = createClient({
-      startTurn: jest.fn().mockResolvedValue({
-        terminal: 'error',
-        error: { code: 'requestAborted', message: 'request was aborted' },
-        eventCount: 2,
-      }),
+    const result = await sendTurn(await startSession(client));
+
+    expect(client.followExecution).toHaveBeenCalledTimes(1);
+    expect(result).toMatchObject({ status: 'failed', error: 'model failed' });
+  });
+
+  it("keeps following when the follower reports an error of its own, such as an execution it can't find yet", async () => {
+    const client = createClient({
+      startTurn: jest.fn().mockRejectedValue(new Error('fetch failed')),
+      followExecution: jest
+        .fn()
+        .mockResolvedValueOnce({
+          terminal: 'error',
+          error: { code: 'internalError', message: 'Execution exec-1 not found' },
+          eventCount: 1,
+        })
+        .mockResolvedValueOnce({ terminal: 'round_complete', eventCount: 4 }),
     });
-    expect(await sendTurn(await startSession(interrupted))).toMatchObject({
+
+    const result = await sendTurn(await startSession(client));
+
+    expect(client.followExecution).toHaveBeenCalledTimes(2);
+    expect(result.status).toBe('completed');
+  });
+
+  it('records an interrupted turn as aborted', async () => {
+    const interrupted = {
+      terminal: 'error',
+      error: { code: 'requestAborted', message: 'request was aborted' },
+      eventCount: 2,
+    };
+    const client = createClient({
+      startTurn: jest.fn().mockResolvedValue(interrupted),
+      followExecution: jest.fn().mockResolvedValue(interrupted),
+    });
+
+    expect(await sendTurn(await startSession(client))).toMatchObject({
       status: 'aborted',
       error: 'The turn was interrupted',
     });

@@ -11,6 +11,7 @@ import type { ToolingLog } from '@kbn/tooling-log';
 import {
   isExecutionAlreadyExistsError,
   type AgentBuilderClient,
+  type AgentBuilderExecutionsClient,
   type AgentBuilderExecutionStream,
 } from '../../utils/agent_builder_client';
 import type {
@@ -23,7 +24,7 @@ import type {
 } from './types';
 
 export interface AgentBuilderTargetOptions {
-  client: AgentBuilderClient;
+  client: AgentBuilderClient & AgentBuilderExecutionsClient;
   agentId: string;
   log?: ToolingLog;
   /** Where turns run. When omitted, Agent Builder decides; long turns run in the background. */
@@ -137,25 +138,42 @@ export const agentBuilderTarget = ({
   reconnectDelayMs = DEFAULT_RECONNECT_DELAY_MS,
   createExecutionId = uuidv4,
 }: AgentBuilderTargetOptions): ConversationTarget => {
-  const isStored = ({ terminal, dropped }: AgentBuilderExecutionStream) =>
+  const isClosedCleanly = ({ terminal, dropped }: AgentBuilderExecutionStream) =>
     terminal !== undefined && !dropped;
 
-  // Follows until a stream closes cleanly, which Agent Builder does once the turn is stored.
-  // The budget counts reconnects in a row that add nothing, so a long turn can drop often.
+  const isSameError = (a: AgentBuilderExecutionStream, b: AgentBuilderExecutionStream) =>
+    a.error?.code === b.error?.code && a.error?.message === b.error?.message;
+
+  /**
+   * Follows until the turn's outcome is stored. A stream closes cleanly once it is, except
+   * that an `error` frame also reports the follower's own failures, such as an execution it
+   * can't find yet; a failed turn's error is stored and replays the same, so an error counts
+   * once a second read repeats it. The budget counts reconnects in a row that add nothing, so
+   * a long turn can drop often.
+   */
   const followUntilStored = async (
     executionId: string,
     initial: AgentBuilderExecutionStream,
     signal: AbortSignal
-  ): Promise<AgentBuilderExecutionStream> => {
+  ): Promise<{ stream: AgentBuilderExecutionStream; stored: boolean }> => {
     let stream = initial;
+    let errorConfirmed = false;
     let eventsSeen = 0;
     let fruitless = 0;
-    while (!isStored(stream) && fruitless < maxReconnects) {
+    const isStored = () =>
+      isClosedCleanly(stream) && (stream.terminal !== 'error' || errorConfirmed);
+    while (!isStored() && fruitless < maxReconnects) {
       await sleep(reconnectDelayMs, signal);
       signal.throwIfAborted();
       log?.debug(`[agentBuilderTarget] Following execution ${executionId}`);
       try {
         const followed = await client.followExecution({ executionId, signal });
+        errorConfirmed =
+          followed.terminal === 'error' &&
+          isClosedCleanly(followed) &&
+          stream.terminal === 'error' &&
+          isClosedCleanly(stream) &&
+          isSameError(followed, stream);
         fruitless = followed.eventCount > eventsSeen ? 0 : fruitless + 1;
         eventsSeen = Math.max(eventsSeen, followed.eventCount);
         stream = {
@@ -170,7 +188,7 @@ export const agentBuilderTarget = ({
         );
       }
     }
-    return stream;
+    return { stream, stored: isStored() };
   };
 
   const abort = (executionId: string) =>
@@ -223,6 +241,7 @@ export const agentBuilderTarget = ({
       const executionId = createExecutionId();
       const resumesPrompt = promptResponses !== undefined;
       let stream: AgentBuilderExecutionStream = { eventCount: 0 };
+      let stored = false;
 
       try {
         try {
@@ -259,7 +278,7 @@ export const agentBuilderTarget = ({
           );
         }
 
-        stream = await followUntilStored(executionId, stream, signal);
+        ({ stream, stored } = await followUntilStored(executionId, stream, signal));
       } catch (error) {
         if (!signal.aborted) throw error;
         log?.warning(`[agentBuilderTarget] Turn ${executionId} passed its deadline; aborting`);
@@ -273,12 +292,13 @@ export const agentBuilderTarget = ({
 
       targetConversationId = stream.conversationId ?? targetConversationId;
 
-      if (!isStored(stream)) {
+      if (!stored) {
         await abort(executionId);
+        const lastError = stream.error ? ` (last error: ${stream.error.message})` : '';
         return {
           ...(await readTurnContent(resumesPrompt)).content,
           status: 'failed',
-          error: `Lost the connection to execution ${executionId} after ${maxReconnects} reconnects without progress`,
+          error: `Lost the connection to execution ${executionId} after ${maxReconnects} reconnects without progress${lastError}`,
         };
       }
       const { found, content } = await readTurnContent(resumesPrompt);
