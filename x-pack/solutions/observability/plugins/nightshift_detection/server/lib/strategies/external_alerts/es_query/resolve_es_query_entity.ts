@@ -78,6 +78,7 @@ const SERVICE_TAG = /^service(?:\.name)?:(.+)$/;
  */
 type Stated = string[] | undefined;
 
+/** What a query states: the service names it requires, and whether a required part was not read. */
 interface QueryEvidence {
   names: string[];
   unread: boolean;
@@ -87,11 +88,13 @@ type QueryStatement = QueryEvidence | 'unparsable';
 const noService: QueryEvidence = { names: [], unread: false };
 const unread: QueryEvidence = { names: [], unread: true };
 
+/** Every clause must hold. */
 const allQueries = (clauses: QueryEvidence[]): QueryEvidence => ({
   names: clauses.flatMap(({ names }) => names),
   unread: clauses.some((clause) => clause.unread),
 });
 
+/** One clause must hold, so a branch that states no service leaves the service open. */
 const alternative = (clauses: QueryEvidence[]): QueryEvidence => {
   if (clauses.length === 0) return unread;
   const open = clauses.some(({ names }) => names.length === 0);
@@ -162,6 +165,26 @@ const isUnrelatedEsql = (node: ESQLAstItem): boolean => {
   );
 };
 
+const ESQL_COMPARISONS = new Set([
+  '==',
+  '!=',
+  ':',
+  'in',
+  'not in',
+  'like',
+  'not like',
+  'rlike',
+  'not rlike',
+  '<',
+  '<=',
+  '>',
+  '>=',
+]);
+
+/**
+ * Reads `AND`, `OR`, `==`, `:` and `IN` on a service field. Any other part is unread, unless it
+ * provably touches no service field.
+ */
 const readEsqlExpression = (node: ESQLAstItem): QueryEvidence => {
   if (Array.isArray(node) || !isBinaryExpression(node))
     return isUnrelatedEsql(node) ? noService : unread;
@@ -175,25 +198,7 @@ const readEsqlExpression = (node: ESQLAstItem): QueryEvidence => {
   const field = serviceFieldOfColumn(left);
   if (field === undefined || !isValue(right)) return isUnrelatedEsql(node) ? noService : unread;
   if (!SERVICE_FIELDS.has(field)) {
-    return [
-      '==',
-      '!=',
-      ':',
-      'in',
-      'not in',
-      'like',
-      'not like',
-      'rlike',
-      'not rlike',
-      '<',
-      '<=',
-      '>',
-      '>=',
-    ].includes(operator)
-      ? isUnrelatedEsql(node)
-        ? noService
-        : unread
-      : unread;
+    return ESQL_COMPARISONS.has(operator) && isUnrelatedEsql(node) ? noService : unread;
   }
   if (operator === ':' && !KEYWORD_SERVICE_FIELDS.has(field)) return unread;
   if ((operator === '==' || operator === ':') && !Array.isArray(right) && isStringLiteral(right)) {
@@ -229,6 +234,43 @@ const readsIndicesDirectly = ({ header = [], commands: [from] }: ESQLAstQueryExp
   ['from', 'ts'].includes(from.name.toLowerCase()) &&
   from.args.every((arg) => isSource(arg) || isOptionNode(arg));
 
+const mentionsService = (node: ESQLAstItem | ESQLAstCommand): boolean =>
+  Walker.find(node, (part) => isColumn(part) && mayTargetService(part.parts.join('.'))) !==
+  undefined;
+
+/** A plain `BY` column is an output reference. Any other use of a service field may restrict it. */
+const statsMayRestrictService = (command: ESQLAstCommand): boolean =>
+  isOpaqueEsql(command) ||
+  command.args.some((arg) => {
+    if (isOptionNode(arg) && arg.name === 'by') {
+      return arg.args.some((group) => !isColumn(group) && mentionsService(group));
+    }
+    return (
+      Walker.find(
+        arg,
+        (node) =>
+          isColumn(node) &&
+          mayTargetService(node.parts.join('.')) &&
+          // `COUNT(*)` reads no field.
+          !(
+            node.parts.length === 1 &&
+            node.parts[0] === '*' &&
+            Walker.parent(command, node)?.name.toLowerCase() === 'count'
+          )
+      ) !== undefined ||
+      Walker.find(
+        arg,
+        (node) =>
+          isBinaryExpression(node) && node.name === 'where' && !isUnrelatedEsql(node.args[1])
+      ) !== undefined
+    );
+  });
+
+/**
+ * Reads every `WHERE` after a plain `FROM`. A command that may filter on a service field, or give
+ * it another meaning, marks the query unread. So does a service name in a `WHERE` that comes
+ * after another command.
+ */
 const readEsql = (esql: unknown): QueryStatement => {
   const root = parseEsql(esql);
   if (root === undefined) return 'unparsable';
@@ -246,51 +288,14 @@ const readEsql = (esql: unknown): QueryStatement => {
       }
       canReadWhere = false;
     } else if (name === 'stats') {
-      // Only a plain BY column is an output reference, not a restriction.
-      if (
-        isOpaqueEsql(command) ||
-        command.args.some((arg) => {
-          if (isOptionNode(arg) && arg.name === 'by') {
-            return arg.args.some(
-              (group) =>
-                !isColumn(group) &&
-                Walker.find(
-                  group,
-                  (node) => isColumn(node) && mayTargetService(node.parts.join('.'))
-                ) !== undefined
-            );
-          }
-          return (
-            Walker.find(
-              arg,
-              (node) =>
-                isColumn(node) &&
-                mayTargetService(node.parts.join('.')) &&
-                !(
-                  node.parts.length === 1 &&
-                  node.parts[0] === '*' &&
-                  Walker.parent(command, node)?.name.toLowerCase() === 'count'
-                )
-            ) !== undefined ||
-            Walker.find(
-              arg,
-              (node) =>
-                isBinaryExpression(node) && node.name === 'where' && !isUnrelatedEsql(node.args[1])
-            ) !== undefined
-          );
-        })
-      ) {
-        clauses.push(unread);
-      }
+      if (statsMayRestrictService(command)) clauses.push(unread);
       canReadWhere = false;
     } else if (
       ['eval', 'inline stats', 'rename'].includes(name) &&
       !isOpaqueEsql(command) &&
-      Walker.find(command, (node) => isColumn(node) && mayTargetService(node.parts.join('.'))) ===
-        undefined
+      !mentionsService(command)
     ) {
       canReadWhere = false;
-      continue;
     } else {
       clauses.push(unread);
       canReadWhere = false;
@@ -324,6 +329,10 @@ const keepsEsqlServiceField = (esql: unknown): boolean => {
   );
 };
 
+/**
+ * An exact value on a keyword service field, with no other option, states a name. Any other
+ * condition on a service field is unread.
+ */
 const readDslLeaf = (clause: unknown, exact: boolean): QueryEvidence => {
   if (!isRecord(clause)) return unread;
   const entries = Object.entries(clause);
@@ -346,6 +355,10 @@ const readFieldList = (fields: unknown): QueryEvidence =>
     ? noService
     : unread;
 
+/**
+ * Reads what a matching document must satisfy. A clause it cannot classify is unread, never
+ * ignored. Optional `should` clauses do not restrict and state nothing.
+ */
 const readDsl = (query: unknown): QueryEvidence => {
   if (!isRecord(query)) return unread;
   if (isEmpty(query)) return noService;
@@ -472,6 +485,16 @@ const mayRedefineFields = (params: Record<string, unknown>): boolean => {
   return hasEntries(parseDslBody(params.esQuery)?.runtime_mappings);
 };
 
+/** The saved search's query in a form `buildEsQuery` translates, or `undefined` when it has none. */
+const toTranslatableQuery = (query: unknown): Query | [] | undefined => {
+  if (query === undefined) return [];
+  if (isQuery(query)) return ['kuery', 'lucene'].includes(query.language) ? query : undefined;
+  // A legacy saved query: Lucene text or a query DSL object.
+  return typeof query === 'string' || (isRecord(query) && !('language' in query))
+    ? { language: 'lucene', query }
+    : undefined;
+};
+
 /** What the rule's query states, for each of the three kinds of ES query rule. */
 const readRuleQuery = (params: Record<string, unknown>): QueryStatement => {
   try {
@@ -481,22 +504,12 @@ const readRuleQuery = (params: Record<string, unknown>): QueryStatement => {
     if (params.searchType === 'searchSource') {
       if (mayRedefineFields(params)) return unread;
       const { query, filter, nonHighlightingFilters } = getSearchConfiguration(params);
-      const supported =
-        query === undefined ||
-        typeof query === 'string' ||
-        (isRecord(query) &&
-          (!('language' in query) ||
-            (isQuery(query) && ['kuery', 'lucene'].includes(query.language))));
+      const translatable = toTranslatableQuery(query);
+      // Kibana's own translation of a saved search: KQL and filter pills become query DSL.
       const translated = readDsl(
         buildEsQuery(
           undefined,
-          query === undefined
-            ? []
-            : isQuery(query) && supported
-              ? query
-              : supported
-                ? { language: 'lucene', query }
-                : [],
+          translatable ?? [],
           [...toArray(filter), ...toArray(nonHighlightingFilters)].filter(isFilter),
           {
             // A leading wildcard is valid KQL here; without this the translation throws.
@@ -506,7 +519,7 @@ const readRuleQuery = (params: Record<string, unknown>): QueryStatement => {
           }
         )
       );
-      return supported ? translated : allQueries([translated, unread]);
+      return translatable === undefined ? allQueries([translated, unread]) : translated;
     }
     const body = parseDslBody(params.esQuery);
     if (body === undefined) return 'unparsable';
