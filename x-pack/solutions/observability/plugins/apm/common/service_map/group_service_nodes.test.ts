@@ -5,7 +5,14 @@
  * 2.0.
  */
 
-import type { ServiceMapEdge, ServiceMapGrouping, ServiceMapNode, ServiceNodeData } from './types';
+import { SPAN_DESTINATION_SERVICE_RESOURCE, SPAN_SUBTYPE, SPAN_TYPE } from '../es_fields/apm';
+import type {
+  GroupedConnectionInfo,
+  ServiceMapEdge,
+  ServiceMapGrouping,
+  ServiceMapNode,
+  ServiceNodeData,
+} from './types';
 import { isServiceGroupBoxNodeData, isServiceGroupNodeData, isServiceNodeData } from './types';
 import { groupServiceNodes } from './group_service_nodes';
 import { createEdgeMarker, getEdgeId } from './utils';
@@ -70,6 +77,33 @@ function dependencyNode(id: string): ServiceMapNode {
     type: 'dependency',
     position: { x: 0, y: 0 },
     data: { id, label: id, isService: false },
+  };
+}
+
+function memberConnection(
+  source: string,
+  target: string,
+  extra: {
+    targetLabel?: string;
+    resources?: string[];
+    isGrouped?: boolean;
+    groupedConnections?: GroupedConnectionInfo[];
+  } = {}
+) {
+  return { source, target, sourceLabel: source, targetLabel: target, ...extra };
+}
+
+function groupedResourcesNode(
+  id: string,
+  label: string,
+  groupedConnections: GroupedConnectionInfo[],
+  count = groupedConnections.length
+): ServiceMapNode {
+  return {
+    id,
+    type: 'groupedResources',
+    position: { x: 0, y: 0 },
+    data: { id, label, isService: false, isGrouped: true, groupedConnections, count },
   };
 }
 
@@ -223,6 +257,199 @@ describe('groupServiceNodes', () => {
     expect(betweenGroups[0].data?.isBidirectional).toBe(true);
     expect(betweenGroups[0].markerStart).toBeDefined();
     expect(betweenGroups[0].markerEnd).toBeDefined();
+  });
+
+  it('keeps the other direction when opposite edges merge onto groups', () => {
+    const nodes = [
+      serviceNode('checkout'),
+      serviceNode('cart'),
+      serviceNode('billing'),
+      serviceNode('ledger'),
+      ...ILLUSTRATION_GROUPING.services
+        .filter((name) => !['checkout', 'cart', 'billing', 'ledger'].includes(name))
+        .map((name) => serviceNode(name)),
+    ];
+    const shopToFinance = edge('checkout', 'billing');
+    shopToFinance.data = {
+      isBidirectional: false,
+      sourceLabel: 'checkout',
+      targetLabel: 'billing',
+      resources: ['billing:8080'],
+    };
+    const financeToShop = edge('ledger', 'cart');
+    financeToShop.data = {
+      isBidirectional: false,
+      sourceLabel: 'ledger',
+      targetLabel: 'cart',
+      resources: ['cart:8080'],
+    };
+
+    const { edges: nextEdges } = groupServiceNodes(
+      nodes,
+      [shopToFinance, financeToShop],
+      ILLUSTRATION_GROUPING
+    );
+    const betweenGroups = nextEdges.filter((nextEdge) => nextEdge.data?.isBidirectional);
+
+    expect(betweenGroups).toHaveLength(1);
+    expect(betweenGroups[0].data?.sourceLabel).toBe('shop');
+    expect(betweenGroups[0].data?.targetLabel).toBe('finance');
+    expect(betweenGroups[0].data?.serviceGroupConnections).toEqual([
+      memberConnection('checkout', 'billing', { resources: ['billing:8080'] }),
+    ]);
+    expect(betweenGroups[0].data?.reverse).toEqual({
+      sourceLabel: 'finance',
+      targetLabel: 'shop',
+      serviceGroupConnections: [memberConnection('ledger', 'cart', { resources: ['cart:8080'] })],
+    });
+  });
+
+  it('keeps every member pair on a closed group edge, including a single one', () => {
+    const nodes = [...illustrationNodes(), dependencyNode('postgres')];
+    const edges = [
+      edge('checkout', 'postgres'),
+      edge('cart', 'postgres'),
+      edge('frontend', 'auth'),
+    ];
+
+    const { edges: nextEdges } = groupServiceNodes(nodes, edges, ILLUSTRATION_GROUPING);
+    const toPostgres = nextEdges.find(
+      (nextEdge) => nextEdge.source === 'service.namespace:shop' && nextEdge.target === 'postgres'
+    );
+    const toAuth = nextEdges.find((nextEdge) => nextEdge.target === 'auth');
+
+    expect(toPostgres?.data?.sourceLabel).toBe('shop');
+    expect(toPostgres?.data?.targetLabel).toBe('postgres');
+    expect(toPostgres?.data?.serviceGroupConnections).toEqual([
+      memberConnection('checkout', 'postgres'),
+      memberConnection('cart', 'postgres'),
+    ]);
+    expect(toAuth?.data?.serviceGroupConnections).toEqual([memberConnection('frontend', 'auth')]);
+  });
+
+  it('keeps the member and its resources on a group to N resources edge', () => {
+    const resources: GroupedConnectionInfo[] = [
+      { id: 'res-a', label: 'GET /a', [SPAN_DESTINATION_SERVICE_RESOURCE]: 'api/a' },
+      { id: 'res-b', label: 'GET /b', [SPAN_DESTINATION_SERVICE_RESOURCE]: 'api/b' },
+    ];
+    const resourceGroup = groupedResourcesNode('resources', '2 http resources', resources);
+    const fromCheckout = edge('checkout', 'resources');
+    fromCheckout.data = {
+      isBidirectional: false,
+      isGrouped: true,
+      groupedConnections: resources,
+      sourceLabel: 'checkout',
+      targetLabel: '2 http resources',
+    };
+    const fromCart = edge('cart', 'resources');
+    fromCart.data = {
+      isBidirectional: false,
+      isGrouped: true,
+      groupedConnections: resources,
+      sourceLabel: 'cart',
+      targetLabel: '2 http resources',
+    };
+
+    const { edges: nextEdges } = groupServiceNodes(
+      [...illustrationNodes(), resourceGroup],
+      [fromCheckout, fromCart],
+      ILLUSTRATION_GROUPING
+    );
+    const grouped = nextEdges.find((nextEdge) => nextEdge.target === 'resources');
+
+    expect(grouped?.data?.sourceLabel).toBe('shop');
+    expect(grouped?.data?.targetLabel).toBe('2 http resources');
+    expect(grouped?.data?.serviceGroupConnections).toEqual([
+      memberConnection('checkout', 'resources', {
+        targetLabel: '2 http resources',
+        isGrouped: true,
+        groupedConnections: resources,
+      }),
+      memberConnection('cart', 'resources', {
+        targetLabel: '2 http resources',
+        isGrouped: true,
+        groupedConnections: resources,
+      }),
+    ]);
+  });
+
+  it('titles a queue or N resources edge with the group name and does not list its pairs', () => {
+    const queue: ServiceMapNode = {
+      id: '>orders',
+      type: 'dependency',
+      position: { x: 0, y: 0 },
+      data: { id: '>orders', label: 'orders', isService: false },
+    };
+    const queueEdge = edge('>orders', 'checkout');
+    queueEdge.data = {
+      isBidirectional: false,
+      sourceLabel: 'orders',
+      targetLabel: 'checkout',
+      sourceData: {
+        id: '>orders',
+        [SPAN_DESTINATION_SERVICE_RESOURCE]: 'orders',
+        [SPAN_TYPE]: 'messaging',
+        [SPAN_SUBTYPE]: 'kafka',
+      },
+    };
+    const resourceEdge = edge('resources', 'billing');
+    resourceEdge.data = {
+      isBidirectional: false,
+      isGrouped: true,
+      sourceLabel: 'resources',
+      targetLabel: 'billing',
+    };
+    const resourceGroup = groupedResourcesNode('resources', '4 http resources', [], 4);
+
+    const { edges: nextEdges } = groupServiceNodes(
+      [...illustrationNodes(), queue, resourceGroup],
+      [queueEdge, resourceEdge],
+      ILLUSTRATION_GROUPING
+    );
+    const toShop = nextEdges.find((nextEdge) => nextEdge.source === '>orders');
+    const toFinance = nextEdges.find((nextEdge) => nextEdge.source === 'resources');
+
+    expect(toShop?.data).toMatchObject({
+      sourceLabel: 'orders',
+      targetLabel: 'shop',
+    });
+    expect(toShop?.data?.serviceGroupConnections).toBeUndefined();
+    expect(toFinance?.data).toMatchObject({
+      sourceLabel: '4 http resources',
+      targetLabel: 'finance',
+    });
+    expect(toFinance?.data?.serviceGroupConnections).toBeUndefined();
+  });
+
+  it('does not list pairs that stay on open-group members', () => {
+    const nodes = [...illustrationNodes(), dependencyNode('postgres')];
+    const edges = [
+      edge('frontend', 'cart'),
+      edge('checkout', 'postgres'),
+      edge('checkout', 'billing'),
+    ];
+
+    const { edges: nextEdges } = groupServiceNodes(
+      nodes,
+      edges,
+      ILLUSTRATION_GROUPING,
+      undefined,
+      new Set(['service.namespace:shop'])
+    );
+
+    expect(
+      nextEdges.find((nextEdge) => nextEdge.source === 'frontend')?.data?.serviceGroupConnections
+    ).toBeUndefined();
+    expect(
+      nextEdges.find((nextEdge) => nextEdge.target === 'postgres')?.data?.serviceGroupConnections
+    ).toBeUndefined();
+    // checkout stays a service because shop is open, and billing is inside the closed finance group.
+    const toFinance = nextEdges.find((nextEdge) => nextEdge.target === 'service.namespace:finance');
+    expect(toFinance?.data?.sourceLabel).toBe('checkout');
+    expect(toFinance?.data?.targetLabel).toBe('finance');
+    expect(toFinance?.data?.serviceGroupConnections).toEqual([
+      memberConnection('checkout', 'billing'),
+    ]);
   });
 
   it('keeps the transaction type with the most requests', () => {

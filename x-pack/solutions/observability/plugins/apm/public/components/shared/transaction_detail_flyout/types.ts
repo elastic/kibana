@@ -25,6 +25,11 @@ export interface TransactionDetailFlyoutProps {
   onClose: () => void;
   historyKey?: symbol;
   /**
+   * How this flyout joins the EUI session. `inherit` when it is the child of an edge flyout.
+   * `start` when that edge flyout is already the child of a group flyout.
+   */
+  session?: 'inherit' | 'start';
+  /**
    * When parent filters changed and this transaction is no longer in the
    * filtered set, keep showing the previous filter snapshot and surface a banner.
    */

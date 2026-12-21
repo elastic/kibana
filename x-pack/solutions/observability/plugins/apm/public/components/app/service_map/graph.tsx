@@ -110,7 +110,11 @@ import type { ServiceFlyoutOptions } from '../../shared/service_flyout/types';
 import { useServiceMapFlyoutProps } from './use_service_map_flyout_props';
 import { ServiceMapDiagnosticButton } from './service_map_diagnostic_button';
 import { RequestFlyout } from '../../shared/request_flyout';
-import { useServiceMapEdgeFlyoutProps } from './use_service_map_edge_flyout_props';
+import { ServiceGroupEdgeFlyout } from '../../shared/request_flyout/service_group_edge_flyout';
+import {
+  isServiceGroupFlyoutEdge,
+  useServiceMapEdgeFlyoutProps,
+} from './use_service_map_edge_flyout_props';
 
 type ServiceMapServiceNode = Node<ServiceNodeData>;
 
@@ -639,9 +643,14 @@ function GraphInner({
     }
   }, [nodesAfterFilters, selectedNodeId, handlePopoverClose]);
 
-  // An edge that cannot open a flyout is not left selected.
+  // An edge that cannot open a flyout is not left selected. A group edge opens its own flyout
+  // even when the merged edge has no single connection.
   useEffect(() => {
-    if (selectedEdgeForFlyout && !edgeFlyoutConnection) {
+    if (
+      selectedEdgeForFlyout &&
+      !edgeFlyoutConnection &&
+      !isServiceGroupFlyoutEdge(selectedEdgeForFlyout)
+    ) {
       handlePopoverClose();
     }
   }, [selectedEdgeForFlyout, edgeFlyoutConnection, handlePopoverClose]);
@@ -919,6 +928,8 @@ function GraphInner({
   });
   // Its own message, added only to a map that has groups, so the one above keeps its translations.
   const hasGroups = nodes.some((node) => isServiceGroupNode(node) || isServiceGroupBoxNode(node));
+  // Captured before the group-edge check: that check narrows a plain edge out of this binding.
+  const selectedEdgeId = selectedEdgeForFlyout?.id;
   const groupScreenReaderInstructions = i18n.translate(
     'xpack.apm.serviceMap.screenReaderInstructions.groups',
     {
@@ -1193,17 +1204,29 @@ function GraphInner({
                 onClose={handlePopoverClose}
               />
             )}
-            {edgeFlyoutConnection && (
-              <RequestFlyout
-                key={selectedEdgeForFlyout?.id}
+            {isServiceGroupFlyoutEdge(selectedEdgeForFlyout) ? (
+              <ServiceGroupEdgeFlyout
+                key={selectedEdgeForFlyout.id}
+                edge={selectedEdgeForFlyout}
                 deps={requestFlyoutDeps}
-                connection={edgeFlyoutConnection}
-                reverseConnection={edgeFlyoutReverseConnection}
                 environment={environment}
                 rangeFrom={rangeFrom ?? start}
                 rangeTo={rangeTo ?? end}
                 onClose={handlePopoverClose}
               />
+            ) : (
+              edgeFlyoutConnection && (
+                <RequestFlyout
+                  key={selectedEdgeId}
+                  deps={requestFlyoutDeps}
+                  connection={edgeFlyoutConnection}
+                  reverseConnection={edgeFlyoutReverseConnection}
+                  environment={environment}
+                  rangeFrom={rangeFrom ?? start}
+                  rangeTo={rangeTo ?? end}
+                  onClose={handlePopoverClose}
+                />
+              )
             )}
           </div>
         </ServiceMapAlertsNavigateProvider>

@@ -162,6 +162,18 @@ jest.mock('../../shared/service_flyout', () => ({
   ),
 }));
 
+jest.mock('../../shared/request_flyout/service_group_edge_flyout', () => ({
+  ServiceGroupEdgeFlyout: ({
+    edge,
+  }: {
+    edge: { data?: { sourceLabel?: string; targetLabel?: string } };
+  }) => (
+    <div data-test-subj="serviceGroupEdgeFlyoutMock">
+      {edge.data?.sourceLabel} → {edge.data?.targetLabel}
+    </div>
+  ),
+}));
+
 jest.mock('../../shared/request_flyout', () => ({
   RequestFlyout: ({
     connection,
@@ -324,6 +336,31 @@ describe('ServiceMapGraph request flyout selection', () => {
 
     expect(screen.queryByTestId('requestFlyoutMock')).not.toBeInTheDocument();
     expect(screen.getByTestId('serviceFlyoutMock')).toBeInTheDocument();
+  });
+
+  it('opens the group flyout for an edge that lists its member connections', () => {
+    const groupEdge = {
+      ...serviceToDependencyEdge,
+      data: {
+        isBidirectional: false,
+        sourceLabel: 'shop',
+        targetLabel: 'postgresql',
+        serviceGroupConnections: [
+          {
+            source: 'checkout',
+            target: 'postgresql',
+            sourceLabel: 'checkout',
+            targetLabel: 'postgresql',
+          },
+        ],
+      },
+    } as ServiceMapEdge;
+    render(<ServiceMapGraph {...defaultProps} edges={[groupEdge]} />);
+
+    fireEvent.click(screen.getByTestId('serviceMapEdge-opbeans-java~postgresql'));
+
+    expect(screen.getByTestId('serviceGroupEdgeFlyoutMock')).toHaveTextContent('shop → postgresql');
+    expect(screen.queryByTestId('requestFlyoutMock')).not.toBeInTheDocument();
   });
 
   it('does not keep an edge selected when it cannot open a flyout', () => {

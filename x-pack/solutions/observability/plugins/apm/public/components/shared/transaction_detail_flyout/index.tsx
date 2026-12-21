@@ -47,6 +47,8 @@ interface TransactionDetailFlyoutContentProps {
   historyKey: symbol;
   isFiltersStale: boolean;
   isFiltersPending: boolean;
+  /** `inherit` beside the edge flyout. `start` when that flyout is already a group's child. */
+  session: 'inherit' | 'start';
 }
 
 /**
@@ -59,6 +61,7 @@ function TransactionDetailFlyoutContent({
   historyKey,
   isFiltersStale,
   isFiltersPending,
+  session,
 }: TransactionDetailFlyoutContentProps) {
   const { titleNode, titleText, metaBlocks, badges } = useTransactionDetailFlyoutHeader();
   const { panels, isLoading, hasActions } = useTransactionDetailFlyoutFooterMenu();
@@ -69,7 +72,7 @@ function TransactionDetailFlyoutContent({
       onClose={onClose}
       ownFocus={false}
       size="fill"
-      session="inherit"
+      session={session}
       historyKey={historyKey}
     >
       <FlyoutTemplate.Header title={titleNode} titleText={titleText} isLoading={isFiltersPending}>
@@ -119,6 +122,7 @@ export function TransactionDetailFlyout({
   isOpen = true,
   onClose,
   historyKey = TRANSACTION_DETAIL_FLYOUT_HISTORY_KEY,
+  session = 'inherit',
   isFiltersStale = false,
   isFiltersPending = false,
   refreshToken = 0,
@@ -171,6 +175,7 @@ export function TransactionDetailFlyout({
         historyKey={historyKey}
         isFiltersStale={isFiltersStale}
         isFiltersPending={isFiltersPending}
+        session={session}
       />
       {fullTraceFlyout ? (
         // Keyed by trace so switching samples behind the non-modal waterfall drops its doc state.
