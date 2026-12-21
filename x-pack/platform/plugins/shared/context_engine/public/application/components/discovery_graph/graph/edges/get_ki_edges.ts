@@ -22,13 +22,6 @@ export interface GetKiEdgesParams {
   layout: DiscoveryLayout;
 }
 
-const nonEmptyLabel = (label: string | undefined): string | undefined => {
-  if (label === undefined || label.length === 0) {
-    return undefined;
-  }
-  return label;
-};
-
 const findRendered = (renderedNodes: readonly RenderedNode[]): ReadonlyMap<string, RenderedNode> =>
   new Map(renderedNodes.map((entry) => [entry.node.id, entry]));
 
@@ -61,70 +54,80 @@ const resolveTargetNode = ({
   return undefined;
 };
 
-export const getKiEdges = (params: GetKiEdgesParams): DiscoveryEdge[] => {
-  const { source, connections, renderedNodes, layout } = params;
-  const renderedById = findRendered(renderedNodes);
-  const seenKiNodeIds = new Set<string>();
-  const edges: DiscoveryEdge[] = [];
+const resolveTarget = ({
+  ki,
+  kiNodeId,
+  layout,
+  renderedById,
+}: {
+  ki: KiConnection['ki'];
+  kiNodeId: string;
+  layout: DiscoveryLayout;
+  renderedById: ReadonlyMap<string, RenderedNode>;
+}): { node: DiscoveryNode; typeId: string } | undefined => {
+  const drawnKi = renderedById.get(kiNodeId);
+  if (drawnKi !== undefined) {
+    const { node } = drawnKi;
+    return node.parentId === undefined ? undefined : { node, typeId: node.parentId };
+  }
+  if (ki.type === undefined) {
+    return undefined;
+  }
+  const typeId = getNodeId('type', ki.type);
+  const node = resolveTargetNode({ layout, renderedById, typeId });
+  return node === undefined ? undefined : { node, typeId };
+};
 
-  for (const connection of connections) {
-    const { ki } = connection;
+export const getKiEdges = ({
+  source,
+  connections,
+  renderedNodes,
+  layout,
+}: GetKiEdgesParams): DiscoveryEdge[] => {
+  const renderedById = findRendered(renderedNodes);
+  const seenKiNodeIds = new Set<string>([source.id]);
+  const edgesByTargetId = new Map<string, DiscoveryEdge>();
+
+  for (const { ki, relation } of connections) {
     if (ki.index === undefined) {
       continue;
     }
 
-    const kiKey = getKiKey({ index: ki.index, id: ki.id });
-    const kiNodeId = getNodeId('ki', kiKey);
-
-    if (kiNodeId === source.id || seenKiNodeIds.has(kiNodeId)) {
+    const kiNodeId = getNodeId('ki', getKiKey({ index: ki.index, id: ki.id }));
+    if (seenKiNodeIds.has(kiNodeId)) {
       continue;
     }
 
-    const drawnKi = renderedById.get(kiNodeId);
-    let targetNode: DiscoveryNode | undefined;
-    let resolvedTypeId: string;
-
-    if (drawnKi !== undefined) {
-      const { node } = drawnKi;
-      if (node.level !== 'ki') {
-        continue;
-      }
-      if (node.parentId === undefined) {
-        continue;
-      }
-      targetNode = node;
-      resolvedTypeId = node.parentId;
-    } else {
-      const type = ki.type;
-      if (type === undefined) {
-        continue;
-      }
-      const typeNodeId = getNodeId('type', type);
-      if (!layout.byId.has(typeNodeId)) {
-        continue;
-      }
-      targetNode = resolveTargetNode({ layout, renderedById, typeId: typeNodeId });
-      if (targetNode === undefined) {
-        continue;
-      }
-      resolvedTypeId = typeNodeId;
+    const target = resolveTarget({ ki, kiNodeId, layout, renderedById });
+    if (target === undefined) {
+      continue;
     }
 
-    const drawnLabel =
-      drawnKi !== undefined && drawnKi.node.level === 'ki' ? drawnKi.node.label : undefined;
-    const label = nonEmptyLabel(ki.title) ?? nonEmptyLabel(drawnLabel) ?? ki.id;
-
     seenKiNodeIds.add(kiNodeId);
-    edges.push({
-      id: `${source.id}->${kiNodeId}`,
+    const { node, typeId } = target;
+    const existing = edgesByTargetId.get(node.id);
+
+    if (existing !== undefined) {
+      edgesByTargetId.set(node.id, {
+        ...existing,
+        count: existing.count + 1,
+        destination: { focusId: node.id },
+      });
+      continue;
+    }
+
+    const drawnLabel = node.level === 'ki' ? node.label : undefined;
+    edgesByTargetId.set(node.id, {
+      id: `${source.id}->${node.id}`,
       sourceId: source.id,
-      targetId: targetNode.id,
-      targetGroupId: targetNode.groupId,
-      label,
-      relation: connection.relation,
-      destination: { typeId: resolvedTypeId, kiNodeId },
+      targetId: node.id,
+      targetGroupId: node.groupId,
+      label: ki.title || drawnLabel || ki.id,
+      relation,
+      count: 1,
+      destination: { focusId: typeId, kiNodeId },
     });
   }
 
-  return edges;
+  return [...edgesByTargetId.values()];
 };

@@ -59,11 +59,13 @@ export const DiscoveryGraphBody = ({
   );
 
   const handleEdgeNavigate = useCallback(
-    ({ destination: { typeId, kiNodeId } }: DiscoveryEdge) => {
-      if (typeId !== focus) {
-        goToFocus(typeId);
+    ({ destination: { focusId, kiNodeId } }: DiscoveryEdge) => {
+      if (focusId !== focus) {
+        goToFocus(focusId);
       }
-      selectKi(kiNodeId);
+      if (kiNodeId !== undefined) {
+        selectKi(kiNodeId);
+      }
     },
     [focus, goToFocus, selectKi]
   );

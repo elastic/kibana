@@ -366,7 +366,8 @@ describe('DiscoveryGraphBody', () => {
         targetGroupId: 'fact',
         label: 'Ref',
         relation: 'about',
-        destination: { typeId: typeNode.id, kiNodeId: connectedKi.id },
+        count: 1,
+        destination: { focusId: typeNode.id, kiNodeId: connectedKi.id },
       },
     ]);
 
@@ -396,14 +397,19 @@ describe('DiscoveryGraphBody', () => {
   });
 
   describe('edge navigation', () => {
-    const sampleEdge = (typeId: string, kiNodeId: string): DiscoveryEdge => ({
+    const sampleEdge = (
+      focusId: string,
+      kiNodeId: string | undefined,
+      count = 1
+    ): DiscoveryEdge => ({
       id: 'edge-1',
       sourceId: 'ki:source',
       targetId: 'ki:target',
       targetGroupId: 'fact',
       label: 'Ref',
       relation: 'about',
-      destination: { typeId, kiNodeId },
+      count,
+      destination: kiNodeId === undefined ? { focusId } : { focusId, kiNodeId },
     });
 
     const canvasEdgeNavigate = (): ((edge: DiscoveryEdge) => void) => {
@@ -437,6 +443,18 @@ describe('DiscoveryGraphBody', () => {
 
       expect(mockGoToFocus).not.toHaveBeenCalled();
       expect(mockSelectKi).toHaveBeenCalledWith('ki:local');
+    });
+
+    it('focuses the target type without selecting a KI for a merged edge', () => {
+      mockUseDiscoveryFocus.mockReturnValue(mockFocusHookResult(typeNode.id));
+      mockUseDiscoveryKiNodes.mockReturnValue(emptyKiHookResult);
+
+      renderBody();
+
+      canvasEdgeNavigate()(sampleEdge('type:other', undefined, 2));
+
+      expect(mockGoToFocus).toHaveBeenCalledWith('type:other');
+      expect(mockSelectKi).not.toHaveBeenCalled();
     });
   });
 

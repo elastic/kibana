@@ -16,6 +16,7 @@ const layout = packTypeLayout([
   { type: `${FACT_TYPE_PREFIX}query`, count: 4 },
   { type: `${FACT_TYPE_PREFIX}policy`, count: 2 },
   { type: `${ENTITY_TYPE_PREFIX}user`, count: 3 },
+  { type: `${ENTITY_TYPE_PREFIX}host`, count: 2 },
 ]);
 
 const factGroupId = getNodeId('group', 'fact');
@@ -94,7 +95,8 @@ describe('getKiEdges', () => {
     expect(edges[0]?.targetGroupId).toBe('fact');
     expect(edges[0]?.label).toBe('Conn title');
     expect(edges[0]?.relation).toBe('relates_to');
-    expect(edges[0]?.destination).toEqual({ typeId: factTypeId, kiNodeId: targetId });
+    expect(edges[0]?.destination).toEqual({ focusId: factTypeId, kiNodeId: targetId });
+    expect(edges[0]?.count).toBe(1);
   });
 
   it('falls back to the drawn KI label when ki.title is empty', () => {
@@ -137,7 +139,73 @@ describe('getKiEdges', () => {
 
     expect(edges[0]?.targetId).toBe(entityGroupId);
     expect(edges[0]?.targetGroupId).toBe('entity');
-    expect(edges[0]?.destination.typeId).toBe(entityTypeId);
+    expect(edges[0]?.destination.focusId).toBe(entityTypeId);
+  });
+
+  it('merges undrawn KIs of the same type into one edge that focuses the type', () => {
+    const edges = getKiEdges({
+      ...baseParams,
+      connections: [
+        kiConnection({ id: 'policy-1', type: `${FACT_TYPE_PREFIX}policy` }),
+        kiConnection({ id: 'policy-2', type: `${FACT_TYPE_PREFIX}policy` }),
+      ],
+    });
+
+    expect(edges).toHaveLength(1);
+    expect(edges[0]?.id).toBe(`${sourceKi.id}->${factPolicyTypeId}`);
+    expect(edges[0]?.targetId).toBe(factPolicyTypeId);
+    expect(edges[0]?.count).toBe(2);
+    expect(edges[0]?.destination).toEqual({ focusId: factPolicyTypeId });
+  });
+
+  it('merges undrawn KIs in another group into one edge that focuses the group', () => {
+    const edges = getKiEdges({
+      ...baseParams,
+      connections: [
+        kiConnection({ id: 'user-1', type: `${ENTITY_TYPE_PREFIX}user` }),
+        kiConnection({ id: 'user-2', type: `${ENTITY_TYPE_PREFIX}user` }),
+      ],
+    });
+
+    expect(edges).toHaveLength(1);
+    expect(edges[0]?.targetId).toBe(entityGroupId);
+    expect(edges[0]?.count).toBe(2);
+    expect(edges[0]?.destination).toEqual({ focusId: entityGroupId });
+  });
+
+  it('merges undrawn KIs of different types in the same other group into one edge', () => {
+    const edges = getKiEdges({
+      ...baseParams,
+      connections: [
+        kiConnection({ id: 'user-undrawn', type: `${ENTITY_TYPE_PREFIX}user` }),
+        kiConnection({ id: 'host-undrawn', type: `${ENTITY_TYPE_PREFIX}host` }),
+      ],
+    });
+
+    expect(edges).toHaveLength(1);
+    expect(edges[0]?.targetId).toBe(entityGroupId);
+    expect(edges[0]?.count).toBe(2);
+    expect(edges[0]?.destination).toEqual({ focusId: entityGroupId });
+  });
+
+  it('keeps a drawn KI as its own edge next to a merged one', () => {
+    const edges = getKiEdges({
+      ...baseParams,
+      connections: [
+        kiConnection({ id: 'drawn-target', title: 'Drawn' }),
+        kiConnection({ id: 'policy-1', type: `${FACT_TYPE_PREFIX}policy` }),
+        kiConnection({ id: 'policy-2', type: `${FACT_TYPE_PREFIX}policy` }),
+      ],
+    });
+
+    expect(edges).toHaveLength(2);
+    const drawnEdge = edges.find((edge) => edge.targetId === drawnTargetKi.id);
+    const mergedEdge = edges.find((edge) => edge.targetId === factPolicyTypeId);
+
+    expect(drawnEdge?.count).toBe(1);
+    expect(drawnEdge?.destination.kiNodeId).toBe(drawnTargetKi.id);
+    expect(mergedEdge?.count).toBe(2);
+    expect(mergedEdge?.destination).toEqual({ focusId: factPolicyTypeId });
   });
 
   it('skips connections whose resolved type is a focus-path container', () => {
