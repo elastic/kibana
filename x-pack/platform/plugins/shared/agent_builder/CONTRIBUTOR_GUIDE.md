@@ -1656,6 +1656,9 @@ prompt cache prefix stays valid. Instead:
   The call is stored and shown in the UI as a call to the dynamic tool itself, and runs through the same
   hooks, confirmation and telemetry as a native call.
 - After a compaction, the definitions of the dynamic tools still available are repeated after the summary.
+- The agent can also call the always-present `list_dynamic_tools`, which returns the `tool_id` and description of
+  every dynamic tool available now, and `get_dynamic_tool_schema`, which returns one tool's definition, the same
+  one the `<dynamic_tools>` block renders.
 
 What this means for your tools:
 

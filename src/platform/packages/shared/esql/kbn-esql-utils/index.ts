@@ -76,6 +76,7 @@ export {
   getFieldParamDefinition,
   isAggregateFilteringFunction,
   getESQLSources,
+  getESQLSourcesByName,
   getEsqlColumns,
   getEsqlSourceColumns,
   getEsqlPolicies,

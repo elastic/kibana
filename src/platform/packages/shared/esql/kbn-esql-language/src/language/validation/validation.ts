@@ -56,6 +56,10 @@ function shouldValidateCallback<K extends keyof ESQLCallbacks>(
   return callbacks?.[name] !== undefined;
 }
 
+const canValidateSources = (callbacks: ESQLCallbacks | undefined): boolean =>
+  shouldValidateCallback(callbacks, 'getSources') ||
+  shouldValidateCallback(callbacks, 'getSourcesByName');
+
 /**
  * This function will perform an high level validation of the
  * query AST. An initial syntax validation is already performed by the parser
@@ -105,7 +109,7 @@ async function validateAst(
   // (FROM a)` only the body of `a` reads an index.
   const [sources, availablePolicies, joinIndices, timeSeriesSources, views, datasets, license] =
     await Promise.all([
-      shouldValidateCallback(callbacks, 'getSources')
+      canValidateSources(callbacks)
         ? retrieveSources(
             pipelines.flatMap(({ commands }) => commands),
             callbacks
@@ -373,7 +377,9 @@ function validateCommand(
 
     const filteredErrors = allErrors.filter((error) => {
       if (error.errorType === 'semantic' && error.requiresCallback) {
-        return shouldValidateCallback(callbacks, error.requiresCallback as keyof ESQLCallbacks);
+        return error.requiresCallback === 'getSources'
+          ? canValidateSources(callbacks)
+          : shouldValidateCallback(callbacks, error.requiresCallback as keyof ESQLCallbacks);
       }
 
       // All other errors pass through (syntax errors, untagged errors, etc.)

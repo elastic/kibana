@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { EuiFlexGroup, useEuiTheme } from '@elastic/eui';
+import { euiCanAnimate, EuiFlexGroup, transparentize, useEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/react';
 import type { NodeProps } from '@xyflow/react';
 import React, { memo } from 'react';
@@ -16,10 +16,13 @@ import { useCanvasColors } from '../use_canvas_colors';
 import { useIsLargeOnScreen } from '../use_is_large_on_screen';
 import { ShapeLabel } from './shape_label';
 
+const KI_HOVER_FILL_ALPHA = 0.6;
+
 const DotNodeComponent = ({ data }: NodeProps<DiscoveryFlowNode>): React.ReactElement => {
   const { euiTheme } = useEuiTheme();
   const { background: canvasBackgroundColor } = useCanvasColors();
   const { level, groupId, label, r, dotR = 0, isLabelVisible } = data;
+  const color = GROUP_COLORS[groupId](euiTheme);
   const isLargeEnough = useIsLargeOnScreen(r, LEVELS[level].labelMinRadiusPx);
   const showLabel = isLabelVisible && isLargeEnough;
 
@@ -35,16 +38,19 @@ const DotNodeComponent = ({ data }: NodeProps<DiscoveryFlowNode>): React.ReactEl
       <div
         role="img"
         aria-label={label}
-        // Without a visible label, hovering the dot still tells what it is.
-        title={showLabel ? undefined : label}
         css={css({
           width: `${2 * dotR}px`,
           aspectRatio: '1',
           flexShrink: 0,
           borderRadius: '50%',
-          backgroundColor: GROUP_COLORS[groupId](euiTheme),
+          backgroundColor: color,
           boxShadow: `0 0 0 ${toScreenLength(euiTheme.border.width.thin)} ${canvasBackgroundColor}`,
           pointerEvents: 'auto',
+          [euiCanAnimate]: { transition: `background-color ${euiTheme.animation.fast} ease` },
+          '&:hover': {
+            backgroundColor: transparentize(color, KI_HOVER_FILL_ALPHA),
+            boxShadow: `0 0 0 ${toScreenLength(euiTheme.border.width.thin)} ${color}`,
+          },
         })}
       />
       {showLabel ? (

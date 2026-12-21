@@ -6,4 +6,4 @@
  */
 
 // Planted by config_load_path.test.ts to prove its guard detects a deep import of a managed definition.
-import '@kbn/workflows/managed/definitions/alertzero/floor_alert_triage';
+import '@kbn/workflows/managed/definitions/alertzero/alert_triage/floor_alert_triage';
