@@ -50,8 +50,7 @@ export async function getFunctionArgumentHover(
   }
 
   const argIdentifier = 'name' in argumentAtOffset ? argumentAtOffset.name : 'unknown';
-  // Use function name + argument identifier as cache key
-  const cacheKey = `${fnNode.name}:${argIdentifier}`;
+  const cacheKey = `arg:${fnNode.name}:${argIdentifier}`;
   const cached = fromCache(cacheKey);
   if (cached) {
     return cached;

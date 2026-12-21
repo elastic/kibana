@@ -18,10 +18,10 @@ describe('getHoverItem() caching', () => {
     const kit = setupTestbed(statement, triggerString);
 
     // Nothing in cache initially
-    expect(fromCache('round')).toBeUndefined();
+    expect(fromCache('fn:round')).toBeUndefined();
     const result1 = await getHoverItem(statement, kit.offset, kit.callbacks);
     // Now should be cached
-    expect(fromCache('round')).toBeDefined();
+    expect(fromCache('fn:round')).toBeDefined();
 
     // This retrieves from cache
     const result2 = await getHoverItem(statement, kit.offset, kit.callbacks);
@@ -35,14 +35,23 @@ describe('getHoverItem() caching', () => {
     const triggerString = 'policy';
     const kit = setupTestbed(statement, triggerString);
     // Nothing in cache initially
-    expect(fromCache(triggerString)).toBeUndefined();
+    expect(fromCache(`policy:${triggerString}`)).toBeUndefined();
     const result1 = await getHoverItem(statement, kit.offset, kit.callbacks);
 
     // Now should be cached
-    expect(fromCache(triggerString)).toBeDefined();
+    expect(fromCache(`policy:${triggerString}`)).toBeDefined();
 
     // This retrieves from cache
     const result2 = await getHoverItem(statement, kit.offset, kit.callbacks);
     expect(result1).toEqual(result2);
+  });
+
+  test('does not cache the hover of a policy that does not exist yet', async () => {
+    const statement = 'from a | enrich missingPolicy on field';
+    const kit = setupTestbed(statement, 'missingPolicy');
+
+    await getHoverItem(statement, kit.offset, kit.callbacks);
+
+    expect(fromCache('policy:missingPolicy')).toBeUndefined();
   });
 });

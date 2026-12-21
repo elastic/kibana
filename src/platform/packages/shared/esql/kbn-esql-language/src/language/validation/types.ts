@@ -6,7 +6,12 @@
  * your election, the "Elastic License 2.0", the "GNU Affero General Public
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
-import type { IndexAutocompleteItem, EsqlDataset, EsqlView } from '@kbn/esql-types';
+import type {
+  IndexAutocompleteItem,
+  EsqlDataset,
+  EsqlView,
+  ESQLSourceResult,
+} from '@kbn/esql-types';
 import type { EditorError } from '@elastic/esql/types';
 import type { ESQLColumnData } from '../../commands/registry/types';
 import type { ESQLPolicy } from '../../commands/registry/types';
@@ -14,7 +19,7 @@ import type { ESQLMessage } from '../../commands';
 import type { NamedSubquery } from '../../commands/definitions/utils/named_subqueries';
 
 export interface ReferenceMaps {
-  sources: Set<string>;
+  sources: ESQLSourceResult[];
   namedSubqueries?: readonly NamedSubquery[];
   columns: Map<string, ESQLColumnData>;
   policies: Map<string, ESQLPolicy>;
