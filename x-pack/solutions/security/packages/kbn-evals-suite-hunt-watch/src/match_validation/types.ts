@@ -48,3 +48,24 @@ export interface MatchValidationExample {
     note: string;
   };
 }
+
+/** `transport` is a 429, a 5xx or a timeout. `other` is any other error, a schema or parse failure among them. */
+export type MatchFailure = 'transport' | 'other';
+
+interface MatchRunBase {
+  /** How long the call that settled the run took. */
+  latency_ms: number;
+  /** Calls made, two when a transport error was retried. */
+  attempts: number;
+  /** What the shipped outcome rules give this run. */
+  outcome: MatchOutcome;
+}
+
+export type MatchRun =
+  | (MatchRunBase & { ok: true; input_tokens: number; output_tokens: number } & HuntMatchValidation)
+  | (MatchRunBase & { ok: false; failure: MatchFailure; error: string });
+
+export interface MatchValidationOutput {
+  case_id: string;
+  runs: MatchRun[];
+}
