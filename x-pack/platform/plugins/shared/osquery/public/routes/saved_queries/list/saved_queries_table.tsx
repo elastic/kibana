@@ -29,6 +29,7 @@ import { useSavedQueryUsers } from '../../../common/use_saved_object_users';
 import { RunByColumn } from '../../../actions/components/run_by_column';
 import { TableToolbar } from '../../../components/table_toolbar';
 import type { SortDirection } from '../../../components/table_toolbar';
+import { canRunStoredQueries } from '../../../common/permissions';
 import { SavedQueryRowActions } from './saved_query_row_actions';
 import type { SavedQuerySO } from '.';
 
@@ -194,12 +195,9 @@ const SavedQueriesTableComponent = () => {
 
   const renderPlayAction = useCallback(
     (item: SavedQuerySO) => (
-      <PlayButton
-        savedQuery={item}
-        disabled={!(permissions.runSavedQueries || permissions.writeLiveQueries)}
-      />
+      <PlayButton savedQuery={item} disabled={!canRunStoredQueries(permissions)} />
     ),
-    [permissions.runSavedQueries, permissions.writeLiveQueries]
+    [permissions]
   );
 
   const renderCreatedByColumn = useCallback(

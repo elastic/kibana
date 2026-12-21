@@ -19,6 +19,7 @@ import { useKibana } from '../../common/lib/kibana';
 import { ECSMappingEditorField } from '../../packs/queries/lazy_ecs_mapping_editor_field';
 import type { SavedQueriesDropdownProps } from '../../saved_queries/saved_queries_dropdown';
 import { SavedQueriesDropdown } from '../../saved_queries/saved_queries_dropdown';
+import { canRunStoredQueries } from '../../common/permissions';
 
 const euiCodeBlockCss = {
   minHeight: '100px',
@@ -133,10 +134,9 @@ const LiveQueryQueryFieldComponent: React.FC<LiveQueryQueryFieldProps> = ({
       ),
     [permissions.readSavedQueries, permissions.runSavedQueries, permissions.writeLiveQueries]
   );
-  const isSavedQueryDisabled = useMemo(
-    () =>
-      !permissions.readSavedQueries || !(permissions.runSavedQueries || permissions.writeLiveQueries),
-    [permissions.readSavedQueries, permissions.runSavedQueries, permissions.writeLiveQueries]
+  const canPickSavedQuery = useMemo(
+    () => !!permissions.readSavedQueries && canRunStoredQueries(permissions),
+    [permissions]
   );
 
   const commands = useMemo(
@@ -154,9 +154,7 @@ const LiveQueryQueryFieldComponent: React.FC<LiveQueryQueryFieldProps> = ({
 
   return (
     <>
-      {!isSavedQueryDisabled && (
-        <SavedQueriesDropdown disabled={isSavedQueryDisabled} onChange={handleSavedQueryChange} />
-      )}
+      {canPickSavedQuery && <SavedQueriesDropdown onChange={handleSavedQueryChange} />}
 
       <EuiFormRow
         isInvalid={!!error?.message}

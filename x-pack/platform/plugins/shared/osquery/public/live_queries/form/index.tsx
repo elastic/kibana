@@ -29,6 +29,7 @@ import { AgentsTableField } from './agents_table_field';
 import { PackFieldWrapper } from '../../shared_components/osquery_response_action_type/pack_field_wrapper';
 import { AlertAttachmentContext } from '../../common/contexts';
 import { PackQueriesStatusTable } from './pack_queries_status_table';
+import { canRunStoredQueries } from '../../common/permissions';
 
 export interface LiveQueryFormFields {
   alertIds?: string[];
@@ -80,8 +81,7 @@ const LiveQueryFormComponent: React.FC<LiveQueryFormProps> = ({
   const { application } = useKibana().services;
   const permissions = application.capabilities.osquery;
   const canRunPacks = useMemo(
-    () =>
-      !!((permissions.runSavedQueries || permissions.writeLiveQueries) && permissions.readPacks),
+    () => canRunStoredQueries(permissions) && !!permissions.readPacks,
     [permissions]
   );
 

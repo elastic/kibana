@@ -36,6 +36,7 @@ import { ActiveStateSwitch } from '../../../packs/active_state_switch';
 import { PackRowActions } from '../../../packs/pack_row_actions';
 import type { PackSavedObject } from '../../../packs/types';
 import { LoadIntegrationAssetsButton } from './load_integration_assets';
+import { canRunStoredQueries } from '../../../common/permissions';
 
 const EMPTY_ARRAY: PackSavedObject[] = [];
 
@@ -205,7 +206,7 @@ const PacksTableComponent = ({ hasAssetsToInstall }: { hasAssetsToInstall?: bool
         defaultMessage: 'Run {packName}',
         values: { packName: item.name },
       });
-      const canRun = permissions.writeLiveQueries || permissions.runSavedQueries;
+      const canRun = canRunStoredQueries(permissions);
 
       return (
         <EuiToolTip position="top" content={playText} disableScreenReaderOutput>
@@ -219,7 +220,7 @@ const PacksTableComponent = ({ hasAssetsToInstall }: { hasAssetsToInstall?: bool
         </EuiToolTip>
       );
     },
-    [handlePlayClick, permissions.writeLiveQueries, permissions.runSavedQueries]
+    [handlePlayClick, permissions]
   );
 
   const renderCreatedByColumn = useCallback(
