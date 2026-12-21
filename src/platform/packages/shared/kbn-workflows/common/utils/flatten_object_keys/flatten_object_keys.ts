@@ -32,7 +32,7 @@ export const flattenObjectKeys = (
   const visit = (node: Record<string, unknown>, prefix: string | undefined): void => {
     for (const [key, child] of Object.entries(node)) {
       const path = prefix === undefined ? key : `${prefix}.${key}`;
-      // Every leaf key repeats its whole path, so the output can be far larger than the input.
+      // Every key repeats its whole path, so the output can be far larger than the input.
       chargeMemory(path.length);
       if (isPlainObject(child) && Object.keys(child).length > 0 && !ancestors.includes(child)) {
         ancestors.push(child);

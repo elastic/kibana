@@ -649,6 +649,19 @@ describe('createWorkflowLiquidEngine — built-in custom filters (B5)', () => {
       expect(result).toBe('a.b;a.c;');
     });
 
+    it('unwraps a Liquid literal before flattening', () => {
+      const engine = createWorkflowLiquidEngine({ strictFilters: true });
+      expect(engine.parseAndRenderSync('{{ nil | flatten_keys | json }}')).toBe('null');
+    });
+
+    it('renders the autocompletion example', () => {
+      const engine = createWorkflowLiquidEngine({ strictFilters: true });
+      const result = engine.parseAndRenderSync(
+        `{{ '{"session": {"ips": ["10.0.0.1"]}}' | json_parse | flatten_keys | json }}`
+      );
+      expect(result).toBe('{"session.ips":["10.0.0.1"]}');
+    });
+
     it('charges the paths it builds to the memory limit', () => {
       const engine = createWorkflowLiquidEngine({ strictFilters: true, memoryLimit: 1_000 });
       const longKey = 'k'.repeat(100);

@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { toValue } from 'liquidjs';
 import type { SafeLiquidEngine, SafeLiquidEngineOptions } from '@kbn/liquid-engine';
 import { createSafeLiquidEngine } from '@kbn/liquid-engine';
 import { registerAesGcmFilters } from './aes_gcm';
@@ -165,8 +166,9 @@ export const registerWorkflowLiquidFilters = (engine: SafeLiquidEngine): void =>
 
   // Flattens a nested object into one whose keys are the dotted paths to its leaves, so a name
   // that was split on its dots (`{ session: { ips } }`) reads as one entry again (`session.ips`).
+  // `toValue` unwraps Liquid literals such as `nil`, which evaluate to Drop instances.
   engine.registerFilter('flatten_keys', function (value: unknown): unknown {
-    return flattenObjectKeys(value, (size) => this.context.memoryLimit.use(size));
+    return flattenObjectKeys(toValue(value), (size) => this.context.memoryLimit.use(size));
   });
 
   // Splits an array into consecutive groups of at most `size` items, so a `foreach` can

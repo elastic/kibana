@@ -193,5 +193,5 @@ becomes `{ 'a.b': 2 }`. The split itself also loses information: `Esql.a.b` and 
 holds `{ b }` look the same once nested, so the filter returns `a.b` for both.
 
 Every key repeats the whole path to its leaf, so the result can be much larger than the input. The
-keys count toward the template memory limit, and an object too large to flatten fails the render
-with `memory alloc limit exceeded`.
+keys count toward the template memory limit, and an object too large to flatten fails the step
+with the template limit error.

@@ -198,7 +198,7 @@ export const LIQUID_FILTERS = [
       'Flattens a nested object into one whose keys are the dotted paths to its leaves. Arrays, empty objects and values that are not plain objects are leaves, so they are kept as they are',
     insertText: 'flatten_keys',
     example:
-      '{{ {"session": {"ips": ["10.0.0.1"]}} | flatten_keys | json }} => {"session.ips":["10.0.0.1"]}',
+      '{{ \'{"session": {"ips": ["10.0.0.1"]}}\' | json_parse | flatten_keys | json }} => {"session.ips":["10.0.0.1"]}',
   },
   {
     name: 'floor',
