@@ -15,6 +15,7 @@ import {
   isList,
   isLiteral,
   isOptionNode,
+  isParamLiteral,
   isSource,
   isStringLiteral,
   Walker,
@@ -164,63 +165,16 @@ const functionName = ({ name }: { name: string }): string =>
   ).toLowerCase();
 
 /**
- * Operators, and the functions real alert rules use that read nothing but their arguments. A
- * function that is not listed makes the reader abstain, so a missing entry is never unsafe.
+ * A call that shows no column and takes a text, such as `KQL("service.name: cart")`, can name its
+ * fields in that text. The reader assumes every other function reads only the columns among its
+ * arguments, so it keeps no list of functions.
  */
-const SAFE_ESQL_FUNCTIONS: ReadonlySet<string> = new Set([
-  '=',
-  'as',
-  '==',
-  '!=',
-  ':',
-  'in',
-  'not in',
-  'like',
-  'not like',
-  'rlike',
-  'not rlike',
-  '<',
-  '<=',
-  '>',
-  '>=',
-  'and',
-  'or',
-  'not',
-  'is null',
-  'is not null',
-  '+',
-  '-',
-  '*',
-  '/',
-  '%',
-  'now',
-  'date_diff',
-  'date_trunc',
-  'to_datetime',
-  'count',
-  'count_distinct',
-  'avg',
-  'sum',
-  'min',
-  'max',
-  'first',
-  'last',
-  'values',
-  'where',
-  'case',
-  'coalesce',
-  'concat',
-  'mv_concat',
-  'mv_sort',
-  'replace',
-  'starts_with',
-  'length',
-  'to_lower',
-  'to_string',
-  'to_double',
-  'floor',
-  'round',
-]);
+const namesFieldsInText = (call: ESQLAstItem): boolean =>
+  Walker.find(call, isColumn) === undefined &&
+  Walker.find(
+    call,
+    (part) => isStringLiteral(part) || isParamLiteral(part) || part.type === 'map'
+  ) !== undefined;
 
 const isCountAll = (root: ESQLAstItem | ESQLAstCommand, column: ESQLAstItem): boolean => {
   if (!isColumn(column) || column.parts.length !== 1 || column.parts[0] !== '*') return false;
@@ -239,7 +193,7 @@ const isServiceFreeEsql = (node: ESQLAstItem | ESQLAstCommand): boolean =>
     (part) =>
       part.type === 'unknown' ||
       ('dialect' in part && part.dialect === 'promql') ||
-      (part.type === 'function' && !SAFE_ESQL_FUNCTIONS.has(functionName(part))) ||
+      (isFunctionExpression(part) && part.subtype === 'variadic-call' && namesFieldsInText(part)) ||
       (isColumn(part) &&
         !isCountAll(node, part) &&
         (serviceFieldOfColumn(part) === undefined ||

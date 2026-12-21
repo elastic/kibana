@@ -621,14 +621,21 @@ describe('unread required conditions', () => {
     expect(esql(`${source} | RENAME serv\`ice\`.name AS x | WHERE x == "cart"`)).toEqual(ambiguous);
   });
 
-  it('treats an ES|QL function it does not know as unread', () => {
-    expect(esql(`${source} AND FIELD_EXTRACT(labels, "service.name") == "cart"`)).toEqual(
-      ambiguous
-    );
+  it('treats a function that takes a text and no column as unread', () => {
+    for (const call of ['QSTR("service.name: cart")', 'NEW_SEARCH("service.name: cart")']) {
+      expect(esql(`${source} AND ${call}`)).toEqual(ambiguous);
+    }
+    expect(esql(`${source} AND TO_UPPER(log.level) == "ERROR"`)).toEqual(resolved('gateway'));
     expect(
-      esql(`${source} | EVAL x = FIELD_EXTRACT(labels, "service.name") | WHERE x == "cart"`)
-    ).toEqual(ambiguous);
-    expect(esql(`${source} AND @timestamp >= NOW() - 5 minutes`)).toEqual(resolved('gateway'));
+      esql(`${source} | STATS p = PERCENTILE(event.duration, 95) BY host.name | WHERE p > 1000`)
+    ).toEqual(resolved('gateway'));
+  });
+
+  it('checks the column a function reads', () => {
+    const extracted = 'FIELD_EXTRACT(resource.attributes, "service.name")';
+    expect(esql(`${source} AND ${extracted} == "cart"`)).toEqual(ambiguous);
+    expect(esql(`${source} | EVAL x = ${extracted} | WHERE x == "cart"`)).toEqual(ambiguous);
+    expect(esql(`${source} AND TO_LOWER(service.name) == "cart"`)).toEqual(ambiguous);
   });
 
   it('recognises a function name in backticks', () => {
