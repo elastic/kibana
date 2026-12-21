@@ -212,7 +212,8 @@ statistics on the map follow the traffic with a short delay and stop when it sto
 `traffic` can be left running while you `publish`, `reset` or `setup` in another terminal.
 It mints a new key when Kibana revokes one, restarts the port-forward when the ingest
 collector's pod is replaced, and reports what a source refuses or leaves unanswered in its
-summary rather than stopping.
+summary rather than stopping. It reads the unit's sources once, when it starts: after
+publishing a unit with different sources, restart it.
 
 ### Custom fields
 

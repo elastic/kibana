@@ -171,11 +171,19 @@ export const runTraffic = async ({
     if (response.status === 401 && target.renewApiKey) {
       // The key was revoked, for example by a reset from the UI. Mint another.
       log.warning(`The API key for ${id} was refused; asking Kibana for a new one.`);
-      target.apiKey = await target.renewApiKey();
-      response = await send(target.apiKey);
+      try {
+        target.apiKey = await target.renewApiKey();
+        response = await send(target.apiKey);
+      } catch (error) {
+        log.warning(`Kibana gave no new key for ${id}: ${(error as Error).message}`);
+      }
       if (response.status === 401) {
         // A key minted a moment ago is refused too, so asking again will not help.
         target.renewApiKey = undefined;
+        log.warning(
+          `${id} accepts no key any more. The sources are read once, when traffic starts: ` +
+            'if a unit with other sources was published since, restart `traffic`.'
+        );
       }
     }
     if (!isAccepted(response.status)) {
@@ -213,7 +221,8 @@ export const runTraffic = async ({
     );
 
     const now = Date.now();
-    if (once || (durationMs !== undefined && now - startedAt >= durationMs)) {
+    const deadline = durationMs === undefined ? Infinity : startedAt + durationMs;
+    if (once || now >= deadline) {
       break;
     }
     if (now - lastSummaryAt >= SUMMARY_INTERVAL_MS) {
@@ -222,10 +231,15 @@ export const runTraffic = async ({
     }
 
     windowStart += intervalMs;
+    // The window just generated must be in the past before the next, however long sending took.
+    const nextAt = windowStart + intervalMs;
     try {
-      // Sleep until the window just generated is in the past, however long sending took.
-      await sleep(Math.max(0, windowStart + intervalMs - Date.now()), undefined, { signal });
+      await sleep(Math.max(0, Math.min(nextAt, deadline) - Date.now()), undefined, { signal });
     } catch {
+      break;
+    }
+    if (nextAt > deadline) {
+      // The run ends before another whole interval has passed, so there is nothing more to send.
       break;
     }
   }

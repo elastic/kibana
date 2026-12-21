@@ -62,12 +62,9 @@ export const exec = async (
 
 /** Whether a binary can be started, used by the prerequisite checks. */
 export const isInstalled = async (command: string): Promise<boolean> => {
-  try {
-    await execa(command, ['--help'], { reject: false, stdio: 'ignore' });
-    return true;
-  } catch {
-    return false;
-  }
+  // A binary that cannot be started is reported in the result, with no exit code.
+  const { exitCode } = await execa(command, ['--help'], { reject: false, stdio: 'ignore' });
+  return exitCode !== undefined;
 };
 
 const isNodeError = (error: unknown): error is NodeJS.ErrnoException =>

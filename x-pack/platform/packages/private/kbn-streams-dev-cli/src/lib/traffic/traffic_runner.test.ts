@@ -294,6 +294,34 @@ describe('runTraffic', () => {
     expect(stats.format()[0]).toContain('no response (network) "ECONNREFUSED"');
   });
 
+  it('carries on when Kibana gives no new key', async () => {
+    sendMock.mockResolvedValue({ status: 401, body: '', error: 'unauthenticated' });
+    const renewApiKey = jest.fn(async (): Promise<string> => {
+      throw new Error('source not found');
+    });
+
+    const stats = await run({ targets: [logsTarget('shop-logs', { renewApiKey })], batchSize: 10 });
+
+    expect(renewApiKey).toHaveBeenCalledTimes(1);
+    expect(stats.acceptedItems).toBe(0);
+  });
+
+  it('ends at its duration rather than after another interval', async () => {
+    const startedAt = Date.now();
+
+    await run({ once: false, durationMs: 50, intervalMs: 5000 });
+
+    expect(sendMock).toHaveBeenCalledTimes(1);
+    expect(Date.now() - startedAt).toBeLessThan(2000);
+  });
+
+  it('keeps sending every interval until its duration', async () => {
+    await run({ once: false, durationMs: 120, intervalMs: 50 });
+
+    expect(sendMock.mock.calls.length).toBeGreaterThanOrEqual(2);
+    expect(sendMock.mock.calls.length).toBeLessThanOrEqual(3);
+  });
+
   it('stops when aborted', async () => {
     const controller = new AbortController();
     sendMock.mockImplementation(async () => {
