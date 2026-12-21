@@ -79,6 +79,7 @@ const createMockCoreSetup = (publicBaseUrl: string | undefined = KIBANA_URL) => 
 
 const mockActionsClient = {
   get: jest.fn().mockResolvedValue({}),
+  ensureOAuthAccess: jest.fn(),
 };
 
 const createMockContext = (
@@ -612,6 +613,25 @@ describe('oauthAuthorizeRoute', () => {
       })
     );
     expect(mockLogger.error).not.toHaveBeenCalled();
+  });
+
+  it('returns 403 and creates no OAuth state when the caller lacks access to the connector', async () => {
+    mockActionsClient.ensureOAuthAccess.mockRejectedValue(Boom.forbidden('Missing permission'));
+
+    const [, handler] = registerRoute();
+    const context = createMockContext();
+    const req = httpServerMock.createKibanaRequest({
+      params: { connectorId: 'connector-1' },
+      body: {},
+    });
+    const res = httpServerMock.createResponseFactory();
+
+    await handler(context, req, res);
+
+    expect(mockActionsClient.ensureOAuthAccess).toHaveBeenCalledWith('connector-1');
+    expect(res.customError).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 403 }));
+    expect(mockOAuthServiceInstance.getOAuthConfig).not.toHaveBeenCalled();
+    expect(mockOAuthStateClientInstance.create).not.toHaveBeenCalled();
   });
 
   it('preserves statusCode from errors that have one', async () => {

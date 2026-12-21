@@ -13,6 +13,7 @@ import {
   ensureConnectorOperation,
   ensureConnectorsOperation,
   getConnectorSpaceId,
+  operationForAuthMode,
 } from './connector_access';
 
 const ACL: StoredAcl = {
@@ -150,5 +151,16 @@ describe('ensureConnectorsOperation', () => {
 
     expect(Boom.isBoom(error, 403)).toBe(true);
     expect(scoped.authorizeObjectAccess).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('operationForAuthMode', () => {
+  it('needs execute for a per-user flow, which acts for the caller only', () => {
+    expect(operationForAuthMode('per-user')).toBe('execute');
+  });
+
+  it('needs edit for a shared flow and when the mode is not stored', () => {
+    expect(operationForAuthMode('shared')).toBe('edit');
+    expect(operationForAuthMode(undefined)).toBe('edit');
   });
 });

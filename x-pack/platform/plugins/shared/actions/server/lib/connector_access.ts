@@ -7,6 +7,7 @@
 
 import Boom from '@hapi/boom';
 
+import type { AuthMode } from '@kbn/connector-specs';
 import type { StoredAcl } from '@kbn/ols';
 import type { KibanaRequest, SecurityServiceStart } from '@kbn/core/server';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
@@ -91,3 +92,10 @@ export const ensureConnectorOperation = async (
   context: ConnectorAccessContext,
   { connector, operation }: { connector: StoredConnectorRef; operation: ConnectorOperation }
 ): Promise<void> => ensureConnectorsOperation(context, { connectors: [connector], operation });
+
+/**
+ * Returns the operation an OAuth flow needs. A per-user flow acts for the caller only, so running
+ * the connector is enough. A shared flow changes credentials that everyone uses, so it needs edit.
+ */
+export const operationForAuthMode = (authMode?: AuthMode): ConnectorOperation =>
+  authMode === 'per-user' ? 'execute' : 'edit';

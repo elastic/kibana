@@ -3800,6 +3800,126 @@ describe('isSystemAction()', () => {
   });
 });
 
+describe('ensureOAuthAccess()', () => {
+  const acl: StoredAcl = {
+    version: [1],
+    owner: { type: ['user'], id: ['u_owner'] },
+    general: { access: ['use'] },
+    entries: [],
+  };
+  const createStoredConnector = (
+    authMode?: 'per-user' | 'shared'
+  ): SavedObject & { acl: StoredAcl } => ({
+    id: '1',
+    type: 'action',
+    attributes: {
+      actionTypeId: 'my-connector-type',
+      isMissingSecrets: false,
+      config: {},
+      ...(authMode ? { authMode } : {}),
+    },
+    references: [],
+    acl,
+  });
+  const scopedOls = securityServiceMock.createScopedOls();
+
+  beforeEach(() => {
+    const ols = securityServiceMock.createOls();
+    ols.asScoped.mockReturnValue(scopedOls);
+    securityService.authz.ols = ols;
+    scopedOls.authorizeObjectAccess.mockResolvedValue(new Map([['1', { status: 'allowed' }]]));
+  });
+
+  afterEach(() => {
+    securityService.authz.ols = null;
+  });
+
+  test('decides execute with the stored ACL for a per-user connector', async () => {
+    unsecuredSavedObjectsClient.get.mockResolvedValueOnce(createStoredConnector('per-user'));
+
+    await actionsClient.ensureOAuthAccess('1');
+
+    expect(unsecuredSavedObjectsClient.get).toHaveBeenCalledWith('action', '1');
+    expect(scopedOls.authorizeObjectAccess).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'action', operation: 'execute', objects: [{ id: '1', acl }] })
+    );
+  });
+
+  test('decides edit for a shared connector', async () => {
+    unsecuredSavedObjectsClient.get.mockResolvedValueOnce(createStoredConnector('shared'));
+
+    await actionsClient.ensureOAuthAccess('1');
+
+    expect(scopedOls.authorizeObjectAccess).toHaveBeenCalledWith(
+      expect.objectContaining({ operation: 'edit' })
+    );
+  });
+
+  test('decides edit for a connector without an auth mode', async () => {
+    unsecuredSavedObjectsClient.get.mockResolvedValueOnce(createStoredConnector());
+
+    await actionsClient.ensureOAuthAccess('1');
+
+    expect(scopedOls.authorizeObjectAccess).toHaveBeenCalledWith(
+      expect.objectContaining({ operation: 'edit' })
+    );
+  });
+
+  test('refuses a caller without enough access', async () => {
+    unsecuredSavedObjectsClient.get.mockResolvedValueOnce(createStoredConnector('per-user'));
+    scopedOls.authorizeObjectAccess.mockResolvedValue(
+      new Map([['1', { status: 'forbidden', operation: 'execute' }]])
+    );
+
+    await expect(actionsClient.ensureOAuthAccess('1')).rejects.toMatchObject({
+      output: { statusCode: 403 },
+    });
+  });
+
+  test('reads nothing and decides nothing for an in-memory connector', async () => {
+    actionsClient = new ActionsClient({
+      logger,
+      actionTypeRegistry,
+      authTypeRegistry,
+      unsecuredSavedObjectsClient,
+      scopedClusterClient,
+      kibanaIndices,
+      inMemoryConnectors: [
+        createMockInMemoryConnector({
+          id: 'preconfigured',
+          actionTypeId: 'my-connector-type',
+          isPreconfigured: true,
+        }),
+      ],
+      actionExecutor,
+      bulkExecutionEnqueuer,
+      request,
+      authorization: authorization as unknown as ActionsAuthorization,
+      auditLogger,
+      connectorTokenClient,
+      getEventLogClient,
+      encryptedSavedObjectsClient,
+      isESOCanEncrypt,
+      getAxiosInstanceWithAuth,
+      securityService,
+    });
+
+    await actionsClient.ensureOAuthAccess('preconfigured');
+
+    expect(unsecuredSavedObjectsClient.get).not.toHaveBeenCalled();
+    expect(scopedOls.authorizeObjectAccess).not.toHaveBeenCalled();
+  });
+
+  test('makes no OLS call while object-level security is disabled', async () => {
+    securityService.authz.ols = null;
+    unsecuredSavedObjectsClient.get.mockResolvedValueOnce(createStoredConnector('per-user'));
+
+    await actionsClient.ensureOAuthAccess('1');
+
+    expect(scopedOls.authorizeObjectAccess).not.toHaveBeenCalled();
+  });
+});
+
 // Turns object-level security on, with one connector that the caller cannot view.
 const enableOlsWithHiddenConnector = () => {
   const scopedOls = securityServiceMock.createScopedOls();
