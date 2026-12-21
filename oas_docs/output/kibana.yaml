@@ -1695,7 +1695,7 @@ paths:
                       properties:
                         auto_approved_apis:
                           additionalProperties: false
-                          description: Destructive Elasticsearch or Kibana APIs this agent may call without a user confirmation, keyed by backend.
+                          description: Write Elasticsearch or Kibana APIs this agent may call without a user confirmation, keyed by backend.
                           type: object
                           properties:
                             elasticsearch:
@@ -2247,7 +2247,7 @@ paths:
                       properties:
                         auto_approved_apis:
                           additionalProperties: false
-                          description: Destructive Elasticsearch or Kibana APIs this agent may call without a user confirmation, keyed by backend.
+                          description: Write Elasticsearch or Kibana APIs this agent may call without a user confirmation, keyed by backend.
                           type: object
                           properties:
                             elasticsearch:
@@ -6097,7 +6097,7 @@ paths:
                   properties:
                     auto_approved_apis:
                       additionalProperties: false
-                      description: Destructive Elasticsearch or Kibana APIs the tool may call without a user confirmation, keyed by backend. A tool run has no live user to answer the confirmation prompt, so a destructive API is refused unless it is listed here.
+                      description: Write Elasticsearch or Kibana APIs the tool may call without a user confirmation, keyed by backend. A tool run has no live user to answer the confirmation prompt, so a write API is refused unless it is listed here.
                       type: object
                       properties:
                         elasticsearch:
@@ -23643,7 +23643,7 @@ paths:
 
         Send a message to an agent and get its text answer. Use this synchronous endpoint in scripts and command-line tools. The response contains only the answer and the conversation ID. To continue the conversation, include the returned `conversation_id` in the next request.
 
-        The agent runs without a user, so the endpoint declines every prompt that the agent raises, such as a tool confirmation, a question, or a destructive API approval. The `declined_prompts` property lists these prompts. This endpoint does not support attachments.<br/><br/>[Required authorization] Route required privileges: agentBuilder:read.
+        The agent runs without a user, so the endpoint declines every prompt that the agent raises, such as a tool confirmation, a question, or a write API approval. The `declined_prompts` property lists these prompts. This endpoint does not support attachments.<br/><br/>[Required authorization] Route required privileges: agentBuilder:read.
       operationId: post-chat-message
       parameters:
         - description: A required header to protect against CSRF attacks
@@ -23722,7 +23722,7 @@ paths:
                     description: 'The conversation the message was added to: the one requested, or the one created for it.'
                     type: string
                   declined_prompts:
-                    description: The prompts that the endpoint declined. In an interactive conversation, these prompts pause the agent until the user answers. Examples are tool confirmations, questions to the user, and destructive API approvals. This endpoint has no user, so it declines each prompt and tells the agent why. The property is absent if the agent raised no prompts.
+                    description: The prompts that the endpoint declined. In an interactive conversation, these prompts pause the agent until the user answers. Examples are tool confirmations, questions to the user, and write API approvals. This endpoint has no user, so it declines each prompt and tells the agent why. The property is absent if the agent raised no prompts.
                     items:
                       additionalProperties: false
                       type: object
