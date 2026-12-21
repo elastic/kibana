@@ -370,10 +370,21 @@ export const JOURNEY_SIGNAL_MIN_SHARE = 0.05;
 /** A share stands out at this many times the journey's. */
 export const JOURNEY_SIGNAL_MIN_RATIO = 1.5;
 
+/** How many times the journey's share a share is: infinite when the journey has none. */
+export const journeyShareRatio = (share: number, baseline: number): number =>
+  baseline > 0 ? share / baseline : Number.POSITIVE_INFINITY;
+
 /**
- * The signals a node's sessions hit far more than the journey's, the most above it first: a share
- * of at least `JOURNEY_SIGNAL_MIN_SHARE` and `JOURNEY_SIGNAL_MIN_RATIO` times the journey's, of
- * at least `JOURNEY_SIGNAL_MIN_SESSIONS` sessions.
+ * Whether a share stands out from the journey's: at least `JOURNEY_SIGNAL_MIN_SHARE`, and
+ * `JOURNEY_SIGNAL_MIN_RATIO` times the journey's.
+ */
+export const isOutstandingShare = (share: number, baseline: number): boolean =>
+  share >= JOURNEY_SIGNAL_MIN_SHARE &&
+  journeyShareRatio(share, baseline) >= JOURNEY_SIGNAL_MIN_RATIO;
+
+/**
+ * The signals a node's sessions hit far more than the journey's, the most above it first: shares
+ * that stand out (`isOutstandingShare`), of at least `JOURNEY_SIGNAL_MIN_SESSIONS` sessions.
  */
 export const outstandingJourneySignals = (
   node: JourneyNodeSignals,
@@ -381,13 +392,11 @@ export const outstandingJourneySignals = (
 ): JourneySignalKind[] => {
   const readFrom = (kind: JourneySignalKind) =>
     kind === 'poorLcp' ? node.lcpSessions : node.sessions;
-  const ratio = (kind: JourneySignalKind) =>
-    baseline[kind] > 0 ? node[kind] / baseline[kind] : Number.POSITIVE_INFINITY;
+  const ratio = (kind: JourneySignalKind) => journeyShareRatio(node[kind], baseline[kind]);
   return JOURNEY_SIGNAL_KINDS.filter(
     (kind) =>
       readFrom(kind) >= JOURNEY_SIGNAL_MIN_SESSIONS &&
-      node[kind] >= JOURNEY_SIGNAL_MIN_SHARE &&
-      ratio(kind) >= JOURNEY_SIGNAL_MIN_RATIO
+      isOutstandingShare(node[kind], baseline[kind])
   ).sort((a, b) => ratio(b) - ratio(a));
 };
 

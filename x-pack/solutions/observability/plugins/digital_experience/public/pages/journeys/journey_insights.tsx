@@ -26,6 +26,7 @@ import type {
   JourneyDirection,
   JourneyNodeRef,
   JourneyProblemPath,
+  JourneySignalShares,
 } from '../../../common/journeys';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS, JOURNEYS_EBT_ELEMENTS } from '../../ebt_constants';
 import { useFormatters } from '../../hooks/use_formatters';
@@ -37,6 +38,7 @@ import {
   JS_ERRORS_COLUMN,
   SHOW_ACTION,
   SHOW_DESCRIPTION,
+  SignalShare,
   StepChips,
   WATCH_ACTION,
 } from './journey_insight_cells';
@@ -81,6 +83,7 @@ const TAB_EBT_ELEMENTS: Record<JourneyInsightsTab, string> = {
  */
 export function JourneyInsights({
   problemPaths,
+  baseline,
   isLoadingSignals,
   moves,
   direction,
@@ -96,6 +99,8 @@ export function JourneyInsights({
   onHighlight,
 }: {
   problemPaths?: JourneyProblemPath[];
+  /** The journey's shares, to call out the cells that stand out from them; unset while they load. */
+  baseline?: JourneySignalShares;
   isLoadingSignals: boolean;
   moves: JourneyMove[];
   direction: JourneyDirection;
@@ -186,14 +191,14 @@ export function JourneyInsights({
       name: JS_ERRORS_COLUMN,
       width: NUMBER_WIDTH,
       align: 'right',
-      render: (share: number) => formatKpiPercent(share),
+      render: (share: number) => <SignalShare share={share} baseline={baseline?.jsErrors} />,
     },
     {
       field: 'frustration',
       name: FRUSTRATION_COLUMN,
       width: NUMBER_WIDTH,
       align: 'right',
-      render: (share: number) => formatKpiPercent(share),
+      render: (share: number) => <SignalShare share={share} baseline={baseline?.frustration} />,
     },
     {
       field: 'p75Ms',
@@ -301,6 +306,7 @@ export function JourneyInsights({
         onNarrow={onNarrow}
         onWatch={onWatch}
         isLoadingSignals={isLoadingSignals}
+        baseline={baseline}
         onHighlight={onHighlight}
       />
     );

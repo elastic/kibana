@@ -665,6 +665,7 @@ export function JourneysTab({ serviceName }: { serviceName: string }) {
           <EuiSpacer size="m" />
           <JourneyInsights
             problemPaths={signals.response?.problemPaths}
+            baseline={signals.response?.baseline}
             isLoadingSignals={signals.isLoading && !signals.response}
             moves={moves}
             direction={direction}

@@ -5,10 +5,10 @@
  * 2.0.
  */
 
-import React, { useCallback, useMemo, useState } from 'react';
-import { EuiButtonIcon, EuiFlexGroup, EuiToolTip, useEuiTheme } from '@elastic/eui';
-import type { EdgeTypes, NodeTypes } from '@xyflow/react';
-import { Panel, Position, ReactFlow, useReactFlow } from '@xyflow/react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
+import { EuiButtonIcon, EuiFlexGroup, EuiText, EuiToolTip, useEuiTheme } from '@elastic/eui';
+import type { EdgeTypes, NodeTypes, ReactFlowInstance, Viewport } from '@xyflow/react';
+import { getViewportForBounds, Panel, Position, ReactFlow, useReactFlow } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
@@ -59,7 +59,15 @@ const DEFAULT_HEIGHT = 560;
 const NODE_TYPES: NodeTypes = { journeyCard: JourneyCardNode, journeyColumn: JourneyColumnNode };
 const EDGE_TYPES: EdgeTypes = { journeyLink: JourneyLinkEdge };
 const PRO_OPTIONS = { hideAttribution: true } as const;
-const FIT_VIEW_OPTIONS = { padding: 0.06, maxZoom: 1 } as const;
+const FIT_PADDING = 0.06;
+const MIN_ZOOM = 0.1;
+const MAX_FIT_ZOOM = 1;
+/**
+ * The least zoom a chart opens at: a journey that only fits smaller opens at it on the side of its
+ * anchor, where its cards' text can still be read, and fits whole with the fit button.
+ */
+export const READABLE_ZOOM = 0.75;
+const VIEW_MARGIN = 24;
 
 /** Where the pointer is: on a card, or on a link between two. */
 interface Hover {
@@ -67,8 +75,28 @@ interface Hover {
   linkId?: string;
 }
 
-const ZoomControls = () => {
-  const { zoomIn, zoomOut, fitView } = useReactFlow();
+interface Size {
+  width: number;
+  height: number;
+}
+
+/**
+ * The viewport that shows a whole layout in a space of `width` by `height`. React Flow's own fit
+ * reads the sizes it measured of the nodes, which a chart that renders its nodes again can lose, so
+ * the chart fits the layout, whose size it knows.
+ */
+const fitViewportOf = ({ width, height }: { width: number; height: number }, space: Size) =>
+  getViewportForBounds(
+    { x: 0, y: 0, width, height },
+    space.width,
+    space.height,
+    MIN_ZOOM,
+    MAX_FIT_ZOOM,
+    FIT_PADDING
+  );
+
+const ZoomControls = ({ onFit }: { onFit: (fit: (viewport: Viewport) => void) => void }) => {
+  const { zoomIn, zoomOut, setViewport } = useReactFlow();
   const buttons = [
     {
       iconType: 'plusCircle',
@@ -93,7 +121,7 @@ const ZoomControls = () => {
       label: i18n.translate('xpack.digitalExperience.journeyChart.fitToView', {
         defaultMessage: 'Fit the whole journey in view',
       }),
-      onClick: () => fitView(FIT_VIEW_OPTIONS),
+      onClick: () => onFit((viewport) => setViewport(viewport)),
       testSubj: 'journeyChartFitView',
       element: DIGITAL_EXPERIENCE_EBT_ELEMENTS.JOURNEY_FIT_VIEW,
     },
@@ -143,6 +171,9 @@ export const JourneyChart = ({
   const { formatNumber, formatKpiPercent } = useFormatters();
   const [hover, setHover] = useState<Hover | null>(null);
   const isInteractive = onNodeClick !== undefined;
+  const containerRef = useRef<HTMLDivElement>(null);
+  // Whether the chart opened on a part of the journey, too large to read whole.
+  const [isPartial, setIsPartial] = useState(false);
 
   const layout = useMemo(() => computeJourneyLayout(columns, links), [columns, links]);
 
@@ -364,12 +395,52 @@ export const JourneyChart = ({
     [layout.links, nodesByKey, formatNumber, linkColors, active]
   );
 
+  // Fits the journey when its cards can still be read at the zoom that takes; otherwise opens at
+  // `READABLE_ZOOM` from its top, with the anchor's column at the side it is on.
+  const handleInit = useCallback(
+    (
+      instance: ReactFlowInstance<JourneyCardNodeType | JourneyColumnNodeType, JourneyLinkEdgeType>
+    ) => {
+      const spaceWidth = containerRef.current?.clientWidth ?? 0;
+      const spaceHeight = containerRef.current?.clientHeight ?? 0;
+      const fitZoom = Math.min(
+        (spaceWidth - 2 * VIEW_MARGIN) / layout.width,
+        (spaceHeight - 2 * VIEW_MARGIN) / layout.height
+      );
+      // A chart that has no size yet, e.g. in a test, keeps React Flow's viewport.
+      if (spaceWidth === 0 || spaceHeight === 0) {
+        return;
+      }
+      if (fitZoom >= READABLE_ZOOM) {
+        instance.setViewport(fitViewportOf(layout, { width: spaceWidth, height: spaceHeight }));
+        setIsPartial(false);
+        return;
+      }
+      const anchorIndex = Math.max(
+        0,
+        layout.columns.findIndex(({ column }) => column.isAnchor)
+      );
+      const anchorX = layout.columns[anchorIndex]?.header.x ?? 0;
+      const isOnTheRight = anchorIndex > (layout.columns.length - 1) / 2;
+      instance.setViewport({
+        x: isOnTheRight
+          ? spaceWidth - VIEW_MARGIN - (anchorX + CARD_WIDTH) * READABLE_ZOOM
+          : VIEW_MARGIN - anchorX * READABLE_ZOOM,
+        y: VIEW_MARGIN,
+        zoom: READABLE_ZOOM,
+      });
+      setIsPartial(true);
+    },
+    [layout]
+  );
+
   if (layout.nodes.length === 0) {
     return null;
   }
 
   return (
     <div
+      ref={containerRef}
       role="group"
       aria-label={ariaLabel}
       data-test-subj={dataTestSubj}
@@ -383,9 +454,8 @@ export const JourneyChart = ({
         nodeTypes={NODE_TYPES}
         edgeTypes={EDGE_TYPES}
         colorMode={colorMode === 'DARK' ? 'dark' : 'light'}
-        fitView
-        fitViewOptions={FIT_VIEW_OPTIONS}
-        minZoom={0.1}
+        onInit={handleInit}
+        minZoom={MIN_ZOOM}
         maxZoom={1.5}
         // The cards are where the layout puts them. The chart is moved with the pointer or the
         // buttons, and the page keeps the wheel.
@@ -406,7 +476,27 @@ export const JourneyChart = ({
         proOptions={PRO_OPTIONS}
         css={{ '--xy-background-color': 'transparent' }}
       >
-        <ZoomControls />
+        <ZoomControls
+          onFit={(fit) => {
+            fit(
+              fitViewportOf(layout, {
+                width: containerRef.current?.clientWidth ?? 0,
+                height: containerRef.current?.clientHeight ?? 0,
+              })
+            );
+            setIsPartial(false);
+          }}
+        />
+        {isPartial && (
+          <Panel position="bottom-left">
+            <EuiText size="xs" color="subdued" data-test-subj="journeyChartPartialHint">
+              {i18n.translate('xpack.digitalExperience.journeyChart.partialHint', {
+                defaultMessage:
+                  'Drag to see the rest of the journey, or fit it all with the button on the right.',
+              })}
+            </EuiText>
+          </Panel>
+        )}
       </ReactFlow>
     </div>
   );

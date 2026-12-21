@@ -8,7 +8,12 @@
 import React from 'react';
 import { EuiFlexGroup, EuiFlexItem, EuiIcon, EuiText } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import type { JourneyNodeRef } from '../../../common/journeys';
+import {
+  isOutstandingShare,
+  journeyShareRatio,
+  type JourneyNodeRef,
+} from '../../../common/journeys';
+import { useFormatters } from '../../hooks/use_formatters';
 import { ShareBar } from '../../components/bar_list';
 import { formatDurationMs } from '../../utils/format_duration';
 import { JourneyStepChip } from './journey_step_chip';
@@ -54,6 +59,42 @@ export const formatStepTime = (ms: number): string =>
         defaultMessage: '{value, number, ::.0} min',
         values: { value: ms / MINUTE_MS },
       });
+
+/**
+ * A share of sessions that hit a signal, in the danger color and bold when it stands out from the
+ * journey's share (`isOutstandingShare`), as a node's badge does, with how far above it as its hint.
+ */
+export function SignalShare({ share, baseline }: { share: number; baseline?: number }) {
+  const { formatKpiPercent } = useFormatters();
+  const text = formatKpiPercent(share);
+  if (baseline === undefined || !isOutstandingShare(share, baseline)) {
+    return <>{text}</>;
+  }
+  const hint =
+    baseline > 0
+      ? i18n.translate('xpack.digitalExperience.journeys.insights.standsOut', {
+          defaultMessage: '{ratio}× the journey’s {baseline}',
+          values: {
+            ratio: journeyShareRatio(share, baseline).toFixed(1),
+            baseline: formatKpiPercent(baseline),
+          },
+        })
+      : i18n.translate('xpack.digitalExperience.journeys.insights.standsOutOfNone', {
+          defaultMessage: 'The rest of the journey has none',
+        });
+  return (
+    <EuiText
+      size="s"
+      color="danger"
+      component="span"
+      title={hint}
+      aria-label={`${text}, ${hint}`}
+      data-test-subj="digitalExperienceJourneysOutstandingShare"
+    >
+      <strong>{text}</strong>
+    </EuiText>
+  );
+}
 
 /** Steps as chips in time order, an arrow between each and the next. */
 export function StepChips({

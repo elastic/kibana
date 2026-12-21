@@ -291,6 +291,36 @@ describe('JourneyChart', () => {
     expect(screen.getByTestId(linkTestSubj('cart', 'help'))).toHaveStyle({ opacity: '0.35' });
   });
 
+  describe('in a space too small to read it whole', () => {
+    const sizes = { clientWidth: 400, clientHeight: 200 };
+    const originals = Object.fromEntries(
+      Object.keys(sizes).map((key) => [
+        key,
+        Object.getOwnPropertyDescriptor(HTMLElement.prototype, key),
+      ])
+    );
+    beforeEach(() => {
+      Object.entries(sizes).forEach(([key, value]) =>
+        Object.defineProperty(HTMLElement.prototype, key, { configurable: true, value })
+      );
+    });
+    afterEach(() => {
+      Object.entries(originals).forEach(([key, descriptor]) => {
+        if (descriptor) {
+          Object.defineProperty(HTMLElement.prototype, key, descriptor);
+        }
+      });
+    });
+
+    it('opens on a part of the journey it can be read at, and says how to see the rest', async () => {
+      renderChart();
+
+      expect(await screen.findByTestId('journeyChartPartialHint')).toBeInTheDocument();
+      await userEvent.click(screen.getByTestId('journeyChartFitView'));
+      expect(screen.queryByTestId('journeyChartPartialHint')).not.toBeInTheDocument();
+    });
+  });
+
   it('can be hovered on a link: no link is turned off for the pointer', () => {
     const { container } = renderChart();
 

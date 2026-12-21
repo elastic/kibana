@@ -6,6 +6,7 @@
  */
 
 import {
+  isOutstandingShare,
   outstandingJourneySignals,
   decodeJourneyPath,
   decodeJourneyStep,
@@ -52,6 +53,15 @@ describe('journey paths', () => {
     ['an empty id', '[[1,""]]'],
   ])('reads %s as no path', (_, value) => {
     expect(decodeJourneyPath(value)).toBeUndefined();
+  });
+});
+
+describe('isOutstandingShare', () => {
+  it('calls out a share of at least 5% and 1.5 times the journey’s', () => {
+    expect(isOutstandingShare(0.2, 0.1)).toBe(true);
+    expect(isOutstandingShare(0.14, 0.1)).toBe(false);
+    expect(isOutstandingShare(0.04, 0.01)).toBe(false);
+    expect(isOutstandingShare(0.05, 0)).toBe(true);
   });
 });
 

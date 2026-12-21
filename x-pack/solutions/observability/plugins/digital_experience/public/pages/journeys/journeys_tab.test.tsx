@@ -606,6 +606,10 @@ describe('JourneysTab', () => {
     expect(within(checkout).getByTestId('digitalExperienceJourneysMoveJsErrors')).toHaveTextContent(
       '50%'
     );
+    // Far above the journey's 2%, so it stands out.
+    expect(
+      within(checkout).getByTestId('digitalExperienceJourneysOutstandingShare')
+    ).toHaveAttribute('title', '25.0× the journey’s 2%');
     // A dash says why there is no value.
     expect(
       within(checkout)

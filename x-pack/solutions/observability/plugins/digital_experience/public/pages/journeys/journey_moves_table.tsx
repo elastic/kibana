@@ -31,6 +31,7 @@ import {
   JOURNEY_SIGNAL_MIN_SESSIONS,
   type JourneyDirection,
   type JourneyNodeRef,
+  type JourneySignalShares,
 } from '../../../common/journeys';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS, JOURNEYS_EBT_ELEMENTS } from '../../ebt_constants';
 import { useFormatters } from '../../hooks/use_formatters';
@@ -44,6 +45,7 @@ import {
   SESSIONS_COLUMN,
   SHOW_ACTION,
   SHOW_DESCRIPTION,
+  SignalShare,
   StepChips,
   WATCH_ACTION,
 } from './journey_insight_cells';
@@ -289,6 +291,7 @@ export function JourneyMovesTable({
   onWatch,
   onHighlight,
   isLoadingSignals,
+  baseline,
 }: {
   moves: JourneyMove[];
   direction: JourneyDirection;
@@ -304,6 +307,8 @@ export function JourneyMovesTable({
   onWatch: (nodes: JourneyNodeRef[]) => Promise<void>;
   /** Whether the journey's signals, which time the moves and read their issues, are loading. */
   isLoadingSignals: boolean;
+  /** The journey's shares, to call out the moves whose shares stand out from them. */
+  baseline?: JourneySignalShares;
   /** The nodes of the move the pointer is on, `undefined` once it leaves. */
   onHighlight: (nodes: JourneyNodeRef[] | undefined) => void;
 }) {
@@ -442,7 +447,7 @@ export function JourneyMovesTable({
       sortable: true,
       render: (share: number | null | undefined) =>
         typeof share === 'number' ? (
-          formatKpiPercent(share)
+          <SignalShare share={share} baseline={baseline?.jsErrors} />
         ) : (
           <MissingSignal value={share} isLoading={isLoadingSignals} reason={TOO_FEW_READ} />
         ),
@@ -456,7 +461,7 @@ export function JourneyMovesTable({
       sortable: true,
       render: (share: number | null | undefined) =>
         typeof share === 'number' ? (
-          formatKpiPercent(share)
+          <SignalShare share={share} baseline={baseline?.frustration} />
         ) : (
           <MissingSignal value={share} isLoading={isLoadingSignals} reason={TOO_FEW_READ} />
         ),
