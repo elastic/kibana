@@ -89,6 +89,8 @@ describe('SloClient', () => {
       summaryTransformManager: createSummaryTransformManagerMock(),
       rulesClient: {},
       telemetry: {},
+      username: 'elastic',
+      basePath: httpServiceMock.createBasePath(),
     });
     const resourceInstallState = { ensureInstalled: jest.fn().mockResolvedValue(undefined) };
 
@@ -96,15 +98,12 @@ describe('SloClient', () => {
       request,
       logger: loggingSystemMock.createLogger(),
       spaceId: 'my-space',
-      esClient: elasticsearchServiceMock.createElasticsearchClient(),
       scopedClusterClient,
       soClient: savedObjectsClientMock.create(),
       getScopedClients,
       resourceInstallState,
       licensing,
       authz,
-      username: 'elastic',
-      basePath: httpServiceMock.createBasePath(),
     });
 
     return { client, atSpace, getScopedClients, repository, resourceInstallState };

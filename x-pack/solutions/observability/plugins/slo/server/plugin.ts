@@ -21,7 +21,7 @@ import { SLO_ALERTING_FEATURES } from '@kbn/rule-data-utils';
 import { mapValues } from 'lodash';
 import { registerDataProviders } from './agent_builder/register_data_provider';
 import { createGetScopedClients } from './client/create_get_scoped_clients';
-import type { SloClientFactory } from './client/create_slo_client_factory';
+import type { SloClientFactory } from './client';
 import { createSloClientFactory } from './client/create_slo_client_factory';
 import { registerSloUsageCollector } from './lib/collectors/register';
 import { registerAlertContextProvider } from './lib/nightshift/register_alert_context_provider';

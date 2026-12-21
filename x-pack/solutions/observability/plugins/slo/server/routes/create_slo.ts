@@ -18,7 +18,6 @@ export const createSLORoute = createSloServerRoute({
       'You must have `all` privileges for the **SLOs** feature in the **Observability** section of the Kibana feature privileges.',
     operationId: 'createSloOp',
     oasOperationObject: () => path.join(__dirname, 'examples/create_slo.yaml'),
-    requiresResources: true,
   },
   security: {
     authz: {

@@ -5,8 +5,6 @@
  * 2.0.
  */
 import type {
-  ElasticsearchClient,
-  IBasePath,
   IScopedClusterClient,
   KibanaRequest,
   Logger,
@@ -65,41 +63,37 @@ export interface SloClient {
   findDefinitions(params?: FindSLODefinitionsParams): Promise<FindSLODefinitionsResponse>;
 }
 
+export type SloClientFactory = (request: KibanaRequest) => Promise<SloClient>;
+
 export interface CreateSloClientParams {
   request: KibanaRequest;
   logger: Logger;
   spaceId: string;
-  esClient: ElasticsearchClient;
   scopedClusterClient: IScopedClusterClient;
   soClient: SavedObjectsClientContract;
   getScopedClients: GetScopedClients;
   resourceInstallState: Pick<ResourceInstallState, 'ensureInstalled'>;
   licensing: LicensingPluginStart;
   authz?: SecurityPluginSetup['authz'];
-  username?: string;
-  basePath: IBasePath;
 }
 
 export const createSloClient = ({
   request,
   logger,
   spaceId,
-  esClient,
   scopedClusterClient,
   soClient,
   getScopedClients,
   resourceInstallState,
   licensing,
   authz,
-  username,
-  basePath,
 }: CreateSloClientParams): SloClient => {
   const settingsRepository = new DefaultSLOSettingsRepository(soClient);
   const repository = new DefaultSLODefinitionRepository(soClient, logger);
 
   const getSummaryIndicesOnce = once(async () => {
     const settings = await settingsRepository.get();
-    const { indices } = await getSummaryIndices(esClient, settings);
+    const { indices } = await getSummaryIndices(scopedClusterClient.asInternalUser, settings);
 
     return indices;
   });
@@ -175,6 +169,8 @@ export const createSloClient = ({
         transformManager,
         summaryTransformManager,
         telemetry,
+        username,
+        basePath,
       } = await prepareWrite({ install: true });
 
       const createSLO = new CreateSLO(
@@ -200,6 +196,8 @@ export const createSloClient = ({
         transformManager,
         summaryTransformManager,
         telemetry,
+        username,
+        basePath,
       } = await prepareWrite({ install: true });
 
       const updateSLO = new UpdateSLO(

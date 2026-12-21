@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { CoreSetup } from '@kbn/core/server';
+import type { CoreSetup, CoreStart, KibanaRequest } from '@kbn/core/server';
 import { SavedObjectsClient } from '@kbn/core/server';
 import type { CPSServerSetup } from '@kbn/cps/server';
 import { getScopedClusterClientWithInspect } from '../lib/inspect/create_inspectable_scoped_cluster_client';
@@ -26,6 +26,29 @@ import { generateSummaryTransform } from '../services/summary_transform_generato
 import { generateRollupTransform } from '../services/transform_generators';
 import { REQUEST_RETRY_OPTIONS } from '../utils/retry';
 import type { SLOPluginStartDependencies } from '../types';
+
+/** Builds the request-scoped saved objects and inspectable cluster clients. */
+export const getRequestScopedClients = async ({
+  coreStart,
+  request,
+  isDev,
+}: {
+  coreStart: CoreStart;
+  request: KibanaRequest;
+  isDev: boolean;
+}) => {
+  const soClient = coreStart.savedObjects.getScopedClient(request, {
+    includedHiddenTypes: [SO_SLO_TEMPLATE_TYPE, SO_SLO_COMPOSITE_TYPE, SO_SLO_GLOBAL_SETTINGS_TYPE],
+  });
+  const scopedClusterClient = await getScopedClusterClientWithInspect({
+    scopedClusterClient: coreStart.elasticsearch.client.asScoped(request),
+    uiSettingsClient: coreStart.uiSettings.asScopedToClient(soClient),
+    request,
+    isDev,
+  });
+
+  return { soClient, scopedClusterClient };
+};
 
 interface Params {
   core: CoreSetup<SLOPluginStartDependencies>;
@@ -51,20 +74,8 @@ export const createGetScopedClients = ({
       coreStart.savedObjects.createInternalRepository()
     );
 
-    const soClient = coreStart.savedObjects.getScopedClient(request, {
-      includedHiddenTypes: [
-        SO_SLO_TEMPLATE_TYPE,
-        SO_SLO_COMPOSITE_TYPE,
-        SO_SLO_GLOBAL_SETTINGS_TYPE,
-      ],
-    });
-    const rawScopedClusterClient = coreStart.elasticsearch.client.asScoped(request);
-
-    const uiSettingsClient = coreStart.uiSettings.asScopedToClient(soClient);
-
-    const scopedClusterClient = await getScopedClusterClientWithInspect({
-      scopedClusterClient: rawScopedClusterClient,
-      uiSettingsClient,
+    const { soClient, scopedClusterClient } = await getRequestScopedClients({
+      coreStart,
       request,
       isDev,
     });

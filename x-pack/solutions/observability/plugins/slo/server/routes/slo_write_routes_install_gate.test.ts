@@ -8,7 +8,6 @@
 import {
   elasticsearchServiceMock,
   httpServerMock,
-  httpServiceMock,
   loggingSystemMock,
   savedObjectsClientMock,
 } from '@kbn/core/server/mocks';
@@ -41,13 +40,11 @@ describe.each(WRITE_ROUTES)('%s SLO route install gate', (_name, routes) => {
         request,
         logger: loggingSystemMock.createLogger(),
         spaceId: 'default',
-        esClient: elasticsearchServiceMock.createElasticsearchClient(),
         scopedClusterClient: elasticsearchServiceMock.createScopedClusterClient(),
         soClient: savedObjectsClientMock.create(),
         getScopedClients,
         resourceInstallState: { ensureInstalled },
         licensing,
-        basePath: httpServiceMock.createBasePath(),
       });
     const resources = {
       request,

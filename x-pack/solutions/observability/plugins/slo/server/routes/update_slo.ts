@@ -18,7 +18,6 @@ export const updateSLORoute = createSloServerRoute({
       'You must have the `write` privileges for the **SLOs** feature in the **Observability** section of the Kibana feature privileges.',
     operationId: 'updateSloOp',
     oasOperationObject: () => path.join(__dirname, 'examples/update_slo.yaml'),
-    requiresResources: true,
   },
   security: {
     authz: {
