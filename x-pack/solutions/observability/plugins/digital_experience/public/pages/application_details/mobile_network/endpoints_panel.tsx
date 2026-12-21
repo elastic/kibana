@@ -24,6 +24,8 @@ import { MOBILE_ENDPOINT_ROWS, type MobileEndpoint } from '../../../../common/ty
 import { DataPanel } from '../../../components/data_panel';
 import { TruncatedUrl } from '../../../components/truncated_url';
 import { useFormatters } from '../../../hooks/use_formatters';
+import { useTraceFlyout } from '../../../hooks/use_trace_flyout';
+import { CHECK_APP_PROPAGATION } from '../../../utils/trace_messages';
 import {
   badgeColumnPreset,
   contentMetricColumnPreset,
@@ -228,6 +230,8 @@ export function EndpointsPanel({
   isLoading: boolean;
 }) {
   const { formatNumber, formatPercent } = useFormatters();
+  const { traceAction, flyout } = useTraceFlyout();
+  const prefix = useGeneratedHtmlId({ prefix: 'mobileRequestTrace' });
 
   const renderShare = (count: number, endpoint: MobileEndpoint) => {
     const share = shareOf(count, endpoint);
@@ -381,7 +385,15 @@ export function EndpointsPanel({
       ...textActionColumnPreset<MobileEndpoint>(),
       name: TRACE_LABEL,
       description: TRACE_COLUMN_DESCRIPTION,
-      actions: requestTraceActions<MobileEndpoint>({ hasOwnSpan: true }),
+      actions: requestTraceActions<MobileEndpoint>({
+        hasOwnSpan: true,
+        traceAction,
+        triggerId: (row) => `${prefix}-${endpoints.indexOf(row)}`,
+        // The waterfall's title names the request, as the browser's does by its URL.
+        urlOf: ({ host, endpoint }) =>
+          host && endpoint ? `https://${host}${endpoint}` : undefined,
+        propagationHelp: CHECK_APP_PROPAGATION,
+      }),
     },
   ];
 
@@ -403,6 +415,7 @@ export function EndpointsPanel({
         scrollableInline
         sorting={{ sort: { field: 'p95Ms', direction: 'desc' } }}
       />
+      {flyout}
     </DataPanel>
   );
 }

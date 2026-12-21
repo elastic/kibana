@@ -9,6 +9,7 @@ import React from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { EuiProvider } from '@elastic/eui';
+import { apmSharedMock } from '@kbn/apm-shared/public/mocks';
 import type { MobileEndpoint } from '../../../../common/types/network';
 import { useKibanaServices } from '../../../hooks/use_kibana_services';
 import { useTraceDiscoverHref, useTraceHref } from '../../../hooks/use_trace_href';
@@ -16,7 +17,12 @@ import { createUiSettingsMock } from '../../../test_utils/ui_settings_mock';
 import { EndpointsPanel, FAILURE_RATE_TOOLTIP } from './endpoints_panel';
 
 jest.mock('../../../hooks/use_kibana_services');
-jest.mock('../../../hooks/use_trace_href');
+// The time range of a trace is the real one: the flyout reads it.
+jest.mock('../../../hooks/use_trace_href', () => ({
+  ...jest.requireActual('../../../hooks/use_trace_href'),
+  useTraceHref: jest.fn(),
+  useTraceDiscoverHref: jest.fn(),
+}));
 
 const SLOWEST = {
   traceId: 'a'.repeat(32),
@@ -268,6 +274,41 @@ describe('EndpointsPanel', () => {
     expect(
       screen.queryByTestId('digitalExperienceNetworkSlowestNoBackend')
     ).not.toBeInTheDocument();
+  });
+
+  describe('the trace of a request', () => {
+    const withFlyout = () =>
+      jest.mocked(useKibanaServices).mockReturnValue({
+        uiSettings: createUiSettingsMock(),
+        apmShared: apmSharedMock.createStartContract(),
+      } as unknown as ReturnType<typeof useKibanaServices>);
+
+    it('opens in a flyout titled by the endpoint, without leaving the tab', () => {
+      withFlyout();
+      renderPanel([FAILING]);
+
+      fireEvent.click(screen.getByTestId('digitalExperienceNetworkSlowestTraceLink'));
+
+      const flyout = screen.getByTestId('digitalExperienceTraceFlyout');
+      expect(within(flyout).getByRole('heading', { name: 'GET /products' })).toBeInTheDocument();
+      expect(flyout).toHaveTextContent('3 backend spans');
+    });
+
+    it('names the trace context of the app, not the browser CORS, when no backend span is there', () => {
+      // Without Discover to read the app's own span in, the item says why there is nothing to open.
+      jest.mocked(useTraceDiscoverHref).mockReturnValue(() => undefined);
+      renderPanel([
+        {
+          ...FAILING,
+          slowestRequest: { ...SLOWEST, backendSpanCount: 0, openableInApm: false },
+        },
+      ]);
+
+      const item = screen.getByTestId('digitalExperienceNetworkSlowestNoBackend');
+      expect(item).toHaveTextContent('Check that the app sends the trace context to this host');
+      expect(item).not.toHaveTextContent('CORS');
+      expect(item).not.toHaveTextContent('traceparent');
+    });
   });
 
   it('names each sample in the View trace menu, when both open in Discover', () => {

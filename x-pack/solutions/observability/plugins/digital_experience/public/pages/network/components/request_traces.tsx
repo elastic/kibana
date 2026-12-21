@@ -232,7 +232,7 @@ const toTraceTarget = (
     description: description(backendSpanCount),
     testSubj: linkTestSubj,
     ebt: APM_EBT,
-    waterfallRequest: hasOwnSpan ? undefined : request,
+    waterfallRequest: request,
   };
 };
 
@@ -257,8 +257,11 @@ function RequestTracesMenu({
   slowestRequest,
   slowestFailedRequest,
   hasOwnSpan,
+  propagationHelp,
 }: WithSampleRequests & {
   hasOwnSpan: boolean;
+  /** What to check when the trace has no backend span, after the likely causes. */
+  propagationHelp: string;
   traceAction?: ReturnType<typeof useTraceFlyout>['traceAction'];
   triggerId?: string;
 }) {
@@ -288,7 +291,7 @@ function RequestTracesMenu({
         <EuiContextMenuItem key={kind} icon="minusCircle" disabled data-test-subj={target.testSubj}>
           {label}
           <EuiText size="xs" color="subdued">
-            {`${target.noBackend}. ${NO_BACKEND_REASONS} ${CHECK_PROPAGATION}`}
+            {`${target.noBackend}. ${NO_BACKEND_REASONS} ${propagationHelp}`}
           </EuiText>
         </EuiContextMenuItem>
       );
@@ -355,9 +358,15 @@ export const requestTraceActions = <T extends WithSampleRequests>({
   hasOwnSpan = false,
   traceAction,
   triggerId,
+  urlOf,
+  propagationHelp = CHECK_PROPAGATION,
 }: {
   traceAction?: ReturnType<typeof useTraceFlyout>['traceAction'];
   triggerId?: (row: T) => string;
+  /** The URL the waterfall's title names, for a row that has none of its own, e.g. a mobile one. */
+  urlOf?: (row: T) => string | undefined;
+  /** What to check when a trace has no backend span: the browser's, unless set. */
+  propagationHelp?: string;
   /**
    * Whether the request's own span is worth opening without backend spans, e.g. a mobile app's
    * request to an uninstrumented API; the browser's tab keeps its marker.
@@ -370,6 +379,8 @@ export const requestTraceActions = <T extends WithSampleRequests>({
     render: (row) => (
       <RequestTracesMenu
         {...row}
+        url={urlOf?.(row) ?? row.url}
+        propagationHelp={propagationHelp}
         traceAction={traceAction}
         triggerId={triggerId?.(row)}
         hasOwnSpan={hasOwnSpan}

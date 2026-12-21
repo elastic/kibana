@@ -419,8 +419,20 @@ on serverless and stateful.
   (`SLOW_LOAD_DELAY_MS`) the tab says a slow load is expected; each new request starts it over. The
   header's Discover link reads the URL's range, every filter and the KQL query; it lists spans, so a
   span exported twice is listed twice, and leaves out those without a span id. A request whose trace
-  has no backend spans still links to its own span in Discover. Under cross-project search, trace
-  links carry the space's `project_routing`. Reading the spans is interim: once requests are
+  has no backend spans still links to its own span in Discover, and an endpoint's slowest and
+  slowest failed request open their trace in the same flyout as the browser's Network tab. Under
+  cross-project search, trace links carry the space's `project_routing`.
+  **Traces with backend spans, by request host** (`GET .../network/coverage`,
+  `mobileHostTracesQuery`) counts the traces of the same requests, with every page filter and the
+  KQL query, once per host, and how many have a backend span, as the browser's panel does
+  (`countHostCoverage`). The traces come in one ES|QL query, which has no cursor to page with: up to
+  `MOBILE_HOST_TRACES_ROWS` (10,000) trace and host pairs in the order of the trace id, the same
+  traces on every read, and the panel says when there are more. Each cluster's traces are looked
+  for in its own backend indices, leaving the app's own spans out of the count. The share is per
+  trace: a trace with a backend span counts for every host it called. An app sends the trace context
+  only to the hosts its SDK is set up for, so a host you do not own without backend spans is
+  expected, and the hint names the app's trace context, not the browser's CORS. A failed count
+  leaves the tables available. Reading the spans is interim: once requests are
   pre-aggregated at ingestion time the queries in `network.ts` change and the response shape
   doesn't. A remote cluster's sample is enriched there; a miss counts as no backend spans only when
   every shard and cluster answered, and remote traces open in Discover on their cluster, never in

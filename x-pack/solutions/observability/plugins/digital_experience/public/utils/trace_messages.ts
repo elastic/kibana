@@ -44,3 +44,15 @@ export const CHECK_PROPAGATION = i18n.translate('xpack.digitalExperience.trace.c
   defaultMessage:
     'Check that the API receives traceparent. For trusted cross-origin APIs, allow the header in the CORS configuration.',
 });
+
+/**
+ * What to check when the trace of a mobile app's request has no spans of a backend service: the
+ * SDK sends the trace context only to the hosts it is set up for.
+ */
+export const CHECK_APP_PROPAGATION = i18n.translate(
+  'xpack.digitalExperience.trace.checkAppPropagation',
+  {
+    defaultMessage:
+      'Check that the app sends the trace context to this host, and that the API receives it. The SDK sends it only to the hosts it is set up for.',
+  }
+);

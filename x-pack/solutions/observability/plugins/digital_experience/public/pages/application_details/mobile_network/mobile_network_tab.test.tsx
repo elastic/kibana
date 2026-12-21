@@ -17,6 +17,7 @@ import { useIndices } from '../../../hooks/use_indices';
 import { useMobileFilters } from '../../../hooks/use_mobile_filters';
 import type { MobileFilters } from '../../../../common/mobile/mobile_filters';
 import { NetworkTrendsPanel } from '../../network/components/network_trends_panel';
+import { MobileHostCoveragePanel } from './mobile_host_coverage_panel';
 import { MobileToolbar, useMobileFilterState } from '../mobile_overview/mobile_toolbar';
 import { useMobileRequestEnvironments } from './use_mobile_request_environments';
 import { useMobileRequestFilterOptions } from './use_mobile_request_filter_options';
@@ -24,6 +25,10 @@ import { useMobileKuery } from '../mobile_overview/use_mobile_kuery';
 import type { MobileKpisState } from '../mobile_overview/use_mobile_kpis';
 import { MobileNetworkTab } from './mobile_network_tab';
 import { SLOW_LOAD_DELAY_MS } from './slow_network_load_callout';
+import {
+  useMobileHostCoverage,
+  type MobileHostCoverageState,
+} from '../../../hooks/use_mobile_host_coverage';
 import { useMobileNetwork, type MobileNetworkState } from './use_mobile_network';
 
 jest.mock('../../../hooks/use_environment');
@@ -36,6 +41,7 @@ jest.mock('../mobile_overview/use_mobile_filters_query', () => ({
 }));
 jest.mock('../../../hooks/use_indices');
 jest.mock('./use_mobile_network');
+jest.mock('../../../hooks/use_mobile_host_coverage');
 jest.mock('../mobile_overview/mobile_toolbar', () => ({
   MobileToolbar: jest.fn(({ onRefresh }: { onRefresh: () => void }) => (
     <button type="button" onClick={onRefresh}>
@@ -49,6 +55,10 @@ jest.mock('../../network/components/network_trends_panel', () => ({
 }));
 jest.mock('./endpoints_panel', () => ({
   EndpointsPanel: jest.fn(() => <div data-test-subj="endpointsPanel" />),
+}));
+
+jest.mock('./mobile_host_coverage_panel', () => ({
+  MobileHostCoveragePanel: jest.fn(() => <div data-test-subj="hostCoveragePanel" />),
 }));
 
 jest.mock('./connections_panel', () => ({
@@ -91,6 +101,15 @@ const EMPTY_NETWORK: MobileNetworkResponse = { ...NETWORK, endpoints: [] };
 const mockNetwork = (state: Partial<MobileNetworkState>) =>
   jest.mocked(useMobileNetwork).mockReturnValue({
     network: NETWORK,
+    isLoading: false,
+    error: undefined,
+    refresh: jest.fn(),
+    ...state,
+  });
+
+const mockCoverage = (state: Partial<MobileHostCoverageState> = {}) =>
+  jest.mocked(useMobileHostCoverage).mockReturnValue({
+    coverage: { hosts: [], isTruncated: false },
     isLoading: false,
     error: undefined,
     refresh: jest.fn(),
@@ -155,6 +174,7 @@ beforeEach(() => {
     .mocked(useIndices)
     .mockReturnValue({ indices: LOCAL_INDICES, isLoading: false, isCrossProjectSearch: false });
   mockNetwork({});
+  mockCoverage();
 });
 
 describe('MobileNetworkTab', () => {
@@ -172,6 +192,25 @@ describe('MobileNetworkTab', () => {
     const endpoints = screen.getByTestId('endpointsPanel');
     const connections = screen.getByTestId('connectionsPanel');
     expect(endpoints.compareDocumentPosition(connections)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it('mounts the traces by host between the endpoints and the connections, with their own state', () => {
+    const coverage = { hosts: [], isTruncated: true };
+    const error = new Error('boom');
+    mockCoverage({ coverage, error });
+    renderTab();
+
+    const endpoints = screen.getByTestId('endpointsPanel');
+    const hosts = screen.getByTestId('hostCoveragePanel');
+    const connections = screen.getByTestId('connectionsPanel');
+    expect(endpoints.compareDocumentPosition(hosts)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(hosts.compareDocumentPosition(connections)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(jest.mocked(MobileHostCoveragePanel).mock.calls.at(-1)?.[0]).toEqual({
+      coverage,
+      isLoading: false,
+      hasError: true,
+    });
+    expect(useMobileHostCoverage).toHaveBeenCalledWith('shop-mobile');
   });
 
   it("gives the trends the request span queries with the URL's release, OS and environment (E12)", () => {
@@ -206,9 +245,11 @@ describe('MobileNetworkTab', () => {
     });
   });
 
-  it('refreshes the KPIs, the endpoints, the summaries status and the chart together', () => {
+  it('refreshes the KPIs, the endpoints, the coverage, the summaries status and the chart together', () => {
     const refresh = jest.fn();
+    const refreshCoverage = jest.fn();
     mockNetwork({ refresh });
+    mockCoverage({ refresh: refreshCoverage });
     renderTab();
     expect(jest.mocked(NetworkTrendsPanel).mock.calls.at(-1)?.[0].lastReloadRequestTime).toBe(
       undefined
@@ -217,6 +258,7 @@ describe('MobileNetworkTab', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
 
     expect(refresh).toHaveBeenCalledTimes(1);
+    expect(refreshCoverage).toHaveBeenCalledTimes(1);
     expect(KPIS_STATE.refresh).toHaveBeenCalledTimes(1);
     expect(refreshFilterOptions).toHaveBeenCalledTimes(1);
     expect(refreshEnvironments).toHaveBeenCalledTimes(1);

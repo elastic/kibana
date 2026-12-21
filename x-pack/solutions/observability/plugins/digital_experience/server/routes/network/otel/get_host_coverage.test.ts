@@ -91,7 +91,7 @@ describe('getHostCoverage', () => {
     } as never);
     await expect(
       getHostCoverage({ esClient, ...params }, 'traces-*', loggingSystemMock.createLogger())
-    ).rejects.toThrow('Incomplete browser trace search');
+    ).rejects.toThrow('Incomplete trace search');
   });
 
   it('leaves out a remote cluster that is skipped, and keeps the hosts of the others', async () => {

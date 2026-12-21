@@ -109,6 +109,13 @@ export interface MobileNetworkResponse {
   isPartial: boolean;
 }
 
+/** The traces of a mobile application's requests with backend spans, by request host. */
+export interface MobileHostCoverageResponse {
+  hosts: HostTraceCoverage[];
+  /** Whether the application has more traces and hosts than the count reads, which are cut short. */
+  isTruncated: boolean;
+}
+
 /** The filter options of a mobile application's Network tab, counted in requests. */
 export interface MobileRequestFilterOptionsResponse {
   options: MobileFilterOptions;
