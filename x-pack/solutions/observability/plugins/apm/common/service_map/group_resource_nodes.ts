@@ -31,14 +31,22 @@ function isGroupableNode(node: ServiceMapNode): boolean {
   return isSpanGroupingSupported(node.data.spanType, node.data.spanSubtype);
 }
 
+/** A resource group whose members share sources and the same direction on each source. */
+interface ResourceGroup extends GroupInfo {
+  /** Sources for which every member of the group also flows back. */
+  bidirectionalSources: ReadonlySet<string>;
+}
+
 /**
  * Find groups of nodes that share the same sources and have ≥ `MINIMUM_GROUP_SIZE` targets.
+ * Members must also share each source's direction: a topic that flows back is not grouped
+ * with topics that do not, so one reverse topic cannot mark the whole group bidirectional.
  */
-function findGroups(nodes: ServiceMapNode[], edges: ServiceMapEdge[]): GroupInfo[] {
+function findGroups(nodes: ServiceMapNode[], edges: ServiceMapEdge[]): ResourceGroup[] {
   const groupableNodeIds = new Set(nodes.filter(isGroupableNode).map((n) => n.id));
 
-  // Build target -> sources mapping
-  const sourcesByTarget = new Map<string, string[]>();
+  // target -> source -> bidirectional. A repeated source stays bidirectional if either edge is.
+  const linksByTarget = new Map<string, Map<string, boolean>>();
   for (const edge of edges) {
     // The map keeps queue → service for a queue a service both publishes to and consumes:
     // group it like service → queue.
@@ -48,17 +56,32 @@ function findGroups(nodes: ServiceMapNode[], edges: ServiceMapEdge[]): GroupInfo
       !groupableNodeIds.has(edge.target);
     const [source, target] = isReversed ? [edge.target, edge.source] : [edge.source, edge.target];
     if (groupableNodeIds.has(target)) {
-      const sources = sourcesByTarget.get(target) ?? [];
-      sources.push(source);
-      sourcesByTarget.set(target, sources);
+      const links = linksByTarget.get(target) ?? new Map<string, boolean>();
+      links.set(source, (links.get(source) ?? false) || !!edge.data?.isBidirectional);
+      linksByTarget.set(target, links);
     }
   }
 
-  // Group by same sources
-  const groups = new Map<string, GroupInfo>();
-  for (const [target, sources] of sourcesByTarget) {
-    const groupId = `resourceGroup{${[...sources].sort().join(';')}}`;
-    const group = groups.get(groupId) ?? { id: groupId, sources, targets: [] };
+  // Group by the same sources and the same direction on each of them.
+  const groups = new Map<string, ResourceGroup>();
+  for (const [target, links] of linksByTarget) {
+    const sources = [...links.keys()].sort();
+    const bidirectionalSources = new Set(sources.filter((source) => links.get(source)));
+    const sourceKey = sources.join(';');
+    const directionKey = sources
+      .map((source) => (bidirectionalSources.has(source) ? '1' : '0'))
+      .join('');
+    // A one-way group keeps the id it had before direction was part of the key.
+    const groupId =
+      bidirectionalSources.size > 0
+        ? `resourceGroup{${sourceKey}|${directionKey}}`
+        : `resourceGroup{${sourceKey}}`;
+    const group = groups.get(groupId) ?? {
+      id: groupId,
+      sources,
+      targets: [],
+      bidirectionalSources,
+    };
     group.targets.push(target);
     groups.set(groupId, group);
   }
@@ -124,17 +147,13 @@ function createGroupedNode(
  * Create edges from sources to a grouped node
  */
 function createIncomingGroupedEdges(
-  group: GroupInfo,
-  groupedConnections: GroupedNodeData['groupedConnections'],
-  bidirectionalEdgeIds: Set<string>
+  group: ResourceGroup,
+  groupedConnections: GroupedNodeData['groupedConnections']
 ): ServiceMapEdge[] {
-  // The request flyout lists the grouped resources of the edge.
+  // The request flyout lists the grouped resources of the edge. Direction is uniform
+  // across the group, so the reverse label counts only resources that flow back.
   return group.sources.map((source) => {
-    const isBidirectional = group.targets.some(
-      (target) =>
-        bidirectionalEdgeIds.has(getEdgeId(source, target)) ||
-        bidirectionalEdgeIds.has(getEdgeId(target, source))
-    );
+    const isBidirectional = group.bidirectionalSources.has(source);
     return {
       id: `${source}~>${group.id}`,
       source,
@@ -226,11 +245,8 @@ export function groupResourceNodes(
   const groupedNodes = groups.map((g) =>
     createGroupedNode(g, nodesById, connectionsByGroup.get(g.id)!)
   );
-  const bidirectionalEdgeIds = new Set(
-    edges.filter((e) => e.data?.isBidirectional).map((e) => getEdgeId(e.source, e.target))
-  );
   const incomingGroupedEdges = groups.flatMap((g) =>
-    createIncomingGroupedEdges(g, connectionsByGroup.get(g.id)!, bidirectionalEdgeIds)
+    createIncomingGroupedEdges(g, connectionsByGroup.get(g.id)!)
   );
   const outgoingGroupedEdges = createOutgoingGroupedEdges(groups, edges, groupedNodeIds);
 

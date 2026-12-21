@@ -36,7 +36,12 @@ import {
 import { DEFAULT_EDGE_STYLE } from '../../service_map/constants';
 import { getConnectionNodeLabel } from '../../service_map/get_service_map_nodes';
 import { groupResourceNodes } from '../../service_map/group_resource_nodes';
-import { createEdgeMarker, getEdgeId, getExitSpanNodeId } from '../../service_map/utils';
+import {
+  createEdgeMarker,
+  getEdgeDirection,
+  getEdgeId,
+  getExitSpanNodeId,
+} from '../../service_map/utils';
 import type { ServiceMapAttachmentData } from './service_map';
 
 type TopologyConnection = ServiceMapAttachmentData['connections'][number];
@@ -74,6 +79,20 @@ function toConnectionNode(node: TopologyNode): ConnectionNode {
   return isTopologyServiceNode(node)
     ? toServiceConnectionNode(node)
     : toExternalConnectionNode(node);
+}
+
+/** The ends of one direction, in the shape the request flyout reads from `data.reverse`. */
+function toEdgeDirection(sourceData: ConnectionNode, targetData: ConnectionNode) {
+  return getEdgeDirection({
+    sourceLabel: getConnectionNodeLabel(sourceData),
+    targetLabel: getConnectionNodeLabel(targetData),
+    sourceData,
+    targetData,
+    resources:
+      SPAN_DESTINATION_SERVICE_RESOURCE in targetData
+        ? [targetData[SPAN_DESTINATION_SERVICE_RESOURCE]]
+        : [],
+  });
 }
 
 /** Whether `serviceName` is a service node of the topology (as a source or a target). */
@@ -198,9 +217,20 @@ export function transformTopologyToServiceMap({
     if (inverse) {
       inverse.markerStart = createEdgeMarker();
       inverse.data.isBidirectional = true;
+      // This connection is dropped. Keep its ends, and its metrics under the same
+      // name the kept direction uses. Assigned from a variable so the extra field
+      // does not have to be on the direction type. The flyout spreads `reverse`.
+      if (!inverse.data.reverse) {
+        const reverse = {
+          ...toEdgeDirection(sourceData, targetData),
+          metrics: connection.metrics,
+        };
+        inverse.data.reverse = reverse;
+      }
       continue;
     }
 
+    const direction = toEdgeDirection(sourceData, targetData);
     edgesById.set(edgeId, {
       id: edgeId,
       source: sourceData.id,
@@ -210,18 +240,10 @@ export function transformTopologyToServiceMap({
       markerEnd: createEdgeMarker(),
       data: {
         isBidirectional: false,
-        sourceData,
-        targetData,
-        sourceLabel: getConnectionNodeLabel(sourceData),
-        targetLabel: getConnectionNodeLabel(targetData),
-        // The edge popover only fetches dependency stats for exit-span
-        // targets (mirrors `mapEdges` in the full service map).
-        resources:
-          SPAN_DESTINATION_SERVICE_RESOURCE in targetData
-            ? [targetData[SPAN_DESTINATION_SERVICE_RESOURCE]]
-            : [],
-        // Not rendered by the edge component today; kept for a future
-        // edge-label follow-up so the tool's RED metrics aren't lost.
+        ...direction,
+        // The edge popover fetches dependency stats only when `resources` is set
+        // (mirrors `mapEdges` in the full service map). Service-to-service edges
+        // have none, so the flyout shows these metrics instead.
         metrics: connection.metrics,
       },
     });

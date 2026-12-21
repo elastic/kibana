@@ -578,6 +578,63 @@ describe('groupResourceNodes', () => {
       expect(between[0].markerStart).toBeDefined();
     });
 
+    it('does not mark every resource bidirectional when only one topic flows back', () => {
+      const topics = ['kafka/a', 'kafka/b', 'kafka/c', 'kafka/d'];
+      const nodes = [
+        createServiceNode('orders'),
+        ...topics.map((id) => createDependencyNode(id, 'messaging', 'kafka')),
+      ];
+      // Publishes to all four; only kafka/a is also consumed. The map keeps queue → service.
+      const edges = [
+        createBidirectionalEdge('kafka/a', 'orders'),
+        ...topics.slice(1).map((id) => createEdge('orders', id)),
+      ];
+
+      const result = groupResourceNodes(nodes, edges);
+
+      // Three one-way topics are below the group size, so nothing is collapsed into
+      // "4 kafka resources" with an arrow at both ends.
+      expect(result.nodes.filter((n) => n.type === 'groupedResources')).toHaveLength(0);
+      const bidirectional = result.edges.filter((edge) => edge.data?.isBidirectional);
+      const oneWay = result.edges.filter((edge) => !edge.data?.isBidirectional);
+      expect(bidirectional).toHaveLength(1);
+      expect(bidirectional[0].source).toBe('kafka/a');
+      expect(bidirectional[0].target).toBe('orders');
+      expect(oneWay.map((edge) => edge.target).sort()).toEqual(['kafka/b', 'kafka/c', 'kafka/d']);
+    });
+
+    it('splits mixed directions so the reverse group counts only topics that flow back', () => {
+      const consumed = ['kafka/a', 'kafka/b', 'kafka/c', 'kafka/d'];
+      const published = ['kafka/e', 'kafka/f', 'kafka/g', 'kafka/h'];
+      const nodes = [
+        createServiceNode('orders'),
+        ...[...consumed, ...published].map((id) => createDependencyNode(id, 'messaging', 'kafka')),
+      ];
+      const edges = [
+        ...consumed.map((id) => createBidirectionalEdge(id, 'orders')),
+        ...published.map((id) => createEdge('orders', id)),
+      ];
+
+      const result = groupResourceNodes(nodes, edges);
+
+      const grouped = result.nodes.filter((n) => n.type === 'groupedResources');
+      expect(grouped).toHaveLength(2);
+      expect(grouped.map((node) => (node.data as GroupedNodeData).count).sort()).toEqual([4, 4]);
+
+      const bidirectional = result.edges.filter((edge) => edge.data?.isBidirectional);
+      const oneWay = result.edges.filter((edge) => !edge.data?.isBidirectional);
+      expect(bidirectional).toHaveLength(1);
+      expect(oneWay).toHaveLength(1);
+      expect(bidirectional[0].markerStart).toBeDefined();
+      expect(oneWay[0].markerStart).toBeUndefined();
+      expect(
+        bidirectional[0].data?.groupedConnections?.map((connection) => connection.label).sort()
+      ).toEqual(consumed);
+      expect(
+        oneWay[0].data?.groupedConnections?.map((connection) => connection.label).sort()
+      ).toEqual(published);
+    });
+
     it('keeps service → resources bidirectional when the member edges are', () => {
       const resources = ['resource-0', 'resource-1', 'resource-2', 'resource-3'];
       const nodes = [

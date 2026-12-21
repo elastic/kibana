@@ -86,8 +86,7 @@ export function RequestFlyout({
               title
             )
           }
-          // The header title is a node when the switch is shown, so the flyout menu needs the
-          // plain direction string. It changes with the direction; EUI no longer remounts for that.
+          // The flyout menu needs the plain direction string.
           titleText={reverseConnection ? title : undefined}
           onClose={onClose}
           session="start"
