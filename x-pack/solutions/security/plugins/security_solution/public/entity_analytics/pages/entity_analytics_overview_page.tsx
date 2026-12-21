@@ -12,7 +12,8 @@ import { PageLoader } from '../../common/components/page_loader';
 import { SecuritySolutionPageWrapper } from '../../common/components/page_wrapper';
 import { SpyRoute } from '../../common/utils/route/spy_routes';
 import { useEntityStoreStatus } from '../components/entity_store/hooks/use_entity_store';
-import { useEntityAnalyticsUrlState } from '../components/home/entities_grid';
+import { TimeRangeSelector } from '../components/home/time_range_selector';
+import { useEntityAnalyticsTimeRange } from '../components/home/use_entity_analytics_time_range';
 import { NeedsAttentionSection } from '../components/overview/needs_attention_section/needs_attention_section';
 import { EntityAnalyticsHomeHeader } from './entity_analytics_home_header';
 import { EntityStoreDisabledEmptyPrompt } from './entity_store_disabled_empty_prompt';
@@ -21,7 +22,7 @@ import { OVERVIEW_PAGE_TITLE } from './translations';
 export const EntityAnalyticsOverviewPage = React.memo(() => {
   const { euiTheme } = useEuiTheme();
   const { data: entityStoreStatus, isLoading } = useEntityStoreStatus();
-  const { timeRange } = useEntityAnalyticsUrlState();
+  const { timeRange, setTimeRange } = useEntityAnalyticsTimeRange();
 
   if (isLoading || entityStoreStatus?.status === 'installing') return <PageLoader />;
 
@@ -37,6 +38,9 @@ export const EntityAnalyticsOverviewPage = React.memo(() => {
           <EntityAnalyticsHomeHeader title={OVERVIEW_PAGE_TITLE} />
           <SecuritySolutionPageWrapper>
             <EuiFlexGroup direction="column" gutterSize="m" css={{ padding: euiTheme.size.base }}>
+              <EuiFlexItem grow={false} css={{ alignSelf: 'flex-end' }}>
+                <TimeRangeSelector timeRange={timeRange} onTimeRangeChange={setTimeRange} />
+              </EuiFlexItem>
               <EuiFlexItem grow={false}>
                 <EuiFlexGrid columns={2} gutterSize="m">
                   <NeedsAttentionSection timeRange={timeRange} />
