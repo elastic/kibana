@@ -28,9 +28,8 @@ describe('WorkflowIdentities', () => {
     };
   };
 
-  it('shares the session principal across a copy read, creation, and the response', async () => {
+  it('shares the resolved creator across creation and the response without calling getCurrentProfileId for a session', async () => {
     const { request, core, authc, identities } = setup();
-    expect(await identities.getProfileId(request)).toBe('u_alice');
     const fields = await identities.getCreationFields(request);
     expect(fields).toMatchObject({
       owner_id: 'u_alice',
@@ -41,6 +40,15 @@ describe('WorkflowIdentities', () => {
     expect(core.userProfile.getCurrentProfileId).not.toHaveBeenCalled();
   });
 
+  it('keeps ACL profile reads on getCurrentProfileId even when runAsModes is enabled', async () => {
+    const { request, core, authc, identities } = setup();
+    core.userProfile.getCurrentProfileId.mockResolvedValue('u_from_profile_service');
+    expect(await identities.getProfileId(request)).toBe('u_from_profile_service');
+    expect(await identities.getProfileId(request)).toBe('u_from_profile_service');
+    expect(core.userProfile.getCurrentProfileId).toHaveBeenCalledTimes(1);
+    expect(authc.getPrincipal).not.toHaveBeenCalled();
+  });
+
   it('uses the credential-scoped OLS principal when available', async () => {
     const { request, core, authc, identities } = setup();
     const ols = securityServiceMock.createOls();
@@ -49,12 +57,13 @@ describe('WorkflowIdentities', () => {
     core.security.authz.ols = ols;
     authc.getPrincipal.mockReturnValue({ type: 'api_key', variant: 'stack', apiKeyId: 'key' });
     scoped.getPrincipal.mockResolvedValue({ type: 'user', id: 'key-creator' });
-    const [profile, fields] = await Promise.all([
-      identities.getProfileId(request),
+    const [creator, fields] = await Promise.all([
+      identities.resolveCreatorIdentity(request),
       identities.getCreationFields(request),
     ]);
-    expect(profile).toBe('key-creator');
-    expect(fields.run_as_owner?.profile_uid).toBe(profile);
+    expect(creator?.profile_uid).toBe('key-creator');
+    expect(fields.owner_id).toBe('key-creator');
+    expect(fields.run_as_owner?.profile_uid).toBe('key-creator');
     expect(scoped.getPrincipal).toHaveBeenCalledTimes(1);
     expect(core.userProfile.getCurrentProfileId).not.toHaveBeenCalled();
   });
@@ -75,11 +84,10 @@ describe('WorkflowIdentities', () => {
     });
   });
 
-  it('never substitutes a session profile or the username for an unknown principal', async () => {
+  it('never substitutes a session profile or the username for an unknown principal on creation', async () => {
     const { identities, request, authc, core } = setup();
     authc.getPrincipal.mockReturnValue(null);
     core.userProfile.getCurrentProfileId.mockResolvedValue('wrong-user');
-    expect(await identities.getProfileId(request)).toBeUndefined();
     await expect(identities.getCreationFields(request)).rejects.toMatchObject({
       output: { statusCode: 503 },
     });

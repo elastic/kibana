@@ -153,20 +153,18 @@ describe('transformStorageDocumentToWorkflowDto', () => {
     expect(result.description).toBeUndefined();
   });
 
-  it('passes the stored owner but not the activation through full and partial DTOs', () => {
+  it('passes the stored owner but not the activation through the full DTO', () => {
     const owner = { username: 'alice', realm: 'native', profile_uid: 'u_alice' };
     const source = makeSource({ run_as_owner: owner, run_as_activation_id: 'internal' });
-    for (const transform of [
-      transformStorageDocumentToWorkflowDto,
-      transformStoragePartialToWorkflowDto,
-    ]) {
-      const dto = transform('wf-1', source);
-      expect(dto.run_as_owner).toEqual(owner);
-      expect(dto).not.toHaveProperty('run_as_activation_id');
-      expect(
-        transform('legacy', makeSource({ createdBy: 'alice', owner_id: 'u_alice' }))
-      ).not.toHaveProperty('run_as_owner');
-    }
+    const dto = transformStorageDocumentToWorkflowDto('wf-1', source);
+    expect(dto.run_as_owner).toEqual(owner);
+    expect(dto).not.toHaveProperty('run_as_activation_id');
+    expect(
+      transformStorageDocumentToWorkflowDto(
+        'legacy',
+        makeSource({ createdBy: 'alice', owner_id: 'u_alice' })
+      )
+    ).not.toHaveProperty('run_as_owner');
   });
 
   it('does not expose internal managed selector visibility metadata', () => {
@@ -180,9 +178,11 @@ describe('transformStorageDocumentToWorkflowDto', () => {
 });
 
 describe('transformStoragePartialToWorkflowDto', () => {
-  it('omits ACL fields even when included in the requested source', () => {
+  it('omits ACL and run_as identity fields even when included in the requested source', () => {
     const result = transformStoragePartialToWorkflowDto('wf-1', {
       owner_id: 'owner',
+      run_as_owner: { username: 'alice', realm: 'native', profile_uid: 'u_alice' },
+      run_as_activation_id: 'internal',
       access_control: {
         access_mode: 'public',
         entries: [{ type: 'user', id: 'recipient', role: 'viewer', added_at: '2026-09-10' }],

@@ -143,7 +143,11 @@ describe('WorkflowAccessControlService', () => {
         globally.mockResolvedValue({ hasAllRequested: admin });
         document.access_control = { access_mode: 'public', entries: [] };
         const dto = await service.toDto(document, request);
-        expect(dto.run_as_owner).toEqual(owner);
+        if (admin) {
+          expect(dto.run_as_owner).toEqual(owner);
+        } else {
+          expect(dto).not.toHaveProperty('run_as_owner');
+        }
         expect(dto.run_as_permissions).toEqual({
           owner: { allowed: false, reason: 'not_owner' },
           initiator: { allowed: false, reason: 'not_owner' },

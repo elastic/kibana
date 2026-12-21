@@ -25,16 +25,6 @@ export class WorkflowIdentities {
   ) {}
 
   async getProfileId(request: KibanaRequest): Promise<string | undefined> {
-    // Reads can still show public workflows when the caller's identity cannot be determined.
-    // Creation awaits the same cached promise directly and must fail in that case.
-    if (this.runAsModesEnabled && !request.isFakeRequest) {
-      const creator = await this.resolveCreatorIdentity(request).catch(() => undefined);
-      return creator?.profile_uid;
-    }
-    return this.getCurrentProfileId(request);
-  }
-
-  private async getCurrentProfileId(request: KibanaRequest): Promise<string | undefined> {
     let profileId = this.profileIds.get(request);
     if (!profileId) {
       profileId = this.getCore().userProfile.getCurrentProfileId({ request });
@@ -87,7 +77,7 @@ export class WorkflowIdentities {
         // Core's public profile lookup reads a session before Basic or API-key credentials.
         // With both present it could name a different user. A null result can also hide an error.
         if (await authc.getRedactedSessionId(request)) throw unavailable();
-        profileId = await this.getCurrentProfileId(request);
+        profileId = await this.getProfileId(request);
       }
     }
     if (!profileId) throw unavailable();

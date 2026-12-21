@@ -236,6 +236,7 @@ export class WorkflowAccessControlService {
     if (!permissions.manage) {
       delete result.owner_id;
       delete result.access_control;
+      delete result.run_as_owner;
     }
     return result;
   }
