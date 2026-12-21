@@ -828,7 +828,7 @@ describe('buildHuntNarrative', () => {
       );
       const besideGap = buildHuntNarrative(
         suspected({
-          completeness: 'incomplete_retryable',
+          completeness: 'incomplete_final',
           incomplete: [
             { reason: 'query_ungrounded', detail: 'discarded', technique_id: 'T1552.001' },
           ],
@@ -844,6 +844,31 @@ describe('buildHuntNarrative', () => {
           /1 match needs review\. The model reads 1 match as a Suspected hit, critical\.$/
         ),
       ]);
+    });
+
+    it('names no Suspected hit in the summary of a run a later sweep retries, with or without a confirmed hit', () => {
+      const retried = (overrides: Partial<HuntCoordinatorCoreResult> = {}) =>
+        suspected({
+          completeness: 'incomplete_retryable',
+          completed_successfully: false,
+          incomplete: [
+            { reason: 'query_ungrounded', detail: 'discarded', technique_id: 'T1552.001' },
+          ],
+          ...overrides,
+        });
+      const summaryOf = (run: HuntCoordinatorCoreResult) =>
+        buildHuntNarrative(run, ctx).split('\n\n')[1];
+
+      expect({
+        noHit: summaryOf(retried()),
+        hit: summaryOf(retried({ tier1: hitTier1(), has_confirmed_hit: true })).includes(
+          'Suspected'
+        ),
+      }).toEqual({
+        noHit:
+          'Hunt Watch did not complete the hunt for threat report **"CloudTrail retrospective: AdministratorAccess attach"** (`ti-report-aws-iam-historic-01`): IOC Hunt had no indicator to search; Behavior Hunt confirmed 0 of 1 behavior. 1 match needs review.',
+        hit: false,
+      });
     });
 
     it('labels a match the model did not read as an attack with its outcome and no Suspected hit', () => {

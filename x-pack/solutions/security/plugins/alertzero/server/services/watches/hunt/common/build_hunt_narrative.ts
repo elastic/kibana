@@ -116,6 +116,8 @@ const matchesNeedReview = (count: number): string =>
 const SEVERITIES_HIGHEST_FIRST = ['critical', 'high', 'medium', 'low'] as const;
 
 const describeSuspectedHits = (result: HuntCoordinatorCoreResult): string => {
+  // A run a later sweep retries attaches no finding, and the retry can read the match differently.
+  if (result.completeness === 'incomplete_retryable') return '';
   const severities = (result.tier2?.behaviors ?? []).flatMap(({ unlinked_match: match }) =>
     match?.validation?.outcome === 'suspected' ? [match.validation.severity] : []
   );
