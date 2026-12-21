@@ -10,11 +10,13 @@ import {
   httpServerMock,
   loggingSystemMock,
 } from '@kbn/core/server/mocks';
+import { asSpaceId } from '@kbn/core-spaces-common';
 import { IndicatorReader } from '../knowledge_indicators/knowledge_indicator_client/indicator_reader';
 import { RuleEventsClient } from '../significant_events/events/rule_events_client';
 import {
   getDetectionSnapshotKnowledgeCounts,
   getSlackSnapshotCounts,
+  getSpaceSettingsSnapshot,
 } from './detection_snapshot_contributor';
 
 const setup = (ruleIds: string[]) => {
@@ -123,5 +125,29 @@ describe('getSlackSnapshotCounts', () => {
     };
 
     await expect(getSlackSnapshotCounts(slack, request, signal)).rejects.toThrow('relay down');
+  });
+});
+
+describe('getSpaceSettingsSnapshot', () => {
+  const run = (
+    state: 'paused' | 'enabled' | undefined,
+    settings: Record<string, boolean | undefined>
+  ) =>
+    getSpaceSettingsSnapshot({
+      uiSettingsClient: { get: jest.fn(async (key: string) => settings[key]) },
+      readState: async () => (state ? { state } : undefined),
+      spaceId: asSpaceId('default'),
+    });
+
+  it('reports a paused space and reads unset toggles as off', async () => {
+    await expect(run('paused', {})).resolves.toEqual({
+      scheduled_discovery_enabled: false,
+      continuous_ki_extraction_enabled: false,
+      detection_engine_paused: true,
+    });
+  });
+
+  it('reads a space without a state document as not paused', async () => {
+    await expect(run(undefined, {})).resolves.toMatchObject({ detection_engine_paused: false });
   });
 });

@@ -71,7 +71,7 @@ export interface BuildToolContentParams {
 export type BuildToolContentFn = (params: BuildToolContentParams) => string;
 
 /** The description the model sees for a tool, natively bound or dynamic. */
-const getToolLlmDescription = async (tool: ExecutableTool): Promise<string> =>
+export const getToolLlmDescription = async (tool: ExecutableTool): Promise<string> =>
   tool.getLlmDescription
     ? tool.getLlmDescription({ description: tool.description, config: tool.configuration })
     : tool.description;

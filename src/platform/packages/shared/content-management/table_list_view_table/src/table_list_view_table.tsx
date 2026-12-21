@@ -1221,6 +1221,10 @@ function TableListViewTableComp<T extends UserContentCommonSchema>({
   );
 }
 
+/**
+ * @deprecated Use `ContentList` with `ContentListToolbar`, `ContentListTable` and `ContentListFooter` from `@kbn/content-list` for new listings.
+ * @see {@link https://github.com/elastic/kibana/blob/main/src/platform/packages/shared/content-management/content_list/kbn-content-list/README.md | Content List guide}
+ */
 export const TableListViewTable = React.memo(
   TableListViewTableComp
 ) as typeof TableListViewTableComp;

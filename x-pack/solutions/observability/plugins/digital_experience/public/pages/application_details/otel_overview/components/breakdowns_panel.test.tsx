@@ -153,6 +153,32 @@ describe('BreakdownsPanel', () => {
     );
   });
 
+  it('shows the icon of a known browser, system or device, and none for another', () => {
+    renderPanel({
+      ...BREAKDOWNS,
+      browsers: [
+        { name: 'Chrome', pageLoads: 30, lcpP75Ms: null, inpP75Ms: null, jsErrors: null },
+        { name: 'Opera', pageLoads: 10, lcpP75Ms: null, inpP75Ms: null, jsErrors: null },
+      ],
+      operatingSystems: [
+        { name: 'Linux', pageLoads: 30, lcpP75Ms: null, inpP75Ms: null, jsErrors: null },
+        { name: 'ChromeOS', pageLoads: 10, lcpP75Ms: null, inpP75Ms: null, jsErrors: null },
+      ],
+      devices: [
+        { name: 'Mobile', pageLoads: 30, lcpP75Ms: null, inpP75Ms: null, jsErrors: null },
+        { name: 'Pixel 8', pageLoads: 10, lcpP75Ms: null, inpP75Ms: null, jsErrors: null },
+      ],
+    });
+
+    expect(screen.getAllByTestId('digitalExperienceOverviewBreakdownIcon-browser')).toHaveLength(1);
+    expect(screen.getAllByTestId('digitalExperienceOverviewBreakdownIcon-os')).toHaveLength(1);
+    expect(screen.getAllByTestId('digitalExperienceOverviewBreakdownIcon-device')).toHaveLength(1);
+    // The name stays next to its icon, as the filter's label
+    expect(
+      screen.getByTestId('digitalExperienceOverviewBreakdownFilter-browser-Chrome')
+    ).toHaveTextContent('Chrome');
+  });
+
   it('shows a spinner while loading', () => {
     renderPanel(EMPTY, true);
 

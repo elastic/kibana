@@ -29,7 +29,9 @@ import { NetworkTrendsPanel } from '../../network/components/network_trends_pane
 import { NETWORK_TREND, type NetworkTrendQueries } from '../../network/utils/network_trend_lens';
 import { ConnectionsPanel } from './connections_panel';
 import { EndpointsPanel } from './endpoints_panel';
+import { MobileHostCoveragePanel } from './mobile_host_coverage_panel';
 import { SlowNetworkLoadCallout } from './slow_network_load_callout';
+import { useMobileHostCoverage } from '../../../hooks/use_mobile_host_coverage';
 import { useMobileNetwork } from './use_mobile_network';
 import { useMobileRequestEnvironments } from './use_mobile_request_environments';
 import { useMobileRequestFilterOptions } from './use_mobile_request_filter_options';
@@ -75,6 +77,13 @@ export function MobileNetworkTab({
   kpisState: MobileKpisState;
 }) {
   const { network, isLoading, error, refresh } = useMobileNetwork(serviceName);
+  // Read apart, so a slow count leaves the tables available.
+  const {
+    coverage,
+    isLoading: isCoverageLoading,
+    error: coverageError,
+    refresh: refreshCoverage,
+  } = useMobileHostCoverage(serviceName);
   const { clearFiltersButton } = useMobileFilterState('network');
   const { kuery } = useMobileKuery('network');
   // The URL's params of the requests, so a new query or range restarts the slow load notice.
@@ -121,6 +130,7 @@ export function MobileNetworkTab({
     setLastReloadRequestTime(Date.now());
     refreshKpis();
     refresh();
+    refreshCoverage();
     refreshFilterOptions();
     refreshEnvironments();
   };
@@ -166,6 +176,12 @@ export function MobileNetworkTab({
           </>
         )}
         <EndpointsPanel endpoints={network?.endpoints ?? []} isLoading={isLoading} />
+        <EuiSpacer size="m" />
+        <MobileHostCoveragePanel
+          coverage={coverage}
+          isLoading={isCoverageLoading}
+          hasError={Boolean(coverageError)}
+        />
         <EuiSpacer size="m" />
         <ConnectionsPanel connections={network?.connections ?? []} isLoading={isLoading} />
       </>

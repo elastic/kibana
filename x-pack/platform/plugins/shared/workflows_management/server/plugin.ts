@@ -29,8 +29,8 @@ import {
 } from './connectors/workflows';
 import { ExecutionDataViewsBootstrap } from './execution_data_views_bootstrap';
 import { getWorkflowsManagementFeatureConfig } from './features';
+import { WorkflowFormsService } from './forms/workflow_forms_service';
 import { registerLibraryEventTypes, registerLibraryUsageCollector } from './library';
-import { WorkflowPagesService } from './pages/workflow_pages_service';
 import { registerConnectorEventTriggers } from './triggers/register_connector_event_triggers';
 import type {
   WorkflowsRequestHandlerContext,
@@ -57,7 +57,7 @@ export class WorkflowsPlugin implements Plugin<
   private executionDataViewsBootstrap: ExecutionDataViewsBootstrap | null = null;
   private audit: WorkflowManagementAuditLog | null = null;
   private unregisterHitlLifecycleAuditor: (() => void) | null = null;
-  private pagesService?: WorkflowPagesService;
+  private formsService?: WorkflowFormsService;
 
   constructor(initializerContext: PluginInitializerContext<WorkflowsManagementConfig>) {
     this.logger = initializerContext.logger.get();
@@ -71,7 +71,7 @@ export class WorkflowsPlugin implements Plugin<
   ) {
     this.logger.debug('Workflows Management: Setup');
 
-    registerUISettings(core, plugins, { pagesEnabled: this.config.pages.enabled });
+    registerUISettings(core, plugins, { formsEnabled: this.config.forms.enabled });
     registerLibraryEventTypes(core.analytics);
     if (plugins.usageCollection) {
       registerLibraryUsageCollector({
@@ -83,18 +83,18 @@ export class WorkflowsPlugin implements Plugin<
 
     plugins.features?.registerKibanaFeature(
       getWorkflowsManagementFeatureConfig({
-        pages: this.config.pages.enabled,
+        forms: this.config.forms.enabled,
         secrets: plugins.secrets !== undefined,
       })
     );
 
-    // `workflow-page` is a work-in-progress saved object type: it is registered only with
-    // `workflowsManagement.pages.enabled`, so its shape can change until pages graduate.
+    // `workflow-form` is a work-in-progress saved object type: it is registered only with
+    // `workflowsManagement.forms.enabled`, so its shape can change until forms graduate.
     // See docs/extend/key-concepts/saved-objects/validate.md#saved-objects-wip-types-scenario-b.
-    // TODO: register unconditionally when pages graduate.
-    if (this.config.pages.enabled) {
-      this.pagesService = new WorkflowPagesService();
-      this.pagesService.setup({
+    // TODO: register unconditionally when forms graduate.
+    if (this.config.forms.enabled) {
+      this.formsService = new WorkflowFormsService();
+      this.formsService.setup({
         savedObjects: core.savedObjects,
         encryptedSavedObjects: plugins.encryptedSavedObjects,
       });
@@ -107,7 +107,7 @@ export class WorkflowsPlugin implements Plugin<
       plugins,
       this.logger,
       this.kibanaVersion,
-      this.pagesService
+      this.formsService
     );
     this.workflowsService = workflowsService;
 

@@ -18,7 +18,7 @@ import { z, lazySchema } from '@kbn/zod/v4';
 import { isNonEmptyString } from '@kbn/zod-helpers/v4';
 
 import { AlertIds } from '../../model/alert.gen';
-import { RuntimeFieldMapping } from '../signals/set_signal_status/set_signals_status_route.gen';
+import { RuntimeFieldMapping } from './runtime_field_mapping.gen';
 
 export const AlertAssignees = lazySchema(() =>
   z.object({

@@ -193,7 +193,7 @@ const createAttachmentGetterServiceMock = (): AttachmentGetterServiceMock => {
     getCaseAttachmentsForDeletion: jest.fn(),
     getAllAlertIds: jest.fn(),
     getCaseIdsByAttachmentIds: jest.fn(),
-    getAttachedAttackIds: jest.fn().mockResolvedValue(new Set()),
+    getAttachedUnifiedOnlyIds: jest.fn().mockResolvedValue(new Set()),
     getAllEventIds: jest.fn(),
   });
 
@@ -291,7 +291,7 @@ const createObservableGetterServiceMock = (): ObservableGetterServiceMock => {
     findIdsForCases: jest.fn().mockResolvedValue([]),
     findExisting: jest.fn().mockResolvedValue([]),
     findPage: jest.fn().mockResolvedValue({ items: [], total: 0 }),
-    findCaseIdsByValuePrefix: jest.fn().mockResolvedValue([]),
+    findCaseIdsByValue: jest.fn().mockResolvedValue([]),
     getKeysForCase: jest.fn().mockResolvedValue([]),
     findCasesByKeys: jest.fn().mockResolvedValue({ caseIds: [], capped: false }),
     getMatchesForCases: jest.fn().mockResolvedValue(new Map()),

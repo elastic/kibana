@@ -37,6 +37,9 @@ export const registerInternalStepDefinitions = (stepRegistry: PublicStepRegistry
     import('./data/data_parse_yaml_step').then((m) => m.dataParseYamlStepDefinition)
   );
   stepRegistry.register(() =>
+    import('./data/data_parse_xml_step').then((m) => m.dataParseXmlStepDefinition)
+  );
+  stepRegistry.register(() =>
     import('./data/data_concat_step').then((m) => m.dataConcatStepDefinition)
   );
   stepRegistry.register(() =>
