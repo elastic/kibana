@@ -574,17 +574,19 @@ evaluate.describe(
       expect(outOfUnion?.score).toBe(0);
       expect(outOfUnion?.label).toBe('invalid');
 
-      // A label from the pre-#288807 enum: nothing in the merged workflow can emit it,
-      // so a model still returning it has not followed the prompt.
+      // `suppression` is a label from the pre-#288807 enum that no branch emits now
+      // (`threshold` is a real branch again since #291874), so a model still returning it
+      // has not followed the prompt.
       const legacyLabel = await validProposal.evaluate?.({
         output: {
           ...completedRun,
-          change_type: 'threshold' as ChangeType,
+          change_type: 'suppression' as ChangeType,
           summary,
         },
         metadata: { ruleType: 'query' },
       } as never);
       expect(legacyLabel?.score).toBe(0);
+      expect((legacyLabel?.metadata as { changeTypeValid?: boolean }).changeTypeValid).toBe(false);
 
       // Well-formed change_type but an empty payload — the exception branch's apply step
       // iterates exception_entries, so an entry-less proposal renders an empty exception.
