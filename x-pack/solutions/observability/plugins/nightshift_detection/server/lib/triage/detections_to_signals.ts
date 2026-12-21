@@ -97,8 +97,8 @@ export function detectionsToSignals({
       to: bucketEnd,
       cpsEnabled,
     });
-    if (evidence === undefined) {
-      unmapped.push(unmappedOf(detection, 'query_not_countable'));
+    if ('error' in evidence) {
+      unmapped.push({ ...unmappedOf(detection, 'query_not_countable'), note: evidence.error });
       continue;
     }
 
@@ -117,7 +117,7 @@ export function detectionsToSignals({
         title: query.title || detection.rule_name || detection.rule_uuid,
         description: query.description ?? '',
         importance: Math.min(100, Math.max(0, severityScore ?? UNSCORED_IMPORTANCE)),
-        evidence_esql: evidence,
+        evidence_esql: evidence.esql,
         role: 'primary',
         // The change-point scan compared the series with its own past already.
         compare_with_normal: false,
@@ -148,12 +148,14 @@ export function detectionsToSignals({
   return { signals, unmapped };
 }
 
-/** The query's matching lines in the bucket; none when the query is not filter-only. */
-function compileEvidence(range: Parameters<typeof compileEvidenceQuery>[0]): string | undefined {
+/** The query's matching lines in the bucket, or why they can't be compiled (a query that is not filter-only). */
+function compileEvidence(
+  range: Parameters<typeof compileEvidenceQuery>[0]
+): { esql: string } | { error: string } {
   try {
-    return compileEvidenceQuery(range);
-  } catch {
-    return undefined;
+    return { esql: compileEvidenceQuery(range) };
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : String(error) };
   }
 }
 

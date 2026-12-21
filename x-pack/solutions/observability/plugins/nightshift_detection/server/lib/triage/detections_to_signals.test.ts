@@ -175,6 +175,21 @@ describe('detectionsToSignals', () => {
     expect(unmapped).toEqual([expect.objectContaining({ detection_id: 'detection-1', reason })]);
   });
 
+  it('says why a query that is not filter-only was not compiled', () => {
+    const { unmapped } = map({
+      knowledgeIndicators: [
+        knowledgeIndicator({ esql: 'FROM logs | STATS c = COUNT(*) BY service.name' }),
+      ],
+    });
+
+    expect(unmapped).toEqual([
+      expect.objectContaining({
+        reason: 'query_not_countable',
+        note: expect.stringContaining('Known failures cannot count this knowledge indicator'),
+      }),
+    ]);
+  });
+
   it('keeps one series per query, whichever detection of it arrives', () => {
     const { signals } = map({
       detections: [
