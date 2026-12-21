@@ -2777,6 +2777,7 @@ src/platform/packages/shared/kbn-connector-specs/src/specs/brave_search/** @elas
 src/platform/packages/shared/kbn-connector-specs/src/specs/buildkite/** @elastic/nightshift
 src/platform/packages/shared/kbn-connector-specs/src/specs/cato/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/censys/** @elastic/workflows-eng
+src/platform/packages/shared/kbn-connector-specs/src/specs/cisa_kev/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/cisco_duo/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/cisco_fmc/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/cisco_ftd/** @elastic/workflows-eng
@@ -2821,6 +2822,7 @@ src/platform/packages/shared/kbn-connector-specs/src/specs/microsoft_entra_id/**
 src/platform/packages/shared/kbn-connector-specs/src/specs/microsoft_graph/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/microsoft_sql_server/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/microsoft_teams/** @elastic/workchat-eng
+src/platform/packages/shared/kbn-connector-specs/src/specs/mimecast/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/misp/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/monday_com/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/mongodb/** @elastic/workchat-eng
