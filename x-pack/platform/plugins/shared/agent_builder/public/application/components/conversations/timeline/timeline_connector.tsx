@@ -42,6 +42,10 @@ const TimelineConnectorComponent: React.FC = () => {
         items={items}
         agent={agent}
         conversationAttachments={conversation?.attachments}
+        conversationId={conversation?.id}
+        parentConversationId={
+          isThread(conversation) ? conversation.parent_conversation.id : undefined
+        }
         isResuming={isResuming}
         isStreaming={isStreaming}
         threadSummaries={threadSummaries}
