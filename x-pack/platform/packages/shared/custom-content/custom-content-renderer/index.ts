@@ -18,7 +18,7 @@ export { fetchEsqlData } from './src/fetch_esql_data';
 export { fetchEsqlDatasets } from './src/fetch_esql_datasets';
 export type { FetchEsqlDatasetsOptions, FetchEsqlDatasetsResult } from './src/fetch_esql_datasets';
 export type { EsqlDataResult, FetchEsqlOptions } from './src/fetch_esql_data';
-export { fillTemplateDatasets } from './src/fill_template';
+export { fillTemplateDatasets, hasLoadingStates } from './src/fill_template';
 export type { TemplateDataset } from './src/fill_template';
 export {
   sanitizeHtml,

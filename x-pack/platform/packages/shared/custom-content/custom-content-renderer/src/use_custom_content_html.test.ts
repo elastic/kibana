@@ -531,6 +531,30 @@ describe('useCustomContentHtml', () => {
       expect(result.current.html).toContain('final');
     });
 
+    it('keeps the current render on a refetch until every query returns', async () => {
+      mockHasLoadingStates.mockResolvedValue(true);
+      const { result, rerender } = renderHook((props) => useCustomContentHtml(props), {
+        initialProps: params,
+      });
+      await waitFor(() => expect(result.current.html).toContain('partial'));
+      act(() => finishSecond({ columns, values: [[2]], all_columns: columns }));
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+      mockFillTemplate.mockClear();
+
+      rerender({ ...params, timeRange: { from: 'now-1h', to: 'now' } });
+
+      await waitFor(() => expect(mockFetchEsqlData).toHaveBeenCalledTimes(4));
+      await act(async () => {});
+      expect(result.current.isLoading).toBe(true);
+      expect(mockFillTemplate).not.toHaveBeenCalled();
+      expect(result.current.html).toContain('final');
+
+      act(() => finishSecond({ columns, values: [[3]], all_columns: columns }));
+
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+      expect(mockFillTemplate).toHaveBeenCalledTimes(1);
+    });
+
     it('renders once, with every query, when the template has no loading states', async () => {
       const { result } = renderHook(() => useCustomContentHtml(params));
 

@@ -6,6 +6,7 @@
  */
 
 import { CUSTOM_CONTENT_LIQUID_OPTIONS } from '@kbn/custom-content-common';
+import { hasLoadingStates } from '@kbn/custom-content-renderer';
 import { createSafeLiquidEngine } from '@kbn/liquid-engine';
 import { skippedResult } from '../../evaluator_utils';
 import { getQueries } from '../custom_content_output';
@@ -16,24 +17,30 @@ export const CUSTOM_CONTENT_LOADING_STATES_EVALUATOR_NAME = 'Custom Content Load
 
 const liquid = createSafeLiquidEngine(CUSTOM_CONTENT_LIQUID_OPTIONS);
 
-/** The positions of the queries whose `queries[n].loading` the template reads. */
-const readLoadingFlags = (template: string): Set<number> => {
+/** The positions of the queries whose `queries[n].loading` the template reads, and whether it reads one by a computed index. */
+const readQueryAccesses = (template: string) => {
   try {
     const { globals } = liquid.analyzeSync(liquid.parse(template), { partials: false });
-    return new Set(
-      (globals.queries ?? [])
-        .filter(({ segments: [, , field] }) => field === 'loading')
-        .map(({ segments: [, position] }) => Number(position))
-        .filter(Number.isInteger)
-    );
+    const positions = (globals.queries ?? []).map(({ segments: [, position, field] }) => ({
+      position: Number(position),
+      field,
+    }));
+    return {
+      loading: new Set(
+        positions
+          .filter(({ position, field }) => field === 'loading' && Number.isInteger(position))
+          .map(({ position }) => position)
+      ),
+      hasComputedIndex: positions.some(({ position }) => !Number.isInteger(position)),
+    };
   } catch {
-    return new Set();
+    return { loading: new Set<number>(), hasComputedIndex: false };
   }
 };
 
 /**
- * Every query after the first that a template reads has a loading state, so the panel can show the
- * first query while the others are still being fetched.
+ * Whether the renderer shows the first query while the others are still being fetched: every query
+ * after the first that the template reads has a loading state. The verdict is the renderer's own.
  */
 export const createLoadingStatesEvaluator = (): CustomContentEvaluator => ({
   name: CUSTOM_CONTENT_LOADING_STATES_EVALUATOR_NAME,
@@ -51,27 +58,38 @@ export const createLoadingStatesEvaluator = (): CustomContentEvaluator => ({
     const read = [...readColumnReferencesByQuery(template).keys()].filter(
       (position) => position > 0
     );
-    if (read.length === 0) {
+    const { loading, hasComputedIndex } = readQueryAccesses(template);
+    if (read.length === 0 && !hasComputedIndex) {
       return skippedResult('The template reads only the first query.');
     }
 
-    const flags = readLoadingFlags(template);
-    const missing = read.filter((position) => !flags.has(position));
-    return missing.length === 0
-      ? {
-          score: 1,
-          label: 'all-gated',
-          explanation: 'Every later query the template reads has a loading state.',
-        }
-      : {
-          score: (read.length - missing.length) / read.length,
-          label: 'no-loading-state',
-          explanation: `The template reads ${missing
-            .map((position) => `queries[${position}]`)
-            .join(', ')} without checking its .loading, so the panel waits for ${
-            missing.length === 1 ? 'that query' : 'those queries'
-          } before it shows anything.`,
-          metadata: { missing, read },
-        };
+    if (await hasLoadingStates(template)) {
+      return {
+        score: 1,
+        label: 'all-gated',
+        explanation: 'Every later query the template reads has a loading state.',
+      };
+    }
+
+    if (hasComputedIndex) {
+      return {
+        score: 0,
+        label: 'computed-index',
+        explanation:
+          'The template reads a query by a computed index, such as queries[i] in a loop, so the panel cannot tell which sections wait for which query and shows nothing until every query has returned.',
+      };
+    }
+
+    const missing = read.filter((position) => !loading.has(position));
+    return {
+      score: (read.length - missing.length) / read.length,
+      label: 'no-loading-state',
+      explanation: `The template reads ${missing
+        .map((position) => `queries[${position}]`)
+        .join(', ')} without checking its .loading, so the panel waits for ${
+        missing.length === 1 ? 'that query' : 'those queries'
+      } before it shows anything.`,
+      metadata: { missing, read },
+    };
   },
 });

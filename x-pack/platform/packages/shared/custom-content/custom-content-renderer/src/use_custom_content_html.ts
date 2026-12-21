@@ -6,6 +6,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import useLatest from 'react-use/lib/useLatest';
 import type { EuiThemeColorModeStandard, EuiThemeComputed } from '@elastic/eui';
 import type { AggregateQuery, Filter, Query, TimeRange, ProjectRouting } from '@kbn/es-query';
 import type { ESQLControlVariable } from '@kbn/esql-types';
@@ -116,6 +117,8 @@ export function useCustomContentHtml({
   setApproximationApplied,
 }: UseCustomContentHtmlParams): UseCustomContentHtmlResult {
   const [filledHtml, setFilledHtml] = useState('');
+  // Read when a fetch starts, without making each render a reason to fetch again.
+  const latestFilledHtml = useLatest(filledHtml);
   const [columns, setColumns] = useState<ResultColumns>(NO_COLUMNS);
   // Once for each panel shown: a new one on every fetch would reload the frame on every refresh.
   const [interactionNonce] = useState(createInteractionNonce);
@@ -182,8 +185,9 @@ export function useCustomContentHtml({
 
       setIsLoading(true);
       setError(undefined);
-      // Only a template that shows its pending sections as loading is rendered before every query returns.
-      (stableEsqlQueries.length > 1
+      // Only a panel that shows nothing yet, with a template that shows its pending sections as
+      // loading, is rendered before every query returns: a refetch keeps the data on screen until then.
+      (stableEsqlQueries.length > 1 && !latestFilledHtml.current
         ? hasLoadingStates(template).then((isProgressive) =>
             fetchDatasets(isProgressive ? showPartial : undefined)
           )
@@ -238,6 +242,7 @@ export function useCustomContentHtml({
     search,
     getNow,
     setApproximationApplied,
+    latestFilledHtml,
   ]);
 
   const listensToClicks = useMemo(

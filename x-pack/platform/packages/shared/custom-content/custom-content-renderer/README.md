@@ -18,6 +18,8 @@ liquidjs).
 query's rows when that query returns before the others (their datasets are marked `loading`). `useCustomContentHtml` passes it only for a template that reads `queries[n].loading` for
 every query after the first that it reads (`hasLoadingStates`); any other template is rendered once,
 as before, so a section with no loading state never shows an empty result as if it were real.
+It passes it only while the panel shows nothing yet: a refetch, such as a new time range, keeps the
+current render until every query has returned.
 
 ## Interactions
 

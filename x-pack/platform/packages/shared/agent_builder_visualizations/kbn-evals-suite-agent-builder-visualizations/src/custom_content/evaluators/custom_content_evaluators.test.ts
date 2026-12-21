@@ -832,6 +832,20 @@ describe('Custom Content Loading States', () => {
     expect(result.score).toBeCloseTo(1 / 2);
   });
 
+  // The renderer cannot tell which section a computed index belongs to, so it renders once.
+  it('fails a template that also reads a query by a computed index', async () => {
+    const result = await run(
+      evaluator,
+      outputWith({
+        esqls: ['FROM a', 'FROM b', 'FROM c'],
+        template:
+          '{% if queries[1].loading %}…{% else %}{{ queries[1].rows.size }}{% endif %}' +
+          '{% for i in (1..2) %}{{ queries[i].rows.size }}{% endfor %}',
+      })
+    );
+    expect(result).toMatchObject({ score: 0, label: 'computed-index' });
+  });
+
   it.each([
     ['one query', { esql: 'FROM a', template: '{{ rows.size }}' }],
     ['no template', { esqls: ['FROM a', 'FROM b'] }],
