@@ -43,6 +43,15 @@ FROM <dest_index>
 | LIMIT 1000
 ```
 
+`execute_esql` defaults its own `limit` tool parameter to 100, which truncates this to 100 rows regardless of the query's `LIMIT`. Pass `limit: 1000` alongside the query:
+
+```json
+{
+  "query": "<the query above>",
+  "limit": 1000
+}
+```
+
 Rows without a label or a prediction cannot be scored, so the query drops them. If the result has 1000 rows, the matrix may be partial: do not call it the entire dataset and do not compute accuracy or recall from it. The `create_visualization` query is capped at 2,048 characters, so for more than about 6 classes chart only the largest classes and say the chart is partial.
 
 Then call `platform.core.create_visualization` with those counts written into the `query` below. Omit `time_range`. Pass `target.type` `custom_content` and `target.removeAllQueries` true, so the chart draws the labels and counts you computed instead of a generic heatmap. Render `<render_attachment id="{attachment_id}" version="{version}" />`.
