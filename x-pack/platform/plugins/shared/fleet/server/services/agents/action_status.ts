@@ -332,7 +332,8 @@ async function getActions(
 }
 
 export async function getCancelledActions(
-  esClient: ElasticsearchClient
+  esClient: ElasticsearchClient,
+  { since }: { since?: string } = {}
 ): Promise<Array<{ actionId: string; timestamp?: string }>> {
   const res = await esClient.search<FleetServerAgentAction>({
     index: AGENT_ACTIONS_INDEX,
@@ -346,6 +347,8 @@ export async function getCancelledActions(
               type: 'CANCEL',
             },
           },
+          // The target is in an unindexed field, so a cancel can only be narrowed by when it was made.
+          ...(since ? [{ range: { '@timestamp': { gte: since } } }] : []),
         ],
       },
     },

@@ -305,6 +305,7 @@ describe('uninstall', () => {
           kuery: 'status:online',
           startTime: expect.any(String),
           expiration: expect.any(String),
+          createdAt: expect.any(String),
           total: 10001,
           spaceId: 'default',
         }),

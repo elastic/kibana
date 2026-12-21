@@ -65,6 +65,8 @@ export async function uninstallBatch(
     startTime: string;
     expiration: string;
     actionId?: string;
+    /** When the action was requested: only cancels made after it can apply to it. */
+    createdAt?: string;
     total?: number;
     spaceId?: string;
     /** Set by the async runner: batches run after the request, so they re-check cancellation and fail on lost results. */
@@ -78,7 +80,7 @@ export async function uninstallBatch(
   // A batch picked up after the action was cancelled must not publish more UNINSTALL documents:
   // the cancel only covered the documents written before it.
   if (options.isAsyncRun) {
-    const cancelledActions = await getCancelledActions(esClient);
+    const cancelledActions = await getCancelledActions(esClient, { since: options.createdAt });
     if (cancelledActions.some((cancelled) => cancelled.actionId === actionId)) {
       appContextService
         .getLogger()
@@ -141,7 +143,7 @@ export async function uninstallBatch(
     esClient,
     actionId,
     errors,
-    'uninstall not supported'
+    'agents not eligible for uninstall'
   );
   // The async runner moves its checkpoint past this batch, so a result that did not land would
   // leave the action short of its total for good. Failing sends the batch round again.

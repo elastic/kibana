@@ -12,6 +12,7 @@ import { EuiText, EuiPanel, EuiHealth, EuiFlexGroup, EuiFlexItem } from '@elasti
 import type { ActionStatus } from '../../../../../types';
 
 import { isScheduledAction } from './agent_activity_helper';
+import { getPendingUninstallAgents } from './helpers';
 import { UpgradeInProgressActivityItem } from './upgrade_in_progress_activity_item';
 import { UnenrollInProgressActivityItem } from './unenroll_in_progress_activity_item';
 import { UninstallInProgressActivityItem } from './uninstall_in_progress_activity_item';
@@ -77,8 +78,13 @@ export const ActivitySection: React.FunctionComponent<{
           );
         }
         // Same grace-period rule as UNENROLL: only a scheduled (future start_time) uninstall is
-        // pending and cancellable.
-        if (currentAction.type === 'UNINSTALL' && isScheduledAction(currentAction)) {
+        // pending and cancellable. One that skipped every agent has nothing to cancel, so it is
+        // shown like any other action, with its errors.
+        if (
+          currentAction.type === 'UNINSTALL' &&
+          isScheduledAction(currentAction) &&
+          getPendingUninstallAgents(currentAction) > 0
+        ) {
           return (
             <UninstallInProgressActivityItem
               action={currentAction}

@@ -13,7 +13,7 @@ import { FormattedMessage } from '@kbn/i18n-react';
 
 import type { ActionStatus } from '../../../../../types';
 
-import { formattedTime } from './helpers';
+import { formattedTime, getPendingUninstallAgents } from './helpers';
 
 import { ViewAgentsButton } from './view_agents_button';
 
@@ -35,11 +35,7 @@ export const UninstallInProgressActivityItem: React.FunctionComponent<{
     }
   }, [action, abortUninstall]);
 
-  // Agents that failed the eligibility checks are counted as actioned but are never scheduled.
-  const pendingAgents = Math.max(
-    action.nbAgentsActioned - action.nbAgentsAck - action.nbAgentsFailed,
-    0
-  );
+  const pendingAgents = getPendingUninstallAgents(action);
   const skippedErrors = action.latestErrors ?? [];
 
   return (
@@ -108,7 +104,8 @@ export const UninstallInProgressActivityItem: React.FunctionComponent<{
             text={
               <FormattedMessage
                 id="xpack.fleet.agentActivityFlyout.uninstallGracePeriodWarningBody"
-                defaultMessage="After this point, the uninstall cannot be cancelled and the agent is removed from its host."
+                defaultMessage="After this point, you can't cancel the uninstall and {nbAgents, plural, one {the agent is} other {the agents are}} removed from {nbAgents, plural, one {its host} other {their hosts}}."
+                values={{ nbAgents: pendingAgents }}
               />
             }
           />

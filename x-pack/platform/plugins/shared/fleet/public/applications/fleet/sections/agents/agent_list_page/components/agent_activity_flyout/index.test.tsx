@@ -839,6 +839,25 @@ describe('AgentActivityFlyout', () => {
       );
     });
 
+    it('should show an uninstall that skipped every agent as a regular action, not a cancellable one', () => {
+      mockStatus({
+        ...uninstallAction,
+        nbAgentsActioned: 2,
+        nbAgentsFailed: 2,
+        latestErrors: [
+          {
+            agentId: 'a1',
+            error: 'Agent a1 does not support the uninstall action.',
+            timestamp: '',
+          },
+        ],
+      });
+      const result = testRenderer.render(component());
+
+      expect(result.queryByTestId('abortUninstallBtn')).not.toBeInTheDocument();
+      expect(result.queryByTestId('uninstallPendingTitle')).not.toBeInTheDocument();
+    });
+
     it('should not offer cancel once the grace period has passed', () => {
       mockStatus({ ...uninstallAction, startTime: '2022-09-15T10:00:00.000Z' });
       const result = testRenderer.render(component());

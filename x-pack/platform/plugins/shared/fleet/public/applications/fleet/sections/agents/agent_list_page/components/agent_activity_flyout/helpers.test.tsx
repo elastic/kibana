@@ -7,7 +7,21 @@
 
 import { SCHEDULED_UNENROLL_ACTION_ID_PREFIX } from '../../../../../../../../common/constants';
 
-import { getAction } from './helpers';
+import { getAction, getPendingUninstallAgents } from './helpers';
+
+describe('getPendingUninstallAgents', () => {
+  it('excludes acknowledged and skipped agents', () => {
+    expect(
+      getPendingUninstallAgents({ nbAgentsActioned: 5, nbAgentsAck: 1, nbAgentsFailed: 2 })
+    ).toBe(2);
+  });
+
+  it('never goes below zero', () => {
+    expect(
+      getPendingUninstallAgents({ nbAgentsActioned: 1, nbAgentsAck: 1, nbAgentsFailed: 1 })
+    ).toBe(0);
+  });
+});
 
 describe('getAction', () => {
   it('describes an unenrollment scheduled by the automatic task', () => {

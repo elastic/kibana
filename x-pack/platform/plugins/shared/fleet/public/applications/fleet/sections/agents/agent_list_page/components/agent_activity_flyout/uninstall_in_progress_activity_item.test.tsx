@@ -106,6 +106,20 @@ describe('UninstallInProgressActivityItem', () => {
     expect(result.getByTestId('uninstallGracePeriodWarning')).toBeInTheDocument();
   });
 
+  it('words the grace period warning for one agent', () => {
+    const result = renderComponent({ ...baseAction, nbAgentsActioned: 1 });
+    expect(result.getByTestId('uninstallGracePeriodWarning').textContent).toContain(
+      "you can't cancel the uninstall and the agent is removed from its host"
+    );
+  });
+
+  it('words the grace period warning for several agents', () => {
+    const result = renderComponent(baseAction);
+    expect(result.getByTestId('uninstallGracePeriodWarning').textContent).toContain(
+      "you can't cancel the uninstall and the agents are removed from their hosts"
+    );
+  });
+
   it('calls abortUninstall when the cancel button is clicked', async () => {
     const abortUninstall = jest.fn().mockResolvedValue(undefined);
     const result = renderComponent(baseAction, abortUninstall);

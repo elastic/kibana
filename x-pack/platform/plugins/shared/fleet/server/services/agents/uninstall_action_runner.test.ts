@@ -246,6 +246,19 @@ describe('uninstallBatch', () => {
       expect(mockCreateErrorActionResults).not.toHaveBeenCalled();
     });
 
+    it('only looks for cancels made since the action was requested', async () => {
+      jest.useFakeTimers().setSystemTime(new Date('2026-10-30T17:00:00.000Z'));
+
+      await uninstallBatch(esClient, soClient, [makeAgent('a1')], {
+        ...asyncOptions,
+        createdAt: '2026-10-30T16:59:00.000Z',
+      });
+
+      expect(mockGetCancelledActions).toHaveBeenCalledWith(esClient, {
+        since: '2026-10-30T16:59:00.000Z',
+      });
+    });
+
     it('still publishes when only another action was cancelled', async () => {
       mockGetCancelledActions.mockResolvedValue([{ actionId: 'other-action' }]);
       jest.useFakeTimers().setSystemTime(new Date('2026-10-30T17:00:00.000Z'));
@@ -281,7 +294,7 @@ describe('uninstallBatch', () => {
         esClient,
         'bulk-action',
         expect.objectContaining({ a1: expect.any(Error), a2: expect.any(Error) }),
-        'uninstall not supported'
+        'agents not eligible for uninstall'
       );
       const errors = mockCreateErrorActionResults.mock.calls[0][2];
       expect(errors.a1.message).toContain('was not scheduled');

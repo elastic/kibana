@@ -9,7 +9,13 @@ import type { ElasticsearchClient } from '@kbn/core/server';
 
 import type { ActionStatusOptions } from '../../types';
 
-import { getPage, getPerPage, hasRolloutPeriodPassed, getActionStatuses } from './action_status';
+import {
+  getPage,
+  getPerPage,
+  hasRolloutPeriodPassed,
+  getActionStatuses,
+  getCancelledActions,
+} from './action_status';
 
 // Needed by getActionStatuses → getActions → addNamespaceFilteringToQuery
 jest.mock('../spaces/query_namespaces_filtering', () => ({
@@ -420,5 +426,39 @@ describe('getActionStatuses version specific policy actions', () => {
 
     expect(actions.map((action) => action.actionId).sort()).toEqual(['A', 'D']);
     expect(getActionsSearches(esClient).map((request) => request.from)).toEqual([0]);
+  });
+});
+
+describe('getCancelledActions', () => {
+  const makeSearchClient = () =>
+    ({
+      search: jest.fn().mockResolvedValue({
+        hits: {
+          hits: [{ _source: { data: { target_id: 'action-1' }, '@timestamp': '2026-12-01' } }],
+        },
+      }),
+    }) as any;
+
+  it('reads every CANCEL action by default', async () => {
+    const esClient = makeSearchClient();
+
+    await expect(getCancelledActions(esClient)).resolves.toEqual([
+      { actionId: 'action-1', timestamp: '2026-12-01' },
+    ]);
+
+    expect(esClient.search.mock.calls[0][0].query.bool.filter).toEqual([
+      { term: { type: 'CANCEL' } },
+    ]);
+  });
+
+  it('only reads CANCEL actions made since the given time', async () => {
+    const esClient = makeSearchClient();
+
+    await getCancelledActions(esClient, { since: '2026-12-01T00:00:00.000Z' });
+
+    expect(esClient.search.mock.calls[0][0].query.bool.filter).toEqual([
+      { term: { type: 'CANCEL' } },
+      { range: { '@timestamp': { gte: '2026-12-01T00:00:00.000Z' } } },
+    ]);
   });
 });

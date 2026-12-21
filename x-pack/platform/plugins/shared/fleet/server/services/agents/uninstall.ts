@@ -151,6 +151,7 @@ export async function bulkUninstallAgents(
     {
       ...options,
       ...timing,
+      createdAt: new Date().toISOString(),
       batchSize,
       total,
       spaceId: currentSpaceId,
