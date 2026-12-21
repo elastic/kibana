@@ -647,6 +647,10 @@ export const ConnectorIconsMap: Map<
     lazy(() => import(/* webpackChunkName: "connectorIconnetskope" */ './specs/netskope/icon')),
   ],
   [
+    '.mimecast',
+    lazy(() => import(/* webpackChunkName: "connectorIconMimecast" */ './specs/mimecast/icon')),
+  ],
+  [
     '.supabase',
     lazy(() => import(/* webpackChunkName: "connectorIconSupabase" */ './specs/supabase/icon')),
   ],
@@ -662,5 +666,9 @@ export const ConnectorIconsMap: Map<
           /* webpackChunkName: "connectorIconciscosecureaccess" */ './specs/cisco_secure_access/icon'
         )
     ),
+  ],
+  [
+    '.cloudflare',
+    lazy(() => import(/* webpackChunkName: "connectorIconCloudflare" */ './specs/cloudflare/icon')),
   ],
 ]);

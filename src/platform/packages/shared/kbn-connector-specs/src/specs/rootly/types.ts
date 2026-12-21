@@ -386,3 +386,97 @@ export const RootlyResolveAlertInputSchema = lazySchema(() =>
   })
 );
 export type RootlyResolveAlertInput = z.infer<typeof RootlyResolveAlertInputSchema>;
+
+// Notification target types the alert source's `/notify/{type}/{id}` path takes. Rootly's Alert
+// model also accepts chat channels, but their type names (`Integrations::...`) can't be sent as a
+// path segment, so they are left out.
+export const ROOTLY_NOTIFICATION_TARGET_TYPES = [
+  'Service',
+  'Group',
+  'EscalationPolicy',
+  'User',
+  'Functionality',
+  'CatalogEntity',
+] as const;
+// Rootly resource IDs are UUIDs, or integers for users.
+const NOTIFICATION_TARGET_ID_PATTERN = /^[A-Za-z0-9-]+$/;
+const MAX_DEDUP_KEY_LENGTH = 255;
+const MAX_URL_LENGTH = 2048;
+const MAX_KIBANA_FIELD_LENGTH = 255;
+
+export const RootlySendAlertEventInputSchema = lazySchema(() =>
+  z.object({
+    event: z
+      .enum(['trigger', 'resolve'])
+      .default('trigger')
+      .describe(
+        'Whether the Kibana alert fired ("trigger") or recovered ("resolve"). A "resolve" closes the open Rootly alert with the same dedupKey.'
+      ),
+    dedupKey: z
+      .string()
+      .trim()
+      .min(1)
+      .max(MAX_DEDUP_KEY_LENGTH)
+      .describe(
+        'Key Rootly uses to group repeat events into one alert and to find it again on "resolve". Use the Kibana alert UUID (kibana.alert.uuid), e.g. "3f2a1b4c-5d6e-4f70-8a9b-0c1d2e3f4a5b".'
+      ),
+    title: z
+      .string()
+      .max(MAX_TITLE_LENGTH)
+      .optional()
+      .describe(
+        'Alert summary shown to on-call, e.g. the rule name. Rootly uses "Alert from Kibana" when omitted.'
+      ),
+    description: z
+      .string()
+      .max(MAX_TEXT_LENGTH)
+      .optional()
+      .describe('Longer alert details, such as the rule reason.'),
+    url: z
+      .union([z.url({ protocol: /^https?$/ }).max(MAX_URL_LENGTH), z.literal('')])
+      .optional()
+      .describe(
+        'Link back to the alert in Kibana. An empty string is accepted and left out, because a rule may have no URL.'
+      ),
+    urgency: z
+      .string()
+      .max(MAX_ID_LENGTH)
+      .optional()
+      .describe(
+        'Name of a Rootly alert urgency, matched exactly, e.g. "High". The alert source default applies when omitted or unmatched.'
+      ),
+    labels: labelsSchema
+      .optional()
+      .describe('Key/value labels added to the Rootly alert, e.g. {"service": "checkout"}.'),
+    notificationTarget: z
+      .object({
+        type: z
+          .enum(ROOTLY_NOTIFICATION_TARGET_TYPES)
+          .describe(
+            'Kind of Rootly resource to page: Service, Group (a team), EscalationPolicy, User, Functionality or CatalogEntity.'
+          ),
+        id: z
+          .string()
+          .min(1)
+          .max(MAX_ID_LENGTH)
+          .regex(NOTIFICATION_TARGET_ID_PATTERN)
+          .describe('ID of the Rootly resource to page, e.g. a service UUID.'),
+      })
+      .optional()
+      .describe(
+        "Page this Rootly resource directly. When omitted, the alert source's alert routes decide who is paged."
+      ),
+    kibana: z
+      .object({
+        ruleId: z.string().max(MAX_KIBANA_FIELD_LENGTH).optional().describe('Kibana rule ID.'),
+        ruleName: z.string().max(MAX_KIBANA_FIELD_LENGTH).optional().describe('Kibana rule name.'),
+        alertId: z.string().max(MAX_KIBANA_FIELD_LENGTH).optional().describe('Kibana alert ID.'),
+        spaceId: z.string().max(MAX_KIBANA_FIELD_LENGTH).optional().describe('Kibana space ID.'),
+      })
+      .optional()
+      .describe(
+        'Kibana context stored on the Rootly alert payload, for routing rules and display.'
+      ),
+  })
+);
+export type RootlySendAlertEventInput = z.infer<typeof RootlySendAlertEventInputSchema>;

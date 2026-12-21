@@ -1,0 +1,66 @@
+{
+  "description": "Which expected answer an evaluator sees for a scope and turn. `example` names an entry in examples.json.",
+  "cases": [
+    {
+      "description": "final turn uses the turn's own entry when it has one",
+      "example": "sessions_then_question",
+      "scope": "final_turn",
+      "turn_id": "q1",
+      "expected": "Ana"
+    },
+    {
+      "description": "final turn falls back to output.expected",
+      "example": "single_conversation",
+      "scope": "final_turn",
+      "turn_id": "t3",
+      "expected": "Elasticsearch is a search engine made by Elastic and is available under open licenses."
+    },
+    {
+      "description": "conversation uses output.expected",
+      "example": "sessions_then_question",
+      "scope": "conversation",
+      "expected": "Ana works on checkout."
+    },
+    {
+      "description": "per turn uses the turn's own entry",
+      "example": "single_conversation",
+      "scope": "turn",
+      "turn_id": "t2",
+      "expected": "Elastic."
+    },
+    {
+      "description": "per turn without an entry gets null",
+      "example": "single_conversation",
+      "scope": "turn",
+      "turn_id": "t3",
+      "expected": null
+    },
+    {
+      "description": "summed uses the turn's own entry",
+      "example": "single_conversation",
+      "scope": "summed",
+      "turn_id": "t1",
+      "expected": "A distributed search and analytics engine."
+    },
+    {
+      "description": "an output without multi-turn fields is passed as is to the final turn",
+      "example": "legacy_output",
+      "scope": "final_turn",
+      "turn_id": "t2",
+      "expected": { "criteria": ["Creates the rule after confirmation"] }
+    },
+    {
+      "description": "an output without multi-turn fields is passed as is to the conversation",
+      "example": "legacy_output",
+      "scope": "conversation",
+      "expected": { "criteria": ["Creates the rule after confirmation"] }
+    },
+    {
+      "description": "an output without multi-turn fields gives per-turn evaluators null",
+      "example": "legacy_output",
+      "scope": "turn",
+      "turn_id": "t1",
+      "expected": null
+    }
+  ]
+}

@@ -1,4 +1,5 @@
 post:
+  x-space-isolated: false
   summary: Create a service annotation
   description: Create a new annotation for a specific service.
   operationId: createAnnotation

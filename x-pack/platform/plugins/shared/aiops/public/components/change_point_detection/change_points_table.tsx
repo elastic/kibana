@@ -386,6 +386,7 @@ export const MiniChartPreview: FC<ChartComponentProps> = ({
 }) => {
   const {
     lens: { EmbeddableComponent },
+    searchSessionId,
   } = useAiopsAppContext();
 
   const { bucketInterval } = useChangePointDetectionContext();
@@ -426,6 +427,7 @@ export const MiniChartPreview: FC<ChartComponentProps> = ({
         id={`mini_changePointChart_${annotation.group ? annotation.group.value : annotation.label}`}
         style={{ height: 80 }}
         timeRange={timeRange}
+        searchSessionId={searchSessionId}
         noPadding
         query={query}
         filters={filters}

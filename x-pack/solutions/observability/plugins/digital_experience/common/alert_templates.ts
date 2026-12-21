@@ -18,7 +18,7 @@ import {
   type CreateRuleData,
   type RuleResponse,
 } from '@kbn/alerting-v2-schemas';
-import { ENVIRONMENT_ALL_VALUE, TELEMETRY_SDK_LANGUAGE } from '@kbn/apm-types';
+import { ENVIRONMENT_ALL_VALUE } from '@kbn/apm-types';
 import { addSpaceIdToPath } from '@kbn/core-spaces-common';
 import { escapeStringValue } from '@kbn/esql-utils';
 import { encode } from '@kbn/rison';
@@ -41,26 +41,18 @@ import {
   mobileFiltersParam,
   type MobileFilters,
 } from './mobile/mobile_filters';
-import {
-  FREEZE_KINDS,
-  MOBILE_FIELDS,
-  MOBILE_OS_NAMES,
-  OS_NAMES_BY_PLATFORM,
-} from './mobile/fields';
+import { FREEZE_KINDS, MOBILE_FIELDS, OS_NAMES_BY_PLATFORM } from './mobile/fields';
+import { isMobileDocument } from './mobile/selector';
 import {
   JAVASCRIPT_EXCEPTION_SOURCE,
   JAVASCRIPT_EXCEPTION_SUFFIX,
 } from './mobile/crash_fingerprint';
 import {
-  BROWSER_SDK_LANGUAGE,
   CRASH_EVENTS,
-  ELASTIC_DISTRO_NAME,
   ENVIRONMENT_FIELDS,
   EVENT_EXCEPTION,
   EVENT_NAVIGATION,
   EVENT_NAVIGATION_TIMING,
-  MOBILE_SDK_NAMES,
-  MOBILE_SDK_NAME_BY_PLATFORM,
   OTEL_LOGS_INDEX,
   OTEL_TELEMETRY_LOGS_INDEX,
   OTEL_TRACES_INDEX,
@@ -82,6 +74,11 @@ import {
   esqlPageLoadConditions,
 } from './overview_filters_esql';
 import { encodeOverviewFilters, readOverviewFilters } from './overview_filters_param';
+import {
+  RELEASE_REGRESSION_DEFAULTS,
+  releaseMetricLabel,
+  releaseRegressionQuery,
+} from './release_regression';
 import {
   ALERT_GROUP_BY_FIELDS,
   ALERT_TEMPLATE_IDS,
@@ -124,6 +121,8 @@ export const getAlertTemplateDefaults = (
   options?: { vital?: AlertWebVital; freezeKind?: MobileFreezeKind }
 ): AlertTemplateDefaults => {
   switch (templateId) {
+    case 'release_regression':
+      return RELEASE_REGRESSION_DEFAULTS;
     case 'web_vital': {
       const vital = options?.vital ?? 'lcp';
       return {
@@ -308,17 +307,8 @@ export const mobileDocumentConditions = ({
   osName?: string;
   release?: string;
 }): string[] => {
-  const hasMobileSdk = `${MOBILE_FIELDS.sdkName} IN (${esqlStringList(MOBILE_SDK_NAMES)})`;
-  const isElasticMobile = `(${MOBILE_FIELDS.distroName} == ${escapeStringValue(
-    ELASTIC_DISTRO_NAME
-  )} AND ${MOBILE_FIELDS.osName} IN (${esqlStringList(MOBILE_OS_NAMES)}))`;
-  const isNotBrowser = `COALESCE(${TELEMETRY_SDK_LANGUAGE}, "") != ${escapeStringValue(
-    BROWSER_SDK_LANGUAGE
-  )}`;
-
   const conditions: string[] = [
-    `(${hasMobileSdk} OR ${isElasticMobile})`,
-    isNotBrowser,
+    printed(isMobileDocument()),
     `${MOBILE_FIELDS.serviceName} == ${escapeStringValue(serviceName)}`,
   ];
   const envCondition = esqlEnvironmentCondition(environment, ENVIRONMENT_FIELDS);
@@ -335,9 +325,7 @@ export const mobileDocumentConditions = ({
 };
 
 export const mobileAndroidCondition = (): string =>
-  `(${MOBILE_FIELDS.osName} IN (${esqlStringList(
-    OS_NAMES_BY_PLATFORM.android
-  )}) OR ${MOBILE_FIELDS.sdkName} == ${escapeStringValue(MOBILE_SDK_NAME_BY_PLATFORM.android)})`;
+  `(${MOBILE_FIELDS.osName} IN (${esqlStringList(OS_NAMES_BY_PLATFORM.android)}))`;
 
 export const mobileNormalizedSessionExpr = (): string =>
   `TO_LOWER(CASE(${MOBILE_FIELDS.sessionId} != "", ${MOBILE_FIELDS.sessionId}, null))`;
@@ -549,7 +537,8 @@ const mobileFiltersWithGroupReleaseExpr = (filters: MobileFilters): string => {
 const buildViewUrlEsqlExpr = (
   baseViewUrl: string,
   groupBy: readonly AlertGroupByField[],
-  isMobile: boolean
+  isMobile: boolean,
+  rangeStart = '?_tstart'
 ): string => {
   const queryIndex = baseViewUrl.indexOf('?');
   const baseQuery = queryIndex === -1 ? {} : qs.parse(baseViewUrl.slice(queryIndex + 1));
@@ -567,7 +556,7 @@ const buildViewUrlEsqlExpr = (
     : baseViewUrl;
   const parts: string[] = [
     escapeStringValue(`${viewUrl}${viewUrl.includes('?') ? '&' : '?'}rangeFrom=`),
-    'TO_STRING(?_tstart)',
+    `TO_STRING(${rangeStart})`,
     escapeStringValue('&rangeTo='),
     'TO_STRING(?_tend)',
   ];
@@ -602,6 +591,8 @@ const defaultRuleName = (
   resolved: { vital?: AlertWebVital; metric?: TrafficDropMetric; freezeKind?: MobileFreezeKind }
 ): string => {
   switch (input.templateId) {
+    case 'release_regression':
+      return `${releaseMetricLabel(input.metric)} release regression — ${input.serviceName}`;
     case 'web_vital':
       return `${(resolved.vital ?? 'lcp').toUpperCase()} p75 — ${input.serviceName}`;
     case 'js_error_rate':
@@ -684,8 +675,9 @@ export const buildAlertRuleData = (
       ? input.threshold
       : defaults.threshold;
   const minSamples = normalizeMinSamples(input.minSamples, defaults.minSamples);
-  const every = input.every ?? defaults.every;
-  const lookback = input.lookback ?? defaults.lookback;
+  const isRegression = input.templateId === 'release_regression';
+  const every = isRegression ? defaults.every : (input.every ?? defaults.every);
+  const lookback = isRegression ? defaults.lookback : (input.lookback ?? defaults.lookback);
   const groupBy = normalizeGroupBy(input.groupBy);
   const maxGroups = clampMaxGroups(input.maxGroups);
   const viewUrl = buildAlertViewUrl(input, options);
@@ -713,7 +705,27 @@ export const buildAlertRuleData = (
 
   const groupSuffix = formatGroupSuffix(groupBy, input.templateId === 'error_group_spike');
 
-  if (input.templateId === 'web_vital') {
+  if (isRegression) {
+    const label = releaseMetricLabel(input.metric);
+    baseQuery = releaseRegressionQuery(input, {
+      threshold,
+      version: browserVersionExpr(),
+      environment: environmentExpr(),
+      viewUrl: buildViewUrlEsqlExpr(
+        viewUrl,
+        ['environment'],
+        false,
+        'TO_DATETIME(?_tend) - 24 hours'
+      ),
+    });
+    groupingFields = ['application', 'environment', 'current_version', 'previous_version'];
+    breachSegment = `WHERE value >= threshold | SORT value DESC | LIMIT ${DEFAULT_ALERT_MAX_GROUPS}`;
+    noData = { strategy: noDataStrategy.keep_last };
+    description = `${label} increased by at least ${Number((threshold * 100).toFixed(6))}% compared with the previous release (min ${defaults.minSamples} recorded sessions per version)`;
+    const unit = input.metric === 'lcp' || input.metric === 'inp' ? ' ms' : '';
+    const precision = unit ? 1 : 6;
+    reasonTemplate = `${label} on {{data.application}} ({{data.environment}}) rose {{data.change_pct}}% from {{data.previous_value | round: ${precision}}}${unit} ({{data.previous_version}}, {{data.previous_sessions}} sessions) to {{data.current_value | round: ${precision}}}${unit} ({{data.current_version}}, {{data.current_sessions}} sessions) — {{data.view_url}}`;
+  } else if (input.templateId === 'web_vital') {
     const resolvedVital = vital ?? 'lcp';
     const filters = input.filters ?? {};
     const lines = [

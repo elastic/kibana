@@ -7,7 +7,7 @@ actions:
     description: >-
       The kubernetes_gke auth type exchanges the service account key for a Google access token
       at https://oauth2.googleapis.com/token and sends it as the bearer token. The Kubernetes
-      spec doesn't describe that exchange, so this declares the token URL the mock answers.
+      spec doesn't describe that exchange, so this declares the token URL the emulator answers.
     update:
       GoogleServiceAccountToken:
         type: oauth2

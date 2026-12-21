@@ -1061,6 +1061,25 @@ describe('WorkflowCrudService', () => {
       );
     });
 
+    it.each(['owner', 'initiator'] as const)(
+      'refuses settings.run_as: %s without writing a document',
+      async (runAs) => {
+        const { deps, client } = makeDeps();
+        client.search.mockResolvedValue({ hits: { hits: [] } });
+        const service = new WorkflowCrudService(deps);
+
+        await expect(
+          service.createWorkflow(
+            { yaml: `${validYaml}\nsettings:\n  run_as: ${runAs}` },
+            'default',
+            request
+          )
+        ).rejects.toThrow(workflowPrepare.getRunAsModeUnavailableMessage(runAs));
+        expect(client.index).not.toHaveBeenCalled();
+        expect(client.bulk).not.toHaveBeenCalled();
+      }
+    );
+
     it('indexes a new workflow and returns the resulting DTO', async () => {
       const { deps, client } = makeDeps();
       // No existing workflow for the generated id.
@@ -1536,6 +1555,28 @@ describe('WorkflowCrudService', () => {
 
       expect(result).toEqual({ created: [], failed: [] });
       expect(client.bulk).not.toHaveBeenCalled();
+    });
+
+    it('fails an item with settings.run_as: owner and writes nothing for it', async () => {
+      const { deps, client } = makeDeps();
+      client.search.mockResolvedValue({ hits: { hits: [] } });
+      const service = new WorkflowCrudService(deps);
+
+      const result = await service.bulkCreateWorkflows(
+        [{ id: 'reserved', yaml: `${validYaml('Reserved')}\nsettings:\n  run_as: owner` }],
+        'default',
+        request
+      );
+
+      expect(result.created).toEqual([]);
+      expect(result.failed).toEqual([
+        expect.objectContaining({
+          id: 'reserved',
+          error: workflowPrepare.getRunAsModeUnavailableMessage('owner'),
+        }),
+      ]);
+      expect(client.bulk).not.toHaveBeenCalled();
+      expect(client.index).not.toHaveBeenCalled();
     });
 
     it.each([false, true])(
@@ -2651,6 +2692,40 @@ describe('WorkflowCrudService', () => {
       expect(client.index).not.toHaveBeenCalled();
     });
 
+    it('refuses YAML with settings.run_as: initiator and keeps the stored version', async () => {
+      const { deps, client } = makeDeps();
+      const stored = makeSource({ name: 'Before', yaml: 'name: Before', valid: true });
+      client.search.mockResolvedValue({
+        hits: { hits: [{ _id: 'wf-1', _source: stored, _seq_no: 5, _primary_term: 1 }] },
+      });
+      const service = new WorkflowCrudService(deps);
+
+      await expect(
+        service.updateWorkflow(
+          'wf-1',
+          {
+            yaml: [
+              'name: After',
+              'settings:',
+              '  run_as: initiator',
+              'triggers:',
+              '  - type: manual',
+              'steps:',
+              '  - name: log',
+              '    type: console',
+              '    with:',
+              '      message: hi',
+            ].join('\n'),
+          },
+          'default',
+          request,
+          { isManaged: false }
+        )
+      ).rejects.toThrow(workflowPrepare.getRunAsModeUnavailableMessage('initiator'));
+      expect(client.index).not.toHaveBeenCalled();
+      expect(client.bulk).not.toHaveBeenCalled();
+    });
+
     it('patches fields and indexes the merged document', async () => {
       const { deps, client } = makeDeps();
       client.search.mockResolvedValue({
@@ -3367,6 +3442,30 @@ describe('WorkflowCrudService', () => {
 
       expect(definition).toMatchObject({ name: 'Parsed Workflow', enabled: false });
       jest.restoreAllMocks();
+    });
+
+    it('previews a draft with settings.run_as: owner, so the save impact check reaches the save that refuses it', async () => {
+      const service = new WorkflowCrudService(makeDeps().deps);
+
+      const definition = await service.getDefinitionToStore(
+        [
+          'name: Nightly triage',
+          'settings:',
+          '  run_as: owner',
+          'triggers:',
+          '  - type: manual',
+          'steps:',
+          '  - name: log',
+          '    type: console',
+          '    with:',
+          '      message: hi',
+        ].join('\n'),
+        { id: 'wf-1', enabled: true, managed: false },
+        'default',
+        request
+      );
+
+      expect(definition).toMatchObject({ settings: { run_as: 'owner' } });
     });
 
     it('field-only enabled toggle syncs definition.enabled in the persisted document', async () => {
@@ -5454,12 +5553,12 @@ describe('managed orphan cleanup without a request', () => {
   });
 });
 
-describe('workflow page lifecycle', () => {
-  const pageYaml = [
-    'name: Page Workflow',
+describe('workflow form lifecycle', () => {
+  const formYaml = [
+    'name: Form Workflow',
     'enabled: true',
     'triggers:',
-    '  - type: page',
+    '  - type: form',
     '    title: Report',
     'steps:',
     '  - name: step-one',
@@ -5504,92 +5603,92 @@ describe('workflow page lifecycle', () => {
     return stored;
   };
 
-  const pageTriggerDefinition = {
-    triggers: [{ type: 'page', title: 'Report' }],
+  const formTriggerDefinition = {
+    triggers: [{ type: 'form', title: 'Report' }],
     steps: [],
   } as unknown as WorkflowProperties['definition'];
-  const noPageYaml = pageYaml.replace('  - type: page\n    title: Report', '  - type: manual');
+  const noFormYaml = formYaml.replace('  - type: form\n    title: Report', '  - type: manual');
 
   const setup = (depsOverrides: Partial<WorkflowCrudDeps> = {}) => {
-    const pagesService = {
-      syncWorkflowPages: jest.fn().mockResolvedValue(undefined),
-      retireRemovedPages: jest.fn().mockResolvedValue(undefined),
-      unpublishWorkflowPages: jest.fn().mockResolvedValue(undefined),
-      retireWorkflowPages: jest.fn().mockResolvedValue(undefined),
+    const formsService = {
+      syncWorkflowForms: jest.fn().mockResolvedValue(undefined),
+      retireRemovedForms: jest.fn().mockResolvedValue(undefined),
+      unpublishWorkflowForms: jest.fn().mockResolvedValue(undefined),
+      retireWorkflowForms: jest.fn().mockResolvedValue(undefined),
     };
     const { deps, client } = makeDeps(undefined, {
-      pagesSystemClient: pagesService as unknown as WorkflowCrudDeps['pagesSystemClient'],
+      formsSystemClient: formsService as unknown as WorkflowCrudDeps['formsSystemClient'],
       ...depsOverrides,
     });
     return {
       service: new WorkflowCrudService(deps),
       client,
       deps,
-      pagesService,
+      formsService,
       request: httpServerMock.createKibanaRequest(),
     };
   };
 
-  it('syncs the pages after a create', async () => {
-    const { service, client, pagesService, request } = setup();
+  it('syncs the forms after a create', async () => {
+    const { service, client, formsService, request } = setup();
     storeWrites(client);
 
-    const { id } = await service.createWorkflow({ yaml: pageYaml }, 'default', request);
+    const { id } = await service.createWorkflow({ yaml: formYaml }, 'default', request);
 
-    expect(pagesService.syncWorkflowPages).toHaveBeenCalledWith({
+    expect(formsService.syncWorkflowForms).toHaveBeenCalledWith({
       workflowId: id,
       workflowCreatedAt: expect.any(String),
       spaceId: 'default',
       definition: expect.objectContaining({
-        triggers: [expect.objectContaining({ type: 'page' })],
+        triggers: [expect.objectContaining({ type: 'form' })],
       }),
       valid: true,
       request,
     });
   });
 
-  it('keeps the created workflow when the page sync fails', async () => {
-    const { service, client, deps, pagesService, request } = setup();
+  it('keeps the created workflow when the form sync fails', async () => {
+    const { service, client, deps, formsService, request } = setup();
     storeWrites(client);
-    pagesService.syncWorkflowPages.mockRejectedValue(new Error('boom'));
+    formsService.syncWorkflowForms.mockRejectedValue(new Error('boom'));
 
-    await expect(service.createWorkflow({ yaml: pageYaml }, 'default', request)).resolves.toEqual(
-      expect.objectContaining({ name: 'Page Workflow' })
+    await expect(service.createWorkflow({ yaml: formYaml }, 'default', request)).resolves.toEqual(
+      expect.objectContaining({ name: 'Form Workflow' })
     );
     expect(deps.logger.error).toHaveBeenCalled();
   });
 
   it('syncs from the stored workflow when a newer save replaced the written one', async () => {
-    const { service, client, pagesService, request } = setup();
+    const { service, client, formsService, request } = setup();
     const stored = storeWrites(client);
     client.index.mockImplementation(async ({ id, document }) => {
       stored.set(id, { ...document, definition: { ...document.definition, triggers: [] } });
       return { result: 'created', _seq_no: 1, _primary_term: 1 };
     });
 
-    await service.createWorkflow({ yaml: pageYaml }, 'default', request);
+    await service.createWorkflow({ yaml: formYaml }, 'default', request);
 
-    expect(pagesService.syncWorkflowPages).toHaveBeenCalledWith(
+    expect(formsService.syncWorkflowForms).toHaveBeenCalledWith(
       expect.objectContaining({ definition: expect.objectContaining({ triggers: [] }) })
     );
   });
 
-  it('skips the page sync when the workflow is gone by then', async () => {
-    const { service, client, deps, pagesService, request } = setup();
+  it('skips the form sync when the workflow is gone by then', async () => {
+    const { service, client, deps, formsService, request } = setup();
     client.search.mockResolvedValue({
       timed_out: false,
       _shards: { failed: 0 },
       hits: { hits: [] },
     });
 
-    await service.createWorkflow({ yaml: pageYaml }, 'default', request);
+    await service.createWorkflow({ yaml: formYaml }, 'default', request);
 
-    expect(pagesService.syncWorkflowPages).not.toHaveBeenCalled();
+    expect(formsService.syncWorkflowForms).not.toHaveBeenCalled();
     expect(deps.logger.error).not.toHaveBeenCalled();
   });
 
   it('reads the workflows of a bulk write in one search', async () => {
-    const { service, client, pagesService, request } = setup();
+    const { service, client, formsService, request } = setup();
     client.bulk.mockResolvedValue({
       items: [
         { create: { _id: 'first', status: 201 } },
@@ -5600,23 +5699,23 @@ describe('workflow page lifecycle', () => {
 
     await service.bulkCreateWorkflows(
       [
-        { id: 'first', yaml: pageYaml },
-        { id: 'second', yaml: pageYaml },
+        { id: 'first', yaml: formYaml },
+        { id: 'second', yaml: formYaml },
       ],
       'default',
       request
     );
     const [written] = client.bulk.mock.invocationCallOrder;
-    const [firstSync] = pagesService.syncWorkflowPages.mock.invocationCallOrder;
+    const [firstSync] = formsService.syncWorkflowForms.mock.invocationCallOrder;
 
-    expect(pagesService.syncWorkflowPages).toHaveBeenCalledTimes(2);
+    expect(formsService.syncWorkflowForms).toHaveBeenCalledTimes(2);
     expect(
       client.search.mock.invocationCallOrder.filter((order) => order > written && order < firstSync)
     ).toHaveLength(1);
   });
 
-  it('syncs the pages after an update, with the stored created_at', async () => {
-    const { service, client, pagesService, request } = setup();
+  it('syncs the forms after an update, with the stored created_at', async () => {
+    const { service, client, formsService, request } = setup();
     client.search.mockResolvedValue({
       timed_out: false,
       _shards: { failed: 0 },
@@ -5624,7 +5723,7 @@ describe('workflow page lifecycle', () => {
         hits: [
           occSearchHit('wf-1', {
             created_at: '2024-01-01T00:00:00.000Z',
-            definition: pageTriggerDefinition,
+            definition: formTriggerDefinition,
           }),
         ],
       },
@@ -5634,7 +5733,7 @@ describe('workflow page lifecycle', () => {
       isManaged: false,
     });
 
-    expect(pagesService.syncWorkflowPages).toHaveBeenCalledWith(
+    expect(formsService.syncWorkflowForms).toHaveBeenCalledWith(
       expect.objectContaining({
         workflowId: 'wf-1',
         workflowCreatedAt: '2024-01-01T00:00:00.000Z',
@@ -5644,9 +5743,9 @@ describe('workflow page lifecycle', () => {
   });
 
   it.each([false, true])(
-    'syncs the pages of every bulk-written workflow (overwrite=%s)',
+    'syncs the forms of every bulk-written workflow (overwrite=%s)',
     async (overwrite) => {
-      const { service, client, pagesService, request } = setup();
+      const { service, client, formsService, request } = setup();
       client.bulk.mockResolvedValue({ items: [{ create: { _id: 'new-workflow', status: 201 } }] });
       const stored = storeWrites(client);
       if (overwrite) {
@@ -5655,20 +5754,20 @@ describe('workflow page lifecycle', () => {
 
       await service.bulkCreateWorkflows(
         [
-          { id: 'new-workflow', yaml: pageYaml },
-          ...(overwrite ? [{ id: 'existing', yaml: pageYaml }] : []),
+          { id: 'new-workflow', yaml: formYaml },
+          ...(overwrite ? [{ id: 'existing', yaml: formYaml }] : []),
         ],
         'default',
         request,
         { overwrite }
       );
 
-      expect(pagesService.syncWorkflowPages).toHaveBeenCalledWith(
+      expect(formsService.syncWorkflowForms).toHaveBeenCalledWith(
         expect.objectContaining({ workflowId: 'new-workflow', spaceId: 'default' })
       );
       if (overwrite) {
-        // An import over a workflow keeps its created_at, so its page keeps its secret.
-        expect(pagesService.syncWorkflowPages).toHaveBeenCalledWith(
+        // An import over a workflow keeps its created_at, so its form keeps its secret.
+        expect(formsService.syncWorkflowForms).toHaveBeenCalledWith(
           expect.objectContaining({
             workflowId: 'existing',
             workflowCreatedAt: '2024-01-01T00:00:00.000Z',
@@ -5678,72 +5777,72 @@ describe('workflow page lifecycle', () => {
     }
   );
 
-  describe('retires dropped pages before the write', () => {
+  describe('retires dropped forms before the write', () => {
     const storeLive = (client: ReturnType<typeof makeStorageClient>, overrides = {}) => {
       const stored = storeWrites(client);
       stored.set(
         'wf-1',
-        makeSource({ yaml: pageYaml, definition: pageTriggerDefinition, ...overrides })
+        makeSource({ yaml: formYaml, definition: formTriggerDefinition, ...overrides })
       );
       return stored;
     };
 
-    it('retires the pages a valid save drops, before the write', async () => {
-      const { service, client, pagesService, request } = setup();
+    it('retires the forms a valid save drops, before the write', async () => {
+      const { service, client, formsService, request } = setup();
       storeLive(client);
 
-      await service.updateWorkflow('wf-1', { yaml: noPageYaml }, 'default', request, {
+      await service.updateWorkflow('wf-1', { yaml: noFormYaml }, 'default', request, {
         isManaged: false,
       });
 
-      expect(pagesService.retireRemovedPages).toHaveBeenCalledWith({
+      expect(formsService.retireRemovedForms).toHaveBeenCalledWith({
         workflowId: 'wf-1',
         spaceId: 'default',
         definition: expect.objectContaining({ triggers: [{ type: 'manual' }] }),
         request,
       });
-      expect(pagesService.retireRemovedPages.mock.invocationCallOrder[0]).toBeLessThan(
+      expect(formsService.retireRemovedForms.mock.invocationCallOrder[0]).toBeLessThan(
         client.index.mock.invocationCallOrder[0]
       );
     });
 
     it('fails the save and writes nothing when the retire fails', async () => {
-      const { service, client, pagesService, request } = setup();
+      const { service, client, formsService, request } = setup();
       storeLive(client);
-      pagesService.retireRemovedPages.mockRejectedValue(new Error('retire failed'));
+      formsService.retireRemovedForms.mockRejectedValue(new Error('retire failed'));
 
       await expect(
-        service.updateWorkflow('wf-1', { yaml: noPageYaml }, 'default', request, {
+        service.updateWorkflow('wf-1', { yaml: noFormYaml }, 'default', request, {
           isManaged: false,
         })
       ).rejects.toThrow('retire failed');
       expect(client.index).not.toHaveBeenCalled();
     });
 
-    it('unpublishes the pages on an invalid save, before the write, and retires none', async () => {
-      const { service, client, pagesService, request } = setup();
+    it('unpublishes the forms on an invalid save, before the write, and retires none', async () => {
+      const { service, client, formsService, request } = setup();
       storeLive(client);
 
       await service.updateWorkflow('wf-1', { yaml: 'triggers: [' }, 'default', request, {
         isManaged: false,
       });
 
-      expect(pagesService.unpublishWorkflowPages).toHaveBeenCalledWith({
+      expect(formsService.unpublishWorkflowForms).toHaveBeenCalledWith({
         workflowId: 'wf-1',
         spaceId: 'default',
         request,
       });
-      expect(pagesService.unpublishWorkflowPages.mock.invocationCallOrder[0]).toBeLessThan(
+      expect(formsService.unpublishWorkflowForms.mock.invocationCallOrder[0]).toBeLessThan(
         client.index.mock.invocationCallOrder[0]
       );
-      expect(pagesService.retireRemovedPages).not.toHaveBeenCalled();
-      expect(pagesService.retireWorkflowPages).not.toHaveBeenCalled();
+      expect(formsService.retireRemovedForms).not.toHaveBeenCalled();
+      expect(formsService.retireWorkflowForms).not.toHaveBeenCalled();
     });
 
     it('fails an invalid save and writes nothing when the unpublish fails', async () => {
-      const { service, client, pagesService, request } = setup();
+      const { service, client, formsService, request } = setup();
       storeLive(client);
-      pagesService.unpublishWorkflowPages.mockRejectedValue(new Error('unpublish failed'));
+      formsService.unpublishWorkflowForms.mockRejectedValue(new Error('unpublish failed'));
 
       await expect(
         service.updateWorkflow('wf-1', { yaml: 'triggers: [' }, 'default', request, {
@@ -5753,90 +5852,90 @@ describe('workflow page lifecycle', () => {
       expect(client.index).not.toHaveBeenCalled();
     });
 
-    it('skips the page store when an invalid workflow is saved invalid again', async () => {
-      const { service, client, pagesService, request } = setup();
+    it('skips the form store when an invalid workflow is saved invalid again', async () => {
+      const { service, client, formsService, request } = setup();
       storeLive(client, { definition: null, valid: false });
 
       await service.updateWorkflow('wf-1', { yaml: 'triggers: [' }, 'default', request, {
         isManaged: false,
       });
 
-      expect(pagesService.unpublishWorkflowPages).not.toHaveBeenCalled();
+      expect(formsService.unpublishWorkflowForms).not.toHaveBeenCalled();
     });
 
     it('retires nothing for a user who cannot edit the workflow', async () => {
       const core = coreMock.createStart();
       core.userProfile.getCurrentProfileId.mockResolvedValue('outsider');
-      const { service, client, pagesService, request } = setup({ getCoreStart: () => core });
+      const { service, client, formsService, request } = setup({ getCoreStart: () => core });
       storeLive(client, {
         owner_id: 'owner',
         access_control: { access_mode: 'private', entries: [] },
       });
 
       await expect(
-        service.updateWorkflow('wf-1', { yaml: noPageYaml }, 'default', request, {
+        service.updateWorkflow('wf-1', { yaml: noFormYaml }, 'default', request, {
           isManaged: false,
         })
       ).rejects.toThrow('You do not have access to this workflow.');
-      expect(pagesService.retireRemovedPages).not.toHaveBeenCalled();
+      expect(formsService.retireRemovedForms).not.toHaveBeenCalled();
     });
 
-    it('retires the dropped pages when an import overwrites a live workflow', async () => {
-      const { service, client, pagesService, request } = setup();
+    it('retires the dropped forms when an import overwrites a live workflow', async () => {
+      const { service, client, formsService, request } = setup();
       storeLive(client);
 
-      await service.bulkCreateWorkflows([{ id: 'wf-1', yaml: noPageYaml }], 'default', request, {
+      await service.bulkCreateWorkflows([{ id: 'wf-1', yaml: noFormYaml }], 'default', request, {
         overwrite: true,
       });
 
-      expect(pagesService.retireRemovedPages).toHaveBeenCalledWith(
+      expect(formsService.retireRemovedForms).toHaveBeenCalledWith(
         expect.objectContaining({ workflowId: 'wf-1', spaceId: 'default' })
       );
-      expect(pagesService.retireWorkflowPages).not.toHaveBeenCalled();
+      expect(formsService.retireWorkflowForms).not.toHaveBeenCalled();
     });
 
-    it('skips the page work when neither definition has a page trigger', async () => {
-      const { service, client, pagesService, request } = setup();
-      storeLive(client, { yaml: noPageYaml, definition: null });
+    it('skips the form work when neither definition has a form trigger', async () => {
+      const { service, client, formsService, request } = setup();
+      storeLive(client, { yaml: noFormYaml, definition: null });
 
-      await service.updateWorkflow('wf-1', { yaml: noPageYaml }, 'default', request, {
+      await service.updateWorkflow('wf-1', { yaml: noFormYaml }, 'default', request, {
         isManaged: false,
       });
 
-      expect(pagesService.retireRemovedPages).not.toHaveBeenCalled();
-      expect(pagesService.syncWorkflowPages).not.toHaveBeenCalled();
+      expect(formsService.retireRemovedForms).not.toHaveBeenCalled();
+      expect(formsService.syncWorkflowForms).not.toHaveBeenCalled();
     });
 
-    it('retires the pages kept by an invalid stored workflow', async () => {
-      const { service, client, pagesService, request } = setup();
+    it('retires the forms kept by an invalid stored workflow', async () => {
+      const { service, client, formsService, request } = setup();
       storeLive(client, { definition: null, valid: false });
 
-      await service.updateWorkflow('wf-1', { yaml: noPageYaml }, 'default', request, {
+      await service.updateWorkflow('wf-1', { yaml: noFormYaml }, 'default', request, {
         isManaged: false,
       });
 
-      expect(pagesService.retireRemovedPages).toHaveBeenCalled();
+      expect(formsService.retireRemovedForms).toHaveBeenCalled();
     });
 
     it.each([
       ['a tags update', { tags: ['t'] }],
       ['a disable', { enabled: false }],
-    ])('skips the page store on %s, which keeps every page', async (_, update) => {
-      const { service, client, pagesService, request } = setup();
+    ])('skips the form store on %s, which keeps every form', async (_, update) => {
+      const { service, client, formsService, request } = setup();
       storeLive(client);
-      pagesService.retireRemovedPages.mockRejectedValue(new Error('page store down'));
+      formsService.retireRemovedForms.mockRejectedValue(new Error('form store down'));
 
       await service.updateWorkflow('wf-1', update as any, 'default', request, { isManaged: false });
 
       expect(client.index).toHaveBeenCalled();
-      expect(pagesService.retireRemovedPages).not.toHaveBeenCalled();
-      expect(pagesService.retireWorkflowPages).not.toHaveBeenCalled();
+      expect(formsService.retireRemovedForms).not.toHaveBeenCalled();
+      expect(formsService.retireWorkflowForms).not.toHaveBeenCalled();
     });
 
-    it('disables a page workflow while the page store is down', async () => {
-      const { service, client, pagesService } = setup();
+    it('disables a form workflow while the form store is down', async () => {
+      const { service, client, formsService } = setup();
       storeLive(client);
-      pagesService.retireRemovedPages.mockRejectedValue(new Error('page store down'));
+      formsService.retireRemovedForms.mockRejectedValue(new Error('form store down'));
 
       await service.disableWorkflow('wf-1', 'default');
 
@@ -5858,71 +5957,71 @@ describe('workflow page lifecycle', () => {
       jest.spyOn(core.elasticsearch.client, 'asScoped').mockReturnValue(scoped);
       const bindings = securityServiceMock.createStart().serviceAccounts;
       bindings.isEnabled.mockReturnValue(true);
-      const { service, client, pagesService, request } = setup({
+      const { service, client, formsService, request } = setup({
         getCoreStart: () => core,
         getServiceAccountBindings: () => bindings,
       });
       storeLive(client, {
         definition: {
-          ...pageTriggerDefinition,
+          ...formTriggerDefinition,
           settings: { run_as: 'account-a' },
         } as WorkflowProperties['definition'],
       });
 
       await expect(
-        service.updateWorkflow('wf-1', { yaml: noPageYaml }, 'default', request, {
+        service.updateWorkflow('wf-1', { yaml: noFormYaml }, 'default', request, {
           isManaged: false,
         })
       ).rejects.toThrow('manage_security');
-      expect(pagesService.retireRemovedPages).not.toHaveBeenCalled();
+      expect(formsService.retireRemovedForms).not.toHaveBeenCalled();
       expect(client.index).not.toHaveBeenCalled();
     });
 
-    it('retires the pages in the old space when an import moves a workflow', async () => {
-      const { service, client, pagesService, request } = setup();
+    it('retires the forms in the old space when an import moves a workflow', async () => {
+      const { service, client, formsService, request } = setup();
       storeLive(client, { spaceId: 'space-a' });
 
-      await service.bulkCreateWorkflows([{ id: 'wf-1', yaml: noPageYaml }], 'default', request, {
+      await service.bulkCreateWorkflows([{ id: 'wf-1', yaml: noFormYaml }], 'default', request, {
         overwrite: true,
       });
 
-      expect(pagesService.retireWorkflowPages).toHaveBeenCalledWith({
+      expect(formsService.retireWorkflowForms).toHaveBeenCalledWith({
         workflowIds: ['wf-1'],
         spaceId: 'space-a',
         reason: 'workflow_moved',
         request,
       });
-      expect(pagesService.retireWorkflowPages.mock.invocationCallOrder[0]).toBeLessThan(
+      expect(formsService.retireWorkflowForms.mock.invocationCallOrder[0]).toBeLessThan(
         client.index.mock.invocationCallOrder[0]
       );
     });
 
-    it('retires every old page when an import revives a soft-deleted workflow', async () => {
-      const { service, client, pagesService, request } = setup();
+    it('retires every old form when an import revives a soft-deleted workflow', async () => {
+      const { service, client, formsService, request } = setup();
       storeLive(client, { enabled: false, deleted_at: new Date() });
 
-      await service.bulkCreateWorkflows([{ id: 'wf-1', yaml: pageYaml }], 'default', request, {
+      await service.bulkCreateWorkflows([{ id: 'wf-1', yaml: formYaml }], 'default', request, {
         overwrite: true,
       });
 
-      expect(pagesService.retireWorkflowPages).toHaveBeenCalledWith({
+      expect(formsService.retireWorkflowForms).toHaveBeenCalledWith({
         workflowIds: ['wf-1'],
         spaceId: 'default',
         reason: 'workflow_revived',
         request,
       });
-      expect(pagesService.retireWorkflowPages.mock.invocationCallOrder[0]).toBeLessThan(
+      expect(formsService.retireWorkflowForms.mock.invocationCallOrder[0]).toBeLessThan(
         client.index.mock.invocationCallOrder[0]
       );
     });
 
     it('fails the import of a soft-deleted workflow and writes nothing when the retire fails', async () => {
-      const { service, client, pagesService, request } = setup();
+      const { service, client, formsService, request } = setup();
       storeLive(client, { enabled: false, deleted_at: new Date() });
-      pagesService.retireWorkflowPages.mockRejectedValue(new Error('retire failed'));
+      formsService.retireWorkflowForms.mockRejectedValue(new Error('retire failed'));
 
       const { failed } = await service.bulkCreateWorkflows(
-        [{ id: 'wf-1', yaml: pageYaml }],
+        [{ id: 'wf-1', yaml: formYaml }],
         'default',
         request,
         { overwrite: true }
@@ -5933,15 +6032,15 @@ describe('workflow page lifecycle', () => {
     });
   });
 
-  it('retires the pages of a deleted workflow', async () => {
-    const { service, client, pagesService, request } = setup();
+  it('retires the forms of a deleted workflow', async () => {
+    const { service, client, formsService, request } = setup();
     client.search.mockResolvedValue({
       hits: { hits: [occSearchHit('gone', { enabled: false, deleted_at: new Date() })] },
     });
 
     await service.deleteWorkflows(['gone'], 'default', {}, request);
 
-    expect(pagesService.retireWorkflowPages).toHaveBeenCalledWith({
+    expect(formsService.retireWorkflowForms).toHaveBeenCalledWith({
       workflowIds: ['gone'],
       spaceId: 'default',
       reason: 'workflow_deleted',
@@ -5950,11 +6049,11 @@ describe('workflow page lifecycle', () => {
   });
 
   it('retires nothing when no workflow was deleted', async () => {
-    const { service, client, pagesService, request } = setup();
+    const { service, client, formsService, request } = setup();
     client.search.mockResolvedValue({ hits: { hits: [] } });
 
     await service.deleteWorkflows(['unknown'], 'default', {}, request);
 
-    expect(pagesService.retireWorkflowPages).not.toHaveBeenCalled();
+    expect(formsService.retireWorkflowForms).not.toHaveBeenCalled();
   });
 });
