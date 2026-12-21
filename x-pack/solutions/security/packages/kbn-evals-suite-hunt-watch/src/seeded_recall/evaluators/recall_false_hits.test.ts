@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { Evaluator } from '@kbn/evals';
+import type { EvaluationResult, Evaluator } from '@kbn/evals';
 import {
   createFalseHitRateEvaluator,
   createSeededHitRecallTier1Evaluator,
@@ -63,7 +63,7 @@ const metadata = {
 const eval_ = async (
   e: Evaluator<HuntExample, HuntRunRecord>,
   rec: HuntRunRecord
-): Promise<{ score?: number | null; label?: string }> =>
+): Promise<EvaluationResult> =>
   // The evaluators under test read only labels and the id buckets, so the
   // per-cell fields (report_class, phase, controls) are left out.
   e.evaluate({
