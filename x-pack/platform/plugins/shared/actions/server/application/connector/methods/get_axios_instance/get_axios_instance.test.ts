@@ -19,7 +19,9 @@ import {
   httpServerMock,
   elasticsearchServiceMock,
   savedObjectsClientMock,
+  securityServiceMock,
 } from '@kbn/core/server/mocks';
+import type { StoredAcl } from '@kbn/ols';
 import { auditLoggerMock } from '@kbn/security-plugin/server/audit/mocks';
 import { usageCountersServiceMock } from '@kbn/usage-collection-plugin/server/usage_counters/usage_counters_service.mock';
 import { actionExecutorMock } from '../../../../lib/action_executor.mock';
@@ -445,6 +447,135 @@ describe('getAxiosInstance()', () => {
       ).rejects.toMatchInlineSnapshot(
         `[Error: Unable to get axios instance for .validate-secrets. This function is exclusive for workflows-only connectors.]`
       );
+    });
+  });
+
+  describe('object-level security', () => {
+    const acl: StoredAcl = {
+      version: [1],
+      owner: { type: ['user'], id: ['u_owner'] },
+      general: { access: ['edit'] },
+      entries: [],
+    };
+    const restrictedConnector: SavedObject & { acl: StoredAcl } = {
+      id: defaultConnectorId,
+      type: 'action',
+      references: [],
+      attributes: { actionTypeId: defaultConnectorTypeId, name: '1', config: {} },
+      acl,
+    };
+    const securityService = securityServiceMock.createStart();
+    const scopedOls = securityServiceMock.createScopedOls();
+    const ols = securityServiceMock.createOls();
+
+    beforeEach(() => {
+      ols.asScoped.mockReturnValue(scopedOls);
+      securityService.authz.ols = ols;
+      actionsClient = new ActionsClient({
+        logger,
+        actionTypeRegistry,
+        authTypeRegistry,
+        unsecuredSavedObjectsClient,
+        scopedClusterClient,
+        kibanaIndices,
+        inMemoryConnectors,
+        actionExecutor,
+        bulkExecutionEnqueuer,
+        request,
+        authorization: authorization as unknown as ActionsAuthorization,
+        auditLogger,
+        usageCounter: mockUsageCounter,
+        connectorTokenClient,
+        getEventLogClient,
+        encryptedSavedObjectsClient,
+        isESOCanEncrypt,
+        getAxiosInstanceWithAuth,
+        securityService,
+      });
+    });
+
+    afterEach(() => {
+      securityService.authz.ols = null;
+    });
+
+    it('decides execute with the stored ACL after the feature privilege check', async () => {
+      const callOrder: string[] = [];
+      authorization.ensureAuthorized.mockImplementation(async () => {
+        callOrder.push('privilege');
+      });
+      scopedOls.authorizeObjectAccess.mockImplementation(async () => {
+        callOrder.push('ols');
+        return new Map([[defaultConnectorId, { status: 'allowed' as const }]]);
+      });
+      unsecuredSavedObjectsClient.get.mockResolvedValueOnce(restrictedConnector);
+
+      await actionsClient.getAxiosInstance(defaultConnectorId);
+
+      expect(callOrder).toEqual(['privilege', 'ols']);
+      expect(scopedOls.authorizeObjectAccess).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'action',
+          operation: 'execute',
+          objects: [{ id: defaultConnectorId, acl }],
+        })
+      );
+      expect(getAxiosInstanceWithAuth).toHaveBeenCalled();
+    });
+
+    it('decrypts nothing when the caller cannot execute the connector', async () => {
+      scopedOls.authorizeObjectAccess.mockResolvedValue(
+        new Map([[defaultConnectorId, { status: 'forbidden' as const, operation: 'execute' }]])
+      );
+      unsecuredSavedObjectsClient.get.mockResolvedValueOnce(restrictedConnector);
+
+      await expect(actionsClient.getAxiosInstance(defaultConnectorId)).rejects.toMatchObject({
+        output: { statusCode: 403 },
+      });
+
+      expect(encryptedSavedObjectsClient.getDecryptedAsInternalUser).not.toHaveBeenCalled();
+      expect(getAxiosInstanceWithAuth).not.toHaveBeenCalled();
+    });
+
+    it('reports a hidden connector as missing and decrypts nothing', async () => {
+      scopedOls.authorizeObjectAccess.mockResolvedValue(
+        new Map([[defaultConnectorId, { status: 'not_found' as const }]])
+      );
+      unsecuredSavedObjectsClient.get.mockResolvedValueOnce(restrictedConnector);
+
+      await expect(actionsClient.getAxiosInstance(defaultConnectorId)).rejects.toMatchObject({
+        output: { statusCode: 404 },
+      });
+
+      expect(encryptedSavedObjectsClient.getDecryptedAsInternalUser).not.toHaveBeenCalled();
+    });
+
+    it('makes no OLS call for a preconfigured connector', async () => {
+      actionTypeRegistry.register(
+        getConnectorType({
+          id: inMemoryConnectorTypeId,
+          supportedFeatureIds: ['workflows'],
+          validate: {
+            config: { schema: z.object({}) },
+            secrets: { schema: z.object({ foobar: z.boolean() }) },
+          },
+          executor: undefined,
+        })
+      );
+
+      await actionsClient.getAxiosInstance(inMemoryConnectorId);
+
+      expect(ols.asScoped).not.toHaveBeenCalled();
+      expect(getAxiosInstanceWithAuth).toHaveBeenCalled();
+    });
+
+    it('makes no OLS call while object-level security is disabled', async () => {
+      securityService.authz.ols = null;
+      unsecuredSavedObjectsClient.get.mockResolvedValueOnce(restrictedConnector);
+
+      await actionsClient.getAxiosInstance(defaultConnectorId);
+
+      expect(ols.asScoped).not.toHaveBeenCalled();
+      expect(getAxiosInstanceWithAuth).toHaveBeenCalled();
     });
   });
 });

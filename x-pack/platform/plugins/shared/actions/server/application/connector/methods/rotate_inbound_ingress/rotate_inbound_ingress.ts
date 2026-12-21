@@ -12,6 +12,7 @@ import { i18n } from '@kbn/i18n';
 
 import type { RawAction } from '../../../../types';
 import { resolveInboundEventsSpaceId } from '../../../../inbound/resolve_inbound_events_space_id';
+import { ensureConnectorOperation } from '../../../../lib/connector_access';
 import { mintIngressCredential } from '../../../../inbound/ingress_credential';
 import { hasInboundEventIdentityAttributes } from '../../../../inbound/event_identity/encode_api_key';
 import type { RotateInboundIngressParams, RotateInboundIngressResult } from './types';
@@ -27,6 +28,13 @@ export async function rotateInboundIngress({
     'action',
     id,
     spaceId !== DEFAULT_SPACE_ID ? { namespace: spaceId } : {}
+  );
+
+  // This read is a system read, which applies no object-level security. Decide before the result
+  // is used, and in the space that the connector was read from.
+  await ensureConnectorOperation(
+    { ...context, spaceId },
+    { connector: rawAction, operation: 'edit' }
   );
 
   const actionTypeId = rawAction.attributes.actionTypeId;

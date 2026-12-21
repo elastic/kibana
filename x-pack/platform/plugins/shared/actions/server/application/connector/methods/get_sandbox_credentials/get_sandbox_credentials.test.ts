@@ -21,7 +21,9 @@ import {
   httpServerMock,
   elasticsearchServiceMock,
   savedObjectsClientMock,
+  securityServiceMock,
 } from '@kbn/core/server/mocks';
+import type { StoredAcl } from '@kbn/ols';
 import { auditLoggerMock } from '@kbn/security-plugin/server/audit/mocks';
 import { usageCountersServiceMock } from '@kbn/usage-collection-plugin/server/usage_counters/usage_counters_service.mock';
 import { actionExecutorMock } from '../../../../lib/action_executor.mock';
@@ -875,6 +877,78 @@ describe('getSandboxCredentials()', () => {
       expect(result.headers.Authorization).toBe('Bearer oauth-access-token');
       expect(JSON.stringify(result)).not.toContain('oauth-client-secret');
       expect(JSON.stringify(result)).not.toContain('oauth-refresh-token');
+    });
+  });
+
+  describe('object-level security', () => {
+    const acl: StoredAcl = {
+      version: [1],
+      owner: { type: ['user'], id: ['u_owner'] },
+      general: { access: ['edit'] },
+      entries: [],
+    };
+    const restrictedConnector: SavedObject & { acl: StoredAcl } = {
+      id: defaultConnectorId,
+      type: ACTION_SAVED_OBJECT_TYPE,
+      references: [],
+      attributes: {
+        actionTypeId: defaultConnectorTypeId,
+        name: '1',
+        config: { apiUrl: 'https://example.com' },
+      },
+      acl,
+    };
+    const securityService = securityServiceMock.createStart();
+    const scopedOls = securityServiceMock.createScopedOls();
+    const ols = securityServiceMock.createOls();
+
+    beforeEach(() => {
+      ols.asScoped.mockReturnValue(scopedOls);
+      securityService.authz.ols = ols;
+      actionsClient = createClient({ securityService });
+      unsecuredSavedObjectsClient.get.mockResolvedValueOnce(restrictedConnector);
+    });
+
+    afterEach(() => {
+      securityService.authz.ols = null;
+    });
+
+    it('returns credentials after deciding execute with the stored ACL', async () => {
+      scopedOls.authorizeObjectAccess.mockResolvedValue(
+        new Map([[defaultConnectorId, { status: 'allowed' as const }]])
+      );
+
+      const result = await actionsClient.getSandboxCredentials({ id: defaultConnectorId });
+
+      expect(scopedOls.authorizeObjectAccess).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'action',
+          operation: 'execute',
+          objects: [{ id: defaultConnectorId, acl }],
+        })
+      );
+      expect(result.headers).toEqual({ Authorization: basicAuthorization });
+    });
+
+    it('decrypts nothing when the caller cannot execute the connector', async () => {
+      scopedOls.authorizeObjectAccess.mockResolvedValue(
+        new Map([[defaultConnectorId, { status: 'forbidden' as const, operation: 'execute' }]])
+      );
+
+      await expect(
+        actionsClient.getSandboxCredentials({ id: defaultConnectorId })
+      ).rejects.toMatchObject({ output: { statusCode: 403 } });
+
+      expect(encryptedSavedObjectsClient.getDecryptedAsInternalUser).not.toHaveBeenCalled();
+    });
+
+    it('makes no OLS call while object-level security is disabled', async () => {
+      securityService.authz.ols = null;
+
+      const result = await actionsClient.getSandboxCredentials({ id: defaultConnectorId });
+
+      expect(ols.asScoped).not.toHaveBeenCalled();
+      expect(result.connectorId).toBe(defaultConnectorId);
     });
   });
 });
