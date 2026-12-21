@@ -4,12 +4,12 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
-import { createSampleRouteError } from './fixture_unit_preview_client';
-import { isSessionStopping, toSampleFailure } from './sample_failure';
+import { createPreviewRouteError } from './fixture_unit_preview_client';
+import { isSessionStopping, toPreviewFailure } from './preview_failure';
 
-describe('toSampleFailure', () => {
+describe('toPreviewFailure', () => {
   it('reads the diagnostics of a draft that does not compile', () => {
-    const error = createSampleRouteError(400, 'the draft does not compile.', {
+    const error = createPreviewRouteError(400, 'the draft does not compile.', {
       valid: false,
       diagnostics: [
         { severity: 'error', code: 'E101', message: 'bad statement', path: '/processors/1' },
@@ -19,7 +19,7 @@ describe('toSampleFailure', () => {
       ],
     });
 
-    expect(toSampleFailure(error)).toEqual({
+    expect(toPreviewFailure(error)).toEqual({
       kind: 'rejectedDraft',
       diagnostics: [
         { code: 'E101', message: 'bad statement', path: '/processors/1' },
@@ -29,20 +29,20 @@ describe('toSampleFailure', () => {
   });
 
   it('reads the detail of a request the service refused, and not the message', () => {
-    const error = createSampleRouteError(400, 'the service answered 400.', {
+    const error = createPreviewRouteError(400, 'the service answered 400.', {
       detail: 'node main does not carry the signal traces',
     });
 
-    expect(toSampleFailure(error)).toEqual({
+    expect(toPreviewFailure(error)).toEqual({
       kind: 'refused',
       detail: 'node main does not carry the signal traces',
     });
   });
 
   it('reads the message of a request that the checks of Kibana refused', () => {
-    const error = createSampleRouteError(400, 'unit must be an object');
+    const error = createPreviewRouteError(400, 'unit must be an object');
 
-    expect(toSampleFailure(error)).toEqual({ kind: 'refused', detail: 'unit must be an object' });
+    expect(toPreviewFailure(error)).toEqual({ kind: 'refused', detail: 'unit must be an object' });
   });
 
   it.each([
@@ -53,29 +53,31 @@ describe('toSampleFailure', () => {
     [501, 'notAvailable'],
     [503, 'notConfigured'],
   ])('maps a %i to %s', (status, kind) => {
-    expect(toSampleFailure(createSampleRouteError(status, 'message', { detail: 'why' }))).toEqual({
-      kind,
-    });
+    expect(toPreviewFailure(createPreviewRouteError(status, 'message', { detail: 'why' }))).toEqual(
+      {
+        kind,
+      }
+    );
   });
 
   it('maps a 502 to failed, with the detail of the service', () => {
-    const error = createSampleRouteError(502, 'the service answered 500.', { detail: 'timeout' });
+    const error = createPreviewRouteError(502, 'the service answered 500.', { detail: 'timeout' });
 
-    expect(toSampleFailure(error)).toEqual({ kind: 'failed', detail: 'timeout' });
+    expect(toPreviewFailure(error)).toEqual({ kind: 'failed', detail: 'timeout' });
   });
 
   it('maps any other status and any other error to failed', () => {
     expect(
-      toSampleFailure(createSampleRouteError(500, 'An internal server error occurred'))
+      toPreviewFailure(createPreviewRouteError(500, 'An internal server error occurred'))
     ).toEqual({ kind: 'failed' });
-    expect(toSampleFailure(new Error('Network down'))).toEqual({ kind: 'failed' });
-    expect(toSampleFailure('broken')).toEqual({ kind: 'failed' });
+    expect(toPreviewFailure(new Error('Network down'))).toEqual({ kind: 'failed' });
+    expect(toPreviewFailure('broken')).toEqual({ kind: 'failed' });
   });
 
   it('recognises an aborted request', () => {
     const error = new DOMException('The request was aborted', 'AbortError');
 
-    expect(toSampleFailure(error)).toEqual({ kind: 'aborted' });
+    expect(toPreviewFailure(error)).toEqual({ kind: 'aborted' });
   });
 });
 
