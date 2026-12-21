@@ -5,22 +5,60 @@
  * 2.0.
  */
 
-import { chunk } from 'lodash';
+import type { SavedObjectsBulkCreateObject } from '@kbn/core/server';
+import { isSavedObjectErrorResult } from '@kbn/core-saved-objects-server';
 import { transformError } from '@kbn/securitysolution-es-utils';
 import type { FrameworkRequest } from '../../../framework';
 import type { BulkCreateAlertNotesResponse, Note } from '../../../../../common/api/timeline';
-import { createNote } from './saved_object';
+import type { SavedObjectNoteWithoutExternalRefs } from '../../../../../common/types/timeline/note/saved_object';
+import { noteSavedObjectType } from '../../saved_object_mappings/notes';
+import { noteFieldsMigrator } from './field_migrator';
+import { convertSavedObjectToSavedNote, pickSavedNote, toNoteSavedObject } from './saved_object';
+import {
+  findDocumentsAtUnassignedNotesLimit,
+  tooManyUnassignedNotesError,
+} from './count_unassigned_notes';
 
-const CONCURRENT_NOTE_CREATES = 100;
+const MAX_NOTES_PER_BULK_CREATE = 1000;
+// Well under Elasticsearch's http.max_content_length (100 MB by default): one note can be 60,000 multi-byte characters.
+const MAX_BYTES_PER_BULK_CREATE = 10 * 1024 * 1024;
 
 export interface CreatedAlertNotes {
   created: Note[];
   errors: BulkCreateAlertNotesResponse['errors'];
 }
 
+interface PendingNote {
+  alertId: string;
+  object: SavedObjectsBulkCreateObject<SavedObjectNoteWithoutExternalRefs>;
+  bytes: number;
+}
+
+const batchPendingNotes = (notes: readonly PendingNote[]): PendingNote[][] => {
+  const batches: PendingNote[][] = [];
+  let batch: PendingNote[] = [];
+  let batchBytes = 0;
+  for (const note of notes) {
+    const isFull =
+      batch.length === MAX_NOTES_PER_BULK_CREATE ||
+      (batch.length > 0 && batchBytes + note.bytes > MAX_BYTES_PER_BULK_CREATE);
+    if (isFull) {
+      batches.push(batch);
+      batch = [];
+      batchBytes = 0;
+    }
+    batch.push(note);
+    batchBytes += note.bytes;
+  }
+  if (batch.length > 0) {
+    batches.push(batch);
+  }
+  return batches;
+};
+
 /**
  * Creates one independent note per alert and collects per-alert failures instead of throwing.
- * Takes one note per alert, because concurrent creates on one alert can pass its note limit.
+ * Takes one note per alert, because the note limit is checked once per alert before creating.
  */
 export const bulkCreateAlertNotes = async ({
   request,
@@ -30,26 +68,74 @@ export const bulkCreateAlertNotes = async ({
   noteByAlertId: ReadonlyMap<string, string>;
 }): Promise<CreatedAlertNotes> => {
   const result: CreatedAlertNotes = { created: [], errors: [] };
+  const reportErrors = (alertIds: readonly string[], error: Error) => {
+    const { message, statusCode } = transformError(error);
+    for (const alertId of alertIds) {
+      result.errors.push({ alert_id: alertId, message, status_code: statusCode });
+    }
+  };
 
-  for (const batch of chunk([...noteByAlertId], CONCURRENT_NOTE_CREATES)) {
-    const settled = await Promise.allSettled(
-      batch.map(([alertId, note]) =>
-        createNote({
-          request,
-          noteId: null,
-          note: { eventId: alertId, note, timelineId: '' },
-        })
-      )
-    );
+  const {
+    savedObjects: { client: savedObjectsClient },
+  } = await request.context.core;
+  const alertIds = [...noteByAlertId.keys()];
 
-    settled.forEach((outcome, index) => {
-      if (outcome.status === 'fulfilled') {
-        result.created.push(outcome.value.note);
-        return;
-      }
-      const { message, statusCode } = transformError(outcome.reason);
-      result.errors.push({ alert_id: batch[index][0], message, status_code: statusCode });
+  let alertIdsAtLimit: Set<string>;
+  try {
+    alertIdsAtLimit = await findDocumentsAtUnassignedNotesLimit(savedObjectsClient, alertIds);
+  } catch (error) {
+    reportErrors(alertIds, error);
+    return result;
+  }
+  reportErrors(
+    alertIds.filter((alertId) => alertIdsAtLimit.has(alertId)),
+    tooManyUnassignedNotesError()
+  );
+
+  const pendingNotes = [...noteByAlertId]
+    .filter(([alertId]) => !alertIdsAtLimit.has(alertId))
+    .map(([alertId, note]): PendingNote => {
+      const object = {
+        type: noteSavedObjectType,
+        ...toNoteSavedObject(
+          pickSavedNote(null, { eventId: alertId, note, timelineId: '' }, request.user)
+        ),
+      };
+      return { alertId, object, bytes: Buffer.byteLength(JSON.stringify(object)) };
     });
+
+  const batches = batchPendingNotes(pendingNotes);
+  for (const [batchIndex, batch] of batches.entries()) {
+    try {
+      // The saved objects index has one shard, so the last batch's refresh also makes the earlier batches visible.
+      const refresh = batchIndex === batches.length - 1 ? 'wait_for' : false;
+      const { saved_objects: savedObjects } =
+        await savedObjectsClient.bulkCreate<SavedObjectNoteWithoutExternalRefs>(
+          batch.map(({ object }) => object),
+          { refresh }
+        );
+      savedObjects.forEach((savedObject, index) => {
+        if (isSavedObjectErrorResult(savedObject)) {
+          const { message, statusCode } = savedObject.error;
+          result.errors.push({
+            alert_id: batch[index].alertId,
+            message,
+            status_code: statusCode,
+          });
+          return;
+        }
+        result.created.push(
+          convertSavedObjectToSavedNote(
+            noteFieldsMigrator.populateFieldsFromReferences(savedObject)
+          )
+        );
+      });
+    } catch (error) {
+      reportErrors(
+        batch.map(({ alertId }) => alertId),
+        error
+      );
+    }
   }
 
   return result;
