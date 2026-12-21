@@ -34,6 +34,11 @@ describe('flattenObjectKeys', () => {
     expect(flattenObjectKeys({ a: { b: 2 }, 'a.b': 1 }, noCharge)).toEqual({ 'a.b': 1 });
   });
 
+  it('keeps an empty key as part of the dotted name instead of treating it as the root', () => {
+    expect(flattenObjectKeys({ '': { a: 1 }, a: 2 }, noCharge)).toEqual({ '.a': 1, a: 2 });
+    expect(flattenObjectKeys({ a: { '': 1 } }, noCharge)).toEqual({ 'a.': 1 });
+  });
+
   it('charges the length of every path it builds', () => {
     const charges: number[] = [];
     flattenObjectKeys({ ab: { c: 1, de: 2 } }, (size) => charges.push(size));

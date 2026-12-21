@@ -21,12 +21,13 @@ export const flattenObjectKeys = (
     return value;
   }
   const entries: Array<[string, unknown]> = [];
-  const visit = (node: Record<string, unknown>, prefix: string): void => {
+  // `prefix` is undefined at the root, so an empty key stays part of the dotted name.
+  const visit = (node: Record<string, unknown>, prefix: string | undefined): void => {
     for (const [key, child] of Object.entries(node)) {
       // Every leaf key repeats its whole path, so the output can be far larger than the input:
       // charge each path before building it, so an oversized result fails fast.
-      chargeMemory(prefix ? prefix.length + 1 + key.length : key.length);
-      const path = prefix ? `${prefix}.${key}` : key;
+      chargeMemory(prefix === undefined ? key.length : prefix.length + 1 + key.length);
+      const path = prefix === undefined ? key : `${prefix}.${key}`;
       if (isPlainObject(child) && Object.keys(child).length > 0) {
         visit(child, path);
       } else {
@@ -34,6 +35,6 @@ export const flattenObjectKeys = (
       }
     }
   };
-  visit(value, '');
+  visit(value, undefined);
   return Object.fromEntries(entries);
 };
