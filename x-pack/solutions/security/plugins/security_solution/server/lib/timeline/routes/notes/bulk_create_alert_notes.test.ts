@@ -313,6 +313,9 @@ describe('bulkCreateAlertNotesRoute', () => {
         });
 
         expect(response.status).toEqual(400);
+        expect(response.body.message).toEqual(
+          'A request can hold at most 100 runtime field names.'
+        );
         expect(bulkCreateAlertNotesMock).not.toHaveBeenCalled();
       });
 

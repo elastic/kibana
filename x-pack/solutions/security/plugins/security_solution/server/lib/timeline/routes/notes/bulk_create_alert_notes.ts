@@ -17,9 +17,9 @@ import {
 } from '../../../../../common/constants';
 import { buildSiemResponse } from '../../../detection_engine/routes/utils';
 import {
-  MAX_RUNTIME_FIELDS_PER_REQUEST,
   buildRuntimeMappingsFromFieldTypes,
   mergeAlertQueryRuntimeMappings,
+  validateRuntimeFieldsCount,
 } from '../../../../utils/alert_query_runtime_mappings';
 import { buildFrameworkRequest } from '../../utils/common';
 import {
@@ -111,15 +111,12 @@ export const bulkCreateAlertNotesRoute = (
         const { runtime_fields: runtimeFields, runtime_mappings: passthroughRuntimeMappings } =
           'query' in body ? body : {};
 
-        const runtimeFieldUnion = new Set([
-          ...Object.keys(runtimeFields ?? {}),
-          ...Object.keys(passthroughRuntimeMappings ?? {}),
-        ]);
-        if (runtimeFieldUnion.size > MAX_RUNTIME_FIELDS_PER_REQUEST) {
-          return siemResponse.error({
-            statusCode: 400,
-            body: `runtime_fields and runtime_mappings combined are limited to ${MAX_RUNTIME_FIELDS_PER_REQUEST} entries per request, received ${runtimeFieldUnion.size} unique field names`,
-          });
+        const runtimeFieldsCountError = validateRuntimeFieldsCount(
+          runtimeFields,
+          passthroughRuntimeMappings
+        );
+        if (runtimeFieldsCountError) {
+          return siemResponse.error({ statusCode: 400, body: runtimeFieldsCountError });
         }
 
         try {
