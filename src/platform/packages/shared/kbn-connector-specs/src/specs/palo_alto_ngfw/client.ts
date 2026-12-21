@@ -10,6 +10,7 @@
 import type { AxiosError } from 'axios';
 import { Parser } from 'xml2js';
 import type { ActionContext } from '../../connector_spec';
+import { isRecord } from '../../lib/is_record';
 import {
   API_PATH,
   DEFAULT_LIST_LIMIT,
@@ -203,10 +204,7 @@ export const normalizeXml = (value: unknown, key?: string): unknown => {
 };
 
 /** A parsed node as an object; text-only and empty nodes become an empty object. */
-export const asObject = (value: unknown): Record<string, unknown> =>
-  value !== null && typeof value === 'object' && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
+export const asObject = (value: unknown): Record<string, unknown> => (isRecord(value) ? value : {});
 
 /** A normalised list (`entry`) as an array; absent means empty. */
 export const asArray = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
