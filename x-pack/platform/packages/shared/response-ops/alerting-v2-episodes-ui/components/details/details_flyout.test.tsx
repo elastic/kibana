@@ -324,7 +324,7 @@ describe('AlertEpisodeDetailsFlyout', () => {
     expect(mockMetadataSection).toHaveBeenCalledWith(
       expect.objectContaining({
         decreaseAvailableHeightBy: Number.MAX_SAFE_INTEGER,
-        controlsPaddingSize: 'm',
+        paddingSize: 's',
       }),
       expect.anything()
     );

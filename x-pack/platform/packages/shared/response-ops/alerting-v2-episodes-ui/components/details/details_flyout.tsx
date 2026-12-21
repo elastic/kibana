@@ -592,7 +592,7 @@ export const AlertEpisodeDetailsFlyoutContent = ({
                   services={services}
                   decreaseAvailableHeightBy={DOC_VIEWER_FLEX_HEIGHT_SENTINEL}
                   calloutMarginSize="m"
-                  controlsPaddingSize="m"
+                  paddingSize="s"
                 />
               </div>
             </>
