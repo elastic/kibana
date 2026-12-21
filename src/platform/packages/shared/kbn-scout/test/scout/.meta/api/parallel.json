@@ -1,5 +1,5 @@
 {
-  "sha1": "d9820ba7a6678306baa8f994567ef6ff3040ffca",
+  "sha1": "16f6c63e1e7a8f2c598bc8c0937c56a9fd625e79",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -836,17 +836,16 @@
         "@cloud-serverless-security_essentials",
         "@local-serverless-security_ease",
         "@cloud-serverless-security_ease",
-        "@local-serverless-workplaceai",
-        "@cloud-serverless-workplaceai",
         "@local-serverless-vectordb",
         "@cloud-serverless-vectordb",
         "@local-stateful-classic",
-        "@cloud-stateful-classic"
+        "@cloud-stateful-classic",
+        "@subset/stagingGate"
       ],
       "location": {
         "file": "src/platform/packages/shared/kbn-scout/test/scout/api/parallel_tests/auth/saml_login.spec.ts",
         "line": 19,
-        "column": 13
+        "column": 66
       }
     },
     {
@@ -866,17 +865,16 @@
         "@cloud-serverless-security_essentials",
         "@local-serverless-security_ease",
         "@cloud-serverless-security_ease",
-        "@local-serverless-workplaceai",
-        "@cloud-serverless-workplaceai",
         "@local-serverless-vectordb",
         "@cloud-serverless-vectordb",
         "@local-stateful-classic",
-        "@cloud-stateful-classic"
+        "@cloud-stateful-classic",
+        "@subset/stagingGate"
       ],
       "location": {
         "file": "src/platform/packages/shared/kbn-scout/test/scout/api/parallel_tests/auth/saml_login.spec.ts",
-        "line": 21,
-        "column": 14
+        "line": 22,
+        "column": 7
       }
     }
   ]

@@ -1,5 +1,5 @@
 {
-  "sha1": "35e5862df2b4ca819054e418ef75bdec7a69979a",
+  "sha1": "0b0908f35851c8e4ec4c059f6b1cc41bb589db18",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -80,12 +80,13 @@
         "@local-serverless-security_ease",
         "@cloud-serverless-security_ease",
         "@local-serverless-vectordb",
-        "@cloud-serverless-vectordb"
+        "@cloud-serverless-vectordb",
+        "@subset/stagingGate"
       ],
       "location": {
         "file": "src/platform/packages/shared/kbn-scout/test/scout/ui/tests/sanity_check/home_serverless.spec.ts",
-        "line": 18,
-        "column": 9
+        "line": 19,
+        "column": 10
       }
     },
     {
@@ -94,12 +95,13 @@
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
-        "@cloud-stateful-classic"
+        "@cloud-stateful-classic",
+        "@subset/stagingGate"
       ],
       "location": {
         "file": "src/platform/packages/shared/kbn-scout/test/scout/ui/tests/sanity_check/home_stateful.spec.ts",
-        "line": 18,
-        "column": 9
+        "line": 19,
+        "column": 10
       }
     }
   ]

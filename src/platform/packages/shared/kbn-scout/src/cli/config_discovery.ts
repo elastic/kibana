@@ -526,6 +526,7 @@ export const discoverPlaywrightConfigsCmd: Command<void> = {
                               Drops tests whose '@limit/<selection-method>-<target-attr>' tags
                               aren't satisfied, and configs left without a runnable test.
     --subset <name>           Only report configs holding a test tagged for this named subset.
+                              Defaults to SCOUT_SUBSET; an empty value means no subset.
                               Valid subsets: ${testSubsets.all.join(', ')}.
     --include-custom-servers  Include configs under 'test/scout_*' paths for custom server setups
     --validate                Validate that all discovered modules are registered in Scout CI config

@@ -49,4 +49,43 @@ describe('testSubsets', () => {
       expect(() => testSubsets.fromString('@subset/stagingGate')).toThrow();
     });
   });
+
+  describe('current', () => {
+    const originalSubset = process.env.SCOUT_SUBSET;
+
+    afterEach(() => {
+      if (originalSubset === undefined) {
+        delete process.env.SCOUT_SUBSET;
+      } else {
+        process.env.SCOUT_SUBSET = originalSubset;
+      }
+    });
+
+    it('reads the subset from SCOUT_SUBSET, ignoring surrounding whitespace', () => {
+      process.env.SCOUT_SUBSET = ' stagingGate ';
+
+      expect(testSubsets.current()).toBe('stagingGate');
+    });
+
+    it('resolves to no subset when the variable is unset or empty', () => {
+      delete process.env.SCOUT_SUBSET;
+      expect(testSubsets.current()).toBeUndefined();
+
+      // An empty value turns the subset off rather than failing, so a caller can export
+      // an empty variable instead of building a different command.
+      process.env.SCOUT_SUBSET = '';
+      expect(testSubsets.current()).toBeUndefined();
+
+      process.env.SCOUT_SUBSET = '   ';
+      expect(testSubsets.current()).toBeUndefined();
+    });
+
+    it('rejects an unknown subset and names the valid ones', () => {
+      process.env.SCOUT_SUBSET = 'nonsense';
+
+      expect(() => testSubsets.current()).toThrow(
+        /Failed to parse the string 'nonsense' as a Scout test subset; valid subsets: stagingGate/
+      );
+    });
+  });
 });
