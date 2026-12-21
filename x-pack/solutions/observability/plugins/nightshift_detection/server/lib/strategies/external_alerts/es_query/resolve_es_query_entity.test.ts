@@ -616,6 +616,11 @@ describe('unread required conditions', () => {
     ).toEqual(ambiguous);
   });
 
+  it('leaves a command it does not know unread', () => {
+    expect(esql(`${source} | ENRICH services ON host.name WITH service.name`)).toEqual(ambiguous);
+    expect(esql(`${source} | MV_EXPAND tags`)).toEqual(ambiguous);
+  });
+
   it('does not follow a column through RENAME', () => {
     // Elasticsearch reads the mixed quoting as `service.name`; the AST does not.
     expect(esql(`${source} | RENAME serv\`ice\`.name AS x | WHERE x == "cart"`)).toEqual(ambiguous);

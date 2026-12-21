@@ -266,6 +266,28 @@ const statsMayRestrictService = (command: ESQLAstCommand): boolean =>
     return !isServiceFreeEsql(arg);
   });
 
+/** Commands that only project or reorder rows, so they never rewrite a column. */
+const PROJECTION_COMMANDS: ReadonlySet<string> = new Set(['keep', 'drop', 'sort', 'limit']);
+
+/** Whether a command may filter on a service field or give it another meaning. */
+const commandMayAffectService = (command: ESQLAstCommand): boolean => {
+  const name = command.name.toLowerCase();
+  if (name === 'stats' || name === 'inline stats') return statsMayRestrictService(command);
+  if (name === 'eval') return !isServiceFreeEsql(command);
+  // Any other command (ENRICH, JOIN, MV_EXPAND, FORK, ...) stays unread, including new ones.
+  if (!PROJECTION_COMMANDS.has(name)) return true;
+  // A plain column here is an output reference, also a service field. A function over one is not.
+  return (
+    Walker.find(
+      command,
+      (node) =>
+        node.type === 'unknown' ||
+        (node.type === 'function' &&
+          ('dialect' in node || !isFunctionExpression(node) || !isServiceFreeEsql(node)))
+    ) !== undefined
+  );
+};
+
 /**
  * Reads every `WHERE` after a plain `FROM`. A command that may filter on a service field, or give
  * it another meaning, marks the query unread. So does a service name in a `WHERE` that comes
@@ -278,32 +300,13 @@ const readEsql = (esql: unknown): QueryStatement => {
   const clauses: QueryEvidence[] = [];
   let canReadWhere = true;
   for (const command of root.commands.slice(1)) {
-    const name = command.name.toLowerCase();
-    if (name === 'where') {
+    if (command.name.toLowerCase() === 'where') {
       const evidence = allQueries(command.args.map(readEsqlExpression));
       clauses.push(canReadWhere || evidence.names.length === 0 ? evidence : unread);
-    } else if (['keep', 'drop', 'sort', 'limit'].includes(name)) {
-      if (
-        Walker.find(
-          command,
-          (node) =>
-            node.type === 'unknown' ||
-            (node.type === 'function' &&
-              ('dialect' in node || !isFunctionExpression(node) || !isServiceFreeEsql(node)))
-        ) !== undefined
-      ) {
-        clauses.push(unread);
-      }
-      canReadWhere = false;
-    } else if (name === 'stats' || name === 'inline stats') {
-      if (statsMayRestrictService(command)) clauses.push(unread);
-      canReadWhere = false;
-    } else if (name === 'eval' && isServiceFreeEsql(command)) {
-      canReadWhere = false;
-    } else {
-      clauses.push(unread);
-      canReadWhere = false;
+      continue;
     }
+    if (commandMayAffectService(command)) clauses.push(unread);
+    canReadWhere = false;
   }
   return allQueries(clauses);
 };
