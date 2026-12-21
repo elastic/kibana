@@ -33,10 +33,14 @@ export interface ConnectorAccessContext {
   spaces?: Pick<SpacesServiceSetup, 'getSpaceId'>;
 }
 
-/** A stored connector as a Saved Objects read returns it. Only `id` and `acl` are used. */
+/**
+ * A stored connector as a Saved Objects read returns it. Only `id`, `acl` and the display
+ * `attributes.name` (for audit events) are used. No other attribute is sent to OLS.
+ */
 export interface StoredConnectorRef {
   id: string;
   acl?: StoredAcl;
+  attributes?: { name?: string };
 }
 
 export const getConnectorSpaceId = ({ spaceId, spaces, request }: ConnectorAccessContext): string =>
@@ -70,7 +74,11 @@ export const ensureConnectorsOperation = async (
     type: ACTION_SAVED_OBJECT_TYPE,
     spaceId: getConnectorSpaceId(context),
     operation,
-    objects: connectors.map(({ id, acl }) => ({ id, acl })),
+    objects: connectors.map(({ id, acl, attributes }) => ({
+      id,
+      acl,
+      ...(attributes?.name !== undefined && { name: attributes.name }),
+    })),
   });
 
   for (const { id } of connectors) {

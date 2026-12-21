@@ -675,7 +675,7 @@ export const oauthCallbackRoute = (
 
           const config = rawAction.attributes.config;
           const secrets = rawAction.attributes.secrets;
-          // Set before the check, so a rejection is still recorded with its connector type.
+          // Set before the outbound check, so a rejection is still recorded with its connector type.
           connectorTypeId = rawAction.attributes.actionTypeId;
           // A connector with outbound off gets no token. The check uses the connector read above,
           // because this route has no space in its URL, so a request scoped client cannot read it.

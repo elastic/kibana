@@ -85,16 +85,54 @@ describe('ensureConnectorOperation', () => {
     expect(scoped.getPermissions).not.toHaveBeenCalled();
   });
 
-  it('forwards only the id and the ACL of a stored connector', async () => {
+  it('forwards the display name of a stored connector, when it has one', async () => {
     const { context, scoped } = createContext();
     scoped.authorizeObjectAccess.mockResolvedValue(new Map([['c1', { status: 'allowed' }]]));
-    const stored = { id: 'c1', acl: ACL, attributes: { secrets: 'secret' } };
+
+    await ensureConnectorOperation(context, {
+      connector: { id: 'c1', acl: ACL, attributes: { name: 'My connector' } },
+      operation: 'execute',
+    });
+
+    expect(scoped.authorizeObjectAccess).toHaveBeenCalledWith(
+      expect.objectContaining({ objects: [{ id: 'c1', name: 'My connector', acl: ACL }] })
+    );
+  });
+
+  it('forwards only the id, the ACL and the name of a stored connector', async () => {
+    const { context, scoped } = createContext();
+    scoped.authorizeObjectAccess.mockResolvedValue(new Map([['c1', { status: 'allowed' }]]));
+    const stored = {
+      id: 'c1',
+      acl: ACL,
+      type: 'action',
+      version: 'WzEsMV0=',
+      attributes: {
+        name: 'My connector',
+        config: { url: 'https://example.test' },
+        secrets: { apiKey: 'secret' },
+      },
+    };
 
     await ensureConnectorOperation(context, { connector: stored, operation: 'delete' });
 
-    expect(scoped.authorizeObjectAccess).toHaveBeenCalledWith(
-      expect.objectContaining({ objects: [{ id: 'c1', acl: ACL }] })
-    );
+    const [{ objects }] = scoped.authorizeObjectAccess.mock.calls[0];
+    expect(objects).toEqual([{ id: 'c1', name: 'My connector', acl: ACL }]);
+    expect(Object.keys(objects[0]).sort()).toEqual(['acl', 'id', 'name']);
+    expect(JSON.stringify(objects)).not.toContain('secret');
+  });
+
+  it('leaves the name out when the connector has none', async () => {
+    const { context, scoped } = createContext();
+    scoped.authorizeObjectAccess.mockResolvedValue(new Map([['c1', { status: 'allowed' }]]));
+
+    await ensureConnectorOperation(context, {
+      connector: { id: 'c1', acl: ACL, attributes: {} },
+      operation: 'delete',
+    });
+
+    const [{ objects }] = scoped.authorizeObjectAccess.mock.calls[0];
+    expect(Object.keys(objects[0]).sort()).toEqual(['acl', 'id']);
   });
 
   it('reports a connector the caller cannot view as missing', async () => {
