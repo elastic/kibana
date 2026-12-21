@@ -1224,6 +1224,48 @@ describe('workflow:resume task runner event fields', () => {
     );
   });
 
+  it.each(['owner', 'initiator'] as const)(
+    'fails a runAs task for an unsupported stored %s user identity before minting',
+    async (mode) => {
+      setupPlugin();
+      const workflowRunId = `exec-user-mode-${mode}`;
+      mockGetWorkflowExecutionById.mockResolvedValue({
+        id: workflowRunId,
+        workflowId: 'wf-user-mode',
+        spaceId: 'default',
+        status: 'waiting',
+        workflowDefinition: { settings: { run_as: mode } },
+        effectiveIdentity: { type: 'user', mode, username: 'alice', realm: 'native' },
+      });
+      const withScopedRequest = jest.fn();
+      const runner = taskDefinitions[WORKFLOW_RESUME_TASK_TYPE].createTaskRunner(
+        taskManagerMock.createRunContext({
+          taskInstance: {
+            ...taskManagerMock.createTask(),
+            params: { workflowRunId, spaceId: 'default' },
+          },
+          fakeRequest: undefined,
+          runAs: { withScopedRequest },
+        })
+      );
+
+      await runner.run();
+
+      expect(withScopedRequest).not.toHaveBeenCalled();
+      expect(mockFailExecutionMissingIdentity).not.toHaveBeenCalled();
+      expect(mockFinalizeWorkflowStartFailure).toHaveBeenCalledWith(
+        expect.objectContaining({
+          workflowRunId,
+          spaceId: 'default',
+          error: {
+            type: 'UnsupportedRunAsModeError',
+            message: expect.stringContaining(`run_as mode "${mode}"`),
+          },
+        })
+      );
+    }
+  );
+
   it('fails the execution when claimed without a Task Manager identity', async () => {
     setupPlugin();
     const workflowRunId = 'exec-no-identity-resume';
