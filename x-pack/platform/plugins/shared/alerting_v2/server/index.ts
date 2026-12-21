@@ -18,6 +18,7 @@ import { bindOnStart } from './setup/bind_on_start';
 import { bindRoutes } from './setup/bind_routes';
 import { bindServices } from './setup/bind_services';
 import { bindEvents } from './setup/bind_events';
+import { bindExternalSourceEvents } from './setup/bind_external_source_events';
 import { bindRuleExecutionServices } from './setup/bind_rule_executor';
 import { bindDispatcherExecutionServices } from './setup/bind_dispatcher_executor';
 import { bindTasks } from './setup/bind_tasks';
@@ -39,6 +40,7 @@ const pluginModule = new KibanaContainerModule((options) => {
   bindRoutes(options);
   bindServices(options);
   bindEvents(options);
+  bindExternalSourceEvents(options);
   bindRuleExecutionServices(options);
   bindDispatcherExecutionServices(options);
   bindTasks(options);
