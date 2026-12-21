@@ -869,11 +869,32 @@ describe('useSingleAgentMenuItems', () => {
       expect(item).toBeDefined();
       expect(item?.disabled).toBe(false);
       expect(item?.toolTipContent).toBeUndefined();
-      expect(children.find((child) => child.id === 'uninstall')).toBeUndefined();
 
       item?.onClick?.({} as any);
       expect(mockCallbacks.onUninstallActionClick).toHaveBeenCalledTimes(1);
       expect(mockCallbacks.onUninstallClick).not.toHaveBeenCalled();
+    });
+
+    it('keeps the manual uninstall command next to the remote item, even while the agent is still enrolled', () => {
+      const children = getSecurityChildren(
+        renderItems(
+          createMockAgent({
+            policy_id: 'policy-1',
+            active: true,
+            uninstall_pending: false,
+            local_metadata: uninstallableMetadata,
+          })
+        )
+      );
+
+      expect(children.find((child) => child.id === 'uninstall-action')?.disabled).toBe(true);
+      const manual = children.find((child) => child.id === 'uninstall');
+      expect(manual).toBeDefined();
+      expect(manual?.disabled).toBe(false);
+
+      manual?.onClick?.({} as any);
+      expect(mockCallbacks.onUninstallClick).toHaveBeenCalledTimes(1);
+      expect(mockCallbacks.onUninstallActionClick).not.toHaveBeenCalled();
     });
 
     it('disables the remote uninstall item with a tooltip while the agent is still enrolled', () => {

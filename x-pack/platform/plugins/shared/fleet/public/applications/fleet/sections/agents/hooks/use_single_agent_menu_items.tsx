@@ -469,10 +469,13 @@ export function useSingleAgentMenuItems({
         'data-test-subj': 'agentForceUnenrollBtn',
       });
 
-      // Uninstall agent: schedule the remote uninstall for agents advertising support for it,
-      // otherwise fall back to showing the manual uninstall command.
+      // Uninstall agent: schedule the remote uninstall for agents advertising support for it. The
+      // manual uninstall command stays available too, as the way out for an agent that is offline,
+      // stuck or not yet unenrolled, and as the only option for agents without support.
       if (agent.policy_id) {
-        if (isUninstallAgentActionEnabled && isAgentUninstallCapable(agent)) {
+        const isRemoteUninstallAvailable =
+          isUninstallAgentActionEnabled && isAgentUninstallCapable(agent);
+        if (isRemoteUninstallAvailable) {
           const ineligibleReason = getAgentUninstallIneligibleReason(agent);
           securityChildren.push({
             id: 'uninstall-action',
@@ -504,24 +507,28 @@ export function useSingleAgentMenuItems({
             },
             'data-test-subj': 'agentUninstallActionBtn',
           });
-        } else {
-          securityChildren.push({
-            id: 'uninstall',
-            name: (
-              <FormattedMessage
-                id="xpack.fleet.agentList.getUninstallCommand"
-                defaultMessage="Uninstall agent"
-              />
-            ),
-            icon: 'minusCircle',
-            iconColor: 'danger',
-            disabled: !agent.active,
-            onClick: () => {
-              callbacks.onUninstallClick();
-            },
-            'data-test-subj': 'uninstallAgentMenuItem',
-          });
         }
+        securityChildren.push({
+          id: 'uninstall',
+          name: isRemoteUninstallAvailable ? (
+            <FormattedMessage
+              id="xpack.fleet.agentList.showUninstallCommand"
+              defaultMessage="Show uninstall command"
+            />
+          ) : (
+            <FormattedMessage
+              id="xpack.fleet.agentList.getUninstallCommand"
+              defaultMessage="Uninstall agent"
+            />
+          ),
+          icon: 'minusCircle',
+          iconColor: 'danger',
+          disabled: !agent.active,
+          onClick: () => {
+            callbacks.onUninstallClick();
+          },
+          'data-test-subj': 'uninstallAgentMenuItem',
+        });
       }
     }
 

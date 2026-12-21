@@ -822,7 +822,10 @@ describe('TableRowActions', () => {
       const item = utils.getByTestId('agentUninstallActionBtn');
       expect(item).toBeEnabled();
       expect(item).toHaveTextContent('Beta');
-      expect(utils.queryByTestId('uninstallAgentMenuItem')).not.toBeInTheDocument();
+      // The manual command stays available next to the remote action.
+      expect(utils.getByTestId('uninstallAgentMenuItem')).toHaveTextContent(
+        'Show uninstall command'
+      );
 
       fireEvent.click(item);
       expect(onUninstallActionClick).toHaveBeenCalledTimes(1);
