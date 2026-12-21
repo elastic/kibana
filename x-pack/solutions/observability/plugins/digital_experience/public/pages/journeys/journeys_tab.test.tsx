@@ -131,6 +131,10 @@ const EVIDENCE = {
   sessions: 2,
   jsErrorSessions: 1,
   topErrors: [{ type: 'TypeError', message: 'x is undefined', sessions: 1, sessionIds: ['s1'] }],
+  failedRequestSessions: 1,
+  topFailedRequests: [
+    { method: 'POST', path: '/api/cart', statuses: [502, null], sessions: 1, sessionIds: ['s2'] },
+  ],
   frustratedSessions: 1,
   rageClicks: 1,
   deadClicks: 0,
@@ -147,6 +151,7 @@ const STEP: ApplicationJourneyStepResponse = {
   evidence: EVIDENCE,
   sessionIds: ['s1', 's2'],
   jsErrorSessionIds: ['s1'],
+  failedRequestSessionIds: ['s2'],
   frustratedSessionIds: ['s2'],
 };
 
@@ -155,7 +160,7 @@ const SIGNALS_ENDPOINT =
 
 const SIGNALS: ApplicationJourneySignalsResponse = {
   sessions: 3,
-  baseline: { jsErrors: 0.02, frustration: 0.05, poorLcp: 0.02 },
+  baseline: { jsErrors: 0.02, failedRequests: 0.01, frustration: 0.05, poorLcp: 0.02 },
   nodes: [
     {
       offset: 1,
@@ -163,6 +168,7 @@ const SIGNALS: ApplicationJourneySignalsResponse = {
       sessions: 20,
       lcpSessions: 0,
       jsErrors: 0.25,
+      failedRequests: 0,
       frustration: 0.05,
       poorLcp: 0,
     },
@@ -301,6 +307,17 @@ describe('JourneysTab', () => {
       expect.stringContaining('sessionIds=s1')
     );
     expect(flyout).toHaveTextContent('TypeError x is undefined');
+    // Failed requests: a signal of their own, and the requests that failed, by endpoint.
+    expect(
+      screen.getByTestId('digitalExperienceJourneyStepSignal-failedRequests')
+    ).toHaveTextContent('Hit a failed request50%1 of 2 sessions');
+    expect(screen.getByTestId('digitalExperienceJourneyStepFailedRequest')).toHaveTextContent(
+      'POST /api/cart 502, no response'
+    );
+    expect(screen.getByTestId('digitalExperienceJourneyStepWatch-failedRequests')).toHaveAttribute(
+      'href',
+      expect.stringContaining('sessionIds=s2')
+    );
     expect(screen.getByTestId('digitalExperienceJourneyStepErrorWatch')).toHaveAttribute(
       'href',
       expect.stringContaining('sessionIds=s1')

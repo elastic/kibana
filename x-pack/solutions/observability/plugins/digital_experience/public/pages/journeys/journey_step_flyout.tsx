@@ -104,6 +104,9 @@ const SIGNAL_LABELS: Record<JourneySignalKind, string> = {
   jsErrors: i18n.translate('xpack.digitalExperience.journeys.step.jsErrors', {
     defaultMessage: 'Hit a JS error',
   }),
+  failedRequests: i18n.translate('xpack.digitalExperience.journeys.step.failedRequests', {
+    defaultMessage: 'Hit a failed request',
+  }),
   frustration: i18n.translate('xpack.digitalExperience.journeys.step.frustration', {
     defaultMessage: 'Rage, dead or error clicks',
   }),
@@ -114,15 +117,21 @@ const SIGNAL_LABELS: Record<JourneySignalKind, string> = {
 
 const SIGNAL_ICONS: Record<JourneySignalKind, string> = {
   jsErrors: 'bug',
+  failedRequests: 'globe',
   frustration: 'faceSad',
   poorLcp: 'clock',
 };
+
+const NO_RESPONSE = i18n.translate('xpack.digitalExperience.journeys.step.noResponse', {
+  defaultMessage: 'no response',
+});
 
 const shareOf = (count: number, total: number) => (total > 0 ? count / total : 0);
 
 /** The shares of a step's sessions that hit each signal; a poor LCP of those that measured one. */
 const sharesOf = (evidence: JourneyStepEvidence): JourneySignalShares => ({
   jsErrors: shareOf(evidence.jsErrorSessions, evidence.sessions),
+  failedRequests: shareOf(evidence.failedRequestSessions, evidence.sessions),
   frustration: shareOf(evidence.frustratedSessions, evidence.sessions),
   poorLcp: shareOf(evidence.poorLcpSessions, evidence.lcpSessions),
 });
@@ -422,7 +431,7 @@ export function JourneyStepFlyout({
   const theme = useEuiTheme();
   const titleId = useGeneratedHtmlId({ prefix: 'journeyStep' });
   const { formatNumber, formatKpiPercent } = useFormatters();
-  const { sessionsHref, pageErrorsHref } = useApplicationLinks(serviceName, source);
+  const { sessionsHref, pageErrorsHref, networkHref } = useApplicationLinks(serviceName, source);
   const { offset, node, columnTitle, step, details } = selected;
   // A click's or an action's errors are those of the page it happened on the most.
   const page = step?.type === 'page' ? step.key : details?.page;
@@ -468,6 +477,7 @@ export function JourneyStepFlyout({
       evidence,
       continued,
       jsErrorSessionIds,
+      failedRequestSessionIds,
       frustratedSessionIds,
     }: ApplicationJourneyStepResponse,
     comparison: Comparison | undefined
@@ -556,6 +566,22 @@ export function JourneyStepFlyout({
               'jsErrors'
             )}
             data-test-subj="digitalExperienceJourneyStepSignal-jsErrors"
+          />
+        </EuiFlexItem>
+        <EuiFlexItem>
+          <SignalTile
+            iconType={SIGNAL_ICONS.failedRequests}
+            label={SIGNAL_LABELS.failedRequests}
+            value={formatKpiPercent(shares.failedRequests)}
+            isOutstanding={outstanding.has('failedRequests')}
+            detail={sessionsOf(evidence.failedRequestSessions, evidence.sessions)}
+            comparison={compareShare('failedRequests')}
+            action={watchAction(
+              failedRequestSessionIds,
+              JOURNEYS_EBT_ELEMENTS.STEP_WATCH_FAILED_REQUESTS,
+              'failedRequests'
+            )}
+            data-test-subj="digitalExperienceJourneyStepSignal-failedRequests"
           />
         </EuiFlexItem>
         <EuiFlexItem>
@@ -665,7 +691,7 @@ export function JourneyStepFlyout({
           </>
         )}
         <EuiSpacer size="l" />
-        <EuiFlexGroup gutterSize="m" alignItems="stretch">
+        <EuiFlexGrid columns={2} gutterSize="m">
           <EuiFlexItem css={{ minWidth: 0 }}>
             <EvidencePanel
               iconType="bug"
@@ -718,6 +744,68 @@ export function JourneyStepFlyout({
                       />
                     );
                   })}
+                </RankedList>
+              )}
+            </EvidencePanel>
+          </EuiFlexItem>
+          <EuiFlexItem css={{ minWidth: 0 }}>
+            <EvidencePanel
+              iconType={SIGNAL_ICONS.failedRequests}
+              title={i18n.translate('xpack.digitalExperience.journeys.step.topFailedRequests', {
+                defaultMessage: 'Failed requests',
+              })}
+              footer={
+                evidence.topFailedRequests.length > 0 ? (
+                  <EuiLink
+                    href={networkHref}
+                    data-test-subj="digitalExperienceJourneyStepNetworkLink"
+                    {...getEbtProps({
+                      action: DIGITAL_EXPERIENCE_EBT_ACTIONS.VIEW_ALL,
+                      element: JOURNEYS_EBT_ELEMENTS.STEP_NETWORK,
+                    })}
+                  >
+                    {i18n.translate('xpack.digitalExperience.journeys.step.openNetwork', {
+                      defaultMessage: 'Open the Network tab',
+                    })}
+                  </EuiLink>
+                ) : undefined
+              }
+              data-test-subj="digitalExperienceJourneyStepFailedRequests"
+            >
+              {evidence.topFailedRequests.length === 0 ? (
+                <EuiText size="s" color="subdued">
+                  {i18n.translate('xpack.digitalExperience.journeys.step.noFailedRequests', {
+                    defaultMessage: 'No failed requests on this step',
+                  })}
+                </EuiText>
+              ) : (
+                <RankedList>
+                  {evidence.topFailedRequests.map(
+                    ({ method, path, statuses, sessions: count, sessionIds }) => {
+                      const endpoint = [method, path].filter(Boolean).join(' ') || '-';
+                      const statusText = statuses
+                        .map((status) => (status === null ? NO_RESPONSE : String(status)))
+                        .join(', ');
+                      return (
+                        <RankedRow
+                          key={endpoint}
+                          label={
+                            <>
+                              <code>{endpoint}</code>{' '}
+                              <EuiTextColor color="danger">{statusText}</EuiTextColor>
+                            </>
+                          }
+                          title={`${endpoint} ${statusText}`}
+                          sessions={count}
+                          total={evidence.sessions}
+                          watchHref={watchHrefOf(sessionIds)}
+                          watchLabel={watchLabelOf(sessionIds.length)}
+                          watchEbtElement={JOURNEYS_EBT_ELEMENTS.STEP_WATCH_FAILED_REQUEST}
+                          data-test-subj="digitalExperienceJourneyStepFailedRequest"
+                        />
+                      );
+                    }
+                  )}
                 </RankedList>
               )}
             </EvidencePanel>
@@ -783,7 +871,7 @@ export function JourneyStepFlyout({
               )}
             </EvidencePanel>
           </EuiFlexItem>
-        </EuiFlexGroup>
+        </EuiFlexGrid>
         {(neighbors.before.length > 0 || neighbors.after.length > 0) && (
           <>
             <EuiSpacer size="l" />

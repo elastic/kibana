@@ -450,6 +450,7 @@ describe('nodeVisits', () => {
           page: page('/checkout'),
           at: minute(1),
           until: undefined,
+          ended: true,
         },
       ],
     });
@@ -465,6 +466,7 @@ describe('nodeVisits', () => {
           page: page('/checkout'),
           at: minute(1),
           until: undefined,
+          ended: true,
         },
       ],
       continued: [

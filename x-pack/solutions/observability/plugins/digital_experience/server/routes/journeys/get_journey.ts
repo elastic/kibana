@@ -244,6 +244,7 @@ export const getJourneyStep = async ({
       ...nodeSessions.filter((session) => !isTroubled(session)),
     ].slice(0, JOURNEY_WATCH_SESSIONS),
     jsErrorSessionIds: sessionsToWatch(own.errorSessions),
+    failedRequestSessionIds: sessionsToWatch(own.failedRequestSessions),
     frustratedSessionIds: sessionsToWatch(own.frustratedSessions),
   };
 };
@@ -283,7 +284,12 @@ export const getJourneySteps = async (
   };
 };
 
-const NO_SIGNALS: JourneySignalShares = { jsErrors: 0, frustration: 0, poorLcp: 0 };
+const NO_SIGNALS: JourneySignalShares = {
+  jsErrors: 0,
+  failedRequests: 0,
+  frustration: 0,
+  poorLcp: 0,
+};
 
 /**
  * The ways sessions went from the anchor that the most of them ran into trouble on: the share of
@@ -435,6 +441,7 @@ export const getJourneySignals = async ({
           sessions: evidence.sessions,
           lcpSessions: evidence.lcpSessions,
           jsErrors: shareOf(evidence.jsErrorSessions, evidence.sessions),
+          failedRequests: shareOf(evidence.failedRequestSessions, evidence.sessions),
           frustration: shareOf(evidence.frustratedSessions, evidence.sessions),
           poorLcp: shareOf(evidence.poorLcpSessions, evidence.lcpSessions),
         },
@@ -457,6 +464,7 @@ export const getJourneySignals = async ({
   };
   const baseline: JourneySignalShares = {
     jsErrors: weighted('jsErrors'),
+    failedRequests: weighted('failedRequests'),
     frustration: weighted('frustration'),
     poorLcp: weighted('poorLcp'),
   };

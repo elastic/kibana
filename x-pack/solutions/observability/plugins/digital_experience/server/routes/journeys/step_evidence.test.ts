@@ -14,7 +14,9 @@ import {
 } from '../../../common/otel_data';
 import type { StepVisit } from './build_journey';
 import {
+  FAILED_REQUEST_EVENT,
   isSessionReadOf,
+  requestPathOf,
   STEP_EVIDENCE_ROWS,
   stepEvidenceQuery,
   toStepEvidence,
@@ -79,6 +81,8 @@ describe('toStepEvidence', () => {
       sessions: 3,
       jsErrorSessions: 1,
       topErrors: [{ type: 'TypeError', message: 'x is undefined', sessions: 1, sessionIds: ['a'] }],
+      failedRequestSessions: 0,
+      topFailedRequests: [],
       frustratedSessions: 1,
       rageClicks: 0,
       deadClicks: 1,
@@ -153,6 +157,60 @@ describe('toStepEvidence', () => {
   });
 });
 
+describe('toStepEvidence of failed requests', () => {
+  const request = (session: string, at: number, url: string, status: number | null) =>
+    row(session, at, FAILED_REQUEST_EVENT, {
+      step: null,
+      request_method: 'POST',
+      request_url: url,
+      request_status: status,
+    });
+
+  it('ranks the failed endpoints by sessions, an id in the path as one, the most frequent status first', () => {
+    const { evidence, failedRequestSessions } = toStepEvidence(visits, [
+      request('a', minute(2), 'https://shop.test/api/orders/ord-17?x=1', 502),
+      request('a', minute(3), 'https://shop.test/api/orders/ord-18', 503),
+      request('a', minute(4), 'https://shop.test/api/orders/ord-19', 503),
+      request('c', minute(1.5), 'https://shop.test/api/cart', null),
+      // `b` has no next step and did not end: a request without a page can't be placed.
+      request('b', minute(2), 'https://shop.test/api/cart', 500),
+    ]);
+
+    expect(evidence.failedRequestSessions).toBe(2);
+    expect([...failedRequestSessions]).toEqual(['a', 'c']);
+    expect(evidence.topFailedRequests).toEqual([
+      {
+        method: 'POST',
+        path: '/api/orders/{id}',
+        statuses: [503, 502],
+        sessions: 1,
+        sessionIds: ['a'],
+      },
+      { method: 'POST', path: '/api/cart', statuses: [null], sessions: 1, sessionIds: ['c'] },
+    ]);
+  });
+
+  it("places a request without a page on a session's last step, after which the session ended", () => {
+    const { evidence } = toStepEvidence(
+      [{ session: 'b', step: PAGE, page: PAGE, at: minute(1), ended: true }],
+      [request('b', minute(9), 'https://shop.test/api/pay', 500)]
+    );
+
+    expect(evidence.failedRequestSessions).toBe(1);
+  });
+});
+
+describe('requestPathOf', () => {
+  it('keeps the path of a URL, an id-like segment as {id}', () => {
+    expect(requestPathOf('https://shop.test/api/products/trail-running-shoes?q=1#x')).toBe(
+      '/api/products/trail-running-shoes'
+    );
+    expect(requestPathOf('https://shop.test/api/orders/ord-10463')).toBe('/api/orders/{id}');
+    expect(requestPathOf('/api/users/5f2b9c1e8a7d6b4c3e2f1a0b/cart')).toBe('/api/users/{id}/cart');
+    expect(requestPathOf(null)).toBeNull();
+  });
+});
+
 describe('isSessionReadOf', () => {
   it('holds every session when the read was not capped', () => {
     expect(isSessionReadOf([row('b', minute(1), EVENT_EXCEPTION)])('z')).toBe(true);
@@ -202,5 +260,22 @@ describe('stepEvidenceQuery', () => {
     expect(query).toContain('vital IN ("lcp", "inp")');
     expect(query).toContain('step = CONCAT("page:", page)');
     expect(query).toContain('SORT session ASC, @timestamp ASC');
+  });
+
+  it('reads the failed requests too, from the traces, on a page only by its route', () => {
+    const { query } = stepEvidenceQuery({
+      serviceName: 'shop',
+      indices: LOCAL_INDICES,
+      sessionIds: ['a'],
+    }).toRequest();
+
+    expect(query).toMatch(/FROM logs-\*\.otel-\*[^|]*traces-\*\.otel-\*/);
+    expect(query).toContain(
+      'kind == "Client" AND http.request.method IS NOT NULL AND (TO_LONG(http.response.status_code) >= 400 OR status.code == "Error")'
+    );
+    expect(query).toContain(`CASE(is_request, "${FAILED_REQUEST_EVENT}"`);
+    expect(query).toMatch(
+      /is_request, CASE\(page_route IS NOT NULL AND page_route != "", CONCAT\("page:", page_route\), NULL\)/
+    );
   });
 });

@@ -50,6 +50,8 @@ export interface PathStep {
   page?: string;
   /** When it went on to its next step, unless that is past what was read. */
   until?: number;
+  /** The session's last step: every event of it was read, and it had no step after this one. */
+  ended?: true;
   /**
    * For a page load, when the session got to the step before it, or 0 when it had none: EDOT
    * Browser logs a page load's navigation once the page is parsed, so the page's events start
@@ -137,12 +139,15 @@ const pathOf = (
     // The next step in time: the next one read forward, the one read before it backward.
     const next = forward ? read[index + 1] : read[index - 1];
     const loadingSince = isLoad ? loadingSinceOf(index, page) : undefined;
+    // Read back from the anchor, the session can go on after it, unread.
+    const ended = forward && isComplete && !next;
     return {
       id,
       at,
       page,
       until: next?.at,
       offset: forward ? index : -index,
+      ...(ended ? { ended: true as const } : {}),
       ...(loadingSince !== undefined ? { loadingSince } : {}),
     };
   });
@@ -377,18 +382,20 @@ export interface StepVisit {
   page?: string;
   at: number;
   until?: number;
+  ended?: true;
   loadingSince?: number;
 }
 
 export const visitOf = (
   session: string,
-  { id, page, at, until, loadingSince }: PathStep
+  { id, page, at, until, ended, loadingSince }: PathStep
 ): StepVisit => ({
   session,
   step: id,
   page,
   at,
   until,
+  ...(ended ? { ended } : {}),
   ...(loadingSince !== undefined ? { loadingSince } : {}),
 });
 

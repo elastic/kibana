@@ -123,7 +123,7 @@ describe('toJourneyChart', () => {
     const badges = journeyNodeBadges(
       {
         sessions: 100,
-        baseline: { jsErrors: 0.02, frustration: 0.05, poorLcp: 0.1 },
+        baseline: { jsErrors: 0.02, failedRequests: 0.01, frustration: 0.05, poorLcp: 0.1 },
         nodes: [
           {
             offset: 2,
@@ -131,6 +131,7 @@ describe('toJourneyChart', () => {
             sessions: 30,
             lcpSessions: 0,
             jsErrors: 0.2,
+            failedRequests: 0,
             frustration: 0.05,
             poorLcp: 0,
           },

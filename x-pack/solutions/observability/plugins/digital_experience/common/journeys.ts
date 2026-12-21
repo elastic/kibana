@@ -243,6 +243,21 @@ export interface JourneyStepTarget {
   sessionIds: string[];
 }
 
+/**
+ * A request that failed for sessions at a step: its method and path, and the statuses it failed
+ * with, as the Network tab counts a failed request (an HTTP error status, or no response).
+ */
+export interface JourneyStepFailedRequest {
+  method: string | null;
+  /** The path of its URL, a segment that looks like an id as `{id}`; `null` without a URL. */
+  path: string | null;
+  /** Its HTTP statuses, the most frequent first; `null` for a request that got no response. */
+  statuses: Array<number | null>;
+  sessions: number;
+  /** The sessions to watch for it: at most `JOURNEY_WATCH_SESSIONS`. */
+  sessionIds: string[];
+}
+
 /** What the sessions of a step ran into while they were on it. */
 export interface JourneyStepEvidence {
   /** The sessions it was read from: at most `JOURNEY_EVIDENCE_SESSIONS`. */
@@ -251,6 +266,10 @@ export interface JourneyStepEvidence {
   jsErrorSessions: number;
   /** The errors of the most sessions first. */
   topErrors: JourneyStepError[];
+  /** Sessions with at least one failed request on the step. */
+  failedRequestSessions: number;
+  /** The failed requests of the most sessions first. */
+  topFailedRequests: JourneyStepFailedRequest[];
   /** Sessions with a rage, dead or error click on the step. */
   frustratedSessions: number;
   rageClicks: number;
@@ -281,11 +300,17 @@ export interface ApplicationJourneyStepResponse {
   sessionIds: string[];
   /** Of `evidence`, the sessions to watch for each signal: at most `JOURNEY_WATCH_SESSIONS`. */
   jsErrorSessionIds: string[];
+  failedRequestSessionIds: string[];
   frustratedSessionIds: string[];
 }
 
 /** What a node's sessions can run into on its step, which a badge on the node calls out. */
-export const JOURNEY_SIGNAL_KINDS = ['jsErrors', 'frustration', 'poorLcp'] as const;
+export const JOURNEY_SIGNAL_KINDS = [
+  'jsErrors',
+  'failedRequests',
+  'frustration',
+  'poorLcp',
+] as const;
 
 export type JourneySignalKind = (typeof JOURNEY_SIGNAL_KINDS)[number];
 

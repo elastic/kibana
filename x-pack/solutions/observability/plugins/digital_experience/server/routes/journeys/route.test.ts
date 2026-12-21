@@ -209,6 +209,7 @@ describe(APPLICATION_JOURNEY_STEP_ENDPOINT, () => {
       evidence: {} as never,
       sessionIds: [],
       jsErrorSessionIds: [],
+      failedRequestSessionIds: [],
       frustratedSessionIds: [],
     };
     jest.mocked(getJourneyStep).mockResolvedValue(response);

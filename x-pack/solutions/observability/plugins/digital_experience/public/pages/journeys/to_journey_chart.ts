@@ -200,6 +200,7 @@ const toNode = ({
 
 const SIGNAL_ICONS: Record<JourneySignalKind, string> = {
   jsErrors: 'bug',
+  failedRequests: 'globe',
   frustration: 'faceSad',
   poorLcp: 'clock',
 };
@@ -216,6 +217,12 @@ const signalTooltip = (
       return i18n.translate('xpack.digitalExperience.journeys.signal.jsErrors', {
         defaultMessage:
           '{share} of these sessions hit a JS error {where, select, exit {on their last step} entry {on their first step} other {on this step}}, against {baseline} across the journey.',
+        values: { share, where, baseline },
+      });
+    case 'failedRequests':
+      return i18n.translate('xpack.digitalExperience.journeys.signal.failedRequests', {
+        defaultMessage:
+          '{share} of these sessions hit a failed request {where, select, exit {on their last step} entry {on their first step} other {on this step}}, against {baseline} across the journey.',
         values: { share, where, baseline },
       });
     case 'frustration':
@@ -242,7 +249,7 @@ const placeOf = (id: string): SignalPlace => {
 };
 
 /**
- * The badges of the nodes whose sessions ran into JS errors, frustration or poor LCPs far more
+ * The badges of the nodes whose sessions ran into JS errors, failed requests, frustration or poor LCPs far more
  * than the journey's (`outstandingJourneySignals`), by node.
  */
 export const journeyNodeBadges = (

@@ -6,6 +6,13 @@
  */
 
 import { esql, type ComposerQuery } from '@elastic/esql';
+import {
+  HTTP_REQUEST_METHOD,
+  HTTP_RESPONSE_STATUS_CODE,
+  KIND,
+  STATUS_CODE,
+  URL_FULL,
+} from '@kbn/apm-types';
 import { escapeStringValue } from '@kbn/esql-utils';
 import { getVitalRating } from '../../../common/core_web_vitals';
 import {
@@ -13,6 +20,7 @@ import {
   JOURNEY_WATCH_SESSIONS,
   type JourneyStepError,
   type JourneyStepEvidence,
+  type JourneyStepFailedRequest,
   type JourneyStepTarget,
 } from '../../../common/journeys';
 import {
@@ -21,6 +29,8 @@ import {
   EVENT_EXCEPTION,
   EVENT_RAGE_CLICK,
   EVENT_WEB_VITAL,
+  SPAN_KIND_CLIENT,
+  SPAN_STATUS_ERROR,
 } from '../../../common/otel_data';
 import {
   SOURCE_CSS_SELECTOR_FIELD,
@@ -55,11 +65,20 @@ const EVIDENCE_EVENTS = [
   EVENT_WEB_VITAL,
 ];
 
-/** A row of `stepEvidenceQuery`: one error, frustration signal or LCP or INP of a session. */
+/** The `event` of a row of `stepEvidenceQuery` that is a failed request, which is a span. */
+export const FAILED_REQUEST_EVENT = 'failed_request';
+
+/**
+ * A row of `stepEvidenceQuery`: one error, failed request, frustration signal, or LCP or INP of a
+ * session.
+ */
 export interface StepEvidenceRow {
   session: string;
   '@timestamp': string;
-  /** The page it happened on, encoded as a step; `null` for an event without a URL. */
+  /**
+   * The page it happened on, encoded as a step; `null` for an event without a URL, and for a
+   * request without the route of its page, whose URL is the request's.
+   */
   step: string | null;
   event: string;
   error_type: string | null;
@@ -67,13 +86,24 @@ export interface StepEvidenceRow {
   selector: string | null;
   vital: string | null;
   vital_value: number | null;
+  request_method?: string | null;
+  request_url?: string | null;
+  /** `null` for a request that got no response. */
+  request_status?: number | null;
 }
 
 const texts = (values: readonly string[]): string => values.map(escapeStringValue).join(', ');
 
+// A failed request is a client span with a method and an HTTP error status, or no response, as
+// the Network tab counts one.
+const FAILED_REQUEST = `(${KIND} == ${escapeStringValue(SPAN_KIND_CLIENT)} AND ${HTTP_REQUEST_METHOD} IS NOT NULL AND (TO_LONG(${HTTP_RESPONSE_STATUS_CODE}) >= 400 OR ${STATUS_CODE} == ${escapeStringValue(
+  SPAN_STATUS_ERROR
+)}))`;
+
 /**
- * The JS errors, frustration signals, LCPs and INPs of `sessionIds`, each with the page it happened
- * on as a step: session by session, so a capped read loses whole sessions, each oldest first.
+ * The JS errors, failed requests, frustration signals, LCPs and INPs of `sessionIds`, each with the
+ * page it happened on as a step: session by session, so a capped read loses whole sessions, each
+ * oldest first.
  */
 export const stepEvidenceQuery = ({
   serviceName,
@@ -84,14 +114,23 @@ export const stepEvidenceQuery = ({
 }): ComposerQuery =>
   esql(
     [
-      `FROM ${indices.telemetryLogs}`,
+      `FROM ${indices.telemetryLogs}, ${indices.traces}`,
       `| WHERE ${[
         ...applicationConditions({ serviceName }),
         `${SOURCE_SESSION_ID_FIELD} IN (${texts(sessionIds)})`,
-        `${SOURCE_EVENT_NAME_FIELD} IN (${texts(EVIDENCE_EVENTS)})`,
+        `(${SOURCE_EVENT_NAME_FIELD} IN (${texts(EVIDENCE_EVENTS)}) OR ${FAILED_REQUEST})`,
       ].join(' AND ')}`,
       ...pageStepEvals(),
-      `| EVAL event = TO_STRING(${SOURCE_EVENT_NAME_FIELD}),
+      // A span's URL is its request's, so it is on a page only by the route the page had.
+      `| EVAL is_request = COALESCE(${KIND} == ${escapeStringValue(SPAN_KIND_CLIENT)}, false)`,
+      `| EVAL step = CASE(
+          is_request, CASE(page_route IS NOT NULL AND page_route != "", CONCAT("page:", page_route), null),
+          step
+        )`,
+      `| EVAL event = CASE(is_request, ${escapeStringValue(FAILED_REQUEST_EVENT)}, TO_STRING(${SOURCE_EVENT_NAME_FIELD})),
+          request_method = TO_STRING(${HTTP_REQUEST_METHOD}),
+          request_url = TO_STRING(${URL_FULL}),
+          request_status = TO_LONG(${HTTP_RESPONSE_STATUS_CODE}),
           error_type = TO_STRING(${SOURCE_EXCEPTION_TYPE_FIELD}),
           error_message = SUBSTRING(TO_STRING(${SOURCE_EXCEPTION_MESSAGE_FIELD}), 1, ${MAX_MESSAGE_LENGTH}),
           selector = TO_STRING(${SOURCE_CSS_SELECTOR_FIELD}),
@@ -100,7 +139,7 @@ export const stepEvidenceQuery = ({
       `| WHERE event != ${escapeStringValue(EVENT_WEB_VITAL)} OR vital IN ("lcp", "inp")`,
       `| SORT session ASC, @timestamp ASC`,
       `| LIMIT ${STEP_EVIDENCE_ROWS}`,
-      `| KEEP session, @timestamp, step, event, error_type, error_message, selector, vital, vital_value`,
+      `| KEEP session, @timestamp, step, event, error_type, error_message, selector, vital, vital_value, request_method, request_url, request_status`,
     ].join('\n')
   ).addSetCommand('unmapped_fields', 'nullify');
 
@@ -128,7 +167,7 @@ export const isSessionReadOf = (
  * of the visit (a click's or an action's, or the page itself). A page load's own events count from
  * when its page started loading, as an error thrown or an LCP painted before its navigation was
  * logged is still its own. An event without a page, or a visit without one, counts when the visit's
- * end is known.
+ * end is known: its next step, or the end of the session for its last step.
  */
 const isDuring = (row: StepEvidenceRow, time: number, visit: StepVisit): boolean => {
   const isOnPage = row.step !== null && row.step === visit.page;
@@ -136,7 +175,11 @@ const isDuring = (row: StepEvidenceRow, time: number, visit: StepVisit): boolean
   if (time < start || (visit.until !== undefined && time >= visit.until)) {
     return false;
   }
-  return row.step === null || visit.page === undefined ? visit.until !== undefined : isOnPage;
+  // Without a page, an event is placed by its time only, which needs where the visit ends: at the
+  // next step, or at the end of the session.
+  return row.step === null || visit.page === undefined
+    ? visit.until !== undefined || visit.ended === true
+    : isOnPage;
 };
 
 const percentile75 = (values: number[]): number | null => {
@@ -174,12 +217,33 @@ const addTo = <T>(
   map.set(key, entry);
 };
 
+/**
+ * The path of a request's URL, each segment that looks like an id (it has a digit, or is a long hex
+ * string) as `{id}`, so the calls of one endpoint are one row; `null` without a URL.
+ */
+export const requestPathOf = (url: string | null | undefined): string | null => {
+  if (!url) {
+    return null;
+  }
+  let path: string;
+  try {
+    path = new URL(url).pathname;
+  } catch {
+    path = url.split(/[?#]/)[0];
+  }
+  return path
+    .split('/')
+    .map((segment) => (/\d/.test(segment) || /^[0-9a-f]{16,}$/i.test(segment) ? '{id}' : segment))
+    .join('/');
+};
+
 export interface StepEvidence {
   evidence: JourneyStepEvidence;
   /** The sessions with an error or a frustration signal during their visit. */
   troubledSessions: Set<string>;
-  /** Those with an error, and those with a frustration signal. */
+  /** Those with an error, those with a failed request, and those with a frustration signal. */
   errorSessions: Set<string>;
+  failedRequestSessions: Set<string>;
   frustratedSessions: Set<string>;
 }
 
@@ -200,7 +264,17 @@ export const toStepEvidence = (
   }
 
   const errorSessions = new Set<string>();
+  const failedRequestSessions = new Set<string>();
   const frustratedSessions = new Set<string>();
+  const failedRequests = new Map<
+    string,
+    {
+      method: string | null;
+      path: string | null;
+      statuses: Map<number | null, number>;
+      sessions: Set<string>;
+    }
+  >();
   const lcpSessions = new Set<string>();
   const poorLcpSessions = new Set<string>();
   const errors = new Map<
@@ -231,6 +305,23 @@ export const toStepEvidence = (
           row.session
         );
         break;
+      case FAILED_REQUEST_EVENT: {
+        failedRequestSessions.add(row.session);
+        const method = row.request_method ?? null;
+        const path = requestPathOf(row.request_url);
+        const key = JSON.stringify([method, path]);
+        const request = failedRequests.get(key) ?? {
+          method,
+          path,
+          statuses: new Map<number | null, number>(),
+          sessions: new Set<string>(),
+        };
+        const status = row.request_status ?? null;
+        request.statuses.set(status, (request.statuses.get(status) ?? 0) + 1);
+        request.sessions.add(row.session);
+        failedRequests.set(key, request);
+        break;
+      }
       case EVENT_RAGE_CLICK:
       case EVENT_DEAD_CLICK:
       case EVENT_ERROR_CLICK:
@@ -268,6 +359,17 @@ export const toStepEvidence = (
       sessions: sessions.size,
       jsErrorSessions: errorSessions.size,
       topErrors: topBySessions(errors),
+      failedRequestSessions: failedRequestSessions.size,
+      topFailedRequests: [...failedRequests.values()]
+        .map(({ method, path, statuses, sessions: requestSessions }): JourneyStepFailedRequest => ({
+          method,
+          path,
+          statuses: [...statuses].sort(([, a], [, b]) => b - a).map(([status]) => status),
+          sessions: requestSessions.size,
+          sessionIds: sessionsToWatch(requestSessions),
+        }))
+        .sort((a, b) => b.sessions - a.sessions)
+        .slice(0, TOP_EVIDENCE),
       frustratedSessions: frustratedSessions.size,
       rageClicks: clicks.rage,
       deadClicks: clicks.dead,
@@ -280,6 +382,7 @@ export const toStepEvidence = (
     },
     troubledSessions: new Set([...errorSessions, ...frustratedSessions]),
     errorSessions,
+    failedRequestSessions,
     frustratedSessions,
   };
 };

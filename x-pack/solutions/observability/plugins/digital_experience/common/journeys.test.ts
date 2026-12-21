@@ -66,13 +66,14 @@ describe('isOutstandingShare', () => {
 });
 
 describe('outstandingJourneySignals', () => {
-  const baseline = { jsErrors: 0.02, frustration: 0.05, poorLcp: 0.1 };
+  const baseline = { jsErrors: 0.02, failedRequests: 0.01, frustration: 0.05, poorLcp: 0.1 };
   const node = {
     offset: 1,
     id: 'page:/cart',
     sessions: 40,
     lcpSessions: 20,
     jsErrors: 0.02,
+    failedRequests: 0.01,
     frustration: 0.05,
     poorLcp: 0.1,
   };
@@ -80,10 +81,10 @@ describe('outstandingJourneySignals', () => {
   it('calls out what the sessions hit far more than the journey, the most above it first', () => {
     expect(
       outstandingJourneySignals(
-        { ...node, jsErrors: 0.2, frustration: 0.1, poorLcp: 0.2 },
+        { ...node, jsErrors: 0.2, failedRequests: 0.06, frustration: 0.1, poorLcp: 0.2 },
         baseline
       )
-    ).toEqual(['jsErrors', 'frustration', 'poorLcp']);
+    ).toEqual(['jsErrors', 'failedRequests', 'frustration', 'poorLcp']);
   });
 
   it('leaves out a small share, one close to the journey, and one of too few sessions', () => {
