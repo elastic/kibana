@@ -9,6 +9,7 @@
 
 import type { AxiosError } from 'axios';
 import type { ActionContext } from '../../connector_spec';
+import { isRecord } from '../../lib/is_record';
 import {
   LOGIN_PATH,
   LOGIN_PROVIDER,
@@ -37,8 +38,7 @@ const encodeName = (value: string): string => encodeURIComponent(value).replace(
 export const objectPath = (partition: string, name: string): string =>
   `~${encodeName(partition)}~${encodeName(name)}`;
 
-const objectOf = (data: unknown): JsonObject =>
-  data && typeof data === 'object' && !Array.isArray(data) ? (data as JsonObject) : {};
+const objectOf = (data: unknown): JsonObject => (isRecord(data) ? data : {});
 
 /** The HTTP status of a failed BIG-IP call, if it got a response. */
 export const statusOf = (error: unknown): number | undefined =>
