@@ -84,6 +84,16 @@ export const INCOMPLETE_CALLOUT_BODY = i18n.translate(
   { defaultMessage: "The agent couldn't retrieve all results, so this output is incomplete." }
 );
 
+export const FAILURE_REASON_TIMED_OUT = i18n.translate(
+  'xpack.agenticInvestigations.investigations.failureReasonTimedOut',
+  { defaultMessage: 'The run took longer than its time limit.' }
+);
+
+export const FAILURE_REASON_CANCELLED = i18n.translate(
+  'xpack.agenticInvestigations.investigations.failureReasonCancelled',
+  { defaultMessage: 'The run was cancelled before it finished.' }
+);
+
 export const FAILED_CALLOUT_CLOSE = i18n.translate(
   'xpack.agenticInvestigations.investigations.failedCalloutClose',
   { defaultMessage: 'Close' }

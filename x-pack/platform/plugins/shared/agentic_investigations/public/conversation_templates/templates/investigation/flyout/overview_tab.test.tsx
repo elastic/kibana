@@ -206,6 +206,28 @@ describe('InvestigationOverview', () => {
     expect(screen.getByText('Proposed rows')).toBeInTheDocument();
   });
 
+  it.each([
+    [
+      'our words for a timeout, not the engine error',
+      'timed_out' as const,
+      'Workflow execution timed out',
+      'The run took longer than its time limit.',
+    ],
+    [
+      'the error a failed run recorded',
+      'failed' as const,
+      'Sandbox allocate failed',
+      'Sandbox allocate failed',
+    ],
+  ])('gives %s', (_, lastRunStatus, failureReason, expected) => {
+    mockUseInvestigation.mockReturnValue({
+      data: { ...investigation, last_run_status: lastRunStatus, failure_reason: failureReason },
+    });
+    renderOverview();
+
+    expect(screen.getByTestId('investigationFailureCalloutDetail')).toHaveTextContent(expected);
+  });
+
   it('offers Retry only when a retry is registered, and runs it for the investigation', async () => {
     mockUseInvestigation.mockReturnValue({
       data: { ...investigation, last_run_status: 'timed_out' as const },

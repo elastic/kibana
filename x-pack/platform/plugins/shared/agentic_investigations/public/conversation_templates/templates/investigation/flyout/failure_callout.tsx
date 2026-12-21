@@ -37,6 +37,8 @@ import {
   FAILED_CALLOUT_RETRY_STARTED,
   FAILED_CALLOUT_RETRYING,
   FAILED_CALLOUT_TITLE,
+  FAILURE_REASON_CANCELLED,
+  FAILURE_REASON_TIMED_OUT,
   INCOMPLETE_CALLOUT_BODY,
   INCOMPLETE_CALLOUT_TITLE,
 } from '../translations';
@@ -54,6 +56,25 @@ interface FailureCalloutProps {
 }
 
 /**
+ * Why the latest run did not finish, so the user can judge whether a retry can help. A timeout or
+ * a cancellation is said in our words, since the engine's text for them names no cause; a failure
+ * shows the error the run recorded, which Nightshift's steps write for users.
+ */
+const getFailureReason = ({
+  last_run_status: lastRunStatus,
+  failure_reason: failureReason,
+}: InvestigationSummary): string | undefined => {
+  switch (lastRunStatus) {
+    case 'timed_out':
+      return FAILURE_REASON_TIMED_OUT;
+    case 'cancelled':
+      return FAILURE_REASON_CANCELLED;
+    default:
+      return failureReason?.trim() || undefined;
+  }
+};
+
+/**
  * Tells the user the latest run of an open investigation did not finish. A failed run recorded
  * nothing; an incomplete one leaves the agent's partial output on screen under this callout.
  */
@@ -63,16 +84,22 @@ export const FailureCallout: React.FC<FailureCalloutProps> = ({
   retry,
 }) => {
   const failure = summary ? getInvestigationFailure(summary) : undefined;
-  return failure ? (
-    <FailureCalloutContent failure={failure} investigation={investigation} retry={retry} />
+  return summary && failure ? (
+    <FailureCalloutContent
+      failure={failure}
+      reason={getFailureReason(summary)}
+      investigation={investigation}
+      retry={retry}
+    />
   ) : null;
 };
 
 const FailureCalloutContent: React.FC<{
   failure: InvestigationFailure;
+  reason: string | undefined;
   investigation: Investigation;
   retry?: InvestigationRetry;
-}> = ({ failure, investigation, retry }) => {
+}> = ({ failure, reason, investigation, retry }) => {
   const { euiTheme } = useEuiTheme();
   const [isClosing, setIsClosing] = useState(false);
   const [isRetrying, setIsRetrying] = useState(false);
@@ -119,13 +146,17 @@ const FailureCalloutContent: React.FC<{
         announceOnMount
         color={isFailed ? 'danger' : 'warning'}
         iconType={isFailed ? 'errorFill' : 'warningFill'}
-        // One line: the bold title, then the explanation in regular weight.
         title={
           <>
             {isFailed ? FAILED_CALLOUT_TITLE : INCOMPLETE_CALLOUT_TITLE}
-            <EuiTextColor color="subdued" css={{ fontWeight: euiTheme.font.weight.regular }}>
+            <EuiTextColor
+              color="subdued"
+              css={{ fontWeight: euiTheme.font.weight.regular, overflowWrap: 'anywhere' }}
+            >
               {' • '}
-              {isFailed ? FAILED_CALLOUT_BODY : INCOMPLETE_CALLOUT_BODY}
+              <span data-test-subj="investigationFailureCalloutDetail">
+                {reason ?? (isFailed ? FAILED_CALLOUT_BODY : INCOMPLETE_CALLOUT_BODY)}
+              </span>
             </EuiTextColor>
           </>
         }
