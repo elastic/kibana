@@ -1872,12 +1872,14 @@ export const SignificantSecurityEventInlineContent: React.FC<
                 css={cellStyles}
                 data-test-subj="alertzeroSignificantSecurityEventMatchReason"
               >
-                <strong>
-                  {i18n.translate('xpack.alertzero.agentBuilder.attachments.sse.matchReasonLabel', {
-                    defaultMessage: 'Why a model suspects a hit:',
-                  })}
-                </strong>{' '}
-                {unconfirmed.reason}
+                <FormattedMessage
+                  id="xpack.alertzero.agentBuilder.attachments.sse.matchReasonLabel"
+                  defaultMessage="<b>Why a model suspects a hit:</b> {reason}"
+                  values={{
+                    reason: unconfirmed.reason,
+                    b: (label) => <strong>{label}</strong>,
+                  }}
+                />
               </EuiText>
             </EuiFlexItem>
           ) : null}

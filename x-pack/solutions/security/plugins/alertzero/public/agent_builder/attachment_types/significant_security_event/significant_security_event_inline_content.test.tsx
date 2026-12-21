@@ -2251,6 +2251,11 @@ describe('SignificantSecurityEventInlineContent', () => {
           screen.getByTestId('alertzeroSignificantSecurityEventMatchReason')
         ).toHaveTextContent(`Why a model suspects a hit: ${MODEL_REASON}`);
         expect(
+          within(screen.getByTestId('alertzeroSignificantSecurityEventMatchReason')).getByText(
+            'Why a model suspects a hit:'
+          ).tagName
+        ).toBe('STRONG');
+        expect(
           within(screen.getByTestId('alertzeroSignificantSecurityEventEvidence')).getByText(
             SUSPECTED_BULLET
           )
