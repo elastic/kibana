@@ -471,49 +471,6 @@ export const pathGroups = (model: JourneyModel, length: number): PathGroup[] => 
   return [...groups.values()];
 };
 
-/** The time from one step to the next, wherever in the journey sessions took it. */
-export interface TransitionTimes {
-  /** The steps of the transition at the column where the most sessions took it. */
-  source: JourneyNodeRef;
-  target: JourneyNodeRef;
-  /** In milliseconds, one per time a session went from the one to the other. */
-  durations: number[];
-}
-
-/**
- * How long sessions took from each step to the next, from getting to a step to getting to the
- * next, one transition for every column it is in. A boundary has no time.
- */
-export const transitionTimes = (model: JourneyModel): TransitionTimes[] => {
-  const transitions = new Map<
-    string,
-    { source: string; target: string; durations: number[]; offsets: Map<number, number> }
-  >();
-  for (const { steps } of model.paths) {
-    steps.slice(1).forEach((step, index) => {
-      const previous = steps[index];
-      const key = JSON.stringify([previous.id, step.id]);
-      const transition = transitions.get(key) ?? {
-        source: previous.id,
-        target: step.id,
-        durations: [],
-        offsets: new Map<number, number>(),
-      };
-      transition.durations.push(step.at - previous.at);
-      increment(transition.offsets, previous.offset);
-      transitions.set(key, transition);
-    });
-  }
-  return [...transitions.values()].map(({ source, target, durations, offsets }) => {
-    const [[offset]] = [...offsets].sort(([a, aCount], [b, bCount]) => bCount - aCount || a - b);
-    return {
-      source: { offset, id: source },
-      target: { offset: offset + 1, id: target },
-      durations,
-    };
-  });
-};
-
 /** The value at `rank` (0 to 1) of `values`, nearest rank; `null` without values. */
 export const percentileOf = (values: readonly number[], rank: number): number | null => {
   if (values.length === 0) {

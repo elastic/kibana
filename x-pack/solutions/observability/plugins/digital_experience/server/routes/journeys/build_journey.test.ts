@@ -19,7 +19,6 @@ import {
   nodeVisits,
   pathGroups,
   percentileOf,
-  transitionTimes,
   type BuildJourneyOptions,
 } from './build_journey';
 import { JOURNEY_PAGE_LOAD, type JourneySessionRow } from './journey_queries';
@@ -481,7 +480,7 @@ describe('nodeVisits', () => {
   });
 });
 
-describe('pathGroups and transitionTimes', () => {
+describe('pathGroups and percentileOf', () => {
   const model = modelJourney(
     [
       session([page('/cart'), page('/checkout'), page('/done'), page('/home')]),
@@ -503,15 +502,6 @@ describe('pathGroups and transitionTimes', () => {
     ]);
   });
 
-  it('times each transition from getting to a step to getting to the next', () => {
-    const [cartToCheckout] = transitionTimes(model);
-    expect(cartToCheckout).toEqual({
-      source: { offset: 0, id: page('/cart') },
-      target: { offset: 1, id: page('/checkout') },
-      durations: [60_000, 60_000, 60_000],
-    });
-  });
-
   it('keeps the steps the chart folds into one node, so every way is one someone can follow', () => {
     const pages = Array.from({ length: JOURNEY_COLUMN_NODES + 1 }, (_, index) =>
       page(`/p${index}`)
@@ -524,28 +514,6 @@ describe('pathGroups and transitionTimes', () => {
     const groups = pathGroups(folded, 2).map(({ nodes }) => nodes.map(({ id }) => id));
     expect(groups).toHaveLength(pages.length);
     expect(groups.flat()).not.toContain(JOURNEY_OTHER_NODE_ID);
-  });
-
-  it('merges a transition taken in more than one column, at the column most took it in', () => {
-    const merged = modelJourney(
-      [
-        session([page('/cart'), page('/a'), page('/b')]),
-        session([page('/cart'), page('/a'), page('/b')]),
-        session([page('/cart'), page('/home'), page('/a'), page('/b')]),
-      ],
-      { ...STARTS_WITH_CART, steps: 4 }
-    );
-
-    const aToB = transitionTimes(merged).filter(
-      ({ source, target }) => source.id === page('/a') && target.id === page('/b')
-    );
-    expect(aToB).toEqual([
-      {
-        source: { offset: 1, id: page('/a') },
-        target: { offset: 2, id: page('/b') },
-        durations: [60_000, 60_000, 60_000],
-      },
-    ]);
   });
 
   it('takes the nearest rank as a percentile', () => {

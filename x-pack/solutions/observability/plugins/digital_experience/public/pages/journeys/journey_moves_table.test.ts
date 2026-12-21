@@ -92,6 +92,7 @@ describe('journeyMovesCsv', () => {
       [
         move('page:/cart', 'click:=HYPERLINK("x")', {
           medianMs: 4321.6,
+          p75Ms: 9000,
           jsErrors: 0.123456,
           frustration: null,
           wentBack: 2,
@@ -101,9 +102,9 @@ describe('journeyMovesCsv', () => {
     );
 
     expect(csv.split('\r\n')).toEqual([
-      'Columns,From,To,Sessions,Share,Median time (ms),JS errors,Frustration,Went back',
+      'Columns,From,To,Sessions,Share,Median time (ms),p75 time (ms),JS errors,Frustration,Went back',
       // A name that starts like a formula is kept from being read as one.
-      `Column 0 → Column 1,/cart,"'=HYPERLINK(""x"")",10,0.5,4322,0.1235,,2`,
+      `Column 0 → Column 1,/cart,"'=HYPERLINK(""x"")",10,0.5,4322,9000,0.1235,,2`,
     ]);
   });
 });

@@ -307,9 +307,8 @@ export interface JourneyNodeSignals extends JourneySignalShares {
 
 /** The nodes from the anchor a problem path is made of, the anchor's included. */
 export const JOURNEY_PATH_LENGTH = 3;
-/** The problem paths and slowest transitions a journey lists. */
+/** The problem paths a journey lists. */
 export const JOURNEY_PROBLEM_PATHS = 10;
-export const JOURNEY_SLOW_TRANSITIONS = 10;
 /** A path needs this many sessions read for a share of them to say anything. */
 export const JOURNEY_PATH_MIN_SESSIONS = 5;
 
@@ -330,18 +329,6 @@ export interface JourneyProblemPath {
   p75Ms: number | null;
 }
 
-/**
- * How long sessions took from one step to the next, wherever in the journey they took it; the nodes
- * are those of the column where the most of them did.
- */
-export interface JourneyTransition {
-  source: JourneyNodeRef;
-  target: JourneyNodeRef;
-  sessions: number;
-  medianMs: number;
-  p75Ms: number;
-}
-
 /** How long a move between two nodes of the chart took, and how its sessions fared before it. */
 export interface JourneyMoveSignals {
   source: JourneyNodeRef;
@@ -351,6 +338,8 @@ export interface JourneyMoveSignals {
    * entry, or of fewer than `JOURNEY_SIGNAL_MIN_SESSIONS` sessions.
    */
   medianMs: number | null;
+  /** The 75th percentile of that time, `null` when the median is. */
+  p75Ms: number | null;
   /**
    * Shares of the sessions read that made it with a JS error or frustration on the step it left,
    * or on the step they started on for a move from an entry; `null` with fewer than
@@ -368,11 +357,9 @@ export interface ApplicationJourneySignalsResponse {
   nodes: JourneyNodeSignals[];
   /** The paths of the most troubled sessions first. */
   problemPaths: JourneyProblemPath[];
-  /** The transitions of the slowest 75th percentile first, of enough sessions to say. */
-  slowTransitions: JourneyTransition[];
   /** Every move of the chart, as its links draw them. */
   moves: JourneyMoveSignals[];
-  /** Where the click and action steps of the paths and transitions happened, by encoded step. */
+  /** Where the click and action steps of the problem paths happened, by encoded step. */
   steps: Record<string, JourneyStepDetails>;
 }
 

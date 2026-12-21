@@ -136,7 +136,6 @@ describe('toJourneyChart', () => {
           },
         ],
         problemPaths: [],
-        slowTransitions: [],
         moves: [],
         steps: {},
       },
@@ -395,6 +394,60 @@ describe('journeyMoves', () => {
       ['-2:page:/', '-1:page:/search', 2, 5],
     ]);
     expect(moves.map(isBoundaryMove)).toEqual([false, true, false]);
+  });
+});
+
+describe('journeyMoves with signals', () => {
+  const journey = {
+    columns: [
+      { offset: 0, sessions: 4, nodes: [{ id: 'page:/cart', sessions: 4 }] },
+      {
+        offset: 1,
+        sessions: 4,
+        nodes: [
+          { id: 'page:/checkout', sessions: 3 },
+          { id: JOURNEY_EXIT_NODE_ID, sessions: 1 },
+        ],
+      },
+    ],
+    links: [
+      {
+        sourceColumn: 0,
+        source: 'page:/cart',
+        targetColumn: 1,
+        target: 'page:/checkout',
+        sessions: 3,
+      },
+      {
+        sourceColumn: 0,
+        source: 'page:/cart',
+        targetColumn: 1,
+        target: JOURNEY_EXIT_NODE_ID,
+        sessions: 1,
+      },
+    ],
+  };
+
+  it('gives each move its signals, none to one they do not have, and leaves them unset without', () => {
+    const [checkout, exit] = journeyMoves(journey, 'startsWith', [
+      {
+        source: { offset: 0, id: 'page:/cart' },
+        target: { offset: 1, id: 'page:/checkout' },
+        medianMs: 4000,
+        p75Ms: 9000,
+        jsErrors: 0.25,
+        frustration: null,
+      },
+    ]);
+
+    expect(checkout).toMatchObject({
+      medianMs: 4000,
+      p75Ms: 9000,
+      jsErrors: 0.25,
+      frustration: null,
+    });
+    expect(exit).toMatchObject({ medianMs: null, p75Ms: null, jsErrors: null, frustration: null });
+    expect(journeyMoves(journey, 'startsWith')[0]).not.toHaveProperty('medianMs');
   });
 });
 

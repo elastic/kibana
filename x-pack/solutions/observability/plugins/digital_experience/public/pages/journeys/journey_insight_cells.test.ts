@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { formatOrDash, formatStepTime } from './journey_insight_cells';
+import { formatStepTime } from './journey_insight_cells';
 
 describe('formatStepTime', () => {
   it.each([
@@ -15,13 +15,5 @@ describe('formatStepTime', () => {
     [85_000, '1.4 min'],
   ])('says %p ms as %p', (ms, text) => {
     expect(formatStepTime(ms)).toBe(text);
-  });
-});
-
-describe('formatOrDash', () => {
-  it('writes a value, zero included, and a dash without one', () => {
-    expect(formatOrDash(0, String)).toBe('0');
-    expect(formatOrDash(null, String)).toBe('-');
-    expect(formatOrDash(undefined, String)).toBe('-');
   });
 });

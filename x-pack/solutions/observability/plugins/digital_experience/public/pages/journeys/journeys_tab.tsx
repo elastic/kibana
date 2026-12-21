@@ -75,7 +75,6 @@ import {
   journeyMoves,
   journeyNeighbors,
   toJourneyChart,
-  type JourneyMove,
   type JourneyNeighbor,
 } from './to_journey_chart';
 import { useJourneyInsightsState } from './use_journey_insights_state';
@@ -100,8 +99,8 @@ const SIGNALS_ERROR_TITLE = i18n.translate('xpack.digitalExperience.journeys.sig
   defaultMessage: 'Could not load the badges and insights of this journey',
 });
 
-const WATCH_ERROR_TITLE = i18n.translate('xpack.digitalExperience.journeys.moves.watchError', {
-  defaultMessage: 'Could not open the sessions of this transition',
+const WATCH_ERROR_TITLE = i18n.translate('xpack.digitalExperience.journeys.watchError', {
+  defaultMessage: 'Could not open these sessions',
 });
 
 const LOADING_LABEL = i18n.translate('xpack.digitalExperience.journeys.loading', {
@@ -468,17 +467,18 @@ export function JourneysTab({ serviceName }: { serviceName: string }) {
     [narrowedThrough, setSettings]
   );
 
-  // A move's sessions are those of its target in the journey narrowed through its source, the
-  // most troubled first, as the step's flyout lists them.
+  // The sessions of a path are those of its last node in the journey narrowed through the nodes
+  // before it, the most troubled first, as the step's flyout lists them.
   const apiClient = useApiClient();
   const { timeRange } = useTimeRange();
   const { environment } = useEnvironment();
   const { application, notifications } = useKibanaServices();
   const { sessionsHref } = useApplicationLinks(serviceName, APPLICATION_SOURCE.otel);
-  const watchMove = useCallback(
-    async ({ source, target }: JourneyMove) => {
+  const watchPath = useCallback(
+    async (nodes: JourneyNodeRef[]) => {
+      const target = nodes[nodes.length - 1];
       try {
-        const moveThrough = narrowedThrough([source]).filter(
+        const pathThrough = narrowedThrough(nodes.slice(0, -1)).filter(
           ({ offset }) => offset !== target.offset
         );
         const { sessionIds } = await apiClient.fetch(
@@ -490,7 +490,7 @@ export function JourneysTab({ serviceName }: { serviceName: string }) {
                 ...toTimeRangeQuery(timeRange, environment),
                 ...(filtersParam && { filters: filtersParam }),
                 ...(kuery && { kuery }),
-                ...journeySettingsQuery({ ...settings, through: moveThrough }),
+                ...journeySettingsQuery({ ...settings, through: pathThrough }),
                 node: encodeJourneyPath([target]),
               },
             },
@@ -665,7 +665,6 @@ export function JourneysTab({ serviceName }: { serviceName: string }) {
           <EuiSpacer size="m" />
           <JourneyInsights
             problemPaths={signals.response?.problemPaths}
-            slowTransitions={signals.response?.slowTransitions}
             isLoadingSignals={signals.isLoading && !signals.response}
             moves={moves}
             direction={direction}
@@ -677,7 +676,7 @@ export function JourneysTab({ serviceName }: { serviceName: string }) {
             describe={describeNode}
             fileName={`${serviceName}-journey-transitions`}
             onNarrow={narrowTo}
-            onWatchMove={watchMove}
+            onWatch={watchPath}
             onHighlight={setHighlightedNodes}
           />
         </>

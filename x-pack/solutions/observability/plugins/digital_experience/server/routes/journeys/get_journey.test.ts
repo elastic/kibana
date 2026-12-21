@@ -67,6 +67,7 @@ describe('journeyMoveSignals', () => {
       source: { offset: 0, id: CART },
       target: { offset: 1, id: CHECKOUT },
       medianMs: 60_000,
+      p75Ms: 60_000,
       jsErrors: 9 / 12,
       frustration: 1 / 12,
     });
@@ -77,6 +78,7 @@ describe('journeyMoveSignals', () => {
       source: { offset: 1, id: CHECKOUT },
       target: { offset: 2, id: JOURNEY_EXIT_NODE_ID },
       medianMs: null,
+      p75Ms: null,
       jsErrors: 0,
       frustration: 0,
     });
@@ -85,6 +87,7 @@ describe('journeyMoveSignals', () => {
   it('says nothing of a move with too few sessions', () => {
     expect(moveTo(1, JOURNEY_EXIT_NODE_ID)).toMatchObject({
       medianMs: null,
+      p75Ms: null,
       jsErrors: null,
       frustration: null,
     });

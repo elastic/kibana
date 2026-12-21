@@ -10,7 +10,7 @@ import { useDigitalExperienceParams } from '../../hooks/use_digital_experience_p
 import { useUpdateUrlQuery } from '../../hooks/use_update_url_query';
 import type { JourneyMovesSortField } from '../../utils/journey_url_query';
 
-export type JourneyInsightsTab = 'problemPaths' | 'slowSteps' | 'moves';
+export type JourneyInsightsTab = 'problemPaths' | 'moves';
 
 /** How the Transitions table is filtered and sorted. */
 export interface JourneyMovesView {

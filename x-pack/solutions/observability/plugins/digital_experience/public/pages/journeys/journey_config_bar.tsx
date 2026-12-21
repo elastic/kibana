@@ -8,6 +8,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import useDebounce from 'react-use/lib/useDebounce';
 import {
+  EuiButtonEmpty,
   EuiButtonGroup,
   EuiComboBox,
   EuiFieldNumber,
@@ -16,6 +17,8 @@ import {
   EuiFormControlLayoutDelimited,
   EuiFormLabel,
   EuiIconTip,
+  EuiNotificationBadge,
+  EuiPopover,
   EuiSelect,
   EuiSwitch,
   EuiText,
@@ -75,7 +78,7 @@ const STEPS_LABEL = i18n.translate('xpack.digitalExperience.journeys.steps.label
 });
 
 const SESSION_STEPS_LABEL = i18n.translate('xpack.digitalExperience.journeys.sessionSteps.label', {
-  defaultMessage: 'Session steps',
+  defaultMessage: 'Session length',
 });
 
 const SESSION_STEPS_TOOLTIP = i18n.translate(
@@ -221,6 +224,90 @@ const CLICKS_LABEL = i18n.translate('xpack.digitalExperience.journeys.includeCli
   defaultMessage: 'Include clicks',
 });
 
+const OPTIONS_LABEL = i18n.translate('xpack.digitalExperience.journeys.options', {
+  defaultMessage: 'Options',
+});
+
+const OPTIONS_POPOVER_LABEL = i18n.translate('xpack.digitalExperience.journeys.options.label', {
+  defaultMessage: 'How the journey counts steps',
+});
+
+/**
+ * How the journey counts steps, which is set once and rarely changed: whether a repeat is one step,
+ * and whether clicks are steps. Its button counts the options changed from their defaults.
+ */
+function JourneyOptions({
+  combineRepeated,
+  includeClicks,
+  onChange,
+}: Pick<JourneySettings, 'combineRepeated' | 'includeClicks'> & {
+  onChange: (patch: Partial<JourneySettings>) => void;
+}) {
+  const [isOpen, setIsOpen] = useState(false);
+  const changed = Number(!combineRepeated) + Number(includeClicks);
+  return (
+    <EuiPopover
+      aria-label={OPTIONS_POPOVER_LABEL}
+      isOpen={isOpen}
+      closePopover={() => setIsOpen(false)}
+      anchorPosition="downLeft"
+      button={
+        <EuiButtonEmpty
+          size="s"
+          iconType="controls"
+          onClick={() => setIsOpen((open) => !open)}
+          aria-expanded={isOpen}
+          data-test-subj="digitalExperienceJourneysOptions"
+          {...getEbtProps({
+            action: DIGITAL_EXPERIENCE_EBT_ACTIONS.CONFIGURE_JOURNEY,
+            element: JOURNEYS_EBT_ELEMENTS.OPTIONS,
+          })}
+        >
+          {OPTIONS_LABEL}
+          {changed > 0 && (
+            <>
+              {' '}
+              <EuiNotificationBadge color="subdued">{changed}</EuiNotificationBadge>
+            </>
+          )}
+        </EuiButtonEmpty>
+      }
+    >
+      <EuiFlexGroup direction="column" gutterSize="m" css={{ maxInlineSize: 320 }}>
+        <EuiFlexItem>
+          <EuiSwitch
+            compressed
+            label={COMBINE_LABEL}
+            checked={combineRepeated}
+            onChange={(event) => onChange({ combineRepeated: event.target.checked })}
+            data-test-subj="digitalExperienceJourneysCombineRepeated"
+          />
+          <EuiText size="xs" color="subdued">
+            {i18n.translate('xpack.digitalExperience.journeys.combineRepeated.help', {
+              defaultMessage: 'A reload, or a step that repeats the one before it, is one step.',
+            })}
+          </EuiText>
+        </EuiFlexItem>
+        <EuiFlexItem>
+          <EuiSwitch
+            compressed
+            label={CLICKS_LABEL}
+            checked={includeClicks}
+            onChange={(event) => onChange({ includeClicks: event.target.checked })}
+            data-test-subj="digitalExperienceJourneysIncludeClicks"
+          />
+          <EuiText size="xs" color="subdued">
+            {i18n.translate('xpack.digitalExperience.journeys.includeClicks.help', {
+              defaultMessage:
+                'Each click on an element is a step, named by its data-otel-action or selector.',
+            })}
+          </EuiText>
+        </EuiFlexItem>
+      </EuiFlexGroup>
+    </EuiPopover>
+  );
+}
+
 /** The groups of the step picker, by what the steps are. */
 const STEP_GROUP_LABELS: Record<JourneyStepType, string> = {
   page: i18n.translate('xpack.digitalExperience.journeys.anchor.pagesGroup', {
@@ -333,7 +420,7 @@ export function JourneyConfigBar({
           data-test-subj="digitalExperienceJourneysDirection"
         />
       </EuiFlexItem>
-      <EuiFlexItem grow={false} css={{ minInlineSize: 320 }}>
+      <EuiFlexItem grow={false} css={{ minInlineSize: 280 }}>
         <EuiComboBox<AnchorOption>
           compressed
           fullWidth
@@ -409,28 +496,17 @@ export function JourneyConfigBar({
           })}
         />
       </EuiFlexItem>
-      <EuiFlexItem grow={false} css={{ inlineSize: 280 }}>
+      <EuiFlexItem grow={false} css={{ inlineSize: 250 }}>
         <SessionStepsControl
           value={settings.sessionSteps}
           onChange={(sessionSteps) => onChange({ sessionSteps })}
         />
       </EuiFlexItem>
       <EuiFlexItem grow={false}>
-        <EuiSwitch
-          compressed
-          label={COMBINE_LABEL}
-          checked={combineRepeated}
-          onChange={(event) => onChange({ combineRepeated: event.target.checked })}
-          data-test-subj="digitalExperienceJourneysCombineRepeated"
-        />
-      </EuiFlexItem>
-      <EuiFlexItem grow={false}>
-        <EuiSwitch
-          compressed
-          label={CLICKS_LABEL}
-          checked={includeClicks}
-          onChange={(event) => onChange({ includeClicks: event.target.checked })}
-          data-test-subj="digitalExperienceJourneysIncludeClicks"
+        <JourneyOptions
+          combineRepeated={combineRepeated}
+          includeClicks={includeClicks}
+          onChange={onChange}
         />
       </EuiFlexItem>
     </EuiFlexGroup>

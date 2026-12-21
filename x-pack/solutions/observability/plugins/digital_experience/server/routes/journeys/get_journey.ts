@@ -16,14 +16,12 @@ import {
   JOURNEY_PATH_MIN_SESSIONS,
   JOURNEY_PROBLEM_PATHS,
   JOURNEY_SIGNAL_MIN_SESSIONS,
-  JOURNEY_SLOW_TRANSITIONS,
   JOURNEY_WATCH_SESSIONS,
   type ApplicationJourneyResponse,
   type ApplicationJourneySignalsResponse,
   type JourneyMoveSignals,
   type JourneyNodeSignals,
   type JourneyProblemPath,
-  type JourneyTransition,
   type JourneySignalKind,
   type JourneySignalShares,
   type ApplicationJourneyStepResponse,
@@ -46,7 +44,6 @@ import {
   pathGroups,
   linkMovesOf,
   percentileOf,
-  transitionTimes,
   visitOf,
   type BuildJourneyOptions,
   type JourneyModel,
@@ -337,19 +334,6 @@ const problemPathsOf = (
     .sort((a, b) => b.troubledSessions - a.troubledSessions || b.sessions - a.sessions)
     .slice(0, JOURNEY_PROBLEM_PATHS);
 
-/** The transitions of the slowest 75th percentile, of enough sessions for it to say anything. */
-const slowTransitionsOf = (model: JourneyModel): JourneyTransition[] =>
-  transitionTimes(model)
-    .flatMap(({ source, target, durations }): JourneyTransition[] => {
-      const medianMs = percentileOf(durations, 0.5);
-      const p75Ms = percentileOf(durations, 0.75);
-      return durations.length >= JOURNEY_SIGNAL_MIN_SESSIONS && medianMs !== null && p75Ms !== null
-        ? [{ source, target, sessions: durations.length, medianMs, p75Ms }]
-        : [];
-    })
-    .sort((a, b) => b.p75Ms - a.p75Ms)
-    .slice(0, JOURNEY_SLOW_TRANSITIONS);
-
 /**
  * How long each move of the chart took, and the shares of its sessions read that hit a JS error or
  * frustration on the step they left, or for a move from an entry on the step they started on.
@@ -368,11 +352,12 @@ export const journeyMoveSignals = (
     });
     const { evidence } = toStepEvidence(visits, evidenceRows);
     const isRead = evidence.sessions >= JOURNEY_SIGNAL_MIN_SESSIONS;
+    const isTimed = durations.length >= JOURNEY_SIGNAL_MIN_SESSIONS;
     return {
       source: { offset: first + sourceColumn, id: source },
       target: { offset: first + sourceColumn + 1, id: target },
-      medianMs:
-        durations.length >= JOURNEY_SIGNAL_MIN_SESSIONS ? percentileOf(durations, 0.5) : null,
+      medianMs: isTimed ? percentileOf(durations, 0.5) : null,
+      p75Ms: isTimed ? percentileOf(durations, 0.75) : null,
       jsErrors: isRead ? evidence.jsErrorSessions / evidence.sessions : null,
       frustration: isRead ? evidence.frustratedSessions / evidence.sessions : null,
     };
@@ -419,7 +404,6 @@ export const getJourneySignals = async ({
       baseline: NO_SIGNALS,
       nodes: [],
       problemPaths: [],
-      slowTransitions: [],
       moves: [],
       steps: {},
     };
@@ -478,18 +462,16 @@ export const getJourneySignals = async ({
   };
 
   const problemPaths = problemPathsOf(model, sample, evidenceRows);
-  const slowTransitions = slowTransitionsOf(model);
-  const details = await readStepDetails(search, [
-    ...problemPaths.flatMap(({ nodes: pathNodes }) => pathNodes.map(({ id }) => id)),
-    ...slowTransitions.flatMap(({ source, target }) => [source.id, target.id]),
-  ]);
+  const details = await readStepDetails(
+    search,
+    problemPaths.flatMap(({ nodes: pathNodes }) => pathNodes.map(({ id }) => id))
+  );
 
   return {
     sessions: sample.size,
     baseline,
     nodes,
     problemPaths,
-    slowTransitions,
     moves: journeyMoveSignals(model, sample, evidenceRows),
     steps: Object.fromEntries(details),
   };

@@ -40,6 +40,10 @@ export const SHOW_DESCRIPTION = i18n.translate(
   { defaultMessage: 'Narrow the journey to these sessions' }
 );
 
+export const WATCH_ACTION = i18n.translate('xpack.digitalExperience.journeys.moves.watch', {
+  defaultMessage: 'Watch sessions',
+});
+
 const MINUTE_MS = 60_000;
 
 /** A time between steps: in seconds under a minute (in milliseconds under one), else in minutes. */
@@ -50,12 +54,6 @@ export const formatStepTime = (ms: number): string =>
         defaultMessage: '{value, number, ::.0} min',
         values: { value: ms / MINUTE_MS },
       });
-
-/** A value as `format` writes it, or a dash without one. */
-export const formatOrDash = (
-  value: number | null | undefined,
-  format: (value: number) => string
-): string => (typeof value === 'number' ? format(value) : '-');
 
 /** Steps as chips in time order, an arrow between each and the next. */
 export function StepChips({

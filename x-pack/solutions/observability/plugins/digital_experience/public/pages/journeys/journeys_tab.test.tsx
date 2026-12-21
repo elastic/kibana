@@ -181,20 +181,12 @@ const SIGNALS: ApplicationJourneySignalsResponse = {
       p75Ms: 60_000,
     },
   ],
-  slowTransitions: [
-    {
-      source: { offset: 1, id: 'page:/checkout' },
-      target: { offset: 2, id: 'click:#pay' },
-      sessions: 12,
-      medianMs: 4_000,
-      p75Ms: 9_000,
-    },
-  ],
   moves: [
     {
       source: { offset: 0, id: 'page:/cart' },
       target: { offset: 1, id: 'page:/checkout' },
       medianMs: 4000,
+      p75Ms: 9000,
       jsErrors: 0.5,
       frustration: null,
     },
@@ -471,7 +463,8 @@ describe('JourneysTab', () => {
     const history = renderJourneys();
     await screen.findByTestId('journeyChart');
 
-    fireEvent.click(screen.getByTestId('digitalExperienceJourneysIncludeClicks'));
+    fireEvent.click(screen.getByTestId('digitalExperienceJourneysOptions'));
+    fireEvent.click(await screen.findByTestId('digitalExperienceJourneysIncludeClicks'));
 
     await waitFor(() => expect(journeyQueries()).toHaveLength(2));
     expect(new URLSearchParams(history.location.search).get('journeyClicks')).toBe('true');
@@ -522,7 +515,7 @@ describe('JourneysTab', () => {
 
     // A row the tab takes away with it does not stay drawn.
     fireEvent.mouseEnter(row);
-    fireEvent.click(screen.getByTestId('digitalExperienceJourneysInsightsTab-slowSteps'));
+    fireEvent.click(screen.getByTestId('digitalExperienceJourneysInsightsTab-moves'));
     expect(screen.queryByTestId('journeyChartHighlightedLink')).not.toBeInTheDocument();
   });
 
@@ -539,22 +532,33 @@ describe('JourneysTab', () => {
     );
   });
 
-  it('names a slow step the journey folds by where it happened, and narrows the journey to it', async () => {
-    const history = renderJourneys(`&journeyAnchor=${encodeURIComponent('page:/cart')}`);
+  it('opens the sessions of a problem path: those of its last step through the steps before', async () => {
+    renderJourneys(`&journeyAnchor=${encodeURIComponent('page:/cart')}`);
 
-    fireEvent.click(await screen.findByTestId('digitalExperienceJourneysInsightsTab-slowSteps'));
+    const [row] = await screen.findAllByTestId('digitalExperienceJourneysProblemPathRow');
+    fireEvent.click(within(row).getByTestId('digitalExperienceJourneysProblemPathWatch'));
 
-    const steps = screen.getByTestId('digitalExperienceJourneysSlowSteps');
-    expect(steps).toHaveTextContent('Clicked button on /checkout: pay');
-    expect(steps).toHaveTextContent('9.00 s');
-
-    fireEvent.click(within(steps).getByTestId('digitalExperienceJourneysSlowStepShow'));
-
-    await waitFor(() =>
-      expect(new URLSearchParams(history.location.search).get('journeyThrough')).toBe(
-        '[[1,"page:/checkout"],[2,"click:#pay"]]'
-      )
+    await waitFor(() => expect(navigateToUrl).toHaveBeenCalledTimes(1));
+    expect(fetch).toHaveBeenCalledWith(
+      STEP_ENDPOINT,
+      expect.objectContaining({
+        params: expect.objectContaining({
+          query: expect.objectContaining({
+            through: '[[0,"page:/cart"]]',
+            node: '[[1,"page:/checkout"]]',
+          }),
+        }),
+      })
     );
+  });
+
+  it('has no tab for the slowest steps, which the transitions sort by time', async () => {
+    renderJourneys(`&journeyAnchor=${encodeURIComponent('page:/cart')}`);
+
+    await screen.findByTestId('digitalExperienceJourneysProblemPaths');
+    expect(
+      screen.queryByTestId('digitalExperienceJourneysInsightsTab-slowSteps')
+    ).not.toBeInTheDocument();
   });
 
   it('lists every transition of the chart, filters them, and narrows the journey to one', async () => {
@@ -597,14 +601,17 @@ describe('JourneysTab', () => {
     // Its time and issues come with the signals, a dash where there are too few sessions.
     const [checkout, exit] = screen.getAllByTestId('digitalExperienceJourneysMoveRow');
     expect(within(checkout).getByTestId('digitalExperienceJourneysMoveTime')).toHaveTextContent(
-      '4.00 s'
+      '4.00 sp75 9.00 s'
     );
     expect(within(checkout).getByTestId('digitalExperienceJourneysMoveJsErrors')).toHaveTextContent(
       '50%'
     );
+    // A dash says why there is no value.
     expect(
-      within(checkout).getByTestId('digitalExperienceJourneysMoveFrustration')
-    ).toHaveTextContent('-');
+      within(checkout)
+        .getByTestId('digitalExperienceJourneysMoveFrustration')
+        .querySelector('[title]')
+    ).toHaveAttribute('title', expect.stringContaining('Fewer than 10 of its sessions were read'));
     expect(within(exit).getByTestId('digitalExperienceJourneysMoveJsErrors')).toHaveTextContent(
       '-'
     );

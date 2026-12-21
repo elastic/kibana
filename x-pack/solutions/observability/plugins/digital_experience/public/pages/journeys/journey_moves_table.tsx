@@ -8,16 +8,18 @@
 import React, { useMemo, useState, type MouseEvent } from 'react';
 import {
   EuiBasicTable,
-  EuiButtonEmpty,
+  EuiButtonIcon,
   EuiFieldNumber,
   EuiFieldSearch,
   EuiFilterButton,
   EuiFilterGroup,
   EuiFlexGroup,
   EuiFlexItem,
+  EuiLoadingSpinner,
   EuiSelect,
   EuiSpacer,
   EuiText,
+  EuiToolTip,
   type Criteria,
   type DefaultItemAction,
   type EuiBasicTableColumn,
@@ -26,6 +28,7 @@ import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import {
   JOURNEY_EXIT_NODE_ID,
+  JOURNEY_SIGNAL_MIN_SESSIONS,
   type JourneyDirection,
   type JourneyNodeRef,
 } from '../../../common/journeys';
@@ -35,7 +38,6 @@ import type { JourneyMovesSortField } from '../../utils/journey_url_query';
 import { shouldSkipRowClick } from '../../utils/should_skip_row_click';
 import {
   BarCell,
-  formatOrDash,
   formatStepTime,
   FRUSTRATION_COLUMN,
   JS_ERRORS_COLUMN,
@@ -43,6 +45,7 @@ import {
   SHOW_ACTION,
   SHOW_DESCRIPTION,
   StepChips,
+  WATCH_ACTION,
 } from './journey_insight_cells';
 import { isBoundaryMove, type JourneyMove, type JourneyNodeDescription } from './to_journey_chart';
 import type { JourneyMovesView } from './use_journey_insights_state';
@@ -79,26 +82,61 @@ const WENT_BACK_COLUMN = i18n.translate('xpack.digitalExperience.journeys.moves.
   defaultMessage: 'Went back',
 });
 
-const TIME_TOOLTIP = i18n.translate('xpack.digitalExperience.journeys.moves.timeTooltip', {
-  defaultMessage: 'How long sessions took from the step they left to the next one.',
+const P75_COLUMN = i18n.translate('xpack.digitalExperience.journeys.moves.p75', {
+  defaultMessage: 'p75 time',
 });
 
-const ISSUES_TOOLTIP = i18n.translate('xpack.digitalExperience.journeys.moves.issuesTooltip', {
-  defaultMessage:
-    'Of the sessions read that made the move, those that hit it on the step they left, or on their first step for a session that started there.',
+const LOADING_SIGNALS = i18n.translate('xpack.digitalExperience.journeys.moves.loadingSignals', {
+  defaultMessage: 'Loading the time and issues of this transition',
 });
 
-const WENT_BACK_TOOLTIP = i18n.translate('xpack.digitalExperience.journeys.moves.wentBackTooltip', {
-  defaultMessage:
-    'The sessions that went back to the step they were on before the one they left, which can mean they did not find what they looked for.',
+const SIGNALS_FAILED = i18n.translate('xpack.digitalExperience.journeys.moves.signalsFailed', {
+  defaultMessage: 'The time and issues of the journey could not be loaded.',
 });
+
+const NO_TIME_AT_BOUNDARY = i18n.translate(
+  'xpack.digitalExperience.journeys.moves.noTimeAtBoundary',
+  { defaultMessage: 'No time: the sessions ended, or started, here.' }
+);
+
+const TOO_FEW_TIMED = i18n.translate('xpack.digitalExperience.journeys.moves.tooFewTimed', {
+  defaultMessage: 'Fewer than {min} sessions made this transition, too few to time it.',
+  values: { min: JOURNEY_SIGNAL_MIN_SESSIONS },
+});
+
+const TOO_FEW_READ = i18n.translate('xpack.digitalExperience.journeys.moves.tooFewRead', {
+  defaultMessage:
+    'Fewer than {min} of its sessions were read for errors and frustration, from a sample of the journey.',
+  values: { min: JOURNEY_SIGNAL_MIN_SESSIONS },
+});
+
+/**
+ * A move's signal it has no value of: a spinner while the signals load, otherwise a dash with why
+ * there is none as its hint.
+ */
+function MissingSignal({
+  value,
+  isLoading,
+  reason,
+}: {
+  value: null | undefined;
+  isLoading: boolean;
+  /** Why a move has `null`, e.g. too few sessions. */
+  reason: string;
+}) {
+  if (value === undefined && isLoading) {
+    return <EuiLoadingSpinner size="s" aria-label={LOADING_SIGNALS} />;
+  }
+  const hint = value === null ? reason : SIGNALS_FAILED;
+  return (
+    <span title={hint} aria-label={hint}>
+      -
+    </span>
+  );
+}
 
 const ALL_COLUMNS = i18n.translate('xpack.digitalExperience.journeys.moves.allColumns', {
   defaultMessage: 'All steps',
-});
-
-const WATCH_ACTION = i18n.translate('xpack.digitalExperience.journeys.moves.watch', {
-  defaultMessage: 'Watch sessions',
 });
 
 const WATCH_DESCRIPTION = i18n.translate(
@@ -108,16 +146,20 @@ const WATCH_DESCRIPTION = i18n.translate(
   }
 );
 
+const DOWNLOAD_LABEL = i18n.translate('xpack.digitalExperience.journeys.moves.download', {
+  defaultMessage: 'Download these transitions as CSV',
+});
+
 const PAGE_SIZES = [10, 25, 50];
 
 // Room for each header's tooltip icon and sort arrow.
-const NUMBER_WIDTH = '96px';
-const SHARE_WIDTH = '136px';
-const TIME_WIDTH = '132px';
-const ISSUE_WIDTH = '112px';
-const FRUSTRATION_WIDTH = '124px';
-const WENT_BACK_WIDTH = '124px';
-const ACTIONS_WIDTH = '80px';
+const NUMBER_WIDTH = '88px';
+const SHARE_WIDTH = '140px';
+const TIME_WIDTH = '116px';
+const ISSUE_WIDTH = '96px';
+const FRUSTRATION_WIDTH = '108px';
+const WENT_BACK_WIDTH = '104px';
+const ACTIONS_WIDTH = '72px';
 
 /** Whether two moves are the same move of the chart. */
 const isSameMove = (a: JourneyMove, b: JourneyMove): boolean =>
@@ -194,18 +236,20 @@ export const journeyMovesCsv = (
       SESSIONS_COLUMN,
       SHARE_COLUMN,
       `${TIME_COLUMN} (ms)`,
+      `${P75_COLUMN} (ms)`,
       JS_ERRORS_COLUMN,
       FRUSTRATION_COLUMN,
       WENT_BACK_COLUMN,
     ],
     ...moves.map(
-      ({ source, target, sessions, share, medianMs, jsErrors, frustration, wentBack }) => [
+      ({ source, target, sessions, share, medianMs, p75Ms, jsErrors, frustration, wentBack }) => [
         `${columnTitleOf(source.offset)} → ${columnTitleOf(target.offset)}`,
         describe(source).name,
         describe(target).name,
         sessions,
         Number(share.toFixed(4)),
         typeof medianMs === 'number' ? Math.round(medianMs) : undefined,
+        typeof p75Ms === 'number' ? Math.round(p75Ms) : undefined,
         typeof jsErrors === 'number' ? Number(jsErrors.toFixed(4)) : undefined,
         typeof frustration === 'number' ? Number(frustration.toFixed(4)) : undefined,
         wentBack,
@@ -244,6 +288,7 @@ export function JourneyMovesTable({
   onNarrow,
   onWatch,
   onHighlight,
+  isLoadingSignals,
 }: {
   moves: JourneyMove[];
   direction: JourneyDirection;
@@ -256,7 +301,9 @@ export function JourneyMovesTable({
   fileName: string;
   onNarrow: (nodes: JourneyNodeRef[]) => void;
   /** Opens the sessions of a move; the row's action waits for it. */
-  onWatch: (move: JourneyMove) => Promise<void>;
+  onWatch: (nodes: JourneyNodeRef[]) => Promise<void>;
+  /** Whether the journey's signals, which time the moves and read their issues, are loading. */
+  isLoadingSignals: boolean;
   /** The nodes of the move the pointer is on, `undefined` once it leaves. */
   onHighlight: (nodes: JourneyNodeRef[] | undefined) => void;
 }) {
@@ -302,7 +349,7 @@ export function JourneyMovesTable({
     enabled: (move) => !watching || !isSameMove(move, watching),
     onClick: (move) => {
       setWatching(move);
-      onWatch(move).finally(() => setWatching(undefined));
+      onWatch([move.source, move.target]).finally(() => setWatching(undefined));
     },
     'data-test-subj': 'digitalExperienceJourneysMoveWatch',
   };
@@ -362,37 +409,62 @@ export function JourneyMovesTable({
     {
       field: 'medianMs',
       name: TIME_COLUMN,
-      nameTooltip: { content: TIME_TOOLTIP },
       width: TIME_WIDTH,
       align: 'right',
       sortable: true,
-      render: (medianMs: number | null | undefined) => formatOrDash(medianMs, formatStepTime),
+      render: (medianMs: number | null | undefined, move: JourneyMove) =>
+        typeof medianMs === 'number' ? (
+          <EuiFlexGroup direction="column" gutterSize="none" alignItems="flexEnd">
+            <span>{formatStepTime(medianMs)}</span>
+            {typeof move.p75Ms === 'number' && (
+              <EuiText size="xs" color="subdued">
+                {i18n.translate('xpack.digitalExperience.journeys.moves.p75Value', {
+                  defaultMessage: 'p75 {time}',
+                  values: { time: formatStepTime(move.p75Ms) },
+                })}
+              </EuiText>
+            )}
+          </EuiFlexGroup>
+        ) : (
+          <MissingSignal
+            value={medianMs}
+            isLoading={isLoadingSignals}
+            reason={isBoundaryMove(move) ? NO_TIME_AT_BOUNDARY : TOO_FEW_TIMED}
+          />
+        ),
       'data-test-subj': 'digitalExperienceJourneysMoveTime',
     },
     {
       field: 'jsErrors',
       name: JS_ERRORS_COLUMN,
-      nameTooltip: { content: ISSUES_TOOLTIP },
       width: ISSUE_WIDTH,
       align: 'right',
       sortable: true,
-      render: (share: number | null | undefined) => formatOrDash(share, formatKpiPercent),
+      render: (share: number | null | undefined) =>
+        typeof share === 'number' ? (
+          formatKpiPercent(share)
+        ) : (
+          <MissingSignal value={share} isLoading={isLoadingSignals} reason={TOO_FEW_READ} />
+        ),
       'data-test-subj': 'digitalExperienceJourneysMoveJsErrors',
     },
     {
       field: 'frustration',
       name: FRUSTRATION_COLUMN,
-      nameTooltip: { content: ISSUES_TOOLTIP },
       width: FRUSTRATION_WIDTH,
       align: 'right',
       sortable: true,
-      render: (share: number | null | undefined) => formatOrDash(share, formatKpiPercent),
+      render: (share: number | null | undefined) =>
+        typeof share === 'number' ? (
+          formatKpiPercent(share)
+        ) : (
+          <MissingSignal value={share} isLoading={isLoadingSignals} reason={TOO_FEW_READ} />
+        ),
       'data-test-subj': 'digitalExperienceJourneysMoveFrustration',
     },
     {
       field: 'wentBack',
       name: WENT_BACK_COLUMN,
-      nameTooltip: { content: WENT_BACK_TOOLTIP },
       width: WENT_BACK_WIDTH,
       align: 'right',
       sortable: true,
@@ -425,7 +497,7 @@ export function JourneyMovesTable({
   return (
     <>
       <EuiFlexGroup gutterSize="s" alignItems="center" wrap responsive={false}>
-        <EuiFlexItem css={{ minWidth: 240 }}>
+        <EuiFlexItem css={{ minWidth: 200 }}>
           <EuiFieldSearch
             compressed
             fullWidth
@@ -521,23 +593,23 @@ export function JourneyMovesTable({
           </EuiFilterGroup>
         </EuiFlexItem>
         <EuiFlexItem grow={false}>
-          <EuiButtonEmpty
-            size="s"
-            iconType="download"
-            isDisabled={shown.length === 0}
-            onClick={() =>
-              downloadCsv(journeyMovesCsv(shown, { describe, columnTitleOf }), `${fileName}.csv`)
-            }
-            data-test-subj="digitalExperienceJourneysMovesDownload"
-            {...getEbtProps({
-              action: DIGITAL_EXPERIENCE_EBT_ACTIONS.DOWNLOAD_CSV,
-              element: JOURNEYS_EBT_ELEMENTS.MOVES_DOWNLOAD,
-            })}
-          >
-            {i18n.translate('xpack.digitalExperience.journeys.moves.download', {
-              defaultMessage: 'Download CSV',
-            })}
-          </EuiButtonEmpty>
+          <EuiToolTip content={DOWNLOAD_LABEL} disableScreenReaderOutput>
+            <EuiButtonIcon
+              display="base"
+              size="s"
+              iconType="download"
+              aria-label={DOWNLOAD_LABEL}
+              isDisabled={shown.length === 0}
+              onClick={() =>
+                downloadCsv(journeyMovesCsv(shown, { describe, columnTitleOf }), `${fileName}.csv`)
+              }
+              data-test-subj="digitalExperienceJourneysMovesDownload"
+              {...getEbtProps({
+                action: DIGITAL_EXPERIENCE_EBT_ACTIONS.DOWNLOAD_CSV,
+                element: JOURNEYS_EBT_ELEMENTS.MOVES_DOWNLOAD,
+              })}
+            />
+          </EuiToolTip>
         </EuiFlexItem>
       </EuiFlexGroup>
       <EuiSpacer size="s" />

@@ -368,8 +368,12 @@ export interface JourneyMove {
   share: number;
   /** Those of `sessions` that went back to the step they were on before the source. */
   wentBack: number;
-  /** From the journey's signals (`JourneyMoveSignals`), unset while they load or when they failed. */
+  /**
+   * From the journey's signals (`JourneyMoveSignals`): unset while they load or when they failed,
+   * `null` when they have none for the move.
+   */
   medianMs?: number | null;
+  p75Ms?: number | null;
   jsErrors?: number | null;
   frustration?: number | null;
 }
@@ -410,16 +414,19 @@ export const journeyMoves = (
           share: stepSessions > 0 ? sessions / stepSessions : 0,
           wentBack: wentBack ?? 0,
         };
+        if (!signals) {
+          return [move];
+        }
+        // A move the signals do not have, e.g. of another journey's while one loads, has none.
         const moveSignals = signalsOf.get(moveKey(move));
         return [
-          moveSignals
-            ? {
-                ...move,
-                medianMs: moveSignals.medianMs,
-                jsErrors: moveSignals.jsErrors,
-                frustration: moveSignals.frustration,
-              }
-            : move,
+          {
+            ...move,
+            medianMs: moveSignals?.medianMs ?? null,
+            p75Ms: moveSignals?.p75Ms ?? null,
+            jsErrors: moveSignals?.jsErrors ?? null,
+            frustration: moveSignals?.frustration ?? null,
+          },
         ];
       }
     )

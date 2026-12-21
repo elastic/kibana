@@ -66,7 +66,7 @@ export const journeyUrlQueryProps = {
   journeyMinSessionSteps: inRangeFromStringRt(1, MAX_JOURNEY_SESSION_STEPS).pipe(t.Int),
   journeyMaxSessionSteps: inRangeFromStringRt(1, MAX_JOURNEY_SESSION_STEPS).pipe(t.Int),
   // The tab of Where to look; the first with something to show when unset.
-  journeyInsights: t.keyof({ problemPaths: null, slowSteps: null, moves: null }),
+  journeyInsights: t.keyof({ problemPaths: null, moves: null }),
   // How the Transitions table is filtered: by step name, by the offset of the column its moves
   // leave, by their least sessions, and to exits (or entries) or to sessions going back.
   journeyMovesSearch: t.refinement(
