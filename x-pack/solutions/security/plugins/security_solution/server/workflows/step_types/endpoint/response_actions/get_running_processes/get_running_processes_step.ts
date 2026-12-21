@@ -31,7 +31,9 @@ const GET_PROCESSES_STEP_KIND = 'retrieve';
 
 const resolveMaxProcesses = ({ max_processes: value }: GetRunningProcessesInput): number => {
   const parsed =
-    typeof value === 'string' && GET_RUNNING_PROCESSES_MAX_PROCESSES_PATTERN.test(value) ? Number(value) : value;
+    typeof value === 'string' && GET_RUNNING_PROCESSES_MAX_PROCESSES_PATTERN.test(value)
+      ? Number(value)
+      : value;
   return typeof parsed === 'number' &&
     Number.isInteger(parsed) &&
     parsed >= 1 &&
