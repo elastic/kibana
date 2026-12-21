@@ -148,6 +148,23 @@ describe('buildMobileSessionsHistogramRequest', () => {
     };
     expect(aggs.already_active.aggs.with_issues.filter.bool.should).toHaveLength(4);
   });
+
+  it('narrows the chart to the rating asked for, as the list does', () => {
+    const req = buildMobileSessionsHistogramRequest({
+      ...BASE_PARAMS,
+      issueFilters: { experience: 'good' },
+    });
+
+    expect(req.query).toEqual({
+      bool: { filter: expect.arrayContaining([mobileExperienceQuery('good')]) },
+    });
+  });
+
+  it('does not narrow the chart by rating when none is picked', () => {
+    const req = buildMobileSessionsHistogramRequest(BASE_PARAMS);
+
+    expect(JSON.stringify(req.query)).not.toContain('native_crash_count');
+  });
 });
 
 describe('toMobileSessionSummary', () => {

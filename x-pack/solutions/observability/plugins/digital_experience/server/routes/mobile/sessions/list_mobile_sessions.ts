@@ -512,7 +512,12 @@ export const buildMobileSessionsHistogramRequest = (
     track_total_hits: false,
     query: {
       bool: {
-        filter: [...mobileSessionScopeFilters(params), nonIssueFilter(params.issueFilters)],
+        filter: [
+          ...mobileSessionScopeFilters(params),
+          nonIssueFilter(params.issueFilters),
+          // A rating narrows the chart as a duration does; the issues only set which sessions it marks.
+          ...experienceClauses(params.issueFilters),
+        ],
       },
     },
     aggs: {
