@@ -267,7 +267,6 @@ export type {
 } from './connector_spec_provider';
 export {
   createConnectorSpecProvider,
-  createPackageConnectorSpecProvider,
   filterSpecActionsBySelection,
 } from './connector_spec_provider';
 export {

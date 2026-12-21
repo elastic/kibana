@@ -141,7 +141,7 @@ export const FindObservablesRequestSchema = lazySchema(() =>
     sortField: ObservableSortFieldSchema.optional(),
     sortOrder: z.enum(['asc', 'desc']).optional(),
     typeKeys: ObservableTypeKeysFilterSchema.optional(),
-    /** Only observables whose value starts with it, ignoring case. */
+    /** Only observables whose value contains it, ignoring case. */
     search: z.string().max(MAX_OBSERVABLE_VALUE_LENGTH).optional(),
   })
 );

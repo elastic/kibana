@@ -151,6 +151,30 @@ describe(ENDPOINT, () => {
     });
   });
 
+  describe('documentFilter', () => {
+    it.each([
+      ['a bool clause', { bool: { filter: [{ match_phrase: { a: 'b' } }], must_not: [] } }],
+      ['a clause that is not a bool', { match_phrase: { 'kubernetes.namespace': 'checkout' } }],
+    ])('accepts %s', (_label, documentFilter) => {
+      const body = { ...VALID, documentFilter };
+
+      expect(parseRequest(body)).toMatchObject({ success: true, data: { body } });
+    });
+
+    it('accepts a request without a document filter', () => {
+      expect(parseRequest(VALID)?.success).toBe(true);
+    });
+
+    it.each([
+      ['a text', 'kubernetes.namespace: default'],
+      ['a list of clauses', [{ match_all: {} }]],
+      ['no clause at all', {}],
+      ['two clauses', { match_all: {}, term: { a: 'b' } }],
+    ])('rejects %s', (_label, documentFilter) => {
+      expect(parseRequest({ ...VALID, documentFilter })?.success).toBe(false);
+    });
+  });
+
   describe('limit and window', () => {
     it.each([1, 9999])('accepts limit %i', (limit) => {
       expect(parseRequest({ ...VALID, limit })?.success).toBe(true);
@@ -166,7 +190,7 @@ describe(ENDPOINT, () => {
     });
   });
 
-  it('rejects an unknown body key such as documentFilter', () => {
-    expect(parseRequest({ ...VALID, documentFilter: { bool: {} } })?.success).toBe(false);
+  it('rejects an unknown body key such as dsl', () => {
+    expect(parseRequest({ ...VALID, dsl: { bool: {} } })?.success).toBe(false);
   });
 });

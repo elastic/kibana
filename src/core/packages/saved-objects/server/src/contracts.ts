@@ -221,7 +221,7 @@ export interface SavedObjectsServiceStart {
    *
    * @param req - The request to create the scoped repository from.
    * @param includedHiddenTypes - A list of additional hidden types the repository should have access to.
-   * @param extensions - Extensions that the repository should use (for encryption, security, and spaces).
+   * @param extensions - Extensions that the repository should use (for encryption, security, spaces, and OLS).
    *
    * @remarks
    * Prefer using `getScopedClient`. This should only be used when using methods
@@ -229,7 +229,12 @@ export interface SavedObjectsServiceStart {
    *
    * Without `extensions`, the repository has neither the security nor the object-level security
    * (OLS) extension: it checks no Kibana privileges and applies no type's access policy, and only the
-   * request's Elasticsearch credentials limit it.
+   * request's Elasticsearch credentials limit it. Such a call on a type with an access policy needs
+   * a reviewed exception.
+   *
+   * With `extensions` that leave out `olsExtension`, the repository gets Core's fail-closed OLS
+   * extension, which acts for no user: objects that the type's default access does not open stay
+   * hidden, writes that need ownership fail, and new objects get no ACL.
    */
   createScopedRepository: (
     req: KibanaRequest,

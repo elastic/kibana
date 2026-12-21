@@ -16,14 +16,10 @@ jest.mock('dompurify', () => ({
 
 jest.mock('./fetch_esql_data');
 jest.mock('./fill_template');
-jest.mock('@kbn/data-service', () => ({
-  getEsQueryConfig: jest.fn(),
-}));
 
 import type { EuiThemeColorModeStandard } from '@elastic/eui';
 import type { HttpStart } from '@kbn/core-http-browser';
-import type { EsQueryConfig, Filter, Query, TimeRange } from '@kbn/es-query';
-import { getEsQueryConfig } from '@kbn/data-service';
+import type { Filter, Query, TimeRange } from '@kbn/es-query';
 import { ESQLVariableType } from '@kbn/esql-types';
 import { RequestAdapter } from '@kbn/inspector-plugin/common';
 import DOMPurify from 'dompurify';
@@ -32,19 +28,11 @@ import { fillTemplateDatasets } from './fill_template';
 import { useCustomContentHtml } from './use_custom_content_html';
 import type { CustomContentRendererServices } from './types';
 
-const mockGetEsQueryConfig = getEsQueryConfig as jest.MockedFunction<typeof getEsQueryConfig>;
 const mockFetchEsqlData = fetchEsqlData as jest.MockedFunction<typeof fetchEsqlData>;
 const mockFillTemplate = fillTemplateDatasets as jest.MockedFunction<typeof fillTemplateDatasets>;
 
 const mockHttp = { basePath: { get: () => '', serverBasePath: '' } } as unknown as HttpStart;
 const mockSearch = jest.fn();
-
-const defaultEsQueryConfig: EsQueryConfig = {
-  allowLeadingWildcards: false,
-  queryStringOptions: {},
-  ignoreFilterIfFieldNotInIndex: false,
-  dateFormatTZ: 'Browser',
-};
 
 const mockEuiTheme = {
   colors: {
@@ -73,14 +61,12 @@ const mockEuiTheme = {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  mockGetEsQueryConfig.mockReturnValue(defaultEsQueryConfig);
   mockFetchEsqlData.mockResolvedValue({ columns: [], values: [], all_columns: [] });
   mockFillTemplate.mockResolvedValue('<div>rendered</div>');
 });
 
 const mockServices = {
   http: mockHttp,
-  uiSettings: {} as CustomContentRendererServices['uiSettings'],
   search: mockSearch as unknown as CustomContentRendererServices['search'],
 };
 
@@ -230,29 +216,42 @@ describe('useCustomContentHtml', () => {
       ]);
     });
 
-    it('reports the names of the columns of every query, for the host to validate clicks against', async () => {
+    it('reports the columns of every query with their query and type, for the host to act on clicks', async () => {
+      const [first] = esqlParams.esqlQueries;
+      const second = 'FROM metrics | STATS n = AVG(load)';
       mockFetchEsqlData
         .mockResolvedValueOnce({
-          columns: [{ name: 'host', type: 'keyword' }],
+          columns: [
+            { name: 'host', type: 'keyword' },
+            { name: 'n', type: 'long' },
+          ],
           values: [],
           all_columns: [],
         })
         .mockResolvedValueOnce({
-          columns: [{ name: 'n', type: 'long' }],
+          columns: [{ name: 'n', type: 'double' }],
           values: [],
           all_columns: [],
         });
 
       const { result } = renderHook(() =>
-        useCustomContentHtml({
-          ...esqlParams,
-          esqlQueries: [...esqlParams.esqlQueries, 'FROM metrics | STATS n = COUNT()'],
-        })
+        useCustomContentHtml({ ...esqlParams, esqlQueries: [first, second] })
       );
 
       await waitFor(() => expect(result.current.isLoading).toBe(false));
 
-      expect(result.current.columns).toEqual(new Set(['host', 'n']));
+      expect(result.current.columns).toEqual(
+        new Map([
+          ['host', [{ query: first, type: 'keyword' }]],
+          [
+            'n',
+            [
+              { query: first, type: 'long' },
+              { query: second, type: 'double' },
+            ],
+          ],
+        ])
+      );
     });
 
     it.each<[string, { esqlQueries: string[]; savedTemplate: string | undefined }]>([
@@ -275,7 +274,7 @@ describe('useCustomContentHtml', () => {
           },
         }
       );
-      await waitFor(() => expect(result.current.columns).toEqual(new Set(['host'])));
+      await waitFor(() => expect([...result.current.columns.keys()]).toEqual(['host']));
 
       // Clicks must stop being checked against columns the panel no longer has.
       rerender(next);
@@ -305,12 +304,12 @@ describe('useCustomContentHtml', () => {
       );
       // A new query aborts the first fetch, which is still waiting.
       rerender({ query: 'FROM b | LIMIT 1' });
-      await waitFor(() => expect(result.current.columns).toEqual(new Set(['fresh'])));
+      await waitFor(() => expect([...result.current.columns.keys()]).toEqual(['fresh']));
 
       finishFirst({ columns: [{ name: 'stale', type: 'keyword' }], values: [], all_columns: [] });
       await act(async () => {});
 
-      expect(result.current.columns).toEqual(new Set(['fresh']));
+      expect([...result.current.columns.keys()]).toEqual(['fresh']);
     });
 
     it('scopes the interaction attributes of the template with a token that stays for the panel', async () => {
@@ -608,37 +607,6 @@ describe('useCustomContentHtml', () => {
       expect(result.current.html).toContain('--cc-color-text');
       expect(result.current.html).toContain('--cc-color-background');
       expect(result.current.html).toContain('--cc-color-surface');
-    });
-  });
-
-  describe('esQueryConfig — uiSettings passthrough via getEsQueryConfig', () => {
-    const esqlParams = {
-      ...baseParams,
-      esqlQueries: ['FROM logs | STATS revenue = SUM(amount)'],
-      savedTemplate: '{% for row in rows %}{{ row["revenue"].value }}{% endfor %}',
-    };
-
-    it('forwards the full esQueryConfig from getEsQueryConfig to fetchEsqlData', async () => {
-      const customConfig: EsQueryConfig = {
-        allowLeadingWildcards: true,
-        queryStringOptions: { analyze_wildcard: true },
-        ignoreFilterIfFieldNotInIndex: true,
-        dateFormatTZ: 'Europe/Athens',
-      };
-      mockGetEsQueryConfig.mockReturnValue(customConfig);
-
-      const { result } = renderHook(() => useCustomContentHtml(esqlParams));
-
-      await waitFor(() => expect(result.current.isLoading).toBe(false));
-
-      expect(mockFetchEsqlData).toHaveBeenCalledWith(
-        mockSearch,
-        mockHttp,
-        esqlParams.esqlQueries[0],
-        undefined,
-        expect.any(AbortSignal),
-        expect.objectContaining({ esQueryConfig: customConfig })
-      );
     });
   });
 

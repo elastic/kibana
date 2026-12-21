@@ -10,7 +10,7 @@ import type { estypes } from '@elastic/elasticsearch';
 import type {
   RuntimeFieldType,
   RuntimeFieldMapping,
-} from '../../../../../common/api/detection_engine/signals/set_signal_status/set_signals_status_route.gen';
+} from '../../../../../common/api/detection_engine/model/runtime_field_mapping.gen';
 import { ALERT_RUNTIME_FIELDS_COUNT_VALIDATION_ERROR } from './translations';
 
 /**
