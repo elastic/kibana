@@ -171,7 +171,10 @@ describe('clearStreams', () => {
     expect(said).toEqual([
       '--reset-streams deletes these whole data streams: logs-a-default, logs-b-default',
     ]);
-    expect(calls).toEqual(['DELETE /_data_stream/logs-a-default', 'DELETE /_data_stream/logs-b-default']);
+    expect(calls).toEqual([
+      'DELETE /_data_stream/logs-a-default',
+      'DELETE /_data_stream/logs-b-default',
+    ]);
   });
 
   it('refuses when events that are not the test bed own remain in the stream', async () => {
