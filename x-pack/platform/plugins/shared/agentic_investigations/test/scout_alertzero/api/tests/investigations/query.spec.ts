@@ -317,7 +317,15 @@ apiTest.describe(
       });
 
       expect(response).toHaveStatusCode(200);
-      expect(response.body).toStrictEqual({ low: 1, medium: 0, high: 1, critical: 1 });
+      // Nothing here recorded a run, so none failed or is incomplete.
+      expect(response.body).toStrictEqual({
+        low: 1,
+        medium: 0,
+        high: 1,
+        critical: 1,
+        failed: { low: 0, medium: 0, high: 0, critical: 0 },
+        incomplete: { low: 0, medium: 0, high: 0, critical: 0 },
+      });
     });
 
     apiTest('reads the requested ids', async ({ apiClient }) => {

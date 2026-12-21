@@ -106,7 +106,14 @@ apiTest.describe(
           responseType: 'json',
         });
         expect(counts).toHaveStatusCode(200);
-        expect(counts.body).toStrictEqual({ low: 0, medium: 1, high: 0, critical: 0 });
+        expect(counts.body).toStrictEqual({
+          low: 0,
+          medium: 1,
+          high: 0,
+          critical: 0,
+          failed: { low: 0, medium: 0, high: 0, critical: 0 },
+          incomplete: { low: 0, medium: 0, high: 0, critical: 0 },
+        });
       }
     );
 
@@ -138,7 +145,14 @@ apiTest.describe(
           headers,
           responseType: 'json',
         });
-        expect(counts.body).toStrictEqual({ low: 0, medium: 1, high: 0, critical: 0 });
+        expect(counts.body).toStrictEqual({
+          low: 0,
+          medium: 1,
+          high: 0,
+          critical: 0,
+          failed: { low: 0, medium: 0, high: 0, critical: 0 },
+          incomplete: { low: 0, medium: 0, high: 0, critical: 0 },
+        });
 
         const get = await apiClient.get(INVESTIGATION_BY_ID_PATH(privateInvestigationId), {
           headers,
