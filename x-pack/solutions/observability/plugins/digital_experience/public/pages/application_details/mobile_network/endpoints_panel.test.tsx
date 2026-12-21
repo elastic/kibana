@@ -294,6 +294,19 @@ describe('EndpointsPanel', () => {
       expect(flyout).toHaveTextContent('3 backend spans');
     });
 
+    it('titles the flyout with the endpoint as it reads, not as a URL escapes its id', () => {
+      withFlyout();
+      renderPanel([{ ...FAILING, endpoint: '/orders/{id}/items' }]);
+
+      fireEvent.click(screen.getByTestId('digitalExperienceNetworkSlowestTraceLink'));
+
+      expect(
+        within(screen.getByTestId('digitalExperienceTraceFlyout')).getByRole('heading', {
+          name: 'GET /orders/{id}/items',
+        })
+      ).toBeInTheDocument();
+    });
+
     it('names the trace context of the app, not the browser CORS, when no backend span is there', () => {
       // Without Discover to read the app's own span in, the item says why there is nothing to open.
       jest.mocked(useTraceDiscoverHref).mockReturnValue(() => undefined);

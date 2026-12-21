@@ -39,6 +39,15 @@ export interface TraceSource {
   backendSpanCount?: number | null;
 }
 
+/** A path as it reads: `/orders/{id}` of an endpoint, not the `%7Bid%7D` a URL makes of it. */
+const readable = (path: string) => {
+  try {
+    return decodeURI(path);
+  } catch {
+    return path;
+  }
+};
+
 const traceTitle = ({ url, method, title }: TraceSource) => {
   if (!url)
     return (
@@ -46,7 +55,7 @@ const traceTitle = ({ url, method, title }: TraceSource) => {
       i18n.translate('xpack.digitalExperience.trace.eventTitle', { defaultMessage: 'Event trace' })
     );
   const path = URL.canParse(url) ? new URL(url).pathname : url.split(/[?#]/)[0];
-  return [method, path].filter(Boolean).join(' ');
+  return [method, readable(path)].filter(Boolean).join(' ');
 };
 
 export const useTraceFlyout = () => {
