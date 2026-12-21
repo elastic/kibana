@@ -15,7 +15,7 @@ import type { DiscoverServices } from '../../../build_services';
 import { createEsqlSource } from './create_esql_source';
 
 /**
- * Resolves an `EsqlSource` (time field + LIMIT 0 schema via `EsqlSource.create`)
+ * Resolves an `EsqlSource` (time field, schema and dataset fields in one request via `EsqlSource.create`)
  * and registers it with `DataSourceService` and the DataViews cache shim.
  *
  * Call this whenever the ES|QL query identity changes — tab init, app-state

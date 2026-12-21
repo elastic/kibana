@@ -8,11 +8,16 @@
 import { mathWithUnits } from '@elastic/eui';
 import murmurhash from 'murmurhash';
 import type { CSSProperties } from 'react';
+import type { KiListItem } from '../../../../common/http_api/knowledge_indicators';
 import { ZOOM_CSS_VARIABLE } from './constants';
 import type { LevelId } from './graph/levels';
 import type { DiscoveryNode } from './types';
 
 export const getNodeId = (level: LevelId, key: string): string => `${level}:${key}`;
+
+/** Unique across indices, a KI id alone is not. */
+export const getKiKey = ({ index, id }: Pick<KiListItem, 'index' | 'id'>): string =>
+  `${index}:${id}`;
 
 const UINT32_RANGE = 2 ** 32;
 

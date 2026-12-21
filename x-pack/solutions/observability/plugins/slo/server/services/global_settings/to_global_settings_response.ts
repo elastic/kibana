@@ -8,19 +8,24 @@
 import type { GetSLOGlobalSettingsResponse } from '@kbn/slo-schema';
 import { getSLOGlobalSettingsResponseSchema } from '@kbn/slo-schema';
 import type { SLOGlobalSettings, SliIndexRounding, SliRetention } from '../../domain/models';
+import { toSliIndexRoundingName } from '../sli_rounding_schedule/rounding_schedule';
+import type { InternalRoundingState } from './slo_global_settings_repository';
 import { DEFAULT_SLI_RETENTION, getEffectiveSliRetention } from './get_effective_sli_retention';
 
+// The default rounding until the resource installer computes it.
 export const DEFAULT_SLI_INDEX_ROUNDING: Readonly<SliIndexRounding> = { rounding: 'monthly' };
 
 interface Params {
   stored: SLOGlobalSettings;
   override?: SliRetention;
+  internal?: InternalRoundingState;
 }
 
 /** Returns the stored global SLO settings (or their defaults) with the effective settings. */
 export const toGlobalSettingsResponse = ({
   stored,
   override,
+  internal: { defaultRounding, roundingSchedule } = {},
 }: Params): GetSLOGlobalSettingsResponse => {
   const { sliRetention, sliIndexRounding } = stored;
   const { enabled, periodDays } = sliRetention ?? DEFAULT_SLI_RETENTION;
@@ -32,12 +37,26 @@ export const toGlobalSettingsResponse = ({
       updatedAt: sliRetention?.updatedAt ?? null,
       effective: getEffectiveSliRetention({ stored: sliRetention, override }),
     },
-    sliIndexRounding: sliIndexRounding
-      ? {
-          rounding: sliIndexRounding.rounding,
-          source: 'settings',
-          updatedAt: sliIndexRounding.updatedAt,
-        }
-      : { ...DEFAULT_SLI_INDEX_ROUNDING, source: 'default', updatedAt: null },
+    sliIndexRounding: {
+      ...(sliIndexRounding
+        ? {
+            rounding: sliIndexRounding.rounding,
+            source: 'settings' as const,
+            updatedAt: sliIndexRounding.updatedAt,
+          }
+        : {
+            rounding: defaultRounding
+              ? toSliIndexRoundingName(defaultRounding)
+              : DEFAULT_SLI_INDEX_ROUNDING.rounding,
+            source: 'default' as const,
+            updatedAt: null,
+          }),
+      schedule:
+        roundingSchedule?.map((segment) => ({
+          from: segment.from === null ? null : new Date(segment.from),
+          rounding:
+            segment.rounding === 'legacy' ? 'legacy' : toSliIndexRoundingName(segment.rounding),
+        })) ?? null,
+    },
   });
 };

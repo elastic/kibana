@@ -170,6 +170,28 @@ describe('deriveCleanCoverageSubjects', () => {
     });
   });
 
+  it('says in content that the rows matched but were not tied to the report', () => {
+    const [subject] = deriveCleanCoverageSubjects({
+      ...defaultArgs,
+      inputs: {
+        ...inputs,
+        behaviors: (inputs.behaviors ?? []).map((behavior) => ({
+          ...behavior,
+          execution: {
+            executed: true,
+            row_count: 3,
+            hit: false,
+            inconclusive_reason: 'unlinked_to_report',
+          },
+        })),
+      },
+    });
+    expect(subject.content).toContain(
+      'ES|QL: executed_inconclusive, 3 rows matched but not tied to the report'
+    );
+    expect(subject.content).not.toContain('could not be evaluated');
+  });
+
   describe('without coordinator inputs', () => {
     const noInputs = { ...defaultArgs, inputs: {} };
 

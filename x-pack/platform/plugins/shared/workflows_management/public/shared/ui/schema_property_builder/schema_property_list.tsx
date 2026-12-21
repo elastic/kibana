@@ -329,32 +329,25 @@ const PropertyEditor = ({
               data-test-subj={`${dataTestSubjPrefix}-required-${field.id}`}
             />
           </EuiFormRow>
-          <EuiFlexGroup
-            gutterSize="s"
-            alignItems="flexStart"
-            responsive={false}
-            // Keep the checkbox and its value on the same row.
-            css={{ flexWrap: 'nowrap' }}
-          >
-            <EuiFlexItem grow={false}>
-              <EuiCheckbox
-                id={`${field.id}-hasDefault`}
-                label={i18n.translate('workflows.schemaPropertyBuilder.useDefault', {
-                  defaultMessage: 'Default value',
-                })}
-                checked={field.hasDefault}
-                onChange={(e) => onUpdate({ ...field, hasDefault: e.target.checked })}
-                data-test-subj={`${dataTestSubjPrefix}-hasDefault-${field.id}`}
-              />
-            </EuiFlexItem>
-            <EuiFlexItem grow={true}>
+          <EuiCheckbox
+            id={`${field.id}-hasDefault`}
+            label={i18n.translate('workflows.schemaPropertyBuilder.useDefault', {
+              defaultMessage: 'Default value',
+            })}
+            checked={field.hasDefault}
+            onChange={(e) => onUpdate({ ...field, hasDefault: e.target.checked })}
+            data-test-subj={`${dataTestSubjPrefix}-hasDefault-${field.id}`}
+          />
+          {/* Unticked, the text is not shown and not written; the field still holds it, so ticking again brings it back. */}
+          {field.hasDefault ? (
+            <>
+              <EuiSpacer size="xs" />
               <EuiTextArea
                 compressed
                 fullWidth
                 // Grows with its lines, up to a few: a default is often long, or an ES|QL query.
                 rows={Math.min(Math.max(field.defaultValue.split('\n').length, 1), 8)}
                 value={field.defaultValue}
-                disabled={!field.hasDefault}
                 aria-label={i18n.translate('workflows.schemaPropertyBuilder.defaultValueAria', {
                   defaultMessage: 'Default value',
                 })}
@@ -366,8 +359,8 @@ const PropertyEditor = ({
                 onChange={(e) => onUpdate({ ...field, defaultValue: e.target.value })}
                 data-test-subj={`${dataTestSubjPrefix}-default-${field.id}`}
               />
-            </EuiFlexItem>
-          </EuiFlexGroup>
+            </>
+          ) : null}
 
           {field.type === 'array' ? (
             <>

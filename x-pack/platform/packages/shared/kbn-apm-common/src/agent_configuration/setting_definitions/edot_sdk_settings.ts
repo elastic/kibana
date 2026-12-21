@@ -60,6 +60,21 @@ export const edotSDKSettings: RawSettingDefinition[] = [
     ],
   },
   {
+    key: 'entry_span_name_groups',
+    type: 'text',
+    defaultValue: '',
+    label: i18n.translate('apmCommon.agentConfig.edot.entrySpanNameGroupsLabel', {
+      defaultMessage: 'Entry span name groups',
+    }),
+    description: i18n.translate('apmCommon.agentConfig.edot.entrySpanNameGroupsDescription', {
+      defaultMessage:
+        'Comma-separated, case-sensitive wildcard patterns, such as `GET /users/*/cart`. ' +
+        'An entry span is renamed to the first pattern that matches its entire name. ' +
+        'Use `*` to match zero or more characters and `?` to match one character.',
+    }),
+    includeAgents: ['opentelemetry/python/elastic'],
+  },
+  {
     key: 'infer_spans',
     type: 'boolean',
     defaultValue: 'true',
@@ -211,5 +226,20 @@ export const edotSDKSettings: RawSettingDefinition[] = [
       'opentelemetry/nodejs/elastic',
       'opentelemetry/php/elastic',
     ],
+  },
+  {
+    key: 'use_path_as_entry_span_name',
+    type: 'boolean',
+    defaultValue: 'false',
+    label: i18n.translate('apmCommon.agentConfig.edot.usePathAsEntrySpanNameLabel', {
+      defaultMessage: 'Use path as entry span name',
+    }),
+    description: i18n.translate('apmCommon.agentConfig.edot.usePathAsEntrySpanNameDescription', {
+      defaultMessage:
+        'Use the HTTP method and URL path to name HTTP server spans whose name contains only the method and whose route is unavailable. ' +
+        'Please note that this could lead to higher cardinality span names. ' +
+        'Use entry span name groups to consolidate names for paths that contain identifiers.',
+    }),
+    includeAgents: ['opentelemetry/python/elastic'],
   },
 ];

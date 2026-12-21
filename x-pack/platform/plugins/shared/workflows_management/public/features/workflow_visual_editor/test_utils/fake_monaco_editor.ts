@@ -66,7 +66,11 @@ export type EditorDoubleCore = Pick<
 };
 
 /** The API of the `createFakeMonacoEditor` double. */
-export type FakeMonacoEditorApi = EditorDoubleCore & Pick<Editor, 'getScrolledVisiblePosition'>;
+export type FakeMonacoEditorApi = EditorDoubleCore &
+  Pick<Editor, 'getScrolledVisiblePosition'> & {
+    readonly getSelections: () => readonly Range[];
+    readonly onDidChangeCursorSelection: (listener: () => void) => Disposable;
+  };
 
 export interface FakeDecorationsCollection {
   readonly decorations: readonly monaco.editor.IModelDeltaDecoration[];
@@ -98,6 +102,8 @@ export interface FakeMonacoEditor {
   ) => { defaultPrevented: boolean; propagationStopped: boolean };
   /** Moves the caret and tells the cursor listeners, like the user clicking or arrowing. */
   readonly moveCaretTo: (offset: number) => void;
+  /** Selects `from` to `to` and tells the selection listeners; an empty span clears it. */
+  readonly selectRange: (from: number, to: number) => void;
   /** Tells the blur listeners. */
   readonly blur: () => void;
   /** Where a position is drawn, relative to the editor: a grid of 7px by 18px characters. */
@@ -186,6 +192,8 @@ export const createFakeMonacoEditor = (
   };
   const cursorListeners = new Set<(event: { position: Position }) => void>();
   const blurListeners = new Set<() => void>();
+  const selectionListeners = new Set<() => void>();
+  let selections: Range[] = [];
   const subscribe = <T>(listeners: Set<T>, listener: T) => {
     listeners.add(listener);
     return { dispose: () => listeners.delete(listener) };
@@ -218,6 +226,8 @@ export const createFakeMonacoEditor = (
     onDidChangeCursorPosition: (listener: (event: { position: Position }) => void) =>
       subscribe(cursorListeners, listener),
     onDidBlurEditorText: (listener: () => void) => subscribe(blurListeners, listener),
+    getSelections: () => selections,
+    onDidChangeCursorSelection: (listener: () => void) => subscribe(selectionListeners, listener),
     createDecorationsCollection: (decorations) => {
       let cleared = false;
       const clear = jest.fn(() => {
@@ -263,8 +273,22 @@ export const createFakeMonacoEditor = (
       currentPosition = positionAt(text, offset);
       cursorListeners.forEach((listener) => listener({ position: currentPosition as Position }));
     },
+    selectRange: (from, to) => {
+      const start = positionAt(text, from);
+      const end = positionAt(text, to);
+      selections = [
+        {
+          startLineNumber: start.lineNumber,
+          startColumn: start.column,
+          endLineNumber: end.lineNumber,
+          endColumn: end.column,
+        },
+      ];
+      selectionListeners.forEach((listener) => listener());
+    },
     blur: () => blurListeners.forEach((listener) => listener()),
     getScrolledVisiblePosition,
-    listenerCount: () => keyListeners + cursorListeners.size + blurListeners.size,
+    listenerCount: () =>
+      keyListeners + cursorListeners.size + blurListeners.size + selectionListeners.size,
   };
 };
