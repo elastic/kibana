@@ -239,11 +239,14 @@ case, and does not touch the Worker. It is run by hand when the validator's prom
 model changes. It is not on the weekly step, and `evals:all` skips it.
 
 ```bash
-node scripts/eis
-
-node scripts/evals start --suite hunt-watch-match-validation --profile local \
+node scripts/evals start --suite hunt-watch-match-validation --profile dev-vault \
   --judge eis-google-gemini-3-1-pro --model eis-openai-gpt-6-sol
 ```
+
+Run it in an interactive terminal. The first time, it asks how the LLM connectors are configured:
+pick EIS Cloud Connected Mode. The `dev-vault` profile needs a vault login and writes scores to the
+shared evaluations cluster. The `local` profile expects an Elasticsearch on 9200 and a Kibana on 5601
+that you started yourself.
 
 No evaluator calls the judge, but the CLI needs one. The bars in `src/match_validation/bars.ts`
 are asserted only for GPT-6 Sol at five runs per case on the built-in dataset. Any other model
