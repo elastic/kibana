@@ -18,6 +18,8 @@ jest.mock('../../../../hooks/use_kibana_services');
 
 const BREAKDOWNS: Breakdowns = {
   pageLoads: 40,
+  regions: [],
+  cities: [],
   browsers: [
     { name: 'Chrome', pageLoads: 30, lcpP75Ms: null, inpP75Ms: null, jsErrors: null },
     { name: 'Safari', pageLoads: 10, lcpP75Ms: null, inpP75Ms: null, jsErrors: null },
@@ -35,6 +37,8 @@ const BREAKDOWNS: Breakdowns = {
 
 const EMPTY: Breakdowns = {
   pageLoads: 0,
+  regions: [],
+  cities: [],
   browsers: [],
   operatingSystems: [],
   devices: [],

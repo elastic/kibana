@@ -20,6 +20,8 @@ const NO_SIGNALS = { lcpP75Ms: null, inpP75Ms: null, jsErrors: null };
 
 const BREAKDOWNS: Breakdowns = {
   pageLoads: 40,
+  regions: [],
+  cities: [],
   browsers: [
     { name: 'Chrome', pageLoads: 30, lcpP75Ms: 2100, inpP75Ms: 150, jsErrors: 3 },
     { name: 'Safari', pageLoads: 10, lcpP75Ms: 4800, inpP75Ms: 620, jsErrors: 5 },
@@ -36,6 +38,8 @@ const BREAKDOWNS: Breakdowns = {
 
 const EMPTY: Breakdowns = {
   pageLoads: 0,
+  regions: [],
+  cities: [],
   browsers: [],
   operatingSystems: [],
   devices: [],
