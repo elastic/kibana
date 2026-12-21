@@ -26,8 +26,8 @@ export const READ_DEPENDENCIES_MAX_NAME_LENGTH = 256;
 
 /**
  * Takes a name seen in the rows and the `detection_id` of the case it was seen in, whose source's
- * map is read; a name that matches nothing returns an empty result, never a throw. A batch of one
- * needs no `detection_id`.
+ * map is read; a name that matches nothing returns an empty result, never a throw. With no
+ * `detection_id`, a case is read only when it is the only one in the conversation.
  */
 export const readDependenciesInputSchema = lazySchema(() =>
   z.object({
@@ -41,8 +41,8 @@ export type ReadDependenciesInput = z.infer<typeof readDependenciesInputSchema>;
 /**
  * Edges around a name, bounded as the dependency map's neighborhood is (5 hops, 100 edges).
  * It carries the `detection_id` of the case it was read for: `in_topology` is relative to that
- * case's map. `no_case` when the conversation has no such case: no batch, an id outside it, or no
- * id for a batch of several.
+ * case's map. `no_case` when the conversation has no such case: no batch, an id outside it or shared
+ * by two cases, or no id with several cases.
  */
 export type ReadDependenciesToolResult =
   | {

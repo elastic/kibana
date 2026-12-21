@@ -223,5 +223,10 @@ export type BuildCaseParams =
       candidates: CaseCandidate[];
       /** The join decision's `ask.omitted`: ranked candidates it left out before the case. */
       omittedCandidates?: number;
+      /**
+       * Keeps the members of the signal's own series. A batch builds a case from earlier detections
+       * of the same rule, whose members share the signal's `group_hash` yet are not E1.
+       */
+      keepOwnSeries?: boolean;
     })
   | (BuildCaseBaseParams & { kind: 'new_episode'; event: CaseEvent });

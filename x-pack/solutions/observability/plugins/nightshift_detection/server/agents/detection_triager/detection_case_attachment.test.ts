@@ -6,7 +6,11 @@
  */
 
 import type { KibanaRequest } from '@kbn/core/server';
-import type { AttachmentResolveContext } from '@kbn/agent-builder-server/attachments';
+import type {
+  AttachmentResolveContext,
+  AttachmentStateManager,
+} from '@kbn/agent-builder-server/attachments';
+import { NIGHTSHIFT_DETECTION_CASE_ATTACHMENT_TYPE } from '../../../common/detection_case';
 import { TRIAGER_BATCH_MAX } from '../../../common/detection_triager_answer';
 import type { DetectionCaseBuilder } from '../../lib/judge_case/detection_case_builder';
 import {
@@ -114,6 +118,45 @@ describe('getBatchCase', () => {
 
   it('needs no detection_id for a batch of one', () => {
     expect(getBatchCase(attachmentsOf(detectionBatchData()))?.detection_id).toBe('detection-1');
+  });
+
+  it('finds a case in a later batch, and needs no id only for one case across batches', () => {
+    const later = detectionBatchData([detectionCaseData({ detection_id: 'detection-3' })]);
+    const attachments = {
+      getActive: () => [
+        { id: 'case-1', type: NIGHTSHIFT_DETECTION_CASE_ATTACHMENT_TYPE },
+        { id: 'case-2', type: NIGHTSHIFT_DETECTION_CASE_ATTACHMENT_TYPE },
+      ],
+      get: (id: string) => ({ data: { data: id === 'case-1' ? batch : later } }),
+    } as unknown as AttachmentStateManager;
+
+    expect(getBatchCase(attachments, 'detection-3')?.detection_id).toBe('detection-3');
+    expect(getBatchCase(attachments, 'detection-1')?.detection_id).toBe('detection-1');
+    expect(getBatchCase(attachments)).toBeUndefined();
+  });
+
+  it('skips an attachment that is not a valid batch and reads the others', () => {
+    const attachments = {
+      getActive: () => [
+        { id: 'case-1', type: NIGHTSHIFT_DETECTION_CASE_ATTACHMENT_TYPE },
+        { id: 'case-2', type: NIGHTSHIFT_DETECTION_CASE_ATTACHMENT_TYPE },
+      ],
+      get: (id: string) => ({ data: { data: id === 'case-1' ? { cases: [] } : batch } }),
+    } as unknown as AttachmentStateManager;
+
+    expect(getBatchCase(attachments, 'detection-2')?.detection_id).toBe('detection-2');
+  });
+
+  it('finds nothing for a detection_id that two batches share', () => {
+    const attachments = {
+      getActive: () => [
+        { id: 'case-1', type: NIGHTSHIFT_DETECTION_CASE_ATTACHMENT_TYPE },
+        { id: 'case-2', type: NIGHTSHIFT_DETECTION_CASE_ATTACHMENT_TYPE },
+      ],
+      get: () => ({ data: { data: batch } }),
+    } as unknown as AttachmentStateManager;
+
+    expect(getBatchCase(attachments, 'detection-1')).toBeUndefined();
   });
 
   it.each([

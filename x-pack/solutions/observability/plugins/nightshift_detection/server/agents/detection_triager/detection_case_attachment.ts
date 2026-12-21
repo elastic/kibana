@@ -84,36 +84,35 @@ const parseOrigin = (origin: string): unknown => {
 };
 
 /**
- * The batch of the conversation's detection-case attachment: its cases, each with its own
- * `detection_id`. Undefined when the conversation has none, or when the data is not a valid batch
- * (too many cases, or two cases that share an id).
+ * The batches of the conversation's active detection-case attachments, each with its cases and
+ * their own `detection_id`. An attachment whose data is not a valid batch (too many cases, or two
+ * cases that share an id) is left out.
  */
-export const getDetectionBatch = (
-  attachments: AttachmentStateManager
-): DetectionBatchData | undefined => {
-  const attachment = attachments
+export const getDetectionBatches = (attachments: AttachmentStateManager): DetectionBatchData[] =>
+  attachments
     .getActive()
-    .find(({ type }) => type === NIGHTSHIFT_DETECTION_CASE_ATTACHMENT_TYPE);
-  if (!attachment) return undefined;
-  const parsed = detectionBatchDataSchema.safeParse(attachments.get(attachment.id)?.data.data);
-  return parsed.success ? parsed.data : undefined;
-};
+    .filter(({ type }) => type === NIGHTSHIFT_DETECTION_CASE_ATTACHMENT_TYPE)
+    .flatMap(({ id }) => {
+      const parsed = detectionBatchDataSchema.safeParse(attachments.get(id)?.data.data);
+      return parsed.success ? [parsed.data] : [];
+    });
 
 /**
- * One case of the batch, for a tool call. `detectionId` names it; a batch of one needs no id, which
- * is how a single case is read. Undefined for an id outside the batch, and for no id in a batch of
- * several: the tools answer `no_case` and read nothing.
+ * One case of the conversation's batches, for a tool call. `detectionId` names it, in whichever
+ * batch holds it; with no id, a case is read only when it is the only one across all batches.
+ * Undefined otherwise, and for an id that two cases share (it names no single case): the tools
+ * answer `no_case` and read nothing.
  */
 export const getBatchCase = (
   attachments: AttachmentStateManager,
   detectionId?: string
 ): DetectionCaseData | undefined => {
-  const batch = getDetectionBatch(attachments);
-  if (!batch) return undefined;
+  const cases = getDetectionBatches(attachments).flatMap((batch) => batch.cases);
   if (detectionId === undefined) {
-    return batch.cases.length === 1 ? batch.cases[0] : undefined;
+    return cases.length === 1 ? cases[0] : undefined;
   }
-  return batch.cases.find(({ detection_id: id }) => id === detectionId);
+  const named = cases.filter(({ detection_id: id }) => id === detectionId);
+  return named.length === 1 ? named[0] : undefined;
 };
 
 /**

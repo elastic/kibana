@@ -19,8 +19,8 @@ export const DETECTION_READ_CASE_EVIDENCE_TOOL_ID =
 
 /**
  * Takes an evidence id of a case and the `detection_id` of that case; never query text or a field
- * name. Evidence ids repeat from case to case, so the id alone names no case; a batch of one needs
- * no `detection_id`.
+ * name. Evidence ids repeat from case to case, so the id alone names no case; with no
+ * `detection_id`, a case is read only when it is the only one in the conversation.
  */
 export const readEvidenceInputSchema = lazySchema(() =>
   z.object({
@@ -40,7 +40,7 @@ type ReadEvidenceOutcome =
 /**
  * What the tool returns: up to 5 rows of one evidence item, cells cut at 500, as the case's
  * attachment holds them, with the `detection_id` of the case read. `no_case` when the
- * conversation has no such case: no batch, an id outside it, or no id for a batch of several.
+ * conversation has no such case: no batch, an id outside it or shared by two cases, or no id with several cases.
  */
 export type ReadEvidenceToolResult =
   | (ReadEvidenceOutcome & { detection_id: string })

@@ -312,7 +312,14 @@ export class DetectionCaseBuilder {
   }: PlannedCase & { reader: EvidenceReader }): Promise<DetectionCaseData> {
     const { case: judgeCase } =
       candidates.length > 0
-        ? await buildCase({ kind: 'join', signal, reader, candidates, omittedCandidates })
+        ? await buildCase({
+            kind: 'join',
+            signal,
+            reader,
+            candidates,
+            omittedCandidates,
+            keepOwnSeries: true,
+          })
         : await buildCase({ kind: 'new_event', signal, reader });
     const rows: Record<string, EvidenceRow[]> = {};
     for (const item of judgeCase.evidence) {

@@ -197,6 +197,9 @@ export const TRIAGER_BATCH_MAX = 10 as const;
  * What the triager answers for one case of a batch: the single-case answer, keyed by the case it
  * answers. Its `join_event_id` names one of that case's candidates, which in a batch are the
  * earlier cases it was scored against: the candidate's event id is that case's `detection_id`.
+ * A batch has unique ids; only a conversation with several attachments can repeat one, and the
+ * instructions then ask for one element per case, so a reader must not assume the id is unique.
+ * The tools answer `no_case` for a shared id, and a `join_event_id` that names one is ambiguous.
  */
 export const triagerBatchAnswerSchema = lazySchema(() =>
   triagerAnswerSchema.extend({
