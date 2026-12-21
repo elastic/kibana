@@ -146,11 +146,36 @@ describe('the connection settings', () => {
     JuniperSrx.schema?.safeParse({ ...settings, ...override }).success;
 
   it('accepts a device address of at most 2048 characters and refuses a longer one', () => {
-    const address = (length: number) =>
-      `https://srx.example.com:3443/${'a'.repeat(length - 'https://srx.example.com:3443/'.length)}`;
+    // Padded with host labels rather than a path, because a path is refused on its own merits.
+    // Every 64th character becomes a dot, so no DNS label is longer than the 63 characters allowed
+    // and the total length stays exactly what the case asks for.
+    const address = (length: number) => {
+      const tail = '.example.com:3443';
+      const hostLength = length - 'https://'.length - tail.length;
+      const host = Array.from({ length: hostLength }, (_unused, index) =>
+        index > 0 && index % 64 === 63 ? '.' : 'a'
+      ).join('');
+      return `https://${host}${tail}`;
+    };
     expect(address(2048)).toHaveLength(2048);
     expect(accepts({ url: address(2048) })).toBe(true);
     expect(accepts({ url: address(2049) })).toBe(false);
+  });
+
+  it('refuses a device address that carries a path, a query, a fragment or a user name', () => {
+    // The connector posts to the device's own RPC path, so only the origin is used. Without this
+    // the mistake is only reported when an action runs, long after the connector was saved.
+    for (const url of [
+      'https://srx.example.com:3443/rpc',
+      'https://proxy.example.com:443/srx',
+      'https://srx.example.com:3443/?a=1',
+      'https://srx.example.com:3443/#part',
+      'https://user:secret@srx.example.com:3443',
+    ]) {
+      expect({ url, accepted: accepts({ url }) }).toEqual({ url, accepted: false });
+    }
+    expect(accepts({ url: 'https://srx.example.com:3443' })).toBe(true);
+    expect(accepts({ url: 'https://srx.example.com:3443/' })).toBe(true);
   });
 
   it('accepts a Junos object name of 63 characters and refuses one of 64', () => {

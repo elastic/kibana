@@ -89,6 +89,27 @@ export const JuniperSrx: ConnectorSpec = {
         url: z
           .url({ protocol: /^https$/ })
           .max(2048)
+          // The connector posts to the device's own RPC path, so only the origin is used. Catching
+          // a path, a query, a fragment or a user name here means the mistake is reported while the
+          // connector is saved, instead of every action failing afterwards. The docs mention
+          // POST /rpc, so a saved address ending in /rpc is an easy mistake to make.
+          .refine(
+            (value) => {
+              const parsed = URL.parse(value);
+              return (
+                parsed !== null &&
+                parsed.pathname === '/' &&
+                parsed.search === '' &&
+                parsed.hash === '' &&
+                parsed.username === '' &&
+                parsed.password === ''
+              );
+            },
+            {
+              message:
+                'Enter only the protocol, the host and the port, with no path, query string, fragment or user name. The connector adds the device request path itself.',
+            }
+          )
           .describe('Address of the SRX REST service')
           .meta({
             widget: 'text',
