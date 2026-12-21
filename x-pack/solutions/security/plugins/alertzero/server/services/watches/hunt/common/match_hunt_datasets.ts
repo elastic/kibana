@@ -191,15 +191,9 @@ export type MatchDatasetsWithModelResult =
   | { status: 'failed'; message?: string };
 
 /**
- * What an `empty` answer meant. The result stays `{ status: 'empty' }` for all three, so the
- * meaning is reported through `onEmptyAnswer`:
- *
- * - `named_nothing`: the model answered and named no dataset. The only one that supports "no data".
- * - `named_unusable`: the model named a dataset the code dropped (not in the list, or below the
- *   confidence floor).
- * - `no_datasets`: nothing was offered to choose from, so the model was never called.
- * - `input_truncated`: the model named no dataset, but the prompt cut the report text or its
- *   indicators, so the answer says nothing about the part it never saw.
+ * What an `empty` answer meant, reported through `onEmptyAnswer`. Only `named_nothing` supports
+ * "no data": `named_unusable` is a dataset the code dropped, `no_datasets` means the model was
+ * never called, and `input_truncated` means the prompt cut part of the report.
  */
 export type EmptyDatasetAnswer =
   | 'named_nothing'

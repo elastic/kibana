@@ -10,7 +10,6 @@ import { isConversationNotFoundError } from '@kbn/agent-builder-common';
 import type { TechnologyGateResponse } from '@kbn/alertzero-common';
 import {
   ALERTZERO_HUNT_SWEEP_TELEMETRY_PLUGIN_ID,
-  ALERTZERO_HUNT_TECHNOLOGY_GATE_SETTING_ID,
   API_VERSIONS,
   INTERNAL_API_ACCESS,
   TechnologyGateRequestBody,
@@ -25,6 +24,7 @@ import { writeTechnologyGateStamp } from '../../services/watches/hunt/common/wri
 import type { RouteDependencies } from '../register_routes';
 import { withAlertZeroEnabled } from '../with_alertzero_enabled';
 import { resolveHuntModels } from './lib/hunt_models';
+import { isTechnologyGateEnabled } from './lib/is_technology_gate_enabled';
 import { huntEsClient } from './hunt_es_client';
 import { resolveHuntUniverse } from './resolve_hunt_universe';
 
@@ -54,13 +54,10 @@ const unknown = (why: string): TechnologyGateResponse => ({
 });
 
 /**
- * Decides, before a Hunt Watch Investigation exists, whether this environment holds any data for the
- * technology a report is about, and stamps the report when it does not. Only a positive "no data"
- * skips the hunt: every error, a deadline, a manual trigger, an existing Investigation and a
- * switched-off setting answer `unknown`, which the workflow reads as "hunt as before". The stamp is
- * written as the internal user, which reaches every space, so the report must be visible in the
- * request's space first. `trigger` comes from the body: a caller with the write privilege could
- * send `scheduled` and retire a never-hunted report, which `write_hunt_evidence` already allows.
+ * Decides, before a Hunt Watch Investigation exists, whether this environment holds data for a
+ * report's technology, and stamps the report when it does not. Only a positive "no data" skips;
+ * everything else answers `unknown` ("hunt as before"). The stamp is written as the internal user,
+ * so the report must be visible in the request's space first.
  */
 export const registerTechnologyGateRoute = ({
   router,
@@ -105,15 +102,7 @@ export const registerTechnologyGateRoute = ({
           const core = await context.core;
 
           // The switch comes first: off, or unreadable, nothing else runs.
-          let enabled = false;
-          try {
-            enabled =
-              (await core.uiSettings.client.get<boolean>(
-                ALERTZERO_HUNT_TECHNOLOGY_GATE_SETTING_ID
-              )) === true;
-          } catch (err) {
-            logger.warn(`technology_gate: could not read its setting: ${(err as Error).message}`);
-          }
+          const enabled = await isTechnologyGateEnabled(core.uiSettings.client, logger);
           if (!enabled) {
             return answer(
               unknown('the technology check is off or its setting could not be read'),

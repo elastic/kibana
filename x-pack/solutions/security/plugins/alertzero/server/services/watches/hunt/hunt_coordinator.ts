@@ -81,10 +81,9 @@ export type HuntCoordinatorTier2SkipReason =
    */
   | 'no_tier2_targets'
   /**
-   * The report is about a technology this environment holds no data for (see
-   * `decideTechnologyApplicability`). Behavior Hunt was skipped on purpose, not for lack of a model
-   * or a target. Deterministic for this run, and unlike `no_tier2_targets` it names a final gap, so
-   * the report retires and packaging writes no coverage item for it.
+   * The environment holds no data for the report's technology (see
+   * `decideTechnologyApplicability`). Unlike `no_tier2_targets` it names a final gap, so the report
+   * retires and packaging writes no coverage item for it.
    */
   | 'no_data_for_technology'
   /**
@@ -112,10 +111,7 @@ export interface HuntCoordinatorParams {
   policySkippedPatterns?: string[];
   /** Cross-project search is on: unqualified patterns in the universe reach linked projects. */
   crossProjectSearch?: boolean;
-  /**
-   * The per-space technology gate setting. False turns the coordinator's own no-data decision off,
-   * so a run hunts as it did before the gate. Absent means on.
-   */
+  /** The per-space technology gate setting. False turns the no-data decision off; absent means on. */
   technologyGateEnabled?: boolean;
   text?: string;
   iocs?: HuntIoc[];
@@ -1006,9 +1002,7 @@ const huntCoordinatorCore = async (
     };
   }
 
-  // Whether this environment holds data for the technology the report is about. Every input is
-  // already computed, and a report that gets no Behavior Hunt saves its model spend. Only a
-  // positive "no data" skips; anything unclear hunts as today.
+  // Only a positive "no data" for the report's technology skips Behavior Hunt.
   const technologies = reportContext?.technologies ?? { status: 'not_assessed' as const };
   const applicability = !technologyGateEnabled
     ? ({ outcome: 'unknown', why: 'the technology gate is turned off' } as const)

@@ -68,11 +68,8 @@ export const initializeManagedWorkflows = async ({
     );
   }
 
-  // The Worker calls every hunt child by id, and a branch whose child is missing fails. Reconciling
-  // the Workers onto a template that needs a child this node could not install would break every
-  // sweep, so a missing hunt child holds reconciliation back. This checks existence only: the
-  // installed state carries no managed version or hash, and `ready()` reconciles every AlertZero
-  // Worker, not one.
+  // The Worker calls every hunt child by id, so a missing child holds reconciliation back. This
+  // checks existence only: the installed state carries no managed version or hash.
   if (canReconcile) {
     try {
       const states = await Promise.all(

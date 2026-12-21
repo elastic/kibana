@@ -18,21 +18,11 @@ export const clampHuntReportText = (value: string | undefined): string | undefin
 };
 
 /**
- * Whether Tier 2 sits this run out before any target is chosen, and why. Checked in order:
- *
- * 1. `never` always wins: `configured_never`.
- * 2. Tier 1 searched no indicator and matched nothing (a technique-id lookup on alert fields
- *    does not count, see `tier1SearchedEnvironment`): `always` runs Tier 2;
- *    `on_hits` runs it too when the run has Tier 2 input (report text, or a vendor or
- *    product from the report), because `on_hits` means "skip Tier 2 when Tier 1 ran
- *    clean" and Tier 1 never ran, so there is nothing to gate on. A real KEV report
- *    carries no IOCs and no techniques, only a vulnerability and text; without this rule
- *    it retired after a run that issued no query. Only a run with nothing for Tier 2
- *    either returns `no_searchable_input`.
- * 3. `on_hits` with no confirmed hit: `no_environment_hits`.
- *
- * `no_tier2_targets` is decided later, once the targets exist: it needs Tier 1's hits and,
- * as a fallback, the model, and neither belongs in a run that is skipped here.
+ * Whether Tier 2 sits this run out before any target is chosen, and why. `never` always skips.
+ * When Tier 1 searched nothing, `always` and any run with Tier 2 input (report text, vendor or
+ * product) still run Tier 2, since there is nothing to gate on; otherwise `no_searchable_input`.
+ * `on_hits` without a confirmed hit is `no_environment_hits`. `no_tier2_targets` is decided
+ * later, once the targets exist.
  */
 export const decideTier2Skip = ({
   tier2When,
@@ -49,8 +39,7 @@ export const decideTier2Skip = ({
     if (tier2When === 'always' || hasTier2Input) return null;
     return 'no_searchable_input';
   }
-  // Gate on the confirmed hit bar, not merely `environment_hits_found`: a match outside
-  // the window never sets it and must not burn a Tier 2 run.
+  // Confirmed hits only: a match outside the window must not burn a Tier 2 run.
   if (tier2When === 'on_hits' && !tier1.has_confirmed_hit) {
     return 'no_environment_hits';
   }

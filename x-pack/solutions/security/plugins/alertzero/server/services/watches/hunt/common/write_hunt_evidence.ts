@@ -117,12 +117,11 @@ export const deriveLastHuntStatus = ({
  * element that already carries a stamp keeps its result (like `keepHit`): retiring a report only
  * ends its retries, it never turns an earlier `hit` or `clean` into `incomplete`.
  *
- * A third mode, `params.not_applicable`, is the technology gate's stamp: the environment has no
- * data for the report's technology, so no hunt runs. It writes `not_applicable`, the three
- * `hunt_skip_*` fields and a settled ledger, and it changes nothing on an element that already
- * carries a stamp or recorded any hunt work (searched or pending techniques, pending coverage), so a real hunt always wins. The one exception is a skip stamp from an older
- * gate version (`staleSkip`): a restamp overwrites it, and a real hunt treats it as unsettled so
- * its retries and its give-up still count. A real hunt that stamps clears the three skip fields.
+ * A third mode, `params.not_applicable`, is the technology gate's skip stamp. It writes
+ * `not_applicable`, the `hunt_skip_*` fields and a settled ledger, and changes nothing on an
+ * element that already carries a stamp or any hunt work, except a skip from an older gate version
+ * (`staleSkip`), which it overwrites and a real hunt treats as unsettled. A real hunt that stamps
+ * clears the skip fields.
  */
 const EVIDENCE_SCRIPT = `
 if (!(ctx._source.evidence instanceof List)) { ctx._source.evidence = new ArrayList(); }
@@ -416,11 +415,9 @@ export interface WriteTechnologyGateStampParams {
 }
 
 /**
- * Records that the technology gate skipped the report: the environment has no data for its
- * technology. One atomic update through the same script a hunt uses. It records nothing when the
- * report already carries a stamp (a hunt that finished first wins), unless that stamp is a skip
- * from an older gate version, which it replaces. The caller reports `no_data` only when this says
- * `recorded`, and lets a thrown error mean "hunt as today".
+ * Records that the technology gate skipped the report, through the same script a hunt uses.
+ * Records nothing when the report already carries a stamp, unless it is a skip from an older gate
+ * version. The caller reports `no_data` only when `recorded` is true.
  */
 export const writeTechnologyGateStamp = async (
   esClient: ElasticsearchClient,

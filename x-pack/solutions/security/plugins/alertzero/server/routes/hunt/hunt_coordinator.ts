@@ -11,7 +11,6 @@ import { isAttachmentNotFoundError } from '@kbn/agent-builder-common';
 import type { HuntCoordinatorResponse, HuntCoordinatorResult } from '@kbn/alertzero-common';
 import {
   ALERTZERO_HUNT_SWEEP_TELEMETRY_PLUGIN_ID,
-  ALERTZERO_HUNT_TECHNOLOGY_GATE_SETTING_ID,
   API_VERSIONS,
   HuntCoordinatorRequestBody,
   INTERNAL_API_ACCESS,
@@ -40,6 +39,7 @@ import {
 import { buildImpactEntities } from '../../services/watches/hunt/common/build_impact_entities';
 import { describeError, describeErrorKind } from '../../lib/describe_error';
 import { resolveHuntModels } from './lib/hunt_models';
+import { isTechnologyGateEnabled } from './lib/is_technology_gate_enabled';
 import { envelopeBase, writeRunning, writeTerminal } from './lib/hunt_coordinator_result_store';
 import { huntEsClient } from './hunt_es_client';
 import { resolveHuntUniverse } from './resolve_hunt_universe';
@@ -281,19 +281,10 @@ export const registerHuntCoordinatorRoute = ({
           const esClient = huntEsClient({ getClusterClient, request });
           const reportsEsClient = core.elasticsearch.client.asInternalUser;
           const { getInference, getSearchInferenceEndpoints, mitreDataClient } = getHuntServices();
-          // The coordinator's own no-data decision follows the same per-space switch as the gate
-          // route. A setting that cannot be read counts as off, so a run hunts as before.
-          let technologyGateEnabled = false;
-          try {
-            technologyGateEnabled =
-              (await core.uiSettings.client.get<boolean>(
-                ALERTZERO_HUNT_TECHNOLOGY_GATE_SETTING_ID
-              )) === true;
-          } catch (err) {
-            logger.warn(
-              `hunt_coordinator: could not read the technology check setting: ${messageOf(err)}`
-            );
-          }
+          const technologyGateEnabled = await isTechnologyGateEnabled(
+            core.uiSettings.client,
+            logger
+          );
 
           const { patterns: indexPatterns, policySkipped } = await resolveHuntUniverse(
             context,

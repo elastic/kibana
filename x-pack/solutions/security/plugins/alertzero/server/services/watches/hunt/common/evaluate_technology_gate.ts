@@ -147,11 +147,9 @@ const stopIfAborted = (signal: AbortSignal): void => {
 };
 
 /**
- * Decides whether the environment holds data for the technology a report is about, with the same
- * inputs the hunt coordinator reads for a plain report run. Only a positive `no_data` skips. Every
- * failure, a missing input and a passed deadline is `unknown`, so the report is hunted as today.
- * The cheap conditions come first: a report that names no device-only technology, a manual run
- * and an environment that is not fully visible settle it before any search or model call.
+ * Decides whether the environment holds data for a report's technology, reading what the hunt
+ * coordinator reads. Only a positive `no_data` skips; failures, missing inputs and a passed
+ * deadline are `unknown`. Cheap conditions settle it before any search or model call.
  */
 export const evaluateTechnologyGate = async (
   deps: TechnologyGateDeps,
@@ -176,11 +174,12 @@ export const evaluateTechnologyGate = async (
 
     const { iocs, techniques, truncated } = reportContext;
     const text = clampHuntReportText(reportContext.text);
+    const searchableIocs = iocs.filter(isTier1SearchableIoc);
     const scopeReport: HuntScopeReportContext = {
       vendor: reportContext.vendor,
       product: reportContext.product,
       text,
-      iocs: iocs.filter(isTier1SearchableIoc),
+      iocs: searchableIocs,
       techniques,
     };
     const scope = await resolveHuntScope({
@@ -265,9 +264,7 @@ export const evaluateTechnologyGate = async (
       ...decision,
       checked: [
         ...decision.checked,
-        `${scope.index_patterns.length} index pattern(s) over ${scope.window.from} to ${scope.window.to}, ${
-          iocs.filter(isTier1SearchableIoc).length
-        } searchable indicator(s)`,
+        `${scope.index_patterns.length} index pattern(s) over ${scope.window.from} to ${scope.window.to}, ${searchableIocs.length} searchable indicator(s)`,
       ],
     };
   } catch (err) {
