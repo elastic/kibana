@@ -255,7 +255,7 @@ export const toSessionDocuments = (rows: EsqlRow[]): SessionDocument[] =>
     if (!serviceName || !sessionId || !startTime || !endTime) {
       return [];
     }
-    const pageRefs = withoutRepeatedStart(stringsOf(row.pages));
+    const pageRefs = withoutRepeatedStart(stringsOf(row.pages), stringsOf(row.loaded_pages));
     const journey = toJourney(pageRefs);
     const journeyRoutes = toJourneyRoutes(pageRefs);
     const rowVisitUrls = urlsOf(row.visit_urls);

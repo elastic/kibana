@@ -434,11 +434,12 @@ describe('toSessionDocuments', () => {
     });
   });
 
-  it('does not repeat the start page its first page view names with its URL', () => {
+  it('does not repeat the start page its page load names with its URL', () => {
     const order = (id: number) => `/orders/{id}\thttps://shop.example.com/orders/${id}`;
     const [document] = toSessionDocuments([
       summaryRow({
         pages: ['/orders/{id}\t', order(1), order(2)],
+        loaded_pages: [order(1)],
         exit: order(2),
       }),
     ]);
@@ -448,6 +449,24 @@ describe('toSessionDocuments', () => {
       journey: ['/orders/1', '/orders/2'],
       journey_routes: ['/orders/{id}'],
       entry_route: '/orders/{id}',
+    });
+  });
+
+  it('keeps the start page when the first page view is an in-app navigation to the same route', () => {
+    const order = (id: number) => `/orders/{id}\thttps://shop.example.com/orders/${id}`;
+    const [document] = toSessionDocuments([
+      summaryRow({
+        pages: ['/orders/{id}\t', order(2)],
+        loaded_pages: null,
+        exit: order(2),
+      }),
+    ]);
+
+    expect(document).toMatchObject({
+      entry_page: '/orders/{id}',
+      exit_page: '/orders/2',
+      journey: ['/orders/{id}', '/orders/2'],
+      bounced: false,
     });
   });
 

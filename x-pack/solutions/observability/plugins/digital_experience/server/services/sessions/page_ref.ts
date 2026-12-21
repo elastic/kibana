@@ -59,17 +59,19 @@ export const pageNameOfPageRef = (ref: string): string | null => {
 };
 
 /**
- * The references without the one for the page a session started on when the first page view with a
- * URL is that same page: its route alone repeats the page view, which names the page with its URL.
- * The references are in the order the pages were first seen.
+ * The references without the one for the page a session started on, when the first page view with
+ * a URL is a page load of that same page: its route alone repeats the page load, which names the
+ * page with its URL. A navigation inside the app to a page of the same route, as to another order,
+ * does not show that the session started on it, so the start page stays. `loadedRefs` are the
+ * references first seen by a page load. The references are in the order the pages were first seen.
  */
-export const withoutRepeatedStart = (refs: string[]): string[] => {
+export const withoutRepeatedStart = (refs: string[], loadedRefs: string[]): string[] => {
   const parsed = refs.map(parsePageRef);
-  const first = parsed.find(({ url }) => url !== null);
-  if (!first?.route) {
+  const firstIndex = parsed.findIndex(({ url }) => url !== null);
+  const first = parsed[firstIndex];
+  if (!first?.route || !loadedRefs.includes(refs[firstIndex])) {
     return refs;
   }
-  const firstIndex = parsed.indexOf(first);
   return refs.filter(
     (_, index) =>
       index >= firstIndex || parsed[index].url !== null || parsed[index].route !== first.route

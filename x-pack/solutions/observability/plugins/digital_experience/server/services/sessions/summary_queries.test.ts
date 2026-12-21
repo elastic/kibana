@@ -212,6 +212,13 @@ describe('sessionSummaryQuery', () => {
     expect(query).toContain(
       `pages = TOP(first_view, ${SESSIONS_JOURNEY_URL_CANDIDATES}, "asc", page_ref) WHERE (page_url IS NOT NULL OR page_route IS NOT NULL)`
     );
+    // The pages a page load, not an in-app navigation, saw first: only they repeat the start page.
+    expect(query).toContain(
+      'first_load = MIN(@timestamp) WHERE is_page_view AND TO_STRING(attributes.browser.navigation.same_document) == "false"'
+    );
+    expect(query).toContain(
+      `loaded_pages = TOP(first_view, ${SESSIONS_JOURNEY_URL_CANDIDATES}, "asc", page_ref) WHERE first_load IS NOT NULL AND first_load == first_view`
+    );
     expect(query).toContain(
       'exit = LAST(page_ref, last_view) WHERE (page_url IS NOT NULL OR page_route IS NOT NULL)'
     );

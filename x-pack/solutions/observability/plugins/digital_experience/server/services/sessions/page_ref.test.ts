@@ -65,22 +65,27 @@ describe('pageNameOfPageRef', () => {
 describe('withoutRepeatedStart', () => {
   const order = '/orders/{id}\thttps://shop.example/orders/7';
 
-  it('drops the start page when the first page view with a URL is that page', () => {
-    expect(withoutRepeatedStart(['/orders/{id}\t', order])).toEqual([order]);
+  it('drops the start page when the first page view with a URL is a page load of that page', () => {
+    expect(withoutRepeatedStart(['/orders/{id}\t', order], [order])).toEqual([order]);
+  });
+
+  it('keeps the start page when the first page view is an in-app navigation of the same route', () => {
+    const refs = ['/orders/{id}\t', order];
+    expect(withoutRepeatedStart(refs, [])).toEqual(refs);
   });
 
   it('keeps the start page when the session moved on to another page first', () => {
     const refs = ['/\t', order];
-    expect(withoutRepeatedStart(refs)).toEqual(refs);
+    expect(withoutRepeatedStart(refs, [order])).toEqual(refs);
   });
 
   it('keeps a start page that no page view with a URL follows', () => {
     const refs = ['/orders/{id}\t'];
-    expect(withoutRepeatedStart(refs)).toEqual(refs);
+    expect(withoutRepeatedStart(refs, [])).toEqual(refs);
   });
 
   it('keeps a later visit to a route alone, as the session came back to the start page', () => {
     const refs = ['/\t', order, '/\t'];
-    expect(withoutRepeatedStart(refs)).toEqual(refs);
+    expect(withoutRepeatedStart(refs, [order])).toEqual(refs);
   });
 });

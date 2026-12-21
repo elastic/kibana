@@ -496,7 +496,8 @@ ${browserSessionEvents('rebuild_from', 'changed_to')}
         | STATS url_signals = COUNT(*)
             BY service = ${SOURCE_SERVICE_NAME_FIELD}, session = ${SOURCE_SESSION_ID_FIELD}, frustration_url = ${SOURCE_URL_FIELD})
        (WHERE ${PAGE_SOURCE_FILTER}
-        | STATS first_view = MIN(@timestamp), last_view = MAX(@timestamp)
+        | STATS first_view = MIN(@timestamp), last_view = MAX(@timestamp),
+                first_load = MIN(@timestamp) WHERE is_page_view AND TO_STRING(${SAME_DOCUMENT}) == "false"
             BY service = ${SOURCE_SERVICE_NAME_FIELD}, session = ${SOURCE_SESSION_ID_FIELD}, page_url = ${SOURCE_URL_FIELD}, page_route = ${SOURCE_URL_TEMPLATE_FIELD})
        (WHERE ${PAGE_VIEW_FILTER} OR ${OTEL_SPAN_NAME} == ${DOCUMENT_LOAD}
         | EVAL visit_url = ${pageRefOf(SOURCE_URL_TEMPLATE_FIELD, SOURCE_URL_FIELD)}
@@ -523,6 +524,7 @@ ${browserSessionEvents('rebuild_from', 'changed_to')}
         frustration_targets = TOP(target_signals, ${SESSIONS_FRUSTRATION_VALUES}, "desc", target) WHERE target IS NOT NULL,
         frustration_urls = TOP(url_signals, ${SESSIONS_FRUSTRATION_URL_CANDIDATES}, "desc", frustration_url) WHERE frustration_url IS NOT NULL,
         pages = TOP(first_view, ${SESSIONS_JOURNEY_URL_CANDIDATES}, "asc", page_ref) WHERE ${HAS_PAGE},
+        loaded_pages = TOP(first_view, ${SESSIONS_JOURNEY_URL_CANDIDATES}, "asc", page_ref) WHERE first_load IS NOT NULL AND first_load == first_view,
         visit_urls = LAST(visit_urls, visit_count),
         visit_starts = LAST(visit_starts, visit_count),
         load_navigations = LAST(load_navigations, visit_count),
