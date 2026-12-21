@@ -53,6 +53,7 @@ export const toConnectorItem = (
   }
 ): ConnectorItem => {
   const selectedActions = connector.config?.selectedActions as SelectedActions;
+  const spec = options.specProvider.getSpec(connector.actionTypeId);
   return {
     id: connector.id,
     name: connector.name,
@@ -70,8 +71,12 @@ export const toConnectorItem = (
       connector.actionTypeId,
       selectedActions
     ),
-    chatCallable:
-      connector.actionTypeId === MCP_CONNECTOR_ID ||
-      !!options.specProvider.getSpec(connector.actionTypeId),
+    chatCallable: connector.actionTypeId === MCP_CONNECTOR_ID || !!spec,
+    ...(spec
+      ? {
+          isEarsExperimental: spec.isEarsExperimental,
+          typeDisplayName: spec.displayName,
+        }
+      : {}),
   };
 };

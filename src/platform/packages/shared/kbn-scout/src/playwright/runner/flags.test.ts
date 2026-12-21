@@ -507,4 +507,50 @@ describe('parseTestFlags', () => {
       expect(result.configPath).toBe('/path/to/config');
     });
   });
+
+  describe('--subset', () => {
+    const baseFlags = {
+      location: 'local',
+      arch: 'stateful',
+      domain: 'classic',
+      config: '/path/to/config',
+      logToFile: false,
+      preserveEsData: false,
+      headed: false,
+    };
+
+    it('omits the subset entirely when the flag is not passed', async () => {
+      const result = await parseTestFlags(new FlagsReader({ ...baseFlags }));
+
+      expect(result).not.toHaveProperty('subset');
+    });
+
+    it('parses a known subset', async () => {
+      const result = await parseTestFlags(new FlagsReader({ ...baseFlags, subset: 'stagingGate' }));
+
+      expect(result.subset).toBe('stagingGate');
+    });
+
+    // the same resolver backs '--subset' on 'discover-playwright-configs', so a caller
+    // building both commands can't have one accept a value the other rejects
+    it('ignores surrounding whitespace, as discovery does', async () => {
+      const result = await parseTestFlags(
+        new FlagsReader({ ...baseFlags, subset: ' stagingGate ' })
+      );
+
+      expect(result.subset).toBe('stagingGate');
+    });
+
+    it('treats an empty value as no subset, as discovery does', async () => {
+      const result = await parseTestFlags(new FlagsReader({ ...baseFlags, subset: '  ' }));
+
+      expect(result).not.toHaveProperty('subset');
+    });
+
+    it('rejects an unknown subset and names the valid ones', async () => {
+      await expect(
+        parseTestFlags(new FlagsReader({ ...baseFlags, subset: 'nonsense' }))
+      ).rejects.toThrow(/valid subsets: stagingGate/);
+    });
+  });
 });

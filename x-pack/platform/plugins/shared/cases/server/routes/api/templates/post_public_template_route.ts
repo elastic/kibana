@@ -48,7 +48,9 @@ export const postPublicTemplateRoute = createCasesRoute({
       }
       const input = bodyResult.data;
 
-      const definitionValidation = validateTemplateDefinition(input.definition);
+      const definitionValidation = validateTemplateDefinition(input.definition, {
+        rejectUnknownKeys: true,
+      });
       if (!definitionValidation.valid) {
         return response.badRequest({ body: { message: definitionValidation.message } });
       }

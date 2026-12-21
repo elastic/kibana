@@ -30,6 +30,7 @@ import {
   getElasticCloudEnvironmentFromHost,
   getCloudHostFromCloudId,
   getArtifactLaunchUrl,
+  getCloudFormationStackName,
   getStaticLaunchUrl,
   getStaticTemplate,
   getAwsStackConsoleUrl,
@@ -1646,6 +1647,70 @@ describe('IaC launch URL helpers', () => {
     );
   });
 
+  it('getStaticLaunchUrl sets the stack name on a quick-create link', () => {
+    const url = getStaticLaunchUrl({
+      provider: 'aws',
+      staticUrl: STATIC_URL,
+      stackName: 'prod-security',
+    });
+
+    expect(url).toBe(`${STATIC_URL}&stackName=prod-security`);
+  });
+
+  it('getStaticLaunchUrl replaces the stack name the static URL already carries', () => {
+    const url = getStaticLaunchUrl({
+      provider: 'aws',
+      staticUrl: `${STATIC_URL}&stackName=Elastic-Cloud-Connector`,
+      stackName: 'prod-security',
+    });
+
+    expect(new URLSearchParams(url?.split('?')[1]).getAll('stackName')).toEqual(['prod-security']);
+  });
+
+  it('getStaticLaunchUrl does not set a stack name on a URL that is not a quick-create link', () => {
+    const rawTemplateUrl = 'https://static.example/t.yml?X-Amz-Signature=abc';
+
+    expect(
+      getStaticLaunchUrl({ provider: 'aws', staticUrl: rawTemplateUrl, stackName: 'prod' })
+    ).toBe(rawTemplateUrl);
+  });
+
+  it('getArtifactLaunchUrl sets the stack name on the quick-create link', () => {
+    expect(
+      getArtifactLaunchUrl({ provider: 'aws', artifactUrl: ARTIFACT, stackName: 'prod-security' })
+    ).toBe(
+      `https://console.aws.amazon.com/cloudformation/home#/stacks/quickcreate?templateURL=${encodeURIComponent(
+        ARTIFACT
+      )}&stackName=prod-security`
+    );
+  });
+
+  it('getArtifactLaunchUrl replaces the stack name the static URL already carries', () => {
+    const url = getArtifactLaunchUrl({
+      provider: 'aws',
+      artifactUrl: ARTIFACT,
+      staticUrl: `${STATIC_URL}&stackName=Elastic-Cloud-Connector`,
+      stackName: 'prod-security',
+    });
+
+    expect(new URLSearchParams(url?.split('?')[1]).getAll('stackName')).toEqual(['prod-security']);
+  });
+
+  it('getArtifactLaunchUrl does not set the stack name on the stack-update deep link', () => {
+    expect(
+      getArtifactLaunchUrl({
+        provider: 'aws',
+        artifactUrl: ARTIFACT,
+        deploymentId: STACK_ARN,
+        stackName: 'prod-security',
+      })
+    ).toBe(
+      `https://console.aws.amazon.com/cloudformation/home?region=us-east-1#/stacks/update/template?stackId=${encodeURIComponent(
+        STACK_ARN
+      )}&templateURL=${encodeURIComponent(ARTIFACT)}`
+    );
+  });
+
   it('getStaticLaunchUrl and getArtifactLaunchUrl return undefined for non-AWS providers', () => {
     expect(getStaticLaunchUrl({ provider: 'azure', staticUrl: STATIC_URL })).toBeUndefined();
     expect(getArtifactLaunchUrl({ provider: 'azure', artifactUrl: ARTIFACT })).toBeUndefined();
@@ -1923,5 +1988,41 @@ describe('getStaticTemplate', () => {
       url: undefined,
       unresolvedTokensError: undefined,
     });
+  });
+});
+
+describe('getCloudFormationStackName', () => {
+  it('keeps a name AWS already accepts', () => {
+    expect(getCloudFormationStackName('prod-security')).toBe('prod-security');
+  });
+
+  it('replaces each run of characters AWS does not allow with a hyphen', () => {
+    expect(getCloudFormationStackName('My Prod Account #1')).toBe('My-Prod-Account-1');
+  });
+
+  it('drops leading and trailing characters AWS does not allow', () => {
+    expect(getCloudFormationStackName('  (prod) ')).toBe('prod');
+  });
+
+  it('prefixes a name that does not start with a letter', () => {
+    const stackName = getCloudFormationStackName('123-account');
+
+    expect(stackName).toMatch(/^[A-Za-z]/);
+    expect(stackName).toContain('123-account');
+  });
+
+  it('cuts the name to 128 characters', () => {
+    expect(getCloudFormationStackName('a'.repeat(255))).toBe('a'.repeat(128));
+  });
+
+  it('cuts the name to 128 characters when a prefix is added', () => {
+    const stackName = getCloudFormationStackName('1'.repeat(255));
+
+    expect(stackName).toHaveLength(128);
+    expect(stackName).toMatch(/^[A-Za-z]/);
+  });
+
+  it.each([undefined, '', '   ', '#$% !', '---'])('returns undefined for %p', (name) => {
+    expect(getCloudFormationStackName(name)).toBeUndefined();
   });
 });

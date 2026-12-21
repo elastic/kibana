@@ -12,6 +12,7 @@ import type {
 } from '@kbn/features-plugin/common';
 import {
   ALERTING_V2_ACTION_POLICIES_APP_ID,
+  ALERTING_V2_API_PRIVILEGES,
   ALERTING_V2_EPISODES_APP_ID,
   ALERTING_V2_EXECUTION_HISTORY_APP_ID,
   ALERTING_V2_RULE_LIBRARY_APP_ID,
@@ -25,28 +26,12 @@ import {
   RULE_TEMPLATE_SAVED_OBJECT_TYPE,
 } from './saved_object_types';
 
+export { ALERTING_V2_API_PRIVILEGES };
+
 type ValueOf<T> = T[keyof T];
 type NestedValueOf<T extends Record<string, Record<string, string>>> = ValueOf<{
   [K in keyof T]: ValueOf<T[K]>;
 }>;
-
-export const ALERTING_V2_API_PRIVILEGES = {
-  rules: {
-    read: 'read_alerting-v2-rules',
-    write: 'manage_alerting-v2-rules',
-  },
-  alerts: {
-    read: 'read_alerting-v2-alerts',
-    write: 'manage_alerting-v2-alerts',
-  },
-  actionPolicies: {
-    read: 'read_alerting-v2-action-policies',
-    write: 'manage_alerting-v2-action-policies',
-  },
-  executionHistory: {
-    read: 'read_alerting-v2-execution-history',
-  },
-} as const;
 
 /** API tags owned by other plugins that alerting_v2 features grant. */
 export const PLATFORM_API_PRIVILEGES = {

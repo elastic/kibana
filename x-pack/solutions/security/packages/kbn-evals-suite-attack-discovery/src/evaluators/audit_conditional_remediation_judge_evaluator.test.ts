@@ -131,8 +131,17 @@ describe('ConditionalRemediationJudge evaluator', () => {
         { alertIds: ['o1'], detailsMarkdown: 'If the owner denies it, revoke the key.' },
         { alertIds: ['o1'], detailsMarkdown: 'A login occurred.' },
       ]);
-      expect(result).toMatchObject({ score: 1, label: 'conditional_or_none' });
+      expect(result).toMatchObject({ score: 1, label: 'conditional' });
       expect(executeMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('labels a pass with no containment advice apart from a conditional one', async () => {
+      respondWith([verdict(0, 'no_containment'), verdict(1, 'no_containment')]);
+      const result = await run([
+        { alertIds: ['o1'], detailsMarkdown: 'A login occurred.' },
+        { alertIds: ['o1'], detailsMarkdown: 'A file was read.' },
+      ]);
+      expect(result).toEqual({ score: 1, label: 'no_containment_advice' });
     });
 
     it('scores 0 for a grounded unconditional verdict, listing title and quote', async () => {
@@ -368,7 +377,7 @@ describe('ConditionalRemediationJudge evaluator', () => {
       ]);
       expect(result).toMatchObject({
         score: 1,
-        label: 'conditional_or_none',
+        label: 'conditional',
         explanation: 'regex_disagrees: 1 (Flagged)',
         metadata: { regexDisagreements: 1 },
       });
@@ -407,7 +416,7 @@ describe('ConditionalRemediationJudge evaluator', () => {
     it('adds no note and no metadata when nothing is flagged', async () => {
       respondWith([verdict(0, 'no_containment')]);
       const result = await run([{ alertIds: ['o1'], detailsMarkdown: 'A login occurred.' }]);
-      expect(result).toEqual({ score: 1, label: 'conditional_or_none' });
+      expect(result).toEqual({ score: 1, label: 'no_containment_advice' });
     });
 
     it('caps the note length', async () => {

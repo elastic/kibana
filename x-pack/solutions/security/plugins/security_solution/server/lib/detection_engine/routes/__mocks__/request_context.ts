@@ -203,6 +203,7 @@ const createSecuritySolutionRequestContextMock = (
       getWorkflowsClient: jest.fn(() => clients.siemWorkflowMigrationsClient),
     },
     getInferenceClient: jest.fn(() => clients.getInferenceClient()),
+    getDashboardClient: jest.fn(),
     getProductFeatureService: jest.fn(() => clients.productFeaturesService),
     getMlAuthz: jest.fn(() => ({
       validateRuleType: jest.fn(async () => ({ valid: true, message: undefined })),
