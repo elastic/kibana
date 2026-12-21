@@ -27,11 +27,6 @@ export const MATCH_QUERY_TYPE_LABEL = i18n.translate(
   { defaultMessage: 'Match query' }
 );
 
-export const STATS_QUERY_TYPE_LABEL = i18n.translate(
-  'xpack.nightshift.knowledge.knowledgeIndicators.columns.statsQueryTypeLabel',
-  { defaultMessage: 'Stats query' }
-);
-
 export const STREAM_COLUMN_LABEL = i18n.translate(
   'xpack.nightshift.knowledge.sources.knowledgeIndicators.sourceColumnLabel',
   { defaultMessage: 'Source' }
@@ -199,11 +194,6 @@ export const BULK_PROMOTE_ERROR_TITLE = i18n.translate(
 export const PROMOTE_QUERY_ALREADY_PROMOTED = i18n.translate(
   'xpack.nightshift.knowledge.queriesTable.promoteQueryAlreadyPromoted',
   { defaultMessage: 'Query is already promoted' }
-);
-
-export const STATS_PROMOTE_DISABLED_TOOLTIP = i18n.translate(
-  'xpack.nightshift.knowledge.queriesTable.statsPromoteDisabledTooltip',
-  { defaultMessage: 'STATS queries cannot be promoted to rules yet' }
 );
 
 export const NOT_FILTER_ONLY_PROMOTE_DISABLED = i18n.translate(

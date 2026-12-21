@@ -70,6 +70,7 @@ export function useDocumentCountStats<TParams extends DocumentStatsSearchStrateg
 ): DocumentStats {
   const {
     data,
+    searchSessionId,
     notifications: { toasts },
     cps,
   } = useAiopsAppContext();
@@ -133,6 +134,7 @@ export function useDocumentCountStats<TParams extends DocumentStatsSearchStrateg
           intervalMs: searchParams.intervalMs,
           searchQuery: searchParams.searchQuery,
           signal,
+          sessionId: searchSessionId,
         });
         const esqlStats: DocumentStats = { sampleProbability: 1, documentCountStats, totalCount };
         setDocumentStats(esqlStats);
@@ -161,7 +163,7 @@ export function useDocumentCountStats<TParams extends DocumentStatsSearchStrateg
           {
             params: getDocumentCountStatsRequest(totalHitsParams, undefined, changePointsByDefault),
           },
-          { abortSignal: signal }
+          { abortSignal: signal, sessionId: searchSessionId }
         )
       );
       const totalHitsStats = processDocumentCountStats(totalHitsResp?.rawResponse, searchParams);
@@ -182,7 +184,7 @@ export function useDocumentCountStats<TParams extends DocumentStatsSearchStrateg
               searchParamsCompare === undefined && changePointsByDefault
             ),
           },
-          { abortSignal: signal }
+          { abortSignal: signal, sessionId: searchSessionId }
         )
       );
 
@@ -207,7 +209,7 @@ export function useDocumentCountStats<TParams extends DocumentStatsSearchStrateg
                 randomSamplerWrapper
               ),
             },
-            { abortSignal: signal }
+            { abortSignal: signal, sessionId: searchSessionId }
           )
         );
 
@@ -246,6 +248,7 @@ export function useDocumentCountStats<TParams extends DocumentStatsSearchStrateg
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     data?.search,
+    searchSessionId,
     documentStatsCache,
     cacheKey,
     requestCancellationManager,

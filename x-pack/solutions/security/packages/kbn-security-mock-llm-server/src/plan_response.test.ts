@@ -6,7 +6,7 @@
  */
 
 import { extractIds } from './extract_ids';
-import { planResponse } from './plan_response';
+import { getRequestKey, planResponse } from './plan_response';
 import { createRandomSource } from './random';
 import type { ChatCompletionRequest, ChatTool } from './types';
 
@@ -47,6 +47,27 @@ describe('extractIds', () => {
     ].join('\n');
 
     expect(extractIds(text)).toEqual(['a1', 'a2', 'a3']);
+  });
+});
+
+describe('getRequestKey', () => {
+  const forced = (content: string): ChatCompletionRequest => ({
+    messages: [{ role: 'user', content }],
+    tools: [summaryTool],
+    tool_choice: { type: 'function', function: { name: 'investigation_summary' } },
+  });
+
+  it('keys on the tool and the alert ids, whatever their order or the prompt around them', () => {
+    expect(getRequestKey(forced('<alert id="a2">x</alert><alert id="a1">y</alert>'))).toBe(
+      getRequestKey(forced('Now: <alert id="a1">z</alert><alert id="a2">w</alert>'))
+    );
+    expect(getRequestKey(forced('<alert id="a1">x</alert>'))).not.toBe(
+      getRequestKey(forced('<alert id="a2">x</alert>'))
+    );
+  });
+
+  it('keys on the prompt when it cites no alert ids', () => {
+    expect(getRequestKey(forced('Summarize A'))).not.toBe(getRequestKey(forced('Summarize B')));
   });
 });
 
