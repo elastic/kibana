@@ -160,7 +160,7 @@ const makeStack = ({
   };
 };
 
-const makeLog = () => ({ info: jest.fn(), warning: jest.fn() } as unknown as ToolingLog);
+const makeLog = () => ({ info: jest.fn(), warning: jest.fn() }) as unknown as ToolingLog;
 const ctxFor = (fetch: HttpHandler) => ({ fetch, spaceId: 'default' });
 
 describe('setupWorkerChainHarness / teardownWorkerChainHarness', () => {

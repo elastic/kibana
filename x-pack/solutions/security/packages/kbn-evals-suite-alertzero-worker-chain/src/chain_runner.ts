@@ -905,8 +905,8 @@ const runChainUnserialized = async ({
       !overrun && status === ExecutionStatus.COMPLETED && generationFailures.length > 0
         ? GENERATION_FAILED_HOP_STATUS
         : overrun
-        ? 'timeout'
-        : status;
+          ? 'timeout'
+          : status;
     if (adHopStatus === GENERATION_FAILED_HOP_STATUS) {
       log.warning(
         `floor_attack_discovery completed but generation failed: ${generationFailures.join(' | ')}`
@@ -963,8 +963,8 @@ const runChainUnserialized = async ({
       const reviewStatus = reviewWait.overrun
         ? 'timeout'
         : reviewWait.parked
-        ? PARKED_HOP_STATUS
-        : reviewWait.status;
+          ? PARKED_HOP_STATUS
+          : reviewWait.status;
       log.info(
         `attack_discovery_review finished: execution ${reviewId} status ${reviewStatus}${
           reviewWait.parked ? ` (engine status ${reviewWait.status})` : ''
@@ -1057,8 +1057,8 @@ const runChainUnserialized = async ({
         proposal.actionWorkflowId === ACTION_IDS.closeAlertsFp
           ? 'alert-triage'
           : proposal.actionWorkflowId === ACTION_IDS.handoffToForensics
-          ? 'attack-discovery'
-          : 'endpoint-forensics';
+            ? 'attack-discovery'
+            : 'endpoint-forensics';
       actions.push({
         actionWorkflowId,
         executionStatus: proposal.status === 'succeeded' ? 'completed' : proposal.status,

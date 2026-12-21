@@ -201,10 +201,10 @@ export const chainTerminal: Evaluator = {
         overruns.length > 0
           ? `timeout: ${overruns.map((h) => h.hop).join(', ')}`
           : incomplete.length > 0
-          ? `incomplete: ${incomplete.map((h) => `${h.hop}=${h.executionStatus}`).join(', ')}`
-          : record.hops.length === 0
-          ? 'not_exercised'
-          : 'terminal',
+            ? `incomplete: ${incomplete.map((h) => `${h.hop}=${h.executionStatus}`).join(', ')}`
+            : record.hops.length === 0
+              ? 'not_exercised'
+              : 'terminal',
       explanation: `${record.hops.length} hop(s) recorded`,
       metadata: { hops: record.hops.length },
     };
