@@ -107,7 +107,15 @@ export const useReplayerSession = ({
           root,
           initialEvents,
           speed: latest.current.speed,
-          callbacks: latest.current.callbacks,
+          callbacks: {
+            ...latest.current.callbacks,
+            onError: (error) => {
+              if (!cancelled) {
+                latest.current.callbacks.onError?.(error);
+                latest.current.onError?.(error);
+              }
+            },
+          },
         });
         sessionRef.current = created;
         created.pause(latest.current.initialOffsetMs);

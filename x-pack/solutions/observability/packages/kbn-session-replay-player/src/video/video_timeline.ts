@@ -84,8 +84,19 @@ export const resolveVideoPosition = (
     : 0;
 
   let preceding: VideoSegment | undefined;
-  for (const segment of segments) {
-    if (offsetMs >= segment.startOffsetMs && offsetMs <= segment.endOffsetMs) {
+  for (let i = 0; i < segments.length; i += 1) {
+    const segment = segments[i];
+    const nextSegment = segments[i + 1];
+    // Use half-open [start, end) when the next segment starts at or before this clip's end so
+    // seeking to a shared boundary opens the following clip at 0 instead of an ended clip.
+    const boundaryCoveredByNext =
+      nextSegment !== undefined &&
+      nextSegment.startOffsetMs <= segment.endOffsetMs &&
+      nextSegment.endOffsetMs >= segment.endOffsetMs;
+    const withinSegment = boundaryCoveredByNext
+      ? offsetMs >= segment.startOffsetMs && offsetMs < segment.endOffsetMs
+      : offsetMs >= segment.startOffsetMs && offsetMs <= segment.endOffsetMs;
+    if (withinSegment) {
       return {
         kind: 'segment',
         segment,

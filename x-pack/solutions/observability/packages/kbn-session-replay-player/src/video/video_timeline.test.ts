@@ -73,4 +73,30 @@ describe('video_timeline', () => {
       offsetMs: 40_000,
     });
   });
+
+  it('resolves an internal shared boundary between contiguous segments to the following segment', () => {
+    const segments = buildVideoSegments([
+      toVideoEvent({ startTimestamp: T0, endTimestamp: T0 + 15_000 }),
+      toVideoEvent({ startTimestamp: T0 + 15_000, endTimestamp: T0 + 30_000 }),
+    ]);
+
+    expect(resolveVideoPosition(segments, 14_999)).toMatchObject({
+      kind: 'segment',
+      segment: { index: 0 },
+      localOffsetMs: 14_999,
+      offsetMs: 14_999,
+    });
+    expect(resolveVideoPosition(segments, 15_000)).toMatchObject({
+      kind: 'segment',
+      segment: { index: 1 },
+      localOffsetMs: 0,
+      offsetMs: 15_000,
+    });
+    expect(resolveVideoPosition(segments, 30_000)).toMatchObject({
+      kind: 'segment',
+      segment: { index: 1 },
+      localOffsetMs: 15_000,
+      offsetMs: 30_000,
+    });
+  });
 });

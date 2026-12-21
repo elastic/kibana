@@ -26,6 +26,15 @@ const CONTIGUOUS_GAP_MS = 250;
 const clamp = (value: number, min: number, max: number): number =>
   Math.min(Math.max(value, min), max);
 
+const isBenignPlayError = (error: unknown): boolean => {
+  const name =
+    error instanceof Error || (typeof error === 'object' && error !== null && 'name' in error)
+      ? String((error as { name?: unknown }).name)
+      : '';
+  // AbortError occurs on rapid seeks/pauses; NotAllowedError is browser autoplay blocking.
+  return name === 'AbortError' || name === 'NotAllowedError';
+};
+
 export interface VideoSessionFactoryOptions {
   createBlobUrl?: typeof createVideoBlobUrl;
   revokeBlobUrl?: (url: string) => void;
@@ -76,6 +85,7 @@ export const createVideoSessionFactory = (
     let destroyed = false;
     let lastOffsetMs = 0;
     let pendingSeekSec: number | undefined;
+    let pendingTargetOffset: { offsetMs: number; shouldPlay: boolean } | undefined;
 
     let gapState:
       | {
@@ -91,6 +101,18 @@ export const createVideoSessionFactory = (
         cancelAnimationFrame(gapState.rafId);
       }
       gapState = undefined;
+    };
+
+    const reportError = (error: Error) => {
+      if (destroyed) {
+        return;
+      }
+      playing = false;
+      pendingSeekSec = undefined;
+      pendingTargetOffset = undefined;
+      stopGapTimer();
+      video.pause();
+      callbacks.onError?.(error);
     };
 
     const getBlobUrl = (segment: VideoSegment): string | undefined => {
@@ -129,16 +151,23 @@ export const createVideoSessionFactory = (
       }
     };
 
-    const loadSegment = (segment: VideoSegment, localOffsetMs: number) => {
+    const loadSegment = (segment: VideoSegment, localOffsetMs: number): boolean => {
       notifyViewport(segment);
       if (activeSegment?.event !== segment.event) {
-        activeSegment = segment;
         const url = getBlobUrl(segment);
-        if (url) {
-          video.src = url;
+        if (!url) {
+          activeSegment = undefined;
+          video.removeAttribute('src');
           if (typeof video.load === 'function') {
             video.load();
           }
+          reportError(new Error('Failed to decode session replay video segment'));
+          return false;
+        }
+        activeSegment = segment;
+        video.src = url;
+        if (typeof video.load === 'function') {
+          video.load();
         }
       } else {
         // Refresh metadata reference after append() rebuilds segments with updated offsets/indices.
@@ -146,13 +175,19 @@ export const createVideoSessionFactory = (
       }
       video.playbackRate = speed;
       applySeek(localOffsetMs);
+      return true;
     };
 
     const startPlayback = () => {
       video.playbackRate = speed;
       if (typeof video.play === 'function') {
-        void Promise.resolve(video.play()).catch(() => {
-          // Ignore AbortError from rapid seeks or browser autoplay restrictions.
+        void Promise.resolve(video.play()).catch((error: unknown) => {
+          if (destroyed || isBenignPlayError(error)) {
+            return;
+          }
+          reportError(
+            error instanceof Error ? error : new Error(`Video playback failed: ${String(error)}`)
+          );
         });
       }
     };
@@ -185,8 +220,9 @@ export const createVideoSessionFactory = (
         if (current >= gapState.nextSegment.startOffsetMs) {
           const target = gapState.nextSegment;
           stopGapTimer();
-          loadSegment(target, 0);
-          startPlayback();
+          if (loadSegment(target, 0)) {
+            startPlayback();
+          }
           return;
         }
         gapState.rafId = requestAnimationFrame(step);
@@ -197,6 +233,12 @@ export const createVideoSessionFactory = (
     const positionAt = (offsetMs: number, shouldPlay: boolean) => {
       stopGapTimer();
       finished = false;
+      const loadedDuration = videoTimelineDurationMs(segments);
+      if (Number.isFinite(offsetMs) && offsetMs > loadedDuration) {
+        pendingTargetOffset = { offsetMs, shouldPlay };
+      } else {
+        pendingTargetOffset = undefined;
+      }
       const position = resolveVideoPosition(segments, offsetMs);
       if (!position) {
         playing = false;
@@ -205,7 +247,9 @@ export const createVideoSessionFactory = (
       }
       lastOffsetMs = position.offsetMs;
       if (position.kind === 'gap') {
-        loadSegment(position.displaySegment, position.displayLocalOffsetMs);
+        if (!loadSegment(position.displaySegment, position.displayLocalOffsetMs)) {
+          return;
+        }
         playing = shouldPlay;
         if (shouldPlay) {
           startGapTimer(position.offsetMs, position.nextSegment);
@@ -220,7 +264,9 @@ export const createVideoSessionFactory = (
         return;
       }
 
-      loadSegment(position.segment, position.localOffsetMs);
+      if (!loadSegment(position.segment, position.localOffsetMs)) {
+        return;
+      }
       playing = shouldPlay;
       if (shouldPlay) {
         startPlayback();
@@ -272,12 +318,25 @@ export const createVideoSessionFactory = (
         return;
       }
       lastOffsetMs = nextSegment.startOffsetMs;
-      loadSegment(nextSegment, 0);
-      startPlayback();
+      if (loadSegment(nextSegment, 0)) {
+        startPlayback();
+      }
+    };
+
+    const handleError = () => {
+      if (destroyed || !video.getAttribute('src')) {
+        return;
+      }
+      const code = video.error?.code;
+      const detail = video.error?.message;
+      const reason =
+        detail || (code !== undefined ? `MediaError code ${code}` : 'unknown media error');
+      reportError(new Error(`Failed to play session replay video (${reason})`));
     };
 
     video.addEventListener('loadedmetadata', handleLoadedMetadata);
     video.addEventListener('ended', handleEnded);
+    video.addEventListener('error', handleError);
 
     if (segments.length > 0) {
       notifyViewport(segments[0]);
@@ -292,8 +351,18 @@ export const createVideoSessionFactory = (
         if (nextVideoEvents.length === 0) {
           return;
         }
+        const previousDuration = videoTimelineDurationMs(segments);
         videoEvents.push(...nextVideoEvents);
         segments = buildVideoSegments(videoEvents);
+        const nextDuration = videoTimelineDurationMs(segments);
+        if (pendingTargetOffset !== undefined && nextDuration > previousDuration) {
+          const target = pendingTargetOffset;
+          if (nextDuration >= target.offsetMs) {
+            pendingTargetOffset = undefined;
+          }
+          positionAt(target.offsetMs, target.shouldPlay);
+          return;
+        }
         if (activeSegment) {
           activeSegment = segments.find((segment) => segment.event === activeSegment?.event);
         } else if (segments.length > 0) {
@@ -367,9 +436,11 @@ export const createVideoSessionFactory = (
         }
         destroyed = true;
         playing = false;
+        pendingTargetOffset = undefined;
         stopGapTimer();
         video.removeEventListener('loadedmetadata', handleLoadedMetadata);
         video.removeEventListener('ended', handleEnded);
+        video.removeEventListener('error', handleError);
         video.pause();
         video.removeAttribute('src');
         if (typeof video.load === 'function') {
