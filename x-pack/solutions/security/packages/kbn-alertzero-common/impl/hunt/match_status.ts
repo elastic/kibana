@@ -29,5 +29,7 @@ export const findingMatchStatus = (huntResult: HuntResult): FindingMatchStatus |
 };
 
 /** Whether a status names a match that nothing has confirmed, whatever a model made of it. */
-export const isUnconfirmedStatus = (status: FindingMatchStatus | undefined): boolean =>
+export const isUnconfirmedStatus = (
+  status: FindingMatchStatus | undefined
+): status is Exclude<FindingMatchStatus, 'confirmed'> =>
   status === 'needs_review' || status === 'suspected';
