@@ -25,6 +25,22 @@ const TITLE_SEPARATOR = ' - ';
 // Only the latest page title is announced when several are waiting, e.g. after quick navigations
 const PAGE_TITLE_ANNOUNCEMENT_KEY = 'pageTitle';
 
+/**
+ * The title the user was last told they are on. It outlives the announcer, which chrome unmounts
+ * while it is hidden, e.g. in full screen mode: showing the chrome again mounts a new announcer for
+ * a page the user never left, and a title it still remembers isn't announced a second time. A page
+ * load has a single chrome, so module scope matches how long a page title stays current.
+ */
+let lastAnnouncedTitle = '';
+
+/**
+ * Forgets the last announced page title.
+ * @internal Exported for tests, which mount announcers for unrelated pages in one document.
+ */
+export const resetLastAnnouncedPageTitle = () => {
+  lastAnnouncedTitle = '';
+};
+
 const PageAnnouncerView: FC<{
   routeTitle: string;
   shouldHandleTab: boolean;
@@ -34,14 +50,14 @@ const PageAnnouncerView: FC<{
   const skipLinkRef = useRef<HTMLAnchorElement | null>(null);
   const onInteractionRef = useRef(onInteraction);
   onInteractionRef.current = onInteraction;
-  const lastAnnouncedTitle = useRef('');
 
   // Announced through the shared screen reader queue, so a page change and a toast caused by the
   // same action are announced together instead of interrupting each other. Only a different title
-  // is announced: apps that keep state in the URL hash change the location without a new page.
+  // is announced: apps that keep state in the URL hash change the location without a new page, and
+  // chrome that was hidden and shown again, e.g. by full screen mode, comes back on the same page.
   useEffect(() => {
-    if (routeTitle && routeTitle !== lastAnnouncedTitle.current) {
-      lastAnnouncedTitle.current = routeTitle;
+    if (routeTitle && routeTitle !== lastAnnouncedTitle) {
+      lastAnnouncedTitle = routeTitle;
       notifications.screenReader.notify(routeTitle, { key: PAGE_TITLE_ANNOUNCEMENT_KEY });
     }
   }, [routeTitle, notifications]);

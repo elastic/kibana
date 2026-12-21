@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { MouseEventHandler, HTMLAttributes } from 'react';
+import type { MouseEventHandler, HTMLAttributes, Ref } from 'react';
 import type { Observable } from 'rxjs';
 import type { CustomBranding } from '@kbn/core-custom-branding-common';
 
@@ -19,6 +19,11 @@ export interface Services {
   setIsFullscreen: (isFullscreen: boolean) => void;
   /** Observable that emits the value of custom branding, if set*/
   customBranding$: Observable<CustomBranding>;
+  /**
+   * Announces a message to screen reader users without moving focus. Full screen mode hides the
+   * chrome, which is a change sighted users see and others would otherwise miss.
+   */
+  announceToScreenReader: (message: string) => void;
 }
 
 /**
@@ -36,6 +41,11 @@ export interface KibanaDependencies {
     };
     customBranding: {
       customBranding$: Observable<CustomBranding>;
+    };
+    notifications: {
+      screenReader: {
+        notify: (message: string, options?: { key?: string }) => void;
+      };
     };
   };
 }
@@ -67,4 +77,6 @@ export interface ExitFullScreenButtonComponentProps extends Pick<
   onClick: MouseEventHandler<HTMLButtonElement>;
   /** If set, custom logo is displayed instead of Elastic logo */
   customLogo?: string;
+  /** Gives access to the button itself, which full screen mode focuses as it opens. */
+  buttonRef?: Ref<HTMLButtonElement>;
 }

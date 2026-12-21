@@ -24,9 +24,10 @@ import { of } from 'rxjs';
 const componentServices = getExitFullScreenButtonServicesMock();
 const kibanaServices = getExitFullScreenButtonKibanaDependenciesMock();
 
-export const componentMount = (element: JSX.Element) =>
+export const componentMount = (element: JSX.Element, options?: Parameters<typeof enzymeMount>[1]) =>
   enzymeMount(
-    <ExitFullScreenButtonProvider {...componentServices}>{element}</ExitFullScreenButtonProvider>
+    <ExitFullScreenButtonProvider {...componentServices}>{element}</ExitFullScreenButtonProvider>,
+    options
   );
 
 export const kibanaMount = (element: JSX.Element) =>
@@ -55,6 +56,43 @@ describe('<ExitFullScreenButton />', () => {
 
       component.unmount();
       expect(componentServices.setIsFullscreen).toHaveBeenCalledTimes(0);
+    });
+
+    test('announces leaving full screen mode, which is otherwise only visible on screen', () => {
+      const component = componentMount(<ExitFullScreenButton onExit={jest.fn()} />);
+      expect(componentServices.announceToScreenReader).not.toHaveBeenCalled();
+
+      component.unmount();
+      expect(componentServices.announceToScreenReader).toHaveBeenCalledTimes(1);
+      expect(componentServices.announceToScreenReader).toHaveBeenCalledWith(
+        'Exited full screen mode'
+      );
+    });
+
+    test('passing `false` to toggleChrome does not announce full screen mode', () => {
+      const component = componentMount(
+        <ExitFullScreenButton onExit={jest.fn()} toggleChrome={false} />
+      );
+      component.unmount();
+
+      expect(componentServices.announceToScreenReader).not.toHaveBeenCalled();
+    });
+
+    test('focuses the button, and the main content once it is gone', () => {
+      const main = document.createElement('main');
+      document.body.appendChild(main);
+
+      const component = componentMount(<ExitFullScreenButton onExit={jest.fn()} />, {
+        attachTo: document.body.appendChild(document.createElement('div')),
+      });
+      expect(document.activeElement).toBe(
+        component.find('button[data-test-subj="exitFullScreenModeButton"]').getDOMNode()
+      );
+
+      component.unmount();
+      expect(document.activeElement).toBe(main);
+
+      main.remove();
     });
 
     describe('onExit', () => {
@@ -104,6 +142,15 @@ describe('<ExitFullScreenButton />', () => {
 
       component.unmount();
       expect(kibanaServices.coreStart.chrome.setIsVisible).toHaveBeenCalledTimes(0);
+    });
+
+    test('announces leaving full screen mode through the screen reader service', () => {
+      const { notify } = kibanaServices.coreStart.notifications.screenReader;
+      const component = kibanaMount(<ExitFullScreenButton onExit={jest.fn()} />);
+      expect(notify).not.toHaveBeenCalled();
+
+      component.unmount();
+      expect(notify).toHaveBeenCalledWith('Exited full screen mode', { key: 'fullScreenMode' });
     });
 
     test('renders custom logo', () => {

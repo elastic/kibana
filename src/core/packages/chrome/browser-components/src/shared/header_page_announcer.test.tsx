@@ -13,14 +13,41 @@ import { render, fireEvent, act } from '@testing-library/react';
 import { chromeServiceMock } from '@kbn/core-chrome-browser-mocks';
 import type { ChromeBreadcrumb, ChromeProjectNavigationNode } from '@kbn/core-chrome-browser';
 import { createMockChromeComponentsDeps, TestChromeProviders } from '../test_helpers';
-import { ChromeHeaderPageAnnouncer, HeaderPageAnnouncer } from './header_page_announcer';
+import {
+  ChromeHeaderPageAnnouncer,
+  HeaderPageAnnouncer,
+  resetLastAnnouncedPageTitle,
+} from './header_page_announcer';
 import {
   getDeepestActiveNavigationTitle,
   normalizeAppHeaderTitle,
   resolveChromeHeaderAnnouncement,
 } from './resolve_chrome_header_announcement';
 
+// The announced title outlives a single announcer, so that chrome coming back doesn't repeat it
+beforeEach(() => {
+  resetLastAnnouncedPageTitle();
+});
+
 describe('HeaderPageAnnouncer', () => {
+  it('does not announce the title again when chrome is hidden and shown, e.g. in full screen mode', () => {
+    const deps = createMockChromeComponentsDeps();
+    const announcer = (
+      <TestChromeProviders deps={deps}>
+        <HeaderPageAnnouncer breadcrumbs={[{ text: 'Dashboard' }]} />
+      </TestChromeProviders>
+    );
+
+    const { unmount } = render(announcer);
+    expect(deps.notifications.screenReader.notify).toHaveBeenCalledTimes(1);
+
+    // Chrome removes the header while it's hidden, and mounts a new one once it's shown again
+    unmount();
+    render(announcer);
+
+    expect(deps.notifications.screenReader.notify).toHaveBeenCalledTimes(1);
+  });
+
   it('announces the page title with the default brand when no branding is provided', () => {
     const deps = createMockChromeComponentsDeps();
     render(
@@ -295,6 +322,23 @@ describe('ChromeHeaderPageAnnouncer', () => {
 
   afterEach(() => {
     jest.useRealTimers();
+  });
+
+  it('does not announce the title again when chrome is hidden and shown, e.g. in full screen mode', () => {
+    const { chrome, docTitleParts$, renderAnnouncer, getAnnouncements } = createHarness();
+    chrome.appHeader.set({ title: 'My Dashboard' });
+    docTitleParts$.next(['My Dashboard', 'Elastic']);
+
+    const { unmount } = renderAnnouncer();
+    flushAnnouncement();
+    expect(getAnnouncements()).toEqual(['My Dashboard - Elastic']);
+
+    // Chrome removes the header while it's hidden, and mounts a new one once it's shown again
+    unmount();
+    renderAnnouncer();
+    flushAnnouncement();
+
+    expect(getAnnouncements()).toEqual(['My Dashboard - Elastic']);
   });
 
   it('lets an inline title win over registered, document, and navigation titles', () => {

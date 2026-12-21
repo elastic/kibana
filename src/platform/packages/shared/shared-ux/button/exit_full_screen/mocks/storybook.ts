@@ -51,6 +51,9 @@ export class StorybookMock extends AbstractStorybookMock<
       setIsFullscreen: (isFullscreen: boolean) => {
         action('setIsFullscreen')(isFullscreen);
       },
+      announceToScreenReader: (message: string) => {
+        action('announceToScreenReader')(message);
+      },
       customBranding$: of({}),
     };
   }

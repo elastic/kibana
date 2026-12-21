@@ -42,7 +42,7 @@ const description = i18n.translate(
 /**
  * A presentational component that renders a button designed to exit "full screen" mode.
  */
-export const ExitFullScreenButton = ({ onClick, className, customLogo }: Props) => {
+export const ExitFullScreenButton = ({ onClick, className, customLogo, buttonRef }: Props) => {
   const euiThemeContext = useEuiTheme();
   const { euiButtonDisplay } = euiButtonDisplayStyles(euiThemeContext);
   const { colors, size, border } = euiThemeContext.euiTheme;
@@ -65,6 +65,7 @@ export const ExitFullScreenButton = ({ onClick, className, customLogo }: Props) 
     <div>
       <EuiLiveAnnouncer>{description}</EuiLiveAnnouncer>
       <button
+        ref={buttonRef}
         css={buttonCSS}
         className={cx('exitFullScreenButton', className)}
         onClick={onClick}
