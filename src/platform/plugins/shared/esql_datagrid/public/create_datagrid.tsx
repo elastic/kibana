@@ -36,13 +36,7 @@ interface ESQLDataGridProps {
   isApproximate?: boolean;
 }
 
-const loadDataGrid = () => import('./data_grid');
-const DataGridLazy = withSuspense(lazy(loadDataGrid), <EuiLoadingSpinner />);
-
-/** Starts downloading the grid code, so it is already cached when `ESQLDataGrid` first renders. */
-export const preloadESQLDataGrid = (): void => {
-  void loadDataGrid();
-};
+const DataGridLazy = withSuspense(lazy(() => import('./data_grid')));
 
 export const ESQLDataGrid = (props: ESQLDataGridProps) => {
   const { loading, value } = useAsync(() => {

@@ -23,7 +23,7 @@ import {
 } from '@elastic/eui';
 import type { UseEuiTheme } from '@elastic/eui';
 import type { AggregateQuery } from '@kbn/es-query';
-import { ESQLDataGrid, preloadESQLDataGrid } from '@kbn/esql-datagrid/public';
+import { ESQLDataGrid } from '@kbn/esql-datagrid/public';
 import type { ESQLDataGridAttrs } from './helpers';
 
 interface ESQLDataGridAccordionProps {
@@ -258,10 +258,6 @@ export const ESQLDataGridAccordion = ({
   onAccordionToggleCb,
 }: ESQLDataGridAccordionProps) => {
   const styles = useMemoCss(esqlDataGridAccordionStyles);
-
-  useEffect(() => {
-    preloadESQLDataGrid();
-  }, []);
 
   const onAccordionToggle = useCallback(
     (status: boolean) => {
