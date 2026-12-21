@@ -213,6 +213,7 @@ export const TakeActionDropdown = memo(
     );
     const { exceptionActionItems } = useAlertExceptionActions({
       isEndpointAlert: isAlertSourceEndpoint,
+      ruleId: alertSummaryData.ruleId,
       onAddExceptionTypeClick: handleOnAddExceptionTypeClick,
     });
 

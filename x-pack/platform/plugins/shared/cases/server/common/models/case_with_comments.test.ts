@@ -28,12 +28,29 @@ import {
 import {
   SECURITY_ALERT_ATTACHMENT_TYPE,
   SECURITY_EVENT_ATTACHMENT_TYPE,
+  SECURITY_TIMELINE_ATTACHMENT_TYPE,
 } from '../../../common/constants/attachments';
 import {
   commentExternalReference,
   commentFileExternalReference,
   commentPersistableState,
 } from '../../client/cases/mock';
+
+const unifiedTimelineComment = {
+  type: SECURITY_TIMELINE_ATTACHMENT_TYPE,
+  owner: SECURITY_SOLUTION_OWNER,
+  attachmentId: 'timeline-id-1',
+  metadata: { title: 'Investigation' },
+};
+
+// Bulk-create mock args are typed as saved-object create args (attributes untyped);
+// tests assert on the unified attributes shape instead of repeating this cast.
+interface UnifiedAttachmentSOForTest {
+  attributes: { type?: string; attachmentId: string | string[] };
+}
+
+const asUnifiedAttachmentSO = (attachment: unknown): UnifiedAttachmentSOForTest =>
+  attachment as UnifiedAttachmentSOForTest;
 
 describe('CaseCommentModel', () => {
   const theCase = mockCases[0];
@@ -1258,6 +1275,65 @@ describe('CaseCommentModel', () => {
       const createOrder = clientArgs.services.attachmentService.create.mock.invocationCallOrder[0];
 
       expect(authorizeOrder).toBeLessThan(createOrder);
+    });
+  });
+
+  describe('timeline deduplication', () => {
+    it('drops a timeline that is already attached to the case', async () => {
+      clientArgs.services.attachmentService.getter.getAttachedUnifiedOnlyIds.mockResolvedValueOnce(
+        new Set(['timeline-id-1'])
+      );
+
+      await model.bulkCreate({
+        attachments: [{ id: 'comment-1', ...unifiedTimelineComment }],
+      });
+
+      expect(clientArgs.services.attachmentService.bulkCreate).not.toHaveBeenCalled();
+      expect(
+        clientArgs.services.attachmentService.getter.getAttachedUnifiedOnlyIds
+      ).toHaveBeenCalledWith({
+        caseId: theCase.id,
+        type: SECURITY_TIMELINE_ATTACHMENT_TYPE,
+        attachmentIds: ['timeline-id-1'],
+      });
+    });
+
+    it('dedupes the same timeline repeated within one batch and keeps attachmentId a scalar', async () => {
+      await model.bulkCreate({
+        attachments: [
+          { id: 'comment-1', ...unifiedTimelineComment },
+          { id: 'comment-2', ...unifiedTimelineComment },
+          { id: 'comment-3', ...unifiedTimelineComment, attachmentId: 'timeline-id-2' },
+        ],
+      });
+
+      const attachments =
+        clientArgs.services.attachmentService.bulkCreate.mock.calls[0][0].attachments;
+
+      expect(attachments).toHaveLength(2);
+      expect(asUnifiedAttachmentSO(attachments[0]).attributes.attachmentId).toBe('timeline-id-1');
+      expect(asUnifiedAttachmentSO(attachments[1]).attributes.attachmentId).toBe('timeline-id-2');
+    });
+
+    it('rejects a timeline attachment without an attachmentId', async () => {
+      const { attachmentId, ...timelineWithoutId } = unifiedTimelineComment;
+
+      await expect(
+        model.bulkCreate({
+          attachments: [{ id: 'comment-1', ...timelineWithoutId } as never],
+        })
+      ).rejects.toThrow("Timeline attachment is missing required field 'attachmentId'");
+      expect(clientArgs.services.attachmentService.bulkCreate).not.toHaveBeenCalled();
+    });
+
+    it('does not look up attached timelines when the request carries none', async () => {
+      await model.bulkCreate({
+        attachments: [{ id: 'comment-1', ...alertComment }],
+      });
+
+      expect(
+        clientArgs.services.attachmentService.getter.getAttachedUnifiedOnlyIds
+      ).not.toHaveBeenCalled();
     });
   });
 });

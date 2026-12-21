@@ -5,10 +5,8 @@
  * 2.0.
  */
 
-import type { FtrProviderContext } from '../../ftr_provider_context';
-
-export default function ({ loadTestFile }: FtrProviderContext) {
-  describe('Monitoring Collection', () => {
-    loadTestFile(require.resolve('./prometheus'));
-  });
-}
+module.exports = {
+  preset: '@kbn/jest/jest_integration_node',
+  rootDir: '../../../../..',
+  roots: ['<rootDir>/x-pack/solutions/observability/plugins/observability'],
+};

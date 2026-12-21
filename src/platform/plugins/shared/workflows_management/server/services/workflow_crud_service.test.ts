@@ -12,6 +12,7 @@ import type { CoreStart } from '@kbn/core/server';
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import { loggerMock } from '@kbn/logging-mocks';
 import type { EsWorkflow } from '@kbn/workflows';
+import { computeDefinitionBinding } from '@kbn/workflows/server';
 
 import type { WorkflowCrudDeps } from './types';
 import { WorkflowCrudService } from './workflow_crud_service';
@@ -74,6 +75,29 @@ const makeStorageClient = () => ({
   index: jest.fn().mockResolvedValue({ result: 'created', _seq_no: 1, _primary_term: 1 }),
   bulk: jest.fn(),
 });
+
+/**
+ * A read of the saved document that returns the yaml the last write stored, as a real re-read does.
+ * The scheduler only binds a save to the document it finds still holding that save's yaml.
+ */
+const readBackAfterWrite =
+  (
+    client: { index: { mock: { calls: unknown[][] } } },
+    hit: { _id: string; _source: WorkflowProperties; _seq_no?: number; _primary_term?: number }
+  ) =>
+  async () => {
+    const written = client.index.mock.calls.at(-1)?.[0] as { document?: { yaml?: string } };
+    return {
+      hits: {
+        hits: [
+          {
+            ...hit,
+            _source: { ...hit._source, yaml: written?.document?.yaml ?? hit._source.yaml },
+          },
+        ],
+      },
+    };
+  };
 
 const makeSecurityMock = (username: string = 'alice') =>
   ({
@@ -397,6 +421,38 @@ describe('WorkflowCrudService', () => {
         service.createWorkflow({ id: 'Invalid ID!', yaml: validYaml }, 'default', request)
       ).rejects.toThrow();
       expect(client.index).not.toHaveBeenCalled();
+    });
+
+    it('binds the scheduled task of a new workflow to the yaml it saved', async () => {
+      const taskScheduler = makeTaskScheduler();
+      const { deps, client } = makeDeps();
+      (deps as any).getTaskScheduler = () => taskScheduler;
+      client.search.mockResolvedValue({ hits: { hits: [] } });
+      const scheduledYaml = [
+        'name: Scheduled',
+        'enabled: true',
+        'triggers:',
+        '  - type: scheduled',
+        '    with:',
+        '      every: 5m',
+        'steps:',
+        '  - name: step',
+        '    type: console',
+        '    with:',
+        '      message: "m"',
+      ].join('\n');
+
+      const service = new WorkflowCrudService(deps);
+      const { id } = await service.createWorkflow({ yaml: scheduledYaml }, 'default', request);
+
+      const { document } = client.index.mock.calls[0][0];
+      expect(taskScheduler.scheduleWorkflowTask).toHaveBeenCalledWith(
+        id,
+        'default',
+        expect.objectContaining({ type: 'scheduled' }),
+        request,
+        computeDefinitionBinding(document)
+      );
     });
 
     it('indexes a new workflow and returns the resulting DTO', async () => {
@@ -1385,25 +1441,21 @@ describe('WorkflowCrudService', () => {
             hits: [occSearchHit('wf-1', { version: 4 })],
           },
         })
-        .mockResolvedValueOnce({
-          hits: {
-            hits: [
-              {
-                _id: 'wf-1',
-                _source: makeSource({
-                  enabled: true,
-                  valid: true,
-                  definition: {
-                    name: 'A',
-                    enabled: true,
-                    triggers: [{ type: 'manual' }],
-                    steps: [],
-                  } as any,
-                }),
-              },
-            ],
-          },
-        });
+        .mockImplementationOnce(
+          readBackAfterWrite(client, {
+            _id: 'wf-1',
+            _source: makeSource({
+              enabled: true,
+              valid: true,
+              definition: {
+                name: 'A',
+                enabled: true,
+                triggers: [{ type: 'manual' }],
+                steps: [],
+              } as any,
+            }),
+          })
+        );
 
       const service = new WorkflowCrudService(deps);
       await service.bulkCreateWorkflows(
@@ -1434,25 +1486,21 @@ describe('WorkflowCrudService', () => {
             hits: [occSearchHit('wf-1', { version: 2 })],
           },
         })
-        .mockResolvedValueOnce({
-          hits: {
-            hits: [
-              {
-                _id: 'wf-1',
-                _source: makeSource({
-                  enabled: true,
-                  valid: true,
-                  definition: {
-                    name: 'A',
-                    enabled: true,
-                    triggers: [{ type: 'scheduled', with: { every: '5m' } }],
-                    steps: [],
-                  } as any,
-                }),
-              },
-            ],
-          },
-        });
+        .mockImplementationOnce(
+          readBackAfterWrite(client, {
+            _id: 'wf-1',
+            _source: makeSource({
+              enabled: true,
+              valid: true,
+              definition: {
+                name: 'A',
+                enabled: true,
+                triggers: [{ type: 'scheduled', with: { every: '5m' } }],
+                steps: [],
+              } as any,
+            }),
+          })
+        );
 
       const service = new WorkflowCrudService(deps);
       await service.bulkCreateWorkflows(
@@ -1469,6 +1517,47 @@ describe('WorkflowCrudService', () => {
         request
       );
       expect(taskScheduler.unscheduleWorkflowTasks).not.toHaveBeenCalled();
+    });
+
+    it('overwrite=true logs the workflows whose schedule could not be synced', async () => {
+      const taskScheduler = makeTaskScheduler();
+      taskScheduler.updateWorkflowTasks.mockRejectedValue(new Error('task manager down'));
+      const { deps, client } = makeDeps();
+      (deps as any).getTaskScheduler = () => taskScheduler;
+
+      client.index.mockResolvedValue({ result: 'updated', _seq_no: 8, _primary_term: 1 });
+      client.search
+        .mockResolvedValueOnce({ hits: { hits: [occSearchHit('wf-1', { version: 2 })] } })
+        .mockResolvedValueOnce({ hits: { hits: [occSearchHit('wf-1', { version: 2 })] } })
+        .mockImplementationOnce(
+          readBackAfterWrite(client, {
+            _id: 'wf-1',
+            _source: makeSource({
+              enabled: true,
+              valid: true,
+              definition: {
+                name: 'A',
+                enabled: true,
+                triggers: [{ type: 'scheduled', with: { every: '5m' } }],
+                steps: [],
+              } as any,
+            }),
+          })
+        );
+
+      const service = new WorkflowCrudService(deps);
+      const result = await service.bulkCreateWorkflows(
+        [{ id: 'wf-1', yaml: validYaml('A') }],
+        'default',
+        request,
+        { overwrite: true }
+      );
+
+      expect(result.created).toHaveLength(1);
+      expect(deps.logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('Failed to sync the schedule of workflow wf-1')
+      );
+      expect(deps.logger.warn).toHaveBeenCalledWith(expect.stringContaining('task manager down'));
     });
 
     it('overwrite=true unschedules when the persisted workflow has scheduled triggers but is disabled', async () => {
@@ -1488,25 +1577,21 @@ describe('WorkflowCrudService', () => {
             hits: [occSearchHit('wf-1', { version: 1 })],
           },
         })
-        .mockResolvedValueOnce({
-          hits: {
-            hits: [
-              {
-                _id: 'wf-1',
-                _source: makeSource({
-                  enabled: false,
-                  valid: true,
-                  definition: {
-                    name: 'A',
-                    enabled: false,
-                    triggers: [{ type: 'scheduled', with: { every: '5m' } }],
-                    steps: [],
-                  } as any,
-                }),
-              },
-            ],
-          },
-        });
+        .mockImplementationOnce(
+          readBackAfterWrite(client, {
+            _id: 'wf-1',
+            _source: makeSource({
+              enabled: false,
+              valid: true,
+              definition: {
+                name: 'A',
+                enabled: false,
+                triggers: [{ type: 'scheduled', with: { every: '5m' } }],
+                steps: [],
+              } as any,
+            }),
+          })
+        );
 
       const service = new WorkflowCrudService(deps);
       await service.bulkCreateWorkflows(
@@ -1518,6 +1603,40 @@ describe('WorkflowCrudService', () => {
 
       expect(taskScheduler.unscheduleWorkflowTasks).toHaveBeenCalledWith('wf-1');
       expect(taskScheduler.updateWorkflowTasks).not.toHaveBeenCalled();
+    });
+
+    it('overwrite=false binds the scheduled task of each created workflow to the yaml it saved', async () => {
+      const taskScheduler = makeTaskScheduler();
+      const { deps, client } = makeDeps();
+      (deps as any).getTaskScheduler = () => taskScheduler;
+
+      client.search.mockResolvedValue({ hits: { hits: [] } });
+      client.bulk.mockResolvedValue({ items: [{ create: { _id: 'gen-id', status: 201 } }] });
+      const scheduledYaml = [
+        'name: Scheduled',
+        'enabled: true',
+        'triggers:',
+        '  - type: scheduled',
+        '    with:',
+        '      every: 5m',
+        'steps:',
+        '  - name: step',
+        '    type: console',
+        '    with:',
+        '      message: "m"',
+      ].join('\n');
+
+      const service = new WorkflowCrudService(deps);
+      await service.bulkCreateWorkflows([{ yaml: scheduledYaml }], 'default', request);
+
+      const [{ create }] = client.bulk.mock.calls[0][0].operations;
+      expect(taskScheduler.scheduleWorkflowTask).toHaveBeenCalledWith(
+        create._id,
+        'default',
+        expect.objectContaining({ type: 'scheduled' }),
+        request,
+        computeDefinitionBinding(create.document)
+      );
     });
 
     it('overwrite=false keeps the additive schedule path and never issues a post-write re-read', async () => {
@@ -1893,20 +2012,16 @@ describe('WorkflowCrudService', () => {
             ],
           },
         })
-        .mockResolvedValueOnce({
-          hits: {
-            hits: [
-              {
-                _id: 'wf-1',
-                _source: {
-                  ...existingSource,
-                  tags: ['new'],
-                  lastUpdatedBy: 'alice',
-                },
-              },
-            ],
-          },
-        });
+        .mockImplementationOnce(
+          readBackAfterWrite(client, {
+            _id: 'wf-1',
+            _source: {
+              ...existingSource,
+              tags: ['new'],
+              lastUpdatedBy: 'alice',
+            },
+          })
+        );
 
       const service = new WorkflowCrudService(deps);
       await service.updateWorkflow('wf-1', { tags: ['new'] } as any, 'default', request);

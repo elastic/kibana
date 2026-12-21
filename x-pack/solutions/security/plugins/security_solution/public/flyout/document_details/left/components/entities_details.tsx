@@ -157,9 +157,9 @@ export const EntitiesDetails: React.FC<EntitySectionOverrideBuilders> = ({
               <EuiSpacer size="s" />
               <UserDetails
                 userName={userDisplayName}
-                entityId={userStoreEntityId}
                 timestamp={timestamp}
                 scopeId={scopeId}
+                userEntityFromStoreResult={userEntityFromStore}
                 {...userOverrides}
               />
             </EuiFlexItem>

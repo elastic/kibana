@@ -1,5 +1,5 @@
 {
-  "sha1": "89fc84ffce3891e802a3f4850444cc982fedc1db",
+  "sha1": "dd87a43541a05e6b0eed5c86a4c96a4e43d0d30e",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -27,8 +27,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/discover_enhanced/test/scout/ui/tests/discover_cdp_perf.spec.ts",
-        "line": 131,
-        "column": 9
+        "line": 140,
+        "column": 13
       }
     },
     {
@@ -54,8 +54,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/discover_enhanced/test/scout/ui/tests/discover_cdp_perf.spec.ts",
-        "line": 177,
-        "column": 9
+        "line": 178,
+        "column": 11
       }
     },
     {
@@ -81,8 +81,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/discover_enhanced/test/scout/ui/tests/discover_lighthouse.spec.ts",
-        "line": 29,
-        "column": 19
+        "line": 24,
+        "column": 20
       }
     },
     {
@@ -107,8 +107,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/discover_enhanced/test/scout/ui/tests/saved_search_embeddable.spec.ts",
-        "line": 65,
-        "column": 7
+        "line": 62,
+        "column": 21
       }
     }
   ]

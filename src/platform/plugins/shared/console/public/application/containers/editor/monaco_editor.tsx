@@ -34,6 +34,7 @@ import {
 } from '../../contexts';
 import { ContextMenu } from './components';
 import { useSetInputEditor } from '../../hooks';
+import { EDITOR_LINE_HEIGHT_RATIO } from '../../../services';
 import { useActionStyles, useHighlightedLinesClassName } from './styles';
 
 const useStyles = () => {
@@ -273,6 +274,7 @@ export const MonacoEditor = ({
         links={true}
         options={{
           fontSize: settings.fontSize,
+          lineHeight: EDITOR_LINE_HEIGHT_RATIO,
           wordWrap: settings.wrapMode === true ? 'on' : 'off',
           theme: CONSOLE_THEME_ID,
           // Only let Enter accept an auto-triggered suggestion when accepting it would actually

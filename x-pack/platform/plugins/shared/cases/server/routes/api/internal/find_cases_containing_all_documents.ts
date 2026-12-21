@@ -14,6 +14,7 @@ import {
   CASE_COMMENT_SAVED_OBJECT,
   INTERNAL_CASE_GET_CASES_BY_ATTACHMENT_URL,
   SECURITY_ENTITY_ATTACHMENT_TYPE,
+  SECURITY_TIMELINE_ATTACHMENT_TYPE,
 } from '../../../../common/constants';
 import { DEFAULT_CASES_ROUTE_SECURITY } from '../constants';
 import { type CasesClient } from '../../../client';
@@ -72,13 +73,6 @@ export const findCasesContainingAllDocumentsRoute = createCasesRoute({
   },
 });
 
-export const isStringOrArray = (value: unknown): value is string | string[] => {
-  return (
-    typeof value === 'string' ||
-    (Array.isArray(value) && value.every((item) => typeof item === 'string'))
-  );
-};
-
 export const processCase = async (
   casesClient: CasesClient,
   caseId: string,
@@ -129,10 +123,16 @@ export const processCase = async (
 
   // Combine document ids from cases-comments and cases-attachments for deduplication
   const returnedDocumentIds = new Set(documentsForCase.map((document) => document.id));
-  for (const requestedId of documentIds) {
-    if (!returnedDocumentIds.has(requestedId)) {
-      return null;
-    }
+  const missingIds = documentIdList.filter((id) => !returnedDocumentIds.has(id));
+  if (missingIds.length === 0) {
+    return caseId;
   }
-  return caseId;
+
+  // Timelines have no index, so the id/index pairing above drops them; match them by id instead.
+  const attachedTimelineIds = await casesClient.attachments.getAttachedUnifiedOnlyIds({
+    caseId,
+    type: SECURITY_TIMELINE_ATTACHMENT_TYPE,
+    attachmentIds: missingIds,
+  });
+  return missingIds.every((id) => attachedTimelineIds.has(id)) ? caseId : null;
 };

@@ -776,11 +776,25 @@ node scripts/scout run-tests \
 
 - **`--location cloud`**: Run tests against a Cloud deployment (ECH or MKI).
 
-Logging in to the Cloud console is a shared endpoint that starts responding with `429` when many test
-processes authenticate at once. The session token depends on the console hostname and the user
-credentials only, so it is cached in `data/cloud_sessions` and reused by every test process started
-from the same checkout. Set `TEST_CLOUD_SESSION_CACHE_TTL_MINS` to change the cache lifetime in
-minutes; the default is 30 minutes and `0` disables the cache.
+Logging in to Elastic Cloud (`TEST_CLOUD_HOST_NAME`) is a shared endpoint that starts responding
+with `429` when many test processes authenticate at once. The Elastic Cloud session token depends
+on that hostname and the user credentials only, so it is cached in `data/cloud_sessions` and reused
+by every test process started from the same checkout. Set `TEST_CLOUD_SESSION_CACHE_TTL_MINS` to
+change the cache lifetime in minutes; the default is 30 minutes and `0` disables the cache. A token
+is replaced earlier when Cloud rejects it.
+Workers start together and so miss the cache together. To stop them logging in as the same user at
+once and rate limiting each other, the login is taken under a lock file next to the cache entries:
+one worker logs in while the rest wait and then reuse the session it cached. A worker that cannot
+take the lock before its budget runs out logs in anyway.
+
+Only that token is cached, never the Kibana session cookie, so `forceNewSession: true` costs a SAML
+handshake and no Elastic Cloud login.
+
+Cloud login retries 429, 5xx, and network failures for up to two minutes, honoring `Retry-After`
+when present. A retry is only made when the time left covers an attempt as slow as the slowest one
+so far, so the budget is not spent on an attempt that cannot finish. The `ech` and `mki` projects
+allow tests 180 seconds (60 seconds for the test plus the two minute login budget), `local` keeps
+the 60 second default.
 
 **Using Playwright CLI:**
 
@@ -956,6 +970,21 @@ On merge commits, Scout tests run in a non-blocking mode.
 | 1         | Missing configuration (e.g. SCOUT_CONFIG_GROUP_KEY and SCOUT_CONFIG_GROUP_TYPE environment variables not set) |
 | 2         | No tests in Playwright config                                                                                 |
 | 10        | Tests failed                                                                                                  |
+
+#### Test run timeouts
+
+Each Playwright config in a CI lane (`.buildkite/scripts/steps/test/scout/run_test_lane.sh`) is limited by four nested timeouts. The global timeout is the one a slow config should hit: it is the only one that stops a run before the report exists and still produces it.
+
+| Timeout                                                         | Default                          | What happens when it is reached                                                                                                                                                                                                  |
+| --------------------------------------------------------------- | -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Playwright `--global-timeout` (`PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS`) | 30 min                           | Playwright interrupts the running test, tears down and writes the reports. Failed specs, and specs that never ran, are re-run on a step retry. Playwright exits with code 1; the lane logs `Timed out for <config>`.                |
+| Watchdog (`run_playwright_with_watchdog.ts`)                    | 2 min after the report is written | Playwright wrote its report but did not exit. The watchdog dumps diagnostics and kills it (exit code 124). If all tests passed, the config counts as passed. It does nothing until a report exists.                                |
+| Hard cap (`timeout` in `run_test_lane.sh`)                      | global timeout + 10 min          | Playwright is killed without writing a report. It is a backstop for a hung run: after the global timeout Playwright can wait up to 5 min for a stuck worker, then the watchdog allows 2 min, and the cap has to clear both.        |
+| Buildkite step `timeout_in_minutes`                             | 60 min                           | Buildkite cancels the whole lane, including server startup and every config in it, with no lane summary.                                                                                                                          |
+
+The global timeout is set in `createPlaywrightConfig`, so every Scout config has it on CI (30 min unless `PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS` says otherwise, 0 turns it off), whichever script starts it. The flaky test runner raises it to 45 min because it repeats tests. The watchdog and the hard cap exist only in `run_test_lane.sh`. The global timeout and the hard cap apply to each config separately, while the step timeout covers the whole lane.
+
+Reports are written when Playwright finishes. A kill (hard cap), an out-of-memory kill or a lost agent still leaves no report.
 
 #### Finding flaky tests
 

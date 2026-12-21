@@ -92,6 +92,22 @@ export function convertExceptionsToEndpointFormat(
   return validated as WrappedTranslatedExceptionList;
 }
 
+const compareStrings = (a: string, b: string): number => {
+  if (a < b) {
+    return -1;
+  }
+  if (a > b) {
+    return 1;
+  }
+  return 0;
+};
+
+// `created_at` desc by byte order mirrors the previous ES keyword sort; changing it (e.g. `localeCompare`, date parsing) changes every existing artifact hash.
+const compareExceptionItems = (a: ExceptionListItemSchema, b: ExceptionListItemSchema): number =>
+  compareStrings(b.created_at, a.created_at) ||
+  compareStrings(a.tie_breaker_id, b.tie_breaker_id) ||
+  compareStrings(a.id, b.id);
+
 export async function getFilteredEndpointExceptionListRaw({
   elClient,
   filter,
@@ -113,8 +129,8 @@ export async function getFilteredEndpointExceptionListRaw({
       filter,
       perPage,
       page,
-      sortField: 'created_at',
-      sortOrder: 'desc',
+      sortField: 'tie_breaker_id',
+      sortOrder: 'asc',
     });
 
     if (response?.data !== undefined) {
@@ -127,7 +143,8 @@ export async function getFilteredEndpointExceptionListRaw({
     }
   }
 
-  return exceptions;
+  // Items can share `created_at` and the artifact hash depends on order, so enforce a total order.
+  return exceptions.sort(compareExceptionItems);
 }
 
 export async function getAllItemsFromEndpointExceptionList({
