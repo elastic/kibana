@@ -11,6 +11,7 @@ import userEvent from '@testing-library/user-event';
 import { waitForEuiPopoverOpen } from '@elastic/eui/es/test/rtl';
 
 import { OBSERVABLE_TYPE_HOSTNAME, OBSERVABLE_TYPE_IPV4 } from '../../../common/constants';
+import { buildIncludesIgnoringCase } from '../../../common/observables/includes_ignoring_case';
 import type { FindObservablesRequest } from '../../../common/types/api';
 import type { SimilarCaseUI } from '../../../common/ui/types';
 import { renderWithTestingProviders } from '../../common/mock';
@@ -64,17 +65,18 @@ const similarCase = (shared: SharedObservable[]): SimilarCaseUI => ({
 });
 
 /**
- * Answers the list route's requests from `shared`: filtered by type and by the start of the
- * value, ignoring case, a page at a time after the cursor.
+ * Answers the list route's requests from `shared`: filtered by type and by part of the value,
+ * ignoring case, a page at a time after the cursor.
  */
 const serve = (shared: SharedObservable[]) => {
   useFindCaseObservablesMock.mockImplementation(
     ({ params }: { params: FindObservablesRequest }) => {
       const { typeKeys, search, cursor, perPage = 20 } = params;
+      const includesSearch = search != null ? buildIncludesIgnoringCase(search) : undefined;
       const matches = shared.filter(
         ({ typeKey, value }) =>
           (typeKeys == null || typeKeys.includes(typeKey)) &&
-          (search == null || value.toLowerCase().startsWith(search.toLowerCase()))
+          (includesSearch == null || includesSearch(value))
       );
       const start = cursor != null ? Number(cursor) : 0;
       const end = start + perPage;
@@ -191,22 +193,22 @@ describe('SharedObservablesFlyout', () => {
       jest.useRealTimers();
     });
 
-    it('searches values once typing pauses', async () => {
+    it('searches anywhere in the values once typing pauses', async () => {
       const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
-      renderFlyout([host('ws-1'), host('ws-12'), host('srv-2')]);
+      renderFlyout([host('ws-1'), host('ws-12'), host('srv-ws-1'), host('srv-2')]);
 
       await user.type(screen.getByTestId(`${TEST_SUBJ}-search`), 'WS-1');
       act(() => {
         jest.advanceTimersByTime(299);
       });
       expect(lastParams().search).toBeUndefined();
-      expect(rowValues()).toHaveLength(3);
+      expect(rowValues()).toHaveLength(4);
 
       act(() => {
         jest.advanceTimersByTime(1);
       });
       expect(lastParams().search).toBe('WS-1');
-      expect(rowValues()).toEqual(['Host name:ws-1', 'Host name:ws-12']);
+      expect(rowValues()).toEqual(['Host name:ws-1', 'Host name:ws-12', 'Host name:srv-ws-1']);
     });
   });
 
