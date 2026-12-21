@@ -387,6 +387,7 @@ describe('registerHuntBehaviorRoute', () => {
             esql: 'FROM logs-* | WHERE message == "synthetic-held-query"',
             columns: [{ name: '_id' }, { name: '_index' }, { name: 'message' }],
             requiredRows: [heldRow],
+            rowHits: [{ id: 'synthetic-row-id', index: 'logs-endpoint-default' }],
           },
         ],
       ]),

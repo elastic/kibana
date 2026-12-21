@@ -144,6 +144,8 @@ export interface UnlinkedMatchRows {
   columns: ReadonlyArray<{ name: string }>;
   /** The required-index rows the check is shown, every column kept. */
   requiredRows: ReadonlyArray<readonly unknown[]>;
+  /** The Discover ref of each row in `requiredRows`, by position, where it has one a finding can store. */
+  rowHits: ReadonlyArray<HuntForThreatHit | undefined>;
 }
 
 /** What `huntBehavior` returns: its result, and beside it the rows of each match by technique id. */

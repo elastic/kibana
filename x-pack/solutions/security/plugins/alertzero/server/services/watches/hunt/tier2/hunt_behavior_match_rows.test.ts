@@ -263,6 +263,36 @@ describe('huntBehavior, the rows of a match it could not tie to the report', () 
       });
     });
 
+    it('holds the ref a finding would store for each row it holds, by position, and none for a row with no document id', async () => {
+      const { columns, values } = rows(3);
+      executeEsqlMock.mockResolvedValue({
+        columns,
+        values: values.map((row, i) => (i === 1 ? [null, ...row.slice(1)] : row)),
+      });
+
+      const { unlinkedMatchRows } = await hunt();
+
+      expect(unlinkedMatchRows?.get('T1078.004')?.rowHits).toEqual([
+        {
+          id: rowId(0),
+          index: INDEX,
+          timestamp: timestampOf(0),
+          host: 'host-0',
+          user: 'user-0',
+          fields: { 'process.name': 'tool.exe', 'process.command_line': LONG_COMMAND_HEAD },
+        },
+        undefined,
+        {
+          id: rowId(2),
+          index: INDEX,
+          timestamp: timestampOf(2),
+          host: 'host-2',
+          user: 'user-2',
+          fields: { 'process.name': 'tool.exe', 'process.command_line': LONG_COMMAND_HEAD },
+        },
+      ]);
+    });
+
     it.each([
       { name: 'rows the report ties', count: 2, context: { indicator_hosts: ['host-0'] } },
       { name: 'no rows', count: 0, context: undefined },

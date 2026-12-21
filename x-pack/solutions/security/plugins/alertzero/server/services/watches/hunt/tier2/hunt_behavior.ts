@@ -14,7 +14,6 @@ import type {
   HuntBehaviorArticleContext,
   HuntBehaviorIoc,
   HostOrigin,
-  HuntForThreatHit,
   HuntIncompleteness,
   HuntIncompleteReason,
 } from '@kbn/alertzero-common';
@@ -23,6 +22,7 @@ import {
   HUNT_EVIDENCE_FIELDS_MAX_KEYS,
   HUNT_EVIDENCE_FIELD_VALUE_MAX,
   HUNT_HIT_NAME_MAX,
+  HuntForThreatHit,
   HuntUnlinkedMatch,
 } from '@kbn/alertzero-common';
 import type { MitreAttackDataClient } from '@kbn/mitre-attack-plugin/server';
@@ -454,6 +454,34 @@ const hitRefsOf = (
 };
 
 /**
+ * The ref a finding could store for each row the match check reads, by position, or undefined for
+ * a row with none. A failed collection leaves every row without one, with a warning.
+ */
+const checkedRowHitsOf = (
+  rows: unknown[][],
+  view: RowView,
+  techniqueId: string,
+  logger: Logger,
+  withheld: ReadonlySet<string>
+): Array<HuntForThreatHit | undefined> => {
+  try {
+    return rows.map((row) => {
+      const parsed = HuntForThreatHit.safeParse(hitRefsOf([row], view, 1, withheld)[0]);
+      return parsed.success ? parsed.data : undefined;
+    });
+  } catch (err) {
+    logger.warn(
+      `[hunt:esql] collecting the rows the match check may cite for ${techniqueId} failed, so ` +
+        `the rows stored for the match stay the first ones. ${((err as Error).message ?? '').slice(
+          0,
+          300
+        )}`
+    );
+    return [];
+  }
+};
+
+/**
  * The hosts, users and first rows of a match. A value out of bounds, or a failed collection,
  * drops them with a warning because the stored result is validated whole.
  */
@@ -630,6 +658,7 @@ const executeValidatedEsql = async ({
           `host or user IOC Hunt matched). Treating as hit: false.`
       );
       const unlinkedMatch = unlinkedMatchOf(asWritten, techniqueId, logger, withheld);
+      const checkedRows = asWritten.requiredRows.slice(0, HUNT_MATCH_MAX_ROWS);
       return {
         execution: {
           executed: true,
@@ -642,7 +671,8 @@ const executeValidatedEsql = async ({
         unlinked_match_rows: {
           esql,
           columns: asWritten.columns,
-          requiredRows: asWritten.requiredRows.slice(0, HUNT_MATCH_MAX_ROWS),
+          requiredRows: checkedRows,
+          rowHits: checkedRowHitsOf(checkedRows, asWritten, techniqueId, logger, withheld),
         },
         ...(secondLookFailed ? { second_look_failed: true } : {}),
       };

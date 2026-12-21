@@ -5,10 +5,10 @@
  * 2.0.
  */
 
-import { countBy, partition } from 'lodash';
+import { countBy, partition, uniqBy } from 'lodash';
 import type { Logger } from '@kbn/core/server';
 import { isUnlinkedExecution } from '@kbn/alertzero-common';
-import type { HuntUnlinkedMatchValidation } from '@kbn/alertzero-common';
+import type { HuntForThreatHit, HuntUnlinkedMatchValidation } from '@kbn/alertzero-common';
 import { runWithinDeadline } from '../../../../step_types/report_worker_outcome/run_within_deadline';
 import type { HuntCoordinatorTier1 } from '../hunt_coordinator';
 import { isUnlinkedMatch } from '../common/completeness';
@@ -40,15 +40,19 @@ export type ValidateMatch = (
   signal: AbortSignal
 ) => Promise<HuntMatchValidation>;
 
+/** What the check settled for one match, and the rows its answer relied on. */
+export interface CheckedMatch {
+  validation: HuntUnlinkedMatchValidation;
+  /** Ids of rows in the match's `input.rows`, empty unless the model answered in time. */
+  citedRowIds: readonly string[];
+}
+
 type CallResult =
   | { kind: 'not_called'; budgetSpent: boolean }
   | { kind: 'failed' }
   | { kind: 'answered'; answer: HuntMatchValidation };
 
-const settle = (
-  { input, rowsMatched }: MatchToValidate,
-  call: CallResult
-): HuntUnlinkedMatchValidation => {
+const settle = ({ input, rowsMatched }: MatchToValidate, call: CallResult): CheckedMatch => {
   const rows = {
     budgetSpent: call.kind === 'not_called' && call.budgetSpent,
     callFailed: call.kind === 'failed',
@@ -57,12 +61,15 @@ const settle = (
     rowsShown: Math.min(input.rows.length, HUNT_MATCH_MAX_ROWS),
   };
   if (call.kind !== 'answered') {
-    return decideMatchOutcome(rows);
+    return { validation: decideMatchOutcome(rows), citedRowIds: [] };
   }
-  const { verdict, severity, reason } = call.answer;
+  const { verdict, severity, reason, row_ids: citedRowIds } = call.answer;
   return {
-    ...decideMatchOutcome({ ...rows, verdict, severity }),
-    ...(reason ? { reason } : {}),
+    validation: {
+      ...decideMatchOutcome({ ...rows, verdict, severity }),
+      ...(reason ? { reason } : {}),
+    },
+    citedRowIds,
   };
 };
 
@@ -75,8 +82,8 @@ export const validateMatchesWithinBudget = async ({
   matches: MatchToValidate[];
   validate: ValidateMatch;
   logger: Logger;
-}): Promise<Map<string, HuntUnlinkedMatchValidation>> => {
-  const settled = new Map<string, HuntUnlinkedMatchValidation>();
+}): Promise<Map<string, CheckedMatch>> => {
+  const settled = new Map<string, CheckedMatch>();
   if (matches.length === 0) return settled;
 
   const startedAt = Date.now();
@@ -120,7 +127,9 @@ export const validateMatchesWithinBudget = async ({
     clearTimeout(huntTimer);
   }
 
-  const counts = Object.entries(countBy([...settled.values()], 'reason_code'))
+  const counts = Object.entries(
+    countBy([...settled.values()], ({ validation }) => validation.reason_code)
+  )
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([code, count]) => `${code}=${count}`)
     .join(', ');
@@ -133,15 +142,33 @@ export const validateMatchesWithinBudget = async ({
   return settled;
 };
 
+const rowIdOf = (position: number): string => String(position + 1);
+
 const promptRowsOf = ({ columns, requiredRows }: UnlinkedMatchRows): HuntMatchRow[] =>
   requiredRows.map((row, index) => ({
-    id: String(index + 1),
+    id: rowIdOf(index),
     fields: Object.fromEntries(
       columns.flatMap(({ name }, column) =>
         FIELDS_LEFT_OUT_OF_PROMPT.has(name) || row[column] == null ? [] : [[name, row[column]]]
       )
     ),
   }));
+
+/** The stored rows with the ones the check cited moved to the front, storing as many rows as before. */
+const withCitedRowsFirst = (
+  hits: HuntForThreatHit[] | undefined,
+  rowHits: UnlinkedMatchRows['rowHits'] | undefined,
+  citedRowIds: readonly string[]
+): HuntForThreatHit[] | undefined => {
+  if (!hits || hits.length === 0 || !rowHits) return hits;
+  const hitByRowId = new Map(rowHits.map((hit, index) => [rowIdOf(index), hit]));
+  const cited = citedRowIds.flatMap((id) => hitByRowId.get(id) ?? []);
+  if (cited.length === 0) return hits;
+  return uniqBy([...cited, ...hits], ({ index, id }) => JSON.stringify([index, id])).slice(
+    0,
+    hits.length
+  );
+};
 
 /** Checks each uncorroborated match and writes its outcome onto the match and, without the reason, its gap. */
 export const withMatchValidation = async ({
@@ -189,14 +216,20 @@ export const withMatchValidation = async ({
   if (settled.size === 0) return tier2;
 
   const behaviors = tier2.behaviors.map((behavior) => {
-    const validation = settled.get(behavior.technique_id);
-    return validation
-      ? { ...behavior, unlinked_match: { ...behavior.unlinked_match, validation } }
-      : behavior;
+    const { technique_id: techniqueId, unlinked_match: stored } = behavior;
+    const checked = settled.get(techniqueId);
+    if (!checked) return behavior;
+    const { validation, citedRowIds } = checked;
+    const hits = withCitedRowsFirst(
+      stored?.hits,
+      unlinkedMatchRows?.get(techniqueId)?.rowHits,
+      citedRowIds
+    );
+    return { ...behavior, unlinked_match: { ...stored, ...(hits ? { hits } : {}), validation } };
   });
   const incomplete = tier2.incomplete?.map((gap) => {
     const { reason, technique_id: techniqueId } = gap;
-    const validation = techniqueId ? settled.get(techniqueId) : undefined;
+    const validation = techniqueId ? settled.get(techniqueId)?.validation : undefined;
     const execution = behaviors.find(({ technique_id: id }) => id === techniqueId)?.execution;
     if (!techniqueId || !validation || !execution || !isUnlinkedMatch(reason)) return gap;
     return {

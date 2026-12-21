@@ -571,6 +571,91 @@ describe('huntCoordinator, checking each match nothing ties to the report', () =
     expect(suspected.headline).toContain('2 matches need review');
   });
 
+  describe('the rows the check cited', () => {
+    const storedRowIds = (result: HuntCoordinatorResult) =>
+      result.tier2?.behaviors
+        .find(({ technique_id: id }) => id === 'T1566')
+        ?.unlinked_match?.hits?.map(({ id }) => id);
+    const findingEventIds = (result: HuntCoordinatorResult) =>
+      buildUnconfirmedSseData(result, REPORT_ID, { spaceId: 'default' })
+        .find(({ data }) => data.unconfirmed_technique_id === 'T1566')
+        ?.data.events?.map(({ event_id: eventId }) => eventId);
+    const rowIds = (positions: number[]) => positions.map((i) => rowId('T1566', i));
+    const FIRST_TEN = Array.from({ length: 10 }, (_, i) => i);
+
+    it.each([
+      {
+        name: 'puts a cited row past the tenth first, and the last of the first ten gives way',
+        cited: ['15'],
+        stored: [14, ...FIRST_TEN.slice(0, 9)],
+      },
+      {
+        name: 'puts cited rows first in the order the check gave them, each kept once',
+        cited: ['3', '20', '3'],
+        stored: [2, 19, 0, 1, 3, 4, 5, 6, 7, 8],
+      },
+      {
+        name: 'keeps the first ten rows when the check cited none',
+        cited: [],
+        stored: FIRST_TEN,
+      },
+      {
+        name: 'ignores ids that name no row the check read',
+        cited: ['r15', '0', '21', '15 ', 'row-15'],
+        stored: FIRST_TEN,
+      },
+    ])('$name', async ({ cited, stored }) => {
+      answerEachQuery({ T1566: 20 });
+      validateHuntMatchMock.mockResolvedValue(
+        answer({ verdict: 'needs_more_work', severity: 'high', row_ids: cited })
+      );
+
+      const result = await run({ validateMatches: true });
+
+      expect({
+        stored: storedRowIds(result),
+        finding: findingEventIds(result),
+        outcome: validationOf(result, 'T1566')?.outcome,
+      }).toEqual({ stored: rowIds(stored), finding: rowIds(stored), outcome: 'suspected' });
+    });
+
+    it('stores a cited row with the same allowlisted, cut fields as any stored row', async () => {
+      answerEachQuery({ T1566: 20 });
+      validateHuntMatchMock.mockResolvedValue(
+        answer({ verdict: 'needs_more_work', severity: 'high', row_ids: ['15'] })
+      );
+
+      const result = await run({ validateMatches: true });
+      const [cited] =
+        result.tier2?.behaviors.find(({ technique_id: id }) => id === 'T1566')?.unlinked_match
+          ?.hits ?? [];
+
+      expect(cited).toEqual({
+        id: rowId('T1566', 14),
+        index: INDEX,
+        timestamp: timestampOf(14),
+        host: 'workstation-14',
+        user: 'user-14',
+        fields: { 'process.name': 'tool.exe', 'process.command_line': LONG_COMMAND_HEAD },
+      });
+      expect(stringsIn(result).filter((value) => value.includes('message-column-'))).toEqual([]);
+      expect(stringsIn(result).filter((value) => value.includes('command-tail-'))).toEqual([]);
+    });
+
+    it('adds no row to a match stored without its rows, even one the check cited', async () => {
+      answerEachQueryWith({
+        T1566: () => rowsOn('T1566', [INDEX, INDEX], () => 'h'.repeat(600)),
+      });
+      validateHuntMatchMock.mockResolvedValue(answer({ row_ids: ['1'] }));
+
+      const result = await run({ validateMatches: true });
+
+      expect(
+        result.tier2?.behaviors.find(({ technique_id: id }) => id === 'T1566')?.unlinked_match?.hits
+      ).toBeUndefined();
+    });
+  });
+
   it('records the check alone when the rows fall outside the bounds a finding stores', async () => {
     answerEachQueryWith({
       T1566: () => rowsOn('T1566', [INDEX, INDEX], () => 'h'.repeat(600)),

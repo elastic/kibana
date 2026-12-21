@@ -7,10 +7,9 @@
 
 import { setImmediate as setImmediatePromise } from 'timers/promises';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
-import type { HuntUnlinkedMatchValidation } from '@kbn/alertzero-common';
 import type { HuntMatchInput, HuntMatchValidation } from './validate_hunt_match';
 import { validateMatchesWithinBudget } from './validate_unlinked_matches';
-import type { MatchToValidate, ValidateMatch } from './validate_unlinked_matches';
+import type { CheckedMatch, MatchToValidate, ValidateMatch } from './validate_unlinked_matches';
 
 // Node's own timer, which fake timers leave alone, so Node runs its unhandled-rejection check.
 const afterRejectionCheck = () => setImmediatePromise();
@@ -71,9 +70,12 @@ const slowCalls = (ms: number) => {
   return { state, validate };
 };
 
-const countBy = (settled: Map<string, HuntUnlinkedMatchValidation>) =>
+const countBy = (settled: Map<string, CheckedMatch>) =>
   [...settled.values()].reduce<Record<string, number>>(
-    (counts, { reason_code: code }) => ({ ...counts, [code]: (counts[code] ?? 0) + 1 }),
+    (counts, { validation: { reason_code: code } }) => ({
+      ...counts,
+      [code]: (counts[code] ?? 0) + 1,
+    }),
     {}
   );
 
@@ -148,13 +150,15 @@ describe('validateMatchesWithinBudget', () => {
     await jest.advanceTimersByTimeAsync(1);
     const settled = await pending;
 
-    expect({ abortedEarly, aborted: signals[0].aborted, validation: settled.get('T1059') }).toEqual(
-      {
-        abortedEarly: false,
-        aborted: true,
-        validation: { outcome: 'needs_review', severity: 'low', reason_code: 'check_failed' },
-      }
-    );
+    expect({
+      abortedEarly,
+      aborted: signals[0].aborted,
+      validation: settled.get('T1059')?.validation,
+    }).toEqual({
+      abortedEarly: false,
+      aborted: true,
+      validation: { outcome: 'needs_review', severity: 'low', reason_code: 'check_failed' },
+    });
   });
 
   it('aborts the calls still running when the hunt runs out of time', async () => {
@@ -184,7 +188,7 @@ describe('validateMatchesWithinBudget', () => {
     await jest.advanceTimersByTimeAsync(20_000);
     const settled = await pending;
 
-    expect(settled.get('T1059')).toEqual({
+    expect(settled.get('T1059')?.validation).toEqual({
       outcome: 'needs_review',
       severity: 'low',
       reason_code: 'check_failed',
@@ -210,7 +214,7 @@ describe('validateMatchesWithinBudget', () => {
     // Jest fails the test on its own if Node reports the late rejection as unhandled here.
     await afterRejectionCheck();
 
-    expect({ rejectedAfterMs, validation: settled.get('T1059') }).toEqual({
+    expect({ rejectedAfterMs, validation: settled.get('T1059')?.validation }).toEqual({
       rejectedAfterMs: 30_000,
       validation: { outcome: 'needs_review', severity: 'low', reason_code: 'check_failed' },
     });
@@ -226,7 +230,7 @@ describe('validateMatchesWithinBudget', () => {
     expect({
       calls: state.calls,
       settledAfterMs: settledAfterMs(),
-      last: settled.get('T1012'),
+      last: settled.get('T1012')?.validation,
     }).toEqual({
       calls: 12,
       settledAfterMs: 56_000,
@@ -249,7 +253,7 @@ describe('validateMatchesWithinBudget', () => {
       checked: validate.mock.calls.map(
         ([input]: [HuntMatchInput, AbortSignal]) => input.technique.id
       ),
-      atLimit: settled.get('T1059'),
+      atLimit: settled.get('T1059')?.validation,
     }).toEqual({
       checked: ['T1105'],
       atLimit: { outcome: 'needs_review', severity: 'low', reason_code: 'row_limit' },
@@ -315,7 +319,47 @@ describe('validateMatchesWithinBudget', () => {
       logger,
     });
 
-    expect(settled.get('T1059')).toEqual(expected);
+    expect(settled.get('T1059')?.validation).toEqual(expected);
+  });
+
+  it('keeps the rows an answered call cited, and none for a match the model did not answer', async () => {
+    const validate: ValidateMatch = async ({ technique }) => {
+      if (technique.id === 'T1105') throw new Error('synthetic model failure');
+      return answer({ row_ids: ['2', '1'] });
+    };
+
+    const settled = await validateMatchesWithinBudget({
+      matches: [
+        match('T1059'),
+        match('T1105'),
+        match('T1003', { rows: 25, rowLimitReached: true }),
+        match('T1021', { rows: 25, rowsMatched: 30 }),
+      ],
+      validate,
+      logger,
+    });
+
+    expect(
+      Object.fromEntries([...settled].map(([id, { citedRowIds }]) => [id, citedRowIds]))
+    ).toEqual({ T1059: ['2', '1'], T1105: [], T1003: [], T1021: ['2', '1'] });
+  });
+
+  it('keeps no cited row from an answer that came after the call deadline', async () => {
+    const { pending } = start(
+      [match('T1059')],
+      () =>
+        new Promise((resolve) => {
+          setTimeout(() => resolve(answer({ row_ids: ['1'] })), 25_000);
+        })
+    );
+    await jest.advanceTimersByTimeAsync(20_000);
+    const settled = await pending;
+    await jest.advanceTimersByTimeAsync(5_000);
+
+    expect(settled.get('T1059')).toEqual({
+      validation: { outcome: 'needs_review', severity: 'low', reason_code: 'check_failed' },
+      citedRowIds: [],
+    });
   });
 
   it('records a failed check when the call throws', async () => {
@@ -327,7 +371,7 @@ describe('validateMatchesWithinBudget', () => {
       logger,
     });
 
-    expect(settled.get('T1059')).toEqual({
+    expect(settled.get('T1059')?.validation).toEqual({
       outcome: 'needs_review',
       severity: 'low',
       reason_code: 'check_failed',
