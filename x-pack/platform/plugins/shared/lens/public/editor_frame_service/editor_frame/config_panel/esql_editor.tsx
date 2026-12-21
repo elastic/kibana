@@ -543,6 +543,7 @@ export function ESQLEditor({
       <ESQLDataGridAccordion
         dataGridAttrs={dataGridAttrs}
         isLoading={isResultsLoading}
+        hasError={errors.length > 0}
         isAccordionOpen={isESQLResultsAccordionOpen}
         isTableView={visualization.activeId !== 'lnsDatatable'}
         isApproximate={isApproximate}

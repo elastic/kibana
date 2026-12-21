@@ -12,10 +12,12 @@ import { css } from '@emotion/react';
 import {
   EuiTitle,
   EuiAccordion,
+  EuiBadge,
   EuiFlexItem,
   EuiLoadingSpinner,
   EuiNotificationBadge,
   EuiText,
+  EuiToolTip,
 } from '@elastic/eui';
 import type { UseEuiTheme } from '@elastic/eui';
 import type { AggregateQuery } from '@kbn/es-query';
@@ -26,6 +28,8 @@ interface ESQLDataGridAccordionProps {
   isAccordionOpen: boolean;
   dataGridAttrs?: ESQLDataGridAttrs;
   isLoading?: boolean;
+  /** Set when the last query failed. Takes the place of the results. */
+  hasError?: boolean;
   query: AggregateQuery;
   isTableView: boolean;
   isApproximate: boolean;
@@ -44,11 +48,17 @@ const LoadingSpinner = () => (
   />
 );
 
+const failedMessage = i18n.translate('xpack.lens.config.ESQLQueryResultsFailedMessage', {
+  defaultMessage: "Couldn't load the query results.",
+});
+
 const ResultsBadge = ({
   isLoading,
+  hasError,
   rowCount,
 }: {
   isLoading: boolean;
+  hasError: boolean;
   rowCount: number | undefined;
 }) => {
   const styles = useMemoCss(esqlDataGridAccordionStyles);
@@ -57,6 +67,16 @@ const ResultsBadge = ({
     <span data-test-subj="ESQLQueryResultsBadge" css={styles.badge}>
       {isLoading ? (
         <LoadingSpinner />
+      ) : hasError ? (
+        <EuiToolTip content={failedMessage}>
+          <EuiBadge
+            color="danger"
+            iconType="error"
+            tabIndex={0}
+            aria-label={failedMessage}
+            data-test-subj="ESQLQueryResultsError"
+          />
+        </EuiToolTip>
       ) : rowCount !== undefined ? (
         <EuiNotificationBadge size="m" color="subdued">
           {rowCount}
@@ -68,13 +88,14 @@ const ResultsBadge = ({
 
 interface ResultsBodyProps extends Pick<
   ESQLDataGridAccordionProps,
-  'dataGridAttrs' | 'isLoading' | 'query' | 'isTableView' | 'isApproximate'
+  'dataGridAttrs' | 'hasError' | 'isLoading' | 'query' | 'isTableView' | 'isApproximate'
 > {
   isLoading: boolean;
 }
 
 const ResultsBody = ({
   dataGridAttrs,
+  hasError,
   isLoading,
   query,
   isTableView,
@@ -84,6 +105,13 @@ const ResultsBody = ({
   const isRefreshing = isLoading && Boolean(dataGridAttrs);
 
   const renderContent = () => {
+    if (hasError && !isLoading) {
+      return (
+        <EuiText size="s" color="subdued" data-test-subj="ESQLQueryResultsFailed">
+          <p>{failedMessage}</p>
+        </EuiText>
+      );
+    }
     if (dataGridAttrs) {
       return (
         <ESQLDataGrid
@@ -131,6 +159,7 @@ const ResultsBody = ({
 export const ESQLDataGridAccordion = ({
   isAccordionOpen,
   dataGridAttrs,
+  hasError = false,
   isLoading = false,
   query,
   isTableView,
@@ -181,11 +210,18 @@ export const ESQLDataGridAccordion = ({
         initialIsOpen={isAccordionOpen}
         forceState={isAccordionOpen ? 'open' : 'closed'}
         onToggle={onAccordionToggle}
-        extraAction={<ResultsBadge isLoading={isLoading} rowCount={dataGridAttrs?.rows.length} />}
+        extraAction={
+          <ResultsBadge
+            isLoading={isLoading}
+            hasError={hasError}
+            rowCount={dataGridAttrs?.rows.length}
+          />
+        }
       >
         {isAccordionOpen && (
           <ResultsBody
             dataGridAttrs={dataGridAttrs}
+            hasError={hasError}
             isLoading={isLoading}
             query={query}
             isTableView={isTableView}

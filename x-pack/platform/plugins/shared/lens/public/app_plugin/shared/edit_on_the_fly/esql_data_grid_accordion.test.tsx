@@ -207,4 +207,42 @@ describe('ESQLDataGridAccordion', () => {
     expect(setIsAccordionOpen).toHaveBeenCalledWith(true);
     expect(onAccordionToggleCb).toHaveBeenCalledWith(true);
   });
+
+  describe('when the query failed', () => {
+    it('replaces the count with an icon-only failed badge', () => {
+      renderAccordion({ dataGridAttrs, hasError: true });
+
+      const badge = screen.getByTestId('ESQLQueryResultsBadge');
+      const errorBadge = within(badge).getByTestId('ESQLQueryResultsError');
+      expect(errorBadge).toHaveAttribute('aria-label', "Couldn't load the query results.");
+      expect(errorBadge).not.toHaveTextContent('Failed');
+      expect(within(badge).queryByText('3')).not.toBeInTheDocument();
+    });
+
+    it('explains the failure in a tooltip on the badge', async () => {
+      renderAccordion({ hasError: true });
+
+      await userEvent.hover(screen.getByTestId('ESQLQueryResultsError'));
+
+      expect(await screen.findByText("Couldn't load the query results.")).toBeInTheDocument();
+    });
+
+    it('shows the message instead of the stale results', () => {
+      renderAccordion({ isAccordionOpen: true, dataGridAttrs, hasError: true });
+
+      expect(screen.getByTestId('ESQLQueryResultsFailed')).toHaveTextContent(
+        "Couldn't load the query results."
+      );
+      expect(screen.queryByTestId('mockESQLDataGrid')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('ESQLQueryResultsEmpty')).not.toBeInTheDocument();
+    });
+
+    it('prefers the loading state while a new query runs', () => {
+      renderAccordion({ isAccordionOpen: true, isLoading: true, hasError: true });
+
+      expect(screen.queryByTestId('ESQLQueryResultsFailed')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('ESQLQueryResultsError')).not.toBeInTheDocument();
+      expect(screen.getByTestId('ESQLQueryResultsLoading')).toBeInTheDocument();
+    });
+  });
 });
