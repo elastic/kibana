@@ -120,7 +120,7 @@ export const deriveLastHuntStatus = ({
  * A third mode, `params.not_applicable`, is the technology gate's skip stamp. It writes
  * `not_applicable`, the `hunt_skip_*` fields and a settled ledger, and changes nothing on an
  * element that already carries a stamp or any hunt work, except a skip from an older gate version
- * (`staleSkip`), which it overwrites and a real hunt treats as unsettled. A real hunt that stamps
+ * (`staleSkip`), which it overwrites. A real hunt treats any skip stamp as unsettled, so a re-hunt of one (an older gate version, or the setting turned off) is bounded by the retry count like a first hunt. A real hunt that stamps
  * clears the skip fields.
  */
 const EVIDENCE_SCRIPT = `
@@ -158,7 +158,7 @@ for (def el : targets) {
     el.hunt_skip_version = params.skip_version;
     continue;
   }
-  boolean unsettled = el.last_hunted_at == null || el.coverage_pending == true || staleSkip;
+  boolean unsettled = el.last_hunted_at == null || el.coverage_pending == true || el.last_hunt_status == 'not_applicable';
   if (params.gave_up && !unsettled) { continue; }
   wrote = true;
   boolean keepHit = !params.replayed_whole_report && el.coverage_pending == true && el.last_hunt_status == 'hit' && params.last_hunt_status != 'hit';

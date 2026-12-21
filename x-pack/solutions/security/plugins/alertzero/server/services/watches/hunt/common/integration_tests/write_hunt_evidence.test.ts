@@ -1148,6 +1148,27 @@ describe('writeHuntEvidence against Elasticsearch', () => {
       expect(stored?.hunt_skip_version).toBeUndefined();
     });
 
+    it('lets a re-hunt of a current skip stamp give up and retire as incomplete, so it stops being picked', async () => {
+      const reportId = await newReport([
+        { ...olderSkip(), hunt_skip_version: CURRENT_TECHNOLOGY_GATE_VERSION },
+      ]);
+      const gaveUp = (runId: string) => ({
+        runId,
+        hasConfirmedHit: false,
+        completeness: 'incomplete_retryable' as const,
+        gaveUp: true,
+      });
+      for (let run = 1; run <= MAX_HUNT_RETRY_ATTEMPTS; run++) {
+        await write(reportId, gaveUp(`run-${run}`));
+      }
+
+      const stored = await element(reportId);
+      expect(stored).toEqual(
+        expect.objectContaining({ last_hunt_status: 'incomplete', coverage_pending: false })
+      );
+      expect(stored?.hunt_skip_version).toBeUndefined();
+    });
+
     it('lets a re-hunt of a stale skip give up and retire as incomplete, so it stops being picked', async () => {
       const reportId = await newReport([olderSkip()]);
       const gaveUp = (runId: string) => ({
