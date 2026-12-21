@@ -257,11 +257,17 @@ const collectConstantColumns = (
   for (const command of query.commands) {
     if (command.name === 'rename') {
       for (const arg of command.args) {
-        // `RENAME old AS new` parses as an `as` function, source first and target second.
+        // `RENAME old AS new` parses as `as` (source first); `RENAME new = old` parses as `=`
+        // (target first). Both must carry a constant source onto the new name, or a WHERE on
+        // the renamed column reads as a document filter while every row satisfies it.
         const assignment = asFunction(arg);
-        if (!assignment || assignment.name !== 'as' || assignment.args.length < 2) continue;
-        const source = columnNameOf(assignment.args[0]);
-        const target = columnNameOf(assignment.args[1]);
+        if (!assignment || assignment.args.length < 2) continue;
+        const source = columnNameOf(
+          assignment.name === '=' ? assignment.args[1] : assignment.args[0]
+        );
+        const target = columnNameOf(
+          assignment.name === '=' ? assignment.args[0] : assignment.args[assignment.args.length - 1]
+        );
         if (source && target && constants.has(source)) constants.add(target);
       }
       continue;
@@ -295,27 +301,35 @@ const collectConstantColumns = (
  * cannot distinguish documents, whatever value it carries.
  *
  * The whole comparison is searched, so a field wrapped in a function still counts and an alias
- * wrapped in one is still refused.
+ * wrapped in one is still refused. A function that picks between values (`COALESCE`, `CASE`) is
+ * the exception: it can hand the literal to every row whose column is null.
  */
+const VALUE_PICKING_FUNCTIONS: ReadonlySet<string> = new Set(['coalesce', 'case']);
+
 const readsTheDocument = (
   comparison: ESQLFunction,
   constantColumns: ReadonlySet<string>
 ): boolean => {
   let found = false;
+  let picksValue = false;
   Walker.walk(comparison, {
     visitColumn: (column) => {
       const name = column.name.toLowerCase();
       if (!METADATA_COLUMNS.has(name) && !constantColumns.has(name)) found = true;
     },
+    visitFunction: (fn) => {
+      if (VALUE_PICKING_FUNCTIONS.has(fn.name.toLowerCase())) picksValue = true;
+    },
   });
-  return found;
+  return found && !picksValue;
 };
 
 const LIKE_WILDCARDS = /[*?]+/;
 /** Wildcards and anchors a pattern may wrap its core in: they widen where it matches, not what. */
 const REGEXP_SURROUND = /^[\^]?(?:\.[*+?])*|(?:\.[*+?])*\$?$/g;
 /** Anything left in the core that gives regex syntax a say in what the core matches. */
-const REGEXP_METACHARACTER = /[.*+?()[\]{}^$|]/;
+/** Lucene's optional operators too (`@` any string, `&` intersection, `~` complement, `<1-5>` interval, `#`). */
+const REGEXP_METACHARACTER = /[.*+?()[\]{}^$|@&~<>#]/;
 
 /**
  * The core of one regular-expression alternative: the text every row it matches has to contain,
@@ -419,6 +433,68 @@ const groundingRequirements = (operator: string, literal: string): string[][] =>
     return terms.map((term) => (SINGLE_TOKEN.test(term) ? [term] : []));
   }
   return [[literal]];
+};
+
+const LIKE_WILDCARD_CHARACTER = /[*?]/;
+const REGEXP_LEADING_WILDCARD = /^\^?(?:\.[*+?])+/;
+const REGEXP_TRAILING_WILDCARD = /(?:\.[*+?])+\$?$/;
+
+/** A character that can continue a hostname or address, so it never ends an indicator. */
+const INDICATOR_CHARACTER = /[\p{L}\p{N}_.-]/u;
+/** A bare hostname with a letter in it: emails, URLs, paths and hashes are not domains and have no subdomains. */
+const HOSTNAME_INDICATOR = /^(?=.*\p{L})[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+$/u;
+
+/**
+ * Whether `text` holds `ioc` fenced in by characters that cannot continue it, or by its own edges.
+ * A `.` or `-` beside it is no fence (`evil-example.org.attacker.test` is another host), except a
+ * leading `.` before a domain, which is a subdomain of the indicator. With `patternText`, a
+ * wildcard beside it is no fence either (`1.2.3.4*` also matches `1.2.3.40`).
+ */
+const holdsFencedIoc = (
+  text: string,
+  ioc: string,
+  open: { leading: boolean; trailing: boolean },
+  patternText = true
+): boolean => {
+  const isDomain = HOSTNAME_INDICATOR.test(ioc);
+  const fences = (char: string, leadingSide: boolean): boolean =>
+    !(patternText && LIKE_WILDCARD_CHARACTER.test(char)) &&
+    (!INDICATOR_CHARACTER.test(char) || (leadingSide && isDomain && char === '.'));
+  for (let at = text.indexOf(ioc); at !== -1; at = text.indexOf(ioc, at + 1)) {
+    const end = at + ioc.length;
+    const before = at === 0 ? undefined : text[at - 1];
+    const after = end === text.length ? undefined : text[end];
+    const fencedBefore = before === undefined ? !open.leading : fences(before, true);
+    const fencedAfter = after === undefined ? !open.trailing : fences(after, false);
+    if (fencedBefore && fencedAfter) return true;
+  }
+  return false;
+};
+
+/** Whether a `LIKE` / `RLIKE` literal hunts a whole indicator; every regex alternative has to, since any one returns rows. */
+const patternHoldsWholeIoc = (
+  operator: string,
+  literal: string,
+  iocs: ReadonlySet<string>,
+  excluded: ReadonlySet<string>
+): boolean => {
+  const eligible = [...iocs].filter(
+    (ioc) => ioc.length >= MIN_GROUNDING_LENGTH && !excluded.has(ioc)
+  );
+  if (operator === 'like') {
+    return eligible.some((ioc) =>
+      holdsFencedIoc(literal, ioc, { leading: false, trailing: false })
+    );
+  }
+  return literal.split('|').every((alternative) => {
+    const [core] = requiredRegexpCore(alternative);
+    if (core === undefined) return false;
+    const open = {
+      leading: REGEXP_LEADING_WILDCARD.test(alternative),
+      trailing: REGEXP_TRAILING_WILDCARD.test(alternative),
+    };
+    return eligible.some((ioc) => holdsFencedIoc(core, ioc, open));
+  });
 };
 
 /**
@@ -633,7 +709,8 @@ export const assertEsqlGroundedInReport = (
     reportText,
     iocValues,
     excludedIocValues,
-  }: { reportText: string; iocValues: string[]; excludedIocValues?: string[] }
+  }: { reportText: string; iocValues: string[]; excludedIocValues?: string[] },
+  { wholeIocsOnly = false }: { wholeIocsOnly?: boolean } = {}
 ): EsqlGroundedResult => {
   const { root, errors } = Parser.parse(query);
   if (errors.length > 0) {
@@ -682,6 +759,11 @@ export const assertEsqlGroundedInReport = (
       if (groundingIocs.has(value)) {
         return true;
       }
+      if (wholeIocsOnly) {
+        return [...groundingIocs].some((ioc) =>
+          holdsFencedIoc(value, ioc, { leading: false, trailing: false }, false)
+        );
+      }
       // Blanking only term occurrences leaves a rejected value readable inside a longer token
       // (`192.0.2.3` inside an eligible `192.0.2.30`), so the exact value is refused outright
       // here rather than looked up: it may narrow a query, never ground one.
@@ -702,7 +784,15 @@ export const assertEsqlGroundedInReport = (
     (operator: string, literal: string): boolean => {
       const standalone = !PATTERN_OPERATORS.has(operator);
       const qualifies = qualifiesIn(text, scrubbed);
-      return groundingRequirements(operator, literal).every((alternatives) =>
+      if (wholeIocsOnly && PATTERN_OPERATORS.has(operator)) {
+        return patternHoldsWholeIoc(operator, normalize(literal), groundingIocs, excludedSet);
+      }
+      // Read word by word, `curl <url>` would fail on `curl`.
+      const requirements =
+        wholeIocsOnly && operator === 'match_phrase'
+          ? [[literal]]
+          : groundingRequirements(operator, literal);
+      return requirements.every((alternatives) =>
         alternatives.some((candidate) => qualifies(candidate, standalone))
       );
     };
@@ -770,6 +860,13 @@ export const assertEsqlGroundedInReport = (
   };
 };
 
+/** Whether a query's row filters hold it to an extracted IOC. Stricter than grounding: a piece of one (`*update*`) is not enough. */
+export const esqlHuntsExtractedIoc = (
+  query: string,
+  iocs: { iocValues: string[]; excludedIocValues?: string[] }
+): boolean =>
+  assertEsqlGroundedInReport(query, { reportText: '', ...iocs }, { wholeIocsOnly: true }).ok;
+
 /** A filter clause the mapper can match retained row values against (read-side only). */
 export interface HuntFilterClause {
   column: string;
@@ -834,4 +931,68 @@ export const clausesOf = (query: string): HuntFilterClause[] => {
     collectFilterClauses(predicate, out);
   }
   return out;
+};
+
+/** Commands that add columns this does not read the names of, so any column may be theirs. */
+const OPAQUE_COLUMN_COMMANDS: ReadonlySet<string> = new Set([
+  'grok',
+  'dissect',
+  'enrich',
+  'join',
+  'lookup join',
+  'completion',
+  'fork',
+  'change_point',
+  'rerank',
+  'mmr',
+  'fuse',
+]);
+
+/**
+ * The columns a query assigns (`EVAL`, `STATS`, `RENAME` target) instead of reading from the
+ * document. `undefined` when the query cannot be read, meaning any column may be rewritten.
+ */
+export const rewrittenColumns = (query: string): ReadonlySet<string> | undefined => {
+  const { root, errors } = Parser.parse(query);
+  if (errors.length > 0) return undefined;
+  const rewritten = new Set<string>();
+  let opaque = false;
+  Walker.walk(root, {
+    visitCommand: (command) => {
+      const name = command.name.toLowerCase();
+      if (OPAQUE_COLUMN_COMMANDS.has(name)) {
+        opaque = true;
+        return;
+      }
+      if (name === 'rename') {
+        for (const arg of command.args) {
+          const assignment = asFunction(arg);
+          if (!assignment || assignment.args.length < 2) continue;
+          // `RENAME old AS new` names the new column last, `RENAME new = old` names it first.
+          const target = columnNameOf(
+            assignment.name === '='
+              ? assignment.args[0]
+              : assignment.args[assignment.args.length - 1]
+          );
+          if (target) rewritten.add(target);
+        }
+        return;
+      }
+      if (
+        name === 'eval' ||
+        name === 'stats' ||
+        name === 'inline stats' ||
+        name === 'inlinestats'
+      ) {
+        Walker.walk(command, {
+          visitFunction: (fn) => {
+            if (fn.name !== '=' || fn.args.length < 2) return;
+            const target = columnNameOf(fn.args[0]);
+            if (target) rewritten.add(target);
+          },
+        });
+      }
+    },
+  });
+  return opaque ? undefined : rewritten;
 };

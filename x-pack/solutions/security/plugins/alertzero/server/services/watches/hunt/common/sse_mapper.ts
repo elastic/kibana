@@ -17,11 +17,13 @@
  * step. `maps_to_proposal.manual_remediation` is filled here from the
  * coordinator's own recommendations; every other `maps_to_proposal` field
  * stays unset until packaging mints.
+ *
+ * `buildUnconfirmedSseData` returns the "Needs review" entries, attached only on a run that retires the report.
  */
 
 import { createHash } from 'crypto';
 import dateMath from '@kbn/datemath';
-import { HUNT_MATCHED_IOCS_MAX, HuntIoc } from '@kbn/alertzero-common';
+import { HUNT_MATCHED_IOCS_MAX, HuntIoc, HuntUnlinkedMatch } from '@kbn/alertzero-common';
 import type { SignificantSecurityEventAttachmentData } from '../../../../../common/significant_security_event_schema';
 import type { SeverityLevel } from '../../../../../common/attachment_enums';
 import {
@@ -31,12 +33,14 @@ import {
   iocOfDetection,
   type SseDetection,
   SSE_CONFIRMED_HIT_BULLET_PREFIX,
+  SSE_NEEDS_REVIEW_BULLET_PREFIX,
   SSE_TIER1_HIT_BULLET_PREFIX,
   SSE_TIER2_HIT_BULLET_PREFIX,
 } from '../../../../../common/sse_view';
 import { isDotPrefixedIndex, splitRemoteCluster } from '../../../../../common/remote_cluster';
 import type { HuntCoordinatorCoreResult } from '../hunt_coordinator';
 import { clausesOf, type HuntFilterClause } from '../tier2/report_grounding';
+import { isUnlinkedMatch } from './completeness';
 import { HostOrigins, toEntityOrigin } from './host_origin';
 
 /**
@@ -148,10 +152,14 @@ const toIsoTimeRange = (
   return { from, to };
 };
 
+/** A finding the run confirmed, or one whose rows need review because nothing ties them to the report. */
+export type SseEntryKind = 'confirmed' | 'unconfirmed';
+
 /**
  * Subject-stable SSE attachment id: `sse-{sha256(JSON [space, reportId, technique|null])}`.
  * Omitting `technique` gives the report-scoped fallback id used when no
- * technique was corroborated.
+ * technique was corroborated. An `unconfirmed` entry adds its kind to the subject, so it never
+ * lands on a confirmed finding.
  *
  * The parts are JSON-encoded rather than joined on a delimiter because nothing constrains a
  * report id's characters: with `|`, the report `r|T1078.004` and the pair (`r`, `T1078.004`)
@@ -163,12 +171,15 @@ export const buildSseAttachmentId = ({
   spaceId,
   reportId,
   techniqueId,
+  kind = 'confirmed',
 }: {
   spaceId: string;
   reportId: string;
   techniqueId?: string;
+  kind?: SseEntryKind;
 }): string => {
-  const subject = JSON.stringify([spaceId, reportId, techniqueId ?? null]);
+  const parts = [spaceId, reportId, techniqueId ?? null];
+  const subject = JSON.stringify(kind === 'unconfirmed' ? [...parts, kind] : parts);
   const hash = createHash('sha256').update(subject).digest('hex');
   return `sse-${hash}`;
 };
@@ -268,8 +279,10 @@ const takeAlternating = <T>(
  * the scope patterns. An index absent from the breakdown is treated as not required: the
  * conservative reading, since promoting on it would be a claim nothing in the result supports.
  */
-const isRequiredIndex = (result: HuntCoordinatorCoreResult, index: string): boolean =>
-  result.tier1.per_index.some((entry) => entry.index === index && entry.required);
+const isRequiredIndex = (
+  result: Pick<HuntCoordinatorCoreResult, 'tier1'>,
+  index: string
+): boolean => result.tier1.per_index.some((entry) => entry.index === index && entry.required);
 
 const scopedBehaviors = (
   result: HuntCoordinatorCoreResult,
@@ -584,6 +597,12 @@ const mergeTierHitRefs = ({
 const boundedEntityNames = (names: string[]): string[] =>
   names.slice(0, MAX_BEHAVIOR_ENTITIES).map((name) => name.slice(0, MAX_ENTITY_NAME_LENGTH));
 
+/** The match's rows, held to the bounds the finding stores so one stray row cannot cost the attachment. */
+const boundedUnlinkedMatch = (behavior: CoordinatorBehavior): HuntUnlinkedMatch | undefined => {
+  const parsed = HuntUnlinkedMatch.safeParse(behavior.unlinked_match);
+  return parsed.success ? parsed.data : undefined;
+};
+
 const mapBehavior = (behavior: CoordinatorBehavior): SseBehavior => ({
   technique_id: behavior.technique_id,
   ...(behavior.technique_name ? { technique_name: behavior.technique_name } : {}),
@@ -597,6 +616,7 @@ const mapBehavior = (behavior: CoordinatorBehavior): SseBehavior => ({
           executed: behavior.execution.executed,
           row_count: behavior.execution.row_count,
           hit: behavior.execution.hit,
+          ...(behavior.execution.row_limit_reached ? { row_limit_reached: true } : {}),
           // Without this, `hit: false` is ambiguous: Tier 2 uses it both for "nothing
           // there" and for "returned rows the required-index bar could not evaluate".
           // Only the first is evidence of a clean environment.
@@ -810,8 +830,11 @@ const buildChrome = ({
     );
   }
   if (huntResult.hit_sources.includes('tier2') && behavior?.execution?.hit) {
+    const { row_count: rowCount, row_limit_reached: rowLimitReached } = behavior.execution;
     evidenceFor.push(
-      `${SSE_TIER2_HIT_BULLET_PREFIX}${behavior.technique_id} with ${behavior.execution.row_count} required-index row(s).`
+      rowLimitReached
+        ? `${SSE_TIER2_HIT_BULLET_PREFIX}${behavior.technique_id} with at least ${rowCount} required-index row(s); the query reached its row limit, so more may exist.`
+        : `${SSE_TIER2_HIT_BULLET_PREFIX}${behavior.technique_id} with ${rowCount} required-index row(s).`
     );
   }
   if (evidenceFor.length === 0 && huntResult.has_confirmed_hit) {
@@ -866,7 +889,10 @@ const buildChrome = ({
  * single one out — counting it would publish an open, rule-named finding for
  * every behavior the model proposed as soon as Tier 1 found anything at all.
  */
-const isCorroborated = (result: HuntCoordinatorCoreResult, techniqueId: string): boolean => {
+export const isCorroborated = (
+  result: Pick<HuntCoordinatorCoreResult, 'tier1' | 'tier2'>,
+  techniqueId: string
+): boolean => {
   const behaviors = result.tier2?.behaviors ?? [];
   if (
     behaviors.some(
@@ -1072,4 +1098,141 @@ export const buildSseData = (
   return corroborated.map((techniqueId) =>
     buildEntry({ result, reportId, spaceId: options.spaceId, techniqueId, forceNow })
   );
+};
+
+/** A "Needs review" finding is low whatever the report's extraction said about the technique. */
+const UNCONFIRMED_SEVERITY: SeverityLevel = 'low';
+/** Stands in for the extraction confidence, which is not evidence about these rows. */
+const UNCONFIRMED_CONFIDENCE = 0.3;
+/** One per executed technique, and the hunt executes at most 20. */
+const MAX_UNCONFIRMED_ENTRIES = 20;
+
+/** The grounded query's header line names the extraction severity and risk score. */
+const withoutSeverityHeader = (esql: string): string =>
+  esql
+    .split('\n')
+    .filter((line) => !line.startsWith('// severity:'))
+    .join('\n');
+
+const mapUnconfirmedBehavior = (behavior: CoordinatorBehavior): SseBehavior => {
+  const mapped = mapBehavior(behavior);
+  const unlinkedMatch = boundedUnlinkedMatch(behavior);
+  return {
+    ...mapped,
+    ...(unlinkedMatch ? { unlinked_match: unlinkedMatch } : {}),
+    confidence: UNCONFIRMED_CONFIDENCE,
+    ...(mapped.validated_esql
+      ? { validated_esql: withoutSeverityHeader(mapped.validated_esql) }
+      : {}),
+  };
+};
+
+const needsReviewBullet = ({ technique_id: techniqueId, execution }: CoordinatorBehavior): string =>
+  `${SSE_NEEDS_REVIEW_BULLET_PREFIX}the Behavior Hunt query for ${techniqueId} matched ${
+    execution?.row_limit_reached ? 'at least ' : ''
+  }${execution?.row_count ?? 0} row(s), and nothing ties them to this report.`;
+
+/** Hosts, users and refs come from the match's own rows; IOC Hunt keeps only its status and counts. */
+const buildUnconfirmedEntry = ({
+  result,
+  reportId,
+  spaceId,
+  behavior,
+  forceNow,
+}: {
+  result: HuntCoordinatorCoreResult;
+  reportId: string;
+  spaceId: string;
+  behavior: CoordinatorBehavior;
+  forceNow: Date;
+}): SseEntry => {
+  const unlinkedMatch = boundedUnlinkedMatch(behavior);
+  const { events, alerts } = behaviorHitRefs([{ ...behavior, hits: unlinkedMatch?.hits ?? [] }]);
+  const entities: SseEntityRef[] = [
+    ...(unlinkedMatch?.hosts ?? []).map((value): SseEntityRef => ({ field: 'host.name', value })),
+    ...(unlinkedMatch?.users ?? []).map((value): SseEntityRef => ({ field: 'user.name', value })),
+  ];
+  const { tier1 } = result;
+  const huntResult: SseHuntResult = {
+    has_confirmed_hit: false,
+    hit_sources: [],
+    time_range: toIsoTimeRange(tier1.time_range, forceNow),
+    tier1: {
+      status: tier1.status,
+      counts: {
+        total_hits: tier1.counts.total_hits,
+        returned_hits: tier1.counts.returned_hits,
+        affected_hosts: tier1.counts.affected_hosts,
+        affected_users: tier1.counts.affected_users,
+      },
+      per_index: [],
+    },
+    tier2: { status: 'behaviors_proposed', behaviors: [mapUnconfirmedBehavior(behavior)] },
+    ...(result.tier2_targets.length > 0
+      ? { tier2_targets: result.tier2_targets.slice(0, MAX_TIER2_TARGETS) }
+      : {}),
+    ...(result.actionable_indices.length > 0
+      ? { actionable_indices: result.actionable_indices.slice(0, MAX_ACTIONABLE_INDICES) }
+      : {}),
+  };
+
+  return {
+    attachment_id: buildSseAttachmentId({
+      spaceId,
+      reportId,
+      techniqueId: behavior.technique_id,
+      kind: 'unconfirmed',
+    }),
+    data: {
+      title: behavior.title.slice(0, 512),
+      severity: UNCONFIRMED_SEVERITY,
+      confidence: UNCONFIRMED_CONFIDENCE,
+      status: 'open',
+      hypothesis_tested: (behavior.evidence_quote || behavior.title).slice(0, 4000),
+      evidence_for: [needsReviewBullet(behavior)],
+      evidence_against: [],
+      evaluation_record_ref: `eval:hunt:${reportId}:${result.run_id}`.slice(0, 512),
+      detections: [],
+      source_watch: SOURCE_WATCH_MANAGED_ID,
+      capability: CAPABILITY_ID,
+      run_id: result.run_id,
+      report_id: reportId,
+      unconfirmed_technique_id: behavior.technique_id,
+      security_knowledge_indicators: [
+        {
+          type: 'technique',
+          value: `${behavior.technique_id} (${behavior.technique_name})`,
+          confidence: UNCONFIRMED_CONFIDENCE,
+          technique_id: behavior.technique_id,
+        },
+      ],
+      entities,
+      alerts,
+      events,
+      hunt_result: huntResult,
+    },
+  };
+};
+
+/**
+ * One "Needs review" entry per technique whose query matched rows nothing ties to the report and
+ * the run did not corroborate. Pure and separate from `buildSseData`.
+ */
+export const buildUnconfirmedSseData = (
+  result: HuntCoordinatorCoreResult,
+  reportId: string,
+  options: SseMapperOptions
+): SseEntry[] => {
+  const forceNow = new Date();
+  return (result.tier2?.behaviors ?? [])
+    .filter(
+      ({ technique_id: techniqueId, execution }) =>
+        execution?.inconclusive_reason !== undefined &&
+        isUnlinkedMatch(execution.inconclusive_reason) &&
+        !isCorroborated(result, techniqueId)
+    )
+    .slice(0, MAX_UNCONFIRMED_ENTRIES)
+    .map((behavior) =>
+      buildUnconfirmedEntry({ result, reportId, spaceId: options.spaceId, behavior, forceNow })
+    );
 };
