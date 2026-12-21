@@ -20,17 +20,23 @@ import { createDetectionReadCaseEvidenceTool } from '../tools/detection_read_cas
 import { createLookupServiceTopologyTool } from '../tools/lookup_service_topology/tool';
 import { createToolAvailability } from '../tools/tool_availability';
 
+const AgentBuilderSetup = PluginSetup<AgentBuilderPluginSetup>('agentBuilder');
+const AgentBuilderStart = PluginStart<AgentBuilderPluginStart>('agentBuilder');
+
 /**
  * The triager agent, its case attachment type and its tools. The plugin only loads when
  * `xpack.nightshiftDetection.enabled` is true (the same gate as the engine inspector page), so none
- * of them is registered by default.
+ * of them is registered by default. Agent Builder is an optional plugin: when it is disabled its
+ * contracts are not bound, the engine still runs, and none of them is registered.
  */
 export function bindAgents({ bind }: ContainerModuleLoadOptions): void {
   bind(DetectionCaseBuilder).toSelf().inSingletonScope();
   bind(DetectionCaseBuilderRef).toSelf().inSingletonScope();
 
   bind(OnSetup).toResolvedValue(
-    (agentBuilder, builderRef, logger) => (container) => {
+    (builderRef, logger) => (container) => {
+      if (!container.isBound(AgentBuilderSetup)) return;
+      const agentBuilder = container.get(AgentBuilderSetup);
       const getBuilder = () => builderRef.get();
       // The service needs start contracts, so it resolves when the first check runs.
       const availability = createToolAvailability({
@@ -48,12 +54,13 @@ export function bindAgents({ bind }: ContainerModuleLoadOptions): void {
       agentBuilder.tools.register(createDetectionReadCaseEvidenceTool({ availability }));
       agentBuilder.tools.register(createLookupServiceTopologyTool({ getBuilder, availability }));
     },
-    [PluginSetup<AgentBuilderPluginSetup>('agentBuilder'), DetectionCaseBuilderRef, Logger]
+    [DetectionCaseBuilderRef, Logger]
   );
 
   // `OnStart` is not awaited: a failed install is logged and the next start retries it.
   bind(OnStart).toResolvedValue(
-    (agentBuilder, spaceGate, availabilityService, logger, builder, builderRef) => () => {
+    (spaceGate, availabilityService, logger, builder, builderRef) => (container) => {
+      if (!container.isBound(AgentBuilderStart)) return;
       builderRef.set(builder);
       const availability = createToolAvailability({
         getAvailability: () => availabilityService,
@@ -61,7 +68,7 @@ export function bindAgents({ bind }: ContainerModuleLoadOptions): void {
         logger,
       });
       installDetectionTriagerAgent({
-        agentBuilder,
+        agentBuilder: container.get(AgentBuilderStart),
         spaceId: DEFAULT_SPACE_ID,
         spaceGate,
         availability,
@@ -74,7 +81,6 @@ export function bindAgents({ bind }: ContainerModuleLoadOptions): void {
       });
     },
     [
-      PluginStart<AgentBuilderPluginStart>('agentBuilder'),
       NightshiftSpaceGate,
       AvailabilityService,
       Logger,

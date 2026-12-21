@@ -49,7 +49,7 @@ import { StrategyCatalog } from '../lib/strategies/strategy_catalog';
 import { InMemorySavedObjectsRepository } from '../test_utils/in_memory_saved_objects_repository';
 import { DETECTION_ENGINE_WORKLOAD_TYPE } from '../lib/service_account/workload';
 
-function createContainer() {
+function createContainer({ withAgentBuilder = true }: { withAgentBuilder?: boolean } = {}) {
   const agentBuilderSetup = {
     agents: { registerType: jest.fn() },
     attachments: { registerType: jest.fn() },
@@ -122,8 +122,10 @@ function createContainer() {
   });
   container.bind(PluginSetup('nightshiftSources')).toConstantValue({ onSourceChange: jest.fn() });
   container.bind(PluginSetup('workflowsManagement')).toConstantValue({});
-  container.bind(PluginSetup('agentBuilder')).toConstantValue(agentBuilderSetup);
-  container.bind(PluginStart('agentBuilder')).toConstantValue(agentBuilderStart);
+  if (withAgentBuilder) {
+    container.bind(PluginSetup('agentBuilder')).toConstantValue(agentBuilderSetup);
+    container.bind(PluginStart('agentBuilder')).toConstantValue(agentBuilderStart);
+  }
   container.load(module);
 
   return { container, core, coreSetup, alerting, agentBuilderSetup, agentBuilderStart };
@@ -210,6 +212,20 @@ describe('module', () => {
         agent: expect.objectContaining({ id: NIGHTSHIFT_DETECTION_TRIAGER_AGENT_ID }),
       })
     );
+  });
+
+  it('runs setup and start without Agent Builder, registering and installing nothing', () => {
+    const { container, agentBuilderSetup, agentBuilderStart } = createContainer({
+      withAgentBuilder: false,
+    });
+
+    container.getAll(OnSetup).forEach((onSetup) => onSetup(container));
+    container.getAll(OnStart).forEach((onStart) => onStart(container));
+
+    expect(agentBuilderSetup.agents.registerType).not.toHaveBeenCalled();
+    expect(agentBuilderSetup.tools.register).not.toHaveBeenCalled();
+    expect(agentBuilderStart.agents.ensure).not.toHaveBeenCalled();
+    expect(() => container.get(DetectionCaseBuilderRef).get()).toThrow();
   });
 
   it('gates the triager tools on the engine requirements, resolved from the module container', async () => {
