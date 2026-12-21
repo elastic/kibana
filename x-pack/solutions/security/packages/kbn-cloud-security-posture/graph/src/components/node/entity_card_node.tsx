@@ -50,7 +50,8 @@ import {
 } from '../test_ids';
 import { getSpanIcon } from './get_span_icon';
 import { getCountryFlag } from './country_flags/country_codes';
-import { getEntityNodeWidth, showStackedShape } from '../utils';
+import { showStackedShape } from '../utils';
+import { getEntityNodeWidth } from './utils/entity_node_width';
 import type { EntityNodeViewModel, NodeProps, NodeToolbarItem } from '../types';
 import {
   GraphDisplayOptionsContext,

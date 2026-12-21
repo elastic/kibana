@@ -17,13 +17,8 @@ import {
   GRAPH_MINIMAP_UNKNOWN_NODE_ID,
 } from '../test_ids';
 import type { NodeViewModel } from '../types';
-import {
-  getEntityNodeWidth,
-  isEntityNode,
-  isEventNode,
-  isRelationshipNode,
-  isStackNode,
-} from '../utils';
+import { isEntityNode, isEventNode, isRelationshipNode, isStackNode } from '../utils';
+import { getEntityNodeWidth } from '../node/utils/entity_node_width';
 import { NODE_HEIGHT, NODE_WIDTH, NODE_LABEL_HEIGHT, NODE_LABEL_WIDTH } from '../node/styles';
 
 interface MiniMapNodeRenderedProps extends MiniMapNodeProps {

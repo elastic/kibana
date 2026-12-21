@@ -9,13 +9,8 @@ import { graphlib, layout } from '@dagrejs/dagre';
 import type { Node, Edge } from '@xyflow/react';
 import type { EdgeViewModel, NodeViewModel, Size } from '../types';
 import { getStackNodeStyle } from '../node/styles';
-import {
-  getEntityNodeWidth,
-  isEntityNode,
-  isConnectorNode,
-  isStackNode,
-  isOutsideConnectorGroup,
-} from '../utils';
+import { isEntityNode, isConnectorNode, isStackNode, isOutsideConnectorGroup } from '../utils';
+import { getEntityNodeWidth } from '../node/utils/entity_node_width';
 import {
   GRID_SIZE,
   STACK_NODE_VERTICAL_PADDING,
