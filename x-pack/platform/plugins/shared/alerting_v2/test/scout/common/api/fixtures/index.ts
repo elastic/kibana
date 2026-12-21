@@ -115,6 +115,7 @@ export {
   getInstallRuleTemplateUrl,
   getConnectorUrl,
   getConnectorsUrl,
+  getInboundEventsUrl,
 } from '../../urls';
 export {
   ACTION_POLICY_PER_PAGE_MAX,

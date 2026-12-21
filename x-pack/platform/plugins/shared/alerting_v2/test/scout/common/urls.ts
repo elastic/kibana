@@ -186,3 +186,20 @@ export const getConnectorUrl = (id: string, spaceId?: string): string =>
   withSpace(`/api/actions/connector/${encodeURIComponent(id)}`, spaceId);
 
 export const getConnectorsUrl = (): string => '/api/actions/connectors';
+
+export const getRotateEventTokenUrl = (connectorId: string, spaceId?: string): string =>
+  withSpace(
+    `/internal/actions/connector/${encodeURIComponent(connectorId)}/_rotate_event_token`,
+    spaceId
+  );
+
+/** The public inbound events hub a vendor webhook posts to. */
+export const getInboundEventsUrl = (
+  connectorTypeId: string,
+  connectorId: string,
+  spaceId?: string
+): string =>
+  withSpace(
+    `/api/actions/events/${encodeURIComponent(connectorTypeId)}/${encodeURIComponent(connectorId)}`,
+    spaceId
+  );

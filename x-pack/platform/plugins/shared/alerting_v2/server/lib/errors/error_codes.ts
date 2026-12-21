@@ -603,6 +603,30 @@ export const ALERTING_LOG_CODES = {
    * `connector_id` from the connectors page.
    */
   EXTERNAL_SOURCE_CONNECTOR_DELETE_FAILED: 'EXTERNAL_SOURCE_CONNECTOR_DELETE_FAILED',
+  /**
+   * Releasing the per-space DI scope after a connector event was handled failed. The event
+   * already succeeded or failed on its own; only the scope cleanup was lost.
+   */
+  EXTERNAL_SOURCE_EVENT_SCOPE_RELEASE_FAILED: 'EXTERNAL_SOURCE_EVENT_SCOPE_RELEASE_FAILED',
+  /**
+   * A connector event was received for an external source but could not be turned into an alert
+   * or signal, because its payload does not have the shape the source type documents. The event
+   * is dropped. Operator should check the sending system's webhook payload.
+   */
+  EXTERNAL_SOURCE_EVENT_SKIPPED: 'EXTERNAL_SOURCE_EVENT_SKIPPED',
+  /**
+   * Handling a connector event for an external source failed, for example when looking up the
+   * external source or writing the alert or signal. The event is dropped, because bus delivery is
+   * at most once.
+   */
+  EXTERNAL_SOURCE_EVENT_FAILED: 'EXTERNAL_SOURCE_EVENT_FAILED',
+  /**
+   * More than one external source of the same type uses a connector in a space. A connector event
+   * is written through the first one, so the others receive nothing. Operator should delete the
+   * extra external sources, since an external source normally has a connector of its own.
+   */
+  EXTERNAL_SOURCE_DUPLICATE_FOR_CONNECTOR_DEGRADED:
+    'EXTERNAL_SOURCE_DUPLICATE_FOR_CONNECTOR_DEGRADED',
 
   // ─────────────────────────── Rule executor ─────────────────────────
   /**
