@@ -591,6 +591,12 @@
   "/api/detection_engine/attacks/tags": {
     "post": "SetAttacksTags"
   },
+  "/api/detection_engine/gap_auto_fill_scheduler": {
+    "get": "GetGapAutoFillScheduler",
+    "put": "UpsertGapAutoFillScheduler",
+    "delete": "DeleteGapAutoFillScheduler",
+    "patch": "PatchGapAutoFillScheduler"
+  },
   "/api/detection_engine/index": {
     "get": "ReadAlertsIndex",
     "post": "CreateAlertsIndex",
