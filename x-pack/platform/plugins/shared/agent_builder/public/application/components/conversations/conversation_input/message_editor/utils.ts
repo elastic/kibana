@@ -52,6 +52,22 @@ export const createCommandRange = (
   return range;
 };
 
+const ENDS_NAME = /^[\s,.;:!?]/;
+
+/**
+ * The part of the typed query a picked label replaces. Names have spaces, so the query can run on
+ * into the words after a name ("one test" for "one"): those words stay, and the space the badge
+ * adds stands in for the one that followed the name. A query that only starts like the label
+ * ("logs-prod" for "logs") is replaced whole.
+ */
+export const getQueryReplacedByLabel = (query: string, label: string): string => {
+  const rest = query.slice(label.length);
+  if (!query.toLowerCase().startsWith(label.toLowerCase()) || (rest && !ENDS_NAME.test(rest))) {
+    return query;
+  }
+  return query.slice(0, rest.startsWith(' ') ? label.length + 1 : label.length);
+};
+
 /**
  * NBSP used instead of a regular space.
  */
