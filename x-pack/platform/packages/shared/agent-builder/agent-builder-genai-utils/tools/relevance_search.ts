@@ -55,7 +55,7 @@ export const relevanceSearch = async ({
     term,
     index: target,
     fields: selectedFields,
-    size,
+    size: 0,
     esClient,
     logger,
     topSnippetsConfig,
