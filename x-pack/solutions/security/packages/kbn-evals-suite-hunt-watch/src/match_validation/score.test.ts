@@ -8,6 +8,7 @@
 import type { MatchOutcome } from '@kbn/alertzero-plugin/server/services/watches/hunt/validation/decide_match_outcome';
 import { renderMatchMarkdown, scoreCase, summarizeMatchRuns } from './score';
 import type {
+  MatchAttempt,
   MatchFailure,
   MatchRun,
   MatchValidationExample,
@@ -15,6 +16,7 @@ import type {
 } from './types';
 
 type Completed = Extract<MatchRun, { ok: true }>;
+type CompletedAttempt = Extract<MatchAttempt, { ok: true }>;
 
 const SUSPECTED_HIGH: MatchOutcome = {
   outcome: 'suspected',
@@ -40,7 +42,7 @@ const CHECK_FAILED: MatchOutcome = {
   reason_code: 'check_failed',
 };
 
-const run = (overrides: Partial<Completed> = {}): MatchRun => ({
+const attempt = (overrides: Partial<CompletedAttempt> = {}): CompletedAttempt => ({
   ok: true,
   verdict: 'needs_more_work',
   severity: 'high',
@@ -49,9 +51,17 @@ const run = (overrides: Partial<Completed> = {}): MatchRun => ({
   latency_ms: 1000,
   input_tokens: 2000,
   output_tokens: 200,
+  ...overrides,
+});
+
+const run = (overrides: Partial<Completed> = {}): MatchRun => ({
+  ...attempt(),
   outcome: SUSPECTED_HIGH,
   ...overrides,
 });
+
+const suspectedMedium = (overrides: Partial<Completed> = {}): MatchRun =>
+  run({ severity: 'medium', outcome: { ...SUSPECTED_HIGH, severity: 'medium' }, ...overrides });
 
 const routineRun = (overrides: Partial<Completed> = {}): MatchRun =>
   run({
@@ -155,10 +165,7 @@ describe('scoreCase', () => {
     const score = scoreCase(
       benign,
       outputOf('routine', [
-        run({
-          severity: 'medium',
-          outcome: { ...SUSPECTED_HIGH, severity: 'medium' },
-        }),
+        suspectedMedium(),
         routineRun(),
         failedRun('transport', 'Request failed with status code 503'),
       ])
@@ -186,16 +193,7 @@ describe('scoreCase', () => {
   it('reads the verdict stats from a retried call and the outcome from the first call', () => {
     const retried: MatchRun = {
       ...failedRun('transport', 'Request failed with status code 503'),
-      verdict_retry: {
-        ok: true,
-        verdict: 'needs_more_work',
-        severity: 'high',
-        reason: 'A shell wrote the file.',
-        row_ids: ['row-01'],
-        latency_ms: 4000,
-        input_tokens: 2000,
-        output_tokens: 200,
-      },
+      verdict_retry: attempt({ latency_ms: 4000 }),
     };
 
     const score = scoreCase(malicious, outputOf('attack', [run(), retried]));
@@ -241,11 +239,7 @@ describe('summarizeMatchRuns', () => {
   const outputs = [
     outputOf('attack', [run({ latency_ms: 1000 }), routineRun({ latency_ms: 3000 })]),
     outputOf('routine', [
-      run({
-        severity: 'medium',
-        latency_ms: 2000,
-        outcome: { ...SUSPECTED_HIGH, severity: 'medium' },
-      }),
+      suspectedMedium({ latency_ms: 2000 }),
       routineRun({ latency_ms: 2000 }),
       failedRun('other', 'Failed to parse.', 21_000),
     ]),

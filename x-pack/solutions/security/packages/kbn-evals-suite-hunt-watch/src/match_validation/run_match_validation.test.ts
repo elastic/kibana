@@ -54,8 +54,17 @@ const ATTACK = answer({
   row_ids: ['r1'],
 });
 
+const SUSPECTED = {
+  outcome: 'suspected',
+  severity: 'high',
+  reason_code: 'attack',
+  verdict: 'needs_more_work',
+};
+
 const httpError = (status: number) =>
   Object.assign(new Error(`Request failed with status code ${status}`), { status });
+
+const clientOf = (chatComplete: jest.Mock) => ({ chatComplete }) as unknown as BoundInferenceClient;
 
 const clientAnswering = (...responses: Array<object | Error>) => {
   const chatComplete = jest.fn();
@@ -63,13 +72,13 @@ const clientAnswering = (...responses: Array<object | Error>) => {
     if (response instanceof Error) chatComplete.mockRejectedValueOnce(response);
     else chatComplete.mockResolvedValueOnce(response);
   }
-  return { chatComplete, inferenceClient: { chatComplete } as unknown as BoundInferenceClient };
+  return { chatComplete, inferenceClient: clientOf(chatComplete) };
 };
 
-const runOnce = (rowCount: number, inferenceClient: BoundInferenceClient) =>
+const runCase = (rowCount: number, inferenceClient: BoundInferenceClient, runs = 1) =>
   runMatchValidation({
     example: example(rowCount),
-    runs: 1,
+    runs,
     connector,
     inferenceClient,
     retryDelayMs: 0,
@@ -79,13 +88,7 @@ describe('runMatchValidation', () => {
   it('validates each run with the shipped validator and settles it by the shipped outcome rules', async () => {
     const { inferenceClient } = clientAnswering(ATTACK, ATTACK);
 
-    const output = await runMatchValidation({
-      example: example(2),
-      runs: 2,
-      connector,
-      inferenceClient,
-      retryDelayMs: 0,
-    });
+    const output = await runCase(2, inferenceClient, 2);
 
     expect(output.case_id).toBe('cron-attack');
     expect(output.runs).toHaveLength(2);
@@ -97,19 +100,14 @@ describe('runMatchValidation', () => {
       row_ids: ['row-01'],
       input_tokens: 1200,
       output_tokens: 80,
-      outcome: {
-        outcome: 'suspected',
-        severity: 'high',
-        reason_code: 'attack',
-        verdict: 'needs_more_work',
-      },
+      outcome: SUSPECTED,
     });
   });
 
   it('calls the model at the row limit and keeps its verdict beside the row limit outcome', async () => {
     const { chatComplete, inferenceClient } = clientAnswering(ATTACK);
 
-    const { runs } = await runOnce(25, inferenceClient);
+    const { runs } = await runCase(25, inferenceClient);
 
     expect(chatComplete).toHaveBeenCalledTimes(1);
     expect(runs[0]).toMatchObject({
@@ -139,7 +137,7 @@ describe('runMatchValidation', () => {
     async (_name, error) => {
       const { chatComplete, inferenceClient } = clientAnswering(error, ATTACK);
 
-      const output = await runOnce(2, inferenceClient);
+      const output = await runCase(2, inferenceClient);
       const score = scoreCase(example(2), output);
 
       expect(chatComplete).toHaveBeenCalledTimes(2);
@@ -159,7 +157,7 @@ describe('runMatchValidation', () => {
   it('ends check_failed after a second transport error, with no third call', async () => {
     const { chatComplete, inferenceClient } = clientAnswering(httpError(429), httpError(429));
 
-    const { runs } = await runOnce(2, inferenceClient);
+    const { runs } = await runCase(2, inferenceClient);
 
     expect(chatComplete).toHaveBeenCalledTimes(2);
     expect(runs[0]).toMatchObject({
@@ -183,7 +181,7 @@ describe('runMatchValidation', () => {
   ])('ends check_failed on %s without a retry', async (_name, response) => {
     const { chatComplete, inferenceClient } = clientAnswering(response, ATTACK);
 
-    const { runs } = await runOnce(2, inferenceClient);
+    const { runs } = await runCase(2, inferenceClient);
 
     expect(chatComplete).toHaveBeenCalledTimes(1);
     expect(runs[0].verdict_retry).toBeUndefined();
@@ -199,7 +197,7 @@ describe('runMatchValidation', () => {
       () => new Promise((resolve) => setTimeout(() => resolve(ATTACK), 40))
     );
 
-    const { runs } = await runOnce(2, { chatComplete } as unknown as BoundInferenceClient);
+    const { runs } = await runCase(2, clientOf(chatComplete));
 
     expect(runs[0].latency_ms).toBeGreaterThanOrEqual(35);
   });
@@ -218,12 +216,12 @@ describe('runMatchValidation', () => {
 
     /** A client whose answer takes `ms` of wall time. */
     const answeringAfter = (ms: number) =>
-      ({
-        chatComplete: jest.fn(async () => {
+      clientOf(
+        jest.fn(async () => {
           now += ms;
           return ATTACK;
-        }),
-      }) as unknown as BoundInferenceClient;
+        })
+      );
 
     it('keeps the first call latency and outcome when a transport error is retried', async () => {
       const chatComplete = jest
@@ -237,7 +235,7 @@ describe('runMatchValidation', () => {
           return ATTACK;
         });
 
-      const output = await runOnce(2, { chatComplete } as unknown as BoundInferenceClient);
+      const output = await runCase(2, clientOf(chatComplete));
       const [run] = output.runs;
 
       expect({
@@ -256,12 +254,7 @@ describe('runMatchValidation', () => {
     it.each([
       {
         took: 19_000,
-        outcome: {
-          outcome: 'suspected',
-          severity: 'high',
-          reason_code: 'attack',
-          verdict: 'needs_more_work',
-        },
+        outcome: SUSPECTED,
         suspected: 1,
         slow: 0,
       },
@@ -274,7 +267,7 @@ describe('runMatchValidation', () => {
     ])(
       'scores a correct attack verdict that took $took ms by the outcome the hunt records',
       async ({ took, outcome, suspected, slow }) => {
-        const output = await runOnce(2, answeringAfter(took));
+        const output = await runCase(2, answeringAfter(took));
         const [run] = output.runs;
         const score = scoreCase(example(2), output);
 

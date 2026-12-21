@@ -10,10 +10,12 @@ import {
   matchValidationDataset,
   NO_BASELINE_BENIGN_CEILING,
 } from '../../datasets/match_validation';
-import type { MatchTag, MatchValidationExample } from './types';
+import type { MatchLabel, MatchTag, MatchValidationExample } from './types';
 
 const withTag = (tag: MatchTag) =>
   matchValidationDataset.filter(({ metadata }) => metadata.tags.includes(tag));
+const withLabel = (label: MatchLabel) =>
+  matchValidationDataset.filter(({ output }) => output.label === label);
 const ids = (examples: MatchValidationExample[]) => examples.map(({ id }) => id).sort();
 const original = matchValidationDataset.filter(
   ({ metadata }) => !metadata.tags.includes('no_baseline')
@@ -27,12 +29,8 @@ describe('match validation dataset', () => {
 
     expect(caseIds).toHaveLength(37);
     expect(new Set(caseIds).size).toBe(caseIds.length);
-    expect(
-      matchValidationDataset.filter(({ output }) => output.label === 'malicious')
-    ).toHaveLength(18);
-    expect(matchValidationDataset.filter(({ output }) => output.label === 'benign')).toHaveLength(
-      19
-    );
+    expect(withLabel('malicious')).toHaveLength(18);
+    expect(withLabel('benign')).toHaveLength(19);
     expect(matchValidationDataset.filter(({ input }) => input.row_limit_reached)).toHaveLength(17);
   });
 
