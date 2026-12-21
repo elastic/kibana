@@ -6,6 +6,7 @@
  */
 
 import type { SavedObjectsClientContract } from '@kbn/core/server';
+import { nodeBuilder } from '@kbn/es-query';
 import { findDocumentsAtUnassignedNotesLimit } from './count_unassigned_notes';
 
 describe('findDocumentsAtUnassignedNotesLimit', () => {
@@ -22,6 +23,10 @@ describe('findDocumentsAtUnassignedNotesLimit', () => {
     expect(find).toHaveBeenCalledWith({
       type: 'siem-ui-timeline-note',
       hasReference: { type: 'siem-ui-timeline', id: '' },
+      filter: nodeBuilder.or([
+        nodeBuilder.is('siem-ui-timeline-note.attributes.eventId', 'ok'),
+        nodeBuilder.is('siem-ui-timeline-note.attributes.eventId', 'full'),
+      ]),
       perPage: 0,
       aggs: {
         documents: {
@@ -34,6 +39,20 @@ describe('findDocumentsAtUnassignedNotesLimit', () => {
         },
       },
     });
+  });
+
+  it('filters a single document with a plain match', async () => {
+    const find = jest.fn().mockResolvedValue({ total: 0, aggregations: undefined });
+    const savedObjectsClient = { find } as unknown as SavedObjectsClientContract;
+
+    expect(await findDocumentsAtUnassignedNotesLimit(savedObjectsClient, ['only'])).toEqual(
+      new Set()
+    );
+    expect(find).toHaveBeenCalledWith(
+      expect.objectContaining({
+        filter: nodeBuilder.is('siem-ui-timeline-note.attributes.eventId', 'only'),
+      })
+    );
   });
 
   it('skips the query without documents', async () => {

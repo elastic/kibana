@@ -7,6 +7,7 @@
 
 import * as Boom from '@hapi/boom';
 import type { SavedObjectsClientContract } from '@kbn/core/server';
+import { nodeBuilder } from '@kbn/es-query';
 import type { SavedObjectNoteWithoutExternalRefs } from '../../../../../common/types/timeline/note/saved_object';
 import { MAX_NOTES_PER_DOCUMENT } from '../../../../../common/constants';
 import { noteSavedObjectType, timelineSavedObjectType } from '../../saved_object_mappings';
@@ -26,17 +27,19 @@ export const findDocumentsAtUnassignedNotesLimit = async (
   if (documentIds.length === 0) {
     return new Set();
   }
+  const eventIdField = `${noteSavedObjectType}.attributes.eventId`;
   const { aggregations } = await savedObjectsClient.find<
     SavedObjectNoteWithoutExternalRefs,
     { documents: { buckets: Array<{ key: string }> } }
   >({
     type: noteSavedObjectType,
     hasReference: { type: timelineSavedObjectType, id: '' },
+    filter: nodeBuilder.or(documentIds.map((id) => nodeBuilder.is(eventIdField, id))),
     perPage: 0,
     aggs: {
       documents: {
         terms: {
-          field: `${noteSavedObjectType}.attributes.eventId`,
+          field: eventIdField,
           include: [...documentIds],
           size: documentIds.length,
           min_doc_count: MAX_NOTES_PER_DOCUMENT,
