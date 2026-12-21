@@ -84,6 +84,9 @@ export interface ISavedObjectsEncryptionExtension {
    * Returns whether two versions of the attributes of the same object are bound to the same
    * additional authenticated data (AAD). The encrypted attributes of an object stay decryptable
    * only as long as its AAD does not change.
+   *
+   * The two versions must not share nested objects. A change made in place to a shared object
+   * shows in both versions, so they compare as equal.
    * @param type - the string name of the object type
    * @param attributes - all attributes of one version of the object
    * @param otherAttributes - all attributes of the other version of the object
