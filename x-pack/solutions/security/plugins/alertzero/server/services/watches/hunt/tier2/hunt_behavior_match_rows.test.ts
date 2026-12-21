@@ -222,6 +222,59 @@ describe('huntBehavior, the rows of a match it could not tie to the report', () 
     });
   });
 
+  describe('what it holds beside the result for the match check', () => {
+    it('keys each match by technique, with the query as generated, every column, and only the required-index rows', async () => {
+      executeEsqlMock.mockResolvedValue(rowsOn([INDEX, LINKED_PROJECT_INDEX, INDEX]));
+
+      const { unlinkedMatchRows } = await hunt();
+      const held = unlinkedMatchRows?.get('T1078.004');
+
+      expect({
+        techniques: [...(unlinkedMatchRows?.keys() ?? [])],
+        esql: held?.esql,
+        columns: held?.columns.map(({ name }) => name),
+        rows: held?.requiredRows.map((row) => row[0]),
+        commandLines: held?.requiredRows.map((row) => row[6]),
+      }).toEqual({
+        techniques: ['T1078.004'],
+        esql: queryWithLimit(100),
+        columns: COLUMNS.map(({ name }) => name),
+        rows: [rowId(0), rowId(2)],
+        commandLines: [commandLineOf(0), commandLineOf(2)],
+      });
+    });
+
+    it('holds at most the 25 rows the check reads, while the execution counts every row that matched', async () => {
+      executeEsqlMock.mockResolvedValue(rows(30));
+
+      const { behaviors, unlinkedMatchRows } = await hunt({ row_limit: 50 });
+
+      expect({
+        held: unlinkedMatchRows?.get('T1078.004')?.requiredRows.length,
+        execution: behaviors[0].execution,
+      }).toEqual({
+        held: 25,
+        execution: {
+          executed: true,
+          row_count: 30,
+          hit: false,
+          inconclusive_reason: 'unlinked_to_report',
+        },
+      });
+    });
+
+    it.each([
+      { name: 'rows the report ties', count: 2, context: { indicator_hosts: ['host-0'] } },
+      { name: 'no rows', count: 0, context: undefined },
+    ])('holds nothing for a query that matched $name', async ({ count, context }) => {
+      executeEsqlMock.mockResolvedValue(rows(count));
+
+      const result = await hunt({ article_context: context });
+
+      expect(result.unlinkedMatchRows).toBeUndefined();
+    });
+  });
+
   describe('when it says the row limit was reached', () => {
     it.each([
       {

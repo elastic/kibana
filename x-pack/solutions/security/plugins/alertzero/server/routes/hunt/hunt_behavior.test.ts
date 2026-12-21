@@ -376,6 +376,30 @@ describe('registerHuntBehaviorRoute', () => {
     );
   });
 
+  it('answers with the result alone, never the rows held beside it for the match check', async () => {
+    const heldRow = ['synthetic-row-id', 'logs-endpoint-default', 'synthetic-held-row-message'];
+    huntBehaviorMock.mockResolvedValue({
+      ...tier2Result,
+      unlinkedMatchRows: new Map([
+        [
+          'T1059',
+          {
+            esql: 'FROM logs-* | WHERE message == "synthetic-held-query"',
+            columns: [{ name: '_id' }, { name: '_index' }, { name: 'message' }],
+            requiredRows: [heldRow],
+          },
+        ],
+      ]),
+    });
+    const { handler, context } = makeDeps();
+    const response = httpServerMock.createResponseFactory();
+
+    await handler(context, requestFor(), response);
+    const [[{ body } = { body: undefined }]] = response.ok.mock.calls;
+
+    expect(body).toEqual(tier2Result);
+  });
+
   it('logs and returns a generic 500 when extraction throws', async () => {
     huntBehaviorMock.mockRejectedValue(new Error('model timed out'));
     const { handler, context, logger } = makeDeps();
