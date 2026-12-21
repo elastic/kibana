@@ -7,7 +7,8 @@
 
 import type { PackScenario } from './pack';
 import { planRecords } from './render';
-import { pruneOptional, rejectedKeys } from './render_pack';
+import { clearStreams, pruneOptional, rejectedKeys } from './render_pack';
+import type { Stack } from './stack';
 import type { VariantKind } from './schema';
 
 const scenario = (
@@ -126,5 +127,47 @@ describe('rejectedKeys', () => {
       { create: { status: 400, error: { type: 'x' } } },
     ];
     expect(rejectedKeys({ errors: true, items }, planned)).toEqual(new Set(['rule-b-attack#1']));
+  });
+});
+
+describe('clearStreams', () => {
+  const stackWith = (
+    answer: (method: string, path: string) => Record<string, unknown>
+  ): { stack: Stack; calls: string[] } => {
+    const calls: string[] = [];
+    const stack: Stack = {
+      es: async (method, path) => {
+        calls.push(`${method} ${path.split('?')[0]}`);
+        return answer(method, path);
+      },
+      bulk: async () => ({}),
+      kibana: async () => ({}),
+    };
+    return { stack, calls };
+  };
+
+  it('treats a stream that does not exist yet as empty, so a fresh stack renders', async () => {
+    const { stack } = stackWith(() => {
+      throw new Error('POST /logs-aws.cloudtrail-default/_delete_by_query failed with 404: gone');
+    });
+    await expect(
+      clearStreams(stack, ['logs-aws.cloudtrail-default'], false)
+    ).resolves.toBeUndefined();
+  });
+
+  it('still fails on any other error, so a broken stack is not mistaken for an empty one', async () => {
+    const { stack } = stackWith(() => {
+      throw new Error('POST /logs-aws.cloudtrail-default/_delete_by_query failed with 500: boom');
+    });
+    await expect(clearStreams(stack, ['logs-aws.cloudtrail-default'], false)).rejects.toThrow(
+      '500'
+    );
+  });
+
+  it('refuses when events that are not the test bed own remain in the stream', async () => {
+    const { stack } = stackWith((_method, path) => (path.endsWith('_count') ? { count: 3 } : {}));
+    await expect(clearStreams(stack, ['logs-okta.system-default'], false)).rejects.toThrow(
+      'still holds 3 events'
+    );
   });
 });

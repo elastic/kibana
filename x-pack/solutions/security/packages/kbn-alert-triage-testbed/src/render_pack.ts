@@ -219,22 +219,38 @@ const entryOf = (
   );
 };
 
+const isMissing = (error: unknown): boolean =>
+  error instanceof Error && error.message.includes('failed with 404');
+
 const countOf = async (stack: Stack, stream: string): Promise<number> =>
   Number((await stack.es('POST', `/${stream}/_count`, { query: { match_all: {} } })).count ?? 0);
 
-const clearStreams = async (stack: Stack, streams: string[], reset: boolean): Promise<void> => {
+const removeOwnEvents = async (stack: Stack, stream: string): Promise<number> => {
+  try {
+    await stack.es('POST', `/${stream}/_delete_by_query?refresh=true&conflicts=proceed`, {
+      query: { term: { 'labels.pack': PACK_LABEL } },
+    });
+    return await countOf(stack, stream);
+  } catch (error) {
+    if (isMissing(error)) return 0;
+    throw error;
+  }
+};
+
+export const clearStreams = async (
+  stack: Stack,
+  streams: string[],
+  reset: boolean
+): Promise<void> => {
   for (const stream of streams) {
     if (reset) {
       try {
         await stack.es('DELETE', `/_data_stream/${stream}`);
       } catch (error) {
-        if (!(error instanceof Error && error.message.includes('failed with 404'))) throw error;
+        if (!isMissing(error)) throw error;
       }
     } else {
-      await stack.es('POST', `/${stream}/_delete_by_query?refresh=true&conflicts=proceed`, {
-        query: { term: { 'labels.pack': PACK_LABEL } },
-      });
-      const left = await countOf(stack, stream);
+      const left = await removeOwnEvents(stack, stream);
       if (left > 0) {
         throw new Error(
           `${stream} still holds ${left} events after removing the test bed's own. They cannot be told apart from the test bed's events (the stream does not index the label). If the stream holds only test bed data, run again with --reset-streams.`
