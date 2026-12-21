@@ -1924,6 +1924,7 @@
     "@kbn/es-archiver": "workspace:*",
     "@kbn/es-snapshot-loader": "workspace:*",
     "@kbn/eslint-plugin-alerting-v2": "workspace:*",
+    "@kbn/eslint-plugin-chrome": "workspace:*",
     "@kbn/eslint-plugin-compat": "workspace:*",
     "@kbn/eslint-plugin-disable": "workspace:*",
     "@kbn/eslint-plugin-eslint": "workspace:*",

@@ -28,6 +28,7 @@ import { importsOverrides } from './imports.mts';
 import { i18nOverrides } from './i18n.mts';
 import { telemetryOverrides } from './telemetry.mts';
 import { kbnUiOverrides, kbnUiRules } from './kbn_ui.mts';
+import { chromeOverrides } from './chrome.mts';
 import { alertingV2Overrides } from './alerting_v2.mts';
 import { securityImportsOverrides } from './security_imports.mts';
 import { banOverrides } from './ban.mts';
@@ -97,6 +98,10 @@ export default defineConfig<OxlintConfig>({
       specifier: './packages/kbn-eslint-plugin-kbn-ui/oxlint_plugin.js',
     },
     {
+      name: '@kbn/chrome',
+      specifier: './packages/kbn-eslint-plugin-chrome/oxlint_plugin.js',
+    },
+    {
       name: '@kbn/alerting-v2',
       specifier: './packages/kbn-eslint-plugin-alerting-v2/oxlint_plugin.js',
     },
@@ -153,6 +158,7 @@ export default defineConfig<OxlintConfig>({
     ...telemetryOverrides,
     ...securityImportsOverrides,
     ...kbnUiOverrides,
+    ...chromeOverrides,
     ...alertingV2Overrides,
     ...banOverrides,
     ...dependOverrides,

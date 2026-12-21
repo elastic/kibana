@@ -5700,6 +5700,9 @@ importers:
       '@kbn/eslint-plugin-alerting-v2':
         specifier: workspace:*
         version: link:packages/kbn-eslint-plugin-alerting-v2
+      '@kbn/eslint-plugin-chrome':
+        specifier: workspace:*
+        version: link:packages/kbn-eslint-plugin-chrome
       '@kbn/eslint-plugin-compat':
         specifier: workspace:*
         version: link:packages/kbn-eslint-plugin-compat
@@ -7192,6 +7195,8 @@ importers:
   packages/kbn-docs-utils: {}
 
   packages/kbn-eslint-plugin-alerting-v2: {}
+
+  packages/kbn-eslint-plugin-chrome: {}
 
   packages/kbn-eslint-plugin-compat: {}
 

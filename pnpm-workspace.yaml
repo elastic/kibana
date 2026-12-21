@@ -278,6 +278,7 @@ packages:
   - 'packages/kbn-dependency-usage'
   - 'packages/kbn-docs-utils'
   - 'packages/kbn-eslint-plugin-alerting-v2'
+  - 'packages/kbn-eslint-plugin-chrome'
   - 'packages/kbn-eslint-plugin-compat'
   - 'packages/kbn-eslint-plugin-disable'
   - 'packages/kbn-eslint-plugin-eslint'
