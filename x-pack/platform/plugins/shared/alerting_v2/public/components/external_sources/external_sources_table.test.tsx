@@ -8,6 +8,7 @@
 import React from 'react';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { copyToClipboard } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import { httpServiceMock } from '@kbn/core-http-browser-mocks';
@@ -20,9 +21,14 @@ import { filterExternalSourcesByName, ExternalSourcesTable } from './external_so
 const WRITE_CAPABILITIES = { alerting_v2_alerts: { read: true, all: true } };
 const READ_ONLY_CAPABILITIES = { alerting_v2_alerts: { read: true, all: false } };
 
-const mockHttp = httpServiceMock.createStartContract();
+let mockHttp = httpServiceMock.createStartContract();
 const mockNotifications = notificationServiceMock.createStartContract();
 let mockCapabilities: Record<string, Record<string, boolean>> = WRITE_CAPABILITIES;
+
+jest.mock('@elastic/eui', () => ({
+  ...jest.requireActual('@elastic/eui'),
+  copyToClipboard: jest.fn(() => true),
+}));
 
 jest.mock('@kbn/core-di-browser', () => {
   const { UserCapabilities: ActualUserCapabilities } = jest.requireActual(
@@ -61,6 +67,7 @@ describe('ExternalSourcesTable', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockCapabilities = WRITE_CAPABILITIES;
+    mockHttp = httpServiceMock.createStartContract();
     mockHttp.delete.mockResolvedValue(undefined);
   });
 
@@ -108,6 +115,48 @@ describe('ExternalSourcesTable', () => {
 
     expect(screen.getByTestId('externalSourceCopyWebhookUrlAction-source-1')).toBeInTheDocument();
     expect(screen.queryByTestId('externalSourceDeleteAction-source-1')).not.toBeInTheDocument();
+  });
+
+  describe('copying the webhook URL', () => {
+    const copyWebhookUrl = async (sourceId: string) => {
+      await openActionsMenu(sourceId);
+      await userEvent.click(screen.getByTestId(`externalSourceCopyWebhookUrlAction-${sourceId}`));
+    };
+
+    it('copies the URL on the public base URL and confirms it', async () => {
+      mockHttp = httpServiceMock.createStartContract({
+        publicBaseUrl: 'https://kibana.example.com',
+      });
+      renderTable();
+
+      await copyWebhookUrl('source-2');
+
+      expect(copyToClipboard).toHaveBeenCalledWith(
+        'https://kibana.example.com/api/actions/events/.datadog/connector-2'
+      );
+      expect(mockNotifications.toasts.addSuccess).toHaveBeenCalledWith('Webhook URL copied');
+    });
+
+    it('copies a path relative to the Kibana host, with the server base path, without a public base URL', async () => {
+      mockHttp = httpServiceMock.createStartContract({ basePath: '/abc' });
+      renderTable();
+
+      await copyWebhookUrl('source-1');
+
+      expect(copyToClipboard).toHaveBeenCalledWith('/abc/api/actions/events/.datadog/connector-1');
+    });
+
+    it('reports a failed copy', async () => {
+      jest.mocked(copyToClipboard).mockReturnValueOnce(false);
+      renderTable();
+
+      await copyWebhookUrl('source-1');
+
+      expect(mockNotifications.toasts.addDanger).toHaveBeenCalledWith(
+        'Failed to copy the webhook URL'
+      );
+      expect(mockNotifications.toasts.addSuccess).not.toHaveBeenCalled();
+    });
   });
 
   it('deletes the external source after the user confirms', async () => {
