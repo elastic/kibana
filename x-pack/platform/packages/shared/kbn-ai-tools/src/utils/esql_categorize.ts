@@ -40,38 +40,25 @@ export function columnPath(field: string): string | string[] {
   return field.includes('.') ? field.split('.') : field;
 }
 
-/**
- * Per-pattern doc count + one representative sample. `::keyword` cast because `TOP`
- * needs an aggregatable field. Metadata-free (no `_index`/`_id`/`_source`) so it
- * also runs on ES|QL views, where `METADATA _index` raises `Unknown column`.
- */
-export function buildCategorizeWithSampleQuery({
-  indices,
-  field,
-  limit = MAX_CATEGORIZE_ROWS,
-  samplingProbability,
-  outputFormat,
-  latestSample,
-  excludeTokens,
-  countThreshold,
-  order = 'ASC',
-  start,
-  end,
-  kql,
-}: {
+interface CategorizeInput {
   indices: string | string[];
   field: string;
   start?: number;
   end?: number;
   kql?: string;
-  limit?: number;
   samplingProbability: number;
-  outputFormat?: CategorizeOutputFormat;
-  latestSample?: boolean;
   excludeTokens?: string[];
-  countThreshold?: number;
-  order?: 'ASC' | 'DESC';
-}): string {
+}
+
+function buildCategorizeInput({
+  indices,
+  field,
+  start,
+  end,
+  kql,
+  samplingProbability,
+  excludeTokens,
+}: CategorizeInput) {
   const fieldCol = esql.col(columnPath(field));
 
   let query = esql.from(Array.isArray(indices) ? indices : [indices]);
@@ -97,31 +84,37 @@ export function buildCategorizeWithSampleQuery({
     query = query.pipe`SAMPLE ${esql.num(samplingProbability)}`;
   }
 
-  if (latestSample) {
-    // A document can contribute to several head patterns, so their sum can't bound the residual.
-    if (excludeTokens?.length) {
-      query = query.limit(CATEGORIZE_MAX_DOCS_TO_SAMPLE);
-    }
-    // Otherwise LAST returns the whole array for every category it contributed to.
-    query = query.pipe`MV_EXPAND ${fieldCol}`;
-  }
+  return { query, fieldCol };
+}
 
+/** Counts documents per pattern and selects a representative without requiring source metadata. */
+export function buildCategorizeWithSampleQuery({
+  limit = MAX_CATEGORIZE_ROWS,
+  outputFormat,
+  countThreshold,
+  order = 'ASC',
+  ...input
+}: CategorizeInput & {
+  limit?: number;
+  outputFormat?: CategorizeOutputFormat;
+  countThreshold?: number;
+  order?: 'ASC' | 'DESC';
+}): string {
+  const { query, fieldCol } = buildCategorizeInput(input);
   const category =
     outputFormat === 'tokens'
       ? esql.exp`CATEGORIZE(${fieldCol}, {"output_format": "tokens"})`
       : esql.exp`CATEGORIZE(${fieldCol})`;
-  let stats = latestSample
-    ? query.pipe`STATS count = COUNT(*), sample = LAST(${fieldCol}::keyword, @timestamp), sample_time = MAX(@timestamp) BY pattern = ${category}`
-    : query.pipe`STATS count = COUNT(*), sample = TOP(${fieldCol}::keyword, 1, "desc") BY pattern = ${category}`;
+  let stats = query.pipe`STATS count = COUNT(*), sample = TOP(${fieldCol}::keyword, 1, "desc") BY pattern = ${category}`;
 
   if (countThreshold !== undefined) {
     stats = stats.where`count > ${esql.num(countThreshold)}`;
   }
 
-  const sorted = latestSample
-    ? stats.sort([['count'], order, ''], [['pattern'], 'ASC', ''])
-    : stats.sort([['count'], order, '']);
-  return sorted.limit(limit).print('basic');
+  return stats
+    .sort([['count'], order, ''])
+    .limit(limit)
+    .print('basic');
 }
 
 export function parseCategorizeWithSampleRows(
@@ -177,15 +170,19 @@ export async function categorizeTopPatterns({
   if (total === 0) return [];
 
   const run = async (samplingProbability: number, excludeTokens?: string[]) => {
-    const query = buildCategorizeWithSampleQuery({
+    const { query: source, fieldCol } = buildCategorizeInput({
       ...scope,
       samplingProbability,
       excludeTokens,
-      outputFormat: 'tokens',
-      latestSample: true,
-      order: 'DESC',
-      limit: size * 10,
     });
+    // A document can contribute to several head patterns, so their sum can't bound the residual.
+    const input = excludeTokens?.length ? source.limit(CATEGORIZE_MAX_DOCS_TO_SAMPLE) : source;
+    // Without expansion LAST returns the whole array for every category it contributed to.
+    const query = input.pipe`MV_EXPAND ${fieldCol}`
+      .pipe`STATS count = COUNT(*), sample = LAST(${fieldCol}::keyword, @timestamp), sample_time = MAX(@timestamp) BY pattern = CATEGORIZE(${fieldCol}, {"output_format": "tokens"})`
+      .sort([['count'], 'DESC', ''], [['pattern'], 'ASC', ''])
+      .limit(size * 10)
+      .print('basic');
     const response = (await esClient.esql('categorize_top_patterns', {
       query,
     })) as unknown as ESQLSearchResponse;
