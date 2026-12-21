@@ -49,7 +49,14 @@ const fetchDslSuggestions = async (
   const { index, runtimeFieldMap, projectRouting } = request;
   const { body, parse } = buildOptionsListDslSearch(request, autocompleteSettings);
   const { rawResponse } = await dataService.search.dsl(
-    { ...body, index, runtimeMappings: runtimeFieldMap, projectRouting },
+    {
+      ...body,
+      index,
+      runtimeMappings: runtimeFieldMap,
+      projectRouting,
+      // The ese strategy defaults this to true. Options list only needs the aggregations.
+      trackTotalHits: false,
+    },
     options
   );
 

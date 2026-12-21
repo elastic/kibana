@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { IEsqlSearchResult } from '@kbn/search-types';
+import type { IDslSearchResult, IEsqlSearchResult } from '@kbn/search-types';
 import { dataService } from '../../../services/kibana_services';
 import { emptyDslResponse, setStubKibanaServices } from '../../../services/mocks';
 import { OptionsListFetchCache } from './options_list_fetch_cache';
@@ -93,6 +93,7 @@ describe('OptionsListFetchCache', () => {
         }),
         timeout: '1000ms',
         terminate_after: 100000,
+        trackTotalHits: false,
       }),
       expect.objectContaining({ sessionId: 'session-1', abortSignal: signal })
     );
@@ -152,6 +153,28 @@ describe('OptionsListFetchCache', () => {
     const [params] = dslSpy.mock.calls[0];
     expect(params).not.toHaveProperty('timeout');
     expect(params).not.toHaveProperty('terminate_after');
+  });
+
+  it('does not reuse the search interceptor fallback from the local DSL cache', async () => {
+    const cache = new OptionsListFetchCache();
+    const { signal } = new AbortController();
+    dslSpy.mockResolvedValueOnce({
+      rawResponse: {
+        is_running: false,
+        columns: [],
+        values: [],
+        took: 0,
+        timed_out: false,
+        _shards: { total: 0, successful: 0, failed: 0 },
+        hits: { hits: [] },
+      },
+    } as IDslSearchResult);
+
+    const response = await cache.runFetchRequest(baseDslRequest(), signal);
+    expect(response).toMatchObject({ isPartial: true, suggestions: [] });
+
+    await cache.runFetchRequest(baseDslRequest(), signal);
+    expect(dslSpy).toHaveBeenCalledTimes(2);
   });
 
   it('does not reuse an empty timeout response from the local DSL cache', async () => {

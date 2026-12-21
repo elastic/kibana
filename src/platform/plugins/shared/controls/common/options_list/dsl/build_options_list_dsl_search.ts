@@ -15,6 +15,13 @@ import { getSuggestionAggregationBuilder } from './suggestion_queries';
 
 const validationBuilder = getValidationAggregationBuilder();
 
+/**
+ * SearchInterceptor returns this when a timed-out or cancelled async search cannot be read back.
+ * It has no aggregations and `timed_out: false`, so it must not look like a real empty result.
+ */
+const isSearchInterceptorFallback = (response: SearchResponse): boolean =>
+  response.aggregations == null && 'columns' in response && 'values' in response;
+
 /** Builds the suggestions and validation query and pairs it with the matching response parser. */
 export const buildOptionsListDslSearch = (
   request: OptionsListRequestBody,
@@ -42,7 +49,9 @@ export const buildOptionsListDslSearch = (
   const parse = (response: SearchResponse): OptionsListSuccessResponse => ({
     ...suggestions.parse(response, request),
     invalidSelections: validation?.parse(response, request) ?? [],
-    isPartial: Boolean(response.terminated_early || response.timed_out),
+    isPartial:
+      Boolean(response.terminated_early || response.timed_out) ||
+      isSearchInterceptorFallback(response),
   });
 
   return { body, parse };
