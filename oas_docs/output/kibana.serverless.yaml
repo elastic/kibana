@@ -72076,6 +72076,7 @@ paths:
       summary: Get the global SLO settings
       tags:
         - slo
+      x-space-isolated: false
       x-state: Technical Preview
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
@@ -72308,6 +72309,7 @@ paths:
       summary: Update the global SLO settings
       tags:
         - slo
+      x-space-isolated: false
       x-state: Technical Preview
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
@@ -73746,6 +73748,7 @@ paths:
       summary: Retrieve the status of the bulk deletion
       tags:
         - slo
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -74683,6 +74686,7 @@ paths:
       summary: Batch delete SLO instances
       tags:
         - slo
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
