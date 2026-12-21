@@ -108,7 +108,6 @@ export class RequestContextFactory implements IRequestContextFactory {
     const getAuditLogger = () => security?.audit.asScoped(request);
     const getLogger = () => options.logger;
 
-
     const mlAuthz = buildMlAuthz({
       license: licensing.license,
       ml: plugins.ml,
