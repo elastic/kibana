@@ -151,6 +151,7 @@ import {
 } from './trigger_actions/open_lens_config/constants';
 import { downloadCsvLensShareProvider } from './app_plugin/csv_download_provider/csv_download_provider';
 import { setLensFeatureFlags } from './get_feature_flags';
+import { withLensTransformErrorReporting } from './lens_transform_error';
 import type { Visualization, LensSerializedState, TypedLensByValueInput, Suggestion } from '.';
 import type { LensEmbeddableStartServices } from './react_embeddable/types';
 import type { EditorFrameServiceValue } from './editor_frame_service/editor_frame_service_context';
@@ -458,7 +459,13 @@ export class LensPlugin {
               const { LensConfigBuilder } = await import('@kbn/lens-embeddable-utils');
               const builder = new LensConfigBuilder(undefined, flags.apiFormat);
 
-              return getTransformOut(builder, transformDrilldownsOut, true); // This will always be called from a dashboard app
+              // This will always be called from a dashboard app
+              const transformOut = getTransformOut(builder, transformDrilldownsOut, true);
+              return (...args: Parameters<typeof transformOut>) =>
+                withLensTransformErrorReporting(
+                  { builder, direction: 'to_api', source: 'legacy_url_transform' },
+                  () => transformOut(...args)
+                );
             }
           );
         })

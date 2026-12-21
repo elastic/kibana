@@ -20,7 +20,7 @@ import {
   useEuiTheme,
   useGeneratedHtmlId,
 } from '@elastic/eui';
-import type { UnavailableColumn } from '@kbn/entity-inventory-plugin/common';
+import type { ListQueryDiagnostic, UnavailableColumn } from '@kbn/entity-inventory-plugin/common';
 import { ProbesTable, QueriesTable } from './diagnostic_tables';
 import { formatCount, formatMs, formatRequest } from './format';
 import type { ListCallDiagnostics, RecordedCall } from './performance_recorder';
@@ -89,8 +89,19 @@ export const ListCallDetail = ({ call, list }: ListCallDetailProps) => {
     prefix: 'entityInventoryPerformanceUnavailable',
   });
   const { browserMs, route, startedAt, status } = call;
-  const { timings, queries, probes, alertCountsQuery, rowCount, truncated, unavailableColumns } =
-    list;
+  const {
+    timings,
+    queries,
+    probes,
+    alertCountsQuery,
+    alertCountsV2Query,
+    rowCount,
+    truncated,
+    unavailableColumns,
+  } = list;
+  const alertCountsQueries = [alertCountsQuery, alertCountsV2Query].filter(
+    (query): query is ListQueryDiagnostic => Boolean(query)
+  );
   const unavailable = dedupeUnavailableColumns(unavailableColumns ?? []);
 
   const subtitle = [
@@ -134,12 +145,12 @@ export const ListCallDetail = ({ call, list }: ListCallDetailProps) => {
         <QueriesTable queries={queries} />
       </Section>
 
-      {alertCountsQuery && (
+      {alertCountsQueries.length > 0 && (
         <Section
           title={SECTION_TITLES.alertCounts}
           testSubj="entityInventoryPerformanceAlertCounts"
         >
-          <QueriesTable queries={[alertCountsQuery]} caption={SECTION_TITLES.alertCounts} />
+          <QueriesTable queries={alertCountsQueries} caption={SECTION_TITLES.alertCounts} />
         </Section>
       )}
 
