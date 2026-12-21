@@ -32,7 +32,6 @@ const toRun = ({ input, output }: MatchValidationExample, answer: Answer): Match
       failure: answer,
       error: 'failed',
       latency_ms: 10,
-      attempts: 1,
       outcome: decideMatchOutcome(rows),
     };
   }
@@ -42,7 +41,6 @@ const toRun = ({ input, output }: MatchValidationExample, answer: Answer): Match
     reason: 'reason',
     row_ids: output.key_row_ids,
     latency_ms: 10,
-    attempts: 1,
     input_tokens: 1,
     output_tokens: 1,
     outcome: decideMatchOutcome({ ...rows, ...answer }),

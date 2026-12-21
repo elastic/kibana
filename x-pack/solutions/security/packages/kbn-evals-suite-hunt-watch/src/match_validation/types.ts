@@ -52,18 +52,23 @@ export interface MatchValidationExample {
 /** `transport` is a 429, a 5xx or a timeout. `other` is any other error, a schema or parse failure among them. */
 export type MatchFailure = 'transport' | 'other';
 
-interface MatchRunBase {
-  /** How long the call that settled the run took. */
-  latency_ms: number;
-  /** Calls made, two when a transport error was retried. */
-  attempts: number;
-  /** What the shipped outcome rules give this run. A call slower than the hunt allows settles as a failed check, its verdict kept beside it. */
-  outcome: MatchOutcome;
-}
+/** One call to the model. `latency_ms` is how long the call took. */
+export type MatchAttempt =
+  | ({
+      ok: true;
+      latency_ms: number;
+      input_tokens: number;
+      output_tokens: number;
+    } & HuntMatchValidation)
+  | { ok: false; latency_ms: number; failure: MatchFailure; error: string };
 
-export type MatchRun =
-  | (MatchRunBase & { ok: true; input_tokens: number; output_tokens: number } & HuntMatchValidation)
-  | (MatchRunBase & { ok: false; failure: MatchFailure; error: string });
+/** One run, read as the hunt reads it: from its first call alone, since the hunt makes one call per match. */
+export type MatchRun = MatchAttempt & {
+  /** What the shipped outcome rules give the first call. A call slower than the hunt allows settles as a failed check, its verdict kept beside it. */
+  outcome: MatchOutcome;
+  /** A second call, made only after a transport error on the first. Verdict stats read it; the outcome never does. */
+  verdict_retry?: MatchAttempt;
+};
 
 export interface MatchValidationOutput {
   case_id: string;

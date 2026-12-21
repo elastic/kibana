@@ -47,7 +47,6 @@ const run = (overrides: Partial<Completed> = {}): MatchRun => ({
   reason: 'A shell wrote the file.',
   row_ids: ['row-01'],
   latency_ms: 1000,
-  attempts: 1,
   input_tokens: 2000,
   output_tokens: 200,
   outcome: SUSPECTED_HIGH,
@@ -69,7 +68,6 @@ const failedRun = (failure: MatchFailure, error: string, latencyMs = 50): MatchR
   failure,
   error,
   latency_ms: latencyMs,
-  attempts: failure === 'transport' ? 2 : 1,
   outcome: CHECK_FAILED,
 });
 
@@ -183,6 +181,46 @@ describe('scoreCase', () => {
 
     expect(score.failures).toEqual({ transport: 1, other: 1 });
     expect(score.runs).toBe(3);
+  });
+
+  it('reads the verdict stats from a retried call and the outcome from the first call', () => {
+    const retried: MatchRun = {
+      ...failedRun('transport', 'Request failed with status code 503'),
+      verdict_retry: {
+        ok: true,
+        verdict: 'needs_more_work',
+        severity: 'high',
+        reason: 'A shell wrote the file.',
+        row_ids: ['row-01'],
+        latency_ms: 4000,
+        input_tokens: 2000,
+        output_tokens: 200,
+      },
+    };
+
+    const score = scoreCase(malicious, outputOf('attack', [run(), retried]));
+
+    expect({
+      outcomes: score.outcomes,
+      outcomeAllowed: score.outcome_allowed,
+      suspectedSeverities: score.suspected_severities,
+      failures: score.failures,
+      verdicts: score.verdicts,
+      unanimous: score.unanimous,
+      severityInBand: score.severity_in_band,
+      keyRowCited: score.key_row_cited,
+      meanLatency: score.mean_latency_ms,
+    }).toEqual({
+      outcomes: { suspected: 1, needs_review: 1 },
+      outcomeAllowed: 2,
+      suspectedSeverities: ['high'],
+      failures: { transport: 0, other: 0 },
+      verdicts: { needs_more_work: 2, not_important: 0, inconclusive: 0 },
+      unanimous: true,
+      severityInBand: 2,
+      keyRowCited: 2,
+      meanLatency: 2500,
+    });
   });
 
   it('counts runs slower than the hunt allows a call, failed or not', () => {

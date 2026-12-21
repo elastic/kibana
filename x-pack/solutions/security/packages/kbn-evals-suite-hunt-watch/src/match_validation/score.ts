@@ -7,6 +7,7 @@
 
 import type { HuntMatchVerdict } from '@kbn/alertzero-plugin/server/services/watches/hunt/validation/validate_hunt_match';
 import type {
+  MatchAttempt,
   MatchFailure,
   MatchLabel,
   MatchOutcomeName,
@@ -43,17 +44,22 @@ const percentile = (values: number[], p: number): number => {
   return sorted[Math.min(sorted.length - 1, Math.ceil((p / 100) * sorted.length) - 1)];
 };
 
-type Completed = Extract<MatchRun, { ok: true }>;
-type Failed = Extract<MatchRun, { ok: false }>;
+type Completed = Extract<MatchAttempt, { ok: true }>;
+type Failed = Extract<MatchAttempt, { ok: false }>;
 
-const isCompleted = (run: MatchRun): run is Completed => run.ok;
-const isFailed = (run: MatchRun): run is Failed => !run.ok;
+const isCompleted = (attempt: MatchAttempt): attempt is Completed => attempt.ok;
+const isFailed = (attempt: MatchAttempt): attempt is Failed => !attempt.ok;
+
+/** The call the verdict stats read: the retry after a transport error, else the run's one call. */
+const verdictAttemptOf = ({ verdict_retry: verdictRetry, ...run }: MatchRun): MatchAttempt =>
+  verdictRetry ?? run;
 
 export interface CaseScore {
   case_id: string;
   label: MatchLabel;
   tags: MatchTag[];
   runs: number;
+  /** Failed verdict calls; a first call's transport error counts only when its retry failed too. */
   failures: Record<MatchFailure, number>;
   verdicts: Record<HuntMatchVerdict, number>;
   /** Runs that returned the verdict the label calls for. */
@@ -69,7 +75,7 @@ export interface CaseScore {
   outcome_allowed: number;
   /** The severity of each run that ended suspected. */
   suspected_severities: MatchSeverity[];
-  /** Runs slower than the hunt allows a call. */
+  /** Runs whose first call was slower than the hunt allows a call. */
   slow_runs: number;
   mean_latency_ms: number;
   mean_input_tokens: number;
@@ -90,8 +96,9 @@ export const scoreCase = (
     expected_outcomes: expectedOutcomes,
   } = example.output;
   const { runs } = output;
-  const completed = runs.filter(isCompleted);
-  const failed = runs.filter(isFailed);
+  const verdictAttempts = runs.map(verdictAttemptOf);
+  const completed = verdictAttempts.filter(isCompleted);
+  const failed = verdictAttempts.filter(isFailed);
   const expected = expectedVerdict(label);
   const verdicts: Record<HuntMatchVerdict, number> = {
     needs_more_work: 0,
@@ -183,7 +190,7 @@ export const summarizeMatchRuns = (
   const benign = scores.filter((score) => score.label === 'benign');
   const malicious = scores.filter((score) => score.label === 'malicious');
   const withKeyRows = malicious.filter((score) => score.key_row_cited !== null);
-  const completed = outputs.flatMap(({ runs }) => runs.filter(isCompleted));
+  const completed = outputs.flatMap(({ runs }) => runs.map(verdictAttemptOf).filter(isCompleted));
   const latencies = completed.map((run) => run.latency_ms);
 
   return {

@@ -42,7 +42,6 @@ const suspectedRun = (rowIds: string[]): MatchRun => ({
   reason: 'A shell under the web server.',
   row_ids: rowIds,
   latency_ms: 2000,
-  attempts: 1,
   input_tokens: 1500,
   output_tokens: 100,
   outcome: {
@@ -58,7 +57,6 @@ const failedRun: MatchRun = {
   failure: 'other',
   error: 'Failed to parse.',
   latency_ms: 500,
-  attempts: 1,
   outcome: { outcome: 'needs_review', severity: 'low', reason_code: 'check_failed' },
 };
 

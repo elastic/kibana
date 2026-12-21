@@ -22,7 +22,12 @@ import {
   type HuntMatchValidation,
 } from '@kbn/alertzero-plugin/server/services/watches/hunt/validation/validate_hunt_match';
 import { HUNT_CALL_DEADLINE_MS } from './score';
-import type { MatchRun, MatchValidationExample, MatchValidationOutput } from './types';
+import type {
+  MatchAttempt,
+  MatchRun,
+  MatchValidationExample,
+  MatchValidationOutput,
+} from './types';
 
 const TRANSPORT_RETRY_DELAY_MS = 2_000;
 const TRANSPORT_ERROR_CODES: ReadonlySet<string> = new Set([
@@ -68,7 +73,7 @@ const isTransportError = (error: unknown): boolean => {
   return isTransportError(fields.cause);
 };
 
-// `maxRetries: 0` leaves the one retry below as the only one, so each attempt is a single call.
+// `maxRetries: 0`, as in the hunt's single attempt model, so each attempt is a single call.
 const recordingModel = (
   connector: InferenceConnector,
   inferenceClient: BoundInferenceClient,
@@ -104,15 +109,11 @@ const outcomeOf = (
     : decideMatchOutcome(rows);
 };
 
-type Attempt =
-  | { ok: true; latency_ms: number; usage: Usage; validation: HuntMatchValidation }
-  | { ok: false; latency_ms: number; error: unknown };
-
 const callOnce = async (
   example: MatchValidationExample,
   connector: InferenceConnector,
   inferenceClient: BoundInferenceClient
-): Promise<Attempt> => {
+): Promise<MatchAttempt> => {
   const usage: Usage = { input_tokens: 0, output_tokens: 0 };
   const startedAt = Date.now();
   try {
@@ -120,9 +121,14 @@ const callOnce = async (
       model: recordingModel(connector, inferenceClient, usage),
       input: example.input,
     });
-    return { ok: true, latency_ms: Date.now() - startedAt, usage, validation };
+    return { ok: true, latency_ms: Date.now() - startedAt, ...usage, ...validation };
   } catch (error) {
-    return { ok: false, latency_ms: Date.now() - startedAt, error };
+    return {
+      ok: false,
+      latency_ms: Date.now() - startedAt,
+      failure: isTransportError(error) ? 'transport' : 'other',
+      error: error instanceof Error ? error.message : String(error),
+    };
   }
 };
 
@@ -137,36 +143,17 @@ const runOnce = async ({
   inferenceClient: BoundInferenceClient;
   retryDelayMs: number;
 }): Promise<MatchRun> => {
-  let attempts = 1;
-  let attempt = await callOnce(example, connector, inferenceClient);
-  if (!attempt.ok && isTransportError(attempt.error)) {
-    await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
-    attempts = 2;
-    attempt = await callOnce(example, connector, inferenceClient);
-  }
-
-  if (attempt.ok) {
-    const { latency_ms: latencyMs, usage, validation } = attempt;
-    // The hunt drops a verdict that arrives after its call deadline, so it settles nothing here.
-    const inTime = latencyMs <= HUNT_CALL_DEADLINE_MS;
-    return {
-      ok: true,
-      latency_ms: latencyMs,
-      attempts,
-      ...usage,
-      ...validation,
-      outcome: outcomeOf(example, inTime ? validation : undefined),
-    };
-  }
-  const { error } = attempt;
-  return {
-    ok: false,
-    latency_ms: attempt.latency_ms,
-    attempts,
-    failure: isTransportError(error) ? 'transport' : 'other',
-    error: error instanceof Error ? error.message : String(error),
-    outcome: outcomeOf(example),
+  const attempt = await callOnce(example, connector, inferenceClient);
+  // The hunt makes one call and drops a verdict that arrives after its call deadline.
+  const inTime = attempt.ok && attempt.latency_ms <= HUNT_CALL_DEADLINE_MS;
+  const run: MatchRun = {
+    ...attempt,
+    outcome: outcomeOf(example, inTime ? attempt : undefined),
   };
+  if (attempt.ok || attempt.failure !== 'transport') return run;
+
+  await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
+  return { ...run, verdict_retry: await callOnce(example, connector, inferenceClient) };
 };
 
 /** Validates one case `runs` times at once with the shipped validator and settles each run's outcome. */
