@@ -558,6 +558,226 @@ describe('resolveEsQueryEntity', () => {
   });
 });
 
+describe('unread required conditions', () => {
+  const known = toKnownServices(['gateway', 'cart', 'checkout'].map((name) => createService(name)));
+  const read = (params: Record<string, unknown>, tags: string[] = []) =>
+    resolveEsQueryEntity({ rule: { tags, params }, knownServices: known });
+  const esql = (query: string) => read({ searchType: 'esqlQuery', esqlQuery: { esql: query } });
+  const saved = (query: unknown, filter: unknown[] = [], nonHighlightingFilters: unknown[] = []) =>
+    read({
+      searchType: 'searchSource',
+      searchConfiguration: { query, filter, nonHighlightingFilters, index: 'logs-*' },
+    });
+  const dsl = (query: unknown, rest: Record<string, unknown> = {}) =>
+    read({ searchType: 'esQuery', esQuery: JSON.stringify({ query, ...rest }) });
+  const gateway = { term: { 'resource.service.name': 'gateway' } };
+  const cart = { term: { 'service.name': 'cart' } };
+  const gatewayKql = 'resource.service.name: gateway';
+  const source = 'FROM logs-* | WHERE resource.service.name == "gateway"';
+
+  it('issue 2832: refuses ES|QL LIKE beside an exact service', () => {
+    expect(esql(`${source} AND service.name LIKE "car*"`)).toEqual({ status: 'ambiguous' });
+  });
+
+  it('issue 2832: does not drop the service branch of an ES|QL OR with false', () => {
+    expect(esql(`${source} AND (service.name == "cart" OR false)`)).toEqual({
+      status: 'ambiguous',
+    });
+  });
+
+  it('issue 2832: treats ES|QL KQL text as opaque', () => {
+    expect(esql(`${source} AND KQL("service.name: cart")`)).toEqual({ status: 'ambiguous' });
+  });
+
+  it('issue 2832: refuses a KQL wildcard on another service field', () => {
+    expect(saved({ language: 'kuery', query: `${gatewayKql} and service.name: car*` })).toEqual({
+      status: 'ambiguous',
+    });
+  });
+
+  it('issue 2832: refuses double-negated KQL on another service field', () => {
+    expect(
+      saved({ language: 'kuery', query: `${gatewayKql} and not not service.name: cart` })
+    ).toEqual({ status: 'ambiguous' });
+  });
+
+  it('issue 2832: refuses a boosted service term in query DSL', () => {
+    expect(
+      dsl({
+        bool: {
+          filter: [gateway, { term: { 'service.name': { value: 'cart', boost: 2 } } }],
+        },
+      })
+    ).toEqual({ status: 'ambiguous' });
+  });
+
+  it('issue 2832: does not drop a required should branch beside match_none', () => {
+    expect(
+      dsl({
+        bool: {
+          filter: [gateway],
+          should: [cart, { match_none: {} }],
+          minimum_should_match: 1,
+        },
+      })
+    ).toEqual({ status: 'ambiguous' });
+  });
+
+  it('still recognizes two plain conditions', () => {
+    expect(saved({ language: 'kuery', query: `${gatewayKql} and service.name: cart` })).toEqual({
+      status: 'ambiguous',
+    });
+  });
+
+  it('recognizes segmented ES|QL identifiers and refuses opaque QSTR text', () => {
+    expect(esql(`${source} AND \`service\`.\`name\` == "cart"`)).toEqual({
+      status: 'ambiguous',
+    });
+    expect(esql(`${source} AND QSTR("service.name:cart")`)).toEqual({ status: 'ambiguous' });
+    expect(esql(`${source} | KEEP service.name`)).toEqual(resolved('gateway'));
+    expect(esql(`${source} | STATS c = COUNT(*) BY service.name`)).toEqual(resolved('gateway'));
+    expect(esql(`${source} | KEEP service.name | WHERE service.name LIKE "car*"`)).toEqual({
+      status: 'ambiguous',
+    });
+    expect(
+      esql(`${source} | STATS c = COUNT(*) WHERE service.name == "cart" BY log.level`)
+    ).toEqual({
+      status: 'ambiguous',
+    });
+  });
+
+  it('refuses a wrapper whose field is hidden by encoding', () => {
+    const wrapper = { wrapper: { query: 'eyJ0ZXJtIjp7InNlcnZpY2UubmFtZSI6ImNhcnQifX0=' } };
+    expect(dsl({ bool: { filter: [gateway, wrapper] } })).toEqual({ status: 'ambiguous' });
+  });
+
+  it('reads legacy saved queries instead of losing them before translation', () => {
+    expect(saved({ term: { 'service.name': 'cart' } }, [servicePill('gateway')])).toEqual({
+      status: 'ambiguous',
+    });
+    expect(saved('service.name:cart', [servicePill('gateway')])).toEqual({
+      status: 'ambiguous',
+    });
+  });
+
+  it('does not count repeated values as separate conditions', () => {
+    expect(
+      dsl({
+        bool: {
+          filter: [
+            { terms: { 'resource.service.name': ['gateway', 'gateway'] } },
+            { constant_score: { filter: { wildcard: { 'service.name': 'car*' } } } },
+          ],
+        },
+      })
+    ).toEqual({ status: 'ambiguous' });
+    expect(
+      dsl({
+        bool: {
+          filter: [gateway, gateway, { wildcard: { 'service.name': 'car*' } }],
+        },
+      })
+    ).toEqual({ status: 'ambiguous' });
+    expect(esql(`${source} AND service.name IN ("cart", "cart")`)).toEqual({
+      status: 'ambiguous',
+    });
+  });
+
+  it('accounts for required should minima but ignores optional scoring should', () => {
+    expect(
+      dsl({
+        bool: { filter: [gateway], should: [cart, { match_none: {} }], minimum_should_match: 2 },
+      })
+    ).toEqual({ status: 'ambiguous' });
+    expect(dsl({ bool: { filter: [gateway], should: [cart] } })).toEqual(resolved('gateway'));
+  });
+
+  it('checks explicit, patterned and implicit DSL field targets', () => {
+    const beside = (clause: unknown) => dsl({ bool: { filter: [gateway, clause] } });
+    for (const clause of [
+      { multi_match: { fields: ['service.name^2'], query: 'cart' } },
+      { query_string: { fields: ['service.name^2'], query: 'cart' } },
+      { query_string: { default_field: 'service.name', query: 'cart' } },
+      { query_string: { fields: ['message'], query: 'service.name:cart' } },
+      { exists: { field: 'service.name' } },
+      { range: { 'service.name': { gte: 'cart' } } },
+      { nested: { path: 'service', query: cart } },
+      { multi_match: { fields: ['servi*.name'], query: 'cart' } },
+      { multi_match: { query: 'cart' } },
+      { query_string: { query: 'cart' } },
+    ]) {
+      expect(beside(clause)).toEqual({ status: 'ambiguous' });
+    }
+    expect(beside({ multi_match: { fields: ['message^2'], query: 'cart' } })).toEqual(
+      resolved('gateway')
+    );
+    expect(beside({ query_string: { fields: ['message'], query: '*cart*' } })).toEqual(
+      resolved('gateway')
+    );
+  });
+
+  it('does not mistake values or peer fields for service restrictions', () => {
+    expect(
+      dsl({
+        bool: {
+          filter: [
+            gateway,
+            { ids: { values: ['service.name'] } },
+            { term: { message: 'service.name' } },
+            { term: { 'peer.service.name': 'cart' } },
+          ],
+        },
+      })
+    ).toEqual(resolved('gateway'));
+  });
+
+  it('refuses runtime fields, scripted data views and parents', () => {
+    expect(dsl(gateway, { runtime_mappings: { other: { type: 'keyword' } } })).toEqual({
+      status: 'no_service_stated',
+    });
+    for (const extra of [
+      { index: { fields: { other: { scripted: true } } } },
+      { parent: { index: 'logs-*' } },
+    ]) {
+      expect(
+        read({
+          searchType: 'searchSource',
+          searchConfiguration: {
+            query: { language: 'kuery', query: gatewayKql },
+            ...extra,
+          },
+        })
+      ).toEqual({ status: 'no_service_stated' });
+    }
+  });
+
+  it('uses both pill arrays and their actual combined children, not metadata', () => {
+    const query = { language: 'kuery', query: gatewayKql };
+    expect(saved(query, [servicePill('cart', { disabled: true })])).toEqual(resolved('gateway'));
+    expect(saved(query, [], [servicePill('cart')])).toEqual({ status: 'ambiguous' });
+    const combined = (relation: 'AND' | 'OR', children: unknown[]) => ({
+      meta: { type: 'combined', relation, params: children, index: 'logs-*' },
+    });
+    expect(saved(query, [combined('AND', [servicePill('cart')])])).toEqual({
+      status: 'ambiguous',
+    });
+    expect(
+      saved(query, [combined('OR', [servicePill('cart'), { query: { match_none: {} } }])])
+    ).toEqual({ status: 'ambiguous' });
+    expect(
+      saved(query, [
+        {
+          meta: { key: 'service.name', params: { query: 'cart' } },
+          query: { term: { 'log.level': 'error' } },
+        },
+      ])
+    ).toEqual(resolved('gateway'));
+    expect(saved(query, [{ meta: { key: 'service.name', params: { query: 'cart' } } }])).toEqual(
+      resolved('gateway')
+    );
+  });
+});
+
 describe('odd input', () => {
   const params = { searchType: 'esqlQuery', esqlQuery: { esql: 'FROM logs-*' } };
 
