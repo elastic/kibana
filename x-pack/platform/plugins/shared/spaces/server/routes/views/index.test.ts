@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import { Type } from '@kbn/config-schema';
 import type {
   HttpResources,
   HttpResourcesRequestHandler,
@@ -21,6 +20,7 @@ import {
   uiSettingsServiceMock,
 } from '@kbn/core/server/mocks';
 import type { DeeplyMockedKeys } from '@kbn/utility-types-jest';
+import { z } from '@kbn/zod/v4';
 
 import type { ViewRouteDeps } from '.';
 import { initSpacesViewsRoutes } from '.';
@@ -96,15 +96,17 @@ describe('Enter Space view routes', () => {
   it('correctly defines route.', () => {
     expect(routeConfig.validate).toEqual({
       body: undefined,
-      query: expect.any(Type),
+      query: expect.any(z.ZodType),
       params: undefined,
     });
 
-    const queryValidator = (routeConfig.validate as any).query as Type<any>;
-    expect(queryValidator.validate({})).toEqual({});
-    expect(queryValidator.validate({ next: '/some-url', something: 'something' })).toEqual({
+    const queryValidator = (routeConfig.validate as any).query as z.ZodType;
+    expect(queryValidator.parse(undefined)).toBeUndefined();
+    expect(queryValidator.parse({})).toEqual({});
+    expect(queryValidator.parse({ next: '/some-url', something: 'something' })).toEqual({
       next: '/some-url',
     });
+    expect(() => queryValidator.parse({ next: 1 })).toThrow();
   });
 
   const testCase = (
