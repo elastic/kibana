@@ -7,8 +7,11 @@
 
 import {
   Parser,
+  isAssignment,
   isBinaryExpression,
   isColumn,
+  isFunctionExpression,
+  isIdentifier,
   isList,
   isLiteral,
   isOptionNode,
@@ -17,7 +20,7 @@ import {
   Walker,
 } from '@elastic/esql';
 import type { ESQLAstCommand, ESQLAstItem, ESQLAstQueryExpression } from '@elastic/esql/types';
-import { buildEsQuery } from '@kbn/es-query';
+import { buildEsQuery, nodeTypes } from '@kbn/es-query';
 import type { Filter, Query } from '@kbn/es-query';
 import type { Feature } from '@kbn/significant-events-schema';
 import { getServiceName, isServiceFeature } from '../../service_features';
@@ -70,6 +73,10 @@ const KEYWORD_SERVICE_FIELDS: ReadonlySet<string> = new Set([
   'resource.attributes.service.name',
   'resource.service.name',
 ]);
+const SERVICE_PATHS = [...SERVICE_FIELDS].flatMap((field) => {
+  const parts = field.split('.');
+  return parts.map((_, index) => parts.slice(0, index + 1).join('.'));
+});
 const SERVICE_TAG = /^service(?:\.name)?:(.+)$/;
 
 /**
@@ -123,7 +130,7 @@ const toArray = (value: unknown): unknown[] =>
   Array.isArray(value) ? value : value === undefined ? [] : [value];
 
 const serviceFieldOfColumn = (node: ESQLAstItem): string | undefined =>
-  !Array.isArray(node) && isColumn(node) && node.args.every(({ type }) => type === 'identifier')
+  !Array.isArray(node) && isColumn(node) && node.args.every(isIdentifier)
     ? node.parts.join('.')
     : undefined;
 
@@ -135,35 +142,99 @@ const isValue = (node: ESQLAstItem): boolean =>
 
 const mayTargetService = (field: string): boolean => {
   const unboosted = field.split('^', 1)[0];
-  const wildcard = unboosted.search(/[*?]/);
-  return wildcard === -1
-    ? SERVICE_FIELDS.has(unboosted)
-    : [...SERVICE_FIELDS].some((serviceField) =>
-        serviceField.startsWith(unboosted.slice(0, wildcard))
-      );
+  if (unboosted.includes('?')) return true;
+  if (!unboosted.includes('*')) return SERVICE_PATHS.includes(unboosted);
+  const pattern = nodeTypes.wildcard.buildNode(unboosted);
+  return SERVICE_PATHS.some((path) => nodeTypes.wildcard.test(pattern, path));
 };
 
-const isOpaqueEsql = (node: ESQLAstItem | ESQLAstCommand): boolean =>
+const functionName = ({ name }: { name: string }): string =>
+  (name.startsWith('`') && name.endsWith('`')
+    ? name.slice(1, -1).replaceAll('``', '`')
+    : name
+  ).toLowerCase();
+
+const SAFE_ESQL_FUNCTIONS: ReadonlySet<string> = new Set([
+  '=',
+  'as',
+  '==',
+  '!=',
+  ':',
+  'in',
+  'not in',
+  'like',
+  'not like',
+  'rlike',
+  'not rlike',
+  '<',
+  '<=',
+  '>',
+  '>=',
+  'and',
+  'or',
+  'not',
+  'is null',
+  'is not null',
+  '+',
+  '-',
+  '*',
+  '/',
+  '%',
+  'now',
+  'date_diff',
+  'date_trunc',
+  'to_datetime',
+  'count',
+  'count_distinct',
+  'avg',
+  'sum',
+  'min',
+  'max',
+  'first',
+  'last',
+  'values',
+  'where',
+  'case',
+  'coalesce',
+  'concat',
+  'mv_concat',
+  'mv_sort',
+  'replace',
+  'starts_with',
+  'length',
+  'to_lower',
+  'to_string',
+  'to_double',
+  'floor',
+  'round',
+]);
+
+const isCountAll = (root: ESQLAstItem | ESQLAstCommand, column: ESQLAstItem): boolean => {
+  if (!isColumn(column) || column.parts.length !== 1 || column.parts[0] !== '*') return false;
+  const parent = Walker.parent(root, column);
+  return (
+    parent?.type === 'function' &&
+    functionName(parent) === 'count' &&
+    parent.args.length === 1 &&
+    parent.args[0] === column
+  );
+};
+
+const isServiceFreeEsql = (node: ESQLAstItem | ESQLAstCommand): boolean =>
   Walker.find(
     node,
     (part) =>
       part.type === 'unknown' ||
-      (part.type === 'function' && ['kql', 'qstr'].includes(part.name.toLowerCase()))
-  ) !== undefined;
+      ('dialect' in part && part.dialect === 'promql') ||
+      (part.type === 'function' && !SAFE_ESQL_FUNCTIONS.has(functionName(part))) ||
+      (isColumn(part) &&
+        !isCountAll(node, part) &&
+        (serviceFieldOfColumn(part) === undefined ||
+          mayTargetService(serviceFieldOfColumn(part) ?? '')))
+  ) === undefined;
 
-const isUnrelatedEsql = (node: ESQLAstItem): boolean => {
-  const columns = Walker.findAll(node, isColumn);
-  return (
-    columns.length > 0 &&
-    columns.every(
-      (column) =>
-        isColumn(column) &&
-        column.args.every(({ type }) => type === 'identifier') &&
-        !mayTargetService(column.parts.join('.'))
-    ) &&
-    !isOpaqueEsql(node)
-  );
-};
+const isUnrelatedEsql = (node: ESQLAstItem): boolean =>
+  Walker.findAll(node, isColumn).length > 0 && isServiceFreeEsql(node);
 
 const ESQL_COMPARISONS = new Set([
   '==',
@@ -189,7 +260,7 @@ const readEsqlExpression = (node: ESQLAstItem): QueryEvidence => {
   if (Array.isArray(node) || !isBinaryExpression(node))
     return isUnrelatedEsql(node) ? noService : unread;
   const [left, right] = node.args;
-  const operator = node.name.toLowerCase();
+  const operator = functionName(node);
 
   if (operator === 'and' || operator === 'or') {
     const clauses = [readEsqlExpression(left), readEsqlExpression(right)];
@@ -219,8 +290,6 @@ const readEsqlExpression = (node: ESQLAstItem): QueryEvidence => {
   return unread;
 };
 
-const isServiceColumn = (node: unknown): boolean => isColumn(node) && SERVICE_FIELDS.has(node.name);
-
 const parseEsql = (esql: unknown): ESQLAstQueryExpression | undefined => {
   if (typeof esql !== 'string') return undefined;
   const { root, errors } = Parser.parse(esql);
@@ -234,36 +303,17 @@ const readsIndicesDirectly = ({ header = [], commands: [from] }: ESQLAstQueryExp
   ['from', 'ts'].includes(from.name.toLowerCase()) &&
   from.args.every((arg) => isSource(arg) || isOptionNode(arg));
 
-const mentionsService = (node: ESQLAstItem | ESQLAstCommand): boolean =>
-  Walker.find(node, (part) => isColumn(part) && mayTargetService(part.parts.join('.'))) !==
-  undefined;
-
 /** A plain `BY` column is an output reference. Any other use of a service field may restrict it. */
 const statsMayRestrictService = (command: ESQLAstCommand): boolean =>
-  isOpaqueEsql(command) ||
   command.args.some((arg) => {
     if (isOptionNode(arg) && arg.name === 'by') {
-      return arg.args.some((group) => !isColumn(group) && mentionsService(group));
+      return arg.args.some(
+        (group) =>
+          (isColumn(group) && serviceFieldOfColumn(group) === undefined) ||
+          (!isColumn(group) && !isServiceFreeEsql(group))
+      );
     }
-    return (
-      Walker.find(
-        arg,
-        (node) =>
-          isColumn(node) &&
-          mayTargetService(node.parts.join('.')) &&
-          // `COUNT(*)` reads no field.
-          !(
-            node.parts.length === 1 &&
-            node.parts[0] === '*' &&
-            Walker.parent(command, node)?.name.toLowerCase() === 'count'
-          )
-      ) !== undefined ||
-      Walker.find(
-        arg,
-        (node) =>
-          isBinaryExpression(node) && node.name === 'where' && !isUnrelatedEsql(node.args[1])
-      ) !== undefined
-    );
+    return !isServiceFreeEsql(arg);
   });
 
 /**
@@ -283,18 +333,22 @@ const readEsql = (esql: unknown): QueryStatement => {
       const evidence = allQueries(command.args.map(readEsqlExpression));
       clauses.push(canReadWhere || evidence.names.length === 0 ? evidence : unread);
     } else if (['keep', 'drop', 'sort', 'limit'].includes(name)) {
-      if (Walker.find(command, (node) => node.type === 'function') !== undefined) {
+      if (
+        Walker.find(
+          command,
+          (node) =>
+            node.type === 'unknown' ||
+            (node.type === 'function' &&
+              ('dialect' in node || !isFunctionExpression(node) || !isServiceFreeEsql(node)))
+        ) !== undefined
+      ) {
         clauses.push(unread);
       }
       canReadWhere = false;
-    } else if (name === 'stats') {
+    } else if (name === 'stats' || name === 'inline stats') {
       if (statsMayRestrictService(command)) clauses.push(unread);
       canReadWhere = false;
-    } else if (
-      ['eval', 'inline stats', 'rename'].includes(name) &&
-      !isOpaqueEsql(command) &&
-      !mentionsService(command)
-    ) {
+    } else if (['eval', 'rename'].includes(name) && isServiceFreeEsql(command)) {
       canReadWhere = false;
     } else {
       clauses.push(unread);
@@ -316,7 +370,7 @@ const KEEPS_COLUMN_MEANING: ReadonlySet<string> = new Set([
 
 /** `service.name = ...` anywhere, such as `STATS service.name = VALUES(host.name)`. */
 const isServiceAssignment = (node: unknown): boolean =>
-  isBinaryExpression(node) && node.name === '=' && isServiceColumn(node.args[0]);
+  isAssignment(node) && SERVICE_FIELDS.has(serviceFieldOfColumn(node.args[0]) ?? '');
 
 /** Whether the service column of an ES|QL rule's result still holds the original service field. */
 const keepsEsqlServiceField = (esql: unknown): boolean => {
@@ -351,9 +405,32 @@ const readDslLeaf = (clause: unknown, exact: boolean): QueryEvidence => {
 const readFieldList = (fields: unknown): QueryEvidence =>
   Array.isArray(fields) &&
   fields.length > 0 &&
-  fields.every((field) => typeof field === 'string' && !mayTargetService(field))
+  fields.every(
+    (field) => typeof field === 'string' && field !== '_exists_' && !mayTargetService(field)
+  )
     ? noService
     : unread;
+
+const SAFE_QUERY_STRING_OPTIONS: ReadonlySet<string> = new Set([
+  'query',
+  'fields',
+  'default_field',
+  'boost',
+  'analyzer',
+  'default_operator',
+  'lenient',
+  'allow_leading_wildcard',
+  'analyze_wildcard',
+]);
+const SAFE_MULTI_MATCH_OPTIONS: ReadonlySet<string> = new Set([
+  'query',
+  'fields',
+  'type',
+  'boost',
+  'analyzer',
+  'operator',
+  'lenient',
+]);
 
 /**
  * Reads what a matching document must satisfy. A clause it cannot classify is unread, never
@@ -375,8 +452,13 @@ const readDsl = (query: unknown): QueryEvidence => {
     const shouldClauses = toArray(should);
     if (shouldClauses.length > 0) {
       const minimum = minimumShouldMatch ?? (required.length === 0 ? 1 : 0);
-      if (minimum === 1 || minimum === '1') required.push(alternative(shouldClauses.map(readDsl)));
-      else if (minimum !== 0 && minimum !== '0') required.push(unread);
+      if (
+        minimum === 1 ||
+        minimum === '1' ||
+        (required.length === 0 && (minimum === 0 || minimum === '0'))
+      ) {
+        required.push(alternative(shouldClauses.map(readDsl)));
+      } else if (minimum !== 0 && minimum !== '0') required.push(unread);
     }
     const exclusions = toArray(mustNot).map(readDsl);
     if (exclusions.some(({ names, unread: unclassified }) => unclassified || names.length > 0)) {
@@ -410,14 +492,20 @@ const readDsl = (query: unknown): QueryEvidence => {
     if (
       typeof text !== 'string' ||
       text.includes(':') ||
-      (typeof defaultField === 'string' && mayTargetService(defaultField))
+      Object.keys(query.query_string).some((key) => !SAFE_QUERY_STRING_OPTIONS.has(key)) ||
+      (typeof defaultField === 'string' &&
+        (defaultField === '_exists_' || mayTargetService(defaultField)))
     )
       return unread;
     return fields === undefined
       ? readFieldList(defaultField === undefined ? [] : [defaultField])
       : readFieldList(fields);
   }
-  if (isRecord(query.multi_match)) return readFieldList(query.multi_match.fields);
+  if (isRecord(query.multi_match)) {
+    return Object.keys(query.multi_match).every((key) => SAFE_MULTI_MATCH_OPTIONS.has(key))
+      ? readFieldList(query.multi_match.fields)
+      : unread;
+  }
   if (isRecord(query.ids) || isRecord(query.match_all) || isRecord(query.match_none)) {
     return noService;
   }
