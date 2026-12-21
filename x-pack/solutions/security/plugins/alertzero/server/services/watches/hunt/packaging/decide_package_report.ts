@@ -37,6 +37,7 @@ import type {
   DecidePackageReportResult,
   Subject,
   SubjectKind,
+  UnconfirmedFinding,
   UnconfirmedMatch,
   UnresolvedMintPayload,
 } from './types';
@@ -411,26 +412,33 @@ export const buildMatchReviewProposal = ({
 export const collectUnconfirmedMatches = ({
   behaviors = [],
   corroboratedTechniques = [],
-  findingHosts,
+  findings,
 }: {
   behaviors?: PackageReportBehavior[];
   corroboratedTechniques?: string[];
-  /** Hosts each "Needs review" finding names, by technique. */
-  findingHosts: Record<string, string[]>;
+  /** What each unconfirmed finding names, by technique. */
+  findings: Record<string, UnconfirmedFinding>;
 }): UnconfirmedMatch[] =>
-  behaviors.flatMap(({ technique_id: techniqueId, technique_name: techniqueName, execution }) =>
-    execution && isUnlinkedExecution(execution) && !corroboratedTechniques.includes(techniqueId)
-      ? [
-          {
-            techniqueId,
-            ...(techniqueName ? { techniqueName } : {}),
-            rowCount: execution.row_count,
-            rowLimitReached: execution.row_limit_reached === true,
-            ...(findingHosts[techniqueId] ? { hosts: findingHosts[techniqueId] } : {}),
-          },
-        ]
-      : []
-  );
+  behaviors.flatMap(({ technique_id: techniqueId, technique_name: techniqueName, execution }) => {
+    if (
+      !execution ||
+      !isUnlinkedExecution(execution) ||
+      corroboratedTechniques.includes(techniqueId)
+    ) {
+      return [];
+    }
+    const finding = findings[techniqueId];
+    return [
+      {
+        techniqueId,
+        ...(techniqueName ? { techniqueName } : {}),
+        rowCount: execution.row_count,
+        rowLimitReached: execution.row_limit_reached === true,
+        ...(finding ? { hosts: finding.hosts } : {}),
+        ...(finding?.suspectedSeverity ? { suspectedSeverity: finding.suspectedSeverity } : {}),
+      },
+    ];
+  });
 
 /**
  * What packaging does with a run's matches:

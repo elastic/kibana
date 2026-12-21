@@ -294,6 +294,9 @@ const MAX_MATCH_HOSTS = 5;
 const UNCONFIRMED_MATCH_WHY =
   "Each query below matched rows that nothing ties to this report: it filters on no indicator the report names, and no row is on a host or user where IOC Hunt matched one. The hunt cannot tell from the rows alone whether they are this report's activity.";
 
+const SUSPECTED_HIT_WHY =
+  'A Suspected hit is a match whose every row a model read as an attack. Nothing ties the rows to this report, so it is not confirmed.';
+
 const describeMatchRows = ({ rowCount, rowLimitReached }: UnconfirmedMatch): string =>
   `${rowLimitReached ? 'at least ' : ''}${pluralize(rowCount, 'row')}`;
 
@@ -306,10 +309,14 @@ const describeMatchHosts = ({ hosts = [] }: UnconfirmedMatch): string => {
   return ` on ${named}${rest > 0 ? ` and ${pluralize(rest, 'more host')}` : ''}`;
 };
 
+/** The outcome and severity only: the model's reason never reaches a Proposal. */
+const describeMatchOutcome = ({ suspectedSeverity }: UnconfirmedMatch): string =>
+  suspectedSeverity ? `Suspected hit, ${suspectedSeverity}` : 'Needs review';
+
 const describeMatch = (match: UnconfirmedMatch): string =>
-  `- ${techniqueLabel(match.techniqueId, match.techniqueName)}: Needs review, ${describeMatchRows(
+  `- ${techniqueLabel(match.techniqueId, match.techniqueName)}: ${describeMatchOutcome(
     match
-  )}${describeMatchHosts(match)}.`;
+  )}, ${describeMatchRows(match)}${describeMatchHosts(match)}.`;
 
 /** The review recommendation's body: one Why line, then one line per match, cut to whole lines with a count. */
 export const buildMatchReviewComment = (matches: UnconfirmedMatch[]): string => {
@@ -318,6 +325,9 @@ export const buildMatchReviewComment = (matches: UnconfirmedMatch[]): string => 
     '',
     '**Why**',
     `- ${UNCONFIRMED_MATCH_WHY}`,
+    ...(matches.some(({ suspectedSeverity }) => suspectedSeverity)
+      ? [`- ${SUSPECTED_HIT_WHY}`]
+      : []),
     '',
     '**Matches**',
   ];

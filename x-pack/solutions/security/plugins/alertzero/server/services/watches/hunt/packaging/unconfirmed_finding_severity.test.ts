@@ -15,7 +15,7 @@ import {
 import { MATCH_HOST, MATCH_TECHNIQUE_ID, matchRunResult } from '../common/match_run_shapes.fixture';
 import { buildSseData, buildUnconfirmedSseData, type SseEntry } from '../common/sse_mapper';
 import { decidePackageReport } from './decide_package_report';
-import { readCurrentRunState, readUnconfirmedFindingHosts } from './read_current_run_state';
+import { readCurrentRunState, readUnconfirmedFindings } from './read_current_run_state';
 import type { ProcessSelector } from './types';
 
 const REPORT_ID = 'rpt-severity-1';
@@ -133,14 +133,14 @@ const mintedDefendActions = async (attachments: VersionedAttachment[]): Promise<
 describe('packaging beside an unconfirmed finding at critical that carries an outcome', () => {
   const withSuspected = () => [confirmedAt('medium'), suspectedAtCritical()];
 
-  it('still reads the unconfirmed finding, by its technique and hosts', () => {
+  it('still reads the unconfirmed finding, by its technique, hosts and outcome', () => {
     expect(
-      readUnconfirmedFindingHosts({
+      readUnconfirmedFindings({
         attachments: withSuspected(),
         reportId: REPORT_ID,
         runId: run.run_id,
       })
-    ).toEqual({ [MATCH_TECHNIQUE_ID]: [MATCH_HOST] });
+    ).toEqual({ [MATCH_TECHNIQUE_ID]: { hosts: [MATCH_HOST], suspectedSeverity: 'critical' } });
   });
 
   it('builds the run state from the confirmed finding alone, at its medium severity', async () => {

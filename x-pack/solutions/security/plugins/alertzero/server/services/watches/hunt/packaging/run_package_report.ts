@@ -47,7 +47,7 @@ import { deriveCleanCoverageSubjects } from './derive_clean_coverage_subjects';
 import { deriveCoverageSubjects } from './derive_coverage_subjects';
 import type { EsReportContextClient } from './load_report_hunt_context';
 import { loadReportHuntContext } from './load_report_hunt_context';
-import { readCurrentRunState, readUnconfirmedFindingHosts } from './read_current_run_state';
+import { readCurrentRunState, readUnconfirmedFindings } from './read_current_run_state';
 import type { RehydrateProcessSelectors } from './rehydrate_process_selectors';
 import type {
   CoordinatorInputs,
@@ -371,15 +371,15 @@ export const runPackageReport = async ({
   });
   const confirmedFindingsShort =
     state !== undefined && expectedSseCount !== undefined && state.sseCount < expectedSseCount;
-  const findingHosts = readUnconfirmedFindingHosts({ attachments, reportId, runId });
+  const unconfirmedFindings = readUnconfirmedFindings({ attachments, reportId, runId });
   const matches = collectUnconfirmedMatches({
     behaviors: coordinator.behaviors,
     corroboratedTechniques: state?.corroboratedTechniques,
-    findingHosts,
+    findings: unconfirmedFindings,
   });
   // `attach_unconfirmed_sse` continues on failure, so a Needs review finding can be missing
   // while the coordinator still lists its match.
-  const attachedUnconfirmedCount = Object.keys(findingHosts).length;
+  const attachedUnconfirmedCount = Object.keys(unconfirmedFindings).length;
   const reviewFindingsMissing = matches.length > attachedUnconfirmedCount;
   const matchHandling = decideMatchHandling({
     huntStatus,
