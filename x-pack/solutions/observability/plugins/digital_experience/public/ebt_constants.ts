@@ -72,6 +72,7 @@ export const DIGITAL_EXPERIENCE_EBT_ACTIONS = {
   SAVE_AS_DASHBOARD: 'saveAsDashboard',
   /** The user opens a session's details. */
   VIEW_SESSION: 'viewSession',
+  COPY_TRACE_ID: 'copyTraceId',
   COPY_ERROR_LINK: 'copyErrorLink',
   SELECT_TAB: 'selectTab',
   PLAY_REPLAY: 'playReplay',
@@ -142,6 +143,8 @@ export const DIGITAL_EXPERIENCE_EBT_ACTIONS = {
   CREATE_SLO: 'createSlo',
   /** The user takes the SLO of a template on to the SLO plugin's editor, before creating it. */
   OPEN_SLO_EDITOR: 'openSloEditor',
+  /** The user picks a step of a funnel, or what it lost, to see the sessions behind it. */
+  SELECT_FUNNEL_STEP: 'selectFunnelStep',
   /** The user picks a place in a journey, e.g. a page, to see the sessions that went through it. */
   SELECT_JOURNEY_NODE: 'selectJourneyNode',
   /** The user zooms a journey in or out, or fits all of it in view. */
@@ -163,8 +166,14 @@ export const DIGITAL_EXPERIENCE_EBT_ACTIONS = {
 
 /** Elements that more than one page shows. */
 export const DIGITAL_EXPERIENCE_EBT_ELEMENTS = {
+  TRACE_ID: 'traceId',
+  OPEN_TRACE_IN_APM: 'openTraceInApm',
   ENVIRONMENT_FILTER: 'environmentFilter',
   INSTRUMENTATION_DOCS_LINK: 'instrumentationDocsLink',
+  /** The bar of a step of a funnel chart. */
+  FUNNEL_STEP: 'funnelStep',
+  /** What a step of a funnel chart lost since the step before it. */
+  FUNNEL_DROPOFF: 'funnelDropoff',
   /** A card of a journey chart. */
   JOURNEY_NODE: 'journeyNode',
   JOURNEY_ZOOM_IN: 'journeyZoomIn',
