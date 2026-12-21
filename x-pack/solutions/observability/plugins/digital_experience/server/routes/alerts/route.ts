@@ -309,6 +309,7 @@ export const alertsRouteRepository = {
         query: z
           .object({
             serviceName: serviceNameParam().optional(),
+            episodeId: entityIdSchema.optional(),
           })
           .optional(),
       })
@@ -328,6 +329,7 @@ export const alertsRouteRepository = {
         globalUiSettings: uiSettings.globalClient,
         logger,
         serviceName: params?.query?.serviceName,
+        episodeId: params?.query?.episodeId,
       });
     },
   }),

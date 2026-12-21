@@ -641,4 +641,31 @@ describe('alerts_service', () => {
       })
     ).resolves.toEqual({ available: true, alerts: [], countsByServiceName: {} });
   });
+
+  it('reads one episode of any status and age when an episode id is given', async () => {
+    const findRules = jest.fn().mockResolvedValue({
+      items: [makeRuleResponse('rule-shop')],
+      total: 1,
+      page: 1,
+      per_page: 100,
+    });
+    const esClient = elasticsearchServiceMock.createElasticsearchClient();
+    esClient.esql.query.mockResponse({ columns: [], values: [] });
+
+    await listActiveAlerts({
+      services: makeServices({ findRules }),
+      esClient,
+      request: makeRequest(),
+      globalUiSettings: makeGlobalUiSettings(),
+      logger: loggingSystemMock.createLogger(),
+      episodeId: 'ep-9',
+    });
+
+    const [{ query, filter }] = esClient.esql.query.mock.calls[0] as unknown as [
+      { query: string; filter?: unknown },
+    ];
+    expect(query).toContain('alert.id == "ep-9"');
+    expect(query).not.toContain('alert_status IN');
+    expect(filter).toBeUndefined();
+  });
 });

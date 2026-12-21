@@ -567,7 +567,8 @@ export const getAlertHistory = async ({
 
 /**
  * Lists currently active Universal Alerting episodes for Digital Experience rules, enriched with
- * locator link-back URLs and up to 5 sample sessions (with replay links when replays exist).
+ * locator link-back URLs and up to 5 sample sessions (with replay links when replays exist). With
+ * `episodeId` it returns that one episode instead, whatever its status, for the alert details.
  */
 export const listActiveAlerts = async ({
   services,
@@ -576,6 +577,7 @@ export const listActiveAlerts = async ({
   globalUiSettings,
   logger,
   serviceName,
+  episodeId: onlyEpisodeId,
 }: {
   services: AlertsServices;
   esClient: ElasticsearchClient;
@@ -583,6 +585,7 @@ export const listActiveAlerts = async ({
   globalUiSettings: GlobalUiSettingsReader;
   logger: Logger;
   serviceName?: string;
+  episodeId?: string;
 }): Promise<ActiveAlertsResponse> => {
   if (!services.alertingVTwo || !(await isAlertingV2Available(services, globalUiSettings))) {
     return { available: false, alerts: [], countsByServiceName: {} };
@@ -613,7 +616,9 @@ export const listActiveAlerts = async ({
     `FROM ${ALERT_EVENTS_DATA_STREAM} METADATA _source`,
     `| WHERE type == "alert" AND space_id == ${escapeStringValue(
       spaceId
-    )} AND rule.id IN (${ruleIdsList}) AND alert.status IS NOT NULL`,
+    )} AND rule.id IN (${ruleIdsList}) AND alert.status IS NOT NULL${
+      onlyEpisodeId ? ` AND alert.id == ${escapeStringValue(onlyEpisodeId)}` : ''
+    }`,
     `| EVAL data_json = JSON_EXTRACT(_source, "$.data")`,
     `| DROP _source`,
     `| STATS
@@ -624,16 +629,23 @@ export const listActiveAlerts = async ({
         reason = LAST(reason, @timestamp),
         data_json = LAST(data_json, @timestamp) WHERE status == "breached" AND data_json IS NOT NULL AND data_json != "{}"
       BY rule_id = rule.id, group_hash, alert_id = alert.id`,
-    `| WHERE alert_status IN ("pending", "active", "recovering")`,
+    ...(onlyEpisodeId ? [] : [`| WHERE alert_status IN ("pending", "active", "recovering")`]),
     `| SORT last_timestamp DESC`,
     `| LIMIT ${ACTIVE_ALERTS_LIMIT}`,
   ].join('\n');
 
   let eventRows: Array<Record<string, unknown>> = [];
   try {
+    // An episode can be any age, and its id already narrows the events.
     const response = await esClient.esql.query({
       query,
-      filter: { range: { '@timestamp': { gte: new Date(Date.now() - windowMs).toISOString() } } },
+      ...(onlyEpisodeId
+        ? {}
+        : {
+            filter: {
+              range: { '@timestamp': { gte: new Date(Date.now() - windowMs).toISOString() } },
+            },
+          }),
     });
     eventRows = esqlRows(response);
   } catch (error) {

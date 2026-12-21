@@ -20,6 +20,7 @@ import { DIGITAL_EXPERIENCE_ENABLED_FLAG } from '../common/feature_flags';
 import { DigitalExperienceLocatorDefinition } from '../common/locator';
 import { hasDigitalExperienceAccess } from './capabilities';
 import { APPLICATIONS_LABEL, DIGITAL_EXPERIENCE_LABEL } from './labels';
+import { createEpisodeDetailsExtension } from './pages/alerts/episode_details_extension';
 import type { DigitalExperienceSetupDeps, DigitalExperienceStartDeps } from './types';
 
 export class DigitalExperiencePlugin implements Plugin<
@@ -35,6 +36,9 @@ export class DigitalExperiencePlugin implements Plugin<
   public setup(core: CoreSetup<DigitalExperienceStartDeps>, plugins: DigitalExperienceSetupDeps) {
     // Also registered on the server, which creates the short URLs that name it.
     plugins.share.url.locators.create(new DigitalExperienceLocatorDefinition());
+
+    // Lets the details of an alert from one of our rules link back to the view it is about.
+    plugins.alertingVTwo?.registerEpisodeDetailsExtension(createEpisodeDetailsExtension(core.http));
 
     // The loader keeps the step, and zod with it, out of the plugin's main bundle.
     plugins.workflowsExtensions?.registerStepDefinition(() =>

@@ -9,14 +9,12 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   EuiBadge,
   EuiBasicTable,
-  EuiButton,
   EuiButtonEmpty,
   EuiButtonIcon,
   EuiConfirmModal,
   EuiEmptyPrompt,
   EuiFlexGroup,
   EuiFlexItem,
-  EuiHealth,
   EuiLink,
   EuiPanel,
   EuiSpacer,
@@ -27,34 +25,17 @@ import {
 } from '@elastic/eui';
 import type { EuiBasicTableColumn } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import { FormattedRelative } from '@kbn/i18n-react';
-import type { ActiveAlertSummary, AlertRuleSummary } from '../../../common/types/alerts';
+import type { AlertRuleSummary } from '../../../common/types/alerts';
 import type { MobilePlatform } from '../../../common/types/applications';
 import { LoadErrorPrompt } from '../../components/load_error_prompt';
 import { useApiClient } from '../../hooks/use_api_client';
 import { useEnvironment } from '../../hooks/use_environment';
-import { useFormatters } from '../../hooks/use_formatters';
-import {
-  useAlertingEpisodeHrefOf,
-  useAlertingRuleHrefOf,
-} from '../../hooks/use_alerting_rule_href';
+import { useAlertingRuleHrefOf } from '../../hooks/use_alerting_rule_href';
 import { useKibanaServices } from '../../hooks/use_kibana_services';
-import { ALERT_TEMPLATE_LABELS, formatAlertValue } from './alert_template_meta';
+import { ALERT_TEMPLATE_LABELS } from './alert_template_meta';
 import { useCreateAlert } from './create_alert_context';
+import { EmbeddedAlerts } from './embedded_alerts';
 import { IncompleteRuleList, RecommendedAlerts } from './recommended_alerts';
-
-const formatSessionId = (sessionId: string): string =>
-  sessionId.length <= 16 ? sessionId : `${sessionId.slice(0, 8)}…${sessionId.slice(-4)}`;
-
-const episodeStatusColor = (status: string): 'danger' | 'warning' | 'subdued' => {
-  if (status === 'active') {
-    return 'danger';
-  }
-  if (status === 'pending' || status === 'recovering') {
-    return 'warning';
-  }
-  return 'subdued';
-};
 
 /**
  * Application Alerts tab: shows active Universal Alerting episodes (with link-back views and up to
@@ -70,15 +51,13 @@ export function AlertsTab({
   platforms?: readonly MobilePlatform[];
 }) {
   const apiClient = useApiClient();
-  const { http, notifications } = useKibanaServices();
+  const { alertingVTwo, notifications } = useKibanaServices();
   const { environment } = useEnvironment();
-  const { formatDate } = useFormatters();
   const { available, canReadRules, canManageRules, canReadAlerts, isStatusLoading, rulesRevision } =
     useCreateAlert();
 
   const [rules, setRules] = useState<AlertRuleSummary[]>([]);
   const [rulesTruncated, setRulesTruncated] = useState(false);
-  const [activeAlerts, setActiveAlerts] = useState<ActiveAlertSummary[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<Error | null>(null);
   const [togglingRuleId, setTogglingRuleId] = useState<string | null>(null);
@@ -90,22 +69,13 @@ export function AlertsTab({
       setIsLoading(true);
       setError(null);
       try {
-        const [rulesResponse, activeResponse] = await Promise.all([
-          apiClient.fetch('GET /internal/digital_experience/alerts', {
-            params: { query: { serviceName } },
-            signal,
-          }),
-          canReadAlerts
-            ? apiClient.fetch('GET /internal/digital_experience/alerts/active', {
-                params: { query: { serviceName } },
-                signal,
-              })
-            : undefined,
-        ]);
+        const rulesResponse = await apiClient.fetch('GET /internal/digital_experience/alerts', {
+          params: { query: { serviceName } },
+          signal,
+        });
         if (!signal?.aborted) {
           setRules(rulesResponse.rules);
           setRulesTruncated(Boolean(rulesResponse.truncated));
-          setActiveAlerts(activeResponse?.alerts ?? []);
         }
       } catch (err: unknown) {
         if (!signal?.aborted) {
@@ -117,7 +87,7 @@ export function AlertsTab({
         }
       }
     },
-    [apiClient, canReadAlerts, serviceName]
+    [apiClient, serviceName]
   );
 
   useEffect(() => {
@@ -168,7 +138,6 @@ export function AlertsTab({
         params: { path: { ruleId: deletingRule.id } },
       });
       setRules((current) => current.filter((item) => item.id !== deletingRule.id));
-      setActiveAlerts((current) => current.filter((item) => item.ruleId !== deletingRule.id));
       notifications.toasts.addSuccess({
         title: i18n.translate('xpack.digitalExperience.alerts.tab.deleteSuccess', {
           defaultMessage: 'Alert rule deleted',
@@ -188,13 +157,7 @@ export function AlertsTab({
   }, [apiClient, deletingRule, notifications.toasts]);
 
   const ruleHrefOf = useAlertingRuleHrefOf();
-  const episodeHrefOf = useAlertingEpisodeHrefOf();
-
-  // Server-generated alert/session URLs already carry `/s/{spaceId}` when in a non-default space.
-  const prependServerBasePath = useCallback(
-    (path: string) => `${http.basePath.serverBasePath}${path}`,
-    [http.basePath]
-  );
+  const ruleIds = useMemo(() => rules.map(({ id }) => id), [rules]);
 
   const ruleColumns = useMemo<Array<EuiBasicTableColumn<AlertRuleSummary>>>(
     () => [
@@ -424,189 +387,41 @@ export function AlertsTab({
 
       <EuiSpacer size="m" />
 
-      <EuiPanel hasBorder paddingSize="m" data-test-subj="digitalExperienceActiveAlertsPanel">
-        <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
-          <EuiFlexItem grow={false}>
-            <EuiTitle size="xs">
-              <h3>
-                {i18n.translate('xpack.digitalExperience.alerts.tab.activeTitle', {
-                  defaultMessage: 'Active alerts',
-                })}
-              </h3>
-            </EuiTitle>
-          </EuiFlexItem>
-          <EuiFlexItem grow={false}>
-            <EuiBadge
-              color={activeAlerts.length > 0 ? 'danger' : 'hollow'}
-              data-test-subj="digitalExperienceActiveAlertsCount"
-            >
-              {activeAlerts.length}
-            </EuiBadge>
-          </EuiFlexItem>
-        </EuiFlexGroup>
-        <EuiSpacer size="s" />
-
+      <div data-test-subj="digitalExperienceActiveAlertsPanel">
         {!canReadAlerts ? (
-          <EuiText
-            size="s"
-            color="subdued"
-            data-test-subj="digitalExperienceActiveAlertsNoPrivileges"
-          >
-            <p>
-              {i18n.translate('xpack.digitalExperience.alerts.tab.activeNoPrivileges', {
-                defaultMessage:
-                  'Viewing active alerts requires the Universal Alerting Alerts Read privilege.',
-              })}
-            </p>
-          </EuiText>
-        ) : activeAlerts.length === 0 ? (
-          <EuiText size="s" color="subdued">
-            <p>
-              {isLoading
-                ? i18n.translate('xpack.digitalExperience.alerts.tab.activeLoading', {
-                    defaultMessage: 'Checking active alerts…',
-                  })
-                : i18n.translate('xpack.digitalExperience.alerts.tab.activeEmpty', {
-                    defaultMessage: 'No active alerts for {serviceName}.',
-                    values: { serviceName },
-                  })}
-            </p>
-          </EuiText>
+          <EuiPanel hasBorder paddingSize="m">
+            <EuiText
+              size="s"
+              color="subdued"
+              data-test-subj="digitalExperienceActiveAlertsNoPrivileges"
+            >
+              <p>
+                {i18n.translate('xpack.digitalExperience.alerts.tab.activeNoPrivileges', {
+                  defaultMessage:
+                    'Viewing alerts requires the Universal Alerting Alerts Read privilege.',
+                })}
+              </p>
+            </EuiText>
+          </EuiPanel>
+        ) : rules.length === 0 ? (
+          <EuiPanel hasBorder paddingSize="m">
+            <EuiText size="s" color="subdued">
+              <p>
+                {isLoading
+                  ? i18n.translate('xpack.digitalExperience.alerts.tab.activeLoading', {
+                      defaultMessage: 'Checking alerts…',
+                    })
+                  : i18n.translate('xpack.digitalExperience.alerts.tab.activeEmpty', {
+                      defaultMessage: 'No alerts for {serviceName}.',
+                      values: { serviceName },
+                    })}
+              </p>
+            </EuiText>
+          </EuiPanel>
         ) : (
-          <EuiFlexGroup direction="column" gutterSize="s">
-            {activeAlerts.map((alert) => {
-              const groupEntries = Object.entries(alert.groupValues);
-              return (
-                <EuiFlexItem key={alert.id}>
-                  <EuiPanel
-                    hasBorder
-                    paddingSize="s"
-                    color="subdued"
-                    data-test-subj="digitalExperienceActiveAlertItem"
-                  >
-                    <EuiFlexGroup
-                      alignItems="center"
-                      justifyContent="spaceBetween"
-                      gutterSize="s"
-                      wrap
-                    >
-                      <EuiFlexItem>
-                        <EuiFlexGroup alignItems="center" gutterSize="s" wrap responsive={false}>
-                          <EuiFlexItem grow={false}>
-                            <EuiHealth color={episodeStatusColor(alert.episodeStatus)}>
-                              {alert.episodeStatus}
-                            </EuiHealth>
-                          </EuiFlexItem>
-                          <EuiFlexItem grow={false}>
-                            <EuiLink
-                              data-test-subj="digitalExperienceAlertsTabLink"
-                              href={episodeHrefOf(alert.episodeId)}
-                              target="_blank"
-                            >
-                              <strong>{alert.ruleName}</strong>
-                            </EuiLink>
-                          </EuiFlexItem>
-                          {alert.value !== null && (
-                            <EuiFlexItem grow={false}>
-                              <EuiBadge color="danger">
-                                {formatAlertValue({
-                                  templateId: alert.templateId,
-                                  value: alert.value,
-                                })}
-                                {alert.threshold !== null
-                                  ? ` / ${formatAlertValue({
-                                      templateId: alert.templateId,
-                                      value: alert.threshold,
-                                    })}`
-                                  : ''}
-                              </EuiBadge>
-                            </EuiFlexItem>
-                          )}
-                          {groupEntries.map(([key, value]) => (
-                            <EuiFlexItem key={key} grow={false}>
-                              <EuiBadge color="hollow">
-                                {key}: {value}
-                              </EuiBadge>
-                            </EuiFlexItem>
-                          ))}
-                        </EuiFlexGroup>
-                      </EuiFlexItem>
-                      <EuiFlexItem grow={false}>
-                        <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
-                          <EuiFlexItem grow={false}>
-                            <EuiToolTip content={formatDate(alert.timestamp)}>
-                              <EuiText size="xs" color="subdued" tabIndex={0}>
-                                <FormattedRelative value={alert.timestamp} />
-                              </EuiText>
-                            </EuiToolTip>
-                          </EuiFlexItem>
-                          <EuiFlexItem grow={false}>
-                            <EuiButton
-                              size="s"
-                              iconType="external"
-                              href={prependServerBasePath(alert.viewUrl)}
-                              data-test-subj="digitalExperienceActiveAlertOpenView"
-                            >
-                              {i18n.translate('xpack.digitalExperience.alerts.tab.openView', {
-                                defaultMessage: 'Open view',
-                              })}
-                            </EuiButton>
-                          </EuiFlexItem>
-                        </EuiFlexGroup>
-                      </EuiFlexItem>
-                    </EuiFlexGroup>
-
-                    {alert.sampleSessions.length > 0 && (
-                      <>
-                        <EuiSpacer size="xs" />
-                        <EuiFlexGroup alignItems="center" gutterSize="m" wrap responsive={false}>
-                          <EuiFlexItem grow={false}>
-                            <EuiText size="xs" color="subdued">
-                              {i18n.translate(
-                                'xpack.digitalExperience.alerts.tab.sampleSessionsLabel',
-                                { defaultMessage: 'Sample sessions:' }
-                              )}
-                            </EuiText>
-                          </EuiFlexItem>
-                          {alert.sampleSessions.map((sample) => (
-                            <EuiFlexItem key={sample.sessionId} grow={false}>
-                              <EuiFlexGroup alignItems="center" gutterSize="xs" responsive={false}>
-                                <EuiFlexItem grow={false}>
-                                  <EuiLink
-                                    href={prependServerBasePath(sample.sessionUrl)}
-                                    title={sample.sessionId}
-                                    data-test-subj="digitalExperienceAlertSampleSessionLink"
-                                  >
-                                    <code>{formatSessionId(sample.sessionId)}</code>
-                                  </EuiLink>
-                                </EuiFlexItem>
-                                {sample.hasReplay && sample.replayUrl && (
-                                  <EuiFlexItem grow={false}>
-                                    <EuiBadge
-                                      color="primary"
-                                      iconType="play"
-                                      href={prependServerBasePath(sample.replayUrl)}
-                                      data-test-subj="digitalExperienceAlertSampleReplayLink"
-                                    >
-                                      {i18n.translate('xpack.digitalExperience.alerts.tab.replay', {
-                                        defaultMessage: 'Replay',
-                                      })}
-                                    </EuiBadge>
-                                  </EuiFlexItem>
-                                )}
-                              </EuiFlexGroup>
-                            </EuiFlexItem>
-                          ))}
-                        </EuiFlexGroup>
-                      </>
-                    )}
-                  </EuiPanel>
-                </EuiFlexItem>
-              );
-            })}
-          </EuiFlexGroup>
+          alertingVTwo && <EmbeddedAlerts alertingVTwo={alertingVTwo} ruleIds={ruleIds} />
         )}
-      </EuiPanel>
+      </div>
 
       <EuiSpacer size="m" />
 

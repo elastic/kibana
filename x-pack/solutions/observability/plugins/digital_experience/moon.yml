@@ -18,7 +18,9 @@ project:
   sourceRoot: x-pack/solutions/observability/plugins/digital_experience
 dependsOn:
   - '@kbn/actions-plugin'
+  - '@kbn/alerting-v2-common-queries'
   - '@kbn/alerting-v2-constants'
+  - '@kbn/alerting-v2-episodes-ui'
   - '@kbn/alerting-v2-plugin'
   - '@kbn/alerting-v2-schemas'
   - '@kbn/alerting-v2-utils'
