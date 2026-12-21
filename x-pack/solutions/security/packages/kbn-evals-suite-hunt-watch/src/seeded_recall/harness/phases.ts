@@ -71,14 +71,15 @@ export const nothingSearchedInvariantHolds = (run: {
 };
 
 /**
- * C1 corpus gate: after seeding E0 alone and waiting one full rule interval
- * plus lookback, the suite must not have added any alert to the space. The
- * gate is relative to the pre-run count so a shared endpoint with
- * pre-existing alerts (233 on one shared endpoint at time of writing) still passes:
- * only alerts the clean corpus itself adds invalidate the run. A count that
- * drops during the wait (pre-existing alerts expiring or being deleted) passes.
- * Implemented against the live stack by the eval spec; this helper formats
- * the assertion.
+ * C1 corpus gate: after seeding E0 alone, the suite must not have added any
+ * alert to the space. The eval spec counts once, right after the E0 bulk
+ * (`refresh: wait_for`) and before any report is ingested, without waiting a
+ * rule interval: it catches alerts already written by then, not ones a
+ * scheduled rule writes later in the run. The gate is relative to the pre-run
+ * count so a shared endpoint with pre-existing alerts (233 on one shared
+ * endpoint at time of writing) still passes: only alerts the clean corpus
+ * itself adds invalidate the run. A count that drops (pre-existing alerts
+ * expiring or being deleted) passes. This helper formats the assertion.
  */
 export const corpusGateAlertsDeltaMustBeZero = (
   alertsBefore: number,

@@ -117,6 +117,8 @@ evaluate(
         if (phase === 'E0') {
           // C1 (corpus gate): the clean environment must not add alerts relative
           // to the pre-run baseline (shared endpoints may hold pre-existing ones).
+          // Counted once, right after the E0 bulk: alerts a scheduled rule writes
+          // later in the run are not caught here.
           const counted = await esClient.count({ index: ALERTS_INDEX, ignore_unavailable: true });
           const c1 = corpusGateAlertsDeltaMustBeZero(alertsBefore, counted.count);
           if (c1) {

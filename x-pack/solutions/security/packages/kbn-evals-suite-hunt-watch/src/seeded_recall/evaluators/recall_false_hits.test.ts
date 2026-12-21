@@ -5,12 +5,14 @@
  * 2.0.
  */
 
+import type { Evaluator } from '@kbn/evals';
 import {
   createFalseHitRateEvaluator,
   createSeededHitRecallTier1Evaluator,
   createSeededHitRecallTier2Evaluator,
   type HuntRunRecord,
 } from './recall_false_hits';
+import type { HuntExample, HuntMetadata } from './run_record';
 import { loadManifest, loadSamples } from '../fixtures/load_corpus';
 import { buildLabels } from '../datasets/labels';
 import type { CoordinatorRun } from '../types';
@@ -58,12 +60,18 @@ const metadata = {
   fixture: ['logs-ti_abusech.url#0#fixture'],
 };
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
 const eval_ = async (
-  e: any,
+  e: Evaluator<HuntExample, HuntRunRecord>,
   rec: HuntRunRecord
-): Promise<{ score: number | null; label?: string }> =>
-  e.evaluate({ output: rec, metadata, input: undefined, expected: undefined });
+): Promise<{ score?: number | null; label?: string }> =>
+  // The evaluators under test read only labels and the id buckets, so the
+  // per-cell fields (report_class, phase, controls) are left out.
+  e.evaluate({
+    output: rec,
+    metadata: metadata as unknown as HuntMetadata,
+    input: undefined,
+    expected: rec,
+  });
 
 /** All chain-scoped, scorable planted behaviours (the T2 denominator). */
 const scorableInChain = () =>
