@@ -421,6 +421,37 @@ describe('buildCase', () => {
     expect(both.case.omitted_candidates).toBe(3);
   });
 
+  it('skips the signal’s own series in a join, and keeps it with keepOwnSeries', async () => {
+    const join = {
+      ...base,
+      kind: 'join' as const,
+      candidates: [candidate(event('ev1', [member('own')]))],
+    };
+
+    const skipped = await buildCase({ ...join, reader: fakeReader() });
+    const kept = await buildCase({ ...join, reader: fakeReader(), keepOwnSeries: true });
+
+    expect(skipped.case.candidates?.[0].event.members).toEqual([]);
+    expect(kept.case.candidates?.[0].event.members).toMatchObject([{ evidence_id: 'E2' }]);
+    expect(kept.diagnostics.omitted.members).toBe(0);
+    expect(kept.case.candidates?.[0].event.unread_member_titles).toBeUndefined();
+  });
+
+  it('counts an own-series member that repeats E1’s query as omitted, not as a second item', async () => {
+    const repeat = { ...member('own'), evidence_esql: 'FROM signal' };
+
+    const { case: result, diagnostics } = await buildCase({
+      ...base,
+      kind: 'join',
+      reader: fakeReader(),
+      candidates: [candidate(event('ev1', [repeat]))],
+      keepOwnSeries: true,
+    });
+
+    expect(result.evidence).toHaveLength(1);
+    expect(diagnostics.omitted.members).toBe(1);
+  });
+
   it.each([
     ['negative', -1, 0],
     ['fractional', 2.7, 2],
