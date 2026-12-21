@@ -1836,7 +1836,7 @@
             }
           }
         },
-        "workflowsPages": {
+        "workflowsForms": {
           "properties": {
             "appId": {
               "type": "keyword",

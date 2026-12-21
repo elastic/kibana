@@ -170,3 +170,7 @@ export { LinkedActionPoliciesStep } from './flyout/compose_discover/compose_disc
 // Form fields
 export { ScheduleField } from './form/fields/schedule_field';
 export { LookbackWindow } from './form/fields/lookback_window';
+export { KindSelect } from './form/fields/kind_select';
+export { RoutingTagsInput } from './form/fields/routing_tags_input';
+export type { RoutingTagsInputProps } from './form/fields/routing_tags_input';
+export { validateTags } from './form/fields/tags_field';

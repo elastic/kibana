@@ -28,7 +28,7 @@ import { launchPadLinks, onboardingLinks } from '../../onboarding/links';
 import { findingsLinks } from '../../cloud_security_posture/links';
 import type { StartPlugins } from '../../types';
 import { dashboardsLinks } from '../../dashboards/links';
-import { entityAnalyticsLinks } from '../../entity_analytics/links';
+import { entityAnalyticsLinks, newEntityAnalyticsLinks } from '../../entity_analytics/links';
 
 export const appLinks: AppLinkItems = Object.freeze([
   dashboardsLinks,
@@ -102,3 +102,12 @@ export const getFilteredLinks = async (
     managementFilteredLinks,
   ]);
 };
+
+/** Swaps the Entity analytics links for the new navigation ones when its flag is on. */
+export const withEntityAnalyticsLinks = (
+  links: AppLinkItems,
+  isNewNavigationEnabled: boolean
+): AppLinkItems =>
+  isNewNavigationEnabled
+    ? links.map((link) => (link.id === entityAnalyticsLinks.id ? newEntityAnalyticsLinks : link))
+    : links;

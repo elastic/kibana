@@ -10,11 +10,8 @@ import { render } from '@testing-library/react';
 import { Router } from '@kbn/shared-ux-router';
 import { AttackDetailsRedirect } from './attack_details_redirect';
 import { TestProviders } from '../../../common/mock';
-import {
-  ATTACK_DETAILS_REDIRECT_PATH,
-  ATTACKS_PATH,
-  DEFAULT_ALERTS_INDEX,
-} from '../../../../common/constants';
+import { ATTACK_DETAILS_REDIRECT_PATH } from '@kbn/elastic-assistant-common';
+import { ATTACKS_PATH, DEFAULT_ALERTS_INDEX } from '../../../../common/constants';
 import { mockHistory } from '../../../common/utils/route/mocks';
 import { encodeFlyoutV2UrlParam } from '../../../flyout_v2/shared/url_state/flyout_v2_url_param';
 

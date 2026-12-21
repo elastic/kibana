@@ -11,7 +11,8 @@ import { COMMON_HEADERS } from './constants';
 
 const INVESTIGATIONS_PATH = 'internal/nightshift/investigations';
 
-const spacePath = (path: string, spaceId?: string): string =>
+/** Prefixes a Kibana path with the space, when there is one. */
+export const spacePath = (path: string, spaceId?: string): string =>
   spaceId ? `s/${spaceId}/${path}` : path;
 
 /** A per-run id so parallel/repeated Scout runs against a shared deployment cannot collide. */

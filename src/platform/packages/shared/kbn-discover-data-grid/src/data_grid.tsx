@@ -7,7 +7,14 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import React, { useCallback, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   EuiScreenReaderOnly,
   keys,
@@ -18,7 +25,12 @@ import {
 } from '@elastic/eui';
 import { createColumnHelper, metaHelper, tableFeatures, useTable } from '@tanstack/react-table';
 import type { Range } from '@tanstack/react-virtual';
-import { defaultRangeExtractor, observeElementRect, useVirtualizer } from '@tanstack/react-virtual';
+import {
+  defaultRangeExtractor,
+  measureElement as defaultMeasureElement,
+  observeElementRect,
+  useVirtualizer,
+} from '@tanstack/react-virtual';
 
 import type { DataGridApi, DataGridCellAddress } from './data_grid_api';
 import { useDataGridAnnouncements } from './data_grid_announcements';
@@ -27,6 +39,7 @@ import type { DataGridDetailsBoundary } from './data_grid_cell_details';
 import type { DataGridColumn, DataGridControlColumn } from './data_grid_column';
 import {
   createDataGridControlColumn,
+  getDataGridCellTextValue,
   getDataGridColumnValue,
   isDataGridControlColumn,
 } from './data_grid_column';
@@ -103,6 +116,11 @@ export interface DataGridProps<TRow extends object> {
   className?: string;
   'data-test-subj'?: string;
 }
+
+const hasExplicitTextSelection = (): boolean => {
+  const selection = window.getSelection();
+  return Boolean(selection && !selection.isCollapsed && selection.toString().length > 0);
+};
 
 const assertUniqueIds = (ids: readonly string[], subject: string): void => {
   const seenIds = new Set<string>();
@@ -320,6 +338,13 @@ export const DataGrid = <TRow extends object>({
         setAvailableWidth(rect.width);
         onRect(rect);
       }),
+    // Display scaling can make a row a fraction of a pixel taller, such as 32.4px at 250%. TanStack
+    // rounds the heights it observes to the nearest pixel, so the last row could end below the body
+    // and a grid that fits its rows would scroll. Rounding up keeps every row within its slot.
+    measureElement: (row, entry, virtualizer) =>
+      entry
+        ? Math.ceil(entry.borderBoxSize[0].blockSize)
+        : defaultMeasureElement(row, entry, virtualizer),
     onChange: reportScrollAnchor,
     directDomUpdates: true,
   });
@@ -436,6 +461,56 @@ export const DataGrid = <TRow extends object>({
     guard?.focus({ preventScroll: true });
   }, []);
 
+  // Copies the cell that has focus itself. The copy event may not reach the cell: Firefox sends it to
+  // the page body when nothing is selected, and Firefox and Chromium send it to the caret that a click
+  // leaves in the cell's text. So the grid listens on the document, and checks where focus is. Text
+  // selected anywhere is left to the browser and to EUI's tabular copy.
+  const { getFocusedCell } = focus;
+  useEffect(() => {
+    const copyFocusedCell = (event: ClipboardEvent) => {
+      const { clipboardData } = event;
+      const address = getFocusedCell();
+      if (!clipboardData || !address || hasExplicitTextSelection()) {
+        return;
+      }
+
+      try {
+        const column = getColumn(address.columnId);
+        const row = table.getRow(address.rowId);
+        const textValue = getDataGridCellTextValue(
+          column,
+          {
+            row: row.original,
+            rowId: row.id,
+            columnId: column.id,
+            displayIndex: row.getDisplayIndex(),
+          },
+          row.getValue(column.id)
+        );
+        // A control cell has no value.
+        if (textValue === undefined) {
+          announceCopyNoValue();
+          return;
+        }
+        clipboardData.setData('text/plain', textValue);
+        event.preventDefault();
+        announceCopySuccess();
+      } catch {
+        announceCopyFailure();
+      }
+    };
+
+    document.addEventListener('copy', copyFocusedCell);
+    return () => document.removeEventListener('copy', copyFocusedCell);
+  }, [
+    announceCopyFailure,
+    announceCopyNoValue,
+    announceCopySuccess,
+    getColumn,
+    getFocusedCell,
+    table,
+  ]);
+
   return (
     <>
       <OverrideCopiedTabularContent>
@@ -534,6 +609,12 @@ export const DataGrid = <TRow extends object>({
               if (!row) {
                 throw new Error(`Cannot render the data grid row at index ${virtualRow.index}.`);
               }
+              // Cells get the active cell and the open details as booleans, so that a change to either
+              // renders only the cells it concerns.
+              const activeColumnId =
+                focus.activeCell?.rowId === row.id ? focus.activeCell.columnId : undefined;
+              const detailsColumnId =
+                detailsCell?.rowId === row.id ? detailsCell.columnId : undefined;
 
               return (
                 <div
@@ -547,11 +628,11 @@ export const DataGrid = <TRow extends object>({
                 >
                   {row.getAllCells().map((cell, columnIndex) => {
                     const column = getColumn(cell.column.id);
-                    const address = { rowId: row.id, columnId: column.id };
                     return (
                       <DataGridCell
                         key={cell.id}
-                        address={address}
+                        rowId={row.id}
+                        columnId={column.id}
                         row={row.original}
                         displayIndex={row.getDisplayIndex()}
                         column={column}
@@ -559,8 +640,8 @@ export const DataGrid = <TRow extends object>({
                         columnIndex={columnIndex}
                         rowIds={rowIds}
                         columnIds={columnIds}
-                        activeCell={focus.activeCell}
-                        isDetailsOpen={areDataGridCellAddressesEqual(detailsCell, address)}
+                        isActive={column.id === activeColumnId}
+                        isDetailsOpen={column.id === detailsColumnId}
                         cellStyles={
                           isDataGridControlColumn(column) ? styles.controlCell : styles.cell
                         }
@@ -571,9 +652,6 @@ export const DataGrid = <TRow extends object>({
                         getDetailsBoundary={getDetailsBoundary}
                         detailsContainerRef={scrollContainerRef}
                         announce={announce}
-                        announceCopySuccess={announceCopySuccess}
-                        announceCopyFailure={announceCopyFailure}
-                        announceCopyNoValue={announceCopyNoValue}
                         announceCellContentEntered={announceCellContentEntered}
                         contentEntryHintId={contentEntryHintId}
                         detailsEntryHintId={detailsEntryHintId}
