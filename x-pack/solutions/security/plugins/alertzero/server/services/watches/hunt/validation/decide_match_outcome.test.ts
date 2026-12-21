@@ -8,7 +8,6 @@
 import { decideMatchOutcome, type MatchOutcomeInput } from './decide_match_outcome';
 
 const UNDER_THE_LIMIT = {
-  budgetSpent: false,
   callFailed: false,
   rowLimitReached: false,
   rowsMatched: 3,
@@ -20,13 +19,13 @@ const MORE_MATCHED_THAN_SHOWN = { ...UNDER_THE_LIMIT, rowsMatched: 30, rowsShown
 describe('decideMatchOutcome', () => {
   it.each<[string, MatchOutcomeInput, ReturnType<typeof decideMatchOutcome>]>([
     [
-      'no call made under the limit, because the deadline was too close',
-      { ...UNDER_THE_LIMIT, budgetSpent: true },
+      'no call made under the limit',
+      UNDER_THE_LIMIT,
       { outcome: 'needs_review', severity: 'low', reason_code: 'not_validated' },
     ],
     [
       'no call made under the limit, even with more rows matched than shown',
-      { ...MORE_MATCHED_THAN_SHOWN, budgetSpent: true },
+      MORE_MATCHED_THAN_SHOWN,
       { outcome: 'needs_review', severity: 'low', reason_code: 'not_validated' },
     ],
     [
@@ -106,13 +105,11 @@ describe('decideMatchOutcome', () => {
       { ...rows, verdict: 'not_important', severity: 'critical' },
       { ...rows, verdict: 'inconclusive', severity: 'critical' },
     ];
-    const outcomes = [true, false].flatMap((budgetSpent) =>
-      [UNDER_THE_LIMIT, AT_THE_LIMIT, MORE_MATCHED_THAN_SHOWN].flatMap((rows) =>
-        callsOn({ ...rows, budgetSpent }).map((input) => {
-          const suspected = rows === UNDER_THE_LIMIT && input.verdict === 'needs_more_work';
-          return { input, expected: suspected ? 'suspected critical' : 'needs_review low' };
-        })
-      )
+    const outcomes = [UNDER_THE_LIMIT, AT_THE_LIMIT, MORE_MATCHED_THAN_SHOWN].flatMap((rows) =>
+      callsOn(rows).map((input) => {
+        const suspected = rows === UNDER_THE_LIMIT && input.verdict === 'needs_more_work';
+        return { input, expected: suspected ? 'suspected critical' : 'needs_review low' };
+      })
     );
 
     expect(

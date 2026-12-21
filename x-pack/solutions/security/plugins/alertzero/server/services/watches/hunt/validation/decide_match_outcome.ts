@@ -12,7 +12,6 @@ type MatchSeverity = HuntUnlinkedMatchValidation['severity'];
 type ReasonCode = HuntUnlinkedMatchValidation['reason_code'];
 
 export type MatchOutcomeInput = {
-  budgetSpent: boolean;
   callFailed: boolean;
   rowLimitReached: boolean;
   rowsMatched: number;

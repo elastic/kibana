@@ -20,7 +20,6 @@ type Policy = (example: MatchValidationExample) => Answer;
 
 const toRun = ({ input, output }: MatchValidationExample, answer: Answer): MatchRun => {
   const rows = {
-    budgetSpent: false,
     callFailed: typeof answer === 'string',
     rowLimitReached: input.row_limit_reached,
     rowsMatched: input.rows.length,

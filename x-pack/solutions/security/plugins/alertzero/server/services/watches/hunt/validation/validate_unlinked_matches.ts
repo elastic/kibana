@@ -58,13 +58,12 @@ export interface CheckedMatch {
 }
 
 type CallResult =
-  | { kind: 'not_called'; budgetSpent: boolean }
+  | { kind: 'not_called' }
   | { kind: 'failed' }
   | { kind: 'answered'; answer: HuntMatchValidation };
 
 const settle = ({ input, rowsMatched }: MatchToValidate, call: CallResult): CheckedMatch => {
   const rows = {
-    budgetSpent: call.kind === 'not_called' && call.budgetSpent,
     callFailed: call.kind === 'failed',
     rowLimitReached: input.row_limit_reached,
     rowsMatched,
@@ -100,7 +99,7 @@ export const validateMatchesWithinBudget = async ({
   const deadline = startedAt + HUNT_BUDGET_MS;
   const [atLimit, queue] = partition(matches, ({ input }) => input.row_limit_reached);
   for (const match of atLimit) {
-    settled.set(match.techniqueId, settle(match, { kind: 'not_called', budgetSpent: false }));
+    settled.set(match.techniqueId, settle(match, { kind: 'not_called' }));
   }
 
   let calls = 0;
@@ -109,7 +108,7 @@ export const validateMatchesWithinBudget = async ({
     while (match) {
       const left = deadline - Date.now();
       if (left < MIN_CALL_MS) {
-        settled.set(match.techniqueId, settle(match, { kind: 'not_called', budgetSpent: true }));
+        settled.set(match.techniqueId, settle(match, { kind: 'not_called' }));
       } else {
         calls += 1;
         const { input, techniqueId } = match;

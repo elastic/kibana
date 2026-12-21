@@ -98,7 +98,6 @@ const outcomeOf = (
   answer?: HuntMatchValidation
 ): MatchOutcome => {
   const rows = {
-    budgetSpent: false,
     callFailed: answer === undefined,
     rowLimitReached: input.row_limit_reached,
     rowsMatched: input.rows.length,
