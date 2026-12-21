@@ -5,7 +5,8 @@
  * 2.0.
  */
 
-import { decideMatchOutcome, type MatchOutcomeInput } from './decide_match_outcome';
+import { decideMatchOutcome } from './decide_match_outcome';
+import type { MatchOutcome, MatchOutcomeInput } from './decide_match_outcome';
 
 const UNDER_THE_LIMIT = {
   callFailed: false,
@@ -16,52 +17,40 @@ const UNDER_THE_LIMIT = {
 const AT_THE_LIMIT = { ...UNDER_THE_LIMIT, rowLimitReached: true, rowsMatched: 25, rowsShown: 25 };
 const MORE_MATCHED_THAN_SHOWN = { ...UNDER_THE_LIMIT, rowsMatched: 30, rowsShown: 25 };
 
+const needsReview = (
+  reasonCode: MatchOutcome['reason_code'],
+  verdict?: MatchOutcome['verdict']
+): MatchOutcome => ({
+  outcome: 'needs_review',
+  severity: 'low',
+  reason_code: reasonCode,
+  ...(verdict ? { verdict } : {}),
+});
+
 describe('decideMatchOutcome', () => {
-  it.each<[string, MatchOutcomeInput, ReturnType<typeof decideMatchOutcome>]>([
-    [
-      'no call made under the limit',
-      UNDER_THE_LIMIT,
-      { outcome: 'needs_review', severity: 'low', reason_code: 'not_validated' },
-    ],
+  it.each<[string, MatchOutcomeInput, MatchOutcome]>([
+    ['no call made under the limit', UNDER_THE_LIMIT, needsReview('not_validated')],
     [
       'no call made under the limit, even with more rows matched than shown',
       MORE_MATCHED_THAN_SHOWN,
-      { outcome: 'needs_review', severity: 'low', reason_code: 'not_validated' },
+      needsReview('not_validated'),
     ],
-    [
-      'a call that failed',
-      { ...UNDER_THE_LIMIT, callFailed: true },
-      { outcome: 'needs_review', severity: 'low', reason_code: 'check_failed' },
-    ],
+    ['a call that failed', { ...UNDER_THE_LIMIT, callFailed: true }, needsReview('check_failed')],
     [
       'a call that failed at the limit',
       { ...AT_THE_LIMIT, callFailed: true },
-      { outcome: 'needs_review', severity: 'low', reason_code: 'check_failed' },
+      needsReview('check_failed'),
     ],
-    [
-      'at the limit, no call made',
-      AT_THE_LIMIT,
-      { outcome: 'needs_review', severity: 'low', reason_code: 'row_limit' },
-    ],
+    ['at the limit, no call made', AT_THE_LIMIT, needsReview('row_limit')],
     [
       'at the limit, the verdict kept when a call was made',
       { ...AT_THE_LIMIT, verdict: 'needs_more_work', severity: 'critical' },
-      {
-        outcome: 'needs_review',
-        severity: 'low',
-        reason_code: 'row_limit',
-        verdict: 'needs_more_work',
-      },
+      needsReview('row_limit', 'needs_more_work'),
     ],
     [
       'more rows matched than shown, the verdict kept',
       { ...MORE_MATCHED_THAN_SHOWN, verdict: 'needs_more_work', severity: 'high' },
-      {
-        outcome: 'needs_review',
-        severity: 'low',
-        reason_code: 'row_limit',
-        verdict: 'needs_more_work',
-      },
+      needsReview('row_limit', 'needs_more_work'),
     ],
     [
       'an attack verdict with every matched row shown, at the severity the model gave',
@@ -76,22 +65,12 @@ describe('decideMatchOutcome', () => {
     [
       'a routine verdict, whatever the severity',
       { ...UNDER_THE_LIMIT, verdict: 'not_important', severity: 'critical' },
-      {
-        outcome: 'needs_review',
-        severity: 'low',
-        reason_code: 'read_as_routine',
-        verdict: 'not_important',
-      },
+      needsReview('read_as_routine', 'not_important'),
     ],
     [
       'an inconclusive verdict',
       { ...UNDER_THE_LIMIT, verdict: 'inconclusive', severity: 'medium' },
-      {
-        outcome: 'needs_review',
-        severity: 'low',
-        reason_code: 'inconclusive',
-        verdict: 'inconclusive',
-      },
+      needsReview('inconclusive', 'inconclusive'),
     ],
   ])('settles %s', (_name, input, expected) => {
     expect(decideMatchOutcome(input)).toEqual(expected);

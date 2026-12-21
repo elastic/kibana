@@ -51,10 +51,11 @@ const answer = (over: Partial<HuntMatchValidation> = {}): HuntMatchValidation =>
 
 /** A model call that answers after `ms`, or rejects as soon as its signal aborts. */
 const slowCalls = (ms: number) => {
-  const state = { inFlight: 0, maxInFlight: 0, calls: 0 };
+  const state = { inFlight: 0, maxInFlight: 0, calls: 0, signals: [] as AbortSignal[] };
   const validate: ValidateMatch = (_input, signal) =>
     new Promise((resolve, reject) => {
       state.calls += 1;
+      state.signals.push(signal);
       state.inFlight += 1;
       state.maxInFlight = Math.max(state.maxInFlight, state.inFlight);
       const timer = setTimeout(() => {
@@ -70,6 +71,15 @@ const slowCalls = (ms: number) => {
   return { state, validate };
 };
 
+type Validation = CheckedMatch['validation'];
+
+const needsReview = (
+  reasonCode: Validation['reason_code'],
+  more: Partial<Validation> = {}
+): Validation => ({ outcome: 'needs_review', severity: 'low', reason_code: reasonCode, ...more });
+
+const CHECK_FAILED = needsReview('check_failed');
+
 const countBy = (settled: Map<string, CheckedMatch>) =>
   [...settled.values()].reduce<Record<string, number>>(
     (counts, { validation: { reason_code: code } }) => ({
@@ -82,15 +92,16 @@ const countBy = (settled: Map<string, CheckedMatch>) =>
 describe('validateMatchesWithinBudget', () => {
   const logger = loggingSystemMock.createLogger();
 
+  const run = (list: MatchToValidate[], validate: ValidateMatch) =>
+    validateMatchesWithinBudget({ matches: list, validate, logger });
+
   const start = (list: MatchToValidate[], validate: ValidateMatch) => {
     const startedAt = Date.now();
     let settledAfterMs: number | undefined;
-    const pending = validateMatchesWithinBudget({ matches: list, validate, logger }).then(
-      (settled) => {
-        settledAfterMs = Date.now() - startedAt;
-        return settled;
-      }
-    );
+    const pending = run(list, validate).then((settled) => {
+      settledAfterMs = Date.now() - startedAt;
+      return settled;
+    });
     return { pending, settledAfterMs: () => settledAfterMs };
   };
 
@@ -138,47 +149,35 @@ describe('validateMatchesWithinBudget', () => {
   });
 
   it('aborts a call still running at its 20 second deadline and records a failed check', async () => {
-    const signals: AbortSignal[] = [];
-    const { validate } = slowCalls(25_000);
+    const { state, validate } = slowCalls(25_000);
 
-    const { pending } = start([match('T1059')], (input, signal) => {
-      signals.push(signal);
-      return validate(input, signal);
-    });
+    const { pending } = start([match('T1059')], validate);
     await jest.advanceTimersByTimeAsync(19_999);
-    const abortedEarly = signals[0].aborted;
+    const abortedEarly = state.signals[0].aborted;
     await jest.advanceTimersByTimeAsync(1);
     const settled = await pending;
 
     expect({
       abortedEarly,
-      aborted: signals[0].aborted,
+      aborted: state.signals[0].aborted,
       validation: settled.get('T1059')?.validation,
-    }).toEqual({
-      abortedEarly: false,
-      aborted: true,
-      validation: { outcome: 'needs_review', severity: 'low', reason_code: 'check_failed' },
-    });
+    }).toEqual({ abortedEarly: false, aborted: true, validation: CHECK_FAILED });
   });
 
   it('cuts the calls still running when the hunt runs out of time at the time left, and starts none after', async () => {
-    const signals: AbortSignal[] = [];
-    const { validate } = slowCalls(17_000);
+    const { state, validate } = slowCalls(17_000);
 
     // Three rounds end at 51 s, so the fourth round starts with 9 s left and is cut at 60 s.
-    const { pending, settledAfterMs } = start(matches(15), (input, signal) => {
-      signals.push(signal);
-      return validate(input, signal);
-    });
+    const { pending, settledAfterMs } = start(matches(15), validate);
     await jest.advanceTimersByTimeAsync(59_999);
-    const abortedBeforeTheEnd = signals.slice(-3).map(({ aborted }) => aborted);
+    const abortedBeforeTheEnd = state.signals.slice(-3).map(({ aborted }) => aborted);
     await jest.advanceTimersByTimeAsync(1);
     const settled = await pending;
 
     expect({
-      calls: signals.length,
+      calls: state.signals.length,
       abortedBeforeTheEnd,
-      abortedAtTheEnd: signals.slice(-3).map(({ aborted }) => aborted),
+      abortedAtTheEnd: state.signals.slice(-3).map(({ aborted }) => aborted),
       settledAfterMs: settledAfterMs(),
       outcomes: countBy(settled),
       cut: [...settled].flatMap(([id, { validation }]) =>
@@ -196,18 +195,6 @@ describe('validateMatchesWithinBudget', () => {
         (id) =>
           `[hunt:validate] ${id}: the model call passed its 9.0s deadline; recorded check_failed.`
       ),
-    });
-  });
-
-  it('ends the hunt when a call never settles and ignores its signal', async () => {
-    const { pending } = start([match('T1059')], () => new Promise(() => {}));
-    await jest.advanceTimersByTimeAsync(20_000);
-    const settled = await pending;
-
-    expect(settled.get('T1059')?.validation).toEqual({
-      outcome: 'needs_review',
-      severity: 'low',
-      reason_code: 'check_failed',
     });
   });
 
@@ -232,7 +219,7 @@ describe('validateMatchesWithinBudget', () => {
 
     expect({ rejectedAfterMs, validation: settled.get('T1059')?.validation }).toEqual({
       rejectedAfterMs: 30_000,
-      validation: { outcome: 'needs_review', severity: 'low', reason_code: 'check_failed' },
+      validation: CHECK_FAILED,
     });
   });
 
@@ -250,7 +237,7 @@ describe('validateMatchesWithinBudget', () => {
     }).toEqual({
       calls: 12,
       settledAfterMs: 56_000,
-      last: { outcome: 'needs_review', severity: 'low', reason_code: 'not_validated' },
+      last: needsReview('not_validated'),
     });
   });
 
@@ -259,11 +246,10 @@ describe('validateMatchesWithinBudget', () => {
       answer()
     );
 
-    const settled = await validateMatchesWithinBudget({
-      matches: [match('T1059', { rows: 25, rowLimitReached: true }), match('T1105')],
-      validate,
-      logger,
-    });
+    const settled = await run(
+      [match('T1059', { rows: 25, rowLimitReached: true }), match('T1105')],
+      validate
+    );
 
     expect({
       checked: validate.mock.calls.map(
@@ -272,7 +258,7 @@ describe('validateMatchesWithinBudget', () => {
       atLimit: settled.get('T1059')?.validation,
     }).toEqual({
       checked: ['T1105'],
-      atLimit: { outcome: 'needs_review', severity: 'low', reason_code: 'row_limit' },
+      atLimit: needsReview('row_limit'),
     });
   });
 
@@ -280,8 +266,6 @@ describe('validateMatchesWithinBudget', () => {
     {
       name: 'an attack verdict becomes a Suspected hit at the model severity',
       given: answer({ verdict: 'needs_more_work', severity: 'critical' }),
-      rows: 3,
-      rowsMatched: 3,
       expected: {
         outcome: 'suspected',
         severity: 'critical',
@@ -293,47 +277,22 @@ describe('validateMatchesWithinBudget', () => {
     {
       name: 'a routine verdict stays Needs review at low',
       given: answer({ verdict: 'not_important', severity: 'medium' }),
-      rows: 3,
-      rowsMatched: 3,
-      expected: {
-        outcome: 'needs_review',
-        severity: 'low',
-        reason_code: 'read_as_routine',
-        verdict: 'not_important',
-        reason: REASON,
-      },
+      expected: needsReview('read_as_routine', { verdict: 'not_important', reason: REASON }),
     },
     {
       name: 'an attack verdict on fewer rows than matched stays Needs review at low',
       given: answer({ verdict: 'needs_more_work', severity: 'critical' }),
       rows: 25,
       rowsMatched: 30,
-      expected: {
-        outcome: 'needs_review',
-        severity: 'low',
-        reason_code: 'row_limit',
-        verdict: 'needs_more_work',
-        reason: REASON,
-      },
+      expected: needsReview('row_limit', { verdict: 'needs_more_work', reason: REASON }),
     },
     {
       name: 'an answer with no reason stores none',
       given: answer({ verdict: 'inconclusive', severity: 'low', reason: '' }),
-      rows: 3,
-      rowsMatched: 3,
-      expected: {
-        outcome: 'needs_review',
-        severity: 'low',
-        reason_code: 'inconclusive',
-        verdict: 'inconclusive',
-      },
+      expected: needsReview('inconclusive', { verdict: 'inconclusive' }),
     },
-  ])('$name', async ({ given, rows, rowsMatched, expected }) => {
-    const settled = await validateMatchesWithinBudget({
-      matches: [match('T1059', { rows, rowsMatched })],
-      validate: async () => given,
-      logger,
-    });
+  ])('$name', async ({ given, rows = 3, rowsMatched = 3, expected }) => {
+    const settled = await run([match('T1059', { rows, rowsMatched })], async () => given);
 
     expect(settled.get('T1059')?.validation).toEqual(expected);
   });
@@ -344,16 +303,15 @@ describe('validateMatchesWithinBudget', () => {
       return answer({ row_ids: ['2', '1'] });
     };
 
-    const settled = await validateMatchesWithinBudget({
-      matches: [
+    const settled = await run(
+      [
         match('T1059'),
         match('T1105'),
         match('T1003', { rows: 25, rowLimitReached: true }),
         match('T1021', { rows: 25, rowsMatched: 30 }),
       ],
-      validate,
-      logger,
-    });
+      validate
+    );
 
     expect(
       Object.fromEntries([...settled].map(([id, { citedRowIds }]) => [id, citedRowIds]))
@@ -373,35 +331,23 @@ describe('validateMatchesWithinBudget', () => {
     await jest.advanceTimersByTimeAsync(5_000);
 
     expect(settled.get('T1059')).toEqual({
-      validation: { outcome: 'needs_review', severity: 'low', reason_code: 'check_failed' },
+      validation: CHECK_FAILED,
       citedRowIds: [],
     });
   });
 
   it('records a failed check when the call throws', async () => {
-    const settled = await validateMatchesWithinBudget({
-      matches: [match('T1059')],
-      validate: async () => {
-        throw new Error('synthetic model failure');
-      },
-      logger,
+    const settled = await run([match('T1059')], async () => {
+      throw new Error('synthetic model failure');
     });
 
-    expect(settled.get('T1059')?.validation).toEqual({
-      outcome: 'needs_review',
-      severity: 'low',
-      reason_code: 'check_failed',
-    });
+    expect(settled.get('T1059')?.validation).toEqual(CHECK_FAILED);
   });
 
   it('logs one warning per failed call with the technique and the error kind, never the error message', async () => {
-    const settled = await validateMatchesWithinBudget({
-      matches: [match('T1059'), match('T1105')],
-      validate: async ({ technique }) => {
-        if (technique.id === 'T1059') throw new TypeError(`model said: ${REASON}`);
-        throw new Error(`could not parse ${REASON} ${'x'.repeat(1_000)}`);
-      },
-      logger,
+    const settled = await run([match('T1059'), match('T1105')], async ({ technique }) => {
+      if (technique.id === 'T1059') throw new TypeError(`model said: ${REASON}`);
+      throw new Error(`could not parse ${REASON} ${'x'.repeat(1_000)}`);
     });
 
     expect({
@@ -416,7 +362,7 @@ describe('validateMatchesWithinBudget', () => {
     });
   });
 
-  it('logs a deadline warning, not an error, when a call runs past its 20 second deadline', async () => {
+  it('ends the hunt when a call never settles and ignores its signal, logging a deadline warning, not an error', async () => {
     const { pending } = start([match('T1059')], () => new Promise(() => {}));
     await jest.advanceTimersByTimeAsync(20_000);
     const settled = await pending;
@@ -425,7 +371,7 @@ describe('validateMatchesWithinBudget', () => {
       validation: settled.get('T1059')?.validation,
       warned: logger.warn.mock.calls,
     }).toEqual({
-      validation: { outcome: 'needs_review', severity: 'low', reason_code: 'check_failed' },
+      validation: CHECK_FAILED,
       warned: [
         ['[hunt:validate] T1059: the model call passed its 20.0s deadline; recorded check_failed.'],
       ],
@@ -482,7 +428,7 @@ describe('validateMatchesWithinBudget', () => {
   it('logs nothing and calls nothing when there is no match', async () => {
     const validate = jest.fn<ReturnType<ValidateMatch>, Parameters<ValidateMatch>>();
 
-    const settled = await validateMatchesWithinBudget({ matches: [], validate, logger });
+    const settled = await run([], validate);
 
     expect({
       settled: settled.size,
