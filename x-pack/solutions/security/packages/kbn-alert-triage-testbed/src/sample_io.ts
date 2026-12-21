@@ -106,7 +106,7 @@ export const importLegacySample = (dir: string, seed: string): CorpusRecord[] =>
       ...(isEpisode ? { chainId: origin } : {}),
       truth: truth.verdict === 'true_positive' ? 'attack' : 'benign',
       provenance: provenanceOf(origin),
-      split: assignSplit(scenarioId, seed),
+      split: assignSplit([truth.ruleUuid, ruleName].join('|'), seed),
       kind: kindOf(truth.kind, alert),
       rule: {
         source: ruleSourceOf(truth.ruleUuid, descriptionText),

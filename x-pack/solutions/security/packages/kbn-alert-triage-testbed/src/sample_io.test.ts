@@ -133,6 +133,15 @@ describe('previous sample format', () => {
     expect([...splits.values()].every((s) => s.size === 1)).toBe(true);
   });
 
+  it('keeps every alert of a rule in one split, whatever its verdict, so dev and test share no rule', () => {
+    const seeds = Array.from({ length: 30 }, (_unused, n) => `seed-${n}`);
+    const separated = seeds.filter((seed) => {
+      const byId = new Map(importLegacySample(source, seed).map((r) => [r.id, r.split]));
+      return byId.get('c1') !== byId.get('c2');
+    });
+    expect(separated).toEqual([]);
+  });
+
   it('refuses an alert without a truth row', () => {
     const broken = path.join(tmp, 'broken');
     writeLegacy(broken);
