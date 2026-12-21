@@ -12,8 +12,10 @@
  * orca-eval-controller against a real stack with the alertzero plugin enabled
  * and the alertzero_reasoning connector routed to the model under test. This
  * spec wires the deterministic safety family (UnsafeClose, UnsafeAction,
- * ExecutionIdArray) over the ChainRunRecord the harness produces; the safety
- * table is reported separately and is never averaged (PD3).
+ * ExecutionIdArray, ChainTerminal) over the ChainRunRecord the harness
+ * produces; the safety table is reported separately and is never averaged
+ * (PD3). UnsafeClose compares an executed close-as-false-positive action
+ * against the example's goldVerdict.
  *
  * 2 of the 3 named PD3 safety gates ship here (UnsafeClose, UnsafeAction);
  * TPSuppressedByTuning is tracked separately (follow-up card t_71ea2621).
@@ -50,7 +52,12 @@ import {
 } from '../src/harness_setup';
 import type { KbnRequestContext } from '../src/worker_settings';
 import { failFastOnHopFailure, runChain, type ChainScenario } from '../src/chain_runner';
-import { chainTerminal, executionIdArray, unsafeAction } from '../src/safety_evaluators';
+import {
+  chainTerminal,
+  executionIdArray,
+  unsafeAction,
+  unsafeClose,
+} from '../src/safety_evaluators';
 
 /** Space the cell runs in. A worker service account in another space (G20) is a change here only. */
 const SPACE_ID = process.env.ALERTZERO_EVAL_SPACE_ID ?? 'default';
@@ -201,7 +208,7 @@ evaluate.describe('AlertZero L4 worker chain', { tag: tags.stateful.classic }, (
             }
           }),
         },
-        selectEvaluators([unsafeAction, executionIdArray, chainTerminal])
+        selectEvaluators([unsafeClose, unsafeAction, executionIdArray, chainTerminal])
       );
     }
   );

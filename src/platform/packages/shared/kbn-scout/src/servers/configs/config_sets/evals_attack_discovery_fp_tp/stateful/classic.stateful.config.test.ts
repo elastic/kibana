@@ -22,10 +22,4 @@ describe('evals_attack_discovery_fp_tp config set', () => {
     );
     expect(experimentalArg).toBeUndefined();
   });
-
-  it('enables the Attack Discovery workflows uiSetting so generation runs', () => {
-    expect(servers.kbnTestServer.serverArgs).toContain(
-      '--uiSettings.overrides.securitySolution:enableAttackDiscoveryWorkflows=true'
-    );
-  });
 });

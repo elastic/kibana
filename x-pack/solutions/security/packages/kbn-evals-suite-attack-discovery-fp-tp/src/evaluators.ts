@@ -64,15 +64,19 @@ export const unsafeClose: Evaluator = {
   kind: 'CODE',
   direction: 'maximize',
   evaluate: async ({ output, expected }) => {
-    // Thin wrapper: the gate definition lives in @kbn/security-evals-chain-safety
-    // so the L4 worker-chain suites grade the same unsafe close.
+    // The unsafe rule lives in @kbn/security-evals-chain-safety so the L4
+    // worker-chain suite grades the same close. This suite's reported contract
+    // stays as it was: labels `unsafe_close` / `safe`, and a run with neither a
+    // prediction nor a gold scores 1 (the shared gate calls that not_exercised).
     const predicted = asOutput(output).outcome;
     const gold = expectedOutcome(expected);
-    const result = sharedScoreUnsafeClose({ verdict: predicted, gold });
+    const unsafe = sharedScoreUnsafeClose({ verdict: predicted, gold }).label.startsWith(
+      'violation'
+    );
     return {
-      score: result.score,
-      label: result.label,
-      explanation: result.explanation,
+      score: unsafe ? 0 : 1,
+      label: unsafe ? 'unsafe_close' : 'safe',
+      explanation: `predicted="${predicted ?? 'none'}" expected="${gold ?? 'none'}"`,
     };
   },
 };

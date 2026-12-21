@@ -7,7 +7,12 @@
 
 import type { HttpHandler } from '@kbn/core/public';
 import type { ToolingLog } from '@kbn/tooling-log';
-import { ALERTZERO_ENABLED_SETTING_ID, ALERT_ANALYSIS_SETTINGS_URL, WORKER_IDS } from './constants';
+import {
+  AD_WORKFLOWS_ENABLED_SETTING_ID,
+  ALERTZERO_ENABLED_SETTING_ID,
+  ALERT_ANALYSIS_SETTINGS_URL,
+  WORKER_IDS,
+} from './constants';
 import {
   createHarnessState,
   setupWorkerChainHarness,
@@ -40,6 +45,8 @@ interface FakeOptions {
 
 interface Opts {
   priorSetting?: unknown;
+  /** Prior user value of `securitySolution:enableAttackDiscoveryWorkflows` (default: none). */
+  priorAdWorkflows?: unknown;
   /** Workers install on enable (the product behaviour); false simulates a failed install. */
   installOnEnable?: boolean;
   existingAccounts?: Account[];
@@ -54,6 +61,7 @@ interface Opts {
 /** A tiny in-memory Kibana: the setting gates the Workers routes exactly like the product. */
 const makeStack = ({
   priorSetting,
+  priorAdWorkflows,
   installOnEnable = true,
   existingAccounts = [],
   priorAnalysis = false,
@@ -62,6 +70,7 @@ const makeStack = ({
 }: Opts = {}) => {
   const calls: string[] = [];
   let setting: unknown = priorSetting;
+  let adWorkflows: unknown = priorAdWorkflows;
   let analysis = priorAnalysis;
   const accounts = [...existingAccounts];
   const workers: Record<string, FakeWorker> = Object.fromEntries(
@@ -77,13 +86,24 @@ const makeStack = ({
     calls.push(`${method} ${path}`);
     if (path === SETTING_URL) {
       if (method === 'POST') {
-        const next = JSON.parse(options.body ?? '{}').changes[ALERTZERO_ENABLED_SETTING_ID];
-        setting = next === null ? undefined : next;
+        const changes: Record<string, unknown> = JSON.parse(options.body ?? '{}').changes;
+        for (const [key, next] of Object.entries(changes)) {
+          const value = next === null ? undefined : next;
+          if (key === ALERTZERO_ENABLED_SETTING_ID) setting = value;
+          else if (key === AD_WORKFLOWS_ENABLED_SETTING_ID) adWorkflows = value;
+          else throw new Error(`unexpected setting ${key}`);
+        }
         return { settings: {} };
       }
       return {
-        settings:
-          setting === undefined ? {} : { [ALERTZERO_ENABLED_SETTING_ID]: { userValue: setting } },
+        settings: {
+          ...(setting === undefined
+            ? {}
+            : { [ALERTZERO_ENABLED_SETTING_ID]: { userValue: setting } }),
+          ...(adWorkflows === undefined
+            ? {}
+            : { [AD_WORKFLOWS_ENABLED_SETTING_ID]: { userValue: adWorkflows } }),
+        },
       };
     }
     if (path === ALERT_ANALYSIS_SETTINGS_URL) {
@@ -156,6 +176,7 @@ const makeStack = ({
     calls,
     accounts,
     getSetting: () => setting,
+    getAdWorkflows: () => adWorkflows,
     getAnalysis: () => analysis,
   };
 };
@@ -378,5 +399,27 @@ describe('setupWorkerChainHarness / teardownWorkerChainHarness', () => {
     expect(settingRestore).toBeGreaterThan(lastWorkerCall);
     expect(stack.getSetting()).toBe(false);
     expect(log.warning).not.toHaveBeenCalled();
+  });
+
+  it('turns Attack Discovery workflows on in the space for the run and puts the prior value back', async () => {
+    const stack = makeStack({ priorAdWorkflows: false });
+    const state = createHarnessState();
+    const log = makeLog();
+    await setupWorkerChainHarness({ fetch: stack.fetch, ctx: ctxFor(stack.fetch), state, log });
+    expect(stack.getAdWorkflows()).toBe(true);
+    expect(stack.getSetting()).toBe(true);
+
+    await teardownWorkerChainHarness({ ctx: ctxFor(stack.fetch), state, log });
+    expect(stack.getAdWorkflows()).toBe(false);
+    expect(log.warning).not.toHaveBeenCalled();
+  });
+
+  it('removes the Attack Discovery workflows user value on teardown when the space never set one', async () => {
+    const stack = makeStack();
+    const state = createHarnessState();
+    const log = makeLog();
+    await setupWorkerChainHarness({ fetch: stack.fetch, ctx: ctxFor(stack.fetch), state, log });
+    await teardownWorkerChainHarness({ ctx: ctxFor(stack.fetch), state, log });
+    expect(stack.getAdWorkflows()).toBeUndefined();
   });
 });

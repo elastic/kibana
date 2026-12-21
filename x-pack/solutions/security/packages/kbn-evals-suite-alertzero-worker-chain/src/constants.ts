@@ -65,6 +65,9 @@ export const ALERTZERO_WORKERS_URL = '/internal/alertzero/workers';
 /** ALERTZERO_ENABLED_SETTING_ID (@kbn/alertzero-common): per-space gate on every alertzero route. */
 export const ALERTZERO_ENABLED_SETTING_ID = 'securitySolution:enableAlertZero';
 
+/** Per-space gate on Attack Discovery generation (security_solution ui_settings.ts). */
+export const AD_WORKFLOWS_ENABLED_SETTING_ID = 'securitySolution:enableAttackDiscoveryWorkflows';
+
 /** security_solution's per-space alert-analysis settings route (the setting itself is readonly). */
 export const ALERT_ANALYSIS_SETTINGS_URL =
   '/internal/security_solution/alert_analysis_workflow/settings';

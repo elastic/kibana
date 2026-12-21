@@ -8,7 +8,7 @@
 import type { HttpHandler } from '@kbn/core/public';
 import type { ToolingLog } from '@kbn/tooling-log';
 import { enableAlertAnalysisInSpace } from './alert_analysis_setting';
-import { enableAlertZeroInSpace } from './alertzero_setting';
+import { enableAlertZeroInSpace, enableAttackDiscoveryWorkflowsInSpace } from './alertzero_setting';
 import { WORKER_IDS } from './constants';
 import { provisionWorkerServiceAccounts } from './service_accounts';
 import {
@@ -29,6 +29,8 @@ export interface WorkerChainHarnessState {
   restoreAlertZeroSetting?: () => Promise<void>;
   /** Puts the space's alert-analysis workflow setting back; set as soon as it is written. */
   restoreAlertAnalysisSetting?: () => Promise<void>;
+  /** Puts `securitySolution:enableAttackDiscoveryWorkflows` back; set as soon as it is written. */
+  restoreAttackDiscoveryWorkflowsSetting?: () => Promise<void>;
   /** R1/R4: service account each Worker runs as. */
   workerServiceAccounts: Record<string, string>;
 }
@@ -41,7 +43,10 @@ export const createHarnessState = (): WorkerChainHarnessState => ({
 /**
  * The order is load-bearing:
  *  1. enable the per-space AlertZero setting — every `/internal/alertzero/**` route
- *     404s while it is false (its default), including the Workers list;
+ *     404s while it is false (its default), including the Workers list; then the
+ *     space's alert-analysis workflow (Alert Triage requires it) and
+ *     `securitySolution:enableAttackDiscoveryWorkflows` (the floor generates
+ *     nothing while it is false);
  *  2. provision the Worker service accounts (a fresh stack has none) unless the
  *     caller pinned one with `ALERTZERO_EVAL_SERVICE_ACCOUNT_ID`;
  *  3. preflight (R4), then per Worker capture -> write -> assert the per-space
@@ -64,6 +69,8 @@ export const setupWorkerChainHarness = async ({
   log.info(`Enabled securitySolution:enableAlertZero in space "${ctx.spaceId}"`);
   state.restoreAlertAnalysisSetting = await enableAlertAnalysisInSpace(ctx);
   log.info(`Alert analysis workflow enabled in space "${ctx.spaceId}" (Alert Triage requires it)`);
+  state.restoreAttackDiscoveryWorkflowsSetting = await enableAttackDiscoveryWorkflowsInSpace(ctx);
+  log.info(`Enabled securitySolution:enableAttackDiscoveryWorkflows in space "${ctx.spaceId}"`);
 
   const workerIds = Object.values(WORKER_IDS);
   const provisioned = pinnedServiceAccountId
@@ -159,6 +166,13 @@ export const teardownWorkerChainHarness = async ({
         log.warning(`Could not read back worker ${snapshot.workerId}: ${error.message}`)
       );
   }
+  await state
+    .restoreAttackDiscoveryWorkflowsSetting?.()
+    .catch((error: Error) =>
+      log.warning(
+        `Could not restore securitySolution:enableAttackDiscoveryWorkflows: ${error.message}`
+      )
+    );
   await state
     .restoreAlertAnalysisSetting?.()
     .catch((error: Error) =>
