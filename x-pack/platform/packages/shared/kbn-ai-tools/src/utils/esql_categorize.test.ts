@@ -7,7 +7,11 @@
 
 import type { ESQLSearchResponse } from '@kbn/es-types';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
-import { buildCategorizeWithSampleQuery, categorizeWithNoiseExclusion } from './esql_categorize';
+import {
+  buildCategorizeWithSampleQuery,
+  categorizeTopPatterns,
+  categorizeWithNoiseExclusion,
+} from './esql_categorize';
 
 const categorizeResponse = (values: unknown[][]): ESQLSearchResponse =>
   ({
@@ -109,6 +113,99 @@ describe('buildCategorizeWithSampleQuery', () => {
 
     expect(query).toContain('| SORT count ASC | LIMIT 10');
   });
+});
+
+describe('categorizeTopPatterns', () => {
+  const timestamp = '1970-01-01T00:00:00.150Z';
+  const latest = (values: unknown[][]) => ({
+    columns: [...categorizeResponse([]).columns, { name: 'sample_time', type: 'date' }],
+    values,
+  });
+  const scope = {
+    indices: ['$.logs'],
+    field: 'message',
+    start: 100,
+    end: 200,
+    size: 5,
+    kql: 'log.level:error',
+  };
+
+  it('pairs each pattern with a single message and timestamp', async () => {
+    const esql = jest.fn().mockResolvedValueOnce(
+      latest([
+        [80, ['unrelated', 'error'], 'error', timestamp],
+        [10, 'unexpected', '!', timestamp],
+        [5, '', 'empty', timestamp],
+        [3, 'missing timestamp', 'no time', null],
+        [2, 'error 123', 'error', timestamp],
+      ])
+    );
+    const rows = await categorizeTopPatterns({
+      ...scope,
+      esClient: createTracedEsClient(esql),
+      total: 100,
+    });
+    expect(esql).toHaveBeenCalledTimes(1);
+    const query = esql.mock.calls[0][1].query;
+    expect(query).not.toContain('SAMPLE');
+    expect(query).toContain('MV_EXPAND message | STATS');
+    expect(query).toContain('LAST(message::KEYWORD, @timestamp), sample_time = MAX(@timestamp)');
+    expect(query).toContain('SORT count DESC, pattern ASC');
+    expect(rows).toEqual([{ count: 2, sample: 'error 123', pattern: 'error', timestamp }]);
+  });
+
+  it('bounds the residual scan even when head counts overlap', async () => {
+    const esql = jest
+      .fn()
+      .mockResolvedValueOnce(
+        latest([
+          [60000, 'noisy', 'noise', timestamp],
+          [60000, 'shared', 'shared', timestamp],
+          [100, 'other error', 'other', timestamp],
+          [10, 'first pass', 'first', timestamp],
+        ])
+      )
+      .mockResolvedValueOnce(
+        latest([
+          [950, 'other error', 'other', timestamp],
+          [1, 'rare error', 'rare', timestamp],
+        ])
+      );
+    const rows = await categorizeTopPatterns({
+      ...scope,
+      esClient: createTracedEsClient(esql),
+      total: 1_000_000,
+    });
+    expect(esql).toHaveBeenCalledTimes(2);
+    expect(esql.mock.calls[0][1].query).toContain('SAMPLE 0.1');
+    const residual = esql.mock.calls[1][1].query;
+    expect(residual).toContain('NOT MATCH(message, "noise"');
+    expect(residual).toContain('LIMIT 100000 | MV_EXPAND message | STATS');
+    expect(rows.map(({ pattern, count }) => [pattern, count])).toEqual([
+      ['noise', 600000],
+      ['shared', 600000],
+      ['other', 950],
+      ['rare', 1],
+      ['first', 100],
+    ]);
+  });
+
+  it.each([[50000], [20000, 20000, 20000, 20000, 20000]])(
+    'skips a large residual or full head (%i)',
+    async (...counts) => {
+      const esql = jest
+        .fn()
+        .mockResolvedValueOnce(
+          latest(counts.map((count, i) => [count, `message ${i}`, `pattern ${i}`, timestamp]))
+        );
+      await categorizeTopPatterns({
+        ...scope,
+        esClient: createTracedEsClient(esql),
+        total: 1_000_000,
+      });
+      expect(esql).toHaveBeenCalledTimes(1);
+    }
+  );
 });
 
 describe('categorizeWithNoiseExclusion', () => {

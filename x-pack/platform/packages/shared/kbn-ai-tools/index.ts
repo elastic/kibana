@@ -45,12 +45,16 @@ export { buildCountQuery } from './src/utils/build_count_query';
 export {
   parseEsqlSourceDocuments,
   getEsqlDocumentId,
+  getEsqlSourceMetadata,
   type EsqlSourceDocument,
 } from './src/utils/parse_esql_source_documents';
 export {
+  categorizeTopPatterns,
   categorizeWithNoiseExclusion,
   columnPath,
+  hasUsableSample,
   type CategorizeWithSampleRow,
+  type TimestampedSampleRow,
 } from './src/utils/esql_categorize';
 
 export { executeAsEsqlAgent } from './src/tools/esql';

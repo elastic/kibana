@@ -9,6 +9,10 @@ import { isPlainObject } from 'lodash';
 import objectHash from 'object-hash';
 import type { ESQLSearchResponse } from '@kbn/es-types';
 
+/** Outer metadata on a view injects an EVAL before WHERE, which prevents KQL and QSTR. */
+export const getEsqlSourceMetadata = (indices: string[]): string[] =>
+  indices.some((index) => index.startsWith('$.')) ? [] : ['_id', '_source'];
+
 export interface EsqlSourceDocument {
   /**
    * The `_id` column value when present and a string. `undefined` for ES|QL

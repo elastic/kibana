@@ -5,15 +5,16 @@
  * 2.0.
  */
 
+import type { SearchHit } from '@elastic/elasticsearch/lib/api/types';
 import { getSampleDocumentsEsql } from '@kbn/ai-tools';
-import { esql } from '@elastic/esql';
 import { ERROR_LOGS_FEATURE_TYPE } from '@kbn/significant-events-schema';
-import { compact } from 'lodash';
+import { uniqBy } from 'lodash';
 import type { ComputedFeatureGenerator } from './types';
 import { formatRawDocument } from '../utils/format_raw_document';
+import { getErrorLogSamples, LOG_MESSAGE_FIELDS } from './error_log_samples';
 
 const SAMPLE_SIZE = 5;
-const LOG_MESSAGE_FIELDS = ['message', 'body.text'] as const;
+const FALLBACK_CANDIDATES = SAMPLE_SIZE * 5;
 const ERROR_KEYWORDS = ['error', 'exception'] as const;
 
 const ERROR_LOG_KEEP_FIELDS_LIST = [
@@ -33,6 +34,11 @@ const ERROR_LOG_KEEP_FIELDS_LIST = [
 const ERROR_LOG_KEEP_FIELDS = new Set<string>(ERROR_LOG_KEEP_FIELDS_LIST);
 
 const OTEL_FIELD_PREFIX = /^(?:resource\.)?attributes\./;
+const ERROR_LOG_COLUMNS = ERROR_LOG_KEEP_FIELDS_LIST.flatMap((field) => [
+  field,
+  `attributes.${field}`,
+  `resource.attributes.${field}`,
+]);
 
 export const pickErrorLogFields = (fields: Record<string, unknown>): Record<string, unknown> => {
   const result: Record<string, unknown> = {};
@@ -45,44 +51,76 @@ export const pickErrorLogFields = (fields: Record<string, unknown>): Record<stri
   return result;
 };
 
-// QSTR: log.level is union-typed on some streams; ::keyword cast fixes verification but kills OR pushdown. QSTR resolves per-shard, avoiding both.
-const ERROR_QUERY_STRING = [
+// KQL resolves union-typed log.level per index without a cast blocking OR pushdown.
+const ERROR_KQL = [
   'log.level:error',
   ...LOG_MESSAGE_FIELDS.flatMap((field) => ERROR_KEYWORDS.map((keyword) => `${field}:${keyword}`)),
 ].join(' OR ');
+const LEVEL_ONLY_KQL = 'log.level:error AND NOT message:* AND NOT body.text:*';
 
-const ERROR_WHERE_CONDITION = esql.exp`QSTR(${esql.str(ERROR_QUERY_STRING)})`;
+const sampleKey = (fields: Record<string, unknown>): string => {
+  const normalized = Object.fromEntries(
+    Object.entries(fields).map(([key, value]) => [key.replace(OTEL_FIELD_PREFIX, ''), value])
+  );
+  return JSON.stringify([
+    normalized['service.name'],
+    LOG_MESSAGE_FIELDS.map((field) => normalized[field]).filter(Boolean),
+    normalized['error.type'] ?? normalized['exception.type'],
+    normalized['error.message'] ?? normalized['exception.message'],
+  ]);
+};
+
+const formatSamples = (hits: Array<SearchHit<Record<string, unknown>>>) =>
+  uniqBy(
+    hits.flatMap((hit) => {
+      const fields = formatRawDocument({ hit, priorityFields: ERROR_LOG_KEEP_FIELDS_LIST })?.fields;
+      return fields ? [pickErrorLogFields(fields)] : [];
+    }),
+    sampleKey
+  );
 
 export const errorLogsGenerator: ComputedFeatureGenerator = {
   type: ERROR_LOGS_FEATURE_TYPE,
 
-  description: 'Sample error logs extracted from the source',
+  description: 'Representative error logs extracted from the source',
 
   llmInstructions: `Contains sample error logs from the source, filtered by log.level: error or messages containing error/exception keywords.
-Use the \`properties.samples\` array to see actual error log entries.
+Use the \`properties.samples\` array to see actual error log entries. Samples prioritize distinct recurring patterns; do not infer frequency from the number of examples.
 This is useful for understanding error patterns, identifying recurring issues, and diagnosing problems in the system.`,
 
-  generate: async ({ target, start, end, esClient, signal }) => {
-    const { hits } = await getSampleDocumentsEsql({
-      esClient,
-      index: target.samplingSource,
-      start,
-      end,
-      sampleSize: SAMPLE_SIZE,
-      whereCondition: ERROR_WHERE_CONDITION,
-      abortSignal: signal,
+  generate: async (options) => {
+    const { target, start, end, esClient, signal, logger } = options;
+    signal.throwIfAborted();
+    const hits = await getErrorLogSamples({
+      ...options,
+      kql: ERROR_KQL,
+      size: SAMPLE_SIZE,
+      keepFields: ERROR_LOG_COLUMNS,
+    }).catch((error) => {
+      signal.throwIfAborted();
+      logger.warn(`Error log pattern sampling failed; using random candidates: ${error}`);
+      return [];
     });
+    signal.throwIfAborted();
+    const samples = formatSamples(hits);
+    if (samples.length < SAMPLE_SIZE) {
+      const fallback = await getSampleDocumentsEsql({
+        esClient,
+        index: target.samplingSource,
+        start,
+        end,
+        sampleSize: FALLBACK_CANDIDATES,
+        kql: samples.length ? LEVEL_ONLY_KQL : ERROR_KQL,
+        abortSignal: signal,
+      }).catch((error) => {
+        signal.throwIfAborted();
+        if (!samples.length) throw error;
+        logger.warn(`Level-only error sampling failed: ${error}`);
+        return { hits: [] };
+      });
+      samples.push(...formatSamples(fallback.hits));
+    }
 
-    return {
-      samples: compact(
-        hits.map((hit) => {
-          const fields = formatRawDocument({
-            hit,
-            priorityFields: ERROR_LOG_KEEP_FIELDS_LIST,
-          })?.fields;
-          return fields ? pickErrorLogFields(fields) : undefined;
-        })
-      ),
-    };
+    return { samples: samples.slice(0, SAMPLE_SIZE) };
   },
 };

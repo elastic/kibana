@@ -15,7 +15,13 @@ export interface CategorizeWithSampleRow {
   count: number;
   pattern: string;
   sample: string;
+  timestamp?: string;
 }
+
+export type TimestampedSampleRow = CategorizeWithSampleRow & { timestamp: string };
+
+export const hasUsableSample = ({ pattern, sample }: CategorizeWithSampleRow): boolean =>
+  /[\p{L}\p{N}]/u.test(pattern) && /[\p{L}\p{N}]/u.test(sample);
 
 // Token form feeds `MATCH(field, tokens, {operator: "AND"})` exclusion in the two-pass flow.
 export type CategorizeOutputFormat = 'regex' | 'tokens';
@@ -45,6 +51,7 @@ export function buildCategorizeWithSampleQuery({
   limit = MAX_CATEGORIZE_ROWS,
   samplingProbability,
   outputFormat,
+  latestSample,
   excludeTokens,
   countThreshold,
   order = 'ASC',
@@ -60,6 +67,7 @@ export function buildCategorizeWithSampleQuery({
   limit?: number;
   samplingProbability: number;
   outputFormat?: CategorizeOutputFormat;
+  latestSample?: boolean;
   excludeTokens?: string[];
   countThreshold?: number;
   order?: 'ASC' | 'DESC';
@@ -89,19 +97,31 @@ export function buildCategorizeWithSampleQuery({
     query = query.pipe`SAMPLE ${esql.num(samplingProbability)}`;
   }
 
-  let stats =
+  if (latestSample) {
+    // A document can contribute to several head patterns, so their sum can't bound the residual.
+    if (excludeTokens?.length) {
+      query = query.limit(CATEGORIZE_MAX_DOCS_TO_SAMPLE);
+    }
+    // Otherwise LAST returns the whole array for every category it contributed to.
+    query = query.pipe`MV_EXPAND ${fieldCol}`;
+  }
+
+  const category =
     outputFormat === 'tokens'
-      ? query.pipe`STATS count = COUNT(*), sample = TOP(${fieldCol}::keyword, 1, "desc") BY pattern = CATEGORIZE(${fieldCol}, {"output_format": "tokens"})`
-      : query.pipe`STATS count = COUNT(*), sample = TOP(${fieldCol}::keyword, 1, "desc") BY pattern = CATEGORIZE(${fieldCol})`;
+      ? esql.exp`CATEGORIZE(${fieldCol}, {"output_format": "tokens"})`
+      : esql.exp`CATEGORIZE(${fieldCol})`;
+  let stats = latestSample
+    ? query.pipe`STATS count = COUNT(*), sample = LAST(${fieldCol}::keyword, @timestamp), sample_time = MAX(@timestamp) BY pattern = ${category}`
+    : query.pipe`STATS count = COUNT(*), sample = TOP(${fieldCol}::keyword, 1, "desc") BY pattern = ${category}`;
 
   if (countThreshold !== undefined) {
     stats = stats.where`count > ${esql.num(countThreshold)}`;
   }
 
-  return stats
-    .sort([['count'], order, ''])
-    .limit(limit)
-    .print('basic');
+  const sorted = latestSample
+    ? stats.sort([['count'], order, ''], [['pattern'], 'ASC', ''])
+    : stats.sort([['count'], order, '']);
+  return sorted.limit(limit).print('basic');
 }
 
 export function parseCategorizeWithSampleRows(
@@ -110,6 +130,7 @@ export function parseCategorizeWithSampleRows(
   const countIndex = response.columns.findIndex((column) => column.name === 'count');
   const sampleIndex = response.columns.findIndex((column) => column.name === 'sample');
   const patternIndex = response.columns.findIndex((column) => column.name === 'pattern');
+  const timeIndex = response.columns.findIndex((column) => column.name === 'sample_time');
 
   if (countIndex === -1 || sampleIndex === -1 || patternIndex === -1) {
     return [];
@@ -119,14 +140,76 @@ export function parseCategorizeWithSampleRows(
     const count = row[countIndex];
     const pattern = row[patternIndex];
     const rawSample = row[sampleIndex];
-    const sample = Array.isArray(rawSample) ? rawSample[0] : rawSample;
+    const sample = Array.isArray(rawSample) && timeIndex === -1 ? rawSample[0] : rawSample;
 
     if (typeof count !== 'number' || typeof pattern !== 'string') {
       return [];
     }
 
-    return [{ count, pattern, sample: typeof sample === 'string' ? sample : '' }];
+    const timestamp = row[timeIndex];
+    return [
+      {
+        count,
+        pattern,
+        sample: typeof sample === 'string' ? sample : '',
+        ...(typeof timestamp === 'string' ? { timestamp } : {}),
+      },
+    ];
   });
+}
+
+/** Finds frequent patterns with a real timestamp/message pair for each representative. */
+export async function categorizeTopPatterns({
+  esClient,
+  total,
+  size,
+  ...scope
+}: {
+  esClient: TracedElasticsearchClient;
+  indices: string[];
+  field: string;
+  start: number;
+  end: number;
+  kql: string;
+  total: number;
+  size: number;
+}): Promise<TimestampedSampleRow[]> {
+  if (total === 0) return [];
+
+  const run = async (samplingProbability: number, excludeTokens?: string[]) => {
+    const query = buildCategorizeWithSampleQuery({
+      ...scope,
+      samplingProbability,
+      excludeTokens,
+      outputFormat: 'tokens',
+      latestSample: true,
+      order: 'DESC',
+      limit: size * 10,
+    });
+    const response = (await esClient.esql('categorize_top_patterns', {
+      query,
+    })) as unknown as ESQLSearchResponse;
+    return parseCategorizeWithSampleRows(response).filter(
+      (row): row is TimestampedSampleRow => Boolean(row.timestamp) && hasUsableSample(row)
+    );
+  };
+
+  const probability = Math.min(1, CATEGORIZE_MAX_DOCS_TO_SAMPLE / total);
+  const rows = await run(probability);
+  if (probability === 1) return rows;
+
+  const estimated = normalizeCounts(rows, probability);
+  const head = estimated.filter(({ count }) => count > total * NOISE_FRACTION_DEFAULT);
+  const estimatedResidual = total - head.reduce((sum, row) => sum + row.count, 0);
+  if (!head.length || head.length >= size || estimatedResidual > CATEGORIZE_MAX_DOCS_TO_SAMPLE) {
+    return estimated;
+  }
+  const remaining = await run(
+    1,
+    head.map(({ pattern }) => pattern)
+  );
+  // Token exclusion is approximate: retain first-pass candidates that it also removed.
+  return uniqBy([...head, ...remaining, ...estimated], 'pattern');
 }
 
 /**
@@ -216,10 +299,10 @@ export async function categorizeWithNoiseExclusion({
   return dedupeByPattern([...headRows, ...rareRows]);
 }
 
-function normalizeCounts(
-  rows: CategorizeWithSampleRow[],
+function normalizeCounts<Row extends CategorizeWithSampleRow>(
+  rows: Row[],
   samplingProbability: number
-): CategorizeWithSampleRow[] {
+): Row[] {
   if (samplingProbability >= 1) {
     return rows;
   }

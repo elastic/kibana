@@ -14,13 +14,15 @@ import {
   buildCountQuery,
   esqlTimeRange,
   getEsqlColumnSchema,
+  getEsqlSourceMetadata,
+  hasUsableSample,
   parseEsqlSourceDocuments,
   getEsqlDocumentId,
   categorizeWithNoiseExclusion,
   columnPath,
   type CategorizeWithSampleRow,
 } from '@kbn/ai-tools';
-import { get } from 'lodash';
+import { get, uniqBy } from 'lodash';
 
 const MESSAGE_FIELD_CANDIDATES = ['message', 'body.text'];
 const MAX_DOCS_TO_SAMPLE = 100_000;
@@ -74,12 +76,9 @@ export async function getDiverseSampleDocuments({
     end,
   });
 
-  const window = selectStratifiedWindow(rows, { iteration, size });
-
-  // Skip symbol-only values: MATCH_PHRASE analyzes the string and matches nothing when it tokenizes to zero terms.
-  const sampleValues = Array.from(
-    new Set(window.map((row) => row.sample).filter((sample) => /[\p{L}\p{N}]/u.test(sample)))
-  );
+  const candidates = uniqBy(rows.filter(hasUsableSample), 'sample');
+  const window = selectStratifiedWindow(candidates, { iteration, size });
+  const sampleValues = window.map((row) => row.sample);
 
   if (sampleValues.length === 0) {
     return { hits: [] };
@@ -95,11 +94,9 @@ export async function getDiverseSampleDocuments({
   });
 
   const hits: Array<SearchHit<Record<string, unknown>>> = [];
-  const emittedValues = new Set<string>();
   for (const row of window) {
     const hit = valueToHit.get(row.sample);
-    if (hit && !emittedValues.has(row.sample)) {
-      emittedValues.add(row.sample);
+    if (hit) {
       hits.push(hit);
     }
   }
@@ -260,7 +257,7 @@ function buildSourceFetchQuery({
     .map((value) => esql.exp`MATCH_PHRASE(${fieldCol}, ${esql.str(value)})`)
     .reduce((acc, clause) => esql.exp`${acc} OR ${clause}`);
 
-  return esql.from(indices, ['_id', '_source']).where`${esqlTimeRange(start, end)}`
+  return esql.from(indices, getEsqlSourceMetadata(indices)).where`${esqlTimeRange(start, end)}`
     .where`(${phrases}) AND ${fieldCol}::keyword IN (${values.map((value) => esql.str(value))})`
     .limit(limit)
     .print('basic');

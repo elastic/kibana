@@ -7,11 +7,11 @@
 
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import { getSampleDocumentsEsql } from '@kbn/ai-tools';
-import { esql } from '@elastic/esql';
 import type { AnalysisTarget } from '../../../shared/analysis_target';
 import { errorLogsGenerator } from './error_logs';
 
 jest.mock('@kbn/ai-tools', () => ({
+  ...jest.requireActual('@kbn/ai-tools'),
   getSampleDocumentsEsql: jest.fn(),
 }));
 
@@ -23,16 +23,37 @@ const target: AnalysisTarget = {
   sources: ['logs.test-default', 'logs.test-default.*'],
   samplingSource: 'logs.test-default',
 };
-const esClient = {} as ElasticsearchClient;
-const logger = {} as Logger;
+const query = jest.fn();
+const esClient = { esql: { query } } as unknown as ElasticsearchClient;
+const logger = {
+  isLevelEnabled: () => false,
+  debug: jest.fn(),
+  trace: jest.fn(),
+  warn: jest.fn(),
+} as unknown as Logger;
 const signal = new AbortController().signal;
+const options = { target, start: 100, end: 200, esClient, logger, signal };
+const kql =
+  'log.level:error OR message:error OR message:exception OR body.text:error OR body.text:exception';
+
+const response = (names: string[], values: unknown[][]) => ({
+  body: { columns: names.map((name) => ({ name, type: 'keyword' })), values },
+});
+const schema = (...fields: string[]) => ({
+  columns: fields.map((name) => ({ name, type: 'text' })),
+  values: [],
+});
+const count = (total: number) => response(['total'], [[total]]);
+const patterns = (rows: unknown[][]) =>
+  response(['count', 'sample', 'pattern', 'sample_time'], rows);
 
 describe('errorLogsGenerator', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    query.mockReset().mockResolvedValue(schema());
   });
 
-  it('wires the error filter through to the sampling helper', async () => {
+  it('samples errors when no text field exists', async () => {
     getSampleDocumentsEsqlMock.mockResolvedValueOnce({
       hits: [
         {
@@ -62,8 +83,8 @@ describe('errorLogsGenerator', () => {
         index: target.samplingSource,
         start: 100,
         end: 200,
-        sampleSize: 5,
-        whereCondition: expect.anything(),
+        sampleSize: 25,
+        kql,
         abortSignal: signal,
       })
     );
@@ -72,17 +93,178 @@ describe('errorLogsGenerator', () => {
     });
   });
 
-  it('filters with a single QSTR predicate so union-typed log.level stays pushable', async () => {
-    getSampleDocumentsEsqlMock.mockResolvedValueOnce({ hits: [], total: 0 });
+  it('keeps distinct bodies when view rows share a timestamp and message', async () => {
+    const ts = '1970-01-01T00:00:00.150Z';
+    const later = '1970-01-01T00:00:00.190Z';
+    query
+      .mockResolvedValueOnce(schema('message', 'body.text'))
+      .mockResolvedValueOnce(count(170))
+      .mockResolvedValueOnce(count(30))
+      .mockResolvedValueOnce(
+        patterns([
+          [100, 'error 1', 'error', ts],
+          [25, 'error 2', 'error', later],
+          [20, 'error 1', 'other', later],
+          [10, 'z', 'z', later],
+          [10, 'a', 'a', ts],
+          [1, 'extra', 'extra', ts],
+        ])
+      )
+      .mockResolvedValueOnce(
+        patterns([
+          [15, 'timeout', 'timeout', ts],
+          [12, 'denied', 'denied', ts],
+          [3, 'crash', 'crash', ts],
+        ])
+      )
+      .mockResolvedValueOnce(
+        response(
+          ['@timestamp', 'message', 'body.text'],
+          [
+            [ts, 'error 1', 'timeout'],
+            [ts, 'error 1', 'timeout'],
+            [ts, 'error 1', 'denied'],
+            [ts, 'a', null],
+            [later, 'z', null],
+            [ts, 'error 1', 'crash'],
+            [ts, 'extra', null],
+          ]
+        )
+      );
 
-    await errorLogsGenerator.generate({ target, start: 100, end: 200, esClient, logger, signal });
-
-    const { whereCondition } = getSampleDocumentsEsqlMock.mock.calls[0][0];
-    if (!whereCondition) throw new Error('expected whereCondition to be defined');
-    const printed = esql.from('logs-*').where`${whereCondition}`.print('basic');
-    expect(printed).toContain(
-      'QSTR("log.level:error OR message:error OR message:exception OR body.text:error OR body.text:exception")'
+    const result = await errorLogsGenerator.generate({
+      ...options,
+      target: { ...target, samplingSource: '$.logs' },
+    });
+    expect(getSampleDocumentsEsqlMock).not.toHaveBeenCalled();
+    for (const [params, request] of query.mock.calls.slice(1)) {
+      expect(params.query).toContain(`WHERE KQL("${kql}")`);
+      expect(params.query).not.toContain('METADATA');
+      expect(request.signal).toBe(signal);
+    }
+    expect(query.mock.calls[1][0].query).toContain(
+      'WHERE message IS NOT NULL | STATS total = COUNT(*)'
     );
+    expect(query.mock.calls[2][0].query).toContain(
+      'WHERE body.text IS NOT NULL | STATS total = COUNT(*)'
+    );
+    const fetch = query.mock.calls[5][0].query;
+    expect(fetch).toContain(`@timestamp IN ("${ts}", "${later}")`);
+    expect(fetch).toContain('MV_EXPAND _ns_rank');
+    expect(fetch).toContain(
+      `_ns_rank == 1, @timestamp == "${ts}" AND MV_CONTAINS(body.text::KEYWORD, "timeout")`
+    );
+    expect(fetch).toContain(
+      `_ns_rank == 4, @timestamp == "${later}" AND MV_CONTAINS(message::KEYWORD, "z")`
+    );
+    expect(fetch).not.toContain('"error 2"');
+    expect(fetch).toContain('LIMIT 1 BY _ns_rank | SORT _ns_rank ASC');
+    expect(result).toEqual({
+      samples: [
+        { '@timestamp': ts, message: 'error 1', 'body.text': 'timeout' },
+        { '@timestamp': ts, message: 'error 1', 'body.text': 'denied' },
+        { '@timestamp': ts, message: 'a' },
+        { '@timestamp': later, message: 'z' },
+        { '@timestamp': ts, message: 'error 1', 'body.text': 'crash' },
+      ],
+    });
+  });
+
+  it('fills spare slots with distinct level-only errors', async () => {
+    query
+      .mockResolvedValueOnce(schema('body.text'))
+      .mockResolvedValueOnce(count(22))
+      .mockResolvedValueOnce(
+        patterns([[22, 'unavailable', 'unavailable', '1970-01-01T00:00:00.150Z']])
+      )
+      .mockResolvedValueOnce(
+        response(['_id', '_source'], [['id', { body: { text: 'unavailable' } }]])
+      );
+    getSampleDocumentsEsqlMock.mockResolvedValueOnce({
+      hits: ['disk', 'disk', 'timeout'].map((type, i) => ({
+        _index: '',
+        _id: String(i),
+        _source: { '@timestamp': i, log: { level: 'error' }, error: { type } },
+      })),
+      total: 3,
+    });
+    expect(await errorLogsGenerator.generate(options)).toEqual({
+      samples: [
+        { 'body.text': 'unavailable' },
+        { '@timestamp': 0, 'log.level': 'error', 'error.type': 'disk' },
+        { '@timestamp': 2, 'log.level': 'error', 'error.type': 'timeout' },
+      ],
+    });
+    expect(query.mock.calls[3][0].query).toContain('METADATA _id, _source');
+    expect(getSampleDocumentsEsqlMock.mock.calls[0][0].kql).toBe(
+      'log.level:error AND NOT message:* AND NOT body.text:*'
+    );
+  });
+
+  it('preserves union-typed levels even if backfill fails', async () => {
+    const ts = '1970-01-01T00:00:00.150Z';
+    query
+      .mockResolvedValueOnce({
+        columns: [
+          { name: 'message', type: 'text' },
+          { name: 'log.level', type: 'unsupported', suggested_cast: 'keyword' },
+          { name: 'resource.attributes.service.name', type: 'keyword' },
+        ],
+        values: [],
+      })
+      .mockResolvedValueOnce(count(1))
+      .mockResolvedValueOnce(patterns([[1, 'failure', 'failure', ts]]))
+      .mockResolvedValueOnce(
+        response(
+          ['@timestamp', 'message', 'log.level', 'resource.attributes.service.name'],
+          [[ts, 'failure', 'error', 'checkout']]
+        )
+      );
+    getSampleDocumentsEsqlMock.mockRejectedValueOnce(new Error('unavailable'));
+    const result = await errorLogsGenerator.generate({
+      ...options,
+      target: { ...target, samplingSource: '$.logs' },
+    });
+    expect(query.mock.calls[3][0].query).toContain(
+      'SORT _ns_rank ASC | EVAL log.level = log.level::KEYWORD | KEEP @timestamp, message, log.level, resource.attributes.service.name | LIMIT 1'
+    );
+    expect(result).toEqual({
+      samples: [
+        {
+          '@timestamp': ts,
+          message: 'failure',
+          'log.level': 'error',
+          'resource.attributes.service.name': 'checkout',
+        },
+      ],
+    });
+  });
+
+  it('skips categorization when no messages are populated', async () => {
+    query.mockResolvedValueOnce(schema('message')).mockResolvedValueOnce(count(0));
+    getSampleDocumentsEsqlMock.mockResolvedValueOnce({ hits: [], total: 0 });
+    expect(await errorLogsGenerator.generate(options)).toEqual({ samples: [] });
+    expect(query).toHaveBeenCalledTimes(2);
+    expect(getSampleDocumentsEsqlMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('falls back on failure but not cancellation', async () => {
+    query
+      .mockResolvedValueOnce(schema('message'))
+      .mockResolvedValueOnce(count(1))
+      .mockRejectedValueOnce(new Error('unavailable'));
+    getSampleDocumentsEsqlMock.mockResolvedValueOnce({ hits: [], total: 0 });
+    expect(await errorLogsGenerator.generate(options)).toEqual({ samples: [] });
+    expect(logger.warn).toHaveBeenCalled();
+    const controller = new AbortController();
+    query.mockImplementationOnce(async () => {
+      controller.abort(new Error('cancelled'));
+      throw new Error('request aborted');
+    });
+    await expect(
+      errorLogsGenerator.generate({ ...options, signal: controller.signal })
+    ).rejects.toThrow('cancelled');
+    expect(getSampleDocumentsEsqlMock).toHaveBeenCalledTimes(1);
   });
 
   it('keeps only message + minimal context fields, dropping raw-document metadata', async () => {

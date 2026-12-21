@@ -1,0 +1,133 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import type { SearchHit } from '@elastic/elasticsearch/lib/api/types';
+import { esql } from '@elastic/esql';
+import {
+  buildCountQuery,
+  categorizeTopPatterns,
+  columnPath,
+  esqlTimeRange,
+  getEsqlColumnSchema,
+  getEsqlSourceMetadata,
+  parseEsqlSourceDocuments,
+  type EsqlColumnSchema,
+  type TimestampedSampleRow,
+} from '@kbn/ai-tools';
+import type { ESQLSearchResponse } from '@kbn/es-types';
+import { createTracedEsClient } from '@kbn/traced-es-client';
+import { orderBy, uniqBy } from 'lodash';
+import type { ComputedFeatureGeneratorOptions } from './types';
+
+export const LOG_MESSAGE_FIELDS = ['message', 'body.text'] as const;
+type MessageField = (typeof LOG_MESSAGE_FIELDS)[number];
+type Representative = TimestampedSampleRow & { field: MessageField };
+
+export async function getErrorLogSamples({
+  target: { samplingSource: index },
+  start,
+  end,
+  esClient: client,
+  logger,
+  signal,
+  kql,
+  size,
+  keepFields,
+}: ComputedFeatureGeneratorOptions & { kql: string; size: number; keepFields: string[] }): Promise<
+  Array<SearchHit<Record<string, unknown>>>
+> {
+  const columns = await getEsqlColumnSchema({
+    esClient: client,
+    index,
+    start,
+    end,
+    fields: keepFields,
+    signal,
+  });
+  const fields = LOG_MESSAGE_FIELDS.filter((field) =>
+    columns.some(({ name, type }) => name === field && type === 'text')
+  );
+  if (!fields.length) return [];
+
+  const esClient = createTracedEsClient({ client, logger, abortSignal: signal, plugin: 'streams' });
+  const indices = [index];
+  const candidates = await Promise.all(
+    fields.map(async (field) => {
+      // A filtered COUNT inside STATS loads the field for every error; WHERE pushes it down.
+      const { values } = await esClient.esql<{ total: number }>('error_logs_count', {
+        query: buildCountQuery({ index, start, end, kql, populatedField: field }),
+      });
+      const rows = await categorizeTopPatterns({
+        esClient,
+        indices,
+        start,
+        end,
+        kql,
+        field,
+        size,
+        total: values[0]?.[0] ?? 0,
+      });
+      return rows.map((row) => ({ ...row, field }));
+    })
+  );
+  const ranked = orderBy(candidates.flat(), ['count', 'pattern', 'sample'], ['desc', 'asc', 'asc']);
+  // One document can represent multiple patterns across fields or array values.
+  const selected = uniqBy(uniqBy(ranked, 'pattern'), 'sample').slice(0, size * 2);
+  if (!selected.length) return [];
+
+  const query = buildRepresentativeQuery({ index, start, end, kql, columns, selected });
+  const response = (await esClient.esql('error_logs_fetch', {
+    query,
+  })) as unknown as ESQLSearchResponse;
+  return parseEsqlSourceDocuments(response).map(({ source, id }) => ({
+    _source: source,
+    _index: '',
+    _id: id,
+  }));
+}
+
+function buildRepresentativeQuery({
+  index,
+  start,
+  end,
+  kql,
+  columns,
+  selected,
+}: {
+  index: string;
+  start: number;
+  end: number;
+  kql: string;
+  columns: EsqlColumnSchema[];
+  selected: Representative[];
+}): string {
+  const metadata = getEsqlSourceMetadata([index]);
+  // Keep the timestamp prefilter separate: an OR of pairs involving casts can force a full scan.
+  const timestamps = [...new Set(selected.map(({ timestamp }) => timestamp))].map((ts) =>
+    esql.str(ts)
+  );
+  // A first-match CASE would hide every other match sharing a timestamp and common message.
+  const ranks = selected.map((_, rank) => esql.num(rank));
+  const cases = selected.flatMap(({ field, timestamp, sample }, rank) => [
+    esql.exp`_ns_rank == ${esql.num(rank)}`,
+    esql.exp`@timestamp == ${esql.str(timestamp)} AND MV_CONTAINS(${esql.col(columnPath(field))}::keyword, ${esql.str(sample)})`,
+  ]);
+  let query = esql.from([index], metadata).where`${esqlTimeRange(start, end)}`
+    .where`KQL(${esql.str(kql)})`.where`@timestamp IN (${timestamps})`
+    .pipe`EVAL _ns_rank = [${ranks}]`.pipe`MV_EXPAND _ns_rank`.where`CASE(${cases})`
+    .pipe`LIMIT 1 BY _ns_rank`.pipe`SORT _ns_rank ASC`;
+  if (
+    columns.some(({ name, suggestedCast }) => name === 'log.level' && suggestedCast === 'keyword')
+  ) {
+    query = query.pipe`EVAL log.level = log.level::keyword`;
+  }
+  const projection = metadata.length ? metadata : columns.map(({ name }) => name);
+  return query
+    .keep('@timestamp', ...projection.filter((name) => name !== '@timestamp').map(columnPath))
+    .limit(selected.length)
+    .print('basic');
+}
