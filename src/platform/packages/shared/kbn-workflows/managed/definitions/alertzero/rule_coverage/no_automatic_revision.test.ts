@@ -49,6 +49,8 @@ const REVISE_SKILL_ID = 'proposal-management';
 const ELASTIC_CAPABILITIES_OFF = {
   configuration_overrides: { enable_elastic_capabilities: false },
 };
+/** A tool selection of `*` gives an agent every tool, the revise tool included. */
+const EVERY_TOOL = { configuration_overrides: { tools: [{ tool_ids: ['*'] }] } };
 
 describe('Rule Coverage workflows never revise a proposal themselves', () => {
   describe.each(WORKFLOWS)('%s', (_file, definition) => {
@@ -97,6 +99,15 @@ describe('Rule Coverage workflows never revise a proposal themselves', () => {
         .map(({ name }) => name);
 
       expect(stillOn).toEqual([]);
+    });
+
+    it('gives no agent step every tool', () => {
+      const withEveryTool = steps
+        .filter(({ type }) => type === 'ai.agent')
+        .filter((step) => isMatch(step.with ?? {}, EVERY_TOOL))
+        .map(({ name }) => name);
+
+      expect(withEveryTool).toEqual([]);
     });
   });
 });
