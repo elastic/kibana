@@ -16,6 +16,7 @@ import { SavedObjectsClient } from '@kbn/core/server';
 import { registerRoutes } from '@kbn/server-route-repository';
 import { catchError, exhaustMap, from, of, timer, type Subscription } from 'rxjs';
 import { RELAY_APP_CONNECTION_SO_TYPE } from '@kbn/elastic-apps-common';
+import { KIBANA_OBSERVABILITY_SOLUTION, type KibanaSolution } from '@kbn/projects-solutions-groups';
 import { getRelayAppConnectionSavedObjectType } from './slack/saved_object';
 import { SlackAppService } from './slack/service';
 import { createSlackRoutes } from './slack/routes';
@@ -59,10 +60,20 @@ export class ElasticAppsPlugin implements Plugin<
       isServerless: plugins.cloud?.isServerlessEnabled ?? false,
     });
 
+    // Stateful Kibana loads every solution, and only Observability uses the apps there.
+    const activeSolution: KibanaSolution =
+      plugins.cloud?.serverless.projectType ?? KIBANA_OBSERVABILITY_SOLUTION;
+
     return {
       registerProvider: (provider) => {
+        if (provider.solution !== activeSolution) {
+          this.logger.debug(
+            `Ignoring the ${provider.solution} Elastic apps provider in a ${activeSolution} deployment`
+          );
+          return;
+        }
         if (this.server.provider) {
-          throw new Error('An Elastic apps provider is already registered');
+          throw new Error(`An Elastic apps provider for ${activeSolution} is already registered`);
         }
         this.server.provider = provider;
         // Only with a provider, so projects without one don't carry the type's mappings.

@@ -41,6 +41,7 @@ const createSLODefinitionRepositoryMock = (): jest.Mocked<SLODefinitionRepositor
     findAllByIds: jest.fn(),
     deleteById: jest.fn(),
     search: jest.fn(),
+    tagCounts: jest.fn(),
   };
 };
 
@@ -71,6 +72,7 @@ const createCompositeSLORepositoryMock = (): jest.Mocked<CompositeSLORepository>
     findById: jest.fn(),
     findAllByIds: jest.fn(),
     deleteById: jest.fn(),
+    tagCounts: jest.fn(),
   };
 };
 

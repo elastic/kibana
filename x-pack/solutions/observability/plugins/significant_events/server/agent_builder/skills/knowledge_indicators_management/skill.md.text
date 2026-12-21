@@ -122,10 +122,10 @@ Parameters:
 Example call:
 {
   "slug": "nginx-errors",
-  "title": "Checkout 5xx burst detector",
-  "description": "Detects a sudden increase in 5xx errors",
+  "title": "Checkout 5xx responses",
+  "description": "Matches checkout requests answered with a 5xx error",
   "esql": {
-    "query": "FROM $.nightshift.sources.default.nginx-errors | WHERE http.response.status_code >= 500 | STATS errors = count() BY service.name"
+    "query": "FROM $.nightshift.sources.default.nginx-errors | WHERE http.response.status_code >= 500 AND service.name == \"checkout\""
   },
   "severity_score": 72,
   "evidence": ["Observed after deployment 2026-04-16"]
