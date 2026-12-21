@@ -295,7 +295,11 @@ export const ServiceAccountPicker = ({
                         aria-hidden={true}
                       />
                     </EuiFlexItem>
-                    <EuiFlexItem css={css({ minWidth: 0, overflowWrap: 'anywhere' })}>
+                    {/* The name starts at 40% of the row and the roles take at most 60%, so an
+                        account with many roles wraps them and cannot squeeze the name. */}
+                    <EuiFlexItem
+                      css={css({ flex: '1 1 40%', minWidth: 0, overflowWrap: 'anywhere' })}
+                    >
                       <AccountLabel account={account} />
                       {account.description && (
                         <EuiText size="xs" color="subdued" component="span">
@@ -303,7 +307,7 @@ export const ServiceAccountPicker = ({
                         </EuiText>
                       )}
                     </EuiFlexItem>
-                    <EuiFlexItem grow={false}>
+                    <EuiFlexItem grow={false} css={css({ flex: '0 1 auto', maxWidth: '60%' })}>
                       <EuiFlexGroup gutterSize="xs" alignItems="center" wrap responsive={false}>
                         {account.roles.length === 0 && (
                           <EuiText size="xs" color="subdued" component="span">

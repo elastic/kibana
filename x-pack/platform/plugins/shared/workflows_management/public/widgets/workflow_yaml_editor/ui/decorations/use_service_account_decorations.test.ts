@@ -105,6 +105,21 @@ describe('service account editor badge', () => {
     ],
     ['its ID when it has neither', { name: undefined }, '✓ account-a'],
     ['a full name on one line', { fullName: 'Demo\n\tReader' }, '✓ Demo  Reader'],
+    [
+      'a full name of the longest length it shows',
+      { fullName: 'a'.repeat(32) },
+      `✓ ${'a'.repeat(32)}`,
+    ],
+    [
+      'a longer full name cut short, so the badge cannot wrap the line',
+      { fullName: 'a'.repeat(100) },
+      `✓ ${'a'.repeat(31)}…`,
+    ],
+    [
+      'a long full name cut by characters, not code units',
+      { fullName: '😀'.repeat(40) },
+      `✓ ${'😀'.repeat(31)}…`,
+    ],
   ])('labels the badge with %s', async (_, overrides, content) => {
     const { editor, decorationsCollection, directory } = setup();
     directory.get.mockResolvedValue({ ...account, ...overrides });
