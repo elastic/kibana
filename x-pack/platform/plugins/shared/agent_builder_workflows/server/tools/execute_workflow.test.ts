@@ -375,6 +375,15 @@ steps:
     type: elasticsearch.search
     with:
       index: logs
+  - name: log
+    type: console
+    with:
+      message: done
+`;
+    const NON_DESTRUCTIVE_WRITE_YAML = `name: Create index
+triggers:
+  - type: manual
+steps:
   - name: create
     type: elasticsearch.indices.create
     with:
@@ -391,6 +400,20 @@ steps:
       expect(result.prompt.color).toBe('danger');
       expect(result.prompt.message).toContain('`drop` (`elasticsearch.indices.delete`)');
       expect(result.prompt.message).not.toContain('`read`');
+    });
+
+    it('asks with warning color before running inline YAML with a non-destructive write step', async () => {
+      const tool = executeWorkflowTool({ workflowsManagement, getSecurity, getActions });
+      const context = buildContext({ interactive: true });
+
+      const result = (await tool.handler(
+        { yaml: NON_DESTRUCTIVE_WRITE_YAML } as never,
+        context
+      )) as any;
+
+      expect(executeWorkflowMock).not.toHaveBeenCalled();
+      expect(result.prompt.color).toBe('warning');
+      expect(result.prompt.message).toContain('`create` (`elasticsearch.indices.create`)');
     });
 
     it('runs without asking when every step is safe', async () => {

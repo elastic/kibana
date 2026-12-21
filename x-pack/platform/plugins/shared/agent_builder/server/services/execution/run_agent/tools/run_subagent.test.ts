@@ -1027,7 +1027,7 @@ describe('createSubagentTool', () => {
     });
   });
 
-  describe('destructive API grants', () => {
+  describe('write API grants', () => {
     const grantedApis: AutoApprovedApi[] = [
       { target: 'elasticsearch', api: 'indices.delete' },
       { target: 'kibana', api: 'alerting.delete-alerting-rule-id' },
@@ -1103,12 +1103,47 @@ describe('createSubagentTool', () => {
       expect(executeSubAgent).not.toHaveBeenCalled();
       expect(isToolHandlerInterruptReturn(result)).toBe(true);
       expect(prompts.askForConfirmation).toHaveBeenCalledWith(
-        expect.objectContaining({ id: 'run_subagent.tool-call-id.auto_approved_apis' })
+        expect.objectContaining({
+          id: 'run_subagent.tool-call-id.auto_approved_apis',
+          color: 'danger',
+        })
       );
       const { message } = prompts.askForConfirmation.mock.calls[0][0];
+      expect(message).toContain('create, modify, or delete data');
       expect(message).toContain('Elasticsearch: `indices.delete`');
       expect(message).toContain('Kibana: `alerting.delete-alerting-rule-id`');
       expect(message).toContain('If you deny, `test-agent` runs without access to these APIs.');
+    });
+
+    it('uses warning color and non-destructive wording when only non-destructive write APIs remain pending', async () => {
+      const tool = createTool({
+        subagentApprovals: {
+          auto_approved_apis: { elasticsearch: ['indices.delete'] },
+        },
+      });
+      const { context, prompts } = createMockContext();
+
+      await callHandler(
+        tool,
+        {
+          description: 'x',
+          prompt: 'y',
+          auto_approved_apis: {
+            elasticsearch: ['indices.delete', 'indices.create'],
+          },
+        },
+        context
+      );
+
+      expect(prompts.askForConfirmation).toHaveBeenCalledWith(
+        expect.objectContaining({
+          color: 'warning',
+          message: expect.stringContaining('Elasticsearch: `indices.create`'),
+        })
+      );
+      expect(prompts.askForConfirmation.mock.calls[0][0].message).toContain(
+        'create or modify data'
+      );
     });
 
     it('names the agent behind the `_self` sentinel rather than the sentinel', async () => {
@@ -1159,15 +1194,41 @@ describe('createSubagentTool', () => {
       );
       expect(result.results[0].data).toEqual(
         expect.objectContaining({
-          destructive_access: 'granted',
-          non_destructive_apis: [
-            { target: 'kibana', api: 'agent-builder.get-agent-builder-agents-id' },
-          ],
+          api_access: 'granted',
+          read_only_apis: [{ target: 'kibana', api: 'agent-builder.get-agent-builder-agents-id' }],
         })
       );
     });
 
-    it('asks for nothing when no requested API can change existing data', async () => {
+    it('keeps a non-destructive write API in the prompt and the grant', async () => {
+      const executeSubAgent = jest
+        .fn()
+        .mockResolvedValue({ executionId: 'sub-exec-id', events$: completedEvents$() });
+      const tool = createTool({ executeSubAgent });
+      const { context, prompts } = createMockContext();
+      prompts.checkConfirmationStatus.mockReturnValue({ status: ConfirmationStatus.accepted });
+
+      const result = await callHandler(
+        tool,
+        {
+          description: 'x',
+          prompt: 'y',
+          auto_approved_apis: {
+            elasticsearch: ['indices.create'],
+          },
+        },
+        context
+      );
+
+      expect(executeSubAgent).toHaveBeenCalledWith(
+        expect.objectContaining({
+          autoApprovedApis: [{ target: 'elasticsearch', api: 'indices.create' }],
+        })
+      );
+      expect(result.results[0].data).toEqual(expect.objectContaining({ api_access: 'granted' }));
+    });
+
+    it('asks for nothing when every requested API is read-only', async () => {
       const executeSubAgent = jest
         .fn()
         .mockResolvedValue({ executionId: 'sub-exec-id', events$: completedEvents$() });
@@ -1190,10 +1251,8 @@ describe('createSubagentTool', () => {
       );
       expect(result.results[0].data).toEqual(
         expect.objectContaining({
-          destructive_access: 'not_required',
-          non_destructive_apis: [
-            { target: 'kibana', api: 'agent-builder.get-agent-builder-agents-id' },
-          ],
+          api_access: 'not_required',
+          read_only_apis: [{ target: 'kibana', api: 'agent-builder.get-agent-builder-agents-id' }],
         })
       );
     });
@@ -1250,9 +1309,7 @@ describe('createSubagentTool', () => {
         expect.objectContaining({ autoApprovedApis: grantedApis })
       );
       expect(prompts.askForConfirmation).not.toHaveBeenCalled();
-      expect(result.results[0].data).toEqual(
-        expect.objectContaining({ destructive_access: 'granted' })
-      );
+      expect(result.results[0].data).toEqual(expect.objectContaining({ api_access: 'granted' }));
     });
 
     it('passes the approved grant to a persistent sub-agent', async () => {
@@ -1282,9 +1339,7 @@ describe('createSubagentTool', () => {
       expect(createSubAgent).toHaveBeenCalledWith(
         expect.objectContaining({ autoApprovedApis: grantedApis })
       );
-      expect(result.results[0].data).toEqual(
-        expect.objectContaining({ destructive_access: 'granted' })
-      );
+      expect(result.results[0].data).toEqual(expect.objectContaining({ api_access: 'granted' }));
     });
 
     it('still runs the sub-agent without the grant once the user has denied it', async () => {
@@ -1307,9 +1362,7 @@ describe('createSubagentTool', () => {
         expect.not.objectContaining({ autoApprovedApis: expect.anything() })
       );
       expect(result.results[0].type).toBe(ToolResultType.other);
-      expect(result.results[0].data).toEqual(
-        expect.objectContaining({ destructive_access: 'denied' })
-      );
+      expect(result.results[0].data).toEqual(expect.objectContaining({ api_access: 'denied' }));
     });
 
     it('reports the grant as unavailable when the delegating run has no user to ask', async () => {
@@ -1331,7 +1384,7 @@ describe('createSubagentTool', () => {
         expect.not.objectContaining({ autoApprovedApis: expect.anything() })
       );
       expect(result.results[0].data).toEqual(
-        expect.objectContaining({ destructive_access: 'unavailable' })
+        expect.objectContaining({ api_access: 'unavailable' })
       );
     });
 
@@ -1360,9 +1413,7 @@ describe('createSubagentTool', () => {
       expect(executeSubAgent).toHaveBeenCalledWith(
         expect.not.objectContaining({ autoApprovedApis: expect.anything() })
       );
-      expect(result.results[0].data).toEqual(
-        expect.objectContaining({ destructive_access: 'granted' })
-      );
+      expect(result.results[0].data).toEqual(expect.objectContaining({ api_access: 'granted' }));
     });
 
     it("skips the prompt for APIs the sub-agent's own defaults already cover", async () => {
@@ -1390,9 +1441,7 @@ describe('createSubagentTool', () => {
       expect(executeSubAgent).toHaveBeenCalledWith(
         expect.not.objectContaining({ autoApprovedApis: expect.anything() })
       );
-      expect(result.results[0].data).toEqual(
-        expect.objectContaining({ destructive_access: 'granted' })
-      );
+      expect(result.results[0].data).toEqual(expect.objectContaining({ api_access: 'granted' }));
     });
 
     it("prompts only for the APIs the sub-agent's own defaults do not cover", async () => {
@@ -1504,7 +1553,7 @@ describe('createSubagentTool', () => {
       expect(executeSubAgent).toHaveBeenCalledWith(
         expect.not.objectContaining({ autoApprovedApis: expect.anything() })
       );
-      expect(result.results[0].data).not.toHaveProperty('destructive_access');
+      expect(result.results[0].data).not.toHaveProperty('api_access');
     });
   });
 

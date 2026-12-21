@@ -3092,7 +3092,7 @@ export const labels = {
     }),
     sectionDescription: i18n.translate('xpack.agentBuilder.autoApprovedApis.sectionDescription', {
       defaultMessage:
-        'Allow this agent to call APIs that modify or delete data without asking for confirmation, including any subagents it delegates to.',
+        'Allow this agent to call APIs that create, modify, or delete data without asking for confirmation, including any subagents it delegates to.',
     }),
     elasticsearchLabel: i18n.translate('xpack.agentBuilder.autoApprovedApis.elasticsearchLabel', {
       defaultMessage: 'Elasticsearch APIs',
@@ -3109,19 +3109,18 @@ export const labels = {
     allElasticsearchApisDescription: (count: number) =>
       i18n.translate('xpack.agentBuilder.autoApprovedApis.allElasticsearchApisDescription', {
         defaultMessage:
-          '{count, plural, one {# destructive Elasticsearch API} other {All # destructive Elasticsearch APIs}}',
+          '{count, plural, one {# Elasticsearch write API} other {All # Elasticsearch write APIs}}',
         values: { count },
       }),
     allKibanaApisDescription: (count: number) =>
       i18n.translate('xpack.agentBuilder.autoApprovedApis.allKibanaApisDescription', {
-        defaultMessage:
-          '{count, plural, one {# destructive Kibana API} other {All # destructive Kibana APIs}}',
+        defaultMessage: '{count, plural, one {# Kibana write API} other {All # Kibana write APIs}}',
         values: { count },
       }),
     namespaceApisDescription: (namespace: string, count: number) =>
       i18n.translate('xpack.agentBuilder.autoApprovedApis.namespaceApisDescription', {
         defaultMessage:
-          '{count, plural, one {# destructive API in {namespace}} other {All # destructive APIs in {namespace}}}',
+          '{count, plural, one {# write API in {namespace}} other {All # write APIs in {namespace}}}',
         values: { namespace, count },
       }),
     restrictedHelpText: i18n.translate('xpack.agentBuilder.autoApprovedApis.restrictedHelpText', {

@@ -113,16 +113,17 @@ The response is the raw API response body.`,
       const { request: apiRequest, destructive, readOnly } = preparedApiRequest;
       const { method, path } = apiRequest;
 
-      const preApproved = destructive && isApiAutoApproved({ interactivity, target, api });
+      const requiresConfirmation = !readOnly;
+      const preApproved = requiresConfirmation && isApiAutoApproved({ interactivity, target, api });
       let approval: ApiExecuteApproval | undefined = preApproved ? 'pre_approved' : undefined;
 
-      if (destructive && !preApproved) {
+      if (requiresConfirmation && !preApproved) {
         if (executionMode === AgentExecutionMode.standalone || !interactivity.enabled) {
           return {
             results: [
               createNonInteractiveDeclinedResult(
-                `API "${api}" is destructive and needs the user to confirm it, which is not possible ` +
-                  `in a non-interactive execution. Use a non-destructive API, or tell the user to run this from a conversation. ` +
+                `API "${api}" is a write API and needs the user to confirm it, which is not possible ` +
+                  `in a non-interactive execution. Use a read-only API, or tell the user to run this from a conversation. ` +
                   `The caller that started this execution can also pre-approve "${api}" on the ${target} target for the whole run, ` +
                   `or it can be added to the agent's auto-approved APIs so that it is pre-approved for every run of this agent.`,
                 { target, api, method, path }
@@ -138,7 +139,7 @@ The response is the raw API response body.`,
           return {
             results: [
               createErrorResult({
-                message: `The user declined the destructive call to "${api}". Do not retry it.`,
+                message: `The user declined the call to "${api}". Do not retry it.`,
                 metadata: { target, api, method, path },
               }),
             ],
@@ -146,17 +147,26 @@ The response is the raw API response body.`,
         }
 
         if (status === ConfirmationStatus.unprompted) {
+          const message = destructive
+            ? i18n.translate('xpack.agentBuilder.tools.apiExecute.confirmation.message', {
+                defaultMessage:
+                  'The agent wants to call `{method} {path}` on {target}. This operation can modify or delete existing data.',
+                values: { method, path, target: capitalize(target) },
+              })
+            : i18n.translate('xpack.agentBuilder.tools.apiExecute.confirmation.writeMessage', {
+                defaultMessage:
+                  'The agent wants to call `{method} {path}` on {target}. This operation can create or modify data.',
+                values: { method, path, target: capitalize(target) },
+              });
+
           return prompts.askForConfirmation({
             id: promptId,
             title: i18n.translate('xpack.agentBuilder.tools.apiExecute.confirmation.title', {
               defaultMessage: 'Allow `{toolName}` to run?',
               values: { toolName: internalTools.executeApi },
             }),
-            message: i18n.translate('xpack.agentBuilder.tools.apiExecute.confirmation.message', {
-              defaultMessage:
-                'The agent wants to call `{method} {path}` on {target}. This operation can modify or delete existing data.',
-              values: { method, path, target: capitalize(target) },
-            }),
+            message,
+            color: destructive ? 'danger' : 'warning',
             confirm_text: i18n.translate(
               'xpack.agentBuilder.tools.apiExecute.confirmation.confirmText',
               { defaultMessage: 'Approve' }

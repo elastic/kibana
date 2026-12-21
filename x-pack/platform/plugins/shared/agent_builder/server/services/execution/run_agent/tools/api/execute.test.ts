@@ -80,36 +80,36 @@ describe('createExecuteApiTool', () => {
     esLoadApi.mockResolvedValue(
       createLoadedApi(
         {
-          name: 'create',
-          namespace: 'indices',
-          description: 'Create an index',
-          method: 'PUT',
-          path: '/my-index',
+          name: 'search',
+          namespace: null,
+          description: 'Search an index',
+          method: 'POST',
+          path: '/my-index/_search',
           destructive: false,
-          readOnly: false,
+          readOnly: true,
         },
-        { method: 'PUT', path: '/my-index', body: { settings: { number_of_shards: 1 } } }
+        { method: 'POST', path: '/my-index/_search', body: { size: 1 } }
       )
     );
 
     const context = agentBuilderMocks.tools.createHandlerContext();
     const transportRequest = jest.mocked(context.esClient.asCurrentUser.transport.request);
-    transportRequest.mockResolvedValue({ acknowledged: true });
+    transportRequest.mockResolvedValue({ hits: { hits: [] } });
 
     const tool = createExecuteApiTool({ selfClient, discoveryEnabled: true });
     const result = (await tool.handler(
-      { target: 'elasticsearch', api: 'indices.create', params: { settings: {} } },
+      { target: 'elasticsearch', api: 'search', params: { size: 1 } },
       context
     )) as ToolHandlerStandardReturn;
 
     expect(transportRequest).toHaveBeenCalledWith({
-      method: 'PUT',
-      path: '/my-index',
-      body: { settings: { number_of_shards: 1 } },
+      method: 'POST',
+      path: '/my-index/_search',
+      body: { size: 1 },
     });
     expect(context.prompts.checkConfirmationStatus).not.toHaveBeenCalled();
     const data = result.results[0].data as ApiExecuteResultData;
-    expect(data.response).toEqual({ acknowledged: true });
+    expect(data.response).toEqual({ hits: { hits: [] } });
   });
 
   it('executes a public Kibana API via the scoped self client', async () => {
@@ -158,7 +158,7 @@ describe('createExecuteApiTool', () => {
           method: 'POST',
           path: '/internal/foo',
           destructive: false,
-          readOnly: false,
+          readOnly: true,
         },
         { method: 'POST', path: '/internal/foo', body: { a: 1 } }
       )
@@ -541,6 +541,9 @@ describe('createExecuteApiTool', () => {
     );
 
     const context = agentBuilderMocks.tools.createHandlerContext();
+    context.prompts.checkConfirmationStatus.mockReturnValue({
+      status: ConfirmationStatus.accepted,
+    });
     const transportRequest = jest.mocked(context.esClient.asCurrentUser.transport.request);
     transportRequest.mockResolvedValue({ result: 'created' });
 
@@ -579,6 +582,9 @@ describe('createExecuteApiTool', () => {
     mockFetch.mockResolvedValue({ id: 'case-1' });
 
     const context = agentBuilderMocks.tools.createHandlerContext();
+    context.prompts.checkConfirmationStatus.mockReturnValue({
+      status: ConfirmationStatus.accepted,
+    });
     const tool = createExecuteApiTool({ selfClient, discoveryEnabled: true });
     await tool.handler(
       { target: 'kibana', api: 'cases.create-case', params: { body: { title: 'Investigation' } } },
@@ -622,6 +628,9 @@ describe('createExecuteApiTool', () => {
     );
 
     const context = agentBuilderMocks.tools.createHandlerContext();
+    context.prompts.checkConfirmationStatus.mockReturnValue({
+      status: ConfirmationStatus.accepted,
+    });
     const transportRequest = jest.mocked(context.esClient.asCurrentUser.transport.request);
     transportRequest.mockResolvedValue({ errors: false });
 
@@ -745,6 +754,9 @@ describe('createExecuteApiTool', () => {
     });
 
     const context = agentBuilderMocks.tools.createHandlerContext();
+    context.prompts.checkConfirmationStatus.mockReturnValue({
+      status: ConfirmationStatus.accepted,
+    });
     jest.mocked(context.esClient.asCurrentUser.transport.request).mockRejectedValue(responseError);
 
     const tool = createExecuteApiTool({ selfClient, discoveryEnabled: true });
@@ -872,7 +884,27 @@ describe('createExecuteApiTool', () => {
     );
   });
 
-  describe('destructive APIs', () => {
+  describe('write APIs', () => {
+    const createIndexApi = () =>
+      createLoadedApi(
+        {
+          name: 'create',
+          namespace: 'indices',
+          description: 'Create an index',
+          method: 'PUT',
+          path: '/{index}',
+          destructive: false,
+          readOnly: false,
+        },
+        { method: 'PUT', path: '/my-index' }
+      );
+
+    const createIndexParams = {
+      target: 'elasticsearch',
+      api: 'indices.create',
+      params: { index: 'my-index' },
+    } as const;
+
     const deleteIndexApi = () =>
       createLoadedApi(
         {
@@ -893,7 +925,7 @@ describe('createExecuteApiTool', () => {
       params: { index: 'my-index' },
     } as const;
 
-    it('asks the user to confirm before running the call', async () => {
+    it('asks the user to confirm with danger color before running a destructive call', async () => {
       esLoadApi.mockResolvedValue(deleteIndexApi());
 
       const context = agentBuilderMocks.tools.createHandlerContext();
@@ -913,9 +945,91 @@ describe('createExecuteApiTool', () => {
       expect(context.prompts.askForConfirmation).toHaveBeenCalledWith(
         expect.objectContaining({
           id: `${internalTools.executeApi}.${context.callContext.toolCallId}`,
+          color: 'danger',
           message: expect.stringContaining('DELETE /my-index'),
         })
       );
+      expect(context.prompts.askForConfirmation.mock.calls[0][0].message).toContain(
+        'modify or delete existing data'
+      );
+    });
+
+    it('asks the user to confirm with warning color before running a non-destructive write call', async () => {
+      esLoadApi.mockResolvedValue(createIndexApi());
+
+      const context = agentBuilderMocks.tools.createHandlerContext();
+      context.prompts.checkConfirmationStatus.mockReturnValue({
+        status: ConfirmationStatus.unprompted,
+      });
+      context.prompts.askForConfirmation.mockImplementation((confirm) => ({
+        prompt: { type: AgentPromptType.confirmation, ...confirm },
+      }));
+      const transportRequest = jest.mocked(context.esClient.asCurrentUser.transport.request);
+
+      const tool = createExecuteApiTool({ selfClient, discoveryEnabled: true });
+      const result = await tool.handler(createIndexParams, context);
+
+      expect(transportRequest).not.toHaveBeenCalled();
+      expect(isToolHandlerInterruptReturn(result)).toBe(true);
+      expect(context.prompts.askForConfirmation).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: `${internalTools.executeApi}.${context.callContext.toolCallId}`,
+          color: 'warning',
+          message: expect.stringContaining('PUT /my-index'),
+        })
+      );
+      expect(context.prompts.askForConfirmation.mock.calls[0][0].message).toContain(
+        'create or modify data'
+      );
+    });
+
+    it('refuses a non-destructive write call in a non-interactive execution without pre-approval', async () => {
+      esLoadApi.mockResolvedValue(createIndexApi());
+
+      const context = {
+        ...agentBuilderMocks.tools.createHandlerContext(),
+        executionMode: AgentExecutionMode.standalone,
+      };
+      const transportRequest = jest.mocked(context.esClient.asCurrentUser.transport.request);
+
+      const tool = createExecuteApiTool({ selfClient, discoveryEnabled: true });
+      const result = (await tool.handler(createIndexParams, context)) as ToolHandlerStandardReturn;
+
+      expect(transportRequest).not.toHaveBeenCalled();
+      expect(context.prompts.askForConfirmation).not.toHaveBeenCalled();
+      expect(result.results[0].type).toBe(ToolResultType.error);
+      const data = result.results[0].data as ErrorResultData;
+      expect(data.message).toContain('write API');
+      expect(data.metadata).toEqual(
+        expect.objectContaining({
+          declined_reason: NON_INTERACTIVE_DECLINED_REASON,
+          target: 'elasticsearch',
+          api: 'indices.create',
+        })
+      );
+    });
+
+    it('runs a pre-approved non-destructive write call without prompting', async () => {
+      esLoadApi.mockResolvedValue(createIndexApi());
+
+      const context = {
+        ...agentBuilderMocks.tools.createHandlerContext(),
+        executionMode: AgentExecutionMode.standalone,
+        interactivity: {
+          enabled: false,
+          auto_approved_apis: [{ target: 'elasticsearch' as const, api: 'indices.create' }],
+        },
+      };
+      const transportRequest = jest.mocked(context.esClient.asCurrentUser.transport.request);
+      transportRequest.mockResolvedValue({ acknowledged: true });
+
+      const tool = createExecuteApiTool({ selfClient, discoveryEnabled: true });
+      const result = (await tool.handler(createIndexParams, context)) as ToolHandlerStandardReturn;
+
+      expect(transportRequest).toHaveBeenCalledWith({ method: 'PUT', path: '/my-index' });
+      expect(context.prompts.askForConfirmation).not.toHaveBeenCalled();
+      const data = result.results[0].data as ApiExecuteResultData;
+      expect(data.approval).toBe('pre_approved');
     });
 
     it('executes the call once the user has accepted', async () => {
@@ -1001,7 +1115,7 @@ describe('createExecuteApiTool', () => {
       expect(data.approval).toBe('user_confirmed');
     });
 
-    it('leaves the approval unset for a non-destructive call', async () => {
+    it('leaves the approval unset for a read-only call', async () => {
       esLoadApi.mockResolvedValue(
         createLoadedApi(
           {
@@ -1283,6 +1397,9 @@ describe('createExecuteApiTool', () => {
       mockFetch.mockResolvedValue({ id: 'my-agent' });
 
       const context = agentBuilderMocks.tools.createHandlerContext();
+      context.prompts.checkConfirmationStatus.mockReturnValue({
+        status: ConfirmationStatus.accepted,
+      });
       const tool = createExecuteApiTool({ selfClient, discoveryEnabled: true });
       await tool.handler(
         { target: 'kibana', api: 'agent-builder.post-agent-builder-agents', params: {} },
@@ -1316,6 +1433,9 @@ describe('createExecuteApiTool', () => {
       mockFetch.mockResolvedValue({ id: 'slo-1' });
 
       const context = agentBuilderMocks.tools.createHandlerContext();
+      context.prompts.checkConfirmationStatus.mockReturnValue({
+        status: ConfirmationStatus.accepted,
+      });
       const tool = createExecuteApiTool({ selfClient, discoveryEnabled: true });
       await tool.handler(
         { target: 'kibana', api: 'slo.create-slo-op', params: { spaceId: 'default' } },
@@ -1345,6 +1465,9 @@ describe('createExecuteApiTool', () => {
       );
 
       const context = agentBuilderMocks.tools.createHandlerContext();
+      context.prompts.checkConfirmationStatus.mockReturnValue({
+        status: ConfirmationStatus.accepted,
+      });
       jest
         .mocked(context.esClient.asCurrentUser.transport.request)
         .mockResolvedValue({ acknowledged: true });
@@ -1421,6 +1544,9 @@ describe('createExecuteApiTool', () => {
       mockFetch.mockRejectedValue(new Error('conflict'));
 
       const context = agentBuilderMocks.tools.createHandlerContext();
+      context.prompts.checkConfirmationStatus.mockReturnValue({
+        status: ConfirmationStatus.accepted,
+      });
       const tool = createExecuteApiTool({ selfClient, discoveryEnabled: true });
       await tool.handler(
         { target: 'kibana', api: 'agent-builder.post-agent-builder-agents', params: {} },
@@ -1478,7 +1604,10 @@ describe('createExecuteApiTool', () => {
         executionMode: AgentExecutionMode.standalone,
         interactivity: {
           enabled: false,
-          auto_approved_apis: [{ target: 'elasticsearch' as const, api: 'indices.delete' }],
+          auto_approved_apis: [
+            { target: 'elasticsearch' as const, api: 'indices.delete' },
+            { target: 'kibana' as const, api: 'agent-builder.post-agent-builder-agents' },
+          ],
         },
       });
 

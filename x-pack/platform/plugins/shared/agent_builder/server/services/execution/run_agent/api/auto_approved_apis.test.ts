@@ -5,69 +5,87 @@
  * 2.0.
  */
 
-import { partitionDestructiveApis } from './destructive_apis';
+import { partitionAutoApprovedApis } from './auto_approved_apis';
 
-describe('partitionDestructiveApis', () => {
+describe('partitionAutoApprovedApis', () => {
   it('drops read-only identifiers and keeps state-changing ones', async () => {
-    const { destructive, nonDestructive } = await partitionDestructiveApis([
+    const { requiresApproval, notRequired, destructive } = await partitionAutoApprovedApis([
       { target: 'elasticsearch', api: 'indices.delete' },
       { target: 'elasticsearch', api: 'indices.get' },
       { target: 'kibana', api: 'agent-builder.put-agent-builder-agents-id' },
       { target: 'kibana', api: 'agent-builder.get-agent-builder-agents-id' },
     ]);
 
+    expect(requiresApproval).toEqual([
+      { target: 'elasticsearch', api: 'indices.delete' },
+      { target: 'kibana', api: 'agent-builder.put-agent-builder-agents-id' },
+    ]);
+    expect(notRequired).toEqual([
+      { target: 'elasticsearch', api: 'indices.get' },
+      { target: 'kibana', api: 'agent-builder.get-agent-builder-agents-id' },
+    ]);
     expect(destructive).toEqual([
       { target: 'elasticsearch', api: 'indices.delete' },
       { target: 'kibana', api: 'agent-builder.put-agent-builder-agents-id' },
     ]);
-    expect(nonDestructive).toEqual([
-      { target: 'elasticsearch', api: 'indices.get' },
-      { target: 'kibana', api: 'agent-builder.get-agent-builder-agents-id' },
-    ]);
   });
 
-  it('keeps a PUT the registry does not consider destructive out of the grant', async () => {
-    const { destructive, nonDestructive } = await partitionDestructiveApis([
+  it('keeps non-destructive write APIs in the grant without marking them destructive', async () => {
+    const { requiresApproval, notRequired, destructive } = await partitionAutoApprovedApis([
       { target: 'elasticsearch', api: 'indices.create' },
+      { target: 'kibana', api: 'workflows.post-workflows-workflow' },
     ]);
 
+    expect(requiresApproval).toEqual([
+      { target: 'elasticsearch', api: 'indices.create' },
+      { target: 'kibana', api: 'workflows.post-workflows-workflow' },
+    ]);
+    expect(notRequired).toEqual([]);
     expect(destructive).toEqual([]);
-    expect(nonDestructive).toEqual([{ target: 'elasticsearch', api: 'indices.create' }]);
   });
 
   it('keeps wildcards without resolving what they cover', async () => {
-    const { destructive, nonDestructive } = await partitionDestructiveApis([
+    const { requiresApproval, notRequired, destructive } = await partitionAutoApprovedApis([
       { target: 'elasticsearch', api: '*' },
       { target: 'kibana', api: 'alerting.*' },
     ]);
 
+    expect(requiresApproval).toEqual([
+      { target: 'elasticsearch', api: '*' },
+      { target: 'kibana', api: 'alerting.*' },
+    ]);
+    expect(notRequired).toEqual([]);
     expect(destructive).toEqual([
       { target: 'elasticsearch', api: '*' },
       { target: 'kibana', api: 'alerting.*' },
     ]);
-    expect(nonDestructive).toEqual([]);
   });
 
   it('lists wildcards ahead of the state-changing identifiers requested alongside them', async () => {
-    const { destructive, nonDestructive } = await partitionDestructiveApis([
+    const { requiresApproval, notRequired, destructive } = await partitionAutoApprovedApis([
       { target: 'elasticsearch', api: 'indices.delete' },
       { target: 'elasticsearch', api: 'indices.get' },
       { target: 'kibana', api: 'alerting.*' },
     ]);
 
+    expect(requiresApproval).toEqual([
+      { target: 'kibana', api: 'alerting.*' },
+      { target: 'elasticsearch', api: 'indices.delete' },
+    ]);
+    expect(notRequired).toEqual([{ target: 'elasticsearch', api: 'indices.get' }]);
     expect(destructive).toEqual([
       { target: 'kibana', api: 'alerting.*' },
       { target: 'elasticsearch', api: 'indices.delete' },
     ]);
-    expect(nonDestructive).toEqual([{ target: 'elasticsearch', api: 'indices.get' }]);
   });
 
   it('keeps an identifier it cannot load, so a registry failure never narrows a grant', async () => {
-    const { destructive, nonDestructive } = await partitionDestructiveApis([
+    const { requiresApproval, notRequired, destructive } = await partitionAutoApprovedApis([
       { target: 'elasticsearch', api: 'indices.does-not-exist' },
     ]);
 
+    expect(requiresApproval).toEqual([{ target: 'elasticsearch', api: 'indices.does-not-exist' }]);
+    expect(notRequired).toEqual([]);
     expect(destructive).toEqual([{ target: 'elasticsearch', api: 'indices.does-not-exist' }]);
-    expect(nonDestructive).toEqual([]);
   });
 });
