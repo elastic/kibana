@@ -29,9 +29,12 @@ export {
   filterRestatedEvidence,
   SSE_CONFIRMED_HIT_BULLET_PREFIX,
   SSE_NEEDS_REVIEW_BULLET_PREFIX,
+  SSE_SUSPECTED_HIT_BULLET_PREFIX,
   SSE_TIER1_HIT_BULLET_PREFIX,
   SSE_TIER2_HIT_BULLET_PREFIX,
 } from './evidence_restatement';
+
+export { findingMatchValidation } from './match_validation';
 
 export {
   buildBehaviorDetectionId,
