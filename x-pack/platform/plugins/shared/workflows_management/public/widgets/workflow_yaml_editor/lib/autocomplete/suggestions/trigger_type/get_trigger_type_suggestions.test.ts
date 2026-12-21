@@ -25,7 +25,7 @@ const mockGetTriggerDefinitions = jest.fn((): PublicTriggerDefinition[] => []);
 const mockGetTriggerDefinition = jest.fn(
   (_id: string): PublicTriggerDefinition | undefined => undefined
 );
-const mockGetTriggerSchemaOptions = jest.fn(() => ({ includePageTrigger: false }));
+const mockGetTriggerSchemaOptions = jest.fn(() => ({ includeFormTrigger: false }));
 
 jest.mock('../../../../../../trigger_schemas', () => ({
   triggerSchemas: {
@@ -396,12 +396,12 @@ describe('get_trigger_type_suggestions', () => {
       );
     });
 
-    it('includes the page trigger only with workflowsManagement.pages.enabled', () => {
-      expect(getBuiltInTriggerTypesFromSchema().map(({ type }) => type)).not.toContain('page');
+    it('includes the form trigger only with workflowsManagement.forms.enabled', () => {
+      expect(getBuiltInTriggerTypesFromSchema().map(({ type }) => type)).not.toContain('form');
 
-      mockGetTriggerSchemaOptions.mockReturnValueOnce({ includePageTrigger: true });
+      mockGetTriggerSchemaOptions.mockReturnValueOnce({ includeFormTrigger: true });
       expect(getBuiltInTriggerTypesFromSchema()).toContainEqual(
-        expect.objectContaining({ type: 'page', label: 'Page' })
+        expect.objectContaining({ type: 'form', label: 'Form' })
       );
     });
 

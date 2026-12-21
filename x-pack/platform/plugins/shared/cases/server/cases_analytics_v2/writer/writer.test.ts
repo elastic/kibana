@@ -128,15 +128,30 @@ describe('CasesAnalyticsV2Writer', () => {
     }
   );
 
-  it('preserves the previous documents and pins the cursor on a partial preview search', async () => {
+  it.each([
+    ['times out', { timed_out: true }],
+    ['has failed shards', { _shards: { total: 2, successful: 1, skipped: 0, failed: 1 } }],
+  ])('rejects without writing when the preview search %s', async (_, partial) => {
+    const { writer, esClient, savedObjectsClient } = buildWriterUnderTest();
+    savedObjectsClient.search.mockResolvedValue({ ...makeObservablePreviewResponse(), ...partial });
+
+    await expect(writer.bulkUpsertCasesAwait([makeCase('A')])).rejects.toThrow(
+      'Incomplete case observable preview search'
+    );
+    expect(savedObjectsClient.search).toHaveBeenCalledTimes(2);
+    expect(esClient.bulk).not.toHaveBeenCalled();
+  });
+
+  it('rejects without writing when a scope aggregation is missing', async () => {
     const { writer, esClient, savedObjectsClient } = buildWriterUnderTest();
     savedObjectsClient.search.mockResolvedValue({
       ...makeObservablePreviewResponse(),
-      timed_out: true,
+      aggregations: {},
     });
 
-    await expect(writer.bulkUpsertCasesAwait([makeCase('A')])).rejects.toThrow('Incomplete');
-    expect(savedObjectsClient.search).toHaveBeenCalledTimes(2);
+    await expect(writer.bulkUpsertCasesAwait([makeCase('A')])).rejects.toThrow(
+      'Missing case observable preview aggregation'
+    );
     expect(esClient.bulk).not.toHaveBeenCalled();
   });
 
@@ -358,6 +373,29 @@ describe('CasesAnalyticsV2Writer', () => {
       expect(childLogger.error).not.toHaveBeenCalled();
       expect(childLogger.warn).toHaveBeenCalledWith(
         expect.stringContaining('write failed after'),
+        expect.objectContaining({ error: expect.any(Error) })
+      );
+    });
+
+    it.each([
+      ['upsertCase', (writer: CasesAnalyticsV2Writer) => writer.upsertCase(makeCase('case-A'))],
+      [
+        'bulkUpsertCases',
+        (writer: CasesAnalyticsV2Writer) => writer.bulkUpsertCases([makeCase('case-A')]),
+      ],
+    ])('%s logs a rejected preview search at WARN and writes nothing', async (_, write) => {
+      const { writer, esClient, savedObjectsClient, logger } = buildWriterUnderTest();
+      savedObjectsClient.search.mockRejectedValue(new Error('preview boom'));
+
+      expect(() => write(writer)).not.toThrow();
+      await new Promise((r) => setTimeout(r, 100));
+
+      expect(savedObjectsClient.search).toHaveBeenCalledTimes(2);
+      expect(esClient.index).not.toHaveBeenCalled();
+      expect(esClient.bulk).not.toHaveBeenCalled();
+      const childLogger = (logger.get as jest.Mock).mock.results[0]?.value ?? logger;
+      expect(childLogger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('preview boom'),
         expect.objectContaining({ error: expect.any(Error) })
       );
     });

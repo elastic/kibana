@@ -29,6 +29,7 @@ import { useWorkflowsExperimentalUiSetting } from '../../../hooks/use_workflows_
 import { triggerSchemas } from '../../../trigger_schemas';
 import {
   filterOptionsForInsertionContext,
+  getSearchTreeForInsertionContext,
   omitDisabledTriggers,
 } from '../lib/filter_options_for_insertion_context';
 import { flattenOptions, getActionOptions } from '../lib/get_action_options';
@@ -150,21 +151,25 @@ export function ActionsMenu({
   const useCatalogDisplayNames = useWorkflowsExperimentalUiSetting(
     WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID
   );
-  // Page stays listed when the workflow already has one: inserting it again does nothing.
-  const includePageTrigger = triggerSchemas.getTriggerSchemaOptions().includePageTrigger === true;
+  // Form stays listed when the workflow already has one: inserting it again does nothing.
+  const includeFormTrigger = triggerSchemas.getTriggerSchemaOptions().includeFormTrigger === true;
   const allOptions = useMemo(
     () =>
       omitDisabledTriggers(
         getActionOptions(euiTheme, workflowsExtensions, {
-          includePageTrigger,
+          includeFormTrigger,
           useCatalogDisplayNames,
         }),
         disabledTriggerIds
       ),
-    [euiTheme, workflowsExtensions, includePageTrigger, useCatalogDisplayNames, disabledTriggerIds]
+    [euiTheme, workflowsExtensions, includeFormTrigger, useCatalogDisplayNames, disabledTriggerIds]
   );
   const defaultOptions = useMemo(
     () => filterOptionsForInsertionContext(allOptions, insertionContext),
+    [allOptions, insertionContext]
+  );
+  const searchTree = useMemo(
+    () => getSearchTreeForInsertionContext(allOptions, insertionContext),
     [allOptions, insertionContext]
   );
   const flatOptions = useMemo(() => flattenOptions(defaultOptions), [defaultOptions]);
@@ -222,7 +227,7 @@ export function ActionsMenu({
 
   const displayOptions = useDisplayOptions({
     options,
-    categoryTree: defaultOptions,
+    categoryTree: searchTree,
     searchTerm,
     commands,
     jumpToStepEntries,

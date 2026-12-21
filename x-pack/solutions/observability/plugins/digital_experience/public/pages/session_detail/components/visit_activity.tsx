@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useState, type ReactNode } from 'react';
+import React, { useEffect, useRef, useState, type ReactNode } from 'react';
 import { css } from '@emotion/react';
 import {
   EuiBadge,
@@ -28,16 +28,19 @@ import {
   IDLE_GAP_MS,
   axisPercent,
   displayUrl,
+  findIssueTargets,
   formatElapsed,
   frustrationLabelOf,
   originOf,
   requestFamilyOf,
   urlWithoutQuery,
   type ActivityRow,
+  type IssueKind,
   type RequestFamily,
   type VisitActivity as Activity,
 } from '../utils/visit_activity';
-import { ErrorDetails, FrustrationDetails, RequestDetails } from './request_details';
+import { JOURNEY_TOOLBAR_HEIGHT_PX, STICKY_TOP, TOOLBAR_HEIGHT_VAR } from './journey_toolbar';
+import { TraceLink, ErrorDetails, FrustrationDetails, RequestDetails } from './request_details';
 
 const PALETTE = euiPaletteColorBlind();
 
@@ -122,6 +125,17 @@ const webVitalOf = ({ kind, name, detail }: SessionTimelineEvent) => {
   return kind === 'web_vital' && vital && detail !== null && Number.isFinite(value)
     ? { vital, value }
     : null;
+};
+
+/** What `data-activity-key` holds for a request of a run of repeated ones. */
+const innerRowKey = (runKey: string, index: number) => `${runKey}:${index}`;
+
+/** Clears the toolbar and headers that stick to the top, as the card does when it is scrolled to. */
+const useRowScrollMargin = () => {
+  const { euiTheme } = useEuiTheme();
+  return css({
+    scrollMarginTop: `calc(${STICKY_TOP} + var(${TOOLBAR_HEIGHT_VAR}, ${JOURNEY_TOOLBAR_HEIGHT_PX}px) + ${euiTheme.size.m})`,
+  });
 };
 
 /** The width of the first column, the time offset, which a row's expanded details sit past. */
@@ -240,6 +254,7 @@ function Row({
   valueColor,
   tone,
   expanded,
+  highlighted,
   onToggle,
   children,
   'data-test-subj': dataTestSubj,
@@ -251,6 +266,8 @@ function Row({
   valueColor?: 'danger' | 'subdued';
   tone?: 'click' | 'error';
   expanded?: boolean;
+  /** The row a badge led to. */
+  highlighted?: boolean;
   onToggle?: () => void;
   children?: ReactNode;
   'data-test-subj': string;
@@ -273,6 +290,7 @@ function Row({
       textAlign: 'left',
       color: 'inherit',
       font: 'inherit',
+      ...(highlighted ? { boxShadow: `inset 0 0 0 2px ${euiTheme.colors.primary}` } : {}),
     }),
     onToggle &&
       css({
@@ -317,7 +335,7 @@ function Row({
     </>
   );
   return (
-    <div data-test-subj={dataTestSubj}>
+    <div data-test-subj={dataTestSubj} data-highlighted={highlighted ? 'true' : undefined}>
       {onToggle ? (
         <button
           type="button"
@@ -373,12 +391,14 @@ function RequestRow({
   axis,
   pageOrigin,
   expanded,
+  highlighted = false,
   onToggle,
 }: {
   request: SessionRequest;
   axis: Axis;
   pageOrigin: string | null;
   expanded: boolean;
+  highlighted?: boolean;
   onToggle: () => void;
 }) {
   const traceHref = useTraceHref();
@@ -409,6 +429,7 @@ function RequestRow({
       value={durationText(request)}
       valueColor={request.failed ? 'danger' : undefined}
       expanded={expanded}
+      highlighted={highlighted}
       onToggle={onToggle}
     >
       <RequestDetails
@@ -427,17 +448,30 @@ function RepeatedRequestsRow({
   axis,
   pageOrigin,
   expanded,
+  highlighted,
+  focus,
   onToggle,
 }: {
   row: Extract<ActivityRow, { type: 'repeated_requests' }>;
   axis: Axis;
   pageOrigin: string | null;
   expanded: boolean;
+  /** A badge led to this run: its failed request is the one to show. */
+  highlighted: boolean;
+  focus?: { index: number; id: number };
   onToggle: () => void;
 }) {
   const { euiTheme } = useEuiTheme();
+  const rowCss = useRowScrollMargin();
   const [first] = row.requests;
   const [openIndex, setOpenIndex] = useState<number | null>(null);
+  const focusIndex = focus?.index;
+  const focusId = focus?.id;
+  useEffect(() => {
+    if (focusIndex !== undefined) {
+      setOpenIndex(focusIndex);
+    }
+  }, [focusIndex, focusId]);
   const failed = row.requests.filter((request) => request.failed).length;
   const average =
     row.requests.reduce((sum, { durationMs }) => sum + durationMs, 0) / row.requests.length;
@@ -512,14 +546,16 @@ function RepeatedRequestsRow({
           })}
         >
           {row.requests.map((request, index) => (
-            <RequestRow
-              key={index}
-              request={request}
-              axis={axis}
-              pageOrigin={pageOrigin}
-              expanded={openIndex === index}
-              onToggle={() => setOpenIndex(openIndex === index ? null : index)}
-            />
+            <div key={index} data-activity-key={innerRowKey(row.key, index)} css={rowCss}>
+              <RequestRow
+                request={request}
+                axis={axis}
+                pageOrigin={pageOrigin}
+                expanded={openIndex === index}
+                highlighted={highlighted && openIndex === index}
+                onToggle={() => setOpenIndex(openIndex === index ? null : index)}
+              />
+            </div>
           ))}
         </div>
       )}
@@ -531,23 +567,40 @@ function EventRow({
   event,
   axis,
   expanded,
+  highlighted,
   onToggle,
 }: {
   event: SessionTimelineEvent;
   axis: Axis;
   expanded: boolean;
+  highlighted: boolean;
   onToggle: () => void;
 }) {
   const { euiTheme } = useEuiTheme();
   const toTraceHref = useTraceHref();
+  const discover = useTraceDiscoverHref();
+  const source = { ...event, title: event.name, startTime: event.timestamp, durationMs: 0 };
   const isError = event.kind === 'error';
   const isFrustration = event.kind === 'frustration';
   const isDanger = isError || isFrustration;
   const traceHref = isDanger
     ? toTraceHref(event.traceId, { startTime: event.timestamp, durationMs: 0 })
     : undefined;
+  const trace = (
+    <TraceLink
+      isEvent
+      href={traceHref}
+      source={source}
+      openableInApm={event.openableInApm}
+      discoverHref={event.openableInApm === false ? discover(event.traceId, source) : undefined}
+      data-test-subj="digitalExperienceEventTraceLink"
+    />
+  );
   const exception = event.exception ?? null;
-  const expandable = isError || (isFrustration && (exception !== null || traceHref !== undefined));
+  const expandable =
+    isError ||
+    (isFrustration &&
+      (exception !== null || traceHref !== undefined || event.openableInApm === false));
   const webVital = webVitalOf(event);
   const offsetMs = Date.parse(event.timestamp) - axis.originMs;
   const markerColors: Partial<Record<typeof event.kind, string>> = {
@@ -605,12 +658,22 @@ function EventRow({
         </Track>
       }
       expanded={expanded}
+      highlighted={highlighted}
       onToggle={expandable ? onToggle : undefined}
     >
-      {isError && <ErrorDetails stacktrace={event.stacktrace} traceHref={traceHref} />}
-      {isFrustration && <FrustrationDetails exception={exception} traceHref={traceHref} />}
+      {isError && <ErrorDetails stacktrace={event.stacktrace} trace={trace} />}
+      {isFrustration && <FrustrationDetails exception={exception} trace={trace} />}
     </Row>
   );
+}
+
+/** The issue a badge of the page led to, to show on it. */
+export interface ActivityFocus {
+  kind: IssueKind;
+  /** Which of that kind's issues, counting from 0; it wraps round, so each click goes to the next. */
+  ordinal: number;
+  /** New for each click, so that clicking the same badge again acts again. */
+  id: number;
 }
 
 /**
@@ -620,18 +683,73 @@ function EventRow({
 export function VisitActivity({
   activity,
   pageUrl,
+  focus,
 }: {
   activity: Activity;
   pageUrl: string | null;
+  /**
+   * An issue the page's badges lead to: the `ordinal`th of its kind, wrapping round, with a new
+   * `id` for each click. The row opens, is marked, and scrolls into view.
+   */
+  focus?: ActivityFocus;
 }) {
   const { euiTheme } = useEuiTheme();
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
+  const [highlightedKey, setHighlightedKey] = useState<string | null>(null);
+  const [innerFocus, setInnerFocus] = useState<{ key: string; index: number; id: number }>();
+  const [scrollToKey, setScrollToKey] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const handledFocusId = useRef<number>();
+  const { rows: allRows } = activity;
+
+  useEffect(() => {
+    if (!focus || handledFocusId.current === focus.id) {
+      return;
+    }
+    const targets = findIssueTargets(allRows, focus.kind);
+    // None while the filters hide them: the rows are drawn again once they are cleared.
+    if (targets.length === 0) {
+      return;
+    }
+    handledFocusId.current = focus.id;
+    const target = targets[focus.ordinal % targets.length];
+    if (target.index >= ACTIVITY_ROW_LIMIT) {
+      setShowAll(true);
+    }
+    setExpandedKey(target.key);
+    setHighlightedKey(target.key);
+    setInnerFocus(
+      target.innerIndex === undefined
+        ? undefined
+        : { key: target.key, index: target.innerIndex, id: focus.id }
+    );
+    // The failed request of a long run of repeated ones, not the head of the run.
+    setScrollToKey(
+      target.innerIndex === undefined ? target.key : innerRowKey(target.key, target.innerIndex)
+    );
+  }, [focus, allRows]);
+
+  // After the row is drawn, which may take showing all the rows.
+  useEffect(() => {
+    if (scrollToKey === null) {
+      return;
+    }
+    const row = Array.from(
+      containerRef.current?.querySelectorAll<HTMLElement>('[data-activity-key]') ?? []
+    ).find((element) => element.dataset.activityKey === scrollToKey);
+    row?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+    setScrollToKey(null);
+  }, [scrollToKey]);
   const axis: Axis = activity;
   const hiddenRows = showAll ? 0 : Math.max(0, activity.rows.length - ACTIVITY_ROW_LIMIT);
   const rows = hiddenRows > 0 ? activity.rows.slice(0, ACTIVITY_ROW_LIMIT) : activity.rows;
   const pageOrigin = originOf(pageUrl);
-  const toggle = (key: string) => () => setExpandedKey(expandedKey === key ? null : key);
+  const toggle = (key: string) => () => {
+    setHighlightedKey(null);
+    setExpandedKey(expandedKey === key ? null : key);
+  };
+  const rowCss = useRowScrollMargin();
 
   if (activity.rows.length === 0) {
     return (
@@ -642,7 +760,7 @@ export function VisitActivity({
   }
 
   return (
-    <div data-test-subj="digitalExperienceVisitActivity">
+    <div data-test-subj="digitalExperienceVisitActivity" ref={containerRef}>
       {activity.milestones.length > 0 && (
         <div css={[GRID_COLUMNS(euiTheme.size.s), css({ padding: `0 ${euiTheme.size.xs}` })]}>
           <span />
@@ -674,38 +792,40 @@ export function VisitActivity({
         </div>
       )}
       {rows.map((row) => {
-        if (row.type === 'request') {
-          return (
-            <RequestRow
-              key={row.key}
-              request={row.request}
-              axis={axis}
-              pageOrigin={pageOrigin}
-              expanded={expandedKey === row.key}
-              onToggle={toggle(row.key)}
-            />
-          );
-        }
-        if (row.type === 'repeated_requests') {
-          return (
-            <RepeatedRequestsRow
-              key={row.key}
-              row={row}
-              axis={axis}
-              pageOrigin={pageOrigin}
-              expanded={expandedKey === row.key}
-              onToggle={toggle(row.key)}
-            />
-          );
-        }
+        const isHighlighted = highlightedKey === row.key;
         return (
-          <EventRow
-            key={row.key}
-            event={row.event}
-            axis={axis}
-            expanded={expandedKey === row.key}
-            onToggle={toggle(row.key)}
-          />
+          <div key={row.key} data-activity-key={row.key} css={rowCss}>
+            {row.type === 'request' && (
+              <RequestRow
+                request={row.request}
+                axis={axis}
+                pageOrigin={pageOrigin}
+                expanded={expandedKey === row.key}
+                highlighted={isHighlighted}
+                onToggle={toggle(row.key)}
+              />
+            )}
+            {row.type === 'repeated_requests' && (
+              <RepeatedRequestsRow
+                row={row}
+                axis={axis}
+                pageOrigin={pageOrigin}
+                expanded={expandedKey === row.key}
+                highlighted={isHighlighted}
+                focus={innerFocus?.key === row.key ? innerFocus : undefined}
+                onToggle={toggle(row.key)}
+              />
+            )}
+            {row.type === 'event' && (
+              <EventRow
+                event={row.event}
+                axis={axis}
+                expanded={expandedKey === row.key}
+                highlighted={isHighlighted}
+                onToggle={toggle(row.key)}
+              />
+            )}
+          </div>
         );
       })}
       {activity.rows.length > ACTIVITY_ROW_LIMIT && (

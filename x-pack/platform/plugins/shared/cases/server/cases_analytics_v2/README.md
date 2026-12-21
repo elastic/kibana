@@ -540,7 +540,7 @@ Always raise `resetTaskTimeoutMinutes` first if you raise `resetPageDelayMs` —
 | `Case Analytics` data view missing in Discover / Lens after `/reset` | Lazy recreation hasn't fired in that space yet — `/reset` deletes every per-space data view, and they recreate on the next cases request per space | Open the Cases UI in the affected space, or run `curl /s/<spaceId>/api/cases/_find?perPage=1` to pre-warm. See "Per-space data views after /reset" above. |
 | Analytics docs whose `space_id` names a deleted space | Deleting a space removes the cases SOs by namespace, bypassing the cases delete cascade | Handled automatically — each reconciliation tick deletes the analytics docs of spaces that no longer exist. |
 | `extended_fields` missing from `.cases` after a templates migration, no case edits since | Older releases did not track the SO-level `updated_at` stamped by the migration | Handled automatically — see "Templates migration coupling" below. Manual fallback: POST /reset. |
-| `case.incremental_id` missing from `.cases` while the case shows a number in the UI, no case edits since | The incremental-id task assigns the number after creation via a raw SO update, which doesn't bump `attributes.updated_at`. The task mirrors numbered cases to `.cases`, but that write is best effort | Handled automatically — each reconciliation tick repairs these docs; see "Incremental id backfill" below. Manual fallback: POST /reset. |
+| `case.incremental_id` missing from `.cases` while the case shows a number in the UI, no case edits since | The incremental-id task assigns the number after creation via a raw SO update, which older releases' reconciliation did not track. The task mirrors numbered cases to `.cases`, but that write is best effort | Handled automatically — each reconciliation tick repairs these docs; see "Incremental id backfill" below. Manual fallback: POST /reset. |
 
 ### Templates migration coupling
 
@@ -708,10 +708,11 @@ fire-and-forget hook + reconciliation backstop architecture as the
 cases surface, with the following deliberate differences:
 
 - **Mutable.** Attachments support create + patch + delete. The
-  reconciliation runner uses the cases-surface filter shape
+  reconciliation runner filters on
   (`updated_at > tracker OR (updated_at IS MISSING AND created_at > tracker)`)
   — same null-branch logic that handles never-patched cases applies
-  to never-patched attachments.
+  to never-patched attachments. Unlike the cases walk, it does not check
+  the SO-framework `updated_at`.
 - **Dual-source walk.** The reconciliation runner unconditionally walks
   `cases-comments` first, then `cases-attachments`, both into the same
   index (both SO types are always registered — no source-type gating).
