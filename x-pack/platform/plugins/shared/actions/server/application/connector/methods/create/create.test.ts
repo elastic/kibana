@@ -28,6 +28,7 @@ import { encryptedSavedObjectsMock } from '@kbn/encrypted-saved-objects-plugin/s
 import { z } from '@kbn/zod';
 import { z as z4 } from '@kbn/zod/v4';
 import type { ConnectorSpec } from '@kbn/connector-specs';
+import { generateSecretsSchema } from '../../../../lib/single_file_connectors/generate_secrets_schema';
 import {
   connectorTypeHasInboundEvents,
   connectorTypeIsDual,
@@ -81,6 +82,8 @@ const getAxiosInstanceWithAuth = jest.fn();
 const actionTypeRegistry: ActionTypeRegistry = {
   get: jest.fn(),
   has: jest.fn(),
+  isVersioned: jest.fn().mockReturnValue(false),
+  getVersions: jest.fn().mockReturnValue([]),
   getSpec: jest.fn(),
   isSpecActionType: jest.fn().mockReturnValue(false),
   isSystemActionType: jest.fn().mockReturnValue(false),
@@ -632,19 +635,44 @@ describe('create()', () => {
     const configurationUtilities = actionsConfigMock.create();
     const originalConfigurationUtilities = actionTypeRegistry.getUtils();
     let registeredActionType: ReturnType<typeof getConnectorType>;
+    let versionedTypes: Map<string, ReturnType<typeof getConnectorType>>;
+
+    const buildVersionedType = (spec: ConnectorSpec) =>
+      getConnectorType({
+        source: ACTION_TYPE_SOURCES.spec,
+        spec,
+        validate: {
+          config: generateConfigSchema(spec.schema, Object.keys(spec.actions ?? {})),
+          secrets: generateSecretsSchema(spec.auth, configurationUtilities),
+          params: { schema: z4.object({}) },
+        },
+        preSaveHook,
+        postSaveHook,
+      });
+
+    const wireVersions = (
+      versions: Map<string, ReturnType<typeof getConnectorType>>,
+      defaultType: ReturnType<typeof getConnectorType> = registeredActionType
+    ) => {
+      jest.mocked(actionTypeRegistry.isVersioned).mockImplementation(() => versions.size > 0);
+      jest
+        .mocked(actionTypeRegistry.getVersions)
+        .mockImplementation(() => Array.from(versions.keys()));
+      jest
+        .mocked(actionTypeRegistry.get)
+        .mockImplementation((_id, version) =>
+          version !== undefined ? versions.get(version)! : defaultType
+        );
+    };
 
     beforeEach(() => {
       configurationUtilities.ensureUriAllowed.mockReset();
       jest.mocked(actionTypeRegistry.getUtils).mockReturnValue(configurationUtilities);
+      const firstType = buildVersionedType(firstSpec);
+      const secondType = buildVersionedType(secondSpec);
       registeredActionType = getConnectorType({
         source: ACTION_TYPE_SOURCES.spec,
         spec: secondSpec,
-        specs: new Map([
-          ['2.0', secondSpec],
-          ['1.10', firstSpec],
-          ['1.9', firstSpec],
-          ['1.3', firstSpec],
-        ]),
         validate: {
           config: { schema: z4.object({ unrelated: z4.string() }) },
           secrets: { schema: z4.object({ unrelated: z4.string() }) },
@@ -653,7 +681,13 @@ describe('create()', () => {
         preSaveHook,
         postSaveHook,
       });
-      jest.mocked(actionTypeRegistry.get).mockReturnValue(registeredActionType);
+      versionedTypes = new Map([
+        ['2.0', secondType],
+        ['1.10', firstType],
+        ['1.9', firstType],
+        ['1.3', firstType],
+      ]);
+      wireVersions(versionedTypes);
       unsecuredSavedObjectsClient.create.mockImplementation(async (_type, attributes, options) => ({
         id: options?.id ?? 'mock-saved-object-id',
         type: 'action',
@@ -664,6 +698,8 @@ describe('create()', () => {
 
     afterEach(() => {
       jest.mocked(actionTypeRegistry.getUtils).mockReturnValue(originalConfigurationUtilities);
+      jest.mocked(actionTypeRegistry.isVersioned).mockReturnValue(false);
+      jest.mocked(actionTypeRegistry.getVersions).mockReturnValue([]);
     });
 
     test.each([
@@ -757,20 +793,18 @@ describe('create()', () => {
       expect(preSaveHook).not.toHaveBeenCalled();
     });
 
-    test.each([new Map<string, ConnectorSpec>(), new Map([['2.0', secondSpec]])])(
-      'rejects an omitted version when major 1 is unavailable',
-      async (specs) => {
-        jest.mocked(actionTypeRegistry.get).mockReturnValue({ ...registeredActionType, specs });
-        await expect(create({ context: mockContext, action })).rejects.toMatchObject({
-          output: { statusCode: 400, payload: { message: expect.stringContaining('"1"') } },
-        });
-        expect(unsecuredSavedObjectsClient.create).not.toHaveBeenCalled();
-      }
-    );
+    test('rejects an omitted version when major 1 is unavailable', async () => {
+      wireVersions(new Map([['2.0', buildVersionedType(secondSpec)]]));
+      await expect(create({ context: mockContext, action })).rejects.toMatchObject({
+        output: { statusCode: 400, payload: { message: expect.stringContaining('"1"') } },
+      });
+      expect(unsecuredSavedObjectsClient.create).not.toHaveBeenCalled();
+    });
 
     test('ignores malformed and oversized registered versions when resolving a major', async () => {
-      registeredActionType.specs?.set('1.99.0', firstSpec);
-      registeredActionType.specs?.set(`1.${'9'.repeat(31)}`, firstSpec);
+      const firstType = buildVersionedType(firstSpec);
+      versionedTypes.set('1.99.0', firstType);
+      versionedTypes.set(`1.${'9'.repeat(31)}`, firstType);
       const result = await create({ context: mockContext, action });
       expect(result.specVersion).toBe('1.10');
     });
@@ -814,7 +848,7 @@ describe('create()', () => {
     });
 
     test('does not change registered validators when creating different versions', async () => {
-      const { validate, specs } = registeredActionType;
+      const { validate } = registeredActionType;
       await create({ context: mockContext, action });
       await create({
         context: mockContext,
@@ -826,7 +860,6 @@ describe('create()', () => {
         },
       });
       expect(registeredActionType.validate).toBe(validate);
-      expect(registeredActionType.specs).toBe(specs);
       expect(registeredActionType.spec).toBe(secondSpec);
       expect(() => validate.config.schema.parse(action.config)).toThrow();
     });
@@ -834,7 +867,8 @@ describe('create()', () => {
     test.each([undefined, firstSpec])(
       'preserves unversioned creation for spec %p',
       async (spec) => {
-        jest.mocked(actionTypeRegistry.get).mockReturnValue(
+        wireVersions(
+          new Map(),
           getConnectorType({
             spec,
             source: spec ? ACTION_TYPE_SOURCES.spec : ACTION_TYPE_SOURCES.stack,
@@ -854,7 +888,8 @@ describe('create()', () => {
     test.each([undefined, firstSpec])(
       'rejects explicit versions without a version map',
       async (spec) => {
-        jest.mocked(actionTypeRegistry.get).mockReturnValue(
+        wireVersions(
+          new Map(),
           getConnectorType({
             spec,
             source: spec ? ACTION_TYPE_SOURCES.spec : ACTION_TYPE_SOURCES.stack,

@@ -33,13 +33,14 @@ export async function getConnectorSpecAsJsonSchema({
     throw error;
   }
 
-  const actionType =
-    configurationUtilities.isCatalogEnabled() && context.actionTypeRegistry.has(id)
-      ? context.actionTypeRegistry.get(id)
+  const resolvedSpec =
+    configurationUtilities.isCatalogEnabled() && context.actionTypeRegistry.isVersioned(id)
+      ? resolveConnectorSpecVersion({
+          actionTypeRegistry: context.actionTypeRegistry,
+          actionTypeId: id,
+          specVersion,
+        })
       : undefined;
-  const resolvedSpec = actionType?.specs?.size
-    ? resolveConnectorSpecVersion({ actionType, specVersion, configurationUtilities })
-    : undefined;
   const registered = getRegisteredSpec(context.actionTypeRegistry, id, resolvedSpec?.selectedSpec);
 
   if (

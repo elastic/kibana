@@ -9,6 +9,7 @@ import { ACTION_TYPE_SOURCES } from '@kbn/actions-types';
 import type { ConnectorSpec } from '@kbn/connector-specs';
 import { z } from '@kbn/zod/v4';
 import { CONNECTOR_SPEC_VERSION_MAX_LENGTH } from '../../common';
+import { actionTypeRegistryMock } from '../action_type_registry.mock';
 import { actionsConfigMock } from '../actions_config.mock';
 import { getConnectorType } from '../fixtures';
 import type { ActionType } from '../types';
@@ -19,6 +20,8 @@ import {
   parseSpecVersion,
   resolveConnectorSpecVersion,
 } from './resolve_connector_spec_version';
+import { generateConfigSchema } from './single_file_connectors/generate_config_schema';
+import { generateSecretsSchema } from './single_file_connectors/generate_secrets_schema';
 import { validateConfig, validateSecrets } from './validate_with_schema';
 
 describe('parseSpecVersion', () => {
@@ -105,29 +108,46 @@ describe('resolveConnectorSpecVersion', () => {
   };
 
   let actionType: ActionType;
-  let specs: Map<string, ConnectorSpec>;
+  let versionedTypes: Map<string, ActionType>;
+  let actionTypeRegistry: ReturnType<typeof actionTypeRegistryMock.create>;
   let configurationUtilities: ReturnType<typeof actionsConfigMock.create>;
 
-  beforeEach(() => {
-    configurationUtilities = actionsConfigMock.create();
-    specs = new Map([
-      ['2.1', secondSpec],
-      ['1.10', firstSpec],
-      ['1.9', firstSpec],
-      ['1.3', firstSpec],
-      ['2.0', secondSpec],
-    ]);
-    actionType = getConnectorType({
+  const buildVersionedActionType = (spec: ConnectorSpec): ActionType =>
+    getConnectorType({
       source: ACTION_TYPE_SOURCES.spec,
-      spec: secondSpec,
-      specs,
+      spec,
       validate: {
-        config: { schema: z.object({ unrelated: z.string() }) },
-        secrets: { schema: z.object({ unrelated: z.string() }) },
+        config: generateConfigSchema(spec.schema, Object.keys(spec.actions ?? {})),
+        secrets: generateSecretsSchema(spec.auth, configurationUtilities),
         params: { schema: z.object({}) },
         connector: jest.fn().mockReturnValue(null),
       },
     });
+
+  const wireRegistry = (
+    versions: Map<string, ActionType>,
+    defaultType: ActionType = actionType
+  ) => {
+    actionTypeRegistry.getVersions.mockImplementation(() => Array.from(versions.keys()));
+    actionTypeRegistry.get.mockImplementation((_id, version) =>
+      version !== undefined ? versions.get(version)! : defaultType
+    );
+  };
+
+  beforeEach(() => {
+    configurationUtilities = actionsConfigMock.create();
+    actionTypeRegistry = actionTypeRegistryMock.create();
+    const firstType = buildVersionedActionType(firstSpec);
+    const secondType = buildVersionedActionType(secondSpec);
+    versionedTypes = new Map([
+      ['2.1', secondType],
+      ['1.10', firstType],
+      ['1.9', firstType],
+      ['1.3', firstType],
+      ['2.0', secondType],
+    ]);
+    actionType = secondType;
+    wireRegistry(versionedTypes);
   });
 
   test.each([
@@ -138,9 +158,9 @@ describe('resolveConnectorSpecVersion', () => {
     ['2.0', '2.0'],
   ])('resolves selector %s to exact version %s', (specVersion, expectedVersion) => {
     const { resolvedSpecVersion } = resolveConnectorSpecVersion({
-      actionType,
+      actionTypeRegistry,
+      actionTypeId: actionType.id,
       specVersion,
-      configurationUtilities,
     });
 
     expect(resolvedSpecVersion).toBe(expectedVersion);
@@ -150,12 +170,12 @@ describe('resolveConnectorSpecVersion', () => {
     'matches pin %s to the version a parsed catalog spec declares, without mapping',
     (specVersion) => {
       const { version } = parseDeclarativeConnectorSpec(loadFixture('abuseipdb-1.1.yaml'));
-      actionType.specs = new Map([[version, firstSpec]]);
+      wireRegistry(new Map([[version, buildVersionedActionType(firstSpec)]]));
 
       const { resolvedSpecVersion, selectedSpec } = resolveConnectorSpecVersion({
-        actionType,
+        actionTypeRegistry,
+        actionTypeId: actionType.id,
         specVersion,
-        configurationUtilities,
       });
 
       expect(version).toBe('1.1');
@@ -165,29 +185,32 @@ describe('resolveConnectorSpecVersion', () => {
   );
 
   test('compares minors beyond the safe integer range without losing precision', () => {
-    actionType.specs = new Map([
-      ['1.999254740992', firstSpec],
-      ['1.999254740993', firstSpec],
-    ]);
+    wireRegistry(
+      new Map([
+        ['1.999254740992', buildVersionedActionType(firstSpec)],
+        ['1.999254740993', buildVersionedActionType(firstSpec)],
+      ])
+    );
 
     const { resolvedSpecVersion } = resolveConnectorSpecVersion({
-      actionType,
+      actionTypeRegistry,
+      actionTypeId: actionType.id,
       specVersion: '1',
-      configurationUtilities,
     });
 
     expect(resolvedSpecVersion).toBe('1.999254740993');
   });
 
   test('ignores malformed and oversized registry keys when selecting the latest minor', () => {
-    specs.set('1.99.0', firstSpec);
-    specs.set('1.100\n', firstSpec);
-    specs.set(`1.${'9'.repeat(CONNECTOR_SPEC_VERSION_MAX_LENGTH - 1)}`, firstSpec);
+    const firstType = buildVersionedActionType(firstSpec);
+    versionedTypes.set('1.99.0', firstType);
+    versionedTypes.set('1.100\n', firstType);
+    versionedTypes.set(`1.${'9'.repeat(CONNECTOR_SPEC_VERSION_MAX_LENGTH - 1)}`, firstType);
 
     const { resolvedSpecVersion } = resolveConnectorSpecVersion({
-      actionType,
+      actionTypeRegistry,
+      actionTypeId: actionType.id,
       specVersion: '1',
-      configurationUtilities,
     });
 
     expect(resolvedSpecVersion).toBe('1.10');
@@ -195,7 +218,11 @@ describe('resolveConnectorSpecVersion', () => {
 
   test('rejects an invalid selector with a bad request naming it', () => {
     expect(() =>
-      resolveConnectorSpecVersion({ actionType, specVersion: '1.x', configurationUtilities })
+      resolveConnectorSpecVersion({
+        actionTypeRegistry,
+        actionTypeId: actionType.id,
+        specVersion: '1.x',
+      })
     ).toThrow(
       expect.objectContaining({
         message:
@@ -207,7 +234,11 @@ describe('resolveConnectorSpecVersion', () => {
 
   test.each(['3', '1.8'])('names unknown version %s in the bad request', (specVersion) => {
     expect(() =>
-      resolveConnectorSpecVersion({ actionType, specVersion, configurationUtilities })
+      resolveConnectorSpecVersion({
+        actionTypeRegistry,
+        actionTypeId: actionType.id,
+        specVersion,
+      })
     ).toThrow(
       expect.objectContaining({
         message: `Unknown spec_version "${specVersion}" for connector type "${actionType.id}".`,
@@ -216,13 +247,15 @@ describe('resolveConnectorSpecVersion', () => {
     );
   });
 
-  test.each([
-    { name: 'empty map', registeredSpecs: new Map<string, ConnectorSpec>() },
-    { name: 'only major 2', registeredSpecs: new Map([['2.1', secondSpec]]) },
-  ])('rejects the default major when the registry has $name', ({ registeredSpecs }) => {
-    actionType.specs = registeredSpecs;
+  test('rejects the default major when the registry has only major 2', () => {
+    wireRegistry(new Map([['2.1', buildVersionedActionType(secondSpec)]]));
 
-    expect(() => resolveConnectorSpecVersion({ actionType, configurationUtilities })).toThrow(
+    expect(() =>
+      resolveConnectorSpecVersion({
+        actionTypeRegistry,
+        actionTypeId: actionType.id,
+      })
+    ).toThrow(
       expect.objectContaining({
         message: `Unknown spec_version "1" for connector type "${actionType.id}".`,
         output: expect.objectContaining({ statusCode: 400 }),
@@ -238,12 +271,13 @@ describe('resolveConnectorSpecVersion', () => {
       ...actionType,
       source: spec ? ACTION_TYPE_SOURCES.spec : ACTION_TYPE_SOURCES.stack,
       spec,
-      specs: undefined,
     };
+    wireRegistry(new Map(), unversionedActionType);
+    configurationUtilities.getWebhookSettings.mockClear();
 
     const { resolvedSpecVersion, actionTypeForValidation } = resolveConnectorSpecVersion({
-      actionType: unversionedActionType,
-      configurationUtilities,
+      actionTypeRegistry,
+      actionTypeId: unversionedActionType.id,
     });
 
     expect(resolvedSpecVersion).toBeUndefined();
@@ -255,16 +289,18 @@ describe('resolveConnectorSpecVersion', () => {
     { name: 'classic', spec: undefined },
     { name: 'single-spec', spec: firstSpec },
   ])('rejects an explicit version for an unversioned $name action type', ({ spec }) => {
+    const unversionedActionType = {
+      ...actionType,
+      source: spec ? ACTION_TYPE_SOURCES.spec : ACTION_TYPE_SOURCES.stack,
+      spec,
+    };
+    wireRegistry(new Map(), unversionedActionType);
+
     expect(() =>
       resolveConnectorSpecVersion({
-        actionType: {
-          ...actionType,
-          source: spec ? ACTION_TYPE_SOURCES.spec : ACTION_TYPE_SOURCES.stack,
-          spec,
-          specs: undefined,
-        },
+        actionTypeRegistry,
+        actionTypeId: unversionedActionType.id,
         specVersion: '1',
-        configurationUtilities,
       })
     ).toThrow(
       expect.objectContaining({
@@ -274,11 +310,11 @@ describe('resolveConnectorSpecVersion', () => {
     );
   });
 
-  test('builds config and secrets validators from the requested spec', () => {
+  test('returns the versioned action type with config and secrets validators for the requested spec', () => {
     const { actionTypeForValidation } = resolveConnectorSpecVersion({
-      actionType,
+      actionTypeRegistry,
+      actionTypeId: actionType.id,
       specVersion: '1.3',
-      configurationUtilities,
     });
 
     expect(
@@ -313,9 +349,9 @@ describe('resolveConnectorSpecVersion', () => {
       throw new Error('Host is not allowed');
     });
     const { actionTypeForValidation } = resolveConnectorSpecVersion({
-      actionType,
+      actionTypeRegistry,
+      actionTypeId: actionType.id,
       specVersion: '1.3',
-      configurationUtilities,
     });
 
     expect(() =>
@@ -327,32 +363,26 @@ describe('resolveConnectorSpecVersion', () => {
     ).toThrow('Host is not allowed');
   });
 
-  test('keeps each resolution independent and leaves the registered type unchanged', () => {
-    const { validate, executor } = actionType;
-    const registeredSpecs = new Map(specs);
-    Object.freeze(actionType);
-    Object.freeze(validate);
+  test('returns each resolved version independently without mutating the registry entries', () => {
+    const firstEntry = versionedTypes.get('1.10')!;
+    const secondEntry = versionedTypes.get('2.1')!;
+    Object.freeze(firstEntry);
+    Object.freeze(secondEntry);
 
     const { actionTypeForValidation: firstType } = resolveConnectorSpecVersion({
-      actionType,
+      actionTypeRegistry,
+      actionTypeId: actionType.id,
       specVersion: '1',
-      configurationUtilities,
     });
     const { actionTypeForValidation: secondType } = resolveConnectorSpecVersion({
-      actionType,
+      actionTypeRegistry,
+      actionTypeId: actionType.id,
       specVersion: '2',
-      configurationUtilities,
     });
 
-    expect(firstType).not.toBe(actionType);
+    expect(firstType).toBe(firstEntry);
+    expect(secondType).toBe(secondEntry);
     expect(secondType).not.toBe(firstType);
-    expect(actionType.validate).toBe(validate);
-    expect(actionType.specs).toBe(specs);
-    expect(specs).toEqual(registeredSpecs);
-    expect(actionType.spec).toBe(secondSpec);
-    expect(firstType.validate.params).toBe(validate.params);
-    expect(firstType.validate.connector).toBe(validate.connector);
-    expect(firstType.executor).toBe(executor);
     expect(
       validateConfig(firstType, { endpoint: 'https://example.com' }, { configurationUtilities })
     ).toEqual({ endpoint: 'https://example.com', retries: 3 });
@@ -366,6 +396,5 @@ describe('resolveConnectorSpecVersion', () => {
         { configurationUtilities }
       )
     ).toEqual({ authType: 'basic', username: 'user', password: 'secret' });
-    expect(() => validate.config.schema.parse({ endpoint: 'https://example.com' })).toThrow();
   });
 });
