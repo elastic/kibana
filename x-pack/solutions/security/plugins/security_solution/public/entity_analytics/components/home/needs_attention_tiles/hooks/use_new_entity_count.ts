@@ -17,7 +17,11 @@ import { EMPTY_ENTITY_FILTERS } from '../../entities_grid/common';
 import type { TimeRange } from '../../queries/time_range';
 import type { EntityFilters } from '../../entities_grid/common';
 import { QUERY_CACHE_OPTIONS } from '../../queries/query_cache';
-import { isQueryTimeout, retryUnlessTimedOut, runWithQueryTimeout } from '../../queries/query_timeout';
+import {
+  isQueryTimeout,
+  retryUnlessTimedOut,
+  runWithQueryTimeout,
+} from '../../queries/query_timeout';
 
 export const useNewEntityCount = ({
   spaceId,

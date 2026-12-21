@@ -30,9 +30,12 @@ const X_AXIS_TICKS: Record<TimeRange, number> = { '24h': 2, '7d': 4, '30d': 6 };
 const TIME_OF_DAY_MAX_SPAN_MS = 2 * 24 * 60 * 60 * 1000;
 const HIDDEN_AREA_STYLE = { area: { opacity: 0 } };
 
-const CHART_ARIA_LABEL = i18n.translate('xpack.securitySolution.entityAnalytics.overview.riskPosture.chart.ariaLabel', {
-  defaultMessage: 'Entities by risk level over the selected time range',
-});
+const CHART_ARIA_LABEL = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.overview.riskPosture.chart.ariaLabel',
+  {
+    defaultMessage: 'Entities by risk level over the selected time range',
+  }
+);
 
 interface RiskPostureChartProps {
   points: readonly PosturePoint[];
@@ -61,7 +64,9 @@ export const RiskPostureChart: React.FC<RiskPostureChartProps> = ({
     () =>
       points.map(({ x, counts }) => ({
         x,
-        ...Object.fromEntries(selectedLevels.map((level) => [level, counts ? counts[level] : null])),
+        ...Object.fromEntries(
+          selectedLevels.map((level) => [level, counts ? counts[level] : null])
+        ),
       })),
     [points, selectedLevels]
   );
@@ -120,7 +125,7 @@ export const RiskPostureChart: React.FC<RiskPostureChartProps> = ({
               areaSeriesStyle={hide ? HIDDEN_AREA_STYLE : undefined}
               data={rows}
             />
-          )
+          );
         })}
       </Chart>
     </div>

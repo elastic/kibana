@@ -87,7 +87,12 @@ export const useRiskPosture = (timeRange: TimeRange) => {
       runWithQueryTimeout(signal, async (tileSignal) => {
         try {
           return readPostureSeries(
-            await runEsqlQuery(data.search, seriesEsql as string, 'risk_posture_series', tileSignal),
+            await runEsqlQuery(
+              data.search,
+              seriesEsql as string,
+              'risk_posture_series',
+              tileSignal
+            ),
             timeRange
           );
         } catch (error) {
@@ -113,12 +118,17 @@ export const useRiskPosture = (timeRange: TimeRange) => {
 
   const series = useMemo((): RiskPostureSeries => {
     if (indexQuery.isError) return { status: 'failed' };
-    if (seriesQuery.isError) return { status: isQueryTimeout(seriesQuery.error) ? 'timed_out' : 'failed' };
+    if (seriesQuery.isError)
+      return { status: isQueryTimeout(seriesQuery.error) ? 'timed_out' : 'failed' };
     // While the series runs for a new range, `keepPreviousData` still holds the old range's answer.
     if (!seriesQuery.data || seriesQuery.isPreviousData) return { status: 'loading' };
     return {
       status: 'ready',
-      points: buildPosturePoints(seriesQuery.data, countsQuery.data?.levels, seriesQuery.dataUpdatedAt),
+      points: buildPosturePoints(
+        seriesQuery.data,
+        countsQuery.data?.levels,
+        seriesQuery.dataUpdatedAt
+      ),
     };
   }, [
     indexQuery.isError,
@@ -150,5 +160,5 @@ const buildPosturePoints = (
 ): PosturePoint[] =>
   series.map(({ hoursBack, counts }) => ({
     x: now - hoursBack * HOUR_MS,
-    counts: hoursBack === 0 ? liveCounts ?? counts : counts,
+    counts: hoursBack === 0 ? (liveCounts ?? counts) : counts,
   }));

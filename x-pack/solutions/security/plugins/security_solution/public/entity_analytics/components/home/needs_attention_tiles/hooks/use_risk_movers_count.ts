@@ -17,7 +17,11 @@ import { buildRiskMoversCountQuery } from '../queries/tile_risk_movers_query';
 import type { TimeRange } from '../../queries/time_range';
 import { EMPTY_ENTITY_FILTERS, type EntityFilters } from '../../entities_grid/common';
 import { QUERY_CACHE_OPTIONS } from '../../queries/query_cache';
-import { isQueryTimeout, retryUnlessTimedOut, runWithQueryTimeout } from '../../queries/query_timeout';
+import {
+  isQueryTimeout,
+  retryUnlessTimedOut,
+  runWithQueryTimeout,
+} from '../../queries/query_timeout';
 
 export const useRiskMoversCount = ({
   spaceId,

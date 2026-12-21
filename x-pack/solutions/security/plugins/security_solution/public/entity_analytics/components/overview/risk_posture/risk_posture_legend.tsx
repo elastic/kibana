@@ -26,9 +26,12 @@ import { RISK_SEVERITY_COLOUR } from '../../../common/utils';
 
 const COUNT_PLACEHOLDER = '–';
 
-const LEGEND_ARIA_LABEL = i18n.translate('xpack.securitySolution.entityAnalytics.overview.riskPosture.legend.ariaLabel', {
-  defaultMessage: 'Risk levels shown in the chart',
-});
+const LEGEND_ARIA_LABEL = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.overview.riskPosture.legend.ariaLabel',
+  {
+    defaultMessage: 'Risk levels shown in the chart',
+  }
+);
 
 const getLegendLinkLabel = (level: PostureLevel): string =>
   i18n.translate('xpack.securitySolution.entityAnalytics.overview.riskPosture.legend.linkLabel', {
@@ -98,7 +101,7 @@ export const RiskPostureLegend: React.FC<RiskPostureLegendProps> = ({
   }) => {
     const { href, onClick } = getLevelLinkProps(level);
     const name = LEVEL_LABEL[level];
-    const hiddenIcon = <EuiIcon type="eyeSlash" aria-hidden={true} size="s" />
+    const hiddenIcon = <EuiIcon type="eyeSlash" aria-hidden={true} size="s" />;
 
     return (
       <li key={level} data-test-subj={`riskPostureLegend-${level}`}>
@@ -111,8 +114,8 @@ export const RiskPostureLegend: React.FC<RiskPostureLegendProps> = ({
           onFocus={() => onLevelHighlight(level)}
           onBlur={() => onLevelHighlight(null)}
         >
-        <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
-          <EuiFlexItem>
+          <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
+            <EuiFlexItem>
               <button
                 type="button"
                 onClick={() => onLevelToggle(level)}
@@ -121,32 +124,42 @@ export const RiskPostureLegend: React.FC<RiskPostureLegendProps> = ({
                   display: 'flex',
                   alignItems: 'center',
                   gap: euiTheme.size.s,
-                  color: isSelected ? euiTheme.colors.textParagraph : euiTheme.colors.backgroundFilledText,
+                  color: isSelected
+                    ? euiTheme.colors.textParagraph
+                    : euiTheme.colors.backgroundFilledText,
                   '&:hover': { textDecoration: 'underline' },
                 }}
               >
-                {isSelected ? (<EuiIcon type="dot" color={RISK_SEVERITY_COLOUR[level]} aria-hidden={true} />) : hiddenIcon}
+                {isSelected ? (
+                  <EuiIcon type="dot" color={RISK_SEVERITY_COLOUR[level]} aria-hidden={true} />
+                ) : (
+                  hiddenIcon
+                )}
                 {name}
               </button>
-          </EuiFlexItem>
-          <EuiFlexItem grow={false} className="riskPostureLegendLink">
-            <EuiToolTip content={getLegendLinkLabel(level)} disableScreenReaderOutput>
-              <EuiButtonIcon
-                iconType="listBullet"
+            </EuiFlexItem>
+            <EuiFlexItem grow={false} className="riskPostureLegendLink">
+              <EuiToolTip content={getLegendLinkLabel(level)} disableScreenReaderOutput>
+                <EuiButtonIcon
+                  iconType="listBullet"
+                  size="xs"
+                  color="text"
+                  href={href}
+                  onClick={onClick}
+                  aria-label={getLegendLinkLabel(level)}
+                />
+              </EuiToolTip>
+            </EuiFlexItem>
+            <EuiFlexItem grow={false} css={{ minWidth: euiTheme.size.xl, textAlign: 'end' }}>
+              <EuiText
                 size="xs"
-                color="text"
-                href={href}
-                onClick={onClick}
-                aria-label={getLegendLinkLabel(level)}
-              />
-            </EuiToolTip>
-          </EuiFlexItem>
-          <EuiFlexItem grow={false} css={{ minWidth: euiTheme.size.xl, textAlign: 'end' }}>
-            <EuiText size="xs" color={isSelected ? undefined : 'subdued'} css={{ fontWeight: euiTheme.font.weight.semiBold }}>
-              {renderCount(count)}
-            </EuiText>
-          </EuiFlexItem>
-        </EuiFlexGroup>
+                color={isSelected ? undefined : 'subdued'}
+                css={{ fontWeight: euiTheme.font.weight.semiBold }}
+              >
+                {renderCount(count)}
+              </EuiText>
+            </EuiFlexItem>
+          </EuiFlexGroup>
         </div>
       </li>
     );

@@ -78,12 +78,14 @@ const seriesResponse = (timeRange: TimeRange) => {
     POSTURE_LEVELS.forEach((level) => {
       columns.push({ name: postureColumn(level, k), type: 'long' });
       row.push(
-        ({
-          Critical: k === oldest ? 1 : 2,
-          High: k === oldest ? 4 : 5,
-          Moderate: 3,
-          Low: 3,
-        } as const)[level]
+        (
+          {
+            Critical: k === oldest ? 1 : 2,
+            High: k === oldest ? 4 : 5,
+            Moderate: 3,
+            Low: 3,
+          } as const
+        )[level]
       );
     });
     columns.push({ name: scoredColumn(k), type: 'long' });
@@ -221,7 +223,9 @@ describe('RiskPostureSection', () => {
     const { esql } = setup();
 
     expect(await screen.findByText('Insufficient privileges')).toBeInTheDocument();
-    await waitFor(() => expect(screen.queryByTestId('riskPostureHeadline')).not.toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.queryByTestId('riskPostureHeadline')).not.toBeInTheDocument()
+    );
     expect(esql).not.toHaveBeenCalled();
   });
 
@@ -229,7 +233,9 @@ describe('RiskPostureSection', () => {
     mockUsePrivileges.mockReturnValue({ isLoading: true, isError: true });
     const { esql } = setup();
 
-    expect(await screen.findByText("Couldn't check your risk score privileges")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Couldn't check your risk score privileges")
+    ).toBeInTheDocument();
     expect(esql).not.toHaveBeenCalled();
   });
 });

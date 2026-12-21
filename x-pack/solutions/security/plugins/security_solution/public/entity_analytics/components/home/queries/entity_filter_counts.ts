@@ -56,5 +56,8 @@ export const getResolvedRowsFilter = (rowsMode: RowsMode) =>
       ]
     : [];
 
-export const addCounts = (a: Record<string, number>, b: Record<string, number>): Record<string, number> =>
+export const addCounts = (
+  a: Record<string, number>,
+  b: Record<string, number>
+): Record<string, number> =>
   Object.entries(b).reduce((sum, [key, count]) => ({ ...sum, [key]: (sum[key] ?? 0) + count }), a);

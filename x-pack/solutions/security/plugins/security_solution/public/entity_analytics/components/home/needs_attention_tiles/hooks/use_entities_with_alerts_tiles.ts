@@ -18,7 +18,11 @@ import type { TimeRange } from '../../queries/time_range';
 import { EMPTY_ENTITY_FILTERS, type EntityFilters } from '../../entities_grid/common';
 import { isMissingIndexError } from '../../is_missing_index_error';
 import { QUERY_CACHE_OPTIONS } from '../../queries/query_cache';
-import { isQueryTimeout, retryUnlessTimedOut, runWithQueryTimeout } from '../../queries/query_timeout';
+import {
+  isQueryTimeout,
+  retryUnlessTimedOut,
+  runWithQueryTimeout,
+} from '../../queries/query_timeout';
 
 interface AlertBasedTilesResult {
   severeAlertsCount: number;

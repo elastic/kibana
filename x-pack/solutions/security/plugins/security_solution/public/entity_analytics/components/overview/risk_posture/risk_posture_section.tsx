@@ -56,10 +56,7 @@ const DEFAULT_SELECTED_LEVELS: readonly PostureLevel[] = ['Critical', 'High'];
 const sortLevels = (levels: readonly PostureLevel[]): PostureLevel[] =>
   POSTURE_LEVELS.filter((level) => levels.includes(level));
 
-const sumLevels = (
-  counts: LevelCounts | null,
-  levels: readonly PostureLevel[]
-): number | null =>
+const sumLevels = (counts: LevelCounts | null, levels: readonly PostureLevel[]): number | null =>
   counts === null ? null : levels.reduce((sum, level) => sum + counts[level], 0);
 
 interface Headline {
@@ -99,7 +96,8 @@ export const RiskPostureSection: React.FC<RiskPostureSectionProps> = ({ timeRang
   const getLinkProps = useGetLinkProps();
   const { privileges, canRead, counts, series } = useRiskPosture(timeRange);
 
-  const [selectedLevels, setSelectedLevels] = useState<readonly PostureLevel[]>(DEFAULT_SELECTED_LEVELS);
+  const [selectedLevels, setSelectedLevels] =
+    useState<readonly PostureLevel[]>(DEFAULT_SELECTED_LEVELS);
   const [highlightedLevel, setHighlightedLevel] = useState<PostureLevel | null>(null);
 
   const toggleLevel = useCallback((level: PostureLevel) => {
@@ -115,8 +113,7 @@ export const RiskPostureSection: React.FC<RiskPostureSectionProps> = ({ timeRang
       id: SecurityPageName.entityAnalyticsHomePage,
       path: `?${new URLSearchParams({
         [ENTITY_ANALYTICS_URL_PARAMS.TIME_RANGE]: timeRange,
-        [ENTITY_ANALYTICS_URL_PARAMS.RISK_LEVELS]: levels
-          .join(','),
+        [ENTITY_ANALYTICS_URL_PARAMS.RISK_LEVELS]: levels.join(','),
       }).toString()}`,
     });
 
@@ -132,9 +129,7 @@ export const RiskPostureSection: React.FC<RiskPostureSectionProps> = ({ timeRang
       return counts.status === 'loading' ? (
         <EuiSkeletonRectangle width={80} height={60} borderRadius="m" />
       ) : (
-        <StatusMessage>
-          {COUNTS_FAILED}
-        </StatusMessage>
+        <StatusMessage>{COUNTS_FAILED}</StatusMessage>
       );
     }
 
@@ -153,10 +148,19 @@ export const RiskPostureSection: React.FC<RiskPostureSectionProps> = ({ timeRang
             paddingTop: euiTheme.size.l,
           }}
         >
-          <EuiText size="s" css={{ fontWeight: euiTheme.font.weight.bold, marginBottom: euiTheme.size.s }}>
+          <EuiText
+            size="s"
+            css={{ fontWeight: euiTheme.font.weight.bold, marginBottom: euiTheme.size.s }}
+          >
             {label}
           </EuiText>
-          <span css={{ fontSize: euiTheme.size.xxxl, lineHeight: 1.2, fontWeight: euiTheme.font.weight.bold }}>
+          <span
+            css={{
+              fontSize: euiTheme.size.xxxl,
+              lineHeight: 1.2,
+              fontWeight: euiTheme.font.weight.bold,
+            }}
+          >
             {value.toLocaleString()}
           </span>
           {!!change && (
@@ -279,12 +283,7 @@ export const RiskPostureSection: React.FC<RiskPostureSectionProps> = ({ timeRang
   };
 
   return (
-    <EuiPanel
-      hasBorder
-      paddingSize="none"
-      role="region"
-      aria-label={RISK_POSTURE_TITLE}
-    >
+    <EuiPanel hasBorder paddingSize="none" role="region" aria-label={RISK_POSTURE_TITLE}>
       <div css={{ padding: `${euiTheme.size.base} ${euiTheme.size.l}` }}>
         <EuiTitle size="xs">
           <h2>{RISK_POSTURE_TITLE}</h2>

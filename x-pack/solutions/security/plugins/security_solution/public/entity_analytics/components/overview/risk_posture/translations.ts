@@ -10,15 +10,28 @@ import type { TimeRange } from '../../home/queries/time_range';
 import type { PostureLevel } from './risk_posture_types';
 
 export const LEVEL_LABEL: Record<PostureLevel, string> = {
-  Critical: i18n.translate('xpack.securitySolution.entityAnalytics.overview.riskPosture.level.critical', { defaultMessage: 'Critical' }),
-  High: i18n.translate('xpack.securitySolution.entityAnalytics.overview.riskPosture.level.high', { defaultMessage: 'High' }),
-  Moderate: i18n.translate('xpack.securitySolution.entityAnalytics.overview.riskPosture.level.moderate', { defaultMessage: 'Moderate' }),
-  Low: i18n.translate('xpack.securitySolution.entityAnalytics.overview.riskPosture.level.low', { defaultMessage: 'Low' }),
+  Critical: i18n.translate(
+    'xpack.securitySolution.entityAnalytics.overview.riskPosture.level.critical',
+    { defaultMessage: 'Critical' }
+  ),
+  High: i18n.translate('xpack.securitySolution.entityAnalytics.overview.riskPosture.level.high', {
+    defaultMessage: 'High',
+  }),
+  Moderate: i18n.translate(
+    'xpack.securitySolution.entityAnalytics.overview.riskPosture.level.moderate',
+    { defaultMessage: 'Moderate' }
+  ),
+  Low: i18n.translate('xpack.securitySolution.entityAnalytics.overview.riskPosture.level.low', {
+    defaultMessage: 'Low',
+  }),
 };
 
-export const RISK_POSTURE_TITLE = i18n.translate('xpack.securitySolution.entityAnalytics.overview.riskPosture.title', {
-  defaultMessage: 'Risk posture',
-});
+export const RISK_POSTURE_TITLE = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.overview.riskPosture.title',
+  {
+    defaultMessage: 'Risk posture',
+  }
+);
 
 /** Reads a time range such as "24h" or "7d" as "24 hours" or "7 days". */
 const getPeriodLabel = (timeRange: TimeRange): string => {
@@ -40,34 +53,55 @@ export const getSubtitle = (timeRange: TimeRange): string =>
     values: { period: getPeriodLabel(timeRange) },
   });
 
-export const VS_PREVIOUS_PERIOD = i18n.translate('xpack.securitySolution.entityAnalytics.overview.riskPosture.vsPreviousPeriod', {
-  defaultMessage: 'vs. previous period',
-});
+export const VS_PREVIOUS_PERIOD = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.overview.riskPosture.vsPreviousPeriod',
+  {
+    defaultMessage: 'vs. previous period',
+  }
+);
 
-export const NOT_ENOUGH_HISTORY_TITLE = i18n.translate('xpack.securitySolution.entityAnalytics.overview.riskPosture.notEnoughHistory.title', {
-  defaultMessage: 'Not enough history yet',
-});
+export const NOT_ENOUGH_HISTORY_TITLE = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.overview.riskPosture.notEnoughHistory.title',
+  {
+    defaultMessage: 'Not enough history yet',
+  }
+);
 
-export const NOT_ENOUGH_HISTORY_BODY = i18n.translate('xpack.securitySolution.entityAnalytics.overview.riskPosture.notEnoughHistory.body', {
-  defaultMessage:
-    'The chart will appear once the risk score history covers more of this time range.',
-});
+export const NOT_ENOUGH_HISTORY_BODY = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.overview.riskPosture.notEnoughHistory.body',
+  {
+    defaultMessage:
+      'The chart will appear once the risk score history covers more of this time range.',
+  }
+);
 
-export const FAILED_TITLE = i18n.translate('xpack.securitySolution.entityAnalytics.overview.riskPosture.failed.title', {
-  defaultMessage: "Couldn't load the risk level history",
-});
+export const FAILED_TITLE = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.overview.riskPosture.failed.title',
+  {
+    defaultMessage: "Couldn't load the risk level history",
+  }
+);
 
-export const COUNTS_FAILED = i18n.translate('xpack.securitySolution.entityAnalytics.overview.riskPosture.countsFailed', {
-  defaultMessage: "Couldn't load the current risk level counts",
-});
+export const COUNTS_FAILED = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.overview.riskPosture.countsFailed',
+  {
+    defaultMessage: "Couldn't load the current risk level counts",
+  }
+);
 
-export const PRIVILEGES_FAILED = i18n.translate('xpack.securitySolution.entityAnalytics.overview.riskPosture.privilegesFailed', {
-  defaultMessage: "Couldn't check your risk score privileges",
-});
+export const PRIVILEGES_FAILED = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.overview.riskPosture.privilegesFailed',
+  {
+    defaultMessage: "Couldn't check your risk score privileges",
+  }
+);
 
-export const STORE_UNAVAILABLE = i18n.translate('xpack.securitySolution.entityAnalytics.overview.riskPosture.storeUnavailable', {
-  defaultMessage: 'The entity store has no entities to count yet.',
-});
+export const STORE_UNAVAILABLE = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.overview.riskPosture.storeUnavailable',
+  {
+    defaultMessage: 'The entity store has no entities to count yet.',
+  }
+);
 
 export const getHeadlineLinkLabel = (label: string): string =>
   i18n.translate('xpack.securitySolution.entityAnalytics.overview.riskPosture.headline.linkLabel', {
@@ -81,9 +115,12 @@ export const getTimedOutTitle = (seconds: number): string =>
     values: { seconds },
   });
 
-export const ALL_LEVELS_HEADLINE = i18n.translate('xpack.securitySolution.entityAnalytics.overview.riskPosture.headline.allLevels', {
-  defaultMessage: 'Entities at low risk or above',
-});
+export const ALL_LEVELS_HEADLINE = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.overview.riskPosture.headline.allLevels',
+  {
+    defaultMessage: 'Entities at low risk or above',
+  }
+);
 
 /** `levels` reads like "Critical- and high": every level but the last has a hyphen of its own. */
 export const getHeadlineLabel = (levels: string): string =>

@@ -207,7 +207,9 @@ apiTest.describe(
     apiTest(
       'the entity store counts now match the newest point of the history',
       async ({ esClient }) => {
-        const { aggregations } = await esClient.search(buildCurrentRiskLevelCountsRequest(NAMESPACE));
+        const { aggregations } = await esClient.search(
+          buildCurrentRiskLevelCountsRequest(NAMESPACE)
+        );
         const current = parseCurrentRiskLevelCounts(
           aggregations as Parameters<typeof parseCurrentRiskLevelCounts>[0]
         );
@@ -224,7 +226,9 @@ apiTest.describe(
 
         // host:h1 is Critical from 100 hours ago on: the points 96h back and newer. host:g1 is
         // High through its group (own: Low), and host:new only counts now.
-        expect(points.map(({ counts }) => counts?.Critical)).toStrictEqual([1, 1, 1, 2, 2, 2, 2, 2]);
+        expect(points.map(({ counts }) => counts?.Critical)).toStrictEqual([
+          1, 1, 1, 2, 2, 2, 2, 2,
+        ]);
         expect(points.map(({ counts }) => counts?.High)).toStrictEqual([2, 2, 2, 1, 1, 1, 1, 2]);
         expect(points.every(({ counts }) => counts?.Low === 1)).toBe(true);
       }
