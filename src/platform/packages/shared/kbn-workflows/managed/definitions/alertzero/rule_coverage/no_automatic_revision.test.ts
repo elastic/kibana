@@ -11,19 +11,15 @@ import {
   ALERTZERO_COVERAGE_REVIEW_WORKFLOW,
   ALERTZERO_COVERAGE_WORKER_WORKFLOW,
   ALERTZERO_RULE_CREATION_WORKFLOW,
-  ALERTZERO_RULE_TUNING_REVIEW_WORKFLOW,
-  ALERTZERO_RULE_TUNING_WORKER_WORKFLOW,
 } from '..';
 import { allSteps, stepsOf } from '../worker_reports.test_helpers';
 
 /**
- * Telemetry reads a proposal revision above 1 as an edit in chat, so the Detection Watch
+ * Telemetry reads a proposal revision above 1 as an edit in chat, so the Rule Coverage
  * workflows must never revise a proposal themselves.
  */
 
 const WORKFLOWS = [
-  ['tuning_sweep.yaml', ALERTZERO_RULE_TUNING_WORKER_WORKFLOW],
-  ['tuning_review.yaml', ALERTZERO_RULE_TUNING_REVIEW_WORKFLOW],
   ['coverage_sweep.yaml', ALERTZERO_COVERAGE_WORKER_WORKFLOW],
   ['coverage_review.yaml', ALERTZERO_COVERAGE_REVIEW_WORKFLOW],
   ['coverage_rule_creation.yaml', ALERTZERO_RULE_CREATION_WORKFLOW],
@@ -33,6 +29,7 @@ const WORKFLOWS = [
 const CHECKED_CHILD_WORKFLOWS = [
   'system-alertzero-journal-note',
   'system-create-alertzero-proposal',
+  'system-security-rule-abort-stale-proposals',
   'system-security-rule-preview',
 ];
 
@@ -48,7 +45,7 @@ const REVISE_TOOL_ID = 'platform.proposals.revise';
 /** The skill that gives an agent the revise tool. */
 const REVISE_SKILL_ID = 'proposal-management';
 
-describe('Detection Watch workflows never revise a proposal themselves', () => {
+describe('Rule Coverage workflows never revise a proposal themselves', () => {
   describe.each(WORKFLOWS)('%s', (_file, definition) => {
     const steps = allSteps(stepsOf(definition));
 
