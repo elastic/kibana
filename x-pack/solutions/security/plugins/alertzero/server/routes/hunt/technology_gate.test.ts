@@ -80,14 +80,22 @@ const makeDeps = ({ spaceId = 'default' }: { spaceId?: string } = {}) => {
       badRequest: (message: string) => ({ error: message }),
     });
 
+  const handler = addVersion.mock.calls[0][1] as (
+    context: unknown,
+    request: ReturnType<typeof httpServerMock.createKibanaRequest>,
+    response: ReturnType<typeof httpServerMock.createResponseFactory>
+  ) => Promise<unknown>;
+  const run = async (request = requestFor()) => {
+    const response = httpServerMock.createResponseFactory();
+    await handler(context, request, response);
+    return response;
+  };
+
   return {
     routeConfig: router.versioned.post.mock.calls[0][0],
     validateBody,
-    handler: addVersion.mock.calls[0][1] as (
-      context: unknown,
-      request: ReturnType<typeof httpServerMock.createKibanaRequest>,
-      response: ReturnType<typeof httpServerMock.createResponseFactory>
-    ) => Promise<unknown>,
+    handler,
+    run,
     context,
     asInternalUser,
     conversationClient,
@@ -178,13 +186,11 @@ describe('registerTechnologyGateRoute', () => {
 
   describe('the kill switch', () => {
     it('answers unknown without any work when the setting is off', async () => {
-      const { handler, context, settingsGet, asInternalUser } = makeDeps();
+      const { run, settingsGet, asInternalUser } = makeDeps();
       settingsGet.mockImplementation(async (id: string) =>
         id === ALERTZERO_HUNT_TECHNOLOGY_GATE_SETTING_ID ? false : true
       );
-      const response = httpServerMock.createResponseFactory();
-
-      await handler(context, requestFor(), response);
+      const response = await run();
 
       expect(bodyOf(response).outcome).toBe('unknown');
       expect(mockEvaluate).not.toHaveBeenCalled();
@@ -193,14 +199,12 @@ describe('registerTechnologyGateRoute', () => {
     });
 
     it('answers unknown without any work when the setting cannot be read', async () => {
-      const { handler, context, settingsGet, asInternalUser } = makeDeps();
+      const { run, settingsGet, asInternalUser } = makeDeps();
       settingsGet.mockImplementation(async (id: string) => {
         if (id === ALERTZERO_HUNT_TECHNOLOGY_GATE_SETTING_ID) throw new Error('settings down');
         return true;
       });
-      const response = httpServerMock.createResponseFactory();
-
-      await handler(context, requestFor(), response);
+      const response = await run();
 
       expect(bodyOf(response).outcome).toBe('unknown');
       expect(mockEvaluate).not.toHaveBeenCalled();
@@ -210,11 +214,9 @@ describe('registerTechnologyGateRoute', () => {
 
   describe('the report', () => {
     it('404s without deciding or stamping when it is not visible in the request space', async () => {
-      const { handler, context, asInternalUser } = makeDeps({ spaceId: 'space-a' });
+      const { run, asInternalUser } = makeDeps({ spaceId: 'space-a' });
       asInternalUser.search.mockResolvedValue({ hits: { hits: [] } });
-      const response = httpServerMock.createResponseFactory();
-
-      await handler(context, requestFor({ report_id: 'other-space-report' }), response);
+      const response = await run(requestFor({ report_id: 'other-space-report' }));
 
       expect(response.notFound).toHaveBeenCalled();
       expect(mockEvaluate).not.toHaveBeenCalled();
@@ -222,19 +224,17 @@ describe('registerTechnologyGateRoute', () => {
     });
 
     it('404s for an id that is not a report at all', async () => {
-      const { handler, context, asInternalUser } = makeDeps();
+      const { run, asInternalUser } = makeDeps();
       asInternalUser.search.mockResolvedValue({ hits: { hits: [] } });
-      const response = httpServerMock.createResponseFactory();
-
-      await handler(context, requestFor({ report_id: 'not-a-report' }), response);
+      const response = await run(requestFor({ report_id: 'not-a-report' }));
 
       expect(response.notFound).toHaveBeenCalled();
     });
 
     it('checks visibility for the request space', async () => {
-      const { handler, context, asInternalUser } = makeDeps({ spaceId: 'space-a' });
+      const { run, asInternalUser } = makeDeps({ spaceId: 'space-a' });
 
-      await handler(context, requestFor(), httpServerMock.createResponseFactory());
+      await run();
 
       expect(JSON.stringify(asInternalUser.search.mock.calls[0][0])).toContain('space-a');
     });
@@ -242,10 +242,8 @@ describe('registerTechnologyGateRoute', () => {
 
   describe('what ends in unknown, with no stamp', () => {
     it('a manual trigger, without deciding', async () => {
-      const { handler, context, asInternalUser } = makeDeps();
-      const response = httpServerMock.createResponseFactory();
-
-      await handler(context, requestFor({ trigger: 'manual' }), response);
+      const { run, asInternalUser } = makeDeps();
+      const response = await run(requestFor({ trigger: 'manual' }));
 
       expect(bodyOf(response)).toEqual({ outcome: 'unknown', why: 'manual run' });
       expect(mockEvaluate).not.toHaveBeenCalled();
@@ -253,13 +251,11 @@ describe('registerTechnologyGateRoute', () => {
     });
 
     it('a report that already has an Investigation', async () => {
-      const { handler, context, conversationClient, asInternalUser } = makeDeps({
+      const { run, conversationClient, asInternalUser } = makeDeps({
         spaceId: 'hunt-space',
       });
       conversationClient.get.mockReset().mockResolvedValue({ id: 'existing' });
-      const response = httpServerMock.createResponseFactory();
-
-      await handler(context, requestFor(), response);
+      const response = await run();
 
       expect(conversationClient.get).toHaveBeenCalledWith(
         buildHuntInvestigationConversationId({ spaceId: 'hunt-space', reportId: 'report-1' })
@@ -270,11 +266,9 @@ describe('registerTechnologyGateRoute', () => {
     });
 
     it('an Investigation check that fails for any other reason', async () => {
-      const { handler, context, conversationClient, asInternalUser } = makeDeps();
+      const { run, conversationClient, asInternalUser } = makeDeps();
       conversationClient.get.mockReset().mockRejectedValue(new Error('es down'));
-      const response = httpServerMock.createResponseFactory();
-
-      await handler(context, requestFor(), response);
+      const response = await run();
 
       expect(bodyOf(response).outcome).toBe('unknown');
       expect(mockEvaluate).not.toHaveBeenCalled();
@@ -282,54 +276,44 @@ describe('registerTechnologyGateRoute', () => {
     });
 
     it('a decision that threw', async () => {
-      const { handler, context, asInternalUser } = makeDeps();
+      const { run, asInternalUser } = makeDeps();
       mockEvaluate.mockRejectedValue(new Error('boom'));
-      const response = httpServerMock.createResponseFactory();
-
-      await handler(context, requestFor(), response);
+      const response = await run();
 
       expect(bodyOf(response).outcome).toBe('unknown');
       expect(asInternalUser.update).not.toHaveBeenCalled();
     });
 
     it('an unknown decision, with its reason', async () => {
-      const { handler, context, asInternalUser } = makeDeps();
+      const { run, asInternalUser } = makeDeps();
       mockEvaluate.mockResolvedValue({ outcome: 'unknown', why: 'the model call failed' });
-      const response = httpServerMock.createResponseFactory();
-
-      await handler(context, requestFor(), response);
+      const response = await run();
 
       expect(bodyOf(response)).toEqual({ outcome: 'unknown', why: 'the model call failed' });
       expect(asInternalUser.update).not.toHaveBeenCalled();
     });
 
     it('an applicable decision', async () => {
-      const { handler, context, asInternalUser } = makeDeps();
+      const { run, asInternalUser } = makeDeps();
       mockEvaluate.mockResolvedValue({ outcome: 'applicable', basis: 'IOC Hunt hit an index' });
-      const response = httpServerMock.createResponseFactory();
-
-      await handler(context, requestFor(), response);
+      const response = await run();
 
       expect(bodyOf(response)).toEqual({ outcome: 'applicable' });
       expect(asInternalUser.update).not.toHaveBeenCalled();
     });
 
     it('a stamp that fails', async () => {
-      const { handler, context, asInternalUser } = makeDeps();
+      const { run, asInternalUser } = makeDeps();
       asInternalUser.update.mockRejectedValue(new Error('strict mapping'));
-      const response = httpServerMock.createResponseFactory();
-
-      await handler(context, requestFor(), response);
+      const response = await run();
 
       expect(bodyOf(response).outcome).toBe('unknown');
     });
 
     it('a stamp that finds the report already settled', async () => {
-      const { handler, context, asInternalUser } = makeDeps();
+      const { run, asInternalUser } = makeDeps();
       asInternalUser.update.mockResolvedValue({ result: 'noop' });
-      const response = httpServerMock.createResponseFactory();
-
-      await handler(context, requestFor(), response);
+      const response = await run();
 
       expect(bodyOf(response)).toEqual({
         outcome: 'unknown',
@@ -338,7 +322,7 @@ describe('registerTechnologyGateRoute', () => {
     });
 
     it('a deadline that passed before the stamp', async () => {
-      const { handler, context, asInternalUser } = makeDeps();
+      const { run, asInternalUser } = makeDeps();
       const aborted$ = new Subject<void>();
       const request = requestFor();
       Object.assign(request.events, { aborted$ });
@@ -346,9 +330,7 @@ describe('registerTechnologyGateRoute', () => {
         aborted$.next();
         return NO_DATA;
       });
-      const response = httpServerMock.createResponseFactory();
-
-      await handler(context, request, response);
+      const response = await run(request);
 
       expect(bodyOf(response)).toEqual({ outcome: 'unknown', why: 'the deadline passed' });
       expect(asInternalUser.update).not.toHaveBeenCalled();
@@ -357,10 +339,8 @@ describe('registerTechnologyGateRoute', () => {
 
   describe('a skip', () => {
     it('stamps the report as the internal user in the request space, then answers no_data', async () => {
-      const { handler, context, asInternalUser } = makeDeps({ spaceId: 'hunt-space' });
-      const response = httpServerMock.createResponseFactory();
-
-      await handler(context, requestFor(), response);
+      const { run, asInternalUser } = makeDeps({ spaceId: 'hunt-space' });
+      const response = await run();
 
       expect(asInternalUser.update).toHaveBeenCalledTimes(1);
       expect(asInternalUser.update.mock.calls[0][0]).toEqual(
@@ -380,13 +360,9 @@ describe('registerTechnologyGateRoute', () => {
     });
 
     it('decides with the request trigger, tier2_when and a deadline signal', async () => {
-      const { handler, context } = makeDeps();
+      const { run } = makeDeps();
 
-      await handler(
-        context,
-        requestFor({ tier2_when: 'on_hits' }),
-        httpServerMock.createResponseFactory()
-      );
+      await run(requestFor({ tier2_when: 'on_hits' }));
 
       expect(mockEvaluate.mock.calls[0][1]).toEqual({
         reportId: 'report-1',
@@ -397,15 +373,13 @@ describe('registerTechnologyGateRoute', () => {
     });
 
     it('strips control characters and bounds what it stores and returns', async () => {
-      const { handler, context, asInternalUser } = makeDeps();
+      const { run, asInternalUser } = makeDeps();
       mockEvaluate.mockResolvedValue({
         outcome: 'no_data',
         technology: `Evil\u0007\n${'x'.repeat(500)}`,
         checked: Array.from({ length: 40 }, (_, i) => `check\u001b[31m ${i} ${'y'.repeat(900)}`),
       });
-      const response = httpServerMock.createResponseFactory();
-
-      await handler(context, requestFor(), response);
+      const response = await run();
 
       const body = bodyOf(response);
       expect(body.technology).not.toMatch(/[\u0000-\u001f]/);
@@ -419,9 +393,9 @@ describe('registerTechnologyGateRoute', () => {
     });
 
     it('logs the outcome and reason code at info, never the technology or what was checked', async () => {
-      const { handler, context, logger } = makeDeps();
+      const { run, logger } = makeDeps();
 
-      await handler(context, requestFor(), httpServerMock.createResponseFactory());
+      await run();
 
       const infoLines = (logger.info as jest.Mock).mock.calls.map(([line]) => String(line));
       expect(infoLines).toEqual(['technology_gate: no_data (no_data)']);

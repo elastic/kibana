@@ -40,6 +40,11 @@ const worker = topLevelSteps(
 const branch = stepNamed(worker, 'report_fan_out').steps ?? [];
 const gateSteps = topLevelSteps(ALERTZERO_HUNT_TECHNOLOGY_GATE_WORKFLOW.yaml);
 
+const renderAll = (step: { with?: Record<string, unknown> }, context: Record<string, unknown>) =>
+  Object.fromEntries(
+    Object.entries(step.with ?? {}).map(([key, value]) => [key, renderValue(value, context)])
+  );
+
 const gateContext = (technologyGate?: { output?: unknown }): Record<string, unknown> => ({
   steps: { technology_gate: technologyGate ?? {} },
 });
@@ -78,35 +83,23 @@ describe('Hunt Watch technology gate child (hunt_technology_gate.yaml)', () => {
     ['an empty body', { output: {} }],
     ['an error object', { error: { message: 'HTTP 404' } }],
   ])('finishes with outcome unknown and empty strings for %s', (_scenario, request) => {
-    const resolve = stepNamed(gateSteps, 'resolve_gate');
-    const context = { steps: { check_technology: request ?? {} } };
-
     expect(
-      Object.fromEntries(
-        Object.entries(resolve.with ?? {}).map(([key, value]) => [key, renderValue(value, context)])
-      )
+      renderAll(stepNamed(gateSteps, 'resolve_gate'), {
+        steps: { check_technology: request ?? {} },
+      })
     ).toEqual({ gate_outcome: 'unknown', gate_technology: '', gate_why: '', gate_checked: [] });
   });
 
   it('passes a decided answer through', () => {
-    const resolve = stepNamed(gateSteps, 'resolve_gate');
-    const context = {
-      steps: {
-        check_technology: {
-          output: {
-            outcome: 'no_data',
-            technology: 'Fortinet FortiGate',
-            why: 'no data',
-            checked: ['3 index patterns'],
-          },
-        },
-      },
+    const output = {
+      outcome: 'no_data',
+      technology: 'Fortinet FortiGate',
+      why: 'no data',
+      checked: ['3 index patterns'],
     };
 
     expect(
-      Object.fromEntries(
-        Object.entries(resolve.with ?? {}).map(([key, value]) => [key, renderValue(value, context)])
-      )
+      renderAll(stepNamed(gateSteps, 'resolve_gate'), { steps: { check_technology: { output } } })
     ).toEqual({
       gate_outcome: 'no_data',
       gate_technology: 'Fortinet FortiGate',
@@ -201,10 +194,6 @@ describe('Hunt Watch Worker and the technology gate', () => {
 
 describe('Hunt Watch children asked to skip', () => {
   const skipContext = { inputs: { skip: true, investigationConversationId: '' }, steps: {} };
-  const renderAll = (step: { with?: Record<string, unknown> }, context: Record<string, unknown>) =>
-    Object.fromEntries(
-      Object.entries(step.with ?? {}).map(([key, value]) => [key, renderValue(value, context)])
-    );
 
   it('find_or_create_investigation makes no request and answers not_applicable', () => {
     const steps = topLevelSteps(ALERTZERO_HUNT_FIND_OR_CREATE_INVESTIGATION_WORKFLOW.yaml);

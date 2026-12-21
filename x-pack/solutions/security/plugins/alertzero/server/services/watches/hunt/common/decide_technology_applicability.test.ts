@@ -49,6 +49,28 @@ const noDataInput = (): TechnologyApplicabilityInput => ({
   datasetMatch: 'named_nothing',
 });
 
+const dataset = (name: string) => ({
+  dataset: name,
+  vendor: name.split(/[.-]/)[0],
+  index_pattern: `logs-${name}-*`,
+  data_streams: [`logs-${name}-default`],
+  search_patterns: [`logs-${name}-*`],
+});
+
+type Input = TechnologyApplicabilityInput;
+const inEnv = (patch: Partial<Input['environment']>) => (i: Input) => {
+  Object.assign(i.environment, patch);
+};
+const inIoc = (patch: Partial<Input['ioc']>) => (i: Input) => {
+  Object.assign(i.ioc, patch);
+};
+const inReport = (patch: Partial<Input['report']>) => (i: Input) => {
+  Object.assign(i.report, patch);
+};
+const inTop = (patch: Partial<Input>) => (i: Input) => {
+  Object.assign(i, patch);
+};
+
 describe('decideTechnologyApplicability', () => {
   it('returns no_data when every condition holds, naming the technology and what was checked', () => {
     const result = decideTechnologyApplicability(noDataInput());
@@ -98,40 +120,22 @@ describe('decideTechnologyApplicability', () => {
     const cases: Array<
       [string, (input: TechnologyApplicabilityInput) => void, 'applicable' | 'unknown']
     > = [
-      [
-        'field not assessed',
-        (i) => {
-          i.report.technologies = { status: 'not_assessed' };
-        },
-        'unknown',
-      ],
-      [
-        'assessed, none named',
-        (i) => {
-          i.report.technologies = { status: 'none_named' };
-        },
-        'unknown',
-      ],
+      ['field not assessed', inReport({ technologies: { status: 'not_assessed' } }), 'unknown'],
+      ['assessed, none named', inReport({ technologies: { status: 'none_named' } }), 'unknown'],
       [
         'a non-device entry beside the device',
-        (i) => {
-          i.report.technologies = {
+        inReport({
+          technologies: {
             status: 'named',
             label: 'X',
             deviceOnly: false,
             hasNetworkAppliance: false,
             entries: [],
-          };
-        },
+          },
+        }),
         'unknown',
       ],
-      [
-        'a technique id on the report alone',
-        (i) => {
-          i.report.hasTechniqueIds = true;
-        },
-        'unknown',
-      ],
+      ['a technique id on the report alone', inReport({ hasTechniqueIds: true }), 'unknown'],
       ...[
         'apt',
         'nation-state',
@@ -147,53 +151,27 @@ describe('decideTechnologyApplicability', () => {
         'cloud-security',
       ].map((category): [string, (input: TechnologyApplicabilityInput) => void, 'unknown'] => [
         `the category ${category} beside an advisory category`,
-        (i) => {
-          i.report.categories = ['ot-ics', category];
-        },
+        inReport({ categories: ['ot-ics', category] }),
         'unknown',
       ]),
       [
         'a category this build does not know',
-        (i) => {
-          i.report.categories = ['ot-ics', 'some-future-category'];
-        },
+        inReport({ categories: ['ot-ics', 'some-future-category'] }),
         'unknown',
       ],
-      [
-        'no category at all',
-        (i) => {
-          i.report.categories = [];
-        },
-        'unknown',
-      ],
-      [
-        'the caller supplied inputs of its own',
-        (i) => {
-          i.callerSuppliedInputs = true;
-        },
-        'unknown',
-      ],
+      ['no category at all', inReport({ categories: [] }), 'unknown'],
+      ['the caller supplied inputs of its own', inTop({ callerSuppliedInputs: true }), 'unknown'],
       [
         'IOC Hunt left a gap of any reason',
-        (i) => {
-          i.ioc.gapReasons = ['index_not_searched'];
-        },
+        inIoc({ gapReasons: ['index_not_searched'] }),
         'unknown',
       ],
       [
         'a data stream discovery cannot name a dataset for',
-        (i) => {
-          i.environment.unparsedDataStreamCount = 1;
-        },
+        inEnv({ unparsedDataStreamCount: 1 }),
         'unknown',
       ],
-      [
-        'a generic log dataset',
-        (i) => {
-          i.environment.genericDatasetCount = 1;
-        },
-        'unknown',
-      ],
+      ['a generic log dataset', inEnv({ genericDatasetCount: 1 }), 'unknown'],
       [
         'network telemetry present for a report with a network appliance',
         (i) => {
@@ -204,160 +182,36 @@ describe('decideTechnologyApplicability', () => {
         },
         'applicable',
       ],
-      [
-        'manual trigger',
-        (i) => {
-          i.trigger = 'manual';
-        },
-        'unknown',
-      ],
-      [
-        'hunt history present',
-        (i) => {
-          i.report.huntedBefore = true;
-        },
-        'unknown',
-      ],
-      [
-        'an IOC hit',
-        (i) => {
-          i.ioc.hitIndexCount = 1;
-        },
-        'applicable',
-      ],
-      [
-        'IOC search partial',
-        (i) => {
-          i.ioc.gapReasons = ['search_partial'];
-        },
-        'unknown',
-      ],
+      ['manual trigger', inTop({ trigger: 'manual' }), 'unknown'],
+      ['hunt history present', inReport({ huntedBefore: true }), 'unknown'],
+      ['an IOC hit', inIoc({ hitIndexCount: 1 }), 'applicable'],
+      ['IOC search partial', inIoc({ gapReasons: ['search_partial'] }), 'unknown'],
       [
         'an index went away during the IOC search',
-        (i) => {
-          i.ioc.gapReasons = ['index_unavailable'];
-        },
+        inIoc({ gapReasons: ['index_unavailable'] }),
         'unknown',
       ],
-      [
-        'search terms dropped for length',
-        (i) => {
-          i.ioc.gapReasons = ['input_truncated'];
-        },
-        'unknown',
-      ],
-      [
-        'scope not ok',
-        (i) => {
-          i.environment.scopeOk = false;
-        },
-        'unknown',
-      ],
-      [
-        'cross-project search on',
-        (i) => {
-          i.environment.crossProjectSearch = true;
-        },
-        'unknown',
-      ],
-      [
-        'a remote entry in the universe',
-        (i) => {
-          i.environment.remoteEntry = true;
-        },
-        'unknown',
-      ],
-      [
-        'a plain index in the universe',
-        (i) => {
-          i.environment.plainIndexCount = 1;
-        },
-        'unknown',
-      ],
-      [
-        'an alias in the universe',
-        (i) => {
-          i.environment.aliasCount = 1;
-        },
-        'unknown',
-      ],
-      [
-        'a dropped pattern',
-        (i) => {
-          i.environment.droppedPatternCount = 1;
-        },
-        'unknown',
-      ],
-      [
-        'zero datasets',
-        (i) => {
-          i.environment.datasetCount = 0;
-        },
-        'unknown',
-      ],
-      [
-        'more than 200 datasets',
-        (i) => {
-          i.environment.datasetCount = 201;
-        },
-        'unknown',
-      ],
-      [
-        'a vendor or product dataset match',
-        (i) => {
-          i.reportMatchCount = 1;
-        },
-        'applicable',
-      ],
-      [
-        'a curated OT dataset',
-        (i) => {
-          i.environment.otDatasets = ['claroty_ctd.alert'];
-        },
-        'applicable',
-      ],
-      [
-        'model not called',
-        (i) => {
-          i.datasetMatch = 'not_called';
-        },
-        'unknown',
-      ],
-      [
-        'model failed',
-        (i) => {
-          i.datasetMatch = 'failed';
-        },
-        'unknown',
-      ],
-      [
-        'model matched a dataset',
-        (i) => {
-          i.datasetMatch = 'matched';
-        },
-        'applicable',
-      ],
+      ['search terms dropped for length', inIoc({ gapReasons: ['input_truncated'] }), 'unknown'],
+      ['scope not ok', inEnv({ scopeOk: false }), 'unknown'],
+      ['cross-project search on', inEnv({ crossProjectSearch: true }), 'unknown'],
+      ['a remote entry in the universe', inEnv({ remoteEntry: true }), 'unknown'],
+      ['a plain index in the universe', inEnv({ plainIndexCount: 1 }), 'unknown'],
+      ['an alias in the universe', inEnv({ aliasCount: 1 }), 'unknown'],
+      ['a dropped pattern', inEnv({ droppedPatternCount: 1 }), 'unknown'],
+      ['zero datasets', inEnv({ datasetCount: 0 }), 'unknown'],
+      ['more than 200 datasets', inEnv({ datasetCount: 201 }), 'unknown'],
+      ['a vendor or product dataset match', inTop({ reportMatchCount: 1 }), 'applicable'],
+      ['a curated OT dataset', inEnv({ otDatasets: ['claroty_ctd.alert'] }), 'applicable'],
+      ['model not called', inTop({ datasetMatch: 'not_called' }), 'unknown'],
+      ['model failed', inTop({ datasetMatch: 'failed' }), 'unknown'],
+      ['model matched a dataset', inTop({ datasetMatch: 'matched' }), 'applicable'],
       [
         'model named a dataset the code dropped',
-        (i) => {
-          i.datasetMatch = 'named_unusable';
-        },
+        inTop({ datasetMatch: 'named_unusable' }),
         'unknown',
       ],
-      [
-        'model had no datasets to choose from',
-        (i) => {
-          i.datasetMatch = 'no_datasets';
-        },
-        'unknown',
-      ],
-      [
-        'an empty answer of unknown meaning',
-        (i) => {
-          i.datasetMatch = 'unclear';
-        },
-        'unknown',
-      ],
+      ['model had no datasets to choose from', inTop({ datasetMatch: 'no_datasets' }), 'unknown'],
+      ['an empty answer of unknown meaning', inTop({ datasetMatch: 'unclear' }), 'unknown'],
     ];
 
     it.each(cases)('%s', (_label, mutate, expected) => {
@@ -404,14 +258,6 @@ describe('decideTechnologyApplicability', () => {
 });
 
 describe('curatedOtDatasets', () => {
-  const dataset = (name: string) => ({
-    dataset: name,
-    vendor: name.split(/[.-]/)[0],
-    index_pattern: `logs-${name}-*`,
-    data_streams: [`logs-${name}-default`],
-    search_patterns: [`logs-${name}-*`],
-  });
-
   it.each([
     ['claroty_ctd.alert'],
     ['claroty_xdome.alert'],
@@ -444,14 +290,6 @@ describe('curatedOtDatasets', () => {
 });
 
 describe('curatedNetworkDatasets', () => {
-  const dataset = (name: string) => ({
-    dataset: name,
-    vendor: name.split(/[.-]/)[0],
-    index_pattern: `logs-${name}-*`,
-    data_streams: [`logs-${name}-default`],
-    search_patterns: [`logs-${name}-*`],
-  });
-
   it('names the network sensor datasets and leaves OT protocols to the OT list', () => {
     expect(
       curatedNetworkDatasets([
@@ -466,14 +304,6 @@ describe('curatedNetworkDatasets', () => {
 });
 
 describe('isGenericDataset', () => {
-  const dataset = (name: string) => ({
-    dataset: name,
-    vendor: name.split(/[.-]/)[0],
-    index_pattern: `logs-${name}-*`,
-    data_streams: [`logs-${name}-default`],
-    search_patterns: [`logs-${name}-*`],
-  });
-
   it.each([
     ['generic'],
     ['udp.generic'],
@@ -515,13 +345,6 @@ describe('a dataset-match answer that saw only part of the input', () => {
 });
 
 describe('countTechnologyDatasetMatches', () => {
-  const dataset = (name: string) => ({
-    dataset: name,
-    vendor: name.split(/[.-]/)[0],
-    index_pattern: `logs-${name}-*`,
-    data_streams: [`logs-${name}-default`],
-    search_patterns: [`logs-${name}-*`],
-  });
   const named = (...entries: Array<{ vendor?: string; product?: string }>) => ({
     status: 'named' as const,
     label: 'x',

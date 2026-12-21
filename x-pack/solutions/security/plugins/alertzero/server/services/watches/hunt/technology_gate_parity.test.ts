@@ -307,15 +307,28 @@ describe('evaluateTechnologyGate', () => {
     );
   });
 
-  describe.each([
-    ['a manual trigger', { ...params, trigger: 'manual' as const }, {}],
-    ['a report that names no technology', params, { technologies: { status: 'none_named' } }],
-    ['a report not enriched yet', params, { extraction_pending: true }],
-    ['a blocked scope', params, {}],
-  ])('settles %s without a search or a model call', (label, runParams, report) => {
-    it('returns unknown', async () => {
+  it.each([
+    ['a manual trigger', { ...params, trigger: 'manual' as const }, {}, {}],
+    ['a report that names no technology', params, { technologies: { status: 'none_named' } }, {}],
+    ['a report not enriched yet', params, { extraction_pending: true }, {}],
+    ['a blocked scope', params, {}, { status: 'blocked' }],
+    [
+      'a data view pattern the identity could not read as a gap',
+      params,
+      {},
+      { index_patterns: [], missing: ['logs-*'] },
+    ],
+    [
+      'an environment that is not fully visible',
+      params,
+      {},
+      { visibility: visibility({ remote_entry: true }) },
+    ],
+  ])(
+    'settles %s as unknown without a search or a model call',
+    async (_l, runParams, report, scope) => {
       mockReport.mockResolvedValue(reportOf(report));
-      if (label.includes('blocked')) mockScope.mockResolvedValue(scopeOf({ status: 'blocked' }));
+      mockScope.mockResolvedValue(scopeOf(scope));
 
       const decision = await evaluateTechnologyGate(deps, runParams, {
         signal: new AbortController().signal,
@@ -324,24 +337,8 @@ describe('evaluateTechnologyGate', () => {
       expect(decision.outcome).toBe('unknown');
       expect(mockT1).not.toHaveBeenCalled();
       expect(mockModelMatch).not.toHaveBeenCalled();
-    });
-  });
-
-  it('settles a data view pattern the identity could not read as a gap, before the search', async () => {
-    mockScope.mockResolvedValue(scopeOf({ index_patterns: [], missing: ['logs-*'] }));
-
-    expect((await evaluate()).outcome).toBe('unknown');
-    expect(mockT1).not.toHaveBeenCalled();
-    expect(mockModelMatch).not.toHaveBeenCalled();
-  });
-
-  it('settles an environment that is not fully visible before the search', async () => {
-    mockScope.mockResolvedValue(scopeOf({ visibility: visibility({ remote_entry: true }) }));
-
-    expect((await evaluate()).outcome).toBe('unknown');
-    expect(mockT1).not.toHaveBeenCalled();
-    expect(mockModelMatch).not.toHaveBeenCalled();
-  });
+    }
+  );
 
   it('is unknown when the deadline passed before the search could be used', async () => {
     const controller = new AbortController();
