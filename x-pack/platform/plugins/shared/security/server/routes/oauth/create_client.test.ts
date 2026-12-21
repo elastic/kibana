@@ -155,7 +155,7 @@ describe('Create OAuth Client route', () => {
 
   it('rejects unknown body fields (including `resource`) at the schema layer', () => {
     expect(() =>
-      createClientBodySchema.validate({
+      createClientBodySchema.parse({
         client_name: 'Test',
         resource: 'https://attacker.example.com',
       })
@@ -164,17 +164,17 @@ describe('Create OAuth Client route', () => {
 
   it('rejects a body-supplied `project_id` at the schema layer', () => {
     expect(() =>
-      createClientBodySchema.validate({ client_name: 'Test', project_id: 'attacker-project' })
+      createClientBodySchema.parse({ client_name: 'Test', project_id: 'attacker-project' })
     ).toThrow(/project_id/);
   });
 
   describe('client_name length validation aligned with UIAM (128)', () => {
     it('accepts a client_name at the 128-character limit', () => {
-      expect(() => createClientBodySchema.validate({ client_name: 'a'.repeat(128) })).not.toThrow();
+      expect(() => createClientBodySchema.parse({ client_name: 'a'.repeat(128) })).not.toThrow();
     });
 
     it('rejects a client_name over the 128-character limit', () => {
-      expect(() => createClientBodySchema.validate({ client_name: 'a'.repeat(129) })).toThrow(
+      expect(() => createClientBodySchema.parse({ client_name: 'a'.repeat(129) })).toThrow(
         /client_name/
       );
     });
@@ -185,13 +185,13 @@ describe('Create OAuth Client route', () => {
 
     it('rejects an empty redirect_uris array', () => {
       expect(() =>
-        createClientBodySchema.validate({ client_name: 'Test', redirect_uris: [] })
+        createClientBodySchema.parse({ client_name: 'Test', redirect_uris: [] })
       ).toThrow(/redirect_uris/);
     });
 
     it('accepts 20 redirect URIs', () => {
       expect(() =>
-        createClientBodySchema.validate({
+        createClientBodySchema.parse({
           client_name: 'Test',
           redirect_uris: Array.from({ length: 20 }, () => uri),
         })
@@ -200,7 +200,7 @@ describe('Create OAuth Client route', () => {
 
     it('rejects 21 redirect URIs', () => {
       expect(() =>
-        createClientBodySchema.validate({
+        createClientBodySchema.parse({
           client_name: 'Test',
           redirect_uris: Array.from({ length: 21 }, () => uri),
         })

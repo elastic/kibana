@@ -13,7 +13,7 @@ import {
   defer,
   catchError,
   filter,
-  tap,
+  map,
   type Observable,
 } from 'rxjs';
 import type { KibanaRequest } from '@kbn/core-http-server';
@@ -30,6 +30,7 @@ import {
   isInterimAnswerEvent,
   isRoundCompleteEvent,
   isToolCallEvent,
+  isToolResultEvent,
   type ChatCallbackEvent,
   type ChatCallbackToolCall,
   type ChatEvent,
@@ -231,7 +232,7 @@ export const deliverCallbackEvents = ({
             !isExecutionFailedEvent(event) &&
             !isExecutionAbortedEvent(event)
         ),
-        tap((event) => {
+        map((event): ChatCallbackEvent => {
           if (isToolCallEvent(event)) {
             const { tool_call_id: toolCallId, tool_id: toolId, intent } = event.data;
 
@@ -240,7 +241,14 @@ export const deliverCallbackEvents = ({
               tool_id: toolId,
               ...(intent ? { intent } : {}),
             });
+          } else if (isToolResultEvent(event)) {
+            const intent = toolCalls.get(event.data.tool_call_id)?.intent;
+            if (intent) {
+              return { ...event, data: { ...event.data, intent } };
+            }
           }
+
+          return event;
         }),
         concatMap((event) => {
           // Hold the terminal event back until the stream completes (persistence succeeded).

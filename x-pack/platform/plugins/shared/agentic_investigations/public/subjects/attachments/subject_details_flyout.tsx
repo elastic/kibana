@@ -59,6 +59,7 @@ export const SubjectDetailsFlyout = ({
         alertId={alertId}
         snapshot={snapshot}
         detailsHref={detailsHref}
+        historyKey={CONVERSATION_DETAILS_FLYOUT_HISTORY_KEY}
         onClose={onClose}
       />
     );
@@ -70,6 +71,7 @@ export const SubjectDetailsFlyout = ({
     }
     const {
       http,
+      notifications,
       application,
       uiSettings,
       userProfile,
@@ -90,6 +92,7 @@ export const SubjectDetailsFlyout = ({
           historyKey={CONVERSATION_DETAILS_FLYOUT_HISTORY_KEY}
           services={{
             http,
+            notifications,
             application,
             uiSettings,
             userProfile,

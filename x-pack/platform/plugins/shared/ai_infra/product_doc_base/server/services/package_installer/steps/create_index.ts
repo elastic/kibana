@@ -17,26 +17,31 @@ export const createIndex = async ({
   manifestVersion,
   mappings,
   log,
+  signal,
 }: {
   esClient: ElasticsearchClient;
   indexName: string;
   manifestVersion: string;
   mappings: MappingTypeMapping;
   log: Logger;
+  signal?: AbortSignal;
 }) => {
   log.debug(`Creating index ${indexName}`);
 
   const legacySemanticText = isLegacySemanticTextVersion(manifestVersion);
 
-  await esClient.indices.create({
-    index: indexName,
-    mappings,
-    settings: {
-      number_of_shards: 1,
-      auto_expand_replicas: '0-1',
-      'index.mapping.semantic_text.use_legacy_format': legacySemanticText,
+  await esClient.indices.create(
+    {
+      index: indexName,
+      mappings,
+      settings: {
+        number_of_shards: 1,
+        auto_expand_replicas: '0-1',
+        'index.mapping.semantic_text.use_legacy_format': legacySemanticText,
+      },
     },
-  });
+    { signal }
+  );
 };
 
 export const overrideInferenceSettings = (

@@ -17,6 +17,7 @@ const PARAMS = {
   serviceName: 'shop',
   start: 1000,
   end: 2000,
+  apdexThresholdMs: 3000,
 };
 const SEGMENT_PARAMS = { ...PARAMS, withSegments: true };
 
@@ -42,6 +43,7 @@ describe('usageSearch', () => {
     expect(filter).toContainEqual({
       terms: {
         event_name: [
+          'browser.navigation',
           'browser.navigation_timing',
           'browser.user_action.click',
           'elastic.frustration.rage_click',
@@ -88,22 +90,68 @@ describe('usageSearch', () => {
     expect(JSON.stringify(aggs.environments)).not.toContain('production');
   });
 
-  it('reads the top pages from navigation timings, with their load time', () => {
-    const { pageLoads } = inEnvironment(usageSearch(PARAMS)).aggs;
+  const PAGE_LOAD = { term: { event_name: 'browser.navigation_timing' } };
+  const ROUTE_CHANGE = {
+    bool: {
+      filter: [
+        { term: { event_name: 'browser.navigation' } },
+        { term: { 'attributes.browser.navigation.same_document': true } },
+      ],
+    },
+  };
 
-    expect(pageLoads.filter.bool.filter).toEqual([
-      { term: { event_name: 'browser.navigation_timing' } },
+  it('ranks the top pages by their views, page loads and route changes together', () => {
+    const { pageViews } = inEnvironment(usageSearch(PARAMS)).aggs;
+
+    expect(pageViews.filter.bool.filter).toEqual([
+      { bool: { should: [PAGE_LOAD, ROUTE_CHANGE], minimum_should_match: 1 } },
     ]);
     // The route of the page, or its URL for an app that reports none: the field the page filter reads
-    expect(pageLoads.aggs.topPages.terms).toEqual({
+    expect(pageViews.aggs.pages.terms).toEqual({
       field: 'digital_experience_filter_pageUrl',
       // The pages the table pages through, ten at a time.
       size: 50,
     });
-    expect(pageLoads.aggs.topPages.aggs.loadTime.percentiles).toMatchObject({
+  });
+
+  it('counts the page loads of each page, with their load time, and its route changes', () => {
+    const { aggs } = inEnvironment(usageSearch(PARAMS)).aggs.pageViews.aggs.pages;
+
+    expect(aggs.pageLoads.filter).toEqual(PAGE_LOAD);
+    expect(aggs.pageLoads.aggs.loadTime.percentiles).toMatchObject({
       field: 'browser.navigation_timing.load_event_end',
       percents: [75],
     });
+    expect(aggs.routeChanges.filter).toEqual(ROUTE_CHANGE);
+    // Whether the page is named by its route, which its web vitals are joined on
+    expect(aggs.routed.filter).toEqual({ exists: { field: 'attributes.url.template' } });
+  });
+
+  it('narrows the page views to the URL text', () => {
+    const filters = { pageContains: [{ value: 'cart', exclude: false }] };
+    const { pageViews } = inEnvironment(usageSearch({ ...PARAMS, filters })).aggs;
+
+    expect(JSON.stringify(pageViews.filter)).toContain('*cart*');
+  });
+
+  it('scores each top page at the Apdex target T on its load event end', () => {
+    const { pageLoads } = inEnvironment(usageSearch(PARAMS)).aggs.pageViews.aggs.pages.aggs;
+
+    expect(pageLoads.aggs.apdex).toEqual({
+      range: {
+        field: 'browser.navigation_timing.load_event_end',
+        keyed: true,
+        ranges: [
+          { key: 'satisfied', to: 3000.001 },
+          { key: 'tolerating', from: 3000.001, to: 12000.001 },
+          { key: 'frustrated', from: 12000.001 },
+        ],
+      },
+    });
+    expect(
+      inEnvironment(usageSearch({ ...PARAMS, apdexThresholdMs: 1000 })).aggs.pageViews.aggs.pages
+        .aggs.pageLoads.aggs.apdex.range.ranges[0]
+    ).toEqual({ key: 'satisfied', to: 1000.001 });
   });
 
   it('leaves the breakdowns and their segments out when the session summaries give them', () => {
@@ -111,7 +159,7 @@ describe('usageSearch', () => {
       usageSearch({ ...SEGMENT_PARAMS, withBreakdowns: false })
     ).aggs;
 
-    expect(Object.keys(pageLoads.aggs)).toEqual(['topPages']);
+    expect(Object.keys(pageLoads.aggs)).toEqual([]);
     expect(segmentSignals).toBeUndefined();
   });
 
@@ -161,12 +209,7 @@ describe('usageSearch', () => {
   it('leaves the countries and the signals of the segments out unless asked, as the frustration page shows none', () => {
     const { pageLoads, segmentSignals } = inEnvironment(usageSearch(PARAMS)).aggs;
 
-    expect(Object.keys(pageLoads.aggs)).toEqual([
-      'topPages',
-      'browsers',
-      'operatingSystems',
-      'devices',
-    ]);
+    expect(Object.keys(pageLoads.aggs)).toEqual(['browsers', 'operatingSystems', 'devices']);
     expect(segmentSignals).toBeUndefined();
   });
 
