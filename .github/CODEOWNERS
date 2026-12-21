@@ -608,6 +608,7 @@ src/platform/packages/shared/kbn-entity-access-control @elastic/workflows-eng
 src/platform/packages/shared/kbn-entity-access-control-ui @elastic/workflows-eng
 src/platform/packages/shared/kbn-es @elastic/kibana-operations
 src/platform/packages/shared/kbn-es-archiver @elastic/appex-qa
+src/platform/packages/shared/kbn-es-date-rounding @elastic/kibana-dashboards
 src/platform/packages/shared/kbn-es-errors @elastic/kibana-core
 src/platform/packages/shared/kbn-es-mappings @elastic/kibana-core
 src/platform/packages/shared/kbn-es-query @elastic/kibana-discover
@@ -1439,15 +1440,15 @@ x-pack/solutions/security/packages/expandable-flyout @elastic/security-threat-hu
 x-pack/solutions/security/packages/features @elastic/security-investigations
 x-pack/solutions/security/packages/index-adapter @elastic/security-threat-hunting
 x-pack/solutions/security/packages/kbn-alertzero-common @elastic/alertzero-common-layer
-x-pack/solutions/security/packages/kbn-attack-discovery-schedules-common @elastic/security-threat-hunting
+x-pack/solutions/security/packages/kbn-attack-discovery-schedules-common @elastic/siem-beacon
 x-pack/solutions/security/packages/kbn-cloud-security-posture/common @elastic/contextual-security-apps
 x-pack/solutions/security/packages/kbn-cloud-security-posture/graph @elastic/contextual-security-apps
 x-pack/solutions/security/packages/kbn-cloud-security-posture/public @elastic/contextual-security-apps
-x-pack/solutions/security/packages/kbn-discoveries @elastic/security-threat-hunting
-x-pack/solutions/security/packages/kbn-discoveries-schemas @elastic/security-threat-hunting
+x-pack/solutions/security/packages/kbn-discoveries @elastic/siem-beacon
+x-pack/solutions/security/packages/kbn-discoveries-schemas @elastic/siem-beacon
 x-pack/solutions/security/packages/kbn-evals-suite-alert-analysis-workflow @elastic/security-investigations
 x-pack/solutions/security/packages/kbn-evals-suite-alerts-rag @elastic/security-generative-ai
-x-pack/solutions/security/packages/kbn-evals-suite-attack-discovery @elastic/security-threat-hunting
+x-pack/solutions/security/packages/kbn-evals-suite-attack-discovery @elastic/siem-beacon
 x-pack/solutions/security/packages/kbn-evals-suite-attack-discovery-agent-builder @elastic/security-generative-ai
 x-pack/solutions/security/packages/kbn-evals-suite-attack-discovery-fp-tp @elastic/security-generative-ai
 x-pack/solutions/security/packages/kbn-evals-suite-detection-watch-rule-creation @elastic/security-detection-engineering
@@ -1496,7 +1497,7 @@ x-pack/solutions/security/packages/upselling @elastic/security-investigations
 x-pack/solutions/security/plugins/alertzero @elastic/alertzero-common-layer
 x-pack/solutions/security/plugins/cloud_defend @elastic/contextual-security-apps
 x-pack/solutions/security/plugins/cloud_security_posture @elastic/contextual-security-apps
-x-pack/solutions/security/plugins/discoveries @elastic/security-threat-hunting
+x-pack/solutions/security/plugins/discoveries @elastic/siem-beacon
 x-pack/solutions/security/plugins/ecs_data_quality_dashboard @elastic/security-threat-hunting
 x-pack/solutions/security/plugins/elastic_assistant @elastic/security-threat-hunting
 x-pack/solutions/security/plugins/elastic_assistant_shared_state @elastic/security-threat-hunting
@@ -1985,7 +1986,6 @@ x-pack/solutions/observability/plugins/significant_events/test/scout/api/tests/s
 /x-pack/platform/test/functional/services/monitoring @elastic/stack-monitoring
 /x-pack/platform/test/functional/apps/monitoring @elastic/stack-monitoring
 /x-pack/platform/test/api_integration/apis/monitoring @elastic/stack-monitoring
-/x-pack/platform/test/api_integration/apis/monitoring_collection @elastic/stack-monitoring
 /x-pack/platform/test/accessibility/apps/group3/stack_monitoring.ts @elastic/stack-monitoring
 
 # Fleet
@@ -2407,7 +2407,6 @@ x-pack/platform/test/plugin_api_integration/test_suites/platform/ @elastic/kiban
 /src/platform/packages/shared/kbn-jest/src/setup/mocks.kbn_i18n_react.js @elastic/kibana-core
 /src/platform/packages/shared/kbn-jest/src/setup/mocks.vega.js @elastic/kibana-dashboards
 /src/platform/packages/shared/kbn-jest/src/setup/mocks.pdfmake.js @elastic/kibana-reporting-services
-/x-pack/platform/test/saved_objects_field_count/ @elastic/kibana-core
 /x-pack/platform/test/serverless/**/test_suites/saved_objects_management/ @elastic/kibana-core
 /x-pack/platform/test/serverless/api_integration/test_suites/telemetry/ @elastic/kibana-core
 
@@ -2442,10 +2441,6 @@ x-pack/platform/plugins/private/cloud_integrations/cloud_full_story/server/confi
 x-pack/platform/plugins/shared/inference @elastic/search-ml-ux
 x-pack/platform/test/functional_gen_ai/inference @elastic/search-ml-ux
 x-pack/platform/plugins/shared/inference_endpoint @elastic/search-ml-ux
-
-# AppEx Platform Services Security
-/x-pack/platform/test/api_integration/apis/es  @elastic/kibana-security
-/x-pack/platform/test/api_integration/apis/features  @elastic/kibana-security
 
 # Kibana Platform Security
 packages/kbn-eslint-plugin-eslint/rules/no_unsafe_hash.js @elastic/kibana-security
@@ -2915,8 +2910,11 @@ x-pack/platform/plugins/shared/agent_builder_platform/server/skills/ai_index_aut
 # GenAI in Security Solution
 /x-pack/solutions/security/plugins/security_solution/public/common/components/visualization_actions/lens_attributes/ai @elastic/security-investigations
 /x-pack/solutions/security/plugins/security_solution/public/assistant @elastic/security-threat-hunting
-/x-pack/solutions/security/plugins/discoveries @elastic/security-threat-hunting
+/x-pack/solutions/security/plugins/discoveries @elastic/siem-beacon
 /x-pack/solutions/security/plugins/security_solution/public/attack_discovery @elastic/security-threat-hunting
+/x-pack/solutions/security/plugins/security_solution/server/lib/attack_discovery_inference_feature @elastic/siem-beacon
+/x-pack/solutions/security/plugins/elastic_assistant/server/lib/attack_discovery @elastic/siem-beacon
+/x-pack/solutions/security/plugins/elastic_assistant/server/routes/attack_discovery @elastic/siem-beacon
 /x-pack/solutions/security/test/security_solution_cypress/cypress/e2e/ai_assistant @elastic/security-threat-hunting
 /x-pack/solutions/security/plugins/security_solution_ess/public/upselling/pages/attack_discovery @elastic/security-threat-hunting
 /x-pack/solutions/security/plugins/security_solution/public/configurations @elastic/security-threat-hunting
@@ -3523,6 +3521,8 @@ x-pack/platform/plugins/shared/actions/server/lib/token_tracking @elastic/securi
 /x-pack/solutions/security/plugins/security_solution/test/scout/detection_engine/ui/ @elastic/security-detection-engineering
 /x-pack/solutions/security/plugins/security_solution/test/scout_alertzero/api/fixtures/rule_tuning @elastic/security-detection-engineering
 /x-pack/solutions/security/plugins/security_solution/test/scout_alertzero/api/tests/rule_tuning_* @elastic/security-detection-engineering
+/x-pack/solutions/security/plugins/security_solution/test/scout_alertzero/api/fixtures/review_harness @elastic/security-detection-engineering
+/x-pack/solutions/security/plugins/security_solution/test/scout_alertzero_real_llm @elastic/security-detection-engineering
 /x-pack/solutions/security/plugins/security_solution/public/detection_engine/rule_exceptions @elastic/security-detection-engineering
 /x-pack/solutions/security/plugins/security_solution/public/detection_engine/rule_gaps @elastic/security-detection-engineering
 /x-pack/solutions/security/plugins/security_solution/public/detections/containers/detection_engine/lists @elastic/security-detection-engineering
@@ -3688,6 +3688,7 @@ x-pack/solutions/security/test/security_solution_cypress/cypress/tasks/entity_an
 
 ## Security Solution sub teams - GenAI
 x-pack/solutions/security/test_suites/test-suites-security-solution-apis/test_suites/genai @elastic/security-threat-hunting
+x-pack/solutions/security/test_suites/test-suites-security-solution-apis/test_suites/genai/attack_discovery @elastic/siem-beacon
 
 ## Security Solution sub teams - Automatic Import
 x-pack/platform/test/automatic_import_api_integration @elastic/siem-conduit

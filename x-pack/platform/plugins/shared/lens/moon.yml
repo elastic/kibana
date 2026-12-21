@@ -55,6 +55,7 @@ dependsOn:
   - '@kbn/field-types'
   - '@kbn/utility-types'
   - '@kbn/es-query'
+  - '@kbn/es-date-rounding'
   - '@kbn/coloring'
   - '@kbn/inspector-plugin'
   - '@kbn/interpreter'
@@ -132,6 +133,7 @@ dependsOn:
   - '@kbn/palettes'
   - '@kbn/core-application-browser'
   - '@kbn/core-chrome-browser'
+  - '@kbn/core-chrome-browser-hooks'
   - '@kbn/core-capabilities-common'
   - '@kbn/managed-content-badge'
   - '@kbn/esql-types'
@@ -168,6 +170,7 @@ dependsOn:
   - '@kbn/app-header'
   - '@kbn/managed-content-badge'
   - '@kbn/core-http-common'
+  - '@kbn/core-chrome-browser-context-mocks'
 tags:
   - plugin
   - prod

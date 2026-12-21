@@ -131,8 +131,7 @@
         "table",
         "cache-manager",
         "cache-manager-fs-hash",
-        "keyv",
-        "@types/cache-manager-fs-hash"
+        "keyv"
       ],
       "reviewers": ["team:search-ml-ux"],
       "matchBaseBranches": ["main"],
@@ -402,7 +401,7 @@
     },
     {
       "groupName": "markdown-it",
-      "matchDepNames": ["markdown-it", "@types/markdown-it"],
+      "matchDepNames": ["markdown-it"],
       "reviewers": ["team:appex-sharedux"],
       "matchBaseBranches": ["main"],
       "addLabels": ["Team:SharedUX"],
@@ -1915,8 +1914,6 @@
     {
       "groupName": "ftr",
       "matchDepNames": [
-        "chromedriver",
-        "@types/chromedriver",
         "@types/selenium-webdriver",
         "geckodriver",
         "selenium-webdriver"

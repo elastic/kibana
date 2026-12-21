@@ -121,4 +121,58 @@ describe('Observability solution navigation tree', () => {
       expect(infraLinks).toContain('metrics:metrics-explorer');
     });
   });
+
+  describe('Profiling navigation group', () => {
+    const getProfilingGroup = async (): Promise<NodeDefinition> => {
+      const children = await getInfrastructureSectionChildren(undefined);
+      const profiling = children.find((item) => item.id === 'profiling');
+      if (!profiling) {
+        throw new Error('Profiling navigation group not found');
+      }
+      return profiling;
+    };
+
+    const isActive = (group: NodeDefinition, pathname: string, basePath = '') =>
+      group.getIsActive?.({
+        pathNameSerialized: pathname,
+        location: {} as never,
+        prepend: (path) => `${basePath}${path}`,
+      });
+
+    it('keeps the links to the three Profiling pages', async () => {
+      const profiling = await getProfilingGroup();
+
+      expect((profiling.children as NodeDefinition[]).map((item) => item.link)).toEqual([
+        'profiling:stacktraces',
+        'profiling:flamegraphs',
+        'profiling:functions',
+      ]);
+    });
+
+    it('stays active on the pages shown when there is no profiling data or profiling is disabled', async () => {
+      const profiling = await getProfilingGroup();
+
+      expect(isActive(profiling, '/app/profiling/add-data-instructions')).toBe(true);
+      expect(isActive(profiling, '/app/profiling/profiling-not-enabled')).toBe(true);
+    });
+
+    it('takes the space base path into account', async () => {
+      const profiling = await getProfilingGroup();
+
+      expect(
+        isActive(profiling, '/s/obs-space/app/profiling/add-data-instructions', '/s/obs-space')
+      ).toBe(true);
+      expect(isActive(profiling, '/app/profiling/add-data-instructions', '/s/obs-space')).toBe(
+        false
+      );
+    });
+
+    it('leaves the regular Profiling pages and other apps to the default matching', async () => {
+      const profiling = await getProfilingGroup();
+
+      expect(isActive(profiling, '/app/profiling/stacktraces')).toBe(false);
+      expect(isActive(profiling, '/app/profiling/flamegraphs')).toBe(false);
+      expect(isActive(profiling, '/app/metrics/hosts')).toBe(false);
+    });
+  });
 });

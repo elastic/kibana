@@ -63,6 +63,10 @@ export interface DocLinks {
   readonly cloud: {
     readonly beatsAndLogstashConfiguration: string;
     readonly elasticsearchBillingManagingCosts: string;
+    readonly syntheticsBillingDimensions: {
+      readonly cloudHosted: string;
+      readonly serverless: string;
+    };
     readonly indexManagement: string;
     readonly cloudConnect: string;
     readonly connectToAutoops: string;
@@ -619,6 +623,7 @@ export interface DocLinks {
     settingsFleetServerHostSettings: string;
     settingsFleetServerProxySettings: string;
     troubleshooting: string;
+    edotCollectorTroubleshooting: string;
     elasticAgent: string;
     datastreams: string;
     datastreamsILM: string;

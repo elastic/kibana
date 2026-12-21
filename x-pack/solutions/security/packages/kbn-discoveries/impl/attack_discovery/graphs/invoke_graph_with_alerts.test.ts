@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { Document } from '@langchain/core/documents';
 import type { PublicMethodsOf } from '@kbn/utility-types';
 import type { ActionsClient } from '@kbn/actions-plugin/server';
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
@@ -344,6 +345,78 @@ describe('invokeAttackDiscoveryGraphWithAlerts', () => {
       alertsContextCount: 2,
       discoveries: mockDiscoveries,
       replacements: mockReplacements,
+    });
+  });
+
+  describe('alert id aliases', () => {
+    const ID_1 = '736f0b6c1f3a353d8b62c9d7e1a4f5b0c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7';
+    const ID_2 = '758f1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d';
+    const alertsWithIds = [
+      { metadata: {}, pageContent: `@timestamp,2026-01-01\n_id,${ID_1}\nhost.name,host-1` },
+      { metadata: {}, pageContent: `@timestamp,2026-01-01\n_id,${ID_2}\nhost.name,host-1` },
+    ];
+
+    const invoke = () =>
+      invokeAttackDiscoveryGraphWithAlerts({
+        actionsClient: mockActionsClient,
+        alerts: alertsWithIds,
+        apiConfig: { action_type_id: '.gen-ai', connector_id: 'test-connector' },
+        connectorTimeout: 60000,
+        esClient: mockEsClient,
+        logger: mockLogger,
+        prompts: mockPrompts,
+      });
+
+    it('presents the alerts to the graph under short aliases instead of the real ids', async () => {
+      mockGraphInvoke.mockResolvedValue({
+        anonymizedDocuments: alertsWithIds,
+        insights: [],
+        replacements: {},
+      });
+
+      await invoke();
+
+      const [graphInput] = mockGraphInvoke.mock.calls[0];
+      expect(graphInput.anonymizedDocuments.map((doc: Document) => doc.pageContent)).toEqual([
+        '@timestamp,2026-01-01\n_id,A1\nhost.name,host-1',
+        '@timestamp,2026-01-01\n_id,A2\nhost.name,host-1',
+      ]);
+    });
+
+    it('returns discoveries that cite the real alert ids', async () => {
+      mockGraphInvoke.mockResolvedValue({
+        anonymizedDocuments: alertsWithIds,
+        insights: [{ alertIds: ['A2', 'A1'], title: 'Discovery 1' }],
+        replacements: {},
+      });
+
+      const { discoveries } = await invoke();
+
+      expect(discoveries).toEqual([{ alertIds: [ID_2, ID_1], title: 'Discovery 1' }]);
+    });
+
+    it('leaves an alias that was not in context as written, so validation still rejects it', async () => {
+      mockGraphInvoke.mockResolvedValue({
+        anonymizedDocuments: alertsWithIds,
+        insights: [{ alertIds: ['A1', 'A99'], title: 'Discovery 1' }],
+        replacements: {},
+      });
+
+      const { discoveries } = await invoke();
+
+      expect(discoveries?.[0].alertIds).toEqual([ID_1, 'A99']);
+    });
+
+    it('returns null discoveries as null', async () => {
+      mockGraphInvoke.mockResolvedValue({
+        anonymizedDocuments: alertsWithIds,
+        insights: null,
+        replacements: {},
+      });
+
+      const { discoveries } = await invoke();
+
+      expect(discoveries).toBeNull();
     });
   });
 

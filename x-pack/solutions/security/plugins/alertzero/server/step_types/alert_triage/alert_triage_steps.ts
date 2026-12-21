@@ -34,13 +34,23 @@ export interface AlertTriageStepDependencies {
   getTaskManager: () => Pick<TaskManagerStartContract, 'aggregate'>;
 }
 
+// Under the 10 MiB output limit of the load step, so the fields around the alerts and the engine's
+// own measure fit. The alerts are measured as returned, nested, which is larger than the response
+// when ES|QL column names have dots.
+const MAX_LOADED_ALERT_BYTES = 9 * 1024 * 1024;
+
+// The engine's error class is not exported to steps, so it is matched by name.
+const isResponseTooLarge = (error: unknown): boolean =>
+  error instanceof Error && error.name === 'CallKibanaApiResponseTooLargeError';
+
 const toApiError = (error: unknown, action: string): ExecutionError => {
   if (error instanceof ExecutionError) return error;
   const message = error instanceof Error ? error.message : `Failed to ${action}`;
-  // The engine's error class is not exported to steps, so it is matched by name. Reporting it with
-  // the type the output size check uses lets a workflow stop retrying a size error.
-  const isTooLarge = error instanceof Error && error.name === 'CallKibanaApiResponseTooLargeError';
-  return new ExecutionError({ type: isTooLarge ? 'StepSizeLimitExceeded' : 'ApiError', message });
+  // Reporting it with the type the output size check uses lets a workflow stop retrying a size error.
+  return new ExecutionError({
+    type: isResponseTooLarge(error) ? 'StepSizeLimitExceeded' : 'ApiError',
+    message,
+  });
 };
 
 export const getTriageHeadroomStepDefinition = ({ getTaskManager }: AlertTriageStepDependencies) =>
@@ -154,10 +164,30 @@ export const getTriagePlanSweepStepDefinition = () =>
 export const getTriageLoadAlertsStepDefinition = () =>
   createServerStepDefinition({
     ...triageLoadAlertsStepCommonDefinition,
-    handler: async ({ input, contextManager }) => {
+    handler: async ({ input, contextManager, logger }) => {
       try {
-        const { alerts, missingAlertIds } = await loadAlertsByIds(contextManager, input.alert_ids);
-        return { output: { alerts, missing_alert_ids: missingAlertIds } };
+        // The ES|QL columns are the only unbounded part of the load, so a batch over the response
+        // cap or the output budget is retried without them rather than failed and tagged for good.
+        const loadWithEsqlFallback = async () => {
+          try {
+            const loaded = await loadAlertsByIds(contextManager, input.alert_ids, {
+              includeEsql: true,
+            });
+            if (Buffer.byteLength(JSON.stringify(loaded.alerts)) <= MAX_LOADED_ALERT_BYTES) {
+              return { ...loaded, esqlOmitted: false };
+            }
+          } catch (error) {
+            if (!isResponseTooLarge(error)) throw error;
+          }
+          logger.warn(
+            `Loaded ${input.alert_ids.length} triage alerts over the size limit; loading them again without their ES|QL columns`
+          );
+          return { ...(await loadAlertsByIds(contextManager, input.alert_ids)), esqlOmitted: true };
+        };
+        const { alerts, missingAlertIds, esqlOmitted } = await loadWithEsqlFallback();
+        return {
+          output: { alerts, missing_alert_ids: missingAlertIds, esql_omitted: esqlOmitted },
+        };
       } catch (error) {
         throw toApiError(error, 'load triage batch alerts');
       }

@@ -10,8 +10,33 @@ import {
   ALERTZERO_ATTACK_DISCOVERY_WORKER_WORKFLOW_ID,
 } from '@kbn/workflows/managed';
 import { SYSTEM_SECURITY_WORKER_FLOOR_ATTACK_DISCOVERY_ID } from '@kbn/alertzero-common';
+import { resolveWorkerRunVerdict } from '../resolve_worker_run_verdict';
 import type { WorkerWorkflowContract } from './shipped_yaml_contract.test_helpers';
 import { CHANGED_STATUS, INVESTIGATION_ID } from './shipped_yaml_contract.test_helpers';
+
+/**
+ * The runner's `resolve_run_verdict` result for these counts, computed by the real step, so the
+ * report steps that read it are checked against the policy and not against a copy of it.
+ */
+const runVerdictStep = ({
+  batchesFailed,
+  batchesTotal,
+  persisted,
+}: {
+  batchesFailed: number;
+  batchesTotal: number;
+  persisted: number;
+}) => ({
+  output: resolveWorkerRunVerdict({
+    fail_on_partial: false,
+    item_label: 'generation batches',
+    items_failed: batchesFailed,
+    items_total: batchesTotal,
+    results_produced: persisted,
+    source_read_failed: false,
+    where_to_look: 'the executions this run started',
+  }),
+});
 
 /** A runner run with its generation and fan-out counts. */
 export const runnerContext = ({
@@ -27,6 +52,7 @@ export const runnerContext = ({
 }): Record<string, unknown> => ({
   steps: {
     resolve_fanout: { output: { attack_count: persisted } },
+    resolve_run_verdict: runVerdictStep({ batchesFailed, batchesTotal, persisted }),
     run_generation: {
       output: {
         alerts_analyzed: batchesTotal * 100,

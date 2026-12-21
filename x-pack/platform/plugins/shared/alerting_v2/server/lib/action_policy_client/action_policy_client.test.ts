@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import Boom from '@hapi/boom';
 import { SavedObjectsErrorHelpers } from '@kbn/core-saved-objects-server';
 import type { UserProfileServiceStart } from '@kbn/core-user-profile-server';
 import type { Logger, SavedObjectsClientContract } from '@kbn/core/server';
@@ -351,6 +352,35 @@ describe('ActionPolicyClient', () => {
       ).rejects.toThrow('storage error');
 
       expect(apiKeyService.markApiKeysForInvalidation).toHaveBeenCalledWith(['encoded-es-api-key']);
+    });
+
+    it("does not invalidate the caller's own API key when id already exists", async () => {
+      apiKeyService.create.mockResolvedValueOnce({
+        apiKey: 'caller-api-key',
+        owner: 'test-user',
+        createdByUser: true,
+      });
+      mockSavedObjectsClient.create.mockRejectedValueOnce(
+        SavedObjectsErrorHelpers.createConflictError(
+          ACTION_POLICY_SAVED_OBJECT_TYPE,
+          'policy-id-conflict'
+        )
+      );
+
+      await expect(
+        client.createActionPolicy({
+          data: {
+            name: 'my-policy',
+            description: 'my-policy description',
+            destinations: [{ type: 'workflow', id: 'my-workflow' }],
+          },
+          options: { id: 'policy-id-conflict' },
+        })
+      ).rejects.toMatchObject({
+        output: { statusCode: 409 },
+      });
+
+      expect(apiKeyService.markApiKeysForInvalidation).not.toHaveBeenCalled();
     });
   });
 
@@ -1466,6 +1496,50 @@ describe('ActionPolicyClient', () => {
       expect(apiKeyService.markApiKeysForInvalidation).toHaveBeenCalledWith(['encoded-es-api-key']);
     });
 
+    it("does not invalidate the caller's own API key when version is stale", async () => {
+      apiKeyService.create.mockResolvedValueOnce({
+        apiKey: 'caller-api-key',
+        owner: 'test-user',
+        createdByUser: true,
+      });
+      mockSavedObjectsClient.get.mockResolvedValueOnce({
+        id: 'policy-id-update-1',
+        type: ACTION_POLICY_SAVED_OBJECT_TYPE,
+        references: [],
+        version: 'WzEsMV0=',
+        attributes: {
+          name: 'original-policy',
+          description: 'original-policy description',
+          enabled: true,
+          destinations: [{ type: 'workflow', id: 'original-workflow' }],
+          apiKey: 'old-api-key',
+          apiKeyOwner: 'old-user',
+          apiKeyCreatedByUser: false,
+          createdBy: { profile_uid: 'creator_profile_uid' },
+          createdAt: '2024-12-01T00:00:00.000Z',
+          updatedBy: { profile_uid: 'updater_profile_uid' },
+          updatedAt: '2024-12-01T00:00:00.000Z',
+        },
+      });
+      mockSavedObjectsClient.update.mockRejectedValueOnce(
+        SavedObjectsErrorHelpers.createConflictError(
+          ACTION_POLICY_SAVED_OBJECT_TYPE,
+          'policy-id-update-1'
+        )
+      );
+
+      await expect(
+        client.updateActionPolicy({
+          data: { name: 'updated-policy' },
+          options: { id: 'policy-id-update-1' },
+        })
+      ).rejects.toMatchObject({
+        output: { statusCode: 409 },
+      });
+
+      expect(apiKeyService.markApiKeysForInvalidation).not.toHaveBeenCalled();
+    });
+
     it('does not call invalidation on success when decrypted policy has no apiKey', async () => {
       const existingAttributes: ActionPolicySavedObjectAttributes = {
         name: 'original-policy',
@@ -1835,6 +1909,28 @@ describe('ActionPolicyClient', () => {
         ]);
         expect(apiKeyService.markApiKeysForInvalidation).not.toHaveBeenCalledWith(['old-api-key']);
       });
+
+      it("does not invalidate the caller's own API key when version is stale", async () => {
+        apiKeyService.create.mockResolvedValueOnce({
+          apiKey: 'caller-api-key',
+          owner: 'test-user',
+          createdByUser: true,
+        });
+        mockSavedObjectsClient.update.mockRejectedValueOnce(
+          SavedObjectsErrorHelpers.createConflictError(
+            ACTION_POLICY_SAVED_OBJECT_TYPE,
+            'policy-id-update-1'
+          )
+        );
+
+        await expect(
+          client.upsertActionPolicy({ id: 'policy-id-update-1', data: baseUpsertData })
+        ).rejects.toMatchObject({
+          output: { statusCode: 409 },
+        });
+
+        expect(apiKeyService.markApiKeysForInvalidation).not.toHaveBeenCalled();
+      });
     });
 
     it('preserves stored tags through a PUT upsert', async () => {
@@ -2031,6 +2127,28 @@ describe('ActionPolicyClient', () => {
       ).rejects.toThrow('storage error');
 
       expect(apiKeyService.markApiKeysForInvalidation).toHaveBeenCalledWith(['encoded-es-api-key']);
+    });
+
+    it("does not invalidate the caller's own API key when update fails", async () => {
+      apiKeyService.create.mockResolvedValueOnce({
+        apiKey: 'caller-api-key',
+        owner: 'test-user',
+        createdByUser: true,
+      });
+      mockSavedObjectsClient.get.mockResolvedValueOnce({
+        id: 'policy-id-update-key-1',
+        type: ACTION_POLICY_SAVED_OBJECT_TYPE,
+        references: [],
+        version: 'WzEsMV0=',
+        attributes: existingAttributes,
+      });
+      mockSavedObjectsClient.update.mockRejectedValueOnce(new Error('storage error'));
+
+      await expect(
+        client.updateActionPolicyApiKey({ id: 'policy-id-update-key-1' })
+      ).rejects.toThrow('storage error');
+
+      expect(apiKeyService.markApiKeysForInvalidation).not.toHaveBeenCalled();
     });
 
     it('throws 409 conflict when saved object version conflict occurs', async () => {
@@ -2406,6 +2524,26 @@ describe('ActionPolicyClient', () => {
             message: 'Saved object [action_policy/missing-policy] not found',
           },
         },
+      ]);
+    });
+
+    it('maps other per-object SO statuses to the code the single route returns', async () => {
+      mockSavedObjectsClient.bulkUpdate.mockResolvedValueOnce({
+        saved_objects: [
+          {
+            id: 'forbidden-policy',
+            type: ACTION_POLICY_SAVED_OBJECT_TYPE,
+            attributes: {} as ActionPolicySavedObjectAttributes,
+            references: [],
+            error: { statusCode: 403, error: 'Forbidden', message: 'Unable to update' },
+          },
+        ],
+      });
+
+      const res = await client.bulkEnableActionPolicies({ ids: ['forbidden-policy'] });
+
+      expect(res.errors).toEqual([
+        { id: 'forbidden-policy', error: { code: 'FORBIDDEN', message: 'Unable to update' } },
       ]);
     });
   });
@@ -2815,6 +2953,58 @@ describe('ActionPolicyClient', () => {
       expect(res.errors).toHaveLength(1);
       expect(res.errors[0].id).toBe('policy-missing');
       expect(res.errors[0].error.code).toBe('ACTION_POLICY_NOT_FOUND');
+    });
+
+    it('keeps the domain error code of a failed rotation', async () => {
+      mockSavedObjectsClient.get.mockResolvedValue({
+        id: 'policy-1',
+        type: ACTION_POLICY_SAVED_OBJECT_TYPE,
+        references: [],
+        version: 'WzEsMV0=',
+        attributes: existingAttributes,
+      });
+      apiKeyService.create.mockRejectedValueOnce(
+        Boom.badRequest('Cloud API keys are not supported', {
+          code: ALERTING_ERROR_CODES.ACTION_POLICY_CLOUD_API_KEY_NOT_SUPPORTED,
+        })
+      );
+
+      const res = await client.bulkUpdateActionPoliciesApiKey({ ids: ['policy-1'] });
+
+      expect(res).toEqual({
+        affected_count: 0,
+        errors: [
+          {
+            id: 'policy-1',
+            error: {
+              code: ALERTING_ERROR_CODES.ACTION_POLICY_CLOUD_API_KEY_NOT_SUPPORTED,
+              message: 'Cloud API keys are not supported',
+            },
+          },
+        ],
+      });
+    });
+
+    it('keeps the details of a failed rotation', async () => {
+      mockSavedObjectsClient.get.mockResolvedValue({
+        id: 'policy-1',
+        type: ACTION_POLICY_SAVED_OBJECT_TYPE,
+        references: [],
+        version: 'WzEsMV0=',
+        attributes: existingAttributes,
+      });
+      apiKeyService.create.mockRejectedValueOnce(
+        Boom.forbidden('Unable to create API key', { details: { reason: 'missing privileges' } })
+      );
+
+      const res = await client.bulkUpdateActionPoliciesApiKey({ ids: ['policy-1'] });
+
+      expect(res.errors).toMatchObject([
+        {
+          id: 'policy-1',
+          error: { code: 'FORBIDDEN', details: { reason: 'missing privileges' } },
+        },
+      ]);
     });
 
     it('rotates keys concurrently instead of one-at-a-time', async () => {

@@ -272,6 +272,27 @@ describe('initializeDataControlManager', () => {
       expect(mockGetESQLSingleColumnValues.mock.calls.length).toBe(initialCalls);
     });
 
+    it('derives the column with a query that reads no data', async () => {
+      mockGetESQLSingleColumnValues.mockResolvedValue({
+        values: [],
+        column: { name: 'myFieldName', type: 'keyword' },
+      });
+
+      await initializeDataControlManager({
+        controlId: 'esqlControl',
+        controlType: 'esql',
+        state: esqlState,
+        editorStateManager: initializeStateManager({}, {}),
+        parentApi: {},
+        typeDisplayName: 'ES|QL Control',
+      });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(mockGetESQLSingleColumnValues).toHaveBeenCalledWith(
+        expect.objectContaining({ query: `${esqlState.esql_query}\n| LIMIT 0` })
+      );
+    });
+
     it('keeps the derived field and data view when reinitialized with the same query', async () => {
       mockGetESQLSingleColumnValues.mockResolvedValue({
         values: ['US'],

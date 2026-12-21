@@ -183,9 +183,20 @@ describe('migrateLegacySecurityAssets', () => {
     ).resolves.toBe(false);
   });
 
-  it('migrates legacy latest index into the neutral name and deletes legacy', async () => {
+  const latestSwapRequest = (legacyIndex: string, newIndex: string) => ({
+    actions: [
+      { add: { index: newIndex, alias: `entities-latest-${namespace}` } },
+      { add: { index: newIndex, alias: legacyIndex } },
+      { remove_index: { index: legacyIndex } },
+    ],
+  });
+
+  it('migrates legacy latest index into the neutral name and replaces legacy with an alias', async () => {
     const legacyIndex = getLegacySecurityLatestEntitiesIndexName(namespace);
     const newIndex = getLatestEntitiesIndexName(namespace);
+    const compatibilityAliasRequest = {
+      actions: [{ add: { index: newIndex, alias: `.entities.v2.latest.security_${namespace}` } }],
+    };
 
     mockConcrete([legacyIndex]);
 
@@ -204,18 +215,20 @@ describe('migrateLegacySecurityAssets', () => {
         waitForTask: expect.objectContaining({ forever: true }),
       })
     );
-    expect(esClient.indices.updateAliases).toHaveBeenCalled();
-    expect(mockDeleteIndex).toHaveBeenCalledWith(esClient, legacyIndex);
-    expect(esClient.indices.updateAliases).toHaveBeenCalledWith({
-      actions: [
-        {
-          add: {
-            index: newIndex,
-            alias: `.entities.v2.latest.security_${namespace}`,
-          },
-        },
-      ],
-    });
+    // The legacy name must never be free: a stale writer would auto-create it in standard mode.
+    expect(mockDeleteIndex).not.toHaveBeenCalled();
+    const aliasRequests = esClient.indices.updateAliases.mock.calls.map(
+      ([request]: any[]) => request
+    );
+    const swapAt = aliasRequests.findIndex(
+      (request: unknown) =>
+        JSON.stringify(request) === JSON.stringify(latestSwapRequest(legacyIndex, newIndex))
+    );
+    const compatibilityAt = aliasRequests.findIndex(
+      (request: unknown) => JSON.stringify(request) === JSON.stringify(compatibilityAliasRequest)
+    );
+    expect(swapAt).toBeGreaterThanOrEqual(0);
+    expect(compatibilityAt).toBeGreaterThan(swapAt);
   });
 
   it('reindexes latest again when neutral index already exists but legacy remains', async () => {
@@ -239,7 +252,9 @@ describe('migrateLegacySecurityAssets', () => {
         waitForTask: expect.objectContaining({ forever: true }),
       })
     );
-    expect(mockDeleteIndex).toHaveBeenCalledWith(esClient, legacyIndex);
+    expect(esClient.indices.updateAliases).toHaveBeenCalledWith(
+      latestSwapRequest(legacyIndex, newIndex)
+    );
   });
 
   it('treats version conflicts as success when latest reindex uses op_type create', async () => {
@@ -263,7 +278,9 @@ describe('migrateLegacySecurityAssets', () => {
         dest: { index: getLatestEntitiesIndexName(namespace), op_type: 'create' },
       })
     );
-    expect(mockDeleteIndex).toHaveBeenCalledWith(esClient, legacyIndex);
+    expect(esClient.indices.updateAliases).toHaveBeenCalledWith(
+      latestSwapRequest(legacyIndex, getLatestEntitiesIndexName(namespace))
+    );
   });
 
   it('deletes legacy updates data stream without recreating the neutral stream', async () => {
@@ -329,7 +346,19 @@ describe('migrateLegacySecurityAssets', () => {
     await expect(migrateLegacySecurityAssets({ esClient, logger, namespace })).rejects.toThrow(
       /document failure/
     );
-    expect(mockDeleteIndex).not.toHaveBeenCalled();
+    expect(esClient.indices.updateAliases).not.toHaveBeenCalled();
+  });
+
+  it('stops the migration when the latest swap fails, leaving the legacy index in place', async () => {
+    const legacyIndex = getLegacySecurityLatestEntitiesIndexName(namespace);
+    mockConcrete([legacyIndex]);
+    esClient.indices.updateAliases.mockRejectedValueOnce(new Error('security_exception'));
+
+    await expect(migrateLegacySecurityAssets({ esClient, logger, namespace })).rejects.toThrow(
+      'security_exception'
+    );
+    expect(esClient.indices.updateAliases).toHaveBeenCalledTimes(1);
+    expect(mockDeleteIndexTemplate).not.toHaveBeenCalled();
   });
 
   it('does not treat legacy history snapshot indices as legacy assets', async () => {

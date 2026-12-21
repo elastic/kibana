@@ -7,7 +7,7 @@
 
 import { useMemo } from 'react';
 
-import { buildAttackDetailPath } from '../../../../common/utils/attack_detail_path';
+import { buildAttackDetailPath } from '@kbn/elastic-assistant-common';
 import { useAppUrl } from '../../../common/lib/kibana/hooks';
 
 export interface UseGetAttackFlyoutLinkProps {

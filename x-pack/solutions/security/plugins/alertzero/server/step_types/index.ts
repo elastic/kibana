@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { ElasticsearchClient, Logger } from '@kbn/core/server';
+import type { ElasticsearchClient, KibanaRequest, Logger } from '@kbn/core/server';
 import type { WorkflowsExtensionsServerPluginSetup } from '@kbn/workflows-extensions/server';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
 import type { TaskManagerStartContract } from '@kbn/task-manager-plugin/server';
@@ -20,7 +20,10 @@ import {
   getTriageTagPatternKeysStepDefinition,
 } from './alert_triage/alert_triage_steps';
 import { getPackageReportStepDefinition } from './package_report';
+import type { DefaultIndexRead } from './read_default_index';
+import { getRemoteIndexTargetsStepDefinition } from './remote_index_targets';
 import { getResolveProposalsStepDefinition } from './resolve_proposals';
+import { getResolveWorkerRunVerdictStepDefinition } from './resolve_worker_run_verdict';
 import {
   getSummarizeInvestigationStepDefinition,
   type SummarizeInvestigationStepDependencies,
@@ -50,6 +53,7 @@ export const registerStepDefinitions = ({
   getTaskManager,
   grouping,
   getDecisionAutoCloseMode,
+  readDefaultIndex,
   logger,
 }: {
   workflowsExtensions: WorkflowsExtensionsServerPluginSetup;
@@ -64,6 +68,8 @@ export const registerStepDefinitions = ({
   getTaskManager: () => Pick<TaskManagerStartContract, 'aggregate'>;
   grouping: Omit<GroupProposalsStepDependencies, 'getConversations' | 'logger'>;
   getDecisionAutoCloseMode: () => Promise<DecisionAutoCloseMode>;
+  /** The space's default data view as the request's user, and whether it could be read. */
+  readDefaultIndex: (request: KibanaRequest) => Promise<DefaultIndexRead>;
   logger?: Logger;
 }) => {
   workflowsExtensions.registerStepDefinition(
@@ -93,6 +99,9 @@ export const registerStepDefinitions = ({
       logger,
     })
   );
+  workflowsExtensions.registerStepDefinition(
+    getRemoteIndexTargetsStepDefinition({ readDefaultIndex, logger })
+  );
   workflowsExtensions.registerStepDefinition(getTriageHeadroomStepDefinition({ getTaskManager }));
   workflowsExtensions.registerStepDefinition(getTriagePlanSweepStepDefinition());
   workflowsExtensions.registerStepDefinition(getTriageLoadAlertsStepDefinition());
@@ -116,6 +125,7 @@ export const registerStepDefinitions = ({
     })
   );
   workflowsExtensions.registerStepDefinition(getTriageRevokeFpDecisionStepDefinition());
+  workflowsExtensions.registerStepDefinition(getResolveWorkerRunVerdictStepDefinition());
 };
 
 export { getPackageReportStepDefinition } from './package_report';

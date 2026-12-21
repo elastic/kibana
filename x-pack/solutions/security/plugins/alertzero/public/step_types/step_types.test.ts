@@ -12,6 +12,8 @@ import {
   TRIAGE_REVOKE_FP_DECISION_STEP_ID,
   TRIAGE_STORE_FP_DECISIONS_STEP_ID,
 } from '../../common/step_types/alert_triage';
+import { REMOTE_INDEX_TARGETS_STEP_ID } from '../../common/step_types/remote_index_targets';
+import { RESOLVE_WORKER_RUN_VERDICT_STEP_ID } from '../../common/step_types/resolve_worker_run_verdict';
 import { registerAlertZeroPublicStepDefinitions } from '.';
 
 type Loader = () => Promise<{ icon?: unknown; id: string } | undefined>;
@@ -34,6 +36,8 @@ describe('AlertZero public step definitions', () => {
       'function',
       'function',
       'function',
+      'function',
+      'function',
     ]);
   });
 
@@ -46,13 +50,15 @@ describe('AlertZero public step definitions', () => {
       TRIAGE_STORE_FP_DECISIONS_STEP_ID,
       TRIAGE_MATCH_FP_DECISIONS_STEP_ID,
       TRIAGE_REVOKE_FP_DECISION_STEP_ID,
+      REMOTE_INDEX_TARGETS_STEP_ID,
+      RESOLVE_WORKER_RUN_VERDICT_STEP_ID,
     ]);
   });
 
   it('gives every step an icon', async () => {
     const resolved = await Promise.all(register().map((load) => load()));
 
-    expect(resolved).toHaveLength(4);
+    expect(resolved).toHaveLength(6);
     resolved.forEach((definition) => expect(definition).toHaveProperty('icon'));
   });
 });
