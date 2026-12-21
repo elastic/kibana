@@ -7,25 +7,39 @@
 
 import { inject, injectable, optional } from 'inversify';
 import { v4 as uuidv4 } from 'uuid';
-import type { CoreStart, KibanaRequest } from '@kbn/core/server';
-import { PluginSetup } from '@kbn/core-di';
+import type { CoreStart, KibanaRequest, Logger } from '@kbn/core/server';
+import { Logger as CoreLogger, PluginSetup } from '@kbn/core-di';
 import { CoreStart as CoreStartToken } from '@kbn/core-di-server';
 import type { CPSServerSetup } from '@kbn/cps/server';
 import type { IDependencyMap } from '../../../common/dependency_map';
 import type { CaseDetection } from '../../../common/detection_case';
+import type { DetectionSignal } from '../../../common/detection_signal';
+import type { JoinCandidate, JoinEvent } from '../../../common/join_candidates';
 import { DependencyMap } from '../dependency_map/tokens';
 import { memoizeDependencyMap } from '../dependency_map/memoize_dependency_map';
 import { AccountScope } from '../engine/account_scope';
 import type { AccountScopeContainer } from '../engine/account_scope';
 import { KnowledgeIndicators } from '../engine/tokens';
 import { EngineHttpError } from '../errors/engine_http_error';
-import { getDetectionCaseForbiddenMessage, getDetectionNotMappedMessage } from '../error_messages';
+import { TRIAGER_BATCH_MAX } from '../../../common/detection_triager_answer';
+import {
+  getDetectionCaseForbiddenMessage,
+  getDetectionNotMappedMessage,
+  getInvalidBatchMessage,
+} from '../error_messages';
 import { DetectionAccountService } from '../service_account/detection_account';
 import { detectionsToSignals } from '../triage/detections_to_signals';
+import { decideJoin } from '../triage/joins/decide_join';
+import { readJoinDependencies } from '../triage/joins/read_join_dependencies';
+import { resolveNodes } from '../triage/joins/resolve_nodes';
+import type { NodesByGroup } from '../triage/joins/resolve_nodes';
+import { scoreJoinCandidates } from '../triage/joins/score_join_candidates';
+import { toJoinMember, toJoinSignal } from '../triage/joins/to_join_inputs';
 import { buildCase } from './build_case';
 import { createEvidenceReader } from './evidence_reader';
+import type { EvidenceReader } from './evidence_reader';
 import type { EvidenceRow } from './evidence_types';
-import type { JudgeCase } from './judge_case_types';
+import type { CaseCandidate, CaseEvent, JudgeCase } from './judge_case_types';
 
 /** What the triager's case attachment holds. */
 export interface DetectionCaseData {
@@ -37,10 +51,82 @@ export interface DetectionCaseData {
   rows: Record<string, EvidenceRow[]>;
 }
 
+/**
+ * What a batch run's case attachment holds: up to `TRIAGER_BATCH_MAX` cases, oldest signal first.
+ * Evidence ids repeat from case to case, so everything that reads a case addresses it by
+ * `detection_id`, and a `detection_id` appears once.
+ */
+export interface DetectionBatchData {
+  cases: DetectionCaseData[];
+}
+
 type Neighborhood = Awaited<ReturnType<IDependencyMap['neighborhoodOf']>>;
 
+/** A detection with the signal it maps to. */
+interface MappedDetection {
+  detection: CaseDetection;
+  signal: DetectionSignal;
+}
+
+/** A mapped detection with the earlier cases of its batch that join scoring offers it. */
+interface PlannedCase extends MappedDetection {
+  candidates: CaseCandidate[];
+  /** Ranked candidates the join decision left out of the case. */
+  omittedCandidates: number;
+}
+
+/** An earlier signal of the batch, read by join scoring as an open event of one member. */
+const toStandInEvent = (
+  { detection, signal }: MappedDetection,
+  nodes: NodesByGroup
+): JoinEvent => ({
+  event_id: detection.detection_id,
+  created_at: signal.data.bucket_end,
+  members: [toJoinMember(signal, nodes)],
+});
+
+/** The same signal as the event the judge reads: its title and description, and itself as its one member. */
+const toStandInCaseEvent = ({ detection, signal }: MappedDetection): CaseEvent => {
+  const { data, group_hash: groupHash } = signal;
+  const { ki_id: kiId } = data.details;
+  return {
+    id: detection.detection_id,
+    title: data.title,
+    summary: data.description,
+    status: 'open',
+    members: [
+      {
+        group_hash: groupHash,
+        title: data.title,
+        evidence_esql: data.evidence_esql,
+        source_id: detection.source_id,
+        entity: data.entity,
+        strategy: data.strategy,
+        unit: data.unit,
+        importance: data.importance,
+        ...(typeof kiId === 'string' ? { ki_id: kiId } : {}),
+      },
+    ],
+  };
+};
+
+const toCaseCandidate = ({
+  candidate,
+  earlier,
+}: {
+  candidate: JoinCandidate;
+  earlier: MappedDetection[];
+}): CaseCandidate | undefined => {
+  const mate = earlier.find(({ detection }) => detection.detection_id === candidate.event_id);
+  if (!mate) {
+    return undefined;
+  }
+  const { event_id: _eventId, ...scored } = candidate;
+  return { ...scored, event: toStandInCaseEvent(mate) };
+};
+
 /**
- * Builds the triager's case for one detection and answers its dependency lookups, for a caller
+ * Builds the triager's cases for a batch of detections and answers their dependency lookups, for a caller
  * that holds the Nightshift manage privilege in the space. The space's knowledge indicators and
  * dependency map are read as its detection service account, as the engine reads them; evidence
  * queries run as the caller, so a case never holds rows the caller can't read.
@@ -54,69 +140,55 @@ export class DetectionCaseBuilder {
     private readonly elasticsearch: CoreStart['elasticsearch'],
     @inject(PluginSetup<CPSServerSetup>('cps'))
     @optional()
-    private readonly cps: CPSServerSetup | undefined
+    private readonly cps: CPSServerSetup | undefined,
+    @inject(CoreLogger) private readonly logger: Logger
   ) {}
 
-  /** The new-event case of the detection, with the rows of its found evidence. */
-  public async build({
+  /**
+   * The cases of up to `TRIAGER_BATCH_MAX` detections, oldest signal first. A case whose signal
+   * join scoring relates to an earlier signal of the batch is a `join` case: each such signal is
+   * a candidate event of one member, ranked and limited by the same join decision the engine uses.
+   * Its candidate's event id is that case's `detection_id`. Rejects a duplicate `detection_id` and
+   * more than the cap before any query runs, and a detection that maps to no signal.
+   */
+  public async buildBatch({
     request,
     spaceId,
-    detection,
+    detections,
   }: {
     request: KibanaRequest;
     spaceId: string;
-    detection: CaseDetection;
-  }): Promise<DetectionCaseData> {
-    const reader = createEvidenceReader({
-      esClient: this.elasticsearch.client.asScoped(request).asCurrentUser,
-    });
-    const {
-      signals: [signal],
-      unmapped,
-    } = await this.asAccount({
-      request,
-      spaceId,
-      fn: async (scope) => {
-        const knowledge = scope.get(KnowledgeIndicators);
-        const sourceIds = [detection.source_id];
-        const [knowledgeIndicators, features] = await Promise.all([
-          knowledge.listQueries({ sourceIds }),
-          knowledge.listFeatures({ sourceIds, types: ['entity'] }),
-        ]);
-        return detectionsToSignals({
-          detections: [detection],
-          knowledgeIndicators,
-          features,
-          spaceId,
-          cpsEnabled: this.cps?.getCpsEnabled() ?? false,
-        });
-      },
-    });
-    if (!signal) {
+    detections: CaseDetection[];
+  }): Promise<DetectionBatchData> {
+    if (detections.length === 0 || detections.length > TRIAGER_BATCH_MAX) {
       throw new EngineHttpError(
-        getDetectionNotMappedMessage({
-          detectionId: detection.detection_id,
-          reason: unmapped[0]?.note ?? unmapped[0]?.reason ?? 'unmapped',
+        getInvalidBatchMessage({
+          reason: `a batch holds 1 to ${TRIAGER_BATCH_MAX} detections, not ${detections.length}`,
         }),
         400
       );
     }
-
-    const { case: judgeCase } = await buildCase({ kind: 'new_event', signal, reader });
-    const rows: Record<string, EvidenceRow[]> = {};
-    for (const item of judgeCase.evidence) {
-      if (item.result !== 'found') continue;
-      // The reader keeps every result of the build, so this is not a second query.
-      const read = await reader.read(item.query);
-      if (read.result === 'found') rows[item.id] = read.rows;
+    const ids = detections.map(({ detection_id: id }) => id);
+    const duplicate = ids.find((id, index) => ids.indexOf(id) !== index);
+    if (duplicate !== undefined) {
+      throw new EngineHttpError(
+        getInvalidBatchMessage({ reason: `detection [${duplicate}] appears twice` }),
+        400
+      );
     }
 
-    return {
-      source_id: detection.source_id,
-      detection_id: detection.detection_id,
-      case: judgeCase,
-      rows,
-    };
+    const planned = await this.asAccount({
+      request,
+      spaceId,
+      fn: (scope) => this.planBatch({ scope, spaceId, detections }),
+    });
+    // One reader for the batch: a join case's E2 is an earlier case's E1, read once, and the
+    // query cap covers the whole batch.
+    const reader = createEvidenceReader({
+      esClient: this.elasticsearch.client.asScoped(request).asCurrentUser,
+    });
+    const cases = await Promise.all(planned.map((plan) => this.readCase({ reader, ...plan })));
+    return { cases };
   }
 
   /** The dependency map around a name in a source's map, as `lookup_service_topology` returns it. */
@@ -143,6 +215,119 @@ export class DetectionCaseBuilder {
           depth,
         }),
     });
+  }
+
+  /** The signal of each detection, in the detections' order; a detection with none fails the call. */
+  private async mapDetections({
+    scope,
+    spaceId,
+    detections,
+  }: {
+    scope: AccountScopeContainer;
+    spaceId: string;
+    detections: CaseDetection[];
+  }): Promise<MappedDetection[]> {
+    const knowledge = scope.get(KnowledgeIndicators);
+    const sourceIds = [...new Set(detections.map(({ source_id: sourceId }) => sourceId))];
+    const [knowledgeIndicators, features] = await Promise.all([
+      knowledge.listQueries({ sourceIds }),
+      knowledge.listFeatures({ sourceIds, types: ['entity'] }),
+    ]);
+    const { signals, unmapped } = detectionsToSignals({
+      detections,
+      knowledgeIndicators,
+      features,
+      spaceId,
+      cpsEnabled: this.cps?.getCpsEnabled() ?? false,
+    });
+    const [firstUnmapped] = unmapped;
+    if (firstUnmapped) {
+      throw new EngineHttpError(
+        getDetectionNotMappedMessage({
+          detectionId: firstUnmapped.detection_id,
+          reason: firstUnmapped.note ?? firstUnmapped.reason ?? 'unmapped',
+        }),
+        400
+      );
+    }
+    return detections.map((detection, index) => ({ detection, signal: signals[index] }));
+  }
+
+  /**
+   * Orders the batch by signal time and offers each signal the earlier ones as open events: the
+   * engine's join scoring ranks them, and its join decision picks the few the judge is shown.
+   */
+  private async planBatch({
+    scope,
+    spaceId,
+    detections,
+  }: {
+    scope: AccountScopeContainer;
+    spaceId: string;
+    detections: CaseDetection[];
+  }): Promise<PlannedCase[]> {
+    const mapped = await this.mapDetections({ scope, spaceId, detections });
+    const ordered = [...mapped].sort(
+      (a, b) =>
+        a.signal.data.bucket_end - b.signal.data.bucket_end ||
+        a.detection.detection_id.localeCompare(b.detection.detection_id)
+    );
+    const dependencyMap = memoizeDependencyMap(scope.get(DependencyMap));
+    const nodes = await resolveNodes({
+      signals: ordered.map(({ signal }) => signal),
+      dependencyMap,
+      logger: this.logger,
+    });
+
+    return Promise.all(
+      ordered.map(async (entry, index): Promise<PlannedCase> => {
+        const earlier = ordered.slice(0, index);
+        const signal = toJoinSignal(entry.signal, nodes);
+        const openEvents = earlier.map((mate) => toStandInEvent(mate, nodes));
+        const dependencies = await readJoinDependencies({ map: dependencyMap, signal, openEvents });
+        const { candidates } = scoreJoinCandidates({ signal, openEvents, dependencies });
+        const decision = decideJoin({ candidates });
+        if (decision.decision === 'new') {
+          return { ...entry, candidates: [], omittedCandidates: 0 };
+        }
+        // `decideJoin` joins on its own only when acceptance is on, which the engine decides; this
+        // case still needs a judgment, so the accepted candidate is the one it is shown.
+        const shown = decision.decision === 'join' ? [decision.candidate] : decision.candidates;
+        return {
+          ...entry,
+          candidates: shown.flatMap((candidate) => toCaseCandidate({ candidate, earlier }) ?? []),
+          omittedCandidates: decision.decision === 'ask' ? decision.omitted : 0,
+        };
+      })
+    );
+  }
+
+  /** The case of one mapped detection, with the rows of its found evidence. */
+  private async readCase({
+    reader,
+    detection,
+    signal,
+    candidates,
+    omittedCandidates,
+  }: PlannedCase & { reader: EvidenceReader }): Promise<DetectionCaseData> {
+    const { case: judgeCase } =
+      candidates.length > 0
+        ? await buildCase({ kind: 'join', signal, reader, candidates, omittedCandidates })
+        : await buildCase({ kind: 'new_event', signal, reader });
+    const rows: Record<string, EvidenceRow[]> = {};
+    for (const item of judgeCase.evidence) {
+      if (item.result !== 'found') continue;
+      // The reader keeps every result of the build, so this is not a second query.
+      const read = await reader.read(item.query);
+      if (read.result === 'found') rows[item.id] = read.rows;
+    }
+
+    return {
+      source_id: detection.source_id,
+      detection_id: detection.detection_id,
+      case: judgeCase,
+      rows,
+    };
   }
 
   private async asAccount<T>({

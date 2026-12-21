@@ -9,7 +9,11 @@ import type { KibanaRequest } from '@kbn/core-http-server';
 import type { ToolHandlerContext } from '@kbn/agent-builder-server';
 import type { DependencyGraph } from '../../../common/dependency_map';
 import type { DetectionCaseBuilder } from '../../lib/judge_case/detection_case_builder';
-import { attachmentsOf, detectionCaseData } from '../../test_utils/triager_case';
+import {
+  attachmentsOf,
+  detectionBatchData,
+  detectionCaseData,
+} from '../../test_utils/triager_case';
 import { createLookupServiceTopologyTool } from './tool';
 
 const request = {} as KibanaRequest;
@@ -33,17 +37,20 @@ const graph = (overrides: Partial<DependencyGraph> = {}): DependencyGraph => ({
 
 const setup = ({
   result,
-  caseData = detectionCaseData(),
-}: { result?: DependencyGraph; caseData?: unknown } = {}) => {
+  batch = detectionBatchData(),
+}: { result?: DependencyGraph; batch?: unknown } = {}) => {
   const neighborhoodOf = jest.fn().mockResolvedValue(result ?? graph());
   const builder = { neighborhoodOf } as unknown as DetectionCaseBuilder;
   const tool = createLookupServiceTopologyTool({ getBuilder: () => builder });
-  const read = async (name: string) => {
-    const output = await tool.handler({ name }, {
-      attachments: attachmentsOf(caseData),
-      request,
-      spaceId: 'space-1',
-    } as unknown as ToolHandlerContext);
+  const read = async (name: string, detectionId?: string) => {
+    const output = await tool.handler(
+      { name, ...(detectionId ? { detection_id: detectionId } : {}) },
+      {
+        attachments: attachmentsOf(batch),
+        request,
+        spaceId: 'space-1',
+      } as unknown as ToolHandlerContext
+    );
     return 'results' in output ? output.results[0].data : undefined;
   };
   return { read, neighborhoodOf };
@@ -55,6 +62,7 @@ describe('lookup_service_topology', () => {
 
     expect(await read(' checkout ')).toEqual({
       status: 'read',
+      detection_id: 'detection-1',
       in_topology: true,
       coverage: 'complete',
       edges: [{ from: 'checkout', to: 'payment', kind: 'calls', direction: 'downstream' }],
@@ -84,9 +92,38 @@ describe('lookup_service_topology', () => {
   });
 
   it('returns no_case, without reading the map, for a conversation with no detection case', async () => {
-    const { read, neighborhoodOf } = setup({ caseData: null });
+    const { read, neighborhoodOf } = setup({ batch: null });
 
     expect(await read('checkout')).toEqual({ status: 'no_case' });
     expect(neighborhoodOf).not.toHaveBeenCalled();
+  });
+
+  describe('in a batch of several cases', () => {
+    const batch = detectionBatchData([
+      detectionCaseData({ detection_id: 'detection-1', source_id: 'source-1' }),
+      detectionCaseData({ detection_id: 'detection-2', source_id: 'source-2' }),
+    ]);
+
+    it.each([
+      ['no detection_id', undefined],
+      ['a detection_id outside the batch', 'detection-9'],
+    ])('returns no_case, without reading the map, for %s', async (_name, detectionId) => {
+      const { read, neighborhoodOf } = setup({ batch });
+
+      expect(await read('checkout', detectionId)).toEqual({ status: 'no_case' });
+      expect(neighborhoodOf).not.toHaveBeenCalled();
+    });
+
+    it('reads the map of the source of the case the detection_id names, and says which case it read', async () => {
+      const { read, neighborhoodOf } = setup({ batch });
+
+      expect(await read('checkout', 'detection-2')).toMatchObject({
+        status: 'read',
+        detection_id: 'detection-2',
+      });
+      expect(neighborhoodOf).toHaveBeenCalledWith(
+        expect.objectContaining({ sourceId: 'source-2' })
+      );
+    });
   });
 });

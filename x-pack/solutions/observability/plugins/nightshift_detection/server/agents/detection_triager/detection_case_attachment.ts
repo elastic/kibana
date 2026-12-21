@@ -14,17 +14,24 @@ import {
   NIGHTSHIFT_DETECTION_CASE_ATTACHMENT_TYPE,
   caseDetectionSchema,
 } from '../../../common/detection_case';
-import { getTriagerOutputSchema } from '../../../common/detection_triager_answer';
+import {
+  TRIAGER_ANSWER_LIMITS,
+  TRIAGER_BATCH_MAX,
+  getTriagerBatchOutputSchema,
+} from '../../../common/detection_triager_answer';
 import { getInvalidCaseOriginMessage } from '../../lib/error_messages';
 import type {
+  DetectionBatchData,
   DetectionCaseBuilder,
   DetectionCaseData,
 } from '../../lib/judge_case/detection_case_builder';
 import { EVIDENCE_MAX_ROWS } from '../../lib/judge_case/evidence_types';
 import type { JudgeCase } from '../../lib/judge_case/judge_case_types';
 
-/** The case, its evidence budget included, and the answer schema fit under it. */
-const MAX_CONTENT_LENGTH = 120_000;
+/** One case, its evidence budget included, and the answer schema fit under it. */
+const MAX_CASE_CONTENT_LENGTH = 120_000;
+/** A batch holds up to `TRIAGER_BATCH_MAX` cases, each within its own budget. */
+const MAX_CONTENT_LENGTH = MAX_CASE_CONTENT_LENGTH * TRIAGER_BATCH_MAX;
 const MAX_ID_LENGTH = 1_024;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -43,7 +50,7 @@ const isJudgeCase = (value: unknown): value is JudgeCase =>
 const detectionCaseDataSchema = lazySchema(() =>
   z.object({
     source_id: z.string().min(1).max(MAX_ID_LENGTH),
-    detection_id: z.string().min(1).max(MAX_ID_LENGTH),
+    detection_id: z.string().min(1).max(TRIAGER_ANSWER_LIMITS.event_id_max_length),
     case: z.custom<JudgeCase>(isJudgeCase, { message: 'case is not a judge case' }),
     rows: z.record(
       z.string(),
@@ -52,6 +59,18 @@ const detectionCaseDataSchema = lazySchema(() =>
         .max(EVIDENCE_MAX_ROWS)
     ),
   })
+);
+
+const caseDetectionsSchema = lazySchema(() =>
+  z.array(caseDetectionSchema).min(1).max(TRIAGER_BATCH_MAX)
+);
+
+const detectionBatchDataSchema = lazySchema(() =>
+  z
+    .object({ cases: z.array(detectionCaseDataSchema).min(1).max(TRIAGER_BATCH_MAX) })
+    .refine(({ cases }) => new Set(cases.map(({ detection_id: id }) => id)).size === cases.length, {
+      message: 'two cases share a detection_id',
+    })
 );
 
 const parseOrigin = (origin: string): unknown => {
@@ -65,24 +84,43 @@ const parseOrigin = (origin: string): unknown => {
 };
 
 /**
- * The case of the conversation's detection-case attachment, the one the triager reads. Undefined
- * when the conversation has none.
+ * The batch of the conversation's detection-case attachment: its cases, each with its own
+ * `detection_id`. Undefined when the conversation has none, or when the data is not a valid batch
+ * (too many cases, or two cases that share an id).
  */
-export const getDetectionCase = (
+export const getDetectionBatch = (
   attachments: AttachmentStateManager
-): DetectionCaseData | undefined => {
+): DetectionBatchData | undefined => {
   const attachment = attachments
     .getActive()
     .find(({ type }) => type === NIGHTSHIFT_DETECTION_CASE_ATTACHMENT_TYPE);
   if (!attachment) return undefined;
-  const parsed = detectionCaseDataSchema.safeParse(attachments.get(attachment.id)?.data.data);
+  const parsed = detectionBatchDataSchema.safeParse(attachments.get(attachment.id)?.data.data);
   return parsed.success ? parsed.data : undefined;
 };
 
 /**
- * The triager's input. A caller adds it with a detection as its `origin`; the server builds the
- * case and reads the rows of its evidence then, so the tools read rows from the attachment and
- * never run a query. Read-only: nothing in a run may change the case it is judged on.
+ * One case of the batch, for a tool call. `detectionId` names it; a batch of one needs no id, which
+ * is how a single case is read. Undefined for an id outside the batch, and for no id in a batch of
+ * several: the tools answer `no_case` and read nothing.
+ */
+export const getBatchCase = (
+  attachments: AttachmentStateManager,
+  detectionId?: string
+): DetectionCaseData | undefined => {
+  const batch = getDetectionBatch(attachments);
+  if (!batch) return undefined;
+  if (detectionId === undefined) {
+    return batch.cases.length === 1 ? batch.cases[0] : undefined;
+  }
+  return batch.cases.find(({ detection_id: id }) => id === detectionId);
+};
+
+/**
+ * The triager's input. A caller adds it with its detections as its `origin`: a JSON array of up to
+ * `TRIAGER_BATCH_MAX` detections, or one detection, which is a batch of one. The server builds
+ * each case and reads the rows of its evidence then, so the tools read rows from the attachment
+ * and never run a query. Read-only: nothing in a run may change the cases it is judged on.
  */
 export const createDetectionCaseAttachmentType = ({
   getBuilder,
@@ -91,32 +129,40 @@ export const createDetectionCaseAttachmentType = ({
   getBuilder: () => DetectionCaseBuilder;
 }): AttachmentTypeDefinition<
   typeof NIGHTSHIFT_DETECTION_CASE_ATTACHMENT_TYPE,
-  DetectionCaseData
+  DetectionBatchData
 > => ({
   id: NIGHTSHIFT_DETECTION_CASE_ATTACHMENT_TYPE,
   isReadonly: true,
   maxContentLength: MAX_CONTENT_LENGTH,
   validate: (input) => {
-    const parsed = detectionCaseDataSchema.safeParse(input);
+    const parsed = detectionBatchDataSchema.safeParse(input);
     return parsed.success
       ? { valid: true, data: parsed.data }
       : { valid: false, error: parsed.error.message };
   },
   resolve: async (origin, { request, spaceId }) => {
-    const detection = caseDetectionSchema.safeParse(parseOrigin(origin));
-    if (!detection.success) {
-      throw new Error(getInvalidCaseOriginMessage({ reason: detection.error.message }));
+    const parsedOrigin = parseOrigin(origin);
+    const detections = caseDetectionsSchema.safeParse(
+      Array.isArray(parsedOrigin) ? parsedOrigin : [parsedOrigin]
+    );
+    if (!detections.success) {
+      throw new Error(getInvalidCaseOriginMessage({ reason: detections.error.message }));
     }
-    return getBuilder().build({ request, spaceId, detection: detection.data });
+    return getBuilder().buildBatch({ request, spaceId, detections: detections.data });
   },
   format: ({ data }) => ({
     getRepresentation: () => ({
       type: 'text',
       value: [
-        'The detection case to triage, as JSON. Read the rows of a `found` evidence item with `detection_read_case_evidence`.',
-        JSON.stringify(data.case),
+        'The detection cases to triage, as JSON, each with its detection_id. Read the rows of a `found` evidence item with `detection_read_case_evidence`, passing the detection_id of its case.',
+        JSON.stringify(
+          data.cases.map(({ detection_id: detectionId, case: judgeCase }) => ({
+            detection_id: detectionId,
+            case: judgeCase,
+          }))
+        ),
         'Answer with one JSON object that matches this schema, and nothing else:',
-        JSON.stringify(getTriagerOutputSchema()),
+        JSON.stringify(getTriagerBatchOutputSchema()),
       ].join('\n\n'),
     }),
   }),

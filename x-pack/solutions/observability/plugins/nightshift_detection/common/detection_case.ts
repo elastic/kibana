@@ -10,8 +10,9 @@ import { lazySchema } from '@kbn/zod/v4';
 import type { z } from '@kbn/zod/v4';
 
 /**
- * The conversation attachment the triager reads its case from. A caller adds it by reference: the
- * attachment's `origin` is a detection, as JSON, and the server builds the case from it.
+ * The conversation attachment the triager reads its cases from. A caller adds it by reference: the
+ * attachment's `origin` is a JSON array of up to `TRIAGER_BATCH_MAX` detections, or one detection,
+ * and the server builds one case per detection.
  */
 export const NIGHTSHIFT_DETECTION_CASE_ATTACHMENT_TYPE =
   'platform.nightshift_detection_case' as const;
@@ -30,7 +31,8 @@ export type CaseDetection = z.infer<typeof caseDetectionSchema>;
  * Why a detection became no signal:
  * - `rule_not_found`: no rule-backed query of the detection's source has its rule id.
  * - `no_change_point`: the change point names no bucket (`stationary`, `non_stationary`).
- * - `query_not_countable`: the query is not filter-only, so its lines can't be read per bucket.
+ * - `query_not_countable`: the query's lines can't be compiled per bucket, usually because it is
+ *   not filter-only; `note` says why.
  * - `invalid_signal`: the mapped signal failed the signal schema; `note` says how.
  */
 export interface UnmappedDetection {

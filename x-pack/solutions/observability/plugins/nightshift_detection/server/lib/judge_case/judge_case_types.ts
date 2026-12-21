@@ -151,7 +151,7 @@ export type CaseEvidence = CaseEvidenceBase &
     | { result: 'skipped'; reason: 'case_budget' }
   );
 
-/** What the case left out, per kind; for the replay and the UI, not for the judge. */
+/** What the case left out, per kind; for diagnostics, not for the judge. */
 export interface CaseOmitted {
   candidates: number;
   members: number;
@@ -193,7 +193,7 @@ export interface JudgeCase {
   evidence: CaseEvidence[];
 }
 
-/** How the case was built, for the replay and the UI; the judge does not read it. */
+/** How the case was built, for diagnostics; the judge does not read it. */
 export interface CaseDiagnostics {
   omitted: CaseOmitted;
   skipped_evidence: CaseSkippedEvidence;

@@ -14,7 +14,8 @@ import type {
   DependencyDirection,
   DependencyEdgeKind,
 } from '../../../common/dependency_map';
-import { getDetectionCase } from '../../agents/detection_triager/detection_case_attachment';
+import { TRIAGER_ANSWER_LIMITS } from '../../../common/detection_triager_answer';
+import { getBatchCase } from '../../agents/detection_triager/detection_case_attachment';
 import { DEPENDENCY_MAP_SETTINGS } from '../../lib/dependency_map/constants';
 import type { DetectionCaseBuilder } from '../../lib/judge_case/detection_case_builder';
 
@@ -23,10 +24,15 @@ export const LOOKUP_SERVICE_TOPOLOGY_TOOL_ID = 'platform.nightshift.lookup_servi
 
 export const READ_DEPENDENCIES_MAX_NAME_LENGTH = 256;
 
-/** Takes a name seen in the rows; a name that matches nothing returns an empty result, never a throw. */
+/**
+ * Takes a name seen in the rows and the `detection_id` of the case it was seen in, whose source's
+ * map is read; a name that matches nothing returns an empty result, never a throw. A batch of one
+ * needs no `detection_id`.
+ */
 export const readDependenciesInputSchema = lazySchema(() =>
   z.object({
     name: z.string().min(1).max(READ_DEPENDENCIES_MAX_NAME_LENGTH),
+    detection_id: z.string().min(1).max(TRIAGER_ANSWER_LIMITS.event_id_max_length).optional(),
   })
 );
 
@@ -34,11 +40,14 @@ export type ReadDependenciesInput = z.infer<typeof readDependenciesInputSchema>;
 
 /**
  * Edges around a name, bounded as the dependency map's neighborhood is (5 hops, 100 edges).
- * `no_case` when the conversation has no detection case.
+ * It carries the `detection_id` of the case it was read for: `in_topology` is relative to that
+ * case's map. `no_case` when the conversation has no such case: no batch, an id outside it, or no
+ * id for a batch of several.
  */
 export type ReadDependenciesToolResult =
   | {
       status: 'read';
+      detection_id: string;
       /** Whether a service node has exactly this name; `null` when the map was not read or has none. */
       in_topology: boolean | null;
       coverage: DependencyCoverage;
@@ -56,13 +65,14 @@ const toResult = (data: ReadDependenciesToolResult) => ({
   results: [{ type: ToolResultType.other, data }],
 });
 
-const NOT_READ: ReadDependenciesToolResult = {
+const notRead = (detectionId: string): ReadDependenciesToolResult => ({
   status: 'read',
+  detection_id: detectionId,
   in_topology: null,
   coverage: 'unavailable',
   edges: [],
   omitted_edges: 0,
-};
+});
 
 export const createLookupServiceTopologyTool = ({
   getBuilder,
@@ -77,10 +87,11 @@ export const createLookupServiceTopologyTool = ({
   type: ToolType.builtin,
   description: `Look up a service or feature name in the dependency map of the signal's source.
 
-Returns whether the map holds the name (in_topology), how complete the map is (coverage) and the calls and dependencies around the name, up to ${DEPENDENCY_MAP_SETTINGS.max_graph_depth} hops and ${DEPENDENCY_MAP_SETTINGS.max_graph_edges} edges. Call it for every name you put in impact.affected.
+Returns whether the map holds the name (in_topology), how complete the map is (coverage) and the calls and dependencies around the name, up to ${DEPENDENCY_MAP_SETTINGS.max_graph_depth} hops and ${DEPENDENCY_MAP_SETTINGS.max_graph_edges} edges. Call it for the names that decide a join, the severity or the origin.
 
 Args:
-    name: A service or feature name seen in the rows.`,
+    name: A service or feature name seen in the rows.
+    detection_id: The detection_id of the case the name was seen in. Cases can come from different sources, so name the case; leave it out only when a single case is attached.`,
   tags: ['nightshift', 'detection'],
   schema: readDependenciesInputSchema,
   annotations: {
@@ -91,12 +102,12 @@ Args:
     openWorldHint: false,
   },
   excludeFromMcp: true,
-  handler: async ({ name }, { attachments, request, spaceId }) => {
-    const detectionCase = getDetectionCase(attachments);
+  handler: async ({ name, detection_id: detectionId }, { attachments, request, spaceId }) => {
+    const detectionCase = getBatchCase(attachments, detectionId);
     if (!detectionCase) return toResult({ status: 'no_case' });
 
     const service = name.trim();
-    if (service === '') return toResult(NOT_READ);
+    if (service === '') return toResult(notRead(detectionCase.detection_id));
 
     const graph = await getBuilder().neighborhoodOf({
       request,
@@ -109,6 +120,7 @@ Args:
 
     return toResult({
       status: 'read',
+      detection_id: detectionCase.detection_id,
       in_topology: inTopology,
       coverage: graph.coverage,
       edges: graph.edges.map(({ source, target, kind, direction }) => ({

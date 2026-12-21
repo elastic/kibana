@@ -20,17 +20,9 @@ export { NIGHTSHIFT_DETECTION_TRIAGER_AGENT_ID, NIGHTSHIFT_DETECTION_TRIAGER_AGE
 
 export const DETECTION_TRIAGER_AGENT_NAME = 'Nightshift Detection Triager';
 export const DETECTION_TRIAGER_AGENT_DESCRIPTION =
-  'Reads one detection signal with its candidate events and evidence, checks the evidence, ' +
-  'decides whether it joins an event, sets its severity and writes the title, summary and hypothesis.';
-
-/**
- * Stored with each answer. Bump it whenever the instructions change. They adapt the grounding and
- * hypothesis steps of the Discovery agent (significant_events, source commit `ce35fdd7fb31`).
- */
-export const DETECTION_TRIAGER_INSTRUCTIONS_VERSION = '1';
-
-/** The user message of a triager run; the case itself is the conversation's attachment. */
-export const DETECTION_TRIAGER_MESSAGE = 'Triage the attached detection case.';
+  'Reads a batch of detection signals with their candidate events and evidence, checks the evidence, ' +
+  'decides whether each joins an event or another signal of the batch, sets its severity and ' +
+  'writes the title, summary and hypothesis.';
 
 export const DETECTION_TRIAGER_TOOL_IDS = [
   DETECTION_READ_CASE_EVIDENCE_TOOL_ID,
@@ -47,9 +39,12 @@ export const detectionTriagerAgentType = {
     skill_ids: [],
     // The tool set is explicit and read-only: the generic platform tools only add noise.
     enable_elastic_capabilities: false,
-    // `enable_elastic_capabilities` does not cover these, so turn them off explicitly.
+    // `enable_elastic_capabilities` does not cover these, so set them explicitly. The cases arrive
+    // as an attachment, and a model sees an attachment's content only through `attachment_read`:
+    // with the attachment tools off it sees metadata and answers that no case was attached.
+    // The type is read-only, so no tool can change the cases.
     capabilities: {
-      attachment_tools: { enabled: false },
+      attachment_tools: { enabled: true },
       api_tools: { enabled: false },
       bash_tool: { enabled: false },
     },

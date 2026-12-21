@@ -7,9 +7,14 @@
 
 import type { KibanaRequest } from '@kbn/core/server';
 import type { AttachmentResolveContext } from '@kbn/agent-builder-server/attachments';
+import { TRIAGER_BATCH_MAX } from '../../../common/detection_triager_answer';
 import type { DetectionCaseBuilder } from '../../lib/judge_case/detection_case_builder';
-import { detectionCaseData } from '../../test_utils/triager_case';
-import { createDetectionCaseAttachmentType } from './detection_case_attachment';
+import {
+  attachmentsOf,
+  detectionBatchData,
+  detectionCaseData,
+} from '../../test_utils/triager_case';
+import { createDetectionCaseAttachmentType, getBatchCase } from './detection_case_attachment';
 
 const DETECTION = {
   '@timestamp': '2026-11-13T10:05:00.000Z',
@@ -23,44 +28,98 @@ const DETECTION = {
 };
 
 const setup = () => {
-  const build = jest.fn().mockResolvedValue(detectionCaseData());
+  const buildBatch = jest.fn().mockResolvedValue(detectionBatchData());
   const attachmentType = createDetectionCaseAttachmentType({
-    getBuilder: () => ({ build }) as unknown as DetectionCaseBuilder,
+    getBuilder: () => ({ buildBatch }) as unknown as DetectionCaseBuilder,
   });
   const request = {} as KibanaRequest;
   const resolve = (origin: string) =>
     attachmentType.resolve?.(origin, { request, spaceId: 'space-1' } as AttachmentResolveContext);
-  return { attachmentType, build, request, resolve };
+  return { attachmentType, buildBatch, request, resolve };
 };
 
 describe('detection case attachment', () => {
-  it("builds the case from the detection in the origin, as the caller, in the caller's space", async () => {
-    const { build, request, resolve } = setup();
+  it("builds the batch from the detections in the origin, as the caller, in the caller's space", async () => {
+    const { buildBatch, request, resolve } = setup();
 
-    expect(await resolve(JSON.stringify(DETECTION))).toEqual(detectionCaseData());
-    expect(build).toHaveBeenCalledWith({
+    expect(
+      await resolve(JSON.stringify([DETECTION, { ...DETECTION, detection_id: 'detection-2' }]))
+    ).toEqual(detectionBatchData());
+    expect(buildBatch).toHaveBeenCalledWith({
       request,
       spaceId: 'space-1',
-      detection: expect.objectContaining({ detection_id: 'detection-1' }),
+      detections: [
+        expect.objectContaining({ detection_id: 'detection-1' }),
+        expect.objectContaining({ detection_id: 'detection-2' }),
+      ],
     });
+  });
+
+  it('takes one detection as a batch of one', async () => {
+    const { buildBatch, resolve } = setup();
+
+    await resolve(JSON.stringify(DETECTION));
+
+    expect(buildBatch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        detections: [expect.objectContaining({ detection_id: 'detection-1' })],
+      })
+    );
   });
 
   it.each([
     ['an origin that is not JSON', 'detection-1'],
     ['an origin that is not a detection', JSON.stringify({ detection_id: 'detection-1' })],
+    ['an origin with no detection', JSON.stringify([])],
+    [
+      `an origin with more than ${TRIAGER_BATCH_MAX} detections`,
+      JSON.stringify(
+        Array.from({ length: TRIAGER_BATCH_MAX + 1 }, (_, index) => ({
+          ...DETECTION,
+          detection_id: `detection-${index}`,
+        }))
+      ),
+    ],
   ])('refuses %s without building a case', async (_name, origin) => {
-    const { build, resolve } = setup();
+    const { buildBatch, resolve } = setup();
 
     await expect(resolve(origin)).rejects.toThrow(/origin/i);
-    expect(build).not.toHaveBeenCalled();
+    expect(buildBatch).not.toHaveBeenCalled();
   });
 
-  it('accepts a built case and refuses data that is not one', async () => {
+  it('accepts a built batch and refuses data that is not one, or that repeats a detection_id', async () => {
     const { attachmentType } = setup();
 
-    expect(await attachmentType.validate(detectionCaseData())).toMatchObject({ valid: true });
+    expect(await attachmentType.validate(detectionBatchData())).toMatchObject({ valid: true });
     expect(
-      await attachmentType.validate(detectionCaseData({ case: { kind: 'new_event' } as never }))
+      await attachmentType.validate(
+        detectionBatchData([detectionCaseData({ case: { kind: 'new_event' } as never })])
+      )
     ).toMatchObject({ valid: false });
+    expect(
+      await attachmentType.validate(detectionBatchData([detectionCaseData(), detectionCaseData()]))
+    ).toMatchObject({ valid: false });
+  });
+});
+
+describe('getBatchCase', () => {
+  const batch = detectionBatchData([
+    detectionCaseData({ detection_id: 'detection-1' }),
+    detectionCaseData({ detection_id: 'detection-2' }),
+  ]);
+
+  it('finds the case the detection_id names', () => {
+    expect(getBatchCase(attachmentsOf(batch), 'detection-2')?.detection_id).toBe('detection-2');
+  });
+
+  it('needs no detection_id for a batch of one', () => {
+    expect(getBatchCase(attachmentsOf(detectionBatchData()))?.detection_id).toBe('detection-1');
+  });
+
+  it.each([
+    ['no detection_id in a batch of several', undefined],
+    ['a detection_id outside the batch', 'detection-9'],
+  ])('finds nothing for %s', (_name, detectionId) => {
+    expect(getBatchCase(attachmentsOf(batch), detectionId)).toBeUndefined();
   });
 });

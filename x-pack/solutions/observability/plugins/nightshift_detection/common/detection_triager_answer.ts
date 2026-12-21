@@ -6,14 +6,15 @@
  */
 
 import dedent from 'dedent';
-import type { RoundModelUsageStats } from '@kbn/agent-builder-common';
 import { z, lazySchema } from '@kbn/zod/v4';
 import {
   ASSESSMENT_NOTE_ROLE_RULE,
   NO_RAW_SENSITIVE_VALUES_RULE,
+  SEVERITY_OPTIONS,
   SUMMARY_ROLE_RULE,
   SYMPTOM_HYPOTHESIS_ROLE_RULE,
 } from '@kbn/significant-events-schema';
+import type { Severity } from '@kbn/significant-events-schema';
 
 /** The most each bounded part of the triager's answer may hold; the schema rejects more. */
 export const TRIAGER_ANSWER_LIMITS = {
@@ -35,17 +36,14 @@ export const TRIAGER_ANSWER_LIMITS = {
 
 export const TRIAGER_VERDICTS = ['confirms', 'refutes', 'off_topic', 'inconclusive'] as const;
 
-export const TRIAGER_SEVERITIES = ['low', 'medium', 'high', 'critical'] as const;
+/**
+ * The severities of a significant event, least severe first so the model reads them as a scale.
+ * Taken from `SEVERITY_OPTIONS` (most severe first), so the triager cannot answer a severity an
+ * event has no use for.
+ */
+export const TRIAGER_SEVERITIES: readonly Severity[] = [...SEVERITY_OPTIONS].reverse();
 
 export const IMPACT_ROLES = ['origin', 'affected', 'unknown'] as const;
-
-/**
- * The severity the triager starts from. The triager decides the final severity, up or down, with
- * one limit (invariant 6 of the plan owns the rule): a severity below the floor, or `critical`,
- * must cite a row in `severity_row_refs` that `detection_read_case_evidence` returned for this case. Without one,
- * validation corrects a lowering to the floor and `critical` to `high`, and returns the correction.
- */
-export const TRIAGER_SEVERITY_FLOOR = 'medium' as const;
 
 /**
  * A row the triager cites: `E<n>#<index>`, the index 1-based, as `detection_read_case_evidence` returned it. The
@@ -104,13 +102,21 @@ export const TRIAGER_FIELD_CONTRACTS = dedent`
 `;
 
 const triagerVerdictSchema = lazySchema(() =>
-  z.object({
-    evidence_id: evidenceIdSchema,
-    verdict: z.enum(TRIAGER_VERDICTS),
-    note: textSchema.describe('Follows the verdict note contract in the instructions.'),
-    /** The rows the verdict rests on. A `refutes` must cite at least one. */
-    row_refs: rowRefsSchema.optional(),
-  })
+  z
+    .object({
+      evidence_id: evidenceIdSchema,
+      verdict: z.enum(TRIAGER_VERDICTS),
+      note: textSchema.describe('Follows the verdict note contract in the instructions.'),
+      /** The rows the verdict rests on. A `refutes` must cite at least one. */
+      row_refs: rowRefsSchema.optional(),
+    })
+    .refine(
+      ({ verdict, row_refs: rowRefs }) => verdict !== 'refutes' || (rowRefs?.length ?? 0) > 0,
+      {
+        message: 'a refutes verdict cites at least one row',
+        path: ['row_refs'],
+      }
+    )
 );
 
 const triagerImpactSchema = lazySchema(() =>
@@ -121,7 +127,7 @@ const triagerImpactSchema = lazySchema(() =>
           name: z.string().min(1).max(256),
           kind: z.string().max(64),
           role: z.enum(IMPACT_ROLES),
-          /** Written by code from the dependency map; a value the triager writes is overwritten. */
+          /** Copied from the case's `lookup_service_topology` result; absent when the name was not looked up. */
           in_topology: z.boolean().nullable().optional(),
           evidence_ids: evidenceIdsSchema,
         })
@@ -129,11 +135,15 @@ const triagerImpactSchema = lazySchema(() =>
       .max(TRIAGER_ANSWER_LIMITS.max_affected),
     reach: z
       .object({
-        // Counts; validation also checks that numerator <= denominator.
+        // Counts; the numerator is at most the denominator.
         numerator: z.number().int().min(0),
         denominator: z.number().int().min(0),
         unit: z.string().max(64),
         evidence_ids: evidenceIdsSchema,
+      })
+      .refine(({ numerator, denominator }) => numerator <= denominator, {
+        message: 'reach numerator is at most its denominator',
+        path: ['numerator'],
       })
       .optional(),
     gaps: z
@@ -176,40 +186,31 @@ export const triagerAnswerSchema = lazySchema(() =>
 );
 
 export type TriagerAnswer = z.infer<typeof triagerAnswerSchema>;
-export type TriagerVerdict = z.infer<typeof triagerVerdictSchema>;
-export type TriagerSeverity = (typeof TRIAGER_SEVERITIES)[number];
-export type TriagerVerdictValue = (typeof TRIAGER_VERDICTS)[number];
-
-/** What the model calls of triager runs cost, summed from Agent Builder's round usage. */
-export type TriagerModelUsage = Required<
-  Pick<RoundModelUsageStats, 'llm_calls' | 'input_tokens' | 'output_tokens' | 'cached_input_tokens'>
->;
-
-/** The JSON schema handed to Agent Builder as the run's `outputSchema`. */
-export const getTriagerOutputSchema = (): Record<string, unknown> =>
-  z.toJSONSchema(triagerAnswerSchema);
 
 /**
- * Why validation changed an answer; closed so the activity log can list corrections without
- * parsing text. A citation of something the case or the tools never held (an unknown evidence id,
- * candidate or row ref) is not a correction: the answer is `invalid`.
+ * The most cases one batch run takes. Provisional: plan task 4 sets it to the smaller of this and
+ * what a real batch fits in the attachment and the run timeout.
  */
-export const VALIDATION_CORRECTION_CODES = [
-  'verdict_without_rows',
-  'verdict_missing',
-  'unsupported_refutation',
-  'unsupported_lowering',
-  'unsupported_critical',
-  'in_topology_overwritten',
-  'join_on_refuted_signal',
-] as const;
+export const TRIAGER_BATCH_MAX = 10 as const;
 
-export type ValidationCorrectionCode = (typeof VALIDATION_CORRECTION_CODES)[number];
+/**
+ * What the triager answers for one case of a batch: the single-case answer, keyed by the case it
+ * answers. Its `join_event_id` names one of that case's candidates, which in a batch are the
+ * earlier cases it was scored against: the candidate's event id is that case's `detection_id`.
+ */
+export const triagerBatchAnswerSchema = lazySchema(() =>
+  triagerAnswerSchema.extend({
+    detection_id: z.string().min(1).max(TRIAGER_ANSWER_LIMITS.event_id_max_length),
+  })
+);
 
-/** One change validation made to an answer, returned next to it. */
-export interface ValidationCorrection {
-  code: ValidationCorrectionCode;
-  /** Where in the answer, such as `verdicts[2]` or `severity`. */
-  path: string;
-  message: string;
-}
+/** What the model is asked for on a batch: one answer per case. */
+export const triagerBatchOutputSchema = lazySchema(() =>
+  z.object({
+    answers: z.array(triagerBatchAnswerSchema).min(1).max(TRIAGER_BATCH_MAX),
+  })
+);
+
+/** The JSON schema handed to Agent Builder as a batch run's `outputSchema`. */
+export const getTriagerBatchOutputSchema = (): Record<string, unknown> =>
+  z.toJSONSchema(triagerBatchOutputSchema);

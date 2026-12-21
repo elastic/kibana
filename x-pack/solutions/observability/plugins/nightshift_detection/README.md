@@ -35,21 +35,27 @@ Server code is grouped by what it does, so a new feature adds a folder instead o
 
 ## Detection triager
 
-The Nightshift Detection Triager (`nightshift.detection-triager`) reads one detection case and
-answers it: a verdict per evidence item, whether the signal joins a candidate event, the severity,
-and the title, summary, hypothesis, confidence and impact. It is registered at setup and installed
+The Nightshift Detection Triager (`nightshift.detection-triager`) reads a batch of one to ten
+detection cases and answers each: a verdict per evidence item, whether the signal joins a candidate
+event or another case of the batch, the severity, and the title, summary, hypothesis, confidence and
+impact. It is registered at setup and installed
 in the default space at start, only when the plugin is enabled (`xpack.nightshiftDetection.enabled`),
-so it never exists by default. An install does not overwrite a user's edits to the profile.
+so it never exists by default. Agent Builder is an optional dependency: without it the engine runs
+and the triager, its attachment type and its tools are not registered. An install does not
+overwrite a user's edits to the profile.
 
 It is a plain Agent Builder agent: its input is a `platform.nightshift_detection_case` attachment
-on the conversation, and its answer is one JSON object that matches
-`common/detection_triager_answer.ts`. It writes nothing.
+on the conversation, and its answer is one JSON object, `{ "answers": [...] }`, with one element per
+case, each keyed by its `detection_id` and matching `common/detection_triager_answer.ts`. It writes
+nothing.
 
 ### The detection case attachment
 
-A caller attaches a detection by reference: the attachment's `origin` is a significant-events
-detection as stored in `.significant_events-detections`, the input Discovery reads, as JSON. The
-attachment type builds the case when the message is sent:
+A caller attaches detections by reference: the attachment's `origin` is a JSON array of up to
+`TRIAGER_BATCH_MAX` (10) significant-events detections as stored in
+`.significant_events-detections`, the input Discovery reads, or one detection (a batch of one). The
+attachment type sorts them oldest first, rejects an empty batch, more than the cap or a repeated
+`detection_id`, and builds each case when the message is sent:
 
 - The caller needs the Nightshift manage privilege in the space, and the space must
   be set up with its detection service account.
@@ -60,7 +66,8 @@ attachment type builds the case when the message is sent:
 - Knowledge indicators and the dependency map are read as the space's detection service account,
   as the engine reads them. Evidence queries run as the caller, so a case never holds rows the
   caller can't read.
-- The case is a `new_event` case: outside the engine there are no open events to join.
+- Outside the engine there are no stored events to join: a case can only join an earlier case of
+  the same batch (see below), and the earliest case is a `new_event` case.
 - The rows of every `found` evidence item are read then and kept on the attachment, so the tools
   never run an evidence query.
 
@@ -69,32 +76,39 @@ POST /api/agent_builder/converse
 {
   "agent_id": "nightshift.detection-triager",
   "connector_id": "my-connector",
-  "input": "Triage the attached detection case.",
-  "attachments": [{ "type": "platform.nightshift_detection_case", "origin": "<detection as JSON>" }]
+  "input": "Triage the attached detection cases.",
+  "attachments": [{ "type": "platform.nightshift_detection_case", "origin": "<detections as a JSON array>" }]
 }
 ```
 
-nightshift-evals sends each detection this way, maps the answer to an event and scores it with the
+nightshift-evals sends the detections this way, maps the answers to events and scores them with the
 evaluators Discovery uses, so the two are compared on the same detections.
 
-### Tools and validation
+### Tools and joins
 
-The two tools are read-only and read the conversation's case:
+The two tools are read-only and read the conversation's cases. Both take the `detection_id` of the
+case and put it in their result, because evidence ids (`E1`) repeat across cases:
 
 - `platform.nightshift.detection_read_case_evidence`: the rows of a `found` evidence item, each with a `row_ref` such as `E1#3`.
 - `platform.nightshift.lookup_service_topology`: what the dependency map links to a name, and whether the name is in the topology. It runs as the detection service account, under the same privilege check as the case.
 
-`createDetectionTriagerRunner` runs the agent for the engine: an unstored conversation with the
-case attached and the answer schema as structured output. It validates the answer
-(`validate_answer.ts`) against the case and the tool results of the run: a citation of an evidence
-id, candidate or row the run never returned makes the answer `invalid`; a refutation that cites no
-row of its own evidence item, a verdict on evidence without rows, and a severity below `medium` or
-`critical` with no cited row are corrected, and each correction is returned with the answer.
-`in_topology` is written by code from the lookups, never by the model. Nothing in the engine calls
-the runner yet. A `/converse` caller gets the answer as the reply's JSON, without this validation.
+Batch cases join each other through the engine's join scoring. The builder maps every detection to
+its signal, orders them by signal time, and scores each signal against the earlier ones as open
+events of one member (`scoreJoinCandidates`, then `decideJoin`, the same code the engine uses). A
+signal with candidates is a `join` case: it carries the best few, with `relation`, `via` and
+`minutes_apart`, and `omitted_candidates` for the rest. A candidate's `event.id` is the earlier
+case's `detection_id`, and the triager picks one with `join_event_id` after reading both sides'
+rows, or none. The earliest signal has no candidates and is a `new_event` case. Candidates only
+point backwards, so a join cannot loop or name itself.
+
+Nothing in the engine calls the triager yet. A `/converse` caller gets the answers as the reply's
+JSON, unvalidated: checking the answers against the rows the run read, and storing them, come with
+the engine's caller.
+
+The cap of 10 cases per batch is provisional until a full batch is measured against the
+120,000-character limit per case.
 
 The instructions are `server/agents/detection_triager/instructions/detection_triager.md.text`.
-Bump `DETECTION_TRIAGER_INSTRUCTIONS_VERSION` when they change: it is stored with each answer.
 
 ## Managed workflows
 
@@ -199,7 +213,7 @@ privilege runs the setup, and the server only binds the space to the account it 
 
 Like the rest of Nightshift, the engine writes in the default space only, unless the
 `nightshift.multiSpace.enabled` feature flag is on. Elsewhere `_enable`, `_tick` and `_reconcile`
-answer 400; the reads (and `_judge_case_replay`, which writes nothing) stay open in every space.
+answer 400; the reads stay open in every space.
 
 `POST /internal/nightshift/detection/service_account/_enable` with `{ "serviceAccountId": "<id>" }`
 binds the space to an existing account. Calling it again with the same id changes nothing; another

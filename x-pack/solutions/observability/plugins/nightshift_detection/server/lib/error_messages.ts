@@ -214,6 +214,12 @@ export const getInvalidCaseOriginMessage = ({ reason }: { reason: string }) =>
     values: { reason },
   });
 
+export const getInvalidBatchMessage = ({ reason }: { reason: string }) =>
+  i18n.translate('xpack.nightshiftDetection.invalidBatch', {
+    defaultMessage: 'A batch of detection cases is rejected before any model call: {reason}',
+    values: { reason },
+  });
+
 export const getDetectionNotMappedMessage = ({
   detectionId,
   reason,

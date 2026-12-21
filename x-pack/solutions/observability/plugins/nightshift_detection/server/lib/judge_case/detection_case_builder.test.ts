@@ -6,8 +6,12 @@
  */
 
 import { coreMock, httpServerMock } from '@kbn/core/server/mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import type { Feature, QueryLink } from '@kbn/significant-events-schema';
+import type { DependencyEdge } from '../../../common/dependency_map';
 import type { CaseDetection } from '../../../common/detection_case';
+import { TRIAGER_BATCH_MAX } from '../../../common/detection_triager_answer';
+import { DependencyMap } from '../dependency_map/tokens';
 import type { AccountScope } from '../engine/account_scope';
 import { KnowledgeIndicators } from '../engine/tokens';
 import type { DetectionAccountService } from '../service_account/detection_account';
@@ -50,6 +54,35 @@ const CHECKOUT_SERVICE = {
   properties: { name: 'checkout' },
 } as unknown as Feature;
 
+const PAYMENT_KNOWLEDGE_INDICATOR = {
+  source_id: 'source-1',
+  rule_backed: true,
+  rule_id: 'rule-2',
+  query: {
+    id: 'payment-errors',
+    title: 'Payment errors',
+    description: 'Payment logged an error',
+    type: 'match',
+    features: [{ id: 'payment' }],
+    esql: { query: 'FROM logs-* | WHERE service.name == "payment"' },
+  },
+} as unknown as QueryLink;
+
+const PAYMENT_SERVICE = {
+  ...CHECKOUT_SERVICE,
+  id: 'payment',
+  title: 'Payment',
+  properties: { name: 'payment' },
+} as unknown as Feature;
+
+const CHECKOUT_CALLS_PAYMENT: DependencyEdge = {
+  source: 'checkout',
+  target: 'payment',
+  kind: 'ki',
+  corroborated: false,
+  observed_at: Date.parse('2026-11-13T10:00:00.000Z'),
+};
+
 const detection = (overrides: Partial<CaseDetection> = {}): CaseDetection => ({
   '@timestamp': '2026-11-13T10:05:00.000Z',
   detection_id: 'detection-1',
@@ -62,7 +95,10 @@ const detection = (overrides: Partial<CaseDetection> = {}): CaseDetection => ({
   ...overrides,
 });
 
-const setup = ({ canManage = true }: { canManage?: boolean } = {}) => {
+const setup = ({
+  canManage = true,
+  edges = [],
+}: { canManage?: boolean; edges?: DependencyEdge[] } = {}) => {
   const core = coreMock.createStart();
   const request = httpServerMock.createKibanaRequest();
   const asDetectionEngineAccount = jest.fn(({ fn }) => fn(request));
@@ -72,15 +108,27 @@ const setup = ({ canManage = true }: { canManage?: boolean } = {}) => {
     asDetectionEngineAccount,
   } as unknown as DetectionAccountService;
   const knowledge = {
-    listQueries: jest.fn().mockResolvedValue([KNOWLEDGE_INDICATOR]),
-    listFeatures: jest.fn().mockResolvedValue([CHECKOUT_SERVICE]),
+    listQueries: jest.fn().mockResolvedValue([KNOWLEDGE_INDICATOR, PAYMENT_KNOWLEDGE_INDICATOR]),
+    listFeatures: jest.fn().mockResolvedValue([CHECKOUT_SERVICE, PAYMENT_SERVICE]),
   };
+  const dependencyMap = {
+    edgesOf: jest.fn().mockResolvedValue({ edges, coverage: 'complete', in_topology: true }),
+    neighborhoodOf: jest.fn(),
+  };
+  const tokens = new Map<unknown, unknown>([
+    [KnowledgeIndicators, knowledge],
+    [DependencyMap, dependencyMap],
+  ]);
   const accountScope = {
-    run: jest.fn(({ fn }) =>
-      fn({ get: (token: unknown) => (token === KnowledgeIndicators ? knowledge : undefined) })
-    ),
+    run: jest.fn(({ fn }) => fn({ get: (token: unknown) => tokens.get(token) })),
   } as unknown as AccountScope;
-  const builder = new DetectionCaseBuilder(account, accountScope, core.elasticsearch, undefined);
+  const builder = new DetectionCaseBuilder(
+    account,
+    accountScope,
+    core.elasticsearch,
+    undefined,
+    loggingSystemMock.createLogger()
+  );
   const callerClient = core.elasticsearch.client.asScoped(request).asCurrentUser;
   return { builder, request, callerClient, asDetectionEngineAccount };
 };
@@ -94,7 +142,9 @@ describe('DetectionCaseBuilder', () => {
   it("builds the detection's case with the rows of its found evidence, queried as the caller", async () => {
     const { builder, request, callerClient } = setup();
 
-    const data = await builder.build({ request, spaceId: 'default', detection: detection() });
+    const {
+      cases: [data],
+    } = await builder.buildBatch({ request, spaceId: 'default', detections: [detection()] });
 
     expect(data).toMatchObject({ source_id: 'source-1', detection_id: 'detection-1' });
     expect(data.case.kind).toBe('new_event');
@@ -108,7 +158,7 @@ describe('DetectionCaseBuilder', () => {
     const { builder, request, asDetectionEngineAccount } = setup({ canManage: false });
 
     await expect(
-      builder.build({ request, spaceId: 'default', detection: detection() })
+      builder.buildBatch({ request, spaceId: 'default', detections: [detection()] })
     ).rejects.toMatchObject({ statusCode: 403 });
     await expect(
       builder.neighborhoodOf({
@@ -127,12 +177,102 @@ describe('DetectionCaseBuilder', () => {
     const { builder, request } = setup();
 
     await expect(
-      builder.build({
+      builder.buildBatch({
         request,
         spaceId: 'default',
-        detection: detection({ rule_uuid: 'unknown-rule' }),
+        detections: [detection({ rule_uuid: 'unknown-rule' })],
       })
     ).rejects.toMatchObject({ statusCode: 400 });
     expect(runEvidenceMock).not.toHaveBeenCalled();
+  });
+
+  describe('buildBatch', () => {
+    const checkoutAt = (id: string, changePointAt: string) =>
+      detection({ detection_id: id, change_point_at: changePointAt });
+    const paymentAt = (id: string, changePointAt: string) =>
+      detection({ detection_id: id, rule_uuid: 'rule-2', change_point_at: changePointAt });
+
+    it('builds one case per detection, oldest signal first, whatever order they came in', async () => {
+      const { builder, request } = setup();
+
+      const batch = await builder.buildBatch({
+        request,
+        spaceId: 'default',
+        detections: [
+          checkoutAt('late', '2026-11-13T10:09:00.000Z'),
+          paymentAt('early', '2026-11-13T10:01:00.000Z'),
+          paymentAt('middle', '2026-11-13T10:05:00.000Z'),
+        ],
+      });
+
+      expect(batch.cases.map(({ detection_id: id }) => id)).toEqual(['early', 'middle', 'late']);
+    });
+
+    it('offers a signal no candidate when nothing relates it to an earlier signal', async () => {
+      const { builder, request } = setup();
+
+      const batch = await builder.buildBatch({
+        request,
+        spaceId: 'default',
+        detections: [
+          checkoutAt('checkout', '2026-11-13T10:01:00.000Z'),
+          paymentAt('payment', '2026-11-13T10:05:00.000Z'),
+        ],
+      });
+
+      expect(batch.cases.map(({ case: { kind } }) => kind)).toEqual(['new_event', 'new_event']);
+    });
+
+    it('turns an earlier signal the join scoring relates into a candidate event, by detection id', async () => {
+      const { builder, request } = setup({ edges: [CHECKOUT_CALLS_PAYMENT] });
+
+      const batch = await builder.buildBatch({
+        request,
+        spaceId: 'default',
+        detections: [
+          paymentAt('payment', '2026-11-13T10:05:00.000Z'),
+          checkoutAt('checkout', '2026-11-13T10:01:00.000Z'),
+        ],
+      });
+
+      const [first, second] = batch.cases;
+      expect(first.detection_id).toBe('checkout');
+      expect(first.case.kind).toBe('new_event');
+      expect(second.case.kind).toBe('join');
+      expect(second.case.candidates).toEqual([
+        expect.objectContaining({
+          relation: 'ki_edge',
+          event: expect.objectContaining({
+            id: 'checkout',
+            title: 'Checkout errors',
+            status: 'open',
+            members: [expect.objectContaining({ title: 'Checkout errors', evidence_id: 'E2' })],
+          }),
+        }),
+      ]);
+      expect(second.case.evidence.map(({ id }) => id)).toEqual(['E1', 'E2']);
+      expect(second.rows.E2).toEqual([{ message: 'boom' }]);
+      // The join case's E2 is the checkout case's E1 query, read once for the batch.
+      expect(runEvidenceMock).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([
+      ['no detection', []],
+      [
+        `more than ${TRIAGER_BATCH_MAX} detections`,
+        Array.from({ length: TRIAGER_BATCH_MAX + 1 }, (_, index) =>
+          detection({ detection_id: `detection-${index}` })
+        ),
+      ],
+      ['a detection twice', [detection(), detection()]],
+    ])('refuses %s before it reads anything', async (_name, detections) => {
+      const { builder, request, asDetectionEngineAccount } = setup();
+
+      await expect(
+        builder.buildBatch({ request, spaceId: 'default', detections })
+      ).rejects.toMatchObject({ statusCode: 400 });
+      expect(asDetectionEngineAccount).not.toHaveBeenCalled();
+      expect(runEvidenceMock).not.toHaveBeenCalled();
+    });
   });
 });
