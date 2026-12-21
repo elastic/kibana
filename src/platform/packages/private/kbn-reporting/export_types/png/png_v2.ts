@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import Boom from '@hapi/boom';
 import apm from 'elastic-apm-node';
 import { withActiveSpan } from '@kbn/tracing-utils';
 import type { Observable } from 'rxjs';
@@ -22,7 +23,7 @@ import {
   REPORTING_REDIRECT_LOCATOR_STORE_KEY,
   RenderServiceSaturatedError,
 } from '@kbn/reporting-common';
-import type { TaskRunResult } from '@kbn/reporting-common/types';
+import type { LocatorParams, TaskRunResult } from '@kbn/reporting-common/types';
 import type { JobParamsPNGV2, TaskPayloadPNGV2 } from '@kbn/reporting-export-types-png-common';
 import { PNG_JOB_TYPE_V2, PNG_REPORT_TYPE_V2 } from '@kbn/reporting-export-types-png-common';
 import type { RunTaskOpts } from '@kbn/reporting-server';
@@ -34,6 +35,31 @@ import {
 
 /** Capture size for jobs created without layout dimensions, matching the default browser viewport. */
 export const DEFAULT_PNG_DIMENSIONS = { width: 1950, height: 1200 } as const;
+
+/**
+ * PNG v2 takes one locator, but API callers often send a one-item array, as PDF v2 takes. Without
+ * this the array reaches the reporting redirect, which never opens the page, and every render
+ * waits out its timeout. Anything else that is not a locator with an id and params is rejected.
+ */
+export const toSingleLocatorParams = (
+  locatorParams: LocatorParams | LocatorParams[] | undefined
+): LocatorParams => {
+  const locator =
+    Array.isArray(locatorParams) && locatorParams.length === 1 ? locatorParams[0] : locatorParams;
+  if (
+    !locator ||
+    Array.isArray(locator) ||
+    typeof locator !== 'object' ||
+    typeof locator.id !== 'string' ||
+    !locator.params ||
+    typeof locator.params !== 'object'
+  ) {
+    throw Boom.badRequest(
+      'Invalid Job params: locatorParams must be a single locator with an id and params'
+    );
+  }
+  return locator;
+};
 
 export class PngExportType extends ExportType<JobParamsPNGV2, TaskPayloadPNGV2> {
   id = PNG_REPORT_TYPE_V2;
@@ -59,10 +85,9 @@ export class PngExportType extends ExportType<JobParamsPNGV2, TaskPayloadPNGV2> 
    * @returns jobParams
    */
   public createJob = async ({ locatorParams, ...jobParams }: JobParamsPNGV2) => {
-    // FIXME: validate that locatorParams exists, and contains an ID field and params object
     return {
       ...jobParams,
-      locatorParams: [locatorParams],
+      locatorParams: [toSingleLocatorParams(locatorParams)],
       isDeprecated: false,
       browserTimezone: jobParams.browserTimezone,
       forceNow: new Date().toISOString(),
