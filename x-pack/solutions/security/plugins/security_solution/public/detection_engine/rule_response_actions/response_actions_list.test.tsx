@@ -11,6 +11,9 @@ import type { FormHook } from '@kbn/es-ui-shared-plugin/static/forms/hook_form_l
 import { Form, UseArray, useForm } from '@kbn/es-ui-shared-plugin/static/forms/hook_form_lib';
 import { TestProviders } from '../../common/mock';
 import { ResponseActionsList } from './response_actions_list';
+import { useUserPrivileges } from '../../common/components/user_privileges';
+import { getUserPrivilegesMockDefaultValue } from '../../common/components/user_privileges/__mocks__';
+import { getEndpointPrivilegesInitialStateMock } from '../../common/components/user_privileges/endpoint/mocks';
 
 // Osquery card bodies that were (re)mounted, to detect remounts of the cards that should survive
 const mockMountedOsqueryBodies: string[] = [];
@@ -88,7 +91,7 @@ const killProcess = {
   },
 };
 
-describe('ResponseActionsList: removing a card keeps the data of the cards below it', () => {
+describe('ResponseActionsList: removing a card', () => {
   let form: FormHook;
 
   const renderCards = (responseActions?: object[]) => {
@@ -231,6 +234,60 @@ describe('ResponseActionsList: removing a card keeps the data of the cards below
       await removeCard(1);
 
       expect(form.getFormData().responseActions).toEqual([isolate, killProcess]);
+    });
+  });
+
+  describe('permissions of the surviving card', () => {
+    beforeEach(() => {
+      (useUserPrivileges as jest.Mock).mockImplementation(() =>
+        getUserPrivilegesMockDefaultValue({
+          endpointPrivileges: getEndpointPrivilegesInitialStateMock({
+            canIsolateHost: false,
+            canKillProcess: true,
+          }),
+        })
+      );
+    });
+
+    afterEach(() => {
+      (useUserPrivileges as jest.Mock).mockImplementation(getUserPrivilegesMockDefaultValue);
+    });
+
+    it('never enables the delete button of a restricted card when a permitted card above it is removed', async () => {
+      renderCards();
+      await addDefendCard(0, 'kill-process');
+      await addDefendCard(1, 'isolate');
+      expect(screen.getAllByTestId('remove-response-action')[1]).toBeDisabled();
+
+      // Records every time the button goes from disabled to enabled, even if it is reverted in the
+      // same act. A removed `disabled` attribute has an old value, a newly set one does not.
+      let enabledCommits = 0;
+      const record = (records: MutationRecord[]) =>
+        records.forEach(({ target, oldValue }) => {
+          const isDeleteButton =
+            (target as HTMLElement).dataset.testSubj === 'remove-response-action';
+          if (isDeleteButton && oldValue !== null) {
+            enabledCommits++;
+          }
+        });
+      const observer = new MutationObserver(record);
+      observer.observe(document.body, {
+        subtree: true,
+        attributes: true,
+        attributeOldValue: true,
+        attributeFilter: ['disabled'],
+      });
+
+      try {
+        await removeCard(0);
+        // disconnect() drops records that were not delivered yet
+        record(observer.takeRecords());
+      } finally {
+        observer.disconnect();
+      }
+
+      expect(screen.getByTestId('remove-response-action')).toBeDisabled();
+      expect(enabledCommits).toBe(0);
     });
   });
 });

@@ -12,6 +12,7 @@ import { UseField, useFormData } from '@kbn/es-ui-shared-plugin/static/forms/hoo
 import { SuperSelectField } from '@kbn/es-ui-shared-plugin/static/forms/components';
 import { fieldValidators } from '@kbn/es-ui-shared-plugin/static/forms/helpers';
 import { FormattedMessage } from '@kbn/i18n-react';
+import type { EuiSuperSelectOption } from '@elastic/eui';
 import { EuiLink } from '@elastic/eui';
 import { useIsExperimentalFeatureEnabled } from '../../../common/hooks/use_experimental_features';
 import { getRbacControl } from '../../../../common/endpoint/service/response_actions/utils';
@@ -19,22 +20,55 @@ import { useKibana } from '../../../common/lib/kibana';
 import { CHOOSE_FROM_THE_LIST, LEARN_MORE } from './translations';
 import { EndpointActionText } from './utils';
 import { useUserPrivileges } from '../../../common/components/user_privileges';
+import { useCheckEndpointPermissions } from './check_permissions';
+import type { FieldHook } from '../../../shared_imports';
 import {
   ENABLED_AUTOMATED_RESPONSE_ACTION_COMMANDS,
   RESPONSE_ACTION_API_COMMAND_TO_CONSOLE_COMMAND_MAP,
 } from '../../../../common/endpoint/service/response_actions/constants';
 
+export interface ActionTypeFieldRenderProps {
+  command: string;
+  /** Whether the user lacks the privileges for the selected command */
+  editDisabled: boolean;
+  /** The command select, for the caller to place */
+  select: React.ReactNode;
+}
+
 interface ActionTypeFieldProps {
   basePath: string;
-  disabled: boolean;
   readDefaultValueOnForm: boolean;
-  /** Renders content for the selected command, taken from the field state since the form data lags path shifts. */
-  children?: (command: string) => React.ReactNode;
+  /** Renders content for the selected command and its permissions, taken from the field state since the form data lags path shifts. */
+  children: (props: ActionTypeFieldRenderProps) => React.ReactNode;
 }
+
+interface ActionTypeFieldBodyProps {
+  field: FieldHook;
+  fieldOptions: Array<EuiSuperSelectOption<string>>;
+  children: ActionTypeFieldProps['children'];
+}
+
+const ActionTypeFieldBody = ({ field, fieldOptions, children }: ActionTypeFieldBodyProps) => {
+  const command = typeof field.value === 'string' ? field.value : '';
+  const editDisabled = useCheckEndpointPermissions(command);
+
+  const select = (
+    <SuperSelectField
+      field={field}
+      isDisabled={editDisabled}
+      euiFieldProps={{
+        options: fieldOptions,
+        placeholder: CHOOSE_FROM_THE_LIST,
+        'data-test-subj': 'commandTypeField',
+      }}
+    />
+  );
+
+  return <>{children({ command, editDisabled, select })}</>;
+};
 
 const ActionTypeFieldComponent = ({
   basePath,
-  disabled,
   readDefaultValueOnForm,
   children,
 }: ActionTypeFieldProps) => {
@@ -116,18 +150,9 @@ const ActionTypeFieldComponent = ({
       }}
     >
       {(field) => (
-        <>
-          <SuperSelectField
-            field={field}
-            isDisabled={disabled}
-            euiFieldProps={{
-              options: fieldOptions,
-              placeholder: CHOOSE_FROM_THE_LIST,
-              'data-test-subj': 'commandTypeField',
-            }}
-          />
-          {children?.(typeof field.value === 'string' ? field.value : '')}
-        </>
+        <ActionTypeFieldBody field={field} fieldOptions={fieldOptions}>
+          {children}
+        </ActionTypeFieldBody>
       )}
     </UseField>
   );

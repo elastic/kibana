@@ -16,16 +16,13 @@ import {
   EuiToolTip,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import { get } from 'lodash';
 import styled from 'styled-components';
 
-import { useCheckEndpointPermissions } from './endpoint/check_permissions';
+import type { EndpointCardRenderProps } from './endpoint/endpoint_response_action';
 import { EndpointResponseAction } from './endpoint/endpoint_response_action';
-import type { RuleResponseAction } from '../../../common/api/detection_engine/model/rule_response_actions';
 import { ResponseActionTypesEnum } from '../../../common/api/detection_engine/model/rule_response_actions';
 import { OsqueryResponseAction } from './osquery/osquery_response_action';
 import { getActionDetails } from './constants';
-import { useFormData } from '../../shared_imports';
 import type { ArrayItem } from '../../shared_imports';
 
 interface ResponseActionTypeFormProps {
@@ -43,31 +40,27 @@ const StyledEuiAccordion = styled(EuiAccordion)`
   }
 `;
 
-const ResponseActionTypeFormComponent = ({
-  item,
+interface ResponseActionCardProps {
+  id: number;
+  actionTypeId: string;
+  /** Whether the user lacks the privileges to edit or delete the action */
+  editDisabled: boolean;
+  onDeleteAction: (id: number) => void;
+  children: React.ReactNode;
+}
+
+const ResponseActionCard = ({
+  id,
   actionTypeId,
+  editDisabled,
   onDeleteAction,
-}: ResponseActionTypeFormProps) => {
+  children,
+}: ResponseActionCardProps) => {
   const [_isOpen, setIsOpen] = useState(true);
 
-  const [data] = useFormData();
-  const action: RuleResponseAction = get(data, item.path);
-  const editDisabled = useCheckEndpointPermissions(action) ?? false;
-
-  const getResponseActionTypeForm = useMemo(() => {
-    if (actionTypeId === ResponseActionTypesEnum['.osquery']) {
-      return <OsqueryResponseAction item={item} />;
-    }
-    if (actionTypeId === ResponseActionTypesEnum['.endpoint']) {
-      return <EndpointResponseAction item={item} editDisabled={editDisabled} />;
-    }
-    // Place for other ResponseActionTypes
-    return null;
-  }, [actionTypeId, editDisabled, item]);
-
   const handleDelete = useCallback(() => {
-    onDeleteAction(item.id);
-  }, [item, onDeleteAction]);
+    onDeleteAction(id);
+  }, [id, onDeleteAction]);
 
   const renderButtonContent = useMemo(() => {
     const { logo, name } = getActionDetails(actionTypeId);
@@ -115,16 +108,54 @@ const ResponseActionTypeFormComponent = ({
   return (
     <StyledEuiAccordion
       initialIsOpen={true}
-      key={item.id}
-      id={item.id.toString()}
+      key={id}
+      id={id.toString()}
       onToggle={setIsOpen}
       paddingSize="l"
       data-test-subj={`alertActionAccordion`}
       buttonContent={renderButtonContent}
       extraAction={renderExtraContent}
     >
-      {getResponseActionTypeForm}
+      {children}
     </StyledEuiAccordion>
+  );
+};
+
+const ResponseActionTypeFormComponent = ({
+  item,
+  actionTypeId,
+  onDeleteAction,
+}: ResponseActionTypeFormProps) => {
+  const renderEndpointCard = useCallback(
+    ({ editDisabled, children }: EndpointCardRenderProps) => (
+      <ResponseActionCard
+        id={item.id}
+        actionTypeId={actionTypeId}
+        editDisabled={editDisabled}
+        onDeleteAction={onDeleteAction}
+      >
+        {children}
+      </ResponseActionCard>
+    ),
+    [actionTypeId, item.id, onDeleteAction]
+  );
+
+  if (actionTypeId === ResponseActionTypesEnum['.endpoint']) {
+    // The permissions of the card depend on the selected command, which is only known to its field
+    return <EndpointResponseAction item={item} renderCard={renderEndpointCard} />;
+  }
+
+  return (
+    <ResponseActionCard
+      id={item.id}
+      actionTypeId={actionTypeId}
+      editDisabled={false}
+      onDeleteAction={onDeleteAction}
+    >
+      {actionTypeId === ResponseActionTypesEnum['.osquery'] ? (
+        <OsqueryResponseAction item={item} />
+      ) : null}
+    </ResponseActionCard>
   );
 };
 
