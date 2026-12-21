@@ -126,11 +126,43 @@ describe('validateServiceAccountReference', () => {
     expect(results).toEqual([]);
   });
 
+  it('reports a warning when the lookup fails unexpectedly', async () => {
+    const results = await validate(workflowYaml('kibana/nonexistent'), async () => ({
+      status: 'error',
+    }));
+
+    expect(results).toEqual([
+      expect.objectContaining({
+        owner: 'service-account-validation',
+        ruleId: 'serviceAccountLookupFailed',
+        severity: 'warning',
+        message:
+          'Could not verify service account "kibana/nonexistent". Check that the ID is valid or try again later.',
+        startLineNumber: 3,
+        startColumn: 11,
+      }),
+    ]);
+  });
+
+  it('reports a warning when the lookup callback throws', async () => {
+    const results = await validate(workflowYaml('kibana/nonexistent'), async () => {
+      throw new Error('upstream 500');
+    });
+
+    expect(results).toEqual([
+      expect.objectContaining({
+        ruleId: 'serviceAccountLookupFailed',
+        severity: 'warning',
+      }),
+    ]);
+  });
+
   it.each([
     ['no settings', ['name: test', 'steps: []'].join('\n')],
     ['an empty run_as', workflowYaml('""')],
     ['a null run_as', workflowYaml('')],
     ['a non-string run_as', workflowYaml('42')],
+    ['an over-length run_as', workflowYaml('a'.repeat(1025))],
   ])('skips the lookup for %s', async (_, yaml) => {
     const lookup = jest.fn<ReturnType<ServiceAccountLookup>, [string]>();
 

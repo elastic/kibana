@@ -287,7 +287,7 @@ exports[`PartitionVisComponent should render correct structure for donut 1`] = `
                   "visible": true,
                 },
                 "axisPanelTitle": Object {
-                  "fill": "#1D2A3E",
+                  "fill": "#384861",
                   "fontFamily": "sans-serif",
                   "fontSize": 10,
                   "padding": Object {
@@ -297,7 +297,7 @@ exports[`PartitionVisComponent should render correct structure for donut 1`] = `
                   "visible": true,
                 },
                 "axisTitle": Object {
-                  "fill": "#1D2A3E",
+                  "fill": "#384861",
                   "fontFamily": "Inter, BlinkMacSystemFont, Helvetica, Arial, sans-serif",
                   "fontSize": 12,
                   "padding": Object {
@@ -417,7 +417,7 @@ exports[`PartitionVisComponent should render correct structure for donut 1`] = `
               },
               "bulletGraph": Object {
                 "angularTickLabelPadding": 10,
-                "barBackground": "#1D2A3E",
+                "barBackground": "#384861",
                 "border": "#E3E8F2",
                 "colorBands": Array [
                   "#AA87D1",
@@ -427,7 +427,7 @@ exports[`PartitionVisComponent should render correct structure for donut 1`] = `
                 "fontFamily": "Inter, BlinkMacSystemFont, Helvetica, Arial, sans-serif",
                 "minHeight": 64,
                 "nonFiniteText": "N/A",
-                "textColor": "#1D2A3E",
+                "textColor": "#384861",
               },
               "chartMargins": Object {
                 "bottom": 0,
@@ -454,11 +454,13 @@ exports[`PartitionVisComponent should render correct structure for donut 1`] = `
                   "#FFC9C2",
                   "#EAAE01",
                   "#FCD883",
+                  "#B386F9",
+                  "#E2D3FE",
                 ],
               },
               "crosshair": Object {
                 "band": Object {
-                  "fill": "rgba(23, 80, 186, 0.04)",
+                  "fill": "rgba(23,80,186, 0.04)",
                   "visible": true,
                 },
                 "crossLine": Object {
@@ -489,7 +491,7 @@ exports[`PartitionVisComponent should render correct structure for donut 1`] = `
                   "buttonTextColor": "#FFFFFF",
                   "textColor": "#111C2C",
                 },
-                "scrollbarThumb": "#8E9FBC",
+                "scrollbarThumb": "#5A6D8C",
                 "scrollbarTrack": "#ECF1F9",
               },
               "goal": Object {
@@ -709,11 +711,11 @@ exports[`PartitionVisComponent should render correct structure for donut 1`] = `
                 "nonFiniteText": "N/A",
                 "spacing": "small",
                 "textDarkColor": "#111C2C",
-                "textExtraDarkColor": "#1D2A3E",
-                "textExtraLightColor": "#CAD3E2",
+                "textExtraDarkColor": "#384861",
+                "textExtraLightColor": "#B4C1D5",
                 "textLightColor": "#E3E8F2",
-                "textSubtitleDarkColor": "#1D2A3E",
-                "textSubtitleLightColor": "#CAD3E2",
+                "textSubtitleDarkColor": "#384861",
+                "textSubtitleLightColor": "#B4C1D5",
                 "titleWeight": 500,
                 "titlesTextAlign": "left",
                 "valueFontSize": "default",
@@ -761,7 +763,7 @@ exports[`PartitionVisComponent should render correct structure for donut 1`] = `
                   "radiusPadding": 10,
                   "spacing": 2,
                   "stemAngle": 0.7853981633974483,
-                  "textColor": "#1D2A3E",
+                  "textColor": "#384861",
                   "valueFont": Object {
                     "fontStyle": "normal",
                     "fontVariant": "normal",
@@ -1247,7 +1249,7 @@ exports[`PartitionVisComponent should render correct structure for mosaic 1`] = 
                   "visible": true,
                 },
                 "axisPanelTitle": Object {
-                  "fill": "#1D2A3E",
+                  "fill": "#384861",
                   "fontFamily": "sans-serif",
                   "fontSize": 10,
                   "padding": Object {
@@ -1257,7 +1259,7 @@ exports[`PartitionVisComponent should render correct structure for mosaic 1`] = 
                   "visible": true,
                 },
                 "axisTitle": Object {
-                  "fill": "#1D2A3E",
+                  "fill": "#384861",
                   "fontFamily": "Inter, BlinkMacSystemFont, Helvetica, Arial, sans-serif",
                   "fontSize": 12,
                   "padding": Object {
@@ -1377,7 +1379,7 @@ exports[`PartitionVisComponent should render correct structure for mosaic 1`] = 
               },
               "bulletGraph": Object {
                 "angularTickLabelPadding": 10,
-                "barBackground": "#1D2A3E",
+                "barBackground": "#384861",
                 "border": "#E3E8F2",
                 "colorBands": Array [
                   "#AA87D1",
@@ -1387,7 +1389,7 @@ exports[`PartitionVisComponent should render correct structure for mosaic 1`] = 
                 "fontFamily": "Inter, BlinkMacSystemFont, Helvetica, Arial, sans-serif",
                 "minHeight": 64,
                 "nonFiniteText": "N/A",
-                "textColor": "#1D2A3E",
+                "textColor": "#384861",
               },
               "chartMargins": Object {
                 "bottom": 0,
@@ -1414,11 +1416,13 @@ exports[`PartitionVisComponent should render correct structure for mosaic 1`] = 
                   "#FFC9C2",
                   "#EAAE01",
                   "#FCD883",
+                  "#B386F9",
+                  "#E2D3FE",
                 ],
               },
               "crosshair": Object {
                 "band": Object {
-                  "fill": "rgba(23, 80, 186, 0.04)",
+                  "fill": "rgba(23,80,186, 0.04)",
                   "visible": true,
                 },
                 "crossLine": Object {
@@ -1449,7 +1453,7 @@ exports[`PartitionVisComponent should render correct structure for mosaic 1`] = 
                   "buttonTextColor": "#FFFFFF",
                   "textColor": "#111C2C",
                 },
-                "scrollbarThumb": "#8E9FBC",
+                "scrollbarThumb": "#5A6D8C",
                 "scrollbarTrack": "#ECF1F9",
               },
               "goal": Object {
@@ -1669,11 +1673,11 @@ exports[`PartitionVisComponent should render correct structure for mosaic 1`] = 
                 "nonFiniteText": "N/A",
                 "spacing": "small",
                 "textDarkColor": "#111C2C",
-                "textExtraDarkColor": "#1D2A3E",
-                "textExtraLightColor": "#CAD3E2",
+                "textExtraDarkColor": "#384861",
+                "textExtraLightColor": "#B4C1D5",
                 "textLightColor": "#E3E8F2",
-                "textSubtitleDarkColor": "#1D2A3E",
-                "textSubtitleLightColor": "#CAD3E2",
+                "textSubtitleDarkColor": "#384861",
+                "textSubtitleLightColor": "#B4C1D5",
                 "titleWeight": 500,
                 "titlesTextAlign": "left",
                 "valueFontSize": "default",
@@ -1721,7 +1725,7 @@ exports[`PartitionVisComponent should render correct structure for mosaic 1`] = 
                   "radiusPadding": 10,
                   "spacing": 2,
                   "stemAngle": 0.7853981633974483,
-                  "textColor": "#1D2A3E",
+                  "textColor": "#384861",
                   "valueFont": Object {
                     "fontStyle": "normal",
                     "fontVariant": "normal",
@@ -2267,7 +2271,7 @@ exports[`PartitionVisComponent should render correct structure for multi-metric 
                   "visible": true,
                 },
                 "axisPanelTitle": Object {
-                  "fill": "#1D2A3E",
+                  "fill": "#384861",
                   "fontFamily": "sans-serif",
                   "fontSize": 10,
                   "padding": Object {
@@ -2277,7 +2281,7 @@ exports[`PartitionVisComponent should render correct structure for multi-metric 
                   "visible": true,
                 },
                 "axisTitle": Object {
-                  "fill": "#1D2A3E",
+                  "fill": "#384861",
                   "fontFamily": "Inter, BlinkMacSystemFont, Helvetica, Arial, sans-serif",
                   "fontSize": 12,
                   "padding": Object {
@@ -2397,7 +2401,7 @@ exports[`PartitionVisComponent should render correct structure for multi-metric 
               },
               "bulletGraph": Object {
                 "angularTickLabelPadding": 10,
-                "barBackground": "#1D2A3E",
+                "barBackground": "#384861",
                 "border": "#E3E8F2",
                 "colorBands": Array [
                   "#AA87D1",
@@ -2407,7 +2411,7 @@ exports[`PartitionVisComponent should render correct structure for multi-metric 
                 "fontFamily": "Inter, BlinkMacSystemFont, Helvetica, Arial, sans-serif",
                 "minHeight": 64,
                 "nonFiniteText": "N/A",
-                "textColor": "#1D2A3E",
+                "textColor": "#384861",
               },
               "chartMargins": Object {
                 "bottom": 0,
@@ -2434,11 +2438,13 @@ exports[`PartitionVisComponent should render correct structure for multi-metric 
                   "#FFC9C2",
                   "#EAAE01",
                   "#FCD883",
+                  "#B386F9",
+                  "#E2D3FE",
                 ],
               },
               "crosshair": Object {
                 "band": Object {
-                  "fill": "rgba(23, 80, 186, 0.04)",
+                  "fill": "rgba(23,80,186, 0.04)",
                   "visible": true,
                 },
                 "crossLine": Object {
@@ -2469,7 +2475,7 @@ exports[`PartitionVisComponent should render correct structure for multi-metric 
                   "buttonTextColor": "#FFFFFF",
                   "textColor": "#111C2C",
                 },
-                "scrollbarThumb": "#8E9FBC",
+                "scrollbarThumb": "#5A6D8C",
                 "scrollbarTrack": "#ECF1F9",
               },
               "goal": Object {
@@ -2689,11 +2695,11 @@ exports[`PartitionVisComponent should render correct structure for multi-metric 
                 "nonFiniteText": "N/A",
                 "spacing": "small",
                 "textDarkColor": "#111C2C",
-                "textExtraDarkColor": "#1D2A3E",
-                "textExtraLightColor": "#CAD3E2",
+                "textExtraDarkColor": "#384861",
+                "textExtraLightColor": "#B4C1D5",
                 "textLightColor": "#E3E8F2",
-                "textSubtitleDarkColor": "#1D2A3E",
-                "textSubtitleLightColor": "#CAD3E2",
+                "textSubtitleDarkColor": "#384861",
+                "textSubtitleLightColor": "#B4C1D5",
                 "titleWeight": 500,
                 "titlesTextAlign": "left",
                 "valueFontSize": "default",
@@ -2741,7 +2747,7 @@ exports[`PartitionVisComponent should render correct structure for multi-metric 
                   "radiusPadding": 10,
                   "spacing": 2,
                   "stemAngle": 0.7853981633974483,
-                  "textColor": "#1D2A3E",
+                  "textColor": "#384861",
                   "valueFont": Object {
                     "fontStyle": "normal",
                     "fontVariant": "normal",
@@ -3289,7 +3295,7 @@ exports[`PartitionVisComponent should render correct structure for pie 1`] = `
                   "visible": true,
                 },
                 "axisPanelTitle": Object {
-                  "fill": "#1D2A3E",
+                  "fill": "#384861",
                   "fontFamily": "sans-serif",
                   "fontSize": 10,
                   "padding": Object {
@@ -3299,7 +3305,7 @@ exports[`PartitionVisComponent should render correct structure for pie 1`] = `
                   "visible": true,
                 },
                 "axisTitle": Object {
-                  "fill": "#1D2A3E",
+                  "fill": "#384861",
                   "fontFamily": "Inter, BlinkMacSystemFont, Helvetica, Arial, sans-serif",
                   "fontSize": 12,
                   "padding": Object {
@@ -3419,7 +3425,7 @@ exports[`PartitionVisComponent should render correct structure for pie 1`] = `
               },
               "bulletGraph": Object {
                 "angularTickLabelPadding": 10,
-                "barBackground": "#1D2A3E",
+                "barBackground": "#384861",
                 "border": "#E3E8F2",
                 "colorBands": Array [
                   "#AA87D1",
@@ -3429,7 +3435,7 @@ exports[`PartitionVisComponent should render correct structure for pie 1`] = `
                 "fontFamily": "Inter, BlinkMacSystemFont, Helvetica, Arial, sans-serif",
                 "minHeight": 64,
                 "nonFiniteText": "N/A",
-                "textColor": "#1D2A3E",
+                "textColor": "#384861",
               },
               "chartMargins": Object {
                 "bottom": 0,
@@ -3456,11 +3462,13 @@ exports[`PartitionVisComponent should render correct structure for pie 1`] = `
                   "#FFC9C2",
                   "#EAAE01",
                   "#FCD883",
+                  "#B386F9",
+                  "#E2D3FE",
                 ],
               },
               "crosshair": Object {
                 "band": Object {
-                  "fill": "rgba(23, 80, 186, 0.04)",
+                  "fill": "rgba(23,80,186, 0.04)",
                   "visible": true,
                 },
                 "crossLine": Object {
@@ -3491,7 +3499,7 @@ exports[`PartitionVisComponent should render correct structure for pie 1`] = `
                   "buttonTextColor": "#FFFFFF",
                   "textColor": "#111C2C",
                 },
-                "scrollbarThumb": "#8E9FBC",
+                "scrollbarThumb": "#5A6D8C",
                 "scrollbarTrack": "#ECF1F9",
               },
               "goal": Object {
@@ -3711,11 +3719,11 @@ exports[`PartitionVisComponent should render correct structure for pie 1`] = `
                 "nonFiniteText": "N/A",
                 "spacing": "small",
                 "textDarkColor": "#111C2C",
-                "textExtraDarkColor": "#1D2A3E",
-                "textExtraLightColor": "#CAD3E2",
+                "textExtraDarkColor": "#384861",
+                "textExtraLightColor": "#B4C1D5",
                 "textLightColor": "#E3E8F2",
-                "textSubtitleDarkColor": "#1D2A3E",
-                "textSubtitleLightColor": "#CAD3E2",
+                "textSubtitleDarkColor": "#384861",
+                "textSubtitleLightColor": "#B4C1D5",
                 "titleWeight": 500,
                 "titlesTextAlign": "left",
                 "valueFontSize": "default",
@@ -3763,7 +3771,7 @@ exports[`PartitionVisComponent should render correct structure for pie 1`] = `
                   "radiusPadding": 10,
                   "spacing": 2,
                   "stemAngle": 0.7853981633974483,
-                  "textColor": "#1D2A3E",
+                  "textColor": "#384861",
                   "valueFont": Object {
                     "fontStyle": "normal",
                     "fontVariant": "normal",
@@ -4249,7 +4257,7 @@ exports[`PartitionVisComponent should render correct structure for treemap 1`] =
                   "visible": true,
                 },
                 "axisPanelTitle": Object {
-                  "fill": "#1D2A3E",
+                  "fill": "#384861",
                   "fontFamily": "sans-serif",
                   "fontSize": 10,
                   "padding": Object {
@@ -4259,7 +4267,7 @@ exports[`PartitionVisComponent should render correct structure for treemap 1`] =
                   "visible": true,
                 },
                 "axisTitle": Object {
-                  "fill": "#1D2A3E",
+                  "fill": "#384861",
                   "fontFamily": "Inter, BlinkMacSystemFont, Helvetica, Arial, sans-serif",
                   "fontSize": 12,
                   "padding": Object {
@@ -4379,7 +4387,7 @@ exports[`PartitionVisComponent should render correct structure for treemap 1`] =
               },
               "bulletGraph": Object {
                 "angularTickLabelPadding": 10,
-                "barBackground": "#1D2A3E",
+                "barBackground": "#384861",
                 "border": "#E3E8F2",
                 "colorBands": Array [
                   "#AA87D1",
@@ -4389,7 +4397,7 @@ exports[`PartitionVisComponent should render correct structure for treemap 1`] =
                 "fontFamily": "Inter, BlinkMacSystemFont, Helvetica, Arial, sans-serif",
                 "minHeight": 64,
                 "nonFiniteText": "N/A",
-                "textColor": "#1D2A3E",
+                "textColor": "#384861",
               },
               "chartMargins": Object {
                 "bottom": 0,
@@ -4416,11 +4424,13 @@ exports[`PartitionVisComponent should render correct structure for treemap 1`] =
                   "#FFC9C2",
                   "#EAAE01",
                   "#FCD883",
+                  "#B386F9",
+                  "#E2D3FE",
                 ],
               },
               "crosshair": Object {
                 "band": Object {
-                  "fill": "rgba(23, 80, 186, 0.04)",
+                  "fill": "rgba(23,80,186, 0.04)",
                   "visible": true,
                 },
                 "crossLine": Object {
@@ -4451,7 +4461,7 @@ exports[`PartitionVisComponent should render correct structure for treemap 1`] =
                   "buttonTextColor": "#FFFFFF",
                   "textColor": "#111C2C",
                 },
-                "scrollbarThumb": "#8E9FBC",
+                "scrollbarThumb": "#5A6D8C",
                 "scrollbarTrack": "#ECF1F9",
               },
               "goal": Object {
@@ -4671,11 +4681,11 @@ exports[`PartitionVisComponent should render correct structure for treemap 1`] =
                 "nonFiniteText": "N/A",
                 "spacing": "small",
                 "textDarkColor": "#111C2C",
-                "textExtraDarkColor": "#1D2A3E",
-                "textExtraLightColor": "#CAD3E2",
+                "textExtraDarkColor": "#384861",
+                "textExtraLightColor": "#B4C1D5",
                 "textLightColor": "#E3E8F2",
-                "textSubtitleDarkColor": "#1D2A3E",
-                "textSubtitleLightColor": "#CAD3E2",
+                "textSubtitleDarkColor": "#384861",
+                "textSubtitleLightColor": "#B4C1D5",
                 "titleWeight": 500,
                 "titlesTextAlign": "left",
                 "valueFontSize": "default",
@@ -4723,7 +4733,7 @@ exports[`PartitionVisComponent should render correct structure for treemap 1`] =
                   "radiusPadding": 10,
                   "spacing": 2,
                   "stemAngle": 0.7853981633974483,
-                  "textColor": "#1D2A3E",
+                  "textColor": "#384861",
                   "valueFont": Object {
                     "fontStyle": "normal",
                     "fontVariant": "normal",
@@ -5164,7 +5174,7 @@ exports[`PartitionVisComponent should render correct structure for waffle 1`] = 
                   "visible": true,
                 },
                 "axisPanelTitle": Object {
-                  "fill": "#1D2A3E",
+                  "fill": "#384861",
                   "fontFamily": "sans-serif",
                   "fontSize": 10,
                   "padding": Object {
@@ -5174,7 +5184,7 @@ exports[`PartitionVisComponent should render correct structure for waffle 1`] = 
                   "visible": true,
                 },
                 "axisTitle": Object {
-                  "fill": "#1D2A3E",
+                  "fill": "#384861",
                   "fontFamily": "Inter, BlinkMacSystemFont, Helvetica, Arial, sans-serif",
                   "fontSize": 12,
                   "padding": Object {
@@ -5294,7 +5304,7 @@ exports[`PartitionVisComponent should render correct structure for waffle 1`] = 
               },
               "bulletGraph": Object {
                 "angularTickLabelPadding": 10,
-                "barBackground": "#1D2A3E",
+                "barBackground": "#384861",
                 "border": "#E3E8F2",
                 "colorBands": Array [
                   "#AA87D1",
@@ -5304,7 +5314,7 @@ exports[`PartitionVisComponent should render correct structure for waffle 1`] = 
                 "fontFamily": "Inter, BlinkMacSystemFont, Helvetica, Arial, sans-serif",
                 "minHeight": 64,
                 "nonFiniteText": "N/A",
-                "textColor": "#1D2A3E",
+                "textColor": "#384861",
               },
               "chartMargins": Object {
                 "bottom": 0,
@@ -5331,11 +5341,13 @@ exports[`PartitionVisComponent should render correct structure for waffle 1`] = 
                   "#FFC9C2",
                   "#EAAE01",
                   "#FCD883",
+                  "#B386F9",
+                  "#E2D3FE",
                 ],
               },
               "crosshair": Object {
                 "band": Object {
-                  "fill": "rgba(23, 80, 186, 0.04)",
+                  "fill": "rgba(23,80,186, 0.04)",
                   "visible": true,
                 },
                 "crossLine": Object {
@@ -5366,7 +5378,7 @@ exports[`PartitionVisComponent should render correct structure for waffle 1`] = 
                   "buttonTextColor": "#FFFFFF",
                   "textColor": "#111C2C",
                 },
-                "scrollbarThumb": "#8E9FBC",
+                "scrollbarThumb": "#5A6D8C",
                 "scrollbarTrack": "#ECF1F9",
               },
               "goal": Object {
@@ -5586,11 +5598,11 @@ exports[`PartitionVisComponent should render correct structure for waffle 1`] = 
                 "nonFiniteText": "N/A",
                 "spacing": "small",
                 "textDarkColor": "#111C2C",
-                "textExtraDarkColor": "#1D2A3E",
-                "textExtraLightColor": "#CAD3E2",
+                "textExtraDarkColor": "#384861",
+                "textExtraLightColor": "#B4C1D5",
                 "textLightColor": "#E3E8F2",
-                "textSubtitleDarkColor": "#1D2A3E",
-                "textSubtitleLightColor": "#CAD3E2",
+                "textSubtitleDarkColor": "#384861",
+                "textSubtitleLightColor": "#B4C1D5",
                 "titleWeight": 500,
                 "titlesTextAlign": "left",
                 "valueFontSize": "default",
@@ -5638,7 +5650,7 @@ exports[`PartitionVisComponent should render correct structure for waffle 1`] = 
                   "radiusPadding": 10,
                   "spacing": 2,
                   "stemAngle": 0.7853981633974483,
-                  "textColor": "#1D2A3E",
+                  "textColor": "#384861",
                   "valueFont": Object {
                     "fontStyle": "normal",
                     "fontVariant": "normal",
