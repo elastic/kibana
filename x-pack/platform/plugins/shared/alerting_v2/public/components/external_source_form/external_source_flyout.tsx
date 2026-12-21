@@ -17,12 +17,13 @@ import {
   EuiHorizontalRule,
   EuiTitle,
 } from '@elastic/eui';
+import type { ExternalSourceResponse } from '@kbn/alerting-v2-schemas';
 import { FormattedMessage } from '@kbn/i18n-react';
 import React, { useCallback, useState } from 'react';
 import { FormProvider } from 'react-hook-form';
 import { useCreateExternalSource } from '../../hooks/use_create_external_source';
 import type { ExternalSourceListItem } from '../../hooks/use_fetch_external_sources';
-import { useGetExternalSourceWebhookUrl } from '../../hooks/use_get_external_source_webhook_url';
+import { useRotateExternalSourceToken } from '../../hooks/use_rotate_external_source_token';
 import { useUpdateExternalSource } from '../../hooks/use_update_external_source';
 import { ConfirmExternalSourceClose } from './confirm_external_source_close';
 import { ExternalSourceCredentials } from './external_source_credentials';
@@ -33,6 +34,31 @@ import { useExternalSourceForm } from './use_external_source_form';
 
 const FLYOUT_TITLE_ID = 'externalSourceFlyoutTitle';
 
+const FlyoutTitle = ({ isCreated, isEditMode }: { isCreated: boolean; isEditMode: boolean }) => {
+  if (isCreated) {
+    return (
+      <FormattedMessage
+        id="xpack.alertingV2.externalSources.flyout.credentialsTitle"
+        defaultMessage="Connect your source"
+      />
+    );
+  }
+  if (isEditMode) {
+    return (
+      <FormattedMessage
+        id="xpack.alertingV2.externalSources.flyout.editTitle"
+        defaultMessage="Edit source"
+      />
+    );
+  }
+  return (
+    <FormattedMessage
+      id="xpack.alertingV2.externalSources.flyout.title"
+      defaultMessage="Connect source"
+    />
+  );
+};
+
 interface ExternalSourceFlyoutProps {
   /** The external source to edit; omitted to connect a new one. */
   source?: ExternalSourceListItem;
@@ -40,23 +66,42 @@ interface ExternalSourceFlyoutProps {
   onDone: () => void;
 }
 
-/** Connects a new external source, or edits the metadata of an existing one. */
+/**
+ * Connects a new external source and then shows its credentials, or edits the metadata of an
+ * existing one.
+ */
 export const ExternalSourceFlyout = ({ source, onClose, onDone }: ExternalSourceFlyoutProps) => {
   const isEditMode = source !== undefined;
   const { mutateAsync: createExternalSource, isLoading: isCreating } = useCreateExternalSource();
   const { mutateAsync: updateExternalSource, isLoading: isUpdating } = useUpdateExternalSource();
-  const getWebhookUrl = useGetExternalSourceWebhookUrl();
-  const isSaving = isCreating || isUpdating;
+  const { mutateAsync: rotateToken, isLoading: isGeneratingToken } = useRotateExternalSourceToken();
+  const [created, setCreated] = useState<ExternalSourceResponse | undefined>();
+  const [ingestToken, setIngestToken] = useState<string | undefined>();
   const [isConfirmingClose, setIsConfirmingClose] = useState(false);
+  const isSaving = isCreating || isUpdating;
+  const isBusy = isSaving || isGeneratingToken;
+
+  const generateToken = useCallback(
+    async (connectorId: string) => {
+      const result = await rotateToken(connectorId).catch(() => undefined);
+      if (result) {
+        setIngestToken(result.ingestToken);
+      }
+    },
+    [rotateToken]
+  );
 
   const save = useCallback(
     async (values: ExternalSourceFormValues) => {
       if (!source) {
-        const created = await createExternalSource(toCreatePayload(values)).catch(() => undefined);
-        if (!created) {
+        const newSource = await createExternalSource(toCreatePayload(values)).catch(
+          () => undefined
+        );
+        if (!newSource) {
           return;
         }
-        onDone();
+        setCreated(newSource);
+        await generateToken(newSource.connector_id);
         return;
       }
 
@@ -72,7 +117,7 @@ export const ExternalSourceFlyout = ({ source, onClose, onDone }: ExternalSource
       }
       onDone();
     },
-    [source, createExternalSource, updateExternalSource, onDone]
+    [source, createExternalSource, updateExternalSource, generateToken, onDone]
   );
 
   const { methods, handleSubmit, isDirty, canSubmit } = useExternalSourceForm({
@@ -81,7 +126,11 @@ export const ExternalSourceFlyout = ({ source, onClose, onDone }: ExternalSource
   });
 
   const handleClose = () => {
-    if (isSaving) {
+    if (isBusy) {
+      return;
+    }
+    if (created) {
+      onDone();
       return;
     }
     if (isDirty) {
@@ -96,76 +145,98 @@ export const ExternalSourceFlyout = ({ source, onClose, onDone }: ExternalSource
       <EuiFlyout
         onClose={handleClose}
         aria-labelledby={FLYOUT_TITLE_ID}
-        size="s"
+        size="m"
         ownFocus
-        outsideClickCloses={isSaving ? false : undefined}
-        hideCloseButton={isSaving}
+        outsideClickCloses={isBusy ? false : undefined}
+        hideCloseButton={isBusy}
         data-test-subj="externalSourceFlyout"
       >
         <EuiFlyoutHeader hasBorder>
           <EuiTitle size="m" id={FLYOUT_TITLE_ID}>
             <h2 data-test-subj="externalSourceFlyoutTitle">
-              {isEditMode ? (
-                <FormattedMessage
-                  id="xpack.alertingV2.externalSources.flyout.editTitle"
-                  defaultMessage="Edit source"
-                />
-              ) : (
-                <FormattedMessage
-                  id="xpack.alertingV2.externalSources.flyout.title"
-                  defaultMessage="Connect source"
-                />
-              )}
+              <FlyoutTitle isCreated={created !== undefined} isEditMode={isEditMode} />
             </h2>
           </EuiTitle>
         </EuiFlyoutHeader>
         <EuiFlyoutBody>
-          <FormProvider {...methods}>
-            <ExternalSourceForm isDisabled={isSaving} isEditMode={isEditMode} />
-          </FormProvider>
-          {source && (
+          {created ? (
+            <ExternalSourceCredentials
+              type={created.type}
+              connectorId={created.connector_id}
+              ingestToken={{
+                value: ingestToken,
+                isGenerating: isGeneratingToken,
+                onGenerate: () => generateToken(created.connector_id),
+              }}
+            />
+          ) : (
             <>
-              <EuiHorizontalRule margin="l" />
-              <ExternalSourceCredentials webhookUrl={getWebhookUrl(source)} />
+              <FormProvider {...methods}>
+                <ExternalSourceForm isDisabled={isSaving} isEditMode={isEditMode} />
+              </FormProvider>
+              {source && (
+                <>
+                  <EuiHorizontalRule margin="l" />
+                  <ExternalSourceCredentials type={source.type} connectorId={source.connectorId} />
+                </>
+              )}
             </>
           )}
         </EuiFlyoutBody>
         <EuiFlyoutFooter>
-          <EuiFlexGroup justifyContent="spaceBetween">
-            <EuiFlexItem grow={false}>
-              <EuiButtonEmpty
-                onClick={handleClose}
-                isDisabled={isSaving}
-                data-test-subj="externalSourceCancelButton"
-              >
-                <FormattedMessage
-                  id="xpack.alertingV2.externalSources.flyout.cancel"
-                  defaultMessage="Cancel"
-                />
-              </EuiButtonEmpty>
-            </EuiFlexItem>
-            <EuiFlexItem grow={false}>
-              <EuiButton
-                fill
-                onClick={handleSubmit}
-                isLoading={isSaving}
-                isDisabled={!canSubmit}
-                data-test-subj="externalSourceSubmitButton"
-              >
-                {isEditMode ? (
+          {created ? (
+            <EuiFlexGroup justifyContent="flexEnd">
+              <EuiFlexItem grow={false}>
+                <EuiButton
+                  fill
+                  onClick={handleClose}
+                  isDisabled={isBusy}
+                  data-test-subj="externalSourceDoneButton"
+                >
                   <FormattedMessage
-                    id="xpack.alertingV2.externalSources.flyout.save"
-                    defaultMessage="Save"
+                    id="xpack.alertingV2.externalSources.flyout.done"
+                    defaultMessage="Done"
                   />
-                ) : (
+                </EuiButton>
+              </EuiFlexItem>
+            </EuiFlexGroup>
+          ) : (
+            <EuiFlexGroup justifyContent="spaceBetween">
+              <EuiFlexItem grow={false}>
+                <EuiButtonEmpty
+                  onClick={handleClose}
+                  isDisabled={isSaving}
+                  data-test-subj="externalSourceCancelButton"
+                >
                   <FormattedMessage
-                    id="xpack.alertingV2.externalSources.flyout.connect"
-                    defaultMessage="Connect"
+                    id="xpack.alertingV2.externalSources.flyout.cancel"
+                    defaultMessage="Cancel"
                   />
-                )}
-              </EuiButton>
-            </EuiFlexItem>
-          </EuiFlexGroup>
+                </EuiButtonEmpty>
+              </EuiFlexItem>
+              <EuiFlexItem grow={false}>
+                <EuiButton
+                  fill
+                  onClick={handleSubmit}
+                  isLoading={isSaving}
+                  isDisabled={!canSubmit}
+                  data-test-subj="externalSourceSubmitButton"
+                >
+                  {isEditMode ? (
+                    <FormattedMessage
+                      id="xpack.alertingV2.externalSources.flyout.save"
+                      defaultMessage="Save"
+                    />
+                  ) : (
+                    <FormattedMessage
+                      id="xpack.alertingV2.externalSources.flyout.connect"
+                      defaultMessage="Connect"
+                    />
+                  )}
+                </EuiButton>
+              </EuiFlexItem>
+            </EuiFlexGroup>
+          )}
         </EuiFlyoutFooter>
       </EuiFlyout>
       {isConfirmingClose && (

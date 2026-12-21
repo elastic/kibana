@@ -103,7 +103,7 @@ describe('getInstallCommandForPlatform', () => {
       expect(res).toMatchInlineSnapshot(`
         "$ProgressPreference = 'SilentlyContinue'
         Invoke-WebRequest -Uri https://artifacts.elastic.co/downloads/beats/elastic-agent/elastic-agent--windows-x86_64.zip -OutFile elastic-agent--windows-x86_64.zip
-        Expand-Archive .\\\\elastic-agent--windows-x86_64.zip
+        Expand-Archive .\\\\elastic-agent--windows-x86_64.zip -DestinationPath .
         cd elastic-agent--windows-x86_64
         .\\\\elastic-agent.exe install \`
           --fleet-server-es=http://elasticsearch:9200 \`
@@ -325,7 +325,7 @@ describe('getInstallCommandForPlatform', () => {
       expect(res).toMatchInlineSnapshot(`
         "$ProgressPreference = 'SilentlyContinue'
         Invoke-WebRequest -Uri https://artifacts.elastic.co/downloads/beats/elastic-agent/elastic-agent--windows-x86_64.zip -OutFile elastic-agent--windows-x86_64.zip
-        Expand-Archive .\\\\elastic-agent--windows-x86_64.zip
+        Expand-Archive .\\\\elastic-agent--windows-x86_64.zip -DestinationPath .
         cd elastic-agent--windows-x86_64
         .\\\\elastic-agent.exe install \`
           --fleet-server-es=http://elasticsearch:9200 \`
@@ -593,7 +593,7 @@ describe('getInstallCommandForPlatform', () => {
       expect(res).toMatchInlineSnapshot(`
         "$ProgressPreference = 'SilentlyContinue'
         Invoke-WebRequest -Uri https://artifacts.elastic.co/downloads/beats/elastic-agent/elastic-agent--windows-x86_64.zip -OutFile elastic-agent--windows-x86_64.zip
-        Expand-Archive .\\\\elastic-agent--windows-x86_64.zip
+        Expand-Archive .\\\\elastic-agent--windows-x86_64.zip -DestinationPath .
         cd elastic-agent--windows-x86_64
         .\\\\elastic-agent.exe install --url=http://fleetserver:8220 \`
           --fleet-server-es=http://elasticsearch:9200 \`
@@ -983,7 +983,7 @@ describe('getInstallCommandForPlatform', () => {
       expect(res).toMatchInlineSnapshot(`
         "$ProgressPreference = 'SilentlyContinue'
         Invoke-WebRequest -Uri https://download-src/8.12.0-test/beats/elastic-agent/elastic-agent--windows-x86_64.zip -OutFile elastic-agent--windows-x86_64.zip -Proxy \\"http://download-src-proxy:2222\\"
-        Expand-Archive .\\\\elastic-agent--windows-x86_64.zip
+        Expand-Archive .\\\\elastic-agent--windows-x86_64.zip -DestinationPath .
         cd elastic-agent--windows-x86_64
         .\\\\elastic-agent.exe install \`
           --fleet-server-es=http://elasticsearch:9200 \`
@@ -1353,7 +1353,7 @@ describe('getInstallCommandForPlatform', () => {
       expect(res).toMatchInlineSnapshot(`
         "$ProgressPreference = 'SilentlyContinue'
         Invoke-WebRequest -Uri https://download-src/8.12.0-test/beats/elastic-agent/elastic-agent--windows-x86_64.zip -OutFile elastic-agent--windows-x86_64.zip -Proxy \\"http://download-src-proxy:2222\\" -Headers @{\\"Accept-Language\\"=\\"en-US,en;q=0.5\\"; \\"second-header\\"=\\"second-value\\"}
-        Expand-Archive .\\\\elastic-agent--windows-x86_64.zip
+        Expand-Archive .\\\\elastic-agent--windows-x86_64.zip -DestinationPath .
         cd elastic-agent--windows-x86_64
         .\\\\elastic-agent.exe install \`
           --fleet-server-es=http://elasticsearch:9200 \`
@@ -1554,6 +1554,48 @@ describe('getInstallCommandForPlatform', () => {
           --proxy-header=\\"X-Forwarded-For=forwarded-value\\" \\\\
           --proxy-header=\\"test-header=test-value\\""
       `);
+    });
+  });
+
+  describe('with isFips', () => {
+    it('should download the FIPS package for linux and cd into the regular folder', () => {
+      expect(
+        getInstallCommandForPlatform({
+          platform: 'linux_x86_64',
+          kibanaVersion: '9.0.0',
+          esOutputHost: 'http://elasticsearch:9200',
+          serviceToken: 'service-token-1',
+          isFips: true,
+        }).split('\n')
+      ).toEqual([
+        'curl -L -O https://artifacts.elastic.co/downloads/beats/elastic-agent/elastic-agent-fips-9.0.0-linux-x86_64.tar.gz',
+        'tar xzvf elastic-agent-fips-9.0.0-linux-x86_64.tar.gz',
+        'cd elastic-agent-9.0.0-linux-x86_64',
+        'sudo ./elastic-agent install \\',
+        '  --fleet-server-es=http://elasticsearch:9200 \\',
+        '  --fleet-server-service-token=service-token-1 \\',
+        '  --fleet-server-port=8220 \\',
+        '  --install-servers',
+      ]);
+    });
+
+    it('should download the FIPS package for windows and cd into the regular folder', () => {
+      expect(
+        getInstallCommandForPlatform({
+          platform: 'windows',
+          kibanaVersion: '9.0.0',
+          esOutputHost: 'http://elasticsearch:9200',
+          serviceToken: 'service-token-1',
+          isFips: true,
+        })
+          .split('\n')
+          .slice(0, 4)
+      ).toEqual([
+        "$ProgressPreference = 'SilentlyContinue'",
+        'Invoke-WebRequest -Uri https://artifacts.elastic.co/downloads/beats/elastic-agent/elastic-agent-fips-9.0.0-windows-x86_64.zip -OutFile elastic-agent-fips-9.0.0-windows-x86_64.zip',
+        'Expand-Archive .\\elastic-agent-fips-9.0.0-windows-x86_64.zip -DestinationPath .',
+        'cd elastic-agent-9.0.0-windows-x86_64',
+      ]);
     });
   });
 });

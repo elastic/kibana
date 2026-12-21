@@ -19,11 +19,11 @@ import type { EuiBasicTableColumn } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import type { ExternalSourceType } from '@kbn/alerting-v2-schemas';
 import { ConnectorIconsMap } from '@kbn/connector-specs/icons';
-import { useService } from '@kbn/core-di-browser';
+import { CoreStart, useService } from '@kbn/core-di-browser';
 import { EXTERNAL_SOURCE_CONNECTOR_TYPE_IDS } from '../../../common/external_sources/external_source_connector_type_ids';
 import { useDeleteExternalSource } from '../../hooks/use_delete_external_source';
 import type { ExternalSourceListItem } from '../../hooks/use_fetch_external_sources';
-import { useGetExternalSourceWebhookUrl } from '../../hooks/use_get_external_source_webhook_url';
+import { getExternalSourceWebhookUrl } from '../../lib/external_sources/get_external_source_webhook_url';
 import { UserCapabilities } from '../../services/user_capabilities';
 import { ExternalSourceFlyout } from '../external_source_form/external_source_flyout';
 import { DeleteExternalSourceConfirmModal } from './delete_external_source_confirm_modal';
@@ -120,7 +120,7 @@ interface ExternalSourcesTableProps {
 
 /** The external sources of the current space, searched by name, sorted and paged in the browser. */
 export const ExternalSourcesTable = ({ items, isLoading, error }: ExternalSourcesTableProps) => {
-  const getWebhookUrl = useGetExternalSourceWebhookUrl();
+  const { basePath } = useService(CoreStart('http'));
   const canWriteAlerts = useService(UserCapabilities).canWrite('alerts');
   const { mutate: deleteExternalSource, isLoading: isDeleting } = useDeleteExternalSource();
   const [searchText, setSearchText] = useState('');
@@ -129,11 +129,12 @@ export const ExternalSourcesTable = ({ items, isLoading, error }: ExternalSource
   const columns = useMemo(
     () =>
       getColumns({
-        getWebhookUrl,
+        getWebhookUrl: ({ type, connectorId }) =>
+          getExternalSourceWebhookUrl({ basePath, type, connectorId }).url,
         onEdit: canWriteAlerts ? setSourceToEdit : undefined,
         onDelete: canWriteAlerts ? setSourceToDelete : undefined,
       }),
-    [getWebhookUrl, canWriteAlerts]
+    [basePath, canWriteAlerts]
   );
   const closeEditFlyout = useCallback(() => setSourceToEdit(null), []);
   const rows = useMemo(() => filterExternalSourcesByName(items, searchText), [items, searchText]);

@@ -52,6 +52,7 @@ import type { SessionsListUrlQuery } from '../../../utils/sessions_list_query';
 import {
   DURATION_LABEL,
   DURATION_OPTIONS,
+  EXPERIENCE_FILTER_OPTIONS,
   REPLAY_LABEL,
   SessionsFiltersFlyout,
   exceedsFacetLimit,
@@ -303,7 +304,7 @@ export function SessionsFilters({
                       data-test-subj="digitalExperienceSessionsExperienceFilter"
                       ebtElement={SESSIONS_EBT_ELEMENTS.EXPERIENCE_FILTER}
                       label={EXPERIENCE_LABEL}
-                      options={EXPERIENCE_OPTIONS}
+                      options={EXPERIENCE_FILTER_OPTIONS}
                       selected={state.experience ?? ''}
                       isActive={state.experience !== undefined}
                       onChange={(value) => onChange({ experience: value || undefined })}
