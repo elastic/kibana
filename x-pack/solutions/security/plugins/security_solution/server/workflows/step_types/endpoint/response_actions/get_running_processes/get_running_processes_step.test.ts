@@ -31,7 +31,7 @@ const apiError = (status: number, attributes?: object) =>
   });
 const reply = (data: object) => ({ status: 200, headers: {}, body: { data } });
 
-describe('kill process step', () => {
+describe('get running processes step', () => {
   let definition: ReturnType<typeof createGetRunningProcessesStepDefinition>;
   let context: StepHandlerContext<typeof getRunningProcessesInputSchema>;
   const callKibanaApi = jest.fn();

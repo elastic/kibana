@@ -16,6 +16,7 @@ import {
 import {
   buildProcessListResultFieldsShape,
   GET_RUNNING_PROCESSES_MAX_PROCESSES,
+  GET_RUNNING_PROCESSES_MAX_PROCESSES_PATTERN,
 } from '../process_list';
 
 export const GetRunningProcessesStepId = 'security.getRunningProcesses' as const;
@@ -27,7 +28,7 @@ export const getRunningProcessesInputSchema = lazySchema(() =>
         z
           .string()
           .max(4)
-          .regex(/^[1-9][0-9]{0,3}$/)
+          .regex(GET_RUNNING_PROCESSES_MAX_PROCESSES_PATTERN)
           .transform(Number)
           .pipe(z.number().int().min(1).max(GET_RUNNING_PROCESSES_MAX_PROCESSES)),
       ])

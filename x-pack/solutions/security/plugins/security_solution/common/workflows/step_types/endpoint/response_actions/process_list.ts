@@ -12,6 +12,8 @@ export const PROCESS_PID_MAX_LENGTH = 32;
 export const PROCESS_USER_MAX_LENGTH = 256;
 export const GET_RUNNING_PROCESSES_DEFAULT_MAX_PROCESSES = 100;
 export const GET_RUNNING_PROCESSES_MAX_PROCESSES = 1000;
+/** A `max_processes` digit string (1-9999; the 1000 cap is checked after conversion). */
+export const GET_RUNNING_PROCESSES_MAX_PROCESSES_PATTERN = /^[1-9][0-9]{0,3}$/;
 
 /** Builds the bounded process entry fields while keeping Zod schemas lazy. */
 export const buildProcessListEntryShape = () => ({

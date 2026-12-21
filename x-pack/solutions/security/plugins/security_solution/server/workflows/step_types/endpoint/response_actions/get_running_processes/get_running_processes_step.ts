@@ -18,6 +18,7 @@ import {
 import {
   GET_RUNNING_PROCESSES_DEFAULT_MAX_PROCESSES,
   GET_RUNNING_PROCESSES_MAX_PROCESSES,
+  GET_RUNNING_PROCESSES_MAX_PROCESSES_PATTERN,
 } from '../../../../../../common/workflows/step_types/endpoint/response_actions/process_list';
 import type { GetRunningProcessesInput } from '../../../../../../common/workflows/step_types/endpoint/response_actions/get_running_processes/get_running_processes_step_common';
 import { buildProcessListResultFields } from '../shared/process_list_result_fields';
@@ -30,7 +31,7 @@ const GET_PROCESSES_STEP_KIND = 'retrieve';
 
 const resolveMaxProcesses = ({ max_processes: value }: GetRunningProcessesInput): number => {
   const parsed =
-    typeof value === 'string' && /^[1-9][0-9]{0,3}$/.test(value) ? Number(value) : value;
+    typeof value === 'string' && GET_RUNNING_PROCESSES_MAX_PROCESSES_PATTERN.test(value) ? Number(value) : value;
   return typeof parsed === 'number' &&
     Number.isInteger(parsed) &&
     parsed >= 1 &&
