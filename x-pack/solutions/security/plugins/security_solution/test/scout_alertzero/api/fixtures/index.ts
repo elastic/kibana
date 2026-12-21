@@ -59,6 +59,7 @@ export {
   waitForInvestigation,
   waitForReviewExecution,
   type ReviewCaseFixtures,
+  type SpaceArgs,
   type ReviewScenario,
   type ScriptedModel,
 } from './review_harness';
@@ -98,6 +99,8 @@ export {
 export {
   COVERAGE_TEST_TIMEOUT_MS,
   coveredVerdict,
+  deleteCoveringRule,
+  editCoveringRule,
   readReviewOutcome,
   readReviewProposals,
   readGapStatus,
@@ -105,4 +108,5 @@ export {
   uncopyableDraftAnswer,
   runScriptedCoverageCase,
   type CoverageCaseResult,
+  type CoveringRule,
 } from './rule_coverage';

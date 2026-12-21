@@ -43,8 +43,13 @@ export const enableContextEngineInSpace = async ({
   expectStatus('Turn on Context Engine in the space', response);
 };
 
+export interface CoveringRule {
+  ruleId: string;
+  ruleName: string;
+}
+
 /** The rule seeded under `name` that covers its gap. Known before seeding, so a verdict can name it. */
-export const coveringRule = (name: string): { ruleId: string; ruleName: string } => ({
+export const coveringRule = (name: string): CoveringRule => ({
   ruleId: `${name}-covering-rule`,
   ruleName: `${name}-covering-rule`,
 });
@@ -78,6 +83,30 @@ export const seedCoveringRule = async ({
     { headers, kibanaSpace: spaceId }
   );
   expectStatus(`Create rule ${ruleName}`, created);
+};
+
+/** Edits the covering rule, so a proposal made for its earlier revision is stale. */
+export const editCoveringRule = async (
+  { apiClient, headers, spaceId }: SpaceArgs,
+  { ruleId }: CoveringRule
+): Promise<void> => {
+  const patched = await createDetectionsApi(apiClient).patchRule(
+    { body: { rule_id: ruleId, description: 'Edited while the proposal waits.' } },
+    { headers, kibanaSpace: spaceId }
+  );
+  expectStatus(`Edit rule ${ruleId}`, patched);
+};
+
+/** Deletes the covering rule. */
+export const deleteCoveringRule = async (
+  { apiClient, headers, spaceId }: SpaceArgs,
+  { ruleId }: CoveringRule
+): Promise<void> => {
+  const deleted = await createDetectionsApi(apiClient).deleteRule(
+    { query: { rule_id: ruleId } },
+    { headers, kibanaSpace: spaceId }
+  );
+  expectStatus(`Delete rule ${ruleId}`, deleted);
 };
 
 /** Writes a pending coverage gap for the space, as Hunt Watch does, and the events behind it. */

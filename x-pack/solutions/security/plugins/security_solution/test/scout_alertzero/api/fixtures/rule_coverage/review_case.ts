@@ -43,6 +43,7 @@ import {
   enableContextEngineInSpace,
   seedCoverageGap,
   seedCoveringRule,
+  type CoveringRule,
 } from './seed';
 
 /** Covers every wait at its full budget, so a slow run fails in a wait and still cleans up. */
@@ -65,7 +66,9 @@ export interface ScriptedCoverageCaseInput {
   /** Installs a rule that covers the gap before the review starts, enabled or not. */
   installedRule?: { enabled: boolean };
   /** The `coverage_check` answer, given the covering rule's ids. Defaults to no coverage. */
-  answerVerdict?: (rule: { ruleId: string; ruleName: string }) => VerdictAnswer;
+  answerVerdict?: (rule: CoveringRule) => VerdictAnswer;
+  /** Runs once the review's coverage proposal exists, before it is decided. */
+  beforeCoverageDecision?: (space: SpaceArgs, rule: CoveringRule) => Promise<void>;
   /** The `draft_creation` answer for the drafted rule. Defaults to a complete draft. */
   answerDraft?: (drafted: DraftedRule) => DraftAnswer;
   /** The status the review ends with. Defaults to completed. */
@@ -82,6 +85,7 @@ export const runScriptedCoverageCase = async (
     proxy,
     installedRule,
     answerVerdict = () => NO_COVERAGE_VERDICT,
+    beforeCoverageDecision,
     answerDraft = draftAnswer,
     reviewStatus,
   }: ScriptedCoverageCaseInput,
@@ -92,7 +96,8 @@ export const runScriptedCoverageCase = async (
   const gapName = spaceId;
   const scripted = scriptedReview({ proxy, log: fixtures.log });
   const askedAgents = new Set<CoverageAgent>();
-  const verdict = answerVerdict(coveringRule(gapName));
+  const rule = coveringRule(gapName);
+  const verdict = answerVerdict(rule);
 
   await runWorkerReviewCase(
     fixtures,
@@ -141,13 +146,18 @@ export const runScriptedCoverageCase = async (
       cleanUpSteps: (space) =>
         coverageCleanUpSteps({ ...space, esClient: fixtures.esClient, gapName }),
       onPoll: scripted.onPoll,
-      beforeDecision: (gate) => {
+      beforeDecision: async (gate) => {
         if (gate === 'entry_proposal') {
           expect(
             [...askedAgents],
             'The review checked the coverage before its entry gate was decided'
           ).toStrictEqual([]);
+          return;
         }
+        await beforeCoverageDecision?.(
+          { apiClient: fixtures.apiClient, headers: adminHeaders, spaceId },
+          rule
+        );
       },
       verifyReview: () => scripted.verifyModelCalls(),
       reviewStatus,

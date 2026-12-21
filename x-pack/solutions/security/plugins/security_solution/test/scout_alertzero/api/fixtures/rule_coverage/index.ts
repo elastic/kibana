@@ -12,3 +12,4 @@ export {
   runScriptedCoverageCase,
   type CoverageCaseResult,
 } from './review_case';
+export { deleteCoveringRule, editCoveringRule, type CoveringRule } from './seed';
