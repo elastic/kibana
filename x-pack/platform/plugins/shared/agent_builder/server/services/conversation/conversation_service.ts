@@ -28,7 +28,8 @@ export interface ConversationService {
   getScopedClient(options: { request: KibanaRequest }): Promise<ConversationClient>;
   getScopedClientAsUser(options: {
     request: KibanaRequest;
-    user: CurrentUser;
+    /** Defaults to the request's user. */
+    user?: CurrentUser;
     /** Service account the execution runs as; see `GetAgentOptions.runAs`. */
     runAs?: string;
   }): Promise<ConversationClient>;
@@ -91,9 +92,13 @@ export class ConversationServiceImpl implements ConversationService {
     runAs,
   }: {
     request: KibanaRequest;
-    user: CurrentUser;
+    user?: CurrentUser;
     runAs?: string;
   }): Promise<ConversationClient> {
+    if (!user) {
+      return this.getScopedClient({ request });
+    }
+
     return this.createScopedClient({ request, user, runAs });
   }
 

@@ -15,7 +15,6 @@ import {
   getFieldValues,
   type FieldValueCountsParams,
 } from './field_examples_calculator';
-import type { DataViewField } from '@kbn/data-views-plugin/common';
 
 const hitsAsValues: Array<Record<string, string | number | string[] | object>> = [
   {
@@ -223,7 +222,6 @@ describe('fieldExamplesCalculator', function () {
         values: getFieldValues(hits, dataView.fields.getByName('extension')!, dataView),
         field: dataView.fields.getByName('extension')!,
         count: 3,
-        isEsqlQuery: false,
       };
     });
 
@@ -284,23 +282,6 @@ describe('fieldExamplesCalculator', function () {
       params.field = dataView.fields.getByName('phpmemory')!;
       params.values = getFieldValues(hits, params.field, dataView);
       expect(getFieldExampleBuckets(params).sampledValues).toBe(5);
-    });
-
-    it('should not work for ES|QL', function () {
-      expect(() =>
-        getFieldExampleBuckets({
-          values: [['a'], ['b'], ['a'], ['a']],
-          field: { name: 'message', type: 'string', esTypes: ['text'] } as DataViewField,
-          isEsqlQuery: true,
-        })
-      ).toThrow();
-      expect(() =>
-        getFieldExampleBuckets({
-          values: [['a'], ['b'], ['a'], ['a']],
-          field: { name: 'message', type: 'string', esTypes: ['keyword'] } as DataViewField,
-          isEsqlQuery: true,
-        })
-      ).toThrow();
     });
   });
 });

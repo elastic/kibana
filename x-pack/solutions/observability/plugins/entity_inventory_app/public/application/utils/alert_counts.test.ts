@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { AlertCounts, AlertCountsError } from '@kbn/entity-inventory-plugin/common';
+import type { AlertCountsError, CombinedAlertCounts } from '@kbn/entity-inventory-plugin/common';
 import {
   ALERT_COUNT_COLUMN_ID,
   areAlertCountsIncomplete,
@@ -21,15 +21,14 @@ const countError = (kind: AlertCountsError['kind']): AlertCountsError => ({
   reason: kind,
 });
 
-const counts = (errors: AlertCountsError[] = []): AlertCounts => ({
+const counts = (errors: AlertCountsError[] = []): CombinedAlertCounts => ({
   byEntityId: { 'host:a': 3 },
   inMaintenanceByEntityId: {},
-  query: null,
   errors,
 });
 
 /** The counts of a response that has no `errors` list, which the type does not allow. */
-const withoutErrorsList = (alertCounts: AlertCounts): AlertCounts => {
+const withoutErrorsList = (alertCounts: CombinedAlertCounts): CombinedAlertCounts => {
   Reflect.deleteProperty(alertCounts, 'errors');
   return alertCounts;
 };
@@ -39,7 +38,7 @@ const ROWS = [
   { 'entity.id': 'host:b', 'host.name': 'b' },
 ];
 
-const countsOf = (alertCounts: AlertCounts | undefined) =>
+const countsOf = (alertCounts: CombinedAlertCounts | undefined) =>
   withAlertCounts(ROWS, alertCounts).map((row) => row[ALERT_COUNT_COLUMN_ID]);
 
 describe('withAlertCounts', () => {

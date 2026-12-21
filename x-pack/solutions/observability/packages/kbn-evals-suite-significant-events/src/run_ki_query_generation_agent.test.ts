@@ -131,7 +131,6 @@ describe('collectQueryAttempts', () => {
 
 describe('getFinalizedQueries', () => {
   const finalizedQuery = {
-    type: 'match',
     title: 'Detects errors',
     description: 'desc',
     esql: { query: 'FROM logs' },
