@@ -1373,10 +1373,72 @@ and the index template covers only that pattern, so session summaries of another
 `digital-experience-sessions-*` never mix with the browser ones. The privileges below name
 `digital-experience-sessions-*`, which covers the browser index.
 
-Setups that enabled sessions before the index was named `digital-experience-sessions-browser-<version>`
-keep an unused `digital-experience-sessions-1` index, which can be deleted. Delete their old
-`digital-experience-sessions` index template before enabling sessions again, so it does not conflict
-with the new `digital-experience-sessions-browser` template.
+#### Cleaning up a development deployment that ran the sessions transform
+
+Sessions have never shipped, so nothing migrates or removes what the first, transform-based
+implementation left behind. Only a deployment that enabled sessions from a development build before
+the Task Manager task replaced the transform has any of it, and it needs the manual cleanup below.
+Every other deployment starts clean. Kibana does remove the stored API key of that implementation by
+itself, as its saved object type is registered as removed.
+
+What it leaves, by exact name (`<N>` and `<M>` are the partition number and the count, when the
+transform was partitioned):
+
+| Resource | Name |
+| --- | --- |
+| Transforms | `digital-experience-sessions-1`, or `digital-experience-sessions-1-p<N>of<M>` |
+| Ingest pipeline | `digital-experience-sessions-1` |
+| Index | `digital-experience-sessions-1` |
+| Index template | `digital-experience-sessions` |
+
+The transforms keep running until they are removed, writing into the old index, so remove them
+first. In Dev Tools, as a user who can manage transforms, pipelines, indices and templates:
+
+```
+GET _transform/digital-experience-sessions-1*?allow_no_match=true
+POST _transform/digital-experience-sessions-1*/_stop?force=true&wait_for_completion=true&allow_no_match=true
+DELETE _transform/<id>?force=true
+DELETE _ingest/pipeline/digital-experience-sessions-1
+DELETE digital-experience-sessions-1
+DELETE _index_template/digital-experience-sessions
+```
+
+Stopping takes the wildcard, but deleting takes one transform id, and answers 404 to a wildcard or a
+list: send the `DELETE` once for each id the `GET` listed. `force` is what lets both requests handle
+a transform in the `failed` state, as an abandoned one can be.
+
+Every other name is exact. None of the requests touches `digital-experience-sessions-browser-*`, the
+summaries the task writes, so the order of this cleanup and of enabling sessions again does not
+matter, except for the index template: delete the old one before enabling, so it does not conflict
+with the `digital-experience-sessions-browser` template. Afterwards the first `GET` lists no
+transform, and a `GET` of the pipeline, the index and the template answers 404.
+
+This is not what the hourly retention task does. It drops the weekly summary indices of an older
+`SESSIONS_VERSION`, and never reads a transform, pipeline or template.
+
+#### How the summary differs from the transform's
+
+The task was meant to keep the transform's schema so readers would not change. It does not, and the
+summary document and the index template are the contract the readers use now, not the transform's:
+
+- **Removed:** `error_count`, `has_error` and `error.message`. JS errors are `js_error_count`, and
+  failed requests `http_failed_request_count`, each counted on its own.
+- **Added counts and issues:** `frustration_count`, `rage_click_count`, `dead_click_count`,
+  `error_click_count`, `frustration_targets`, `frustration_pages`, and the pages and routes of the
+  latest JS errors and failed requests (`js_error_routes`, `failed_request_routes`).
+- **Added journey routes:** `entry_route`, `exit_route` and `journey_routes`, beside the page paths,
+  as the events' route when they report one.
+- **Added measures:** `http_request_duration` (`sum_ms`, `count`), `load_time` (`p75`, `count`,
+  `histogram`) and `web_vital_histograms`, histograms of the sessions' samples for percentiles over many
+  sessions.
+- **Added identity and display:** `session.sampling_rate`, `service.version`, `has_replay`,
+  `kibana_url` and `search`, the `wildcard` field behind the session search.
+- **Storage:** one index per platform and week, `digital-experience-sessions-browser-<version>-<week>`,
+  sorted by `start_time` descending, instead of a single `digital-experience-sessions-<version>`.
+
+`SESSIONS_VERSION` is `1` and has never changed, as sessions have not shipped. The first change to
+the document or its mappings bumps it, and what that does to older indices, readers and a mixed
+cluster is tracked separately in elastic/kibana#305338.
 
 Each run:
 

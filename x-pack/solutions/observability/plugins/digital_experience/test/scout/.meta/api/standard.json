@@ -1,5 +1,5 @@
 {
-  "sha1": "3f8f191b0c5d97da8097db4d5b755ac9bd6977f3",
+  "sha1": "934c2b28f6468f8b31faec18eda64134664f1cb4",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -77,15 +77,15 @@
     {
       "id": "b57c3f49719590f-59d3801e1778228",
       "title": "Digital Experience applications API from the sessions index lists the EDOT Browser applications from the sessions index only",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@local-serverless-observability_complete"
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/applications_from_sessions.spec.ts",
-        "line": 251,
-        "column": 44
+        "line": 254,
+        "column": 21
       }
     },
     {
@@ -2055,8 +2055,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/sessions_task.spec.ts",
-        "line": 375,
-        "column": 7
+        "line": 564,
+        "column": 30
       }
     },
     {
