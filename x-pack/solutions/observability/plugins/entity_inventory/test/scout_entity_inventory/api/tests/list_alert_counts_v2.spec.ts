@@ -35,13 +35,27 @@ const TEST_SPACE_COUNT = 2;
 
 const RULES_PATH = 'api/alerting/v2/rules';
 
+type AlertCountsErrors = Array<{
+  indexPattern: string;
+  kind: string;
+  status: number | null;
+  reason: string;
+}>;
+
+interface AlertCounts {
+  byEntityId: Record<string, number>;
+  inMaintenanceByEntityId: Record<string, number>;
+  errors: AlertCountsErrors;
+}
+
+interface AlertCountsDiagnostic {
+  query: { indexPattern: string; esql: string; rowCount: number; error: unknown } | null;
+  errors: AlertCountsErrors;
+}
+
 interface AlertCountsResponse {
-  alertCounts?: { errors: unknown[] };
-  alertCountsV2?: {
-    byEntityId: Record<string, number>;
-    inMaintenanceByEntityId: Record<string, number>;
-    errors: Array<{ indexPattern: string; kind: string; status: number | null; reason: string }>;
-  };
+  alertCounts?: AlertCounts;
+  alertCountsBySystem?: { classic: AlertCountsDiagnostic; v2?: AlertCountsDiagnostic };
 }
 
 apiTest.describe(
@@ -109,20 +123,32 @@ apiTest.describe(
         });
 
         expect(response).toHaveStatusCode(200);
-        const { alertCountsV2, alertCounts }: AlertCountsResponse = response.body;
-        expect(alertCountsV2?.byEntityId[CART_API_ID]).toBe(TEST_SPACE_COUNT);
-        expect(alertCountsV2?.inMaintenanceByEntityId).toStrictEqual({});
-        expect(alertCountsV2?.errors).toStrictEqual([]);
-        // The classic count is a separate query and sees none of these alerts.
+        const { alertCounts, alertCountsBySystem }: AlertCountsResponse = response.body;
+        // The one count of the response adds both systems. The classic count sees none of these
+        // alerts, so it is the v2 count here.
+        expect(alertCounts?.byEntityId[CART_API_ID]).toBe(TEST_SPACE_COUNT);
+        expect(alertCounts?.inMaintenanceByEntityId).toStrictEqual({});
         expect(alertCounts?.errors).toStrictEqual([]);
+        expect(alertCounts && 'query' in alertCounts).toBe(false);
+        // Each system reports its own query and errors, without counts.
+        expect(alertCountsBySystem?.v2?.query?.indexPattern).toBe('.rule-events');
+        expect(alertCountsBySystem?.v2?.query?.error).toBeNull();
+        expect(alertCountsBySystem?.v2?.errors).toStrictEqual([]);
+        expect(alertCountsBySystem?.classic.query?.error).toBeNull();
+        expect(alertCountsBySystem?.classic.errors).toStrictEqual([]);
+        expect(Object.keys(alertCountsBySystem?.v2 ?? {}).sort()).toStrictEqual([
+          'errors',
+          'query',
+        ]);
       }
     );
 
-    apiTest('returns no v2 alert counts without includeAlertCounts', async ({ apiClient }) => {
+    apiTest('returns no alert counts without includeAlertCounts', async ({ apiClient }) => {
       const response = await postList(apiClient, `s/${SPACE_ID}/`, WINDOW);
 
       expect(response).toHaveStatusCode(200);
-      expect('alertCountsV2' in response.body).toBe(false);
+      expect('alertCounts' in response.body).toBe(false);
+      expect('alertCountsBySystem' in response.body).toBe(false);
     });
   }
 );

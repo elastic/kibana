@@ -1,0 +1,157 @@
+{
+  "operations": {
+    "_test": [
+      {
+        "name": "host.get",
+        "source": "zabbix"
+      }
+    ],
+    "acknowledgeProblem": [
+      {
+        "name": "event.acknowledge",
+        "source": "zabbix"
+      }
+    ],
+    "addProblemMessage": [
+      {
+        "name": "event.acknowledge",
+        "source": "zabbix"
+      }
+    ],
+    "changeProblemSeverity": [
+      {
+        "name": "event.acknowledge",
+        "source": "zabbix"
+      }
+    ],
+    "closeProblem": [
+      {
+        "name": "event.acknowledge",
+        "source": "zabbix"
+      }
+    ],
+    "createMaintenance": [
+      {
+        "name": "maintenance.create",
+        "source": "zabbix"
+      }
+    ],
+    "deleteMaintenance": [
+      {
+        "name": "maintenance.delete",
+        "source": "zabbix"
+      }
+    ],
+    "disableHost": [
+      {
+        "name": "host.update",
+        "source": "zabbix"
+      }
+    ],
+    "disableTrigger": [
+      {
+        "name": "trigger.update",
+        "source": "zabbix"
+      }
+    ],
+    "enableHost": [
+      {
+        "name": "host.update",
+        "source": "zabbix"
+      }
+    ],
+    "enableTrigger": [
+      {
+        "name": "trigger.update",
+        "source": "zabbix"
+      }
+    ],
+    "getEvent": [
+      {
+        "name": "event.get",
+        "source": "zabbix"
+      }
+    ],
+    "getHosts": [
+      {
+        "name": "host.get",
+        "source": "zabbix"
+      }
+    ],
+    "getItemHistory": [
+      {
+        "name": "history.get",
+        "source": "zabbix"
+      },
+      {
+        "name": "item.get",
+        "source": "zabbix"
+      }
+    ],
+    "getMaintenances": [
+      {
+        "name": "maintenance.get",
+        "source": "zabbix"
+      }
+    ],
+    "getProblems": [
+      {
+        "name": "problem.get",
+        "source": "zabbix"
+      }
+    ],
+    "suppressProblem": [
+      {
+        "name": "event.acknowledge",
+        "source": "zabbix"
+      }
+    ],
+    "unacknowledgeProblem": [
+      {
+        "name": "event.acknowledge",
+        "source": "zabbix"
+      }
+    ],
+    "unsuppressProblem": [
+      {
+        "name": "event.acknowledge",
+        "source": "zabbix"
+      }
+    ],
+    "updateMaintenance": [
+      {
+        "name": "maintenance.update",
+        "source": "zabbix"
+      }
+    ]
+  },
+  "sources": {
+    "zabbix": {
+      "apiVersion": "8.0",
+      "endpoints": [
+        "https://zabbix.example.com/api_jsonrpc.php"
+      ],
+      "fetchedAt": "2026-12-12T03:02:29.954Z",
+      "format": "zabbix-html",
+      "latest": {
+        "pattern": "(\\d+\\.\\d+)(?:/en/manual/api|\\.en\\.pdf)",
+        "url": "https://www.zabbix.com/documentation/current/en/manual/api"
+      },
+      "pages": [
+        "event/acknowledge",
+        "event/get",
+        "history/get",
+        "host/get",
+        "host/update",
+        "item/get",
+        "maintenance/create",
+        "maintenance/delete",
+        "maintenance/get",
+        "maintenance/update",
+        "problem/get",
+        "trigger/update"
+      ],
+      "url": "https://www.zabbix.com/documentation/8.0/en/manual/api/reference/"
+    }
+  }
+}

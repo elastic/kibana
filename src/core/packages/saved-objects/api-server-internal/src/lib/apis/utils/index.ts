@@ -15,6 +15,7 @@ export {
   isMgetDoc,
   getCurrentTime,
   getBulkOperationError,
+  createStaleWriteConflictError,
   getExpectedVersionProperties,
   getSavedObjectFromSource,
   setManaged,

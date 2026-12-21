@@ -11,6 +11,8 @@ import type { Criteria, EuiBasicTableColumn } from '@elastic/eui';
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import { EmptyCellValue } from '@kbn/shared-ux-column-presets';
+import type { ApdexThreshold } from '../../../../../common/apdex';
+import { DEFAULT_APDEX_THRESHOLD } from '../../../../../common/apdex';
 import type { OverviewSearchParams } from '../../../../../common/overview_filters';
 import { PAGE_MIN_VITAL_SAMPLES, passingDistance } from '../../../../../common/page_assessment';
 import { toPagePath } from '../../../../../common/sessions';
@@ -35,6 +37,8 @@ import { sortedTableItems, type TableSort } from '../../../../utils/sorted_table
 import { metricColumnPreset } from '../../../../utils/column_presets';
 import { useFormatters } from '../../../../hooks/use_formatters';
 import { DataPanel } from '../../../../components/data_panel';
+import { ApdexExplanation } from '../../../../components/experience_info';
+import { ApdexScore } from '../../../../components/apdex_score';
 import { TruncatedCode } from '../../../../components/truncated_code';
 import { CoreWebVitalsCell } from './core_web_vitals_cell';
 import { PageDetailsFlyout } from './page_details_flyout';
@@ -118,6 +122,10 @@ const SLO_LABEL = i18n.translate('xpack.digitalExperience.overview.topPages.sloL
   defaultMessage: 'SLOs',
 });
 
+const APDEX_LABEL = i18n.translate('xpack.digitalExperience.overview.topPages.apdexLabel', {
+  defaultMessage: 'Apdex',
+});
+
 /** The pages' load time is the 75th percentile, whatever the Overview's percentile. */
 const TOP_PAGES_PERCENTILE = 75;
 
@@ -134,8 +142,11 @@ export function TopPagesPanel({
   detailsContext,
   entries,
   slos = NO_SLOS,
+  apdexThreshold = DEFAULT_APDEX_THRESHOLD,
 }: {
   pages: TopPage[];
+  /** The application's Apdex target T, which the pages' Apdex is scored at. */
+  apdexThreshold?: ApdexThreshold;
   isLoading: boolean;
   /** The pages the Overview is filtered by, included. */
   selectedUrls: readonly string[];
@@ -280,6 +291,25 @@ export function TopPagesPanel({
       ...metricColumnPreset<TopPage>(),
       render: (loadTimeP75Ms: number | null) => {
         return loadTimeP75Ms === null ? <EmptyCellValue /> : formatDurationMs(loadTimeP75Ms);
+      },
+    },
+    {
+      field: 'apdex',
+      name: APDEX_LABEL,
+      nameTooltip: { content: <ApdexExplanation {...apdexThreshold} /> },
+      dataType: 'number',
+      sortable: true,
+      ...metricColumnPreset<TopPage>(),
+      render: (apdex: number | null, { apdexSamples }: TopPage) => {
+        return apdex === null ? (
+          <EmptyCellValue />
+        ) : (
+          <ApdexScore
+            score={apdex}
+            samples={apdexSamples}
+            data-test-subj="digitalExperienceTopPageApdex"
+          />
+        );
       },
     },
     {

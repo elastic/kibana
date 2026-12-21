@@ -66,6 +66,32 @@ const setup = () => {
 };
 
 describe('withBackendSpans', () => {
+  it('checks errors and frustration signals in the request batch', async () => {
+    const { client, run } = setup();
+    client.search.mockResolvedValue(counts({ shared: 2 }, { shared: 1 }));
+    const response = visits([request('shared')]);
+    const event = {
+      name: 'exception',
+      timestamp: response.visits[0].startTime,
+      offsetMs: 0,
+      page: null,
+      detail: null,
+      clickCount: null,
+      stacktrace: null,
+      spanId: null,
+    };
+    response.visits[0].events.push(
+      { ...event, kind: 'error', traceId: 'shared' },
+      { ...event, kind: 'frustration', traceId: 'missing' }
+    );
+    const {
+      visits: [{ events }],
+    } = await run(response);
+    expect(client.search).toHaveBeenCalledTimes(1);
+    expect(events[0]).toMatchObject({ backendSpanCount: 2, openableInApm: true });
+    expect(events[1].backendSpanCount).toBe(0);
+  });
+
   it('counts the backend spans of the trace of each request, across the visits', async () => {
     const { client, run } = setup();
     client.search.mockResolvedValue(counts({ trace1: 4, trace2: 1 }));
