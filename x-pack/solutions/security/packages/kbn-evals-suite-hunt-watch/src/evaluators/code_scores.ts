@@ -5,10 +5,21 @@
  * 2.0.
  */
 
-import { MATCH_REVIEW_TITLE, findingMatchStatus, isUnconfirmedStatus } from '@kbn/alertzero-common';
+import {
+  MATCH_REVIEW_TITLE,
+  findingMatchStatus,
+  isUnconfirmedStatus,
+  type HuntResult,
+} from '@kbn/alertzero-common';
+import { findingMatchValidation } from '@kbn/alertzero-plugin/common/sse_view/match_validation';
 import type { ProposalWithMetadata } from '@kbn/proposals-common';
 import type { HuntArtifacts, HuntReportArtifacts } from '../collect';
-import type { HuntExpected, HuntReportExpectation, HuntTier1Status } from '../types';
+import type {
+  HuntExpected,
+  HuntMatchOutcome,
+  HuntReportExpectation,
+  HuntTier1Status,
+} from '../types';
 
 /**
  * Score of one CODE check. `score: null` is never a pass: `label: 'N/A'` means the check does not
@@ -499,18 +510,49 @@ export const scoreInvestigationStatus = (
     'no Investigation expectations'
   );
 
-/** A match flagged for review: a low "Needs review" finding and one pending no-action recommendation. */
+const MATCH_OUTCOME_LABEL: Record<HuntMatchOutcome, string> = {
+  needs_review: '"Needs review" finding',
+  suspected: 'Suspected hit',
+};
+
+interface MatchFinding {
+  severity?: string;
+  huntResult: HuntResult;
+  status: HuntMatchOutcome;
+}
+
+/** Why a flagged finding breaks the row's pin, or undefined when it holds. */
+const matchFindingProblem = (
+  accepted: HuntMatchOutcome[],
+  { severity, huntResult, status }: MatchFinding
+): string | undefined => {
+  const label = MATCH_OUTCOME_LABEL[status];
+  if (!accepted.includes(status)) return `${label}, report ${accepted.join(' or ')}`;
+  if (huntResult.hit_sources.length > 0) {
+    return `${label} names hit source(s) ${huntResult.hit_sources.join(', ')}, report none`;
+  }
+  // A Suspected hit carries the severity the model gave; only a "Needs review" finding is held to low.
+  const want = status === 'suspected' ? findingMatchValidation(huntResult)?.severity : 'low';
+  return severity === want ? undefined : `${label} severity ${severity}, report ${want}`;
+};
+
+/**
+ * A match flagged for review: each finding an outcome the row accepts ("Needs review" at low, or a
+ * Suspected hit at the model's severity) and one pending no-action recommendation.
+ */
 export const scoreNeedsReview = (expected: HuntExpected, artifacts: HuntArtifacts): CodeScore =>
   reportScores(
     expected,
     artifacts,
     (report, actual) => {
-      if (report.needsReview === undefined) return notApplicable('match to review not pinned');
-      const findings = actual.sseEvents.filter(({ hunt_result: huntResult }) =>
-        isUnconfirmedStatus(huntResult && findingMatchStatus(huntResult))
-      );
+      const { matchOutcome: accepted } = report;
+      if (accepted === undefined) return notApplicable('match to review not pinned');
+      const findings = actual.sseEvents.flatMap(({ severity, hunt_result: huntResult }) => {
+        const status = huntResult && findingMatchStatus(huntResult);
+        return huntResult && isUnconfirmedStatus(status) ? [{ severity, huntResult, status }] : [];
+      });
 
-      if (!report.needsReview) {
+      if (accepted === 'none') {
         const runStart = Date.parse(artifacts.runStartedAt);
         const raised = actual.proposals.filter(
           (p) => p.title === MATCH_REVIEW_TITLE && Date.parse(p.createdAt) >= runStart
@@ -518,26 +560,16 @@ export const scoreNeedsReview = (expected: HuntExpected, artifacts: HuntArtifact
         return findings.length === 0 && raised.length === 0
           ? pass('no match flagged for review')
           : fail(
-              `${findings.length} "Needs review" finding(s) and ${raised.length} review recommendation(s), report none`
+              `${findings.length} flagged finding(s) and ${raised.length} review recommendation(s), report none`
             );
       }
 
       if (!actual.conversation) {
         return missing('no Investigation conversation to read findings from');
       }
-      if (findings.length === 0) return fail('no "Needs review" finding attached');
-      // A Suspected hit carries the model's severity; only a "Needs review" finding is held to low.
-      const notLow = findings.filter(
-        ({ severity, hunt_result: huntResult }) =>
-          severity !== 'low' &&
-          huntResult !== undefined &&
-          findingMatchStatus(huntResult) === 'needs_review'
-      );
-      if (notLow.length > 0) {
-        return fail(
-          `"Needs review" finding severity ${notLow.map((f) => f.severity).join(', ')}, report low`
-        );
-      }
+      if (findings.length === 0) return fail('no "Needs review" finding or Suspected hit attached');
+      const problems = findings.flatMap((finding) => matchFindingProblem(accepted, finding) ?? []);
+      if (problems.length > 0) return fail(problems.join('; '));
       const reviews = actual.proposals.filter(
         (p) => p.title === MATCH_REVIEW_TITLE && p.status === 'pending'
       );
@@ -558,9 +590,10 @@ export const scoreNeedsReview = (expected: HuntExpected, artifacts: HuntArtifact
             .join(', ')}), report none`
         );
       }
-      return pass(
-        `${findings.length} low "Needs review" finding(s), one pending review recommendation with no action`
+      const flagged = findings.map(
+        ({ severity, status }) => `${MATCH_OUTCOME_LABEL[status]} at ${severity}`
       );
+      return pass(`${flagged.join(', ')}, one pending review recommendation with no action`);
     },
     'no match-to-review expectations'
   );

@@ -5,12 +5,17 @@
  * 2.0.
  */
 
+import type { HuntUnlinkedMatchValidation } from '@kbn/alertzero-common';
+
 /** Tier 1 (environment IOC search) statuses; mirrors the Hunt result schema in `@kbn/alertzero-common`. */
 export type HuntTier1Status =
   | 'scope_blocked'
   | 'no_searchable_terms'
   | 'no_environment_hits'
   | 'environment_hits_found';
+
+/** How the hunt reports a Behavior Hunt match that nothing ties to the report. */
+export type HuntMatchOutcome = HuntUnlinkedMatchValidation['outcome'];
 
 /** Run-level outcome labels from the Worker's `resolve_run_outcome` step. */
 export type HuntRunOutcome = 'completed' | 'partial' | 'failed';
@@ -61,10 +66,12 @@ export interface HuntReportExpectation {
   /** Whether a schema-valid SSE attachment is expected on the Investigation. */
   sseAttachment: boolean;
   /**
-   * Whether the run flags a Behavior Hunt match for review (a low "Needs review" finding and one
-   * pending recommendation with no action). Omit it where the match depends on the subject model's query.
+   * The outcomes a Behavior Hunt match nothing ties to the report may take: a "Needs review"
+   * finding at low or a Suspected hit at the model's severity, each with one pending
+   * recommendation and no action. `none` pins that no match is flagged. Omit it where the match
+   * depends on the subject model's query.
    */
-  needsReview?: boolean;
+  matchOutcome?: 'none' | HuntMatchOutcome[];
   /**
    * Investigation conversation `metadata.status`, or `none` when no Investigation is created.
    * Omitted where the Worker's behavior is not pinned (canary).

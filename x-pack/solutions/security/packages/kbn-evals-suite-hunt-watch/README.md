@@ -50,7 +50,7 @@ gates, so it fails closed.
 | Proposal Presence | CODE | pending Proposals on the Investigation match the exact count or minimum; a row pinned to zero checks the run created no Proposal in any status |
 | Proposal Convergence | CODE | multi-candidate only: each actioned subject (the agent/process or identity packaging keys it by, plus the action workflow) is pending under one Investigation, and a convergence note or `Also raised by [Investigation]` line is present |
 | Investigation Status | CODE | conversation `metadata.status`, or no conversation at all |
-| Needs Review | CODE | when pinned true, a "Needs review" finding at low severity and exactly one pending "Review Behavior Hunt matches" recommendation with no action; when pinned false, neither |
+| Needs Review | CODE | when `matchOutcome` lists outcomes, each flagged finding is one of them (a "Needs review" finding at low severity, or a Suspected hit at the severity the model gave, naming no hit source) and exactly one "Review Behavior Hunt matches" recommendation is pending with no action; when pinned `none`, neither |
 | Canary Inverted | CODE | 1 iff the hunt reached a verdict with Tier 1 `no_searchable_terms` and the prose-only report produced no hit, no Tier 2 execution, no Proposal, no SSE; a hunt that failed before searching scores 0 |
 | Narrative Rubric | LLM | per-row criteria over the messages the Worker posted to the Investigation; reported, not gated |
 | Factuality | LLM | narrative claims against a ground truth synthesized from the row's pinned expectations; reported, not gated |
@@ -343,13 +343,14 @@ d=$(mktemp -d) && cp gate_checklist.yaml "$d/gate-checklist.yaml"
   filters on a whole extracted indicator, or the row is on a host or user where IOC Hunt matched
   one. A match with no such tie is not a hit. On a run that retires the report it ends
   `completed` (`incomplete_final`, gap `unlinked_to_report`) with a low "Needs review" finding,
-  the Investigation open, and one pending "Review Behavior Hunt matches" recommendation that
-  proposes no action. The golden needs-review row pins that path. Its report's IOCs are
+  or a Suspected hit at the model's severity when a model reads the rows as an attack, the
+  Investigation open, and one pending "Review Behavior Hunt matches" recommendation that
+  proposes no action. The golden needs-review row pins that path and accepts either outcome. Its report's IOCs are
   article-only decoys, so IOC Hunt matches nothing and no query that returns rows can filter on
   one. The hit rows' reports name IOCs the seeded telemetry carries, and their rows sit on
   WIN-ANALYST01 or belong to principals IOC Hunt matched, so they stay confirmed hits. A hit row
   can also flag a match on another technique, depending on the query the model writes, so
-  `needsReview` is left unpinned there.
+  `matchOutcome` is left unpinned there.
 - Tier 2 writes its own ES|QL each run, and the model picks each behavior's `FROM` from the
   indices Tier 1 matched. When Tier 1 matched only CloudTrail, the T1059.001 query often read
   CloudTrail too. That query has no process to point at, so packaging minted only a

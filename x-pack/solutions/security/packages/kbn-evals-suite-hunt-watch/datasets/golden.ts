@@ -42,7 +42,8 @@ export const goldenDataset: HuntWatchExample[] = [
           {
             reportId: HUNT_REPORT_IDS.needsReview,
             hasConfirmedHit: false,
-            needsReview: true,
+            // The model's read of the matched rows decides which of the two the finding is.
+            matchOutcome: ['needs_review', 'suspected'],
             tier1Status: 'no_environment_hits',
             tier2Executed: true,
             pendingProposals: 1,
