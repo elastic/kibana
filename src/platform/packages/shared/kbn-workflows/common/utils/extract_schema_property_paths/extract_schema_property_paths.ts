@@ -105,6 +105,38 @@ function attachMetadata(
   entry.displayType = getMetadataDisplayType(valueSchema);
 }
 
+function isDiscriminatedObjectUnion(schema: ZodType): schema is z.ZodDiscriminatedUnion {
+  return (
+    schema instanceof z.ZodDiscriminatedUnion &&
+    (schema.options as ZodType[]).every((option) => option instanceof z.ZodObject)
+  );
+}
+
+function extractUnionPropertyPaths(
+  unionSchema: z.ZodDiscriminatedUnion,
+  prefix: string,
+  options: ExtractSchemaPropertyPathsOptions | undefined,
+  prefixSegments: string[]
+): ExtractedSchemaPropertyPath[] {
+  const paths: ExtractedSchemaPropertyPath[] = [];
+  const seen = new Set<string>();
+  for (const option of unionSchema.options as ZodType[]) {
+    for (const nested of extractSchemaPropertyPathsRecursive(
+      option,
+      prefix,
+      options,
+      prefixSegments
+    )) {
+      const key = nested.segments ? JSON.stringify(nested.segments) : nested.path;
+      if (!seen.has(key)) {
+        seen.add(key);
+        paths.push(nested);
+      }
+    }
+  }
+  return paths;
+}
+
 function extractSchemaPropertyPathsRecursive(
   zodSchema: ZodType,
   prefix = '',
@@ -189,6 +221,14 @@ function extractSchemaPropertyPathsRecursive(
     );
     paths.push(...nestedPaths);
     return paths;
+  }
+
+  // Handle ZodDiscriminatedUnion of objects: traverse every branch and deduplicate shared paths
+  // (e.g. discriminator keys like `effectiveIdentity.type` present on every branch).
+  // Leave non-discriminated unions (e.g. `number | { value, relation }`) unexpanded so the parent
+  // remains selectable as a single value.
+  else if (isDiscriminatedObjectUnion(zodSchema)) {
+    paths.push(...extractUnionPropertyPaths(zodSchema, prefix, options, prefixSegments));
   }
 
   return paths;

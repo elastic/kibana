@@ -7,6 +7,7 @@
 
 import { schema } from '@kbn/config-schema';
 import type { SavedObjectsType } from '@kbn/core-saved-objects-server';
+import { MAX_ROUNDING_SCHEDULE_SEGMENTS } from '../../common/constants';
 import { validateInteger } from '../../common/validate_integer';
 
 export const SO_SLO_GLOBAL_SETTINGS_TYPE = 'slo-global-settings';
@@ -48,7 +49,7 @@ const sloGlobalSettingsAttributesSchemaV2 = {
             from: schema.nullable(schema.string({ maxLength: 64 })),
             rounding: schema.oneOf([schema.literal('legacy'), ...internalRoundings]),
           }),
-          { minSize: 1, maxSize: 100 }
+          { minSize: 1, maxSize: MAX_ROUNDING_SCHEDULE_SEGMENTS }
         )
       ),
     })

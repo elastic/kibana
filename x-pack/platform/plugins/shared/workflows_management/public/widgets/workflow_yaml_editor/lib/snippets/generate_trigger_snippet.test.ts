@@ -22,11 +22,11 @@ describe('generateTriggerSnippet', () => {
     });
   });
 
-  describe('page trigger', () => {
+  describe('form trigger', () => {
     it('includes a title, a description, and an example input', () => {
-      expect(generateTriggerSnippet('page', { full: true })).toBe(
+      expect(generateTriggerSnippet('form', { full: true })).toBe(
         [
-          '- type: page',
+          '- type: form',
           '  title: Report an incident',
           '  description: Tell us what happened',
           '  inputs:',

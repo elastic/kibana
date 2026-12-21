@@ -1,5 +1,5 @@
 {
-  "sha1": "c29a255e9bf38a7018220d6b744dfd8941caf6e4",
+  "sha1": "defe1a83447a59bfd7f453547b9c6c043f9a80d8",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -910,6 +910,48 @@
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_create_api.spec.ts",
         "line": 181,
         "column": 86
+      }
+    },
+    {
+      "id": "c67cf3a7d906d32-6f75695ffc46fe3",
+      "title": "Agent Builder — ai.conversation.create_thread workflow step creates a thread of the conversation and records it on it",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_create_thread_workflow_step_api.spec.ts",
+        "line": 130,
+        "column": 13
+      }
+    },
+    {
+      "id": "c67cf3a7d906d32-85d99e0b7f3ea01",
+      "title": "Agent Builder — ai.conversation.create_thread workflow step creates a thread of a private conversation of the user running the workflow",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_create_thread_workflow_step_api.spec.ts",
+        "line": 159,
+        "column": 25
+      }
+    },
+    {
+      "id": "c67cf3a7d906d32-d94654ee4bc86c3",
+      "title": "Agent Builder — ai.conversation.create_thread workflow step fails when the parent is itself a thread",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_create_thread_workflow_step_api.spec.ts",
+        "line": 186,
+        "column": 26
       }
     },
     {

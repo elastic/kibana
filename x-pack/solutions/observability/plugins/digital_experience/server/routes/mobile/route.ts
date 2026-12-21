@@ -12,6 +12,7 @@ import { OTEL_LOGS_INDEX, OTEL_TRACES_INDEX } from '../../../common/otel_data';
 import { MOBILE_SESSIONS_READ_PATTERN } from '../../../common/sessions';
 import type { MobileFilterOptionsResponse, MobileKpisResponse } from '../../../common/types/mobile';
 import type {
+  MobileHostCoverageResponse,
   MobileNetworkResponse,
   MobileRequestEnvironmentsResponse,
   MobileRequestFilterOptionsResponse,
@@ -32,6 +33,7 @@ import { getMobileSessionFilterOptions } from './get_mobile_filter_options';
 import { getMobileFreezeRates } from './get_mobile_freeze_rates';
 import { getMobileFreezes } from './get_mobile_freezes';
 import { getMobileKpis } from './get_mobile_kpis';
+import { getMobileHostCoverage } from './get_mobile_host_coverage';
 import { getMobileNetwork } from './get_mobile_network';
 import { getMobileRequestEnvironments } from './get_mobile_request_environments';
 import { getMobileRequestFilterOptions } from './get_mobile_request_filter_options';
@@ -46,7 +48,7 @@ import {
   type MobileSeriesSearch,
 } from './mobile_params';
 import { isMobilePartialRead } from './partial_read';
-import { getMobileComparisonFrom } from '../../services/sessions/summaries_reach';
+import { getMobileSummariesCoverage } from '../../services/sessions/summaries_reach';
 
 export const MOBILE_KPIS_ENDPOINT =
   'GET /internal/digital_experience/mobile_applications/{serviceName}/kpis';
@@ -71,6 +73,9 @@ export const MOBILE_FREEZE_RATES_ENDPOINT =
 
 export const MOBILE_NETWORK_ENDPOINT =
   'GET /internal/digital_experience/mobile_applications/{serviceName}/network';
+
+export const MOBILE_NETWORK_COVERAGE_ENDPOINT =
+  'GET /internal/digital_experience/mobile_applications/{serviceName}/network/coverage';
 
 export const MOBILE_NETWORK_FILTER_OPTIONS_ENDPOINT =
   'GET /internal/digital_experience/mobile_applications/{serviceName}/network/filter_options';
@@ -183,7 +188,12 @@ const kpisRoute = createDigitalExperienceServerRoute({
         toApplicationSearch({ params, context, request, logger }),
         getSessionsServices(),
       ]);
-    const summariesFrom = await getMobileComparisonFrom(taskManager, logger, end, indices);
+    const { comparisonFrom, scoredFrom } = await getMobileSummariesCoverage(
+      taskManager,
+      logger,
+      end,
+      indices
+    );
     const [kpis, isPartial] = await Promise.all([
       getMobileKpis({
         esClient,
@@ -192,7 +202,8 @@ const kpisRoute = createDigitalExperienceServerRoute({
         start,
         end,
         environment,
-        summariesFrom,
+        summariesFrom: comparisonFrom,
+        scoredFrom,
       }),
       isMobilePartialRead({
         context,
@@ -280,6 +291,46 @@ const networkRoute = createDigitalExperienceServerRoute({
 });
 
 /**
+ * The Network tab's traces by request host and how many have backend spans, over the same requests
+ * as its endpoints: read apart, so that a slow count leaves the tables available.
+ */
+const networkCoverageRoute = createDigitalExperienceServerRoute({
+  endpoint: MOBILE_NETWORK_COVERAGE_ENDPOINT,
+  options: APPLICATION_TAB_ROUTE_OPTIONS,
+  security: APPLICATION_TAB_ROUTE_SECURITY,
+  params: lazySchema(mobileSeriesParams),
+  handler: async ({
+    params,
+    context,
+    request,
+    logger,
+    plugins,
+  }): Promise<MobileHostCoverageResponse> => {
+    const { esClient, indices, serviceName, start, end, environment } = await toApplicationSearch({
+      params,
+      context,
+      request,
+      logger,
+    });
+    return getMobileHostCoverage({
+      esClient,
+      logger,
+      indices: toSources(indices.traces),
+      filters: toMobilePanelFilters(serviceName, params.query.filters),
+      kuery: params.query.kuery,
+      timeZone: params.query.timeZone,
+      start,
+      end,
+      environment,
+      getBackendIndices: async () => {
+        const { savedObjects } = await context.core;
+        return getBackendTraceIndices(plugins.apmDataAccess, savedObjects.client);
+      },
+    });
+  },
+});
+
+/**
  * The options of the page's filters on the Network tab, from the request spans it counts, with its
  * KQL query on the span fields.
  */
@@ -360,6 +411,7 @@ const renderingRoute = createDigitalExperienceServerRoute({
 
 export const mobileRouteRepository = {
   ...networkRoute,
+  ...networkCoverageRoute,
   ...networkFilterOptionsRoute,
   ...networkEnvironmentsRoute,
   ...kpisRoute,
