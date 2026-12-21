@@ -173,8 +173,7 @@ const deleteEvents = (esClient: EsClient) =>
 const totalOf = (trend: ApplicationsResponse['sessionsOverTime']) =>
   trend?.reduce((total, { count }) => total + count, 0);
 
-// Failing: See https://github.com/elastic/kibana/issues/312273
-apiTest.describe.skip(
+apiTest.describe(
   'Digital Experience applications API from the sessions index',
   { tag: DIGITAL_EXPERIENCE_TAGS },
   () => {
