@@ -509,4 +509,19 @@ describe('getCrashGroup', () => {
 
     expect(detail.replay).toEqual({ offsetMs: 18_500, cluster: undefined });
   });
+
+  it('returns the originating remote cluster on latestCrash when summary comes from CCS', async () => {
+    const { esClient } = setup({
+      latestSummary: [
+        {
+          ...LATEST_SUMMARY,
+          _index: 'eu-west:digital-experience-crashes-mobile-1-2021.01.18',
+        },
+      ],
+    });
+
+    const detail = await getDetail(esClient);
+
+    expect(detail.latestCrash?.cluster).toBe('eu-west');
+  });
 });
