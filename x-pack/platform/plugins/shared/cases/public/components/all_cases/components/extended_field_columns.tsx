@@ -17,7 +17,7 @@ import { TOGGLE_FIELD_ON_LABEL, TOGGLE_FIELD_OFF_LABEL } from '../../custom_fiel
 import { AssigneesColumn } from './assignees_column';
 
 /** The case attributes read by the extended-field cells. */
-export type ExtendedFieldRow = Pick<CaseUI, 'extendedFields'>;
+type ExtendedFieldRow = Pick<CaseUI, 'extendedFields'>;
 
 /**
  * Stable column/config identity for a global field (e.g. `priority_as_keyword`). Kept snake so the

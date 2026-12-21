@@ -38,7 +38,7 @@ const mapToReadableSolutionName = (solution: string): Solution => {
   return { id: solution, label: solution, iconType: '' };
 };
 
-export const SolutionFilterComponent = ({
+const SolutionFilterComponent = ({
   onChange,
   selectedOptionKeys,
   availableSolutions,

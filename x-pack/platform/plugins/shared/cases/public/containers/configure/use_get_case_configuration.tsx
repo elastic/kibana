@@ -20,5 +20,3 @@ export const useGetCaseConfiguration = ({
     keepPreviousData,
   });
 };
-
-export type UseGetCaseConfiguration = ReturnType<typeof useGetCaseConfiguration>;

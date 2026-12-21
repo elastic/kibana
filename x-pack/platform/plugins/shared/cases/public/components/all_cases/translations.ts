@@ -70,12 +70,6 @@ export const NOT_SHOW_AGAIN = i18n.translate('xpack.cases.caseTable.notShowAgain
   defaultMessage: 'Do not show again',
 });
 
-export const UNIT = (totalCount: number) =>
-  i18n.translate('xpack.cases.caseTable.unit', {
-    values: { totalCount },
-    defaultMessage: `{totalCount, plural, =1 {case} other {cases}}`,
-  });
-
 export const SEARCH_CASES = i18n.translate('xpack.cases.caseTable.searchAriaLabel', {
   defaultMessage: 'Search cases',
 });
@@ -92,10 +86,6 @@ export const SEVERITY = i18n.translate('xpack.cases.caseTable.severity', {
   defaultMessage: 'Severity',
 });
 
-export const INCIDENT_MANAGEMENT_SYSTEM = i18n.translate('xpack.cases.caseTable.incidentSystem', {
-  defaultMessage: 'Incident management system',
-});
-
 export const SEARCH_PLACEHOLDER = i18n.translate('xpack.cases.caseTable.searchPlaceholder', {
   defaultMessage: 'Search cases',
 });
@@ -106,10 +96,6 @@ export const SEARCH_PLACEHOLDER_TEMPLATES_V2 = i18n.translate(
     defaultMessage: 'Search by text, field label, or field:value',
   }
 );
-
-export const CLOSED = i18n.translate('xpack.cases.caseTable.closed', {
-  defaultMessage: 'Closed',
-});
 
 export const SELECT = i18n.translate('xpack.cases.caseTable.select', {
   defaultMessage: 'Select',
@@ -137,10 +123,6 @@ export const UP_TO_DATE = i18n.translate('xpack.cases.caseTable.upToDate', {
 });
 export const NOT_PUSHED = i18n.translate('xpack.cases.caseTable.notPushed', {
   defaultMessage: 'Not pushed',
-});
-
-export const REFRESH = i18n.translate('xpack.cases.caseTable.refreshTitle', {
-  defaultMessage: 'Refresh',
 });
 
 export const PUSH_LINK_ARIA = (thirdPartyName: string): string =>
@@ -252,13 +234,6 @@ export const DRAG_HANDLE = i18n.translate('xpack.cases.allCasesView.columnSelect
   defaultMessage: 'Drag Handle',
 });
 
-export const COLUMN_SELECTION_POPOVER_ARIA_LABEL = i18n.translate(
-  'xpack.cases.allCasesView.columnSelectionPopoverAriaLabel',
-  {
-    defaultMessage: 'Column visibility options',
-  }
-);
-
 export const EMPTY_FILTER_MESSAGE = i18n.translate(
   'xpack.cases.tableFilters.useFilters.emptyMessage',
   {
@@ -278,10 +253,6 @@ export const FILTER_OPTIONS_POPOVER_ARIA_LABEL = i18n.translate(
     defaultMessage: 'Filter options',
   }
 );
-
-export const MORE_FILTERS_LABEL = i18n.translate('xpack.cases.tableFilters.moreFiltersLabel', {
-  defaultMessage: 'More',
-});
 
 export const CLOSE_CASE_MODAL_TITLE = i18n.translate(
   'xpack.cases.allCasesView.closeCaseModal.title',
@@ -325,45 +296,10 @@ export const CLOSE_CASE_MODAL_DISCLAIMER = i18n.translate(
   }
 );
 
-export const CLOSE_CASE_MODAL_REASON_CLOSE_WITHOUT_REASON = i18n.translate(
-  'xpack.cases.allCasesView.closeCaseModal.reason.closeWithoutReason',
-  {
-    defaultMessage: 'Close without reason',
-  }
-);
-
 export const CLOSE_CASE_MODAL_REASON_DUPLICATE = i18n.translate(
   'xpack.cases.allCasesView.closeCaseModal.reason.duplicate',
   {
     defaultMessage: 'Duplicate',
-  }
-);
-
-export const CLOSE_CASE_MODAL_REASON_FALSE_POSITIVE = i18n.translate(
-  'xpack.cases.allCasesView.closeCaseModal.reason.falsePositive',
-  {
-    defaultMessage: 'False Positive',
-  }
-);
-
-export const CLOSE_CASE_MODAL_REASON_TRUE_POSITIVE = i18n.translate(
-  'xpack.cases.allCasesView.closeCaseModal.reason.truePositive',
-  {
-    defaultMessage: 'True positive',
-  }
-);
-
-export const CLOSE_CASE_MODAL_REASON_BENIGN_POSITIVE = i18n.translate(
-  'xpack.cases.allCasesView.closeCaseModal.reason.benignPositive',
-  {
-    defaultMessage: 'Benign positive',
-  }
-);
-
-export const CLOSE_CASE_MODAL_REASON_OTHER = i18n.translate(
-  'xpack.cases.allCasesView.closeCaseModal.reason.other',
-  {
-    defaultMessage: 'Other',
   }
 );
 
@@ -385,10 +321,6 @@ export const VIEW_TOGGLE_LIST_LABEL = i18n.translate('xpack.cases.viewToggle.lis
 
 export const VIEW_TOGGLE_TABLE_LABEL = i18n.translate('xpack.cases.viewToggle.tableView', {
   defaultMessage: 'Table view',
-});
-
-export const COLUMNS_BUTTON_LABEL = i18n.translate('xpack.cases.tableFilters.columnsButton', {
-  defaultMessage: 'Columns',
 });
 
 export const FIELDS_BUTTON_LABEL = i18n.translate('xpack.cases.tableFilters.fieldsButton', {

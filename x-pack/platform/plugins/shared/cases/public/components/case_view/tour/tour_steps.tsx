@@ -18,7 +18,7 @@ const wrap = (text: string) => (
   </EuiText>
 );
 
-export interface CaseDetailsTourConditions {
+interface CaseDetailsTourConditions {
   canCreateComment: boolean;
   canUpdate: boolean;
   /** Whether the current solution enables any case setting; gates the settings step. */

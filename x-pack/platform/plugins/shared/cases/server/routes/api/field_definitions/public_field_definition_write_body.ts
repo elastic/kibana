@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { z } from '@kbn/zod/v4';
+import { z, lazySchema } from '@kbn/zod/v4';
 import { FieldDefinitionSchema } from '../../../../common/types/domain/field_definition/v1';
 import {
   MAX_FIELD_DEFINITION_NAME_LENGTH,
@@ -34,13 +34,12 @@ export const PublicFieldDefinitionWriteBodySchema = z.strictObject({
  * DoS-prevention upper bounds still apply.
  * The identity-immutability guard in the client rejects any name change regardless.
  */
-export const PublicFieldDefinitionPutBodySchema = z.strictObject({
-  ...sharedFields,
-  // PUT preserves an existing identity: a stored name may exceed the 50-char POST limit.
-  // Bounded to 1 000 chars to prevent unbounded input; the identity guard rejects changes.
-  name: z.string().min(1).max(1_000).optional(),
-  definition: z.string().max(1_000_000),
-});
-
-export type PublicFieldDefinitionWriteBody = z.infer<typeof PublicFieldDefinitionWriteBodySchema>;
-export type PublicFieldDefinitionPutBody = z.infer<typeof PublicFieldDefinitionPutBodySchema>;
+export const PublicFieldDefinitionPutBodySchema = lazySchema(() =>
+  z.strictObject({
+    ...sharedFields,
+    // PUT preserves an existing identity: a stored name may exceed the 50-char POST limit.
+    // Bounded to 1 000 chars to prevent unbounded input; the identity guard rejects changes.
+    name: z.string().min(1).max(1_000).optional(),
+    definition: z.string().max(1_000_000),
+  })
+);

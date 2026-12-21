@@ -19,7 +19,7 @@ interface ValidationFailure {
   message: string;
 }
 
-export type FieldDefinitionValidationResult = ValidationSuccess | ValidationFailure;
+type FieldDefinitionValidationResult = ValidationSuccess | ValidationFailure;
 
 /**
  * Validates a field definition write body's YAML `definition`: parseable YAML that contains a

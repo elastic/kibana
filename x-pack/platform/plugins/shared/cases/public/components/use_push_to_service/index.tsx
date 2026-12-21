@@ -22,7 +22,7 @@ import { useCasesContext } from '../cases_context/use_cases_context';
 import type { CaseConnectors } from '../../containers/types';
 import { useKibana } from '../../common/lib/kibana';
 
-export interface UsePushToService {
+interface UsePushToService {
   caseConnectors: CaseConnectors;
   caseId: string;
   caseStatus: string;

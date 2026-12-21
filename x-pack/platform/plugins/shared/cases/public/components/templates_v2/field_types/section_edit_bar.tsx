@@ -101,28 +101,6 @@ export const SectionEditBar: FC<SectionEditBarProps> = ({
 
 SectionEditBar.displayName = 'SectionEditBar';
 
-/** Shared visual treatment for a sidebar section that is in edit mode. */
-export const useSectionEditingStyles = () => {
-  const { euiTheme } = useEuiTheme();
-
-  return useMemo(
-    () =>
-      // Edit mode is a mode, so it looks like one — but the separation is carried by the tinted
-      // surface alone. A leading edge here read as a per-field marker, competing with the yellow
-      // edge that actually marks a changed field.
-      //
-      // The tint bleeds back out through the section's own inset so it runs the full width of the
-      // panel; stopping short of the panel border made it read as a nested card rather than a mode.
-      css({
-        background: euiTheme.colors.backgroundBaseSubdued,
-        marginInline: `calc(-1 * var(--casesSidebarSectionInlinePadding, 0px))`,
-        paddingInline: `var(--casesSidebarSectionInlinePadding, 0px)`,
-        paddingBlock: euiTheme.size.s,
-      }),
-    [euiTheme]
-  );
-};
-
 /**
  * Shared marker for a single changed field inside a section in edit mode: an amber bar down its
  * leading edge and an amber dot beside its label.

@@ -9,13 +9,7 @@ import React from 'react';
 import { ThemeProvider } from '@emotion/react';
 import { render, screen } from '@testing-library/react';
 
-import {
-  getEmptyString,
-  getEmptyStringTag,
-  getEmptyCellValue,
-  getEmptyValue,
-  getOrEmptyTag,
-} from '.';
+import { getEmptyString, getEmptyStringTag, getEmptyCellValue, getEmptyValue } from '.';
 import { getMockTheme } from '../../common/lib/kibana/kibana_react.mock';
 
 describe('EmptyValue', () => {
@@ -60,44 +54,6 @@ describe('EmptyValue', () => {
         </ThemeProvider>
       );
       expect(screen.getByText(getEmptyString())).toBeInTheDocument();
-    });
-  });
-
-  describe('#getOrEmptyTag', () => {
-    test('should default empty value when a deep rooted value is null', () => {
-      const test = { a: { b: { c: null } } };
-      render(
-        <ThemeProvider theme={mockTheme}>
-          <p>{getOrEmptyTag('a.b.c', test)}</p>
-        </ThemeProvider>
-      );
-      expect(screen.getByText(getEmptyValue())).toBeInTheDocument();
-    });
-
-    test('should default empty value when a deep rooted value is undefined', () => {
-      const test = { a: { b: { c: undefined } } };
-      render(
-        <ThemeProvider theme={mockTheme}>
-          <p>{getOrEmptyTag('a.b.c', test)}</p>
-        </ThemeProvider>
-      );
-      expect(screen.getByText(getEmptyValue())).toBeInTheDocument();
-    });
-
-    test('should default empty value when a deep rooted value is missing', () => {
-      const test = { a: { b: {} } };
-      render(
-        <ThemeProvider theme={mockTheme}>
-          <p>{getOrEmptyTag('a.b.c', test)}</p>
-        </ThemeProvider>
-      );
-      expect(screen.getByText(getEmptyValue())).toBeInTheDocument();
-    });
-
-    test('should return a deep path value', () => {
-      const test = { a: { b: { c: 1 } } };
-      render(<p>{getOrEmptyTag('a.b.c', test)}</p>);
-      expect(screen.getByText('1')).toBeInTheDocument();
     });
   });
 });

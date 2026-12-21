@@ -25,8 +25,7 @@ const uiMock: jest.Mocked<CasesPublicStart['ui']> = {
 };
 
 export const openAddToExistingCaseModalMock = jest.fn();
-export const openAddToNewCaseFlyoutMock = jest.fn();
-export const isAddToCaseOpenMock = jest.fn();
+const openAddToNewCaseFlyoutMock = jest.fn();
 
 const hooksMock: jest.Mocked<CasesPublicStart['hooks']> = {
   useCasesAddToNewCaseFlyout: jest.fn().mockImplementation(() => ({
@@ -35,7 +34,6 @@ const hooksMock: jest.Mocked<CasesPublicStart['hooks']> = {
   useCasesAddToExistingCaseModal: jest.fn().mockImplementation(() => ({
     open: openAddToExistingCaseModalMock,
   })),
-  useIsAddToCaseOpen: isAddToCaseOpenMock,
 };
 
 const helpersMock: jest.Mocked<CasesPublicStart['helpers']> = {
@@ -70,10 +68,7 @@ export const mockCasesContract = (): CaseUiClientMock => ({
   hooks: hooksMock,
   helpers: helpersMock,
   config: {
-    templatesEnabled: false,
     attachmentsEnabled: false,
-    chatEnabled: false,
-    runWorkflowsEnabled: false,
   },
 });
 

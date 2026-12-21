@@ -24,7 +24,7 @@ import { useCasesContext } from '../../../cases_context/use_cases_context';
 import { useCasesFeatures } from '../../../../common/use_cases_features';
 import { useGetCurrentUserProfile } from '../../../../containers/user_profiles/use_get_current_user_profile';
 
-export interface AttributesFieldsProps {
+interface AttributesFieldsProps {
   caseData: CaseUI;
 }
 

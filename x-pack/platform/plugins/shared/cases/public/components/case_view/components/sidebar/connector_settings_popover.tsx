@@ -12,7 +12,7 @@ import { useConfigureCasesNavigation } from '../../../../common/navigation/hooks
 import * as redesignI18n from '../../translations';
 import { SidebarSectionSettingsButton } from './sidebar_section_settings_button';
 
-export interface ConnectorSettingsPopoverProps {
+interface ConnectorSettingsPopoverProps {
   'data-test-subj'?: string;
 }
 

@@ -22,11 +22,11 @@ import type { ServerError } from '../types';
  */
 const SYSTEM_MANAGED_CASE_FIELDS = ['incrementalId', 'updatedAt', 'version', 'comments'] as const;
 
-export type CaseWithOptionalComments = Omit<CaseUI, 'comments'> & {
+type CaseWithOptionalComments = Omit<CaseUI, 'comments'> & {
   comments?: CaseUI['comments'];
 };
 
-export type CaseConflictRebaseDecision = 'only_system_drift' | 'conflicting_case_change';
+type CaseConflictRebaseDecision = 'only_system_drift' | 'conflicting_case_change';
 
 interface RebaseCaseMutationOnConflictParams<TRequest, TResponse> {
   request: TRequest;

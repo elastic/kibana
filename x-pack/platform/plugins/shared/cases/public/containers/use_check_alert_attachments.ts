@@ -11,7 +11,7 @@ import { type GetAttachments } from '../components/all_cases/selector_modal/use_
 import { useCasesContext } from '../components/cases_context/use_cases_context';
 import { useFindCasesContainingAllSelectedDocuments } from './use_find_cases_containing_all_selected_alerts';
 
-export interface UseCheckAlertAttachmentsProps {
+interface UseCheckAlertAttachmentsProps {
   cases: Pick<CaseUI, 'id'>[];
   getAttachments?: GetAttachments;
 }
@@ -81,5 +81,3 @@ export const useCheckDocumentAttachments = ({
 
   return { disabledCases, isLoading: isFetching, isInitialLoading };
 };
-
-export type UseCheckDocumentAttachments = ReturnType<typeof useCheckDocumentAttachments>;

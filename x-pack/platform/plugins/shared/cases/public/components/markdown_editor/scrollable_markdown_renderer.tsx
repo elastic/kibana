@@ -12,7 +12,7 @@ import { useEuiTheme } from '@elastic/eui';
 
 import { MarkdownRenderer } from './renderer';
 
-export const getContentWrapperCss = (euiTheme: EuiThemeComputed<{}>) => css`
+const getContentWrapperCss = (euiTheme: EuiThemeComputed<{}>) => css`
   padding: ${`${euiTheme.size.m} ${euiTheme.size.l}`};
   text-overflow: ellipsis;
   display: -webkit-box;

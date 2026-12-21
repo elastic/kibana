@@ -17,7 +17,7 @@ const BULK_ADD_ATTACHMENT_TO_NEW_CASE = 'bulkAddAttachmentsToNewCase' as const;
 const ADD_ATTACHMENT_TO_EXISTING_CASE = 'addAttachmentToExistingCase' as const;
 const BULK_ADD_ATTACHMENT_TO_EXISTING_CASE = 'bulkAddAttachmentsToExistingCase' as const;
 
-export type StartCreateCaseWithAttachmentsTransaction = (param?: {
+type StartCreateCaseWithAttachmentsTransaction = (param?: {
   appId?: string;
   attachments?: CaseAttachmentsWithoutOwner;
 }) => Transaction | undefined;
@@ -53,7 +53,7 @@ export const useCreateCaseWithAttachmentsTransaction = () => {
   return { startTransaction: startCreateCaseWithAttachmentsTransaction };
 };
 
-export type StartAddAttachmentToExistingCaseTransaction = (param: {
+type StartAddAttachmentToExistingCaseTransaction = (param: {
   appId?: string;
   attachments: CaseAttachmentsWithoutOwner;
 }) => Transaction | undefined;

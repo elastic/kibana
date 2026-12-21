@@ -6,17 +6,8 @@
  */
 
 import Boom from '@hapi/boom';
-import { MAX_ASSIGNEES_PER_CASE, MAX_USER_ACTIONS_PER_CASE } from '../../common/constants';
-import type { CaseAssignees } from '../../common/types/domain';
+import { MAX_USER_ACTIONS_PER_CASE } from '../../common/constants';
 import type { CaseUserActionService } from '../services';
-
-export const areTotalAssigneesInvalid = (assignees?: CaseAssignees): boolean => {
-  if (assignees == null) {
-    return false;
-  }
-
-  return assignees.length > MAX_ASSIGNEES_PER_CASE;
-};
 
 export const validateMaxUserActions = async ({
   caseId,

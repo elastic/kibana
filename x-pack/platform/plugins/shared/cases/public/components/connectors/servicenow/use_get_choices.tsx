@@ -16,7 +16,7 @@ import { getChoices } from './api';
 import type { Choice } from './types';
 import * as i18n from './translations';
 
-export interface Props {
+interface Props {
   http: HttpSetup;
   connector?: ActionConnector;
   fields: string[];
@@ -51,5 +51,3 @@ export const useGetChoices = ({ http, connector, fields }: Props) => {
     }
   );
 };
-
-export type UseGetChoices = ReturnType<typeof useGetChoices>;

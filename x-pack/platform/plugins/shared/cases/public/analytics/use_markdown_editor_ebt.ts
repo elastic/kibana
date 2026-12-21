@@ -11,7 +11,7 @@ import { useKibana } from '../common/lib/kibana';
 import { useCasesContext } from '../components/cases_context/use_cases_context';
 import { getEbtOwner } from './get_ebt_owner';
 
-export type MarkdownEditorPluginType = 'lens' | 'timeline';
+type MarkdownEditorPluginType = 'lens' | 'timeline';
 
 /**
  * Events Based Tracking for clicking a markdown editor plugin (lens or timeline)

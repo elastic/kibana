@@ -37,7 +37,7 @@ import { OBSERVABLE_WORKFLOW_ORIGIN_TYPE } from '../../../common/types/domain/us
 /** The Cases API derives the workflow event from the origin, so no client inputs are sent. */
 const WORKFLOW_INPUTS: Record<string, unknown> = {};
 
-export interface ObservableActionsPopoverButtonProps {
+interface ObservableActionsPopoverButtonProps {
   caseData: CaseUI;
   observable: Observable;
   /** Whether the current user may run a workflow from this observable. */

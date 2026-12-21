@@ -22,7 +22,7 @@ import type { AttachmentAction } from '../../client/attachment_framework/types';
 import { AttachmentActionType } from '../../client/attachment_framework/types';
 import * as i18n from './translations';
 
-export interface PropertyActionButtonProps {
+interface PropertyActionButtonProps {
   disabled?: boolean;
   onClick: () => void;
   iconType: string;
@@ -55,7 +55,7 @@ const PropertyActionButton = React.memo<PropertyActionButtonProps>(
 
 PropertyActionButton.displayName = 'PropertyActionButton';
 
-export interface PropertyActionsProps {
+interface PropertyActionsProps {
   propertyActions: AttachmentAction[];
   customDataTestSubj?: string;
   buttonRef?: React.Ref<HTMLAnchorElement>;

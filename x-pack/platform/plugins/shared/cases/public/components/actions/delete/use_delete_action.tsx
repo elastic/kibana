@@ -63,5 +63,3 @@ export const useDeleteAction = ({ onAction, onActionSuccess, isDisabled }: UseAc
 
   return { getAction, isModalVisible, onConfirmDeletion, onCloseModal, canDelete };
 };
-
-export type UseDeleteAction = ReturnType<typeof useDeleteAction>;

@@ -16,7 +16,7 @@ import { getValidatorForObservableType } from './validators';
 import type { SharedValidationFunction } from './validators';
 import { compileValuePattern } from './value_pattern';
 
-export type Maybe<T> = T | null;
+type Maybe<T> = T | null;
 export interface FlattedEcsData {
   field: string;
   value?: Maybe<string[]>;

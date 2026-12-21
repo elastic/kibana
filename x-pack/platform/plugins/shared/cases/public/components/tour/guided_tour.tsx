@@ -20,7 +20,7 @@ const DEFAULT_POPOVER_WIDTH = 360;
  */
 const ANCHOR_TIMEOUT_MS = 4000;
 
-export interface GuidedTourProps {
+interface GuidedTourProps {
   /** Ordered steps to walk through. */
   steps: CasesTourStep[];
   /** Whether the tour is currently running. The parent owns this (and any persisted state). */

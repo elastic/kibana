@@ -41,10 +41,6 @@ export const UPDATED_CASE = (caseTitle: string) =>
     defaultMessage: 'Updated "{caseTitle}"',
   });
 
-export const UPDATED_CASES = i18n.translate('xpack.cases.containers.updatedCases', {
-  defaultMessage: 'Updated cases',
-});
-
 export const SUCCESS_SEND_TO_EXTERNAL_SERVICE = (serviceName: string) =>
   i18n.translate('xpack.cases.containers.pushToExternalService', {
     values: { serviceName },
@@ -98,17 +94,3 @@ export const OBSERVABLES_BULK_REMOVED = (count: number) =>
 export const OBSERVABLE_UPDATED = i18n.translate('xpack.cases.caseView.observables.updated', {
   defaultMessage: 'Observable updated',
 });
-
-export const OBSERVABLE_BULK_CREATED = i18n.translate(
-  'xpack.cases.caseView.observables.bulkCreated',
-  {
-    defaultMessage: 'Observables added',
-  }
-);
-
-export const OBSERVABLE_MAX_REACHED = (maxObservables: number) =>
-  i18n.translate('xpack.cases.caseView.observables.maxReached', {
-    values: { maxObservables },
-    defaultMessage:
-      "You've reached the maximum number of observables {maxObservables} that can be added to a case. Some observables were not added.",
-  });

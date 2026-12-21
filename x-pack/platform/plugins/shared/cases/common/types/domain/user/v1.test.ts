@@ -9,7 +9,6 @@ import { set } from '@kbn/safer-lodash-set';
 import {
   UserSchema,
   UserWithProfileInfoSchema,
-  UsersSchema,
   CaseUserProfileSchema,
   CaseAssigneesSchema,
 } from './v1';
@@ -81,34 +80,6 @@ describe('User', () => {
       });
       expect(result.success).toBe(true);
       expect(result.data).toStrictEqual(defaultRequest);
-    });
-  });
-
-  describe('UsersSchema', () => {
-    const defaultRequest = [
-      {
-        email: 'reporter_no_uid@elastic.co',
-        full_name: 'Reporter No UID',
-        username: 'reporter_no_uid',
-        profile_uid: 'reporter-uid',
-      },
-      {
-        full_name: 'elastic',
-        email: 'testemail@elastic.co',
-        username: 'elastic',
-      },
-    ];
-
-    it('has expected attributes in request', () => {
-      const result = UsersSchema.safeParse(defaultRequest);
-      expect(result.success).toBe(true);
-      expect(result.data).toStrictEqual(defaultRequest);
-    });
-
-    it('strips unknown fields', () => {
-      const result = UsersSchema.safeParse([{ ...defaultRequest[0], foo: 'bar' }]);
-      expect(result.success).toBe(true);
-      expect(result.data).toStrictEqual([defaultRequest[0]]);
     });
   });
 

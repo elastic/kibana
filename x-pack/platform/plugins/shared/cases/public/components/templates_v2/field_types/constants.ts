@@ -5,11 +5,6 @@
  * 2.0.
  */
 
-import { FieldType } from '../../../../common/types/domain/template/fields';
-import type { FieldType as FieldTypeType } from '../../../../common/types/domain/template/fields';
-
-export const fieldTypesArray = Object.keys(FieldType) as FieldTypeType[];
-
 export const exampleTemplateDefinition = `
 # Case defaults applied when this template creates a case.
 name: Example case title

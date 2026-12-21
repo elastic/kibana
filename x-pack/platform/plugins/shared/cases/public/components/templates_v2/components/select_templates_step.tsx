@@ -26,7 +26,7 @@ import type { ParsedTemplateEntry, ParseYamlError } from '../hooks/use_parse_yam
 
 const getItemId = (item: ParsedTemplateEntry) => `${item.sourceFileName}-${item.documentIndex}`;
 
-export interface SelectTemplatesStepProps {
+interface SelectTemplatesStepProps {
   templates: ParsedTemplateEntry[];
   errors: ParseYamlError[];
   onSelectionChange?: (selected: ParsedTemplateEntry[]) => void;

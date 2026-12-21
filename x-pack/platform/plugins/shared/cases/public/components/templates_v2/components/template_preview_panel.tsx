@@ -25,7 +25,7 @@ import * as i18n from '../translations';
 import type { ParsedTemplateEntry } from '../hooks/use_parse_yaml';
 import { TemplateFieldRenderer } from '../field_types/field_renderer';
 
-export interface TemplatePreviewPanelProps {
+interface TemplatePreviewPanelProps {
   template: ParsedTemplateEntry;
   onClose: () => void;
   flyoutRef: React.RefObject<HTMLDivElement | null>;

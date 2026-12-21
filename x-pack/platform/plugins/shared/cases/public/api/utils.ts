@@ -73,14 +73,14 @@ export const convertCaseToCamelCase = (theCase: Case): CaseUI => {
 
 export const convertCasesToCamelCase = (cases: Cases): CasesUI => cases.map(convertCaseToCamelCase);
 
-export const convertSimilarCaseToCamelCase = (theCase: SimilarCase): SimilarCaseUI => {
+const convertSimilarCaseToCamelCase = (theCase: SimilarCase): SimilarCaseUI => {
   const { comments, ...restCase } = theCase;
   return {
     ...convertToCamelCase<SimilarCase, SimilarCaseUI>(restCase),
   };
 };
 
-export const convertSimilarCasesToCamelCase = (cases: SimilarCases): SimilarCasesUI =>
+const convertSimilarCasesToCamelCase = (cases: SimilarCases): SimilarCasesUI =>
   cases.map(convertSimilarCaseToCamelCase);
 
 export const convertCaseResolveToCamelCase = (res: CaseResolveResponse): ResolvedCase => {

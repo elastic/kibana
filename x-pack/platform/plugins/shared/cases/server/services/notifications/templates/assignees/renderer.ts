@@ -16,7 +16,7 @@ import { getTemplateFilePath } from '../utils';
 const TAG_LIMIT = 3;
 const DESCRIPTION_LIMIT = 300;
 
-export const getStatusColor = (status: CaseStatuses | null | undefined): string => {
+const getStatusColor = (status: CaseStatuses | null | undefined): string => {
   if (!status) {
     return '#FFF';
   }
@@ -33,7 +33,7 @@ export const getStatusColor = (status: CaseStatuses | null | undefined): string 
   }
 };
 
-export const getSeverityColor = (severity: CaseSeverity | null | undefined): string => {
+const getSeverityColor = (severity: CaseSeverity | null | undefined): string => {
   if (!severity) {
     return '#FFF';
   }

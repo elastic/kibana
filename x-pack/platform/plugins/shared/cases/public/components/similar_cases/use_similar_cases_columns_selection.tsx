@@ -14,7 +14,7 @@ import { mergeSelectedColumnsWithConfiguration } from '../all_cases/utils/merge_
 import { useCasesLocalStorage } from '../../common/use_cases_local_storage';
 
 /** Fields checked by default in the Similar Cases table column picker. */
-export const SIMILAR_CASES_CHECKED_DEFAULTS = new Set([
+const SIMILAR_CASES_CHECKED_DEFAULTS = new Set([
   'title',
   'createdAt',
   'tags',
@@ -29,7 +29,7 @@ const isColumnSelection = (value: unknown): value is CasesColumnSelection =>
   typeof (value as CasesColumnSelection).field === 'string' &&
   typeof (value as CasesColumnSelection).isChecked === 'boolean';
 
-export interface UseSimilarCasesColumnsSelectionReturnValue {
+interface UseSimilarCasesColumnsSelectionReturnValue {
   /** The columns the user can toggle in the column picker. The name column is not listed. */
   pickerColumns: CasesColumnSelection[];
   /** The columns to render: the pinned name column first, then the picker columns. */

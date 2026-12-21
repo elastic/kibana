@@ -10,7 +10,7 @@ import { EuiStat, EuiLoadingSpinner } from '@elastic/eui';
 import type { CaseStatuses } from '../../../common/types/domain';
 import { statuses } from './config';
 
-export interface Props {
+interface Props {
   caseCount: number | null;
   caseStatus: CaseStatuses;
   isLoading: boolean;

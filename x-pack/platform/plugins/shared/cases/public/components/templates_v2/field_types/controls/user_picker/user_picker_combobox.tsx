@@ -23,7 +23,7 @@ import type { SelectedUser, UserProfileOption } from './utils';
 import { profileToOption } from './utils';
 import { getFieldRequirementLabel } from '../../../../optional_field_label';
 
-export interface UserPickerComboboxProps {
+interface UserPickerComboboxProps {
   label?: string;
   name: string;
   isInvalid: boolean;

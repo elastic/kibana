@@ -18,7 +18,7 @@ import {
 import type { Assignee } from '../../../../user_profiles/types';
 import { UserAvatarWithEmail } from './user_avatar_with_email';
 
-export interface UserPickerFieldPanelLayoutProps {
+interface UserPickerFieldPanelLayoutProps {
   title: string;
   dataTestSubj: string;
   labelTestSubj: string;

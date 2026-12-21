@@ -29,7 +29,7 @@ import type {
  * of the SO. Coupling them via `extends` would force every additive
  * change to the unified attachment shape into the analytics surface.
  */
-export interface AttachmentAnalyticsDoc {
+interface AttachmentAnalyticsDoc {
   '@timestamp': string;
   // Top-level scoping fields for implicit-privileges DLS, matching the cases
   // and activity surfaces. `space_id` is singular — an attachment lives in

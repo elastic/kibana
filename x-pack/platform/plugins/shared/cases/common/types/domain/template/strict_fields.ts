@@ -166,7 +166,7 @@ export const StrictInlineFieldSchema = InlineFieldSchema.superRefine(
  *
  * Use this at write time; use the lenient `FieldSchema` for reads and previews.
  */
-export const buildStrictFieldSchema = (grandfatheredNames?: ReadonlySet<string>) => {
+const buildStrictFieldSchema = (grandfatheredNames?: ReadonlySet<string>) => {
   const existingNames = buildExistingNamesContext(grandfatheredNames);
   return FieldSchema.superRefine((field: Field, ctx: z.RefinementCtx) => {
     if (isRefField(field)) {
@@ -179,8 +179,6 @@ export const buildStrictFieldSchema = (grandfatheredNames?: ReadonlySet<string>)
 
 /** Strict `FieldSchema` with no grandfathered names — the create-path default. */
 export const StrictFieldSchema = buildStrictFieldSchema();
-
-export type StrictField = z.infer<typeof StrictFieldSchema>;
 
 /**
  * Strict `fields` array: each entry must pass the authoring-charset check (unless grandfathered)

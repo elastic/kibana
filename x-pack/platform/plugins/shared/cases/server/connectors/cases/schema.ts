@@ -6,7 +6,7 @@
  */
 
 import { schema } from '@kbn/config-schema';
-import { z } from '@kbn/zod/v4';
+import { z, lazySchema } from '@kbn/zod/v4';
 import dateMath from '@kbn/datemath';
 import {
   CASES_CONNECTOR_TIME_WINDOW_REGEX,
@@ -144,17 +144,19 @@ const ZAlertSchema = z.record(z.string(), z.any()).superRefine((value, ctx) => {
   }
 });
 
-export const ZCasesGroupedAlertsSchema = z
-  .object({
-    alerts: z.array(ZAlertSchema).max(MAX_ALERTS_PER_CASE),
-    comments: z
-      .array(z.string())
-      .max(MAX_DOCS_PER_PAGE / 2)
-      .optional(),
-    grouping: z.record(z.string(), z.any()),
-    title: z.string().max(MAX_TITLE_LENGTH).optional(),
-  })
-  .strict();
+const ZCasesGroupedAlertsSchema = lazySchema(() =>
+  z
+    .object({
+      alerts: z.array(ZAlertSchema).max(MAX_ALERTS_PER_CASE),
+      comments: z
+        .array(z.string())
+        .max(MAX_DOCS_PER_PAGE / 2)
+        .optional(),
+      grouping: z.record(z.string(), z.any()),
+      title: z.string().max(MAX_TITLE_LENGTH).optional(),
+    })
+    .strict()
+);
 
 const ZGroupingSchema = z.array(z.string()).min(0).max(1);
 const ZRuleSchema = z
@@ -233,7 +235,7 @@ export const ZCasesConnectorRunParamsSchema = z
   })
   .strict();
 
-export type CasesConnectorActionSource = 'attack' | 'rule';
+type CasesConnectorActionSource = 'attack' | 'rule';
 
 export const resolveCasesConnectorActionSource = ({
   source,

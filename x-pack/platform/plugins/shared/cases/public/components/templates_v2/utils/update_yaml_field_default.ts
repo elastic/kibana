@@ -244,30 +244,3 @@ export const removeFieldDefinitionDefault = (yaml: string): string => {
     return yaml;
   }
 };
-
-/**
- * Checks if a field has metadata.default defined in the YAML.
- */
-export const hasFieldDefault = (yaml: string, fieldName: string): boolean => {
-  if (!yaml || yaml.trim() === '') {
-    return false;
-  }
-
-  try {
-    const parsed = parseYaml(yaml) as ParsedDefinition;
-
-    if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.fields)) {
-      return false;
-    }
-
-    const field = parsed.fields.find((f) => effectiveFieldName(f) === fieldName);
-
-    if (!field) {
-      return false;
-    }
-
-    return field.metadata?.default !== undefined;
-  } catch {
-    return false;
-  }
-};

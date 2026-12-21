@@ -9,7 +9,7 @@ import { partition } from 'lodash';
 import type { SavedObject } from '@kbn/core/server';
 import { getCaseReferenceId } from './references';
 
-export const isAssociatedToCase = <T>(caseId: string, attachment: SavedObject<T>): boolean =>
+const isAssociatedToCase = <T>(caseId: string, attachment: SavedObject<T>): boolean =>
   caseId === getCaseReferenceId(attachment.references);
 
 export const partitionByCaseAssociation = <T>(caseId: string, attachments: Array<SavedObject<T>>) =>

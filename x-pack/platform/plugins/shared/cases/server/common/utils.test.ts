@@ -7,11 +7,7 @@
 
 import type { SavedObject, SavedObjectsFindResponse } from '@kbn/core/server';
 import { makeLensEmbeddableFactory } from '@kbn/lens-plugin/server/embeddable/make_lens_embeddable_factory';
-import {
-  MAX_OBSERVABLES_PER_CASE,
-  OWNER_INFO,
-  SECURITY_SOLUTION_OWNER,
-} from '../../common/constants';
+import { MAX_OBSERVABLES_PER_CASE, SECURITY_SOLUTION_OWNER } from '../../common/constants';
 import {
   flattenCaseSavedObject,
   mergeObservablesPreview,
@@ -20,14 +16,12 @@ import {
   countAlertsForID,
   groupTotalAlertsByID,
   transformCases,
-  transformComments,
   flattenAttachmentSavedObjects,
   flattenAttachmentSavedObject,
   extractLensReferencesFromCommentString,
   getOrUpdateLensReferences,
   asArray,
   transformNewCase,
-  getApplicationRoute,
   getCaseViewPath,
   countUserAttachments,
   isPersistableStateOrExternalReference,
@@ -1135,25 +1129,6 @@ describe('common utils', () => {
     });
   });
 
-  describe('transformComments', () => {
-    it('transforms correctly', () => {
-      const comments = {
-        saved_objects: mockCaseComments.map((obj) => ({ ...obj, score: 1 })),
-        total: mockCaseComments.length,
-        per_page: 10,
-        page: 1,
-      };
-
-      const res = transformComments(comments);
-      expect(res).toEqual({
-        page: 1,
-        per_page: 10,
-        total: mockCaseComments.length,
-        comments: flattenAttachmentSavedObjects(comments.saved_objects),
-      });
-    });
-  });
-
   describe('flattenCommentSavedObjects', () => {
     it('flattens correctly', () => {
       const comments = [{ ...mockCaseComments[0] }, { ...mockCaseComments[1] }];
@@ -1650,27 +1625,6 @@ describe('common utils', () => {
 
     it('returns an array of one item when passed a number', () => {
       expect(asArray(100)).toEqual([100]);
-    });
-  });
-
-  describe('getApplicationRoute', () => {
-    const owners = Object.keys(OWNER_INFO) as Array<keyof typeof OWNER_INFO>;
-
-    it.each(owners)('returns the correct appRoute for owner: %s', (owner) => {
-      expect(getApplicationRoute(OWNER_INFO, owner)).toEqual(OWNER_INFO[owner].appRoute);
-    });
-
-    it('return the stack management app route if the owner info is not valid', () => {
-      // @ts-expect-error
-      expect(getApplicationRoute({ test: { appRoute: 'no-slash' } }, 'test')).toEqual(
-        '/app/management/insightsAndAlerting'
-      );
-    });
-
-    it('return the stack management app route if the owner is not valid', () => {
-      expect(getApplicationRoute(OWNER_INFO, 'not-valid')).toEqual(
-        '/app/management/insightsAndAlerting'
-      );
     });
   });
 

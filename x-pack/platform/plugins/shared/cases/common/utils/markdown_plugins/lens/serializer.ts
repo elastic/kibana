@@ -9,7 +9,7 @@ import type { Plugin } from 'unified';
 import type { TimeRange } from '@kbn/es-query';
 import { LENS_ID } from './constants';
 
-export interface LensSerializerProps {
+interface LensSerializerProps {
   attributes: Record<string, unknown>;
   timeRange: TimeRange;
 }

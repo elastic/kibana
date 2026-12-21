@@ -9,7 +9,7 @@ import { z } from '@kbn/zod/v4';
 import { ALLOWED_MIME_TYPES } from '../constants/mime_types';
 import { MAX_DOCS_PER_PAGE } from '../constants';
 
-export interface LimitedSchemaType {
+interface LimitedSchemaType {
   fieldName: string;
   min: number;
   max: number;
@@ -178,13 +178,7 @@ export const mimeTypeString = z
 /**
  * Recursive JSON value type.
  */
-export type JsonValue =
-  | string
-  | number
-  | boolean
-  | null
-  | JsonValue[]
-  | { [key: string]: JsonValue };
+type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
 
 export const jsonValueSchema: z.ZodType<JsonValue> = z.lazy(() =>
   z.union([

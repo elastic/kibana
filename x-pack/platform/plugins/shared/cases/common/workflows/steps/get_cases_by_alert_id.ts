@@ -26,8 +26,6 @@ const OutputSchema = z.object({
 type GetCasesByAlertIdStepInputSchema = typeof InputSchema;
 type GetCasesByAlertIdStepOutputSchema = typeof OutputSchema;
 
-export type GetCasesByAlertIdStepInput = z.infer<typeof InputSchema>;
-
 export const getCasesByAlertIdStepCommonDefinition: CommonStepDefinition<
   GetCasesByAlertIdStepInputSchema,
   GetCasesByAlertIdStepOutputSchema

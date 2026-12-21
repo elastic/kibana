@@ -40,7 +40,7 @@ export type AuthorableKeyViolation = 'charset' | 'length';
  * first violation, or `null` when the key is authorable. Charset is reported before length:
  * fixing the charset can change the author's intended name, so it's the more actionable error.
  */
-export const getAuthorableKeyViolation = (key: string): AuthorableKeyViolation | null => {
+const getAuthorableKeyViolation = (key: string): AuthorableKeyViolation | null => {
   if (key.length === 0 || !AUTHORABLE_SNAKE_KEY.test(key)) return 'charset';
   if (key.length > MAX_SNAKE_KEY_LENGTH) return 'length';
   return null;
@@ -64,10 +64,6 @@ export const getAuthorableFieldNameViolation = (
   name: string,
   type: string
 ): AuthorableKeyViolation | null => getAuthorableKeyViolation(getFieldSnakeKey(name, type));
-
-/** Boolean convenience over {@link getAuthorableFieldNameViolation}. */
-export const isAuthorableExtendedFieldName = (name: string, type: string): boolean =>
-  getAuthorableFieldNameViolation(name, type) === null;
 
 /**
  * Normalizes a field definition name for case-insensitive lookup and uniqueness.
@@ -193,7 +189,7 @@ const REQUIRED_FAMILY_KEYS = ['required', 'required_when', 'required_on_close'] 
  * required* key was defined last (the override, when it defines one) wins outright over the
  * whole family.
  */
-export const mergeValidationOverride = (
+const mergeValidationOverride = (
   libraryValidation: Validation | undefined,
   refValidation: Validation | undefined
 ): Validation | undefined => {
@@ -339,7 +335,7 @@ export const pickExtendedFieldsDifferingFromDefaults = (
   return out;
 };
 
-export interface ExtendedFieldsDiff {
+interface ExtendedFieldsDiff {
   /** Sorted list of keys whose values changed (added, removed, or modified). */
   changedFields: string[];
 }

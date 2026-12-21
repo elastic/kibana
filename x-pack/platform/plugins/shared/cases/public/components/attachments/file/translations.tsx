@@ -21,10 +21,6 @@ export const ADD_FILE = i18n.translate('xpack.cases.caseView.files.addFile', {
   defaultMessage: 'Add file',
 });
 
-export const CLOSE_MODAL = i18n.translate('xpack.cases.caseView.files.closeModal', {
-  defaultMessage: 'Close',
-});
-
 export const DATE_ADDED = i18n.translate('xpack.cases.caseView.files.dateAdded', {
   defaultMessage: 'Date added',
 });
@@ -63,16 +59,8 @@ export const NO_PREVIEW = i18n.translate('xpack.cases.caseView.files.noPreviewAv
   defaultMessage: 'No preview available',
 });
 
-export const RESULTS_COUNT = i18n.translate('xpack.cases.caseView.files.resultsCount', {
-  defaultMessage: 'Showing',
-});
-
 export const TYPE = i18n.translate('xpack.cases.caseView.files.type', {
   defaultMessage: 'Type',
-});
-
-export const SEARCH_PLACEHOLDER = i18n.translate('xpack.cases.caseView.files.searchPlaceholder', {
-  defaultMessage: 'Search files',
 });
 
 export const FAILED_UPLOAD = i18n.translate('xpack.cases.caseView.files.failedUpload', {

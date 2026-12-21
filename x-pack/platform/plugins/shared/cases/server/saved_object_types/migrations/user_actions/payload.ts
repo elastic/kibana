@@ -76,7 +76,7 @@ export function payloadMigration(
   }
 }
 
-export const getUserActionType = (fields: string[], action: string): string => {
+const getUserActionType = (fields: string[], action: string): string => {
   if (fields.length > 1 && action === UserActionActions.create) {
     return UserActionTypes.create_case;
   }
@@ -89,7 +89,7 @@ export const getUserActionType = (fields: string[], action: string): string => {
   return UserActionTypes[field] ?? '';
 };
 
-export const getPayload = (
+const getPayload = (
   type: string,
   action_field: string[],
   new_value: string | null,
@@ -216,7 +216,7 @@ const getSingleFieldPayload = (
   }
 };
 
-export const removeOldReferences = (
+const removeOldReferences = (
   references: SavedObjectUnsanitizedDoc<UserActions>['references']
 ): SavedObjectReference[] =>
   (references ?? []).filter(

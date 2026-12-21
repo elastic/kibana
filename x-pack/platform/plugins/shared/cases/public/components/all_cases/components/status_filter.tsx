@@ -29,7 +29,7 @@ const caseStatuses = [
   { key: CaseStatuses.closed, label: i18n.STATUS_CLOSED },
 ];
 
-export const StatusFilterComponent = ({
+const StatusFilterComponent = ({
   countClosedCases,
   countInProgressCases,
   countOpenCases,

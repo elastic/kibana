@@ -40,7 +40,7 @@ const SOURCE_TYPES: ReadonlyArray<{ type: string; label: 'legacy' | 'unified' }>
   { type: CASE_ATTACHMENT_SAVED_OBJECT, label: 'unified' },
 ];
 
-export interface RunAttachmentsReconciliationDeps {
+interface RunAttachmentsReconciliationDeps {
   /** Internal SO client (no request scope). Used to walk every attachment across every space. */
   savedObjectsClient: SavedObjectsClientContract;
   attachmentsWriter: CasesAttachmentsV2WriterContract;

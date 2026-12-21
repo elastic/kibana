@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { z } from '@kbn/zod/v4';
+import { z, lazySchema } from '@kbn/zod/v4';
 import { COMMENT_ATTACHMENT_TYPE } from '../../../../constants/attachments';
 import { MAX_COMMENT_LENGTH, MAX_TITLE_LENGTH } from '../../../../constants';
 
@@ -25,12 +25,12 @@ export const CommentAttachmentDataSchema = z
 
 export type CommentAttachmentData = z.infer<typeof CommentAttachmentDataSchema>;
 
-export const CommentAttachmentPayloadSchema = z
-  .object({
-    type: z.literal(COMMENT_ATTACHMENT_TYPE),
-    owner: z.string().max(MAX_TITLE_LENGTH),
-    data: CommentAttachmentDataSchema,
-  })
-  .strict();
-
-export type CommentAttachmentPayload = z.infer<typeof CommentAttachmentPayloadSchema>;
+export const CommentAttachmentPayloadSchema = lazySchema(() =>
+  z
+    .object({
+      type: z.literal(COMMENT_ATTACHMENT_TYPE),
+      owner: z.string().max(MAX_TITLE_LENGTH),
+      data: CommentAttachmentDataSchema,
+    })
+    .strict()
+);

@@ -12,7 +12,7 @@ import { useFormContext } from '@kbn/es-ui-shared-plugin/static/forms/hook_form_
 import * as i18n from './translations';
 import { TemplateFieldsValidationContext } from './template_fields_validation_context';
 
-export interface SubmitCaseButtonComponentProps {
+interface SubmitCaseButtonComponentProps {
   isSubmitting: boolean;
 }
 

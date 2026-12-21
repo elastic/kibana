@@ -6,7 +6,7 @@
  */
 
 import { ExternalReferenceStorageType } from '../../../common/types/domain';
-import { getExternalReferenceStorage, isSavedObjectBackedExternalReference } from './storage_type';
+import { getExternalReferenceStorage } from './storage_type';
 
 describe('external reference storage type mapping', () => {
   describe('getExternalReferenceStorage', () => {
@@ -20,16 +20,6 @@ describe('external reference storage type mapping', () => {
       expect(getExternalReferenceStorage('some-future-subtype')).toEqual({
         type: ExternalReferenceStorageType.elasticSearchDoc,
       });
-    });
-  });
-
-  describe('isSavedObjectBackedExternalReference', () => {
-    it('returns false for the endpoint type id (ES-doc backed)', () => {
-      expect(isSavedObjectBackedExternalReference('endpoint')).toBe(false);
-    });
-
-    it('returns false for unknown / unmapped type ids', () => {
-      expect(isSavedObjectBackedExternalReference('some-future-subtype')).toBe(false);
     });
   });
 });

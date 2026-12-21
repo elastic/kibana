@@ -39,5 +39,3 @@ export const usePostPushToService = () => {
     }
   );
 };
-
-export type UsePostPushToService = ReturnType<typeof usePostPushToService>;

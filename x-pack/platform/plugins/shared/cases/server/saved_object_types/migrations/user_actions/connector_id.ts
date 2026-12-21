@@ -28,22 +28,22 @@ import { logError } from '../utils';
 import { USER_ACTION_OLD_ID_REF_NAME, USER_ACTION_OLD_PUSH_ID_REF_NAME } from './constants';
 import { NONE_CONNECTOR_ID } from '../../../../common/constants';
 
-export function isCreateConnector(action?: string, actionFields?: string[]): boolean {
+function isCreateConnector(action?: string, actionFields?: string[]): boolean {
   return action === 'create' && actionFields != null && actionFields.includes('connector');
 }
 
-export function isUpdateConnector(action?: string, actionFields?: string[]): boolean {
+function isUpdateConnector(action?: string, actionFields?: string[]): boolean {
   return action === 'update' && actionFields != null && actionFields.includes('connector');
 }
 
-export function isPush(action?: string, actionFields?: string[]): boolean {
+function isPush(action?: string, actionFields?: string[]): boolean {
   return action === 'push-to-service' && actionFields != null && actionFields.includes('pushed');
 }
 
 /**
  * Indicates whether which user action field is being parsed, the new_value or the old_value.
  */
-export enum UserActionFieldType {
+enum UserActionFieldType {
   New = 'New',
   Old = 'Old',
 }
@@ -52,7 +52,7 @@ export enum UserActionFieldType {
  * Extracts the connector id from a json encoded string and formats it as a saved object reference. This will remove
  * the field it extracted the connector id from.
  */
-export function extractConnectorIdFromJson({
+function extractConnectorIdFromJson({
   action,
   actionFields,
   actionDetails,
@@ -81,7 +81,7 @@ export function extractConnectorIdFromJson({
  * Internal helper function for extracting the connector id. This is only exported for usage in unit tests.
  * This function handles encoding the transformed fields as a json string
  */
-export function extractConnectorIdHelper({
+function extractConnectorIdHelper({
   action,
   actionFields,
   actionDetails,
@@ -129,7 +129,7 @@ export function extractConnectorIdHelper({
   };
 }
 
-export function isCreateCaseConnector(
+function isCreateCaseConnector(
   action: string,
   actionFields: string[],
   actionDetails: unknown
@@ -147,12 +147,12 @@ export function isCreateCaseConnector(
   }
 }
 
-export const ConnectorIdReferenceName: Record<UserActionFieldType, ConnectorIdRefNameType> = {
+const ConnectorIdReferenceName: Record<UserActionFieldType, ConnectorIdRefNameType> = {
   [UserActionFieldType.New]: CONNECTOR_ID_REFERENCE_NAME,
   [UserActionFieldType.Old]: USER_ACTION_OLD_ID_REF_NAME,
 };
 
-export function transformConnectorFromCreateAndUpdateAction(
+function transformConnectorFromCreateAndUpdateAction(
   connector: CaseConnector,
   fieldType: UserActionFieldType
 ): {
@@ -245,11 +245,10 @@ function isPushConnector(
   }
 }
 
-export const PushConnectorIdReferenceName: Record<UserActionFieldType, PushConnectorIdRefNameType> =
-  {
-    [UserActionFieldType.New]: PUSH_CONNECTOR_ID_REFERENCE_NAME,
-    [UserActionFieldType.Old]: USER_ACTION_OLD_PUSH_ID_REF_NAME,
-  };
+const PushConnectorIdReferenceName: Record<UserActionFieldType, PushConnectorIdRefNameType> = {
+  [UserActionFieldType.New]: PUSH_CONNECTOR_ID_REFERENCE_NAME,
+  [UserActionFieldType.Old]: USER_ACTION_OLD_PUSH_ID_REF_NAME,
+};
 
 function transformConnectorFromPushAction(
   externalService: CaseExternalService,
@@ -294,7 +293,7 @@ export const transformPushConnectorIdToReference = (
   };
 };
 
-export function isConnectorUserAction(action?: string, actionFields?: string[]): boolean {
+function isConnectorUserAction(action?: string, actionFields?: string[]): boolean {
   return (
     isCreateConnector(action, actionFields) ||
     isUpdateConnector(action, actionFields) ||
@@ -302,7 +301,7 @@ export function isConnectorUserAction(action?: string, actionFields?: string[]):
   );
 }
 
-export function formatDocumentWithConnectorReferences(
+function formatDocumentWithConnectorReferences(
   doc: SavedObjectUnsanitizedDoc<UserActionVersion800>
 ): SavedObjectSanitizedDoc<unknown> {
   const { new_value, old_value, action, action_field, ...restAttributes } = doc.attributes;

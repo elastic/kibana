@@ -171,45 +171,6 @@ export const commentAttachmentTransformer: AttachmentTypeTransformer<
 };
 
 /**
- * Type guard for a patch (or any object) that includes a comment field. Use when transforming update patches for new SO.
- */
-export function hasCommentField(
-  patch: unknown
-): patch is { comment: string } & Record<string, unknown> {
-  return (
-    typeof patch === 'object' &&
-    patch !== null &&
-    'comment' in patch &&
-    typeof (patch as { comment: unknown }).comment === 'string'
-  );
-}
-
-/**
- * Transforms a patch that has a `comment` field into the unified patch shape (`data.content`). Use for updates when writing to new SO.
- */
-export function transformCommentPatchToUnifiedPatch<T extends Record<string, unknown>>(
-  patch: T
-): Omit<T, 'comment'> & { data?: { content: string } } {
-  if (!hasCommentField(patch)) {
-    return patch as Omit<T, 'comment'> & { data?: { content: string } };
-  }
-  const { comment, ...rest } = patch;
-  return { ...rest, data: { content: comment } };
-}
-
-/**
- * Returns comment content from a unified attachment payload when type is 'comment'.
- * Returns empty string for non-comment payloads or when data.content is missing.
- * Use this to avoid leaking attachment-type logic (e.g. 'comment', data.content) into generic utils.
- */
-export function getCommentContentFromUnifiedPayload(payload: UnifiedAttachmentPayload): string {
-  if (isUnifiedCommentAttachment(payload)) {
-    return payload.data.content;
-  }
-  return '';
-}
-
-/**
  * Extracts the comment content from either old or new schema.
  */
 export function extractCommentContent(attributes: AttachmentAttributesV2): string {

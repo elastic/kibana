@@ -52,5 +52,3 @@ export const useGetFieldsByIssueType = ({ http, connector, issueType }: Props) =
     }
   );
 };
-
-export type UseGetFieldsByIssueType = ReturnType<typeof useGetFieldsByIssueType>;

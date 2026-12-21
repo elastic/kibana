@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-export type ExternalServiceParams = Record<string, unknown>;
+type ExternalServiceParams = Record<string, unknown>;
 
 export interface ExternalServiceComment {
   comment: string;

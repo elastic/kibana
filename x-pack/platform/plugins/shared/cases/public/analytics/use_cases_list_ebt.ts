@@ -36,7 +36,7 @@ export const useCasesListViewModeChangedEBT = () => {
   );
 };
 
-export interface UseCasesListPageViewEBTArgs {
+interface UseCasesListPageViewEBTArgs {
   /** The active view mode ("list" or "table") at the time the page loaded */
   viewMode: ViewToggleId;
   /** The columns (table view) or fields (list view) currently selected for display */

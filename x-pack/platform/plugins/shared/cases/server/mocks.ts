@@ -15,19 +15,10 @@ import type {
   AlertAttachmentPayload,
   AttachmentAttributes,
   ConnectorMappings,
-  EventAttachmentPayload,
   UnifiedAttachmentAttributes,
-  UserActionAttributes,
   UserCommentAttachmentPayload,
 } from '../common/types/domain';
-import {
-  UserActionActions,
-  UserActionTypes,
-  CaseSeverity,
-  CaseStatuses,
-  ConnectorTypes,
-  AttachmentType,
-} from '../common/types/domain';
+import { CaseSeverity, CaseStatuses, ConnectorTypes, AttachmentType } from '../common/types/domain';
 import type { CasePostRequest } from '../common/types/api';
 import { ALLOWED_MIME_TYPES } from '../common/constants/mime_types';
 import type { CasesServerStart } from './types';
@@ -321,15 +312,6 @@ export const mockCases: CaseSavedObjectTransformed[] = [
   },
 ];
 
-export const mockCasesErrorTriggerData = [
-  {
-    id: 'valid-id',
-  },
-  {
-    id: 'bad-guy',
-  },
-];
-
 export const mockCaseComments: Array<SavedObject<AttachmentAttributes>> = [
   {
     type: 'cases-comment',
@@ -600,101 +582,6 @@ export const mockCaseUnifiedAttachments: Array<SavedObject<UnifiedAttachmentAttr
   },
 ];
 
-export const mockUsersActions: Array<SavedObject<UserActionAttributes>> = [
-  {
-    type: 'cases-user-actions',
-    id: 'mock-user-action-1',
-    attributes: {
-      type: UserActionTypes.description,
-      action: UserActionActions.update,
-      payload: { description: 'test' },
-      created_at: '2019-11-25T21:55:00.177Z',
-      created_by: {
-        full_name: 'elastic',
-        email: 'testemail@elastic.co',
-        username: 'elastic',
-      },
-      comment_id: null,
-      owner: SECURITY_SOLUTION_OWNER,
-    },
-    references: [
-      {
-        type: 'cases',
-        name: 'associated-cases',
-        id: 'mock-id-1',
-      },
-    ],
-    updated_at: '2019-11-25T21:55:00.177Z',
-    version: 'WzEsMV0=',
-  },
-  {
-    type: 'cases-user-actions',
-    id: 'mock-user-action-2',
-    attributes: {
-      type: UserActionTypes.comment,
-      action: UserActionActions.update,
-      payload: {
-        comment: {
-          type: AttachmentType.persistableState,
-          persistableStateAttachmentTypeId: '.test',
-          persistableStateAttachmentState: {},
-          owner: 'cases',
-        },
-      },
-      created_at: '2019-11-25T21:55:00.177Z',
-      created_by: {
-        full_name: 'elastic',
-        email: 'testemail@elastic.co',
-        username: 'elastic',
-      },
-      comment_id: null,
-      owner: SECURITY_SOLUTION_OWNER,
-    },
-    references: [
-      {
-        type: 'cases',
-        name: 'associated-cases',
-        id: 'mock-id-1',
-      },
-    ],
-    updated_at: '2019-11-25T21:55:00.177Z',
-    version: 'WzEsMV0=',
-  },
-  {
-    type: 'cases-user-actions',
-    id: 'mock-user-action-3',
-    attributes: {
-      type: UserActionTypes.comment,
-      action: UserActionActions.update,
-      payload: {
-        comment: {
-          type: AttachmentType.persistableState,
-          persistableStateAttachmentTypeId: '.lens',
-          persistableStateAttachmentState: lensPersistableState,
-          owner: 'cases',
-        },
-      },
-      created_at: '2019-11-25T21:55:00.177Z',
-      created_by: {
-        full_name: 'elastic',
-        email: 'testemail@elastic.co',
-        username: 'elastic',
-      },
-      comment_id: null,
-      owner: SECURITY_SOLUTION_OWNER,
-    },
-    references: [
-      {
-        type: 'cases',
-        name: 'associated-cases',
-        id: 'mock-id-1',
-      },
-    ],
-    updated_at: '2019-11-25T21:55:00.177Z',
-    version: 'WzEsMV0=',
-  },
-];
-
 export const newCase: CasePostRequest = {
   title: 'My new case',
   description: 'A description',
@@ -742,19 +629,6 @@ export const alertComment: AlertAttachmentPayload = {
   },
   type: AttachmentType.alert as const,
   owner: SECURITY_SOLUTION_OWNER,
-};
-
-export const eventComment: EventAttachmentPayload = {
-  eventId: 'event-id-1',
-  index: 'mock-index',
-  type: AttachmentType.event as const,
-  owner: SECURITY_SOLUTION_OWNER,
-};
-
-export const multipleAlert: AlertAttachmentPayload = {
-  ...alertComment,
-  alertId: ['test-id-3', 'test-id-4', 'test-id-5'],
-  index: ['test-index-3', 'test-index-4', 'test-index-5'],
 };
 
 export const mappings: ConnectorMappings = [

@@ -14,7 +14,6 @@ import {
   CASE_ATTACHMENT_DETAILS_URL,
   INTERNAL_CASE_FIND_USER_ACTIONS_URL,
   INTERNAL_GET_CASE_USER_ACTIONS_STATS_URL,
-  INTERNAL_BULK_GET_ATTACHMENTS_URL,
   INTERNAL_BULK_DELETE_ATTACHMENTS_URL,
   INTERNAL_CONNECTORS_URL,
   INTERNAL_CASE_USERS_URL,
@@ -68,10 +67,6 @@ export const getCaseConfigurationDetailsUrl = (configureID: string): string => {
 
 export const getCasesFromAlertsUrl = (alertId: string): string => {
   return CASE_ALERTS_URL.replace('{alert_id}', alertId);
-};
-
-export const getCaseBulkGetAttachmentsUrl = (id: string): string => {
-  return INTERNAL_BULK_GET_ATTACHMENTS_URL.replace('{case_id}', id);
 };
 
 export const getCaseConnectorsUrl = (id: string): string => {

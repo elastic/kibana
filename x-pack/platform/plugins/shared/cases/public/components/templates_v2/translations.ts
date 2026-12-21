@@ -50,10 +50,6 @@ export const EDIT_TEMPLATE_NAME = i18n.translate('xpack.cases.templates.editTemp
   defaultMessage: 'Edit template name',
 });
 
-export const TEMPLATE_NAME_LABEL = i18n.translate('xpack.cases.templates.templateNameLabel', {
-  defaultMessage: 'Template name',
-});
-
 export const TEMPLATE_DESCRIPTION_LABEL = i18n.translate(
   'xpack.cases.templates.templateDescriptionLabel',
   {
@@ -124,14 +120,6 @@ export const CASE_DEFAULTS_SECTION_TITLE = i18n.translate(
     defaultMessage: 'Case defaults',
   }
 );
-
-export const TEMPLATE_SAVED = i18n.translate('xpack.cases.templates.templateSaved', {
-  defaultMessage: 'Saved',
-});
-
-export const RESET = i18n.translate('xpack.cases.templates.reset', {
-  defaultMessage: 'Reset',
-});
 
 export const DRAFT_SAVED = i18n.translate('xpack.cases.templates.draftSaved', {
   defaultMessage: 'Draft saved',
@@ -382,16 +370,8 @@ export const TEMPLATE_DISABLED_CANNOT_CREATE_CASES = i18n.translate(
   }
 );
 
-export const SHOW_ONLY_DISABLED = i18n.translate('xpack.cases.templates.showOnlyDisabled', {
-  defaultMessage: 'Show only disabled',
-});
-
 export const STATUS = i18n.translate('xpack.cases.templates.status', {
   defaultMessage: 'Status',
-});
-
-export const SHOW_ALL = i18n.translate('xpack.cases.templates.showAll', {
-  defaultMessage: 'Show all',
 });
 
 export const ERROR_FETCHING_TEMPLATES = i18n.translate(
@@ -455,34 +435,6 @@ export const CLONED_TEMPLATE_NAME_PREFIX = (templateName: string) =>
     values: { templateName },
   });
 
-export const ERROR_DELETING_TEMPLATE = i18n.translate(
-  'xpack.cases.templates.errorDeletingTemplate',
-  {
-    defaultMessage: 'Error deleting template',
-  }
-);
-
-export const SUCCESS_DELETING_TEMPLATE = i18n.translate(
-  'xpack.cases.templates.successDeletingTemplate',
-  {
-    defaultMessage: 'Template deleted successfully',
-  }
-);
-
-export const ERROR_EXPORTING_TEMPLATE = i18n.translate(
-  'xpack.cases.templates.errorExportingTemplate',
-  {
-    defaultMessage: 'Error exporting template',
-  }
-);
-
-export const SUCCESS_EXPORTING_TEMPLATE = i18n.translate(
-  'xpack.cases.templates.successExportingTemplate',
-  {
-    defaultMessage: 'Template exported successfully',
-  }
-);
-
 export const ERROR_BULK_DELETING_TEMPLATES = i18n.translate(
   'xpack.cases.templates.errorBulkDeletingTemplates',
   {
@@ -518,10 +470,6 @@ export const COLUMN_DESCRIPTION = i18n.translate('xpack.cases.templates.column.d
   defaultMessage: 'Description',
 });
 
-export const COLUMN_SOLUTION = i18n.translate('xpack.cases.templates.column.solution', {
-  defaultMessage: 'Solution',
-});
-
 export const COLUMN_FIELDS = i18n.translate('xpack.cases.templates.column.fields', {
   defaultMessage: 'Fields',
 });
@@ -544,10 +492,6 @@ export const COLUMN_AUTHOR = i18n.translate('xpack.cases.templates.column.author
 
 export const CLOSE_PREVIEW = i18n.translate('xpack.cases.templates.closePreview', {
   defaultMessage: 'Close preview',
-});
-
-export const COLUMN_LAST_UPDATE = i18n.translate('xpack.cases.templates.column.lastUpdate', {
-  defaultMessage: 'Last update',
 });
 
 export const COLUMN_LAST_TIME_USED = i18n.translate('xpack.cases.templates.column.lastTimeUsed', {
@@ -573,10 +517,6 @@ export const CLONE_TEMPLATE = i18n.translate('xpack.cases.templates.cloneTemplat
 
 export const EXPORT_TEMPLATE = i18n.translate('xpack.cases.templates.exportTemplate', {
   defaultMessage: 'Export',
-});
-
-export const PREVIEW_TEMPLATE = i18n.translate('xpack.cases.templates.previewTemplate', {
-  defaultMessage: 'Preview',
 });
 
 export const PREVIEW_UNAVAILABLE_TITLE = i18n.translate(
@@ -731,10 +671,6 @@ export const TEMPLATES_INFO_PANEL_DISMISS = i18n.translate(
 
 export const LEARN_MORE = i18n.translate('xpack.cases.templates.learnMore', {
   defaultMessage: 'Learn more',
-});
-
-export const ADD_TEMPLATE = i18n.translate('xpack.cases.templates.addTemplate', {
-  defaultMessage: 'Add template',
 });
 
 export const IMPORT_TEMPLATE = i18n.translate('xpack.cases.templates.importTemplate', {
@@ -1005,16 +941,8 @@ export const TEMPLATE_MISSING_REQUIRED_KEYS = (keys: string[]) =>
     values: { keys: keys.join(', ') },
   });
 
-export const CONNECTOR_TITLE = i18n.translate('xpack.cases.templates.preview.connectorTitle', {
-  defaultMessage: 'Connector',
-});
-
 export const FIELDS_TAB_LABEL = i18n.translate('xpack.cases.templates.renderPanel.fieldsTab', {
   defaultMessage: 'Fields',
-});
-
-export const SETTINGS_TAB_LABEL = i18n.translate('xpack.cases.templates.renderPanel.settingsTab', {
-  defaultMessage: 'Settings',
 });
 
 export const CONFIGURATION_TAB_LABEL = i18n.translate(
@@ -1043,11 +971,6 @@ export const CONFIGURATION_CONNECTOR_GROUP_DESCRIPTION = i18n.translate(
   }
 );
 
-export const CONFIGURATION_TAB_NAME_REQUIRED = i18n.translate(
-  'xpack.cases.templates.configuration.nameRequiredIndicator',
-  { defaultMessage: 'A template name is required — set it on the Configuration tab.' }
-);
-
 export const FIELDS_TAB_HAS_ERRORS = i18n.translate(
   'xpack.cases.templates.fields.hasErrorsIndicator',
   { defaultMessage: 'The Fields definition has validation errors — fix them on the Fields tab.' }
@@ -1069,14 +992,6 @@ export const SETTINGS_SECTION_DESCRIPTION = i18n.translate(
 export const CONNECTOR_SECTION_TITLE = i18n.translate(
   'xpack.cases.templates.settings.connectorSectionTitle',
   { defaultMessage: 'External connector' }
-);
-
-export const CONNECTOR_NOT_FOUND = i18n.translate(
-  'xpack.cases.templates.preview.connectorNotFound',
-  {
-    defaultMessage:
-      'Connector not found. Cases created from this template will fall back to no connector.',
-  }
 );
 
 // --- Editor Actions menu -----------------------------------------------------------------------

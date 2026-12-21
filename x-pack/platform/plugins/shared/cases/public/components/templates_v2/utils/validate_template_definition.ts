@@ -20,9 +20,7 @@ import {
 import { REQUIRED_TEMPLATE_ROOT_KEYS } from '../constants';
 import { normalizeTemplateCaseDefaultsForValidation } from './normalize_template_case_defaults';
 
-export type TemplateDefinitionValidationResult =
-  | { success: true }
-  | { success: false; message: string };
+type TemplateDefinitionValidationResult = { success: true } | { success: false; message: string };
 
 /**
  * Editor-only completeness check: the YAML must always contain the case-default keys plus the

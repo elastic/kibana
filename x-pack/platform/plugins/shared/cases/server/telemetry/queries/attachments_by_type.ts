@@ -62,7 +62,7 @@ interface RawTypeStat {
 
 type RawByType = Record<string, RawTypeStat>;
 
-export interface AttachmentsByTypeRawScope {
+interface AttachmentsByTypeRawScope {
   byType: RawByType;
   bySavedObject: BySavedObjectStats;
 }

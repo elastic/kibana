@@ -9,26 +9,16 @@ import { omit } from 'lodash';
 import { UserActionTypes } from '../types/domain';
 import {
   isConnectorUserAction,
-  isTitleUserAction,
-  isStatusUserAction,
-  isTagsUserAction,
   isCommentUserAction,
-  isDescriptionUserAction,
   isPushedUserAction,
   isCreateCaseUserAction,
   isUserActionType,
-  isCategoryUserAction,
 } from './user_actions';
 
 describe('user action utils', () => {
   const predicateMap = {
     [UserActionTypes.connector]: isConnectorUserAction,
-    [UserActionTypes.title]: isTitleUserAction,
-    [UserActionTypes.status]: isStatusUserAction,
-    [UserActionTypes.tags]: isTagsUserAction,
     [UserActionTypes.comment]: isCommentUserAction,
-    [UserActionTypes.description]: isDescriptionUserAction,
-    [UserActionTypes.category]: isCategoryUserAction,
   };
 
   const tests = (Object.keys(predicateMap) as Array<keyof typeof predicateMap>).map((key) => [key]);

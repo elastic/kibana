@@ -29,12 +29,12 @@ export interface GetCaseIdsByAlertIdArgs {
   unifiedFilter?: KueryNode;
 }
 
-export interface PushedArgs {
+interface PushedArgs {
   pushed_at: string;
   pushed_by: User;
 }
 
-export interface AttachmentStatsAttributes {
+interface AttachmentStatsAttributes {
   total_comments: number;
   total_alerts: number;
   total_events: number;
@@ -69,7 +69,7 @@ export interface BulkCreateCasesArgs extends IndexRefresh {
   cases: Array<{ id: string } & CaseCreateAttributes>;
 }
 
-export interface PatchCase extends IndexRefresh {
+interface PatchCase extends IndexRefresh {
   caseId: string;
   updatedAttributes: Partial<CaseTransformedAttributes & PushedArgs & AttachmentStatsAttributes>;
   originalCase: CaseSavedObjectTransformed;

@@ -32,5 +32,3 @@ export const usePostCase = () => {
     },
   });
 };
-
-export type UsePostCase = ReturnType<typeof usePostCase>;

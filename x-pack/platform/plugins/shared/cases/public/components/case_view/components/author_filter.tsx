@@ -13,7 +13,7 @@ import { MultiSelectFilter } from '../../all_cases/components/multi_select_filte
 import { getAttachmentAuthorKey, getAttachmentAuthorLabel } from './helpers';
 import * as i18n from './translations';
 
-export const AUTHOR_FILTER_ID = 'author';
+const AUTHOR_FILTER_ID = 'author';
 
 /**
  * Build the de-duplicated, alphabetically sorted list of author options from a

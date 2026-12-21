@@ -15,7 +15,7 @@ import { MultiSelectFilter } from '../../all_cases/components/multi_select_filte
 import { OBSERVABLES_FILTER_ID } from './case_view_observables';
 import * as i18n from './translations';
 
-export const ATTACHMENT_TYPE_FILTER_ID = 'attachmentType';
+const ATTACHMENT_TYPE_FILTER_ID = 'attachmentType';
 
 interface AttachmentTypeFilterProps {
   caseData: CaseUI;

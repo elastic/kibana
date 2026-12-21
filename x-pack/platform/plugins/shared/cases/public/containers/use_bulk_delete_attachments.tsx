@@ -14,7 +14,7 @@ import { useCasesToast } from '../common/use_cases_toast';
 import { casesMutationsKeys } from './constants';
 import { useRefreshCaseViewPage } from '../components/case_view/use_on_refresh_case_view_page';
 
-export interface BulkDeleteAttachmentsVariables {
+interface BulkDeleteAttachmentsVariables {
   request: BulkDeleteAttachmentsRequest;
   /** Counted noun shown in the success toast, e.g. "2 files". */
   countLabel: string;
@@ -43,5 +43,3 @@ export const useBulkDeleteAttachments = (caseId: string) => {
     }
   );
 };
-
-export type UseBulkDeleteAttachments = ReturnType<typeof useBulkDeleteAttachments>;

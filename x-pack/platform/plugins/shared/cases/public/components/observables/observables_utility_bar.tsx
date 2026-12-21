@@ -19,7 +19,7 @@ import { useCasesContext } from '../cases_context/use_cases_context';
 import { ObservablesBulkActions } from './observables_bulk_actions';
 import * as i18n from './translations';
 
-export interface ObservablesUtilityBarProps {
+interface ObservablesUtilityBarProps {
   caseData: CaseUI;
   /** How many observables match the search and filters, across every page. */
   totalObservables: number;

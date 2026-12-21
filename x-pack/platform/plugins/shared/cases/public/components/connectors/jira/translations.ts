@@ -48,13 +48,6 @@ export const SEARCH_ISSUES_PLACEHOLDER = i18n.translate(
   }
 );
 
-export const SEARCH_ISSUES_LOADING = i18n.translate(
-  'xpack.cases.connectors.jira.searchIssuesLoading',
-  {
-    defaultMessage: 'Loading...',
-  }
-);
-
 export const PRIORITY = i18n.translate('xpack.cases.connectors.jira.prioritySelectFieldLabel', {
   defaultMessage: 'Priority',
 });

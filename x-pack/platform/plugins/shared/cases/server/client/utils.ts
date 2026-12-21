@@ -39,21 +39,10 @@ import {
 } from '../../common/constants';
 import { combineFilterWithAuthorizationFilter } from '../authorization/utils';
 import { SEVERITY_EXTERNAL_TO_ESMODEL, STATUS_EXTERNAL_TO_ESMODEL } from '../common/constants';
-import { isCommentRequestTypeAlert } from '../common/utils';
 import type { UnifiedAttachmentPayload } from '../../common/types/domain/attachment/v2';
-import type { AttachmentRequest, CasesFindRequestSortFields } from '../../common/types/api';
+import type { CasesFindRequestSortFields } from '../../common/types/api';
 import type { ICasesCustomField } from '../custom_fields';
 import { casesCustomFields } from '../custom_fields';
-
-/**
- * Return the alert IDs from the comment if it is an alert style comment. Otherwise return an empty array.
- */
-export const getAlertIds = (comment: AttachmentRequest): string[] => {
-  if (isCommentRequestTypeAlert(comment)) {
-    return Array.isArray(comment.alertId) ? comment.alertId : [comment.alertId];
-  }
-  return [];
-};
 
 const addStatusFilter = (status: CaseStatuses | CaseStatuses[]): KueryNode | undefined => {
   if (Array.isArray(status)) {
@@ -216,7 +205,7 @@ export const buildRangeFilter = ({
   }
 };
 
-export const buildAssigneesFilter = ({
+const buildAssigneesFilter = ({
   assignees,
 }: {
   assignees: CasesSearchParams['assignees'];
@@ -253,7 +242,7 @@ export const buildAssigneesFilter = ({
   return nodeBuilder.or([...assigneesFilter, filterCasesWithoutAssigneesKueryNode]);
 };
 
-export const buildCustomFieldsFilter = ({
+const buildCustomFieldsFilter = ({
   customFields,
   customFieldsConfiguration,
 }: {

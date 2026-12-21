@@ -51,18 +51,6 @@ export const CASE_FIELD_DEFINITION_SAVED_OBJECT = 'cases-field-definition' as co
 export const CASE_OBSERVABLE_SAVED_OBJECT = 'cases-observables' as const;
 
 /**
- * If more values are added here please also add them here: x-pack/test/cases_api_integration/common/plugins
- */
-export const SAVED_OBJECT_TYPES = [
-  CASE_SAVED_OBJECT,
-  CASE_CONNECTOR_MAPPINGS_SAVED_OBJECT,
-  CASE_USER_ACTION_SAVED_OBJECT,
-  CASE_COMMENT_SAVED_OBJECT,
-  CASE_CONFIGURE_SAVED_OBJECT,
-  CASE_TEMPLATE_SAVED_OBJECT,
-];
-
-/**
  * Case routes
  */
 
@@ -76,7 +64,6 @@ export const CASE_CONFIGURE_CONNECTORS_URL = `${CASE_CONFIGURE_URL}/connectors` 
 export const CASE_COMMENTS_URL = `${CASE_DETAILS_URL}/comments` as const;
 export const CASE_FIND_ATTACHMENTS_URL = `${CASE_COMMENTS_URL}/_find` as const;
 export const CASE_COMMENT_DETAILS_URL = `${CASE_DETAILS_URL}/comments/{comment_id}` as const;
-export const CASE_COMMENT_DELETE_URL = `${CASE_DETAILS_URL}/comments/{comment_id}` as const;
 export const CASE_PUSH_URL = `${CASE_DETAILS_URL}/connector/{connector_id}/_push` as const;
 export const CASE_REPORTERS_URL = `${CASES_URL}/reporters` as const;
 export const CASE_TAGS_URL = `${CASES_URL}/tags` as const;
@@ -89,7 +76,7 @@ export const CASE_FIELD_DEFINITION_DETAILS_URL =
 // so — like `templates`/`reporters`/`tags` — it resolves ahead of the `{case_id}` param route.
 export const CASE_FIELDS_URL = `${CASES_URL}/fields` as const;
 export const CASE_APPLICABLE_FIELDS_URL = `${CASE_DETAILS_URL}/fields` as const;
-export const CASE_USER_ACTIONS_URL = `${CASE_DETAILS_URL}/user_actions` as const;
+const CASE_USER_ACTIONS_URL = `${CASE_DETAILS_URL}/user_actions` as const;
 export const CASE_FIND_USER_ACTIONS_URL = `${CASE_USER_ACTIONS_URL}/_find` as const;
 
 export const CASE_ALERTS_URL = `${CASES_URL}/alerts/{alert_id}` as const;
@@ -157,7 +144,6 @@ export const INTERNAL_FIELD_DEFINITION_DETAILS_URL =
 
 export const ACTION_URL = '/api/actions' as const;
 export const ACTION_TYPES_URL = `${ACTION_URL}/connector_types` as const;
-export const CONNECTORS_URL = `${ACTION_URL}/connectors` as const;
 
 /**
  * Alerts

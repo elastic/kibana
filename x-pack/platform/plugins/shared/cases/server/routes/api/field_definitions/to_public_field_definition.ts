@@ -7,7 +7,7 @@
 
 import type { FieldDefinition } from '../../../../common/types/domain/field_definition/v1';
 
-export interface PublicFieldDefinition {
+interface PublicFieldDefinition {
   fieldDefinitionId: string;
   name: string;
   definition: string;

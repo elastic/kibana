@@ -76,5 +76,3 @@ export const useGetFeatureIds = (alertIds: string[], enabled: boolean) => {
     [data, enabled, isInitialLoading, isLoading]
   );
 };
-
-export type UseGetFeatureIds = typeof useGetFeatureIds;

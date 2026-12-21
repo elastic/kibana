@@ -79,41 +79,6 @@ export const MOVE_GLOBAL_FIELD_DOWN = i18n.translate(
   { defaultMessage: 'Move global field down' }
 );
 
-export const COPY_FIELD = i18n.translate('xpack.cases.fieldLibrary.copyField', {
-  defaultMessage: 'Copy',
-});
-
-export const REFERENCE_FIELD = i18n.translate('xpack.cases.fieldLibrary.referenceField', {
-  defaultMessage: 'Reference',
-});
-
-export const UNLINK_FIELD = i18n.translate('xpack.cases.fieldLibrary.unlinkField', {
-  defaultMessage: 'Unlink',
-});
-
-export const LINKED_FIELDS_SECTION_TITLE = i18n.translate(
-  'xpack.cases.fieldLibrary.linkedFieldsSectionTitle',
-  { defaultMessage: 'Linked fields' }
-);
-
-export const INSERT_FIELD = i18n.translate('xpack.cases.fieldLibrary.insertField', {
-  defaultMessage: 'Insert',
-});
-
-export const FIELD_LIBRARY_PANEL_TITLE = i18n.translate('xpack.cases.fieldLibrary.panelTitle', {
-  defaultMessage: 'Field library',
-});
-
-export const FIELD_LIBRARY_PANEL_EMPTY = i18n.translate('xpack.cases.fieldLibrary.panelEmpty', {
-  defaultMessage: 'No fields yet. Create one in the field library to insert it here.',
-});
-
-export const FIELD_ALREADY_EXISTS_ERROR = (fieldName: string) =>
-  i18n.translate('xpack.cases.fieldLibrary.fieldAlreadyExistsError', {
-    defaultMessage: 'Field "{fieldName}" already exists in this template.',
-    values: { fieldName },
-  });
-
 export const LABEL_COLUMN = i18n.translate('xpack.cases.fieldLibrary.labelColumn', {
   defaultMessage: 'Label',
 });
@@ -139,10 +104,6 @@ export const REQUIRED_ON_CLOSE_BADGE = i18n.translate(
   { defaultMessage: 'Required on close' }
 );
 
-export const OWNER_COLUMN = i18n.translate('xpack.cases.fieldLibrary.ownerColumn', {
-  defaultMessage: 'Owner',
-});
-
 export const FIELD_DEFINITION_FORM_TITLE_CREATE = i18n.translate(
   'xpack.cases.fieldLibrary.formTitleCreate',
   { defaultMessage: 'Create field definition' }
@@ -163,11 +124,6 @@ export const SAVE_FIELD_DEFINITION = i18n.translate(
 export const CANCEL = i18n.translate('xpack.cases.fieldLibrary.cancel', {
   defaultMessage: 'Cancel',
 });
-
-export const FIELD_DEFINITION_NAME_LABEL = i18n.translate(
-  'xpack.cases.fieldLibrary.fieldDefinitionNameLabel',
-  { defaultMessage: 'Field name' }
-);
 
 export const FIELD_DEFINITION_DESCRIPTION_LABEL = i18n.translate(
   'xpack.cases.fieldLibrary.fieldDefinitionDescriptionLabel',
@@ -317,13 +273,6 @@ export const FIELD_MOVED_ANNOUNCEMENT = (name: string, position: number, total: 
     defaultMessage: 'Moved {name} to position {position} of {total}.',
     values: { name, position, total },
   });
-
-export const FIELD_DEFINITIONS_TABLE_CAPTION = i18n.translate(
-  'xpack.cases.fieldLibrary.tableCaption',
-  {
-    defaultMessage: 'Field definitions',
-  }
-);
 
 export const FIELD_IDENTITY_NAME_LABEL = i18n.translate(
   'xpack.cases.fieldLibrary.fieldIdentityNameLabel',

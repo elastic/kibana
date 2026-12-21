@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { z } from '@kbn/zod/v4';
+import { z, lazySchema } from '@kbn/zod/v4';
 import { UserActionTypes } from '../action/v1';
 
 const ObservablesActionTypeSchema = z.union([
@@ -14,10 +14,12 @@ const ObservablesActionTypeSchema = z.union([
   z.literal('update'),
 ]);
 
-export const ObservablePayloadSchema = z.object({
-  count: z.number(),
-  actionType: ObservablesActionTypeSchema,
-});
+const ObservablePayloadSchema = lazySchema(() =>
+  z.object({
+    count: z.number(),
+    actionType: ObservablesActionTypeSchema,
+  })
+);
 
 export const ObservablesUserActionPayloadSchema = z.object({
   observables: ObservablePayloadSchema,

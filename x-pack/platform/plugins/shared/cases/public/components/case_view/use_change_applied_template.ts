@@ -35,7 +35,7 @@ type Field = z.infer<typeof FieldSchema>;
  * never changes an existing case's connector — see the apply-template modal notice). `null` removes
  * the applied template.
  */
-export type NewAppliedTemplate = {
+type NewAppliedTemplate = {
   id: string;
   version: number;
   fields: Field[];

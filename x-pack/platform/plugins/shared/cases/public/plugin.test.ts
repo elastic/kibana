@@ -294,10 +294,7 @@ describe('Cases Ui Plugin', () => {
           getRelatedCases: expect.any(Function),
         },
         config: {
-          templatesEnabled: true,
           attachmentsEnabled: false,
-          chatEnabled: false,
-          runWorkflowsEnabled: true,
         },
         helpers: {
           canUseCases: expect.any(Function),
@@ -308,7 +305,6 @@ describe('Cases Ui Plugin', () => {
         hooks: {
           useCasesAddToExistingCaseModal: expect.any(Function),
           useCasesAddToNewCaseFlyout: expect.any(Function),
-          useIsAddToCaseOpen: expect.any(Function),
         },
         ui: {
           getAllCasesSelectorModal: expect.any(Function),

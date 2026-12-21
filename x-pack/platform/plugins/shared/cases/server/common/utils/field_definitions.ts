@@ -175,7 +175,7 @@ export const generateFriendlyFieldName = ({
  * Fixed RFC 4122 namespace for Cases field-definition ids. Never change this
  * value: deterministic ids derived from it are persisted as Saved Object ids.
  */
-export const CASES_FIELD_DEFINITION_ID_NAMESPACE = '2f2b0631-8e28-4f0d-a8ab-f94d4c04a4b6';
+const CASES_FIELD_DEFINITION_ID_NAMESPACE = '2f2b0631-8e28-4f0d-a8ab-f94d4c04a4b6';
 
 /**
  * Derives the deterministic 36-character UUIDv5 Saved Object id for a
@@ -195,27 +195,6 @@ export const deriveFieldDefinitionId = ({
   owner: string;
   name: string;
 }): string => uuidv5([spaceId, owner, name].join('\u0000'), CASES_FIELD_DEFINITION_ID_NAMESPACE);
-
-/**
- * Builds a normalized (case-insensitive) name → definition index from any array of
- * objects. Generic so the hook can index `FieldDefinition` values while the migration
- * task indexes `SavedObject<FieldDefinition>` values without an intermediate mapping
- * step.
- */
-export const buildFieldDefinitionNameIndex = <T>(
-  defs: T[],
-  getName: (def: T) => string
-): Map<string, T> => {
-  const index = new Map<string, T>();
-  for (const def of defs) {
-    const key = normalizeFieldDefinitionName(getName(def));
-    if (!index.has(key)) {
-      // First-wins: stable behaviour when duplicates already exist.
-      index.set(key, def);
-    }
-  }
-  return index;
-};
 
 /**
  * Builds a YAML string for a single FieldSchema entry from a legacy custom field configuration.

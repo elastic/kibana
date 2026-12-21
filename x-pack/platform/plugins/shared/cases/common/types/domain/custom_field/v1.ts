@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { z } from '@kbn/zod/v4';
+import { z, lazySchema } from '@kbn/zod/v4';
 
 export enum CustomFieldTypes {
   TEXT = 'text',
@@ -29,11 +29,13 @@ export const CaseCustomFieldToggleSchema = z.object({
   value: z.boolean().nullable(),
 });
 
-export const CaseCustomFieldNumberSchema = z.object({
-  key: z.string(),
-  type: CustomFieldNumberTypeSchema,
-  value: z.number().nullable(),
-});
+const CaseCustomFieldNumberSchema = lazySchema(() =>
+  z.object({
+    key: z.string(),
+    type: CustomFieldNumberTypeSchema,
+    value: z.number().nullable(),
+  })
+);
 
 export const CaseCustomFieldSchema = z.union([
   CaseCustomFieldTextSchema,

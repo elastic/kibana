@@ -27,7 +27,7 @@ import {
   decodeCasesMetricsResponse,
 } from './decoders';
 
-export interface HTTPService {
+interface HTTPService {
   http: HttpStart;
   signal?: AbortSignal;
 }

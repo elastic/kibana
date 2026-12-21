@@ -37,7 +37,7 @@ import { useGetCaseConfiguration } from '../../containers/configure/use_get_case
 import { useGetCurrentUserProfile } from '../../containers/user_profiles/use_get_current_user_profile';
 import { parseCaseUsers } from '../utils';
 
-export type UserActionsProps = Omit<
+type UserActionsProps = Omit<
   UserActionTreeProps,
   'currentUserProfile' | 'caseConnectors' | 'userProfiles' | 'casesConfiguration'
 >;

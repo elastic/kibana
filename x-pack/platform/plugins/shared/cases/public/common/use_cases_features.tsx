@@ -11,7 +11,7 @@ import { getCaseSettings } from '../../common/utils/case_settings';
 import { useCasesContext } from '../components/cases_context/use_cases_context';
 import { useLicense } from './use_license';
 
-export interface UseCasesFeatures {
+interface UseCasesFeatures {
   isSyncAlertsEnabled: boolean;
   observablesAuthorized: boolean;
   connectorsAuthorized: boolean;

@@ -56,7 +56,7 @@ export interface ServiceContext {
   analyticsV2AttachmentsWriter: CasesAttachmentsV2WriterContract;
 }
 
-export interface AttachedToCaseArgs {
+interface AttachedToCaseArgs {
   caseId: string;
   filter?: KueryNode;
   attachmentTypes?: AttachmentType[];

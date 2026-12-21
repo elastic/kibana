@@ -40,5 +40,3 @@ export const useFindCaseUserActions = (
     }
   );
 };
-
-export type UseFindCaseUserActions = ReturnType<typeof useFindCaseUserActions>;

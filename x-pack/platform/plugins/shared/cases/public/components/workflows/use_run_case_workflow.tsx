@@ -23,7 +23,7 @@ const CASE_TRIGGER_TYPE_PREFIX = 'cases.';
  * Stable empty array used as the default for workflowTags to avoid
  * re-creating the array on every render (which would defeat downstream memos).
  */
-export const NO_WORKFLOW_TAGS: readonly string[] = [];
+const NO_WORKFLOW_TAGS: readonly string[] = [];
 
 /** Reads tags from both the top-level ES-indexed field and the YAML-source field. */
 const getWorkflowTags = (workflow: WorkflowListItemDto): string[] =>
@@ -113,7 +113,7 @@ export const useCanRunCaseWorkflow = (): boolean => {
 
 const rejectAllWorkflows = (): boolean => false;
 
-export interface CaseWorkflowTagsState {
+interface CaseWorkflowTagsState {
   /** `undefined` until the owner's case configuration has been fetched successfully. */
   workflowTags: readonly string[] | undefined;
   isLoading: boolean;
@@ -162,7 +162,7 @@ interface UseRunCaseWorkflowArgs {
   caseData: CaseUI;
 }
 
-export interface UseRunCaseWorkflowResult {
+interface UseRunCaseWorkflowResult {
   /** Whether the current user is allowed to run a workflow from this case. */
   canRunWorkflow: boolean;
   /** Whether the workflow-selection modal is currently open. */

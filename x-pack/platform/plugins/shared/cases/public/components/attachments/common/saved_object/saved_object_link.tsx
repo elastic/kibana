@@ -8,7 +8,7 @@
 import React from 'react';
 import { EuiLink } from '@elastic/eui';
 
-export interface SavedObjectLinkProps {
+interface SavedObjectLinkProps {
   title: string;
   /** Resolved in-app href; when undefined the link renders disabled. */
   href?: string;

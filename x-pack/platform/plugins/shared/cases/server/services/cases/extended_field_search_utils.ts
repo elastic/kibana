@@ -16,7 +16,7 @@ import type { InlineField } from '../../../common/types/domain/template/fields';
 import { FieldType } from '../../../common/types/domain/template/fields';
 import { getFieldSnakeKey, isSafeExtendedFieldKey } from '../../../common/utils/template_fields';
 
-export interface ExtendedFieldFilter {
+interface ExtendedFieldFilter {
   label: string;
   value: string;
 }
@@ -30,7 +30,7 @@ export interface ResolvedExtendedFieldFilter {
   isGlobal?: boolean;
 }
 
-export interface LabelSearchToken {
+interface LabelSearchToken {
   text: string;
   exact: boolean;
 }

@@ -19,13 +19,11 @@ import type { LensServerPluginSetup } from '@kbn/lens-plugin/server';
 import { addSpaceIdToPath } from '@kbn/core-spaces-common';
 import type { LensEmbeddableStateWithType } from '@kbn/lens-plugin/server/embeddable/types';
 import type {
-  ActionsAttachmentPayload,
   AlertAttachmentPayload,
   AttachmentV2,
   AttachmentAttributes,
   AttachmentAttributesV2,
   Case,
-  EventAttachmentPayload,
   FileAttachmentMetadata,
   User,
   UserCommentAttachmentPayload,
@@ -64,7 +62,6 @@ import type { CaseSavedObjectTransformed, CaseTransformedAttributes } from './ty
 import type {
   AttachmentRequest,
   AttachmentRequestV2,
-  AttachmentsFindResponseV2,
   CasePostRequest,
   CasesSearchResponse,
 } from '../../common/types/api';
@@ -86,11 +83,6 @@ import { decodeOrThrowZod } from './runtime_types';
  * Default sort field for querying saved objects.
  */
 export const defaultSortField = 'created_at';
-
-/**
- * Default unknown user
- */
-export const nullUser: User = { username: null, full_name: null, email: null };
 
 /**
  * A stored template reference is always version-pinned. The create request may omit `version`
@@ -217,15 +209,6 @@ export const mergeObservablesPreview = <T extends CaseWithFieldObservables>(
     total_observables: observables.length + (preview?.count ?? 0),
   };
 };
-
-export const transformComments = (
-  comments: SavedObjectsFindResponse<AttachmentAttributesV2>
-): AttachmentsFindResponseV2 => ({
-  page: comments.page,
-  per_page: comments.per_page,
-  total: comments.total,
-  comments: flattenAttachmentSavedObjects(comments.saved_objects),
-});
 
 export const flattenAttachmentSavedObjects = (
   savedObjects: Array<SavedObject<AttachmentAttributesV2>>
@@ -370,7 +353,7 @@ export const getAttackInfoFromComments = (
     return acc;
   }, []);
 
-export type NewCommentArgs = AttachmentRequestV2 & {
+type NewCommentArgs = AttachmentRequestV2 & {
   createdDate: string;
   owner: string;
   email?: string | null;
@@ -399,30 +382,12 @@ export const transformNewComment = ({
 };
 
 /**
- * A type narrowing function for actions comments.
- */
-export const isCommentRequestTypeActions = (
-  context: AttachmentRequest
-): context is ActionsAttachmentPayload => {
-  return context.type === AttachmentType.actions;
-};
-
-/**
  * A type narrowing function for alert comments.
  */
 export const isCommentRequestTypeAlert = (
   context: AttachmentRequest
 ): context is AlertAttachmentPayload => {
   return context.type === AttachmentType.alert;
-};
-
-/**
- * A type narrowing function for event comments.
- */
-export const isCommentRequestTypeEvent = (
-  context: AttachmentRequest
-): context is EventAttachmentPayload => {
-  return context.type === AttachmentType.event;
 };
 
 /**
@@ -666,21 +631,6 @@ export const asArray = <T>(field?: T | T[] | null): T[] => {
   }
 
   return Array.isArray(field) ? field : [field];
-};
-
-export const assertUnreachable = (x: never): never => {
-  throw new Error('You should not reach this part of code');
-};
-
-export const getApplicationRoute = (
-  appRouteInfo: { [K in keyof typeof OWNER_INFO]: { appRoute: string } },
-  owner: string
-): string => {
-  const appRoute = isValidOwner(owner)
-    ? appRouteInfo[owner].appRoute
-    : OWNER_INFO[GENERAL_CASES_OWNER].appRoute;
-
-  return appRoute.startsWith('/') ? appRoute : `/${appRoute}`;
 };
 
 export const getCaseViewPath = (params: {

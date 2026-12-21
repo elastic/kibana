@@ -7,8 +7,6 @@
 
 import React from 'react';
 
-import { Field } from '@kbn/es-ui-shared-plugin/static/forms/components';
-import { getUseField } from '@kbn/es-ui-shared-plugin/static/forms/hook_form_lib';
 import { EuiPageSection } from '@elastic/eui';
 import type { CreateCaseFormProps } from './form';
 import { CreateCaseForm } from './form';
@@ -16,8 +14,6 @@ import { useCasesBreadcrumbs } from '../use_breadcrumbs';
 import { CasesDeepLinkId } from '../../common/navigation';
 import { CasesPageBody } from '../app/cases_page_body';
 import { CreateCaseAppHeader } from './components/create_case_app_header';
-
-export const CommonUseField = getUseField({ component: Field });
 
 export const CreateCase = React.memo<CreateCaseFormProps>(
   ({ afterCaseCreated, onCancel, onSuccess, timelineIntegration, withSteps }) => {

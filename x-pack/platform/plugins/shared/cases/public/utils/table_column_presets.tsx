@@ -5,30 +5,10 @@
  * 2.0.
  */
 
-import React, { type ComponentProps } from 'react';
+import React from 'react';
 import type { ColumnPreset } from '@kbn/shared-ux-column-presets';
 import { getEmptyCellValue } from '../components/empty_value';
-import { SeverityHealth } from '../components/severity/config';
-import { type CaseSeverity } from '../../common/types/domain';
 import { FormattedRelativePreferenceDate } from '../components/formatted_date';
-
-/**
- * @internal
- */
-export const tableColumnPresetSeverity: ColumnPreset<{
-  renderProps?: Partial<ComponentProps<typeof SeverityHealth>>;
-}> = ({ renderProps = {} }) => ({
-  width: '6em', // The longest severity string is "critical"
-  minWidth: '6em',
-  className: 'eui-textNoWrap',
-  render: (value: CaseSeverity) => {
-    if (value == null) {
-      return getEmptyCellValue();
-    }
-
-    return <SeverityHealth {...renderProps} severity={value} />;
-  },
-});
 
 /**
  * @internal

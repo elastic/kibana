@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { z } from '@kbn/zod/v4';
+import { z, lazySchema } from '@kbn/zod/v4';
 import { UserActionTypes } from '../action/v1';
 import { AttachmentPayloadSchema, AttachmentPayloadWithoutRefsSchema } from '../../attachment/v1';
 import { UnifiedAttachmentPayloadSchema } from '../../attachment/v2';
@@ -18,9 +18,11 @@ export const CommentUserActionPayloadSchema = z.object({
   comment: z.union([AttachmentPayloadSchema, UnifiedAttachmentPayloadSchema]),
 });
 
-export const CommentUserActionPayloadWithoutIdsSchema = z.object({
-  comment: z.union([AttachmentPayloadWithoutRefsSchema, UnifiedAttachmentPayloadSchema]),
-});
+const CommentUserActionPayloadWithoutIdsSchema = lazySchema(() =>
+  z.object({
+    comment: z.union([AttachmentPayloadWithoutRefsSchema, UnifiedAttachmentPayloadSchema]),
+  })
+);
 
 export const CommentUserActionSchema = z.object({
   type: z.literal(UserActionTypes.comment),

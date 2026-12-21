@@ -7,25 +7,6 @@
 
 import { i18n } from '@kbn/i18n';
 
-export const ALERT_SOURCE_LABEL = i18n.translate(
-  'xpack.cases.connectors.swimlane.alertSourceLabel',
-  {
-    defaultMessage: 'Alert Source',
-  }
-);
-
-export const CASE_ID_LABEL = i18n.translate('xpack.cases.connectors.swimlane.caseIdLabel', {
-  defaultMessage: 'Case Id',
-});
-
-export const CASE_NAME_LABEL = i18n.translate('xpack.cases.connectors.swimlane.caseNameLabel', {
-  defaultMessage: 'Case Name',
-});
-
-export const SEVERITY_LABEL = i18n.translate('xpack.cases.connectors.swimlane.severityLabel', {
-  defaultMessage: 'Severity',
-});
-
 export const EMPTY_MAPPING_WARNING_TITLE = i18n.translate(
   'xpack.cases.connectors.swimlane.emptyMappingWarningTitle',
   {

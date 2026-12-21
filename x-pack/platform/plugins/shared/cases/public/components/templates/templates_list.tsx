@@ -24,7 +24,7 @@ import type { TemplateConfiguration, TemplatesConfiguration } from '../../../com
 import { DeleteConfirmationModal } from '../configure_cases/delete_confirmation_modal';
 import * as i18n from './translations';
 
-export interface Props {
+interface Props {
   templates: TemplatesConfiguration;
   onDeleteTemplate: (key: string) => void;
   onEditTemplate: (key: string) => void;

@@ -18,7 +18,7 @@ import { isMap, isScalar } from 'yaml';
  * Any key not listed here (e.g. panel-owned `connector`/`settings` on the merged, saved definition)
  * keeps its existing relative order after these.
  */
-export const TEMPLATE_DEFINITION_KEY_ORDER = [
+const TEMPLATE_DEFINITION_KEY_ORDER = [
   'name',
   'description',
   'severity',

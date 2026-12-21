@@ -52,7 +52,7 @@ import * as configureCasesI18n from '../../../configure_cases/translations';
 /** Height of Security Solution's fixed bottom "timeline" bar, which overlays every page. */
 const SECURITY_TIMELINE_BOTTOM_BAR_OFFSET = '57px';
 
-export interface CaseViewSidebarProps {
+interface CaseViewSidebarProps {
   caseData: CaseUI;
 }
 

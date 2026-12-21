@@ -10,7 +10,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 const DEFAULT_DELAY_MS = 250;
 
-export interface DebouncedFieldValue<T> {
+interface DebouncedFieldValue<T> {
   value: T;
   setValue: (next: T) => void;
   /** Applies any pending change immediately (call on blur so Save always sees the latest value). */

@@ -37,7 +37,6 @@ import type {
   Configuration,
   CustomFieldTypes,
   EventAttachment,
-  UnifiedAttachment,
   AttachmentV2,
 } from '../types/domain';
 import type {
@@ -56,7 +55,7 @@ import type {
 
 type DeepRequired<T> = { [K in keyof T]: DeepRequired<T[K]> } & Required<T>;
 
-export interface CasesContextFeatures {
+interface CasesContextFeatures {
   alerts: {
     read?: boolean;
     all?: boolean;
@@ -96,7 +95,7 @@ export interface CasesUiConfigType {
   };
 }
 
-export const UserActionTypeAll = 'all' as const;
+const UserActionTypeAll = 'all' as const;
 export type CaseUserActionTypeWithAll = UserActionFindRequestTypes | typeof UserActionTypeAll;
 
 /**
@@ -114,7 +113,6 @@ export type CaseViewRefreshPropInterface = null | {
 };
 
 export type AttachmentUI = SnakeToCamelCase<Attachment>;
-export type UnifiedAttachmentUI = SnakeToCamelCase<UnifiedAttachment>;
 export type AttachmentUIV2 = SnakeToCamelCase<AttachmentV2>;
 
 export type AlertAttachmentUI = SnakeToCamelCase<AlertAttachment>;
@@ -182,7 +180,7 @@ export type SortOrder = 'asc' | 'desc';
 
 export const SORT_ORDER_VALUES: SortOrder[] = ['asc', 'desc'];
 
-export interface SortingParams {
+interface SortingParams {
   sortField: SortFieldCase;
   sortOrder: SortOrder;
 }
@@ -192,7 +190,7 @@ export interface QueryParams extends SortingParams {
   perPage: number;
 }
 
-export interface SystemFilterOptions {
+interface SystemFilterOptions {
   search: string;
   searchFields: string[];
   severity: CaseSeverity[];
@@ -265,11 +263,6 @@ export interface ActionLicense {
   enabledInLicense: boolean;
 }
 
-export interface FieldMappings {
-  id: string;
-  title?: string;
-}
-
 export type UpdateKey = keyof Pick<
   CasePatchRequest,
   | 'connector'
@@ -293,7 +286,7 @@ export interface UpdateByKey {
   onError?: () => void;
 }
 
-export interface RuleEcs {
+interface RuleEcs {
   id?: string[];
   rule_id?: string[];
   name?: string[];
@@ -330,7 +323,7 @@ export interface RuleEcs {
   building_block_type?: string[];
 }
 
-export interface SignalEcs {
+interface SignalEcs {
   rule?: RuleEcs;
   original_time?: string[];
   status?: string[];
@@ -340,7 +333,7 @@ export interface SignalEcs {
   threshold_result?: unknown;
 }
 
-export type SignalEcsAAD = Exclude<SignalEcs, 'rule' | 'status'> & {
+type SignalEcsAAD = Exclude<SignalEcs, 'rule' | 'status'> & {
   rule?: Exclude<RuleEcs, 'id'> & { parameters: Record<string, unknown>; uuid: string[] };
   building_block_type?: string[];
   workflow_status?: string[];

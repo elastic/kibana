@@ -34,5 +34,3 @@ export const usePatchObservable = (caseId: string, observableId: string) => {
     }
   );
 };
-
-export type UsePatchObservables = ReturnType<typeof usePatchObservable>;

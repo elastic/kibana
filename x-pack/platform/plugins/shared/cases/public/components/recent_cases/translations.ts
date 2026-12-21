@@ -58,7 +58,3 @@ export const START_A_NEW_CASE = i18n.translate('xpack.cases.recentCases.startNew
 export const VIEW_ALL_CASES = i18n.translate('xpack.cases.recentCases.viewAllCasesLink', {
   defaultMessage: 'View all cases',
 });
-
-export const CASES_FILTER_CONTROL = i18n.translate('xpack.cases.recentCases.controlLegend', {
-  defaultMessage: 'Cases filter',
-});

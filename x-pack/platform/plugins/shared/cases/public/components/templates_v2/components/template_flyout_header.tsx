@@ -11,7 +11,7 @@ import { EuiFlyoutHeader, EuiStepsHorizontal, EuiTitle, EuiText, useEuiTheme } f
 import { css } from '@emotion/react';
 import * as i18n from '../translations';
 
-export interface TemplateFlyoutHeaderProps {
+interface TemplateFlyoutHeaderProps {
   steps: EuiStepsHorizontalProps['steps'];
 }
 

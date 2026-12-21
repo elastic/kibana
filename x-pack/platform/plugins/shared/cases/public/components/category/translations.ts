@@ -9,24 +9,9 @@ import { i18n } from '@kbn/i18n';
 
 export * from '../../common/translations';
 
-export const EDIT_CATEGORIES_ARIA = i18n.translate('xpack.cases.caseView.editCategoriesLinkAria', {
-  defaultMessage: 'click to edit categories',
-});
-
 export const EMPTY_CATEGORY_VALIDATION_MSG = i18n.translate(
   'xpack.cases.caseView.emptyCategoryValidationMsg',
   {
     defaultMessage: 'Empty category is not allowed',
-  }
-);
-
-export const REMOVE_CATEGORY = i18n.translate('xpack.cases.caseView.removeCategory', {
-  defaultMessage: 'Remove category',
-});
-
-export const REMOVE_CATEGORY_ARIA_LABEL = i18n.translate(
-  'xpack.cases.caseView.removeCategoryAriaLabel',
-  {
-    defaultMessage: 'click to remove category',
   }
 );

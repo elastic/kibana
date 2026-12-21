@@ -48,5 +48,3 @@ export const useUpdateComment = () => {
     }
   );
 };
-
-export type UseUpdateComment = ReturnType<typeof useUpdateComment>;

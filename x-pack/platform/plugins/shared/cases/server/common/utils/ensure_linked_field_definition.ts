@@ -24,7 +24,7 @@ interface LegacyCustomFieldInput {
   defaultValue?: string | number | boolean | null;
 }
 
-export type EnsureLinkedFieldDefinitionOutcome =
+type EnsureLinkedFieldDefinitionOutcome =
   | {
       outcome: 'reused';
       definition: FieldDefinition;
@@ -46,7 +46,7 @@ export type EnsureLinkedFieldDefinitionOutcome =
         | 'ambiguous_name_match';
     };
 
-export interface EnsureLinkedFieldDefinitionDeps {
+interface EnsureLinkedFieldDefinitionDeps {
   spaceId: string;
   owner: string;
   /**

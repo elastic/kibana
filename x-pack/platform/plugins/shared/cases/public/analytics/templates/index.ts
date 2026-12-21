@@ -31,9 +31,3 @@ export {
   useTemplateDeletedEBT,
   useTemplateUpdatedEBT,
 } from './use_template_management_ebt';
-export type {
-  TemplateCreationMode,
-  TemplateDeleteEntryPoint,
-  TemplateDeleteScope,
-  TemplateEntryPoint,
-} from './use_template_management_ebt';

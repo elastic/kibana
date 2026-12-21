@@ -24,7 +24,7 @@ import { ATTC_DESCRIPTION, ATTC_STAT, ATTC_STAT_INFO_ARIA_LABEL } from '../trans
 const PRETTY_MS_OPTIONS = { compact: true, verbose: false } as const;
 const MTTR_MULTIPLIER = 1000;
 
-export interface CasesMetricsProps {
+interface CasesMetricsProps {
   /**
    * Counts and MTTR from the cases search response, so the stats bar reflects the same
    * search, filters, and date range as the table (https://github.com/elastic/security-team/issues/18001).

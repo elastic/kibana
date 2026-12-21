@@ -20,7 +20,7 @@ import { TemplateFlyoutHeader } from './template_flyout_header';
 import { TemplateFlyoutFooter } from './template_flyout_footer';
 import { TemplatePreviewPanel } from './template_preview_panel';
 
-export interface TemplateFlyoutProps {
+interface TemplateFlyoutProps {
   onClose: () => void;
   onImport: () => void;
 }

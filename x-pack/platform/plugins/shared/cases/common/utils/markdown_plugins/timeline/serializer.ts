@@ -6,7 +6,7 @@
  */
 
 import type { Plugin } from 'unified';
-export interface TimelineSerializerProps {
+interface TimelineSerializerProps {
   match: string;
 }
 

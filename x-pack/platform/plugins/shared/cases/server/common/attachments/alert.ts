@@ -31,7 +31,7 @@ import {
 import { toUnifiedAttachmentType } from '../../../common/utils/attachments/migration_utils';
 import { normalizeReferenceAttachmentId } from './utils';
 
-export interface AlertMetadata {
+interface AlertMetadata {
   index?: string | string[];
   rule?: {
     id: string | null;

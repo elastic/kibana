@@ -30,10 +30,6 @@ export const STEP_FOUR_TITLE = i18n.translate('xpack.cases.create.stepFourTitle'
   defaultMessage: 'External Connector Fields',
 });
 
-export const ADDITIONAL_FIELDS = i18n.translate('xpack.cases.create.additionalFields', {
-  defaultMessage: 'Additional fields',
-});
-
 export const SYNC_ALERTS_LABEL = i18n.translate('xpack.cases.create.syncAlertsLabel', {
   defaultMessage: 'Sync detection status with case status',
 });
@@ -77,19 +73,5 @@ export const TEMPLATE_SELECT_PLACEHOLDER = i18n.translate(
   'xpack.cases.create.templateSelectPlaceholder',
   {
     defaultMessage: 'Select a template',
-  }
-);
-
-export const TEMPLATE_NOT_SELECTED_TITLE = i18n.translate(
-  'xpack.cases.create.templateNotSelectedTitle',
-  {
-    defaultMessage: 'Template not selected',
-  }
-);
-
-export const TEMPLATE_NOT_SELECTED_DESCRIPTION = i18n.translate(
-  'xpack.cases.create.templateNotSelectedDescription',
-  {
-    defaultMessage: 'Select a template in the first step above to edit extended fields.',
   }
 );

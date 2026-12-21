@@ -44,7 +44,7 @@ import type { CasePersistedAttributes } from '../../common/types/case';
 import { CasePersistedStatus } from '../../common/types/case';
 import type { TelemetrySavedObjectsClient } from '../telemetry_saved_objects_client';
 
-export const getLatestCasesDates = async ({
+const getLatestCasesDates = async ({
   savedObjectsClient,
 }: CollectTelemetryDataParams): Promise<LatestDates> => {
   const find = async (sortField: string) =>

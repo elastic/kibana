@@ -53,17 +53,19 @@ export const NumberCustomFieldConfigurationSchema =
     defaultValue: z.number().nullable().optional(),
   });
 
-export const CustomFieldConfigurationSchema = z.union([
-  TextCustomFieldConfigurationSchema,
-  ToggleCustomFieldConfigurationSchema,
-  NumberCustomFieldConfigurationSchema,
-]);
+const CustomFieldConfigurationSchema = lazySchema(() =>
+  z.union([
+    TextCustomFieldConfigurationSchema,
+    ToggleCustomFieldConfigurationSchema,
+    NumberCustomFieldConfigurationSchema,
+  ])
+);
 
-export const CustomFieldsConfigurationSchema = z.array(CustomFieldConfigurationSchema);
+const CustomFieldsConfigurationSchema = lazySchema(() => z.array(CustomFieldConfigurationSchema));
 
 export const ObservableTypesConfigurationSchema = z.array(CaseObservableTypeSchema);
 
-export const ObservableTypePathConfigurationSchema = lazySchema(() =>
+const ObservableTypePathConfigurationSchema = lazySchema(() =>
   z.object({
     /**
      * The alert field that extraction reads
@@ -80,7 +82,7 @@ export const ObservableTypePathConfigurationSchema = lazySchema(() =>
   })
 );
 
-export const ObservableTypeSettingConfigurationSchema = lazySchema(() =>
+const ObservableTypeSettingConfigurationSchema = lazySchema(() =>
   z.object({
     /**
      * The key of a built-in or a custom observable type
@@ -101,7 +103,7 @@ export const ObservableTypeSettingsConfigurationSchema = lazySchema(() =>
   z.array(ObservableTypeSettingConfigurationSchema)
 );
 
-export const WorkflowTagsConfigurationSchema = z.array(z.string());
+const WorkflowTagsConfigurationSchema = lazySchema(() => z.array(z.string()));
 
 export const TemplateConfigurationSchema = z.object({
   /**
@@ -126,7 +128,7 @@ export const TemplateConfigurationSchema = z.object({
   tags: z.array(z.string()).optional(),
 });
 
-export const TemplatesConfigurationSchema = z.array(TemplateConfigurationSchema);
+const TemplatesConfigurationSchema = lazySchema(() => z.array(TemplateConfigurationSchema));
 
 export const ConfigurationBasicWithoutOwnerSchema = lazySchema(() =>
   z.object({
@@ -166,12 +168,14 @@ export const ConfigurationBasicWithoutOwnerSchema = lazySchema(() =>
   })
 );
 
-export const CasesConfigureBasicSchema = ConfigurationBasicWithoutOwnerSchema.extend({
-  /**
-   * The plugin owner that manages this configuration
-   */
-  owner: z.string(),
-});
+const CasesConfigureBasicSchema = lazySchema(() =>
+  ConfigurationBasicWithoutOwnerSchema.extend({
+    /**
+     * The plugin owner that manages this configuration
+     */
+    owner: z.string(),
+  })
+);
 
 export const ConfigurationActivityFieldsSchema = z.object({
   created_at: z.string(),
@@ -204,10 +208,6 @@ export type Configuration = z.infer<typeof ConfigurationSchema>;
 export type Configurations = z.infer<typeof ConfigurationsSchema>;
 export type ObservableTypesConfiguration = z.infer<typeof ObservableTypesConfigurationSchema>;
 export type ObservableTypeConfiguration = z.infer<typeof CaseObservableTypeSchema>;
-export type ObservableTypeSettingsConfiguration = z.infer<
-  typeof ObservableTypeSettingsConfigurationSchema
->;
 export type ObservableTypeSettingConfiguration = z.infer<
   typeof ObservableTypeSettingConfigurationSchema
 >;
-export type WorkflowTagsConfiguration = z.infer<typeof WorkflowTagsConfigurationSchema>;

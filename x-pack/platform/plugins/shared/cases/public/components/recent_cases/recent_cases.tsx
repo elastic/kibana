@@ -42,7 +42,7 @@ const getTruncateCompCss = css`
   }
 `;
 
-export interface RecentCasesProps {
+interface RecentCasesProps {
   filterOptions: Partial<FilterOptions>;
   maxCasesToShow: number;
   recentCasesFilterBy: RecentCasesFilterMode;

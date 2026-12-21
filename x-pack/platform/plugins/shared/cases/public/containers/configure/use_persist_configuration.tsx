@@ -89,5 +89,3 @@ export const usePersistConfiguration = () => {
     }
   );
 };
-
-export type UsePersistConfiguration = ReturnType<typeof usePersistConfiguration>;

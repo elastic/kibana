@@ -18,7 +18,6 @@ import {
 import { UserActionActionsSchema } from './action/v1';
 import { AssigneesUserActionSchema } from './assignees/v1';
 import { CategoryUserActionSchema } from './category/v1';
-import type { CommentUserActionPayloadWithoutIdsSchema } from './comment/v1';
 import { CommentUserActionSchema, CommentUserActionWithoutIdsSchema } from './comment/v1';
 import {
   ConnectorUserActionSchema,
@@ -46,14 +45,7 @@ import { BulkAttachmentsUserActionSchema } from './bulk_attachments/v1';
 
 export { UserActionTypes, UserActionActions } from './action/v1';
 export { StatusUserActionSchema } from './status/v1';
-export {
-  ActionSourceSchema,
-  ActionSourceTypes,
-  PersistedActionSourceSchema,
-  isActionSource,
-  isHeaderActionSource,
-  toActionSource,
-};
+export { ActionSourceTypes, isActionSource, isHeaderActionSource, toActionSource };
 export type { ActionSource, ActionSourceType, PersistedActionSource } from './source/v1';
 
 export type { UserActionType, UserActionAction } from './action/v1';
@@ -154,13 +146,10 @@ export const UserActionsSchema = z.array(UserActionSchema);
 export type CaseUserActionWithoutReferenceIds = z.infer<
   typeof CaseUserActionWithoutReferenceIdsSchema
 >;
-export type UserActionPayload = z.infer<typeof UserActionPayloadSchema>;
+type UserActionPayload = z.infer<typeof UserActionPayloadSchema>;
 export type UserActionAttributes = z.infer<typeof UserActionAttributesSchema>;
 export type UserActions = z.infer<typeof UserActionsSchema>;
 
-type UserActionWithAttributes<T> = T & z.infer<typeof UserActionCommonAttributesSchema>;
-export type UserActionWithDeprecatedResponse<T> = T &
-  z.infer<typeof CaseUserActionInjectedDeprecatedIdsSchema>;
 export type UserAction<T extends UserActionPayload = UserActionPayload> = Omit<
   z.infer<typeof UserActionSchema>,
   'type' | 'payload'
@@ -173,19 +162,8 @@ export type UserAction<T extends UserActionPayload = UserActionPayload> = Omit<
 export type AssigneesUserAction = UserAction<z.infer<typeof AssigneesUserActionSchema>>;
 export type CategoryUserAction = UserAction<z.infer<typeof CategoryUserActionSchema>>;
 export type CommentUserAction = UserAction<z.infer<typeof CommentUserActionSchema>>;
-export type CommentUserActionPayloadWithoutIds = UserActionWithAttributes<
-  z.infer<typeof CommentUserActionPayloadWithoutIdsSchema>
->;
 export type ConnectorUserAction = UserAction<z.infer<typeof ConnectorUserActionSchema>>;
-export type ConnectorUserActionWithoutConnectorId = UserActionWithAttributes<
-  z.infer<typeof ConnectorUserActionWithoutConnectorIdSchema>
->;
-export type DeleteCaseUserAction = UserAction<z.infer<typeof DeleteCaseUserActionSchema>>;
-export type DescriptionUserAction = UserAction<z.infer<typeof DescriptionUserActionSchema>>;
 export type PushedUserAction = UserAction<z.infer<typeof PushedUserActionSchema>>;
-export type PushedUserActionWithoutConnectorId = UserActionWithAttributes<
-  z.infer<typeof PushedUserActionWithoutConnectorIdSchema>
->;
 export type SettingsUserAction = UserAction<z.infer<typeof SettingsUserActionSchema>>;
 export type SettingsUserActionPayload = z.infer<typeof SettingsUserActionPayloadSchema>;
 export type SeverityUserAction = UserAction<z.infer<typeof SeverityUserActionSchema>>;
@@ -193,9 +171,6 @@ export type StatusUserAction = UserAction<z.infer<typeof StatusUserActionSchema>
 export type TagsUserAction = UserAction<z.infer<typeof TagsUserActionSchema>>;
 export type TitleUserAction = UserAction<z.infer<typeof TitleUserActionSchema>>;
 export type CreateCaseUserAction = UserAction<z.infer<typeof CreateCaseUserActionSchema>>;
-export type CreateCaseUserActionWithoutConnectorId = UserActionWithAttributes<
-  z.infer<typeof CreateCaseUserActionWithoutConnectorIdSchema>
->;
 export type CustomFieldsUserAction = UserAction<z.infer<typeof CustomFieldsUserActionSchema>>;
 export type ObservablesUserAction = UserAction<z.infer<typeof ObservablesUserActionSchema>>;
 export type ExtendedFieldsUserAction = UserAction<z.infer<typeof ExtendedFieldsUserActionSchema>>;

@@ -85,12 +85,14 @@ const UnifiedValueAttachmentPayloadPartialSchema = UnifiedValueAttachmentPayload
   owner: true,
 }).partial();
 
-export const UnifiedAttachmentPatchAttributesSchema = z
-  .union([
-    UnifiedReferenceAttachmentPayloadPartialSchema,
-    UnifiedValueAttachmentPayloadPartialSchema,
-  ])
-  .and(AttachmentAttributesBasicSchema.partial());
+const UnifiedAttachmentPatchAttributesSchema = lazySchema(() =>
+  z
+    .union([
+      UnifiedReferenceAttachmentPayloadPartialSchema,
+      UnifiedValueAttachmentPayloadPartialSchema,
+    ])
+    .and(AttachmentAttributesBasicSchema.partial())
+);
 
 export type UnifiedReferenceAttachmentPayload = z.infer<
   typeof UnifiedReferenceAttachmentPayloadSchema

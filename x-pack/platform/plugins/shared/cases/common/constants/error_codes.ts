@@ -36,10 +36,8 @@ export const CASES_API_ERROR_CODES = {
   FIELD_REPRESENTATIONS_CONFLICT: 'field_representations_conflict',
 } as const;
 
-export type CasesApiErrorCode = (typeof CASES_API_ERROR_CODES)[keyof typeof CASES_API_ERROR_CODES];
-
 /** `attributes` payload for `field_identity_immutable` (HTTP 409). */
-export interface FieldIdentityImmutableErrorAttributes {
+interface FieldIdentityImmutableErrorAttributes {
   code: typeof CASES_API_ERROR_CODES.FIELD_IDENTITY_IMMUTABLE;
   changed: Array<'name' | 'type'>;
 }
@@ -65,7 +63,7 @@ export interface FieldLinkageMalformedErrorAttributes {
 }
 
 /** `attributes` payload for `field_representations_conflict` (HTTP 400). */
-export interface FieldRepresentationsConflictErrorAttributes {
+interface FieldRepresentationsConflictErrorAttributes {
   code: typeof CASES_API_ERROR_CODES.FIELD_REPRESENTATIONS_CONFLICT;
   /** Immutable v2 field-definition names only — never values. */
   fields: string[];

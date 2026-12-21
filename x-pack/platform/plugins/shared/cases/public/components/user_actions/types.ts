@@ -72,20 +72,3 @@ export type UserActionBuilder = (args: UserActionBuilderArgs) => {
 };
 
 export type UserActionBuilderMap = Record<SupportedUserActionTypes, UserActionBuilder>;
-
-interface Signal {
-  rule: {
-    id: string;
-    name: string;
-    to: string;
-    from: string;
-  };
-}
-
-export interface Alert {
-  _id: string;
-  _index: string;
-  '@timestamp': string;
-  signal: Signal;
-  [key: string]: unknown;
-}

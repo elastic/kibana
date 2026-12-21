@@ -119,7 +119,7 @@ export interface OwnerEntity {
 /**
  * Function callback for making sure the found saved objects are of the authorized owner
  */
-export type EnsureSOAuthCallback = (entities: OwnerEntity[]) => void;
+type EnsureSOAuthCallback = (entities: OwnerEntity[]) => void;
 
 /**
  * Defines the helper methods and necessary information for authorizing the find API's request.

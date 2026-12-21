@@ -31,7 +31,7 @@ export interface ValidatedFile {
   documents: unknown[];
 }
 
-export interface FileValidationResult {
+interface FileValidationResult {
   validFiles: ValidatedFile[];
   errors: FileValidationError[];
 }

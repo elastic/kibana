@@ -30,7 +30,7 @@ export interface YamlEditorFormValues {
   definition: string;
 }
 
-export interface TemplateYamlEditorProps {
+interface TemplateYamlEditorProps {
   value: string;
   onChange: (value: string) => void;
   isSaving?: boolean;

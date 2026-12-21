@@ -26,7 +26,7 @@ export interface CaseFilesFilteringOptions {
   searchTerm?: string;
 }
 
-export interface GetCaseFilesParams extends CaseFilesFilteringOptions {
+interface GetCaseFilesParams extends CaseFilesFilteringOptions {
   caseId: string;
 }
 

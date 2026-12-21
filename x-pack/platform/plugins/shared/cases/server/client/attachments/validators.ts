@@ -18,7 +18,7 @@ const summarizeIssues = (error: z.ZodError): string =>
     .join('; ');
 
 /** Throws `Boom.badRequest` with a `path: message` summary of every zod issue. */
-export const parseUnifiedAttachmentWithSchema = (
+const parseUnifiedAttachmentWithSchema = (
   schema: z.ZodType,
   payload: UnifiedAttachmentPayload,
   type: string

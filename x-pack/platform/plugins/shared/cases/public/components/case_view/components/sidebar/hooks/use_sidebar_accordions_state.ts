@@ -15,7 +15,7 @@ export type SidebarAccordionId =
   | 'templateFields'
   | 'connectors';
 
-export type SidebarAccordionsState = Record<SidebarAccordionId, boolean>;
+type SidebarAccordionsState = Record<SidebarAccordionId, boolean>;
 
 const DEFAULT_ACCORDIONS_STATE: SidebarAccordionsState = {
   attributes: true,

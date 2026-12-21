@@ -32,7 +32,7 @@ import * as workflowI18n from '../workflows/translations';
 /** The Cases API derives the workflow event from the origin, so no client inputs are sent. */
 const WORKFLOW_INPUTS: Record<string, unknown> = {};
 
-export interface ObservablesBulkActionsProps {
+interface ObservablesBulkActionsProps {
   caseData: CaseUI;
   selectedObservables: Observable[];
   canRunWorkflow: boolean;

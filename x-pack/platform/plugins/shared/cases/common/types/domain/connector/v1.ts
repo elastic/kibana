@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { z } from '@kbn/zod/v4';
+import { z, lazySchema } from '@kbn/zod/v4';
 import type { ActionType as ConnectorActionType } from '@kbn/actions-plugin/common';
 import type { ActionResult } from '@kbn/actions-plugin/server/types';
 
@@ -37,12 +37,14 @@ const ConnectorCasesWebhookTypeFieldsSchema = z.object({
 /**
  * Jira
  */
-export const JiraFieldsSchema = z.object({
-  issueType: z.string().nullable(),
-  priority: z.string().nullable(),
-  parent: z.string().nullable(),
-  otherFields: z.string().nullable().optional(),
-});
+const JiraFieldsSchema = lazySchema(() =>
+  z.object({
+    issueType: z.string().nullable(),
+    priority: z.string().nullable(),
+    parent: z.string().nullable(),
+    otherFields: z.string().nullable().optional(),
+  })
+);
 
 const ConnectorJiraTypeFieldsSchema = z.object({
   type: z.literal(ConnectorTypes.jira),
@@ -52,11 +54,13 @@ const ConnectorJiraTypeFieldsSchema = z.object({
 /**
  * Resilient
  */
-export const ResilientFieldsSchema = z.object({
-  incidentTypes: z.array(z.string()).nullable(),
-  severityCode: z.string().nullable(),
-  additionalFields: z.string().nullable().optional(),
-});
+const ResilientFieldsSchema = lazySchema(() =>
+  z.object({
+    incidentTypes: z.array(z.string()).nullable(),
+    severityCode: z.string().nullable(),
+    additionalFields: z.string().nullable().optional(),
+  })
+);
 
 const ConnectorResilientTypeFieldsSchema = z.object({
   type: z.literal(ConnectorTypes.resilient),
@@ -68,14 +72,16 @@ const ConnectorResilientTypeFieldsSchema = z.object({
 /**
  * ServiceNow ITSM
  */
-export const ServiceNowITSMFieldsSchema = z.object({
-  impact: z.string().nullable(),
-  severity: z.string().nullable(),
-  urgency: z.string().nullable(),
-  category: z.string().nullable(),
-  subcategory: z.string().nullable(),
-  additionalFields: z.string().nullable().optional(),
-});
+const ServiceNowITSMFieldsSchema = lazySchema(() =>
+  z.object({
+    impact: z.string().nullable(),
+    severity: z.string().nullable(),
+    urgency: z.string().nullable(),
+    category: z.string().nullable(),
+    subcategory: z.string().nullable(),
+    additionalFields: z.string().nullable().optional(),
+  })
+);
 
 const ConnectorServiceNowITSMTypeFieldsSchema = z.object({
   type: z.literal(ConnectorTypes.serviceNowITSM),
@@ -85,16 +91,18 @@ const ConnectorServiceNowITSMTypeFieldsSchema = z.object({
 /**
  * ServiceNow SIR
  */
-export const ServiceNowSIRFieldsSchema = z.object({
-  category: z.string().nullable(),
-  destIp: z.boolean().nullable(),
-  malwareHash: z.boolean().nullable(),
-  malwareUrl: z.boolean().nullable(),
-  priority: z.string().nullable(),
-  sourceIp: z.boolean().nullable(),
-  subcategory: z.string().nullable(),
-  additionalFields: z.string().nullable().optional(),
-});
+const ServiceNowSIRFieldsSchema = lazySchema(() =>
+  z.object({
+    category: z.string().nullable(),
+    destIp: z.boolean().nullable(),
+    malwareHash: z.boolean().nullable(),
+    malwareUrl: z.boolean().nullable(),
+    priority: z.string().nullable(),
+    sourceIp: z.boolean().nullable(),
+    subcategory: z.string().nullable(),
+    additionalFields: z.string().nullable().optional(),
+  })
+);
 
 const ConnectorServiceNowSIRTypeFieldsSchema = z.object({
   type: z.literal(ConnectorTypes.serviceNowSIR),
@@ -104,9 +112,11 @@ const ConnectorServiceNowSIRTypeFieldsSchema = z.object({
 /**
  * Swimlane
  */
-export const SwimlaneFieldsSchema = z.object({
-  caseId: z.string().nullable(),
-});
+const SwimlaneFieldsSchema = lazySchema(() =>
+  z.object({
+    caseId: z.string().nullable(),
+  })
+);
 
 const ConnectorSwimlaneTypeFieldsSchema = z.object({
   type: z.literal(ConnectorTypes.swimlane),
@@ -116,9 +126,11 @@ const ConnectorSwimlaneTypeFieldsSchema = z.object({
 /**
  * TheHive
  */
-export const TheHiveFieldsSchema = z.object({
-  tlp: z.number().nullable(),
-});
+const TheHiveFieldsSchema = lazySchema(() =>
+  z.object({
+    tlp: z.number().nullable(),
+  })
+);
 
 const ConnectorTheHiveTypeFieldsSchema = z.object({
   type: z.literal(ConnectorTypes.theHive),
@@ -222,7 +234,6 @@ export type ConnectorMappings = z.infer<typeof ConnectorMappingsSchema>;
 export type ConnectorMappingActionType = z.infer<typeof ConnectorMappingActionTypeSchema>;
 export type ConnectorMappingSource = z.infer<typeof ConnectorMappingSourceSchema>;
 export type ConnectorMappingTarget = z.infer<typeof ConnectorMappingTargetSchema>;
-export type CaseUserActionConnector = z.infer<typeof CaseUserActionConnectorSchema>;
 export type CaseConnector = z.infer<typeof CaseConnectorSchema>;
 export type CaseConnectorWithoutName = z.infer<typeof CaseConnectorWithoutNameSchema>;
 export type ConnectorTypeFields = z.infer<typeof ConnectorTypeFieldsSchema>;
@@ -232,7 +243,6 @@ export type SwimlaneFieldsType = z.infer<typeof SwimlaneFieldsSchema>;
 export type ServiceNowITSMFieldsType = z.infer<typeof ServiceNowITSMFieldsSchema>;
 export type ServiceNowSIRFieldsType = z.infer<typeof ServiceNowSIRFieldsSchema>;
 export type TheHiveFieldsType = z.infer<typeof TheHiveFieldsSchema>;
-export type ConnectorCasesWebhookTypeFields = z.infer<typeof ConnectorCasesWebhookTypeFieldsSchema>;
 export type ConnectorJiraTypeFields = z.infer<typeof ConnectorJiraTypeFieldsSchema>;
 export type ConnectorResilientTypeFields = z.infer<typeof ConnectorResilientTypeFieldsSchema>;
 export type ConnectorServiceNowITSMTypeFields = z.infer<

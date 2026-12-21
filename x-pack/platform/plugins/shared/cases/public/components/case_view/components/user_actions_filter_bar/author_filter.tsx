@@ -15,7 +15,7 @@ import type { UserWithProfileInfo } from '../../../../../common/types/domain';
 import { useGetCaseUsers } from '../../../../containers/use_get_case_users';
 import * as i18n from './translations';
 
-export const AUTHOR_FILTER_ID = 'userActionsAuthor';
+const AUTHOR_FILTER_ID = 'userActionsAuthor';
 
 // Stable reference so `authors`'s useMemo dependents don't recompute on every
 // render just because the caller passes `undefined` (which would otherwise

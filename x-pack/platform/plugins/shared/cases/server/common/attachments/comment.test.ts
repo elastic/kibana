@@ -12,8 +12,6 @@ import {
   isUnifiedPayloadCommentAttachment,
   toUnifiedPayloadCommentAttachment,
   toLegacyPayloadCommentAttachment,
-  hasCommentField,
-  transformCommentPatchToUnifiedPatch,
   commentAttachmentTransformer,
   extractCommentContent,
 } from './comment';
@@ -127,43 +125,6 @@ describe('common/attachments/comment', () => {
           owner: 'securitySolution',
         })
       ).toThrow('Comment content is required for comment attachments');
-    });
-  });
-
-  describe('hasCommentField', () => {
-    it('returns true for object with string comment', () => {
-      expect(hasCommentField({ comment: 'hello' })).toBe(true);
-      expect(hasCommentField({ comment: 'hello', type: 'user' })).toBe(true);
-    });
-
-    it('returns false for object without comment', () => {
-      expect(hasCommentField({ type: 'user' })).toBe(false);
-    });
-
-    it('returns false for null or non-object', () => {
-      expect(hasCommentField(null)).toBe(false);
-      expect(hasCommentField(undefined)).toBe(false);
-      expect(hasCommentField('string')).toBe(false);
-    });
-
-    it('returns false when comment is not a string', () => {
-      expect(hasCommentField({ comment: 123 })).toBe(false);
-    });
-  });
-
-  describe('transformCommentPatchToUnifiedPatch', () => {
-    it('transforms patch with comment to data.content shape', () => {
-      const patch = { type: 'user', comment: 'hello', owner: 'test' };
-      expect(transformCommentPatchToUnifiedPatch(patch)).toEqual({
-        type: 'user',
-        owner: 'test',
-        data: { content: 'hello' },
-      });
-    });
-
-    it('returns patch unchanged when no comment field', () => {
-      const patch = { type: 'alert', alertId: '1' };
-      expect(transformCommentPatchToUnifiedPatch(patch)).toEqual(patch);
     });
   });
 

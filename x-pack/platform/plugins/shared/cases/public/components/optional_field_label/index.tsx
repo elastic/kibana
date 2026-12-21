@@ -16,7 +16,7 @@ export const OptionalFieldLabel = (
   </EuiText>
 );
 
-export const RequiredOnCloseFieldLabel = (
+const RequiredOnCloseFieldLabel = (
   <EuiText color="subdued" size="xs" data-test-subj="form-required-on-close-field-label">
     {i18n.REQUIRED_ON_CLOSE}
   </EuiText>

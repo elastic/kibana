@@ -11,7 +11,7 @@ import { useKibana } from '../../common/lib/kibana';
 import { useCasesContext } from '../../components/cases_context/use_cases_context';
 import { getEbtOwner } from '../get_ebt_owner';
 
-export type ObservableDeleteScope = 'single' | 'bulk';
+type ObservableDeleteScope = 'single' | 'bulk';
 
 /**
  * Events Based Tracking for an observable deleted from the case observables tab. A bulk delete

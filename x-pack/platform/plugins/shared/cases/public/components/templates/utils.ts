@@ -8,7 +8,7 @@
 import { isEmpty } from 'lodash';
 import type { ActionConnector, TemplateConfiguration } from '../../../common/types/domain';
 import { getNoneConnector } from '../../../common/utils/connectors';
-import type { CasesConfigurationUI, CaseUI } from '../../containers/types';
+import type { CasesConfigurationUI } from '../../containers/types';
 import { normalizeActionConnector } from '../configure_cases/utils';
 import {
   customFieldsFormDeserializer,
@@ -31,22 +31,6 @@ export function removeEmptyFields<T extends Record<string, unknown>>(obj: T): Pa
       ])
   ) as T;
 }
-
-export const convertTemplateCustomFields = (
-  customFields?: CaseUI['customFields']
-): Record<string, string | boolean> | null => {
-  if (!customFields || !customFields.length) {
-    return null;
-  }
-
-  return customFields.reduce((acc, customField) => {
-    const initial = {
-      [customField.key]: customField.value,
-    };
-
-    return { ...acc, ...initial };
-  }, {});
-};
 
 export const templateDeserializer = (data: TemplateConfiguration): TemplateFormProps => {
   if (data == null) {

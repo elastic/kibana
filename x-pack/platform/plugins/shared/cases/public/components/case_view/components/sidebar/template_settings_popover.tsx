@@ -34,7 +34,7 @@ import { SidebarSectionSettingsButton } from './sidebar_section_settings_button'
 import { ConfirmChangeTemplateModal } from './confirm_change_template_modal';
 import type { TemplateSummary } from './confirm_change_template_modal';
 
-export interface TemplateSettingsPopoverProps {
+interface TemplateSettingsPopoverProps {
   caseData: CaseUI;
   'data-test-subj'?: string;
 }

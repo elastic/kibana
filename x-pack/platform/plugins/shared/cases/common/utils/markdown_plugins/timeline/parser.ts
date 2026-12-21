@@ -9,7 +9,7 @@ import type { Plugin } from 'unified';
 import type { RemarkTokenizer } from '@elastic/eui';
 import * as i18n from './translations';
 
-export const ID = 'timeline';
+const ID = 'timeline';
 const PREFIX = '[';
 
 export const TimelineParser: Plugin = function () {

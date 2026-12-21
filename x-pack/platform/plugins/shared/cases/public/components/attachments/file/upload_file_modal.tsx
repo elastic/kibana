@@ -105,7 +105,7 @@ const UploadFileHint = React.memo<{ kind: string }>(({ kind }) => {
 });
 UploadFileHint.displayName = 'UploadFileHint';
 
-export interface UploadFileModalProps {
+interface UploadFileModalProps {
   caseId: string;
   onClose: () => void;
   /**

@@ -21,9 +21,6 @@ export const isFlattenExtendedField = (key: string): boolean =>
 export const flattenExtendedFieldKey = (columnKey: string): string =>
   `${EXTENDED_FIELD_KEY_PREFIX}${columnKey}`;
 
-export const deflattenExtendedFieldKey = (key: string): string =>
-  key.replace(EXTENDED_FIELD_KEY_PREFIX, '');
-
 export const stringToInteger = (value?: string | number): number | undefined => {
   const num = Number(value);
 

@@ -31,14 +31,6 @@ export interface UpdateAlertStatusRequest {
   closingReason?: string;
 }
 
-export interface AlertUpdateStatus {
-  alerts: UpdateAlertStatusRequest[];
-}
-
-export interface AlertGet {
-  alertsInfo: AlertInfo[];
-}
-
 export interface UpdateAlertCasesRequest {
   alerts: AlertInfo[];
   caseIds: string[];

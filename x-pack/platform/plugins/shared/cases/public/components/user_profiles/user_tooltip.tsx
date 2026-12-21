@@ -89,7 +89,7 @@ const displayEmail = (userInfo?: UserInfoWithAvatar) => {
   return userInfo?.user?.full_name && userInfo?.user?.email;
 };
 
-export interface UserToolTipProps {
+interface UserToolTipProps {
   children: React.ReactElement;
   userInfo?: UserInfoWithAvatar;
 }

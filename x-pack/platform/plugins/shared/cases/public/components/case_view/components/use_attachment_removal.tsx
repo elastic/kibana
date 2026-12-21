@@ -30,7 +30,7 @@ interface PendingRemoval {
   options?: AttachmentRemovalOptions;
 }
 
-export type OnRemoveAttachments = (
+type OnRemoveAttachments = (
   attachmentType: RemovableAttachmentType
 ) => (request: AttachmentRemovalRequest, options?: AttachmentRemovalOptions) => void;
 

@@ -23,7 +23,7 @@ const PAGE_SIZE = RECONCILIATION_PAGE_SIZE;
 const NAMESPACES_ALL = RECONCILIATION_NAMESPACES_ALL as string[];
 const SUMMARY_TOP_N_SPACES = RECONCILIATION_SUMMARY_TOP_N_SPACES;
 
-export interface RunReconciliationDeps {
+interface RunReconciliationDeps {
   /** Internal SO client (no request scope). Used to walk every case across every space. */
   savedObjectsClient: SavedObjectsClientContract;
   writer: CasesAnalyticsV2WriterContract;

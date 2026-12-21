@@ -9,13 +9,13 @@ import { useCallback, useMemo, useState } from 'react';
 
 const NO_PENDING_VALUE = Symbol('no-pending-value');
 
-export interface UsePendingFieldValueArgs<T> {
+interface UsePendingFieldValueArgs<T> {
   committedValue: T;
   onSubmit: (value: T) => void;
   validate?: (value: T) => string | null;
 }
 
-export interface UsePendingFieldValueResult<T> {
+interface UsePendingFieldValueResult<T> {
   currentValue: T;
   hasPendingChange: boolean;
   validationError: string | null;

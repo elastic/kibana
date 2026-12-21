@@ -40,5 +40,3 @@ export const useAssigneesAction = ({ onAction, onActionSuccess, isDisabled }: Us
 
   return { getAction, isFlyoutOpen, onFlyoutClosed, onSaveAssignees: onSaveItems };
 };
-
-export type UseAssigneesAction = ReturnType<typeof useAssigneesAction>;

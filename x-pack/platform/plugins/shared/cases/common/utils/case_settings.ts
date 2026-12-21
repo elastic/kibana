@@ -8,7 +8,7 @@
 import { OWNER_INFO } from '../constants/owners';
 import type { Owner } from '../constants/types';
 
-export interface OwnerCaseSettings {
+interface OwnerCaseSettings {
   syncAlerts: boolean;
   extractObservables: boolean;
   /** Attachments-tab observables table. Not persisted on the case. */

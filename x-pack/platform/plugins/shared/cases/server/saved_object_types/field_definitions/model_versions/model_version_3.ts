@@ -17,7 +17,7 @@ import { fieldDefinitionSchemaV2 } from './model_version_2';
  * it — link resolution loads the bounded owner/space definition set and
  * resolves in memory), so this model version has no mappings change.
  */
-export const fieldDefinitionSchemaV3 = fieldDefinitionSchemaV2.extends({
+const fieldDefinitionSchemaV3 = fieldDefinitionSchemaV2.extends({
   // Bounded like the v1 custom-field key contract (a uuidv4-length key).
   legacyKey: schema.maybe(schema.string({ maxLength: MAX_CUSTOM_FIELD_KEY_LENGTH })),
 });

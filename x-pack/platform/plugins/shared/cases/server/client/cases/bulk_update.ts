@@ -524,7 +524,7 @@ export function getOperationsToAuthorize({
   return operations;
 }
 
-export interface UpdateRequestWithOriginalCase {
+interface UpdateRequestWithOriginalCase {
   updateReq: CasePatchRequest;
   originalCase: CaseSavedObjectTransformed;
 }

@@ -16,14 +16,14 @@ import {
 } from './shared';
 import { MAX_BULK_CREATE_ATTACHMENTS } from '../../constants';
 
-export const AddAttachmentsStepTypeId = 'cases.addAttachments';
+const AddAttachmentsStepTypeId = 'cases.addAttachments';
 
 /**
  * Composes the per-attachment-type discriminated union from registered
  * full-payload zod schemas. `owner` is stripped because the workflow step
  * injects it from the target case, not the YAML author.
  */
-export const composeAttachmentUnion = (members: z.ZodObject[]): z.ZodDiscriminatedUnion => {
+const composeAttachmentUnion = (members: z.ZodObject[]): z.ZodDiscriminatedUnion => {
   if (members.length === 0) {
     throw new Error(
       'cases.addAttachments: cannot compose input schema with zero registered attachment types'
@@ -72,7 +72,7 @@ export const buildAddAttachmentsStepCommonDefinition = (
   configSchema: CasesStepBaseConfigSchema,
 });
 
-export const buildAddAttachmentsInputSchema = (members: z.ZodObject[]) =>
+const buildAddAttachmentsInputSchema = (members: z.ZodObject[]) =>
   CasesStepCaseIdSchema.extend({
     attachments: z.array(composeAttachmentUnion(members)).min(1).max(MAX_BULK_CREATE_ATTACHMENTS),
   });

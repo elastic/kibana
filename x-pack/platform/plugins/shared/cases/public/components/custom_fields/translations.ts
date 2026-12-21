@@ -31,16 +31,8 @@ export const MAX_CUSTOM_FIELD_LIMIT = (maxCustomFields: number) =>
     defaultMessage: 'Maximum number of {maxCustomFields} custom fields reached.',
   });
 
-export const SAVE_FIELD = i18n.translate('xpack.cases.customFields.saveField', {
-  defaultMessage: 'Save field',
-});
-
 export const FIELD_LABEL = i18n.translate('xpack.cases.customFields.fieldLabel', {
   defaultMessage: 'Field label',
-});
-
-export const FIELD_LABEL_HELP_TEXT = i18n.translate('xpack.cases.customFields.fieldLabelHelpText', {
-  defaultMessage: '50 characters max',
 });
 
 export const TEXT_LABEL = i18n.translate('xpack.cases.customFields.textLabel', {

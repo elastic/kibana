@@ -83,7 +83,7 @@ const getCommentListCss = (euiTheme: EuiThemeComputed<{}>) => css`
   }
 `;
 
-export interface UserActionListProps {
+interface UserActionListProps {
   comments: EuiCommentProps[];
   commentRefs: React.MutableRefObject<
     Record<string, AddCommentRefObject | UserActionMarkdownRefObject | null | undefined>

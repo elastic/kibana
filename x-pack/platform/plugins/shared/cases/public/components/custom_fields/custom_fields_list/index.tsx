@@ -24,7 +24,7 @@ import type { CustomFieldTypes, CustomFieldsConfiguration } from '../../../../co
 import { builderMap } from '../builder';
 import { DeleteConfirmationModal } from '../../configure_cases/delete_confirmation_modal';
 
-export interface Props {
+interface Props {
   customFields: CustomFieldsConfiguration;
   onDeleteCustomField: (key: string) => void;
   onEditCustomField: (key: string) => void;

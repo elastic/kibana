@@ -32,15 +32,11 @@ import {
   ActionsAttachmentPayloadSchema,
   ExternalReferenceNoSOAttachmentPayloadSchema,
   ExternalReferenceSOAttachmentPayloadSchema,
-  ExternalReferenceSOWithoutRefsAttachmentPayloadSchema,
   PersistableStateAttachmentPayloadSchema,
-  AttachmentType,
   ExternalReferenceStorageType,
   AttachmentsSchema,
   EventAttachmentPayloadSchema,
 } from '../../domain/attachment/v1';
-
-export { AttachmentType };
 
 /**
  * Files
@@ -83,14 +79,16 @@ export const BulkDeleteAttachmentsByAttachmentIdRequestSchema = lazySchema(() =>
   })
 );
 
-export const PostFileAttachmentRequestSchema = z.object({
-  file: z.unknown(),
-  filename: limitedStringSchema({
-    fieldName: 'filename',
-    min: 1,
-    max: MAX_FILENAME_LENGTH,
-  }).optional(),
-});
+const PostFileAttachmentRequestSchema = lazySchema(() =>
+  z.object({
+    file: z.unknown(),
+    filename: limitedStringSchema({
+      fieldName: 'filename',
+      min: 1,
+      max: MAX_FILENAME_LENGTH,
+    }).optional(),
+  })
+);
 
 /**
  * Attachments
@@ -160,12 +158,6 @@ const BoundedExternalReferenceSORequestSchema = ExternalReferenceSOAttachmentPay
   externalReferenceStorage: boundedStorageSO,
 });
 
-const BoundedExternalReferenceSOWithoutRefsRequestSchema =
-  ExternalReferenceSOWithoutRefsAttachmentPayloadSchema.extend({
-    ...boundedExternalReferenceShape,
-    externalReferenceStorage: boundedStorageSO,
-  });
-
 const BoundedPersistableStateRequestSchema = PersistableStateAttachmentPayloadSchema.extend({
   owner: z.string().max(MAX_TITLE_LENGTH),
   persistableStateAttachmentTypeId: z.string().max(MAX_TITLE_LENGTH),
@@ -186,16 +178,6 @@ export const AttachmentRequestSchema = z.union([
   BoundedPersistableStateRequestSchema,
 ]);
 
-export const AttachmentRequestWithoutRefsSchema = z.union([
-  BoundedUserCommentRequestSchema,
-  BoundedAlertRequestSchema,
-  BoundedEventRequestSchema,
-  BoundedActionsRequestSchema,
-  BoundedExternalReferenceNoSORequestSchema,
-  BoundedExternalReferenceSOWithoutRefsRequestSchema,
-  BoundedPersistableStateRequestSchema,
-]);
-
 /**
  * Partial updates are not allowed.
  * We want to prevent the user for changing the type without removing invalid fields.
@@ -207,14 +189,16 @@ export const AttachmentPatchRequestSchema = AttachmentRequestSchema.and(
   z.object({ id: z.string().max(512), version: z.string().max(512) })
 );
 
-export const AttachmentsFindResponseSchema = z.object({
-  comments: AttachmentsSchema,
-  page: z.number(),
-  per_page: z.number(),
-  total: z.number(),
-});
+const AttachmentsFindResponseSchema = lazySchema(() =>
+  z.object({
+    comments: AttachmentsSchema,
+    page: z.number(),
+    per_page: z.number(),
+    total: z.number(),
+  })
+);
 
-export const FindAttachmentsQueryParamsSchema = paginationSchema({
+const FindAttachmentsQueryParamsSchema = paginationSchema({
   maxPerPage: MAX_COMMENTS_PER_PAGE,
 }).extend({
   /**
@@ -223,10 +207,10 @@ export const FindAttachmentsQueryParamsSchema = paginationSchema({
   sortOrder: z.enum(['desc', 'asc']).optional(),
 });
 
-export type BulkDeleteAttachmentsBySavedObjectIdRequest = z.infer<
+type BulkDeleteAttachmentsBySavedObjectIdRequest = z.infer<
   typeof BulkDeleteAttachmentsBySavedObjectIdRequestSchema
 >;
-export type BulkDeleteAttachmentsByAttachmentIdRequest = z.infer<
+type BulkDeleteAttachmentsByAttachmentIdRequest = z.infer<
   typeof BulkDeleteAttachmentsByAttachmentIdRequestSchema
 >;
 export type BulkDeleteAttachmentsRequest =

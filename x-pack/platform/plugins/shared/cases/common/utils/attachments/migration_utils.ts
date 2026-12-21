@@ -76,16 +76,6 @@ export const isUnifiedOnlyAttachmentType = (type: string): boolean => {
   return !hasLegacyMapping && !isPersistable;
 };
 
-export const toLegacyAttachmentType = (type?: string): string | undefined => {
-  if (typeof type !== 'string') {
-    return undefined;
-  }
-  if (type in PERSISTABLE_STATE_UNIFIED_TO_LEGACY_MAP) {
-    return toLegacyPersistableStateAttachmentType(type);
-  }
-  return UNIFIED_TO_LEGACY_MAP[type] ?? type;
-};
-
 /**
  * How a unified type is stored on `cases-comments`. Empty means no comments-SO row.
  * `field`/`values` AND with `type` when several unified types share one comments `type`.
@@ -161,13 +151,6 @@ export const toUnifiedAttachmentType = (type: string, owner: string): string => 
   }
   return LEGACY_TO_UNIFIED_MAP[type] ?? type;
 };
-
-/**
- * Returns true when the owner has a registered prefix in `OWNER_TO_PREFIX_MAP`,
- * meaning legacy `alert` / `event` types can be mapped to a valid unified
- * `<prefix>.<type>` (e.g. `security.alert`).
- */
-export const hasOwnerUnifiedPrefix = (owner: string): boolean => OWNER_TO_PREFIX_MAP[owner] != null;
 
 /**
  * A type with a solution prefix (security, observability, stack) must match the owner.

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { z } from '@kbn/zod/v4';
+import { z, lazySchema } from '@kbn/zod/v4';
 import { MAX_ATTACHMENT_ID_LENGTH, MAX_SOURCE_ATTACHMENT_IDS } from '../../../../constants';
 import { STACK_ALERT_ATTACHMENT_TYPE } from '../../../../constants/attachments';
 
@@ -14,27 +14,29 @@ import { STACK_ALERT_ATTACHMENT_TYPE } from '../../../../constants/attachments';
  * `index` may be a scalar or array because legacy alert payloads supported both,
  * and `rule` is optional/null for cross-tenant or rule-less alerts.
  */
-export const AlertAttachmentMetadataSchema = z
-  .object({
-    index: z.union([z.string(), z.array(z.string())]).optional(),
-    rule: z
-      .union([
-        z.null(),
-        z
-          .object({
-            id: z.string().nullable().optional(),
-            name: z.string().nullable().optional(),
-          })
-          .strict(),
-      ])
-      .optional(),
-    /** The `attachmentId`s of the attachments that put these alerts on the case. */
-    sourceAttachmentIds: z
-      .array(z.string().max(MAX_ATTACHMENT_ID_LENGTH))
-      .max(MAX_SOURCE_ATTACHMENT_IDS)
-      .optional(),
-  })
-  .strict();
+const AlertAttachmentMetadataSchema = lazySchema(() =>
+  z
+    .object({
+      index: z.union([z.string(), z.array(z.string())]).optional(),
+      rule: z
+        .union([
+          z.null(),
+          z
+            .object({
+              id: z.string().nullable().optional(),
+              name: z.string().nullable().optional(),
+            })
+            .strict(),
+        ])
+        .optional(),
+      /** The `attachmentId`s of the attachments that put these alerts on the case. */
+      sourceAttachmentIds: z
+        .array(z.string().max(MAX_ATTACHMENT_ID_LENGTH))
+        .max(MAX_SOURCE_ATTACHMENT_IDS)
+        .optional(),
+    })
+    .strict()
+);
 
 export type AlertAttachmentMetadata = z.infer<typeof AlertAttachmentMetadataSchema>;
 
@@ -60,5 +62,3 @@ export const buildAlertAttachmentPayloadSchema = <T extends string>(typeLiteral:
 export const StackAlertAttachmentPayloadSchema = buildAlertAttachmentPayloadSchema(
   STACK_ALERT_ATTACHMENT_TYPE
 );
-
-export type StackAlertAttachmentPayload = z.infer<typeof StackAlertAttachmentPayloadSchema>;

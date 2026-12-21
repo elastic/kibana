@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { z } from '@kbn/zod/v4';
+import { z, lazySchema } from '@kbn/zod/v4';
 import {
   CASE_EXTENDED_FIELDS,
   MAX_ASSIGNEES_FILTER_LENGTH,
@@ -77,14 +77,16 @@ export const CaseUpdateRequestTemplateSchema = z.object({
  * template's latest version and pins it on the case.
  * `version` must be a positive integer (matches the `integer, minimum: 1` OpenAPI contract).
  */
-export const CaseRequestTemplateSchema = z.object({
-  id: z.string().max(MAX_TITLE_LENGTH),
-  version: z
-    .number()
-    .int({ message: 'The template version must be a positive integer.' })
-    .min(1, { message: 'The template version must be a positive integer.' })
-    .optional(),
-});
+const CaseRequestTemplateSchema = lazySchema(() =>
+  z.object({
+    id: z.string().max(MAX_TITLE_LENGTH),
+    version: z
+      .number()
+      .int({ message: 'The template version must be a positive integer.' })
+      .min(1, { message: 'The template version must be a positive integer.' })
+      .optional(),
+  })
+);
 
 const CaseCustomFieldTextWithValidationSchema = z.object({
   key: z.string().max(MAX_CUSTOM_FIELD_KEY_LENGTH),
@@ -184,16 +186,18 @@ export const CaseBaseOptionalFieldsRequestSchema = z.object({
   closeReason: CaseCloseReasonSchema.optional(),
 });
 
-export const CaseRequestFieldsSchema = CaseBaseOptionalFieldsRequestSchema.extend({
-  /**
-   * The current status of the case (open, closed, in-progress)
-   */
-  status: CaseStatusSchema.optional(),
-  /**
-   * The plugin owner of the case
-   */
-  owner: z.string().max(MAX_TITLE_LENGTH).optional(),
-});
+const CaseRequestFieldsSchema = lazySchema(() =>
+  CaseBaseOptionalFieldsRequestSchema.extend({
+    /**
+     * The current status of the case (open, closed, in-progress)
+     */
+    status: CaseStatusSchema.optional(),
+    /**
+     * The plugin owner of the case
+     */
+    owner: z.string().max(MAX_TITLE_LENGTH).optional(),
+  })
+);
 
 /**
  * Create case
@@ -297,7 +301,9 @@ const CasesFindRequestSortFieldsValues = [
   'severity',
 ] as const;
 
-export const CasesFindRequestSearchFieldsSchema = z.enum(CasesFindRequestSearchFieldsValues);
+const CasesFindRequestSearchFieldsSchema = lazySchema(() =>
+  z.enum(CasesFindRequestSearchFieldsValues)
+);
 export const CasesFindRequestSortFieldsSchema = z.enum(CasesFindRequestSortFieldsValues);
 
 const CasesFindRequestBaseFieldsSchema = paginationSchema({
@@ -427,7 +433,9 @@ const CasesSearchRequestSearchFieldsValues = [
   'cases.ef_all_values',
 ] as const;
 
-export const CasesSearchRequestSearchFieldsSchema = z.enum(CasesSearchRequestSearchFieldsValues);
+const CasesSearchRequestSearchFieldsSchema = lazySchema(() =>
+  z.enum(CasesSearchRequestSearchFieldsValues)
+);
 
 const ExtendedFieldFilterSchema = z.object({
   label: limitedStringSchema({
@@ -578,11 +586,13 @@ export const CasesPatchRequestSchema = z.object({
   }),
 });
 
-export const UpdateSummarySchema = z.object({
-  syncedAlertCount: z.number(),
-});
+const UpdateSummarySchema = lazySchema(() =>
+  z.object({
+    syncedAlertCount: z.number(),
+  })
+);
 
-export const CaseWithUpdateSummarySchema = CaseSchema.extend({
+const CaseWithUpdateSummarySchema = CaseSchema.extend({
   updateSummary: UpdateSummarySchema.optional(),
 });
 
@@ -647,18 +657,20 @@ export const SimilarCasesSearchRequestSchema = paginationSchema({
   sortOrder: z.enum(['desc', 'asc']).optional(),
 });
 
-export const FindCasesContainingAllDocumentsRequestSchema = z.object({
-  /**
-   * The IDs of the documents to find cases for.
-   */
-  documentIds: z.array(z.string().max(512)).optional(),
-  /**
-   * The IDs of the alerts to find cases for. TODO: remove this in the next serverless release cycle https://github.com/elastic/security-team/issues/14718
-   */
-  alertIds: z.array(z.string().max(512)).optional(),
-  // The IDs of the cases to find alerts for.
-  caseIds: z.array(z.string().max(512)),
-});
+const FindCasesContainingAllDocumentsRequestSchema = lazySchema(() =>
+  z.object({
+    /**
+     * The IDs of the documents to find cases for.
+     */
+    documentIds: z.array(z.string().max(512)).optional(),
+    /**
+     * The IDs of the alerts to find cases for. TODO: remove this in the next serverless release cycle https://github.com/elastic/security-team/issues/14718
+     */
+    alertIds: z.array(z.string().max(512)).optional(),
+    // The IDs of the cases to find alerts for.
+    caseIds: z.array(z.string().max(512)),
+  })
+);
 
 export const FindCasesContainingAllAlertsResponseSchema = z.object({
   casesWithAllAttachments: z.array(z.string().max(512)),

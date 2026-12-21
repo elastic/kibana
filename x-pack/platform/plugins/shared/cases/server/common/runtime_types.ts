@@ -11,7 +11,7 @@ import { DeepStrict, stringifyZodError } from '@kbn/zod-helpers';
 
 type ErrorFactory = (message: string) => Error;
 
-export const createPlainError = (message: string) => new Error(message);
+const createPlainError = (message: string) => new Error(message);
 
 /**
  * Parses `value` with `schema` and throws `createError` when it fails. Unknown keys are stripped;

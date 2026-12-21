@@ -49,7 +49,7 @@ export const getRootFieldControl = (yaml: string): { control: string; name?: str
   return { control, name: scalarString(root.get('name')) };
 };
 
-export interface ReplaceRootFieldResult {
+interface ReplaceRootFieldResult {
   yaml: string;
   /** Why the replace did not apply, when the yaml is returned unchanged. */
   status: 'applied' | 'invalid';
@@ -75,9 +75,9 @@ export const replaceRootField = (
   return { yaml: doc.toString(), status: 'applied' };
 };
 
-export type ApplyRootFieldBlockStatus = 'applied' | 'no-field' | 'exists' | 'invalid';
+type ApplyRootFieldBlockStatus = 'applied' | 'no-field' | 'exists' | 'invalid';
 
-export interface ApplyRootFieldBlockResult {
+interface ApplyRootFieldBlockResult {
   yaml: string;
   status: ApplyRootFieldBlockStatus;
 }

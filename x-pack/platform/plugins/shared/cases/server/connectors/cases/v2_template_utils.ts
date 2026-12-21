@@ -39,7 +39,7 @@ export const parseTemplateDefinition = (
   }
 };
 
-export interface ResolvedV2Template {
+interface ResolvedV2Template {
   definition: ParsedTemplateDefinition;
   templateId: string;
   templateVersion: number;
@@ -162,7 +162,7 @@ export const resolveV2TemplateForLegacyKey = async (
   };
 };
 
-export interface ExtendedFieldsFromTemplate {
+interface ExtendedFieldsFromTemplate {
   /** Resolved template + global defaults, keyed by storage key. */
   extendedFields: Record<string, string>;
   /**

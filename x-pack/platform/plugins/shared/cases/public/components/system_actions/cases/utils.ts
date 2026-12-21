@@ -17,7 +17,7 @@ export const getTimeUnitOptions = (unitSize: string) => {
   });
 };
 
-export const getTimeUnitLabels = (timeUnit = TIME_UNITS.DAYS, timeValue = '0') => {
+const getTimeUnitLabels = (timeUnit = TIME_UNITS.DAYS, timeValue = '0') => {
   switch (timeUnit) {
     case TIME_UNITS.DAYS:
       return i18n.DAYS(timeValue);

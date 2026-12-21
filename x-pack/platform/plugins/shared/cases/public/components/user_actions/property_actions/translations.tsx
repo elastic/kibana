@@ -15,19 +15,3 @@ export const DELETE_ATTACHMENT = i18n.translate('xpack.cases.userActions.deleteA
 export const REMOVE_ATTACHMENT = i18n.translate('xpack.cases.userActions.removeAttachment', {
   defaultMessage: 'Remove attachment',
 });
-
-export const REMOVE_ALERTS = (totalAlerts: number): string =>
-  i18n.translate('xpack.cases.caseView.alerts.removeAlerts', {
-    values: { totalAlerts },
-    defaultMessage: 'Remove {totalAlerts, plural, =1 {alert} other {alerts}}',
-  });
-
-export const REMOVE = i18n.translate('xpack.cases.caseView.alerts.remove', {
-  defaultMessage: 'Remove',
-});
-
-export const REMOVE_EVENTS = (totalEvents: number): string =>
-  i18n.translate('xpack.cases.caseView.events.removeEvents', {
-    values: { totalEvents },
-    defaultMessage: 'Remove {totalEvents, plural, =1 {event} other {events}}',
-  });
