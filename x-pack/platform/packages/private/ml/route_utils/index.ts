@@ -6,3 +6,4 @@
  */
 
 export { createExecutionContext } from './src/create_execution_context';
+export { wrapError } from './src/wrap_error';

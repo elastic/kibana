@@ -8,7 +8,7 @@
 import { boomify, isBoom } from '@hapi/boom';
 import type { ResponseError, CustomHttpResponseOptions } from '@kbn/core/server';
 
-export function wrapError(error: any): CustomHttpResponseOptions<ResponseError> {
+export const wrapError = (error: any): CustomHttpResponseOptions<ResponseError> => {
   const boom = isBoom(error)
     ? error
     : boomify(error, { statusCode: error.status ?? error.statusCode });
@@ -21,4 +21,4 @@ export function wrapError(error: any): CustomHttpResponseOptions<ResponseError> 
     headers: boom.output.headers as { [key: string]: string },
     statusCode,
   };
-}
+};
