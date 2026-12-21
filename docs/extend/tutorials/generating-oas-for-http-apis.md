@@ -181,8 +181,7 @@ Prefer kebab-case `verb-resource` names such as `create-foo`. The ID must be uni
 Beyond the schema of requests and responses, it is **very useful** to provide
 concrete requests and responses as examples. Examples go beyond defaults and
 provide a more intuitive understanding for end users in learning the behaviour
-of your API. See the [bump.sh documentation](https://docs.bump.sh/guides/openapi/specification/v3.1/data-models/examples/)
-for more information on how examples will be shown to end users.
+of your API. Examples appear in the API Explorer on the request and response of the endpoint.
 
 To add examples to the endpoint we created above you could do the following:
 
@@ -366,14 +365,7 @@ At the time of writing we only capture OAS for a subset of Kibana's HTTP APIs to
 
 To publish OAS to our docs site create a pull request updating [this command](https://github.com/elastic/kibana/blob/970e9fe4a3c29df81ccff6761d4986d316338398/.buildkite/scripts/steps/checks/capture_oas_snapshot.sh#L11) to include your HTTP API path.
 
-The OAS will be pushed and published to our [stateful](https://www.elastic.co/docs/api/doc/kibana/) and [serverless](https://www.elastic.co/docs/api/doc/serverless/) docs hosted by bump.sh.
-
-If you would like to preview your docs before merging, you can do the following:
-
-1. Install the bump cli: https://www.npmjs.com/package/bump-cli
-2. Save your docs to a local file `curl localhost:5601/api/oas\?access\=public\&version\=2023-10-31\&pathStartsWith\=/api/saved_objects/_export > temp.json`
-3. `npx bump preview temp.json`
-4. Once done, your docs should be hosted at a temporary location provided by bump.sh
+When your change merges, the OAS is published to our [stateful](https://www.elastic.co/docs/api/kibana/) and [serverless](https://www.elastic.co/docs/api/kibana-serverless/) API docs, which docs-builder renders as the API Explorer.
 
 ### FAQs
 
