@@ -29,9 +29,7 @@ jest.mock('../../../common/lib/kibana', () => ({
 
 const Harness = () => {
   const { timeRange, setTimeRange } = useEntityAnalyticsTimeRange();
-  return (
-    <TimeRangeSelector timeRange={timeRange} onTimeRangeChange={setTimeRange} />
-  );
+  return <TimeRangeSelector timeRange={timeRange} onTimeRangeChange={setTimeRange} />;
 };
 
 const renderPage = (initialUrl = '/overview') => {
