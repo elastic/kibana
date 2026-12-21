@@ -361,7 +361,9 @@ to `fanoutConcurrency` steps at once (4 when unset):
   shards can be capped without holding back the rest. A step that runs every spec (a grep run, or a
   suite without shards) takes the group with the lowest limit.
 - `stepTimeoutInMinutes` bounds each fanout step (120 when unset); `shardStepTimeoutInMinutes`, when
-  set, bounds a one-shard step instead.
+  set, bounds a one-shard step instead. Before launching Playwright, the runner subtracts elapsed
+  setup time and reserves 10 minutes for teardown and reports (at most half the job budget).
+  Set `PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS` to override this deadline, or set it to `0` to disable it.
 - A shard id of the form `<base>-<index>-of-<count>` marks slices of one shard. Every slice lists
   the same spec files, and the suite reads its part from the id.
 

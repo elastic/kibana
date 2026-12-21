@@ -776,11 +776,6 @@ fi
 
 # stdin is detached so the CLI never prompts for a profile on agents that attach a terminal.
 run_eval_suite() {
-  # Give Playwright 50 seconds per job minute, leaving the rest for setup, teardown and reports.
-  if [[ -z "${PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS:-}" && "${BUILDKITE_TIMEOUT:-}" =~ ^[1-9][0-9]*$ ]]; then
-    export PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS=$((BUILDKITE_TIMEOUT * 50))
-  fi
-
   if [[ -n "${EVAL_PROJECT:-}" ]]; then
     KBN_EVALS_RUN_LOG="$(mktemp -t kbn-evals-run.XXXXXX.log)"
     export KBN_EVALS_RUN_LOG
@@ -844,6 +839,8 @@ validate_pin_preconditions() {
 }
 
 validate_pin_preconditions
+source .buildkite/scripts/steps/evals/set_playwright_timeout.sh
+set_playwright_timeout "$SECONDS"
 run_eval_suite
 
 # Scheduled baseline runs (EVAL_PIN_BASELINE=1, e.g. the monthly regression baseline
