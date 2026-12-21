@@ -97,6 +97,8 @@ export {
 } from './rule_tuning';
 export {
   COVERAGE_TEST_TIMEOUT_MS,
+  coveredVerdict,
+  readCoverageOutcome,
   readCreationOutcome,
   readReviewProposals,
   readGapStatus,

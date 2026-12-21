@@ -7,6 +7,7 @@
 
 import { CONTEXT_ENGINE_ENABLED_SETTING_ID } from '@kbn/management-settings-ids';
 import type { EsClient } from '@kbn/scout-security';
+import { createDetectionsApi } from '@kbn/security-solution-test-api-clients/scout';
 import { pollFor, spaceUrl } from '../helpers';
 import { expectStatus, type SpaceArgs } from '../review_harness';
 import { GAP_INDICATOR_INDEX } from './common';
@@ -40,6 +41,43 @@ export const enableContextEngineInSpace = async ({
     body: { changes: { [CONTEXT_ENGINE_ENABLED_SETTING_ID]: true } },
   });
   expectStatus('Turn on Context Engine in the space', response);
+};
+
+/** The rule seeded under `name` that covers its gap. Known before seeding, so a verdict can name it. */
+export const coveringRule = (name: string): { ruleId: string; ruleName: string } => ({
+  ruleId: `${name}-covering-rule`,
+  ruleName: `${name}-covering-rule`,
+});
+
+/** Installs a query rule that detects the gap seeded under `name`, enabled or not. */
+export const seedCoveringRule = async ({
+  apiClient,
+  headers,
+  spaceId,
+  name,
+  enabled,
+}: SpaceArgs & { name: string; enabled: boolean }): Promise<void> => {
+  const { ruleId, ruleName } = coveringRule(name);
+  const created = await createDetectionsApi(apiClient).createRule(
+    {
+      body: {
+        rule_id: ruleId,
+        name: ruleName,
+        description: `Detects ${GAP_PROCESS_NAME} processes.`,
+        type: 'query',
+        language: 'kuery',
+        query: `process.name: "${GAP_PROCESS_NAME}"`,
+        index: [gapEventsIndex(name)],
+        severity: 'medium',
+        risk_score: 47,
+        interval: '5m',
+        from: 'now-6m',
+        enabled,
+      },
+    },
+    { headers, kibanaSpace: spaceId }
+  );
+  expectStatus(`Create rule ${ruleName}`, created);
 };
 
 /** Writes a pending coverage gap for the space, as Hunt Watch does, and the events behind it. */

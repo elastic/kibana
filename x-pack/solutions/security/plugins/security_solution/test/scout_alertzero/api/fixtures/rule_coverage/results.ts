@@ -57,6 +57,17 @@ export const readCreationOutcome = (
   };
 };
 
+/** What the review reports for an installed rule: whether the coverage was confirmed, and whether it enabled the rule. */
+export const readCoverageOutcome = (
+  review: WorkflowExecutionDto
+): { coverageConfirmed: boolean; ruleEnabled: boolean } => {
+  const output = findStepOutputObject(review, 'emit_result');
+  return {
+    coverageConfirmed: output?.coverage_confirmed === true,
+    ruleEnabled: output?.rule_enabled === true,
+  };
+};
+
 /** The proposals of the investigation the review opened. */
 export const readReviewProposals = async (
   space: SpaceArgs,

@@ -5,8 +5,13 @@
  * 2.0.
  */
 
-export { readCreationOutcome, readGapStatus, readReviewProposals } from './results';
-export { rejectedDraftAnswer, uncopyableDraftAnswer } from './answers';
+export {
+  readCoverageOutcome,
+  readCreationOutcome,
+  readGapStatus,
+  readReviewProposals,
+} from './results';
+export { coveredVerdict, rejectedDraftAnswer, uncopyableDraftAnswer } from './answers';
 export {
   COVERAGE_TEST_TIMEOUT_MS,
   runScriptedCoverageCase,
