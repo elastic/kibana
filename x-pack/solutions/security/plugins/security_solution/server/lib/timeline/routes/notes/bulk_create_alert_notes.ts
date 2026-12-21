@@ -8,6 +8,8 @@
 import type { IKibanaResponse } from '@kbn/core-http-server';
 import { transformError } from '@kbn/securitysolution-es-utils';
 import { buildRouteValidationWithZod } from '@kbn/zod-helpers/v4';
+import type { KibanaRequest, Logger } from '@kbn/core/server';
+import type { AuditLogger } from '@kbn/security-plugin-types-server';
 import type { SecuritySolutionPluginRouter } from '../../../../types';
 import {
   BULK_CREATE_ALERT_NOTES_LIMIT,
@@ -19,7 +21,10 @@ import {
   BulkCreateAlertNotesRequestBody,
   type BulkCreateAlertNotesResponse,
 } from '../../../../../common/api/timeline';
-import { bulkCreateAlertNotes } from '../../saved_object/notes/bulk_create_alert_notes';
+import {
+  bulkCreateAlertNotes,
+  type CreatedAlertNotes,
+} from '../../saved_object/notes/bulk_create_alert_notes';
 import type { SecuritySolutionEventBus } from '../../../../events/event_bus';
 import { auditAlertNotesCreate } from './audit_alert_notes';
 import { findReadableAlertIds } from './find_readable_alert_ids';
@@ -42,8 +47,36 @@ const mapNotesToAlertIds = (
   return { noteByAlertId };
 };
 
+const reportAlertNotesCreate = ({
+  logger,
+  auditLogger,
+  eventBus,
+  request,
+  result,
+}: {
+  logger: Logger;
+  auditLogger: AuditLogger | undefined;
+  eventBus: SecuritySolutionEventBus | undefined;
+  request: KibanaRequest;
+  result: CreatedAlertNotes;
+}): void => {
+  try {
+    auditAlertNotesCreate(auditLogger, result);
+    if (eventBus) {
+      for (const { noteId, createdBy, eventId } of result.created) {
+        if (createdBy && eventId) {
+          void eventBus.emitNoteCreated(request, { noteId, createdBy, documentId: eventId });
+        }
+      }
+    }
+  } catch (err) {
+    logger.warn(`Failed to audit or emit events for bulk created alert notes: ${err}`);
+  }
+};
+
 export const bulkCreateAlertNotesRoute = (
   router: SecuritySolutionPluginRouter,
+  logger: Logger,
   eventBus?: SecuritySolutionEventBus
 ) => {
   router.versioned
@@ -109,15 +142,13 @@ export const bulkCreateAlertNotesRoute = (
             ),
           });
           const result = { created, errors: [...notFoundErrors, ...errors] };
-          auditAlertNotesCreate(securitySolution.getAuditLogger(), result);
-
-          if (eventBus) {
-            for (const { noteId, createdBy, eventId } of result.created) {
-              if (createdBy && eventId) {
-                void eventBus.emitNoteCreated(request, { noteId, createdBy, documentId: eventId });
-              }
-            }
-          }
+          reportAlertNotesCreate({
+            logger,
+            auditLogger: securitySolution.getAuditLogger(),
+            eventBus,
+            request,
+            result,
+          });
 
           return response.ok({
             body: {
