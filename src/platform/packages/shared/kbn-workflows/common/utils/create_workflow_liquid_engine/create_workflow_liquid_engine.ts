@@ -9,6 +9,7 @@
 
 import type { SafeLiquidEngine, SafeLiquidEngineOptions } from '@kbn/liquid-engine';
 import { createSafeLiquidEngine } from '@kbn/liquid-engine';
+import { registerAesGcmFilters } from './aes_gcm';
 import { registerDigestFilters } from './digest';
 import { registerJwtFilters } from './jwt';
 import { flattenObjectKeys } from '../flatten_object_keys/flatten_object_keys';
@@ -110,6 +111,7 @@ const fromBase64Url = (value: string): string => {
 export const registerWorkflowLiquidFilters = (engine: SafeLiquidEngine): void => {
   registerDigestFilters(engine);
   registerJwtFilters(engine);
+  registerAesGcmFilters(engine);
 
   engine.registerFilter('base64url_encode', function (value: unknown): string {
     const text = value == null ? '' : String(value);
