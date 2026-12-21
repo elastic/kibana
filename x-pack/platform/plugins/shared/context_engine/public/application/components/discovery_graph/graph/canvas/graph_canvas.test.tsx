@@ -181,7 +181,8 @@ const createDiscoveryEdge = (overrides: Partial<DiscoveryEdge> = {}): DiscoveryE
   targetGroupId: 'fact',
   label: 'Referenced KI',
   relation: 'relates_to',
-  destination: { typeId: 'type-a', kiNodeId: 'ki-target' },
+  count: 1,
+  destination: { focusId: 'type-a', kiNodeId: 'ki-target' },
   ...overrides,
 });
 
@@ -382,6 +383,24 @@ describe('DiscoveryGraphCanvas', () => {
     expect(screen.getByTestId('contextDiscoveryGraphEdgeLabel-edge-ki-ref')).toHaveTextContent(
       'Upgrades to'
     );
+  });
+
+  it('renders merged count labels and aria labels when multiple KIs share an edge', () => {
+    const discoveryEdge = createDiscoveryEdge({ id: 'edge-merged', count: 3 });
+    renderCanvas({
+      edges: [discoveryEdge],
+      renderedNodes: [
+        createRenderedNode({ node: createKiNode({ id: 'ki-source', cx: 10, cy: 20 }) }),
+        createRenderedNode({ node: createKiNode({ id: 'ki-target', cx: 110, cy: 220 }) }),
+      ],
+    });
+
+    expect(screen.getByTestId('contextDiscoveryGraphEdgeLabel-edge-merged')).toHaveTextContent(
+      '3 connections'
+    );
+    expect(lastReactFlowProps?.edges?.[0]).toMatchObject({
+      ariaLabel: 'Go to 3 connected Knowledge documents',
+    });
   });
 
   it('calls onEdgeNavigate with the discovery edge when an edge is clicked', () => {

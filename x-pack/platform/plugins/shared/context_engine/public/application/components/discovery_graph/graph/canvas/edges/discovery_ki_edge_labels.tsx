@@ -6,6 +6,7 @@
  */
 
 import { transparentize, useEuiFontSize, useEuiTheme } from '@elastic/eui';
+import { i18n } from '@kbn/i18n';
 import { EdgeLabelRenderer } from '@xyflow/react';
 import { css } from '@emotion/react';
 import { capitalize } from 'lodash';
@@ -21,6 +22,12 @@ import {
   LABEL_DISTANCE_IN_SOURCE_RADII,
 } from './edge_constants';
 import { getEdgeLabelFlowPosition } from './get_edge_label_position';
+
+const getMergedEdgeLabel = (count: number): string =>
+  i18n.translate('xpack.contextEngine.discoveryGraph.mergedEdgeLabel', {
+    defaultMessage: '{count, plural, one {# connection} other {# connections}}',
+    values: { count },
+  });
 
 export interface DiscoveryKiEdgeLabelsProps {
   edges: readonly DiscoveryEdge[];
@@ -88,7 +95,9 @@ export const DiscoveryKiEdgeLabels = ({
               transformOrigin: '0 0',
             })}
           >
-            {capitalize(formatKiTypeLabel(edge.relation))}
+            {edge.count > 1
+              ? getMergedEdgeLabel(edge.count)
+              : capitalize(formatKiTypeLabel(edge.relation))}
           </span>
         );
       })}

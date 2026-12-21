@@ -113,10 +113,16 @@ export const DiscoveryGraphCanvas = ({
           groupColor,
           isHovered ? EDGE_STROKE_ALPHA_HOVER : EDGE_STROKE_ALPHA
         );
-        const ariaLabel = i18n.translate('xpack.contextEngine.discoveryGraph.edgeGoToKiAriaLabel', {
-          defaultMessage: 'Go to {label}',
-          values: { label: discoveryEdge.label },
-        });
+        const ariaLabel =
+          discoveryEdge.count > 1
+            ? i18n.translate('xpack.contextEngine.discoveryGraph.edgeGoToKisAriaLabel', {
+                defaultMessage: 'Go to {count, number} connected Knowledge documents',
+                values: { count: discoveryEdge.count },
+              })
+            : i18n.translate('xpack.contextEngine.discoveryGraph.edgeGoToKiAriaLabel', {
+                defaultMessage: 'Go to {label}',
+                values: { label: discoveryEdge.label },
+              });
         return toFlowEdge(discoveryEdge, { stroke, isHovered, ariaLabel });
       }),
     [edges, euiTheme, hoveredEdgeId]

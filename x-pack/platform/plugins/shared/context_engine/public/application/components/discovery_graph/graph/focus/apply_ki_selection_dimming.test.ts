@@ -88,7 +88,8 @@ const edgeTo = (kiNodeId: string): DiscoveryEdge => ({
   targetGroupId: 'fact',
   label: 'Ref',
   relation: 'about',
-  destination: { typeId: typeNode.id, kiNodeId },
+  count: 1,
+  destination: { focusId: typeNode.id, kiNodeId },
 });
 
 describe('applyKiSelectionDimming', () => {

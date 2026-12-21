@@ -77,6 +77,8 @@ export interface DiscoveryEdge {
   label: string;
   /** Relationship type from the connections API, e.g. `hosts` or `about`. */
   relation: string;
-  /** Where a click goes: focus `typeId` and select the KI node `kiNodeId`. */
-  destination: { typeId: string; kiNodeId: string };
+  /** Referenced KIs the edge stands for. Above 1 when undrawn KIs share a type or group node. */
+  count: number;
+  /** Where a click goes: focus `focusId`, then select `kiNodeId` when the edge stands for one KI. */
+  destination: { focusId: string; kiNodeId?: string };
 }
