@@ -87,7 +87,6 @@ import type { EntityViewMode } from '../../../common/entity_analytics/entity_sto
 import { FLYOUT_ORIGIN } from '../../common/lib/telemetry';
 import { EntityAnalyticsHomeHeader } from './entity_analytics_home_header';
 import { usePinnedBarsHeight } from '../components/home/use_pinned_bars_height';
-import { GenerateAiBriefButton } from '../components/home/ai_brief/generate_ai_brief_button';
 import { useKibana } from '../../common/lib/kibana';
 import { getRiskLevel } from '../../../common/entity_analytics/risk_engine/risk_levels';
 import { useInvalidateEntityGrid } from '../components/home/entities_grid/hooks/use_invalidate_entity_grid';
@@ -614,7 +613,7 @@ const EntityAnalyticsNewHomePageContent: React.FC<{
   const resolvedSpaceId = spaceId ?? 'default';
   const {
     cards: signalCards,
-    tileEntityIds,
+    signalsEntityIds,
     isAnySignalCountPending,
   } = useNeedsAttentionSignals({
     page: 'all_entities',
@@ -639,10 +638,10 @@ const EntityAnalyticsNewHomePageContent: React.FC<{
     spaceId: resolvedSpaceId,
     searchExpression: tileSearchExpression,
     isReady: !isSearchOverridesPending && !isAnySignalCountPending,
-    tileEntityIds,
+    tileEntityIds: signalsEntityIds,
   });
 
-  const shownTileEntityIds = searchedTileEntityIds ?? tileEntityIds;
+  const shownTileEntityIds = searchedTileEntityIds ?? signalsEntityIds;
   const selectedEntityIds = activeTile ? shownTileEntityIds[activeTile] : EMPTY_ENTITY_IDS;
 
   const cappedTileEntityIds = useMemo(
@@ -970,14 +969,6 @@ const EntityAnalyticsNewHomePageContent: React.FC<{
                 </EuiTitle>
               </EuiFlexItem>
               {/* The buttons are taller than the heading; keep the row as tall as the heading. */}
-              <EuiFlexItem grow={false} css={headerActionCss}>
-                <GenerateAiBriefButton
-                  cards={shownSignalCards}
-                  timeRange={timeRange}
-                  entityFilters={entityFilters}
-                  focusTileId={activeTile ?? undefined}
-                />
-              </EuiFlexItem>
               <EuiFlexItem grow={false} css={headerActionCss}>
                 <HuntWithAiButton />
               </EuiFlexItem>

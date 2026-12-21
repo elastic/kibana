@@ -12,6 +12,8 @@ import { TestProviders } from '../../../../common/mock';
 import type { TimeRange } from '../../../../../common/entity_analytics/home/constants';
 import * as tileHooks from '../../home/needs_attention_tiles/hooks';
 import { useNeedsAttentionAccess } from '../../needs_attention/use_needs_attention_access';
+import { useNeedsAttentionSignals } from '../../needs_attention/use_needs_attention_signals';
+import { EMPTY_ENTITY_FILTERS } from '../../home/entities_grid/common';
 import { NeedsAttentionSection } from './needs_attention_section';
 
 const mockNavigate = jest.fn();
@@ -148,10 +150,39 @@ const mockSignals = (overrides: Partial<Signals> = {}) => {
   });
 };
 
+// The Overview page reads the signals once and hands them to the section.
+const SectionWithSignals = ({ timeRange }: { timeRange: TimeRange }) => {
+  const spaceId = mockUseSpaceId();
+  const { readAccess } = useNeedsAttentionAccess();
+  const { cards, signalsEntityIds } = useNeedsAttentionSignals({
+    page: 'overview',
+    spaceId: spaceId ?? 'default',
+    timeRange,
+    entityFilters: EMPTY_ENTITY_FILTERS,
+    readAccess,
+    skip: !spaceId,
+    withTrends: false,
+  });
+  const isWaitingForAccess =
+    !spaceId ||
+    readAccess.alerts === undefined ||
+    readAccess.anomalies === undefined ||
+    readAccess.risk === undefined;
+
+  return (
+    <NeedsAttentionSection
+      timeRange={timeRange}
+      cards={cards}
+      signalsEntityIds={signalsEntityIds}
+      isWaitingForAccess={isWaitingForAccess}
+    />
+  );
+};
+
 const renderSection = (timeRange: TimeRange = '24h') =>
   render(
     <TestProviders>
-      <NeedsAttentionSection timeRange={timeRange} />
+      <SectionWithSignals timeRange={timeRange} />
     </TestProviders>
   );
 

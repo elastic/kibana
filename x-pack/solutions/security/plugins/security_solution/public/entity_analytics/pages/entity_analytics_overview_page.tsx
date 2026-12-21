@@ -12,8 +12,13 @@ import { PageLoader } from '../../common/components/page_loader';
 import { SecuritySolutionPageWrapper } from '../../common/components/page_wrapper';
 import { SpyRoute } from '../../common/utils/route/spy_routes';
 import { useEntityStoreStatus } from '../components/entity_store/hooks/use_entity_store';
+import { useSpaceId } from '../../common/hooks/use_space_id';
 import { useEntityAnalyticsUrlState } from '../components/home/entities_grid';
+import { EMPTY_ENTITY_FILTERS } from '../components/home/entities_grid/common';
 import { NeedsAttentionSection } from '../components/overview/needs_attention_section/needs_attention_section';
+import { useOverviewAiBriefAction } from '../components/overview/ai_brief/use_overview_ai_brief_action';
+import { useNeedsAttentionAccess } from '../components/needs_attention/use_needs_attention_access';
+import { useNeedsAttentionSignals } from '../components/needs_attention/use_needs_attention_signals';
 import { EntityAnalyticsHomeHeader } from './entity_analytics_home_header';
 import { EntityStoreDisabledEmptyPrompt } from './entity_store_disabled_empty_prompt';
 import { OVERVIEW_PAGE_TITLE } from './translations';
@@ -22,6 +27,23 @@ export const EntityAnalyticsOverviewPage = React.memo(() => {
   const { euiTheme } = useEuiTheme();
   const { data: entityStoreStatus, isLoading } = useEntityStoreStatus();
   const { timeRange } = useEntityAnalyticsUrlState();
+  const spaceId = useSpaceId();
+  const { readAccess } = useNeedsAttentionAccess();
+  const { cards: needsAttentionCards, signalsEntityIds: needsAttentionSignalsEntityIds } = useNeedsAttentionSignals({
+    page: 'overview',
+    spaceId: spaceId ?? 'default',
+    timeRange,
+    entityFilters: EMPTY_ENTITY_FILTERS,
+    readAccess,
+    skip: !spaceId,
+    withTrends: false,
+  });
+  const needsAttentionIsWaitingForAccess =
+    !spaceId ||
+    readAccess.alerts === undefined ||
+    readAccess.anomalies === undefined ||
+    readAccess.risk === undefined;
+  const aiBriefAction = useOverviewAiBriefAction({ cards: needsAttentionCards, timeRange, isWaitingForAccess: needsAttentionIsWaitingForAccess });
 
   if (isLoading || entityStoreStatus?.status === 'installing') return <PageLoader />;
 
@@ -34,12 +56,17 @@ export const EntityAnalyticsOverviewPage = React.memo(() => {
         <EntityStoreDisabledEmptyPrompt title={OVERVIEW_PAGE_TITLE} />
       ) : (
         <>
-          <EntityAnalyticsHomeHeader title={OVERVIEW_PAGE_TITLE} />
+          <EntityAnalyticsHomeHeader title={OVERVIEW_PAGE_TITLE} primaryActionItem={aiBriefAction} />
           <SecuritySolutionPageWrapper>
             <EuiFlexGroup direction="column" gutterSize="m" css={{ padding: euiTheme.size.base }}>
               <EuiFlexItem grow={false}>
                 <EuiFlexGrid columns={2} gutterSize="m">
-                  <NeedsAttentionSection timeRange={timeRange} />
+                  <NeedsAttentionSection
+                    timeRange={timeRange}
+                    cards={needsAttentionCards}
+                    signalsEntityIds={needsAttentionSignalsEntityIds}
+                    isWaitingForAccess={needsAttentionIsWaitingForAccess}
+                  />
                 </EuiFlexGrid>
               </EuiFlexItem>
             </EuiFlexGroup>
