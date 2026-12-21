@@ -5,12 +5,7 @@
  * 2.0.
  */
 
-export {
-  readCoverageOutcome,
-  readCreationOutcome,
-  readGapStatus,
-  readReviewProposals,
-} from './results';
+export { readGapStatus, readReviewOutcome, readReviewProposals } from './results';
 export { coveredVerdict, rejectedDraftAnswer, uncopyableDraftAnswer } from './answers';
 export {
   COVERAGE_TEST_TIMEOUT_MS,

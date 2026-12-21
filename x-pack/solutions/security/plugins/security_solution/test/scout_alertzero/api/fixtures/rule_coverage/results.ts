@@ -46,23 +46,19 @@ export const listSpaceRules = async ({
   return response.body.data;
 };
 
-/** Why the review's rule creation proposed nothing: its skip reason, or its error. */
-export const readCreationOutcome = (
+/** What the review reports when it ends: why rule creation proposed nothing, and what it did with an installed rule. */
+export const readReviewOutcome = (
   review: WorkflowExecutionDto
-): { skipReason: string; error: string } => {
+): {
+  creationSkipReason: string;
+  creationError: string;
+  coverageConfirmed: boolean;
+  ruleEnabled: boolean;
+} => {
   const output = findStepOutputObject(review, 'emit_result');
   return {
-    skipReason: String(output?.creation_skip_reason ?? ''),
-    error: String(output?.creation_error ?? ''),
-  };
-};
-
-/** What the review reports for an installed rule: whether the coverage was confirmed, and whether it enabled the rule. */
-export const readCoverageOutcome = (
-  review: WorkflowExecutionDto
-): { coverageConfirmed: boolean; ruleEnabled: boolean } => {
-  const output = findStepOutputObject(review, 'emit_result');
-  return {
+    creationSkipReason: String(output?.creation_skip_reason ?? ''),
+    creationError: String(output?.creation_error ?? ''),
     coverageConfirmed: output?.coverage_confirmed === true,
     ruleEnabled: output?.rule_enabled === true,
   };

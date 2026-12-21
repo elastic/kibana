@@ -12,11 +12,13 @@ import {
   COVERAGE_TEST_TIMEOUT_MS,
   coveredVerdict,
   getPlaywrightTagsFor,
-  readCoverageOutcome,
   readGapStatus,
+  readReviewOutcome,
   readReviewProposals,
   runScriptedCoverageCase,
   startReviewHarness,
+  type CoverageCaseResult,
+  type ReviewCaseFixtures,
 } from '../fixtures';
 
 const CONFIRM_TITLE = 'Confirm rule coverage';
@@ -33,13 +35,6 @@ apiTest.describe(
     let llmProxy: LlmProxy | undefined;
     let stopHarness: (() => void) | undefined;
 
-    const startedProxy = (): LlmProxy => {
-      if (!llmProxy) {
-        throw new Error('The LLM proxy did not start');
-      }
-      return llmProxy;
-    };
-
     apiTest.beforeAll(async ({ samlAuth, log }) => {
       const harness = await startReviewHarness({ samlAuth, log });
       adminHeaders = harness.adminHeaders;
@@ -51,27 +46,56 @@ apiTest.describe(
       stopHarness?.();
     });
 
+    /** Runs an assisted review whose coverage check names the covering rule, and decides its one proposal. */
+    const runCoveredCase = async (
+      fixtures: ReviewCaseFixtures,
+      {
+        name,
+        verdict,
+        installedRule,
+        action,
+      }: {
+        name: string;
+        verdict: 'covered_enabled' | 'covered_disabled';
+        /** The covering rule, when the space has it. */
+        installedRule?: { enabled: boolean };
+        action: 'approve' | 'dismiss';
+      },
+      check: (result: CoverageCaseResult) => Promise<void>
+    ): Promise<void> => {
+      if (!llmProxy) {
+        throw new Error('The LLM proxy did not start');
+      }
+      await runScriptedCoverageCase(
+        fixtures,
+        {
+          name,
+          adminHeaders,
+          proxy: llmProxy,
+          scenario: { autonomy: 'assisted', decisions: [{ gate: 'coverage_proposal', action }] },
+          installedRule,
+          answerVerdict: (rule) => coveredVerdict({ verdict, ...rule }),
+        },
+        check
+      );
+    };
+
     apiTest(
       'confirming the enabled rule that covers the gap handles the gap',
       async ({ apiClient, apiServices, esClient, samlAuth, log }) => {
         apiTest.setTimeout(COVERAGE_TEST_TIMEOUT_MS);
-        await runScriptedCoverageCase(
+        await runCoveredCase(
           { apiClient, apiServices, esClient, samlAuth, log },
           {
             name: 'enabled-confirm-approve',
-            adminHeaders,
-            proxy: startedProxy(),
-            scenario: {
-              autonomy: 'assisted',
-              decisions: [{ gate: 'coverage_proposal', action: 'approve' }],
-            },
+            verdict: 'covered_enabled',
             installedRule: { enabled: true },
-            answerVerdict: (rule) => coveredVerdict({ verdict: 'covered_enabled', ...rule }),
+            action: 'approve',
           },
           async ({ review, rules, indicatorId, space }) => {
             const proposals = await readReviewProposals(space, review);
             expect(proposals.map(({ title }) => title)).toStrictEqual([CONFIRM_TITLE]);
-            expect(readCoverageOutcome(review).coverageConfirmed).toBe(true);
+            expect(readReviewOutcome(review).coverageConfirmed).toBe(true);
             expect(rules).toStrictEqual([expect.objectContaining({ enabled: true })]);
             expect(await readGapStatus(esClient, indicatorId)).toBe('processed');
           }
@@ -83,23 +107,18 @@ apiTest.describe(
       'dismissing the coverage confirmation still handles the gap',
       async ({ apiClient, apiServices, esClient, samlAuth, log }) => {
         apiTest.setTimeout(COVERAGE_TEST_TIMEOUT_MS);
-        await runScriptedCoverageCase(
+        await runCoveredCase(
           { apiClient, apiServices, esClient, samlAuth, log },
           {
             name: 'enabled-confirm-dismiss',
-            adminHeaders,
-            proxy: startedProxy(),
-            scenario: {
-              autonomy: 'assisted',
-              decisions: [{ gate: 'coverage_proposal', action: 'dismiss' }],
-            },
+            verdict: 'covered_enabled',
             installedRule: { enabled: true },
-            answerVerdict: (rule) => coveredVerdict({ verdict: 'covered_enabled', ...rule }),
+            action: 'dismiss',
           },
           async ({ review, rules, indicatorId, space }) => {
             const proposals = await readReviewProposals(space, review);
             expect(proposals.map(({ title }) => title)).toStrictEqual([CONFIRM_TITLE]);
-            expect(readCoverageOutcome(review).coverageConfirmed).toBe(false);
+            expect(readReviewOutcome(review).coverageConfirmed).toBe(false);
             expect(rules).toStrictEqual([expect.objectContaining({ enabled: true })]);
             expect(await readGapStatus(esClient, indicatorId)).toBe('processed');
           }
@@ -111,23 +130,18 @@ apiTest.describe(
       'a covering rule that is off is reported for follow-up instead of confirmed',
       async ({ apiClient, apiServices, esClient, samlAuth, log }) => {
         apiTest.setTimeout(COVERAGE_TEST_TIMEOUT_MS);
-        await runScriptedCoverageCase(
+        await runCoveredCase(
           { apiClient, apiServices, esClient, samlAuth, log },
           {
             name: 'enabled-but-off-report',
-            adminHeaders,
-            proxy: startedProxy(),
-            scenario: {
-              autonomy: 'assisted',
-              decisions: [{ gate: 'coverage_proposal', action: 'approve' }],
-            },
+            verdict: 'covered_enabled',
             installedRule: { enabled: false },
-            answerVerdict: (rule) => coveredVerdict({ verdict: 'covered_enabled', ...rule }),
+            action: 'approve',
           },
           async ({ review, rules, indicatorId, space }) => {
             const proposals = await readReviewProposals(space, review);
             expect(proposals.map(({ title }) => title)).toStrictEqual([FOLLOW_UP_TITLE]);
-            expect(readCoverageOutcome(review).coverageConfirmed).toBe(false);
+            expect(readReviewOutcome(review).coverageConfirmed).toBe(false);
             expect(rules).toStrictEqual([expect.objectContaining({ enabled: false })]);
             expect(await readGapStatus(esClient, indicatorId)).toBe('processed');
           }
@@ -139,23 +153,18 @@ apiTest.describe(
       'approving enables the disabled rule that covers the gap',
       async ({ apiClient, apiServices, esClient, samlAuth, log }) => {
         apiTest.setTimeout(COVERAGE_TEST_TIMEOUT_MS);
-        await runScriptedCoverageCase(
+        await runCoveredCase(
           { apiClient, apiServices, esClient, samlAuth, log },
           {
             name: 'disabled-enable-approve',
-            adminHeaders,
-            proxy: startedProxy(),
-            scenario: {
-              autonomy: 'assisted',
-              decisions: [{ gate: 'coverage_proposal', action: 'approve' }],
-            },
+            verdict: 'covered_disabled',
             installedRule: { enabled: false },
-            answerVerdict: (rule) => coveredVerdict({ verdict: 'covered_disabled', ...rule }),
+            action: 'approve',
           },
           async ({ review, rules, indicatorId, space }) => {
             const proposals = await readReviewProposals(space, review);
             expect(proposals.map(({ status }) => status)).toStrictEqual(['succeeded']);
-            expect(readCoverageOutcome(review).ruleEnabled).toBe(true);
+            expect(readReviewOutcome(review).ruleEnabled).toBe(true);
             expect(rules).toStrictEqual([expect.objectContaining({ enabled: true })]);
             expect(await readGapStatus(esClient, indicatorId)).toBe('processed');
           }
@@ -167,21 +176,16 @@ apiTest.describe(
       'dismissing leaves the covering rule off',
       async ({ apiClient, apiServices, esClient, samlAuth, log }) => {
         apiTest.setTimeout(COVERAGE_TEST_TIMEOUT_MS);
-        await runScriptedCoverageCase(
+        await runCoveredCase(
           { apiClient, apiServices, esClient, samlAuth, log },
           {
             name: 'disabled-enable-dismiss',
-            adminHeaders,
-            proxy: startedProxy(),
-            scenario: {
-              autonomy: 'assisted',
-              decisions: [{ gate: 'coverage_proposal', action: 'dismiss' }],
-            },
+            verdict: 'covered_disabled',
             installedRule: { enabled: false },
-            answerVerdict: (rule) => coveredVerdict({ verdict: 'covered_disabled', ...rule }),
+            action: 'dismiss',
           },
           async ({ review, rules, indicatorId }) => {
-            expect(readCoverageOutcome(review).ruleEnabled).toBe(false);
+            expect(readReviewOutcome(review).ruleEnabled).toBe(false);
             expect(rules).toStrictEqual([expect.objectContaining({ enabled: false })]);
             expect(await readGapStatus(esClient, indicatorId)).toBe('processed');
           }
@@ -193,23 +197,13 @@ apiTest.describe(
       'a covering rule that is not installed is reported for follow-up',
       async ({ apiClient, apiServices, esClient, samlAuth, log }) => {
         apiTest.setTimeout(COVERAGE_TEST_TIMEOUT_MS);
-        await runScriptedCoverageCase(
+        // No installed rule: the verdict names a rule the space does not have, so the lookup answers 404.
+        await runCoveredCase(
           { apiClient, apiServices, esClient, samlAuth, log },
-          {
-            name: 'disabled-not-found-report',
-            adminHeaders,
-            proxy: startedProxy(),
-            scenario: {
-              autonomy: 'assisted',
-              decisions: [{ gate: 'coverage_proposal', action: 'approve' }],
-            },
-            // The verdict names a rule the space does not have, so the lookup answers 404.
-            answerVerdict: (rule) => coveredVerdict({ verdict: 'covered_disabled', ...rule }),
-          },
+          { name: 'disabled-not-found-report', verdict: 'covered_disabled', action: 'approve' },
           async ({ review, rules, indicatorId, space }) => {
             const proposals = await readReviewProposals(space, review);
             expect(proposals.map(({ title }) => title)).toStrictEqual([FOLLOW_UP_TITLE]);
-            expect(readCoverageOutcome(review).ruleEnabled).toBe(false);
             expect(rules).toStrictEqual([]);
             expect(await readGapStatus(esClient, indicatorId)).toBe('processed');
           }

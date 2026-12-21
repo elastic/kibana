@@ -98,8 +98,7 @@ export {
 export {
   COVERAGE_TEST_TIMEOUT_MS,
   coveredVerdict,
-  readCoverageOutcome,
-  readCreationOutcome,
+  readReviewOutcome,
   readReviewProposals,
   readGapStatus,
   rejectedDraftAnswer,
