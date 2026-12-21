@@ -10,7 +10,7 @@
 import React, { useEffect } from 'react';
 import ReactDOM from 'react-dom';
 import { createRoot } from 'react-dom/client';
-import { act } from 'react-dom/test-utils';
+import { act } from '@testing-library/react';
 import type { RenderingService } from '@kbn/core-rendering-browser';
 import { mountReactRoot } from './mount_react_root';
 

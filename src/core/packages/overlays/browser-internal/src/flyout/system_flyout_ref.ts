@@ -44,6 +44,7 @@ export class SystemFlyoutRef implements OverlayRef {
       this._isClosed = true;
       if (this.root) {
         this.root.unmount();
+        this.root = null;
       } else {
         unmountComponentAtNode(this.container);
       }

@@ -10,8 +10,7 @@
 import React, { useEffect } from 'react';
 import ReactDOM from 'react-dom';
 import { createRoot } from 'react-dom/client';
-import { act } from 'react-dom/test-utils';
-import { fireEvent, within } from '@testing-library/react';
+import { act, fireEvent, within } from '@testing-library/react';
 import type { EuiFlyoutProps } from '@elastic/eui';
 import { analyticsServiceMock } from '@kbn/core-analytics-browser-mocks';
 import { i18nServiceMock } from '@kbn/core-i18n-browser-mocks';
@@ -269,7 +268,7 @@ describe('SystemFlyoutService with concurrentRoot: true', () => {
       });
 
       await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 0));
+        await ref.onClose;
       });
 
       expect(onClose).toHaveBeenCalledTimes(1);
