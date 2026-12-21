@@ -180,7 +180,7 @@ describe('TailBasedSamplingSettings', () => {
       // Nothing was saved before, so there is no version to send.
       const [, options] = mockCallApmApi.mock.calls[0] as unknown as [
         string,
-        { params: { body: Record<string, unknown> } }
+        { params: { body: Record<string, unknown> } },
       ];
       expect(options.params.body).not.toHaveProperty('version');
       expect(screen.queryByTestId('apmTailBasedSamplingBottomBar')).not.toBeInTheDocument();
@@ -196,9 +196,7 @@ describe('TailBasedSamplingSettings', () => {
       expect(screen.getByTestId('apmTailBasedSamplingStatusOn')).toBeInTheDocument();
       expect(screen.getAllByTestId('apmTailBasedSamplingPolicyRow')).toHaveLength(3);
       expect(screen.getByTestId('apmTailBasedSamplingSavedStatus')).toHaveTextContent('Applied');
-      expect(screen.getByTestId('apmTailBasedSamplingSavedStatus')).toHaveTextContent(
-        'by elastic'
-      );
+      expect(screen.getByTestId('apmTailBasedSamplingSavedStatus')).toHaveTextContent('by elastic');
       expect(getSwitch()).toBeChecked();
       expect(screen.queryByTestId('apmTailBasedSamplingEmptyState')).not.toBeInTheDocument();
     });
@@ -239,9 +237,7 @@ describe('TailBasedSamplingSettings', () => {
       fireEvent.click(getSwitch());
 
       await waitFor(() =>
-        expect(mockToasts.addDanger).toHaveBeenCalledWith(
-          expect.objectContaining({ text: 'boom' })
-        )
+        expect(mockToasts.addDanger).toHaveBeenCalledWith(expect.objectContaining({ text: 'boom' }))
       );
       expect(refetch).not.toHaveBeenCalled();
     });
