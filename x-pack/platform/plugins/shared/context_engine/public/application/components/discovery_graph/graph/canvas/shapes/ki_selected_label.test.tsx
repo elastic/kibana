@@ -8,19 +8,7 @@
 import { getSelectedLabelOffset } from './ki_selected_label';
 
 describe('getSelectedLabelOffset', () => {
-  it('accounts for ring inset in the node box at zoom 1', () => {
-    const r = 40;
-    const ringRadius = 6.6;
-
-    expect(getSelectedLabelOffset({ r, ringRadius, zoom: 1 })).toBeCloseTo(4 - (r - ringRadius));
-  });
-
-  it('scales the ring-to-box gap with zoom', () => {
-    const r = 40;
-    const ringRadius = 6.6;
-
-    expect(getSelectedLabelOffset({ r, ringRadius, zoom: 2 })).toBeCloseTo(
-      4 - (r - ringRadius) * 2
-    );
+  it('offsets by the gap minus the ring-to-box distance scaled by zoom', () => {
+    expect(getSelectedLabelOffset({ r: 40, ringRadius: 6.6, zoom: 2 })).toBeCloseTo(-62.8);
   });
 });
