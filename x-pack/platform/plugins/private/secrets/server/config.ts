@@ -33,8 +33,8 @@ const providersConfigSchema = schema.object(
       /** How the certificate of the proxy is verified. */
       proxyVerificationMode: verificationModeSchema,
     }),
-    responseTimeout: schema.duration({ defaultValue: '60s' }),
-    maxResponseContentLength: schema.byteSize({ defaultValue: '1mb' }),
+    responseTimeout: schema.duration({ min: '1ms', defaultValue: '60s' }),
+    maxResponseContentLength: schema.byteSize({ min: '1b', defaultValue: '1mb' }),
   },
   {
     validate: ({ proxyBypassHosts, proxyOnlyHosts }) =>

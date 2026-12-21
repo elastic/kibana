@@ -18,6 +18,10 @@ export interface SecretProviderNetworkSettings {
   readonly maxResponseContentLengthInBytes: number;
 }
 
+// `URL#hostname` is always lowercased, so host lists are lowercased to match it.
+const toHostSet = (hosts: readonly string[] | undefined): Set<string> | undefined =>
+  hosts && new Set(hosts.map((host) => host.toLowerCase()));
+
 const getProxySettings = ({
   proxyUrl,
   proxyHeaders,
@@ -32,8 +36,8 @@ const getProxySettings = ({
   return {
     proxyUrl,
     proxyHeaders,
-    proxyBypassHosts: proxyBypassHosts && new Set(proxyBypassHosts),
-    proxyOnlyHosts: proxyOnlyHosts && new Set(proxyOnlyHosts),
+    proxyBypassHosts: toHostSet(proxyBypassHosts),
+    proxyOnlyHosts: toHostSet(proxyOnlyHosts),
     proxySSLSettings: getSSLSettingsFromConfig(proxyVerificationMode),
   };
 };

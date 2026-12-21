@@ -26,7 +26,7 @@ describe('xpack.secrets.providers', () => {
       settingsOf({
         proxyUrl: 'https://proxy.example:3128',
         proxyHeaders: { 'Proxy-Authorization': 'Basic abc' },
-        proxyBypassHosts: ['sts.eu-west-1.amazonaws.com'],
+        proxyBypassHosts: ['STS.EU-WEST-1.AMAZONAWS.COM'],
         ssl: { verificationMode: 'certificate', proxyVerificationMode: 'none' },
         responseTimeout: '5s',
         maxResponseContentLength: '2kb',
@@ -47,7 +47,7 @@ describe('xpack.secrets.providers', () => {
 
   it('keeps the hosts that are the only ones to go through the proxy', () => {
     expect(
-      settingsOf({ proxyUrl: 'http://proxy.example', proxyOnlyHosts: ['a.example'] }).proxySettings
+      settingsOf({ proxyUrl: 'http://proxy.example', proxyOnlyHosts: ['A.Example'] }).proxySettings
     ).toMatchObject({ proxyBypassHosts: undefined, proxyOnlyHosts: new Set(['a.example']) });
   });
 
@@ -62,6 +62,12 @@ describe('xpack.secrets.providers', () => {
         proxyOnlyHosts: ['b.example'],
       },
       /proxyBypassHosts and proxyOnlyHosts cannot be used at the same time/,
+    ],
+    ['a zero response timeout', { responseTimeout: '0s' }, /responseTimeout/],
+    [
+      'a zero max response content length',
+      { maxResponseContentLength: '0b' },
+      /maxResponseContentLength/,
     ],
   ])('refuses %s', (_, providers, message) => {
     expect(() => settingsOf(providers)).toThrow(message);

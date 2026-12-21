@@ -50,7 +50,10 @@ const PROVIDER_CONFIG_VALUE_MAX_LENGTH = 2048;
 // As for secrets, the schemas of secret providers only bound the input. The secret providers
 // client checks the rules, and the rules of the provider type check `config` and `credentials`.
 const providerIdSchema = schema.boundedString({ maxLength: SECRET_PROVIDER_ID_MAX_LENGTH });
-const providerNameSchema = schema.boundedString({ maxLength: SECRET_PROVIDER_NAME_MAX_LENGTH });
+const providerNameSchema = schema.displayName({
+  minLength: 0,
+  maxLength: SECRET_PROVIDER_NAME_MAX_LENGTH,
+});
 // Lists the provider types a request may name. A new type is added here.
 const providerTypeSchema = schema.oneOf([schema.literal(AWS_SSM_PROVIDER_TYPE)]);
 const providerConfigSchema = schema.recordOf(

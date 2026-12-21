@@ -107,12 +107,24 @@ describe('awsSsmProviderDefinition', () => {
       };
     };
 
-    const accepted: AxiosAdapter = async (config) => ({
-      data: { GetCallerIdentityResponse: {} },
-      status: 200,
-      statusText: 'OK',
-      headers: {},
-      config,
+    const acceptedWith =
+      (data: unknown): AxiosAdapter =>
+      async (config) => ({
+        data,
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        config,
+      });
+
+    const accepted = acceptedWith({
+      GetCallerIdentityResponse: {
+        GetCallerIdentityResult: {
+          Account: '123456789012',
+          Arn: 'arn:aws:iam::123456789012:user/kibana',
+          UserId: 'AIDAEXAMPLE',
+        },
+      },
     });
 
     const refusedWith =
@@ -144,6 +156,28 @@ describe('awsSsmProviderDefinition', () => {
         expect.stringContaining('/eu-west-1/sts/aws4_request')
       );
       expect(JSON.stringify(headers)).not.toContain(SECRET_ACCESS_KEY);
+    });
+
+    it('fails when an HTTP 200 answer is not a GetCallerIdentity response', async () => {
+      const unexpectedBodies: readonly unknown[] = [
+        '<html>Login required</html>',
+        {},
+        { GetCallerIdentityResponse: {} },
+        {
+          GetCallerIdentityResponse: {
+            GetCallerIdentityResult: { Account: '', Arn: 'arn', UserId: 'id' },
+          },
+        },
+      ];
+
+      for (const data of unexpectedBodies) {
+        const { run } = setup(acceptedWith(data));
+        await expect(run()).rejects.toThrow(
+          new SecretProviderRequestError(
+            'AWS returned an unexpected response when asked to check the access key'
+          )
+        );
+      }
     });
 
     it('fails with the reason AWS gives when it refuses the access key', async () => {
