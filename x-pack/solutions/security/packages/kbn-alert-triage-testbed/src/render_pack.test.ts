@@ -178,6 +178,8 @@ describe('packNameOf', () => {
   });
 
   it('rejects a typo instead of rendering the main pack, which would reset its streams', () => {
-    expect(() => packNameOf('noveltY')).toThrow('--pack must be one of main, novelty, got "noveltY"');
+    expect(() => packNameOf('noveltY')).toThrow(
+      '--pack must be one of main, novelty, got "noveltY"'
+    );
   });
 });
