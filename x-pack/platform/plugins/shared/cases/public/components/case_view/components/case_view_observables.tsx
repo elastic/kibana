@@ -4,9 +4,10 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
-import React, { useCallback, useMemo } from 'react';
-import type { CaseUI, ObservableUI } from '../../../../common/ui/types';
+import React, { useCallback } from 'react';
+import type { CaseUI } from '../../../../common/ui/types';
 import { ObservablesTable } from '../../observables/observables_table';
+import type { ObservablesList } from '../../observables/use_observables_list';
 import type { OnUpdateFields } from '../types';
 import { OBSERVABLES_TAB } from '../../user_actions/translations';
 import { AttachmentAccordion } from './attachment_accordion';
@@ -15,9 +16,9 @@ export const OBSERVABLES_FILTER_ID = 'observables';
 
 interface CaseViewObservablesProps {
   caseData: CaseUI;
-  observables: ObservableUI[];
+  /** The case's observables a page at a time, filtered by the search. */
+  list: ObservablesList;
   searchTerm?: string;
-  isLoading: boolean;
   onUpdateField: (args: OnUpdateFields) => void;
   isOpen?: boolean;
   onToggle?: (isOpen: boolean) => void;
@@ -25,18 +26,12 @@ interface CaseViewObservablesProps {
 
 export const CaseViewObservables = ({
   caseData,
-  observables,
+  list,
   searchTerm,
-  isLoading,
   onUpdateField,
   isOpen,
   onToggle,
 }: CaseViewObservablesProps) => {
-  const caseDataWithFilteredObservables: CaseUI = useMemo(
-    () => ({ ...caseData, observables }),
-    [caseData, observables]
-  );
-
   const onExtractObservablesChanged = useCallback(
     (isOn: boolean) => {
       onUpdateField({
@@ -47,21 +42,23 @@ export const CaseViewObservables = ({
     [caseData.settings, onUpdateField]
   );
 
-  if (searchTerm && observables.length === 0) {
-    return null;
-  }
+  // While searching or filtering, the count is the matches, as for the other attachments.
+  const isFiltered = Boolean(searchTerm) || list.selectedTypeKeys.length > 0;
+  const count = isFiltered
+    ? list.total
+    : (caseData.totalObservables ?? caseData.observables.length);
 
   return (
     <AttachmentAccordion
       id="observables"
       title={OBSERVABLES_TAB}
-      count={observables.length}
+      count={count}
       isOpen={isOpen}
       onToggle={onToggle}
     >
       <ObservablesTable
-        caseData={caseDataWithFilteredObservables}
-        isLoading={isLoading}
+        caseData={caseData}
+        list={list}
         onExtractObservablesChanged={onExtractObservablesChanged}
       />
     </AttachmentAccordion>

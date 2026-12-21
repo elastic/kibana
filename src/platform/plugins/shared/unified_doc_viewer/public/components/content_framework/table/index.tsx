@@ -8,7 +8,7 @@
  */
 
 import React, { useCallback, useMemo, useState, type ReactNode } from 'react';
-import type { DocViewRenderProps } from '@kbn/unified-doc-viewer/src/services/types';
+import type { DocViewRenderProps } from '@kbn/unified-doc-viewer/types';
 import { EuiText, useEuiTheme, useResizeObserver } from '@elastic/eui';
 import { getFormattedFields } from '@kbn/discover-utils/src/utils/get_formatted_fields';
 import { getFlattenedFields } from '@kbn/discover-utils/src/utils/get_flattened_fields';

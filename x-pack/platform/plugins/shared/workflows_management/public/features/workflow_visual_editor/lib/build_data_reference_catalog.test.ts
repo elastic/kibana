@@ -8,6 +8,8 @@
 import { createWorkflowLiquidEngine } from '@kbn/workflows';
 import type { ConnectorContractUnion, WorkflowYaml } from '@kbn/workflows';
 import { WorkflowGraph } from '@kbn/workflows/graph';
+import { SEARCH_CONTRACT } from '@kbn/workflows/spec/elasticsearch/overrides/elasticsearch.search';
+import { GET_CASE_CONTRACT } from '@kbn/workflows/spec/kibana/generated/kibana.get_case.gen';
 import type { WorkflowContextRegistry } from '@kbn/workflows-yaml';
 import { z } from '@kbn/zod/v4';
 import type { DataReferenceItem } from './build_data_reference_catalog';
@@ -294,6 +296,81 @@ describe('buildDataReferenceCatalog', () => {
     expect(isDataReferenceDraggable(workflow!)).toBe(false);
     const workflowId = workflow?.children?.find((c) => c.path === 'workflow.id');
     expect(isDataReferenceDraggable(workflowId!)).toBe(true);
+  });
+
+  it('preserves execution.effectiveIdentity service-account fields in the Workflow context group', () => {
+    const catalog = buildDataReferenceCatalog({
+      registry: emptyRegistry,
+      definition,
+      currentStepName: 'second',
+      connectors: [],
+    });
+    const context = catalog.groups.find((g) => g.id === 'context');
+    const execution = context?.items.find((i) => i.path === 'execution');
+    const effectiveIdentity = execution?.children?.find(
+      (i) => i.path === 'execution.effectiveIdentity'
+    );
+
+    expect(effectiveIdentity?.drillable).toBe(true);
+    const leafPaths = flattenDataReferenceLeaves(effectiveIdentity?.children ?? []).map(
+      (item) => item.path
+    );
+    expect(leafPaths).toEqual(
+      expect.arrayContaining([
+        'execution.effectiveIdentity.type',
+        'execution.effectiveIdentity.id',
+        'execution.effectiveIdentity.inheritedFrom.workloadId',
+      ])
+    );
+    expect(leafPaths.filter((path) => path === 'execution.effectiveIdentity.type')).toHaveLength(1);
+  });
+
+  it('keeps non-discriminated union outputs insertable for kibana.getCase and elasticsearch.search', () => {
+    const connectorWorkflow = {
+      name: 'Connector unions',
+      triggers: [{ type: 'manual' }],
+      steps: [
+        { name: 'get_case', type: 'kibana.getCase', with: { caseId: 'case-1' } },
+        { name: 'search', type: 'elasticsearch.search', with: { index: 'logs-*' } },
+        { name: 'after', type: 'console', with: { message: 'done' } },
+      ],
+    } as unknown as WorkflowYaml;
+
+    const catalog = buildDataReferenceCatalog({
+      registry: emptyRegistry,
+      definition: connectorWorkflow,
+      currentStepName: 'after',
+      connectors: [
+        GET_CASE_CONTRACT as unknown as ConnectorContractUnion,
+        SEARCH_CONTRACT as unknown as ConnectorContractUnion,
+      ],
+    });
+    const stepsGroup = catalog.groups.find((g) => g.id === 'steps');
+    const getCaseStep = stepsGroup?.items.find((i) => i.path === 'steps.get_case.output');
+    const searchStep = stepsGroup?.items.find((i) => i.path === 'steps.search.output');
+
+    const getCaseLeaves = flattenDataReferenceLeaves(getCaseStep?.children ?? []);
+    const assignees = getCaseLeaves.find((item) => item.path === 'steps.get_case.output.assignees');
+    expect(assignees).toBeDefined();
+    expect(isDataReferenceInsertable(assignees!)).toBe(true);
+    expect(
+      getCaseLeaves.find((item) => item.path === 'steps.get_case.output.assignees.uid')
+    ).toBeUndefined();
+    expect(
+      liquid.parseAndRenderSync(`{{ ${assignees!.path} | json }}`, {
+        steps: { get_case: { output: { assignees: [{ uid: 'u_alice' }] } } },
+      })
+    ).toBe('[{"uid":"u_alice"}]');
+
+    const searchLeaves = flattenDataReferenceLeaves(searchStep?.children ?? []);
+    const hitsTotal = searchLeaves.find((item) => item.path === 'steps.search.output.hits.total');
+    expect(hitsTotal).toBeDefined();
+    expect(isDataReferenceInsertable(hitsTotal!)).toBe(true);
+    expect(
+      liquid.parseAndRenderSync(`{{ ${hitsTotal!.path} }}`, {
+        steps: { search: { output: { hits: { total: 3 } } } },
+      })
+    ).toBe('3');
   });
 
   it('writes a const key that is not a plain identifier as a bracket path Liquid can resolve', () => {
@@ -721,9 +798,9 @@ describe('buildDataReferenceCatalog keys that contain a dot', () => {
   });
 });
 
-describe('buildDataReferenceCatalog page trigger', () => {
-  const pageTrigger = {
-    type: 'page',
+describe('buildDataReferenceCatalog form trigger', () => {
+  const formTrigger = {
+    type: 'form',
     id: 'default',
     title: 'Report an incident',
     inputs: {
@@ -734,7 +811,7 @@ describe('buildDataReferenceCatalog page trigger', () => {
   const catalogFor = (triggers: unknown[]) => {
     const definition = {
       version: '1',
-      name: 'Page workflow',
+      name: 'Form workflow',
       enabled: true,
       triggers,
       steps: [{ name: 'log', type: 'console', with: { message: 'x' } }],
@@ -754,32 +831,32 @@ describe('buildDataReferenceCatalog page trigger', () => {
       })
       .map((item) => item.path);
 
-  it('offers the submitted fields under page.inputs, apart from inputs', () => {
-    const paths = pathsOf(catalogFor([pageTrigger]));
+  it('offers the submitted fields under form.inputs, apart from inputs', () => {
+    const paths = pathsOf(catalogFor([formTrigger]));
 
-    expect(paths).toEqual(expect.arrayContaining(['page.inputs.summary', 'page.inputs.severity']));
+    expect(paths).toEqual(expect.arrayContaining(['form.inputs.summary', 'form.inputs.severity']));
     expect(paths).not.toContain('inputs.summary');
     expect(
-      liquid.parseAndRenderSync('{{ page.inputs.summary }}', {
-        page: { inputs: { summary: 'db down' } },
+      liquid.parseAndRenderSync('{{ form.inputs.summary }}', {
+        form: { inputs: { summary: 'db down' } },
       })
     ).toBe('db down');
   });
 
-  it('offers them under the page trigger when there are several triggers', () => {
-    const catalog = catalogFor([{ type: 'manual' }, pageTrigger]);
-    const page = catalog.groups
+  it('offers them under the form trigger when there are several triggers', () => {
+    const catalog = catalogFor([{ type: 'manual' }, formTrigger]);
+    const form = catalog.groups
       .find((group) => group.id === 'triggers')
-      ?.items.find((item) => item.label === 'Page');
+      ?.items.find((item) => item.label === 'Form');
 
     expect(
       pathsOf({ ...catalog, groups: catalog.groups.filter((g) => g.id === 'triggers') })
-    ).toContain('page.inputs.summary');
-    expect(page?.isEntity).toBe(true);
+    ).toContain('form.inputs.summary');
+    expect(form?.isEntity).toBe(true);
   });
 
-  it('offers no page rows for a workflow without a page trigger', () => {
-    expect(pathsOf(catalogFor([{ type: 'manual' }])).some((path) => path.startsWith('page'))).toBe(
+  it('offers no form rows for a workflow without a form trigger', () => {
+    expect(pathsOf(catalogFor([{ type: 'manual' }])).some((path) => path.startsWith('form'))).toBe(
       false
     );
   });

@@ -5,9 +5,11 @@
  * 2.0.
  */
 
+import { useStoreApi, type Viewport } from '@xyflow/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CAMERA_DURATION_MS } from '../constants';
 import { useDiscoveryCamera } from '../graph/canvas/use_camera';
+import { computeReveal } from '../graph/focus/compute_reveal';
 import { isZoomingOut } from '../graph/focus/focus';
 import type { DiscoveryFocus, DiscoveryLayout } from '../types';
 
@@ -16,12 +18,15 @@ interface UseDiscoveryFocusResult {
   goToFocus: (next: DiscoveryFocus) => void;
   /** Zooms out one level. */
   focusUp: () => void;
+  /** Updates the focus from the live camera viewport, without moving the camera. */
+  revealFromViewport: (viewport: Viewport) => void;
 }
 
 export const useDiscoveryFocus = (layout: DiscoveryLayout): UseDiscoveryFocusResult => {
   const [focus, setFocus] = useState<DiscoveryFocus>();
   const { flyToFocus } = useDiscoveryCamera();
-  // Where the user last sent the camera. `focus` lags behind it while zooming out.
+  const store = useStoreApi();
+  // Where the camera is headed or was last revealed. `focus` lags behind it while zooming out.
   const destinationRef = useRef<DiscoveryFocus>();
   const zoomOutTimeoutRef = useRef<number>();
 
@@ -62,5 +67,24 @@ export const useDiscoveryFocus = (layout: DiscoveryLayout): UseDiscoveryFocusRes
     goToFocus(layout.byId.get(destination)?.parentId);
   }, [goToFocus, layout]);
 
-  return { focus, goToFocus, focusUp };
+  const revealFromViewport = useCallback(
+    (viewport: Viewport) => {
+      // Pane size in px, read from the store so the callback stays stable across resizes.
+      const { width, height } = store.getState();
+      // Use the destination, not `focus`: `focus` lags behind it while a zoom-out is pending.
+      const current = destinationRef.current;
+      const next = computeReveal({ layout, focus: current, viewport, width, height });
+      if (next === current) {
+        return;
+      }
+      // The user took over, so a pending delayed zoom-out is stale. The camera is already
+      // where they put it, so only the focus changes (no flight).
+      window.clearTimeout(zoomOutTimeoutRef.current);
+      destinationRef.current = next;
+      setFocus(next);
+    },
+    [layout, store]
+  );
+
+  return { focus, goToFocus, focusUp, revealFromViewport };
 };

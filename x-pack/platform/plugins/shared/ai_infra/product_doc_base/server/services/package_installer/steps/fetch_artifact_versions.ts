@@ -47,21 +47,24 @@ export const fetchArtifactVersions = async ({
   artifactRepositoryUrl,
   artifactRepositoryProxyUrl,
   inferenceId,
+  signal,
 }: {
   artifactRepositoryUrl: string;
   artifactRepositoryProxyUrl?: string;
   inferenceId: string;
+  signal?: AbortSignal;
 }): Promise<ArtifactRepositoryVersions> => {
+  signal?.throwIfAborted();
   const parsedUrl = new URL(artifactRepositoryUrl);
 
   let xml: string;
   if (parsedUrl.protocol === 'file:') {
-    const file = await fetchLocalFile(parsedUrl);
+    const file = await fetchLocalFile(parsedUrl, signal);
     xml = file.toString();
   } else {
     const fetchUrl = `${artifactRepositoryUrl}?max-keys=1000`;
     const fetchOptions = getFetchOptions(fetchUrl, artifactRepositoryProxyUrl);
-    const res = await fetch(fetchUrl, fetchOptions as RequestInit);
+    const res = await fetch(fetchUrl, { ...fetchOptions, signal } as RequestInit);
     xml = await res.text();
   }
 
@@ -136,12 +139,12 @@ export const fetchLocalRepositoryVersion = async ({
   return lastModified.length > 0 ? lastModified.sort().reverse()[0] : undefined;
 };
 
-function fetchLocalFile(parsedUrl: URL): Promise<Buffer> {
+function fetchLocalFile(parsedUrl: URL, signal?: AbortSignal): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const normalizedPath = resolveLocalArtifactsPath(parsedUrl);
     const xmlFilePath = Path.join(normalizedPath, 'index.xml');
 
-    fs.readFile(xmlFilePath, (err, data) => {
+    fs.readFile(xmlFilePath, { signal }, (err, data) => {
       if (err) {
         reject(err);
       } else {

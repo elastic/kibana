@@ -300,7 +300,7 @@ const FieldStatsComponent: React.FC<FieldStatsProps> = ({
   let title = <></>;
 
   function combineWithTitleAndFooter(el: React.ReactElement) {
-    const countsElement = getCountsElement(state, services, isEsqlQuery, dataTestSubject);
+    const countsElement = getCountsElement(state, services, dataTestSubject);
 
     return (
       <>
@@ -322,7 +322,7 @@ const FieldStatsComponent: React.FC<FieldStatsProps> = ({
     );
   }
 
-  if (!canProvideStatsForField(field, isEsqlQuery)) {
+  if (isEsqlQuery || !canProvideStatsForField(field)) {
     const messageNoAnalysis = (
       <FieldSummaryMessage
         message={i18n.translate('unifiedFieldList.fieldStats.notAvailableForThisFieldDescription', {
@@ -339,7 +339,7 @@ const FieldStatsComponent: React.FC<FieldStatsProps> = ({
       : messageNoAnalysis;
   }
 
-  if (canProvideNumberSummaryForField(field, isEsqlQuery) && isNumberSummaryValid(numberSummary)) {
+  if (canProvideNumberSummaryForField(field) && isNumberSummaryValid(numberSummary)) {
     title = (
       <EuiTitle size="xxxs">
         <h6>
@@ -568,14 +568,13 @@ const FieldStatsComponent: React.FC<FieldStatsProps> = ({
 function getCountsElement(
   state: FieldStatsState,
   services: FieldStatsServices,
-  isEsqlQuery: boolean,
   dataTestSubject: string
 ): JSX.Element {
   const dataTestSubjDocsCount = 'unifiedFieldStats-statsFooter-docsCount';
   const { fieldFormats } = services;
   const { totalDocuments, sampledDocuments } = state;
 
-  if (!totalDocuments || isEsqlQuery) {
+  if (!totalDocuments) {
     return <></>;
   }
 

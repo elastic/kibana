@@ -9,6 +9,7 @@ import type { Locator, ScoutPage } from '@kbn/scout-security';
 import { euiSelectors } from '@kbn/scout-security';
 import { expect } from '@kbn/scout-security/ui';
 import type { ConditionEntryField } from '@kbn/securitysolution-utils';
+import { TrustedDeviceConditionEntryField } from '@kbn/securitysolution-utils';
 import { TRUSTED_APP_HASH } from '../artifact_tabs_test_data';
 
 export type PolicyArtifactKind =
@@ -50,6 +51,12 @@ const ARTIFACT_FORM_IDENTITY_FIELDS: Record<
 };
 
 const TRUSTED_APPS_CONDITION_PREFIX = 'trustedApps-form-conditionsBuilder-group1';
+
+/** Option labels of the trusted devices OS combo box. */
+export type TrustedDevicesOsLabel = 'Windows and Mac' | 'Windows' | 'Mac';
+
+/** Option values of the trusted devices operator select. */
+export type TrustedDevicesOperator = 'is' | 'match';
 
 export type BlocklistOperator = 'is' | 'is one of' | 'Match';
 
@@ -477,13 +484,54 @@ export class PolicyArtifactsPage {
       name,
       'This is the trusted device description'
     );
-    // OS is an EuiComboBox; field is an EuiSuperSelect. Both render options in
-    // a body portal, so page-wide `getByRole('option')` can hit the wrong list.
-    await this.fillComboBox('trustedDevices-form-osSelectField', 'Windows and Mac');
+    await this.selectTrustedDevicesOs('Windows and Mac');
+    await this.selectTrustedDevicesConditionField(0, TrustedDeviceConditionEntryField.HOST);
+    await this.typeTrustedDevicesConditionValue(0, 'test-host');
+  }
+
+  /**
+   * Selects the OS by its exact label (`Windows` is a prefix of `Windows and
+   * Mac`). Selecting the option that is already selected changes nothing.
+   */
+  async selectTrustedDevicesOs(os: TrustedDevicesOsLabel) {
+    await this.fillComboBox('trustedDevices-form-osSelectField', os);
+  }
+
+  /** The Username field is only offered once a Windows-only OS is selected. */
+  async selectTrustedDevicesConditionField(entry: number, field: TrustedDeviceConditionEntryField) {
     await this.page.components
-      .superSelect('trustedDevices-form-entry0fieldSelect')
-      .selectOptionByLabel('Host');
-    await this.fillComboBox('trustedDevices-form-entry0valueField', 'test-host', true);
+      .superSelect(`trustedDevices-form-entry${entry}fieldSelect`)
+      .selectOptionByValue(field);
+  }
+
+  async selectTrustedDevicesOperator(entry: number, operator: TrustedDevicesOperator) {
+    await this.page.components
+      .superSelect(`trustedDevices-form-entry${entry}operatorSelect`)
+      .selectOptionByValue(operator);
+  }
+
+  trustedDevicesConditionValueInput(entry: number): Locator {
+    return this.page.testSubj
+      .locator(`trustedDevices-form-entry${entry}valueField`)
+      .getByRole('combobox');
+  }
+
+  /** Types a value with real key presses and commits it as a custom option with Enter. */
+  async typeTrustedDevicesConditionValue(entry: number, value: string) {
+    const input = this.trustedDevicesConditionValueInput(entry);
+    await input.click();
+    await input.pressSequentially(value);
+    await input.press('Enter');
+  }
+
+  /**
+   * Empties the value with select-all and Backspace, as a user does: the
+   * combo box renders without a clear button.
+   */
+  async clearTrustedDevicesConditionValue(entry: number) {
+    const input = this.trustedDevicesConditionValueInput(entry);
+    await input.press('ControlOrMeta+A');
+    await input.press('Backspace');
   }
 
   private async fillEndpointExceptionsForm(name = 'Endpoint exception name') {

@@ -65,12 +65,6 @@ const createTestState = () => ({
       },
     },
   },
-  dynamic_tool_ids: [
-    'security.security_labs_search',
-    'platform.core.cases',
-    'security.alert-analysis.get-related-alerts',
-    'security.alerts',
-  ],
 });
 
 const requestingUser: CurrentUser = { id: 'user_id', username: 'user_name', isAdmin: false };

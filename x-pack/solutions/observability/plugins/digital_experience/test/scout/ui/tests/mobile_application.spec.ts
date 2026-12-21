@@ -369,6 +369,18 @@ test.describe('Digital Experience mobile applications', { tag: DIGITAL_EXPERIENC
       ).toContainText('10');
     });
 
+    await test.step('lists the traces by request host, none with backend spans', async () => {
+      const coverage = page.getByTestId('digitalExperienceMobileHostCoverage');
+
+      await expect(coverage).toContainText('Traces with backend spans, by request host');
+      const hostRow = coverage.getByRole('row').filter({ hasText: MOBILE_NETWORK_HOST });
+      await expect(hostRow).toHaveCount(1);
+      await expect(hostRow).toContainText('0%');
+      // An app's host without backend spans says what to check, for an app.
+      await expect(coverage).toContainText('Check that the app sends the trace context');
+      await expect(coverage).not.toContainText('CORS');
+    });
+
     await test.step("narrows the endpoints by the Network tab's own KQL query", async () => {
       const { orders, search } = MOBILE_NETWORK_EXPECTED;
       const rows = digitalExperience.mobileNetworkEndpoints.getByRole('row');
@@ -407,6 +419,30 @@ test.describe('Digital Experience mobile applications', { tag: DIGITAL_EXPERIENC
         .getByTestId('digitalExperienceMobileNetworkEndpointPath');
       await expect(path).toBeVisible();
       expect((await path.boundingBox())?.width ?? 0).toBeGreaterThan(0);
+    });
+
+    await test.step('folds the failure classes into a breakdown on a phone, within the screen', async () => {
+      const { orders } = MOBILE_NETWORK_EXPECTED;
+      const card = digitalExperience.mobileNetworkEndpoints
+        .getByRole('row')
+        .filter({ hasText: orders.endpoint });
+
+      await expect(card.getByTestId('digitalExperienceMobileNetworkClientErrors')).toHaveCount(0);
+      const breakdown = card.getByTestId('digitalExperienceMobileNetworkFailureBreakdown');
+      const toggle = breakdown.getByRole('button', { name: 'Failure breakdown' });
+      await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+
+      await toggle.click();
+
+      await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+      const failed = orders.clientErrors + orders.serverErrors + orders.networkFailures;
+      await expect(breakdown).toContainText(
+        `${failed} of ${orders.withOutcome} requests with a known outcome failed`
+      );
+      // The sentence wraps, so the card doesn't widen past the screen.
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        390
+      );
     });
   });
 

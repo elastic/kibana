@@ -1,5 +1,5 @@
 {
-  "sha1": "3fb748dce18e266b1f9dbd703f7f5c8c1e02590e",
+  "sha1": "2027f81e497e4c8d540dbfe028e9d20b14694d72",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -252,7 +252,7 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/core/ui/parallel_tests/discover_session_dashboard_editing.spec.ts",
-        "line": 63,
+        "line": 60,
         "column": 15
       }
     },
@@ -344,7 +344,7 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/core/ui/parallel_tests/discover_session_dashboard_linked_editing.spec.ts",
-        "line": 53,
+        "line": 50,
         "column": 36
       }
     },

@@ -13,6 +13,13 @@ import type { VitalRatings } from './applications';
 export const MEASURE_UNITS = ['count', 'ms', 'score', 'rate', 'ratio'] as const;
 export type MeasureUnit = (typeof MEASURE_UNITS)[number];
 
+/** The change units a scorecard measure uses; the scorecard has no score-unit change such as Apdex's. */
+export const SCORECARD_CHANGE_UNITS = [
+  'relative',
+  'percentagePoints',
+] as const satisfies readonly ChangeUnit[];
+export type ScorecardChangeUnit = (typeof SCORECARD_CHANGE_UNITS)[number];
+
 /** `neutral` is a change that is neither better nor worse, such as traffic; `unknown` lacks a value. */
 export const SCORECARD_VERDICTS = ['better', 'worse', 'unchanged', 'neutral', 'unknown'] as const;
 export type ScorecardVerdict = (typeof SCORECARD_VERDICTS)[number];
@@ -29,7 +36,7 @@ export interface ScorecardMeasure {
    * zero.
    */
   change: number | null;
-  changeUnit: ChangeUnit;
+  changeUnit: ScorecardChangeUnit;
   /** Better, worse or unchanged by the same cutoffs as the Overview's KPIs. */
   direction: ScorecardVerdict;
   /**

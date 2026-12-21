@@ -88,7 +88,7 @@ export function ChatMessageText({
   const stepsFromPreviousTurns = useStepsFromSavedTurns();
   const { isEmbeddedContext: isSidebar } = useConversationContext();
   const {
-    services: { http, application, uiSettings },
+    services: { http, application },
   } = useKibana();
 
   const { handleLinkClick, externalLinkModal } = useMarkdownLinkClick();
@@ -98,12 +98,11 @@ export function ChatMessageText({
       createVisualizationRenderer({
         application,
         http,
-        uiSettings,
         startDependencies,
         stepsFromCurrentTurn,
         stepsFromPreviousTurns,
       }),
-    [application, http, uiSettings, startDependencies, stepsFromCurrentTurn, stepsFromPreviousTurns]
+    [application, http, startDependencies, stepsFromCurrentTurn, stepsFromPreviousTurns]
   );
 
   const renderAttachmentRenderer = useMemo(
