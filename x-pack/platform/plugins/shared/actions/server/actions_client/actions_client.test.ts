@@ -78,9 +78,19 @@ jest.mock('../lib/get_oauth_client_credentials_access_token', () => ({
   getOAuthClientCredentialsAccessToken: jest.fn(),
 }));
 
+jest.mock('../application/connector/methods/get_restricted_connector_ids', () => ({
+  getRestrictedConnectorIds: jest.fn(),
+}));
+jest.mock('../application/connector/methods/ensure_connectors_usable', () => ({
+  ensureConnectorsUsable: jest.fn(),
+}));
+
 jest.mock('uuid', () => ({
   v4: () => 'uuidv4',
 }));
+
+import { getRestrictedConnectorIds } from '../application/connector/methods/get_restricted_connector_ids';
+import { ensureConnectorsUsable } from '../application/connector/methods/ensure_connectors_usable';
 
 const kibanaIndices = ['.kibana'];
 const unsecuredSavedObjectsClient = savedObjectsClientMock.create();
@@ -4025,6 +4035,32 @@ describe('getGlobalExecutionKpiWithAuth()', () => {
 
         expect(getQueryEnd()).toBe(requestedEnd);
       });
+    });
+  });
+});
+
+describe('connector access for other credentials', () => {
+  test('getRestrictedConnectorIds() delegates with the client context', async () => {
+    (getRestrictedConnectorIds as jest.Mock).mockResolvedValueOnce(['restricted']);
+
+    await expect(actionsClient.getRestrictedConnectorIds(['a', 'restricted'])).resolves.toEqual([
+      'restricted',
+    ]);
+
+    expect(getRestrictedConnectorIds).toHaveBeenCalledWith({
+      context: expect.objectContaining({ request, unsecuredSavedObjectsClient }),
+      ids: ['a', 'restricted'],
+    });
+  });
+
+  test('ensureConnectorsUsable() delegates with the client context', async () => {
+    (ensureConnectorsUsable as jest.Mock).mockResolvedValueOnce(undefined);
+
+    await expect(actionsClient.ensureConnectorsUsable(['a'])).resolves.toBeUndefined();
+
+    expect(ensureConnectorsUsable).toHaveBeenCalledWith({
+      context: expect.objectContaining({ request, unsecuredSavedObjectsClient }),
+      ids: ['a'],
     });
   });
 });

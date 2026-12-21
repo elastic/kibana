@@ -30,6 +30,8 @@ const createActionsClientMock = () => {
     isActionTypeEnabled: jest.fn(),
     isPreconfigured: jest.fn(),
     isSystemAction: jest.fn(),
+    getRestrictedConnectorIds: jest.fn().mockResolvedValue([]),
+    ensureConnectorsUsable: jest.fn(),
     getGlobalExecutionKpiWithAuth: jest.fn(),
     getGlobalExecutionLogWithAuth: jest.fn(),
     getAxiosInstance: jest.fn(),
