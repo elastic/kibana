@@ -58,6 +58,7 @@ const defaultKi: GetKiResponse = {
     tags: ['billing', 'refunds'],
     updated_at: '2026-01-15T12:00:00.000Z',
   },
+  resolved_references: [],
 };
 
 const selectedKi = { kiId: 'ki-1', index: 'backing-1' };

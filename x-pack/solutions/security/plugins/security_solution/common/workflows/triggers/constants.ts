@@ -21,6 +21,8 @@ export const workflowStatusEnum = lazySchema(() => z.enum(WORKFLOW_STATUS_VALUES
 
 export type WorkflowStatus = z.infer<typeof workflowStatusEnum>;
 
+export const versionConflictsSchema = lazySchema(() => z.number().int().min(0).optional());
+
 export const previousStatusSchema = lazySchema(() =>
   z.object({
     id: z.string().min(1).max(MAX_ID_LENGTH),

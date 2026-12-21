@@ -50,7 +50,6 @@ import { useKnowledgeDocumentsCount } from '../hooks/use_knowledge_documents_cou
 import { useMemoryEnabled } from '../hooks/use_memory_enabled';
 import { useNavigation } from '../hooks/use_navigation';
 import { useSetupWizard } from '../hooks/use_setup_wizard';
-import { useSetupWizardEnabled } from '../hooks/use_setup_wizard_enabled';
 import { useSetupWizardProgress } from '../hooks/use_setup_wizard_progress';
 import { getVisibleAutomations, getVisibleWorkflowIds } from '../utils/visible_automations';
 import {
@@ -224,11 +223,9 @@ export const AiIndexDetailPage = () => {
     [automations, isMemoryEnabled]
   );
   const isManaged = aiIndex?.managed === true;
-  const isSetupWizardEnabled = useSetupWizardEnabled();
   const setupWizardProgress = useSetupWizardProgress({
     aiIndex,
     isMemoryEnabled,
-    isSetupWizardEnabled,
   });
   const setupWizard = useSetupWizard({
     aiIndexId: id,
@@ -237,7 +234,6 @@ export const AiIndexDetailPage = () => {
     isProgressLoading: setupWizardProgress.isLoading,
     isProgressError: setupWizardProgress.isError,
     isActive: isOverviewTab,
-    isEnabled: isSetupWizardEnabled,
   });
   // The setup wizard replaces the "AI index created" callout.
   const isSetupWizardShown = setupWizard.status === 'shown';

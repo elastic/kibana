@@ -11,6 +11,7 @@ export * from './spec/lib/build_fields_zod_validator';
 export * from './spec/lib/build_step_schema_for_agent';
 export * from './spec/lib/generate_yaml_schema_from_connectors';
 export * from './spec/lib/get_workflow_json_schema';
+export * from './spec/lib/workflow_form_meta';
 export { getElasticsearchConnectors } from './spec/elasticsearch';
 export { getKibanaConnectors } from './spec/kibana';
 export { resolveKibanaStepTypeAlias } from './spec/kibana/aliases';
@@ -63,6 +64,7 @@ export * from './common/privileges';
 export * from './common/utils';
 export * from './common/step_types';
 export * from './common/hitl';
+export { getIfGuardStepId } from './common/if_guard_step_id';
 export * from './common/hitl_slack_interactive';
 export * from './common/wait_for_approval';
 export {
@@ -93,12 +95,13 @@ export {
   ScheduledTriggerSchema,
   SCHEDULED_INTERVAL_ERROR,
   SCHEDULED_INTERVAL_PATTERN,
+  timezoneNames,
   ManualTriggerSchema,
-  DEFAULT_PAGE_TRIGGER_ID,
-  getPageTriggerId,
-  isPageTrigger,
-  PageTriggerSchema,
-  type PageTrigger,
+  DEFAULT_FORM_TRIGGER_ID,
+  getFormTriggerId,
+  isFormTrigger,
+  FormTriggerSchema,
+  type FormTrigger,
   TriggerSchema,
   getCustomTriggerZodSchema,
   getTriggerSchema,

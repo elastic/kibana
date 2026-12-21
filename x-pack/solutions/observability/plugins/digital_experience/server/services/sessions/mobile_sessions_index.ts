@@ -45,6 +45,14 @@ export interface MobileSessionDocument {
   app_start: { cold: { sum_ms: number; count: number }; warm: { sum_ms: number; count: number } };
   /** EDOT iOS view controller spans; EDOT Android records no screens by default. */
   screen_view_count: number;
+  /**
+   * The distinct `app.screen.name` of the session's events, as sent. Mapped without a
+   * `MOBILE_SESSIONS_VERSION` bump: a weekly index created before it doesn't map it
+   * (`dynamic: false`), so on that index the screen filter has no options, an include matches no
+   * session and an exclude keeps them all, until the next weekly index (only pre-release setups have
+   * one).
+   */
+  screen_names: string[];
   /** `app.widget.click` events, from any SDK or app that records them. */
   tap_count: number;
   /** HTTP requests the app made with a known outcome, and the failed ones, as the Network tab classifies them. */
@@ -92,6 +100,7 @@ export const mobileSessionsIndexMappings = {
       },
     },
     screen_view_count: count,
+    screen_names: keyword,
     tap_count: count,
     http_request_count: count,
     http_failed_request_count: count,

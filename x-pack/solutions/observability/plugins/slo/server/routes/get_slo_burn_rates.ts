@@ -8,7 +8,6 @@
 import { getSLOBurnRatesParamsSchema } from '@kbn/slo-schema';
 import { getBurnRates } from '../services/get_burn_rates';
 import { createSloServerRoute } from './utils/create_slo_server_route';
-import { assertPlatinumLicense } from './utils/assert_platinum_license';
 
 export const getSloBurnRates = createSloServerRoute({
   endpoint: 'POST /internal/observability/slos/{id}/_burn_rates',
@@ -19,8 +18,7 @@ export const getSloBurnRates = createSloServerRoute({
     },
   },
   params: getSLOBurnRatesParamsSchema,
-  handler: async ({ request, logger, params, plugins, getScopedClients }) => {
-    await assertPlatinumLicense(plugins);
+  handler: async ({ request, logger, params, getScopedClients }) => {
     const { scopedClusterClient, soClient, spaceId } = await getScopedClients({
       request,
       logger,

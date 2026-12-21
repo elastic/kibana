@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { canCompileMatchMetric } from './can_compile_match_metric';
+import { isFilterOnlyQuery } from '@kbn/streams-schema';
 import {
   METRIC_SERIES_BUCKET_FIELD,
   METRIC_SERIES_CLOSED_BUCKETS,
@@ -22,7 +22,7 @@ import {
  */
 export function compileMatchCountBreachQuery(esqlQuery: string, timestampField: string): string {
   const base = esqlQuery.trim();
-  if (!canCompileMatchMetric(base)) {
+  if (!isFilterOnlyQuery(base)) {
     throw new Error(
       'MATCH query cannot be installed as a metric-series rule: expected a filter-only FROM … | WHERE … query (no STATS) that parses cleanly. Refusing to install a per-document copy rule.'
     );

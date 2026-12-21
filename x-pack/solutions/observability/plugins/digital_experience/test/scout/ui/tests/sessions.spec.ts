@@ -130,6 +130,32 @@ test.describe('Digital Experience sessions', { tag: DIGITAL_EXPERIENCE_TAGS }, (
     await expect(page).not.toHaveURL(/withFrustration=/);
   });
 
+  test('filters sessions by experience rating, and rates each row', async ({
+    page,
+    pageObjects: { digitalExperience },
+  }) => {
+    await page.setViewportSize({ width: 1800, height: 900 });
+    await digitalExperience.gotoSessions(SESSIONS_APP, { perPage: '10' }, SESSIONS_TIME_RANGE);
+    await expect(digitalExperience.sessionRow(FRUSTRATED_SESSION.id)).toBeVisible();
+
+    await digitalExperience.selectSessionsExperience('Frustrated');
+
+    await expect(page).toHaveURL(/experience=frustrated/);
+    await expect(digitalExperience.sessionRow(FRUSTRATED_SESSION.id)).toBeVisible();
+    await expect(
+      digitalExperience
+        .sessionRow(FRUSTRATED_SESSION.id)
+        .getByTestId('digitalExperienceSessionExperience-frustrated')
+    ).toHaveText('Frustrated');
+    // Every listed row is frustrated, and the list has narrowed.
+    await expect(
+      digitalExperience.sessionsTable.rows.filter({
+        hasNot: digitalExperience.sessionExperience('frustrated'),
+      })
+    ).toHaveCount(0);
+    await expect(digitalExperience.sessionsTable.rows).not.toHaveCount(SESSION_COUNT);
+  });
+
   test('draws a non-empty chart and highlights the selected issues', async ({
     pageObjects: { digitalExperience },
   }) => {

@@ -50,6 +50,7 @@ import { disableSessions } from '../../services/sessions/disable_sessions';
 import { runSessionsSoon } from '../../services/sessions/run_sessions_soon';
 import { canManageSessionsInAllSpaces } from '../../services/sessions/manage_sessions_privilege';
 import type { SessionsServices } from '../create_digital_experience_server_route';
+import { getApdexThreshold } from '../../lib/apdex/apdex_thresholds';
 import { getSession, getSessionVisits } from './get_session';
 import { getSessionsHistogram, listSessions } from './list_sessions';
 import { getSessionReplayEvents } from './session_replay';
@@ -72,6 +73,7 @@ jest.mock('./session_replay', () => ({
   getSessionReplayEvents: jest.fn(),
 }));
 jest.mock('./list_sessions');
+jest.mock('../../lib/apdex/apdex_thresholds');
 jest.mock('../../services/sessions/sessions_status');
 jest.mock('../../services/sessions/disable_sessions');
 jest.mock('../../services/sessions/run_sessions_soon');
@@ -212,6 +214,7 @@ const querySchemaOf = (
 
 describe('sessions routes', () => {
   beforeEach(() => {
+    jest.mocked(getApdexThreshold).mockResolvedValue({ thresholdMs: 3000, isDefault: true });
     jest.mocked(getSessionsStatusResponse).mockResolvedValue(status);
     jest.mocked(enableSessions).mockResolvedValue();
     jest.mocked(hasSessionsSourceData).mockResolvedValue(true);
@@ -931,6 +934,29 @@ describe('sessions routes', () => {
     );
   });
 
+  it('reads no summaries for a range that starts at or after where they reach', async () => {
+    jest.mocked(getSessionsTask).mockResolvedValue(
+      taskManagerMock.createTask({
+        state: {
+          version: SESSIONS_VERSION,
+          checkpoint: START,
+          summariesFrom: '2026-10-19T00:00:00.000Z',
+          summarizedFrom: '2026-10-01T00:00:00.000Z',
+        },
+      })
+    );
+    jest.mocked(listSessions).mockResolvedValue({ sessions: [] } as never);
+    const { result } = runHandler(SESSIONS_LIST_ENDPOINT, {
+      params: { path: { serviceName: 'web' }, query: { start: START, end: END } },
+    });
+    await result;
+
+    expect(listSessions).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ summariesFrom: null })
+    );
+  });
+
   it('lists sessions as the current user with the environment, facets and filters', async () => {
     const oldestWeek = '2026-10-19T00:00:00.000Z';
     jest.mocked(getSessionsTask).mockResolvedValue(
@@ -956,6 +982,7 @@ describe('sessions routes', () => {
           withFailedRequests: false,
           withFrustration: true,
           withoutUser: true,
+          experience: 'frustrated',
           frustrationTarget: '#buy',
           frustrationPage: '/cart',
           minDurationMs: 10_000,
@@ -967,13 +994,17 @@ describe('sessions routes', () => {
       },
     });
 
-    expect(await result).toEqual({ sessions: [] });
+    expect(await result).toEqual({
+      sessions: [],
+      apdexThreshold: { thresholdMs: 3000, isDefault: true },
+    });
     expect(getSessionsTask).toHaveBeenCalledWith(services.taskManager, BROWSER_SESSIONS_PLATFORM);
     expect(listSessions).toHaveBeenCalledWith(coreContext.elasticsearch.client.asCurrentUser, {
       indices: LOCAL_INDICES,
       summariesFrom: Date.parse(oldestWeek) + SESSIONS_MAX_SESSION_MS,
       comparisonLagMs: 0,
       serviceName: 'web',
+      apdexThresholdMs: 3000,
       start: START,
       end: END,
       environment: 'production',
@@ -987,6 +1018,7 @@ describe('sessions routes', () => {
         withFailedRequests: false,
         withFrustration: true,
         withoutUser: true,
+        experience: 'frustrated',
         frustrationTarget: '#buy',
         frustrationPage: '/cart',
         minDurationMs: 10_000,
@@ -994,6 +1026,58 @@ describe('sessions routes', () => {
       },
     });
   });
+
+  it("reads the application's Apdex target for the list, the chart and the session", async () => {
+    jest.mocked(getApdexThreshold).mockResolvedValue({ thresholdMs: 2000, isDefault: false });
+    jest.mocked(listSessions).mockResolvedValue({ sessions: [] } as never);
+    jest.mocked(getSessionsHistogram).mockResolvedValue({ intervalMs: 1, buckets: [] });
+    jest.mocked(getSession).mockResolvedValue({ session: {} } as never);
+    const query = { start: START, end: END, experience: 'tolerating' };
+    // The list answers with the T it rated the sessions with, for the page to explain.
+    await expect(
+      runHandler(SESSIONS_LIST_ENDPOINT, {
+        params: { path: { serviceName: 'web' }, query },
+      }).result
+    ).resolves.toEqual({ sessions: [], apdexThreshold: { thresholdMs: 2000, isDefault: false } });
+    await runHandler(SESSIONS_HISTOGRAM_ENDPOINT, {
+      params: { path: { serviceName: 'web' }, query },
+    }).result;
+    await runHandler(SESSION_DETAIL_ENDPOINT, {
+      params: { path: { serviceName: 'web', sessionId: 's1' } },
+    }).result;
+
+    expect(getApdexThreshold).toHaveBeenCalledTimes(3);
+    expect(listSessions).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        apdexThresholdMs: 2000,
+        filters: expect.objectContaining({ experience: 'tolerating' }),
+      })
+    );
+    expect(getSessionsHistogram).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        apdexThresholdMs: 2000,
+        filters: expect.objectContaining({ experience: 'tolerating' }),
+      })
+    );
+    expect(getSession).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ apdexThresholdMs: 2000 })
+    );
+  });
+
+  it.each([SESSIONS_LIST_ENDPOINT, SESSIONS_HISTOGRAM_ENDPOINT] as const)(
+    'accepts the three ratings and rejects an unknown experience on %s',
+    (endpoint) => {
+      const schema = querySchemaOf(endpoint);
+      for (const experience of ['good', 'tolerating', 'frustrated']) {
+        expect(schema.safeParse({ start: START, end: END, experience }).success).toBe(true);
+      }
+      expect(schema.safeParse({ start: START, end: END }).success).toBe(true);
+      expect(schema.safeParse({ start: START, end: END, experience: 'bad' }).success).toBe(false);
+    }
+  );
 
   it('matches the previous window to the covered part of a live range', async () => {
     jest.mocked(getSessionsTask).mockResolvedValue(
@@ -1059,6 +1143,7 @@ describe('sessions routes', () => {
       indices: LOCAL_INDICES,
       serviceName: 'web',
       sessionId: 'abc',
+      apdexThresholdMs: 3000,
     });
   });
 
