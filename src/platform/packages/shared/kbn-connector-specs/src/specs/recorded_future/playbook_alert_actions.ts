@@ -49,6 +49,7 @@ export const playbookAlertActions: ConnectorSpec['actions'] = {
     input: SearchPlaybookAlertsInputSchema,
     handler: async (ctx, input: SearchPlaybookAlertsInput) => {
       const { data } = await ctx.client.post(`${PLAYBOOK_ALERT_API}/search`, input);
+      throwOnStatusError('searchPlaybookAlerts', data);
       return data;
     },
   },

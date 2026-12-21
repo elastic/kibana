@@ -37,6 +37,16 @@ describe('searchPlaybookAlerts', () => {
     expect(result).toEqual(page);
   });
 
+  it('fails on status_code Error inside a 200 response', async () => {
+    mockClient.post.mockResolvedValue(
+      ok({ status: { status_code: 'Error', status_message: 'Invalid search filter' } })
+    );
+
+    await expect(run('searchPlaybookAlerts', { limit: 5 })).rejects.toThrow(
+      'searchPlaybookAlerts failed: Invalid search filter'
+    );
+  });
+
   it('never sends the deprecated from field', () => {
     const result = parse('searchPlaybookAlerts', { from: 10, limit: 5 });
     expect(result.success && result.data).toEqual({ limit: 5 });
