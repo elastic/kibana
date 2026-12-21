@@ -66,7 +66,7 @@ describe('UiamAPIKeys', () => {
       revokeApiKey: jest.fn(),
       convertApiKeys: jest.fn(),
       getApiKeyCreator: jest.fn(),
-      isReferentialApiKey: jest.fn().mockResolvedValue(false),
+      authenticatesAsServiceAccount: jest.fn().mockResolvedValue(false),
       exchangeOAuthToken: jest.fn(),
       createServiceAccount: jest.fn(),
       listServiceAccounts: jest.fn(),
@@ -441,6 +441,82 @@ describe('UiamAPIKeys', () => {
       });
     });
 
+    describe('when there is no user, as on the request Relay hands to Task Manager', () => {
+      // A fake request carries the bearer token of a service account. Nothing authenticated it in
+      // Kibana, so no user says who the caller is, and only UIAM can tell.
+      const createRelayRequest = () =>
+        httpServerMock.createFakeKibanaRequest({
+          headers: { authorization: 'Bearer essu_service_account_token' },
+        });
+
+      beforeEach(() => {
+        mockGetCurrentUser.mockReturnValue(null);
+        mockUiam.grantApiKey.mockResolvedValue({
+          id: 'new_key_id',
+          key: 'essu_new_key_value',
+          description: 'My Test Key',
+        });
+      });
+
+      it('asks for a referential API key when UIAM authenticates the token as a service account', async () => {
+        mockUiam.authenticatesAsServiceAccount.mockResolvedValue(true);
+        const request = createRelayRequest();
+
+        await uiamApiKeys.grant(request, { name: 'test-key' });
+
+        expect(mockUiam.authenticatesAsServiceAccount).toHaveBeenCalledWith(request);
+        expect(mockUiam.grantApiKey).toHaveBeenCalledWith(
+          expect.objectContaining({ scheme: 'Bearer', credentials: 'essu_service_account_token' }),
+          { name: 'test-key', referential: true },
+          undefined
+        );
+      });
+
+      it('keeps the limit when UIAM does not authenticate the token as a service account', async () => {
+        await uiamApiKeys.grant(createRelayRequest(), { name: 'test-key' });
+
+        expect(mockUiam.grantApiKey).toHaveBeenCalledWith(
+          expect.anything(),
+          { name: 'test-key' },
+          undefined
+        );
+      });
+
+      it('keeps the limit, and warns, when it cannot tell', async () => {
+        mockUiam.authenticatesAsServiceAccount.mockRejectedValue(new Error('UIAM is down'));
+
+        await uiamApiKeys.grant(createRelayRequest(), { name: 'test-key' });
+
+        expect(mockUiam.grantApiKey).toHaveBeenCalledWith(
+          expect.anything(),
+          { name: 'test-key' },
+          undefined
+        );
+        expect(logger.warn).toHaveBeenCalledWith(
+          expect.stringContaining(
+            'Failed to tell whether UIAM authenticates the credential as a service account'
+          )
+        );
+      });
+    });
+
+    it("does not ask UIAM about a person's session or token, which is never a service account", async () => {
+      mockUiam.grantApiKey.mockResolvedValue({
+        id: 'new_key_id',
+        key: 'essu_new_key_value',
+        description: 'My Test Key',
+      });
+
+      await uiamApiKeys.grant(createMockRequest('Bearer essu_person_token'), { name: 'test-key' });
+
+      expect(mockUiam.authenticatesAsServiceAccount).not.toHaveBeenCalled();
+      expect(mockUiam.grantApiKey).toHaveBeenCalledWith(
+        expect.anything(),
+        { name: 'test-key' },
+        undefined
+      );
+    });
+
     describe('when the credential is a referential API key', () => {
       beforeEach(() => {
         mockUiam.grantApiKey.mockResolvedValue({
@@ -451,12 +527,12 @@ describe('UiamAPIKeys', () => {
       });
 
       it('asks for a referential API key, since the key authenticates as a service account', async () => {
-        mockUiam.isReferentialApiKey.mockResolvedValue(true);
+        mockUiam.authenticatesAsServiceAccount.mockResolvedValue(true);
         const request = createMockRequest('ApiKey essu_uiam_credential_123');
 
         await uiamApiKeys.grant(request, { name: 'test-key' });
 
-        expect(mockUiam.isReferentialApiKey).toHaveBeenCalledWith(request);
+        expect(mockUiam.authenticatesAsServiceAccount).toHaveBeenCalledWith(request);
         expect(mockUiam.grantApiKey).toHaveBeenCalledWith(
           expect.objectContaining({ scheme: 'ApiKey', credentials: 'essu_uiam_credential_123' }),
           { name: 'test-key', referential: true },
@@ -464,8 +540,8 @@ describe('UiamAPIKeys', () => {
         );
       });
 
-      it('keeps the limit, and warns, when it cannot tell whether the key is referential', async () => {
-        mockUiam.isReferentialApiKey.mockRejectedValue(new Error('UIAM is down'));
+      it('keeps the limit, and warns, when it cannot tell whether the key authenticates as a service account', async () => {
+        mockUiam.authenticatesAsServiceAccount.mockRejectedValue(new Error('UIAM is down'));
 
         await uiamApiKeys.grant(createMockRequest('ApiKey essu_uiam_credential_123'), {
           name: 'test-key',
@@ -477,7 +553,9 @@ describe('UiamAPIKeys', () => {
           undefined
         );
         expect(logger.warn).toHaveBeenCalledWith(
-          expect.stringContaining('Failed to tell whether the UIAM API key is referential')
+          expect.stringContaining(
+            'Failed to tell whether UIAM authenticates the credential as a service account'
+          )
         );
       });
     });
@@ -615,21 +693,21 @@ describe('UiamAPIKeys', () => {
       });
 
       it('clones a referential API key into a referential key, which cannot be limited', async () => {
-        mockUiam.isReferentialApiKey.mockResolvedValue(true);
+        mockUiam.authenticatesAsServiceAccount.mockResolvedValue(true);
         authenticatedWithApiKey(true);
         const request = createMockRequest('ApiKey essu_internal_key');
 
         const result = await uiamApiKeys.grantOrClone(request, { name: 'copy-name' });
 
         expect(result).toEqual({ id: 'cloned_id', name: 'copy-name', api_key: 'essu_cloned_key' });
-        expect(mockUiam.isReferentialApiKey).toHaveBeenCalledWith(request);
+        expect(mockUiam.authenticatesAsServiceAccount).toHaveBeenCalledWith(request);
         expect(mockUiam.cloneApiKey).toHaveBeenCalledWith('essu_internal_key', 'copy-name', {
           referential: true,
         });
       });
 
-      it('clones the key with its limit, and warns, when it cannot tell whether the key is referential', async () => {
-        mockUiam.isReferentialApiKey.mockRejectedValue(new Error('UIAM is down'));
+      it('clones the key with its limit, and warns, when it cannot tell whether the key authenticates as a service account', async () => {
+        mockUiam.authenticatesAsServiceAccount.mockRejectedValue(new Error('UIAM is down'));
         authenticatedWithApiKey(true);
 
         const result = await uiamApiKeys.grantOrClone(
@@ -644,7 +722,9 @@ describe('UiamAPIKeys', () => {
           referential: false,
         });
         expect(logger.warn).toHaveBeenCalledWith(
-          expect.stringContaining('Failed to tell whether the UIAM API key is referential')
+          expect.stringContaining(
+            'Failed to tell whether UIAM authenticates the credential as a service account'
+          )
         );
       });
 

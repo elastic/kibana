@@ -2031,7 +2031,7 @@ describe('UiamService', () => {
 
       await expect(getCreator()).resolves.toBeUndefined();
       expect(uiamServiceLogger.debug).toHaveBeenCalledWith(
-        expect.stringContaining('UIAM did not report a supported creator for the API key')
+        expect.stringContaining('UIAM did not report a supported creator for the credential')
       );
       expect(uiamServiceLogger.warn).not.toHaveBeenCalled();
       expect(uiamServiceLogger.error).not.toHaveBeenCalled();
@@ -2081,7 +2081,7 @@ describe('UiamService', () => {
     });
   });
 
-  describe('#isReferentialApiKey', () => {
+  describe('#authenticatesAsServiceAccount', () => {
     const authorization = new HTTPAuthorizationHeader('ApiKey', 'essu_api_key');
     const createRequest = (credential: HTTPAuthorizationHeader = authorization) =>
       httpServerMock.createFakeKibanaRequest({ headers: { authorization: credential.toString() } });
@@ -2103,7 +2103,7 @@ describe('UiamService', () => {
     it('returns true for a key that UIAM authenticates as a service account', async () => {
       respondWith(referentialKey);
 
-      await expect(uiamService.isReferentialApiKey(createRequest())).resolves.toBe(true);
+      await expect(uiamService.authenticatesAsServiceAccount(createRequest())).resolves.toBe(true);
 
       expect(fetchSpy).toHaveBeenCalledTimes(1);
       expect(fetchSpy).toHaveBeenCalledWith(
@@ -2117,21 +2117,78 @@ describe('UiamService', () => {
     it('returns false for a key that holds its own role assignments', async () => {
       respondWith(staticKey);
 
-      await expect(uiamService.isReferentialApiKey(createRequest())).resolves.toBe(false);
+      await expect(uiamService.authenticatesAsServiceAccount(createRequest())).resolves.toBe(false);
     });
 
     it('does not need a supported creator to tell that a key is referential', async () => {
       respondWith({ ...referentialKey, credentials: { id: 'api-key-id', type: 'api-key' } });
 
-      await expect(uiamService.isReferentialApiKey(createRequest())).resolves.toBe(true);
+      await expect(uiamService.authenticatesAsServiceAccount(createRequest())).resolves.toBe(true);
     });
 
     it.each([
       ['an Elasticsearch API key', new HTTPAuthorizationHeader('ApiKey', 'some-es-api-key')],
-      ['a UIAM bearer token', new HTTPAuthorizationHeader('Bearer', 'essu_access_token')],
+      ['an Elasticsearch bearer token', new HTTPAuthorizationHeader('Bearer', 'some-es-token')],
     ])('returns false without asking UIAM for %s', async (_, credential) => {
-      await expect(uiamService.isReferentialApiKey(createRequest(credential))).resolves.toBe(false);
+      await expect(
+        uiamService.authenticatesAsServiceAccount(createRequest(credential))
+      ).resolves.toBe(false);
       expect(fetchSpy).not.toHaveBeenCalled();
+    });
+
+    describe('for a UIAM bearer token', () => {
+      const bearer = new HTTPAuthorizationHeader('Bearer', 'essu_access_token');
+      // Relay hands Task Manager a fake request that carries the bearer token of a service account
+      // and the client authentication that goes with it.
+      const createRelayRequest = () =>
+        httpServerMock.createFakeKibanaRequest({
+          headers: {
+            authorization: bearer.toString(),
+            [ES_CLIENT_AUTHENTICATION_HEADER]: 'relayed-shared-secret',
+          },
+        });
+
+      it('returns true for the access token of a service account', async () => {
+        respondWith({
+          type: 'organization-service-account',
+          organization_service_account_id: 'service-account-id',
+          credentials: { type: 'access-token' },
+        });
+
+        await expect(uiamService.authenticatesAsServiceAccount(createRelayRequest())).resolves.toBe(
+          true
+        );
+      });
+
+      it('returns false for the access token of a person', async () => {
+        respondWith({ type: 'user', user_id: 12345, credentials: { type: 'access-token' } });
+
+        await expect(uiamService.authenticatesAsServiceAccount(createRelayRequest())).resolves.toBe(
+          false
+        );
+      });
+
+      it('presents the client authentication the request carries, as a grant does', async () => {
+        respondWith({ type: 'organization-service-account' });
+
+        await uiamService.authenticatesAsServiceAccount(createRelayRequest());
+
+        expect(fetchSpy).toHaveBeenCalledWith(
+          'https://uiam.service/uiam/api/v1/authentication/_authenticate',
+          expect.objectContaining({
+            headers: expect.objectContaining({
+              Authorization: 'Bearer essu_access_token',
+              [ES_CLIENT_AUTHENTICATION_HEADER]: 'relayed-shared-secret',
+            }),
+          })
+        );
+      });
+
+      it('does not look up the creator, which only an API key has', async () => {
+        await expect(uiamService.getApiKeyCreator(createRelayRequest())).resolves.toBeUndefined();
+
+        expect(fetchSpy).not.toHaveBeenCalled();
+      });
     });
 
     it('shares one lookup with the creator of the key', async () => {
@@ -2141,7 +2198,7 @@ describe('UiamService', () => {
         type: 'user',
         user_id: 12345,
       });
-      await expect(uiamService.isReferentialApiKey(createRequest())).resolves.toBe(true);
+      await expect(uiamService.authenticatesAsServiceAccount(createRequest())).resolves.toBe(true);
 
       expect(fetchSpy).toHaveBeenCalledTimes(1);
     });
@@ -2155,11 +2212,11 @@ describe('UiamService', () => {
       });
 
       await expect(
-        uiamService.isReferentialApiKey(createRequest()).catch(getErrorStatusCode)
+        uiamService.authenticatesAsServiceAccount(createRequest()).catch(getErrorStatusCode)
       ).resolves.toBe(401);
 
       respondWith(referentialKey);
-      await expect(uiamService.isReferentialApiKey(createRequest())).resolves.toBe(true);
+      await expect(uiamService.authenticatesAsServiceAccount(createRequest())).resolves.toBe(true);
       expect(fetchSpy).toHaveBeenCalledTimes(2);
     });
   });
