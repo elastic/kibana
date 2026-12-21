@@ -97,13 +97,13 @@ describe('useSharedObservablesList', () => {
     expect(result.current.total).toBe(1);
   });
 
-  it('matches values that start with the search, ignoring case, as the list route does', () => {
+  it('matches values that contain the search, ignoring case, as the list route does', () => {
     const { result } = renderList(
-      similarCase({ observables: [host('WS-1'), host('ws-12'), host('srv-ws-1')] }),
+      similarCase({ observables: [host('WS-1'), host('ws-12'), host('srv-ws-1'), host('ws-2')] }),
       'ws-1'
     );
 
-    expect(values(result.current.observables)).toEqual(['WS-1', 'ws-12']);
+    expect(values(result.current.observables)).toEqual(['WS-1', 'ws-12', 'srv-ws-1']);
   });
 
   it.each([
