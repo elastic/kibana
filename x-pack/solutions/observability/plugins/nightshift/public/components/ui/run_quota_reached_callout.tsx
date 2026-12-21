@@ -34,11 +34,7 @@ const getCalloutTitle = (group: DetectionRunQuotaGroup, limit: number): string =
         values: { limit },
       });
 
-// `origin` makes the Settings back button return to Detections; Knowledge has no equivalent origin.
-const SETTINGS_PATH: Record<DetectionRunQuotaGroup, string> = {
-  detection: '/settings/detections',
-  ki_extraction: '/settings/detections',
-};
+const SETTINGS_PATH = '/settings/detections';
 
 export const RunQuotaReachedCallout = ({
   group,
@@ -107,7 +103,7 @@ export const RunQuotaReachedBanner = ({
         limit={data.limits[group]}
         settingsHref={
           data.canManage
-            ? application.getUrlForApp(NIGHTSHIFT_APP_ID, { path: SETTINGS_PATH[group] })
+            ? application.getUrlForApp(NIGHTSHIFT_APP_ID, { path: SETTINGS_PATH })
             : undefined
         }
       />
