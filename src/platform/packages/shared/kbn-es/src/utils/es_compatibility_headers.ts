@@ -53,7 +53,7 @@ const createCompatibleTransport = (
  */
 export const withEsCompatibilityHeaders = async (
   client: Client,
-  log?: Pick<ToolingLog, 'debug'>
+  log?: Pick<ToolingLog, 'warning'>
 ): Promise<Client> => {
   try {
     const { version } = await client.info();
@@ -68,7 +68,10 @@ export const withEsCompatibilityHeaders = async (
   } catch (error) {
     // The version check is an extra. When it fails the client stays exactly as it was before.
     const reason = error instanceof Error ? error.message : String(error);
-    log?.debug(`Could not read the Elasticsearch version, keeping the default client: ${reason}`);
+    log?.warning(
+      `Could not read the Elasticsearch version, so the client keeps its default headers. ` +
+        `A node of an older major rejects every request with a body (400 media_type_header_exception). Cause: ${reason}`
+    );
     return client;
   }
 };

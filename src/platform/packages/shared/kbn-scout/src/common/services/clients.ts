@@ -57,18 +57,15 @@ export function getEsClient(config: ScoutTestConfig, log: ScoutLogger) {
   return esClientInstance;
 }
 
-let versionCompatibleEsClient: Promise<EsClient> | null = null;
-
 /**
  * Returns the Elasticsearch client, with compatibility headers when the cluster is one major behind the bundled client.
  */
 export const getVersionCompatibleEsClient = (
   config: ScoutTestConfig,
   log: ScoutLogger
-): Promise<EsClient> => {
-  versionCompatibleEsClient ??= withEsCompatibilityHeaders(getEsClient(config, log), log);
-  return versionCompatibleEsClient;
-};
+): Promise<EsClient> =>
+  // The version is checked on every call and never cached here. The only caller is the worker scoped `esClient` fixture.
+  withEsCompatibilityHeaders(getEsClient(config, log), log);
 
 let linkedEsClientInstance: EsClient | null = null;
 

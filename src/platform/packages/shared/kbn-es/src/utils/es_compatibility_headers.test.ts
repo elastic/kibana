@@ -145,11 +145,11 @@ describe('withEsCompatibilityHeaders', () => {
     await stop();
   });
 
-  it('returns the same client and logs when the version cannot be read', async () => {
+  it('returns the same client and warns when the version cannot be read', async () => {
     const client = { info: jest.fn().mockRejectedValue(new Error('not ready')) };
-    const log = { debug: jest.fn() };
+    const log = { warning: jest.fn() };
 
     expect(await withEsCompatibilityHeaders(client as unknown as Client, log)).toBe(client);
-    expect(log.debug).toHaveBeenCalledWith(expect.stringContaining('not ready'));
+    expect(log.warning).toHaveBeenCalledWith(expect.stringContaining('not ready'));
   });
 });
