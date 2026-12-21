@@ -71,6 +71,7 @@ describe('getScoutFailures', () => {
     ['Error: Failed to create the new cloud session', 'auth'],
     ["Error: User with 'rule_author' role is not defined", 'role'],
     ['Error: connect ECONNREFUSED 127.0.0.1:5620', 'connection'],
+    ['Error: read ECONNRESET', 'network'],
   ])('attributes "%s" to infrastructure (%s)', async (message, category) => {
     const [failure] = await getScoutFailures(
       writeReport([createEntry({ error: { message, stack_trace: message } })])
@@ -156,12 +157,15 @@ describe('getScoutFailures', () => {
     expect(failure.infraReason?.category).toBe('network');
   });
 
-  it('keeps a local navigation failure relevant', async () => {
+  it.each([
+    ['navigation failure', ADDRESS_UNREACHABLE],
+    ['connection reset', 'Error: read ECONNRESET'],
+  ])('keeps a local %s relevant', async (_, message) => {
     const [failure] = await getScoutFailures(
       writeReport([
         createEntry({
           target: 'local-serverless-observability_complete',
-          error: { message: ADDRESS_UNREACHABLE, stack_trace: ADDRESS_UNREACHABLE },
+          error: { message, stack_trace: message },
         }),
       ])
     );
