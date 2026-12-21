@@ -142,3 +142,62 @@ describe('buildServerESQLCallbacks.getSources', () => {
     );
   });
 });
+
+describe('buildServerESQLCallbacks.getSourcesByName', () => {
+  beforeEach(() => {
+    resetSourcesScopeCache();
+  });
+
+  it('looks up remote names when the node has the remote cluster client role', async () => {
+    const resolveIndex = jest.fn(async ({ name }: { name: string[] }) => ({
+      indices: name.map((indexName) => ({ name: indexName })),
+    }));
+    const nodesInfo = nodesInfoWithRoles(['data', 'master', 'remote_cluster_client']);
+    const { getSourcesByName } = buildServerESQLCallbacks({
+      esClient: asScoped(makeClient(resolveIndex, nodesInfo)),
+      logger,
+    });
+
+    const sources = await getSourcesByName?.(['logs-test', 'remote:logs']);
+
+    expect(sources?.map(({ name }) => name)).toEqual(['logs-test', 'remote:logs']);
+  });
+
+  it('looks up local names only when the node lacks the remote cluster client role', async () => {
+    const resolveIndex = jest.fn(async ({ name }: { name: string[] }) => ({
+      indices: name.map((indexName) => ({ name: indexName })),
+    }));
+    const nodesInfo = nodesInfoWithRoles(['data', 'master', 'ingest']);
+    const { getSourcesByName } = buildServerESQLCallbacks({
+      esClient: asScoped(makeClient(resolveIndex, nodesInfo)),
+      logger,
+    });
+
+    const sources = await getSourcesByName?.(['logs-test', 'remote:logs']);
+
+    expect(sources?.map(({ name }) => name)).toEqual(['logs-test']);
+  });
+
+  it('lets validation check a query without listing every source', async () => {
+    const resolveIndex = jest.fn(async ({ name }: { name: string[] }) => ({
+      indices: name.filter((indexName) => indexName === 'logs-test').map((n) => ({ name: n })),
+    }));
+    const nodesInfo = nodesInfoWithRoles(['data', 'master', 'remote_cluster_client']);
+    const { getSources, getSourcesByName } = buildServerESQLCallbacks({
+      esClient: asScoped(makeClient(resolveIndex, nodesInfo)),
+      logger,
+    });
+
+    const { errors } = await validateQuery('FROM logs-test, missing', {
+      getSources,
+      getSourcesByName,
+    });
+
+    expect(errors).toHaveLength(1);
+    expect(resolveIndex).toHaveBeenCalledTimes(1);
+    expect(resolveIndex).toHaveBeenCalledWith(
+      expect.objectContaining({ name: ['logs-test', 'missing'] }),
+      { signal: undefined }
+    );
+  });
+});

@@ -44,6 +44,12 @@ export const buildServerESQLCallbacks = ({
       );
     },
 
+    getSourcesByName: async (names) => {
+      return service.getSourcesByName(names, {
+        scope: await getSourcesScope(esClient.asInternalUser, logger),
+      });
+    },
+
     getColumnsFor: async ({ query } = { query: '' }) => {
       if (!query) return [];
       try {

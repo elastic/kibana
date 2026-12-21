@@ -93,8 +93,22 @@ const viewAttributesV2 = viewAttributesV1.extends(
   }
 );
 
+/**
+ * Keeps the Sessions experience filter beside the Sessions view rather than in it: a v2 node, whose
+ * view has no such filter, ignores the attribute and reads the rest of the view.
+ */
+const viewAttributesV3 = viewAttributesV2.extends({
+  sessionsExperience: schema.maybe(
+    schema.oneOf([
+      schema.literal('good'),
+      schema.literal('tolerating'),
+      schema.literal('frustrated'),
+    ])
+  ),
+});
+
 /** Ignore unknown attributes on read, but reject invalid ones from generic saved object updates. */
-export const savedViewAttributesSchema = viewAttributesV2.extends({}, { unknowns: 'ignore' });
+export const savedViewAttributesSchema = viewAttributesV3.extends({}, { unknowns: 'ignore' });
 
 /**
  * A named view shared with everyone who can read the space's views. Nothing is
@@ -129,8 +143,15 @@ export const savedViewSavedObjectType: SavedObjectsType = {
     2: {
       changes: [],
       schemas: {
-        forwardCompatibility: savedViewAttributesSchema,
+        forwardCompatibility: viewAttributesV2.extends({}, { unknowns: 'ignore' }),
         create: viewAttributesV2,
+      },
+    },
+    3: {
+      changes: [],
+      schemas: {
+        forwardCompatibility: savedViewAttributesSchema,
+        create: viewAttributesV3,
       },
     },
   },

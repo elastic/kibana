@@ -79,6 +79,7 @@ export {
   getFieldParamDefinition,
   isAggregateFilteringFunction,
   getESQLSources,
+  getESQLSourcesByName,
   getEsqlColumns,
   getEsqlSourceColumns,
   getEsqlPolicies,
@@ -149,6 +150,7 @@ export {
   clearESQLSourceInfoCache,
   ESQL_SOURCE_INFO_CACHE_TTL,
   buildEsqlSourceCacheKey,
+  getColumnsFromDescribeResponse,
 } from './src';
 
 export { ENABLE_ESQL, GROUP_NOT_SET_VALUE } from './constants';

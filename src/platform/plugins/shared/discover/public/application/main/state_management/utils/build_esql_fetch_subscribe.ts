@@ -27,7 +27,7 @@ import { shouldResetProfileAppStateDefaultField } from './profile_app_state_defa
  *
  * Column discovery uses EsqlSource.getColumns() — the source is resolved
  * before fetch (tab init or query change) and provides result columns from
- * LIMIT 0. This function only decides WHICH of those known columns to display.
+ * DESCRIBE. This function only decides WHICH of those known columns to display.
  */
 export const buildEsqlFetchSubscribe = ({
   internalState,

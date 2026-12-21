@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { DiscoveryFocus, DiscoveryLayout, DiscoveryNode, RenderedNode } from '../../types';
+import type { DiscoveryFocus, DiscoveryLayout, KiNode, RenderedNode } from '../../types';
 import { LEVELS } from '../levels';
 import { getFocusPath } from './focus';
 
@@ -16,7 +16,7 @@ export const getRenderedNodes = ({
   focus,
 }: {
   layout: DiscoveryLayout;
-  kiNodes: readonly DiscoveryNode[];
+  kiNodes: readonly KiNode[];
   focus: DiscoveryFocus;
 }): RenderedNode[] => {
   const path = getFocusPath(layout, focus);

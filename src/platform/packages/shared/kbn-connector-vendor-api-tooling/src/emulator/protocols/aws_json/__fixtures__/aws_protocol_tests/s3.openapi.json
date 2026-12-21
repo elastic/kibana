@@ -1,0 +1,661 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Amazon Simple Storage Service",
+    "version": "2006-03-01"
+  },
+  "servers": [
+    {
+      "url": "https://s3.{region}.amazonaws.com",
+      "variables": {
+        "region": {
+          "default": "us-east-1"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/{Bucket}/{Key}": {
+      "get": {
+        "operationId": "GetObject",
+        "parameters": [
+          {
+            "name": "Bucket",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "x-ms-skip-url-encoding": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "GetObject 200 response"
+          }
+        },
+        "servers": [
+          {
+            "url": "https://{Bucket}.s3.{region}.amazonaws.com",
+            "variables": {
+              "Bucket": {
+                "default": "example",
+                "x-path-parameter": true
+              },
+              "region": {
+                "default": "us-east-1"
+              }
+            }
+          },
+          {
+            "url": "https://{Bucket}.s3.dualstack.{region}.amazonaws.com",
+            "variables": {
+              "Bucket": {
+                "default": "example",
+                "x-path-parameter": true
+              },
+              "region": {
+                "default": "us-east-1"
+              }
+            }
+          },
+          {
+            "url": "https://{Bucket}.s3-accelerate.amazonaws.com",
+            "variables": {
+              "Bucket": {
+                "default": "example",
+                "x-path-parameter": true
+              }
+            }
+          },
+          {
+            "url": "https://{Bucket}.s3-accelerate.dualstack.amazonaws.com",
+            "variables": {
+              "Bucket": {
+                "default": "example",
+                "x-path-parameter": true
+              }
+            }
+          },
+          {
+            "url": "https://s3.{region}.amazonaws.com",
+            "variables": {
+              "region": {
+                "default": "us-east-1"
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "x-ms-paths": {
+    "/{Bucket}/{Key}?tagging=": {
+      "delete": {
+        "operationId": "DeleteObjectTagging",
+        "parameters": [
+          {
+            "name": "Bucket",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "x-ms-skip-url-encoding": true
+          },
+          {
+            "name": "versionId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-amz-expected-bucket-owner",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "DeleteObjectTagging 204 response",
+            "headers": {
+              "x-amz-version-id": {
+                "required": false,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "servers": [
+          {
+            "url": "https://{Bucket}.s3.{region}.amazonaws.com",
+            "variables": {
+              "Bucket": {
+                "default": "example",
+                "x-path-parameter": true
+              },
+              "region": {
+                "default": "us-east-1"
+              }
+            }
+          },
+          {
+            "url": "https://{Bucket}.s3.dualstack.{region}.amazonaws.com",
+            "variables": {
+              "Bucket": {
+                "default": "example",
+                "x-path-parameter": true
+              },
+              "region": {
+                "default": "us-east-1"
+              }
+            }
+          },
+          {
+            "url": "https://{Bucket}.s3-accelerate.amazonaws.com",
+            "variables": {
+              "Bucket": {
+                "default": "example",
+                "x-path-parameter": true
+              }
+            }
+          },
+          {
+            "url": "https://{Bucket}.s3-accelerate.dualstack.amazonaws.com",
+            "variables": {
+              "Bucket": {
+                "default": "example",
+                "x-path-parameter": true
+              }
+            }
+          },
+          {
+            "url": "https://s3.{region}.amazonaws.com",
+            "variables": {
+              "region": {
+                "default": "us-east-1"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "/{Bucket}?location=": {
+      "get": {
+        "operationId": "GetBucketLocation",
+        "parameters": [
+          {
+            "name": "Bucket",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "GetBucketLocation 200 response",
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/BucketLocationConstraint"
+                    }
+                  ],
+                  "xml": {
+                    "name": "LocationConstraint",
+                    "namespace": "http://s3.amazonaws.com/doc/2006-03-01/"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "servers": [
+          {
+            "url": "https://{Bucket}.s3.{region}.amazonaws.com",
+            "variables": {
+              "Bucket": {
+                "default": "example",
+                "x-path-parameter": true
+              },
+              "region": {
+                "default": "us-east-1"
+              }
+            }
+          },
+          {
+            "url": "https://{Bucket}.s3.dualstack.{region}.amazonaws.com",
+            "variables": {
+              "Bucket": {
+                "default": "example",
+                "x-path-parameter": true
+              },
+              "region": {
+                "default": "us-east-1"
+              }
+            }
+          },
+          {
+            "url": "https://{Bucket}.s3-accelerate.amazonaws.com",
+            "variables": {
+              "Bucket": {
+                "default": "example",
+                "x-path-parameter": true
+              }
+            }
+          },
+          {
+            "url": "https://{Bucket}.s3-accelerate.dualstack.amazonaws.com",
+            "variables": {
+              "Bucket": {
+                "default": "example",
+                "x-path-parameter": true
+              }
+            }
+          },
+          {
+            "url": "https://s3.{region}.amazonaws.com",
+            "variables": {
+              "region": {
+                "default": "us-east-1"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "/{Bucket}?list-type=2": {
+      "get": {
+        "operationId": "ListObjectsV2",
+        "parameters": [
+          {
+            "name": "Bucket",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "delimiter",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "encoding-type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/EncodingType"
+            }
+          },
+          {
+            "name": "max-keys",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "prefix",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "continuation-token",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fetch-owner",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "start-after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-amz-request-payer",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/RequestPayer"
+            }
+          },
+          {
+            "name": "x-amz-expected-bucket-owner",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ListObjectsV2 200 response",
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListObjectsV2ResponseContent"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "NoSuchBucket 400 response",
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoSuchBucketResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "servers": [
+          {
+            "url": "https://{Bucket}.s3.{region}.amazonaws.com",
+            "variables": {
+              "Bucket": {
+                "default": "example",
+                "x-path-parameter": true
+              },
+              "region": {
+                "default": "us-east-1"
+              }
+            }
+          },
+          {
+            "url": "https://{Bucket}.s3.dualstack.{region}.amazonaws.com",
+            "variables": {
+              "Bucket": {
+                "default": "example",
+                "x-path-parameter": true
+              },
+              "region": {
+                "default": "us-east-1"
+              }
+            }
+          },
+          {
+            "url": "https://{Bucket}.s3-accelerate.amazonaws.com",
+            "variables": {
+              "Bucket": {
+                "default": "example",
+                "x-path-parameter": true
+              }
+            }
+          },
+          {
+            "url": "https://{Bucket}.s3-accelerate.dualstack.amazonaws.com",
+            "variables": {
+              "Bucket": {
+                "default": "example",
+                "x-path-parameter": true
+              }
+            }
+          },
+          {
+            "url": "https://s3.{region}.amazonaws.com",
+            "variables": {
+              "region": {
+                "default": "us-east-1"
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "BucketLocationConstraint": {
+        "type": "string",
+        "enum": [
+          "us-west-2"
+        ]
+      },
+      "EncodingType": {
+        "type": "string",
+        "enum": [
+          "url"
+        ]
+      },
+      "RequestPayer": {
+        "type": "string",
+        "enum": [
+          "requester"
+        ]
+      },
+      "NoSuchBucketResponseContent": {
+        "type": "object",
+        "properties": {
+          "Type": {
+            "type": "string",
+            "enum": [
+              "Sender",
+              "Receiver"
+            ]
+          },
+          "Code": {
+            "type": "string",
+            "enum": [
+              "NoSuchBucket"
+            ]
+          },
+          "Message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "Code"
+        ],
+        "xml": {
+          "name": "Error"
+        }
+      },
+      "Object": {
+        "type": "object",
+        "properties": {
+          "Key": {
+            "type": "string",
+            "minLength": 1
+          },
+          "LastModified": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ETag": {
+            "type": "string"
+          },
+          "Size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "StorageClass": {
+            "$ref": "#/components/schemas/ObjectStorageClass"
+          },
+          "Owner": {
+            "$ref": "#/components/schemas/Owner"
+          }
+        },
+        "xml": {
+          "name": "Object"
+        }
+      },
+      "ObjectStorageClass": {
+        "type": "string",
+        "enum": [
+          "STANDARD",
+          "REDUCED_REDUNDANCY",
+          "GLACIER",
+          "STANDARD_IA",
+          "ONEZONE_IA",
+          "INTELLIGENT_TIERING",
+          "DEEP_ARCHIVE",
+          "OUTPOSTS"
+        ]
+      },
+      "Owner": {
+        "type": "object",
+        "properties": {
+          "DisplayName": {
+            "type": "string"
+          },
+          "ID": {
+            "type": "string"
+          }
+        },
+        "xml": {
+          "name": "Owner"
+        }
+      },
+      "CommonPrefix": {
+        "type": "object",
+        "properties": {
+          "Prefix": {
+            "type": "string"
+          }
+        },
+        "xml": {
+          "name": "CommonPrefix"
+        }
+      },
+      "ListObjectsV2ResponseContent": {
+        "type": "object",
+        "properties": {
+          "IsTruncated": {
+            "type": "boolean"
+          },
+          "Contents": {
+            "type": "array",
+            "items": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Object"
+                }
+              ],
+              "xml": {
+                "name": "Contents"
+              }
+            },
+            "xml": {
+              "wrapped": false
+            }
+          },
+          "Name": {
+            "type": "string"
+          },
+          "Prefix": {
+            "type": "string"
+          },
+          "Delimiter": {
+            "type": "string"
+          },
+          "MaxKeys": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "CommonPrefixes": {
+            "type": "array",
+            "items": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/CommonPrefix"
+                }
+              ],
+              "xml": {
+                "name": "CommonPrefixes"
+              }
+            },
+            "xml": {
+              "wrapped": false
+            }
+          },
+          "EncodingType": {
+            "$ref": "#/components/schemas/EncodingType"
+          },
+          "KeyCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "ContinuationToken": {
+            "type": "string"
+          },
+          "NextContinuationToken": {
+            "type": "string"
+          },
+          "StartAfter": {
+            "type": "string"
+          }
+        },
+        "xml": {
+          "name": "ListObjectsV2Output",
+          "namespace": "http://s3.amazonaws.com/doc/2006-03-01/"
+        }
+      }
+    },
+    "securitySchemes": {
+      "aws.auth.sigv4": {
+        "type": "apiKey",
+        "description": "AWS Signature Version 4 authentication",
+        "name": "Authorization",
+        "in": "header",
+        "x-amazon-apigateway-authtype": "awsSigv4"
+      }
+    }
+  },
+  "security": [
+    {
+      "aws.auth.sigv4": []
+    }
+  ]
+}
