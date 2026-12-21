@@ -35,12 +35,12 @@ export const generateReactRouterProps = ({
   shouldNotCreateHref = false,
   shouldNotPrepend = false,
 }: ReactRouterProps & {
-  http?: HttpSetup;
+  http: HttpSetup;
   navigateToUrl?: (path: string, options?: CreateHrefOptions) => Promise<void>;
   history: ScopedHistory;
 }): GeneratedReactRouterProps<unknown> => {
   // Generate the correct link href (with basename etc. accounted for)
-  const href = createHref(to, { history, http: http! }, { shouldNotCreateHref, shouldNotPrepend });
+  const href = createHref(to, { history, http }, { shouldNotCreateHref, shouldNotPrepend });
 
   const reactRouterLinkClick = (event: React.MouseEvent) => {
     if (onClick) onClick(); // Run any passed click events (e.g. telemetry)

@@ -6,45 +6,36 @@
  */
 
 import type { ToolHandlerContext } from '@kbn/agent-builder-server';
-import { CaseRunRegistry } from '../../agents/detection_triager/case_run_registry';
 import {
-  EXECUTION_ID,
-  caseRunState,
-  fakeReader,
-  foundRows,
-  runContextOf,
+  attachmentsOf,
+  detectionBatchData,
+  detectionCaseData,
 } from '../../test_utils/triager_case';
 import { createDetectionReadCaseEvidenceTool } from './tool';
 
-const setup = (stateOverrides = {}) => {
-  const registry = new CaseRunRegistry();
-  const state = caseRunState(stateOverrides);
-  registry.register(EXECUTION_ID, state);
-  const tool = createDetectionReadCaseEvidenceTool({ registry });
-  const read = async (evidenceId: string, executionId: string = EXECUTION_ID) => {
-    const output = await tool.handler({ evidence_id: evidenceId }, {
-      runContext: runContextOf(executionId),
-    } as unknown as ToolHandlerContext);
-    return 'results' in output ? output.results[0].data : undefined;
-  };
-  return { state, read };
+const read = async (
+  evidenceId: string,
+  batch: unknown = detectionBatchData(),
+  detectionId?: string
+) => {
+  const output = await createDetectionReadCaseEvidenceTool().handler(
+    { evidence_id: evidenceId, ...(detectionId ? { detection_id: detectionId } : {}) },
+    { attachments: attachmentsOf(batch) } as unknown as ToolHandlerContext
+  );
+  return 'results' in output ? output.results[0].data : undefined;
 };
 
 describe('detection_read_case_evidence', () => {
-  it('returns the rows of a found item with their row refs, from the run reader without a second query', async () => {
-    const reader = fakeReader(foundRows([{ message: 'boom' }, { message: 'bang' }]));
-    const { state, read } = setup({ reader });
-
+  it('returns the rows the case holds for a found item, with their row refs and its detection_id', async () => {
     expect(await read('E1')).toEqual({
       status: 'found',
+      detection_id: 'detection-1',
       evidence_id: 'E1',
       rows: [
         { row_ref: 'E1#1', row: { message: 'boom' } },
         { row_ref: 'E1#2', row: { message: 'bang' } },
       ],
     });
-    expect(state.returnedRows).toEqual({ E1: 2 });
-    expect(reader.reads).toBe(1);
   });
 
   it.each([
@@ -53,29 +44,44 @@ describe('detection_read_case_evidence', () => {
     ['an errored item', 'E3', { status: 'error', evidence_id: 'E3', reason: 'timeout' }],
     ['a skipped item', 'E4', { status: 'skipped', evidence_id: 'E4', reason: 'case_budget' }],
   ])('returns a typed result, not a throw, for %s', async (_name, id, expected) => {
-    const { read, state } = setup();
-
-    expect(await read(id)).toEqual(expected);
-    expect(state.returnedRows).toEqual({});
+    expect(await read(id)).toEqual({ ...expected, detection_id: 'detection-1' });
   });
 
-  it('returns capped after the per-case tool call cap', async () => {
-    const { read } = setup({ toolCallsLeft: 1 });
-
-    expect(await read('E1')).toMatchObject({ status: 'found' });
-    expect(await read('E1')).toEqual({ status: 'capped', cap: 'case_tool_calls' });
+  it('returns empty for a found item whose rows the case does not hold', async () => {
+    expect(await read('E1', detectionBatchData([detectionCaseData({ rows: {} })]))).toEqual({
+      status: 'empty',
+      detection_id: 'detection-1',
+      evidence_id: 'E1',
+    });
   });
 
-  it('returns capped when the run is out of evidence queries', async () => {
-    const reader = fakeReader({ result: 'skipped', reason: 'query_cap' });
-    const { read } = setup({ reader });
-
-    expect(await read('E1')).toEqual({ status: 'capped', cap: 'run_queries' });
+  it.each([
+    ['no detection case', null],
+    ['a detection case that does not parse', { cases: [{ source_id: 'source-1' }] }],
+  ])('returns no_case for a conversation with %s', async (_name, batch) => {
+    expect(await read('E1', batch)).toEqual({ status: 'no_case' });
   });
 
-  it('returns missing_run_state for a run that has no registered case', async () => {
-    const { read } = setup();
+  describe('in a batch of several cases', () => {
+    const batch = detectionBatchData([
+      detectionCaseData({ detection_id: 'detection-1' }),
+      detectionCaseData({ detection_id: 'detection-2', rows: { E1: [{ message: 'other' }] } }),
+    ]);
 
-    expect(await read('E1', 'another-execution')).toEqual({ status: 'missing_run_state' });
+    it.each([
+      ['no detection_id', undefined],
+      ['a detection_id outside the batch', 'detection-9'],
+    ])('returns no_case for %s', async (_name, detectionId) => {
+      expect(await read('E1', batch, detectionId)).toEqual({ status: 'no_case' });
+    });
+
+    it('reads the rows of the case the detection_id names, though evidence ids repeat', async () => {
+      expect(await read('E1', batch, 'detection-2')).toEqual({
+        status: 'found',
+        detection_id: 'detection-2',
+        evidence_id: 'E1',
+        rows: [{ row_ref: 'E1#1', row: { message: 'other' } }],
+      });
+    });
   });
 });

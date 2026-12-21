@@ -60,6 +60,7 @@ interface PlanEventParams {
   event: CaseEvent;
   signal: CaseSignal;
   firstNumber: number;
+  /** Keeps the signal's own series: true for a new episode, and for a batch's join case. */
   earlierEpisode: boolean;
   /** The queries already planned in the case, E1's included; shared across events and updated here. */
   plannedQueries: Set<string>;
@@ -256,7 +257,7 @@ export const buildCase = async (params: BuildCaseParams): Promise<BuiltCase> => 
         event: candidate.event,
         signal,
         firstNumber: planned.length + 1,
-        earlierEpisode: false,
+        earlierEpisode: params.keepOwnSeries === true,
         plannedQueries,
       });
       planned.push(...plan.items);
