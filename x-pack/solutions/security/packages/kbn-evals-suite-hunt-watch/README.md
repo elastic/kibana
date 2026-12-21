@@ -230,6 +230,29 @@ over `weekly_eis_core_models` with `EVAL_SERVER_CONFIG_SET: 'evals_hunt_watch'`,
 `FTR_EIS_CCM: '1'`, which does the same provisioning as `node scripts/eis`. The judge comes from
 the `models:judge:<id>` PR label, resolved by `normalizeEvaluationConnectorId`.
 
+## Match validation
+
+`match_validation/` is its own suite, `hunt-watch-match-validation`, with its own Playwright
+config. It runs the shipped Behavior Hunt match validator (`validateHuntMatch`) and outcome rules
+(`decideMatchOutcome`) on the labeled matches in `datasets/match_validation.ts`, five runs per
+case, and does not touch the Worker. It is run by hand when the validator's prompt, schema or
+model changes. It is not on the weekly step, and `evals:all` skips it.
+
+```bash
+node scripts/eis
+
+node scripts/evals start --suite hunt-watch-match-validation --profile local \
+  --judge eis-google-gemini-3-1-pro --model eis-openai-gpt-6-sol
+```
+
+No evaluator calls the judge, but the CLI needs one. The bars in `src/match_validation/bars.ts`
+are asserted only for GPT-6 Sol at five runs per case on the built-in dataset. Any other model
+logs them as a table instead. A run's markdown and JSON land in `HUNT_MATCH_VALIDATOR_OUT` when it
+is set. `HUNT_MATCH_VALIDATOR_RUNS` changes the run count and `HUNT_MATCH_VALIDATOR_DATASET`
+points at a JSON dataset file, and either one turns the bars into a report. A call over 20 s is
+counted as a would-be `check_failed`, not asserted. On a PR, the
+`evals:hunt-watch-match-validation` label runs it on GPT-6 Sol.
+
 ## Reading a run against the baseline
 
 There are two kinds of numbers and they are compared differently.
