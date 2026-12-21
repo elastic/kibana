@@ -1910,6 +1910,15 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
             }),
           {
             lockManager: this.lockManager,
+            isCancelRequested: async () =>
+              Boolean(
+                (
+                  await workflowExecutionRepository.getWorkflowExecutionCancelState(
+                    workflowExecution.id,
+                    workflowExecution.spaceId
+                  )
+                )?.cancelRequested
+              ),
             logger: this.logger,
           }
         );

@@ -61,6 +61,15 @@ const cloneApiKeyOptions = (
 export const ORPHANED_RUNNING_CANCEL_GRACE_MS = 30_000;
 
 /**
+ * Interval at which a long-running inline execution checks whether cancellation
+ * was requested before acquiring a cross-node `@kbn/lock-manager` lease.
+ * At 1/3 of `ORPHANED_RUNNING_CANCEL_GRACE_MS`, a live inline runner acquires
+ * its lease well before another node's 30s grace window can expire while keeping
+ * short or uncancelled inline runs at zero lock-index writes.
+ */
+export const INLINE_LEASE_CANCEL_POLL_INTERVAL_MS = 10_000;
+
+/**
  * Task statuses that can still execute or be claimed by Task Manager.
  * Terminal/retained statuses (`Failed`, `DeadLetter`, `ShouldDelete`, `Unrecognized`)
  * can never run again and must not block cancellation of an orphaned execution.
@@ -101,44 +110,101 @@ export const trackActiveInlineExecution = (executionId: string): (() => void) =>
 };
 
 /**
- * Runs an inline `runWorkflow` invocation under both a same-node process tracker
- * and a cross-node `@kbn/lock-manager` lease so a `workflow:resume` task on any
- * Kibana node can observe that the inline runner is still alive past the grace
- * window. Falls back to local tracking if acquiring the lease fails before `fn`
- * starts so lock-index issues never block workflow execution.
+ * Runs an inline `runWorkflow` invocation under a same-node process tracker and
+ * acquires a cross-node `@kbn/lock-manager` lease only when the run is still
+ * alive after `pollIntervalMs` and `cancelRequested` has been set. This avoids
+ * lock-index writes for normal (short or uncancelled) inline runs while still
+ * proving liveness to another node's `workflow:resume` task before the 30s
+ * grace window expires.
  */
 export const withInlineExecutionLease = async <T>(
   executionId: string,
   fn: () => Promise<T>,
   options?: {
     lockManager?: Pick<InlineExecutionLockManager, 'withLock'>;
+    isCancelRequested?: () => Promise<boolean>;
+    pollIntervalMs?: number;
     logger?: Pick<Logger, 'warn'>;
   }
 ): Promise<T> => {
   const releaseLocal = trackActiveInlineExecution(executionId);
-  try {
-    if (!options?.lockManager) {
-      return await fn();
-    }
-    let fnStarted = false;
-    const runFn = () => {
-      fnStarted = true;
-      return fn();
-    };
+  const lockManager = options?.lockManager;
+  const isCancelRequested = options?.isCancelRequested;
+
+  if (!lockManager || !isCancelRequested) {
     try {
-      return await options.lockManager.withLock(inlineExecutionLockId(executionId), runFn);
-    } catch (error) {
-      if (!fnStarted) {
-        options.logger?.warn(
-          `Failed to acquire cross-node inline execution lease for ${executionId}; falling back to local tracking: ${
-            error instanceof Error ? error.message : String(error)
-          }`
-        );
-        return await fn();
-      }
-      throw error;
+      return await fn();
+    } finally {
+      releaseLocal();
     }
+  }
+
+  const pollIntervalMs = options.pollIntervalMs ?? INLINE_LEASE_CANCEL_POLL_INTERVAL_MS;
+  let finished = false;
+  let pollTimer: ReturnType<typeof setTimeout> | undefined;
+  let inFlightPoll: Promise<void> | undefined;
+  let leasePromise: Promise<void> | undefined;
+  let resolveDone!: () => void;
+  const donePromise = new Promise<void>((resolve) => {
+    resolveDone = resolve;
+  });
+
+  const scheduleNextPoll = () => {
+    if (finished || leasePromise) {
+      return;
+    }
+    pollTimer = setTimeout(() => {
+      pollTimer = undefined;
+      if (finished || leasePromise) {
+        return;
+      }
+      inFlightPoll = (async () => {
+        let cancelled = false;
+        try {
+          cancelled = await isCancelRequested();
+        } catch (error) {
+          options.logger?.warn(
+            `Failed to check cancellation state for inline execution ${executionId}: ${
+              error instanceof Error ? error.message : String(error)
+            }`
+          );
+          scheduleNextPoll();
+          return;
+        }
+        if (finished) {
+          return;
+        }
+        if (!cancelled) {
+          scheduleNextPoll();
+          return;
+        }
+        leasePromise = lockManager
+          .withLock(inlineExecutionLockId(executionId), () => donePromise)
+          .catch((error) => {
+            options.logger?.warn(
+              `Failed to acquire cross-node inline execution lease for ${executionId}; continuing with local tracking: ${
+                error instanceof Error ? error.message : String(error)
+              }`
+            );
+          });
+      })();
+    }, pollIntervalMs);
+    pollTimer.unref?.();
+  };
+
+  scheduleNextPoll();
+
+  try {
+    return await fn();
   } finally {
+    finished = true;
+    if (pollTimer) {
+      clearTimeout(pollTimer);
+      pollTimer = undefined;
+    }
+    resolveDone();
+    await inFlightPoll;
+    await leasePromise;
     releaseLocal();
   }
 };
