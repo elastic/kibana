@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import type { MitreEntity } from '@kbn/security-mitre-attack-common';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import type { ScopedModel } from '@kbn/agent-builder-server';
@@ -15,7 +17,16 @@ import type { HuntModels } from './types';
 import { buildTier1Result } from './tier1/tier1_result_fixtures';
 import { huntForThreat } from './tier1/hunt_for_threat';
 import { huntCoordinator } from './hunt_coordinator';
+import type { HuntCoordinatorParams, HuntCoordinatorResult } from './hunt_coordinator';
 import { buildUnconfirmedSseData } from './common/sse_mapper';
+import { validateHuntMatch } from './validation/validate_hunt_match';
+import type { HuntMatchValidation } from './validation/validate_hunt_match';
+
+/** What this hunt returned before the match check existed, recorded from that code. */
+const WITHOUT_VALIDATION_FIXTURE = join(
+  __dirname,
+  'hunt_coordinator_without_match_validation.fixture.json'
+);
 
 // A hoisted function declaration (mock-prefixed) so the jest.mock factory below can call it.
 function mockCatalogEntities(): MitreEntity[] {
@@ -78,9 +89,15 @@ jest.mock('./tier1/hunt_for_threat', () => ({
   huntForThreat: jest.fn(),
 }));
 
+jest.mock('./validation/validate_hunt_match', () => ({
+  ...jest.requireActual('./validation/validate_hunt_match'),
+  validateHuntMatch: jest.fn(),
+}));
+
 const generateEsqlMock = jest.mocked(generateEsql);
 const executeEsqlMock = jest.mocked(executeEsql);
 const huntForThreatMock = jest.mocked(huntForThreat);
+const validateHuntMatchMock = jest.mocked(validateHuntMatch);
 
 const REPORT_ID = 'report-synthetic-1';
 const INDEX = 'logs-aws.cloudtrail-default';
@@ -113,15 +130,19 @@ const LONG_COMMAND_HEAD = 'c'.repeat(HUNT_EVIDENCE_FIELD_VALUE_MAX);
 const commandLineOf = (id: string) => `${LONG_COMMAND_HEAD}command-tail-${id}`.padEnd(1024, 'x');
 const messageOf = (id: string) => `message-column-${id}`;
 
-const rowsFor = (techniqueId: string, count: number) => ({
+const rowsOn = (
+  techniqueId: string,
+  indices: string[],
+  hostOf = (i: number) => `workstation-${i}`
+) => ({
   columns: COLUMNS,
-  values: Array.from({ length: count }, (_, i) => {
+  values: indices.map((index, i) => {
     const id = rowId(techniqueId, i);
     return [
       id,
-      INDEX,
+      index,
       timestampOf(i),
-      `workstation-${i}`,
+      hostOf(i),
       `user-${i}`,
       'tool.exe',
       commandLineOf(id),
@@ -129,6 +150,12 @@ const rowsFor = (techniqueId: string, count: number) => ({
     ];
   }),
 });
+
+const rowsFor = (techniqueId: string, count: number) =>
+  rowsOn(
+    techniqueId,
+    Array.from({ length: count }, () => INDEX)
+  );
 
 const buildModels = (): HuntModels => {
   const model: ScopedModel = {
@@ -193,13 +220,14 @@ const answerEachQuery = (counts: Record<string, number>) =>
       : { columns: [], values: [] };
   });
 
-const run = () =>
-  huntCoordinator({ esClient, reportsEsClient: esClient }, buildModels(), logger, {
+const run = (overrides: Partial<HuntCoordinatorParams> = {}, models = buildModels()) =>
+  huntCoordinator({ esClient, reportsEsClient: esClient }, models, logger, {
     spaceId: 'default',
     indexPatterns: ['logs-*', '-*elastic-cloud-logs-*'],
     trigger: 'scheduled',
     run_id: 'run-synthetic-1',
     report_id: REPORT_ID,
+    ...overrides,
   });
 
 describe('huntCoordinator, a Behavior Hunt match nothing ties to the report', () => {
@@ -280,5 +308,274 @@ describe('huntCoordinator, a Behavior Hunt match nothing ties to the report', ()
     for (const query of Object.values(QUERIES)) {
       expect(written).not.toContain(JSON.stringify(query));
     }
+  });
+});
+
+describe('huntCoordinator, checking each match nothing ties to the report', () => {
+  /** The model's words. They may sit on the stored match and nowhere else the coordinator writes. */
+  const REASON = 'synthetic-model-reason-sentinel';
+  const LINKED_PROJECT_INDEX = 'linked-project:logs-aws.cloudtrail-default';
+
+  const answer = (over: Partial<HuntMatchValidation> = {}): HuntMatchValidation => ({
+    verdict: 'inconclusive',
+    severity: 'low',
+    reason: REASON,
+    row_ids: [],
+    ...over,
+  });
+
+  /** Answers each technique's query with the rows `rowsOf` gives it. */
+  const answerEachQueryWith = (rowsOf: Record<string, () => ReturnType<typeof rowsOn>>) =>
+    executeEsqlMock.mockImplementation(async ({ query }) => {
+      const techniqueId = Object.keys(LITERALS).find((id) => query.includes(LITERALS[id]));
+      const rows = techniqueId ? rowsOf[techniqueId] : undefined;
+      return rows ? rows() : { columns: [], values: [] };
+    });
+
+  const checkedTechniques = () =>
+    validateHuntMatchMock.mock.calls.map(([{ input }]) => input.technique.id);
+
+  const validationOf = (result: HuntCoordinatorResult, techniqueId: string) =>
+    result.tier2?.behaviors.find(({ technique_id: id }) => id === techniqueId)?.unlinked_match
+      ?.validation;
+
+  const unlinkedGapDetail = (result: HuntCoordinatorResult, techniqueId: string) =>
+    result.tier2?.incomplete?.find(
+      ({ reason, technique_id: id }) => reason === 'unlinked_to_report' && id === techniqueId
+    )?.detail;
+
+  /** Every string in a value, Map entries included, since JSON would hide a Map. */
+  const stringsIn = (value: unknown): string[] => {
+    if (typeof value === 'string') return [value];
+    if (value instanceof Map) return [...value.entries()].flatMap(stringsIn);
+    if (Array.isArray(value)) return value.flatMap(stringsIn);
+    if (typeof value === 'object' && value !== null) return Object.values(value).flatMap(stringsIn);
+    return [];
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    generateEsqlMock.mockImplementation(async ({ nlQuery }) => {
+      const techniqueId = Object.keys(QUERIES).find((id) => nlQuery.includes(id));
+      return techniqueId ? { query: QUERIES[techniqueId] } : { error: 'no query' };
+    });
+    huntForThreatMock.mockResolvedValue(tier1Result());
+    validateHuntMatchMock.mockReset().mockResolvedValue(answer());
+  });
+
+  it('hands the check the query as generated, the required-index rows with every column but _id and _index, the report and the technique, on the model that writes the query', async () => {
+    answerEachQueryWith({
+      T1566: () =>
+        rowsOn('T1566', [INDEX, LINKED_PROJECT_INDEX, INDEX, LINKED_PROJECT_INDEX, INDEX]),
+    });
+    const models = buildModels();
+    const queryModel = { ...models.frontier } as ScopedModel;
+
+    await run({ validateMatches: true }, { ...models, frontier: queryModel });
+    const [[{ model, input }]] = validateHuntMatchMock.mock.calls;
+
+    expect(validateHuntMatchMock).toHaveBeenCalledTimes(1);
+    expect(model).toBe(queryModel);
+    expect({
+      esql: input.esql,
+      technique: input.technique,
+      story: input.attack_story,
+      rowLimitReached: input.row_limit_reached,
+      rows: input.rows.map(({ fields }) => fields),
+    }).toEqual({
+      esql: QUERIES.T1566,
+      technique: { id: 'T1566', name: 'Phishing' },
+      story: expect.stringContaining('evil@example.com'),
+      rowLimitReached: false,
+      rows: [0, 2, 4].map((i) => {
+        const id = rowId('T1566', i);
+        return {
+          '@timestamp': timestampOf(i),
+          'host.name': `workstation-${i}`,
+          'user.name': `user-${i}`,
+          'process.name': 'tool.exe',
+          'process.command_line': commandLineOf(id),
+          message: messageOf(id),
+        };
+      }),
+    });
+  });
+
+  it('makes no call for a technique IOC Hunt corroborated and leaves its match unchecked', async () => {
+    huntForThreatMock.mockResolvedValue(tier1Result('T1078.004'));
+    answerEachQuery({ 'T1078.004': 2, T1566: 2 });
+
+    const result = await run({ validateMatches: true });
+
+    expect(checkedTechniques()).toEqual(['T1566']);
+    expect(validationOf(result, 'T1078.004')).toBeUndefined();
+    expect(validationOf(result, 'T1566')).toEqual({
+      outcome: 'needs_review',
+      severity: 'low',
+      reason_code: 'inconclusive',
+      verdict: 'inconclusive',
+      reason: REASON,
+    });
+  });
+
+  it('makes no call for a match at the row limit and records it as row_limit with no verdict', async () => {
+    answerEachQuery({ 'T1078.004': 2, T1566: 25 });
+
+    const result = await run({ validateMatches: true });
+
+    expect(checkedTechniques()).toEqual(['T1078.004']);
+    expect(validationOf(result, 'T1566')).toEqual({
+      outcome: 'needs_review',
+      severity: 'low',
+      reason_code: 'row_limit',
+    });
+  });
+
+  it('makes no call and writes no check for an ad hoc hunt, which has no report to attach a finding to', async () => {
+    answerEachQuery({ 'T1078.004': 2, T1566: 2 });
+
+    const result = await run({
+      validateMatches: true,
+      report_id: undefined,
+      text: 'Incident report: cloud account abuse via AssumeRole was observed. The intrusion started with phishing, and an email delivered the payload from evil@example.com.',
+      iocs: [{ type: 'ip', value: '192.0.2.30' }],
+      techniques: ['T1078.004'],
+    });
+
+    expect(validateHuntMatchMock).not.toHaveBeenCalled();
+    expect(result.tier2?.behaviors.map(({ unlinked_match: match }) => match?.validation)).toEqual([
+      undefined,
+      undefined,
+    ]);
+  });
+
+  it('makes no call, writes no check, and returns what a hunt without the check returns when the flag is off', async () => {
+    answerEachQuery({ 'T1078.004': 2, T1566: 3 });
+
+    const result = await run({ validateMatches: false });
+
+    expect(validateHuntMatchMock).not.toHaveBeenCalled();
+    expect(JSON.parse(JSON.stringify(result))).toEqual(
+      JSON.parse(readFileSync(WITHOUT_VALIDATION_FIXTURE, 'utf8'))
+    );
+  });
+
+  it('still checks the matches on a run a later sweep retries', async () => {
+    answerEachQueryWith({
+      'T1078.004': () => {
+        throw new Error('synthetic execute failure');
+      },
+      T1566: () => rowsFor('T1566', 2),
+    });
+
+    const result = await run({ validateMatches: true });
+
+    expect(result.completeness).toBe('incomplete_retryable');
+    expect(checkedTechniques()).toEqual(['T1566']);
+  });
+
+  it('writes the outcome on the match, and puts the outcome and severity but never the reason in the gap detail and next step', async () => {
+    answerEachQuery({ 'T1078.004': 2, T1566: 2 });
+    validateHuntMatchMock.mockImplementation(async ({ input }) =>
+      input.technique.id === 'T1566'
+        ? answer({ verdict: 'needs_more_work', severity: 'critical' })
+        : answer({ verdict: 'not_important', severity: 'low' })
+    );
+
+    const result = await run({ validateMatches: true });
+    const withoutReasons = JSON.stringify(result, (key, value) =>
+      key === 'reason' ? undefined : value
+    );
+
+    expect({
+      suspected: validationOf(result, 'T1566'),
+      routine: validationOf(result, 'T1078.004'),
+      rowsKept: result.tier2?.behaviors.map(({ unlinked_match: match }) => match?.hits?.length),
+      suspectedDetail: unlinkedGapDetail(result, 'T1566')?.split(':')[0],
+      routineDetail: unlinkedGapDetail(result, 'T1078.004')?.split(':')[0],
+      nextStepNamesOutcome: result.next_step.includes(
+        'Suspected hit, critical: the query for T1566'
+      ),
+      reasonOutsideTheMatch: withoutReasons.includes(REASON),
+    }).toEqual({
+      suspected: {
+        outcome: 'suspected',
+        severity: 'critical',
+        reason_code: 'attack',
+        verdict: 'needs_more_work',
+        reason: REASON,
+      },
+      routine: {
+        outcome: 'needs_review',
+        severity: 'low',
+        reason_code: 'read_as_routine',
+        verdict: 'not_important',
+        reason: REASON,
+      },
+      rowsKept: [2, 2],
+      suspectedDetail: 'Suspected hit, critical',
+      routineDetail: 'Needs review, low',
+      nextStepNamesOutcome: true,
+      reasonOutsideTheMatch: false,
+    });
+  });
+
+  it('keeps the headline byte-identical for a critical Suspected hit and the same run read as Needs review', async () => {
+    answerEachQuery({ 'T1078.004': 2, T1566: 2 });
+    validateHuntMatchMock.mockResolvedValue(
+      answer({ verdict: 'needs_more_work', severity: 'critical' })
+    );
+    const suspected = await run({ validateMatches: true });
+    validateHuntMatchMock.mockResolvedValue(answer({ verdict: 'not_important', severity: 'low' }));
+    const needsReview = await run({ validateMatches: true });
+
+    expect(validationOf(suspected, 'T1566')?.outcome).toBe('suspected');
+    expect(validationOf(needsReview, 'T1566')?.outcome).toBe('needs_review');
+    expect(suspected.headline).toBe(needsReview.headline);
+    expect(suspected.headline).toContain('2 matches need review');
+  });
+
+  it('records the check alone when the rows fall outside the bounds a finding stores', async () => {
+    answerEachQueryWith({
+      T1566: () => rowsOn('T1566', [INDEX, INDEX], () => 'h'.repeat(600)),
+    });
+
+    const result = await run({ validateMatches: true });
+
+    expect(
+      result.tier2?.behaviors.find(({ technique_id: id }) => id === 'T1566')?.unlinked_match
+    ).toEqual({
+      validation: {
+        outcome: 'needs_review',
+        severity: 'low',
+        reason_code: 'inconclusive',
+        verdict: 'inconclusive',
+        reason: REASON,
+      },
+    });
+  });
+
+  it('holds no row the check read anywhere in the result', async () => {
+    answerEachQuery({ 'T1078.004': 2, T1566: 2 });
+
+    const result = await run({ validateMatches: true });
+
+    expect(validateHuntMatchMock).toHaveBeenCalledTimes(2);
+    expect(stringsIn(result).filter((value) => value.includes('message-column-'))).toEqual([]);
+    expect(stringsIn(result).filter((value) => value.includes('command-tail-'))).toEqual([]);
+  });
+
+  it('logs one line for the hunt naming the calls and the outcomes', async () => {
+    answerEachQuery({ 'T1078.004': 2, T1566: 25 });
+
+    await run({ validateMatches: true });
+    const lines = logger.info.mock.calls
+      .map(([message]) => String(message))
+      .filter((message) => message.startsWith('[hunt:validate]'));
+
+    expect(lines).toEqual([expect.stringContaining('1 model call')]);
+    expect(lines[0]).toContain('inconclusive=1');
+    expect(lines[0]).toContain('row_limit=1');
+    expect(lines[0]).toContain('1 at the row limit');
   });
 });
