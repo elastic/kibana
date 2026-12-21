@@ -103,10 +103,15 @@ case's `detection_id`, and the triager picks one with `join_event_id` after read
 rows, or none. The earliest signal has no candidates and is a `new_event` case. Candidates only
 point backwards, so a join cannot loop or name itself.
 
-The engine does not call the triager. A `/converse` caller gets the answers as the reply's JSON,
-unvalidated: checking them against the case and the rows the run read, and storing them, are left
-to the caller. The cap of 10 cases per batch is provisional until a full batch is measured against
-the 120,000-character limit per case.
+The engine does not call the triager. A `/converse` reply is chat text: Agent Builder's system
+prompt asks the model to write for a person, in Markdown with JSON in code blocks, while the
+triager's instructions ask for the JSON object alone, and `/converse` cannot bind a reply to a
+schema. A model may still put text or a code fence around the answer, so a caller takes the JSON
+object that holds `answers`; only a run through `executeAgent` with an output schema guarantees the
+shape. The answers are unvalidated: checking
+them against the case and the rows the run read, and storing them, are left to the caller. The cap
+of 10 cases per batch is provisional until a full batch is measured against the 120,000-character
+limit per case.
 
 The instructions are `server/agents/detection_triager/instructions/detection_triager.md.text`.
 

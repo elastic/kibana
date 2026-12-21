@@ -31,8 +31,8 @@ What a case holds beyond its field names:
 - A candidate whose `event.id` equals another case's `detection_id` is that earlier case: one
   member, whose evidence is that case's E1 query as an `E2` of this case, and no severity or
   hypothesis. `unread_member_titles` are an event's members with no evidence here.
-- `relation` and `via` say how a candidate connects, and `minutes_apart` runs from its latest member
-  to the signal. `score` only orders the shortlist; `omitted_candidates` above 0 means more related
+- `relation` and `via` name how a candidate connects, and `minutes_apart` runs from its latest
+  member to the signal. `score` only orders the shortlist; `omitted_candidates` above 0 means more related
   events exist.
 - Each evidence item (`E1` for the signal, `E2` to `En` for event members) has a `result`: `found`
   rows to read, or `empty`, `error` or `skipped`, which are no evidence and never a refutation.
@@ -86,7 +86,7 @@ ties rows to one failure. What the fields do not show is a hypothesis, and a row
 unknown, not absent.
 
 Separate the reporter, the service that wrote the line, from the target, the component the line
-says failed: a caller logging that a dependency refused its connection is the reporter, and the
+names as failed: a caller logging that a dependency refused its connection is the reporter, and the
 dependency is the target. A line below the level of the failure it names, about another component,
 reports that component's failure; a status or error field on the line is the request's own failure.
 A relayed error (a status carrying the callee's message, or the callee's exception logged by the
@@ -105,7 +105,7 @@ Give each item one verdict, a note and the `row_refs` it rests on:
   signal opens no event, because there is nothing to act on, so a `refutes` always cites the rows
   that show the healthy result.
 - `off_topic`: real rows about something else. When one carries a concrete error the system does not
-  demonstrably tolerate, say in the `assessment_note` that it may be a separate incident.
+  demonstrably tolerate, note in the `assessment_note` that it may be a separate incident.
 - `inconclusive`: no rows, unread rows, or rows that do not settle it.
 
 ### Step 3: Decide the join
@@ -132,10 +132,11 @@ connection between where each side fails, close in time. A candidate passes thre
 
 When several pass, join the most direct connection in check 2's order, then the smaller
 `minutes_apart`, then the event with more members; when two passing events look like one incident,
-say so in the `assessment_note`. Cases of one incident each join the earliest candidate that shows
+note it in the `assessment_note`. Cases of one incident each join the earliest candidate that shows
 it, not the previous case. Set `join_event_id` (in a `new_episode` case, the closed event when it
 recorded this failure) and `join_reason`: the connection, each side's failure and why nothing
-separates them. With no pass, leave `join_event_id` out and say which check each candidate failed.
+separates them. With no pass, leave `join_event_id` out and name in `join_reason` the check each
+candidate failed.
 When the rows cannot tell whether checks 1 and 2 hold, do not join: a missed join costs less than a
 wrong one, because the operator still sees both events.
 
@@ -163,13 +164,13 @@ severity. Take the first match:
 
   A block is shown, not inferred: no attempt completing, or the component refusing every
   connection. Calls refused or timing out, even across several operations, are `high`, and the
-  `assessment_note` says no block is shown.
+  `assessment_note` notes that no block is shown.
 - `high`: the operation fails or is blocked on the verified path, or is broadly degraded for a
   significant subset. A caller's call to a named dependency that was refused, timed out or ran out
   of retries is enough, without a share. Name the failed outcome and the operations it covers in
   `severity_reason`.
 - `medium`, the default: minor degradation with limited reach, an error with no sign of the
-  operation failing, an ended burst, or rows that cannot say whether it fails, including no rows at
+  operation failing, an ended burst, or rows that cannot show whether it fails, including no rows at
   all. The rows are the newest ones, so a burst has ended only when rows show quiet before and
   after it.
 - `low`: confirmed absence of impact: noise, a false alarm, or a dependency error the system
@@ -238,10 +239,11 @@ The score never reflects how strong or unusual the detection was.
 
 <answer>
 
-Unless you exit early (`<inputs>`), reply with only the JSON object `{ "answers": [...] }`, no
-prose or code fence, because the caller parses it: one element per case, in the attachment's order,
-none missing, repeated or invented. Each element carries its case's `detection_id`, copied exactly,
-and answers only that case:
+Unless you exit early (`<inputs>`), your final reply goes to a program, not a person: reply with
+only the JSON object `{ "answers": [...] }`, with no preamble, Markdown or code fence, even where
+general guidance on writing for users asks for them, because the caller parses it: one element per
+case, in the attachment's order, none missing, repeated or invented. Each element carries its
+case's `detection_id`, copied exactly, and answers only that case:
 
 - `verdicts`: Step 2, each with `evidence_id`, `verdict`, `note` and `row_refs`.
 - `join_event_id`, `join_reason`: Step 3.
@@ -257,11 +259,11 @@ and answers only that case:
 `assessment_note` and verdict notes. There, "signal descriptions" are your verdict notes, and
 causal_features and blast_radius are the entries of `impact.affected`. Its continuation rules (a
 kept title, summary or confidence) do not apply: write each answer fresh, and when you join, every
-field describes the whole event. What a step asks you to say in the `assessment_note` goes in its
+field describes the whole event. What a step asks you to note in the `assessment_note` goes in its
 sentence 2.
 
 Row refs and evidence ids go only in `row_refs`, `severity_row_refs` and `evidence_ids`, because an
-operator reads the text fields without the case. When the evidence cannot settle a question, say so
-and lower confidence: an honest `inconclusive` is a valid answer.
+operator reads the text fields without the case. When the evidence cannot settle a question, note it
+in the `assessment_note` and lower confidence: an honest `inconclusive` is a valid answer.
 
 </answer>

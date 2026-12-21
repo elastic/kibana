@@ -71,7 +71,7 @@ const narrativeSchema = lazySchema(() =>
 );
 
 /** How a verdict note reads, after Discovery's signal description contract, so both agents are graded alike. */
-const VERDICT_NOTE_RULE = `The observed row signature and its measured size and reach, as observations only: the outcome the rows report, the level or status the lines carry, the reporting service and the component the lines are about (named separately when they differ), how many rows were read and their time span. Infer no cause or impact, do not repeat the verdict label, and do not describe how the rows were obtained. A figure that was not measured is said in a few words. For \`inconclusive\`, why the rows could not settle it (empty, error or ambiguous).`;
+const VERDICT_NOTE_RULE = `The observed row signature and its measured size and reach, as observations only: the outcome the rows report, the level or status the lines carry, the reporting service and the component the lines are about (named separately when they differ), how many rows were read and their time span. Infer no cause or impact, do not repeat the verdict label, and do not describe how the rows were obtained. A figure that was not measured is noted in a few words. For \`inconclusive\`, why the rows could not settle it (empty, error or ambiguous).`;
 
 /**
  * The narrative field contracts, appended once to the triager's instructions. They are Discovery's
