@@ -6,6 +6,10 @@
  */
 
 import { SavedObjectsErrorHelpers } from '@kbn/core-saved-objects-server';
+import {
+  EncryptionError,
+  EncryptionErrorOperation,
+} from '@kbn/encrypted-saved-objects-plugin/server';
 import { RulesClient } from '../../../../rules_client/rules_client';
 import { getBeforeSetup, setGlobalDate } from '../../../../rules_client/tests/lib';
 import { eventLoggerMock } from '@kbn/event-log-plugin/server/event_logger.mock';
@@ -486,6 +490,55 @@ describe('disableRule()', () => {
         consumer: 'myApp',
         schedule: { interval: '10s' },
         alertTypeId: 'myType',
+        enabled: false,
+        revision: 0,
+        scheduledTaskId: '1',
+        updatedAt: '2019-02-12T21:01:22.479Z',
+        updatedBy: 'elastic',
+        updatedByProfileUid: null,
+        actions: [
+          {
+            group: 'default',
+            id: '1',
+            actionTypeId: '1',
+            actionRef: '1',
+            params: {
+              foo: true,
+            },
+          },
+        ],
+        nextRun: null,
+      },
+      {
+        version: '123',
+      }
+    );
+    // The error is not a failed decryption, so the stored API keys are kept.
+    const [, , updatedAttributes] = unsecuredSavedObjectsClient.update.mock.calls[0];
+    expect(updatedAttributes).not.toHaveProperty('apiKey');
+    expect(updatedAttributes).not.toHaveProperty('uiamApiKey');
+    expect(taskManager.bulkDisable).toHaveBeenCalledWith(['1'], false);
+    expect(taskManager.removeIfExists).not.toHaveBeenCalledWith();
+  });
+
+  test('removes the API keys when getDecryptedAsInternalUser fails to decrypt them', async () => {
+    encryptedSavedObjects.getDecryptedAsInternalUser.mockRejectedValueOnce(
+      new EncryptionError(
+        'Unable to decrypt attribute "apiKey"',
+        'apiKey',
+        EncryptionErrorOperation.Decryption
+      )
+    );
+    await rulesClient.disableRule({ id: '1' });
+    expect(unsecuredSavedObjectsClient.get).toHaveBeenCalledWith(RULE_SAVED_OBJECT_TYPE, '1');
+    expect(unsecuredSavedObjectsClient.update).toHaveBeenCalledWith(
+      RULE_SAVED_OBJECT_TYPE,
+      '1',
+      {
+        name: fakeRuleName,
+        consumer: 'myApp',
+        schedule: { interval: '10s' },
+        alertTypeId: 'myType',
         apiKey: null,
         uiamApiKey: null,
         meta: { versionApiKeyLastmodified: 'v7.10.0' },
@@ -513,7 +566,6 @@ describe('disableRule()', () => {
       }
     );
     expect(taskManager.bulkDisable).toHaveBeenCalledWith(['1'], false);
-    expect(taskManager.removeIfExists).not.toHaveBeenCalledWith();
   });
 
   test(`doesn't disable already disabled rules`, async () => {

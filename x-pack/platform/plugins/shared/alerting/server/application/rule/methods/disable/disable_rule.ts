@@ -5,6 +5,7 @@
  * 2.0.
  */
 import type { SavedObject } from '@kbn/core/server';
+import { EncryptionError } from '@kbn/encrypted-saved-objects-plugin/server';
 
 import Boom from '@hapi/boom';
 import type { RawRule } from '../../../../types';
@@ -61,7 +62,9 @@ async function disableWithOCC(
     alert = decryptedAlert;
   } catch (e) {
     context.logger.error(`disable(): Failed to load API key of alert ${id}: ${e.message}`);
-    apiKeysCannotBeDecrypted = true;
+    // Only a failed decryption means that the stored API keys are lost. After any other error, for
+    // example a failed read, the keys stay: the update decrypts them and encrypts them again.
+    apiKeysCannotBeDecrypted = e instanceof EncryptionError;
     // Still attempt to load the attributes and version using SOC
     alert = await context.unsecuredSavedObjectsClient.get<RawRule>(RULE_SAVED_OBJECT_TYPE, id);
     attributes = alert.attributes;
