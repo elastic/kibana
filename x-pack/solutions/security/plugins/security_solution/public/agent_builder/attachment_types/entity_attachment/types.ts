@@ -114,7 +114,7 @@ export interface NormalisedEntityAttachment {
 }
 
 /**
- * Type guard for identifier types that have a Security expandable-flyout overview
+ * Type guard for identifier types that have a Security entity flyout overview
  * (host / user / service). Used by both `entity_attachment_definition` (to decide
  * whether to expose the Canvas `Preview` action button) and the canvas-content
  * dispatcher (to decide between mounting the full flyout or falling back to an

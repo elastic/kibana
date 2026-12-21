@@ -5,14 +5,20 @@
  * 2.0.
  */
 
+import { COMPUTED_FEATURE_TYPES } from '@kbn/significant-events-schema';
 import type { QueryLink } from '@kbn/significant-events-schema';
 import type { DetectionSignalReading } from '../types';
 import { compileCountEvidenceQuery, compileEvidenceQuery } from './compile_known_failure_query';
 import { KNOWN_FAILURES_SETTINGS, KNOWN_FAILURES_STRATEGY_ID } from './constants';
 import type { KnownFailureRise } from './rises';
 import type { UnusualMinute } from './unusual_minutes';
+import { MINUTE_MS } from '../../../../common/time';
 
-const MINUTE_MS = 60_000;
+/**
+ * The ids of computed features, which a query lists beside the features it is about. A query's
+ * feature link has an `id` and no type, and a computed feature's id is its type.
+ */
+const COMPUTED_FEATURE_IDS: ReadonlySet<string> = new Set(COMPUTED_FEATURE_TYPES);
 /** How much of the level before a lasting rise its evidence shows. */
 const EVIDENCE_BEFORE_RISE_MINUTES = 60;
 /** The bucket of a slow rise's evidence: six hours read per minute would be 360 rows. */
@@ -21,6 +27,8 @@ const SLOW_RISE_EVIDENCE_BUCKET_MINUTES = 10;
 /** What a Known failures reading says about its knowledge indicator, beside its own check. */
 interface ReadingContext {
   knowledgeIndicator: QueryLink;
+  /** The key of the stored series it was measured on. */
+  series: string;
   /** The rule that measured it. */
   ruleId: string;
   entity: DetectionSignalReading['entity'];
@@ -68,7 +76,6 @@ export function toUnusualMinuteReading({
     details: {
       check: 'unusual_minute',
       value_is: 'matches in the minute',
-      minute: toIso(minute),
       // `check` and `threshold` are read back from history: an open event is judged against the
       // threshold saved when it opened.
       threshold,
@@ -132,6 +139,7 @@ export function toRiseReading({
 
 function toReading({
   knowledgeIndicator,
+  series,
   ruleId,
   entity,
   sourceTitle,
@@ -171,8 +179,13 @@ function toReading({
     details: {
       ...details,
       ki_id: query.id,
+      // Read back from history: an open event continues on the same series, whichever rule
+      // counted it.
+      series,
       ...(sourceTitle ? { source_title: sourceTitle } : {}),
-      linked_feature_ids: (query.features ?? []).map(({ id }) => id),
+      linked_feature_ids: (query.features ?? [])
+        .map(({ id }) => id)
+        .filter((id) => !COMPUTED_FEATURE_IDS.has(id)),
     },
   };
 }

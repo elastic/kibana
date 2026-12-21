@@ -56,6 +56,7 @@ export const ALERT_EPISODE_FIELDS = [
   'last_tags',
   'episode_data',
   'severity',
+  'reason',
   'source',
 ] as const;
 
@@ -64,6 +65,8 @@ export interface EpisodesFilterState {
   status?: string[] | null;
   /** Rule ID or null */
   ruleId?: string | null;
+  /** Rule IDs (OR). An empty array matches no episodes; null/undefined leaves rules unfiltered. */
+  ruleIds?: readonly string[] | null;
   /** Group hash — narrows to a single per-rule series (used for deep-links from rule details). */
   groupHash?: string | null;
   /**
@@ -126,9 +129,9 @@ const resolveSortField = (sortField: string): string => {
 
 /**
  * Reduces the episode events to one row per episode: its latest event, with the
- * episode-level stats.
+ * episode-level stats. Expects the `event_reason` column added by `addEventReason`.
  */
-export const addEpisodeAggregation = (query: ComposerQuery) => {
+const addEpisodeAggregation = (query: ComposerQuery) => {
   /* This will be simplified when the `$.alerting-episodes` ES|QL view works.
    * Matches `buildEpisodeDataRequest`.
    */
@@ -139,10 +142,18 @@ export const addEpisodeAggregation = (query: ComposerQuery) => {
   // prettier-ignore
   query
     .pipe`EVAL extracted_data = JSON_EXTRACT(_source, "data")`
-    .pipe`INLINE STATS first_timestamp = MIN(@timestamp), last_timestamp = MAX(@timestamp), triggered_at = MIN(@timestamp) WHERE \`episode.status\` == "active", start_event_timestamp = MIN(@timestamp) WHERE \`episode.status\` == "pending" AND \`episode.status_count\` == 1, episode_data = LAST(extracted_data, @timestamp) WHERE extracted_data != "{}", severity = LAST(severity, @timestamp) WHERE status == "breached" AND severity IS NOT NULL BY episode.id`
+    .pipe`INLINE STATS first_timestamp = MIN(@timestamp), last_timestamp = MAX(@timestamp), triggered_at = MIN(@timestamp) WHERE \`episode.status\` == "active", start_event_timestamp = MIN(@timestamp) WHERE \`episode.status\` == "pending" AND \`episode.status_count\` == 1, episode_data = LAST(extracted_data, @timestamp) WHERE extracted_data != "{}", severity = LAST(severity, @timestamp) WHERE status == "breached" AND severity IS NOT NULL, reason = LAST(event_reason, @timestamp) WHERE event_reason IS NOT NULL BY episode.id`
     .pipe`EVAL duration = DATE_DIFF("ms", first_timestamp, last_timestamp)`
     .pipe`WHERE @timestamp == last_timestamp`
     .pipe`LIMIT 1 BY episode.id`;
+};
+
+/**
+ * The reason is a keyword in the events and a text in the actions, and ES|QL rejects a field mapped
+ * to both once an `INLINE STATS` has run, so it is converted right after the sources are read.
+ */
+const addEventReason = (query: ComposerQuery) => {
+  query.pipe`EVAL event_reason = TO_STRING(reason)`;
 };
 
 const addSeriesActionStats = (query: ComposerQuery) => {
@@ -280,7 +291,7 @@ export const applyFilterState = (query: ComposerQuery, filterState: EpisodesFilt
  */
 export type EpisodesBaseFilterState = Pick<
   EpisodesFilterState,
-  'queryString' | 'ruleId' | 'groupHash'
+  'queryString' | 'ruleId' | 'ruleIds' | 'groupHash'
 >;
 
 /**
@@ -300,7 +311,7 @@ export const buildEpisodesBaseQuery = (
   const query = esql.from([ALERT_EVENTS_DATA_STREAM, ALERT_ACTIONS_DATA_STREAM], ['_source'])
     .where`space_id == ${spaceId}`;
 
-  // Narrowing to a single rule or series before the INLINE STATS lets ES skip
+  // Narrowing to specific rules or a series before the INLINE STATS lets ES skip
   // the space-wide aggregation: all the event and action docs of an episode
   // carry its space, owner and `group_hash`, so they share one `series_id` and
   // the aggregated rows are identical.
@@ -309,12 +320,22 @@ export const buildEpisodesBaseQuery = (
     // the flat `rule_id` — match both so action docs aren't dropped.
     query.where`rule.id == ${filterState.ruleId} OR rule_id == ${filterState.ruleId}`;
   }
+  if (filterState?.ruleIds) {
+    const uniqueRuleIds = [...new Set(filterState.ruleIds.map((id) => id.trim()).filter(Boolean))];
+    if (uniqueRuleIds.length === 0) {
+      query.pipe('WHERE false');
+    } else {
+      const list = uniqueRuleIds.map(escapeStringValue).join(', ');
+      query.pipe(`WHERE rule.id IN (${list}) OR rule_id IN (${list})`);
+    }
+  }
   if (filterState?.groupHash) {
     query.where`group_hash == ${filterState.groupHash}`;
   }
 
   query.where`type == "alert" OR action_type IN ("snooze", "unsnooze", "tag", "ack", "unack", "assign")`;
 
+  addEventReason(query);
   addSeriesActionStats(query);
   addEpisodeIdActionStats(query);
   query.where`type == "alert"`;

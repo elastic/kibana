@@ -17,7 +17,7 @@ import type {
   UsageCollectionSetup,
   UsageCollectionStart,
 } from '@kbn/usage-collection-plugin/public';
-import { Storage } from '@kbn/kibana-utils-plugin/public';
+import { Storage } from '@kbn/kibana-utils-browser';
 import type { DataPublicPluginSetup, DataPublicPluginStart } from '@kbn/data-plugin/public';
 import type { EmbeddableSetup, EmbeddableStart } from '@kbn/embeddable-plugin/public';
 import type { DataViewsPublicPluginStart, DataView } from '@kbn/data-views-plugin/public';
@@ -38,7 +38,7 @@ import type { ChartsPluginSetup, ChartsPluginStart } from '@kbn/charts-plugin/pu
 import { EmbeddableStateTransfer } from '@kbn/embeddable-plugin/public';
 import type { Action, UiActionsStart, VisualizeFieldContext } from '@kbn/ui-actions-plugin/public';
 import { ACTION_VISUALIZE_FIELD, ACTION_VISUALIZE_LENS_FIELD } from '@kbn/ui-actions-plugin/public';
-import { createStartServicesGetter } from '@kbn/kibana-utils-plugin/public';
+import { createStartServicesGetter } from '@kbn/kibana-utils-browser';
 import type { SharePluginSetup, ExportShare, SharePluginStart } from '@kbn/share-plugin/public';
 import type {
   ContentManagementPublicSetup,
@@ -82,7 +82,6 @@ import {
 import {
   ADD_CANVAS_ELEMENT_TRIGGER,
   AGG_BASED_VISUALIZATION_TRIGGER,
-  ON_OPEN_PANEL_MENU,
   DASHBOARD_VISUALIZATION_PANEL_TRIGGER,
   IN_APP_EMBEDDABLE_EDIT_TRIGGER,
   VISUALIZE_EDITOR_TRIGGER,
@@ -152,6 +151,7 @@ import {
 } from './trigger_actions/open_lens_config/constants';
 import { downloadCsvLensShareProvider } from './app_plugin/csv_download_provider/csv_download_provider';
 import { setLensFeatureFlags } from './get_feature_flags';
+import { withLensTransformErrorReporting } from './lens_transform_error';
 import type { Visualization, LensSerializedState, TypedLensByValueInput, Suggestion } from '.';
 import type { LensEmbeddableStartServices } from './react_embeddable/types';
 import type { EditorFrameServiceValue } from './editor_frame_service/editor_frame_service_context';
@@ -459,7 +459,13 @@ export class LensPlugin {
               const { LensConfigBuilder } = await import('@kbn/lens-embeddable-utils');
               const builder = new LensConfigBuilder(undefined, flags.apiFormat);
 
-              return getTransformOut(builder, transformDrilldownsOut, true); // This will always be called from a dashboard app
+              // This will always be called from a dashboard app
+              const transformOut = getTransformOut(builder, transformDrilldownsOut, true);
+              return (...args: Parameters<typeof transformOut>) =>
+                withLensTransformErrorReporting(
+                  { builder, direction: 'to_api', source: 'legacy_url_transform' },
+                  () => transformOut(...args)
+                );
             }
           );
         })
@@ -716,8 +722,17 @@ export class LensPlugin {
       VISUALIZE_EDITOR_TRIGGER,
       ACTION_CONVERT_TO_LENS,
       async () => {
-        const { visualizeTSVBAction } = await import('./async_services');
-        return visualizeTSVBAction(core.application);
+        const { convertToLensActionFactory } = await import('./async_services');
+        const action = convertToLensActionFactory(
+          ACTION_CONVERT_TO_LENS,
+          i18n.translate('xpack.lens.visualizeTSVBLegend', {
+            defaultMessage: 'Visualize TSVB chart',
+          }),
+          i18n.translate('xpack.lens.TSVBLabel', {
+            defaultMessage: 'TSVB',
+          })
+        );
+        return action(core.application);
       }
     );
 
@@ -787,22 +802,6 @@ export class LensPlugin {
     startDependencies.uiActions.attachAction(FEATURED_ADD_PANEL_TRIGGER, 'addLensPanelAction');
 
     startDependencies.uiActions.attachAction(ADD_CANVAS_ELEMENT_TRIGGER, 'addLensPanelAction');
-
-    const discoverLocator = startDependencies.share?.url.locators.get('DISCOVER_APP_LOCATOR');
-    if (discoverLocator) {
-      startDependencies.uiActions.addTriggerActionAsync(
-        ON_OPEN_PANEL_MENU,
-        'ACTION_OPEN_IN_DISCOVER',
-        async () => {
-          const { createOpenInDiscoverAction } = await import('./async_services');
-          return createOpenInDiscoverAction(
-            discoverLocator,
-            startDependencies.dataViews,
-            this.hasDiscoverAccess
-          );
-        }
-      );
-    }
 
     const navigateToPrefilledEditor: LensPublicStart['navigateToPrefilledEditor'] = (
       input,

@@ -14,7 +14,10 @@ import { createEpisodeActions } from '../../actions';
 import { useFetchAlertingEpisodesQuery } from '../../hooks/use_fetch_alerting_episodes_query';
 import { useAlertingRulesCache } from '../../hooks/use_alerting_rules_cache';
 import { AlertHostProvider, type AlertHostContextValue } from '../../context/alert_host_context';
-import { EpisodeRuleCell } from '../episodes_table_cell_renderers';
+import { EpisodeGroupingCell, EpisodeRuleCell } from '../episodes_table_cell_renderers';
+import { ClassicAlertDetailsFlyoutContent } from '../classic_alert_details_flyout';
+import { AlertEpisodeDetailsFlyoutContent } from '../details/details_flyout';
+import { AlertDetailsFrame } from '../details/alert_details_frame';
 import {
   EpisodesTable,
   type EpisodesTableProps,
@@ -46,6 +49,9 @@ const setEpisodes = (data: Array<ReturnType<typeof episode>>) => {
     data,
     dataView: { timeFieldName: '@timestamp' },
     isLoading: false,
+    error: null,
+    sourceErrors: [],
+    refetch: jest.fn(),
   });
 };
 
@@ -114,8 +120,26 @@ jest.mock('../../actions', () => ({
 
 jest.mock('../episodes_table_cell_renderers', () => {
   const actual = jest.requireActual('../episodes_table_cell_renderers');
-  return { ...actual, EpisodeRuleCell: jest.fn(() => null) };
+  return {
+    ...actual,
+    EpisodeRuleCell: jest.fn(() => null),
+    EpisodeGroupingCell: jest.fn(() => null),
+  };
 });
+
+jest.mock('../classic_alert_details_flyout', () => ({
+  CLASSIC_ALERT_DETAILS_FLYOUT_TEST_SUBJ: 'classicFlyout',
+  ClassicAlertDetailsFlyoutContent: jest.fn(() => null),
+}));
+
+jest.mock('../details/details_flyout', () => ({
+  ALERT_EPISODE_DETAILS_FLYOUT_TEST_SUBJ: 'episodeFlyout',
+  AlertEpisodeDetailsFlyoutContent: jest.fn(() => null),
+}));
+
+jest.mock('../details/alert_details_frame', () => ({
+  AlertDetailsFrame: jest.fn(({ children }: { children: React.ReactNode }) => children),
+}));
 
 jest.mock('@kbn/cell-actions', () => ({
   CellActionsProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
@@ -141,7 +165,7 @@ const services = {
   uiActions: { getTriggerCompatibleActions: jest.fn() },
   http: {},
   notifications: {},
-  application: {},
+  application: { capabilities: {} },
   dataViews: {},
 } as unknown as EpisodesTableServices;
 
@@ -177,6 +201,39 @@ describe('EpisodesTable', () => {
     renderTable();
 
     expect(screen.getByTestId('alertEpisodesItemCount')).toBeInTheDocument();
+  });
+
+  it('does not show the error callout when the alerts load fine', () => {
+    renderTable();
+
+    expect(screen.queryByTestId('alertingV2EpisodesListFetchError')).not.toBeInTheDocument();
+  });
+
+  it('shows the error callout above the loaded alerts when a source fails', () => {
+    const mockRefetch = jest.fn();
+    jest.mocked(useFetchAlertingEpisodesQuery).mockReturnValue({
+      data: [episode('1')],
+      dataView: { timeFieldName: '@timestamp' },
+      isLoading: false,
+      error: null,
+      sourceErrors: [
+        {
+          sourceId: 'v1',
+          error: Object.assign(new Error('classic failed'), { response: { status: 500 } }),
+        },
+      ],
+      refetch: mockRefetch,
+    } as unknown as ReturnType<typeof useFetchAlertingEpisodesQuery>);
+
+    renderTable();
+
+    expect(screen.getByTestId('alertingV2EpisodesListFetchError')).toHaveTextContent(
+      'Unable to load alerts'
+    );
+    expect(lastGridProps().rows).toHaveLength(1);
+
+    fireEvent.click(screen.getByTestId('alertingV2EpisodesListFetchError-retry'));
+    expect(mockRefetch).toHaveBeenCalledTimes(1);
   });
 
   it('renders no extra toolbar controls when the host supplies none', () => {
@@ -221,6 +278,33 @@ describe('EpisodesTable', () => {
     render(<I18nProvider>{renderRuleCell({ row: { flattened: {} } })}</I18nProvider>);
 
     expect(ruleCellProps().getRuleDetailsHref).toBe(fromProp);
+  });
+
+  it('wires the grouping column as a non-sortable column with EpisodeGroupingCell', () => {
+    const cachedRule = { id: 'rule-1', metadata: { name: 'Cached rule' } };
+    setRulesCache({ 'rule-1': cachedRule });
+    renderTable();
+
+    const column = lastGridProps().customGridColumnsConfiguration.grouping({
+      column: { id: 'grouping', isSortable: true },
+    });
+    expect(column).toEqual({
+      id: 'grouping',
+      displayAsText: 'Grouping',
+      isSortable: false,
+    });
+
+    const renderGroupingCell = lastGridProps().externalCustomRenderers.grouping;
+    render(<I18nProvider>{renderGroupingCell({ row: { flattened: {} } })}</I18nProvider>);
+
+    const { calls } = (EpisodeGroupingCell as unknown as jest.Mock).mock;
+    expect(calls[calls.length - 1][0]).toEqual(
+      expect.objectContaining({
+        rulesCache: { 'rule-1': cachedRule },
+        isLoadingRules: false,
+        sourceDataViewsByRule: expect.any(Map),
+      })
+    );
   });
 
   it('uses the supplied row height when controlled', () => {
@@ -410,6 +494,9 @@ describe('EpisodesTable', () => {
         data: [],
         dataView: {},
         isLoading: false,
+        error: null,
+        sourceErrors: [],
+        refetch: jest.fn(),
       });
       renderTable({ visibleColumns: [], onVisibleColumnsChange: jest.fn() });
 
@@ -520,12 +607,8 @@ describe('EpisodesTable', () => {
 
       act(() => mockColumnSelectorDragEnd?.({ source: { index: 0 }, destination: { index: 2 } }));
 
-      const reordered = [
-        'alerting_source',
-        'severity',
-        'episode.status',
-        ...DEFAULT_EPISODES_TABLE_VISIBLE_COLUMNS.slice(3),
-      ];
+      const columns = DEFAULT_EPISODES_TABLE_VISIBLE_COLUMNS;
+      const reordered = [columns[1], columns[2], columns[0], ...columns.slice(3)];
       expect(onVisibleColumnsChange).toHaveBeenLastCalledWith(reordered);
       expect(lastGridProps().columns).toEqual(['@timestamp', ...reordered]);
     });
@@ -634,6 +717,112 @@ describe('EpisodesTable', () => {
       act(() => lastGridProps().setExpandedDoc(undefined));
 
       expect(closeRuleFlyout).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('details flyout', () => {
+    const record = (id: string, supportsTimeline: boolean) => ({
+      id,
+      raw: {},
+      flattened: { 'episode.id': id, supports_timeline: supportsTimeline },
+    });
+    const universalA = record('universal-a', true);
+    const classicB = record('classic-b', false);
+    const universalC = record('universal-c', true);
+    const displayedRows = [universalA, classicB, universalC];
+
+    const lastProps = (component: unknown) => {
+      const { calls } = (component as jest.Mock).mock;
+      return calls[calls.length - 1][0];
+    };
+
+    const documentView = (hit: ReturnType<typeof record>) => (
+      <>{lastGridProps().renderDocumentView(hit, displayedRows, [])}</>
+    );
+
+    it('opens Universal details in the frame with its position in the displayed rows', () => {
+      renderTable();
+      render(documentView(universalA));
+
+      expect(ClassicAlertDetailsFlyoutContent).not.toHaveBeenCalled();
+      expect(lastProps(AlertEpisodeDetailsFlyoutContent).episodeId).toBe('universal-a');
+      expect(lastProps(AlertDetailsFrame)).toEqual(
+        expect.objectContaining({
+          'data-test-subj': 'episodeFlyout',
+          pagination: expect.objectContaining({ currentIndex: 0, total: 3 }),
+        })
+      );
+    });
+
+    it('opens Classic details in the frame with its position in the displayed rows', () => {
+      renderTable();
+      render(documentView(classicB));
+
+      expect(AlertEpisodeDetailsFlyoutContent).not.toHaveBeenCalled();
+      expect(lastProps(ClassicAlertDetailsFlyoutContent).alertId).toBe('classic-b');
+      expect(lastProps(AlertDetailsFrame)).toEqual(
+        expect.objectContaining({
+          'data-test-subj': 'classicFlyout',
+          pagination: expect.objectContaining({ currentIndex: 1, total: 3 }),
+        })
+      );
+    });
+
+    it('moves the expanded row across Universal and Classic rows', () => {
+      renderTable();
+      const { rerender } = render(documentView(universalA));
+
+      act(() => lastProps(AlertDetailsFrame).pagination.onNext());
+      expect(lastGridProps().expandedDoc).toBe(classicB);
+
+      rerender(documentView(classicB));
+      act(() => lastProps(AlertDetailsFrame).pagination.onNext());
+      expect(lastGridProps().expandedDoc).toBe(universalC);
+
+      rerender(documentView(universalC));
+      act(() => lastProps(AlertDetailsFrame).pagination.onPrevious());
+      expect(lastGridProps().expandedDoc).toBe(classicB);
+    });
+  });
+
+  describe('copyValueConverters', () => {
+    it('passes value converters matching every custom-rendered column to UnifiedDataTable', () => {
+      setRulesCache({
+        'rule-1': {
+          id: 'rule-1',
+          metadata: { name: 'CPU Spike', tags: ['infra'] },
+          grouping: { fields: ['host.name'] },
+        },
+      });
+      renderTable();
+
+      const { externalCustomRenderers, copyValueConverters } = lastGridProps();
+      expect(Object.keys(copyValueConverters).sort()).toEqual(
+        Object.keys(externalCustomRenderers).sort()
+      );
+
+      const row = {
+        flattened: {
+          'episode.status': 'active',
+          source: 'zabbix',
+          severity: 'high',
+          'rule.id': 'rule-1',
+          episode_data: JSON.stringify({ host: { name: 'web-01' } }),
+          last_tags: ['prod'],
+          maintenance_window_ids: ['mw-1'],
+        },
+      };
+
+      expect(copyValueConverters['episode.status']({ row, columnId: 'episode.status' })).toBe(
+        'Active'
+      );
+      expect(copyValueConverters.alerting_source({ row })).toBe('zabbix');
+      expect(copyValueConverters.severity({ row })).toBe('High');
+      expect(copyValueConverters['rule.id']({ row, columnId: 'rule.id' })).toBe('CPU Spike');
+      expect(copyValueConverters.grouping({ row })).toEqual(['web-01']);
+      expect(copyValueConverters.tags({ row })).toEqual(['prod']);
+      expect(copyValueConverters.rule_tags({ row })).toEqual(['infra']);
+      expect(copyValueConverters.suppressed({ row })).toBe('Suppressed by maintenance window');
     });
   });
 });

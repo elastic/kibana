@@ -28,6 +28,7 @@ import { formatMarkdownCompareReport } from '../../utils/reporting/compare_markd
 import {
   parseRegressionReportConfig,
   findJudgeMismatch,
+  findUnmatchedGateNames,
   formatRegressionReportMarkdown,
   logRegressionReport,
 } from './regression_verdict';
@@ -657,8 +658,17 @@ export const compareCmd: Command<void> = {
     const regressionReport = pinnedBaselineId
       ? buildRegressionReport(results, reportConfig)
       : undefined;
+    // Configured evaluator names that matched nothing: a renamed evaluator silently
+    // loses its override or exclusion, so the mismatch is reported alongside the verdict.
+    const unmatchedGateNames = regressionReport
+      ? findUnmatchedGateNames(reportConfig, results)
+      : [];
     if (regressionReport) {
-      logRegressionReport(log, regressionReport, { missingBaselineSlices });
+      logRegressionReport(log, regressionReport, {
+        missingBaselineSlices,
+        unmatchedGateNames,
+        config: reportConfig,
+      });
     }
 
     const regressionGateVerdict = regressionGate
@@ -693,6 +703,7 @@ export const compareCmd: Command<void> = {
       const verdictMarkdown = regressionReport
         ? formatRegressionReportMarkdown(regressionReport, {
             missingBaselineSlices,
+            unmatchedGateNames,
             config: reportConfig,
           }) + '\n\n'
         : '';

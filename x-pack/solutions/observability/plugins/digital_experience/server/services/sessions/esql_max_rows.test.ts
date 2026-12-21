@@ -6,7 +6,7 @@
  */
 
 import { errors } from '@elastic/elasticsearch';
-import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { ESQL_DEFAULT_MAX_ROWS, esqlMaxRows } from './esql_max_rows';
 
 type Client = ReturnType<typeof elasticsearchServiceMock.createElasticsearchClient>;

@@ -10,6 +10,7 @@ import { loggingSystemMock } from '@kbn/core/server/mocks';
 import { actionsConfigMock } from '../actions_config.mock';
 import { recordConnectorRedirect } from './connector_metrics';
 import { getBeforeRedirectFn } from './before_redirect';
+import { AllowlistDeniedError } from './single_file_connectors/connector_network_errors';
 
 jest.mock('./connector_metrics');
 
@@ -66,6 +67,16 @@ describe('getBeforeRedirectFn', () => {
       redirect(beforeRedirect, 'https://api.example.com/a', 'https://evil.example.org/b')
     ).toThrow('not allowed');
     expect(configurationUtilities.ensureHostnameAllowed).toHaveBeenCalledWith('evil.example.org');
+  });
+
+  test('types a refused redirect as an allowlist denial', () => {
+    configurationUtilities.ensureHostnameAllowed.mockImplementationOnce(() => {
+      throw new Error('not allowed');
+    });
+
+    expect(() =>
+      redirect(beforeRedirect, 'https://api.example.com/a', 'https://evil.example.org/b')
+    ).toThrow(AllowlistDeniedError);
   });
 
   test('throws when the hostname is missing or not a string', () => {
@@ -202,6 +213,14 @@ describe('getBeforeRedirectFn', () => {
     expect(crossOrigin).not.toHaveProperty('User-Agent');
     expect(crossOrigin).toHaveProperty('Content-Type', 'application/json');
     expect(logger.debug.mock.calls[0][0]).toContain('User-Agent');
+  });
+
+  test('matches secret header names that have surrounding whitespace', () => {
+    const hook = getBeforeRedirectFn(configurationUtilities, logger, '.webhook', [' User-Agent ']);
+
+    const crossOrigin = redirect(hook, 'https://api.example.com/a', 'https://evil.example.org/a');
+
+    expect(crossOrigin).not.toHaveProperty('User-Agent');
   });
 
   test('does not record a redirect to a host that is not allowed', () => {

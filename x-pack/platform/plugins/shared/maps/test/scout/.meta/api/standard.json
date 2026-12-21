@@ -1,5 +1,5 @@
 {
-  "sha1": "a3152f36a29b140e71cc90333dd83e90349a1285",
+  "sha1": "32752abe822c83d70243856b33668a72f87997b9",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -33,6 +33,48 @@
       }
     },
     {
+      "id": "af3a431de08e31e-e394927fa5720be",
+      "title": "Maps - create map should return 201 and create a map with tags",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/maps/test/scout/api/tests/create_map.spec.ts",
+        "line": 24,
+        "column": 7
+      }
+    },
+    {
+      "id": "af3a431de08e31e-b4d774859c1cb9c",
+      "title": "Maps - create map should return 400 when title is missing",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/maps/test/scout/api/tests/create_map.spec.ts",
+        "line": 53,
+        "column": 12
+      }
+    },
+    {
+      "id": "af3a431de08e31e-ea446051eeb8846",
+      "title": "Maps - create map should return 403 for a user without write access",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/maps/test/scout/api/tests/create_map.spec.ts",
+        "line": 60,
+        "column": 28
+      }
+    },
+    {
       "id": "476158e3f2801e1-8977d3c5bc8c669",
       "title": "Maps - doc feature deletion should delete a feature document and verify it is gone",
       "expectedStatus": "passed",
@@ -58,6 +100,62 @@
         "file": "x-pack/platform/plugins/shared/maps/test/scout/api/tests/delete_feature.spec.ts",
         "line": 39,
         "column": 39
+      }
+    },
+    {
+      "id": "9bd928968758ccd-255b3c44efc5a79",
+      "title": "Maps - delete map should return 204 and delete the map",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/maps/test/scout/api/tests/delete_map.spec.ts",
+        "line": 50,
+        "column": 24
+      }
+    },
+    {
+      "id": "9bd928968758ccd-c835791ba298579",
+      "title": "Maps - delete map should return 404 for a non-existing map",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/maps/test/scout/api/tests/delete_map.spec.ts",
+        "line": 64,
+        "column": 12
+      }
+    },
+    {
+      "id": "9bd928968758ccd-ca4a589b4ff48d1",
+      "title": "Maps - delete map should return 404 and keep the map when deleting through the wrong space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/maps/test/scout/api/tests/delete_map.spec.ts",
+        "line": 72,
+        "column": 26
+      }
+    },
+    {
+      "id": "9bd928968758ccd-f52e4c44a15b0e2",
+      "title": "Maps - delete map should return 403 for a user without write access",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/maps/test/scout/api/tests/delete_map.spec.ts",
+        "line": 97,
+        "column": 29
       }
     },
     {
@@ -534,6 +632,104 @@
         "file": "x-pack/platform/plugins/shared/maps/test/scout/api/tests/search_esql.spec.ts",
         "line": 34,
         "column": 12
+      }
+    },
+    {
+      "id": "4a05797408b7735-6ea67e5bc0c63fb",
+      "title": "Maps - search maps should return 200 and the maps matching the query",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/maps/test/scout/api/tests/search_maps.spec.ts",
+        "line": 42,
+        "column": 7
+      }
+    },
+    {
+      "id": "4a05797408b7735-96f48cc297b8c7e",
+      "title": "Maps - search maps should paginate results",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/maps/test/scout/api/tests/search_maps.spec.ts",
+        "line": 48,
+        "column": 70
+      }
+    },
+    {
+      "id": "4a05797408b7735-7c5761b40e1f828",
+      "title": "Maps - search maps should return 400 for an unknown query parameter",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/maps/test/scout/api/tests/search_maps.spec.ts",
+        "line": 59,
+        "column": 72
+      }
+    },
+    {
+      "id": "ea3351d5dc81854-76df6d630009bcc",
+      "title": "Maps - update map should return 200 and replace the map",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/maps/test/scout/api/tests/update_map.spec.ts",
+        "line": 37,
+        "column": 27
+      }
+    },
+    {
+      "id": "ea3351d5dc81854-cb437da1789c651",
+      "title": "Maps - update map should return 400 when title is missing",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/maps/test/scout/api/tests/update_map.spec.ts",
+        "line": 63,
+        "column": 51
+      }
+    },
+    {
+      "id": "ea3351d5dc81854-f6e5b05b6cf99be",
+      "title": "Maps - update map should return 403 for a user without write access",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/maps/test/scout/api/tests/update_map.spec.ts",
+        "line": 72,
+        "column": 21
+      }
+    },
+    {
+      "id": "ea3351d5dc81854-7a828ffe6008db9",
+      "title": "Maps - update map should return 404 for a non-existing map",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/maps/test/scout/api/tests/update_map.spec.ts",
+        "line": 79,
+        "column": 25
       }
     },
     {

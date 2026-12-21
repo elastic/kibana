@@ -10,7 +10,6 @@ import type { EuiThemeComputed } from '@elastic/eui';
 
 jest.mock('../services');
 jest.mock('@kbn/custom-content-renderer');
-jest.mock('@kbn/data-plugin/public', () => ({ getEsQueryConfig: jest.fn() }));
 
 import type { HttpStart } from '@kbn/core/public';
 import {
@@ -35,12 +34,14 @@ const mockApplyHtmlTheme = applyHtmlTheme as jest.MockedFunction<typeof applyHtm
 const mockLinkBasePath = { requestBasePath: '/s/my-space', serverBasePath: '' };
 const mockHttp = { basePath: { get: () => '' } } as unknown as HttpStart;
 const mockSearch = jest.fn();
+const mockSessionStart = new Date('2026-03-01T09:00:00.000Z');
 
 beforeEach(() => {
   jest.clearAllMocks();
   (getServices as jest.Mock).mockReturnValue({
-    core: { http: mockHttp, uiSettings: {} },
+    core: { http: mockHttp },
     search: mockSearch,
+    nowProvider: { get: () => mockSessionStart },
     agentBuilder: undefined,
   });
   mockFetchEsqlData.mockResolvedValue({ columns: [], values: [], all_columns: [] });
@@ -174,6 +175,7 @@ describe('useEditFlyoutState', () => {
       (getServices as jest.Mock).mockReturnValue({
         core: { http: mockHttp },
         search: mockSearch,
+        nowProvider: { get: () => mockSessionStart },
         agentBuilder: {},
       });
       const { result } = renderHook(() => useEditFlyoutState(baseParams));
@@ -198,6 +200,23 @@ describe('useEditFlyoutState', () => {
 
       expect(result.current.draftQueries[0].esqlData).toEqual(mockResult);
       expect(result.current.draftQueries[0].esqlDataError).toBeNull();
+    });
+
+    it("resolves relative time against the panel's now, so the data matches the panel's", async () => {
+      const { result } = renderHook(() => useEditFlyoutState(baseParams));
+
+      await act(async () => {
+        await result.current.fetchQueryData(result.current.draftQueries[0].id);
+      });
+
+      expect(mockFetchEsqlData).toHaveBeenCalledWith(
+        mockSearch,
+        mockHttp,
+        'FROM logs | LIMIT 10',
+        undefined,
+        expect.any(AbortSignal),
+        expect.objectContaining({ now: mockSessionStart })
+      );
     });
 
     it('keeps the error of a query on failure, without touching the others', async () => {
@@ -273,6 +292,23 @@ describe('useEditFlyoutState', () => {
       );
       expect(mockFillTemplate).toHaveBeenCalledWith('hello', datasets);
       expect(mockOnRunPreview).toHaveBeenCalledWith('<html>prepared</html>');
+    });
+
+    it("previews against the panel's now, so it shows what applying the template will", async () => {
+      const { result } = renderHook(() => useEditFlyoutState(baseParams));
+
+      await act(async () => {
+        await result.current.handleRender();
+      });
+
+      expect(mockFetchEsqlDatasets).toHaveBeenCalledWith(
+        mockSearch,
+        mockHttp,
+        ['FROM logs | LIMIT 10'],
+        undefined,
+        expect.any(AbortSignal),
+        expect.objectContaining({ now: mockSessionStart })
+      );
     });
 
     it("fetches queries added in the editor, not only the panel's own", async () => {

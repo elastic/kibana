@@ -6,20 +6,11 @@
  */
 
 import type { Unit } from './unit_repository';
-import { getProcessingDiagnostics, getRoutingDiagnostics } from './unit_diagnostics';
-
-const savedUnit: Unit = {
-  unit: {
-    sources: [],
-    destinations: [],
-    processors: [
-      { id: 'add-fields-1', type: 'add_fields', supported_telemetry: ['logs'] },
-      { id: 'add-fields-2', type: 'add_fields', supported_telemetry: ['logs'] },
-    ],
-    pipelines: [],
-  },
-  ui_metadata: {},
-};
+import {
+  getProcessingDiagnostics,
+  getRoutingDiagnostics,
+  pointsAtDestination,
+} from './unit_diagnostics';
 
 const fetchError = (diagnostics: object[]) =>
   Object.assign(new Error('Bad Request'), {
@@ -29,6 +20,29 @@ const fetchError = (diagnostics: object[]) =>
   });
 
 describe('getProcessingDiagnostics', () => {
+  const stagedUnit: Unit = {
+    unit: {
+      sources: [{ id: 'src', type: 'otlp', supported_telemetry: ['logs'] }],
+      destinations: [{ id: 'es', type: 'elasticsearch', supported_telemetry: ['logs'] }],
+      processors: [
+        { id: 'add-fields-1', type: 'add_fields', supported_telemetry: ['logs'] },
+        { id: 'add-fields-2', type: 'add_fields', supported_telemetry: ['logs'] },
+      ],
+      pipelines: [
+        {
+          id: 'main',
+          supported_telemetry: ['logs'],
+          config: [
+            { name: 'sources', value: ['src'] },
+            { name: 'processors', value: ['add-fields-1', 'add-fields-2'] },
+            { name: 'destinations', value: ['es'] },
+          ],
+        },
+      ],
+    },
+    ui_metadata: {},
+  };
+
   it('traces schema violations by the index in the message and compiler errors by the pointer', () => {
     expect(
       getProcessingDiagnostics(
@@ -40,12 +54,8 @@ describe('getProcessingDiagnostics', () => {
             severity: 'error',
           },
           { code: 'E027', message: 'invalid config', path: '/processors/0/config/0' },
-          { code: 'E017', message: 'pipeline has no way out', path: '/pipelines/0' },
-          { code: 'E002', message: 'unknown processor', path: '/processors/5' },
-          { code: 'E016', message: 'pipeline references processors.1 twice', path: '/pipelines/0' },
-          { code: 'E099', message: 'see processors.0 for the conflicting field' },
         ]),
-        savedUnit
+        stagedUnit
       )
     ).toEqual([
       {
@@ -55,19 +65,25 @@ describe('getProcessingDiagnostics', () => {
         processorId: 'add-fields-2',
       },
       { code: 'E027', message: 'invalid config', processorId: 'add-fields-1' },
-      { code: 'E017', message: 'pipeline has no way out', processorId: undefined },
-      { code: 'E002', message: 'unknown processor', processorId: undefined },
-      { code: 'E016', message: 'pipeline references processors.1 twice', processorId: undefined },
-      {
-        code: 'E099',
-        message: 'see processors.0 for the conflicting field',
-        processorId: undefined,
-      },
     ]);
   });
 
+  it('drops diagnostics it cannot trace to a processor', () => {
+    expect(
+      getProcessingDiagnostics(
+        fetchError([
+          { code: 'E017', message: 'pipeline has no way out', path: '/pipelines/0' },
+          { code: 'E002', message: 'unknown processor', path: '/processors/5' },
+          { code: 'E016', message: 'pipeline references processors.1 twice', path: '/pipelines/0' },
+          { code: 'E099', message: 'see processors.0 for the conflicting field' },
+        ]),
+        stagedUnit
+      )
+    ).toEqual([]);
+  });
+
   it('returns nothing for errors that are not HTTP responses', () => {
-    expect(getProcessingDiagnostics(new Error('boom'), savedUnit)).toEqual([]);
+    expect(getProcessingDiagnostics(new Error('boom'), stagedUnit)).toEqual([]);
   });
 });
 
@@ -157,5 +173,19 @@ describe('getRoutingDiagnostics', () => {
       )
     ).toEqual([]);
     expect(getRoutingDiagnostics(new Error('offline'), routedUnit)).toEqual([]);
+  });
+});
+
+describe('pointsAtDestination', () => {
+  it.each([
+    ['a pointer at it', { path: '/destinations/2', message: 'bad' }, true],
+    ['a pointer inside it', { path: '/destinations/2/config/0/value', message: 'bad' }, true],
+    ['a location prefix', { message: 'destinations.2.config.0.value: Required' }, true],
+    ['a pointer at another destination', { path: '/destinations/1', message: 'bad' }, false],
+    ['a longer index', { path: '/destinations/20', message: 'bad' }, false],
+    ['a pointer elsewhere', { path: '/pipelines/2', message: 'destinations.2: bad' }, false],
+    ['no location', { message: 'bad' }, false],
+  ])('answers %s', (_, diagnostic, expected) => {
+    expect(pointsAtDestination(diagnostic, 2)).toBe(expected);
   });
 });

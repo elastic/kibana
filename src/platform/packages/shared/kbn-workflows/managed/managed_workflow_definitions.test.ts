@@ -9,12 +9,13 @@
 
 import { parse } from 'yaml';
 import { z } from '@kbn/zod/v4';
-import { managedWorkflowDefinitions } from '.';
+import { getManagedWorkflowDefinitions, managedWorkflowDefinitions } from '.';
 import type { ManagedWorkflowTemplateValuesById } from '.';
 import {
   ALERTZERO_ACTION_WORKFLOW_IDS,
   ALERTZERO_ALERT_TRIAGE_WORKFLOW_IDS,
   ALERTZERO_ATTACK_DISCOVERY_WORKFLOW_IDS,
+  ALERTZERO_CREATE_PROPOSAL_WORKFLOW_ID,
   ALERTZERO_FORENSICS_WORKFLOW_IDS,
   ALERTZERO_MANAGED_WORKER_WORKFLOW_IDS,
   ALERTZERO_RULE_WORKFLOW_IDS,
@@ -24,9 +25,11 @@ import {
   ALERTZERO_WORKER_FLOOR_ATTACK_DISCOVERY_WORKFLOW_ID,
   ALERTZERO_WORKER_FORENSICS_ENDPOINT_ANALYSIS_WORKFLOW_ID,
   ALERTZERO_WORKER_HUNT_CONTINUOUS_THREAT_HUNT_WORKFLOW_ID,
+  CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW_ID,
   CONTEXT_ENGINE_DREAMING_WORKFLOW_ID,
   CONTEXT_ENGINE_FEEDBACK_ANALYSIS_WORKFLOW_ID,
   CONTEXT_ENGINE_MAINTENANCE_WORKFLOW_ID,
+  CONTEXT_ENGINE_RELATIONSHIPS_BATCH_WORKFLOW_ID,
   CONTEXT_ENGINE_RELATIONSHIPS_WORKFLOW_ID,
   CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_WORKFLOW_ID,
   CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW_ID,
@@ -35,6 +38,7 @@ import {
   EXAMPLE_SERVICE_ACCOUNT_WORKFLOW_ID,
   NIGHTSHIFT_BOUND_AGENT_OPTIMIZE_WORKFLOW_ID,
   NIGHTSHIFT_BOUND_DECISION_TREE_HYDRATE_WORKFLOW_ID,
+  NIGHTSHIFT_BOUND_INVESTIGATION_FAILURE_SWEEP_WORKFLOW_ID,
   NIGHTSHIFT_BOUND_INVESTIGATION_WORKFLOW_ID,
   NIGHTSHIFT_BOUND_SANDBOX_MATERIALIZE_WORKSPACE_WORKFLOW_ID,
   NIGHTSHIFT_BOUND_SLACK_THREAD_WORKFLOW_ID,
@@ -43,12 +47,15 @@ import {
   SECURITY_ALERT_ANALYSIS_WORKFLOW_ID,
   SIGNIFICANT_EVENTS_SCHEDULED_DETECTION_WORKFLOW_ID,
   SIGNIFICANT_EVENTS_SCHEDULED_REVIEW_WORKFLOW_ID,
+  WEB_CRAWLER_SCHEDULED_CRAWL_WORKFLOW_ID,
 } from './definitions';
 import CONTEXT_ENGINE_DREAMING_YAML from './definitions/context_engine/dreaming.yaml';
+import CONTEXT_ENGINE_DREAMING_BATCH_YAML from './definitions/context_engine/dreaming_batch.yaml';
 import CONTEXT_ENGINE_TRANSCRIPT_DREAMING_YAML from './definitions/context_engine/dreaming_transcripts.yaml';
 import CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_YAML from './definitions/context_engine/dreaming_transcripts_batch.yaml';
 import CONTEXT_ENGINE_MAINTENANCE_YAML from './definitions/context_engine/maintenance.yaml';
 import CONTEXT_ENGINE_RELATIONSHIPS_YAML from './definitions/context_engine/relationships.yaml';
+import CONTEXT_ENGINE_RELATIONSHIPS_BATCH_YAML from './definitions/context_engine/relationships_batch.yaml';
 import type { ManagedWorkflowDefinition, ManagedWorkflowTemplateValues } from './types';
 import { isIssueOnTemplateValue } from '../common/utils';
 import { visitNestedSteps } from '../definition/definition_utils';
@@ -78,6 +85,23 @@ type YamlTemplateManagedWorkflowDefinition = ManagedWorkflowDefinition & {
   yamlTemplate: (values: ManagedWorkflowTemplateValues) => string;
 };
 
+type DigitalExperienceReportValues =
+  ManagedWorkflowTemplateValuesById[typeof DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW_ID];
+
+// The report without a delivery channel: each variant below adds the channel it checks.
+const digitalExperienceReportBase: DigitalExperienceReportValues = {
+  name: 'Weekly scorecard: checkout-web',
+  serviceName: 'checkout-web',
+  environment: 'production',
+  lookbackDays: 7,
+  frequency: 'WEEKLY',
+  weekday: 'MO',
+  hour: 9,
+  minute: 0,
+  timeZone: 'UTC',
+  onlyOnRegression: true,
+};
+
 const templateRepresentativeValuesById: ManagedWorkflowTemplateValuesById = {
   [EXAMPLE_SERVICE_ACCOUNT_WORKFLOW_ID]: { serviceAccountId: 'example-account' },
   [NIGHTSHIFT_BOUND_INVESTIGATION_WORKFLOW_ID]: { serviceAccountId: 'kibana/nightshift_agent' },
@@ -89,6 +113,9 @@ const templateRepresentativeValuesById: ManagedWorkflowTemplateValuesById = {
     serviceAccountId: 'kibana/nightshift_agent',
   },
   [NIGHTSHIFT_BOUND_SLACK_THREAD_WORKFLOW_ID]: { serviceAccountId: 'kibana/nightshift_agent' },
+  [NIGHTSHIFT_BOUND_INVESTIGATION_FAILURE_SWEEP_WORKFLOW_ID]: {
+    serviceAccountId: 'kibana/nightshift_agent',
+  },
   [NIGHTSHIFT_CONTINUOUS_DETECTION_WORKFLOW_ID]: {
     serviceAccountId: 'kibana/nightshift_detection',
   },
@@ -125,6 +152,28 @@ const templateRepresentativeValuesById: ManagedWorkflowTemplateValuesById = {
     relationshipTypes: [{ type: 'lives_in', description: 'A customer lives in a city.' }],
   },
   [CONTEXT_ENGINE_RELATIONSHIPS_WORKFLOW_ID]: {
+    aiIndexId: 'my-ai-index',
+    instanceKey: 'my-ai-index-0123456789abcdef',
+    memoriesIndex: 'ai-index-idx-my-ai-index',
+    intervalMinutes: 60,
+    connectorId: 'my-connector',
+    instructions: 'Remember what customers "prefer".\nIgnore {{ small talk }}.',
+    factTypes: [{ type: 'preference', description: 'Something a customer wants: a seat.' }],
+    entityTypes: [{ type: 'customer', attributes: ['tier'] }, { type: 'city' }],
+    relationshipTypes: [{ type: 'lives_in', description: 'A customer lives in a city.' }],
+  },
+  [CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW_ID]: {
+    aiIndexId: 'my-ai-index',
+    instanceKey: 'my-ai-index-0123456789abcdef',
+    memoriesIndex: 'ai-index-idx-my-ai-index',
+    intervalMinutes: 60,
+    connectorId: 'my-connector',
+    instructions: 'Remember what customers "prefer".\nIgnore {{ small talk }}.',
+    factTypes: [{ type: 'preference', description: 'Something a customer wants: a seat.' }],
+    entityTypes: [{ type: 'customer', attributes: ['tier'] }, { type: 'city' }],
+    relationshipTypes: [{ type: 'lives_in', description: 'A customer lives in a city.' }],
+  },
+  [CONTEXT_ENGINE_RELATIONSHIPS_BATCH_WORKFLOW_ID]: {
     aiIndexId: 'my-ai-index',
     instanceKey: 'my-ai-index-0123456789abcdef',
     memoriesIndex: 'ai-index-idx-my-ai-index',
@@ -208,18 +257,74 @@ const templateRepresentativeValuesById: ManagedWorkflowTemplateValuesById = {
     flakyRuleExemptSeverityScore: 80,
   },
   [DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW_ID]: {
-    name: 'Weekly scorecard: checkout-web',
-    serviceName: 'checkout-web',
-    environment: 'production',
-    lookbackDays: 7,
-    frequency: 'WEEKLY',
-    weekday: 'MO',
-    hour: 9,
-    minute: 0,
-    timeZone: 'UTC',
+    ...digitalExperienceReportBase,
+    connectorId: 'email-connector-1',
+    recipients: ['team@example.com'],
+    slack: { connectorId: 'slack-connector-1', connectorTypeId: '.slack2', channel: 'C0123456789' },
+    teams: { connectorId: 'teams-connector-1' },
+  },
+  [WEB_CRAWLER_SCHEDULED_CRAWL_WORKFLOW_ID]: {
+    url: 'https://www.elastic.co/docs',
+    indexName: 'web-crawl-www.elastic.co',
+    inferenceId: '.jina-reader',
+    maxDepth: 2,
+    maxDocuments: 500,
+    includePaths: ['/docs'],
+    excludePaths: ['/docs/internal'],
+    seedUrls: ['https://www.elastic.co/blog'],
+    sitemapUrls: ['https://www.elastic.co/sitemap.xml'],
+    fileExtensions: ['pdf'],
+    every: 1,
+    unit: 'd',
+  },
+};
+
+const digitalExperienceReportVariants: Record<string, DigitalExperienceReportValues> = {
+  'email only': {
+    ...digitalExperienceReportBase,
     connectorId: 'email-connector-1',
     recipients: ['team@example.com'],
   },
+  'Slack (v2) that uploads the PDF': {
+    ...digitalExperienceReportBase,
+    slack: { connectorId: 'slack-v2-1', connectorTypeId: '.slack2', channel: 'C0123456789' },
+  },
+  'Slack (v2) through the Elastic Slack app': {
+    ...digitalExperienceReportBase,
+    slack: {
+      connectorId: 'slack-v2-app-1',
+      connectorTypeId: '.slack2',
+      channel: '#web-performance',
+      attachesPdf: false,
+    },
+  },
+  'Slack API with a channel ID': {
+    ...digitalExperienceReportBase,
+    slack: { connectorId: 'slack-api-1', connectorTypeId: '.slack_api', channel: 'C0123456789' },
+  },
+  'Slack API with a channel name': {
+    ...digitalExperienceReportBase,
+    slack: {
+      connectorId: 'slack-api-1',
+      connectorTypeId: '.slack_api',
+      channel: '#web-performance',
+    },
+  },
+  'Slack webhook': {
+    ...digitalExperienceReportBase,
+    slack: { connectorId: 'slack-webhook-1', connectorTypeId: '.slack' },
+  },
+  'Microsoft Teams': {
+    ...digitalExperienceReportBase,
+    teams: { connectorId: 'teams-connector-1' },
+  },
+};
+
+// A template renders different YAML for different values. The representative values above are
+// rendered by every test below; these variants are rendered by the tests that check the YAML itself,
+// so each snippet a template can produce is validated in CI and not only when it is installed.
+const templateVariantValuesById: Record<string, Record<string, ManagedWorkflowTemplateValues>> = {
+  [DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW_ID]: digitalExperienceReportVariants,
 };
 
 const templateValuesLookup = templateRepresentativeValuesById as Record<
@@ -293,7 +398,11 @@ const getFailureHint = (stepType: string): string => {
   return stepType.startsWith('kibana.') ? KIBANA_SCHEMA_HINT : SCHEMA_GAP_HINT;
 };
 
-function renderWorkflowYaml(definition: ManagedWorkflowDefinition): string {
+/** Renders a definition with the given values, or with its representative values when none are given. */
+function renderWorkflowYaml(
+  definition: ManagedWorkflowDefinition,
+  values?: ManagedWorkflowTemplateValues
+): string {
   const { id } = definition;
 
   if (hasYaml(definition)) {
@@ -304,15 +413,45 @@ function renderWorkflowYaml(definition: ManagedWorkflowDefinition): string {
     throw new Error(`Managed workflow '${id}' must define either yaml or yamlTemplate`);
   }
 
-  const representativeValues = templateValuesLookup[definition.id];
-  if (!representativeValues) {
+  const templateValues = values ?? templateValuesLookup[definition.id];
+  if (!templateValues) {
     throw new Error(
       `Missing representative template values for managed workflow '${definition.id}'. Add an entry to templateRepresentativeValuesById.`
     );
   }
 
-  return definition.yamlTemplate(representativeValues);
+  return definition.yamlTemplate(templateValues);
 }
+
+type RenderCase = [
+  name: string,
+  definition: ManagedWorkflowDefinition,
+  values: ManagedWorkflowTemplateValues | undefined,
+];
+
+// One case per variant of a template, named after the workflow and the variant.
+const templateVariantCases: RenderCase[] = managedTemplateDefinitionsById.flatMap(
+  ([id, definition]) =>
+    Object.entries(templateVariantValuesById[id] ?? {}).map(([variant, values]): RenderCase => [
+      `${id} with ${variant}`,
+      definition,
+      values,
+    ])
+);
+
+// Every definition with its representative values, then every template variant.
+const renderCases: RenderCase[] = [
+  ...managedDefinitionsById.map(([id, definition]): RenderCase => [id, definition, undefined]),
+  ...templateVariantCases,
+];
+const templateRenderCases: RenderCase[] = [
+  ...managedTemplateDefinitionsById.map(([id, definition]): RenderCase => [
+    id,
+    definition,
+    undefined,
+  ]),
+  ...templateVariantCases,
+];
 
 /** Matches the `__SCREAMING_SNAKE__` placeholders that yamlTemplate definitions substitute. */
 const UNREPLACED_TOKEN_PATTERN = /__[A-Z][A-Z0-9_]*__/g;
@@ -326,18 +465,24 @@ function createContentFingerprint(content: string): string {
 }
 
 it.each([
-  [CONTEXT_ENGINE_DREAMING_WORKFLOW_ID, CONTEXT_ENGINE_DREAMING_YAML, '10:227bd2fd'],
-  [CONTEXT_ENGINE_RELATIONSHIPS_WORKFLOW_ID, CONTEXT_ENGINE_RELATIONSHIPS_YAML, '4:8a38fbe6'],
-  [CONTEXT_ENGINE_MAINTENANCE_WORKFLOW_ID, CONTEXT_ENGINE_MAINTENANCE_YAML, '1:0ba262e3'],
+  [CONTEXT_ENGINE_DREAMING_WORKFLOW_ID, CONTEXT_ENGINE_DREAMING_YAML, '12:06bd4db6'],
+  [CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW_ID, CONTEXT_ENGINE_DREAMING_BATCH_YAML, '4:93ecc19e'],
+  [CONTEXT_ENGINE_RELATIONSHIPS_WORKFLOW_ID, CONTEXT_ENGINE_RELATIONSHIPS_YAML, '6:5f3b4ef9'],
+  [
+    CONTEXT_ENGINE_RELATIONSHIPS_BATCH_WORKFLOW_ID,
+    CONTEXT_ENGINE_RELATIONSHIPS_BATCH_YAML,
+    '3:a0b77483',
+  ],
+  [CONTEXT_ENGINE_MAINTENANCE_WORKFLOW_ID, CONTEXT_ENGINE_MAINTENANCE_YAML, '5:64036954'],
   [
     CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW_ID,
     CONTEXT_ENGINE_TRANSCRIPT_DREAMING_YAML,
-    '9:be17e0e3',
+    '12:b941e1d3',
   ],
   [
     CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_WORKFLOW_ID,
     CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_YAML,
-    '7:cb61d76f',
+    '10:4911e68d',
   ],
 ] as const)(
   'requires bumping %s definition.version together with the fingerprint of its render inputs',
@@ -461,6 +606,14 @@ describe('managedWorkflowDefinitions', () => {
     expect(ids).toContain(SECURITY_ALERT_ANALYSIS_WORKFLOW_ID);
   });
 
+  // Every user's workflow can execute these, so opening another one is a deliberate change here.
+  it('opens only the AlertZero proposal bridge to unmanaged callers', () => {
+    const ids = getManagedWorkflowDefinitions()
+      .filter(({ callableFromUnmanaged }) => callableFromUnmanaged === true)
+      .map(({ id }) => id);
+    expect(ids).toEqual([ALERTZERO_CREATE_PROPOSAL_WORKFLOW_ID]);
+  });
+
   it.each(managedDefinitionsById)('%s uses the reserved system- id prefix', (id) => {
     expect(id.startsWith('system-')).toBe(true);
   });
@@ -501,10 +654,18 @@ describe('managedWorkflowDefinitions', () => {
     expect(representedIds).toEqual(templatedIds);
   });
 
-  it.each(managedDefinitionsById)(
+  it('only defines template variants for yamlTemplate workflows', () => {
+    const templatedIds = new Set(managedTemplateDefinitionsById.map(([id]) => id));
+
+    expect(Object.keys(templateVariantValuesById).filter((id) => !templatedIds.has(id))).toEqual(
+      []
+    );
+  });
+
+  it.each(renderCases)(
     '%s parses and validates as a workflow definition',
-    (id, definition) => {
-      const renderedYaml = renderWorkflowYaml(definition);
+    (id, definition, values) => {
+      const renderedYaml = renderWorkflowYaml(definition, values);
       assertWorkflowYamlIsValid(id, renderedYaml);
     }
   );
@@ -515,13 +676,13 @@ describe('managedWorkflowDefinitions', () => {
   // values or {% %} tags are skipped, as parseWorkflowYamlToJSON does, including a union that one
   // branch satisfies once those are set aside. The generic request steps have no package connector,
   // so they are checked against the input schema their editor contract uses.
-  it.each(managedDefinitionsById)(
+  it.each(renderCases)(
     '%s elasticsearch and kibana steps satisfy the connector params schema',
-    (_id, definition) => {
+    (_id, definition, values) => {
       // The raw parse is walked (not ManagedWorkflowSchema.parse) so zod stripping cannot hide a
       // `with` key, and because the schema types settings.on-failure.fallback as BaseStep[], which
       // visitNestedSteps does not accept.
-      const parsed = parse(renderWorkflowYaml(definition)) as {
+      const parsed = parse(renderWorkflowYaml(definition, values)) as {
         steps: WorkflowStep[];
         settings?: { 'on-failure'?: { fallback?: WorkflowStep[] } };
       };
@@ -594,22 +755,19 @@ describe('managedWorkflowDefinitions', () => {
     expect(parse(renderWorkflowYaml(definition))?.settings?.run_as).toBeUndefined();
   });
 
-  it.each(managedTemplateDefinitionsById)(
-    '%s yamlTemplate renders cleanly with representative values',
-    (id, definition) => {
-      const renderedYaml = renderWorkflowYaml(definition);
+  it.each(templateRenderCases)('%s yamlTemplate renders cleanly', (id, definition, values) => {
+    const renderedYaml = renderWorkflowYaml(definition, values);
 
-      expect(typeof renderedYaml).toBe('string');
-      expect(renderedYaml.trim()).not.toHaveLength(0);
-      expect(renderedYaml).not.toContain('undefined');
-      // A token the template map never replaces stays behind as a valid YAML
-      // string, so it survives schema validation and ships a workflow pointing
-      // at the literal placeholder. Only a mismatch between the yaml text and
-      // the token keys can cause this, and nothing else would catch it.
-      expect(renderedYaml.match(UNREPLACED_TOKEN_PATTERN) ?? []).toEqual([]);
-      assertWorkflowYamlIsValid(id, renderedYaml);
-    }
-  );
+    expect(typeof renderedYaml).toBe('string');
+    expect(renderedYaml.trim()).not.toHaveLength(0);
+    expect(renderedYaml).not.toContain('undefined');
+    // A token the template map never replaces stays behind as a valid YAML
+    // string, so it survives schema validation and ships a workflow pointing
+    // at the literal placeholder. Only a mismatch between the yaml text and
+    // the token keys can cause this, and nothing else would catch it.
+    expect(renderedYaml.match(UNREPLACED_TOKEN_PATTERN) ?? []).toEqual([]);
+    assertWorkflowYamlIsValid(id, renderedYaml);
+  });
 
   // An installed document's definition hash is the hash of the YAML its values render, so a render
   // that varies between calls (a timestamp, a random or v4 uuid) moves the hash on every
@@ -624,13 +782,13 @@ describe('managedWorkflowDefinitions', () => {
       jest.useRealTimers();
     });
 
-    it.each(managedTemplateDefinitionsById)(
+    it.each(templateRenderCases)(
       '%s yamlTemplate renders the same YAML for the same values at different times',
-      (_id, definition) => {
+      (_id, definition, values) => {
         jest.setSystemTime(new Date('2020-01-01T00:00:00.000Z'));
-        const firstRender = renderWorkflowYaml(definition);
+        const firstRender = renderWorkflowYaml(definition, values);
         jest.setSystemTime(new Date('2030-06-15T12:34:56.789Z'));
-        const secondRender = renderWorkflowYaml(definition);
+        const secondRender = renderWorkflowYaml(definition, values);
 
         expect(secondRender).toBe(firstRender);
       }

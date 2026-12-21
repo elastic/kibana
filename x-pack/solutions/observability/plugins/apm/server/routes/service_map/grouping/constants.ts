@@ -5,14 +5,23 @@
  * 2.0.
  */
 
+import type { AttributeGroupingSource, ServiceGroupingMetrics } from '@kbn/apm-types';
+
 // Starting points from the prototype, to tune on real estates.
 
 /** Below this many services the map is not grouped. */
 export const SERVICE_GROUPING_MIN_SERVICES = 100;
+/**
+ * Grouping by name prefix is offered only when it finds at least this many groups, the group of
+ * services with no prefix not counted: a single group holds everything, or splits the map in two
+ * with the services that have no prefix.
+ */
+export const NAME_PREFIX_MIN_GROUPS = 2;
 
 export const SHARED_GROUP_ID = 'shared';
 export const NOT_CONNECTED_GROUP_ID = 'notConnected';
 export const NO_VALUE_GROUP_ID = 'noValue';
+export const NO_SAVED_GROUP_ID = 'noSavedGroup';
 
 /** A service called by at least this share of the estate is shared. */
 export const SHARED_MIN_CALLER_SHARE = 0.25;
@@ -55,11 +64,13 @@ export const INFERENCE_RESOLUTIONS = [4, 2, 1, 0.5, 0.25, 0.1] as const;
  * maximum would leave no run readable at that size. It only makes a readable run possible there,
  * with nearly every group full: most maps that large still fall back to the run with no group too
  * large. It isn't a measure of how many groups people can read on screen, which is still to tune.
+ * Scoring also fails a strategy with more groups than this, catch-alls aside.
  */
 export const READABLE_MAX_GROUPS = 67;
 /**
- * No group found from calls may hold more than this share of the services on the map, shared and
- * not connected included.
+ * No group found from calls or name prefix should hold more than this share of the services on the
+ * map, shared and not connected included. Scoring also fails a strategy whose largest group holds
+ * more than this share of the services on the map, whatever the strategy.
  */
 export const READABLE_MAX_LARGEST_GROUP_SHARE = 0.4;
 /** A group with at least this share of its calls inside it is self-contained. */
@@ -70,8 +81,9 @@ export const SELF_CONTAINED_GROUP_SHARE = 0.9;
 export const TINY_GROUP_MAX_SIZE = 2;
 
 /**
- * Groups found from calls are split above this many services. Best effort: a group whose calls
- * don't split it into parts that are large enough stays whole, even above this size.
+ * Groups found from calls or name prefix are split above this many services. Best effort: a group
+ * for which splitting doesn't produce parts that are large enough stays whole, even above this
+ * size.
  */
 export const MAX_GROUP_SIZE = 150;
 /** Resolutions tried when splitting a group that is too large. */
@@ -85,6 +97,65 @@ export const MAX_SPLIT_DEPTH = 4;
 export const MAX_TINY_PART_SHARE = 0.3;
 /** Parts this small count as tiny when judging a run or a split. */
 export const TINY_PART_MAX_SIZE = 3;
+
+/**
+ * A strategy fails when less than this share of the map's services is in a group that isn't a
+ * catch-all.
+ */
+export const SCORING_MIN_COVERAGE = 0.6;
+/** A strategy fails with fewer groups than this, catch-alls aside. */
+export const SCORING_MIN_GROUPS = 5;
+/** A strategy fails when more than this share of the services it covers is alone in its group. */
+export const SCORING_MAX_SINGLETON_SHARE = 0.3;
+/**
+ * A strategy fails when less than this share of the calls covered services make stays inside their
+ * group.
+ */
+export const SCORING_MIN_LOCALITY = 0.5;
+/**
+ * Group counts that read comfortably, catch-alls aside. Outside them, a strategy loses score the
+ * further it is, by the doubling.
+ */
+export const SCORING_COMFORTABLE_MIN_GROUPS = 7;
+export const SCORING_COMFORTABLE_MAX_GROUPS = 50;
+/**
+ * The score of a strategy with no groups, every service in a catch-all, so it reads as unusable.
+ * Any strategy with groups scores higher on the maps grouping is built for, up to 10,000 services.
+ */
+export const SCORING_NO_GROUPS_SCORE = -1;
+export const SCORING_NO_GROUPS_METRICS: ServiceGroupingMetrics = {
+  coverage: 0,
+  locality: 0,
+  modularity: 0,
+  balance: 0,
+  groupCount: 0,
+  largestGroupShare: 0,
+  singletonShare: 0,
+};
+/** How much each measure adds to a strategy's score, or takes from it. */
+export const SCORING_WEIGHTS = {
+  locality: 0.45,
+  modularity: 0.3,
+  balance: 0.25,
+  coverage: 0.2,
+  groupCountOutOfRange: 0.1,
+} as const;
+
+/**
+ * A passing attribute is shown automatically over grouping by calls when it scores at most this
+ * much less: people recognise an attribute's groups, so we slightly favour them for automatic
+ * display.
+ */
+export const ATTRIBUTE_MARGIN = 0.05;
+/**
+ * Breaks exact ties between the attributes shown automatically: the lower rank wins. Every
+ * attribute needs a rank, so a new one can't win ties by being left out.
+ */
+export const ATTRIBUTE_TIE_RANK: Readonly<Record<AttributeGroupingSource, number>> = {
+  'service.namespace': 0,
+  'kubernetes.namespace': 1,
+  namePrefix: 2,
+};
 
 /**
  * Safety limit: community detection stops merging groups after this many

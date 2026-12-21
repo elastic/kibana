@@ -11,13 +11,15 @@ For now, only the `grpc`, `http` (OTLP/HTTP JSON), and `proto` (OTLP/HTTP protob
 ```yaml
 telemetry.metrics:
   enabled: true
-  interval: 10s
+  interval: 30s # Optional. This is the default.
   exporters:
     - grpc:
         url: https://my-ingest-host:my-ingest-port
         headers:
           authorization: "ApiKey [REDACTED]"
 ```
+
+The export timeout defaults to the export interval. To keep exports short while exporting less often, set `telemetry.metrics.timeout` (for example, `10s`). A timeout longer than the interval is ignored. Each exporter can override both with `exportInterval` and `exportTimeout`.
 
 #### Special case: Monitoring Collection
 
@@ -38,7 +40,6 @@ To see the documents your metrics produce, export them directly to a local Elast
    ```yaml
    telemetry.metrics:
      enabled: true
-     interval: 10s
      exporters:
        - proto:
            url: http://localhost:9200/_otlp/v1/metrics
@@ -65,7 +66,7 @@ To see the documents your metrics produce, export them directly to a local Elast
    | LIMIT 100
    ```
 
-If the export fails, Kibana logs the error. 
+If the export fails, Kibana logs the error.
 
 ### Instrument your code with metrics
 
@@ -188,6 +189,8 @@ A quick summary:
 2. Use `Counter` for an ever-growing metric that can be summed up during analysis. Example: Number of served HTTP requests.
 3. Use `UpDownCounter` for counters that can also decrease. Example: Process' memory usage.
 4. Use `Gauge` when it doesn't make sense to sum up the metric during analysis. Example: Process' Uptime or Event Loop Delay.
+
+A `Gauge` only exports the last value recorded in each export interval (30s by default), so it can hide short spikes. If a metric needs finer granularity than the export interval, record it into a `Histogram` at the rate you need: on each event, or on your own timer for sampled values like heap usage. With the default `delta` temporality, each export contains the count, sum, min, max, and bucket counts of the values recorded in that interval.
 
 ### Attributes
 

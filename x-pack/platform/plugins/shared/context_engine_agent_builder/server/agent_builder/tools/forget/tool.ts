@@ -9,10 +9,7 @@ import { ToolType } from '@kbn/agent-builder-common';
 import { contextEngineMemoryTools } from '@kbn/agent-builder-common/tools';
 import { ToolResultType } from '@kbn/agent-builder-common/tools/tool_result';
 import type { BuiltinToolDefinition } from '@kbn/agent-builder-server';
-import {
-  MAX_MEMORY_ID_LENGTH,
-  MAX_SESSION_MEMORY_FORGET_IDS,
-} from '@kbn/context-engine-plugin/common/constants';
+import { MAX_MEMORY_ID_LENGTH, MAX_SESSION_MEMORY_FORGET_IDS } from '@kbn/context-engine-common';
 import type { SessionMemoryClient } from '@kbn/context-engine-plugin/server';
 import type { KibanaRequest } from '@kbn/core/server';
 import { z, lazySchema } from '@kbn/zod/v4';

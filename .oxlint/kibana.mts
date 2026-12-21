@@ -15,6 +15,9 @@ import { moduleMigrationRule } from './module_migration.mts';
 const HOOK_FORM_LIB_DEPRECATION =
   '`hook_form_lib` is deprecated and will no longer be supported. Consider using `react-hook-form` for new and existing forms.';
 
+const TABLE_LIST_VIEW_DEPRECATION =
+  'TableListView components are deprecated. Use Content List from `@kbn/content-list` for new listings.';
+
 export const kibanaRules: DummyRuleMap = {
   '@kbn/eslint/no_async_promise_body': 'error',
   '@kbn/eslint/no_abort_signal_timeout': 'error',
@@ -60,6 +63,21 @@ export const kibanaOverrides: OxlintOverride[] = [
               name: '@kbn/es-ui-shared-plugin/static/forms/hook_form_lib',
               message: HOOK_FORM_LIB_DEPRECATION,
             },
+            {
+              name: '@kbn/content-management-table-list-view',
+              importNames: ['TableListView'],
+              message: TABLE_LIST_VIEW_DEPRECATION,
+            },
+            {
+              name: '@kbn/content-management-table-list-view-table',
+              importNames: ['TableListViewTable', 'TableListViewProvider', 'TableListViewKibanaProvider'],
+              message: TABLE_LIST_VIEW_DEPRECATION,
+            },
+            {
+              name: '@kbn/content-management-tabbed-table-list-view',
+              importNames: ['TabbedTableListView'],
+              message: TABLE_LIST_VIEW_DEPRECATION,
+            },
           ],
           patterns: [
             {
@@ -92,6 +110,7 @@ export const kibanaOverrides: OxlintOverride[] = [
       '**/json_schemas/**',
       'src/platform/plugins/shared/telemetry/**',
       'x-pack/solutions/security/packages/test-api-clients/**',
+      'x-pack/solutions/security/packages/kbn-alertzero-perf/**',
       'x-pack/solutions/security/packages/kbn-security-evals-matrix/**',
       'x-pack/solutions/security/packages/kbn-test-suites-xpack-security-endpoint/**',
       'x-pack/platform/plugins/shared/automatic_import/**',
@@ -185,6 +204,35 @@ export const kibanaOverrides: OxlintOverride[] = [
     ],
     rules: {
       '@kbn/eslint/require_lazy_zod_schema': 'error',
+    },
+  },
+  {
+    files: ['**/*.{ts,tsx}'],
+    excludeFiles: [
+      '**/*.test.{ts,tsx}',
+      '**/*.test_helpers.{ts,tsx}',
+      '**/*.spec.{ts,tsx}',
+      '**/*.mock.{ts,tsx}',
+      '**/*.mocks.{ts,tsx}',
+      '**/*.stories.{ts,tsx}',
+      '**/__tests__/**',
+      '**/__mocks__/**',
+      '**/__fixtures__/**',
+      '**/integration_tests/**',
+      '**/test/**',
+      '**/tests/**',
+      '**/test_utils/**',
+      '**/*test_utils.{ts,tsx}',
+      '**/test_fixtures.{ts,tsx}',
+      '**/mocks/**',
+      '**/scripts/**',
+      '**/cypress/**',
+      '**/e2e/**',
+      '**/ftr_e2e/**',
+      '**/.storybook/**',
+    ],
+    rules: {
+      '@kbn/eslint/no_kibana_request_literal': 'error',
     },
   },
   {

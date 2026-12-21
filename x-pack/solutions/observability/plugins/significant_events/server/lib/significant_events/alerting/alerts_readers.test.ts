@@ -30,7 +30,6 @@ const makeQueryLink = (
 ): QueryLink => ({
   query: {
     id: 'q1',
-    type: 'match',
     title: overrides.title ?? 'Test rule',
     description: 'desc',
     esql: { query: 'FROM logs | WHERE body.text:"error"' },
@@ -211,6 +210,34 @@ describe('SignificantEventsAlertsReaderV2', () => {
         change_points: { type: { mean_shift: { p_value: 0.02 } } },
       },
     ]);
+  });
+
+  it('reports the start of the change point bucket', async () => {
+    const { client, search } = createEsClient();
+    search.mockResolvedValue({
+      aggregations: {
+        by_rule: {
+          buckets: [
+            {
+              key: RULE_UUID,
+              doc_count: 100,
+              change_points: {
+                bucket: { key: '2026-11-26T10:02:00.000Z', doc_count: 4 },
+                type: { spike: { p_value: 0.001, change_point: 31 } },
+              },
+            },
+          ],
+        },
+      },
+    });
+
+    const result = await reader.runChangePointScan(
+      client,
+      { lookback: LOOKBACK, bucketInterval: BUCKET_INTERVAL, spaceId: SPACE_ID },
+      [makeQueryLink()]
+    );
+
+    expect(result.by_rule.buckets[0].change_point_at).toBe('2026-11-26T10:02:00.000Z');
   });
 
   // A rule without history for the whole window gets a series under

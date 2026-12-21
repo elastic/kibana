@@ -28,7 +28,7 @@ interface EntityAnalyticsAgentNavigationContextValue {
   /**
    * Dismisses the Agent Builder canvas overlay. Navigation helpers call this
    * before updating the Entity Analytics URL so that the canvas doesn't sit
-   * on top of the page and hide the expandable flyout if it's open
+   * on top of the page and hide the entity flyout if it's open
    */
   closeCanvas?: () => void;
 }

@@ -25,6 +25,17 @@ describe('formatServiceGroupName', () => {
     ).toBe('checkout');
   });
 
+  it('names a name prefix group after the glob its services match', () => {
+    expect(
+      formatServiceGroupName({
+        id: 'namePrefix:acme-cart-',
+        kind: 'attribute',
+        attribute: 'namePrefix',
+        value: 'acme-cart-',
+      })
+    ).toBe('acme-cart-*');
+  });
+
   it('gives the group of services with no value a label for every attribute', () => {
     const attributes = ['service.namespace', 'kubernetes.namespace', 'namePrefix'] as const;
 
@@ -33,5 +44,9 @@ describe('formatServiceGroupName', () => {
       // The wording itself is product copy and free to change.
       expect(formatServiceGroupName({ id: 'noValue', kind: 'noValue', attribute })).toMatch(/\S/);
     }
+  });
+
+  it('gives the group of services no saved group matches a label', () => {
+    expect(formatServiceGroupName({ id: 'noSavedGroup', kind: 'noSavedGroup' })).toMatch(/\S/);
   });
 });

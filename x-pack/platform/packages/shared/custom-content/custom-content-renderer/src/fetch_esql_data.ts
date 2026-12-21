@@ -5,19 +5,10 @@
  * 2.0.
  */
 
-import type { estypes } from '@elastic/elasticsearch';
-import dateMath from '@kbn/datemath';
 import { i18n } from '@kbn/i18n';
 import type { HttpStart } from '@kbn/core-http-browser';
-import type {
-  AggregateQuery,
-  EsQueryConfig,
-  Filter,
-  Query,
-  TimeRange,
-  ProjectRouting,
-} from '@kbn/es-query';
-import { buildEsQuery } from '@kbn/es-query';
+import { calculateBounds } from '@kbn/data-plugin/common';
+import type { AggregateQuery, Filter, Query, TimeRange, ProjectRouting } from '@kbn/es-query';
 import type { ESQLSearchResponse } from '@kbn/es-types';
 import type { ISearchMethods } from '@kbn/search-types';
 import { getESQLTimeField } from '@kbn/esql-utils';
@@ -31,7 +22,6 @@ export interface FetchEsqlOptions {
   projectRouting?: ProjectRouting;
   query?: Query | AggregateQuery;
   filters?: Filter[];
-  esQueryConfig?: EsQueryConfig;
   esqlVariables?: ESQLControlVariable[];
   /** Records the request so the panel's Inspect action can show it. */
   requestAdapter?: RequestAdapter;
@@ -39,6 +29,10 @@ export interface FetchEsqlOptions {
   keepRequests?: boolean;
   /** Names the request in the Inspect action, to tell it from the others when several are fetched at once. */
   requestTitle?: string;
+  /** The dashboard's search session, so the request can be sent to the background and restored. */
+  searchSessionId?: string;
+  /** Resolves relative time ranges, so a restored session sends the same request as the first run. */
+  now?: Date;
 }
 
 const INSPECTOR_REQUEST_TITLE = i18n.translate('xpack.customContent.inspector.requestTitle', {
@@ -51,6 +45,26 @@ const INSPECTOR_REQUEST_DESCRIPTION = i18n.translate(
     defaultMessage: 'This request queries Elasticsearch to fetch the data for the custom panel.',
   }
 );
+
+// A range that doesn't parse, e.g. a bad unit in the URL, is dropped rather than sent to Elasticsearch.
+const toAbsoluteTimeRange = (
+  timeRange: TimeRange,
+  now: Date | undefined
+): TimeRange | undefined => {
+  const { min, max } = calculateBounds(timeRange, { forceNow: now });
+  return min?.isValid() && max?.isValid()
+    ? { from: min.toISOString(), to: max.toISOString() }
+    : undefined;
+};
+
+// Without the field caps there is no time field, and the range only fills `?_tstart` and `?_tend`.
+const getTimeField = async (query: string, http: HttpStart): Promise<string | undefined> => {
+  try {
+    return (await getESQLTimeField({ query, http })) ?? undefined;
+  } catch {
+    return undefined;
+  }
+};
 
 export async function fetchEsqlData(
   search: Pick<ISearchMethods, 'esql'>,
@@ -65,60 +79,38 @@ export async function fetchEsqlData(
     projectRouting,
     query,
     filters,
-    esQueryConfig,
     esqlVariables,
     requestAdapter,
     keepRequests,
     requestTitle = INSPECTOR_REQUEST_TITLE,
+    searchSessionId,
+    now,
   } = options ?? {};
+  const absoluteTimeRange = timeRange && toAbsoluteTimeRange(timeRange, now);
 
   // One request per fetch, so the Requests view shows the latest query instead of a growing list.
   // A superseded fetch is dropped by the newer fetch's reset, so it never leaves a stale entry.
   if (!keepRequests) requestAdapter?.reset();
 
-  let timeRangeFilter: estypes.QueryDslQueryContainer | undefined;
-  if (timeRange) {
-    let timeField: string | undefined;
-    try {
-      timeField = (await getESQLTimeField({ query: esqlQuery, http })) ?? undefined;
-    } catch {
-      // field caps unavailable — render without time filter
-    }
-    if (timeField) {
-      const gte = dateMath.parse(timeRange.from)?.toISOString();
-      const lt = dateMath.parse(timeRange.to, { roundUp: true })?.toISOString();
-      if (gte && lt) {
-        timeRangeFilter = {
-          range: { [timeField]: { gte, lt, format: 'strict_date_optional_time' } },
-        };
-      }
-    }
-  }
-
-  const esBoolQuery = buildEsQuery(undefined, query ?? [], filters ?? [], esQueryConfig);
-
-  const allFilters = timeRangeFilter
-    ? [...esBoolQuery.bool.filter, timeRangeFilter]
-    : esBoolQuery.bool.filter;
-
-  const hasConstraints =
-    allFilters.length > 0 ||
-    esBoolQuery.bool.must_not.length > 0 ||
-    esBoolQuery.bool.should.length > 0 ||
-    esBoolQuery.bool.must.length > 0;
-
-  const filter = hasConstraints ? { bool: { ...esBoolQuery.bool, filter: allFilters } } : undefined;
-
+  const timeField = absoluteTimeRange && (await getTimeField(esqlQuery, http));
   const { rawResponse } = await search.esql(
     {
       query: esqlQuery,
-      ...(filter ? { filter } : {}),
       ...(isApproximate !== undefined ? { approximation: isApproximate } : {}),
       ...(projectRouting !== undefined ? { projectRouting } : {}),
-      kibanaQueryContext: { timeRange, esqlVariables },
+      // The search applies the filters and the KQL query as DSL, ES|QL pills at the end of the query,
+      // and the time range to the query's time field, as it does for Discover and Lens.
+      kibanaQueryContext: {
+        timeRange: absoluteTimeRange,
+        timeField,
+        kibanaFilters: filters,
+        kqlQuery: query,
+        esqlVariables,
+      },
     },
     {
       abortSignal: signal,
+      ...(searchSessionId ? { sessionId: searchSessionId } : {}),
       ...(requestAdapter
         ? {
             inspector: {

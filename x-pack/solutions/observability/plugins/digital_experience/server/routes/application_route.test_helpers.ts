@@ -6,7 +6,7 @@
  */
 
 import { NEVER } from 'rxjs';
-import { loggingSystemMock } from '@kbn/core/server/mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { encode } from '@kbn/rison';
 import { encodeOverviewFilters } from '../../common/overview_filters_param';
 
@@ -62,6 +62,7 @@ export const applicationRouteTestCases = ({
       context: {
         core: Promise.resolve({
           elasticsearch: { client: { asCurrentUser: esClient } },
+          savedObjects: { client: {} },
           // The route guard reads the `digitalExperience.enabled` flag before the handler runs.
           featureFlags: {
             getBooleanValue: async () => {
@@ -75,6 +76,7 @@ export const applicationRouteTestCases = ({
       isServerless: false,
       isUxEnabled: true,
       logger: loggingSystemMock.createLogger(),
+      isCrossProjectSearch: () => false,
     });
   };
 

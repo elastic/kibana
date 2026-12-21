@@ -6,7 +6,6 @@
  */
 
 import { Router } from '@kbn/shared-ux-router';
-import { ExpandableFlyoutProvider } from '@kbn/expandable-flyout';
 import React, { useMemo } from 'react';
 import ReactDOM from 'react-dom';
 import type { AppMountParameters, CoreStart } from '@kbn/core/public';
@@ -77,20 +76,18 @@ const AppRoot = React.memo(
       <I18nProvider>
         <Router history={parameters.history}>
           <KibanaContextProvider services={coreStart}>
-            <ExpandableFlyoutProvider>
-              <Provider store={store}>
-                <Wrapper>
-                  <ResolverWithoutProviders
-                    databaseDocumentID=""
-                    resolverComponentInstanceID="test"
-                    indices={[]}
-                    shouldUpdate={false}
-                    filters={{}}
-                    renderCellActions={() => <></>}
-                  />
-                </Wrapper>
-              </Provider>
-            </ExpandableFlyoutProvider>
+            <Provider store={store}>
+              <Wrapper>
+                <ResolverWithoutProviders
+                  databaseDocumentID=""
+                  resolverComponentInstanceID="test"
+                  indices={[]}
+                  shouldUpdate={false}
+                  filters={{}}
+                  renderCellActions={() => <></>}
+                />
+              </Wrapper>
+            </Provider>
           </KibanaContextProvider>
         </Router>
       </I18nProvider>

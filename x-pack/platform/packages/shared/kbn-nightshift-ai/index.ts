@@ -10,7 +10,11 @@ export {
   type NightshiftModelRestriction,
   type ResolveNightshiftModelOptions,
 } from './src/resolve_nightshift_model';
-export { resolveNightshiftModelForRequest } from './src/resolve_nightshift_model_for_request';
+export {
+  getNightshiftConfiguredModels,
+  resolveNightshiftModelForRequest,
+  type NightshiftInferenceFeatureEndpoints,
+} from './src/resolve_nightshift_model_for_request';
 export type { AnalysisTarget } from './src/shared/analysis_target';
 export { getDiverseSampleDocuments } from './src/shared/sampling/get_diverse_sample_documents';
 export { EMPTY_TOKENS, sumTokens } from './src/shared/tokens/sum_tokens';
@@ -62,6 +66,7 @@ export {
   MAX_INFERENCE_DOCUMENT_FIELDS,
   MAX_INFERENCE_FIELD_NAME_LENGTH,
 } from './src/significant_events/features/compact_inference_documents';
+export { serializeInferenceDocuments } from './src/significant_events/features/serialize_inference_documents';
 export {
   buildKIQueryGenerationUserMessage,
   MAX_EXISTING_QUERIES_FOR_CONTEXT,
