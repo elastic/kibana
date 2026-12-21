@@ -8,8 +8,10 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import type { ScopedModel } from '@kbn/agent-builder-server';
+import { InferenceConnectorType, type InferenceConnector } from '@kbn/inference-common';
+import { InferenceChatModel } from '@kbn/inference-langchain';
 import type { HuntMatchInput } from './validate_hunt_match';
-import { HUNT_MATCH_MAX_ROWS, validateHuntMatch } from './validate_hunt_match';
+import { HUNT_MATCH_MAX_ROWS, singleAttemptModel, validateHuntMatch } from './validate_hunt_match';
 
 interface PinnedPrompts {
   generated_from: string;
@@ -258,5 +260,56 @@ describe('validateHuntMatch', () => {
     await expect(validateHuntMatch({ model, input })).rejects.toThrow(Error);
     expect(invoke).not.toHaveBeenCalled();
     expect(chatComplete).not.toHaveBeenCalled();
+  });
+});
+
+describe('singleAttemptModel', () => {
+  const connector: InferenceConnector = {
+    connectorId: 'frontier',
+    type: InferenceConnectorType.Inference,
+    name: 'frontier',
+    config: {},
+    capabilities: {},
+    isInferenceEndpoint: true,
+    isPreconfigured: true,
+  };
+  const unavailable = Object.assign(new Error('Request failed with status code 503'), {
+    status: 503,
+  });
+  const routineAnswer = {
+    content: '',
+    toolCalls: [{ toolCallId: 'call-1', function: { name: 'extract', arguments: routine } }],
+  };
+
+  it('fails a validation after one call when that call fails, on a model that otherwise retries', async () => {
+    const chatComplete = jest
+      .fn()
+      .mockRejectedValueOnce(unavailable)
+      .mockResolvedValue(routineAnswer);
+    const retrying = {
+      connector,
+      chatModel: new InferenceChatModel({ connector, chatComplete }),
+      inferenceClient: { chatComplete },
+    } as unknown as ScopedModel;
+
+    await expect(validateHuntMatch({ model: singleAttemptModel(retrying), input })).rejects.toThrow(
+      '503'
+    );
+    expect(chatComplete).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the connector and the inference client of the model it copies', () => {
+    const chatComplete = jest.fn();
+    const model = {
+      connector,
+      chatModel: new InferenceChatModel({ connector, chatComplete }),
+      inferenceClient: { chatComplete },
+    } as unknown as ScopedModel;
+
+    const copy = singleAttemptModel(model);
+
+    expect(copy.connector).toBe(model.connector);
+    expect(copy.inferenceClient).toBe(model.inferenceClient);
+    expect(copy.chatModel.getConnector()).toBe(model.connector);
   });
 });

@@ -13,6 +13,7 @@ import type { ScopedModel } from '@kbn/agent-builder-server';
 import { executeEsql, generateEsql } from '@kbn/agent-builder-genai-utils';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import { HUNT_EVIDENCE_FIELD_VALUE_MAX } from '@kbn/alertzero-common';
+import { InferenceConnectorType, type InferenceConnector } from '@kbn/inference-common';
 import type { HuntModels } from './types';
 import { buildTier1Result } from './tier1/tier1_result_fixtures';
 import { huntForThreat } from './tier1/hunt_for_threat';
@@ -315,6 +316,15 @@ describe('huntCoordinator, checking each match nothing ties to the report', () =
   /** The model's words. They may sit on the stored match and nowhere else the coordinator writes. */
   const REASON = 'synthetic-model-reason-sentinel';
   const LINKED_PROJECT_INDEX = 'linked-project:logs-aws.cloudtrail-default';
+  const QUERY_CONNECTOR: InferenceConnector = {
+    connectorId: 'query-model',
+    type: InferenceConnectorType.Inference,
+    name: 'query-model',
+    config: {},
+    capabilities: {},
+    isInferenceEndpoint: true,
+    isPreconfigured: true,
+  };
 
   const answer = (over: Partial<HuntMatchValidation> = {}): HuntMatchValidation => ({
     verdict: 'inconclusive',
@@ -369,13 +379,18 @@ describe('huntCoordinator, checking each match nothing ties to the report', () =
         rowsOn('T1566', [INDEX, LINKED_PROJECT_INDEX, INDEX, LINKED_PROJECT_INDEX, INDEX]),
     });
     const models = buildModels();
-    const queryModel = { ...models.frontier } as ScopedModel;
+    const queryModel = {
+      ...models.frontier,
+      connector: QUERY_CONNECTOR,
+      inferenceClient: { chatComplete: jest.fn() },
+    } as unknown as ScopedModel;
 
     await run({ validateMatches: true }, { ...models, frontier: queryModel });
     const [[{ model, input }]] = validateHuntMatchMock.mock.calls;
 
     expect(validateHuntMatchMock).toHaveBeenCalledTimes(1);
-    expect(model).toBe(queryModel);
+    expect(model.connector).toBe(queryModel.connector);
+    expect(model.inferenceClient).toBe(queryModel.inferenceClient);
     expect({
       esql: input.esql,
       technique: input.technique,
@@ -399,6 +414,27 @@ describe('huntCoordinator, checking each match nothing ties to the report', () =
         };
       }),
     });
+  });
+
+  it('runs the check on a model that makes one attempt, so a failed call is not retried', async () => {
+    answerEachQuery({ T1566: 2 });
+    const chatComplete = jest
+      .fn()
+      .mockRejectedValue(
+        Object.assign(new Error('Request failed with status code 503'), { status: 503 })
+      );
+    const models = buildModels();
+    const queryModel = {
+      ...models.frontier,
+      connector: QUERY_CONNECTOR,
+      inferenceClient: { chatComplete },
+    } as unknown as ScopedModel;
+
+    await run({ validateMatches: true }, { ...models, frontier: queryModel });
+    const [[{ model }]] = validateHuntMatchMock.mock.calls;
+
+    await expect(model.chatModel.invoke('probe')).rejects.toThrow('503');
+    expect(chatComplete).toHaveBeenCalledTimes(1);
   });
 
   it('makes no call for a technique IOC Hunt corroborated and leaves its match unchecked', async () => {

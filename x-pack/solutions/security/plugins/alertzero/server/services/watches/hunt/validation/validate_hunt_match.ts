@@ -6,6 +6,7 @@
  */
 
 import type { ScopedModel } from '@kbn/agent-builder-server';
+import { InferenceChatModel } from '@kbn/inference-langchain';
 import { z, lazySchema } from '@kbn/zod/v4';
 import { invokeHuntStructured } from '../common/invoke_hunt_structured';
 import { clampHuntTemplateString } from '../common/hunt_prompt_templates';
@@ -137,6 +138,17 @@ const renderHuntMatchPrompt = (input: HuntMatchInput): { prompt: string; rows: H
 
   return { prompt: blocks.join('\n\n'), rows };
 };
+
+/** The same model making one attempt per call, since the hunt's budget has no room for a retry. */
+export const singleAttemptModel = ({ connector, inferenceClient }: ScopedModel): ScopedModel => ({
+  connector,
+  inferenceClient,
+  chatModel: new InferenceChatModel({
+    connector,
+    chatComplete: inferenceClient.chatComplete,
+    maxRetries: 0,
+  }),
+});
 
 /** Asks the model whether the rows a Behavior Hunt query matched look like the report's attack or like routine activity. */
 export const validateHuntMatch = async ({

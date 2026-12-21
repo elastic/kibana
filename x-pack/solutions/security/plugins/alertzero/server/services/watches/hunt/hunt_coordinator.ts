@@ -52,7 +52,7 @@ import {
 import type { HuntForThreatServiceResult } from './tier1/types';
 import { huntBehavior } from './tier2/hunt_behavior';
 import type { HuntBehaviorResult, HuntBehaviorRun } from './tier2/types';
-import { validateHuntMatch } from './validation/validate_hunt_match';
+import { singleAttemptModel, validateHuntMatch } from './validation/validate_hunt_match';
 import { withMatchValidation } from './validation/validate_unlinked_matches';
 import { getPendingTechniqueIds } from './tier2/pending_technique_ids';
 import { getSearchedTechniqueIds } from './tier2/searched_technique_ids';
@@ -1157,12 +1157,13 @@ const huntCoordinatorCore = async (
   }
   // A run with no report has no finding to carry the outcome.
   if (validateMatches && reportId !== undefined) {
+    const validationModel = singleAttemptModel(tier2Models.esql);
     tier2Raw = await withMatchValidation({
       tier1,
       tier2: tier2Raw,
       unlinkedMatchRows,
       reportText: text,
-      validate: (input, signal) => validateHuntMatch({ model: tier2Models.esql, input, signal }),
+      validate: (input, signal) => validateHuntMatch({ model: validationModel, input, signal }),
       logger,
     });
   }
