@@ -33,7 +33,7 @@ CISA KEV connectors have no configuration properties other than the connector na
 
 Use the [Action configuration settings](/reference/configuration-reference/alerting-settings.md#action-settings) to customize connector networking, such as proxies, certificates, or TLS settings. You can set configurations that apply to all your connectors or use `xpack.actions.customHostSettings` to set per-host configurations.
 
-If you use the [`xpack.actions.allowedHosts`](/reference/configuration-reference/alerting-settings.md#action-settings) setting, add `www.cisa.gov` to it. These settings aren't available on {{serverless-short}}.
+If you use the [`xpack.actions.allowedHosts`](/reference/configuration-reference/alerting-settings.md#action-settings) setting, add `www.cisa.gov` to it. These settings aren't available on {{serverless-full}}.
 
 ### Test connectors [cisa-kev-connector-test]
 

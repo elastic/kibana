@@ -359,6 +359,21 @@ describe('CisaKev', () => {
     });
   });
 
+  describe('duplicated cveID', () => {
+    it('lists every copy of a duplicated cveID and checkCve returns the first', async () => {
+      const copy = { ...log4j, notes: 'second copy' };
+      get.mockResolvedValue({ data: { ...catalog, vulnerabilities: [log4j, copy] } });
+      const input = actions.queryByVendorProduct.input.parse({ vendor: 'Apache' });
+      expect(await actions.queryByVendorProduct.handler(ctx, input)).toMatchObject({
+        count: 2,
+        entries: [log4j, copy],
+      });
+      expect(await actions.checkCve.handler(ctx, { cveId: 'CVE-2021-44228' })).toMatchObject({
+        entry: log4j,
+      });
+    });
+  });
+
   describe('response size limit', () => {
     it('keeps a larger limit that is already configured', async () => {
       defaults.maxContentLength = 50 * 1024 * 1024;

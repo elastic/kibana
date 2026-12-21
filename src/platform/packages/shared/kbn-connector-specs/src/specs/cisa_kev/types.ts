@@ -94,7 +94,9 @@ export const QueryByDateAddedInputSchema = lazySchema(() =>
         .date()
         .max(10)
         .optional()
-        .describe('Last day of the range, YYYY-MM-DD, included. Defaults to today in UTC.'),
+        .describe(
+          'Last day of the range, YYYY-MM-DD, included. Defaults to today in UTC, or to startDate when that is later.'
+        ),
       limit: limitSchema(),
       offset: offsetSchema(),
     })

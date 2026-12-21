@@ -141,11 +141,6 @@ export const CisaKev: ConnectorSpec = {
       handler: async (ctx, input: QueryByDateAddedInput) => {
         const endDate =
           input.endDate ?? (todayUtc() > input.startDate ? todayUtc() : input.startDate);
-        if (input.startDate > endDate) {
-          throw new Error(
-            `queryByDateAdded failed: startDate ${input.startDate} is after endDate ${endDate}`
-          );
-        }
         const catalog = await fetchCatalog(ctx, 'queryByDateAdded');
         const matches = catalog.vulnerabilities.filter(
           (entry) => entry.dateAdded >= input.startDate && entry.dateAdded <= endDate
