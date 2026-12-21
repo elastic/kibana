@@ -1594,6 +1594,7 @@
     "rootly.mitigateIncident",
     "rootly.resolveAlert",
     "rootly.resolveIncident",
+    "rootly.sendAlertEvent",
     "rootly.triageIncident",
     "rootly.updateIncident",
     "salesforce.describe",
@@ -2126,11 +2127,11 @@
   "variants": {
     "strict": {
       "path": "strict/schema.json",
-      "sha256": "afc61f4244fbeba61dbf7630233509020fb79a8a11306b5b6fd264fcc9d129f1"
+      "sha256": "d98167e3527e1be0a6c1578b444699e59efd3c632febada78fcffe31e0805586"
     },
     "template": {
       "path": "template/schema.json",
-      "sha256": "ccf93c5574332e7892ffa1d5ec463a62fca3d39927d6a8067c4e1308691ca754"
+      "sha256": "c1974bb61163a1c31ce06f0cc8a178ac5bde2ac481dbd76c33df48bb5de30d51"
     }
   }
 }
