@@ -141,20 +141,22 @@ describe('SharedObservablesFlyout', () => {
       jest.useRealTimers();
     });
 
-    it('searches values from their start, once typing pauses', async () => {
+    it('searches anywhere in the values, once typing pauses', async () => {
       const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
-      renderFlyout(similarCase({ observables: [host('ws-1'), host('ws-12'), host('srv-ws-1')] }));
+      renderFlyout(
+        similarCase({ observables: [host('ws-1'), host('ws-12'), host('srv-ws-1'), host('ws-2')] })
+      );
 
       await user.type(screen.getByTestId(`${TEST_SUBJ}-search`), 'WS-1');
       act(() => {
         jest.advanceTimersByTime(299);
       });
-      expect(rowValues()).toHaveLength(3);
+      expect(rowValues()).toHaveLength(4);
 
       act(() => {
         jest.advanceTimersByTime(1);
       });
-      expect(rowValues()).toEqual(['Host name:ws-1', 'Host name:ws-12']);
+      expect(rowValues()).toEqual(['Host name:ws-1', 'Host name:ws-12', 'Host name:srv-ws-1']);
     });
   });
 
