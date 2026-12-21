@@ -21,9 +21,9 @@ import {
   type LensRendererProps,
   type LensSerializedState,
 } from '@kbn/lens-common';
-import type { LensApi, LensWireAPIConfig } from '@kbn/lens-common-2';
+import type { LensApi, LensSerializedAPIConfig, LensWireAPIConfig } from '@kbn/lens-common-2';
 
-import { createEmptyLensState, transformToApiConfig } from '../helper';
+import { createEmptyLensState } from '../helper';
 import type { LensParentApi } from './types';
 
 // This little utility uses the same pattern of the useSearchApi hook:
@@ -122,6 +122,8 @@ export function LensRenderer({
       ? { attributes: cleanedAttributes, description }
       : createEmptyLensState(null, title, description)
   );
+  const lastAppliedAttributesRef = useRef(cleanedAttributes);
+  const lastAppliedOverridesRef = useRef<LensRendererProps['overrides']>(undefined);
 
   const searchApi = useSearchApi({ query, filters, timeRange });
 
@@ -135,14 +137,25 @@ export function LensRenderer({
   // Re-render on changes
   // internally the embeddable will evaluate whether it is worth to actual render or not
   useEffect(() => {
-    // trigger a re-render if the attributes change
-    if (lensApi) {
+    if (!lensApi) {
+      return;
+    }
+
+    // Skip pushing initial attributes back into the embeddable when lensApi first resolves:
+    // the embeddable already initialized from initialStateRef.current, and pushing raw
+    // attributes again triggers a duplicate reload once concurrent scheduling delays setLensApi.
+    if (cleanedAttributes !== lastAppliedAttributesRef.current) {
+      lastAppliedAttributesRef.current = cleanedAttributes;
       lensApi.updateAttributes({
         ...('attributes' in initialStateRef.current
           ? initialStateRef.current.attributes
           : initialStateRef.current),
         ...cleanedAttributes,
       });
+    }
+
+    if (props.overrides !== lastAppliedOverridesRef.current) {
+      lastAppliedOverridesRef.current = props.overrides;
       lensApi.updateOverrides(props.overrides);
     }
   }, [lensApi, cleanedAttributes, props.overrides]);
@@ -204,7 +217,7 @@ export function LensRenderer({
           // pass the sync* settings with the unified settings interface
           settings,
           // make sure to provide the initial state (useful for the comparison check)
-          getSerializedStateForChild: () => transformToApiConfig(initialStateRef.current),
+          getSerializedStateForChild: () => initialStateRef.current as LensSerializedAPIConfig,
           forceDSL,
           esqlVariables$,
           isApproximate$,
