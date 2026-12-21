@@ -185,7 +185,11 @@ export const DetectionPage = ({
       `}
       data-test-subj="nightshiftDetectionPage"
     >
-      <NightshiftAppHeader {...appHeaderProps} hideMenu={view.type !== 'workspace'} page="detection" />
+      <NightshiftAppHeader
+        {...appHeaderProps}
+        hideMenu={view.type !== 'workspace'}
+        page="detection"
+      />
       <EuiPageTemplate.Section
         component="div"
         color="transparent"
