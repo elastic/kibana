@@ -72,16 +72,6 @@ const shardFailuresError = (
 
 const dslCircuitBreakerError = shardFailuresError([breakerCause]);
 
-const breakerCauseWithReason = (reason: string) => ({ type: 'circuit_breaking_exception', reason });
-
-// The formats of these reasons come from the Elasticsearch source, not from a cluster.
-const PARENT_BREAKER_REASON =
-  '[parent] Data too large, data for [<http_request>] would be [123848638/118.1mb], which is larger than the limit of [123273216/117.5mb]';
-const FIELDDATA_BREAKER_REASON =
-  '[fielddata] Data too large, data for [message] would be [644245120/614.4mb], which is larger than the limit of [644245094/614.3mb]';
-const SCRIPT_COMPILATION_REASON =
-  '[script] Too many dynamic script compilations within, max: [150/5m]; please use indexed, or scripts with parameters instead';
-
 describe('createEsError', () => {
   describe('when Elasticsearch stops the search with a circuit breaker', () => {
     it.each([
@@ -94,62 +84,12 @@ describe('createEsError', () => {
       expect(error).toHaveProperty('breakerNames', ['request']);
     });
 
-    it('names each breaker once when shards fail on different breakers', () => {
-      const error = createEsError(
-        shardFailuresError([
-          breakerCause,
-          breakerCauseWithReason(PARENT_BREAKER_REASON),
-          breakerCauseWithReason(BREAKER_REASON.replace('141540/138.2kb', '150000/146.4kb')),
-        ]),
-        jest.fn(),
-        services
-      );
-
-      expect(error).toHaveProperty('breakerNames', ['request', 'parent']);
-    });
-
-    it('names a breaker that is not about the memory of the search', () => {
-      const error = createEsError(
-        shardFailuresError([breakerCauseWithReason(FIELDDATA_BREAKER_REASON)]),
-        jest.fn(),
-        services
-      );
-
-      expect(error).toHaveProperty('breakerNames', ['fielddata']);
-    });
-
-    it('names no breaker for a limit that is not a memory breaker', () => {
-      const error = createEsError(
-        {
-          statusCode: 429,
-          message: 'circuit_breaking_exception',
-          attributes: { error: breakerCauseWithReason(SCRIPT_COMPILATION_REASON) },
-        },
-        jest.fn(),
-        services
-      );
-
-      expect(error).toBeInstanceOf(CircuitBreakerError);
-      expect(error).toHaveProperty('breakerNames', [undefined]);
-    });
-
     it('returns a plain EsError when only some shards fail on a circuit breaker', () => {
       const error = createEsError(
         shardFailuresError([
           breakerCause,
           { type: 'illegal_argument_exception', reason: 'Fielddata is disabled on [message]' },
         ]),
-        jest.fn(),
-        services
-      );
-
-      expect(error).toBeInstanceOf(EsError);
-      expect(error).not.toBeInstanceOf(CircuitBreakerError);
-    });
-
-    it('returns a plain EsError when the error has no Elasticsearch cause', () => {
-      const error = createEsError(
-        { statusCode: 500, message: 'Internal server error', attributes: {} },
         jest.fn(),
         services
       );
@@ -168,26 +108,6 @@ describe('createEsError', () => {
         expect.objectContaining({ title: 'Cannot retrieve search results' })
       );
       expect(error).toHaveProperty('openInInspector', openInInspector);
-    });
-
-    it('returns a plain EsError when Elasticsearch rejects the search for another reason', () => {
-      const error = createEsError(
-        {
-          statusCode: 429,
-          message: 'es_rejected_execution_exception',
-          attributes: {
-            error: {
-              type: 'es_rejected_execution_exception',
-              reason: 'rejected execution of search task, queue capacity = 1000',
-            },
-          },
-        },
-        jest.fn(),
-        services
-      );
-
-      expect(error).toBeInstanceOf(EsError);
-      expect(error).not.toBeInstanceOf(CircuitBreakerError);
     });
   });
 

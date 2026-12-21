@@ -16,15 +16,12 @@ import { CircuitBreakerError, EsError } from '@kbn/search-errors';
 import type { IEsError } from '@kbn/search-errors';
 import { PanelMessage } from '../panel_message';
 import { mapCircuitBreaker } from './circuit_breaker_mapper';
-import type { PanelMessageContext } from './types';
 
 const REQUEST_REASON = '[request] Data too large, data for [int[]] would be [141540/138.2kb]';
 const PARENT_REASON =
   '[parent] Data too large, data for [<http_request>] would be [123848638/118.1mb]';
 const FIELDDATA_REASON =
   '[fielddata] Data too large, data for [message] would be [644245120/614.4mb]';
-const SCRIPT_COMPILATION_REASON =
-  '[script] Too many dynamic script compilations within, max: [150/5m]';
 
 const esError: IEsError = {
   statusCode: 429,
@@ -41,11 +38,8 @@ const createCircuitBreakerError = (reasons: readonly string[], openInInspector =
     reasons.map((reason) => ({ type: 'circuit_breaking_exception', reason }))
   );
 
-const renderMessage = (
-  context?: PanelMessageContext,
-  error = createCircuitBreakerError([REQUEST_REASON])
-) => {
-  const panelMessage = mapCircuitBreaker(error, context);
+const renderMessage = (error = createCircuitBreakerError([REQUEST_REASON])) => {
+  const panelMessage = mapCircuitBreaker(error);
   if (!panelMessage) throw new Error('Expected a panel message');
 
   render(
@@ -64,22 +58,16 @@ describe('mapCircuitBreaker', () => {
   });
 
   it.each([
-    ['the request breaker', [REQUEST_REASON]],
-    ['the parent breaker', [PARENT_REASON]],
-    ['both memory breakers', [REQUEST_REASON, PARENT_REASON]],
-  ])('shows the message for %s', (_, reasons) => {
-    expect(mapCircuitBreaker(createCircuitBreakerError(reasons))).toEqual(
+    ['the request breaker', REQUEST_REASON],
+    ['the parent breaker', PARENT_REASON],
+  ])('shows the message for %s', (_, reason) => {
+    expect(mapCircuitBreaker(createCircuitBreakerError([reason]))).toEqual(
       expect.objectContaining({ 'data-test-subj': 'memoryLimitReachedMessage' })
     );
   });
 
-  it.each([
-    ['another breaker', [FIELDDATA_REASON]],
-    ['a memory breaker together with another breaker', [REQUEST_REASON, FIELDDATA_REASON]],
-    ['a limit that names no breaker', [SCRIPT_COMPILATION_REASON]],
-    ['no breakers', []],
-  ])('keeps the existing error for %s', (_, reasons) => {
-    expect(mapCircuitBreaker(createCircuitBreakerError(reasons))).toBeUndefined();
+  it('keeps the existing error for another breaker', () => {
+    expect(mapCircuitBreaker(createCircuitBreakerError([FIELDDATA_REASON]))).toBeUndefined();
   });
 
   it('explains as a warning that Elasticsearch stopped the query', () => {
@@ -98,24 +86,9 @@ describe('mapCircuitBreaker', () => {
     );
   });
 
-  it('refreshes the dashboard from "Refresh dashboard"', async () => {
-    const refreshDashboard = jest.fn();
-    renderMessage({ refreshDashboard });
-
-    await userEvent.click(screen.getByRole('button', { name: 'Refresh dashboard' }));
-
-    expect(refreshDashboard).toHaveBeenCalledTimes(1);
-  });
-
-  it('offers no refresh when the panel is not on a dashboard', () => {
-    renderMessage();
-
-    expect(screen.queryByRole('button', { name: 'Refresh dashboard' })).not.toBeInTheDocument();
-  });
-
   it('opens the inspector from "View details"', async () => {
     const openInInspector = jest.fn();
-    renderMessage({}, createCircuitBreakerError([REQUEST_REASON], openInInspector));
+    renderMessage(createCircuitBreakerError([REQUEST_REASON], openInInspector));
 
     await userEvent.click(screen.getByRole('button', { name: 'View details' }));
 

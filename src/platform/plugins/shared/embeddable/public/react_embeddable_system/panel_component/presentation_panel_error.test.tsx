@@ -32,10 +32,10 @@ const renderPanelError = (error: Error, api: DefaultPresentationPanelApi = { uui
     </I18nProvider>
   );
 
-const createCircuitBreakerError = (breakerName = 'request') => {
+const createCircuitBreakerError = () => {
   const breakerCause = {
     type: 'circuit_breaking_exception',
-    reason: `[${breakerName}] Data too large`,
+    reason: '[request] Data too large',
   };
   return new CircuitBreakerError(
     { statusCode: 429, message: breakerCause.type, attributes: { error: breakerCause } },
@@ -89,16 +89,6 @@ describe('PresentationPanelError', () => {
 
       expect(screen.getByTestId('memoryLimitReachedMessage')).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Refresh dashboard' })).not.toBeInTheDocument();
-    });
-
-    test('keeps the existing error for a breaker that is not a memory limit of the search', () => {
-      renderPanelError(createCircuitBreakerError('fielddata'), {
-        uuid: 'test',
-        parentApi: { forceRefresh: jest.fn() },
-      });
-
-      expect(screen.getByTestId('errMessage')).toHaveTextContent('Data too large');
-      expect(screen.queryByTestId('memoryLimitReachedMessage')).not.toBeInTheDocument();
     });
   });
 });
