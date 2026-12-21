@@ -95,6 +95,11 @@
     "apiType": "database",
     "reason": "Talks to PostgreSQL through its driver's wire protocol, not an HTTP API"
   },
+  ".proofpoint_tap": {
+    "category": "permanent",
+    "apiType": "no_public_spec",
+    "reason": "Proofpoint publishes no public machine-readable spec for the TAP API v2 (https://tap-api-v2.proofpoint.com): it is documented only as public HTML pages on help.proofpoint.com (SIEM, Campaign, Forensics, People, Threat and URL Decoder API pages under Threat_Insight_Dashboard/API_Documentation). No OpenAPI or other spec file was found in the vendor's GitHub organizations or by probing common spec paths, so no vendor_api snapshot can be recorded; the connector is written against those pages and live calls."
+  },
   ".redis": {
     "category": "permanent",
     "apiType": "database",

@@ -671,4 +671,11 @@ export const ConnectorIconsMap: Map<
     '.cloudflare',
     lazy(() => import(/* webpackChunkName: "connectorIconCloudflare" */ './specs/cloudflare/icon')),
   ],
+  [
+    '.proofpoint_tap',
+    lazy(
+      () =>
+        import(/* webpackChunkName: "connectorIconproofpointtap" */ './specs/proofpoint_tap/icon')
+    ),
+  ],
 ]);
