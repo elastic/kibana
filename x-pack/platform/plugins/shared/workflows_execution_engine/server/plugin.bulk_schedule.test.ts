@@ -11,6 +11,7 @@ import { licensingMock } from '@kbn/licensing-plugin/server/mocks';
 import { TaskPriority } from '@kbn/task-manager-plugin/server';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
 import type { WorkflowExecutionEngineModel } from '@kbn/workflows';
+import { ExecutionStatus } from '@kbn/workflows';
 
 jest.mock('./repositories/data_access_layer', () => {
   const actual = jest.requireActual('./repositories/data_access_layer');
@@ -64,12 +65,21 @@ jest.mock('@kbn/workflows', () => {
 
 const mockConcurrencyCheckConcurrency = jest.fn();
 const mockEvaluateConcurrencyKey = jest.fn();
+const mockGetOverflowSkip = jest.fn();
 jest.mock('./concurrency/concurrency_manager', () => ({
   ConcurrencyManager: jest.fn().mockImplementation(() => ({
     checkConcurrency: mockConcurrencyCheckConcurrency,
     evaluateConcurrencyKey: mockEvaluateConcurrencyKey,
+    getOverflowSkip: mockGetOverflowSkip,
   })),
 }));
+const overflowSkip = (cancellationReason: string) => ({
+  status: ExecutionStatus.SKIPPED,
+  cancelRequested: true,
+  cancellationReason,
+  cancelledAt: '2026-01-01T00:00:00.000Z',
+  cancelledBy: 'system',
+});
 const mockWithConcurrencyGroupLock = jest.fn(
   (_lock: unknown, _spaceId: string, _key: string | null | undefined, fn: () => Promise<unknown>) =>
     fn()
@@ -137,6 +147,7 @@ describe('bulkScheduleWorkflow', () => {
     jest.clearAllMocks();
     mockConcurrencyCheckConcurrency.mockResolvedValue(true);
     mockEvaluateConcurrencyKey.mockReturnValue(null);
+    mockGetOverflowSkip.mockResolvedValue(undefined);
     mockWithConcurrencyGroupLock.mockImplementation((_lock, _spaceId, _key, fn) => fn());
     mockGetWorkflowExecutionStates.mockResolvedValue(new Map());
     mockGetWorkflowsSubscribedToTrigger.mockResolvedValue([]);
@@ -312,6 +323,53 @@ describe('bulkScheduleWorkflow', () => {
       )
     ).rejects.toThrow('Workflow is disabled');
     expect(mockDiscardUnstartedExecution).toHaveBeenCalledTimes(1);
+    expect(taskManager.schedule).not.toHaveBeenCalled();
+  });
+
+  it('scheduleWorkflow writes a run for a full concurrency group as skipped and schedules no task', async () => {
+    const workflow = createWorkflow('wf-a', {
+      definition: {
+        name: 'wf-a',
+        enabled: true,
+        version: '1',
+        triggers: [{ type: 'alert' }],
+        steps: [],
+        settings: { concurrency: { key: 'same-group', strategy: 'drop', max: 1 } },
+      },
+    });
+    mockEvaluateConcurrencyKey.mockReturnValue('same-group');
+    mockGetOverflowSkip.mockResolvedValue(
+      overflowSkip('Dropped due to concurrency limit (max: 1)')
+    );
+
+    await pluginStart.scheduleWorkflow(workflow, { spaceId: 'default' }, request);
+
+    expect(mockCreateWorkflowExecution).toHaveBeenCalledWith(
+      expect.objectContaining({ status: ExecutionStatus.SKIPPED }),
+      { refresh: false }
+    );
+    expect(mockConcurrencyCheckConcurrency).not.toHaveBeenCalled();
+    expect(taskManager.schedule).not.toHaveBeenCalled();
+  });
+
+  it('keeps a skipped bound run searchable before its admission check', async () => {
+    const workflow = enableBoundWorkflow();
+    if (!workflow.definition) throw new Error('Missing definition');
+    workflow.definition.settings = {
+      run_as: 'account',
+      concurrency: { key: 'same-group', strategy: 'drop', max: 1 },
+    };
+    mockEvaluateConcurrencyKey.mockReturnValue('same-group');
+    mockGetOverflowSkip.mockResolvedValue(
+      overflowSkip('Dropped due to concurrency limit (max: 1)')
+    );
+
+    await pluginStart.executeWorkflow(workflow, { spaceId: 'default' }, request);
+
+    expect(mockCreateWorkflowExecution).toHaveBeenCalledWith(
+      expect.objectContaining({ status: ExecutionStatus.SKIPPED }),
+      { refresh: true }
+    );
     expect(taskManager.schedule).not.toHaveBeenCalled();
   });
 
@@ -607,6 +665,52 @@ describe('bulkScheduleWorkflow', () => {
       status: 'scheduled',
       workflowExecutionId: expect.any(String),
     });
+  });
+
+  it('writes a run for a full concurrency group as skipped, without a refresh or a task', async () => {
+    const workflow = createWorkflow('wf-a', {
+      definition: {
+        name: 'wf-a',
+        enabled: true,
+        version: '1',
+        triggers: [{ type: 'manual' }],
+        steps: [],
+        settings: {
+          concurrency: { key: 'same-group', strategy: 'queue', max: 1, 'queue-size': 1 },
+        },
+      },
+    });
+    mockGetWorkflowExecutionStates.mockResolvedValue(
+      new Map([['default:wf-a', { enabled: true }]])
+    );
+    mockEvaluateConcurrencyKey.mockReturnValue('same-group');
+    mockGetOverflowSkip.mockResolvedValue(overflowSkip('Queue full (queue-size: 1)'));
+
+    const result = await pluginStart.bulkScheduleWorkflow(
+      [{ workflow, context: { spaceId: 'default' } }],
+      request
+    );
+
+    expect(mockGetOverflowSkip).toHaveBeenCalledWith(
+      workflow.definition?.settings?.concurrency,
+      'same-group',
+      'default'
+    );
+    expect(mockCreateWorkflowExecution).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: ExecutionStatus.SKIPPED,
+        cancelRequested: true,
+        cancellationReason: 'Queue full (queue-size: 1)',
+        cancelledBy: 'system',
+      }),
+      { refresh: false }
+    );
+    expect(publishFinishedWorkflowExecution).toHaveBeenCalledWith(
+      expect.objectContaining({ status: ExecutionStatus.SKIPPED })
+    );
+    expect(mockConcurrencyCheckConcurrency).not.toHaveBeenCalled();
+    expect(taskManager.bulkSchedule).not.toHaveBeenCalled();
+    expect(result).toEqual([{ status: 'scheduled', workflowExecutionId: expect.any(String) }]);
   });
 
   it('serializes concurrency checks within the same concurrency group', async () => {

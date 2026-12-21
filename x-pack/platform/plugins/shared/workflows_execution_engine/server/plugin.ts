@@ -211,6 +211,13 @@ const workflowWithStoredUid = (
     : withoutCallerUid;
 };
 
+/** A skipped run never takes a slot or a queue place, so only a bound one must be searchable. */
+const getAdmissionWriteRefresh = (
+  { status, effectiveIdentity }: Partial<EsWorkflowExecution>,
+  refresh: boolean | 'wait_for'
+): boolean | 'wait_for' =>
+  status === ExecutionStatus.SKIPPED && !effectiveIdentity ? false : refresh;
+
 type SetupDependencies = Pick<ContextDependencies, 'cloudSetup'>;
 
 export class WorkflowsExecutionEnginePlugin implements Plugin<
@@ -1321,11 +1328,12 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                       logger,
                       failureLogLabel: 'Scheduled workflow concurrency queue drain failed',
                     });
+                    await this.skipIfConcurrencyGroupFull(workflowExecution);
 
                     // Use refresh: 'wait_for' to ensure the execution is immediately searchable
                     // for deduplication checks by subsequent scheduled tasks
                     await workflowExecutionRepository.createWorkflowExecution(workflowExecution, {
-                      refresh: 'wait_for',
+                      refresh: getAdmissionWriteRefresh(workflowExecution, 'wait_for'),
                     });
                     await ensureBoundExecutionAdmitted(
                       workflowExecution,
@@ -1333,7 +1341,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                       workflowExecutionRepository
                     );
                     await publishFinishedWorkflowExecution(workflowExecution);
-                    if (workflowExecution.status === ExecutionStatus.FAILED) {
+                    if (workflowExecution.status !== ExecutionStatus.PENDING) {
                       return false;
                     }
                     return this.checkConcurrencyIfNeeded(workflowExecution);
@@ -1730,18 +1738,19 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
             logger: this.logger,
             failureLogLabel: 'Concurrency queue drain before enqueue failed',
           });
-          const overflowSkip = await this.getConcurrencyOverflowSkip(workflowExecution);
-          Object.assign(workflowExecution, overflowSkip);
+          await this.skipIfConcurrencyGroupFull(workflowExecution);
 
           // Bound executions must be searchable before the final admission check so
-          // force deletion cannot miss an admitted run. Other runs retain the concurrency-only refresh,
-          // which a skipped run doesn't need.
+          // force deletion cannot miss an admitted run. Other runs retain the concurrency-only refresh.
           await workflowExecutionRepository.createWorkflowExecution(workflowExecution, {
-            refresh: workflowExecution.effectiveIdentity
-              ? options.refresh || 'wait_for'
-              : workflowExecution.concurrencyGroupKey && !overflowSkip
-                ? options.refresh
-                : false,
+            refresh: getAdmissionWriteRefresh(
+              workflowExecution,
+              workflowExecution.effectiveIdentity
+                ? options.refresh || 'wait_for'
+                : workflowExecution.concurrencyGroupKey
+                  ? options.refresh
+                  : false
+            ),
           });
           await ensureBoundExecutionAdmitted(
             workflowExecution,
@@ -1749,7 +1758,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
             workflowExecutionRepository
           );
           await publishFinishedWorkflowExecution(workflowExecution);
-          if (overflowSkip) {
+          if (workflowExecution.status === ExecutionStatus.SKIPPED) {
             return 'blocked' as const;
           }
           if (!afterPersist) {
@@ -2211,9 +2220,10 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                     logger: this.logger,
                     failureLogLabel: 'Bulk concurrency queue drain failed',
                   });
+                  await this.skipIfConcurrencyGroupFull(item.workflowExecution);
                   await workflowExecutionRepository.createWorkflowExecution(
                     item.workflowExecution,
-                    { refresh: 'wait_for' }
+                    { refresh: getAdmissionWriteRefresh(item.workflowExecution, 'wait_for') }
                   );
                   persisted = true;
                   await ensureBoundExecutionAdmitted(
@@ -2223,7 +2233,9 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                   );
                   await publishFinishedWorkflowExecution(item.workflowExecution);
                   checkedIdx.add(item.idx);
-                  const proceed = await this.checkConcurrencyIfNeeded(item.workflowExecution);
+                  const proceed =
+                    item.workflowExecution.status === ExecutionStatus.PENDING &&
+                    (await this.checkConcurrencyIfNeeded(item.workflowExecution));
                   if (proceed) {
                     passingIdx.add(item.idx);
                   }
@@ -2630,6 +2642,39 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
   }
 
   /**
+   * Marks a new `drop` or `queue` execution skipped before its write when the group is full.
+   * On error it changes nothing, so the normal concurrency check still decides.
+   */
+  private async skipIfConcurrencyGroupFull(
+    workflowExecution: Partial<EsWorkflowExecution>
+  ): Promise<void> {
+    const { status, spaceId, concurrencyGroupKey, workflowDefinition } = workflowExecution;
+    const concurrency = workflowDefinition?.settings?.concurrency;
+    if (
+      !this.concurrencyManager ||
+      status !== ExecutionStatus.PENDING ||
+      !concurrency ||
+      !concurrencyGroupKey ||
+      !spaceId
+    ) {
+      return;
+    }
+
+    try {
+      Object.assign(
+        workflowExecution,
+        await this.concurrencyManager.getOverflowSkip(concurrency, concurrencyGroupKey, spaceId)
+      );
+    } catch (error) {
+      this.logger.debug(
+        `Concurrency pre-check failed for workflow execution ${workflowExecution.id}: ${
+          error instanceof Error ? error.message : String(error)
+        }`
+      );
+    }
+  }
+
+  /**
    * Checks concurrency limits and applies collision strategy if needed.
    * This helper method consolidates the duplicated concurrency check logic.
    *
@@ -2639,40 +2684,6 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
    * @param workflowExecution - The workflow execution (might be partial)
    * @returns Promise<boolean> - true if execution can proceed, false if it should be dropped
    */
-  /**
-   * Skip fields when the execution's concurrency group is already full, decided before the
-   * execution is written. On error, admission falls back to `checkConcurrencyIfNeeded`.
-   */
-  private async getConcurrencyOverflowSkip(
-    workflowExecution: Partial<EsWorkflowExecution>
-  ): Promise<Partial<EsWorkflowExecution> | undefined> {
-    const concurrency = workflowExecution.workflowDefinition?.settings?.concurrency;
-    const { concurrencyGroupKey, spaceId, status } = workflowExecution;
-    if (
-      !this.concurrencyManager ||
-      !concurrency ||
-      !concurrencyGroupKey ||
-      !spaceId ||
-      status === ExecutionStatus.FAILED
-    ) {
-      return undefined;
-    }
-    try {
-      return await this.concurrencyManager.getOverflowSkip(
-        concurrency,
-        concurrencyGroupKey,
-        spaceId
-      );
-    } catch (error) {
-      this.logger.debug(
-        `Concurrency overflow check failed for execution ${workflowExecution.id}: ${
-          error instanceof Error ? error.message : String(error)
-        }`
-      );
-      return undefined;
-    }
-  }
-
   private async checkConcurrencyIfNeeded(
     workflowExecution: Partial<EsWorkflowExecution>
   ): Promise<boolean> {
