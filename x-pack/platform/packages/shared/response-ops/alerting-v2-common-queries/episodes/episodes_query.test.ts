@@ -44,10 +44,9 @@ describe('buildEpisodesBaseQuery', () => {
       queryString.indexOf('INLINE STATS')
     );
     expect(queryString).toContain('BY episode.id');
-    expect(queryString).toContain('EVAL duration = DATE_DIFF');
-    expect(queryString).toContain('"ms"');
-    expect(queryString).toContain('first_timestamp');
-    expect(queryString).toContain('last_timestamp');
+    expect(queryString).toContain(
+      'EVAL duration = DATE_DIFF("ms", first_timestamp, CASE(`episode.status` == "inactive", last_timestamp, NOW()))'
+    );
     expect(queryString).toContain('WHERE @timestamp == last_timestamp');
   });
 
