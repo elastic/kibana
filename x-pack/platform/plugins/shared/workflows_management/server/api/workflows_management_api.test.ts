@@ -30,11 +30,13 @@ import {
 } from '@kbn/workflows/common/errors';
 import type { WorkflowsExecutionEnginePluginStart } from '@kbn/workflows-execution-engine/server';
 import { workflowsExecutionEngineMock } from '@kbn/workflows-execution-engine/server/mocks';
+import { InvalidYamlSchemaError } from '@kbn/workflows-yaml';
 import { z } from '@kbn/zod/v4';
 import {
   resumeWorkflowExecutionExternallyViaGet,
   resumeWorkflowExecutionExternallyWithInput,
 } from './external_resume/external_resume_service';
+import { getRunAsModeUnavailableMessage } from './lib/workflow_prepare';
 import { ManagedWorkflowDeleteForbiddenError } from './managed_workflow_delete_error';
 import { ManagedWorkflowUpdateForbiddenError } from './managed_workflow_errors';
 import { ManagedWorkflowReadForbiddenError } from './managed_workflow_read_error';
@@ -463,6 +465,24 @@ describe('WorkflowsManagementApi', () => {
       { accessControlFilter: filter }
     );
     expect(mockWorkflowsService.getWorkflowsByIds).not.toHaveBeenCalled();
+  });
+
+  it('reads soft-deleted workflows under the same access control when asked to', async () => {
+    const access = await mockWorkflowsService.getAccessControl();
+    const filter = { term: { 'access_control.access_mode': 'public' } };
+    jest.mocked(access.readFilter).mockResolvedValue(filter);
+    mockWorkflowsService.getWorkflowsSourceByIds.mockResolvedValue([]);
+
+    await api.getWorkflowsSourceByIds(['workflow-123'], 'default', ['id'], mockRequest, {
+      includeDeleted: true,
+    });
+
+    expect(mockWorkflowsService.getWorkflowsSourceByIds).toHaveBeenCalledWith(
+      ['workflow-123'],
+      'default',
+      ['id'],
+      { accessControlFilter: filter, includeDeleted: true }
+    );
   });
 
   it.each([false, true])(
@@ -1501,6 +1521,26 @@ steps:
           { includeVariableRules: false, includeEsqlRules: false, isManaged: false }
         );
       });
+
+      it.each(['owner', 'initiator'] as const)(
+        'refuses settings.run_as: %s before validating, debug auth checks, or executing',
+        async (mode) => {
+          const runAsYaml = `name: Run as test\nsettings:\n  run_as: ${mode}\ntriggers:\n  - type: manual\nsteps:\n  - name: s\n    type: console\n    with:\n      message: hi`;
+
+          await expect(
+            api.testWorkflow({
+              workflowYaml: runAsYaml,
+              inputs,
+              debug: { enabled: true },
+              spaceId,
+              request: mockRequest,
+            })
+          ).rejects.toThrow(new InvalidYamlSchemaError(getRunAsModeUnavailableMessage(mode)));
+
+          expect(mockWorkflowsService.validateWorkflow).not.toHaveBeenCalled();
+          expect(mockWorkflowsExecutionEngine.executeWorkflow).not.toHaveBeenCalled();
+        }
+      );
     });
   });
 
@@ -1646,6 +1686,20 @@ steps:
         { includeVariableRules: false, includeEsqlRules: false, isManaged }
       );
     });
+
+    it.each(['owner', 'initiator'] as const)(
+      'refuses settings.run_as: %s before validating or executing a step',
+      async (mode) => {
+        const runAsYaml = `name: Run as step\nsettings:\n  run_as: ${mode}\ntriggers:\n  - type: manual\nsteps:\n  - name: step1\n    type: console`;
+
+        await expect(
+          api.testStep(runAsYaml, 'step1', undefined, undefined, {}, 'default', mockRequest)
+        ).rejects.toThrow(new InvalidYamlSchemaError(getRunAsModeUnavailableMessage(mode)));
+
+        expect(mockWorkflowsService.validateWorkflow).not.toHaveBeenCalled();
+        expect(mockWorkflowsExecutionEngine.executeWorkflowStep).not.toHaveBeenCalled();
+      }
+    );
   });
 
   describe('loadAlertDocuments', () => {
@@ -1971,6 +2025,26 @@ steps:
       await jest.advanceTimersByTimeAsync(10_000);
       return promise;
     };
+
+    it.each(['owner', 'initiator'] as const)(
+      'refuses inline YAML with settings.run_as: %s before validating or executing',
+      async (mode) => {
+        const runAsYaml = `name: Inline run as\nsettings:\n  run_as: ${mode}\ntriggers:\n  - type: manual\nsteps: []`;
+
+        await expect(
+          api.executeWorkflow({
+            yaml: runAsYaml,
+            inputs: {},
+            spaceId: 'default',
+            request: mockRequest,
+            waitForCompletion: false,
+          })
+        ).rejects.toThrow(new InvalidYamlSchemaError(getRunAsModeUnavailableMessage(mode)));
+
+        expect(mockWorkflowsService.validateWorkflow).not.toHaveBeenCalled();
+        expect(mockWorkflowsExecutionEngine.executeWorkflow).not.toHaveBeenCalled();
+      }
+    );
 
     it('executes a saved workflow by id and returns the execution document', async () => {
       mockWorkflowsService.getWorkflow.mockResolvedValue({

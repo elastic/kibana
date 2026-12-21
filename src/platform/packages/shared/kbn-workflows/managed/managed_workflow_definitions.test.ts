@@ -9,12 +9,13 @@
 
 import { parse } from 'yaml';
 import { z } from '@kbn/zod/v4';
-import { managedWorkflowDefinitions } from '.';
+import { getManagedWorkflowDefinitions, managedWorkflowDefinitions } from '.';
 import type { ManagedWorkflowTemplateValuesById } from '.';
 import {
   ALERTZERO_ACTION_WORKFLOW_IDS,
   ALERTZERO_ALERT_TRIAGE_WORKFLOW_IDS,
   ALERTZERO_ATTACK_DISCOVERY_WORKFLOW_IDS,
+  ALERTZERO_CREATE_PROPOSAL_WORKFLOW_ID,
   ALERTZERO_FORENSICS_WORKFLOW_IDS,
   ALERTZERO_MANAGED_WORKER_WORKFLOW_IDS,
   ALERTZERO_RULE_WORKFLOW_IDS,
@@ -37,6 +38,7 @@ import {
   EXAMPLE_SERVICE_ACCOUNT_WORKFLOW_ID,
   NIGHTSHIFT_BOUND_AGENT_OPTIMIZE_WORKFLOW_ID,
   NIGHTSHIFT_BOUND_DECISION_TREE_HYDRATE_WORKFLOW_ID,
+  NIGHTSHIFT_BOUND_INVESTIGATION_FAILURE_SWEEP_WORKFLOW_ID,
   NIGHTSHIFT_BOUND_INVESTIGATION_WORKFLOW_ID,
   NIGHTSHIFT_BOUND_SANDBOX_MATERIALIZE_WORKSPACE_WORKFLOW_ID,
   NIGHTSHIFT_BOUND_SLACK_THREAD_WORKFLOW_ID,
@@ -45,6 +47,7 @@ import {
   SECURITY_ALERT_ANALYSIS_WORKFLOW_ID,
   SIGNIFICANT_EVENTS_SCHEDULED_DETECTION_WORKFLOW_ID,
   SIGNIFICANT_EVENTS_SCHEDULED_REVIEW_WORKFLOW_ID,
+  WEB_CRAWLER_SCHEDULED_CRAWL_WORKFLOW_ID,
 } from './definitions';
 import CONTEXT_ENGINE_DREAMING_YAML from './definitions/context_engine/dreaming.yaml';
 import CONTEXT_ENGINE_DREAMING_BATCH_YAML from './definitions/context_engine/dreaming_batch.yaml';
@@ -110,6 +113,9 @@ const templateRepresentativeValuesById: ManagedWorkflowTemplateValuesById = {
     serviceAccountId: 'kibana/nightshift_agent',
   },
   [NIGHTSHIFT_BOUND_SLACK_THREAD_WORKFLOW_ID]: { serviceAccountId: 'kibana/nightshift_agent' },
+  [NIGHTSHIFT_BOUND_INVESTIGATION_FAILURE_SWEEP_WORKFLOW_ID]: {
+    serviceAccountId: 'kibana/nightshift_agent',
+  },
   [NIGHTSHIFT_CONTINUOUS_DETECTION_WORKFLOW_ID]: {
     serviceAccountId: 'kibana/nightshift_detection',
   },
@@ -256,6 +262,20 @@ const templateRepresentativeValuesById: ManagedWorkflowTemplateValuesById = {
     recipients: ['team@example.com'],
     slack: { connectorId: 'slack-connector-1', connectorTypeId: '.slack2', channel: 'C0123456789' },
     teams: { connectorId: 'teams-connector-1' },
+  },
+  [WEB_CRAWLER_SCHEDULED_CRAWL_WORKFLOW_ID]: {
+    url: 'https://www.elastic.co/docs',
+    indexName: 'web-crawl-www.elastic.co',
+    inferenceId: '.jina-reader',
+    maxDepth: 2,
+    maxDocuments: 500,
+    includePaths: ['/docs'],
+    excludePaths: ['/docs/internal'],
+    seedUrls: ['https://www.elastic.co/blog'],
+    sitemapUrls: ['https://www.elastic.co/sitemap.xml'],
+    fileExtensions: ['pdf'],
+    every: 1,
+    unit: 'd',
   },
 };
 
@@ -445,24 +465,24 @@ function createContentFingerprint(content: string): string {
 }
 
 it.each([
-  [CONTEXT_ENGINE_DREAMING_WORKFLOW_ID, CONTEXT_ENGINE_DREAMING_YAML, '12:06bd4db6'],
-  [CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW_ID, CONTEXT_ENGINE_DREAMING_BATCH_YAML, '2:22946b52'],
-  [CONTEXT_ENGINE_RELATIONSHIPS_WORKFLOW_ID, CONTEXT_ENGINE_RELATIONSHIPS_YAML, '6:5f3b4ef9'],
+  [CONTEXT_ENGINE_DREAMING_WORKFLOW_ID, CONTEXT_ENGINE_DREAMING_YAML, '14:bde46a88'],
+  [CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW_ID, CONTEXT_ENGINE_DREAMING_BATCH_YAML, '4:93ecc19e'],
+  [CONTEXT_ENGINE_RELATIONSHIPS_WORKFLOW_ID, CONTEXT_ENGINE_RELATIONSHIPS_YAML, '7:6dfed1db'],
   [
     CONTEXT_ENGINE_RELATIONSHIPS_BATCH_WORKFLOW_ID,
     CONTEXT_ENGINE_RELATIONSHIPS_BATCH_YAML,
-    '2:5239cf18',
+    '3:a0b77483',
   ],
-  [CONTEXT_ENGINE_MAINTENANCE_WORKFLOW_ID, CONTEXT_ENGINE_MAINTENANCE_YAML, '3:ed396d88'],
+  [CONTEXT_ENGINE_MAINTENANCE_WORKFLOW_ID, CONTEXT_ENGINE_MAINTENANCE_YAML, '6:3e1961a7'],
   [
     CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW_ID,
     CONTEXT_ENGINE_TRANSCRIPT_DREAMING_YAML,
-    '11:9d83dc72',
+    '14:bfd583b0',
   ],
   [
     CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_WORKFLOW_ID,
     CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_YAML,
-    '8:155e9372',
+    '10:4911e68d',
   ],
 ] as const)(
   'requires bumping %s definition.version together with the fingerprint of its render inputs',
@@ -584,6 +604,14 @@ describe('managedWorkflowDefinitions', () => {
   it('contains the Security alert analysis workflow', () => {
     const ids = managedWorkflowDefinitions.map(({ id }) => id);
     expect(ids).toContain(SECURITY_ALERT_ANALYSIS_WORKFLOW_ID);
+  });
+
+  // Every user's workflow can execute these, so opening another one is a deliberate change here.
+  it('opens only the AlertZero proposal bridge to unmanaged callers', () => {
+    const ids = getManagedWorkflowDefinitions()
+      .filter(({ callableFromUnmanaged }) => callableFromUnmanaged === true)
+      .map(({ id }) => id);
+    expect(ids).toEqual([ALERTZERO_CREATE_PROPOSAL_WORKFLOW_ID]);
   });
 
   it.each(managedDefinitionsById)('%s uses the reserved system- id prefix', (id) => {

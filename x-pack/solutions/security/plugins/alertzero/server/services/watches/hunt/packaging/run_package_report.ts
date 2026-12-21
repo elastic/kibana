@@ -22,22 +22,38 @@ import {
 } from '../../../proposals/dedup';
 
 import { buildHuntInvestigationConversationId } from '../common/hunt_investigation_id';
-import { buildProposalSummaryBullets, decidePackageReport } from './decide_package_report';
+import {
+  buildMatchReviewProposal,
+  buildProposalSummaryBullets,
+  collectUnconfirmedMatches,
+  decideMatchHandling,
+  decidePackageReport,
+} from './decide_package_report';
 import {
   buildCleanInvestigationSummary,
   buildInvestigationSummary,
 } from './build_investigation_summary';
-import { dedupeCoverageGaps, describeGaps, gapCountPhrase } from './dedupe_coverage_gaps';
+import type { DedupedCoverageGaps } from './dedupe_coverage_gaps';
+import {
+  dedupeCoverageGaps,
+  describeGapLists,
+  onlyUnlinkedGaps,
+  gapConsequencePhrase,
+  retiredPhrase,
+  unlinkedConsequencePhrase,
+  isHuntUnfinished,
+} from './dedupe_coverage_gaps';
 import { deriveCleanCoverageSubjects } from './derive_clean_coverage_subjects';
 import { deriveCoverageSubjects } from './derive_coverage_subjects';
 import type { EsReportContextClient } from './load_report_hunt_context';
 import { loadReportHuntContext } from './load_report_hunt_context';
-import { readCurrentRunState } from './read_current_run_state';
+import { readCurrentRunState, readUnconfirmedFindingHosts } from './read_current_run_state';
 import type { RehydrateProcessSelectors } from './rehydrate_process_selectors';
 import type {
   CoordinatorInputs,
   CoverageSubject,
   CoverageWriteResult,
+  UnconfirmedMatch,
   UnresolvedMintPayload,
 } from './types';
 
@@ -114,52 +130,178 @@ const resolveDismissHold = async (
   }
 };
 
+/** The gap lists as sentences of a closure summary, each with a leading space. */
+const namedGapLists = (gaps?: DedupedCoverageGaps): string =>
+  gaps
+    ? describeGapLists(gaps, { maxChars: MAX_CLOSURE_GAP_CHARS })
+        .map((line) => ` ${line}.`)
+        .join('')
+    : '';
+
 /**
  * The closing line for a run that cleared no hit. A retired run never says "nothing matched":
  * part of the report was not searched, so the claim would be false. With no gap list (a Worker that
- * does not forward one) it drops the count rather than falling back to the clean wording.
+ * does not forward one) it drops the count rather than falling back to the clean wording. A hunt
+ * that did not finish recorded no result, so it claims nothing about hits at all.
  */
 const buildNoHitClosureSummary = ({
   reportId,
   dismissHold,
   retired,
-  nothingSearched,
-  gapPhrase,
-  gapDescription,
+  unsearched,
 }: {
   reportId: string;
   dismissHold: DismissHold;
   retired: boolean;
-  /** The run recorded that no search ran at all, whatever else it also could not search. */
-  nothingSearched: boolean;
-  gapPhrase?: string;
-  /** What was not searched, bounded; this closure summary is the Investigation's own summary. */
-  gapDescription?: string;
+  /** The gaps of a retired run; this closure summary is the Investigation's own, so it names them. */
+  unsearched?: DedupedCoverageGaps;
 }): string => {
-  const found = `Hunt for report ${reportId} found no confirmed hits`;
+  const gaps = unsearched && unsearched.gaps.length > 0 ? unsearched : undefined;
+  const unfinished = isHuntUnfinished(gaps);
+  const found = unfinished
+    ? `Hunt for report ${reportId} did not finish, so it is unknown whether the environment has a hit`
+    : `Hunt for report ${reportId} found no confirmed hits`;
+  const nothingSearched = gaps?.gaps.some(({ reason }) => reason === 'nothing_searched') ?? false;
   if (dismissHold !== 'none') {
+    const unlinkedPhrase = gaps ? unlinkedConsequencePhrase(gaps) : undefined;
     const held =
       dismissHold === 'open_proposal'
         ? 'it still has a pending or executing Proposal from an earlier run.'
         : 'could not verify whether it has an open Proposal.';
-    const unsearchedClause = nothingSearched
-      ? ', but no search ran'
-      : retired
-        ? ', but part of the report could not be searched'
-        : '';
+    const unsearchedClause = unfinished
+      ? ''
+      : nothingSearched
+        ? ', but no search ran'
+        : retired
+          ? `, but ${[
+              ...(gaps && onlyUnlinkedGaps(gaps)
+                ? []
+                : ['part of the report could not be searched']),
+              ...(unlinkedPhrase ? [unlinkedPhrase] : []),
+            ].join(' and ')}`
+          : '';
     return `${found}${unsearchedClause}. Leaving the Investigation open: ${held}`;
   }
   if (!retired) {
     return `${found}. Closing: nothing in this environment matched the report at the confirming-index bar.`;
   }
+  if (unfinished) {
+    return `${found}. Closing: the report is retired without a finished hunt.`;
+  }
   if (nothingSearched) {
     return 'Hunt Watch searched nothing for this report. This is not a statement that the environment is clean.';
   }
-  const unsearched = gapPhrase
-    ? `${gapPhrase} left part of the report unsearched`
+  const consequence = gaps
+    ? gapConsequencePhrase(gaps)
     : 'part of the report could not be searched';
-  const named = gapDescription ? ` Not searched: ${gapDescription}.` : '';
-  return `${found}, but ${unsearched}.${named} Closing: the report is retired without a full search.`;
+  return `${found}, but ${consequence}.${namedGapLists(gaps)} Closing: ${retiredPhrase(gaps)}.`;
+};
+
+/** How many matches the review recommendation holds: all once it exists, none when it could not be settled. */
+const flaggedMatchCount = ({
+  review,
+  matches,
+  resolved: { proposals, converged, alreadyOpenSubjectKeys, mintSuppression },
+}: {
+  review: UnresolvedMintPayload;
+  matches: UnconfirmedMatch[];
+  resolved: Pick<
+    ResolvedProposals<UnresolvedMintPayload>,
+    'proposals' | 'converged' | 'alreadyOpenSubjectKeys' | 'mintSuppression'
+  >;
+}): number => {
+  if (mintSuppression === 'check_failed') return 0;
+  const exists =
+    proposals.some(({ subjectKey }) => subjectKey === review.subjectKey) ||
+    alreadyOpenSubjectKeys.includes(review.subjectKey) ||
+    converged.some(({ title }) => title === review.title);
+  return exists ? matches.length : 0;
+};
+
+/**
+ * A retired run with no confirmed hit and matches nothing ties to it: one review recommendation
+ * keeps the Investigation open, so it is never dismissed and never waits on an earlier Proposal.
+ */
+const packageMatchReview = async ({
+  spaceId,
+  reportId,
+  investigationConversationId,
+  coordinator,
+  matches,
+  deps,
+}: {
+  spaceId: string;
+  reportId: string;
+  investigationConversationId: string;
+  coordinator: CoordinatorInputs;
+  matches: UnconfirmedMatch[];
+  deps: RunPackageReportDeps;
+}): Promise<PackageReportOutput> => {
+  const reportContext = deps.getEsReportContextClient
+    ? await loadReportHuntContext({
+        esClient: deps.getEsReportContextClient(),
+        spaceId,
+        reportId,
+        logger: deps.logger,
+      })
+    : undefined;
+  const review = buildMatchReviewProposal({ conversationId: investigationConversationId, matches });
+  const resolved = await resolveProposals({
+    candidates: [review],
+    investigationConversationId,
+    spaceId,
+    deps,
+  });
+  const { proposals, converged, alreadyOpenCount, expectedProposalCount, mintSuppression } =
+    resolved;
+  const flaggedMatches = flaggedMatchCount({ review, matches, resolved });
+  const unsearched = dedupeCoverageGaps(coordinator.coverageGaps);
+  const subjects = deriveCleanCoverageSubjects({
+    spaceId,
+    reportId,
+    inputs: coordinator,
+    reportContext,
+    severity: reportContext?.severity,
+    investigationSummary: buildCleanInvestigationSummary({
+      inputs: coordinator,
+      reportContext,
+      retired: true,
+      unsearched,
+      matchReview: {
+        minted: proposals.length,
+        converged,
+        alreadyOpen: alreadyOpenCount,
+        mintSuppression,
+      },
+    }),
+    investigationConversationId,
+    unsearched,
+  });
+  const coverage = await deps.writeCoverageKis(subjects);
+  const { bullets: proposalBullets, omittedCount: omittedProposalCount } =
+    buildProposalSummaryBullets(proposals);
+  const flagged = flaggedMatches === 1 ? '1 match was' : `${flaggedMatches} matches were`;
+
+  return {
+    status: 'packaged',
+    coverage,
+    proposals,
+    converged,
+    alreadyOpenCount,
+    proposalBullets,
+    omittedProposalCount,
+    dismiss: false,
+    dismissHold: 'none',
+    closureSummary: `${buildNoHitClosureSummary({
+      reportId,
+      dismissHold: 'none',
+      retired: true,
+      unsearched,
+    })}${flaggedMatches > 0 ? ` ${flagged} flagged for review in an Analyst recommendation.` : ''}`,
+    expectedProposalCount,
+    mintSuppression,
+    unconfirmedMatches: flaggedMatches,
+  };
 };
 
 /**
@@ -169,7 +311,8 @@ const buildNoHitClosureSummary = ({
  * state cannot be read, when fewer current-run SSEs were found than the hunt prepared (a
  * partial `attach_sse` foreach), and when a hunt that did not complete and will be retried left
  * nothing to package. A no-hit hunt that settled packages as a dismissal: `success` as a clean
- * one, `retired_incomplete` as one that names what was never searched.
+ * one, `retired_incomplete` as one that names what was never searched. A `retired_incomplete` run
+ * with untied Behavior Hunt matches also proposes one review recommendation and is not dismissed.
  */
 export const runPackageReport = async ({
   spaceId,
@@ -226,6 +369,45 @@ export const runPackageReport = async ({
     resolveHostEnrollment: deps.resolveHostEnrollment,
     rehydrateProcessSelectors: deps.rehydrateProcessSelectors,
   });
+  const confirmedFindingsShort =
+    state !== undefined && expectedSseCount !== undefined && state.sseCount < expectedSseCount;
+  const findingHosts = readUnconfirmedFindingHosts({ attachments, reportId, runId });
+  const matches = collectUnconfirmedMatches({
+    behaviors: coordinator.behaviors,
+    corroboratedTechniques: state?.corroboratedTechniques,
+    findingHosts,
+  });
+  // `attach_unconfirmed_sse` continues on failure, so a Needs review finding can be missing
+  // while the coordinator still lists its match.
+  const attachedUnconfirmedCount = Object.keys(findingHosts).length;
+  const reviewFindingsMissing = matches.length > attachedUnconfirmedCount;
+  const matchHandling = decideMatchHandling({
+    huntStatus,
+    hasConfirmedHit,
+    confirmedFindingsMissing: (hasConfirmedHit && state === undefined) || confirmedFindingsShort,
+    matchCount: matches.length,
+    reviewFindingsMissing,
+  });
+  // Same shortfall idea as `expectedSseCount` for confirmed findings: a no-hit run must not close
+  // as reviewed when a Needs review finding never landed. Beside a hit the table above drops the
+  // review recommendation instead, so the confirmed Proposals still mint.
+  if (matchHandling === 'review_without_hit' && reviewFindingsMissing) {
+    return {
+      status: 'run_incomplete',
+      reason: `Hunt prepared ${matches.length} Needs review finding(s) but only ${attachedUnconfirmedCount} were found for runId=${runId}; the remainder failed to attach`,
+    };
+  }
+
+  if (matchHandling === 'review_without_hit') {
+    return packageMatchReview({
+      spaceId,
+      reportId,
+      investigationConversationId,
+      coordinator,
+      matches,
+      deps,
+    });
+  }
 
   if (!state) {
     // The coordinator emits an SSE attachment only for a confirmed hit, so a run that
@@ -245,6 +427,30 @@ export const runPackageReport = async ({
     //    again, so closing here would have that sweep write its findings -- a real hit included --
     //    into an Investigation this run had already closed.
     const retired = huntStatus === 'retired_incomplete';
+    // A hunt that did not finish attaches nothing, so a hit here is one an earlier run recorded,
+    // which the report kept, whether or not this attempt retired it. That run's coverage KI,
+    // Proposals and open Investigation stand: overwriting the KI or closing as unknown would
+    // downgrade the hit.
+    if (
+      hasConfirmedHit &&
+      coordinator.coverageGaps?.some(({ reason }) => reason === 'hunt_unfinished')
+    ) {
+      return {
+        status: 'packaged',
+        coverage: { written: [], skipped: [] },
+        proposals: [],
+        converged: [],
+        alreadyOpenCount: 0,
+        proposalBullets: [],
+        omittedProposalCount: 0,
+        dismiss: false,
+        dismissHold: 'none',
+        closureSummary: `Hunt for report ${reportId} did not finish, and the report keeps the confirmed hit an earlier run recorded, so this run changed nothing on the Investigation.`,
+        expectedProposalCount: 0,
+        mintSuppression: 'none',
+        unconfirmedMatches: 0,
+      };
+    }
     if (!hasConfirmedHit && (huntStatus === 'success' || retired)) {
       // No SSE exists here, so the coordinator result the hunt child passed along is the only
       // source for the executed Tier 2 queries and the dataset hint. The report supplies the
@@ -263,7 +469,6 @@ export const runPackageReport = async ({
         investigationConversationId
       );
       const unsearched = retired ? dedupeCoverageGaps(coordinator.coverageGaps) : undefined;
-      const hasGaps = unsearched !== undefined && unsearched.gaps.length > 0;
       const subjects = deriveCleanCoverageSubjects({
         spaceId,
         reportId,
@@ -295,13 +500,11 @@ export const runPackageReport = async ({
           reportId,
           dismissHold,
           retired,
-          nothingSearched:
-            unsearched?.gaps.some(({ reason }) => reason === 'nothing_searched') ?? false,
-          gapPhrase: hasGaps ? gapCountPhrase(unsearched) : undefined,
-          gapDescription: hasGaps ? describeGaps(unsearched, MAX_CLOSURE_GAP_CHARS) : undefined,
+          unsearched,
         }),
         expectedProposalCount: 0,
         mintSuppression: 'none',
+        unconfirmedMatches: 0,
       };
     }
     return {
@@ -318,7 +521,7 @@ export const runPackageReport = async ({
   // `continue`) leaves a non-empty but short current-run state -- the gap the `!state`
   // branch above cannot see, since it only catches a total miss. Reported the same way as a
   // total miss: `run_incomplete`, not packaged off an incomplete finding set.
-  if (expectedSseCount !== undefined && state.sseCount < expectedSseCount) {
+  if (confirmedFindingsShort) {
     return {
       status: 'run_incomplete',
       reason: `Hunt prepared ${expectedSseCount} significant security event attachment(s) but only ${state.sseCount} were found for runId=${runId}; the remainder failed to attach`,
@@ -345,30 +548,39 @@ export const runPackageReport = async ({
           logger: deps.logger,
         })
       : undefined;
-  const dismissHold: DismissHold = decided.dismiss
+  const matchReview =
+    matchHandling === 'review_beside_hit'
+      ? buildMatchReviewProposal({ conversationId: investigationConversationId, matches })
+      : undefined;
+  const dismissed = decided.dismiss && matchReview === undefined;
+  const dismissHold: DismissHold = dismissed
     ? await resolveDismissHold(deps.hasOpenProposal, investigationConversationId)
     : 'none';
+  const candidates = [...decided.proposals, ...(matchReview ? [matchReview] : [])];
 
   // Only a run that would otherwise mint something needs the lookup: a dismissal (no confirmed
   // hit) has no proposals to suppress, and `decidePackageReport` never returns `dismiss: false`
   // with an empty `proposals` (the analyst-recommendation fallback always fills it).
-  const resolved: ResolvedProposals<UnresolvedMintPayload> = decided.dismiss
-    ? {
-        proposals: [],
-        converged: [],
-        alreadyOpenSubjectKeys: [],
-        alreadyOpenCount: 0,
-        existingProposalCount: 0,
-        expectedProposalCount: 0,
-        mintSuppression: 'none',
-      }
-    : await resolveProposals({
-        candidates: decided.proposals,
-        investigationConversationId,
-        spaceId,
-        deps,
-      });
-  const { proposals, converged, alreadyOpenCount, mintSuppression } = resolved;
+  const resolved: ResolvedProposals<UnresolvedMintPayload> =
+    candidates.length === 0
+      ? {
+          proposals: [],
+          converged: [],
+          alreadyOpenSubjectKeys: [],
+          alreadyOpenCount: 0,
+          existingProposalCount: 0,
+          expectedProposalCount: 0,
+          mintSuppression: 'none',
+        }
+      : await resolveProposals({
+          candidates,
+          investigationConversationId,
+          spaceId,
+          deps,
+        });
+  const { proposals, converged, alreadyOpenCount, alreadyOpenSubjectKeys, mintSuppression } =
+    resolved;
+  const isConfirmed = (subjectKey: string): boolean => subjectKey !== matchReview?.subjectKey;
 
   // A confirmed hit still reaches here when the hunt retired the report
   // (`incomplete_final` stamped the gate). Name the gaps on the report-scoped subject and in
@@ -383,11 +595,14 @@ export const runPackageReport = async ({
       severity: state.severity ?? reportContext?.severity,
       investigationSummary: buildInvestigationSummary({
         state,
-        decided: { dismiss: decided.dismiss, proposals },
+        decided: {
+          dismiss: decided.dismiss,
+          proposals: proposals.filter(({ subjectKey }) => isConfirmed(subjectKey)),
+        },
         mintSuppression,
         dismissHold,
         converged,
-        alreadyOpen: alreadyOpenCount,
+        alreadyOpen: alreadyOpenSubjectKeys.filter(isConfirmed).length,
         unsearched,
       }),
       coordinator,
@@ -423,20 +638,20 @@ export const runPackageReport = async ({
     // line written for each converged finding says where it went, which keeps the finding visible
     // rather than silently closed. Whether such an Investigation should close itself, with a
     // pointer to the Proposal, is a decision left for a follow-up.
-    dismiss: decided.dismiss && dismissHold === 'none',
+    dismiss: dismissed && dismissHold === 'none',
     dismissHold,
     // The Investigation's own summary once its Proposals settle. A retired run says so here
     // too, the way the no-hit closure does, or the closed Investigation reads as a full search.
     closureSummary:
       unsearched && unsearched.gaps.length > 0
-        ? `${decided.closureSummary} ${gapCountPhrase(
+        ? `${decided.closureSummary} ${gapConsequencePhrase(unsearched)}, so ${retiredPhrase(
             unsearched
-          )} left part of the report unsearched, so the report is retired without a full search. Not searched: ${describeGaps(
-            unsearched,
-            MAX_CLOSURE_GAP_CHARS
-          )}.`
+          )}.${namedGapLists(unsearched)}`
         : decided.closureSummary,
     expectedProposalCount,
     mintSuppression,
+    unconfirmedMatches: matchReview
+      ? flaggedMatchCount({ review: matchReview, matches, resolved })
+      : 0,
   };
 };

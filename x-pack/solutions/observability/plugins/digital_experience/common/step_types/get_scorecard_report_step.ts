@@ -10,16 +10,17 @@ import { StepCategory } from '@kbn/workflows';
 import type { CommonStepDefinition } from '@kbn/workflows-extensions/common';
 import { z, lazySchema } from '@kbn/zod/v4';
 import { VITAL_RATINGS } from '../core_web_vitals';
-import { CHANGE_UNITS } from '../negligible_change';
 import { OVERVIEW_KUERY_MAX_LENGTH } from '../overview_filters';
 import { OVERVIEW_FILTERS_PARAM_MAX_LENGTH } from '../overview_filters_param';
 import { environmentParam, serviceNameParam } from '../param_schemas';
+import { MAX_REPORT_LINK_LENGTH, REPORT_LINK_PATTERN } from '../report_link';
 import {
   ASSESSED_CORE_WEB_VITALS,
   CORE_WEB_VITALS_ASSESSMENT_STATUSES,
   MAX_WORST_PAGE_LENGTH,
   MAX_WORST_PAGES,
   MEASURE_UNITS,
+  SCORECARD_CHANGE_UNITS,
   SCORECARD_SECTION_IDS,
   SCORECARD_VERDICTS,
 } from '../types/scorecard';
@@ -123,13 +124,34 @@ const MeasureSchema = lazySchema(() =>
     value: z.number().nullable(),
     previous: z.number().nullable(),
     change: z.number().nullable(),
-    changeUnit: z.enum(CHANGE_UNITS),
+    changeUnit: z.enum(SCORECARD_CHANGE_UNITS),
     direction: z.enum(SCORECARD_VERDICTS),
     baseline: z.number().nullable(),
     baselineChange: z.number().nullable(),
     sampleCount: z.number().int().min(0).nullable(),
     rating: z.enum(VITAL_RATINGS).nullable(),
     ratings: VitalRatingsSchema.nullable(),
+  })
+);
+
+/** A link a report can carry: absolute, http(s) and plain ASCII, which a PDF link and an email both take as is. */
+export const ReportLinkSchema = lazySchema(() =>
+  z
+    .string()
+    .max(MAX_REPORT_LINK_LENGTH)
+    .regex(REPORT_LINK_PATTERN, 'Must be an absolute http(s) URL of printable ASCII.')
+);
+
+/** Where a report links to in Kibana: the live scorecard, and the scorecard of each worst page. */
+export const ReportLinksSchema = lazySchema(() =>
+  z.object({
+    report: ReportLinkSchema.optional().describe('The live scorecard, with the report scope.'),
+    pages: z
+      .record(z.string().min(1).max(MAX_WORST_PAGE_LENGTH), ReportLinkSchema)
+      .refine((pages) => Object.keys(pages).length <= MAX_WORST_PAGES, {
+        message: `At most ${MAX_WORST_PAGES} pages.`,
+      })
+      .describe('The scorecard filtered to a page, by the page of the worst pages.'),
   })
 );
 
@@ -164,6 +186,9 @@ export const OutputSchema = lazySchema(() =>
   z.object({
     report: ScorecardReportSchema,
     summary: z.string().describe('The key numbers and their change, as email Markdown.'),
+    links: ReportLinksSchema.describe(
+      'Links back to Kibana: the live scorecard and the scorecard of each worst page. Pass it to the PDF step.'
+    ),
     slack_summary: z
       .string()
       .describe('The key numbers and their change, as a short Slack message (mrkdwn).'),

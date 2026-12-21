@@ -28,6 +28,7 @@ import { trimToBudget } from './trim_to_budget';
 const {
   max_candidates: MAX_CANDIDATES,
   members_per_event: MEMBERS_PER_EVENT,
+  unread_member_titles_per_event: UNREAD_MEMBER_TITLES_PER_EVENT,
   max_reasons: MAX_REASONS,
   text_max_length: TEXT_MAX_LENGTH,
 } = JUDGE_CASE_SETTINGS;
@@ -96,12 +97,19 @@ const planEvent = ({
     ...(member.ki_id === undefined ? {} : { ki_id: member.ki_id }),
     query: member.evidence_esql,
   }));
-  const { members: _members, ...eventFields } = event;
+  const { members: _members, symptom_hypothesis: hypothesis, ...eventFields } = event;
+  // A member whose query is planned under another id is a repeat, not an unread one.
+  const unreadTitles = others
+    .filter((member) => !kept.includes(member) && !plannedQueries.has(member.evidence_esql))
+    .slice(0, UNREAD_MEMBER_TITLES_PER_EVENT)
+    .map(({ title }) => cutFreeText(title));
   return {
     summary: {
       ...eventFields,
       title: cutFreeText(event.title),
       summary: cutFreeText(event.summary),
+      ...(hypothesis === undefined ? {} : { symptom_hypothesis: cutFreeText(hypothesis) }),
+      ...(unreadTitles.length === 0 ? {} : { unread_member_titles: unreadTitles }),
       members: kept.map(({ evidence_esql: _query, ki_id: _kiId, ...member }, index) => ({
         ...member,
         title: cutFreeText(member.title),
@@ -143,7 +151,7 @@ const countSkippedEvidence = (evidence: CaseEvidence[]): CaseSkippedEvidence => 
  * have other `details`. An entity named by the source's id takes the source's title when there is
  * one, which `details` then does not repeat. The value, its unit and `details.value_is` become one
  * `measure`. `details.ki_id` moves to the `ki_id` of the evidence item (E1); `details.linked_feature_ids`
- * stays: the judge's tools take it.
+ * stays: the judge's tools take it, and join scoring reads it as the signal's nodes.
  */
 const toSignalView = (signal: CaseSignal): CaseSignalView => {
   const {
@@ -230,11 +238,19 @@ export const buildCase = async (params: BuildCaseParams): Promise<BuiltCase> => 
     reasons: 0,
   };
   let candidates: CaseCandidateSummary[] = [];
+  let omittedCandidates = 0;
   let closedEvent: CaseEventSummary | undefined;
 
   if (params.kind === 'join') {
     const kept: CaseCandidate[] = params.candidates.slice(0, MAX_CANDIDATES);
     omitted.candidates = params.candidates.length - kept.length;
+    const decisionOmitted = Math.trunc(params.omittedCandidates ?? 0);
+    // A count: NaN is none, anything else is clamped to a whole number in [0, MAX_SAFE_INTEGER].
+    omittedCandidates =
+      omitted.candidates +
+      (Number.isNaN(decisionOmitted)
+        ? 0
+        : Math.min(Math.max(0, decisionOmitted), Number.MAX_SAFE_INTEGER));
     candidates = kept.map((candidate) => {
       const plan = planEvent({
         event: candidate.event,
@@ -249,6 +265,8 @@ export const buildCase = async (params: BuildCaseParams): Promise<BuiltCase> => 
       return {
         event: plan.summary,
         relation: candidate.relation,
+        via: candidate.via,
+        minutes_apart: candidate.minutes_apart,
         score: candidate.score,
         reasons: candidate.reasons.slice(0, MAX_REASONS).map(cutFreeText),
       };
@@ -297,6 +315,7 @@ export const buildCase = async (params: BuildCaseParams): Promise<BuiltCase> => 
       kind,
       signal: toSignalView(signal),
       ...(candidates.length > 0 ? { candidates } : {}),
+      ...(omittedCandidates > 0 ? { omitted_candidates: omittedCandidates } : {}),
       ...(closedEvent ? { closed_event: closedEvent } : {}),
       evidence: fitted,
     },

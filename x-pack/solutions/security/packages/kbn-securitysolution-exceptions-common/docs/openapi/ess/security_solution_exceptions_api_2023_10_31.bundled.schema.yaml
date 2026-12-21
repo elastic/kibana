@@ -335,6 +335,7 @@ paths:
       summary: Delete an exception list
       tags:
         - Security Exceptions API
+      x-space-isolated: false
     get:
       description: Get the details of an exception list using the `id` or `list_id` field.
       operationId: ReadExceptionList
@@ -469,6 +470,7 @@ paths:
       summary: Get exception list details
       tags:
         - Security Exceptions API
+      x-space-isolated: false
     post:
       description: >
         An exception list groups exception items and can be associated with
@@ -694,6 +696,7 @@ paths:
       summary: Create an exception list
       tags:
         - Security Exceptions API
+      x-space-isolated: false
     put:
       description: Update an exception list using the `id` or `list_id` field.
       operationId: UpdateExceptionList
@@ -851,6 +854,7 @@ paths:
       summary: Update an exception list
       tags:
         - Security Exceptions API
+      x-space-isolated: false
   /api/exception_lists/_duplicate:
     post:
       description: Duplicate an existing exception list.
@@ -994,6 +998,7 @@ paths:
       summary: Duplicate an exception list
       tags:
         - Security Exceptions API
+      x-space-isolated: false
   /api/exception_lists/_export:
     post:
       description: Export an exception list and its associated items to an NDJSON file.
@@ -1120,6 +1125,7 @@ paths:
       summary: Export an exception list
       tags:
         - Security Exceptions API
+      x-space-isolated: false
   /api/exception_lists/_find:
     get:
       description: Get a list of all exception list containers.
@@ -1303,6 +1309,7 @@ paths:
       summary: Get exception lists
       tags:
         - Security Exceptions API
+      x-space-isolated: false
   /api/exception_lists/_import:
     post:
       description: Import an exception list and its associated items from an NDJSON file.
@@ -1475,6 +1482,7 @@ paths:
       summary: Import an exception list
       tags:
         - Security Exceptions API
+      x-space-isolated: false
   /api/exception_lists/items:
     delete:
       description: Delete an exception list item using the `id` or `item_id` field.
@@ -1618,6 +1626,7 @@ paths:
       summary: Delete an exception list item
       tags:
         - Security Exceptions API
+      x-space-isolated: false
     get:
       description: Get the details of an exception list item using the `id` or
         `item_id` field.
@@ -1761,6 +1770,7 @@ paths:
       summary: Get an exception list item
       tags:
         - Security Exceptions API
+      x-space-isolated: false
     post:
       description: >
         Create an exception item and associate it with the specified exception
@@ -2065,6 +2075,7 @@ paths:
       summary: Create an exception list item
       tags:
         - Security Exceptions API
+      x-space-isolated: false
     put:
       description: Update an exception list item using the `id` or `item_id` field.
       operationId: UpdateExceptionListItem
@@ -2194,6 +2205,7 @@ paths:
       summary: Update an exception list item
       tags:
         - Security Exceptions API
+      x-space-isolated: false
   /api/exception_lists/items/_find:
     get:
       description: Get a list of all exception list items in the specified list.
@@ -2417,6 +2429,7 @@ paths:
       summary: Get exception list items
       tags:
         - Security Exceptions API
+      x-space-isolated: false
   /api/exception_lists/summary:
     get:
       description: Get a summary of the specified exception list.
@@ -2555,6 +2568,7 @@ paths:
       summary: Get an exception list summary
       tags:
         - Security Exceptions API
+      x-space-isolated: false
   /api/exceptions/shared:
     post:
       description: >

@@ -351,6 +351,19 @@ export interface UserActionsSourceTelemetry {
   bySource: UserActionsBySourceRow[];
 }
 
+/** Number of security solution configurations that disable one default path of a built-in type. */
+export interface DisabledDefaultFieldRow {
+  typeKey: string;
+  path: string;
+  count: number;
+}
+
+export interface ObservableTypeSettingsTelemetry {
+  configurationsWithSettings: number;
+  customFieldsAdded: number;
+  disabledDefaultFields: DisabledDefaultFieldRow[];
+}
+
 export interface CasesTelemetry {
   cases: {
     all: Count &
@@ -426,6 +439,7 @@ export interface CasesTelemetry {
     obs: WorkflowsSolutionTelemetry;
     main: WorkflowsSolutionTelemetry;
   };
+  observableTypeSettings: ObservableTypeSettingsTelemetry;
 }
 
 export type CountSchema = MakeSchemaFrom<Count>;

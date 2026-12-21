@@ -48,7 +48,7 @@ export function getDatatableColumn(table: Datatable | undefined, accessor: strin
   return table?.columns.find((col) => col.id === accessor || getOriginalId(col.id) === accessor);
 }
 
-export function getFieldMetaFromDatatable(table: Datatable | undefined, accessor: string) {
+function getFieldMetaFromDatatable(table: Datatable | undefined, accessor: string) {
   return getDatatableColumn(table, accessor)?.meta;
 }
 

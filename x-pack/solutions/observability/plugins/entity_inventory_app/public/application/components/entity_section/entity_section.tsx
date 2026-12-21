@@ -18,6 +18,8 @@ import {
   useGeneratedHtmlId,
 } from '@elastic/eui';
 import type { InventoryType, UnsupportedMetric } from '@kbn/entity-inventory-plugin/common';
+import type { OnMissingAlertCountsChange } from '../../hooks/use_alert_counts_toast';
+import { hasMissingAlertCounts } from '../../hooks/use_alert_counts_toast';
 import { useEntityList } from '../../hooks/use_entity_list';
 import { useIsNearViewport } from '../../hooks/use_is_near_viewport';
 import type { SourceProblem } from '../../utils/list_source_problems';
@@ -68,9 +70,15 @@ const ListWarningsIndicator = ({
 export interface EntitySectionProps {
   entityType: InventoryType;
   onTruncatedChange: (truncated: boolean) => void;
+  /** Called with the section's type id while its list misses alert counts, and when it no longer does. */
+  onMissingAlertCountsChange: OnMissingAlertCountsChange;
 }
 
-export const EntitySection = ({ entityType, onTruncatedChange }: EntitySectionProps) => {
+export const EntitySection = ({
+  entityType,
+  onTruncatedChange,
+  onMissingAlertCountsChange,
+}: EntitySectionProps) => {
   const { type, name } = entityType;
   const accordionId = useGeneratedHtmlId({ prefix: 'entityInventoryTypeSection' });
   const [panelElement, setPanelElement] = useState<HTMLDivElement | null>(null);
@@ -80,9 +88,11 @@ export const EntitySection = ({ entityType, onTruncatedChange }: EntitySectionPr
   const listResult = useEntityList(type, { enabled: isNearViewport });
   const { data: list, loading, error } = listResult;
   const { truncated } = list;
-  const sourceProblems = listSourceProblems(list);
+  const [detailsSourceProblems, setDetailsSourceProblems] = useState<SourceProblem[]>([]);
+  const sourceProblems = [...listSourceProblems(list), ...detailsSourceProblems];
   const showEntityCount = !error && (!loading || list.rows.length > 0);
   const showWarnings = sourceProblems.length > 0 || list.unsupportedMetrics.length > 0;
+  const isMissingAlertCounts = hasMissingAlertCounts(list);
 
   useEffect(() => {
     if (!truncated) {
@@ -91,6 +101,14 @@ export const EntitySection = ({ entityType, onTruncatedChange }: EntitySectionPr
     onTruncatedChange(true);
     return () => onTruncatedChange(false);
   }, [truncated, onTruncatedChange]);
+
+  useEffect(() => {
+    if (!isMissingAlertCounts) {
+      return;
+    }
+    onMissingAlertCountsChange(type, true);
+    return () => onMissingAlertCountsChange(type, false);
+  }, [isMissingAlertCounts, type, onMissingAlertCountsChange]);
 
   return (
     <EuiPanel
@@ -133,7 +151,11 @@ export const EntitySection = ({ entityType, onTruncatedChange }: EntitySectionPr
         }
         paddingSize="s"
       >
-        <EntityTable entityType={entityType} listResult={listResult} />
+        <EntityTable
+          entityType={entityType}
+          listResult={listResult}
+          onDetailsSourceProblemsChange={setDetailsSourceProblems}
+        />
       </EuiAccordion>
     </EuiPanel>
   );

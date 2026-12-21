@@ -38,6 +38,8 @@ export interface Alert {
   alert_id: string;
   alert_status: AlertEpisodeStatus;
   severity?: AlertEventSeverity;
+  /** `routing.tags` from the latest event. Absent when that event has none. */
+  routing?: { tags: string[] };
   data?: AlertData;
   alert_url: string;
 }
@@ -150,7 +152,8 @@ export type ActionPolicyWorkflowPayloadRule = Pick<Rule, 'name'> & {
   grouping_fields: Rule['groupingFields'];
 };
 
-export type ActionPolicyWorkflowPayloadAlert = Alert;
+/** Workflow alerts omit `routing`. The matcher reads it before the payload is built. */
+export type ActionPolicyWorkflowPayloadAlert = Omit<Alert, 'routing'>;
 
 export interface ActionPolicyWorkflowPayload {
   id: ActionGroupId;
@@ -196,9 +199,9 @@ export interface DispatchFailure {
 export interface DispatcherPipelineInput {
   readonly startedAt: Date;
   readonly eventWatermark: Date;
-  /** Lower bound of the event-row scan window. Equal to `eventWatermark − OVERLAP_WINDOW_MINUTES`. Action rows are not window-capped. */
+  /** Lower bound of the event-row scan window. Equal to `eventWatermark − OVERLAP_WINDOW_MINUTES`. Also the lower bound of the action rows the scan reads. */
   readonly windowStart: Date;
-  /** Upper bound of the event-row scan window. Equal to `min(windowStart + MAX_WINDOW_MINUTES, startedAt − SETTLE_BUFFER_SECONDS)`. Action rows are not window-capped. */
+  /** Upper bound of the event-row scan window. Equal to `min(windowStart + MAX_WINDOW_MINUTES, startedAt − SETTLE_BUFFER_SECONDS)`. Action rows have no upper bound. */
   readonly windowEnd: Date;
   readonly executionUuid: string;
   readonly signal: AbortSignal;

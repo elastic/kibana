@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import { BehaviorSubject } from 'rxjs';
+import { nightshiftSpaceGate } from '../lib/assert_nightshift_space';
 import { createServerRoute } from './create_server_route';
 
 const SECURITY = { authz: { enabled: false as const, reason: 'test' } };
@@ -33,6 +35,20 @@ describe('createServerRoute space gate', () => {
     await expect(
       call('POST /internal/streams/{sourceId}/onboarding/_execute', handler, 'default')
     ).resolves.toBe('ok');
+  });
+
+  it('runs a write in any space once the multi-space flag is on', async () => {
+    const multiSpaceEnabled$ = new BehaviorSubject(true);
+    nightshiftSpaceGate.followMultiSpaceFlag(multiSpaceEnabled$);
+    const handler = jest.fn().mockResolvedValue('ok');
+
+    try {
+      await expect(
+        call('POST /internal/streams/{sourceId}/onboarding/_execute', handler, 'marketing')
+      ).resolves.toBe('ok');
+    } finally {
+      multiSpaceEnabled$.next(false);
+    }
   });
 
   // Reads stay open so a space set up on an earlier build can still be looked at, and pause and

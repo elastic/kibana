@@ -6,6 +6,7 @@
  */
 
 import type {
+  CombinedAlertCounts,
   GetTypesResponse,
   InventoryRow,
   InventoryType,
@@ -221,6 +222,35 @@ export const LIST_FIXTURES_BY_TYPE: Readonly<
 };
 
 export const NORMAL_ROW_COUNT = 120;
+
+/**
+ * Deterministic alert counts for `rows`: every third entity has from 1 to 4 active alerts, and the
+ * rest have none, so they are absent, as the server leaves them out.
+ */
+export const buildAlertCountsFixture = (rows: readonly InventoryRow[]): CombinedAlertCounts => ({
+  byEntityId: Object.fromEntries(
+    rows
+      .map((row, index) => [String(row['entity.id']), 1 + (index % 4)] as const)
+      .filter((_, index) => index % 3 === 0)
+  ),
+  // The table does not show the alerts in a maintenance window yet.
+  inMaintenanceByEntityId: {},
+  errors: [],
+});
+
+/**
+ * Deterministic alerting v2 alert counts for `rows`: every second entity has from 1 to 3 active
+ * alerts, so every sixth entity also has classic alerts and the others only have v2 ones.
+ */
+export const buildAlertCountsV2Fixture = (rows: readonly InventoryRow[]): CombinedAlertCounts => ({
+  byEntityId: Object.fromEntries(
+    rows
+      .map((row, index) => [String(row['entity.id']), 1 + (index % 3)] as const)
+      .filter((_, index) => index % 2 === 0)
+  ),
+  inMaintenanceByEntityId: {},
+  errors: [],
+});
 
 /** Builds the complete list response of `type`, or `undefined` for an unknown type. */
 export const buildListResponseFixture = (type: string): ListResponse | undefined => {

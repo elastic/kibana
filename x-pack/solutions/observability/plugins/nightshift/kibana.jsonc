@@ -28,6 +28,7 @@
       "agenticInvestigations",
       "cps",
       "nightshiftInvestigations",
+      "searchInferenceEndpoints",
       "serverless",
       "spaces",
       "triggersActionsUi"

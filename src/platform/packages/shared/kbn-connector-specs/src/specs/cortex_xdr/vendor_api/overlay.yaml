@@ -1,0 +1,174 @@
+overlay: 1.0.0
+info:
+  title: Cortex XDR 6.0 public API corrections
+  version: 1.0.0
+actions:
+  - target: $.servers[?@.url == 'https://api-yourfqdn']
+    description: >-
+      Each tenant serves the API from its own host, "https://api-{fqdn}" as the docs write it
+      (https://cortex-docs.paloaltonetworks.com/xdr-api/make-your-first-api-call.md), which the
+      connector takes from its config. The spec names the placeholder host https://api-yourfqdn.
+    update:
+      url: https://{host}
+      variables:
+        host:
+          default: api-yourfqdn
+
+  - target: $.paths.*.*.servers[?@.url == 'https://api-yourfqdn']
+    description: >-
+      The same placeholder host, repeated on most platform operations; see above.
+    update:
+      url: https://{host}
+      variables:
+        host:
+          default: api-yourfqdn
+
+  - target: $.paths['/public_api/v1/endpoints/get_endpoint'].post.requestBody.content['application/json'].schema.properties.request_data.properties.filters.items.properties.field.enum
+    description: >-
+      scan_status is missing from the field enum, but the operation's own request example filters
+      on it ({"field": "scan_status", "operator": "in", "value": ["none", "pending", ...]}), and the
+      Assign Tags operation lists it among the same endpoint filter fields.
+    update:
+      - scan_status
+
+  - target: $.paths['/public_api/v1/scripts/get_scripts'].post.requestBody.content['application/json'].schema.properties.request_data.properties.filters.items.properties.value.oneOf[?@.type == 'boolean']
+    description: >-
+      The value oneOf allows a boolean, but the operator text says the in operator on
+      windows_supported, linux_supported, macos_supported and is_high_risk takes a "List of
+      strings", and the operation's own example sends {"field": "is_high_risk", "operator": "in",
+      "value": ["false"]}. A live test on a real tenant (2026-12-07) confirmed it: a JSON boolean
+      is refused with HTTP 500 ("argument of type 'bool' is not iterable" for true, "value param
+      is missing" for false), and a list of strings such as ["true"] is accepted.
+    remove: true
+
+  - target: $.paths['/public_api/v1/quarantine/status'].post.requestBody.content['application/json'].schema.properties.request_data.properties.files.items
+    description: >-
+      The spec marks file_path optional, but a live test on a real tenant (2026-12-09) answered
+      HTTP 500 "file_path param is missing" to every request without it, in the single-file and
+      the several-files form, and HTTP 200 with a path. Each file needs all three fields.
+    update:
+      required:
+        - endpoint_id
+        - file_hash
+        - file_path
+
+  - target: $.paths['/public_api/v1/endpoints/isolate'].post.requestBody.content['application/json'].schema.properties.request_data.required
+    description: >-
+      The spec requires endpoint_id, but its own property descriptions say endpoint_id is "Only
+      required if isolating one endpoint" and filters is "Only required if isolating more than one
+      endpoint", and its request example sends filters alone. The two forms are alternatives
+      (https://cortex-docs.paloaltonetworks.com/xdr-api/cortex-platform/response-action.md).
+    remove: true
+
+  - target: $.paths['/public_api/v1/endpoints/unisolate'].post.requestBody.content['application/json'].schema.properties.request_data.required
+    description: >-
+      Same as isolate: endpoint_id and filters are documented as alternatives (endpoint_id for one
+      endpoint, filters for several), so neither is required on its own
+      (https://cortex-docs.paloaltonetworks.com/xdr-api/cortex-platform/response-action.md).
+    remove: true
+
+  - target: $.paths['/public_api/v1/endpoints/isolate'].post.requestBody.content['application/json'].schema.properties.request_data.properties.filters.items.properties.value
+    description: >-
+      The operation description says "Request is limited to 1000 endpoints."
+    update:
+      maxItems: 1000
+
+  - target: $.paths['/public_api/v1/endpoints/quarantine'].post.requestBody.content['application/json'].schema.properties.request_data.properties.filters.items.properties.value
+    description: >-
+      The operation description says "You can select up to 1000 endpoints."
+    update:
+      maxItems: 1000
+
+  - target: $.paths['/public_api/v1/scripts/run_script'].post.requestBody.content['application/json'].schema.properties.request_data.properties.filters.items.properties.value
+    description: >-
+      The operation description says "The script can be run on up to 1000 endpoints."
+    update:
+      maxItems: 1000
+
+  - target: $.paths['/public_api/v1/endpoints/file_retrieval'].post.requestBody.content['application/json'].schema.properties.request_data.properties.filters.items.properties.value
+    description: >-
+      The operation description says "You can retrieve up to 20 files, from no more than 10
+      endpoints."
+    update:
+      maxItems: 10
+
+  - target: $.paths['/public_api/v1/endpoints/scan'].post.requestBody.content['application/json'].schema.properties.request_data.properties.filters
+    description: >-
+      filters is typed as the string "all" only, while its own description reads "An array of
+      filter fields. To scan all endpoints, use the value `all`." and the request example sends an
+      array of filters. The sibling Cancel Scan operation types the same field as an array of
+      filters or a string. Replaced below with that shape.
+    remove: true
+
+  - target: $.paths['/public_api/v1/endpoints/scan'].post.requestBody.content['application/json'].schema.properties.request_data.properties
+    description: >-
+      filters as documented in prose and in the request example: an array of filter fields, or
+      the string "all".
+    update:
+      filters:
+        oneOf:
+          - type: array
+            items:
+              type: object
+              required: [field, operator, value]
+              properties:
+                field:
+                  type: string
+                  enum: [endpoint_id_list, dist_name, first_seen, last_seen, ip_list, group_name, platform, alias, isolate, hostname, scan_status]
+                operator:
+                  type: string
+                  enum: [in, gte, lte]
+                value:
+                  oneOf:
+                    - type: array
+                      items:
+                        type: string
+                    - type: integer
+                    - type: string
+          - type: string
+            enum: [all]
+
+  - target: $.paths['/public_api/v1/scripts/run_script'].post.requestBody.content['application/json'].schema.properties.request_data.properties.parameters_values.required
+    description: >-
+      parameters_values is described as a dictionary of the script's parameter names and values
+      ("You can obtain these values by running Get Script Metadata"); the required x and y
+      properties are the example script's parameters, not a fixed shape.
+    remove: true
+
+  - target: $.paths['/public_api/v1/scripts/run_script'].post.requestBody.content['application/json'].schema.properties.request_data.properties.parameters_values.properties
+    description: >-
+      See above: the parameter names depend on the script, so the example properties are dropped.
+    remove: true
+
+  - target: $.paths['/public_api/v1/scripts/run_script'].post.requestBody.content['application/json'].schema.properties.request_data.required
+    description: >-
+      parameters_values is not listed as required, but a live test on a real tenant (2026-12-15)
+      answered HTTP 500 "parameters_values param is missing" to a run without it, and accepted
+      an empty object.
+    update:
+      - parameters_values
+
+  - target: $.paths['/public_api/v1/actions/file_retrieval_details'].post.requestBody.content['application/json'].schema.properties.request_data.properties.group_action_id
+    description: >-
+      group_action_id is typed as a string, but a live test on a real tenant (2026-12-15)
+      answered HTTP 500 "group_action_id must be of type: int" to a string id; Get Action
+      Status types the same id as an integer.
+    update:
+      type: integer
+
+  - target: $.components.schemas.UpdateCase.properties.user_severity.enum
+    description: >-
+      The Update Case documentation says "Use an empty string to clear the severity" and that a
+      caller without the Change Severity permission gets 403 "for any request that includes
+      user_severity, including an empty string", but the enum leaves the empty string out
+      (https://cortex-docs.paloaltonetworks.com/xdr-api/cases-apis/cases.md).
+    update:
+      - ''
+
+  - target: $.components.schemas.UpdateCase.properties.resolve_reason.enum
+    description: >-
+      resolve_reason's own description says "The built-in values listed below may vary per tenant
+      and case domain; additional custom resolution reasons may also be available. If an invalid
+      value is provided, the API will return an error listing the valid options for that specific
+      case." The list is not closed, so the enum is dropped.
+    remove: true

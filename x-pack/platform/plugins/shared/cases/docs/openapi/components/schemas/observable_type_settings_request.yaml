@@ -1,0 +1,61 @@
+type: array
+description: >
+  The auto-extract settings for preset and custom observable types, one entry per type key. If you send this array, it replaces all existing settings, and any type you leave out reverts to its default settings. A create request without this array removes all existing settings. Only owners that support automatic observable extraction can set it.
+minItems: 0
+maxItems: 19
+items:
+  type: object
+  required:
+    - key
+  properties:
+    key:
+      type: string
+      description: >
+        The key of a preset or custom observable type.
+      minLength: 1
+      maxLength: 36
+      pattern: ^[a-z0-9_-]+$
+      example: employee-id
+    paths:
+      type: array
+      description: >
+        The alert or event fields to auto-extract values from. For a preset type, list only the fields you change or add.
+        Each field can be listed only once per type.
+      minItems: 0
+      maxItems: 50
+      items:
+        type: object
+        required:
+          - path
+          - enabled
+        properties:
+          path:
+            type: string
+            description: >
+              The alert or event field name, matched exactly against the flattened `_source`
+            minLength: 1
+            maxLength: 256
+            example: user.employee_id
+          enabled:
+            type: boolean
+            description: When `false`, auto-extract skips this field.
+            example: true
+          excludedValues:
+            type: array
+            description: >
+              Values to skip. Matching is exact and case-sensitive.
+            minItems: 0
+            maxItems: 50
+            items:
+              type: string
+              minLength: 1
+              maxLength: 256
+            example:
+              - E000000
+    valuePattern:
+      type: string
+      description: >
+        An RE2 regular expression that values must match. Custom types only.
+      minLength: 1
+      maxLength: 256
+      example: ^E\d{6}$

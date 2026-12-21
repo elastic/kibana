@@ -6,7 +6,6 @@
  */
 
 import { i18n } from '@kbn/i18n';
-import type { EpisodeFetchErrorSurface } from '../types/episode_data_source';
 
 export const RELATED_EPISODES_LOAD_ERROR = i18n.translate(
   'xpack.alertingV2EpisodesUi.relatedEpisodes.loadError',
@@ -15,27 +14,22 @@ export const RELATED_EPISODES_LOAD_ERROR = i18n.translate(
   }
 );
 
-/** Fetch error toast title per surface, naming the failing alerting system. */
-export const EPISODES_FETCH_ERROR_TOAST_TITLE: Record<
-  EpisodeFetchErrorSurface,
-  (sourceLabel: string) => string
-> = {
-  list: (sourceLabel) =>
-    i18n.translate('xpack.alertingV2EpisodesUi.episodes.list.fetchErrorToastTitle', {
-      defaultMessage: 'Failed to fetch alerts for {sourceLabel}',
-      values: { sourceLabel },
-    }),
-  kpis: (sourceLabel) =>
-    i18n.translate('xpack.alertingV2EpisodesUi.episodes.kpis.fetchErrorToastTitle', {
-      defaultMessage: 'Failed to fetch KPIs for {sourceLabel}',
-      values: { sourceLabel },
-    }),
-  histogram: (sourceLabel) =>
-    i18n.translate('xpack.alertingV2EpisodesUi.episodes.histogram.fetchErrorToastTitle', {
-      defaultMessage: 'Failed to fetch histogram data for {sourceLabel}',
-      values: { sourceLabel },
-    }),
-};
+export const COLLAPSED_EVENTS_FETCH_ERROR_TOAST_TITLE = i18n.translate(
+  'xpack.alertingV2EpisodesUi.collapsedEvents.fetchErrorToastTitle',
+  {
+    defaultMessage: 'Could not load the full history for this alert',
+  }
+);
+
+export const getCollapsedEventsFetchErrorToastMessage = (
+  shownEventCount: number,
+  totalEventCount: number
+): string =>
+  i18n.translate('xpack.alertingV2EpisodesUi.collapsedEvents.fetchErrorToastMessage', {
+    defaultMessage:
+      'The timeline shows {shownEventCount} of {totalEventCount} events, so the latest status and severity may be missing.',
+    values: { shownEventCount, totalEventCount },
+  });
 
 export const RULE_FIELD_LABEL = i18n.translate('xpack.alertingV2EpisodesUi.ruleFieldLabel', {
   defaultMessage: 'Rule',
@@ -87,3 +81,10 @@ export const SUPPRESSED_FIELD_LABEL = i18n.translate(
 export const REASON_FIELD_LABEL = i18n.translate('xpack.alertingV2EpisodesUi.reasonFieldLabel', {
   defaultMessage: 'Reason',
 });
+
+export const GROUPING_FIELD_LABEL = i18n.translate(
+  'xpack.alertingV2EpisodesUi.groupingFieldLabel',
+  {
+    defaultMessage: 'Grouping',
+  }
+);

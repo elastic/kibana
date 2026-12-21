@@ -136,7 +136,7 @@ const baseConversation = {
   access_control: { access_mode: ConversationAccessControlMode.Private, entries: [] },
 } as unknown as Conversation;
 
-const permissions = { rename: true, delete: true, update_access_control: true };
+const permissions = { rename: true, delete: true, update_access_control: true, feedback: true };
 
 // EUI disables pointer events on closed popover anchors; the app-menu test helper skips that check too.
 const setUpUser = () => userEvent.setup({ pointerEventsCheck: 0 });
@@ -256,7 +256,7 @@ describe('ConversationAppHeader', () => {
   });
 
   it('hides Share and Delete without the permissions for them', async () => {
-    setUp({ can: { rename: false, delete: false, update_access_control: false } });
+    setUp({ can: { rename: false, delete: false, update_access_control: false, feedback: false } });
     renderHeader();
 
     await openAppMenuOverflow();
@@ -266,7 +266,7 @@ describe('ConversationAppHeader', () => {
 
   it('shows Share to members of a chat shared with them', async () => {
     setUp({
-      can: { rename: false, delete: false, update_access_control: false },
+      can: { rename: false, delete: false, update_access_control: false, feedback: false },
       conversation: {
         ...baseConversation,
         access_control: {
@@ -386,7 +386,7 @@ describe('ConversationAppHeader', () => {
   it('shows the read-only badge and a plain title on a read-only chat', () => {
     setUp({
       isReadOnly: true,
-      can: { rename: false, delete: false, update_access_control: false },
+      can: { rename: false, delete: false, update_access_control: false, feedback: false },
     });
     renderHeader();
 
@@ -457,6 +457,33 @@ describe('ConversationAppHeader', () => {
     expect(mockShareFlyoutMounted.mock.calls).toEqual([['conversation-1'], ['conversation-2']]);
   });
 
+  it('keeps a single header when switching chats back and forth with a flyout open', async () => {
+    const user = setUpUser();
+    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+    setUp();
+    const { rerender } = renderHeader();
+    await openAppMenuOverflow(user);
+    await user.click(screen.getByTestId('agentBuilderConversationShareButton'));
+
+    const thread = { ...baseConversation, id: 'thread-1', title: 'Thread' };
+    for (const conversation of [thread, baseConversation, thread, baseConversation]) {
+      setUp({ conversation });
+      rerender(renderHeaderTree());
+    }
+
+    expect(screen.getAllByTestId(APP_HEADER_TEST_SUBJECTS.root)).toHaveLength(1);
+    expect(screen.getByTestId(APP_HEADER_TEST_SUBJECTS.title)).toHaveTextContent(
+      'Suspicious auth activity overnight'
+    );
+    expect(consoleError).not.toHaveBeenCalledWith(
+      expect.stringContaining('same key'),
+      expect.anything(),
+      expect.anything(),
+      expect.anything()
+    );
+    consoleError.mockRestore();
+  });
+
   it.each([
     ['agentBuilderConversationChatDetailsButton', 'stubChatDetailsFlyout'],
     ['agentBuilderActivityLogMenuItem', 'stubActivityLogFlyout'],
@@ -519,7 +546,12 @@ describe('ConversationAppHeader', () => {
       title: 'Polishing ESQL Query',
       href: '/app/agent_builder/agents/agent-1/conversations/parent-1',
     };
-    const threadPermissions = { rename: true, delete: true, update_access_control: false };
+    const threadPermissions = {
+      rename: true,
+      delete: true,
+      update_access_control: false,
+      feedback: false,
+    };
 
     it('links back to the parent, labelled with its title', () => {
       setUp({ isThread: true, threadParent, can: threadPermissions });

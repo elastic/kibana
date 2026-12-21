@@ -25,6 +25,7 @@ consts:
   ai_index_id: __AI_INDEX_ID__
   memories_index: __MEMORIES_INDEX__
   batch_workflow_id: __BATCH_WORKFLOW_ID__
+  first_run_since: '1970-01-01T00:00:00.000Z'
 outputs:
   - name: items
     type: number
@@ -77,7 +78,6 @@ steps:
   - name: last_run
     type: workflow.getLastRun
     with:
-      default_hours: 168
       max_hours: 720
 
   - name: resume
@@ -92,6 +92,11 @@ steps:
           query:
             includeOutput: true
             omitStepExecutions: true
+
+  - name: window
+    type: data.set
+    with:
+      resume_from: '{% assign carried = inputs.since | default: steps.last_output.output.context.output.resume_from %}{% if carried != blank %}{{ carried }}{% elsif steps.last_run.output.first_run %}{{ consts.first_run_since }}{% else %}{{ steps.last_run.output.since }}{% endif %}'
 
   - name: read_items
     type: elasticsearch.search
@@ -135,11 +140,11 @@ steps:
                 should:
                   - range:
                       updated_at:
-                        gt: '{{ inputs.since | default: steps.last_output.output.context.output.resume_from | default: steps.last_run.output.since }}'
+                        gt: '{{ variables.resume_from }}'
                   - bool:
                       filter:
                         - term:
-                            updated_at: '{{ inputs.since | default: steps.last_output.output.context.output.resume_from | default: steps.last_run.output.since }}'
+                            updated_at: '{{ variables.resume_from }}'
                         - range:
                             id:
                               gt: '{% if inputs.since == blank %}{{ steps.last_output.output.context.output.resume_after_id }}{% endif %}'

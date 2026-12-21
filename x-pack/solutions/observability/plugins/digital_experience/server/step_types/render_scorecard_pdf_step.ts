@@ -14,7 +14,7 @@ import {
   renderScorecardPdfStepCommonDefinition,
 } from '../../common/step_types/render_scorecard_pdf_step';
 import { toPdfAttachment, toPdfFileName } from '../lib/report/pdf/pdf_file';
-import { renderScorecardPdf } from '../lib/report/scorecard_pdf';
+import { renderScorecardPdfWithinLimit } from '../lib/report/render_scorecard_pdf_within_limit';
 
 export const renderScorecardPdfStepDefinition = () =>
   createServerStepDefinition({
@@ -30,7 +30,7 @@ export const renderScorecardPdfStepDefinition = () =>
           }),
         };
       }
-      const { report, time_zone: timeZone } = parsed.data;
+      const { report, time_zone: timeZone, links } = parsed.data;
       if (moment.tz.zone(timeZone) === null) {
         return {
           error: new ExecutionError({
@@ -40,16 +40,31 @@ export const renderScorecardPdfStepDefinition = () =>
         };
       }
       try {
-        const pdf = await renderScorecardPdf(report, { timeZone });
+        const { pdf, detail } = await renderScorecardPdfWithinLimit(report, { timeZone, links });
+        if (detail !== 'full') {
+          logger.warn(
+            detail === 'compact'
+              ? 'The Digital Experience scorecard PDF is over the size limit, so it is the compact one'
+              : 'The Digital Experience scorecard PDF is over the size limit even compact, so the report goes without it'
+          );
+        }
         return {
-          output: toPdfAttachment({
-            pdf,
-            fileName: toPdfFileName({
-              reportKind: 'scorecard',
-              subject: report.serviceName,
-              generatedAt: report.generatedAt,
-            }),
-          }),
+          output: {
+            attachments: pdf
+              ? [
+                  toPdfAttachment({
+                    pdf,
+                    fileName: toPdfFileName({
+                      reportKind: 'scorecard',
+                      subject: report.serviceName,
+                      generatedAt: report.generatedAt,
+                    }),
+                  }),
+                ]
+              : [],
+            detail,
+            size_bytes: pdf?.byteLength ?? 0,
+          },
         };
       } catch (error) {
         logger.error('Could not render the Digital Experience scorecard PDF', error);

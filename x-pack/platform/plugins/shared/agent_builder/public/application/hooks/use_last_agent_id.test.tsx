@@ -75,6 +75,7 @@ describe('use_last_agent_id', () => {
       effectiveDefaultAgentId: 'siemens-agent',
       isReady: true,
       isRestricted: true,
+      pinnedAgentId: 'siemens-agent',
     });
 
     const { result } = renderHook(() => useLastAgentId(), { wrapper: wrapperFor('default') });
