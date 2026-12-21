@@ -19,6 +19,8 @@ FILES_TO_COMMIT="versions.json"
 if [ "$WORKFLOW" = "patch" ]; then
   update_patch_versions_json
   prune_superseded_minors
+  update_renovate_json
+  FILES_TO_COMMIT="versions.json renovate.json"
 
 elif [ "$WORKFLOW" = "minor" ]; then
   update_minor_versions_json

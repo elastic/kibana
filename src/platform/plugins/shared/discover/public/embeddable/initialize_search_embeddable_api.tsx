@@ -78,6 +78,7 @@ const initializeSearchSource = async (
 ) => {
   let searchSource: ISearchSource;
   let parentSearchSource: ISearchSource;
+  let missingDataViewError: SavedObjectNotFound | undefined;
   // The ES|QL data view is resolved from the query below; hydrating the saved one would only
   // cost a field caps request and cache a DataView under the id the ES|QL shim uses.
   const searchSourceFields = isOfAggregateQueryType(serializedSearchSource?.query)
@@ -91,6 +92,7 @@ const initializeSearchSource = async (
     ]);
   } catch (error) {
     if (error instanceof SavedObjectNotFound) {
+      missingDataViewError = error;
       [searchSource, parentSearchSource] = await Promise.all([
         discoverServices.data.search.searchSource.create(),
         discoverServices.data.search.searchSource.create(),
@@ -112,7 +114,7 @@ const initializeSearchSource = async (
       previousSourceId,
     });
     searchSource.setField('index', esqlDataView);
-    return { searchSource, dataView: esqlDataView, esqlSource };
+    return { searchSource, dataView: esqlDataView, esqlSource, missingDataViewError };
   }
 
   if (previousSourceId) {
@@ -120,7 +122,7 @@ const initializeSearchSource = async (
     unregisterFromDataViewsCache(previousSourceId);
   }
 
-  return { searchSource, dataView, esqlSource: undefined };
+  return { searchSource, dataView, esqlSource: undefined, missingDataViewError };
 };
 
 // A by-value tab has no inline ID. Keep the one assigned on load so filters can reference it.
@@ -162,6 +164,8 @@ export const initializeSearchEmbeddableApi = async ({
   internalApi: {
     setApproximationApplied: (approximationApplied?: boolean) => void;
   };
+  /** Set when the data view of the tab the panel shows no longer exists */
+  missingDataViewError$: BehaviorSubject<SavedObjectNotFound | undefined>;
   stateManager: SearchEmbeddableStateManager;
   anyStateChange$: Observable<void>;
   cleanup: () => void;
@@ -173,13 +177,16 @@ export const initializeSearchEmbeddableApi = async ({
   const initialState = toTabInitState(initialTab);
 
   /** We **must** have a search source, so start by initializing it  */
-  const { searchSource, dataView, esqlSource } = await initializeSearchSource(
+  const { searchSource, dataView, esqlSource, missingDataViewError } = await initializeSearchSource(
     discoverServices,
     initialState.serializedSearchSource
   );
   /** The tab the panel shows, which the subjects below publish */
   let panelTab = withGeneratedDataViewId(initialTab, dataView);
   const searchSource$ = new BehaviorSubject<ISearchSource>(searchSource);
+  const missingDataViewError$ = new BehaviorSubject<SavedObjectNotFound | undefined>(
+    missingDataViewError
+  );
   const dataSources$ = new BehaviorSubject<DataView[] | undefined>(
     dataView ? [dataView] : undefined
   );
@@ -361,6 +368,7 @@ export const initializeSearchEmbeddableApi = async ({
       searchSource: newSearchSource,
       dataView: newDataView,
       esqlSource: newEsqlSource,
+      missingDataViewError: newMissingDataViewError,
     } = await initializeSearchSource(
       discoverServices,
       state.serializedSearchSource,
@@ -376,6 +384,7 @@ export const initializeSearchEmbeddableApi = async ({
 
     dataSources$.next(newDataView ? [newDataView] : undefined);
     esqlSource$.next(newEsqlSource);
+    missingDataViewError$.next(newMissingDataViewError);
 
     const newQuery = newSearchSource.getField('query');
     const newFilters = newSearchSource.getField('filter') as Filter[] | undefined;
@@ -432,6 +441,7 @@ export const initializeSearchEmbeddableApi = async ({
       }
     },
     esqlSource$,
+    missingDataViewError$,
     internalApi: {
       setApproximationApplied,
     },

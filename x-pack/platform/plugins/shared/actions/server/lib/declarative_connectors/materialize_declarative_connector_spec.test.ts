@@ -38,6 +38,11 @@ describe('materializeDeclarativeConnectorSpec', () => {
     expect(materialized.test.enabled).toBe(true);
   });
 
+  it('stamps metadata.specVersion from the YAML version', () => {
+    expect(connector.version).toBeDefined();
+    expect(materialized.metadata.specVersion).toBe(connector.version);
+  });
+
   it('defaults DELETE actions to the destroy scope', () => {
     const deleteSpec = materializeDeclarativeConnectorSpec({
       ...connector,

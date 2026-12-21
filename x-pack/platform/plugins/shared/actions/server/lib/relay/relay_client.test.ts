@@ -364,6 +364,20 @@ describe('RelayClient', () => {
     });
   });
 
+  it('cancelInstall posts the claim id to the cancel endpoint', async () => {
+    requestMock.mockResolvedValue({ status: 200, data: { status: 'cancelled' } } as never);
+
+    await createClient().cancelInstall('claim-1');
+
+    expect(requestMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        url: 'https://relay.test/v1/slack/install/cancel',
+        method: 'post',
+        data: { claim_id: 'claim-1' },
+      })
+    );
+  });
+
   it('unbind posts the tenant key to the uninstall endpoint', async () => {
     requestMock.mockResolvedValue({ status: 200, data: {} } as never);
 
@@ -688,6 +702,58 @@ describe('RelayClient', () => {
           method: 'delete',
         })
       );
+    });
+  });
+
+  describe('withRunContext', () => {
+    const readBody = { channel: { id: 'C123', name: 'alerts' }, messages: [], truncated: false };
+
+    const messagesUrl = 'https://relay.test/v1/slack/tenants/team-A/channels/C123/messages';
+
+    it('sends the conversation id on every request, sends the execution id on reads and posts, and leaves the parent client unscoped', async () => {
+      requestMock
+        .mockResolvedValueOnce({ status: 200, data: readBody } as never)
+        .mockResolvedValueOnce({
+          status: 202,
+          data: { ref: '1700000000.000100', channel: 'C123' },
+        } as never)
+        .mockResolvedValueOnce({ status: 200, data: readBody } as never);
+      const client = createClient();
+      const scoped = client.withRunContext({
+        conversationId: 'conv-1',
+        executionId: 'exec-1',
+      });
+
+      await scoped.readMessages({ tenantKey: 'team-A', channelId: 'C123', limit: 10 });
+      await scoped.trigger({ tenantKey: 'team-A', channel: 'C123', message: 'hello' });
+      await client.readMessages({ tenantKey: 'team-A', channelId: 'C123' });
+
+      const [[read], [post], [unscoped]] = requestMock.mock.calls;
+      expect(read.url).toBe(`${messagesUrl}?execution_id=exec-1&limit=10`);
+      expect(read.headers).toEqual({
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer essu_kibana-token',
+        'x-elastic-conversation-id': 'conv-1',
+      });
+      expect(post.headers).toHaveProperty('x-elastic-conversation-id', 'conv-1');
+      expect(post.data).toEqual({
+        tenant_key: 'team-A',
+        channel: 'C123',
+        message: 'hello',
+        execution_id: 'exec-1',
+      });
+      expect(unscoped.url).toBe(messagesUrl);
+      expect(unscoped.headers).not.toHaveProperty('x-elastic-conversation-id');
+    });
+
+    it('reads without an execution id when the run has none', async () => {
+      requestMock.mockResolvedValueOnce({ status: 200, data: readBody } as never);
+
+      await createClient()
+        .withRunContext({ conversationId: 'conv-1' })
+        .readMessages({ tenantKey: 'team-A', channelId: 'C123' });
+
+      expect(requestMock.mock.calls[0][0].url).toBe(messagesUrl);
     });
   });
 

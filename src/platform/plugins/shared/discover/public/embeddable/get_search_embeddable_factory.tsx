@@ -159,9 +159,11 @@ export const getSearchEmbeddableFactory = ({
       // Prevent blocking error when inline editing, with no direct way out of this mode
       const blockingErrorSubscription = combineLatest([
         searchError$,
+        searchEmbeddable.missingDataViewError$,
         inlineEditingApi.isInlineEditing$,
-      ]).subscribe(([searchError, isInlineEditing]) => {
-        blockingError$.next(isInlineEditing ? undefined : searchError);
+      ]).subscribe(([searchError, missingDataViewError, isInlineEditing]) => {
+        // The typed missing data view error lets the panel show its standard message
+        blockingError$.next(isInlineEditing ? undefined : (searchError ?? missingDataViewError));
       });
 
       const stateApi = initializeStateApi<SearchEmbeddablePanelApiState>({
@@ -244,7 +246,11 @@ export const getSearchEmbeddableFactory = ({
         ...editApi,
         ...(editApi && savedObjectId$.getValue()
           ? {
-              onEdit: inlineEditingApi.startInlineEditing,
+              // Errors such as a missing data view are fixed in Discover, not inline
+              onEdit: async (options) => {
+                if (blockingError$.getValue()) return editApi.onEdit(options);
+                return inlineEditingApi.startInlineEditing();
+              },
               overrideHoverActions$: inlineEditingApi.overrideHoverActions$,
               OverriddenHoverActionsComponent: () => (
                 <SearchEmbeddableInlineEditHoverActions

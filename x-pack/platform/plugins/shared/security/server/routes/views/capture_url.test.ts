@@ -5,9 +5,9 @@
  * 2.0.
  */
 
-import { Type } from '@kbn/config-schema';
 import type { HttpResources, HttpResourcesRequestHandler, RouteConfig } from '@kbn/core/server';
 import { httpResourcesMock, httpServerMock } from '@kbn/core/server/mocks';
+import type { ZodType } from '@kbn/zod';
 
 import { defineCaptureURLRoutes } from './capture_url';
 import type { SecurityRequestHandlerContext } from '../../types';
@@ -48,15 +48,20 @@ describe('Capture URL view routes', () => {
 
     expect(routeConfig.validate).toEqual({
       body: undefined,
-      query: expect.any(Type),
+      query: expect.objectContaining({ parse: expect.any(Function) }),
       params: undefined,
     });
 
-    const queryValidator = (routeConfig.validate as any).query as Type<any>;
-    expect(queryValidator.validate({})).toEqual({});
-    expect(queryValidator.validate({ next: '/some-url', something: 'something' })).toEqual({
+    const queryValidator = (routeConfig.validate as any).query as ZodType;
+    expect(queryValidator.parse(undefined)).toEqual({});
+    expect(queryValidator.parse({})).toEqual({});
+    expect(queryValidator.parse({ next: '/some-url', something: 'something' })).toEqual({
       next: '/some-url',
     });
+    expect(queryValidator.parse({ next: '' })).toEqual({ next: '' });
+    expect(queryValidator.parse({ next: 'x'.repeat(2049) })).toEqual({ next: 'x'.repeat(2049) });
+    expect(queryValidator.safeParse({ next: 1 }).success).toBe(false);
+    expect(queryValidator.safeParse({ next: null }).success).toBe(false);
   });
 
   it('renders view.', async () => {

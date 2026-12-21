@@ -15,12 +15,16 @@ import {
   GetCaseDetailsInputSchema,
   GetCasesInputSchema,
   GetIssuesInputSchema,
+  UpdateCaseInputSchema,
+  UpdateIssueInputSchema,
 } from './types';
 import type {
   GetCaseArtifactsInput,
   GetCaseDetailsInput,
   GetCasesInput,
   GetIssuesInput,
+  UpdateCaseInput,
+  UpdateIssueInput,
 } from './types';
 
 interface SearchBody {
@@ -62,6 +66,40 @@ const getCaseDetails = async (ctx: ActionContext, { caseId }: GetCaseDetailsInpu
   });
   const caseRecord = found.reply?.DATA?.[0];
   return caseRecord ? { found: true, case: caseRecord } : { found: false, caseId };
+};
+
+/** update_data with the fields that were given (undefined is never sent). */
+const definedFields = (fields: Record<string, unknown>) =>
+  Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined));
+
+const updateCase = async (ctx: ActionContext, input: UpdateCaseInput) => {
+  const updateData = definedFields({
+    status_progress: input.status,
+    resolve_reason: input.resolveReason,
+    resolve_comment: input.resolveComment,
+    user_severity: input.userSeverity,
+    assigned_user: input.assignedUser,
+    notes: input.notes,
+  });
+  await xdrRequest(ctx, {
+    path: `/case/update/${input.caseId}`,
+    body: { request_data: { update_data: updateData } },
+  });
+  return { success: true, caseId: input.caseId, updatedFields: Object.keys(updateData) };
+};
+
+const updateIssue = async (ctx: ActionContext, input: UpdateIssueInput) => {
+  const updateData = definedFields({
+    status: input.status,
+    severity: input.severity,
+    status_resolution_reason: input.resolutionReason,
+    status_resolution_comment: input.resolutionComment,
+  });
+  await xdrRequest(ctx, {
+    path: `/issue/${input.issueId}`,
+    body: { request_data: { update_data: updateData } },
+  });
+  return { success: true, issueId: input.issueId, updatedFields: Object.keys(updateData) };
 };
 
 export const caseActions: ConnectorSpec['actions'] = {
@@ -133,5 +171,21 @@ export const caseActions: ConnectorSpec['actions'] = {
         input
       );
     },
+  },
+  updateCase: {
+    isTool: true,
+    scope: 'destroy',
+    description:
+      'Update one case: status (New, In Progress, Resolved or a custom status), manual severity, assignee email or notes; resolving needs resolveReason. Returns success with the fields sent.',
+    input: UpdateCaseInputSchema,
+    handler: async (ctx, input: UpdateCaseInput) => updateCase(ctx, input),
+  },
+  updateIssue: {
+    isTool: true,
+    scope: 'destroy',
+    description:
+      'Update the status, severity or resolution of one issue by issue id (from getIssues). Returns success with the fields sent.',
+    input: UpdateIssueInputSchema,
+    handler: async (ctx, input: UpdateIssueInput) => updateIssue(ctx, input),
   },
 };
