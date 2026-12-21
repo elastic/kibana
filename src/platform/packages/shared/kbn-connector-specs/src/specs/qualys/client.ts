@@ -53,11 +53,32 @@ const xmlParser = new Parser({
 });
 
 /**
- * Parses a Qualys XML answer. An answer that declares entities is refused; the DOCTYPE's DTD is
- * never fetched (the parser does not load external resources).
+ * The text before the root element: the XML declaration, comments and the DOCTYPE with its
+ * internal subset, the only place an entity can be declared.
+ */
+const prologOf = (body: string): string => {
+  let at = body.indexOf('<');
+  while (at !== -1) {
+    if (body.startsWith('<!--', at)) {
+      const close = body.indexOf('-->', at + 4);
+      if (close === -1) return body;
+      at = body.indexOf('<', close + 3);
+    } else if (body[at + 1] === '?' || body[at + 1] === '!') {
+      at = body.indexOf('<', at + 2);
+    } else {
+      return body.slice(0, at);
+    }
+  }
+  return body;
+};
+
+/**
+ * Parses a Qualys XML answer. An answer whose prolog declares entities is refused; entity text
+ * inside an element (for example a KnowledgeBase diagnosis) is data. The parser never expands
+ * or fetches entities.
  */
 export const parseXml = async (action: string, body: string): Promise<XmlNode> => {
-  if (/<!ENTITY/i.test(body)) {
+  if (/<!ENTITY/i.test(prologOf(body))) {
     throw new Error(`${action} failed: the Qualys answer declares XML entities.`);
   }
   try {

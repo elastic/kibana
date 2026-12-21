@@ -91,6 +91,28 @@ describe('Qualys client', () => {
     );
   });
 
+  it.each([
+    '<?xml version="1.0"?><!DOCTYPE x [<!entity a "b">]><x/>',
+    '<!-- <x> --><!DOCTYPE x [<!ENTITY a "b">]><x/>',
+  ])('refuses an entity declared in the prolog: %s', async (body) => {
+    await expect(parseXml('listScans', body)).rejects.toThrow(
+      'listScans failed: the Qualys answer declares XML entities.'
+    );
+  });
+
+  it('parses an answer that quotes an entity declaration as text', async () => {
+    const payload = '<!DOCTYPE foo [<!ENTITY xxe SYSTEM "file:///etc/passwd">]>';
+    const parsed = await parseXml(
+      'listVulnerabilities',
+      `<?xml version="1.0"?><!DOCTYPE KNOWLEDGE_BASE_VULN_LIST_OUTPUT SYSTEM "x.dtd"><KNOWLEDGE_BASE_VULN_LIST_OUTPUT><VULN><QID>1</QID><DIAGNOSIS><![CDATA[${payload}]]></DIAGNOSIS><SOLUTION>Refuse &lt;!ENTITY&gt;</SOLUTION></VULN></KNOWLEDGE_BASE_VULN_LIST_OUTPUT>`
+    );
+    expect(parsed).toEqual({
+      KNOWLEDGE_BASE_VULN_LIST_OUTPUT: {
+        VULN: { QID: '1', DIAGNOSIS: payload, SOLUTION: 'Refuse <!ENTITY>' },
+      },
+    });
+  });
+
   it('reads the next id_min from the WARNING URL, and only digits', () => {
     const warning = (url: string) => ({ WARNING: { CODE: '1980', URL: url } });
     expect(nextIdMin(warning('https://x/api/6.0/fo/asset/host/?action=list&id_min=1234'))).toBe(
