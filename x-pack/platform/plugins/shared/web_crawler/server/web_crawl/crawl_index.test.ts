@@ -12,6 +12,7 @@ import {
   addCrawlFields,
   createCrawlIndex,
   getIndexPrivileges,
+  listCrawlTargetNames,
   readCrawlIndexMappings,
 } from './crawl_index';
 
@@ -188,6 +189,31 @@ describe('addCrawlFields', () => {
       ).resolves.toBeUndefined();
     }
   );
+});
+
+describe('listCrawlTargetNames', () => {
+  it('lists open indices and aliases by name, without dot-prefixed ones', async () => {
+    const esClient = elasticsearchServiceMock.createElasticsearchClient();
+    esClient.indices.resolveIndex.mockResolvedValue({
+      indices: [
+        { name: 'web-crawl-example.com', attributes: ['open'] },
+        { name: '.kibana_1', attributes: ['open'] },
+        { name: 'docs', attributes: ['open'] },
+      ],
+      aliases: [{ name: 'all-docs', indices: ['docs'] }],
+      data_streams: [{ name: 'logs', backing_indices: [], timestamp_field: '@timestamp' }],
+    });
+
+    await expect(listCrawlTargetNames(esClient)).resolves.toEqual([
+      'all-docs',
+      'docs',
+      'web-crawl-example.com',
+    ]);
+    expect(esClient.indices.resolveIndex).toHaveBeenCalledWith({
+      name: '*',
+      expand_wildcards: 'open',
+    });
+  });
 });
 
 describe('getIndexPrivileges', () => {

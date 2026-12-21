@@ -43,7 +43,9 @@ export const getDataGridStyles = (themeContext: UseEuiTheme) => {
     padding: cellPadding,
     overflowWrap: 'break-word',
     whiteSpace: 'pre-wrap',
-    outline: 'none',
+    '&:focus': {
+      outline: 'none',
+    },
     '&:focus-within': {
       [REVEAL_PROPERTY]: '1',
     },

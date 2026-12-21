@@ -126,7 +126,8 @@ export function FacetToolbar<Name extends string>({
     wrapBelow: 2,
     resetKey: JSON.stringify([environment, visible, filters]),
   });
-  const views = tab === 'mobileNetwork' ? undefined : <SavedViewsMenu tab={tab} />;
+  const views =
+    tab === 'mobileNetwork' || tab === 'mobileSessions' ? undefined : <SavedViewsMenu tab={tab} />;
 
   return (
     <>

@@ -6,7 +6,13 @@
  */
 
 import { termQuery, termsQuery } from '@kbn/es-query';
-import { DURATION, HTTP_REQUEST_METHOD, OTEL_EVENT_NAME, URL_FULL } from '@kbn/apm-types';
+import {
+  DURATION,
+  HTTP_RESPONSE_STATUS_CODE,
+  HTTP_REQUEST_METHOD,
+  OTEL_EVENT_NAME,
+  URL_FULL,
+} from '@kbn/apm-types';
 import { NETWORK_FILTER_NAMES, networkDomainPattern } from '../../../../common/tab_facets';
 import { TOP_ROWS } from '../../../../common/top_rows';
 import {
@@ -137,7 +143,7 @@ const slowestRequestWithTrace = () => ({
       top_hits: {
         size: 1,
         _source: false,
-        fields: [OTEL_TRACE_ID, '@timestamp', DURATION],
+        fields: [OTEL_TRACE_ID, '@timestamp', DURATION, HTTP_RESPONSE_STATUS_CODE],
         sort: [{ [DURATION]: { order: 'desc' as const } }],
       },
     },
