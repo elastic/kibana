@@ -14,6 +14,9 @@ fi
 # Disabling retries to ensure that the flaky test runner measures failure rates accurately.
 export SCOUT_TEST_RETRIES=0
 
+# Repeated runs are long by design. Stay under the 60 minute step timeout, which leaves no reports.
+export PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS="${PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS:-2700}"
+
 if [[ -z "$SCOUT_CONFIG" ]]; then
   echo "Missing SCOUT_CONFIG env var"
   exit 1
