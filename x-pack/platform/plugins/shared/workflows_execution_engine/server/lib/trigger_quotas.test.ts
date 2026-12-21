@@ -103,12 +103,13 @@ describe('trigger quota admission', () => {
     expect(saved.filter((item) => item.status === ExecutionStatus.SKIPPED)).toHaveLength(180);
   });
 
-  it('stops counting its own admissions locally after 10 seconds', async () => {
+  it('stops counting its own admissions locally 10 seconds after the write', async () => {
     jest.useFakeTimers({ now: new Date('2026-03-08T07:00:00.000Z') });
     try {
       countQuotaUsage.mockResolvedValue([0]);
       const [first, second] = [run({ id: 'first' }), run({ id: 'second' })];
       await quotas.applyTriggerQuotas(repository, [first]);
+      await quotas.persist([first], async () => undefined);
       await quotas.applyTriggerQuotas(repository, [second]);
       expect(countQuotaUsage).toHaveBeenLastCalledWith([
         expect.objectContaining({ excludeIds: ['first'] }),
@@ -126,6 +127,64 @@ describe('trigger quota admission', () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+
+  it('keeps counting a run while a slow write retries', async () => {
+    jest.useFakeTimers({ now: new Date('2026-03-08T07:00:00.000Z') });
+    try {
+      countQuotaUsage.mockResolvedValue([0]);
+      const [first, second, third] = ['first', 'second', 'third'].map((id) => run({ id }));
+      const slowWrite = quotas.withExecutionAdmission(
+        repository,
+        first,
+        () => new Promise<void>((resolve) => setTimeout(resolve, 15_000)),
+        async () => undefined
+      );
+      await jest.advanceTimersByTimeAsync(12_000);
+      await quotas.withExecutionAdmission(
+        repository,
+        second,
+        async () => {},
+        async () => undefined
+      );
+      expect(second.status).toBe(ExecutionStatus.SKIPPED);
+
+      await jest.advanceTimersByTimeAsync(3_000);
+      await slowWrite;
+      await jest.advanceTimersByTimeAsync(10_000);
+      await quotas.withExecutionAdmission(
+        repository,
+        third,
+        async () => {},
+        async () => undefined
+      );
+      expect(first.quotaKey).toBe('manual');
+      expect(third.quotaKey).toBe('manual');
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('forgets a run that Elasticsearch rejected but keeps one whose write threw', async () => {
+    countQuotaUsage.mockResolvedValue([0]);
+    const [rejected, thrown, next] = ['rejected', 'thrown', 'next'].map((id) => run({ id }));
+    await quotas.applyTriggerQuotas(repository, [rejected]);
+    await quotas.persist(
+      [rejected],
+      async () => [{ id: 'rejected', error: 'mapper_parsing_exception' }],
+      (results) => results.map(({ id }) => id)
+    );
+
+    await quotas.applyTriggerQuotas(repository, [thrown]);
+    expect(thrown.quotaKey).toBe('manual');
+    await expect(
+      quotas.persist([thrown], async () => {
+        throw new Error('Request timed out');
+      })
+    ).rejects.toThrow('Request timed out');
+
+    await quotas.applyTriggerQuotas(repository, [next]);
+    expect(next.status).toBe(ExecutionStatus.SKIPPED);
   });
 
   it('reports a broken stored condition only for that run, never as a quota bypass', async () => {

@@ -67,7 +67,17 @@ spaceTest.describe('Workflow trigger quotas', { tag: tags.deploymentAgnostic }, 
     async ({ apiServices }) => {
       const { workflowsApi } = apiServices;
       const { id } = await workflowsApi.create(reportYaml);
-      const runs = await Promise.all(Array.from({ length: 4 }, () => workflowsApi.run(id, {})));
+      const first = await workflowsApi.run(id, {});
+      // Quotas are best effort across Kibana nodes, so start the rest once usage shows the first run.
+      await expect
+        .poll(async () => (await workflowsApi.rawGetQuotas([id])).data, {
+          timeout: INDEX_REFRESH_TIMEOUT,
+        })
+        .toStrictEqual({ [id]: [{ ...quota(), used: 1 }] });
+      const runs = [
+        first,
+        ...(await Promise.all(Array.from({ length: 3 }, () => workflowsApi.run(id, {})))),
+      ];
       const executions = await Promise.all(runs.map((run) => workflowsApi.waitForTermination(run)));
       const skipped = executions.filter((run) => run?.status === ExecutionStatus.SKIPPED);
       expect(skipped).toHaveLength(3);

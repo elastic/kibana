@@ -2143,9 +2143,13 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       });
       if (bulkItems.length > 0) {
         const executions = bulkItems.map(({ workflowExecution }) => workflowExecution);
-        const bulkWriteResults = await workflowExecutionRepository.bulkCreateWorkflowExecutions(
+        const bulkWriteResults = await this.triggerQuotas.persist(
           executions,
-          { refresh: 'wait_for' }
+          () =>
+            workflowExecutionRepository.bulkCreateWorkflowExecutions(executions, {
+              refresh: 'wait_for',
+            }),
+          (writeResults) => writeResults.flatMap((result) => ('error' in result ? [result.id] : []))
         );
         for (let i = 0; i < bulkItems.length; i++) {
           const p = bulkItems[i];

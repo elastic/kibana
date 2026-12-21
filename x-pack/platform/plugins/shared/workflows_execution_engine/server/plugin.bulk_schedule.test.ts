@@ -472,6 +472,34 @@ describe('bulkScheduleWorkflow', () => {
       ]);
     });
 
+    it('frees the slot of a bulk item that Elasticsearch rejected', async () => {
+      const workflow = quotaWorkflow('rejected');
+      if (workflow.definition) {
+        workflow.definition.triggers = workflow.definition.triggers.map((trigger) => ({
+          ...trigger,
+          quota: { ...quota, max: 1 },
+        }));
+      }
+      mockGetWorkflowExecutionStates.mockResolvedValue(
+        new Map([['default:rejected', { enabled: true }]])
+      );
+      mockCountQuotaUsage.mockResolvedValue([0]);
+      mockBulkCreateWorkflowExecutions
+        .mockImplementationOnce(async (runs: EsWorkflowExecution[]) =>
+          runs.map(({ id }) => ({ id, error: 'mapper_parsing_exception' }))
+        )
+        .mockImplementationOnce(async (runs: EsWorkflowExecution[]) =>
+          runs.map(({ id }) => ({ id }))
+        );
+      await pluginStart.bulkScheduleWorkflow([{ workflow, context }], request);
+      await pluginStart.bulkScheduleWorkflow([{ workflow, context }], request);
+      const [retry]: EsWorkflowExecution[] = mockBulkCreateWorkflowExecutions.mock.calls[1][0];
+      expect(retry.quotaKey).toBe('daily');
+      expect(mockCountQuotaUsage).toHaveBeenLastCalledWith([
+        expect.objectContaining({ excludeIds: [] }),
+      ]);
+    });
+
     it('counts an admitted run until a concurrency drop, so another group can be skipped', async () => {
       const workflow = quotaWorkflow('keyed', {
         concurrency: { key: 'group', max: 1, strategy: 'drop' },

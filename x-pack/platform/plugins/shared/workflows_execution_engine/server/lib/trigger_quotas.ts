@@ -145,7 +145,7 @@ const admit = (run: Execution, bucket: QuotaBucket, used: number) => {
 };
 
 // A search misses a new run until the next index refresh, so this node counts its own admissions
-// for longer than that.
+// while they are written and for longer than a refresh after that.
 const LOCAL_ADMISSION_TTL_MS = 10_000;
 
 const bucketId = ({ spaceId, workflowId, workflowUid, key, start }: QuotaBucket) =>
@@ -158,6 +158,7 @@ const bucketId = ({ spaceId, workflowId, workflowUid, key, start }: QuotaBucket)
 export class TriggerQuotaAdmission {
   private readonly lines = new Map<string, Promise<void>>();
   private readonly recent = new Map<string, Map<string, number>>();
+  private readonly writing = new Map<string, string>();
 
   /** Runs `fn` after every earlier call that shares one of `ids`. */
   private inLine<T>(ids: readonly string[], fn: () => Promise<T>): Promise<T> {
@@ -177,7 +178,7 @@ export class TriggerQuotaAdmission {
     return result;
   }
 
-  private recentIds(id: string) {
+  private prune() {
     const now = Date.now();
     for (const [key, admissions] of this.recent) {
       for (const [runId, expiresAt] of admissions) {
@@ -189,19 +190,62 @@ export class TriggerQuotaAdmission {
         this.recent.delete(key);
       }
     }
-    return [...(this.recent.get(id)?.keys() ?? [])];
   }
 
+  /** Admitted runs stay counted until their write ends, so a slow write cannot expire them. */
   private remember(id: string, runs: readonly Execution[]) {
-    const expiresAt = Date.now() + LOCAL_ADMISSION_TTL_MS;
     const admissions = this.recent.get(id) ?? new Map<string, number>();
     runs.forEach((run) => {
       if (run.quotaKey) {
-        admissions.set(run.id, expiresAt);
+        admissions.set(run.id, Infinity);
+        this.writing.set(run.id, id);
       }
     });
     if (admissions.size) {
       this.recent.set(id, admissions);
+    }
+  }
+
+  /** Starts the expiry of written runs and forgets the runs that Elasticsearch rejected. */
+  private settle(runs: readonly Execution[], rejectedIds: ReadonlySet<string>) {
+    const expiresAt = Date.now() + LOCAL_ADMISSION_TTL_MS;
+    runs.forEach(({ id }) => {
+      const bucket = this.writing.get(id);
+      if (bucket === undefined) {
+        return;
+      }
+      this.writing.delete(id);
+      const admissions = this.recent.get(bucket);
+      if (!admissions) {
+        return;
+      }
+      if (rejectedIds.has(id)) {
+        admissions.delete(id);
+      } else {
+        admissions.set(id, expiresAt);
+      }
+      if (!admissions.size) {
+        this.recent.delete(bucket);
+      }
+    });
+  }
+
+  /**
+   * Writes admitted runs. A run stays counted if the write throws, because the document can still
+   * have been saved.
+   */
+  public async persist<T>(
+    runs: readonly Execution[],
+    write: () => Promise<T>,
+    rejectedIds: (result: T) => readonly string[] = () => []
+  ): Promise<T> {
+    let rejected = new Set<string>();
+    try {
+      const result = await write();
+      rejected = new Set(rejectedIds(result));
+      return result;
+    } finally {
+      this.settle(runs, rejected);
     }
   }
 
@@ -211,7 +255,8 @@ export class TriggerQuotaAdmission {
   ): Promise<void> {
     const ids = groups.map(({ bucket }) => bucketId(bucket));
     return this.inLine(ids, async () => {
-      const excluded = ids.map((id) => this.recentIds(id));
+      this.prune();
+      const excluded = ids.map((id) => [...(this.recent.get(id)?.keys() ?? [])]);
       const counts = await repository.countQuotaUsage(
         groups.map(({ bucket }, index) => ({ ...bucket, excludeIds: excluded[index] }))
       );
@@ -246,7 +291,7 @@ export class TriggerQuotaAdmission {
         } else if (concurrencyGroupKey && execution.status === ExecutionStatus.PENDING) {
           execution.createdAt = new Date().toISOString();
         }
-        await create();
+        await this.persist([execution], create);
         return afterCreate();
       }
     );
