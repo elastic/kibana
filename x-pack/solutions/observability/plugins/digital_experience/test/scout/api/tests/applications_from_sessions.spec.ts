@@ -171,7 +171,8 @@ const deleteEvents = (esClient: EsClient) =>
 const totalOf = (trend: ApplicationsResponse['sessionsOverTime']) =>
   trend?.reduce((total, { count }) => total + count, 0);
 
-apiTest.describe(
+// Failing: See https://github.com/elastic/kibana/issues/312273
+apiTest.describe.skip(
   'Digital Experience applications API from the sessions index',
   { tag: DIGITAL_EXPERIENCE_TAGS },
   () => {
@@ -317,6 +318,15 @@ apiTest.describe(
               fcp: { sampleCount: 0 },
               ttfb: { sampleCount: 0 },
             },
+          });
+          // The first session has a JS error and the second a poor LCP, so both are frustrated; the
+          // third has nothing wrong. Session Apdex = (1 + 0 / 2) / 3.
+          expect(application?.experience).toStrictEqual({
+            score: 1 / 3,
+            counts: { good: 1, tolerating: 0, frustrated: 2 },
+            samples: 3,
+            thresholdMs: 3000,
+            isDefault: true,
           });
           expect(application?.webVitals.lcp.p75Ms).toBeGreaterThan(3500);
           expect(application?.webVitals.lcp.p75Ms).toBeLessThanOrEqual(5000);

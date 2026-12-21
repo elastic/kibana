@@ -1,0 +1,4548 @@
+{
+  "info": {
+    "title": "Zabbix API",
+    "version": "8.0"
+  },
+  "methods": [
+    {
+      "name": "event.acknowledge",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "eventids",
+          "required": true,
+          "schema": {
+            "items": {
+              "type": [
+                "string",
+                "integer"
+              ]
+            },
+            "type": [
+              "string",
+              "integer",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "action",
+          "required": true,
+          "schema": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        {
+          "name": "cause_eventid",
+          "schema": {
+            "type": [
+              "string",
+              "integer"
+            ]
+          }
+        },
+        {
+          "name": "message",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "severity",
+          "schema": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        {
+          "name": "suppress_until",
+          "schema": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "properties": {
+            "eventids": {
+              "items": {
+                "pattern": "^[0-9]+$",
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "eventids"
+          ],
+          "type": "object"
+        }
+      },
+      "x-params-list": true
+    },
+    {
+      "name": "event.get",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "eventids",
+          "schema": {
+            "items": {
+              "type": [
+                "string",
+                "integer"
+              ]
+            },
+            "type": [
+              "string",
+              "integer",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "groupids",
+          "schema": {
+            "items": {
+              "type": [
+                "string",
+                "integer"
+              ]
+            },
+            "type": [
+              "string",
+              "integer",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "hostids",
+          "schema": {
+            "items": {
+              "type": [
+                "string",
+                "integer"
+              ]
+            },
+            "type": [
+              "string",
+              "integer",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "objectids",
+          "schema": {
+            "items": {
+              "type": [
+                "string",
+                "integer"
+              ]
+            },
+            "type": [
+              "string",
+              "integer",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "source",
+          "schema": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        {
+          "name": "object",
+          "schema": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        {
+          "name": "acknowledged",
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "action",
+          "schema": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        {
+          "name": "action_userids",
+          "schema": {
+            "items": {
+              "type": [
+                "string",
+                "integer"
+              ]
+            },
+            "type": [
+              "string",
+              "integer",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "suppressed",
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "symptom",
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "severities",
+          "schema": {
+            "items": {
+              "type": [
+                "integer",
+                "string"
+              ]
+            },
+            "type": [
+              "integer",
+              "string",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "trigger_severities",
+          "schema": {
+            "items": {
+              "type": [
+                "integer",
+                "string"
+              ]
+            },
+            "type": [
+              "integer",
+              "string",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "evaltype",
+          "schema": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        {
+          "name": "tags",
+          "schema": {
+            "type": "array"
+          }
+        },
+        {
+          "name": "eventid_from",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "eventid_till",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "time_from",
+          "schema": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        {
+          "name": "time_till",
+          "schema": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        {
+          "name": "problem_time_from",
+          "schema": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        {
+          "name": "problem_time_till",
+          "schema": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        {
+          "name": "value",
+          "schema": {
+            "items": {
+              "type": [
+                "integer",
+                "string"
+              ]
+            },
+            "type": [
+              "integer",
+              "string",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "selectAcknowledges",
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "string",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "selectAlerts",
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "string",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "selectHosts",
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "string",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "selectRelatedObject",
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "string",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "selectSuppressionData",
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "string",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "selectTags",
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "string",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "filter",
+          "schema": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "sortfield",
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "string",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "groupBy",
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "string",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "countOutput",
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "editable",
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "excludeSearch",
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "limit",
+          "schema": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        {
+          "name": "output",
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "string",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "preservekeys",
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "search",
+          "schema": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "searchByAny",
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "searchWildcardsEnabled",
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "sortorder",
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "string",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "startSearch",
+          "schema": {
+            "type": "boolean"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "items": {
+            "properties": {
+              "acknowledged": {
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              },
+              "acknowledges": {},
+              "alerts": {},
+              "c_eventid": {
+                "pattern": "^[0-9]+$",
+                "type": "string"
+              },
+              "cause_eventid": {
+                "pattern": "^[0-9]+$",
+                "type": "string"
+              },
+              "clock": {
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              },
+              "correlationid": {
+                "pattern": "^[0-9]+$",
+                "type": "string"
+              },
+              "eventid": {
+                "pattern": "^[0-9]+$",
+                "type": "string"
+              },
+              "hosts": {},
+              "name": {
+                "type": "string"
+              },
+              "ns": {
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              },
+              "object": {
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              },
+              "objectid": {
+                "pattern": "^[0-9]+$",
+                "type": "string"
+              },
+              "opdata": {
+                "type": "string"
+              },
+              "r_eventid": {
+                "pattern": "^[0-9]+$",
+                "type": "string"
+              },
+              "relatedObject": {},
+              "severity": {
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              },
+              "source": {
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              },
+              "suppressed": {
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              },
+              "suppression_data": {},
+              "tags": {},
+              "urls": {
+                "type": "array"
+              },
+              "userid": {
+                "pattern": "^[0-9]+$",
+                "type": "string"
+              },
+              "value": {
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "type": [
+            "array",
+            "string"
+          ]
+        }
+      },
+      "x-read-only": true
+    },
+    {
+      "name": "history.get",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "history",
+          "schema": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        {
+          "name": "hostids",
+          "schema": {
+            "items": {
+              "type": [
+                "string",
+                "integer"
+              ]
+            },
+            "type": [
+              "string",
+              "integer",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "itemids",
+          "schema": {
+            "items": {
+              "type": [
+                "string",
+                "integer"
+              ]
+            },
+            "type": [
+              "string",
+              "integer",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "maxValueSize",
+          "schema": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        {
+          "name": "time_from",
+          "schema": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        {
+          "name": "time_till",
+          "schema": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        {
+          "name": "sortfield",
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "string",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "search",
+          "schema": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "countOutput",
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "editable",
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "excludeSearch",
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "filter",
+          "schema": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "limit",
+          "schema": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        {
+          "name": "output",
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "string",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "searchByAny",
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "searchWildcardsEnabled",
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "sortorder",
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "string",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "startSearch",
+          "schema": {
+            "type": "boolean"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "items": {
+            "properties": {
+              "clock": {
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              },
+              "itemid": {
+                "pattern": "^[0-9]+$",
+                "type": "string"
+              },
+              "logeventid": {
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              },
+              "ns": {
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              },
+              "severity": {
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              },
+              "source": {
+                "type": "string"
+              },
+              "timestamp": {
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              },
+              "value": {
+                "pattern": "^-?[0-9]+(\\.[0-9]+)?([eE][-+]?[0-9]+)?$",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "type": [
+            "array",
+            "string"
+          ]
+        }
+      },
+      "x-read-only": true
+    },
+    {
+      "name": "host.get",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "groupids",
+          "schema": {
+            "items": {
+              "type": [
+                "string",
+                "integer"
+              ]
+            },
+            "type": [
+              "string",
+              "integer",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "dserviceids",
+          "schema": {
+            "items": {
+              "type": [
+                "string",
+                "integer"
+              ]
+            },
+            "type": [
+              "string",
+              "integer",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "graphids",
+          "schema": {
+            "items": {
+              "type": [
+                "string",
+                "integer"
+              ]
+            },
+            "type": [
+              "string",
+              "integer",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "hostids",
+          "schema": {
+            "items": {
+              "type": [
+                "string",
+                "integer"
+              ]
+            },
+            "type": [
+              "string",
+              "integer",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "httptestids",
+          "schema": {
+            "items": {
+              "type": [
+                "string",
+                "integer"
+              ]
+            },
+            "type": [
+              "string",
+              "integer",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "interfaceids",
+          "schema": {
+            "items": {
+              "type": [
+                "string",
+                "integer"
+              ]
+            },
+            "type": [
+              "string",
+              "integer",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "itemids",
+          "schema": {
+            "items": {
+              "type": [
+                "string",
+                "integer"
+              ]
+            },
+            "type": [
+              "string",
+              "integer",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "maintenanceids",
+          "schema": {
+            "items": {
+              "type": [
+                "string",
+                "integer"
+              ]
+            },
+            "type": [
+              "string",
+              "integer",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "monitored_hosts",
+          "schema": {}
+        },
+        {
+          "name": "proxyids",
+          "schema": {
+            "items": {
+              "type": [
+                "string",
+                "integer"
+              ]
+            },
+            "type": [
+              "string",
+              "integer",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "proxy_groupids",
+          "schema": {
+            "items": {
+              "type": [
+                "string",
+                "integer"
+              ]
+            },
+            "type": [
+              "string",
+              "integer",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "templated_hosts",
+          "schema": {}
+        },
+        {
+          "name": "templateids",
+          "schema": {
+            "items": {
+              "type": [
+                "string",
+                "integer"
+              ]
+            },
+            "type": [
+              "string",
+              "integer",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "triggerids",
+          "schema": {
+            "items": {
+              "type": [
+                "string",
+                "integer"
+              ]
+            },
+            "type": [
+              "string",
+              "integer",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "with_items",
+          "schema": {}
+        },
+        {
+          "name": "with_item_prototypes",
+          "schema": {}
+        },
+        {
+          "name": "with_simple_graph_item_prototypes",
+          "schema": {}
+        },
+        {
+          "name": "with_graphs",
+          "schema": {}
+        },
+        {
+          "name": "with_graph_prototypes",
+          "schema": {}
+        },
+        {
+          "name": "with_httptests",
+          "schema": {}
+        },
+        {
+          "name": "with_monitored_httptests",
+          "schema": {}
+        },
+        {
+          "name": "with_monitored_items",
+          "schema": {}
+        },
+        {
+          "name": "with_monitored_triggers",
+          "schema": {}
+        },
+        {
+          "name": "with_simple_graph_items",
+          "schema": {}
+        },
+        {
+          "name": "with_triggers",
+          "schema": {}
+        },
+        {
+          "name": "withProblemsSuppressed",
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "evaltype",
+          "schema": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        {
+          "name": "severities",
+          "schema": {
+            "items": {
+              "type": [
+                "integer",
+                "string"
+              ]
+            },
+            "type": [
+              "integer",
+              "string",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "tags",
+          "schema": {
+            "items": {
+              "type": "object"
+            },
+            "type": [
+              "object",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "inheritedTags",
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "selectDiscoveryData",
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "string",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "selectDiscoveryRule",
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "string",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "selectDiscoveryRules",
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "string",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "selectGraphs",
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "string",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "selectHostGroups",
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "string",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "selectHttpTests",
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "string",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "selectInterfaces",
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "string",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "selectInventory",
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "string",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "selectItems",
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "string",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "selectMacros",
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "string",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "selectParentTemplates",
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "string",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "selectDashboards",
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "string",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "selectTags",
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "string",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "selectInheritedTags",
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "string",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "selectTriggers",
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "string",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "selectValueMaps",
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "string",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "filter",
+          "schema": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "limitSelects",
+          "schema": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        {
+          "name": "search",
+          "schema": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "searchInventory",
+          "schema": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "sortfield",
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "string",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "countOutput",
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "editable",
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "excludeSearch",
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "limit",
+          "schema": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        {
+          "name": "output",
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "string",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "preservekeys",
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "searchByAny",
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "searchWildcardsEnabled",
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "sortorder",
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "string",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "startSearch",
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "selectDiscoveries",
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "string",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "selectHostDiscovery",
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "string",
+              "array"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "items": {
+            "properties": {
+              "active_available": {
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              },
+              "assigned_proxyid": {
+                "pattern": "^[0-9]+$",
+                "type": "string"
+              },
+              "dashboards": {},
+              "description": {
+                "type": "string"
+              },
+              "discoveries": {},
+              "discoveryData": {},
+              "discoveryRule": {},
+              "discoveryRules": {},
+              "flags": {
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              },
+              "graphs": {},
+              "host": {
+                "type": "string"
+              },
+              "hostDiscovery": {},
+              "hostgroups": {},
+              "hostid": {
+                "pattern": "^[0-9]+$",
+                "type": "string"
+              },
+              "httpTests": {},
+              "inheritedTags": {},
+              "interfaces": {},
+              "inventory": {},
+              "inventory_mode": {
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              },
+              "ipmi_authtype": {
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              },
+              "ipmi_password": {
+                "type": "string"
+              },
+              "ipmi_privilege": {
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              },
+              "ipmi_username": {
+                "type": "string"
+              },
+              "items": {},
+              "macros": {},
+              "maintenance_from": {
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              },
+              "maintenance_status": {
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              },
+              "maintenance_type": {
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              },
+              "maintenanceid": {
+                "pattern": "^[0-9]+$",
+                "type": "string"
+              },
+              "monitored_by": {
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "parentTemplates": {},
+              "proxy_groupid": {
+                "pattern": "^[0-9]+$",
+                "type": "string"
+              },
+              "proxyid": {
+                "pattern": "^[0-9]+$",
+                "type": "string"
+              },
+              "status": {
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              },
+              "tags": {},
+              "tls_accept": {
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              },
+              "tls_connect": {
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              },
+              "tls_issuer": {
+                "type": "string"
+              },
+              "tls_psk": {
+                "type": "string"
+              },
+              "tls_psk_identity": {
+                "type": "string"
+              },
+              "tls_subject": {
+                "type": "string"
+              },
+              "triggers": {},
+              "valuemaps": {}
+            },
+            "type": "object"
+          },
+          "type": [
+            "array",
+            "string"
+          ]
+        }
+      },
+      "x-read-only": true
+    },
+    {
+      "name": "host.update",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "hostid",
+          "required": true,
+          "schema": {
+            "type": [
+              "string",
+              "integer"
+            ]
+          }
+        },
+        {
+          "name": "host",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "description",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "inventory_mode",
+          "schema": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        {
+          "name": "ipmi_authtype",
+          "schema": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        {
+          "name": "ipmi_password",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "ipmi_privilege",
+          "schema": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        {
+          "name": "ipmi_username",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "name",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "monitored_by",
+          "schema": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        {
+          "name": "proxyid",
+          "schema": {
+            "type": [
+              "string",
+              "integer"
+            ]
+          }
+        },
+        {
+          "name": "proxy_groupid",
+          "schema": {
+            "type": [
+              "string",
+              "integer"
+            ]
+          }
+        },
+        {
+          "name": "status",
+          "schema": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        {
+          "name": "tls_connect",
+          "schema": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        {
+          "name": "tls_accept",
+          "schema": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        {
+          "name": "tls_issuer",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "tls_subject",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "tls_psk_identity",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "tls_psk",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "groups",
+          "schema": {
+            "additionalProperties": false,
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "groupid": {
+                  "type": [
+                    "string",
+                    "integer"
+                  ]
+                }
+              },
+              "required": [
+                "groupid"
+              ],
+              "type": "object"
+            },
+            "properties": {
+              "groupid": {
+                "type": [
+                  "string",
+                  "integer"
+                ]
+              }
+            },
+            "required": [
+              "groupid"
+            ],
+            "type": [
+              "object",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "interfaces",
+          "schema": {
+            "items": {
+              "type": "object"
+            },
+            "type": [
+              "object",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "tags",
+          "schema": {
+            "items": {
+              "properties": {
+                "automatic": {
+                  "type": [
+                    "integer",
+                    "string"
+                  ]
+                },
+                "tag": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "tag"
+              ],
+              "type": "object"
+            },
+            "properties": {
+              "automatic": {
+                "type": [
+                  "integer",
+                  "string"
+                ]
+              },
+              "tag": {
+                "type": "string"
+              },
+              "value": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "tag"
+            ],
+            "type": [
+              "object",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "inventory",
+          "schema": {
+            "properties": {
+              "alias": {
+                "type": "string"
+              },
+              "asset_tag": {
+                "type": "string"
+              },
+              "chassis": {
+                "type": "string"
+              },
+              "contact": {
+                "type": "string"
+              },
+              "contract_number": {
+                "type": "string"
+              },
+              "date_hw_decomm": {
+                "type": "string"
+              },
+              "date_hw_expiry": {
+                "type": "string"
+              },
+              "date_hw_install": {
+                "type": "string"
+              },
+              "date_hw_purchase": {
+                "type": "string"
+              },
+              "deployment_status": {
+                "type": "string"
+              },
+              "hardware": {
+                "type": "string"
+              },
+              "hardware_full": {
+                "type": "string"
+              },
+              "host_netmask": {
+                "type": "string"
+              },
+              "host_networks": {
+                "type": "string"
+              },
+              "host_router": {
+                "type": "string"
+              },
+              "hw_arch": {
+                "type": "string"
+              },
+              "installer_name": {
+                "type": "string"
+              },
+              "location": {
+                "type": "string"
+              },
+              "location_lat": {
+                "type": "string"
+              },
+              "location_lon": {
+                "type": "string"
+              },
+              "macaddress_a": {
+                "type": "string"
+              },
+              "macaddress_b": {
+                "type": "string"
+              },
+              "model": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "notes": {
+                "type": "string"
+              },
+              "oob_ip": {
+                "type": "string"
+              },
+              "oob_netmask": {
+                "type": "string"
+              },
+              "oob_router": {
+                "type": "string"
+              },
+              "os": {
+                "type": "string"
+              },
+              "os_full": {
+                "type": "string"
+              },
+              "os_short": {
+                "type": "string"
+              },
+              "poc_1_cell": {
+                "type": "string"
+              },
+              "poc_1_email": {
+                "type": "string"
+              },
+              "poc_1_name": {
+                "type": "string"
+              },
+              "poc_1_notes": {
+                "type": "string"
+              },
+              "poc_1_phone_a": {
+                "type": "string"
+              },
+              "poc_1_phone_b": {
+                "type": "string"
+              },
+              "poc_1_screen": {
+                "type": "string"
+              },
+              "poc_2_cell": {
+                "type": "string"
+              },
+              "poc_2_email": {
+                "type": "string"
+              },
+              "poc_2_name": {
+                "type": "string"
+              },
+              "poc_2_notes": {
+                "type": "string"
+              },
+              "poc_2_phone_a": {
+                "type": "string"
+              },
+              "poc_2_phone_b": {
+                "type": "string"
+              },
+              "poc_2_screen": {
+                "type": "string"
+              },
+              "serialno_a": {
+                "type": "string"
+              },
+              "serialno_b": {
+                "type": "string"
+              },
+              "site_address_a": {
+                "type": "string"
+              },
+              "site_address_b": {
+                "type": "string"
+              },
+              "site_address_c": {
+                "type": "string"
+              },
+              "site_city": {
+                "type": "string"
+              },
+              "site_country": {
+                "type": "string"
+              },
+              "site_notes": {
+                "type": "string"
+              },
+              "site_rack": {
+                "type": "string"
+              },
+              "site_state": {
+                "type": "string"
+              },
+              "site_zip": {
+                "type": "string"
+              },
+              "software": {
+                "type": "string"
+              },
+              "software_app_a": {
+                "type": "string"
+              },
+              "software_app_b": {
+                "type": "string"
+              },
+              "software_app_c": {
+                "type": "string"
+              },
+              "software_app_d": {
+                "type": "string"
+              },
+              "software_app_e": {
+                "type": "string"
+              },
+              "software_full": {
+                "type": "string"
+              },
+              "tag": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              },
+              "type_full": {
+                "type": "string"
+              },
+              "url_a": {
+                "type": "string"
+              },
+              "url_b": {
+                "type": "string"
+              },
+              "url_c": {
+                "type": "string"
+              },
+              "vendor": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        },
+        {
+          "name": "macros",
+          "schema": {
+            "items": {
+              "type": "object"
+            },
+            "type": [
+              "object",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "templates",
+          "schema": {
+            "additionalProperties": false,
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "templateid": {
+                  "type": [
+                    "string",
+                    "integer"
+                  ]
+                }
+              },
+              "required": [
+                "templateid"
+              ],
+              "type": "object"
+            },
+            "properties": {
+              "templateid": {
+                "type": [
+                  "string",
+                  "integer"
+                ]
+              }
+            },
+            "required": [
+              "templateid"
+            ],
+            "type": [
+              "object",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "templates_clear",
+          "schema": {
+            "additionalProperties": false,
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "templateid": {
+                  "type": [
+                    "string",
+                    "integer"
+                  ]
+                }
+              },
+              "required": [
+                "templateid"
+              ],
+              "type": "object"
+            },
+            "properties": {
+              "templateid": {
+                "type": [
+                  "string",
+                  "integer"
+                ]
+              }
+            },
+            "required": [
+              "templateid"
+            ],
+            "type": [
+              "object",
+              "array"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "properties": {
+            "hostids": {
+              "items": {
+                "pattern": "^[0-9]+$",
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "hostids"
+          ],
+          "type": "object"
+        }
+      },
+      "x-params-list": true
+    },
+    {
+      "name": "item.get",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "itemids",
+          "schema": {
+            "items": {
+              "type": [
+                "string",
+                "integer"
+              ]
+            },
+            "type": [
+              "string",
+              "integer",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "groupids",
+          "schema": {
+            "items": {
+              "type": [
+                "string",
+                "integer"
+              ]
+            },
+            "type": [
+              "string",
+              "integer",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "templateids",
+          "schema": {
+            "items": {
+              "type": [
+                "string",
+                "integer"
+              ]
+            },
+            "type": [
+              "string",
+              "integer",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "hostids",
+          "schema": {
+            "items": {
+              "type": [
+                "string",
+                "integer"
+              ]
+            },
+            "type": [
+              "string",
+              "integer",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "proxyids",
+          "schema": {
+            "items": {
+              "type": [
+                "string",
+                "integer"
+              ]
+            },
+            "type": [
+              "string",
+              "integer",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "interfaceids",
+          "schema": {
+            "items": {
+              "type": [
+                "string",
+                "integer"
+              ]
+            },
+            "type": [
+              "string",
+              "integer",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "graphids",
+          "schema": {
+            "items": {
+              "type": [
+                "string",
+                "integer"
+              ]
+            },
+            "type": [
+              "string",
+              "integer",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "triggerids",
+          "schema": {
+            "items": {
+              "type": [
+                "string",
+                "integer"
+              ]
+            },
+            "type": [
+              "string",
+              "integer",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "webitems",
+          "schema": {}
+        },
+        {
+          "name": "inherited",
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "inheritedTags",
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "templated",
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "monitored",
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "group",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "host",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "evaltype",
+          "schema": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        {
+          "name": "tags",
+          "schema": {
+            "type": "array"
+          }
+        },
+        {
+          "name": "with_triggers",
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "selectHosts",
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "string",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "selectInterfaces",
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "string",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "selectTriggers",
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "string",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "selectGraphs",
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "string",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "selectDiscoveryData",
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "string",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "selectDiscoveryRule",
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "string",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "selectInheritedTags",
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "string",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "selectPreprocessing",
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "string",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "selectTags",
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "string",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "selectValueMap",
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "string",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "filter",
+          "schema": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "limitSelects",
+          "schema": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        {
+          "name": "sortfield",
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "string",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "countOutput",
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "editable",
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "excludeSearch",
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "limit",
+          "schema": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        {
+          "name": "output",
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "string",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "preservekeys",
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "search",
+          "schema": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "searchByAny",
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "searchWildcardsEnabled",
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "sortorder",
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "string",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "startSearch",
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "selectItemDiscovery",
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "string",
+              "array"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "items": {
+            "properties": {
+              "aggregated_columns": {
+                "type": "array"
+              },
+              "alias": {
+                "type": "string"
+              },
+              "allow_traps": {
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              },
+              "attribute_key": {
+                "type": "string"
+              },
+              "authtype": {
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              },
+              "column": {
+                "type": "string"
+              },
+              "columns": {
+                "type": "array"
+              },
+              "conditions": {
+                "type": "array"
+              },
+              "delay": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "discoveryData": {},
+              "discoveryRule": {},
+              "error": {
+                "type": "string"
+              },
+              "eval_formula": {
+                "type": "string"
+              },
+              "evaltype": {
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              },
+              "filter": {
+                "type": "object"
+              },
+              "flags": {
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              },
+              "follow_redirects": {
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              },
+              "formula": {
+                "type": "string"
+              },
+              "formulaid": {
+                "type": "string"
+              },
+              "function": {
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              },
+              "granularity": {
+                "type": "string"
+              },
+              "graphs": {},
+              "headers": {
+                "type": "array"
+              },
+              "history": {
+                "type": "string"
+              },
+              "hostid": {
+                "pattern": "^[0-9]+$",
+                "type": "string"
+              },
+              "hosts": {},
+              "http_proxy": {
+                "type": "string"
+              },
+              "inheritedTags": {},
+              "interfaceid": {
+                "pattern": "^[0-9]+$",
+                "type": "string"
+              },
+              "interfaces": {},
+              "inventory_link": {
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              },
+              "ipmi_sensor": {
+                "type": "string"
+              },
+              "itemDiscovery": {},
+              "itemid": {
+                "pattern": "^[0-9]+$",
+                "type": "string"
+              },
+              "jmx_endpoint": {
+                "type": "string"
+              },
+              "key_": {
+                "type": "string"
+              },
+              "lastclock": {
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              },
+              "lastns": {
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              },
+              "lastvalue": {
+                "type": "string"
+              },
+              "logtimefmt": {
+                "type": "string"
+              },
+              "lookback_limit": {
+                "type": "string"
+              },
+              "master_itemid": {
+                "pattern": "^[0-9]+$",
+                "type": "string"
+              },
+              "metric_point_type": {
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "name_resolved": {
+                "type": "string"
+              },
+              "operator": {
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              },
+              "output_format": {
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              },
+              "parameters": {
+                "type": "array"
+              },
+              "params": {
+                "type": "string"
+              },
+              "password": {
+                "type": "string"
+              },
+              "post_type": {
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              },
+              "posts": {
+                "type": "string"
+              },
+              "preprocessing": {},
+              "prevvalue": {
+                "type": "string"
+              },
+              "privatekey": {
+                "type": "string"
+              },
+              "publickey": {
+                "type": "string"
+              },
+              "query": {
+                "type": "object"
+              },
+              "query_fields": {
+                "type": "array"
+              },
+              "request_method": {
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              },
+              "retrieve_mode": {
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              },
+              "signal_type": {
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              },
+              "snmp_oid": {
+                "type": "string"
+              },
+              "ssl_cert_file": {
+                "type": "string"
+              },
+              "ssl_key_file": {
+                "type": "string"
+              },
+              "ssl_key_password": {
+                "type": "string"
+              },
+              "state": {
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              },
+              "status": {
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              },
+              "status_codes": {
+                "type": "string"
+              },
+              "templateid": {
+                "pattern": "^[0-9]+$",
+                "type": "string"
+              },
+              "time_shift": {
+                "type": "string"
+              },
+              "timeout": {
+                "type": "string"
+              },
+              "trapper_hosts": {
+                "type": "string"
+              },
+              "trends": {
+                "type": "string"
+              },
+              "triggers": {},
+              "type": {
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              },
+              "units": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              },
+              "username": {
+                "type": "string"
+              },
+              "uuid": {
+                "type": "string"
+              },
+              "value": {
+                "type": "string"
+              },
+              "value_type": {
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              },
+              "valuemap": {},
+              "valuemapid": {
+                "pattern": "^[0-9]+$",
+                "type": "string"
+              },
+              "verify_host": {
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              },
+              "verify_peer": {
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "type": [
+            "array",
+            "string"
+          ]
+        }
+      },
+      "x-read-only": true
+    },
+    {
+      "name": "maintenance.create",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "name",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "active_since",
+          "required": true,
+          "schema": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        {
+          "name": "active_till",
+          "required": true,
+          "schema": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        {
+          "name": "description",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "maintenance_type",
+          "schema": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        {
+          "name": "tags_evaltype",
+          "schema": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        {
+          "name": "groups",
+          "schema": {
+            "additionalProperties": false,
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "groupid": {
+                  "type": [
+                    "string",
+                    "integer"
+                  ]
+                }
+              },
+              "required": [
+                "groupid"
+              ],
+              "type": "object"
+            },
+            "properties": {
+              "groupid": {
+                "type": [
+                  "string",
+                  "integer"
+                ]
+              }
+            },
+            "required": [
+              "groupid"
+            ],
+            "type": [
+              "object",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "hosts",
+          "schema": {
+            "additionalProperties": false,
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "hostid": {
+                  "type": [
+                    "string",
+                    "integer"
+                  ]
+                }
+              },
+              "required": [
+                "hostid"
+              ],
+              "type": "object"
+            },
+            "properties": {
+              "hostid": {
+                "type": [
+                  "string",
+                  "integer"
+                ]
+              }
+            },
+            "required": [
+              "hostid"
+            ],
+            "type": [
+              "object",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "triggers",
+          "schema": {
+            "additionalProperties": false,
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "triggerid": {
+                  "type": [
+                    "string",
+                    "integer"
+                  ]
+                }
+              },
+              "required": [
+                "triggerid"
+              ],
+              "type": "object"
+            },
+            "properties": {
+              "triggerid": {
+                "type": [
+                  "string",
+                  "integer"
+                ]
+              }
+            },
+            "required": [
+              "triggerid"
+            ],
+            "type": [
+              "object",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "event_names",
+          "schema": {
+            "items": {
+              "properties": {
+                "operator": {
+                  "type": [
+                    "integer",
+                    "string"
+                  ]
+                },
+                "value": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "value"
+              ],
+              "type": "object"
+            },
+            "properties": {
+              "operator": {
+                "type": [
+                  "integer",
+                  "string"
+                ]
+              },
+              "value": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "value"
+            ],
+            "type": [
+              "object",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "tags",
+          "schema": {
+            "items": {
+              "properties": {
+                "operator": {
+                  "type": [
+                    "integer",
+                    "string"
+                  ]
+                },
+                "tag": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "tag"
+              ],
+              "type": "object"
+            },
+            "properties": {
+              "operator": {
+                "type": [
+                  "integer",
+                  "string"
+                ]
+              },
+              "tag": {
+                "type": "string"
+              },
+              "value": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "tag"
+            ],
+            "type": [
+              "object",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "timeperiods",
+          "required": true,
+          "schema": {
+            "items": {
+              "properties": {
+                "day": {
+                  "type": [
+                    "integer",
+                    "string"
+                  ]
+                },
+                "dayofweek": {
+                  "type": [
+                    "integer",
+                    "string"
+                  ]
+                },
+                "every": {
+                  "type": [
+                    "integer",
+                    "string"
+                  ]
+                },
+                "month": {
+                  "type": [
+                    "integer",
+                    "string"
+                  ]
+                },
+                "period": {
+                  "type": [
+                    "integer",
+                    "string"
+                  ]
+                },
+                "start_date": {
+                  "type": [
+                    "integer",
+                    "string"
+                  ]
+                },
+                "start_time": {
+                  "type": [
+                    "integer",
+                    "string"
+                  ]
+                },
+                "timeperiod_type": {
+                  "type": [
+                    "integer",
+                    "string"
+                  ]
+                }
+              },
+              "type": "object"
+            },
+            "properties": {
+              "day": {
+                "type": [
+                  "integer",
+                  "string"
+                ]
+              },
+              "dayofweek": {
+                "type": [
+                  "integer",
+                  "string"
+                ]
+              },
+              "every": {
+                "type": [
+                  "integer",
+                  "string"
+                ]
+              },
+              "month": {
+                "type": [
+                  "integer",
+                  "string"
+                ]
+              },
+              "period": {
+                "type": [
+                  "integer",
+                  "string"
+                ]
+              },
+              "start_date": {
+                "type": [
+                  "integer",
+                  "string"
+                ]
+              },
+              "start_time": {
+                "type": [
+                  "integer",
+                  "string"
+                ]
+              },
+              "timeperiod_type": {
+                "type": [
+                  "integer",
+                  "string"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "array"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "properties": {
+            "maintenanceids": {
+              "items": {
+                "pattern": "^[0-9]+$",
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "maintenanceids"
+          ],
+          "type": "object"
+        }
+      },
+      "x-params-list": true
+    },
+    {
+      "name": "maintenance.delete",
+      "params": [
+        {
+          "name": "maintenanceIds",
+          "required": true,
+          "schema": {
+            "items": {
+              "type": [
+                "string",
+                "integer"
+              ]
+            },
+            "type": "array"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "properties": {
+            "maintenanceids": {
+              "items": {
+                "pattern": "^[0-9]+$",
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "maintenanceids"
+          ],
+          "type": "object"
+        }
+      },
+      "x-params-value": true
+    },
+    {
+      "name": "maintenance.get",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "groupids",
+          "schema": {
+            "items": {
+              "type": [
+                "string",
+                "integer"
+              ]
+            },
+            "type": [
+              "string",
+              "integer",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "hostids",
+          "schema": {
+            "items": {
+              "type": [
+                "string",
+                "integer"
+              ]
+            },
+            "type": [
+              "string",
+              "integer",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "triggerids",
+          "schema": {
+            "items": {
+              "type": [
+                "string",
+                "integer"
+              ]
+            },
+            "type": [
+              "string",
+              "integer",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "maintenanceids",
+          "schema": {
+            "items": {
+              "type": [
+                "string",
+                "integer"
+              ]
+            },
+            "type": [
+              "string",
+              "integer",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "selectHostGroups",
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "string",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "selectHosts",
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "string",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "selectTriggers",
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "string",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "selectEventNames",
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "string",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "selectTags",
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "string",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "selectTimeperiods",
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "string",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "sortfield",
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "string",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "countOutput",
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "editable",
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "excludeSearch",
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "filter",
+          "schema": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "limit",
+          "schema": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        {
+          "name": "output",
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "string",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "preservekeys",
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "search",
+          "schema": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "searchByAny",
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "searchWildcardsEnabled",
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "sortorder",
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "string",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "startSearch",
+          "schema": {
+            "type": "boolean"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "items": {
+            "properties": {
+              "active_since": {
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              },
+              "active_till": {
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "hostgroups": {},
+              "hosts": {},
+              "maintenance_type": {
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              },
+              "maintenanceid": {
+                "pattern": "^[0-9]+$",
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "tags": {},
+              "tags_evaltype": {
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              },
+              "timeperiods": {},
+              "triggers": {}
+            },
+            "type": "object"
+          },
+          "type": [
+            "array",
+            "string"
+          ]
+        }
+      },
+      "x-read-only": true
+    },
+    {
+      "name": "maintenance.update",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "maintenanceid",
+          "required": true,
+          "schema": {
+            "type": [
+              "string",
+              "integer"
+            ]
+          }
+        },
+        {
+          "name": "name",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "active_since",
+          "schema": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        {
+          "name": "active_till",
+          "schema": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        {
+          "name": "description",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "maintenance_type",
+          "schema": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        {
+          "name": "tags_evaltype",
+          "schema": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        {
+          "name": "groups",
+          "schema": {
+            "additionalProperties": false,
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "groupid": {
+                  "type": [
+                    "string",
+                    "integer"
+                  ]
+                }
+              },
+              "required": [
+                "groupid"
+              ],
+              "type": "object"
+            },
+            "properties": {
+              "groupid": {
+                "type": [
+                  "string",
+                  "integer"
+                ]
+              }
+            },
+            "required": [
+              "groupid"
+            ],
+            "type": [
+              "object",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "hosts",
+          "schema": {
+            "additionalProperties": false,
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "hostid": {
+                  "type": [
+                    "string",
+                    "integer"
+                  ]
+                }
+              },
+              "required": [
+                "hostid"
+              ],
+              "type": "object"
+            },
+            "properties": {
+              "hostid": {
+                "type": [
+                  "string",
+                  "integer"
+                ]
+              }
+            },
+            "required": [
+              "hostid"
+            ],
+            "type": [
+              "object",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "triggers",
+          "schema": {
+            "additionalProperties": false,
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "triggerid": {
+                  "type": [
+                    "string",
+                    "integer"
+                  ]
+                }
+              },
+              "required": [
+                "triggerid"
+              ],
+              "type": "object"
+            },
+            "properties": {
+              "triggerid": {
+                "type": [
+                  "string",
+                  "integer"
+                ]
+              }
+            },
+            "required": [
+              "triggerid"
+            ],
+            "type": [
+              "object",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "event_names",
+          "schema": {
+            "items": {
+              "type": "object"
+            },
+            "type": [
+              "object",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "tags",
+          "schema": {
+            "items": {
+              "properties": {
+                "operator": {
+                  "type": [
+                    "integer",
+                    "string"
+                  ]
+                },
+                "tag": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "tag"
+              ],
+              "type": "object"
+            },
+            "properties": {
+              "operator": {
+                "type": [
+                  "integer",
+                  "string"
+                ]
+              },
+              "tag": {
+                "type": "string"
+              },
+              "value": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "tag"
+            ],
+            "type": [
+              "object",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "timeperiods",
+          "schema": {
+            "items": {
+              "properties": {
+                "day": {
+                  "type": [
+                    "integer",
+                    "string"
+                  ]
+                },
+                "dayofweek": {
+                  "type": [
+                    "integer",
+                    "string"
+                  ]
+                },
+                "every": {
+                  "type": [
+                    "integer",
+                    "string"
+                  ]
+                },
+                "month": {
+                  "type": [
+                    "integer",
+                    "string"
+                  ]
+                },
+                "period": {
+                  "type": [
+                    "integer",
+                    "string"
+                  ]
+                },
+                "start_date": {
+                  "type": [
+                    "integer",
+                    "string"
+                  ]
+                },
+                "start_time": {
+                  "type": [
+                    "integer",
+                    "string"
+                  ]
+                },
+                "timeperiod_type": {
+                  "type": [
+                    "integer",
+                    "string"
+                  ]
+                }
+              },
+              "type": "object"
+            },
+            "properties": {
+              "day": {
+                "type": [
+                  "integer",
+                  "string"
+                ]
+              },
+              "dayofweek": {
+                "type": [
+                  "integer",
+                  "string"
+                ]
+              },
+              "every": {
+                "type": [
+                  "integer",
+                  "string"
+                ]
+              },
+              "month": {
+                "type": [
+                  "integer",
+                  "string"
+                ]
+              },
+              "period": {
+                "type": [
+                  "integer",
+                  "string"
+                ]
+              },
+              "start_date": {
+                "type": [
+                  "integer",
+                  "string"
+                ]
+              },
+              "start_time": {
+                "type": [
+                  "integer",
+                  "string"
+                ]
+              },
+              "timeperiod_type": {
+                "type": [
+                  "integer",
+                  "string"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "array"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "properties": {
+            "maintenanceids": {
+              "items": {
+                "pattern": "^[0-9]+$",
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "maintenanceids"
+          ],
+          "type": "object"
+        }
+      },
+      "x-params-list": true
+    },
+    {
+      "name": "problem.get",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "eventids",
+          "schema": {
+            "items": {
+              "type": [
+                "string",
+                "integer"
+              ]
+            },
+            "type": [
+              "string",
+              "integer",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "groupids",
+          "schema": {
+            "items": {
+              "type": [
+                "string",
+                "integer"
+              ]
+            },
+            "type": [
+              "string",
+              "integer",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "hostids",
+          "schema": {
+            "items": {
+              "type": [
+                "string",
+                "integer"
+              ]
+            },
+            "type": [
+              "string",
+              "integer",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "objectids",
+          "schema": {
+            "items": {
+              "type": [
+                "string",
+                "integer"
+              ]
+            },
+            "type": [
+              "string",
+              "integer",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "source",
+          "schema": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        {
+          "name": "object",
+          "schema": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        {
+          "name": "acknowledged",
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "action",
+          "schema": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        {
+          "name": "action_userids",
+          "schema": {
+            "items": {
+              "type": [
+                "string",
+                "integer"
+              ]
+            },
+            "type": [
+              "string",
+              "integer",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "suppressed",
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "symptom",
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "severities",
+          "schema": {
+            "items": {
+              "type": [
+                "integer",
+                "string"
+              ]
+            },
+            "type": [
+              "integer",
+              "string",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "evaltype",
+          "schema": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        {
+          "name": "tags",
+          "schema": {
+            "type": "array"
+          }
+        },
+        {
+          "name": "recent",
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "eventid_from",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "eventid_till",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "time_from",
+          "schema": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        {
+          "name": "time_till",
+          "schema": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        {
+          "name": "selectAcknowledges",
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "string",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "selectTags",
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "string",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "selectSuppressionData",
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "string",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "filter",
+          "schema": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "sortfield",
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "string",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "countOutput",
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "editable",
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "excludeSearch",
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "limit",
+          "schema": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        {
+          "name": "output",
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "string",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "preservekeys",
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "search",
+          "schema": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "searchByAny",
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "searchWildcardsEnabled",
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "sortorder",
+          "schema": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "string",
+              "array"
+            ]
+          }
+        },
+        {
+          "name": "startSearch",
+          "schema": {
+            "type": "boolean"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "items": {
+            "properties": {
+              "acknowledged": {
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              },
+              "acknowledges": {},
+              "cause_eventid": {
+                "pattern": "^[0-9]+$",
+                "type": "string"
+              },
+              "clock": {
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              },
+              "correlationid": {
+                "pattern": "^[0-9]+$",
+                "type": "string"
+              },
+              "eventid": {
+                "pattern": "^[0-9]+$",
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "ns": {
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              },
+              "object": {
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              },
+              "objectid": {
+                "pattern": "^[0-9]+$",
+                "type": "string"
+              },
+              "opdata": {
+                "type": "string"
+              },
+              "r_clock": {
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              },
+              "r_eventid": {
+                "pattern": "^[0-9]+$",
+                "type": "string"
+              },
+              "r_ns": {
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              },
+              "severity": {
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              },
+              "source": {
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              },
+              "suppressed": {
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              },
+              "suppression_data": {},
+              "tags": {},
+              "url": {
+                "type": "string"
+              },
+              "urls": {
+                "type": "array"
+              },
+              "userid": {
+                "pattern": "^[0-9]+$",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "type": [
+            "array",
+            "string"
+          ]
+        }
+      },
+      "x-read-only": true
+    },
+    {
+      "name": "trigger.update",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "triggerid",
+          "required": true,
+          "schema": {
+            "type": [
+              "string",
+              "integer"
+            ]
+          }
+        },
+        {
+          "name": "description",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "expression",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "event_name",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "opdata",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "comments",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "priority",
+          "schema": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        {
+          "name": "status",
+          "schema": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        {
+          "name": "type",
+          "schema": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        {
+          "name": "url",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "url_name",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "recovery_mode",
+          "schema": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        {
+          "name": "recovery_expression",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "correlation_mode",
+          "schema": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        {
+          "name": "correlation_tag",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "manual_close",
+          "schema": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        {
+          "name": "uuid",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "dependencies",
+          "schema": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "triggerid": {
+                  "type": [
+                    "string",
+                    "integer"
+                  ]
+                }
+              },
+              "required": [
+                "triggerid"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        {
+          "name": "tags",
+          "schema": {
+            "items": {
+              "properties": {
+                "automatic": {
+                  "type": [
+                    "integer",
+                    "string"
+                  ]
+                },
+                "tag": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "tag"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "properties": {
+            "triggerids": {
+              "items": {
+                "pattern": "^[0-9]+$",
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "triggerids"
+          ],
+          "type": "object"
+        }
+      },
+      "x-params-list": true
+    }
+  ],
+  "openrpc": "1.3.2"
+}

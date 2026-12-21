@@ -48,6 +48,7 @@ describe('huntCompletenessOf', () => {
     'unknown_technique_id',
     'rows_unclassifiable',
     'refs_unavailable',
+    'unlinked_to_report',
     'nothing_searched',
     'input_truncated',
     'catalog_disabled',

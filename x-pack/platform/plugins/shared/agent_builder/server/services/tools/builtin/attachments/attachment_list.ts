@@ -33,7 +33,9 @@ export const createAttachmentListTool = (): InternalBuiltinToolDefinition<
   tags: ['attachment'],
   excludeFromMcp: true,
   handler: async ({ include_deleted: includeDeleted }, { attachments: attachmentManager }) => {
-    const attachments = includeDeleted ? attachmentManager.getAll() : attachmentManager.getActive();
+    const attachments = includeDeleted
+      ? attachmentManager.getAll({ includeParentConversation: true })
+      : attachmentManager.getActive({ includeParentConversation: true });
 
     const attachmentList = attachments.map((attachment) => {
       return {
