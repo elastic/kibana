@@ -9,6 +9,7 @@ import expect from '@kbn/expect';
 import {
   CASE_ATTACHMENT_SAVED_OBJECT,
   CASE_COMMENT_SAVED_OBJECT,
+  INTERNAL_CASE_GET_CASES_BY_ATTACHMENT_URL,
   SECURITY_TIMELINE_ATTACHMENT_TYPE,
 } from '@kbn/cases-plugin/common/constants';
 import { ALERTING_CASES_SAVED_OBJECT_INDEX } from '@kbn/core-saved-objects-server/src/saved_objects_index_pattern';
@@ -18,6 +19,7 @@ import type {
 } from '@kbn/cases-plugin/common/types/api';
 import type { FtrProviderContext } from '../../../../common/ftr_provider_context';
 import { postCaseReq, postCommentUserReq } from '../../../../common/lib/mock';
+import { superUser } from '../../../../common/lib/authentication/users';
 import {
   bulkCreateAttachments,
   createCase,
@@ -105,6 +107,44 @@ export default ({ getService }: FtrProviderContext): void => {
         ) as unknown as { attachmentId: string };
         expect(timeline).to.be.ok();
         expect(timeline.attachmentId).to.eql('timeline-1');
+      });
+    });
+
+    describe('duplicates', () => {
+      const params = [timelinePayload] as unknown as BulkCreateAttachmentsRequestV2;
+
+      it('drops a timeline that is already attached to the case', async () => {
+        const postedCase = await createCase(supertest, postCaseReq);
+        await bulkCreateAttachments({ supertest, caseId: postedCase.id, params });
+
+        const updatedCase = await bulkCreateAttachments({
+          supertest,
+          caseId: postedCase.id,
+          params,
+        });
+
+        expect(updatedCase.comments?.length).to.be(1);
+      });
+
+      it('marks only the cases that already have the timeline in the add to case modal', async () => {
+        const [caseWithTimeline, caseWithoutTimeline] = await Promise.all([
+          createCase(supertest, postCaseReq),
+          createCase(supertest, postCaseReq),
+        ]);
+        await bulkCreateAttachments({ supertest, caseId: caseWithTimeline.id, params });
+
+        const { body } = await supertest
+          .post(INTERNAL_CASE_GET_CASES_BY_ATTACHMENT_URL)
+          .auth(superUser.username, superUser.password)
+          .set('kbn-xsrf', 'true')
+          .set('x-elastic-internal-origin', 'foo')
+          .send({
+            documentIds: [timelinePayload.attachmentId],
+            caseIds: [caseWithTimeline.id, caseWithoutTimeline.id],
+          })
+          .expect(200);
+
+        expect(body.casesWithAllAttachments).to.eql([caseWithTimeline.id]);
       });
     });
 
