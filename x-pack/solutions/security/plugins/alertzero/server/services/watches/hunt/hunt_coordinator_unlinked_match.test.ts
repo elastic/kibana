@@ -519,9 +519,18 @@ describe('huntCoordinator, checking each match nothing ties to the report', () =
     );
 
     const result = await run({ validateMatches: true });
-    const withoutReasons = JSON.stringify(result, (key, value) =>
-      key === 'reason' ? undefined : value
-    );
+    const withoutStoredReasons: HuntCoordinatorResult = {
+      ...result,
+      tier2: result.tier2 && {
+        ...result.tier2,
+        behaviors: result.tier2.behaviors.map((behavior) => {
+          const { unlinked_match: match } = behavior;
+          if (!match?.validation) return behavior;
+          const { reason, ...validation } = match.validation;
+          return { ...behavior, unlinked_match: { ...match, validation } };
+        }),
+      },
+    };
 
     expect({
       suspected: validationOf(result, 'T1566'),
@@ -532,7 +541,7 @@ describe('huntCoordinator, checking each match nothing ties to the report', () =
       nextStepNamesOutcome: result.next_step.includes(
         'Suspected hit, critical: the query for T1566'
       ),
-      reasonOutsideTheMatch: withoutReasons.includes(REASON),
+      reasonOutsideTheMatch: stringsIn(withoutStoredReasons).some((text) => text.includes(REASON)),
     }).toEqual({
       suspected: {
         outcome: 'suspected',
