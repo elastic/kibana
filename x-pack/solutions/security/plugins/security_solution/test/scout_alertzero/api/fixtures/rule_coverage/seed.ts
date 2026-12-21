@@ -97,7 +97,6 @@ export const editCoveringRule = async (
   expectStatus(`Edit rule ${ruleId}`, patched);
 };
 
-/** Deletes the covering rule. */
 export const deleteCoveringRule = async (
   { apiClient, headers, spaceId }: SpaceArgs,
   { ruleId }: CoveringRule

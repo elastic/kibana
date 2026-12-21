@@ -7,6 +7,7 @@
 
 import { expect } from '@kbn/scout-security/api';
 import type { LlmProxy } from '@kbn/ftr-llm-proxy';
+import type { Proposal } from '@kbn/proposals-common';
 import {
   apiTest,
   COVERAGE_TEST_TIMEOUT_MS,
@@ -28,18 +29,13 @@ const FOLLOW_UP_TITLE = 'Coverage check needs follow-up';
 
 interface CoveredCase {
   title: string;
-  /** Unique per case: it names the case's space. */
   name: string;
   verdict: 'covered_enabled' | 'covered_disabled';
-  /** The covering rule, when the space has it. */
   installedRule?: { enabled: boolean };
-  /** The analyst's decision on the review's one proposal. */
   action: 'approve' | 'dismiss';
-  /** Changes the covering rule while the proposal waits. */
   beforeDecision?: (space: SpaceArgs, rule: CoveringRule) => Promise<void>;
   expected: {
-    /** Fields of the review's one proposal. */
-    proposal: Record<string, unknown>;
+    proposal: Partial<Proposal>;
     outcome: Partial<ReturnType<typeof readReviewOutcome>>;
     /** Whether the covering rule ends enabled. Absent when the space ends without it. */
     ruleEnabled?: boolean;

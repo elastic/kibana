@@ -52,15 +52,18 @@ export const readReviewOutcome = (
 ): {
   creationSkipReason: string;
   creationError: string;
-  coverageConfirmed: boolean;
-  ruleEnabled: boolean;
+  coverageConfirmed?: boolean;
+  ruleEnabled?: boolean;
 } => {
   const output = findStepOutputObject(review, 'emit_result');
+  // Undefined when the review did not report it, so a check for false cannot pass on a missing field.
+  const flag = (value: unknown): boolean | undefined =>
+    typeof value === 'boolean' ? value : undefined;
   return {
     creationSkipReason: String(output?.creation_skip_reason ?? ''),
     creationError: String(output?.creation_error ?? ''),
-    coverageConfirmed: output?.coverage_confirmed === true,
-    ruleEnabled: output?.rule_enabled === true,
+    coverageConfirmed: flag(output?.coverage_confirmed),
+    ruleEnabled: flag(output?.rule_enabled),
   };
 };
 
