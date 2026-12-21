@@ -11,7 +11,7 @@ import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 import type { AggregateQuery, Filter, Query, TimeRange, ProjectRouting } from '@kbn/es-query';
 import type { ESQLControlVariable } from '@kbn/esql-types';
-import React, { useCallback, useEffect, useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef } from 'react';
 import useLatest from 'react-use/lib/useLatest';
 import type { RequestAdapter } from '@kbn/inspector-plugin/common';
 import { useCustomContentHtml } from './use_custom_content_html';
@@ -92,6 +92,24 @@ const IFRAME_TITLE = i18n.translate('xpack.customContent.iframeTitle', {
   defaultMessage: 'Custom panel',
 });
 
+/**
+ * A new frame for a changed `sandbox`, which applies only on the next navigation, and for a document
+ * that arrives before the current one has loaded, which a browser can leave on screen instead.
+ */
+const useFrameKey = (sandbox: string, html: string) => {
+  const frame = useRef({ sandbox, html, version: 0, isLoaded: false });
+  const { current } = frame;
+  if (current.sandbox !== sandbox || current.html !== html) {
+    const isReplaced = current.sandbox !== sandbox || !current.isLoaded;
+    const version = isReplaced ? current.version + 1 : current.version;
+    frame.current = { sandbox, html, version, isLoaded: false };
+  }
+  const onFrameLoad = useCallback(() => {
+    frame.current.isLoaded = true;
+  }, []);
+  return { frameKey: frame.current.version, onFrameLoad };
+};
+
 export const CustomContentComponent = ({
   services,
   embeddableId,
@@ -144,12 +162,14 @@ export const CustomContentComponent = ({
   useEffect(() => onLoadingChange(isLoading), [isLoading, onLoadingChange]);
 
   const sandbox = getSandbox(isInteractive, listensToClicks);
+  const { frameKey, onFrameLoad } = useFrameKey(sandbox, html);
   // The listener outlives renders, so it reads what is current instead of closing over it.
   const latest = useLatest({ columns, interactionNonce, onInteraction });
 
   // A new srcDoc is a new document, so the listener is attached on every load and goes with it.
-  const attachListener = useCallback(
+  const handleFrameLoad = useCallback(
     (event: React.SyntheticEvent<HTMLIFrameElement>) => {
+      onFrameLoad();
       if (!listensToClicks) return;
 
       const frameDocument = event.currentTarget.contentDocument;
@@ -165,7 +185,7 @@ export const CustomContentComponent = ({
       // Through the prototype, so nothing in the frame can replace the method (DOM clobbering).
       EventTarget.prototype.addEventListener.call(frameDocument, 'click', onClick);
     },
-    [listensToClicks, latest]
+    [onFrameLoad, listensToClicks, latest]
   );
 
   const wrapperCss = useMemo(
@@ -212,12 +232,11 @@ export const CustomContentComponent = ({
         html && (
           <div css={containerCss}>
             <iframe
-              // A changed `sandbox` applies only on the next navigation: a new key loads a new frame.
-              key={sandbox}
+              key={frameKey}
               css={iframeCss}
               srcDoc={html}
               sandbox={sandbox}
-              onLoad={attachListener}
+              onLoad={handleFrameLoad}
               title={IFRAME_TITLE}
             />
           </div>
