@@ -71,7 +71,6 @@ const mergeSources = (
 
 export interface UseAllSourcesParams {
   isOpen: boolean;
-  preloadedSources?: ESQLSourceResult[];
   isTimeseries: boolean;
   getSources: () => Promise<ESQLSourceResult[]>;
   getTimeseriesIndices: () => Promise<{ indices: IndexAutocompleteItem[] }>;
@@ -81,7 +80,6 @@ export interface UseAllSourcesParams {
 
 export const useAllSources = ({
   isOpen,
-  preloadedSources,
   isTimeseries,
   getSources,
   getTimeseriesIndices,
@@ -145,7 +143,6 @@ export const useAllSources = ({
         setIsLoading(false);
       };
 
-      // Also clears the loading state a previous run left behind when it was cleaned up mid-flight.
       setIsLoading(base.length === 0);
 
       await Promise.all([
@@ -155,16 +152,6 @@ export const useAllSources = ({
 
       if (isMountedRef.current && isEffectActive) setIsLoading(false);
     };
-
-    if (preloadedSources !== undefined) {
-      // Render preloaded sources immediately, then append federated datasets and views when they
-      // arrive, since preloaded sources come from the autocomplete cache and don't include them.
-      setAllSources(preloadedSources);
-      appendOptionalSources(preloadedSources);
-      return () => {
-        isEffectActive = false;
-      };
-    }
 
     const fetchSources = async () => {
       setIsLoading(true);
@@ -196,15 +183,7 @@ export const useAllSources = ({
     return () => {
       isEffectActive = false;
     };
-  }, [
-    getSources,
-    getTimeseriesIndices,
-    getDatasets,
-    getViews,
-    isTimeseries,
-    isOpen,
-    preloadedSources,
-  ]);
+  }, [getSources, getTimeseriesIndices, getDatasets, getViews, isTimeseries, isOpen]);
 
   return { allSources, isLoading };
 };

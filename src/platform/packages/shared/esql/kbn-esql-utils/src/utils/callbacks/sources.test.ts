@@ -9,7 +9,7 @@
 import { coreMock } from '@kbn/core/public/mocks';
 import type { ILicense } from '@kbn/licensing-types';
 import { SOURCES_TYPES, SOURCES_AUTOCOMPLETE_ROUTE, SOURCES_BY_NAME_ROUTE } from '@kbn/esql-types';
-import { getESQLSourcesByName, getIndicesList } from './sources';
+import { getESQLSourcesByLocation, getESQLSourcesByName, getIndicesList } from './sources';
 
 describe('getIndicesList', function () {
   it('should return also system indices with hidden flag on', async function () {
@@ -136,5 +136,112 @@ describe('getESQLSourcesByName', () => {
       }),
       signal: undefined,
     });
+  });
+});
+
+describe('getESQLSourcesByLocation', () => {
+  const licenseWithCcr = (isAvailable: boolean) =>
+    ({ getFeature: () => ({ isAvailable }) }) as unknown as ILicense;
+  const logs = { name: 'logs', hidden: false, type: SOURCES_TYPES.INDEX };
+  const remoteLogs = { name: 'remote:logs', hidden: false, type: SOURCES_TYPES.INDEX };
+
+  const setup = ({ remote }: { remote?: Promise<unknown> } = {}) => {
+    const core = coreMock.createStart();
+    const get = jest.fn(async (path: string, _options?: { signal?: AbortSignal }) => {
+      if (path === `${SOURCES_AUTOCOMPLETE_ROUTE}local`) return [logs];
+      if (path === `${SOURCES_AUTOCOMPLETE_ROUTE}remote`) return remote ?? [remoteLogs];
+      throw new Error(`unexpected request to ${path}`);
+    });
+    core.http.get = get as unknown as typeof core.http.get;
+    const requestedPaths = () => get.mock.calls.map(([path]) => path);
+    return { core, get, requestedPaths };
+  };
+
+  it('fetches the local and the remote sources with separate requests', async () => {
+    const { core, get, requestedPaths } = setup();
+    const { signal } = new AbortController();
+
+    const { local, remote } = getESQLSourcesByLocation({
+      core,
+      getLicense: async () => licenseWithCcr(true),
+      signal,
+    });
+
+    expect(await local).toEqual([logs]);
+    expect(await remote).toEqual([remoteLogs]);
+    expect(requestedPaths()).toEqual([
+      `${SOURCES_AUTOCOMPLETE_ROUTE}local`,
+      `${SOURCES_AUTOCOMPLETE_ROUTE}remote`,
+    ]);
+    expect(get.mock.calls.map(([, options]) => options?.signal === signal)).toEqual([true, true]);
+  });
+
+  it('gives the local sources before the remote clusters have answered', async () => {
+    const { core } = setup({ remote: new Promise(() => {}) });
+
+    const { local } = getESQLSourcesByLocation({
+      core,
+      getLicense: async () => licenseWithCcr(true),
+    });
+
+    expect(await local).toEqual([logs]);
+  });
+
+  it('does not ask for remote sources when cross-cluster search is not licensed', async () => {
+    const { core, requestedPaths } = setup();
+
+    const { local, remote } = getESQLSourcesByLocation({ core });
+
+    expect(await local).toEqual([logs]);
+    expect(await remote).toEqual([]);
+    expect(requestedPaths()).toEqual([`${SOURCES_AUTOCOMPLETE_ROUTE}local`]);
+  });
+
+  it('rejects the remote sources when they cannot be fetched, and keeps the local ones', async () => {
+    const { core } = setup({ remote: Promise.reject(new Error('remote failed')) });
+
+    const { local, remote } = getESQLSourcesByLocation({
+      core,
+      getLicense: async () => licenseWithCcr(true),
+    });
+
+    await expect(remote).rejects.toThrow('remote failed');
+    expect(await local).toEqual([logs]);
+  });
+
+  it('enriches only the local sources', async () => {
+    const { core } = setup();
+    const enrichSources = jest.fn(async (sources: Array<{ name: string }>) =>
+      sources.map((source) => ({ ...source, hidden: false, title: `enriched ${source.name}` }))
+    );
+
+    const { local, remote } = getESQLSourcesByLocation({
+      core,
+      getLicense: async () => licenseWithCcr(true),
+      enrichSources,
+    });
+
+    expect((await local).map(({ title }) => title)).toEqual(['enriched logs']);
+    expect(await remote).toEqual([remoteLogs]);
+    expect(enrichSources).toHaveBeenCalledTimes(1);
+  });
+
+  it('fetches everything in one request when there is a project routing', async () => {
+    const core = coreMock.createStart();
+    core.http.get = jest.fn().mockResolvedValue([logs, remoteLogs]);
+
+    const { local, remote } = getESQLSourcesByLocation({
+      core,
+      getLicense: async () => licenseWithCcr(true),
+      projectRouting: '_alias:_origin',
+    });
+
+    expect(await local).toEqual([logs, remoteLogs]);
+    expect(await remote).toEqual([]);
+    expect(core.http.get).toHaveBeenCalledTimes(1);
+    expect(core.http.get).toHaveBeenCalledWith(
+      `${SOURCES_AUTOCOMPLETE_ROUTE}all`,
+      expect.objectContaining({ query: { projectRouting: '_alias:_origin' } })
+    );
   });
 });

@@ -30,7 +30,6 @@ const mockViews: EsqlViewsResult = {
 const makeParams = (overrides: Partial<Parameters<typeof useAllSources>[0]> = {}) => ({
   isOpen: true,
   isTimeseries: false,
-  preloadedSources: undefined,
   getSources: jest.fn().mockResolvedValue([mockIndex]),
   getTimeseriesIndices: jest.fn().mockResolvedValue({ indices: [] }),
   getDatasets: jest.fn().mockResolvedValue(mockDataset),
@@ -81,20 +80,6 @@ describe('useAllSources', () => {
       hidden: false,
       description: 'A dataset',
     });
-  });
-
-  it('merges datasets when preloadedSources is provided', async () => {
-    const params = makeParams({ preloadedSources: [mockIndex] });
-    const { result } = renderHook(() => useAllSources(params));
-
-    await waitFor(() => {
-      const names = result.current.allSources.map((s) => s.name);
-      return names.includes('ds-1');
-    });
-
-    const names = result.current.allSources.map((s) => s.name);
-    expect(names).toContain('my-index');
-    expect(names).toContain('ds-1');
   });
 
   it('skips datasets for timeseries commands', async () => {
@@ -191,22 +176,6 @@ describe('useAllSources', () => {
           isView: true,
         })
       );
-    });
-
-    it('merges views when preloadedSources is provided', async () => {
-      const params = makeParams({ preloadedSources: [mockIndex] });
-      const { result } = renderHook(() => useAllSources(params));
-
-      await waitFor(() => {
-        expect(result.current.allSources.map((s) => s.name)).toContain('view-1');
-      });
-
-      expect(result.current.allSources.map((s) => s.name)).toContain('my-index');
-      // Preloaded sources bypass `normalizeViews`, so the merged view must still carry the flag.
-      expect(result.current.allSources.find((s) => s.name === 'view-1')).toMatchObject({
-        isView: true,
-      });
-      expect(result.current.allSources.find((s) => s.name === 'my-index')?.isView).toBeUndefined();
     });
 
     it('skips views for timeseries commands', async () => {
@@ -357,56 +326,6 @@ describe('useAllSources', () => {
 
       await waitFor(() => expect(result.current.isLoading).toBe(false));
       expect(result.current.allSources.map((s) => s.name)).toContain('view-1');
-    });
-
-    it('keeps loading while views arrive for an empty preloaded list', async () => {
-      let resolveViews: (result: EsqlViewsResult) => void = () => {};
-      const getViews = jest.fn(
-        () =>
-          new Promise<EsqlViewsResult>((resolve) => {
-            resolveViews = resolve;
-          })
-      );
-      const params = makeParams({
-        preloadedSources: [],
-        getDatasets: jest.fn().mockResolvedValue({ datasets: [] }),
-        getViews,
-      });
-      const { result } = renderHook(() => useAllSources(params));
-
-      // Autocomplete can preload an empty list.
-      await waitFor(() => expect(result.current.isLoading).toBe(true));
-      expect(result.current.allSources).toEqual([]);
-
-      await act(async () => resolveViews(mockViews));
-
-      await waitFor(() => expect(result.current.isLoading).toBe(false));
-      expect(result.current.allSources.map((s) => s.name)).toContain('view-1');
-      expect(params.getSources).not.toHaveBeenCalled();
-    });
-
-    it('stops loading when reopened with preloaded sources while a views request is in flight', async () => {
-      const getViews = jest.fn(() => new Promise<EsqlViewsResult>(() => {}));
-      const params = makeParams({
-        preloadedSources: [],
-        getDatasets: jest.fn().mockResolvedValue({ datasets: [] }),
-        getViews,
-      });
-      const { result, rerender } = renderHook(
-        (props: UseAllSourcesParams) => useAllSources(props),
-        {
-          initialProps: params,
-        }
-      );
-
-      await waitFor(() => expect(result.current.isLoading).toBe(true));
-
-      // Closing abandons the request, so the reopen has to clear the loading state it left.
-      rerender({ ...params, isOpen: false });
-      rerender({ ...params, preloadedSources: [mockIndex] });
-
-      expect(result.current.isLoading).toBe(false);
-      expect(result.current.allSources.map((s) => s.name)).toContain('my-index');
     });
 
     it('works without getViews provided', async () => {

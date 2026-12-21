@@ -29,6 +29,17 @@ interface IntegrationsResponse {
     }>;
   }>;
 }
+const fetchIndices = (
+  core: Pick<CoreStart, 'http'>,
+  scope: keyof typeof SOURCES_AUTOCOMPLETE_PATHS,
+  signal?: AbortSignal,
+  projectRouting?: string
+): Promise<ESQLSourceResult[]> =>
+  core.http.get<ESQLSourceResult[]>(SOURCES_AUTOCOMPLETE_PATHS[scope], {
+    signal,
+    query: projectRouting ? { projectRouting } : undefined,
+  });
+
 /**
  * Fetches the list of indices, aliases, and data streams from the Elasticsearch cluster.
  * @param core The core start contract to make HTTP requests.
@@ -44,22 +55,19 @@ export const getIndicesList = async (
   areRemoteIndicesAvailable: boolean,
   signal?: AbortSignal,
   projectRouting?: string
-): Promise<ESQLSourceResult[]> => {
-  const scope = areRemoteIndicesAvailable ? 'all' : 'local';
-  const response = await core.http
-    .get<ESQLSourceResult[]>(SOURCES_AUTOCOMPLETE_PATHS[scope], {
-      signal,
-      query: projectRouting ? { projectRouting } : undefined,
-    })
-    .catch((error) => {
+): Promise<ESQLSourceResult[]> =>
+  fetchIndices(core, areRemoteIndicesAvailable ? 'all' : 'local', signal, projectRouting).catch(
+    (error) => {
       if (signal?.aborted) return [];
       // eslint-disable-next-line no-console
       console.error('Failed to fetch the sources', error);
       return [];
-    });
+    }
+  );
 
-  return response;
-};
+const areRemoteIndicesAvailable = async (
+  getLicense: (() => Promise<ILicense | undefined>) | undefined
+): Promise<boolean> => (await getLicense?.())?.getFeature('ccr')?.isAvailable ?? false;
 
 /**
  * Fetches integrations with active data streams from the Fleet API
@@ -122,11 +130,8 @@ export const getESQLSources = async (
   signal?: AbortSignal,
   projectRouting?: string
 ): Promise<ESQLSourceResult[]> => {
-  const ls = await getLicense?.();
-  const ccrFeature = ls?.getFeature('ccr');
-  const areRemoteIndicesAvailable = ccrFeature?.isAvailable ?? false;
   const [allIndices, integrations] = await Promise.all([
-    getIndicesList(core, areRemoteIndicesAvailable, signal, projectRouting),
+    getIndicesList(core, await areRemoteIndicesAvailable(getLicense), signal, projectRouting),
     getIntegrations(core, signal),
   ]);
   let sources = [...allIndices, ...integrations];
@@ -136,6 +141,56 @@ export const getESQLSources = async (
   }
 
   return sources;
+};
+
+interface GetESQLSourcesByLocationParams {
+  core: Pick<CoreStart, 'application' | 'http'>;
+  getLicense?: () => Promise<ILicense | undefined>;
+  enrichSources?: (sources: ESQLSourceResult[]) => Promise<ESQLSourceResult[]>;
+  signal?: AbortSignal;
+  projectRouting?: string;
+}
+
+export interface ESQLSourcesByLocation {
+  /** The local indices, aliases and data streams, and the integrations. */
+  local: Promise<ESQLSourceResult[]>;
+  /** The sources of the remote clusters, not enriched. Rejects when they cannot be fetched. */
+  remote: Promise<ESQLSourceResult[]>;
+}
+
+/**
+ * Fetches the local and the remote sources with separate requests, so that the local ones can be
+ * used before the remote clusters have answered. With a project routing everything is fetched in
+ * one request and returned as local.
+ *
+ * Only the local sources are enriched: enrichers describe sources of this cluster, and with many
+ * remote clusters the remote list can hold hundreds of thousands of names.
+ */
+export const getESQLSourcesByLocation = ({
+  core,
+  getLicense,
+  enrichSources,
+  signal,
+  projectRouting,
+}: GetESQLSourcesByLocationParams): ESQLSourcesByLocation => {
+  if (projectRouting) {
+    return {
+      local: getESQLSources(core, getLicense, enrichSources, signal, projectRouting),
+      remote: Promise.resolve([]),
+    };
+  }
+
+  return {
+    local: Promise.all([getIndicesList(core, false, signal), getIntegrations(core, signal)]).then(
+      ([indices, integrations]) => {
+        const sources = [...indices, ...integrations];
+        return enrichSources ? enrichSources(sources) : sources;
+      }
+    ),
+    remote: areRemoteIndicesAvailable(getLicense).then((isAvailable) =>
+      isAvailable ? fetchIndices(core, 'remote', signal) : []
+    ),
+  };
 };
 
 interface GetESQLSourcesByNameParams {
@@ -154,13 +209,12 @@ export const getESQLSourcesByName = async ({
   signal,
   projectRouting,
 }: GetESQLSourcesByNameParams): Promise<ESQLSourceResult[]> => {
-  const license = await getLicense?.();
-  const areRemoteIndicesAvailable = license?.getFeature('ccr')?.isAvailable ?? false;
+  const scope = (await areRemoteIndicesAvailable(getLicense)) ? 'all' : 'local';
 
   return core.http.post<ESQLSourceResult[]>(SOURCES_BY_NAME_ROUTE, {
     body: JSON.stringify({
       names,
-      scope: areRemoteIndicesAvailable ? 'all' : 'local',
+      scope,
       projectRouting,
     }),
     signal,

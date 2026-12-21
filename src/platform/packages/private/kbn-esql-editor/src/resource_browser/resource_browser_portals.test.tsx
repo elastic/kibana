@@ -19,13 +19,19 @@ jest.mock('@kbn/esql-resource-browser', () => ({
   DataSourceBrowser: ({
     onClose,
     onCloseComplete,
+    getSources,
+    getTimeseriesIndices,
   }: {
     onClose: () => void;
     onCloseComplete: () => void;
+    getSources: () => void;
+    getTimeseriesIndices: () => void;
   }) => (
     <div>
       <button onClick={onClose}>close data sources</button>
       <button onClick={onCloseComplete}>data sources closed</button>
+      <button onClick={getSources}>fetch data sources</button>
+      <button onClick={getTimeseriesIndices}>fetch time series indices</button>
     </div>
   ),
   FieldsBrowser: ({
@@ -47,13 +53,16 @@ describe('ResourceBrowserPortals', () => {
     const setIsDataSourceBrowserOpen = jest.fn();
     const setIsFieldsBrowserOpen = jest.fn();
     const focus = jest.fn();
+    const getSources = jest.fn();
+    const getTimeseriesIndices = jest.fn();
     const suppressSuggestionsRef = { current: false };
 
     const dataSourceBrowser: ReturnType<typeof useDataSourceBrowser> = {
       isDataSourceBrowserOpen: true,
       setIsDataSourceBrowserOpen,
       browserPopoverPosition: {},
-      preloadedSources: [],
+      getSources,
+      getTimeseriesIndices,
       isTimeseries: false,
       selectedSources: [],
       openIndicesBrowser: jest.fn(),
@@ -83,6 +92,8 @@ describe('ResourceBrowserPortals', () => {
     return {
       setIsDataSourceBrowserOpen,
       setIsFieldsBrowserOpen,
+      getSources,
+      getTimeseriesIndices,
       focus,
       suppressSuggestionsRef,
     };
@@ -96,6 +107,16 @@ describe('ResourceBrowserPortals', () => {
     expect(setIsDataSourceBrowserOpen).toHaveBeenCalledWith(false);
     expect(setIsFieldsBrowserOpen).not.toHaveBeenCalled();
     expect(suppressSuggestionsRef.current).toBe(true);
+  });
+
+  it('lets the data source browser fetch the sources from the editor caches', () => {
+    const { getSources, getTimeseriesIndices } = setup();
+
+    fireEvent.click(screen.getByText('fetch data sources'));
+    fireEvent.click(screen.getByText('fetch time series indices'));
+
+    expect(getSources).toHaveBeenCalledTimes(1);
+    expect(getTimeseriesIndices).toHaveBeenCalledTimes(1);
   });
 
   it('closes the fields browser and suppresses the next suggestions', () => {

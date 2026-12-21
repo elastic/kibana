@@ -9,7 +9,6 @@
 
 import { createIndicesBrowserSuggestion } from '../../../registry/complete_items';
 import type { ICommandCallbacks, ICommandContext, ISuggestionItem } from '../../../registry/types';
-import { buildResourceBrowserCommandArgs } from '../../../../language/autocomplete/autocomplete_utils';
 import { isRestartingExpression } from '../shared';
 
 export async function getIndicesBrowserSuggestion({
@@ -24,13 +23,7 @@ export async function getIndicesBrowserSuggestion({
     return undefined;
   }
 
-  const commandArgs = buildResourceBrowserCommandArgs({
-    // Do not show hidden sources in the resource browser
-    sources: context?.sources?.filter((source) => !source.hidden),
-    timeSeriesSources: context?.timeSeriesSources,
-  });
-
-  return createIndicesBrowserSuggestion(commandArgs);
+  return createIndicesBrowserSuggestion();
 }
 
 export function shouldSuggestIndicesBrowserAfterComma(commandText: string): boolean {

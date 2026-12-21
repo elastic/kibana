@@ -25,7 +25,15 @@ const createTelemetryService = () =>
     trackViewSelected: jest.fn(),
   }) as unknown as jest.Mocked<ESQLEditorTelemetryService>;
 
-const renderDataSourceBrowser = async (telemetryService: ESQLEditorTelemetryService) => {
+const createSourceFetchers = () => ({
+  getSources: jest.fn(),
+  getTimeseriesIndices: jest.fn(),
+});
+
+const renderDataSourceBrowser = async (
+  telemetryService: ESQLEditorTelemetryService,
+  sourceFetchers = createSourceFetchers()
+) => {
   const model = {
     getValue: () => QUERY,
     getOffsetAt: () => QUERY.length,
@@ -44,6 +52,7 @@ const renderDataSourceBrowser = async (telemetryService: ESQLEditorTelemetryServ
       editorRef: { current: editor },
       editorModel: { current: model },
       telemetryService,
+      ...sourceFetchers,
     })
   );
 
@@ -55,6 +64,14 @@ const renderDataSourceBrowser = async (telemetryService: ESQLEditorTelemetryServ
 };
 
 describe('useDataSourceBrowser', () => {
+  it('lets the browser fetch the FROM sources and the TS indices from the editor caches', async () => {
+    const sourceFetchers = createSourceFetchers();
+    const result = await renderDataSourceBrowser(createTelemetryService(), sourceFetchers);
+
+    expect(result.current.getSources).toBe(sourceFetchers.getSources);
+    expect(result.current.getTimeseriesIndices).toBe(sourceFetchers.getTimeseriesIndices);
+  });
+
   it('reports a view selection when a view is added', async () => {
     const telemetryService = createTelemetryService();
     const result = await renderDataSourceBrowser(telemetryService);

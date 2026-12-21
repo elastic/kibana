@@ -16,8 +16,6 @@ import {
   type ESQLControlsContext,
   ControlTriggerSource,
   type ESQLControlVariable,
-  type ESQLSourceResult,
-  type IndexAutocompleteItem,
 } from '@kbn/esql-types';
 import type { CoreStart } from '@kbn/core/public';
 import type { ESQLEditorDeps } from './types';
@@ -34,11 +32,7 @@ export interface MonacoCommandDependencies {
   esqlVariables: React.RefObject<ESQLControlVariable[] | undefined>;
   controlsContext: React.RefObject<ESQLControlsContext | undefined>;
   openTimePickerPopover: () => void;
-  openIndicesBrowser?: (options?: {
-    openedFrom?: IndicesBrowserOpenMode;
-    preloadedSources?: ESQLSourceResult[];
-    preloadedTimeSeriesSources?: IndexAutocompleteItem[];
-  }) => void;
+  openIndicesBrowser?: (options?: { openedFrom?: IndicesBrowserOpenMode }) => void;
   openFieldsBrowser?: (options?: {
     preloadedFields?: Array<{ name: string; type?: string }>;
   }) => void;
@@ -156,34 +150,8 @@ export const registerCustomCommands = (deps: MonacoCommandDependencies): monaco.
   // Open indices browser command
   if (openIndicesBrowser) {
     commandDisposables.push(
-      monaco.editor.registerCommand('esql.indicesBrowser.open', (...args) => {
-        const [, payload] = args;
-        let preloadedSources: ESQLSourceResult[] | undefined;
-        let preloadedTimeSeriesSources: IndexAutocompleteItem[] | undefined;
-
-        if (payload?.sources) {
-          try {
-            preloadedSources = JSON.parse(payload.sources) as ESQLSourceResult[];
-          } catch {
-            preloadedSources = undefined;
-          }
-        }
-
-        if (payload?.timeSeriesSources) {
-          try {
-            preloadedTimeSeriesSources = JSON.parse(
-              payload.timeSeriesSources
-            ) as IndexAutocompleteItem[];
-          } catch {
-            preloadedTimeSeriesSources = undefined;
-          }
-        }
-
-        openIndicesBrowser({
-          openedFrom: IndicesBrowserOpenMode.Autocomplete,
-          preloadedSources,
-          preloadedTimeSeriesSources,
-        });
+      monaco.editor.registerCommand('esql.indicesBrowser.open', () => {
+        openIndicesBrowser({ openedFrom: IndicesBrowserOpenMode.Autocomplete });
       })
     );
   }

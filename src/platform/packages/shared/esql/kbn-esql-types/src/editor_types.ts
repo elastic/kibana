@@ -156,6 +156,11 @@ export interface ESQLCallbacks {
    * every source.
    */
   getSourcesByName?: (names: string[]) => Promise<ESQLSourceResult[]>;
+  /**
+   * Whether the last `getSources` call returned before every source was loaded. The editor then
+   * asks for suggestions again as the user types, so the sources that arrive later show up.
+   */
+  hasPendingSources?: () => boolean;
   getColumnsFor?: CallbackFn<{ query: string }, ESQLFieldWithMetadata>;
   getPolicies?: CallbackFn<
     {},

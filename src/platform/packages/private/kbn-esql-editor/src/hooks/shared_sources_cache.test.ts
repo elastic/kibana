@@ -9,150 +9,296 @@
 
 import type { CoreStart } from '@kbn/core/public';
 import { SOURCES_TYPES, type ESQLSourceResult } from '@kbn/esql-types';
-import { getESQLSources } from '@kbn/esql-utils';
+import { getESQLSourcesByLocation } from '@kbn/esql-utils';
 import { CACHE_INVALIDATE_DELAY } from './use_memoized_caches';
 import {
-  SOURCES_WITHOUT_INDICES_CACHE_DELAY,
+  INCOMPLETE_SOURCES_CACHE_DELAY,
   clearSharedSources,
+  fetchAllSharedSources,
   fetchSharedSources,
   getLoadedSharedSources,
   releaseSharedSources,
 } from './shared_sources_cache';
 
-jest.mock('@kbn/esql-utils', () => ({ getESQLSources: jest.fn() }));
+jest.mock('@kbn/esql-utils', () => ({ getESQLSourcesByLocation: jest.fn() }));
 
-const getESQLSourcesMock = jest.mocked(getESQLSources);
+const getESQLSourcesByLocationMock = jest.mocked(getESQLSourcesByLocation);
 const core = {} as CoreStart;
-const logs: ESQLSourceResult[] = [{ name: 'logs', hidden: false }];
+const logs: ESQLSourceResult = { name: 'logs', hidden: false };
+const remoteLogs: ESQLSourceResult = { name: 'remote:logs', hidden: false };
+const pending = () => new Promise<ESQLSourceResult[]>(() => {});
+
+interface Deferred {
+  promise: Promise<ESQLSourceResult[]>;
+  resolve: (sources: ESQLSourceResult[]) => void;
+  reject: (error: Error) => void;
+}
+
+const defer = (): Deferred => {
+  let resolve: Deferred['resolve'] = () => {};
+  let reject: Deferred['reject'] = () => {};
+  const promise = new Promise<ESQLSourceResult[]>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+};
+
+const mockSources = (
+  local: Promise<ESQLSourceResult[]> = Promise.resolve([logs]),
+  remote: Promise<ESQLSourceResult[]> = Promise.resolve([remoteLogs])
+) => getESQLSourcesByLocationMock.mockReturnValue({ local, remote });
 
 const fetchFor = (consumer: object, projectRouting?: string) =>
   fetchSharedSources({ core, projectRouting, consumer });
-const lastSignal = () => getESQLSourcesMock.mock.calls.at(-1)?.[3];
+const lastSignal = () => getESQLSourcesByLocationMock.mock.calls.at(-1)?.[0].signal;
 
 describe('shared sources cache', () => {
   beforeEach(() => {
     jest.useFakeTimers();
     clearSharedSources();
-    getESQLSourcesMock.mockReset();
+    getESQLSourcesByLocationMock.mockReset();
   });
 
   afterEach(() => {
     jest.useRealTimers();
   });
 
-  it('fetches the sources once for every editor', async () => {
-    getESQLSourcesMock.mockResolvedValue(logs);
+  describe('local sources first', () => {
+    it('returns the local sources without waiting for the remote ones', async () => {
+      mockSources(Promise.resolve([logs]), pending());
 
-    const first = fetchFor({});
-    const second = fetchFor({});
+      expect(await fetchFor({})).toEqual({ sources: [logs], hasPendingSources: true });
+    });
 
-    expect(await first).toBe(logs);
-    expect(await second).toBe(logs);
-    expect(getLoadedSharedSources()).toBe(logs);
-    expect(getESQLSourcesMock).toHaveBeenCalledTimes(1);
+    it('returns the remote sources too once they are loaded', async () => {
+      const remote = defer();
+      mockSources(Promise.resolve([logs]), remote.promise);
+      await fetchFor({});
+
+      remote.resolve([remoteLogs]);
+      await remote.promise;
+
+      expect(await fetchFor({})).toEqual({
+        sources: [logs, remoteLogs],
+        hasPendingSources: false,
+      });
+      expect(getESQLSourcesByLocationMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('returns the local sources alone when the remote ones cannot be loaded', async () => {
+      mockSources(Promise.resolve([logs]), Promise.reject(new Error('remote failed')));
+
+      expect(await fetchFor({})).toEqual({ sources: [logs], hasPendingSources: false });
+    });
+
+    it('waits for the remote sources when all of them are asked for', async () => {
+      const remote = defer();
+      mockSources(Promise.resolve([logs]), remote.promise);
+      let hasAllSources = false;
+
+      const allSources = fetchAllSharedSources({ core, consumer: {} });
+      allSources.then(() => {
+        hasAllSources = true;
+      });
+      await fetchFor({});
+      expect(hasAllSources).toBe(false);
+
+      remote.resolve([remoteLogs]);
+
+      expect(await allSources).toEqual([logs, remoteLogs]);
+      expect(getESQLSourcesByLocationMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('returns the local sources as all of them when the remote ones cannot be loaded', async () => {
+      mockSources(Promise.resolve([logs]), Promise.reject(new Error('remote failed')));
+
+      expect(await fetchAllSharedSources({ core, consumer: {} })).toEqual([logs]);
+    });
   });
 
-  it('fetches the sources separately for each project routing', async () => {
-    getESQLSourcesMock.mockResolvedValue(logs);
+  describe('sources that validation can rely on', () => {
+    it('reports the sources as loaded only when the remote ones are in', async () => {
+      const remote = defer();
+      mockSources(Promise.resolve([logs]), remote.promise);
+      await fetchFor({});
 
-    await fetchFor({});
-    await fetchFor({}, '_alias:_origin');
+      expect(getLoadedSharedSources()).toBeUndefined();
 
-    expect(getESQLSourcesMock.mock.calls.map(([, , , , routing]) => routing)).toEqual([
-      undefined,
-      '_alias:_origin',
-    ]);
-    expect(getLoadedSharedSources('_alias:other')).toBeUndefined();
+      remote.resolve([remoteLogs]);
+      await remote.promise;
+
+      expect(getLoadedSharedSources()).toEqual([logs, remoteLogs]);
+    });
+
+    it('does not report the sources as loaded when the remote ones cannot be loaded', async () => {
+      mockSources(Promise.resolve([logs]), Promise.reject(new Error('remote failed')));
+
+      expect(await fetchFor({})).toEqual({ sources: [logs], hasPendingSources: false });
+      expect(getLoadedSharedSources()).toBeUndefined();
+    });
+
+    it.each([
+      ['an empty list', []],
+      ['integrations only', [{ name: 'nginx', hidden: false, type: SOURCES_TYPES.INTEGRATION }]],
+    ])('does not report local sources with %s and no remote ones as loaded', async (_, local) => {
+      mockSources(Promise.resolve(local), Promise.resolve([]));
+      await fetchFor({});
+
+      expect(getLoadedSharedSources()).toBeUndefined();
+    });
+
+    it('reports the remote sources as loaded when there are no local indices', async () => {
+      mockSources(Promise.resolve([]), Promise.resolve([remoteLogs]));
+      await fetchFor({});
+
+      expect(getLoadedSharedSources()).toEqual([remoteLogs]);
+    });
   });
 
-  it('fetches the sources again after they expire', async () => {
-    getESQLSourcesMock.mockResolvedValue(logs);
-    await fetchFor({});
+  describe('sharing and expiry', () => {
+    it('fetches the sources once for every editor', async () => {
+      mockSources();
 
-    jest.advanceTimersByTime(CACHE_INVALIDATE_DELAY - 1);
-    await fetchFor({});
-    expect(getESQLSourcesMock).toHaveBeenCalledTimes(1);
+      await fetchFor({});
+      await fetchFor({});
 
-    jest.advanceTimersByTime(1);
-    expect(getLoadedSharedSources()).toBeUndefined();
-    await fetchFor({});
-    expect(getESQLSourcesMock).toHaveBeenCalledTimes(2);
+      expect(getESQLSourcesByLocationMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('fetches the sources separately for each project routing', async () => {
+      mockSources();
+
+      await fetchFor({});
+      await fetchFor({}, '_alias:_origin');
+
+      expect(
+        getESQLSourcesByLocationMock.mock.calls.map(([{ projectRouting }]) => projectRouting)
+      ).toEqual([undefined, '_alias:_origin']);
+      expect(getLoadedSharedSources('_alias:other')).toBeUndefined();
+    });
+
+    it('fetches the sources again after they expire', async () => {
+      mockSources();
+      await fetchFor({});
+
+      jest.advanceTimersByTime(CACHE_INVALIDATE_DELAY - 1);
+      await fetchFor({});
+      expect(getESQLSourcesByLocationMock).toHaveBeenCalledTimes(1);
+
+      jest.advanceTimersByTime(1);
+      expect(getLoadedSharedSources()).toBeUndefined();
+      await fetchFor({});
+      expect(getESQLSourcesByLocationMock).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([
+      ['sources without indices', Promise.resolve([]), Promise.resolve([])],
+      [
+        'remote sources that cannot be loaded',
+        Promise.resolve([logs]),
+        Promise.reject(new Error('remote failed')),
+      ],
+    ])('keeps %s for a shorter time', async (_, local, remote) => {
+      mockSources(local, remote);
+      await fetchFor({});
+
+      jest.advanceTimersByTime(INCOMPLETE_SOURCES_CACHE_DELAY - 1);
+      await fetchFor({});
+      expect(getESQLSourcesByLocationMock).toHaveBeenCalledTimes(1);
+
+      jest.advanceTimersByTime(1);
+      await fetchFor({});
+      expect(getESQLSourcesByLocationMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('keeps the remote sources for the full time when there are no local indices', async () => {
+      mockSources(Promise.resolve([]), Promise.resolve([remoteLogs]));
+      await fetchFor({});
+
+      jest.advanceTimersByTime(CACHE_INVALIDATE_DELAY - 1);
+      await fetchFor({});
+
+      expect(getESQLSourcesByLocationMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not fetch again while the remote sources are slow to load', async () => {
+      mockSources(Promise.resolve([]), pending());
+      await fetchFor({});
+
+      jest.advanceTimersByTime(INCOMPLETE_SOURCES_CACHE_DELAY * 2);
+      await fetchFor({});
+
+      expect(getESQLSourcesByLocationMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('forgets the sources when the local ones cannot be loaded', async () => {
+      mockSources(Promise.reject(new Error('failed')), Promise.resolve([]));
+      await expect(fetchFor({})).rejects.toThrow('failed');
+
+      mockSources();
+      expect((await fetchFor({})).sources).toEqual([logs, remoteLogs]);
+    });
+
+    it('fetches the sources again after they are cleared', async () => {
+      mockSources();
+      await fetchFor({});
+
+      clearSharedSources();
+
+      expect(getLoadedSharedSources()).toBeUndefined();
+      await fetchFor({});
+      expect(getESQLSourcesByLocationMock).toHaveBeenCalledTimes(2);
+    });
   });
 
-  it.each([
-    ['an empty list', []],
-    [
-      'a list with integrations only',
-      [{ name: 'nginx', hidden: false, type: SOURCES_TYPES.INTEGRATION }],
-    ],
-  ])('keeps %s for a shorter time and does not report it as loaded', async (_, sources) => {
-    getESQLSourcesMock.mockResolvedValue(sources);
-    await fetchFor({});
+  describe('releasing', () => {
+    it('keeps the requests while another editor still waits for them', async () => {
+      mockSources(Promise.resolve([logs]), pending());
+      const firstEditor = {};
+      await fetchFor(firstEditor);
+      await fetchFor({});
 
-    expect(getLoadedSharedSources()).toBeUndefined();
+      releaseSharedSources(firstEditor);
+      await fetchFor({});
 
-    jest.advanceTimersByTime(SOURCES_WITHOUT_INDICES_CACHE_DELAY);
-    await fetchFor({});
+      expect(lastSignal()?.aborted).toBe(false);
+      expect(getESQLSourcesByLocationMock).toHaveBeenCalledTimes(1);
+    });
 
-    expect(getESQLSourcesMock).toHaveBeenCalledTimes(2);
-  });
+    it.each([
+      ['the local sources', pending(), pending()],
+      ['the local sources only', pending(), Promise.resolve([])],
+      ['the remote sources', Promise.resolve([logs]), pending()],
+    ])(
+      'aborts and forgets the requests when the last editor leaves while %s load',
+      async (_, local, remote) => {
+        mockSources(local, remote);
+        const firstEditor = {};
+        const secondEditor = {};
+        fetchFor(firstEditor);
+        fetchFor(secondEditor);
+        await Promise.resolve();
 
-  it('keeps the request while another editor still waits for it', () => {
-    getESQLSourcesMock.mockReturnValue(new Promise(() => {}));
-    const firstEditor = {};
-    fetchFor(firstEditor);
-    fetchFor({});
+        releaseSharedSources(firstEditor);
+        releaseSharedSources(secondEditor);
 
-    releaseSharedSources(firstEditor);
-    fetchFor({});
+        expect(lastSignal()?.aborted).toBe(true);
 
-    expect(lastSignal()?.aborted).toBe(false);
-    expect(getESQLSourcesMock).toHaveBeenCalledTimes(1);
-  });
+        fetchFor({});
+        expect(getESQLSourcesByLocationMock).toHaveBeenCalledTimes(2);
+      }
+    );
 
-  it('aborts the request and forgets it when the last editor leaves', () => {
-    getESQLSourcesMock.mockReturnValue(new Promise(() => {}));
-    const firstEditor = {};
-    const secondEditor = {};
-    fetchFor(firstEditor);
-    fetchFor(secondEditor);
+    it('keeps the loaded sources after every editor has left', async () => {
+      mockSources();
+      const editor = {};
+      await fetchFor(editor);
 
-    releaseSharedSources(firstEditor);
-    releaseSharedSources(secondEditor);
+      releaseSharedSources(editor);
 
-    expect(lastSignal()?.aborted).toBe(true);
-
-    fetchFor({});
-    expect(getESQLSourcesMock).toHaveBeenCalledTimes(2);
-  });
-
-  it('keeps the loaded sources after every editor has left', async () => {
-    getESQLSourcesMock.mockResolvedValue(logs);
-    const editor = {};
-    await fetchFor(editor);
-
-    releaseSharedSources(editor);
-
-    expect(lastSignal()?.aborted).toBe(false);
-    expect(getLoadedSharedSources()).toBe(logs);
-  });
-
-  it('forgets a request that failed', async () => {
-    getESQLSourcesMock.mockRejectedValueOnce(new Error('failed')).mockResolvedValue(logs);
-
-    await expect(fetchFor({})).rejects.toThrow('failed');
-
-    expect(await fetchFor({})).toBe(logs);
-  });
-
-  it('fetches the sources again after they are cleared', async () => {
-    getESQLSourcesMock.mockResolvedValue(logs);
-    await fetchFor({});
-
-    clearSharedSources();
-
-    expect(getLoadedSharedSources()).toBeUndefined();
-    await fetchFor({});
-    expect(getESQLSourcesMock).toHaveBeenCalledTimes(2);
+      expect(lastSignal()?.aborted).toBe(false);
+      expect(getLoadedSharedSources()).toEqual([logs, remoteLogs]);
+    });
   });
 });

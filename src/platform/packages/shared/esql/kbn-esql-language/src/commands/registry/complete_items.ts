@@ -746,9 +746,7 @@ function createResourceBrowserSuggestion(options: {
   });
 }
 
-export function createIndicesBrowserSuggestion(
-  commandArgs?: Record<string, string>
-): ISuggestionItem {
+export function createIndicesBrowserSuggestion(): ISuggestionItem {
   return createResourceBrowserSuggestion({
     label: i18n.translate('esqlLanguage.esql.autocomplete.indicesBrowser.suggestionLabel', {
       defaultMessage: 'Browse data sources',
@@ -760,7 +758,6 @@ export function createIndicesBrowserSuggestion(
       }
     ),
     commandId: 'esql.indicesBrowser.open',
-    commandArgs,
   });
 }
 
