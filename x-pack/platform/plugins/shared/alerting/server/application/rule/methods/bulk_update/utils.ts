@@ -35,6 +35,7 @@ import {
   updateMetaAttributes,
   validateActions,
   migrateLegacyLastRunOutcomeMsg,
+  validateRuleKeyConnectorAccess,
 } from '../../../../rules_client/lib';
 import type { ConnectorsById } from '../../../../rules_client/lib/prefetch_connectors';
 import { RULE_SAVED_OBJECT_TYPE } from '../../../../saved_objects';
@@ -242,6 +243,13 @@ export const prepareUpdate = async <Params extends RuleParams>({
     if (newKeys.apiKey || newKeys.uiamApiKey) {
       apiKeys.set(id, newKeys);
     }
+    // A refused key is invalidated below, with the other keys of rules that failed.
+    await validateRuleKeyConnectorAccess(context, {
+      connectorIds: data.actions.map((action) => action.id),
+      apiKey: apiKeyAttributes.apiKey,
+      uiamApiKey: apiKeyAttributes.uiamApiKey,
+      uiamApiKeyExternal: apiKeyAttributes.uiamApiKeyExternal,
+    });
 
     const notifyWhen = getRuleNotifyWhenType(data.notifyWhen ?? null, data.throttle ?? null);
 

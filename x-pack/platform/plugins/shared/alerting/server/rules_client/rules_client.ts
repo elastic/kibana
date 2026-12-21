@@ -134,7 +134,10 @@ import type {
 import type { FindGapAutoFillSchedulerLogsParams } from '../application/gaps/auto_fill_scheduler/methods/find_logs/types/find_gap_auto_fill_scheduler_logs_types';
 import { findGapAutoFillSchedulerLogs } from '../application/gaps/auto_fill_scheduler/methods/find_logs/find_gap_auto_fill_scheduler_logs';
 
-export type ConstructorOptions = Omit<RulesClientContext, 'minimumScheduleIntervalInMs'>;
+export type ConstructorOptions = Omit<
+  RulesClientContext,
+  'minimumScheduleIntervalInMs' | 'connectorRestrictionCache'
+>;
 
 export const fieldsToExcludeFromRevisionUpdates: ReadonlySet<keyof RuleTypeParams> = new Set([
   'activeSnoozes',
@@ -170,6 +173,7 @@ export class RulesClient {
     this.context = {
       ...context,
       minimumScheduleIntervalInMs: parseDuration(context.minimumScheduleInterval.value),
+      connectorRestrictionCache: new Map(),
     };
   }
 
