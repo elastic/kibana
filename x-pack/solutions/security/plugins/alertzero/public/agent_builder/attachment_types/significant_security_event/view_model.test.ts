@@ -95,32 +95,35 @@ const needsReviewPayload = {
   },
 };
 
-/** The same finding read by the model as an attack, at the severity it gave. */
-const suspectedPayload = {
+/** The same finding with a model's read of its match, plus any top-level overrides. */
+const withValidation = (
+  validation: Record<string, unknown>,
+  over: Record<string, unknown> = {}
+) => ({
   ...needsReviewPayload,
-  severity: 'high' as const,
+  ...over,
   hunt_result: {
     ...needsReviewPayload.hunt_result,
     tier2: {
       status: 'behaviors_proposed' as const,
       behaviors: [
-        {
-          ...matchBehavior,
-          unlinked_match: {
-            ...matchBehavior.unlinked_match,
-            validation: {
-              outcome: 'suspected' as const,
-              severity: 'high' as const,
-              reason_code: 'attack' as const,
-              verdict: 'needs_more_work' as const,
-              reason: 'A service unit is written from a temporary path.',
-            },
-          },
-        },
+        { ...matchBehavior, unlinked_match: { ...matchBehavior.unlinked_match, validation } },
       ],
     },
   },
-};
+});
+
+/** The same finding read by the model as an attack, at the severity it gave. */
+const suspectedPayload = withValidation(
+  {
+    outcome: 'suspected',
+    severity: 'high',
+    reason_code: 'attack',
+    verdict: 'needs_more_work',
+    reason: 'A service unit is written from a temporary path.',
+  },
+  { severity: 'high' }
+);
 
 const parseOrThrow = (data: unknown): SignificantSecurityEventAttachmentData => {
   const parsed = parseSignificantSecurityEventData(data);
@@ -432,21 +435,7 @@ describe('toSseViewModel', () => {
 
   const READS_AS_CLEARED = /benign|not a hit|no confirmed hit|\bclean\b/i;
   const needsReviewWith = (validation: Record<string, unknown>) =>
-    parseOrThrow({
-      ...needsReviewPayload,
-      hunt_result: {
-        ...needsReviewPayload.hunt_result,
-        tier2: {
-          status: 'behaviors_proposed',
-          behaviors: [
-            {
-              ...matchBehavior,
-              unlinked_match: { ...matchBehavior.unlinked_match, validation },
-            },
-          ],
-        },
-      },
-    });
+    parseOrThrow(withValidation(validation));
 
   it.each([
     [
@@ -505,25 +494,12 @@ describe('toSseViewModel', () => {
       matched: { technique_id: 'T1543.002', field: 'process.name' },
     };
     const viewModel = toSseViewModel(
-      parseOrThrow({
-        ...suspectedPayload,
-        events: [event],
-        hunt_result: {
-          ...suspectedPayload.hunt_result,
-          tier2: {
-            status: 'behaviors_proposed',
-            behaviors: [
-              {
-                ...matchBehavior,
-                unlinked_match: {
-                  ...matchBehavior.unlinked_match,
-                  validation: { outcome: 'suspected', severity: 'severe', reason_code: 'attack' },
-                },
-              },
-            ],
-          },
-        },
-      })
+      parseOrThrow(
+        withValidation(
+          { outcome: 'suspected', severity: 'severe', reason_code: 'attack' },
+          { severity: 'high', events: [event] }
+        )
+      )
     );
 
     expect({

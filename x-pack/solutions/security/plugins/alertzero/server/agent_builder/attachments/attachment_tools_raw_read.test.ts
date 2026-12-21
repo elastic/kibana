@@ -109,25 +109,33 @@ const SUBJECTS: Array<[string, Subject]> = [
   ],
 ];
 
-const agentVisibleOutput = async ({
-  subject,
-  data,
-  options,
-  toolId,
-  params,
-}: {
-  subject: Subject;
-  data: unknown;
-  options: AttachmentToolsOptions;
-  toolId: string;
-  params: Record<string, unknown>;
-}): Promise<string> => {
+const AGENT_RUN_OPTIONS: AttachmentToolsOptions = { attachmentsService, formatContext };
+const READ = { toolId: attachmentTools.read, params: { attachment_id: ATTACHMENT_ID } };
+const DIFF = {
+  toolId: attachmentTools.diff,
+  params: { attachment_id: ATTACHMENT_ID, from_version: 1, to_version: 1 },
+};
+
+/** A platform attachment tool's output for the subject, stored as written unless `data` is given. */
+const agentVisibleOutput = async (
+  subject: Subject,
+  options: AttachmentToolsOptions,
+  { toolId, params }: { toolId: string; params: Record<string, unknown> },
+  data?: object
+): Promise<string> => {
   const attachment: VersionedAttachment = {
     id: ATTACHMENT_ID,
     type: subject.type.id,
     current_version: 1,
     hidden: subject.hidden,
-    versions: [{ version: 1, created_at: '2026-07-30T15:00:00.000Z', content_hash: 'h', data }],
+    versions: [
+      {
+        version: 1,
+        created_at: '2026-07-30T15:00:00.000Z',
+        content_hash: 'h',
+        data: data ?? (await stored(subject.type, subject.written)),
+      },
+    ],
   };
   const manager = createAttachmentStateManager([attachment], {
     getTypeDefinition: attachmentsService.getTypeDefinition,
@@ -141,13 +149,6 @@ const agentVisibleOutput = async ({
     attachments: manager.forToolCall('call-1'),
   });
   return JSON.stringify(output);
-};
-
-const AGENT_RUN_OPTIONS: AttachmentToolsOptions = { attachmentsService, formatContext };
-const READ = { toolId: attachmentTools.read, params: { attachment_id: ATTACHMENT_ID } };
-const DIFF = {
-  toolId: attachmentTools.diff,
-  params: { attachment_id: ATTACHMENT_ID, from_version: 1, to_version: 1 },
 };
 
 describe('free text on a Hunt Watch finding, as the platform attachment tools return it', () => {
@@ -164,48 +165,25 @@ describe('free text on a Hunt Watch finding, as the platform attachment tools re
 
   describe.each(SUBJECTS)('on %s', (_label, subject) => {
     it('stays out of attachment_read with the agent run wiring, which returns the agent text', async () => {
-      const output = await agentVisibleOutput({
-        subject,
-        data: await stored(subject.type, subject.written),
-        options: AGENT_RUN_OPTIONS,
-        ...READ,
-      });
+      const output = await agentVisibleOutput(subject, AGENT_RUN_OPTIONS, READ);
 
       expect(output).toContain(subject.agentText);
       expect(output).not.toContain(SENTINEL);
     });
 
-    it('reaches the agent through attachment_read with no format context', async () => {
-      const output = await agentVisibleOutput({
-        subject,
-        data: await stored(subject.type, subject.written),
-        options: { attachmentsService },
-        ...READ,
-      });
-
-      expect(output).toContain(SENTINEL);
+    it.each([
+      ['attachment_read with no format context', { attachmentsService }, READ],
+      ['attachment_diff with the agent run wiring', AGENT_RUN_OPTIONS, DIFF],
+    ])('reaches the agent through %s', async (_name, options, call) => {
+      expect(await agentVisibleOutput(subject, options, call)).toContain(SENTINEL);
     });
 
     it('reaches the agent through attachment_read when format throws on the stored payload', async () => {
-      const data = subject.unreadable;
-      const format = () =>
-        subject.type.format({ id: ATTACHMENT_ID, type: subject.type.id, data }, formatContext);
+      const { type, unreadable: data } = subject;
+      const format = () => type.format({ id: ATTACHMENT_ID, type: type.id, data }, formatContext);
 
       expect(format).toThrow();
-      expect(
-        await agentVisibleOutput({ subject, data, options: AGENT_RUN_OPTIONS, ...READ })
-      ).toContain(SENTINEL);
-    });
-
-    it('reaches the agent through attachment_diff with the agent run wiring', async () => {
-      const output = await agentVisibleOutput({
-        subject,
-        data: await stored(subject.type, subject.written),
-        options: AGENT_RUN_OPTIONS,
-        ...DIFF,
-      });
-
-      expect(output).toContain(SENTINEL);
+      expect(await agentVisibleOutput(subject, AGENT_RUN_OPTIONS, READ, data)).toContain(SENTINEL);
     });
   });
 });

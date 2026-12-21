@@ -2222,6 +2222,10 @@ describe('SignificantSecurityEventInlineContent', () => {
         };
       };
 
+      const SUSPECTED_OVERRIDES: Partial<SseData> = {
+        severity: 'high',
+        evidence_for: [SUSPECTED_BULLET],
+      };
       const suspectedData = validatedData(
         {
           outcome: 'suspected',
@@ -2230,7 +2234,7 @@ describe('SignificantSecurityEventInlineContent', () => {
           verdict: 'needs_more_work',
           reason: MODEL_REASON,
         },
-        { severity: 'high', evidence_for: [SUSPECTED_BULLET] }
+        SUSPECTED_OVERRIDES
       );
 
       it('shows a Suspected hit at the model severity, with the model reason and no confidence', async () => {
@@ -2247,14 +2251,9 @@ describe('SignificantSecurityEventInlineContent', () => {
         ).toHaveTextContent(
           'A model read at least one row as attack activity. Nothing ties the rows to this report, so a person still has to confirm it.'
         );
-        expect(
-          screen.getByTestId('alertzeroSignificantSecurityEventMatchReason')
-        ).toHaveTextContent(`Why a model suspects a hit: ${MODEL_REASON}`);
-        expect(
-          within(screen.getByTestId('alertzeroSignificantSecurityEventMatchReason')).getByText(
-            'Why a model suspects a hit:'
-          ).tagName
-        ).toBe('STRONG');
+        const matchReason = screen.getByTestId('alertzeroSignificantSecurityEventMatchReason');
+        expect(matchReason).toHaveTextContent(`Why a model suspects a hit: ${MODEL_REASON}`);
+        expect(within(matchReason).getByText('Why a model suspects a hit:').tagName).toBe('STRONG');
         expect(
           within(screen.getByTestId('alertzeroSignificantSecurityEventEvidence')).getByText(
             SUSPECTED_BULLET
@@ -2302,28 +2301,17 @@ describe('SignificantSecurityEventInlineContent', () => {
       });
 
       it('shows a stored Suspected hit whose validation does not parse as needing review, with its rows', () => {
-        const unreadable = {
-          ...suspectedData,
-          hunt_result: suspectedData.hunt_result && {
-            ...suspectedData.hunt_result,
-            tier2: {
-              status: 'behaviors_proposed' as const,
-              behaviors: (suspectedData.hunt_result.tier2?.behaviors ?? []).map((behavior) => ({
-                ...behavior,
-                unlinked_match: {
-                  ...behavior.unlinked_match,
-                  validation: {
-                    outcome: 'suspected' as const,
-                    severity: 'high' as const,
-                    reason_code: 'attack' as const,
-                    reason: 'r'.repeat(601),
-                  },
-                },
-              })),
+        renderCard(
+          validatedData(
+            {
+              outcome: 'suspected',
+              severity: 'high',
+              reason_code: 'attack',
+              reason: 'r'.repeat(601),
             },
-          },
-        };
-        renderCard(unreadable);
+            SUSPECTED_OVERRIDES
+          )
+        );
 
         expect(
           screen.getByTestId('alertzeroSignificantSecurityEventConfirmedHit')

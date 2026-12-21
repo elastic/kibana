@@ -489,33 +489,20 @@ describe('createSignificantSecurityEventAttachmentType', () => {
     });
 
     const headLines = (text: string): string[] =>
-      text
-        .split('\n')
-        .filter(
-          (line) =>
-            line.startsWith('Finding:') ||
-            line.startsWith('Severity:') ||
-            line.startsWith('Hunt result:') ||
-            line.startsWith('Confirmed by:')
-        );
-    const validatedFinding = (
-      name: string,
-      validation: Parameters<typeof withValidatedMatches>[1]
-    ) => {
+      text.split('\n').filter((line) => /^(Finding|Severity|Hunt result|Confirmed by):/.test(line));
+    const validatedFinding = (validation: Parameters<typeof withValidatedMatches>[1]) => {
       const [{ data }] = buildUnconfirmedSseData(
-        withValidatedMatches(matchRunResult(name), validation),
+        withValidatedMatches(matchRunResult('matches only'), validation),
         'tr-1',
         spec
       );
       return data;
     };
+    const textOfValidated = (validation: Parameters<typeof withValidatedMatches>[1]) =>
+      formatToText(attachmentType, formatContext, validatedFinding(validation));
 
     it('heads a Suspected hit as one, at the severity the model gave, and never with its reason', async () => {
-      const value = await formatToText(
-        attachmentType,
-        formatContext,
-        validatedFinding('matches only', suspectedAt('high'))
-      );
+      const value = await textOfValidated(suspectedAt('high'));
       const [behaviorLine] = matchLines(value).filter((line) => !line.startsWith('  technique:'));
 
       expect({
@@ -538,11 +525,7 @@ describe('createSignificantSecurityEventAttachmentType', () => {
     });
 
     it('heads a match a model read as routine as one that needs review, never with its reason', async () => {
-      const value = await formatToText(
-        attachmentType,
-        formatContext,
-        validatedFinding('matches only', READ_AS_ROUTINE)
-      );
+      const value = await textOfValidated(READ_AS_ROUTINE);
 
       expect({ lines: headLines(value), reason: value.includes(MATCH_REASON_SENTINEL) }).toEqual({
         lines: headLines(await textOfNeedsReview('matches only')),
@@ -566,10 +549,7 @@ describe('createSignificantSecurityEventAttachmentType', () => {
     });
 
     it('reads a stored Suspected hit whose validation is invalid as one that needs review, keeping its rows', async () => {
-      const data = validatedFinding('matches only', {
-        ...suspectedAt('high'),
-        reason: 'r'.repeat(601),
-      });
+      const data = validatedFinding({ ...suspectedAt('high'), reason: 'r'.repeat(601) });
       const [behavior] = data.hunt_result?.tier2?.behaviors ?? [];
       const stored = {
         ...data,
