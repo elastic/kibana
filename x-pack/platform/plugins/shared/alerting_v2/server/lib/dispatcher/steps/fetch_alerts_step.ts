@@ -141,9 +141,7 @@ export function parseAlerts(raw: RawAlert[], kibanaBaseUrl: string): Alert[] {
 }
 
 /** Returns the latest event's routing tags. Undefined when that event has none. */
-const routingTagsFromEvent = (
-  value: string | readonly string[] | null | undefined
-): string[] | undefined => {
+const routingTagsFromEvent = (value: RawAlert['routing.tags']): string[] | undefined => {
   if (value == null) {
     return undefined;
   }
