@@ -10,13 +10,14 @@ import type { HttpHandler } from '@kbn/core/public';
 import type { ToolingLog } from '@kbn/tooling-log';
 import {
   INFERENCE_ENDPOINT_INTERNAL_API_VERSION,
+  validateReasoningEffort,
   type InferenceEndpointRequestBody,
 } from '@kbn/inference-common';
 import { getStatusCode } from './retry_utils';
 import { createStackConnectorFixture } from './create_stack_connector_fixture';
 import type { InferenceEndpointDefinition } from './inference_endpoint_definition';
 import { isInferenceEndpointDefinition, type EvalConnector } from './eval_connector';
-import { inferenceEndpointExists } from './inference_endpoint_api';
+import { fetchInferenceConnector, inferenceEndpointExists } from './inference_endpoint_api';
 
 /**
  * Inference connectors may return 400 (not 409) when the backing inference endpoint
@@ -92,6 +93,31 @@ export async function createConnectorFixture({
     });
   }
 
+  /**
+   * Fails the run when EIS advertises that the endpoint's model does not support the requested
+   * reasoning effort. Calls through the inference client go to the endpoint by id and are not
+   * validated, so without this the run would be stamped with an effort that may never be applied.
+   * Support that cannot be determined (no capabilities advertised, lookup failed) is accepted.
+   */
+  async function validateEndpointReasoningEffort(endpoint: InferenceEndpointDefinition) {
+    if (!endpoint.reasoningEffort) {
+      return;
+    }
+    let connector;
+    try {
+      connector = await fetchInferenceConnector({ fetch, inferenceId: endpoint.inferenceId });
+    } catch (error) {
+      log.warning(
+        `Could not check that ${endpoint.inferenceId} supports reasoning effort ` +
+          `"${endpoint.reasoningEffort}": ${error instanceof Error ? error.message : String(error)}`
+      );
+      return;
+    }
+    if (connector) {
+      validateReasoningEffort(connector, endpoint.reasoningEffort);
+    }
+  }
+
   async function createInferenceEndpointIfMissing(
     inferenceId: string,
     body: InferenceEndpointRequestBody
@@ -146,6 +172,7 @@ export async function createConnectorFixture({
     if (endpoint.provider === 'elastic') {
       // EIS endpoints are pre-provisioned by EIS/CCM setup and are never created here.
       await waitForInferenceEndpoint(inferenceId, endpoint.id);
+      await validateEndpointReasoningEffort(endpoint);
       log.info(`Binding EIS connector ${endpoint.id} to inference endpoint ${inferenceId}`);
       await bindToEndpoint(endpoint);
       return;

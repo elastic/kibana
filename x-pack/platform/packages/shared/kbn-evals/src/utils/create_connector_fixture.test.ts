@@ -178,6 +178,101 @@ describe('createConnectorFixture', () => {
       expect(mockUse).not.toHaveBeenCalled();
     });
 
+    describe('reasoning effort', () => {
+      const withEffort = (reasoningEffort: InferenceEndpointDefinition['reasoningEffort']) => ({
+        ...eisEndpoint,
+        reasoningEffort,
+      });
+      const advertising = (levels?: string[]) => ({
+        connector: {
+          isEis: true,
+          metadata: levels ? { capabilities: { reasoning: { supported_effort_levels: levels } } } : {},
+        },
+      });
+
+      it('binds when EIS advertises the requested effort', async () => {
+        mockFetch
+          .mockResolvedValueOnce({ isEndpointExists: true })
+          .mockResolvedValueOnce(advertising(['low', 'high']));
+
+        await createConnectorFixture({
+          predefinedConnector: withEffort('high'),
+          fetch: mockFetch,
+          log: mockLog,
+          use: mockUse,
+        });
+
+        expect(mockFetch).toHaveBeenLastCalledWith({
+          path: `/internal/inference/connectors/${encodeURIComponent(
+            '.openai-gpt-4o-chat_completion'
+          )}`,
+          method: 'GET',
+        });
+        expect(mockUse).toHaveBeenCalledTimes(1);
+      });
+
+      it('fails before binding when EIS advertises levels without the requested one', async () => {
+        mockFetch
+          .mockResolvedValueOnce({ isEndpointExists: true })
+          .mockResolvedValueOnce(advertising(['low', 'high']));
+
+        await expect(
+          createConnectorFixture({
+            predefinedConnector: withEffort('xhigh'),
+            fetch: mockFetch,
+            log: mockLog,
+            use: mockUse,
+          })
+        ).rejects.toThrow(/xhigh/);
+
+        expect(mockUse).not.toHaveBeenCalled();
+      });
+
+      it('binds when EIS advertises no levels for the endpoint', async () => {
+        mockFetch
+          .mockResolvedValueOnce({ isEndpointExists: true })
+          .mockResolvedValueOnce(advertising());
+
+        await createConnectorFixture({
+          predefinedConnector: withEffort('xhigh'),
+          fetch: mockFetch,
+          log: mockLog,
+          use: mockUse,
+        });
+
+        expect(mockUse).toHaveBeenCalledTimes(1);
+      });
+
+      it('warns and binds when the capabilities cannot be fetched', async () => {
+        mockFetch
+          .mockResolvedValueOnce({ isEndpointExists: true })
+          .mockRejectedValueOnce(new Error('boom'));
+
+        await createConnectorFixture({
+          predefinedConnector: withEffort('xhigh'),
+          fetch: mockFetch,
+          log: mockLog,
+          use: mockUse,
+        });
+
+        expect(mockLog.warning).toHaveBeenCalledWith(expect.stringContaining('boom'));
+        expect(mockUse).toHaveBeenCalledTimes(1);
+      });
+
+      it('does not look up capabilities when no effort is requested', async () => {
+        mockFetch.mockResolvedValueOnce({ isEndpointExists: true });
+
+        await createConnectorFixture({
+          predefinedConnector: eisEndpoint,
+          fetch: mockFetch,
+          log: mockLog,
+          use: mockUse,
+        });
+
+        expect(mockFetch).toHaveBeenCalledTimes(1);
+      });
+    });
+
     it('uses the predefined connector as-is (skips provisioning)', async () => {
       process.env.KBN_EVALS_SKIP_CONNECTOR_SETUP = 'true';
 
