@@ -6,10 +6,12 @@
  */
 
 import '@testing-library/jest-dom';
+import { asSpaceId } from '@kbn/core-spaces-common';
 import { coreMock } from '@kbn/core/public/mocks';
 import React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { useQueryClient, type QueryClient } from '@kbn/react-query';
+import { AGENT_BUILDER_EVENT_TYPES } from '@kbn/agent-builder-common';
 import type { EmbeddableConversationCallbacks } from '../../../embeddable/types';
 import type { AgentBuilderInternalService } from '../../../services/types';
 import { storageKeys } from '../../storage_keys';
@@ -18,12 +20,15 @@ import type { ConversationContext } from './conversation_context';
 import { useConversationContext } from './conversation_context';
 import {
   EmbeddableConversationsProvider,
-  PinnedConversationProvider,
+  EmbeddableAgentProvider,
 } from './embeddable_conversations_provider';
 
 const mockUseEffectiveSpaceDefaultAgent = jest.fn();
 jest.mock('../../hooks/use_space_default_agent', () => ({
   useEffectiveSpaceDefaultAgent: () => mockUseEffectiveSpaceDefaultAgent(),
+}));
+jest.mock('../../hooks/agents/use_agents', () => ({
+  useAgentBuilderAgents: () => ({ agents: [{ id: 'team-agent' }, { id: 'other-agent' }] }),
 }));
 jest.mock('./use_conversation_actions', () => ({
   useConversationActions: () => ({
@@ -37,6 +42,7 @@ jest.mock('./use_conversation_actions', () => ({
 }));
 jest.mock('../streaming/streaming_context', () => ({
   StreamingProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+  useStreamingContext: () => ({ activeStreams: new Map() }),
 }));
 jest.mock('../../../services/events', () => ({
   ConversationStreamService: class ConversationStreamService {
@@ -96,13 +102,18 @@ const renderEmbeddableProvider = ({
   sessionTag = TAG_A,
   getConversation = jest.fn().mockResolvedValue({ id: 'conversation-a' }),
   children = <ContextSpy />,
+  agentId = AGENT_ID,
+  spaceId = 'default',
 }: {
+  agentId?: string | null;
+  spaceId?: string;
   sessionTag?: string;
   getConversation?: jest.Mock;
   children?: React.ReactNode;
 } = {}) => {
   let callbacks: EmbeddableConversationCallbacks | undefined;
   const coreStart = coreMock.createStart();
+  Object.assign(coreStart.http, { spaceId: asSpaceId(spaceId) });
 
   const services = {
     agentService: { list: jest.fn().mockResolvedValue([]) },
@@ -116,7 +127,7 @@ const renderEmbeddableProvider = ({
       coreStart={coreStart}
       services={services}
       ariaLabelledBy="test-chat"
-      agentId={AGENT_ID}
+      agentId={agentId ?? undefined}
       sessionTag={sessionTag}
       initialMessage={INITIAL_MESSAGE}
       autoSendInitialMessage
@@ -129,6 +140,7 @@ const renderEmbeddableProvider = ({
   );
 
   return {
+    coreStart,
     services,
     unmount,
     getConversation,
@@ -150,9 +162,30 @@ const baseValue = { agentId: 'elastic-ai-agent' } as NonNullable<
   React.ContextType<typeof ConversationContext>
 >;
 
-describe('PinnedConversationProvider', () => {
+describe('EmbeddableAgentProvider', () => {
   beforeEach(() => {
+    localStorage.clear();
     jest.clearAllMocks();
+  });
+
+  it.each([
+    [undefined, 'space-default'],
+    ['deleted-agent', 'space-default'],
+    ['team-agent', 'team-agent'],
+  ])('resolves a new chat in the active space with stored agent %s', (stored, expected) => {
+    mockUseEffectiveSpaceDefaultAgent.mockReturnValue({
+      effectiveDefaultAgentId: 'space-default',
+      isRestricted: false,
+      isReady: true,
+    });
+    localStorage.setItem(storageKeys.getAgentIdKey('default'), JSON.stringify('other-agent'));
+    if (stored) {
+      localStorage.setItem(storageKeys.getAgentIdKey('team'), JSON.stringify(stored));
+    }
+
+    renderEmbeddableProvider({ agentId: null, spaceId: 'team', children: <AgentIdConsumer /> });
+
+    expect(screen.getByText(`agent:${expected}`)).toBeInTheDocument();
   });
 
   it('pins a restricted user to the effective space default agent', () => {
@@ -160,12 +193,13 @@ describe('PinnedConversationProvider', () => {
       effectiveDefaultAgentId: 'siemens-agent',
       isRestricted: true,
       isReady: true,
+      pinnedAgentId: 'siemens-agent',
     });
 
     render(
-      <PinnedConversationProvider baseValue={baseValue}>
+      <EmbeddableAgentProvider baseValue={baseValue}>
         <AgentIdConsumer />
-      </PinnedConversationProvider>
+      </EmbeddableAgentProvider>
     );
 
     expect(screen.getByText('agent:siemens-agent')).toBeInTheDocument();
@@ -179,9 +213,9 @@ describe('PinnedConversationProvider', () => {
     });
 
     render(
-      <PinnedConversationProvider baseValue={baseValue}>
+      <EmbeddableAgentProvider baseValue={baseValue}>
         <AgentIdConsumer />
-      </PinnedConversationProvider>
+      </EmbeddableAgentProvider>
     );
 
     expect(screen.getByText('agent:elastic-ai-agent')).toBeInTheDocument();
@@ -195,13 +229,60 @@ describe('PinnedConversationProvider', () => {
     });
 
     render(
-      <PinnedConversationProvider baseValue={baseValue}>
+      <EmbeddableAgentProvider baseValue={baseValue}>
         <AgentIdConsumer />
-      </PinnedConversationProvider>
+      </EmbeddableAgentProvider>
     );
 
     expect(screen.getByText('loading-spinner')).toBeInTheDocument();
     expect(screen.queryByText(/^agent:/)).not.toBeInTheDocument();
+  });
+});
+
+describe('EmbeddableConversationsProvider chat open telemetry', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    jest.clearAllMocks();
+    mockUseEffectiveSpaceDefaultAgent.mockReturnValue({
+      effectiveDefaultAgentId: 'team-agent',
+      pinnedAgentId: null,
+      isRestricted: false,
+      isReady: true,
+    });
+  });
+
+  it('reports the resolved agent of a new chat once', () => {
+    const { coreStart } = renderEmbeddableProvider({ agentId: null });
+
+    fireEvent.click(screen.getByText('new-chat'));
+
+    expect(coreStart.analytics.reportEvent).toHaveBeenCalledTimes(1);
+    expect(coreStart.analytics.reportEvent).toHaveBeenCalledWith(
+      AGENT_BUILDER_EVENT_TYPES.InappChatOpen,
+      { agent_id: 'team-agent', kibana_app: 'unknown', agent_count: 2 }
+    );
+  });
+
+  it('waits for a restored chat and reports its own agent', async () => {
+    seedPersistedConversation(TAG_A, 'conversation-a');
+    let resolveConversation: (value: { id: string; agent_id: string }) => void = () => {};
+    const conversation = new Promise((resolve) => {
+      resolveConversation = resolve;
+    });
+    const getConversation = jest.fn(() => conversation);
+    const { coreStart } = renderEmbeddableProvider({ getConversation });
+
+    expect(coreStart.analytics.reportEvent).not.toHaveBeenCalled();
+
+    await act(async () => {
+      resolveConversation({ id: 'conversation-a', agent_id: 'elastic-ai-agent' });
+    });
+
+    expect(coreStart.analytics.reportEvent).toHaveBeenCalledTimes(1);
+    expect(coreStart.analytics.reportEvent).toHaveBeenCalledWith(
+      AGENT_BUILDER_EVENT_TYPES.InappChatOpen,
+      expect.objectContaining({ agent_id: 'elastic-ai-agent' })
+    );
   });
 });
 
