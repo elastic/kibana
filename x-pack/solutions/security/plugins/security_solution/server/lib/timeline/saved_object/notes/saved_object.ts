@@ -14,7 +14,7 @@ import { identity } from 'fp-ts/function';
 import type { SavedObjectReference, SavedObjectsFindOptions } from '@kbn/core/server';
 import type { AuthenticatedUser } from '@kbn/security-plugin/common';
 import { getUserDisplayName } from '@kbn/user-profile-components/server';
-import { MAX_NOTES_PER_DOCUMENT, UNAUTHENTICATED_USER } from '../../../../../common/constants';
+import { UNAUTHENTICATED_USER } from '../../../../../common/constants';
 import type {
   Note,
   BareNote,
@@ -29,7 +29,7 @@ import { noteSavedObjectType } from '../../saved_object_mappings/notes';
 import { timelineSavedObjectType } from '../../saved_object_mappings';
 import { noteFieldsMigrator } from './field_migrator';
 import {
-  countUnassignedNotesLinkedToDocument,
+  findDocumentsAtUnassignedNotesLimit,
   tooManyUnassignedNotesError,
 } from './count_unassigned_notes';
 
@@ -153,9 +153,11 @@ export const createNote = async ({
 
   const { attributes: noteAttributes, references } = toNoteSavedObject(noteWithCreator);
   if (references.length === 1 && references[0].id === '' && note.eventId) {
-    const notesCount = await countUnassignedNotesLinkedToDocument(savedObjectsClient, note.eventId);
+    const documentsAtLimit = await findDocumentsAtUnassignedNotesLimit(savedObjectsClient, [
+      note.eventId,
+    ]);
 
-    if (notesCount >= MAX_NOTES_PER_DOCUMENT) {
+    if (documentsAtLimit.has(note.eventId)) {
       throw tooManyUnassignedNotesError();
     }
   }

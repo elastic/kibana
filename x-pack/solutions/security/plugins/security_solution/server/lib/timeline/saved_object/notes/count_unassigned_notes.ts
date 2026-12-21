@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import { nodeBuilder } from '@kbn/es-query';
 import * as Boom from '@hapi/boom';
 import type { SavedObjectsClientContract } from '@kbn/core/server';
 import type { SavedObjectNoteWithoutExternalRefs } from '../../../../../common/types/timeline/note/saved_object';
@@ -16,23 +15,6 @@ export const tooManyUnassignedNotesError = () =>
   Boom.forbidden(
     `Cannot create more than ${MAX_NOTES_PER_DOCUMENT} notes per document without associating them to a timeline`
   );
-
-/*
- * Count notes that are not associated with the timeline & are linked to given document
- */
-export const countUnassignedNotesLinkedToDocument = async (
-  savedObjectsClient: SavedObjectsClientContract,
-  documentId: string
-) => {
-  const notesCount = await savedObjectsClient.find<SavedObjectNoteWithoutExternalRefs>({
-    type: noteSavedObjectType,
-    hasReference: { type: timelineSavedObjectType, id: '' },
-    filter: nodeBuilder.is(`${noteSavedObjectType}.attributes.eventId`, documentId),
-    perPage: 0,
-  });
-
-  return notesCount.total;
-};
 
 /**
  * Finds the given documents that already have MAX_NOTES_PER_DOCUMENT notes not associated with a timeline.

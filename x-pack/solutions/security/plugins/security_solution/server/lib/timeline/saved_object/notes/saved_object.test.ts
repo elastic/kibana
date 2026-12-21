@@ -301,6 +301,7 @@ describe('persistNote', () => {
       saved_objects: [],
       per_page: 0,
       page: 0,
+      aggregations: { documents: { buckets: [{ key: mockNote.eventId, doc_count: 101 }] } },
     });
     (createNote as jest.Mock).mockResolvedValue({
       code: 403,
