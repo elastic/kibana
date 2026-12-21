@@ -104,6 +104,44 @@ describe('SuggestionsComponent', () => {
     expect(selected.getAttribute('aria-selected')).toBe('true');
   });
 
+  it('Should scroll the newly active suggestion into view when index changes', () => {
+    const originalScrollIntoView = window.HTMLElement.prototype.scrollIntoView;
+    const scrollIntoView = jest.fn();
+    window.HTMLElement.prototype.scrollIntoView = scrollIntoView;
+    const rafSpy = jest.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+      callback(0);
+      return 0;
+    });
+
+    const getComponent = (index: number) => (
+      <EuiThemeProvider>
+        <SuggestionsComponent
+          index={index}
+          onClick={noop}
+          onMouseEnter={noop}
+          show={true}
+          suggestions={mockSuggestions}
+          loadMore={noop}
+          inputContainer={mockContainerDiv}
+        />
+      </EuiThemeProvider>
+    );
+
+    try {
+      const { rerender } = render(getComponent(0));
+      scrollIntoView.mockClear();
+
+      rerender(getComponent(1));
+
+      expect(scrollIntoView).toHaveBeenCalledTimes(1);
+      expect(scrollIntoView.mock.contexts[0]).toBe(screen.getAllByRole('option')[1]);
+      expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' });
+    } finally {
+      rafSpy.mockRestore();
+      window.HTMLElement.prototype.scrollIntoView = originalScrollIntoView;
+    }
+  });
+
   it('Should call onClick with selected suggestion when clicked', async () => {
     const mockClick = jest.fn();
     renderWithTheme(

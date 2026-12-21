@@ -38,6 +38,7 @@ import { caseStatuses } from '../../../common/types/domain';
 import {
   CASE_ATTACHMENT_SAVED_OBJECT,
   CASE_COMMENT_SAVED_OBJECT,
+  CASE_OBSERVABLE_VALUE_SEARCH_FIELD,
   CASE_SAVED_OBJECT,
   MAX_DOCS_PER_PAGE,
 } from '../../../common/constants';
@@ -124,6 +125,7 @@ import {
   constructSearchQuery,
   convertFindQueryParams,
   isAttachmentSearchField,
+  MAX_CASES_BY_OBSERVABLE_VALUE,
   mergeSearchQuery,
 } from './utils';
 
@@ -434,6 +436,26 @@ export class CasesService {
   }
 
   /**
+   * The cases whose `cases-observables` objects have a value containing the search, when the
+   * search covers observable values. The case field is matched by the case query itself.
+   */
+  private async getCaseIdsByObservableValue(
+    search?: string,
+    searchFields?: string[],
+    owners?: string[]
+  ): Promise<string[]> {
+    if (!search || !searchFields?.includes(CASE_OBSERVABLE_VALUE_SEARCH_FIELD)) {
+      return [];
+    }
+
+    return this.observableService.getter.findCaseIdsByValue({
+      search,
+      owners,
+      size: MAX_CASES_BY_OBSERVABLE_VALUE,
+    });
+  }
+
+  /**
    * Returns a map of all cases.
    */
   public async findCasesGroupedByID({
@@ -499,6 +521,7 @@ export class CasesService {
     extendedFieldFilters,
     fieldLabelFilters,
     statsOptions,
+    observableValueOwners,
   }: {
     caseOptions: SavedObjectFindOptionsKueryNode;
     namespaces: string[];
@@ -511,16 +534,24 @@ export class CasesService {
      * the status clause stripped so all three status counts are always populated.
      */
     statsOptions?: { filter?: KueryNode };
+    /**
+     * The owners whose `cases-observables` objects a search by observable value reads, so its cap
+     * does not fill with cases the user cannot see. Every owner when not given.
+     */
+    observableValueOwners?: string[];
   }): Promise<CasesMapWithPageInfo & { searchStats?: CasesSearchStats }> {
-    const caseIdsByAttachmentSearch = await this.getCaseIdsByAttachmentSearch(
-      namespaces,
-      caseOptions.search,
-      caseOptions.searchFields
-    );
+    const [caseIdsByAttachmentSearch, caseIdsByObservableValue] = await Promise.all([
+      this.getCaseIdsByAttachmentSearch(namespaces, caseOptions.search, caseOptions.searchFields),
+      this.getCaseIdsByObservableValue(
+        caseOptions.search,
+        caseOptions.searchFields,
+        observableValueOwners
+      ),
+    ]);
     const searchQuery = constructSearchQuery({
       search: caseOptions.search,
       searchFields: caseOptions.searchFields,
-      caseIds: caseIdsByAttachmentSearch,
+      caseIds: [...new Set([...caseIdsByAttachmentSearch, ...caseIdsByObservableValue])],
       extendedFieldFilters,
       fieldLabelFilters,
     });

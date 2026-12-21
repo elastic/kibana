@@ -34,7 +34,7 @@ import {
   resolveProfileFieldFlags,
 } from '../../../common/profile_fields';
 import type { ProfileFieldFlags } from '../../../common/profile_fields';
-import { getBoostInputBounds } from '../../../common/profile_validation';
+import { getBoostInputBounds, isBoostFixed } from '../../../common/profile_validation';
 import type {
   BoostLimitsByType,
   BoostProfile,
@@ -52,9 +52,9 @@ import type { ProfileFormValues } from './profile_form_values';
 import {
   getDefaultMinBoost,
   getDefaultValues,
+  toProfileFormValues,
   toProfileInput,
   toTimelineProfile,
-  withProfileSettings,
 } from './profile_form_values';
 import {
   ADDITIONAL_OPTIONS_TITLE,
@@ -69,6 +69,7 @@ import {
   TYPE_DESCRIPTIONS,
   TYPE_TITLE,
   getBoostDescription,
+  getFixedBoostDescription,
 } from './translations';
 
 export interface ProfileSaveButton {
@@ -82,6 +83,10 @@ export interface ProfileFlyoutProps {
   title: string;
   /** The profile to edit. Without one, the flyout creates a profile. */
   profile?: BoostProfile;
+  /** A profile to copy into a new one: its settings fill the form, and its type is kept. */
+  duplicateOf?: BoostProfile;
+  /** The name a new profile starts with. */
+  initialName?: string;
   /** The type a new profile starts with. */
   type?: BoostProfileType;
   /** Keeps a new profile to `type`, shown under the title instead of offered as a choice. */
@@ -120,15 +125,13 @@ const fillStyles = css`
 
 const getInitialValues = (
   profile: BoostProfile | undefined,
+  name: string,
   type: BoostProfileType,
   limits: BoostLimitsByType
-): ProfileFormValues =>
-  profile
-    ? {
-        ...withProfileSettings(getDefaultValues(profile.type, limits), profile),
-        name: profile.name,
-      }
-    : getDefaultValues(type, limits);
+): ProfileFormValues => ({
+  ...(profile ? toProfileFormValues(profile, limits) : getDefaultValues(type, limits)),
+  name,
+});
 
 /**
  * The header, body, and footer of the profile flyout, to show in another flyout too.
@@ -136,8 +139,10 @@ const getInitialValues = (
 export const ProfileFlyoutContent = ({
   title,
   profile,
+  duplicateOf,
+  initialName = '',
   type: initialType = 'indices',
-  isTypeFixed = false,
+  isTypeFixed: isTypeFixedProp = false,
   isTypeInTitle = false,
   limits,
   docsUrl,
@@ -156,7 +161,15 @@ export const ProfileFlyoutContent = ({
   });
   const isEditing = profile !== undefined;
   const fieldFlags = useMemo(() => resolveProfileFieldFlags(fieldFlagsProp), [fieldFlagsProp]);
-  const [initialValues] = useState(() => getInitialValues(profile, initialType, limits));
+  const isTypeFixed = isTypeFixedProp || duplicateOf !== undefined;
+  const [initialValues] = useState(() =>
+    getInitialValues(
+      profile ?? duplicateOf,
+      profile?.name ?? initialName,
+      duplicateOf?.type ?? initialType,
+      limits
+    )
+  );
   const [savingButtonId, setSavingButtonId] = useState<string>();
 
   const { control, handleSubmit, setError, watch } = useForm<ProfileFormValues>({
@@ -206,12 +219,14 @@ export const ProfileFlyoutContent = ({
 
   const boostDescription = (
     <>
-      {getBoostDescription({
-        defaultMin: describedDefaultMin,
-        min: describedMin,
-        max: describedMax,
-        integersOnly: typeLimits.integersOnly,
-      })}
+      {isBoostFixed(typeLimits)
+        ? getFixedBoostDescription(typeLimits.minBoost)
+        : getBoostDescription({
+            defaultMin: describedDefaultMin,
+            min: describedMin,
+            max: describedMax,
+            integersOnly: typeLimits.integersOnly,
+          })}
       {docsUrl ? (
         <>
           {' '}

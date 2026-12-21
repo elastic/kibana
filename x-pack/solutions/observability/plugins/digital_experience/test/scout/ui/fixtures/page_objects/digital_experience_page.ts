@@ -63,8 +63,16 @@ export class DigitalExperiencePage {
   public readonly otelOverviewSessionsTrend: Locator;
   public readonly otelOverviewPageLoads: Locator;
   public readonly otelOverviewTopPages: Locator;
+  public readonly otelOverviewApdexThreshold: Locator;
+  public readonly otelOverviewExperienceScore: Locator;
+  public readonly otelOverviewExperienceScoreTrend: Locator;
+  public readonly apdexThresholdEdit: Locator;
+  public readonly apdexThresholdInput: Locator;
+  public readonly apdexThresholdSave: Locator;
+  public readonly topPageApdex: Locator;
+  public readonly applicationsSessionApdexHeader: Locator;
+  public readonly sessionsExperienceFilter: Locator;
   public readonly otelOverviewBreakdowns: Locator;
-  public readonly otelOverviewAudienceListView: Locator;
   public readonly otelOverviewCountries: Locator;
   public readonly errorsTab: Locator;
   public readonly errorsPanel: Locator;
@@ -156,6 +164,10 @@ export class DigitalExperiencePage {
   public readonly mobileOpenInDiscover: Locator;
   public readonly mobileOverviewTab: Locator;
   public readonly mobileCrashesTab: Locator;
+  public readonly mobileNetworkTab: Locator;
+  public readonly mobileNetworkEndpoints: Locator;
+  /** The Network tab's warning that the user can't read every traces index. */
+  public readonly mobileNetworkPartialAccess: Locator;
   public readonly mobileCrashGroupLinks: Locator;
   /** The Crashes tab's prompt once its request answers with no groups. */
   public readonly mobileCrashesEmpty: Locator;
@@ -190,10 +202,22 @@ export class DigitalExperiencePage {
     this.otelOverviewSessionsTrend = page.getByTestId('digitalExperienceOverviewSessionsTrend');
     this.otelOverviewPageLoads = page.getByTestId('digitalExperienceOverviewPageLoads');
     this.otelOverviewTopPages = page.getByTestId('digitalExperienceOverviewTopPages');
-    this.otelOverviewBreakdowns = page.getByTestId('digitalExperienceOverviewBreakdowns');
-    this.otelOverviewAudienceListView = page.getByTestId(
-      'digitalExperienceOverviewAudienceMapView-list'
+    this.otelOverviewApdexThreshold = page.getByTestId('digitalExperienceOverviewApdexThreshold');
+    this.otelOverviewExperienceScore = page.getByTestId(
+      'digitalExperienceOverviewExperienceScoreValue'
     );
+    this.otelOverviewExperienceScoreTrend = page.getByTestId(
+      'digitalExperienceOverviewExperienceScoreTrend'
+    );
+    this.apdexThresholdEdit = page.getByTestId('digitalExperienceOverviewApdexEdit');
+    this.apdexThresholdInput = page.getByTestId('digitalExperienceApdexThresholdInput');
+    this.apdexThresholdSave = page.getByTestId('digitalExperienceApdexThresholdSave');
+    this.topPageApdex = page.getByTestId('digitalExperienceTopPageApdex');
+    this.applicationsSessionApdexHeader = page.getByRole('columnheader', {
+      name: /Session Apdex/,
+    });
+    this.sessionsExperienceFilter = page.getByTestId('digitalExperienceSessionsExperienceFilter');
+    this.otelOverviewBreakdowns = page.getByTestId('digitalExperienceOverviewBreakdowns');
     this.otelOverviewCountries = page.getByTestId('digitalExperienceOverviewCountries');
     this.errorsTab = page.getByTestId('digitalExperienceTab-errors');
     this.errorsPanel = page.getByTestId('digitalExperienceErrorsPanel');
@@ -315,6 +339,11 @@ export class DigitalExperiencePage {
     this.mobileOpenInDiscover = page.getByTestId('digitalExperienceMobileOpenInDiscover');
     this.mobileOverviewTab = page.getByTestId('digitalExperienceTab-overview');
     this.mobileCrashesTab = page.getByTestId('digitalExperienceTab-crashes');
+    this.mobileNetworkTab = page.getByTestId('digitalExperienceTab-network');
+    this.mobileNetworkEndpoints = page.getByTestId('digitalExperienceMobileNetworkEndpoints');
+    this.mobileNetworkPartialAccess = page.getByTestId(
+      'digitalExperienceMobileNetworkPartialAccess'
+    );
     this.mobileCrashGroupLinks = page.getByTestId('digitalExperienceMobileCrashGroup');
     this.mobileCrashesEmpty = page.getByTestId('digitalExperienceMobileCrashesEmpty');
     this.mobileCrashGroupNewBadges = page.getByTestId('digitalExperienceMobileCrashGroupNew');
@@ -342,11 +371,11 @@ export class DigitalExperiencePage {
 
   /**
    * The legend item of the series `name` in a chart of the mobile Overview (`chart`), which only
-   * shows once the chart is drawn. `@elastic/charts` names it by the series; there's no test
-   * subject to add.
+   * shows once the chart is drawn. `@elastic/charts` gives it no test subject, so it is the list
+   * item labelled exactly `name`, which the panel's title of the same name is not.
    */
   mobileChartSeries(chart: Locator, name: string): Locator {
-    return chart.locator(`[data-ech-series-name="${name}"]`);
+    return chart.getByRole('listitem').filter({ has: this.page.getByText(name, { exact: true }) });
   }
 
   mobileFilter(name: MobileFilterName): Locator {
@@ -481,6 +510,33 @@ export class DigitalExperiencePage {
     return this.applicationsTable.rows.filter({
       has: this.page.getByRole('link', { name: serviceName, exact: true }),
     });
+  }
+
+  /** The Session Apdex cell of a row: its score and "T = …" line. */
+  applicationExperienceScore(serviceName: string): Locator {
+    return this.applicationRow(serviceName).getByTestId('digitalExperienceExperienceScore');
+  }
+
+  /** The Apdex cell of a top page's row, found by its path. */
+  topPageApdexOf(path: string): Locator {
+    return this.otelOverviewTopPages
+      .getByRole('row')
+      .filter({ has: this.overviewTopPageFilter(path) })
+      .getByTestId('digitalExperienceTopPageApdex');
+  }
+
+  /** Narrows the sessions to one experience rating by its label, e.g. `Frustrated`. */
+  async selectSessionsExperience(rating: string): Promise<void> {
+    await this.sessionsExperienceFilter.click();
+    await this.page
+      .getByTestId('digitalExperienceSessionsExperienceFilterList')
+      .getByRole('option', { name: rating, exact: true })
+      .click();
+  }
+
+  /** The Experience badge of a session's row, by rating (`good`, `tolerating`, `frustrated`). */
+  sessionExperience(rating: 'good' | 'tolerating' | 'frustrated'): Locator {
+    return this.page.getByTestId(`digitalExperienceSessionExperience-${rating}`);
   }
 
   /** The source badge of a row, rendered from the same source its application link points at. */

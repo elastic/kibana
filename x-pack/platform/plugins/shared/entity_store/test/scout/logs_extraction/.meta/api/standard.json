@@ -1,5 +1,5 @@
 {
-  "sha1": "eca368a31f1e6b7137a18ce4d405e2b4afa79639",
+  "sha1": "2694ba8318440cae68d4db659d776d4f25dcef73",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -140,6 +140,22 @@
       "location": {
         "file": "x-pack/platform/plugins/shared/entity_store/test/scout/logs_extraction/api/tests/logs_extraction_broken_mapping.spec.ts",
         "line": 717,
+        "column": 25
+      }
+    },
+    {
+      "id": "54f3b09042f8e85-aee7200d5e6733d",
+      "title": "Entity Store logs extraction after the legacy latest index migration keeps extracting into the neutral latest index when a run still writes to the legacy name",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/entity_store/test/scout/logs_extraction/api/tests/logs_extraction_stray_legacy_latest_index.spec.ts",
+        "line": 160,
         "column": 25
       }
     },

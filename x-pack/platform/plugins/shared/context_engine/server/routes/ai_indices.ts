@@ -33,6 +33,7 @@ import {
   AI_INDEX_DREAMING_RUN_PATH,
   AI_INDEX_FEEDBACK_ANALYSIS_PATH,
   AI_INDEX_KI_BY_ID_PATH,
+  AI_INDEX_KI_CONNECTIONS_PATH,
   AI_INDEX_KI_HISTOGRAM_PATH,
   AI_INDEX_KI_RESTORE_PATH,
   AI_INDEX_KI_LIST_PATH,
@@ -56,6 +57,7 @@ import type {
   DeleteKiResponse,
   GetKiResponse,
   KiHistogramResponse,
+  ListKiConnectionsResponse,
   ListKiTypeCountsResponse,
   ListKisResponse,
   RestoreKiResponse,
@@ -99,10 +101,14 @@ import {
 import type { AiIndexChangeField, AiIndexChangeNotifier } from '../ai_indices/changes';
 import type { ImprovementsServiceApi } from '../improvements/service';
 import type { GetAiIndexDataReadServiceParams } from '../types';
+import { findKiConnections } from '../ai_indices/ki_connections';
 import { getKi } from '../ai_indices/ki_get';
+import { findReferenceTargets } from '../ai_indices/ki_reference_targets';
+import { toKiReferenceViews } from '../ai_indices/ki_reference_views';
 import { getKiHistogram, getKiTypeCounts, getKis } from '../ai_indices/ki_list';
 import { buildKiApiWriter, restoreKi, softDeleteKi, updateKi } from '../ai_indices/ki_write';
 import { DREAMING_TEMPLATES } from '../dreaming/dreaming_templates';
+import { applyBudgetOnFirstSetup } from '../run_settings/translate';
 import { validateConnectorSources } from '../ai_indices/validate_connector_sources';
 import { validateEsqlSources } from '../ai_indices/validate_esql_sources';
 import { validateTraces } from '../ai_indices/validate_traces';
@@ -187,8 +193,11 @@ const hasWorkflowPrivileges = (
 const hasWorkflowDeletePrivilege = (request: KibanaRequest): boolean =>
   hasWorkflowPrivileges(request, WorkflowsManagementOperationPrivileges.delete);
 
-const toPublicAiIndex = ({ dreaming: _dreaming, ...aiIndex }: AiIndexItem): AiIndexHttpItem =>
-  aiIndex;
+const toPublicAiIndex = ({
+  dreaming: _dreaming,
+  run_automations: _runAutomations,
+  ...aiIndex
+}: AiIndexItem): AiIndexHttpItem => aiIndex;
 
 const findAiIndex = async (
   aiIndexService: AiIndexService,
@@ -925,7 +934,7 @@ export const registerAiIndexRoutes = ({
       access: 'internal',
       summary: 'Get a Knowledge Indicator',
       description:
-        'Returns the stored Knowledge Indicator document from the Elasticsearch index that stores it.',
+        'Returns the stored Knowledge Indicator document from the Elasticsearch index that stores it, and its references ready to show.',
     })
     .addVersion(
       {
@@ -946,12 +955,72 @@ export const registerAiIndexRoutes = ({
         try {
           const aiIndex = await getAiIndexService().get(aiIndexId, spaceId);
           const esClient = (await ctx.core).elasticsearch.client.asCurrentUser;
-          const body: GetKiResponse = await getKi(esClient, {
+          const ki = await getKi(esClient, {
             aiIndexId,
             dest: aiIndex.dest,
             index,
             kiId,
             ...(lifecycleStatuses !== undefined ? { lifecycleStatuses } : {}),
+          });
+          const { references } = ki.document;
+          const targets = await findReferenceTargets(esClient, {
+            dest: aiIndex.dest,
+            spaceId,
+            references,
+            preferredIndex: index,
+          }).catch((error) => {
+            logger.warn(
+              `Could not look up the references of KI '${kiId}' in AI index '${aiIndexId}', showing them as stored: ${
+                error instanceof Error ? error.message : String(error)
+              }`
+            );
+            return {};
+          });
+          const body: GetKiResponse = {
+            ...ki,
+            resolved_references: toKiReferenceViews(references, targets),
+          };
+          auditLogger.log(aiIndexAuditEvent({ action: AiIndexAuditAction.GET, id: aiIndexId }));
+          return response.ok({ body });
+        } catch (error) {
+          auditLogger.log(
+            aiIndexAuditEvent({ action: AiIndexAuditAction.GET, id: aiIndexId, error })
+          );
+          return handleAiIndexError(error, response, logger);
+        }
+      })
+    );
+
+  router.versioned
+    .get({
+      path: AI_INDEX_KI_CONNECTIONS_PATH,
+      security: READ_SECURITY,
+      access: 'internal',
+      summary: 'List the connections of a Knowledge Indicator',
+      description:
+        'Returns the relationships that link a Knowledge Indicator, most recently updated first, each with the fact or entity at its other end as seen in the current space.',
+    })
+    .addVersion(
+      {
+        version: AI_INDEX_INTERNAL_API_VERSION,
+        validate: {
+          request: {
+            params: kiIdParamsSchema,
+          },
+        },
+      },
+      withContextEngineFeatureFlag(async (ctx, request, response) => {
+        const auditLogger = (await ctx.core).security.audit.logger;
+        const { aiIndexId, kiId } = request.params;
+        const spaceId = resolveSpaceId(request);
+        try {
+          const aiIndex = await getAiIndexService().get(aiIndexId, spaceId);
+          const esClient = (await ctx.core).elasticsearch.client.asCurrentUser;
+          const body: ListKiConnectionsResponse = await findKiConnections(esClient, {
+            dest: aiIndex.dest,
+            spaceId,
+            kiId,
+            logger,
           });
           auditLogger.log(aiIndexAuditEvent({ action: AiIndexAuditAction.GET, id: aiIndexId }));
           return response.ok({ body });
@@ -1334,12 +1403,33 @@ export const registerAiIndexRoutes = ({
         try {
           const aiIndexService = getAiIndexService();
           const previous = await findAiIndex(aiIndexService, aiIndexId, spaceId);
-          const dreaming = await aiIndexService.setDreaming(aiIndexId, spaceId, request.body);
+          const firstSetup = applyBudgetOnFirstSetup(previous, request.body);
+          // What the first setup writes is worked out from the document the write sees, so a pause
+          // saved since the read above is kept.
+          let writtenRunAutomations = firstSetup.runAutomations;
+          const dreaming = firstSetup.runAutomations
+            ? ((
+                await aiIndexService.updateRunSettings(aiIndexId, spaceId, (current) => {
+                  const fresh = applyBudgetOnFirstSetup(current, request.body);
+                  writtenRunAutomations = fresh.runAutomations;
+                  return {
+                    dreaming: fresh.dreaming,
+                    ...(fresh.runAutomations && { run_automations: fresh.runAutomations }),
+                  };
+                })
+              ).dreaming ?? firstSetup.dreaming)
+            : await aiIndexService.setDreaming(aiIndexId, spaceId, firstSetup.dreaming);
           auditLogger.log(aiIndexAuditEvent({ action: AiIndexAuditAction.UPDATE, id: aiIndexId }));
           await notifySaved({ aiIndexId, spaceId, request, previous, saved: ['dreaming'] });
+          // The first setup can also write the Link relationships intent of the stored tier, which
+          // decides which workflows were installed.
           const aiIndexForIds =
             previous !== undefined
-              ? { ...previous, dreaming }
+              ? {
+                  ...previous,
+                  dreaming,
+                  ...(writtenRunAutomations && { run_automations: writtenRunAutomations }),
+                }
               : await aiIndexService.get(aiIndexId, spaceId);
           const workflowIds = getDreamingScheduleService().getWorkflowIds({
             aiIndex: aiIndexForIds,

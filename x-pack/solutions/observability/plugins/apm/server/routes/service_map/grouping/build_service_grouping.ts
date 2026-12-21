@@ -7,6 +7,7 @@
 
 import type {
   AttributeGroupingSource,
+  ServiceGroupingPartition,
   ServiceGroupingStrategy,
   ServiceMapGrouping,
 } from '@kbn/apm-types';
@@ -17,10 +18,14 @@ import type {
   ServiceGroupingAttributeValues,
 } from '../get_service_grouping_attributes';
 import { getCallGraphEdges } from './call_graph_edges';
+import { chooseAutomaticGroupingStrategy } from './choose_automatic_grouping_strategy';
+import { NAME_PREFIX_MIN_GROUPS } from './constants';
 import { groupServicesByAttribute } from './group_services_by_attribute';
 import { groupServicesByCalls } from './group_services_by_calls';
+import { groupServicesByNamePrefix } from './group_services_by_name_prefix';
 import { groupServicesBySavedGroups } from './group_services_by_saved_groups';
 import { matchCallGraphToServices } from './match_service_call_graph';
+import { scoreGroupingStrategy } from './score_grouping_strategy';
 
 /** The attributes services are grouped by, in the order their strategies are listed. */
 const ATTRIBUTE_STRATEGIES: ReadonlyArray<{
@@ -36,10 +41,10 @@ const ATTRIBUTE_STRATEGIES: ReadonlyArray<{
  * strategy's assignment indexes it.
  *
  * Services are grouped by their calls, by the saved service groups they match when any of them
- * matches one, and by each attribute in `ATTRIBUTE_STRATEGIES` that any of them sets. Until
- * strategies are scored, grouping by calls is the one shown automatically and the only one that
- * passes. With no calls between the map's services, every service is in the not connected group,
- * which tells the user calls are missing rather than hiding the grouping.
+ * matches one, by each attribute in `ATTRIBUTE_STRATEGIES` that any of them sets, and by a prefix
+ * of their name when that finds at least `NAME_PREFIX_MIN_GROUPS` groups. Every strategy is
+ * scored on the same calls, and `chooseAutomaticGroupingStrategy` picks the one shown
+ * automatically.
  */
 export function buildServiceGrouping({
   callGraph,
@@ -55,15 +60,11 @@ export function buildServiceGrouping({
 }): Omit<ServiceMapGrouping, 'services'> {
   const matched = matchCallGraphToServices({ callGraph, spans, serviceNames: services });
   const { edges, stats } = getCallGraphEdges({ callGraph: matched, services });
-  const calls = groupServicesByCalls({ services, edges, stats });
-  const strategies: ServiceGroupingStrategy[] = [{ ...calls, passes: true }];
+  const partitions: ServiceGroupingPartition[] = [groupServicesByCalls({ services, edges, stats })];
 
   const savedGroupsOf = (service: string) => attributes?.[service]?.savedGroups;
   if (services.some((service) => savedGroupsOf(service)?.length)) {
-    strategies.push({
-      ...groupServicesBySavedGroups({ services, savedGroupsOf }),
-      passes: false,
-    });
+    partitions.push(groupServicesBySavedGroups({ services, savedGroupsOf }));
   }
 
   for (const { source, readValue } of ATTRIBUTE_STRATEGIES) {
@@ -72,16 +73,19 @@ export function buildServiceGrouping({
       return values ? readValue(values) : undefined;
     };
     if (services.some(valueOfService)) {
-      strategies.push({
-        ...groupServicesByAttribute({ source, services, valueOfService }),
-        passes: false,
-      });
+      partitions.push(groupServicesByAttribute({ source, services, valueOfService }));
     }
   }
 
-  return {
-    // placeholders until strategies are scored against each other
-    automatic: 'calls',
-    strategies,
-  };
+  const namePrefix = groupServicesByNamePrefix({ services });
+  const prefixGroupCount = namePrefix.groups.filter(({ kind }) => kind === 'attribute').length;
+  if (prefixGroupCount >= NAME_PREFIX_MIN_GROUPS) {
+    partitions.push(namePrefix);
+  }
+
+  const strategies: ServiceGroupingStrategy[] = partitions.map((partition) => ({
+    ...partition,
+    ...scoreGroupingStrategy({ partition, services, edges }),
+  }));
+  return { automatic: chooseAutomaticGroupingStrategy({ strategies }), strategies };
 }

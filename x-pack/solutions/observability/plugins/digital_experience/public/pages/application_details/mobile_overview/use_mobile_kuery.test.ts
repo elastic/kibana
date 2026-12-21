@@ -23,7 +23,10 @@ beforeEach(() => {
   jest
     .mocked(useOverviewKuery)
     .mockReturnValue({ kuery: 'os.name : "iOS"', setKuery: setOverviewKuery });
-  jest.mocked(useQueryParam).mockReturnValue({ value: 'kind : "crash"', setValue: jest.fn() });
+  jest.mocked(useQueryParam).mockImplementation((key) => ({
+    value: key === 'crashesKuery' ? 'kind : "crash"' : 'host : "api.example.com"',
+    setValue: jest.fn(),
+  }));
   jest.mocked(useUpdateUrlQuery).mockReturnValue(updateUrlQuery);
 });
 
@@ -43,6 +46,18 @@ describe('useMobileKuery', () => {
     expect(updateUrlQuery).toHaveBeenLastCalledWith({ crashesKuery: 'release : "1.0.0"' });
     result.current.setKuery('  ');
     expect(updateUrlQuery).toHaveBeenLastCalledWith({ crashesKuery: undefined });
+    expect(setOverviewKuery).not.toHaveBeenCalled();
+  });
+
+  it('reads the Network tab its own networkKuery, set trimmed and removed when empty', () => {
+    const { result } = renderHook(() => useMobileKuery('network'));
+
+    expect(result.current.kuery).toBe('host : "api.example.com"');
+    expect(useQueryParam).toHaveBeenCalledWith('networkKuery');
+    result.current.setKuery('  host : "cdn.example.com" ');
+    expect(updateUrlQuery).toHaveBeenLastCalledWith({ networkKuery: 'host : "cdn.example.com"' });
+    result.current.setKuery('  ');
+    expect(updateUrlQuery).toHaveBeenLastCalledWith({ networkKuery: undefined });
     expect(setOverviewKuery).not.toHaveBeenCalled();
   });
 });

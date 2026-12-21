@@ -11,6 +11,7 @@ import type { RuleDomain, RuleParams } from '../../../application/rule/types';
 import type { BulkEditActionSkipResult, RawRule, SanitizedRule } from '../../../types';
 import type { BulkOperationError } from '../../types';
 import type { Rule } from '../../../../common';
+import type { ConnectorsById } from '../../lib/prefetch_connectors';
 
 export type ShouldIncrementRevision<Params extends RuleParams> = (params?: Params) => boolean;
 
@@ -65,4 +66,5 @@ export interface UpdateOperationOpts {
   profileUid: string | null;
   /** The rule had legacy actions migrated in memory, so it must be saved even when the edit changes nothing */
   hasMigratedLegacyActions?: boolean;
+  connectors?: ConnectorsById;
 }

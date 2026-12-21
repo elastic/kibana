@@ -407,12 +407,15 @@ export const runInvestigation = async (
     output.usage = extractUsage(conversation.rounds);
     output.tool_call_count = countToolCalls(conversation.rounds);
     output.sandbox_egress_denied_count = countSandboxEgressDenials(conversation.rounds);
-    output.traceId = conversation.rounds
-      .flatMap(({ trace_id: traceId }) =>
-        typeof traceId === 'string' ? [traceId] : (traceId ?? [])
-      )
-      .filter(Boolean)
-      .at(-1);
+    const roundTraceIds = conversation.rounds.map(({ trace_id: traceId }) =>
+      (typeof traceId === 'string' ? [traceId] : (traceId ?? [])).filter(Boolean)
+    );
+    output.traceIds = roundTraceIds.flat();
+    output.traceId = output.traceIds.at(-1);
+    output.missingTraceRounds = roundTraceIds.filter((ids) => ids.length === 0).length;
+    // A run still in progress (a timeout), or a conversation whose last round is not saved yet,
+    // may be missing calls from `traceIds`.
+    output.tracesIncomplete = output.workflow_status === 'running' || !isPersisted(conversation);
     const accessedTrees = extractAccessedDecisionTrees(conversation.rounds);
     if (accessedTrees.length > 0) {
       output.decision_trees_accessed = accessedTrees.map(({ tree_id: treeId, content }) => ({

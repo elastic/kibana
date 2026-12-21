@@ -85,6 +85,28 @@ const COALESCE_SCRIPT = `
   }
 `;
 
+/**
+ * The URL of an event as a page, without its query string and fragment (`PAGE_PATH_FIELDS`), which
+ * groups a page's URLs where `url.full` has one value for each query string. Unlike the page
+ * filter, it has no route: the sessions' frustrated pages are paths, which a row links to.
+ */
+export const PAGE_PATH_FIELD = 'digital_experience_page_path';
+
+/** The runtime field of `PAGE_PATH_FIELD`; add it to a search that ranks pages by it. */
+export const pagePathRuntimeMapping = (): estypes.MappingRuntimeFields => ({
+  [PAGE_PATH_FIELD]: {
+    type: 'keyword' as const,
+    script: {
+      source: COALESCE_SCRIPT,
+      params: {
+        fields: [...PAGE_PATH_FIELDS],
+        labels: FIELD_VALUE_LABELS,
+        pathFields: [...PAGE_PATH_FIELDS],
+      },
+    },
+  },
+});
+
 /** The runtime fields of the filters that read more than one field; add them to a search. */
 export const filterRuntimeMappings = (): estypes.MappingRuntimeFields =>
   Object.fromEntries(
@@ -189,10 +211,11 @@ const LISTED_FILTER_NAMES = OVERVIEW_FILTER_NAMES.filter(
  */
 export const filterOptionsAggs = (
   filters: OverviewFilters,
-  environment: string | undefined
+  environment: string | undefined,
+  names: readonly ListedFilterName[] = LISTED_FILTER_NAMES
 ): Record<string, estypes.AggregationsAggregationContainer> =>
   Object.fromEntries(
-    LISTED_FILTER_NAMES.map((name) => [
+    names.map((name) => [
       optionsKeyOf(name),
       {
         filter: {
