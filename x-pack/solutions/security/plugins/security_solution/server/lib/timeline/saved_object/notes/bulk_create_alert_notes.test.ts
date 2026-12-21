@@ -171,7 +171,7 @@ describe('bulkCreateAlertNotes', () => {
     const result = await bulkCreateAlertNotes({ request, noteByAlertId });
 
     expect(result.created).toHaveLength(2000);
-    expect(savedObjectsClient.find).toHaveBeenCalledTimes(1);
+    expect(savedObjectsClient.find).toHaveBeenCalledTimes(4);
     expect(savedObjectsClient.bulkCreate).toHaveBeenCalledTimes(2);
   });
 
