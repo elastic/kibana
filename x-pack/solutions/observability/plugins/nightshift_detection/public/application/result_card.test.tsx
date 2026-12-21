@@ -10,23 +10,26 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { ResultCard } from './result_card';
 import type { ActionResult } from './result_card';
 
-const reconcileResult: ActionResult = {
+const casesResult: ActionResult = {
   key: 1,
-  label: 'Reconcile rules',
+  label: 'Cases',
   startedAt: '2026-12-14T16:00:00.000Z',
   durationMs: 10,
   ok: true,
-  outcome: { view: 'reconcile', response: { status: 'busy' } },
+  outcome: {
+    view: 'cases',
+    response: { cases: [], reader: { max_queries: 40, started: 0, skipped: 0 } },
+  },
 };
 
 describe('ResultCard', () => {
   it('builds the raw response only once it is opened', () => {
-    render(<ResultCard result={reconcileResult} />);
+    render(<ResultCard result={casesResult} />);
 
-    expect(screen.queryByText(/"status": "busy"/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/"max_queries": 40/)).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByText('Raw response'));
 
-    expect(screen.getByText(/"status": "busy"/)).toBeInTheDocument();
+    expect(screen.getByText(/"max_queries": 40/)).toBeInTheDocument();
   });
 });

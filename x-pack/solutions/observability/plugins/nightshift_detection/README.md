@@ -213,7 +213,7 @@ privilege runs the setup, and the server only binds the space to the account it 
 
 Like the rest of Nightshift, the engine writes in the default space only, unless the
 `nightshift.multiSpace.enabled` feature flag is on. Elsewhere `_enable`, `_tick` and `_reconcile`
-answer 400; the reads stay open in every space.
+answer 400; the reads (and `_judge_case_replay`, which writes nothing) stay open in every space.
 
 `POST /internal/nightshift/detection/service_account/_enable` with `{ "serviceAccountId": "<id>" }`
 binds the space to an existing account. Calling it again with the same id changes nothing; another

@@ -133,6 +133,22 @@
       }
     },
     {
+      "id": "8c0602b839595d2-28c31b7651765b2",
+      "title": "POST /internal/nightshift/detection/_judge_case_replay answers with a cases array on a space without signals",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/nightshift_detection/test/scout_nightshift_detection/api/tests/judge_case_replay.spec.ts",
+        "line": 26,
+        "column": 7
+      }
+    },
+    {
       "id": "0d71ea9d8ce7c23-44db3bd16ada2c7",
       "title": "POST /internal/nightshift/detection/_reconcile the space setup installs and turns on the reconcile workflow",
       "expectedStatus": "passed",
