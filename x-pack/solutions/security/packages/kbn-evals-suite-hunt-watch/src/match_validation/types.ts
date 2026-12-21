@@ -57,7 +57,7 @@ interface MatchRunBase {
   latency_ms: number;
   /** Calls made, two when a transport error was retried. */
   attempts: number;
-  /** What the shipped outcome rules give this run. */
+  /** What the shipped outcome rules give this run. A call slower than the hunt allows settles as a failed check, its verdict kept beside it. */
   outcome: MatchOutcome;
 }
 

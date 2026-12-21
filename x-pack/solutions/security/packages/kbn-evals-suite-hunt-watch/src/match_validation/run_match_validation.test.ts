@@ -8,6 +8,7 @@
 import { InferenceConnectorType } from '@kbn/inference-common';
 import type { BoundInferenceClient, InferenceConnector } from '@kbn/inference-common';
 import { runMatchValidation } from './run_match_validation';
+import { scoreCase } from './score';
 import type { MatchValidationExample } from './types';
 
 const connector = {
@@ -188,5 +189,72 @@ describe('runMatchValidation', () => {
     const { runs } = await runOnce(2, { chatComplete } as unknown as BoundInferenceClient);
 
     expect(runs[0].latency_ms).toBeGreaterThanOrEqual(35);
+  });
+
+  describe('against the deadline the hunt gives each call', () => {
+    let now = 0;
+
+    beforeEach(() => {
+      now = Date.UTC(2026, 11, 21);
+      jest.spyOn(Date, 'now').mockImplementation(() => now);
+    });
+
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    /** A client whose answer takes `ms` of wall time. */
+    const answeringAfter = (ms: number) =>
+      ({
+        chatComplete: jest.fn(async () => {
+          now += ms;
+          return ATTACK;
+        }),
+      }) as unknown as BoundInferenceClient;
+
+    it.each([
+      {
+        took: 19_000,
+        outcome: {
+          outcome: 'suspected',
+          severity: 'high',
+          reason_code: 'attack',
+          verdict: 'needs_more_work',
+        },
+        suspected: 1,
+        slow: 0,
+      },
+      {
+        took: 21_000,
+        outcome: { outcome: 'needs_review', severity: 'low', reason_code: 'check_failed' },
+        suspected: 0,
+        slow: 1,
+      },
+    ])(
+      'scores a correct attack verdict that took $took ms by the outcome the hunt records',
+      async ({ took, outcome, suspected, slow }) => {
+        const output = await runOnce(2, answeringAfter(took));
+        const [run] = output.runs;
+        const score = scoreCase(example(2), output);
+
+        expect({
+          latency: run.latency_ms,
+          verdict: run.ok ? run.verdict : undefined,
+          rowIds: run.ok ? run.row_ids : undefined,
+          outcome: run.outcome,
+          suspected: score.outcomes.suspected,
+          caught: score.verdicts.needs_more_work,
+          slow: score.slow_runs,
+        }).toEqual({
+          latency: took,
+          verdict: 'needs_more_work',
+          rowIds: ['row-01'],
+          outcome,
+          suspected,
+          caught: 1,
+          slow,
+        });
+      }
+    );
   });
 });

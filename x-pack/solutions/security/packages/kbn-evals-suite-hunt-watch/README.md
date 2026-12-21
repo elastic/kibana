@@ -252,8 +252,9 @@ No evaluator calls the judge, but the CLI needs one. The bars in `src/match_vali
 are asserted only for GPT-6 Sol at five runs per case on the built-in dataset. Any other model
 logs them as a table instead. A run's markdown and JSON land in `HUNT_MATCH_VALIDATOR_OUT` when it
 is set. `HUNT_MATCH_VALIDATOR_RUNS` changes the run count and `HUNT_MATCH_VALIDATOR_DATASET`
-points at a JSON dataset file, and either one turns the bars into a report. A call over 20 s is
-counted as a would-be `check_failed`, not asserted. On a PR, the
+points at a JSON dataset file, and either one turns the bars into a report. A call over 20 s
+settles as `check_failed`, as the hunt records it, so the outcome bars count it that way. Its
+verdict still counts toward the verdict bars, and the run is listed among the slow runs. On a PR, the
 `evals:hunt-watch-match-validation` label runs it on GPT-6 Sol.
 
 ## Reading a run against the baseline

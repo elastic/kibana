@@ -21,6 +21,7 @@ import {
   validateHuntMatch,
   type HuntMatchValidation,
 } from '@kbn/alertzero-plugin/server/services/watches/hunt/validation/validate_hunt_match';
+import { HUNT_CALL_DEADLINE_MS } from './score';
 import type { MatchRun, MatchValidationExample, MatchValidationOutput } from './types';
 
 const TRANSPORT_RETRY_DELAY_MS = 2_000;
@@ -146,13 +147,15 @@ const runOnce = async ({
 
   if (attempt.ok) {
     const { latency_ms: latencyMs, usage, validation } = attempt;
+    // The hunt drops a verdict that arrives after its call deadline, so it settles nothing here.
+    const inTime = latencyMs <= HUNT_CALL_DEADLINE_MS;
     return {
       ok: true,
       latency_ms: latencyMs,
       attempts,
       ...usage,
       ...validation,
-      outcome: outcomeOf(example, validation),
+      outcome: outcomeOf(example, inTime ? validation : undefined),
     };
   }
   const { error } = attempt;
