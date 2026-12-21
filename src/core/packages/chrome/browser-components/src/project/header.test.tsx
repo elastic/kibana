@@ -16,6 +16,12 @@ import { chromeServiceMock } from '@kbn/core-chrome-browser-mocks';
 import { createMockChromeComponentsDeps, TestChromeProviders } from '../test_helpers';
 import { ChromeHeader } from './header';
 import { CHROME_HEADER_TEST_SUBJECTS } from '../test_subjects';
+import { resetAnnouncedPage } from '../shared/header_page_announcer';
+
+// The page announcer remembers the announced page across mounts
+beforeEach(() => {
+  resetAnnouncedPage();
+});
 
 describe('ChromeHeader', () => {
   it('renders the project picker beside the context switcher', () => {

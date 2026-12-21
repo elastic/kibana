@@ -11727,7 +11727,6 @@
     "sharedUXPackages.error_boundary.recoverable.prompt.pageReloadButton": "Atualizar página",
     "sharedUXPackages.error_boundary.recoverable.prompt.title": "Atualizar a página",
     "sharedUXPackages.exitFullScreenButton.exitFullScreenModeButtonText": "Sair da tela cheia",
-    "sharedUXPackages.exitFullScreenButton.fullScreenModeDescription": "No modo tela cheia, pressione ESC para sair.",
     "sharedUXPackages.filePicker.cancel": "Cancelar",
     "sharedUXPackages.filePicker.clearFilterButtonLabel": "Limpar filtro",
     "sharedUXPackages.filePicker.delete": "Excluir",

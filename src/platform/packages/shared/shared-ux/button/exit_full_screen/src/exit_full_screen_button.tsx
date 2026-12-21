@@ -21,7 +21,7 @@ import { useServices } from './services';
 
 const openedFullScreenMessage = i18n.translate(
   'sharedUXPackages.exitFullScreenButton.openedFullScreenModeAnnouncement',
-  { defaultMessage: 'Opened full screen mode' }
+  { defaultMessage: 'Opened full screen mode. Press ESC to exit.' }
 );
 
 const exitedFullScreenMessage = i18n.translate(
@@ -70,18 +70,14 @@ export const ExitFullScreenButton = ({ onExit = () => {}, toggleChrome = true }:
     };
   }, [onKeyDown, toggleChrome, setIsFullscreen, onClick]);
 
-  // Entering and leaving are only visible on screen, so both are announced. This has an effect of
-  // its own because the one above re-runs whenever its handlers change identity, which would
-  // repeat the announcements.
+  // Entering and leaving are only visible on screen, so both are announced, whether or not chrome is
+  // toggled. This has an effect of its own because the one above re-runs whenever its handlers
+  // change identity, which would repeat the announcements.
   useEffect(() => {
-    if (!toggleChrome) {
-      return;
-    }
-
     announceToScreenReader(openedFullScreenMessage);
 
     return () => announceToScreenReader(exitedFullScreenMessage);
-  }, [toggleChrome, announceToScreenReader]);
+  }, [announceToScreenReader]);
 
   useEffect(() => {
     if (!isMounted() && toggleChrome) {

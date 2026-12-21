@@ -18,6 +18,12 @@ import { chromeServiceMock } from '@kbn/core-chrome-browser-mocks';
 import { createMockChromeComponentsDeps, TestChromeProviders } from '../test_helpers';
 import { CHROME_HEADER_TEST_SUBJECTS } from '../test_subjects';
 import { ClassicHeader } from './header';
+import { resetAnnouncedPage } from '../shared/header_page_announcer';
+
+// The page announcer remembers the announced page across mounts
+beforeEach(() => {
+  resetAnnouncedPage();
+});
 
 describe('Header', () => {
   beforeAll(() => {

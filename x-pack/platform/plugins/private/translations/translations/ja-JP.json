@@ -11708,7 +11708,6 @@
     "sharedUXPackages.error_boundary.recoverable.prompt.pageReloadButton": "ページを更新",
     "sharedUXPackages.error_boundary.recoverable.prompt.title": "ページを更新",
     "sharedUXPackages.exitFullScreenButton.exitFullScreenModeButtonText": "全画面を終了",
-    "sharedUXPackages.exitFullScreenButton.fullScreenModeDescription": "ESC キーで全画面モードを終了します。",
     "sharedUXPackages.filePicker.cancel": "キャンセル",
     "sharedUXPackages.filePicker.clearFilterButtonLabel": "フィルターを消去",
     "sharedUXPackages.filePicker.delete": "削除",

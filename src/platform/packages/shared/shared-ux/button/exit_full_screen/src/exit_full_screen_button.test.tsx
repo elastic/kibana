@@ -61,7 +61,7 @@ describe('<ExitFullScreenButton />', () => {
       const component = componentMount(<ExitFullScreenButton onExit={jest.fn()} />);
       expect(componentServices.announceToScreenReader).toHaveBeenCalledTimes(1);
       expect(componentServices.announceToScreenReader).toHaveBeenCalledWith(
-        'Opened full screen mode'
+        'Opened full screen mode. Press ESC to exit.'
       );
 
       component.unmount();
@@ -71,13 +71,20 @@ describe('<ExitFullScreenButton />', () => {
       );
     });
 
-    test('passing `false` to toggleChrome does not announce full screen mode', () => {
+    test('passing `false` to toggleChrome still announces full screen mode', () => {
       const component = componentMount(
         <ExitFullScreenButton onExit={jest.fn()} toggleChrome={false} />
       );
       component.unmount();
 
-      expect(componentServices.announceToScreenReader).not.toHaveBeenCalled();
+      expect(componentServices.announceToScreenReader).toHaveBeenNthCalledWith(
+        1,
+        'Opened full screen mode. Press ESC to exit.'
+      );
+      expect(componentServices.announceToScreenReader).toHaveBeenNthCalledWith(
+        2,
+        'Exited full screen mode'
+      );
     });
 
     describe('onExit', () => {
@@ -132,7 +139,9 @@ describe('<ExitFullScreenButton />', () => {
     test('announces full screen mode through the screen reader service', () => {
       const { notify } = kibanaServices.coreStart.notifications.screenReader;
       const component = kibanaMount(<ExitFullScreenButton onExit={jest.fn()} />);
-      expect(notify).toHaveBeenCalledWith('Opened full screen mode', { key: 'fullScreenMode' });
+      expect(notify).toHaveBeenCalledWith('Opened full screen mode. Press ESC to exit.', {
+        key: 'fullScreenMode',
+      });
 
       component.unmount();
       expect(notify).toHaveBeenLastCalledWith('Exited full screen mode', { key: 'fullScreenMode' });

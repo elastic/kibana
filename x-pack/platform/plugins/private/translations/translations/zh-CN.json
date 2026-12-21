@@ -11702,7 +11702,6 @@
     "sharedUXPackages.error_boundary.recoverable.prompt.pageReloadButton": "刷新页面",
     "sharedUXPackages.error_boundary.recoverable.prompt.title": "刷新页面",
     "sharedUXPackages.exitFullScreenButton.exitFullScreenModeButtonText": "退出全屏",
-    "sharedUXPackages.exitFullScreenButton.fullScreenModeDescription": "在全屏模式下，按 ESC 键可退出。",
     "sharedUXPackages.filePicker.cancel": "取消",
     "sharedUXPackages.filePicker.clearFilterButtonLabel": "清除筛选",
     "sharedUXPackages.filePicker.delete": "删除",

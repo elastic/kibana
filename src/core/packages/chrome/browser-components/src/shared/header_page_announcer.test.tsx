@@ -16,7 +16,7 @@ import { createMockChromeComponentsDeps, TestChromeProviders } from '../test_hel
 import {
   ChromeHeaderPageAnnouncer,
   HeaderPageAnnouncer,
-  resetLastAnnouncedPageTitle,
+  resetAnnouncedPage,
 } from './header_page_announcer';
 import {
   getDeepestActiveNavigationTitle,
@@ -24,14 +24,21 @@ import {
   resolveChromeHeaderAnnouncement,
 } from './resolve_chrome_header_announcement';
 
-// The announced title outlives a single announcer, so that chrome coming back doesn't repeat it
+// The announced page outlives a single announcer, so that chrome coming back doesn't repeat it
 beforeEach(() => {
-  resetLastAnnouncedPageTitle();
+  resetAnnouncedPage();
 });
 
 describe('HeaderPageAnnouncer', () => {
-  it('does not announce the title again when chrome is hidden and shown, e.g. in full screen mode', () => {
+  const createDepsInApp = (appId: string) => {
     const deps = createMockChromeComponentsDeps();
+    const currentAppId$ = new BehaviorSubject<string | undefined>(appId);
+    deps.application.currentAppId$ = currentAppId$;
+    return { deps, currentAppId$ };
+  };
+
+  it('does not announce the title again when chrome is hidden and shown, e.g. in full screen mode', () => {
+    const { deps } = createDepsInApp('dashboards');
     const announcer = (
       <TestChromeProviders deps={deps}>
         <HeaderPageAnnouncer breadcrumbs={[{ text: 'Dashboard' }]} />
@@ -46,6 +53,44 @@ describe('HeaderPageAnnouncer', () => {
     render(announcer);
 
     expect(deps.notifications.screenReader.notify).toHaveBeenCalledTimes(1);
+  });
+
+  it('announces the same title again after leaving the app while chrome was hidden', () => {
+    const { deps, currentAppId$ } = createDepsInApp('dashboards');
+    const announcer = (
+      <TestChromeProviders deps={deps}>
+        <HeaderPageAnnouncer breadcrumbs={[{ text: 'Dashboard' }]} />
+      </TestChromeProviders>
+    );
+
+    const { unmount } = render(announcer);
+    unmount();
+    // e.g. a chromeless redirect app, which navigates back to the same page
+    currentAppId$.next('r');
+    currentAppId$.next('dashboards');
+    render(announcer);
+
+    expect(deps.notifications.screenReader.notify).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not arm the skip link when chrome is hidden and shown on the same page', () => {
+    const { deps } = createDepsInApp('dashboards');
+    const announcer = (
+      <TestChromeProviders deps={deps}>
+        <HeaderPageAnnouncer breadcrumbs={[{ text: 'Dashboard' }]} />
+      </TestChromeProviders>
+    );
+
+    const { unmount } = render(announcer);
+    fireEvent.mouseDown(window);
+    unmount();
+
+    const { getByTestId } = render(announcer);
+    const skipLink = getByTestId('skipToMainButton');
+    skipLink.focus = jest.fn();
+    fireEvent.keyDown(window, { key: 'Tab' });
+
+    expect(skipLink.focus).not.toHaveBeenCalled();
   });
 
   it('announces the page title with the default brand when no branding is provided', () => {
@@ -339,6 +384,23 @@ describe('ChromeHeaderPageAnnouncer', () => {
     flushAnnouncement();
 
     expect(getAnnouncements()).toEqual(['My Dashboard - Elastic']);
+  });
+
+  it('does not arm the skip link when chrome is hidden and shown on the same page', () => {
+    const { renderAnnouncer } = createHarness();
+
+    const { unmount } = renderAnnouncer();
+    flushAnnouncement();
+    fireEvent.mouseDown(window);
+    unmount();
+
+    const { getByTestId } = renderAnnouncer();
+    flushAnnouncement();
+    const skipLink = getByTestId('skipToMainButton');
+    skipLink.focus = jest.fn();
+    fireEvent.keyDown(window, { key: 'Tab' });
+
+    expect(skipLink.focus).not.toHaveBeenCalled();
   });
 
   it('lets an inline title win over registered, document, and navigation titles', () => {

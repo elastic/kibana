@@ -11678,7 +11678,6 @@
     "sharedUXPackages.error_boundary.recoverable.prompt.pageReloadButton": "Seite aktualisieren",
     "sharedUXPackages.error_boundary.recoverable.prompt.title": "Aktualisieren Sie die Seite",
     "sharedUXPackages.exitFullScreenButton.exitFullScreenModeButtonText": "Vollbild beenden",
-    "sharedUXPackages.exitFullScreenButton.fullScreenModeDescription": "Drücken Sie ESC im Vollbildmodus, um ihn zu verlassen.",
     "sharedUXPackages.filePicker.cancel": "Abbrechen",
     "sharedUXPackages.filePicker.clearFilterButtonLabel": "Filter löschen",
     "sharedUXPackages.filePicker.delete": "Löschen",

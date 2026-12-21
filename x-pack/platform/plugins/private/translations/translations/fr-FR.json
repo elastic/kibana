@@ -11680,7 +11680,6 @@
     "sharedUXPackages.error_boundary.recoverable.prompt.pageReloadButton": "Actualiser la page",
     "sharedUXPackages.error_boundary.recoverable.prompt.title": "Actualiser la page",
     "sharedUXPackages.exitFullScreenButton.exitFullScreenModeButtonText": "Quitter le plein écran",
-    "sharedUXPackages.exitFullScreenButton.fullScreenModeDescription": "En mode Plein écran, appuyez sur Échap pour quitter.",
     "sharedUXPackages.filePicker.cancel": "Annuler",
     "sharedUXPackages.filePicker.clearFilterButtonLabel": "Effacer le filtre",
     "sharedUXPackages.filePicker.delete": "Supprimer",
