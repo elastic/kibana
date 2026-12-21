@@ -12,7 +12,7 @@
  * MUST DO, using the engine the workflow itself runs on (`createWorkflowLiquidEngine` from
  * `@kbn/workflows`, whose `evalValueSync` is what the execution engine feeds to
  * `evaluateCondition`). They are the mutation target for the gate: invert
- * `apply_query_tuning.if` in `rule_tuning_review.yaml` and the reject-arm case below fails,
+ * `apply_query_tuning.if` in `tuning_review.yaml` and the reject-arm case below fails,
  * because a rejected decision would then be applied. A gate test that stays green with the
  * gate removed proves nothing, so this file is deliberately sensitive to that edit.
  *
@@ -41,7 +41,7 @@ const stepBlocks = (): Map<string, string> => {
   const yaml = readReview();
   const names = [...yaml.matchAll(/^ {2}- name: (.+)$/gm)];
   if (names.length === 0) {
-    throw new Error('rule_tuning_review.yaml no longer declares `  - name:` step entries');
+    throw new Error('tuning_review.yaml no longer declares `  - name:` step entries');
   }
   const blocks = new Map<string, string>();
   names.forEach((match, index) => {
@@ -98,7 +98,7 @@ const blockOf = (stepName: string): string => {
   const block = stepBlocks().get(stepName);
   if (!block) {
     throw new Error(
-      `step "${stepName}" is gone from rule_tuning_review.yaml — the approval spec's arms ` +
+      `step "${stepName}" is gone from tuning_review.yaml — the approval spec's arms ` +
         `address it by name, so its removal invalidates them.`
     );
   }

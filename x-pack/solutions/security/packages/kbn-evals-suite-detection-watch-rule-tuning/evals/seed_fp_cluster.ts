@@ -440,7 +440,7 @@ const typeSpecificCreateFields = (ruleType: string): Record<string, unknown> => 
   }
 };
 
-// The worker harvest (rule_tuning_worker.yaml) dedupes to the latest revision per rule:
+// The worker harvest (tuning_sweep.yaml) dedupes to the latest revision per rule:
 // `INLINE STATS latest_revision = MAX(kibana.alert.rule.revision) BY rule.uuid
 //  | WHERE kibana.alert.rule.revision == latest_revision`. ES|QL's `null == null`
 // comparison drops every doc where this field is missing, so a seeded alert

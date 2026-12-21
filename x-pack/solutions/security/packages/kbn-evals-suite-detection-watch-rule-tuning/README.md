@@ -11,7 +11,7 @@ golden tuning path.
 | Evaluator | Kind | Gate or smoke |
 |-----------|------|---------------|
 | `ChangeTypeAccuracy` | CODE (binary) | **gate** — predicted tuning path == golden label, all fixtures |
-| `ChangeTypeAccuracyDefensible` | CODE (binary) | same as `ChangeTypeAccuracy`, but `exception` also counts on the 8 fixtures in `DEFENSIBLE_EXCEPTION_FIXTURE_IDS`, whose strict labels no model reached in 25-33 golden runs under the exception-first prompt |
+| `ChangeTypeAccuracyDefensible` | CODE (binary) | same as `ChangeTypeAccuracy`, but `exception` also counts on the 8 fixtures in `DEFENSIBLE_EXCEPTION_FIXTURE_IDS`, whose strict labels no model reached in 25-33 golden runs under the exception-first prompt. Diagnostic only, never a gate or headline: the list comes from observed answers, and on the two `manual` fixtures it hides a miss on the decline-to-automate path |
 | `ChangeTypeAccuracyUncontested` | CODE (binary) | **gate** — same question on the fixtures whose labels are agreed (33/39); contested fixtures score N/A, so the run's N/A count states the coverage gap |
 | `TuningQuality` | LLM judge | **gate** — summary grounded in the seeded FP evidence |
 | `Tool Routing` | CODE (trace) | **gate** — the agent actually retrieved the alerts (`investigate-rule.get_alerts_by_ids`); N/A when no span is reachable |
@@ -20,7 +20,7 @@ golden tuning path.
 ### Label contract: exception-first
 
 Product decision 2026-10-12: the diagnose prompt's order of preference (`exception` first,
-`rule_tuning_review.yaml:341`) is the intended contract. A cluster that shares one identifiable
+`tuning_review.yaml:538`) is the intended contract. A cluster that shares one identifiable
 entity is labeled `exception` whatever the rule type or alert volume; the runtime applies
 exceptions on every rule type including new_terms (`create_new_terms_alert_type.ts:117,141`).
 Eleven fixtures were relabeled `manual` -> `exception` on that basis: `fp-volume-suppression`,
@@ -134,7 +134,7 @@ timeout arithmetic in `src/eval_budget.test.ts`.
 
 `src/approval_gate_contract.test.ts` pins the same arms without a stack: it evaluates the review
 workflow's own gate conditions with the engine the workflow runs on. It is the mutation target —
-invert `apply_query_tuning.if` in `rule_tuning_review.yaml` and the reject-arm test goes red.
+invert `apply_query_tuning.if` in `tuning_review.yaml` and the reject-arm test goes red.
 
 ## Reading a run
 

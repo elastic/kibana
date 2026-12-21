@@ -387,8 +387,6 @@ evaluate.describe(
   'Rule Tuning Workflow — tuning decision accuracy',
   { tag: [...tags.serverless.security.complete, ...tags.serverless.security.ease] },
   () => {
-    const createdRuleIds = new Set<string>();
-
     // Setup probe. A trace cluster that never received Agent Builder spans silently degrades
     // every trace-based evaluator to N/A, and N/A is not a failure — the suite would still
     // report a pass. Drive one real fixture through the workflow here and assert that the
@@ -452,16 +450,6 @@ evaluate.describe(
         await assertWorkflowModelMatches({ traceEsClient, probe, connector, log });
       }
     );
-
-    evaluate.afterAll(async ({ esClient, log }: { esClient: EsClient; log: ToolingLog }) => {
-      if (createdRuleIds.size === 0) {
-        return;
-      }
-      log.info(`Cleaning up ${createdRuleIds.size} rule-tuning eval artifacts`);
-      // Rules are deleted through the detection engine API artifacts table; the sweep below
-      // removes alerts that slipped through per-run cleanup.
-      createdRuleIds.clear();
-    });
 
     evaluate(
       'proposes the golden tuning path for each seeded FP cluster',
@@ -537,7 +525,6 @@ evaluate.describe(
               // reviewed alerts with NOT MV_CONTAINS(workflow_tags, ...) filtering, so a
               // reused uuid would make repetitions after the first harvest nothing.
               const uniqueRuleId = `${fixture.id}-${Date.now()}-${Math.floor(Math.random() * 1e9)}`;
-              createdRuleIds.add(uniqueRuleId);
 
               const { seededUuid, ruleId } = await seedRuleAndFpAlerts(
                 { fetch, esClient, log },
