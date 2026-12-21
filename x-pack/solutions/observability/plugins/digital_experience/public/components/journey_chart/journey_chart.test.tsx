@@ -225,6 +225,32 @@ describe('JourneyChart', () => {
     ).toBeInTheDocument();
   });
 
+  it('offers full screen when something switches it, and says how to leave it', () => {
+    const onToggleFullScreen = jest.fn();
+    const { rerender } = renderChart({ onToggleFullScreen });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show in full screen' }));
+    expect(onToggleFullScreen).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <JourneyChart
+        columns={COLUMNS}
+        links={LINKS}
+        aria-label="Journey"
+        isFullScreen
+        onToggleFullScreen={onToggleFullScreen}
+      />
+    );
+    expect(screen.getByRole('button', { name: 'Exit full screen (Esc)' })).toBeInTheDocument();
+  });
+
+  it('has no full screen button when nothing switches it', () => {
+    renderChart();
+
+    expect(screen.getByTestId('journeyChartFitView')).toBeInTheDocument();
+    expect(screen.queryByTestId('journeyChartFullScreen')).not.toBeInTheDocument();
+  });
+
   it('shows cards, not buttons, when nothing listens to clicks', () => {
     renderChart();
 

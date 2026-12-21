@@ -41,7 +41,12 @@ export interface JourneyChartProps {
   columns: readonly JourneyColumn[];
   /** The sessions that went from a node to a node of a column after it. */
   links: readonly JourneyLink[];
-  height?: number;
+  /** A number of pixels, or a size such as `100%` of a parent that has one. */
+  height?: number | string;
+  /** Whether the chart fills the screen: it opens its view again when this changes. */
+  isFullScreen?: boolean;
+  /** Shows a button that switches full screen on and off, and is called when it is clicked. */
+  onToggleFullScreen?: () => void;
   /** Makes the cards buttons, and is called when one is clicked. */
   onNodeClick?: (event: JourneyElementEvent) => void;
   /**
@@ -104,8 +109,33 @@ const fitViewportOf = ({ width, height }: { width: number; height: number }, spa
     FIT_PADDING
   );
 
-const ZoomControls = ({ onFit }: { onFit: (fit: (viewport: Viewport) => void) => void }) => {
+const ZoomControls = ({
+  onFit,
+  isFullScreen = false,
+  onToggleFullScreen,
+}: {
+  onFit: (fit: (viewport: Viewport) => void) => void;
+  isFullScreen?: boolean;
+  onToggleFullScreen?: () => void;
+}) => {
   const { zoomIn, zoomOut, setViewport } = useReactFlow();
+  const fullScreenButton = onToggleFullScreen
+    ? [
+        {
+          iconType: isFullScreen ? 'fullScreenExit' : 'fullScreen',
+          label: isFullScreen
+            ? i18n.translate('xpack.digitalExperience.journeyChart.exitFullScreen', {
+                defaultMessage: 'Exit full screen (Esc)',
+              })
+            : i18n.translate('xpack.digitalExperience.journeyChart.enterFullScreen', {
+                defaultMessage: 'Show in full screen',
+              }),
+          onClick: onToggleFullScreen,
+          testSubj: 'journeyChartFullScreen',
+          element: DIGITAL_EXPERIENCE_EBT_ELEMENTS.JOURNEY_FULL_SCREEN,
+        },
+      ]
+    : [];
   const buttons = [
     {
       iconType: 'plusCircle',
@@ -126,7 +156,7 @@ const ZoomControls = ({ onFit }: { onFit: (fit: (viewport: Viewport) => void) =>
       element: DIGITAL_EXPERIENCE_EBT_ELEMENTS.JOURNEY_ZOOM_OUT,
     },
     {
-      iconType: 'fullScreen',
+      iconType: 'crosshair',
       label: i18n.translate('xpack.digitalExperience.journeyChart.fitToView', {
         defaultMessage: 'Fit the whole journey in view',
       }),
@@ -134,6 +164,7 @@ const ZoomControls = ({ onFit }: { onFit: (fit: (viewport: Viewport) => void) =>
       testSubj: 'journeyChartFitView',
       element: DIGITAL_EXPERIENCE_EBT_ELEMENTS.JOURNEY_FIT_VIEW,
     },
+    ...fullScreenButton,
   ];
   return (
     <Panel position="bottom-right">
@@ -170,6 +201,8 @@ export const JourneyChart = ({
   columns,
   links,
   height = DEFAULT_HEIGHT,
+  isFullScreen = false,
+  onToggleFullScreen,
   onNodeClick,
   highlightedLinks,
   nodePaths,
@@ -483,8 +516,9 @@ export const JourneyChart = ({
       css={{ width: '100%', height }}
     >
       <ReactFlow
-        // A new set of cards has another size, so it is fitted to the view again.
-        key={`${layout.width}x${layout.height}`}
+        // A new set of cards, or a switch in or out of full screen, changes the space the journey
+        // takes or has, so the view opens again.
+        key={`${layout.width}x${layout.height}${isFullScreen ? ' full screen' : ''}`}
         nodes={nodes}
         edges={edges}
         nodeTypes={NODE_TYPES}
@@ -513,6 +547,8 @@ export const JourneyChart = ({
         css={{ '--xy-background-color': 'transparent' }}
       >
         <ZoomControls
+          isFullScreen={isFullScreen}
+          onToggleFullScreen={onToggleFullScreen}
           onFit={(fit) => {
             fit(
               fitViewportOf(layout, {

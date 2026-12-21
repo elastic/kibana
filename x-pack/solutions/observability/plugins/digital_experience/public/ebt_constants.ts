@@ -173,6 +173,7 @@ export const DIGITAL_EXPERIENCE_EBT_ELEMENTS = {
   JOURNEY_ZOOM_IN: 'journeyZoomIn',
   JOURNEY_ZOOM_OUT: 'journeyZoomOut',
   JOURNEY_FIT_VIEW: 'journeyFitView',
+  JOURNEY_FULL_SCREEN: 'journeyFullScreen',
   WEB_RATING_INFO: 'webRatingInfo',
   EXPERIENCE_SCORE_INFO: 'experienceScoreInfo',
 } as const;

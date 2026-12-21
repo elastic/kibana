@@ -15,6 +15,7 @@ import {
   EuiFlexItem,
   EuiLoadingChart,
   EuiPanel,
+  EuiPortal,
   EuiSpacer,
   EuiText,
 } from '@elastic/eui';
@@ -79,6 +80,7 @@ import {
   type JourneyNeighbor,
 } from './to_journey_chart';
 import { useJourneyInsightsState } from './use_journey_insights_state';
+import { useChartFullScreen } from './use_chart_full_screen';
 import {
   journeySettingsQuery,
   useJourneyComparison,
@@ -334,6 +336,7 @@ function JourneySummary({
  */
 export function JourneysTab({ serviceName }: { serviceName: string }) {
   const { settings, setSettings } = useJourneySettings();
+  const { isFullScreen, toggleFullScreen, panelProps: fullScreenPanelProps } = useChartFullScreen();
   const { compareTo, setCompareTo } = useJourneyComparison();
   const insightsState = useJourneyInsightsState();
   const { filters, setFilter, setFilters } = useOverviewFilters();
@@ -594,43 +597,33 @@ export function JourneysTab({ serviceName }: { serviceName: string }) {
           signalSessions={signals.response?.sessions}
         />
         <EuiSpacer size="s" />
-        <JourneyChart
-          columns={chart.columns}
-          links={chart.links}
-          height={CHART_HEIGHT}
-          onNodeClick={onNodeClick}
-          highlightedLinks={highlightedLinks}
-          nodePaths={chart.nodePaths}
-          aria-label={chartLabel(settings)}
-          data-test-subj="digitalExperienceJourneysChart"
-        />
+        {/* In full screen, the chart takes what the panel has left under its settings. */}
+        <div css={isFullScreen ? { flex: 1, minBlockSize: 0 } : undefined}>
+          <JourneyChart
+            columns={chart.columns}
+            links={chart.links}
+            height={isFullScreen ? '100%' : CHART_HEIGHT}
+            isFullScreen={isFullScreen}
+            onToggleFullScreen={toggleFullScreen}
+            onNodeClick={onNodeClick}
+            highlightedLinks={highlightedLinks}
+            nodePaths={chart.nodePaths}
+            aria-label={chartLabel(settings)}
+            data-test-subj="digitalExperienceJourneysChart"
+          />
+        </div>
       </>
     );
   };
 
-  return (
-    <>
-      <EuiSpacer size="m" />
-      <FacetToolbar<JourneyFilterName>
-        tab="journeys"
-        config={JOURNEY_FILTERS}
-        filters={journeyFilters}
-        options={stepOptions.error ? undefined : pickers?.filterOptions}
-        environments={pickers?.environments}
-        isLoading={journey.isLoading || stepOptions.isLoading}
-        onRefresh={onRefresh}
-        leading={
-          <EuiFlexItem grow css={{ minInlineSize: 300 }}>
-            <OverviewSearchBar onRefresh={onRefresh} />
-          </EuiFlexItem>
-        }
-        setFilter={setFilter}
-        onClear={() => applyFilters({})}
-        onApply={applyFilters}
-        isValid={fitsInUrl}
-      />
-      <EuiSpacer size="m" />
-      <EuiPanel hasBorder paddingSize="m">
+  const chartPanel = (
+    <EuiPanel
+      paddingSize="m"
+      {...fullScreenPanelProps}
+      data-test-subj="digitalExperienceJourneysChartPanel"
+    >
+      {/* A block of its own, so that in full screen only the chart grows. */}
+      <div>
         <JourneyConfigBar
           settings={settings}
           stepOptions={stepOptions.response?.steps}
@@ -662,8 +655,35 @@ export function JourneysTab({ serviceName }: { serviceName: string }) {
           </>
         )}
         <EuiSpacer size="m" />
-        {renderBody()}
-      </EuiPanel>
+      </div>
+      {renderBody()}
+    </EuiPanel>
+  );
+
+  return (
+    <>
+      <EuiSpacer size="m" />
+      <FacetToolbar<JourneyFilterName>
+        tab="journeys"
+        config={JOURNEY_FILTERS}
+        filters={journeyFilters}
+        options={stepOptions.error ? undefined : pickers?.filterOptions}
+        environments={pickers?.environments}
+        isLoading={journey.isLoading || stepOptions.isLoading}
+        onRefresh={onRefresh}
+        leading={
+          <EuiFlexItem grow css={{ minInlineSize: 300 }}>
+            <OverviewSearchBar onRefresh={onRefresh} />
+          </EuiFlexItem>
+        }
+        setFilter={setFilter}
+        onClear={() => applyFilters({})}
+        onApply={applyFilters}
+        isValid={fitsInUrl}
+      />
+      <EuiSpacer size="m" />
+      {/* In full screen the panel is drawn over the whole page, from outside the app's layers. */}
+      {isFullScreen ? <EuiPortal>{chartPanel}</EuiPortal> : chartPanel}
       {signals.error && journey.response && journey.response.sessions > 0 && (
         <>
           <EuiSpacer size="m" />

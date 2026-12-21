@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { createRepositoryClient } from '@kbn/server-route-repository-client';
 import {
   JOURNEY_EXIT_NODE_ID,
@@ -43,9 +43,14 @@ jest.mock('../../components/journey_chart/journey_chart', () => ({
     columns,
     onNodeClick,
     highlightedLinks,
+    isFullScreen,
+    onToggleFullScreen,
     'aria-label': label,
   }: JourneyChartProps) => (
     <div data-test-subj="journeyChart" aria-label={label}>
+      <button data-test-subj="journeyChartFullScreen" onClick={onToggleFullScreen}>
+        {isFullScreen ? 'Exit full screen' : 'Show in full screen'}
+      </button>
       {highlightedLinks && (
         <span data-test-subj="journeyChartHighlightedLink">
           {highlightedLinks
@@ -129,6 +134,7 @@ const JOURNEY: ApplicationJourneyResponse = {
 const timeRange = { rangeFrom: '2021-01-18T12:00:00.000Z', rangeTo: '2021-01-18T13:00:00.000Z' };
 const fetch = jest.fn();
 const navigateToUrl = jest.fn();
+const chrome = { setIsVisible: jest.fn() };
 
 const EVIDENCE = {
   sessions: 2,
@@ -233,6 +239,7 @@ beforeEach(() => {
       getUrlForApp: (_appId: string, { path }: { path: string }) => `/app/dx${path}`,
       navigateToUrl,
     },
+    chrome,
     http: {},
     notifications: { toasts: { addWarning: jest.fn(), addDanger: jest.fn() } },
     uiSettings: createUiSettingsMock(),
@@ -477,6 +484,37 @@ describe('JourneysTab', () => {
     expect(
       fetch.mock.calls.find(([endpoint]) => endpoint === STEPS_ENDPOINT)?.[1].params.query
     ).toEqual(expect.objectContaining({ start: expect.any(String) }));
+  });
+
+  it("shows the chart's panel over the whole page, without Kibana's header, until Escape", async () => {
+    renderJourneys();
+    await screen.findByTestId('journeyChart');
+    const panelOf = () => screen.getByTestId('digitalExperienceJourneysChartPanel');
+    expect(panelOf()).not.toHaveStyle({ position: 'fixed' });
+
+    fireEvent.click(screen.getByTestId('journeyChartFullScreen'));
+
+    expect(chrome.setIsVisible).toHaveBeenLastCalledWith(false);
+    expect(panelOf()).toHaveStyle({ position: 'fixed' });
+    expect(panelOf()).toHaveFocus();
+    expect(screen.getByTestId('journeyChartFullScreen')).toHaveTextContent('Exit full screen');
+
+    // An Escape in a popover of the panel only closes the popover.
+    fireEvent.click(screen.getByTestId('digitalExperienceJourneysOptions'));
+    const toggle = await screen.findByTestId('digitalExperienceJourneysIncludeClicks');
+    fireEvent.keyDown(toggle, { key: 'Escape' });
+    expect(panelOf()).toHaveStyle({ position: 'fixed' });
+
+    fireEvent.keyDown(panelOf(), { key: 'Escape' });
+
+    expect(chrome.setIsVisible).toHaveBeenLastCalledWith(true);
+    expect(panelOf()).not.toHaveStyle({ position: 'fixed' });
+
+    // Leaving the tab in full screen gives the header back too.
+    fireEvent.click(screen.getByTestId('journeyChartFullScreen'));
+    expect(chrome.setIsVisible).toHaveBeenLastCalledWith(false);
+    cleanup();
+    expect(chrome.setIsVisible).toHaveBeenLastCalledWith(true);
   });
 
   it('makes clicks steps when asked to, and keeps that in the URL', async () => {
