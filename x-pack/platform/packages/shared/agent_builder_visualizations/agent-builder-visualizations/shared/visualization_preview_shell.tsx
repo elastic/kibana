@@ -17,32 +17,23 @@ import { DEFAULT_VISUALIZATION_HEIGHT } from './get_visualization_dimensions';
 import {
   visualizationEmbeddableStyles,
   visualizationHeaderStyles,
+  visualizationNoHeaderStyles,
   visualizationTimePickerContainerClassName,
   visualizationWrapperStyles,
 } from './styles';
 import { FallbackVisualizationActions } from './visualization_actions';
 
-interface VisualizationPreviewShellBaseProps {
+export interface VisualizationPreviewShellProps {
   actionButtons: ActionButton[];
   registerActionButtons?: InlineRenderCallbacks['registerActionButtons'];
   height?: number;
   dataTestSubj?: string;
   children: React.ReactNode;
+  searchBar?: {
+    unifiedSearch: UnifiedSearchPublicPluginStart;
+    searchBarProps: StatefulSearchBarProps<Query>;
+  };
 }
-
-interface VisualizationPreviewShellWithTimePicker extends VisualizationPreviewShellBaseProps {
-  showTimePicker?: true;
-  unifiedSearch: UnifiedSearchPublicPluginStart;
-  searchBarProps: StatefulSearchBarProps<Query>;
-}
-
-interface VisualizationPreviewShellWithoutTimePicker extends VisualizationPreviewShellBaseProps {
-  showTimePicker: false;
-}
-
-export type VisualizationPreviewShellProps =
-  | VisualizationPreviewShellWithTimePicker
-  | VisualizationPreviewShellWithoutTimePicker;
 
 /** Shared preview frame and action-button registration for inline visualizations. */
 export function VisualizationPreviewShell({
@@ -50,15 +41,9 @@ export function VisualizationPreviewShell({
   registerActionButtons,
   height = DEFAULT_VISUALIZATION_HEIGHT,
   dataTestSubj,
-  showTimePicker = true,
+  searchBar,
   children,
-  ...timePickerProps
 }: VisualizationPreviewShellProps) {
-  const unifiedSearch =
-    'unifiedSearch' in timePickerProps ? timePickerProps.unifiedSearch : undefined;
-  const searchBarProps =
-    'searchBarProps' in timePickerProps ? timePickerProps.searchBarProps : undefined;
-  const SearchBar = showTimePicker ? unifiedSearch?.ui.SearchBar : undefined;
   const [localActionButtons, setLocalActionButtons] = useState<ActionButton[]>([]);
   const registerLocalActionButtons = useCallback((buttons: ActionButton[]) => {
     setLocalActionButtons(buttons);
@@ -76,12 +61,20 @@ export function VisualizationPreviewShell({
       {shouldRenderLocalActionButtons && (
         <FallbackVisualizationActions buttons={localActionButtons} />
       )}
-      {SearchBar && searchBarProps ? (
+      {searchBar ? (
         <div css={visualizationHeaderStyles} className={visualizationTimePickerContainerClassName}>
-          <SearchBar {...searchBarProps} />
+          <searchBar.unifiedSearch.ui.SearchBar {...searchBar.searchBarProps} />
         </div>
       ) : null}
-      <div css={[visualizationEmbeddableStyles(height), css({ width: '100%' })]}>{children}</div>
+      <div
+        css={[
+          visualizationEmbeddableStyles(height),
+          css({ width: '100%' }),
+          !searchBar && visualizationNoHeaderStyles,
+        ]}
+      >
+        {children}
+      </div>
     </div>
   );
 }

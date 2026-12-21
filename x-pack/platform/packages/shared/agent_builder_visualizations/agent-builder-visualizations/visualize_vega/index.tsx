@@ -146,8 +146,7 @@ export function VisualizeVega({
   return (
     <>
       <VisualizationPreviewShell
-        unifiedSearch={unifiedSearch}
-        searchBarProps={searchBarProps}
+        searchBar={{ unifiedSearch, searchBarProps }}
         actionButtons={actionButtons}
         registerActionButtons={registerActionButtons}
         dataTestSubj="agentBuilderVegaVisualization"
