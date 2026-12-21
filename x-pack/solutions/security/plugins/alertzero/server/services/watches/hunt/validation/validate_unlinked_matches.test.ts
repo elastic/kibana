@@ -418,6 +418,18 @@ describe('validateMatchesWithinBudget', () => {
     });
   });
 
+  it('logs only the deadline warning when a call rejects as its deadline aborts it', async () => {
+    const { validate } = slowCalls(25_000);
+
+    const { pending } = start([match('T1059')], validate);
+    await jest.advanceTimersByTimeAsync(20_000);
+    await pending;
+
+    expect(logger.warn.mock.calls).toEqual([
+      ['[hunt:validate] T1059: the model call passed its 20.0s deadline; recorded check_failed.'],
+    ]);
+  });
+
   it('logs no row value, report text or model reason', async () => {
     const { pending } = start([match('T1059'), match('T1105'), match('T1003')], ({ technique }) => {
       if (technique.id === 'T1059') return Promise.reject(new Error('synthetic model failure'));

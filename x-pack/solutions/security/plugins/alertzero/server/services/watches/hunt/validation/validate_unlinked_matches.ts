@@ -116,29 +116,36 @@ export const validateMatchesWithinBudget = async ({
         calls += 1;
         const { input, techniqueId } = match;
         const deadlineMs = Math.min(CALL_BUDGET_MS, left);
+        let timedOut = false;
         const answer = await runWithinDeadline<HuntMatchValidation | undefined>({
           abortSignal: hunt.signal,
           deadlineMs,
           onDeadline: () => {
-            logger.warn(
-              `[hunt:validate] ${techniqueId}: the model call passed its ${(
-                deadlineMs / 1000
-              ).toFixed(1)}s deadline; recorded check_failed.`
-            );
+            timedOut = true;
             return undefined;
           },
           task: (signal) => validate(input, signal),
         }).catch((error: unknown) => {
-          logger.warn(
-            `[hunt:validate] ${techniqueId}: the model call failed (${describeError(
-              error
-            )}); recorded check_failed.`
-          );
+          // A call that rejects because its deadline aborted it gets the deadline warning below.
+          if (!timedOut) {
+            logger.warn(
+              `[hunt:validate] ${techniqueId}: the model call failed (${describeError(
+                error
+              )}); recorded check_failed.`
+            );
+          }
           return undefined;
         });
+        if (timedOut) {
+          logger.warn(
+            `[hunt:validate] ${techniqueId}: the model call passed its ${(
+              deadlineMs / 1000
+            ).toFixed(1)}s deadline; recorded check_failed.`
+          );
+        }
         settled.set(
           match.techniqueId,
-          settle(match, answer ? { kind: 'answered', answer } : { kind: 'failed' })
+          settle(match, answer && !timedOut ? { kind: 'answered', answer } : { kind: 'failed' })
         );
       }
       match = queue.shift();
