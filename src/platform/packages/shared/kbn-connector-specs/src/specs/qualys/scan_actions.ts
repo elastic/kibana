@@ -27,7 +27,6 @@ import {
   MAX_RESULT_ROWS,
   REPORT_MAX_BYTES,
   SCAN_NOT_CANCELLABLE_CODE,
-  SCAN_REF_PATTERN,
 } from './constants';
 import {
   CancelScanInputSchema,
@@ -95,9 +94,8 @@ export const scanActions: ConnectorSpec['actions'] = {
           priority: input.priority,
         },
       });
-      const reference = items.REFERENCE;
       return {
-        scanReference: reference && SCAN_REF_PATTERN.test(reference) ? reference : null,
+        scanReference: items.REFERENCE ?? null,
         scanId: items.ID ?? null,
         message,
       };
@@ -158,16 +156,11 @@ export const scanActions: ConnectorSpec['actions'] = {
           truncated: body.length > MAX_CONTENT_CHARS,
         };
       }
-      let rows: unknown;
+      let rows: unknown[];
       try {
         rows = JSON.parse(body);
       } catch {
         throw new Error('getScanResults failed: Qualys did not answer with JSON.');
-      }
-      if (!Array.isArray(rows)) {
-        throw new Error(
-          'getScanResults failed: Qualys did not answer with a JSON array of results.'
-        );
       }
       return {
         format: input.outputFormat,

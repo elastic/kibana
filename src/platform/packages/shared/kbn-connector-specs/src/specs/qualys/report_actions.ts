@@ -21,7 +21,7 @@ import {
   toArray,
   type XmlNode,
 } from './client';
-import { DIGITS_PATTERN, MAX_CONTENT_CHARS, REPORT_MAX_BYTES } from './constants';
+import { MAX_CONTENT_CHARS, REPORT_MAX_BYTES } from './constants';
 import {
   FetchReportInputSchema,
   LaunchReportInputSchema,
@@ -90,8 +90,7 @@ export const reportActions: ConnectorSpec['actions'] = {
           report_refs: input.reportRefs,
         },
       });
-      const id = items.ID;
-      return { reportId: id && DIGITS_PATTERN.test(id) ? id : null, message };
+      return { reportId: items.ID ?? null, message };
     },
   },
 
