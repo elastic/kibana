@@ -18,6 +18,9 @@
     "@kbn/test",
     "@kbn/security-solution-plugin",
     "@kbn/utility-types",
-    "@kbn/alertzero-plugin"
+    "@kbn/alertzero-plugin",
+    "@kbn/agent-builder-server",
+    "@kbn/inference-common",
+    "@kbn/inference-langchain"
   ]
 }

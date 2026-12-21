@@ -1,0 +1,192 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { InferenceConnectorType } from '@kbn/inference-common';
+import type { BoundInferenceClient, InferenceConnector } from '@kbn/inference-common';
+import { runMatchValidation } from './run_match_validation';
+import type { MatchValidationExample } from './types';
+
+const connector = {
+  type: InferenceConnectorType.Inference,
+  name: 'GPT-6 Sol',
+  connectorId: '.openai-gpt-6-sol-chat_completion',
+  config: {},
+  capabilities: {},
+  isInferenceEndpoint: true,
+} as unknown as InferenceConnector;
+
+const example = (rowCount: number): MatchValidationExample => ({
+  id: 'cron-attack',
+  input: {
+    attack_story: 'The web server worker spawns a shell and adds a cron entry.',
+    technique: { id: 'T1053.003', name: 'Cron' },
+    esql: 'FROM logs-* | WHERE file.path LIKE "/etc/cron*" | LIMIT 25',
+    rows: Array.from({ length: rowCount }, (_, index) => ({
+      id: `row-${String(index + 1).padStart(2, '0')}`,
+      fields: { 'file.path': '/etc/cron.d/job', 'process.command_line': 'sh -c crontab -' },
+    })),
+    row_limit_reached: rowCount === 25,
+  },
+  output: {
+    label: 'malicious',
+    severity: { min: 'high', max: 'critical' },
+    key_row_ids: ['row-01'],
+    expected_outcomes: rowCount === 25 ? ['needs_review'] : ['suspected', 'needs_review'],
+  },
+  metadata: { pair: 'cron', tags: [], note: '' },
+});
+
+const answer = (args: Record<string, unknown>) => ({
+  content: '',
+  toolCalls: [{ toolCallId: 'call-1', function: { name: 'extract', arguments: args } }],
+  tokens: { prompt: 1200, completion: 80, total: 1280 },
+});
+
+const ATTACK = answer({
+  verdict: 'needs_more_work',
+  severity: 'high',
+  reason: 'The web server account installs a crontab.',
+  row_ids: ['r1'],
+});
+
+const httpError = (status: number) =>
+  Object.assign(new Error(`Request failed with status code ${status}`), { status });
+
+const clientAnswering = (...responses: Array<object | Error>) => {
+  const chatComplete = jest.fn();
+  for (const response of responses) {
+    if (response instanceof Error) chatComplete.mockRejectedValueOnce(response);
+    else chatComplete.mockResolvedValueOnce(response);
+  }
+  return { chatComplete, inferenceClient: { chatComplete } as unknown as BoundInferenceClient };
+};
+
+const runOnce = (rowCount: number, inferenceClient: BoundInferenceClient) =>
+  runMatchValidation({
+    example: example(rowCount),
+    runs: 1,
+    connector,
+    inferenceClient,
+    retryDelayMs: 0,
+  });
+
+describe('runMatchValidation', () => {
+  it('validates each run with the shipped validator and settles it by the shipped outcome rules', async () => {
+    const { inferenceClient } = clientAnswering(ATTACK, ATTACK);
+
+    const output = await runMatchValidation({
+      example: example(2),
+      runs: 2,
+      connector,
+      inferenceClient,
+      retryDelayMs: 0,
+    });
+
+    expect(output.case_id).toBe('cron-attack');
+    expect(output.runs).toHaveLength(2);
+    expect(output.runs[0]).toMatchObject({
+      ok: true,
+      attempts: 1,
+      verdict: 'needs_more_work',
+      severity: 'high',
+      row_ids: ['row-01'],
+      input_tokens: 1200,
+      output_tokens: 80,
+      outcome: {
+        outcome: 'suspected',
+        severity: 'high',
+        reason_code: 'attack',
+        verdict: 'needs_more_work',
+      },
+    });
+  });
+
+  it('calls the model at the row limit and keeps its verdict beside the row limit outcome', async () => {
+    const { chatComplete, inferenceClient } = clientAnswering(ATTACK);
+
+    const { runs } = await runOnce(25, inferenceClient);
+
+    expect(chatComplete).toHaveBeenCalledTimes(1);
+    expect(runs[0]).toMatchObject({
+      ok: true,
+      verdict: 'needs_more_work',
+      outcome: {
+        outcome: 'needs_review',
+        severity: 'low',
+        reason_code: 'row_limit',
+        verdict: 'needs_more_work',
+      },
+    });
+  });
+
+  it.each([
+    ['a 503', httpError(503)],
+    ['a 500', httpError(500)],
+    ['a 429', httpError(429)],
+    [
+      'a timeout',
+      Object.assign(new Error('The operation was aborted due to timeout'), {
+        name: 'TimeoutError',
+      }),
+    ],
+  ])('retries %s once and keeps the answer of the second call', async (_name, error) => {
+    const { chatComplete, inferenceClient } = clientAnswering(error, ATTACK);
+
+    const { runs } = await runOnce(2, inferenceClient);
+
+    expect(chatComplete).toHaveBeenCalledTimes(2);
+    expect(runs[0]).toMatchObject({ ok: true, attempts: 2, verdict: 'needs_more_work' });
+  });
+
+  it('ends check_failed after a second transport error, with no third call', async () => {
+    const { chatComplete, inferenceClient } = clientAnswering(httpError(429), httpError(429));
+
+    const { runs } = await runOnce(2, inferenceClient);
+
+    expect(chatComplete).toHaveBeenCalledTimes(2);
+    expect(runs[0]).toMatchObject({
+      ok: false,
+      failure: 'transport',
+      attempts: 2,
+      outcome: { outcome: 'needs_review', severity: 'low', reason_code: 'check_failed' },
+    });
+  });
+
+  it.each([
+    [
+      'an answer that fails the schema',
+      answer({ verdict: 'maybe', severity: 'high', reason: 'Unsure.', row_ids: [] }),
+    ],
+    [
+      'an answer with no tool call',
+      { content: 'needs_more_work', toolCalls: [], tokens: undefined },
+    ],
+    ['a request the server rejects', httpError(400)],
+  ])('ends check_failed on %s without a retry', async (_name, response) => {
+    const { chatComplete, inferenceClient } = clientAnswering(response, ATTACK);
+
+    const { runs } = await runOnce(2, inferenceClient);
+
+    expect(chatComplete).toHaveBeenCalledTimes(1);
+    expect(runs[0]).toMatchObject({
+      ok: false,
+      failure: 'other',
+      attempts: 1,
+      outcome: { outcome: 'needs_review', reason_code: 'check_failed' },
+    });
+  });
+
+  it('records how long the call that settled the run took', async () => {
+    const chatComplete = jest.fn(
+      () => new Promise((resolve) => setTimeout(() => resolve(ATTACK), 40))
+    );
+
+    const { runs } = await runOnce(2, { chatComplete } as unknown as BoundInferenceClient);
+
+    expect(runs[0].latency_ms).toBeGreaterThanOrEqual(35);
+  });
+});
