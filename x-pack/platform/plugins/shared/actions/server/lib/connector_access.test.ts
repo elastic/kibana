@@ -76,14 +76,18 @@ describe('connector access', () => {
     it('reads nothing and returns no decisions when object-level security is off', async () => {
       const { context, readConnectorAcls } = setup({ enabled: false });
 
-      await expect(authorizeConnectorsExecute(context, { ids: ['a'] })).resolves.toEqual(new Map());
+      await expect(
+        authorizeConnectorsExecute(context, { connectors: [{ id: 'a' }] })
+      ).resolves.toEqual(new Map());
       expect(readConnectorAcls).not.toHaveBeenCalled();
     });
 
     it('reads nothing for an empty list', async () => {
       const { context, scoped, readConnectorAcls } = setup();
 
-      await expect(authorizeConnectorsExecute(context, { ids: [] })).resolves.toEqual(new Map());
+      await expect(authorizeConnectorsExecute(context, { connectors: [] })).resolves.toEqual(
+        new Map()
+      );
       expect(readConnectorAcls).not.toHaveBeenCalled();
       expect(scoped.authorizeObjectAccess).not.toHaveBeenCalled();
     });
@@ -95,7 +99,7 @@ describe('connector access', () => {
 
       const decisions = await authorizeConnectorsExecute(
         { ...context, spaceId: 'context-space' },
-        { ids: ['a'] }
+        { connectors: [{ id: 'a', name: 'Connector A' }] }
       );
 
       expect(readConnectorAcls).toHaveBeenCalledWith({ spaceId: 'context-space', ids: ['a'] });
@@ -103,7 +107,7 @@ describe('connector access', () => {
         type: 'action',
         spaceId: 'context-space',
         operation: 'execute',
-        objects: [{ id: 'a', acl: ACL }],
+        objects: [{ id: 'a', name: 'Connector A', acl: ACL }],
       });
       expect(decisions.get('a')).toEqual({ status: 'allowed' });
     });
@@ -113,10 +117,12 @@ describe('connector access', () => {
       readConnectorAcls.mockResolvedValue(new Map([['a', undefined]]));
       scoped.authorizeObjectAccess.mockResolvedValue(new Map([['a', { status: 'allowed' }]]));
 
-      const decisions = await authorizeConnectorsExecute(context, { ids: ['a', 'gone'] });
+      const decisions = await authorizeConnectorsExecute(context, {
+        connectors: [{ id: 'a' }, { id: 'gone' }],
+      });
 
       expect(scoped.authorizeObjectAccess).toHaveBeenCalledWith(
-        expect.objectContaining({ objects: [{ id: 'a', acl: undefined }] })
+        expect.objectContaining({ objects: [{ id: 'a', name: undefined, acl: undefined }] })
       );
       expect(decisions.get('gone')).toEqual({ status: 'not_found' });
       expect(decisions.get('a')).toEqual({ status: 'allowed' });
@@ -129,13 +135,17 @@ describe('connector access', () => {
       readConnectorAcls.mockResolvedValue(new Map([['a', ACL]]));
       scoped.authorizeObjectAccess.mockResolvedValue(new Map([['a', { status: 'allowed' }]]));
 
-      await expect(ensureConnectorsExecutable(context, { ids: ['a'] })).resolves.toBeUndefined();
+      await expect(
+        ensureConnectorsExecutable(context, { connectors: [{ id: 'a' }] })
+      ).resolves.toBeUndefined();
     });
 
     it('resolves without reading when object-level security is off', async () => {
       const { context, readConnectorAcls } = setup({ enabled: false });
 
-      await expect(ensureConnectorsExecutable(context, { ids: ['a'] })).resolves.toBeUndefined();
+      await expect(
+        ensureConnectorsExecutable(context, { connectors: [{ id: 'a' }] })
+      ).resolves.toBeUndefined();
       expect(readConnectorAcls).not.toHaveBeenCalled();
     });
 
@@ -144,7 +154,9 @@ describe('connector access', () => {
       readConnectorAcls.mockResolvedValue(new Map([['a', ACL]]));
       scoped.authorizeObjectAccess.mockResolvedValue(new Map([['a', { status: 'not_found' }]]));
 
-      await expect(ensureConnectorsExecutable(context, { ids: ['a'] })).rejects.toMatchObject({
+      await expect(
+        ensureConnectorsExecutable(context, { connectors: [{ id: 'a' }] })
+      ).rejects.toMatchObject({
         output: { statusCode: 404 },
       });
     });
@@ -156,7 +168,9 @@ describe('connector access', () => {
         new Map([['a', { status: 'forbidden', operation: 'execute' }]])
       );
 
-      await expect(ensureConnectorsExecutable(context, { ids: ['a'] })).rejects.toMatchObject({
+      await expect(
+        ensureConnectorsExecutable(context, { connectors: [{ id: 'a' }] })
+      ).rejects.toMatchObject({
         output: { statusCode: 403 },
       });
     });
@@ -166,7 +180,9 @@ describe('connector access', () => {
       readConnectorAcls.mockResolvedValue(new Map());
       scoped.authorizeObjectAccess.mockResolvedValue(new Map());
 
-      await expect(ensureConnectorsExecutable(context, { ids: ['gone'] })).rejects.toMatchObject({
+      await expect(
+        ensureConnectorsExecutable(context, { connectors: [{ id: 'gone' }] })
+      ).rejects.toMatchObject({
         output: { statusCode: 404 },
       });
     });
@@ -174,7 +190,9 @@ describe('connector access', () => {
     it('resolves for an empty list', async () => {
       const { context, readConnectorAcls } = setup();
 
-      await expect(ensureConnectorsExecutable(context, { ids: [] })).resolves.toBeUndefined();
+      await expect(
+        ensureConnectorsExecutable(context, { connectors: [] })
+      ).resolves.toBeUndefined();
       expect(readConnectorAcls).not.toHaveBeenCalled();
     });
   });

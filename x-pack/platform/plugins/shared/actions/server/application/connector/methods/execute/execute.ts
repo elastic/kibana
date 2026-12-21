@@ -23,6 +23,7 @@ export async function execute(
   const log = context.logger;
   const { actionId, params, source, relatedSavedObjects, signal } = connectorExecuteParams;
   let actionTypeId: string | undefined;
+  let actionName: string | undefined;
   const isInMemory = isPreconfigured(context, actionId) || isSystemAction(context, actionId);
 
   try {
@@ -39,6 +40,7 @@ export async function execute(
       );
 
       actionTypeId = attributes.actionTypeId;
+      actionName = attributes.name;
     }
   } catch (err) {
     log.debug(`Failed to retrieve actionTypeId for action [${actionId}]`, err);
@@ -67,7 +69,7 @@ export async function execute(
           esClient: context.scopedClusterClient.asInternalUser,
         }),
       },
-      { ids: [actionId] }
+      { connectors: [{ id: actionId, name: actionName }] }
     );
   }
 
@@ -81,5 +83,7 @@ export async function execute(
     actionExecutionId: uuidv4(),
     connectorTokenClient: context.connectorTokenClient,
     signal,
+    // The check above already decided this request, so the executor must not repeat it.
+    skipConnectorAccessCheck: !isInMemory,
   });
 }

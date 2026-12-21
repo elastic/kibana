@@ -3597,6 +3597,23 @@ describe('execute() - object-level security', () => {
     expect(connectorType.executor).not.toHaveBeenCalled();
   });
 
+  test('skips the connector access check when the caller already ran it', async () => {
+    const scoped = setup({
+      acl: aclWithGeneralAccess('none'),
+      decision: { status: 'forbidden', operation: 'execute' },
+    });
+
+    const result = await actionExecutor.execute({
+      ...executeParams,
+      skipConnectorAccessCheck: true,
+    });
+
+    expect(result.status).toBe('ok');
+    expect(readConnectorAcls).not.toHaveBeenCalled();
+    expect(scoped.authorizeObjectAccess).not.toHaveBeenCalled();
+    expect(connectorType.executor).toHaveBeenCalled();
+  });
+
   test('refuses a connector without a document', async () => {
     const scoped = setup({ exists: false });
 

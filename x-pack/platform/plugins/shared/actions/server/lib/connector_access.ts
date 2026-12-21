@@ -57,18 +57,28 @@ export const getConnectorSpaceId = ({
 }: Pick<ConnectorAccessContext, 'request' | 'spaceId' | 'spaces'>): string =>
   spaceId ?? spaces?.getSpaceId(request) ?? DEFAULT_SPACE_ID;
 
+/** A stored connector to check. The name is only used for audit events. */
+export interface ConnectorToCheck {
+  id: string;
+  name?: string;
+}
+
 /**
  * Decides `execute` for stored connectors. A connector without a document is `not_found`.
- * The map is empty when OLS is off or not enforced, or when there are no IDs.
+ * The map is empty when OLS is off or not enforced, or when there are no connectors.
+ * The optional names are only used for audit events.
  */
 export const authorizeConnectorsExecute = async (
   context: ConnectorAccessContext,
-  { ids }: { ids: string[] }
+  { connectors }: { connectors: ConnectorToCheck[] }
 ): Promise<Map<string, AclObjectDecision>> => {
   const ols = getConnectorOls(context);
-  if (!ols || ids.length === 0) {
+  if (!ols || connectors.length === 0) {
     return new Map();
   }
+
+  const ids = connectors.map(({ id }) => id);
+  const names = new Map(connectors.map(({ id, name }) => [id, name]));
 
   const spaceId = getConnectorSpaceId(context);
   const acls = await context.readConnectorAcls({ spaceId, ids });
@@ -82,7 +92,7 @@ export const authorizeConnectorsExecute = async (
       type: ACTION_SAVED_OBJECT_TYPE,
       spaceId,
       operation: 'execute',
-      objects: existing.map((id) => ({ id, acl: acls.get(id) })),
+      objects: existing.map((id) => ({ id, name: names.get(id), acl: acls.get(id) })),
     });
     decided.forEach((decision, id) => decisions.set(id, decision));
   }
@@ -94,7 +104,7 @@ export const authorizeConnectorsExecute = async (
  */
 export const ensureConnectorsExecutable = async (
   context: ConnectorAccessContext,
-  params: { ids: string[] }
+  params: { connectors: ConnectorToCheck[] }
 ): Promise<void> => {
   const decisions = await authorizeConnectorsExecute(context, params);
   for (const [id, decision] of decisions) {

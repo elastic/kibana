@@ -79,7 +79,9 @@ export type ExecutionEnqueuer<T> = (
 ) => Promise<T>;
 
 /** Throws unless the caller can run every given stored connector. */
-export type EnsureConnectorsExecutable = (ids: string[]) => Promise<void>;
+export type EnsureConnectorsExecutable = (
+  connectors: Array<{ id: string; name?: string }>
+) => Promise<void>;
 
 export type BulkExecutionEnqueuer<T> = (
   unsecuredSavedObjectsClient: SavedObjectsClientContract,
@@ -148,9 +150,11 @@ export function createBulkExecutionEnqueuerFunction({
     );
 
     // The check runs again when the queued action executes.
-    const storedConnectorIds = connectors.filter((c) => !c.isInMemory).map((c) => c.id);
-    if (ensureConnectorsExecutable && storedConnectorIds.length > 0) {
-      await ensureConnectorsExecutable(storedConnectorIds);
+    const storedConnectors = connectors
+      .filter((c) => !c.isInMemory)
+      .map(({ id, connector }) => ({ id, name: connector.name }));
+    if (ensureConnectorsExecutable && storedConnectors.length > 0) {
+      await ensureConnectorsExecutable(storedConnectors);
     }
     const runnableActions: ExecuteOptions[] = [];
 

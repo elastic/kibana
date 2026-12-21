@@ -1698,7 +1698,7 @@ describe('bulkExecute()', () => {
           {
             id: '123',
             type: 'action',
-            attributes: { actionTypeId: 'mock-action' },
+            attributes: { actionTypeId: 'mock-action', name: 'my connector' },
             references: [],
           },
           {
@@ -1728,7 +1728,9 @@ describe('bulkExecute()', () => {
       );
 
       expect(ensureConnectorsExecutable).toHaveBeenCalledTimes(1);
-      expect(ensureConnectorsExecutable).toHaveBeenCalledWith(['123']);
+      expect(ensureConnectorsExecutable).toHaveBeenCalledWith([
+        { id: '123', name: 'my connector' },
+      ]);
       expect(result.items.filter((item) => item.response === 'connectorNotFoundError')).toEqual([
         expect.objectContaining({ id: '456' }),
       ]);

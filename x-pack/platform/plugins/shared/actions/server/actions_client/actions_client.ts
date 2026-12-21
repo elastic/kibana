@@ -688,7 +688,7 @@ export class ActionsClient {
     return this.context.bulkExecutionEnqueuer(
       this.context.unsecuredSavedObjectsClient,
       options,
-      (ids) =>
+      (connectors) =>
         ensureConnectorsExecutable(
           {
             request: this.context.request,
@@ -699,7 +699,7 @@ export class ActionsClient {
               esClient: this.context.scopedClusterClient.asInternalUser,
             }),
           },
-          { ids }
+          { connectors }
         )
     );
   }

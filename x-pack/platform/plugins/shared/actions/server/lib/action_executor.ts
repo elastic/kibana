@@ -128,9 +128,17 @@ export interface ExecuteOptions<Source = unknown> {
   taskInfo?: TaskInfo;
   connectorTokenClient?: ConnectorTokenClientContract;
   signal?: AbortSignal;
+  /**
+   * Internal. Skips the object-level security check of the stored connector, for callers that
+   * already ran it for the same request. Queued executions must not set it.
+   */
+  skipConnectorAccessCheck?: boolean;
 }
 
-type ExecuteHelperOptions<Source = unknown> = Omit<ExecuteOptions<Source>, 'request'> & {
+type ExecuteHelperOptions<Source = unknown> = Omit<
+  ExecuteOptions<Source>,
+  'request' | 'skipConnectorAccessCheck'
+> & {
   currentUser?: AuthenticatedUser | null;
   connectorTokenClient?: ConnectorTokenClientContract;
   checkCanExecuteFn?: (connectorTypeId: string, actionInfo: ActionInfo) => Promise<void>;
@@ -189,6 +197,7 @@ export class ActionExecutor {
     source,
     taskInfo,
     signal,
+    skipConnectorAccessCheck,
   }: ExecuteOptions): Promise<ActionTypeExecutorResult<unknown>> {
     const {
       actionTypeRegistry,
@@ -234,7 +243,9 @@ export class ActionExecutor {
           actionName: actionInfo.name,
           actionTypeId: connectorTypeId,
           authorization,
-          ols: getConnectorOls({ request, securityService: security }),
+          ols: skipConnectorAccessCheck
+            ? undefined
+            : getConnectorOls({ request, securityService: security }),
           readConnectorAcls,
           spaceId: spaceId ?? DEFAULT_SPACE_ID,
         });

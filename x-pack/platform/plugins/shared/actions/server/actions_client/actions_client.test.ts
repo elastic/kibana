@@ -3242,6 +3242,7 @@ describe('execute()', () => {
       connectorTokenClient,
       actionExecutionId,
       source: asHttpRequestExecutionSource(request),
+      skipConnectorAccessCheck: true,
     });
 
     await expect(
@@ -3277,6 +3278,7 @@ describe('execute()', () => {
       ],
       actionExecutionId,
       source: asHttpRequestExecutionSource(request),
+      skipConnectorAccessCheck: true,
     });
 
     await expect(
@@ -3314,6 +3316,7 @@ describe('execute()', () => {
         },
       ],
       actionExecutionId,
+      skipConnectorAccessCheck: true,
     });
   });
 
@@ -3445,6 +3448,39 @@ describe('execute()', () => {
         expect.objectContaining({ type: 'action', operation: 'execute' })
       );
       expect(actionExecutor.execute).toHaveBeenCalled();
+    });
+
+    test('tells the executor that the access check already ran', async () => {
+      setupOls('allowed');
+      scopedClusterClient.asInternalUser.mget.mockResponse({
+        docs: [connectorDoc('action-id')],
+      });
+      unsecuredSavedObjectsClient.get.mockResolvedValueOnce(actionTypeIdFromSavedObjectMock());
+
+      await createClient().execute({ actionId: 'action-id', params: {} });
+
+      expect(scopedClusterClient.asInternalUser.mget).toHaveBeenCalledTimes(1);
+      expect(actionExecutor.execute).toHaveBeenCalledWith(
+        expect.objectContaining({ actionId: 'action-id', skipConnectorAccessCheck: true })
+      );
+    });
+
+    test('passes the connector name to the audit event', async () => {
+      const scoped = setupOls('allowed');
+      scopedClusterClient.asInternalUser.mget.mockResponse({
+        docs: [connectorDoc('action-id')],
+      });
+      unsecuredSavedObjectsClient.get.mockResolvedValueOnce({
+        attributes: { actionTypeId: 'my-connector-type', name: 'my connector' },
+      } as SavedObject);
+
+      await createClient().execute({ actionId: 'action-id', params: {} });
+
+      expect(scoped.authorizeObjectAccess).toHaveBeenCalledWith(
+        expect.objectContaining({
+          objects: [expect.objectContaining({ id: 'action-id', name: 'my connector' })],
+        })
+      );
     });
 
     test('rejects with 404 and does not run a connector that the caller cannot view', async () => {
@@ -3651,7 +3687,9 @@ describe('bulkEnqueueExecution()', () => {
     test('resolves without reading ACLs when OLS is off', async () => {
       const ensureConnectorsExecutable = await enqueueAndGetCheck();
 
-      await expect(ensureConnectorsExecutable(['action-id'])).resolves.toBeUndefined();
+      await expect(
+        ensureConnectorsExecutable([{ id: 'action-id', name: 'my connector' }])
+      ).resolves.toBeUndefined();
       expect(scopedClusterClient.asInternalUser.mget).not.toHaveBeenCalled();
     });
 
@@ -3659,7 +3697,9 @@ describe('bulkEnqueueExecution()', () => {
       setupOls('allowed');
       const ensureConnectorsExecutable = await enqueueAndGetCheck();
 
-      await expect(ensureConnectorsExecutable(['action-id'])).resolves.toBeUndefined();
+      await expect(
+        ensureConnectorsExecutable([{ id: 'action-id', name: 'my connector' }])
+      ).resolves.toBeUndefined();
       expect(scopedClusterClient.asInternalUser.mget).toHaveBeenCalledWith(
         expect.objectContaining({ ids: ['action:action-id'] })
       );
@@ -3669,7 +3709,9 @@ describe('bulkEnqueueExecution()', () => {
       setupOls('forbidden');
       const ensureConnectorsExecutable = await enqueueAndGetCheck();
 
-      await expect(ensureConnectorsExecutable(['action-id'])).rejects.toMatchObject({
+      await expect(
+        ensureConnectorsExecutable([{ id: 'action-id', name: 'my connector' }])
+      ).rejects.toMatchObject({
         output: { statusCode: 403 },
       });
     });
@@ -3678,7 +3720,9 @@ describe('bulkEnqueueExecution()', () => {
       setupOls('not_found');
       const ensureConnectorsExecutable = await enqueueAndGetCheck();
 
-      await expect(ensureConnectorsExecutable(['action-id'])).rejects.toMatchObject({
+      await expect(
+        ensureConnectorsExecutable([{ id: 'action-id', name: 'my connector' }])
+      ).rejects.toMatchObject({
         output: { statusCode: 404 },
       });
     });
