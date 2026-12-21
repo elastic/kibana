@@ -57,10 +57,32 @@ describe('getExternalSourceWebhookUrl', () => {
     });
 
     it('adds the space prefix to the relative path', () => {
-      expect(getUrl({ current: '/abc/s/team', serverBasePath: '/abc', publicBaseUrl }).url).toBe(
+      expect(getUrl({ current: '/s/team', publicBaseUrl }).url).toBe(
         '/s/team/api/actions/events/.datadog/connector-1'
       );
     });
+
+    it('keeps the server base path in the relative path', () => {
+      expect(getUrl({ current: '/abc', serverBasePath: '/abc', publicBaseUrl }).url).toBe(
+        '/abc/api/actions/events/.datadog/connector-1'
+      );
+    });
+
+    it('puts the space prefix after the server base path', () => {
+      expect(getUrl({ current: '/abc/s/team', serverBasePath: '/abc', publicBaseUrl }).url).toBe(
+        '/abc/s/team/api/actions/events/.datadog/connector-1'
+      );
+    });
+  });
+
+  it('does not add the server base path to the public base URL', () => {
+    expect(
+      getUrl({
+        current: '/abc',
+        serverBasePath: '/abc',
+        publicBaseUrl: 'https://kibana.example.com/abc',
+      }).url
+    ).toBe('https://kibana.example.com/abc/api/actions/events/.datadog/connector-1');
   });
 
   it('encodes the connector id', () => {

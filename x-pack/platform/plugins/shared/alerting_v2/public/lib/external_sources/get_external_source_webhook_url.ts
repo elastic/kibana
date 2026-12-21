@@ -27,7 +27,7 @@ interface GetExternalSourceWebhookUrlParams {
 
 /**
  * The URL an external system POSTs events to for the connector behind an external source. Without a
- * usable public base URL it is a path relative to the Kibana host, as in the connector flyout.
+ * usable public base URL it is a path relative to the Kibana host, prefixed with the server base path.
  */
 export const getExternalSourceWebhookUrl = ({
   type,
@@ -40,7 +40,7 @@ export const getExternalSourceWebhookUrl = ({
 
   return {
     url: buildInboundEventsUrl({
-      ...(isPublicBaseUrlConfigured ? { publicBaseUrl } : {}),
+      publicBaseUrl: isPublicBaseUrlConfigured ? publicBaseUrl : serverBasePath,
       spaceId,
       connectorTypeId: EXTERNAL_SOURCE_CONNECTOR_TYPE_IDS[type],
       connectorId,
