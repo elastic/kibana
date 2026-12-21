@@ -12,6 +12,7 @@ import { useTestIdGenerator } from '../../../../hooks/use_test_id_generator';
 import { getValidationDiagnosticMessage, VALIDATION_REQUEST_ERROR } from './translations';
 
 interface CustomYaraSignatureValidationMessagesProps {
+  emptyError: string | undefined;
   errors: ValidateCustomYaraSignatureDiagnostic[];
   warnings: ValidateCustomYaraSignatureDiagnostic[];
   requestError: unknown;
@@ -20,9 +21,10 @@ interface CustomYaraSignatureValidationMessagesProps {
 
 export const CustomYaraSignatureValidationMessages =
   memo<CustomYaraSignatureValidationMessagesProps>(
-    ({ errors, warnings, requestError, 'data-test-subj': dataTestSubj }) => {
+    ({ emptyError, errors, warnings, requestError, 'data-test-subj': dataTestSubj }) => {
       const getTestId = useTestIdGenerator(dataTestSubj);
-      const hasMessages = Boolean(requestError) || errors.length > 0 || warnings.length > 0;
+      const hasMessages =
+        Boolean(requestError) || Boolean(emptyError) || errors.length > 0 || warnings.length > 0;
 
       return (
         <div data-test-subj={getTestId()} aria-live="polite" aria-atomic="true">
@@ -34,6 +36,14 @@ export const CustomYaraSignatureValidationMessages =
                   <EuiFlexItem grow={false}>
                     <EuiText color="danger" size="s" data-test-subj={getTestId('requestError')}>
                       <p>{VALIDATION_REQUEST_ERROR}</p>
+                    </EuiText>
+                  </EuiFlexItem>
+                ) : null}
+
+                {emptyError ? (
+                  <EuiFlexItem grow={false} key={`error-empty-error`}>
+                    <EuiText color="danger" size="s" data-test-subj={getTestId('error')}>
+                      <p>{emptyError}</p>
                     </EuiText>
                   </EuiFlexItem>
                 ) : null}

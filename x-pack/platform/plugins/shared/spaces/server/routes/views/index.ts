@@ -5,9 +5,9 @@
  * 2.0.
  */
 
-import { schema } from '@kbn/config-schema';
 import type { HttpResources, IBasePath, Logger } from '@kbn/core/server';
 import { parseNextURL } from '@kbn/std';
+import { urlString, z } from '@kbn/zod/v4';
 
 import { ENTER_SPACE_PATH } from '../../../common';
 import { wrapError } from '../../lib/errors';
@@ -39,9 +39,9 @@ export function initSpacesViewsRoutes(deps: ViewRouteDeps) {
     {
       path: ENTER_SPACE_PATH,
       validate: {
-        query: schema.maybe(
-          schema.object({ next: schema.maybe(schema.string()) }, { unknowns: 'ignore' })
-        ),
+        query: z
+          .object({ next: urlString.warn({ label: 'spaces.enter.next' }).optional() })
+          .optional(),
       },
       options: { excludeFromOAS: true },
       security: {

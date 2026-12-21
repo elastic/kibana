@@ -10,7 +10,7 @@ import { useLocation, useRouteMatch } from 'react-router-dom';
 
 // TODO: Needs to be moved
 import { EditPackagePolicyForm } from '../../../../../fleet/sections/agent_policy/edit_package_policy_page';
-import type { EditPackagePolicyFrom } from '../../../../../fleet/sections/agent_policy/create_package_policy_page/types';
+import { parseReturnTarget } from '../../../../../../services/package_policy_return_target';
 import {
   useGetOnePackagePolicyQuery,
   useIsAgentlessQueryParam,
@@ -23,7 +23,6 @@ export const Policy = memo(() => {
   } = useRouteMatch<{ packagePolicyId: string }>();
 
   const { search } = useLocation();
-  const qs = new URLSearchParams(search);
 
   // Detect-before-read hint: agentless surfaces append `isAgentless=true` so the edit form
   // reads/writes through the agentless API instead of the package-policy API. Always false when
@@ -41,22 +40,12 @@ export const Policy = memo(() => {
     'package-policy-edit'
   );
 
-  const fromQs = qs.get('from');
-
-  let from: EditPackagePolicyFrom | undefined;
-
-  if (fromQs && fromQs === 'fleet-policy-list') {
-    from = 'edit';
-  } else if (fromQs && fromQs === 'installed-integrations') {
-    from = 'installed-integrations';
-  } else {
-    from = 'package-edit';
-  }
+  const returnTarget = parseReturnTarget(search, 'integration-policies');
 
   return (
     <EditPackagePolicyForm
       packagePolicyId={packagePolicyId}
-      from={from}
+      returnTarget={returnTarget}
       isAgentless={isAgentless}
       forceUpgrade={extensionView?.useLatestPackageVersion}
     />

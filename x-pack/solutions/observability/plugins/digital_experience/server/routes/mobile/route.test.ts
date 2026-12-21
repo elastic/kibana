@@ -8,8 +8,10 @@
 import { NEVER } from 'rxjs';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { mobileFiltersParam, type MobileFilters } from '../../../common/mobile/mobile_filters';
+import { OTEL_LOGS_INDEX, OTEL_TRACES_INDEX } from '../../../common/otel_data';
 import { MOBILE_SESSIONS_READ_PATTERN } from '../../../common/sessions';
 import type { MobileFilterOptions, MobileKpisResponse } from '../../../common/types/mobile';
+import type { MobileNetworkResponse } from '../../../common/types/network';
 import {
   APPLICATION_TAB_ROUTE_OPTIONS,
   APPLICATION_TAB_ROUTE_SECURITY,
@@ -21,7 +23,12 @@ import { getMobileSessionFilterOptions } from './get_mobile_filter_options';
 import { getMobileFreezeRates } from './get_mobile_freeze_rates';
 import { getMobileFreezes } from './get_mobile_freezes';
 import { getMobileKpis } from './get_mobile_kpis';
+import { getMobileNetwork } from './get_mobile_network';
+import { getMobileRequestEnvironments } from './get_mobile_request_environments';
+import { getMobileRequestFilterOptions } from './get_mobile_request_filter_options';
 import { getMobileReleases } from './get_mobile_releases';
+import { getMobileRendering } from './get_mobile_rendering';
+import { getMobileViews } from './get_mobile_views';
 import {
   MOBILE_APP_STARTS_ENDPOINT,
   MOBILE_CRASH_RATE_ENDPOINT,
@@ -29,17 +36,27 @@ import {
   MOBILE_FREEZE_RATES_ENDPOINT,
   MOBILE_FREEZES_ENDPOINT,
   MOBILE_KPIS_ENDPOINT,
+  MOBILE_NETWORK_ENDPOINT,
+  MOBILE_NETWORK_ENVIRONMENTS_ENDPOINT,
+  MOBILE_NETWORK_FILTER_OPTIONS_ENDPOINT,
   MOBILE_RELEASES_ENDPOINT,
+  MOBILE_RENDERING_ENDPOINT,
+  MOBILE_VIEWS_ENDPOINT,
   mobileRouteRepository,
 } from './route';
 
 jest.mock('./get_mobile_kpis');
 jest.mock('./get_mobile_filter_options');
+jest.mock('./get_mobile_network');
+jest.mock('./get_mobile_request_filter_options');
+jest.mock('./get_mobile_request_environments');
 jest.mock('./get_mobile_releases');
 jest.mock('./get_mobile_app_starts');
 jest.mock('./get_mobile_crash_rate');
 jest.mock('./get_mobile_freezes');
 jest.mock('./get_mobile_freeze_rates');
+jest.mock('./get_mobile_views');
+jest.mock('./get_mobile_rendering');
 jest.mock('../applications/get_partial_access');
 
 const START = '2021-01-18T12:00:00.000Z';
@@ -52,7 +69,11 @@ const KPIS: Omit<MobileKpisResponse, 'isPartial'> = {
   crashRate: { value: 0, previous: 0, delta: 0 },
   crashFreeSessions: { value: 1, previous: 1, delta: 0 },
   crashFreeUsers: { value: 1, previous: 1, delta: 0 },
+  experienceScore: { value: 1, previous: 1, delta: 0 },
+  experienceCounts: { good: 7, tolerating: 0, frustrated: 0 },
   errorRate: { value: 0.5, previous: null, delta: null },
+  failedHttpRequests: { value: null, previous: null, delta: null },
+  requestLatency: { value: null, previous: null, delta: null },
   coldStart: { value: 1200, previous: 1000, delta: 200, count: 4, previousCount: 3 },
   warmStart: { value: null, previous: null, delta: null, count: 0, previousCount: 0 },
   platforms: ['ios'],
@@ -215,12 +236,16 @@ describe('mobile KPIs route', () => {
   });
 });
 
+// The routes on the raw OTel events tell, with the indices they check, whether the user can read
+// only some of them; the summaries' routes leave that to the KPIs.
 describe.each([
-  ['releases', MOBILE_RELEASES_ENDPOINT, getMobileReleases],
-  ['crash rate', MOBILE_CRASH_RATE_ENDPOINT, getMobileCrashRate],
-  ['app starts', MOBILE_APP_STARTS_ENDPOINT, getMobileAppStarts],
-  ['freeze rates', MOBILE_FREEZE_RATES_ENDPOINT, getMobileFreezeRates],
-] as const)('mobile %s route', (_name, endpoint, fetchSeries) => {
+  ['releases', MOBILE_RELEASES_ENDPOINT, getMobileReleases, undefined],
+  ['crash rate', MOBILE_CRASH_RATE_ENDPOINT, getMobileCrashRate, undefined],
+  ['app starts', MOBILE_APP_STARTS_ENDPOINT, getMobileAppStarts, undefined],
+  ['freeze rates', MOBILE_FREEZE_RATES_ENDPOINT, getMobileFreezeRates, undefined],
+  ['views', MOBILE_VIEWS_ENDPOINT, getMobileViews, [OTEL_LOGS_INDEX, OTEL_TRACES_INDEX]],
+  ['rendering', MOBILE_RENDERING_ENDPOINT, getMobileRendering, [OTEL_LOGS_INDEX]],
+] as const)('mobile %s route', (_name, endpoint, fetchSeries, rawIndices) => {
   const { params, handler } = mobileRouteRepository[endpoint];
   const schema = params as unknown as {
     shape: { query: { safeParse: (query: unknown) => { success: boolean } } };
@@ -259,7 +284,15 @@ describe.each([
       })
     );
 
-    expect(response).toBe(seriesResponse);
+    if (rawIndices) {
+      expect(response).toEqual({ ...seriesResponse, isPartial: false });
+      await expect(
+        jest.mocked(hasPartialReadAccess).mock.calls[0][0].getIndices()
+      ).resolves.toStrictEqual(rawIndices);
+    } else {
+      expect(response).toBe(seriesResponse);
+      expect(jest.mocked(hasPartialReadAccess)).not.toHaveBeenCalled();
+    }
     expect(jest.mocked(fetchSeries)).toHaveBeenCalledWith(
       expect.objectContaining({
         filters: { serviceName: 'shop-mobile', filters: filtersOf('iOS', '1.2.3') },
@@ -337,6 +370,90 @@ describe('mobile freezes route', () => {
   });
 });
 
+describe('mobile Network route', () => {
+  const NETWORK: Omit<MobileNetworkResponse, 'isPartial'> = {
+    endpoints: [],
+    connections: [],
+  };
+
+  const runNetworkHandler = (resources: unknown) => {
+    const handler = mobileRouteRepository[MOBILE_NETWORK_ENDPOINT].handler as unknown as (
+      resources: unknown
+    ) => Promise<MobileNetworkResponse>;
+    return handler(resources);
+  };
+
+  beforeEach(() => {
+    jest.mocked(getMobileNetwork).mockReset().mockResolvedValue(NETWORK);
+  });
+
+  it("reads the traces of every remote cluster the space searches, and checks the access to this cluster's", async () => {
+    const resources = createResources({ start: START, end: END });
+    const core = await resources.context.core;
+    const getSettings = jest.fn().mockResolvedValue({
+      attributes: { useAllRemoteClusters: true, selectedRemoteClusters: [] },
+    });
+
+    const response = await runNetworkHandler({
+      ...resources,
+      context: {
+        core: Promise.resolve({ ...core, savedObjects: { client: { get: getSettings } } }),
+      },
+    });
+
+    expect(response).toEqual({ ...NETWORK, isPartial: false });
+    expect(jest.mocked(getMobileNetwork)).toHaveBeenCalledWith(
+      expect.objectContaining({
+        indices: [OTEL_TRACES_INDEX, `*:${OTEL_TRACES_INDEX}`],
+      })
+    );
+    await expect(
+      jest.mocked(hasPartialReadAccess).mock.calls[0][0].getIndices()
+    ).resolves.toStrictEqual([OTEL_TRACES_INDEX]);
+  });
+
+  it("reports partial requests when the user can't read every traces index", async () => {
+    jest.mocked(hasPartialReadAccess).mockResolvedValue(true);
+
+    const response = await runNetworkHandler(createResources({ start: START, end: END }));
+
+    expect(response.isPartial).toBe(true);
+  });
+
+  it("reads the requests with the page's filters and the tab's KQL query", async () => {
+    await runNetworkHandler(
+      createResources({
+        start: START,
+        end: END,
+        filters: filtersParamOf('iOS', '1.2.3'),
+        kuery: 'attributes.server.address : "api.example.com"',
+      })
+    );
+
+    expect(jest.mocked(getMobileNetwork)).toHaveBeenCalledWith(
+      expect.objectContaining({
+        filters: { serviceName: 'shop-mobile', filters: filtersOf('iOS', '1.2.3') },
+        kuery: 'attributes.server.address : "api.example.com"',
+      })
+    );
+  });
+
+  it("reads the KQL query in the user's time zone, as Lens runs the trends'", async () => {
+    await runNetworkHandler(
+      createResources({
+        start: START,
+        end: END,
+        kuery: '@timestamp >= "2026-12-01T10:00:00"',
+        timeZone: 'America/Los_Angeles',
+      })
+    );
+
+    expect(jest.mocked(getMobileNetwork)).toHaveBeenCalledWith(
+      expect.objectContaining({ timeZone: 'America/Los_Angeles' })
+    );
+  });
+});
+
 describe('mobile filter options route', () => {
   const { params, handler } = mobileRouteRepository[MOBILE_FILTER_OPTIONS_ENDPOINT];
   const schema = params as unknown as {
@@ -365,6 +482,7 @@ describe('mobile filter options route', () => {
       device: [{ key: 'iPhone15,2', count: 7 }],
       network: [{ key: 'wifi', count: 7 }],
       country: [],
+      screen: [],
     };
     jest.mocked(getMobileSessionFilterOptions).mockResolvedValue(options);
 
@@ -386,5 +504,92 @@ describe('mobile filter options route', () => {
         environment: 'production',
       })
     );
+  });
+});
+
+describe('mobile Network filter options route', () => {
+  const RESPONSE = {
+    options: {
+      release: [],
+      os: [],
+      osVersion: [],
+      device: [],
+      network: [{ key: 'wifi', count: 7 }],
+      country: [{ key: 'FR', count: 7 }],
+      screen: [],
+    },
+  };
+
+  it("reads the options from the space's traces, with the filters and the tab's KQL query", async () => {
+    jest.mocked(getMobileRequestFilterOptions).mockResolvedValue(RESPONSE);
+    const { handler } = mobileRouteRepository[MOBILE_NETWORK_FILTER_OPTIONS_ENDPOINT];
+
+    const response = await (handler as unknown as (resources: unknown) => Promise<unknown>)(
+      createResources({
+        start: START,
+        end: END,
+        environment: 'production',
+        filters: filtersParamOf('iOS', '1.2.3'),
+        kuery: 'attributes.server.address : "api.example.com"',
+      })
+    );
+
+    expect(response).toEqual(RESPONSE);
+    expect(jest.mocked(getMobileRequestFilterOptions)).toHaveBeenCalledWith(
+      expect.objectContaining({
+        indices: [OTEL_TRACES_INDEX],
+        filters: { serviceName: 'shop-mobile', filters: filtersOf('iOS', '1.2.3') },
+        kuery: 'attributes.server.address : "api.example.com"',
+        start: Date.parse(START),
+        end: Date.parse(END),
+        environment: 'production',
+      })
+    );
+    expect(mobileRouteRepository[MOBILE_NETWORK_FILTER_OPTIONS_ENDPOINT]).toEqual(
+      expect.objectContaining({
+        options: APPLICATION_TAB_ROUTE_OPTIONS,
+        security: APPLICATION_TAB_ROUTE_SECURITY,
+      })
+    );
+  });
+});
+
+describe('mobile Network environments route', () => {
+  it("reads the environments from the space's traces over the time range alone", async () => {
+    const RESPONSE = { environments: ['production', 'staging'] };
+    jest.mocked(getMobileRequestEnvironments).mockResolvedValue(RESPONSE);
+    const { handler } = mobileRouteRepository[MOBILE_NETWORK_ENVIRONMENTS_ENDPOINT];
+
+    const response = await (handler as unknown as (resources: unknown) => Promise<unknown>)(
+      createResources({ start: START, end: END })
+    );
+
+    expect(response).toEqual(RESPONSE);
+    expect(jest.mocked(getMobileRequestEnvironments)).toHaveBeenCalledWith(
+      expect.objectContaining({
+        indices: [OTEL_TRACES_INDEX],
+        serviceName: 'shop-mobile',
+        start: Date.parse(START),
+        end: Date.parse(END),
+      })
+    );
+    expect(mobileRouteRepository[MOBILE_NETWORK_ENVIRONMENTS_ENDPOINT]).toEqual(
+      expect.objectContaining({
+        options: APPLICATION_TAB_ROUTE_OPTIONS,
+        security: APPLICATION_TAB_ROUTE_SECURITY,
+      })
+    );
+  });
+
+  it('takes the time range alone, not the filters or a KQL query', () => {
+    const { params } = mobileRouteRepository[MOBILE_NETWORK_ENVIRONMENTS_ENDPOINT];
+    const schema = params as unknown as {
+      shape: { query: { safeParse: (query: unknown) => { success: boolean; data?: object } } };
+    };
+
+    expect(
+      schema.shape.query.safeParse({ start: START, end: END, kuery: 'host : "a"', filters: 'x' })
+    ).toEqual({ success: true, data: { start: START, end: END } });
+    expect(schema.shape.query.safeParse({ start: END, end: START }).success).toBe(false);
   });
 });

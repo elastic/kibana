@@ -128,13 +128,13 @@ export const EntityStoreDisabledEmptyPromptBody = React.memo(() => {
 });
 EntityStoreDisabledEmptyPromptBody.displayName = 'EntityStoreDisabledEmptyPromptBody';
 
-export const EntityStoreDisabledEmptyPrompt = React.memo(() => (
+export const EntityStoreDisabledEmptyPrompt = React.memo<{ title: string }>(({ title }) => (
   <SecuritySolutionPageWrapper
     css={css`
       height: calc(100vh - 240px);
     `}
   >
-    <EntityAnalyticsHomeHeader />
+    <EntityAnalyticsHomeHeader title={title} />
     <EuiFlexGroup
       alignItems="center"
       justifyContent="center"

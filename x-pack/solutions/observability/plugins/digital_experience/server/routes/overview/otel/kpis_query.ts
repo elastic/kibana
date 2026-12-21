@@ -56,7 +56,7 @@ export interface OverviewKpiCountsRow {
 /** The counts of one period, over every session. */
 export type KpiCounts = Required<Omit<OverviewKpiCountsRow, 'session_rate'>>;
 
-const IS_JS_ERROR = `event == ${escapeStringValue(EVENT_EXCEPTION)}`;
+export const IS_JS_ERROR = `event == ${escapeStringValue(EVENT_EXCEPTION)}`;
 
 /**
  * The documents of both KPI queries: the `filter` of the request keeps the application, period,
@@ -65,7 +65,10 @@ const IS_JS_ERROR = `event == ${escapeStringValue(EVENT_EXCEPTION)}`;
  * only, as on the rest of the Overview. Sessions count every event's session, so a session with
  * only clicks counts too.
  */
-const kpisDocuments = (filters: OverviewFilters, indices: DigitalExperienceIndices): string[] => {
+export const kpisDocuments = (
+  filters: OverviewFilters,
+  indices: DigitalExperienceIndices
+): string[] => {
   const filterEvals = esqlFilterEvals(filters);
   const documentConditions = esqlDocumentConditions(filters);
   const logConditions = esqlLogConditions(filters);

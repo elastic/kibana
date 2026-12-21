@@ -519,6 +519,17 @@ describe('DashboardCanvasAttachment', () => {
     expect(mockApi.setFilters).toHaveBeenCalledTimes(1);
   });
 
+  it('shows data views already published when the preview connects to a dashboard', async () => {
+    await renderDashboardCanvasAttachment();
+    const dashboardApi = createMockDashboardApi();
+    const dataViews = [{ id: 'logs-*', title: 'logs-*' }];
+    dashboardApi.dataSources$.next(dataViews);
+
+    simulateDashboardApiAvailable(dashboardApi);
+
+    expect(getLatestSearchBarProps()?.indexPatterns).toEqual(dataViews);
+  });
+
   it('updates query bar index patterns when dashboard data views are published', async () => {
     const { mockApi } = await renderDashboardCanvasAttachment();
     const nextDataViews = [{ id: 'logs-*', title: 'logs-*' }];

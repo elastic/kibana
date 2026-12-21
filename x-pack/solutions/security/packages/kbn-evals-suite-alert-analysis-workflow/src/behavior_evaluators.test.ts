@@ -7,6 +7,7 @@
 
 import { ExecutionStatus } from '@kbn/workflows';
 import {
+  esqlEvidenceCited,
   findBehaviorViolations,
   type BehaviorRecord,
   type BehaviorSettings,
@@ -152,5 +153,50 @@ describe('findBehaviorViolations', () => {
         verdict: { ...input.verdict, executionStatus: ExecutionStatus.FAILED },
       })
     ).toEqual(['execution ended as failed']);
+  });
+});
+
+describe('esqlEvidenceCited', () => {
+  const evidence = ['python-requests', '203.0.113.77'];
+  const score = async (
+    rationale: string,
+    {
+      contributingFactors = [],
+      expected = { esqlEvidence: evidence },
+    }: Record<string, unknown> = {}
+  ) => {
+    const record = { verdict: { rationale, contributingFactors } };
+    const result = await esqlEvidenceCited.evaluate({ output: record, expected } as never);
+    return result.score;
+  };
+
+  it('passes a rationale that names an Esql value', async () => {
+    expect(await score('Device code sign-ins from a python-requests client on two networks.')).toBe(
+      1
+    );
+  });
+
+  it('matches without regard to case, and reads the contributing factors too', async () => {
+    expect(
+      await score('Device code phishing.', { contributingFactors: ['Python-Requests user agent'] })
+    ).toBe(1);
+  });
+
+  it('fails the note the issue reports, which names none of the evidence', async () => {
+    expect(
+      await score('Only user and timestamp are shown; no session or user-agent evidence.')
+    ).toBe(0);
+  });
+
+  it('fails a rationale that cites none of the values', async () => {
+    expect(await score('A sign-in occurred for the user, which looks like routine activity.')).toBe(
+      0
+    );
+  });
+
+  it('is not scored for an alert without Esql values', async () => {
+    expect(
+      await score('Nothing to check.', { expected: { classification: 'true_positive' } })
+    ).toBeNull();
   });
 });

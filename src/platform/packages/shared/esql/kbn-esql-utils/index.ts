@@ -73,7 +73,11 @@ export {
   appendFilteringWhereClauseForCascadeLayout,
   getStatsGroupFieldType,
   getFieldParamDefinition,
+  isAggregateFilteringFunction,
   getESQLSources,
+  getESQLSourcesByLocation,
+  getESQLSourcesByName,
+  type ESQLSourcesByLocation,
   getEsqlColumns,
   getEsqlSourceColumns,
   getEsqlPolicies,
@@ -90,6 +94,7 @@ export {
   getChangePointOutputColumnNames,
   getChangePointSeriesColumns,
   getChangePointByColumns,
+  getChangePointTableColumns,
   buildChangePointLineDataQuery,
   narrowChangePointEsqlToEntity,
   appendEntityFiltersToChangePointLineEsql,
@@ -109,6 +114,10 @@ export {
   convertQueryToESQLExpression,
   injectWhereClauseAfterSourceCommand,
   type ESQLStatsQueryMeta,
+  type ESQLStatsQueryMetaExclusionReason,
+  type NodeAggregatedValues,
+  type SkippedAggregateFilter,
+  type SkippedAggregateFilterReason,
   type ESQLColumnsWithHighlights,
   type ESQLHighlightTags,
   type ESQLIndexPatterns,
@@ -132,6 +141,7 @@ export {
   clearESQLSourceInfoCache,
   ESQL_SOURCE_INFO_CACHE_TTL,
   buildEsqlSourceCacheKey,
+  getColumnsFromDescribeResponse,
 } from './src';
 
 export { ENABLE_ESQL, GROUP_NOT_SET_VALUE } from './constants';

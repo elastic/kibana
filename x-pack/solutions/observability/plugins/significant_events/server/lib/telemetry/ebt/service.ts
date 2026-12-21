@@ -29,11 +29,14 @@ import {
   CpsTelemetryContextProvider,
   type CpsTelemetryContextConfig,
 } from './cps_telemetry_context';
+import { SignificantEventsMetrics } from '../otel_metrics';
 
 export class EbtTelemetryService {
   private analytics?: AnalyticsServiceSetup;
   private contextProvider?: CpsTelemetryContextProvider;
   private logger?: Logger;
+  // Created once: every client shares the same instruments.
+  private readonly metrics = new SignificantEventsMetrics();
 
   constructor() {}
 
@@ -66,6 +69,6 @@ export class EbtTelemetryService {
     if (!this.analytics || !this.contextProvider || !this.logger) {
       throw new Error('Analytics service is not available.');
     }
-    return new EbtTelemetryClient(this.analytics, this.contextProvider, this.logger);
+    return new EbtTelemetryClient(this.analytics, this.contextProvider, this.logger, this.metrics);
   }
 }

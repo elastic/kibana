@@ -27,9 +27,9 @@ import type { DashboardAttachmentData } from '../types';
  * Type guard to check if attributes are in LensAttributes format (internal).
  * LensAttributes have a `visualizationType` property, while LensApiSchemaType does not.
  */
-export const isLensAttributesPanel = (
-  panel: DashboardPanel
-): panel is DashboardPanel & { config: { attributes: LensAttributes } } => {
+export const isLensAttributesPanel = <T extends Pick<DashboardPanel, 'type' | 'config'>>(
+  panel: T
+): panel is T & { config: { attributes: LensAttributes } } => {
   const attributes =
     panel.config && typeof panel.config === 'object' && 'attributes' in panel.config
       ? panel.config.attributes
@@ -45,16 +45,18 @@ export const isLensAttributesPanel = (
 
 const LEGACY_VEGA_PANEL_ID_NAMESPACE = '013a085a-2f4c-4afa-8ef8-4b43384e6ddf';
 
+/** The attachment panel id of a legacy Vega panel, which is stored as a Vega panel. */
+export const toLegacyVegaPanelId = (id: string): string =>
+  uuidv5(id, LEGACY_VEGA_PANEL_ID_NAMESPACE);
+
+type PanelContent = Pick<AttachmentPanel, 'type' | 'config'>;
+
 /**
  * Reads a by-value legacy-vis Vega panel as a native `vega` panel, with the same panel replacement the
  * dashboard runs on read when `vega.legacyPanelReplacement` is on. Returns `undefined` for any other
  * panel, or a Vega panel that the replacement or the `vega` panel cannot take, so it stays legacy-vis.
  */
-const toVegaAttachmentPanel = ({
-  id,
-  grid,
-  config,
-}: DashboardPanel): AttachmentPanel | undefined => {
+const toVegaPanelContent = (config: DashboardPanel['config']): PanelContent | undefined => {
   const { savedVis, ...panelConfig } = config as VegaPanelSettings & {
     savedVis?: LegacyVegaSavedVis & { type?: unknown };
   };
@@ -70,25 +72,20 @@ const toVegaAttachmentPanel = ({
   if (!('config' in result)) {
     return undefined;
   }
-  return {
-    type: VEGA_EMBEDDABLE_TYPE,
-    // The dashboard keeps the mounted embeddable of a panel id when only its type changes, so the
-    // panel gets a new id. It is derived from the legacy one, so every read gives the same id.
-    id: id ? uuidv5(id, LEGACY_VEGA_PANEL_ID_NAMESPACE) : '',
-    config: result.config,
-    grid,
-  };
+  return { type: VEGA_EMBEDDABLE_TYPE, config: result.config };
 };
 
 /**
- * Converts a DashboardPanel to an AttachmentPanel.
- * For Lens panels with internal attributes format, converts to API format.
+ * Converts a panel's type and config to the attachment format: Lens internal attributes to the API
+ * format, and a by-value legacy-vis Vega panel to a native `vega` panel.
  */
-export const toAttachmentPanel = (panel: DashboardPanel): AttachmentPanel | undefined => {
+export const toAttachmentPanelContent = (
+  panel: Pick<DashboardPanel, 'type' | 'config'>
+): PanelContent => {
   if (panel.type === VISUALIZE_EMBEDDABLE_TYPE) {
-    const vegaPanel = toVegaAttachmentPanel(panel);
-    if (vegaPanel) {
-      return vegaPanel;
+    const vegaContent = toVegaPanelContent(panel.config);
+    if (vegaContent) {
+      return vegaContent;
     }
   }
 
@@ -113,24 +110,36 @@ export const toAttachmentPanel = (panel: DashboardPanel): AttachmentPanel | unde
 
       return {
         type: LENS_EMBEDDABLE_TYPE,
-        id: panel.id ?? '',
         config: {
           ...titleFallback,
           ...descriptionFallback,
           ...restConfig,
           ...apiConfig,
         },
-        grid: panel.grid,
       };
     } catch {
       // fall through to generic storage when the Lens attributes cannot be converted to API format
     }
   }
 
+  return { type: panel.type, config: panel.config };
+};
+
+/**
+ * Converts a DashboardPanel to an AttachmentPanel.
+ * For Lens panels with internal attributes format, converts to API format.
+ */
+export const toAttachmentPanel = (panel: DashboardPanel): AttachmentPanel => {
+  const content = toAttachmentPanelContent(panel);
+  const id = panel.id ?? '';
+  // The dashboard keeps the mounted embeddable of a panel id when only its type changes, so a
+  // replaced legacy Vega panel gets a new id. It is derived from the legacy one, so every read gives
+  // the same id.
+  const isReplacedVega =
+    panel.type === VISUALIZE_EMBEDDABLE_TYPE && content.type === VEGA_EMBEDDABLE_TYPE;
   return {
-    type: panel.type,
-    id: panel.id ?? '',
-    config: panel.config,
+    ...content,
+    id: isReplacedVega && id ? toLegacyVegaPanelId(id) : id,
     grid: panel.grid,
   };
 };

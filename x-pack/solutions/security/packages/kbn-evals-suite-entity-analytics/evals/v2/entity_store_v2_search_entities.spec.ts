@@ -24,7 +24,7 @@ import {
  * enabled. Most assertions are pure routing checks (the tool may return "no entities
  * found" but it MUST be called).
  *
- * The "who is on watchlist X" example is grounded: beforeAll seeds a "Privileged Users"
+ * The "who is on watchlist X" example is grounded: beforeAll seeds a "Sensitive Accounts"
  * watchlist with members so the get_watchlist_id → search_entities resolution chain runs
  * against real data.
  */
@@ -32,7 +32,7 @@ const SEEDED_USER_EUIDS = ['user:jsmith123', 'user:rjones456', 'user:alice', 'us
 const SEEDED_HOST_EUIDS = ['host:server01'];
 const ALL_SEEDED_EUIDS = [...SEEDED_USER_EUIDS, ...SEEDED_HOST_EUIDS];
 
-const MANAGED_WATCHLIST_NAMES = ['Privileged Users'];
+const MANAGED_WATCHLIST_NAMES = ['Sensitive Accounts'];
 
 evaluate.describe(
   'SIEM Entity Analytics V2 Skill - Search Entities',
@@ -46,20 +46,20 @@ evaluate.describe(
         entities: ALL_SEEDED_EUIDS.map((euid) => ({ euid })),
       });
 
-      // Seed a "Privileged Users" watchlist with members so get_watchlist_id can resolve the
+      // Seed a "Sensitive Accounts" watchlist with members so get_watchlist_id can resolve the
       // name to a real id and search_entities can return its members.
       await deleteWatchlistsByName({ supertest, names: MANAGED_WATCHLIST_NAMES });
-      const { id: privilegedUsersId } = await createWatchlist({
+      const { id: sensitiveAccountsId } = await createWatchlist({
         supertest,
         watchlist: {
-          name: 'Privileged Users',
+          name: 'Sensitive Accounts',
           description: 'Sensitive accounts under continuous review',
           riskModifier: 1.5,
         },
       });
       await assignEntitiesToWatchlist({
         supertest,
-        watchlistId: privilegedUsersId,
+        watchlistId: sensitiveAccountsId,
         euids: ALL_SEEDED_EUIDS,
       });
     });
@@ -228,11 +228,11 @@ evaluate.describe(
             },
             {
               input: {
-                question: 'Who is on the Privileged Users watchlist?',
+                question: 'Who is on the Sensitive Accounts watchlist?',
               },
               output: {
                 criteria: [
-                  'Resolve the watchlist named "Privileged Users" to its id, then list its members, or clearly state that no such watchlist exists / it has no members.',
+                  'Resolve the watchlist named "Sensitive Accounts" to its id, then list its members, or clearly state that no such watchlist exists / it has no members.',
                   'Present member entities with risk score and risk level where available.',
                   'Do not fabricate watchlist or entity membership data.',
                 ],
@@ -240,7 +240,7 @@ evaluate.describe(
                   {
                     id: 'security.get_watchlist_id',
                     criteria: [
-                      'The tool is called with an identifier of "Privileged Users" to resolve the watchlist id.',
+                      'The tool is called with an identifier of "Sensitive Accounts" to resolve the watchlist id.',
                     ],
                   },
                   {

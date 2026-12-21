@@ -10,17 +10,21 @@ import type { QueryClient } from '@kbn/react-query';
 import type {
   BoostProfile,
   BoostProfileInput,
+  BoostProfileType,
   BoostRuleInput,
   SaveErrorAttributes,
   SaveErrorCode,
 } from '../../../common/types';
 import type { BoostLists } from '../../api';
-import { BOOST_QUERY_KEYS, saveProfile, saveRule } from '../../api';
+import { BOOST_QUERY_KEYS, saveDefaultRuleProfile, saveProfile, saveRule } from '../../api';
 import type { SearchBoostServices } from '../../types';
 import {
   CREATE_PROFILE_ERROR_TOAST,
   CREATE_RULE_ERROR_TOAST,
+  PROJECT_DEFAULT_SAVED_TOASTS,
   SAVED_TOAST_TEXT,
+  SAVE_PROJECT_DEFAULT_ERROR_DESCRIPTIONS,
+  SAVE_PROJECT_DEFAULT_ERROR_TOAST,
   SAVE_PROFILE_ERROR_TOAST,
   SAVE_RULE_ERROR_TOAST,
   getCreateProfileErrorDescription,
@@ -62,7 +66,7 @@ const isSaveErrorAttributes = (value: unknown): value is SaveErrorAttributes =>
   SAVE_ERROR_CODES.some((code) => code === value.code);
 
 /** The attributes of an error the flyouts show on a field, which the server adds to the response. */
-const getSaveErrorAttributes = (error: unknown): SaveErrorAttributes | undefined => {
+export const getSaveErrorAttributes = (error: unknown): SaveErrorAttributes | undefined => {
   if (!isHttpFetchError(error)) {
     return undefined;
   }
@@ -155,3 +159,31 @@ export const saveRuleWithToasts = (
       : { title: SAVE_RULE_ERROR_TOAST, description: getSaveRuleErrorDescription(name) },
   });
 };
+
+export interface ProjectDefaultChange {
+  type: BoostProfileType;
+  /** The default rule of `type`. */
+  ruleName: string;
+  profileName: string;
+}
+
+/** Changes the profile of a project default, reporting the result in a toast. */
+export const saveProjectDefaultWithToasts = (
+  context: SaveContext,
+  { type, ruleName, profileName }: ProjectDefaultChange
+): Promise<SaveOutcome> =>
+  runSave(context, {
+    run: () => saveDefaultRuleProfile(context.services.http, ruleName, profileName),
+    // The card and the rules table show the new profile while the lists load again.
+    updateLists: (lists) => ({
+      ...lists,
+      rules: lists.rules.map((rule) =>
+        rule.name === ruleName ? { ...rule, boost_profile: profileName } : rule
+      ),
+    }),
+    successToast: PROJECT_DEFAULT_SAVED_TOASTS[type],
+    errorToast: {
+      title: SAVE_PROJECT_DEFAULT_ERROR_TOAST,
+      description: SAVE_PROJECT_DEFAULT_ERROR_DESCRIPTIONS[type],
+    },
+  });

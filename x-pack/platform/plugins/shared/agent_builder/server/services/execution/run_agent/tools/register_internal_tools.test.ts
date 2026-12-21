@@ -12,7 +12,6 @@ import { resolveAllowedSubagents } from '../../../agents/utils/resolve_allowed_s
 import { registerInternalTools, type RegisterInternalToolsParams } from './register_internal_tools';
 import { createSubagentTool } from './run_subagent';
 import { createSendMessageTool } from './send_message';
-import { createExecuteDynamicTool } from './execute_dynamic_tool';
 import { createRecallTool } from './recall';
 import { createRememberTool } from './remember';
 import { createForgetTool } from './forget';
@@ -40,9 +39,6 @@ jest.mock('./ask_user_question', () => ({
 jest.mock('./load_skill', () => ({ createLoadSkillTool: () => ({ id: 'load_skill' }) }));
 jest.mock('./search_relevant_skills', () => ({
   createSearchRelevantSkillsTool: () => ({ id: 'search_relevant_skills' }),
-}));
-jest.mock('./execute_dynamic_tool', () => ({
-  createExecuteDynamicTool: jest.fn(() => ({ id: 'execute_dynamic_tool' })),
 }));
 jest.mock('./recall', () => ({
   createRecallTool: jest.fn(() => ({ id: 'recall' })),
@@ -81,7 +77,6 @@ const createContext = (overrides: Record<string, unknown> = {}) => {
       backgroundWake: false,
       bash: false,
       apiDiscovery: false,
-      dynamicTools: false,
     },
     executionMode: AgentExecutionMode.conversation,
     interactivity: { enabled: false },
@@ -244,40 +239,6 @@ describe('registerInternalTools - subagents', () => {
   );
 });
 
-describe('registerInternalTools - execute_dynamic_tool', () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
-    resolveAllowedSubagentsMock.mockResolvedValue([]);
-  });
-
-  it('is not registered when the dynamicTools flag is off', async () => {
-    const { context, toolManager } = createContext();
-
-    await register(context, []);
-
-    expect(addedToolIds(toolManager)).not.toContain('execute_dynamic_tool');
-    expect(createExecuteDynamicTool).not.toHaveBeenCalled();
-  });
-
-  it('is registered with the tool manager when the dynamicTools flag is on', async () => {
-    const { context, toolManager } = createContext({
-      experimentalFeatures: {
-        skills: false,
-        relevantSkills: false,
-        backgroundWake: false,
-        bash: false,
-        apiDiscovery: false,
-        dynamicTools: true,
-      },
-    });
-
-    await register(context, []);
-
-    expect(addedToolIds(toolManager)).toContain('execute_dynamic_tool');
-    expect(createExecuteDynamicTool).toHaveBeenCalledWith({ toolManager });
-  });
-});
-
 describe('registerInternalTools - bash', () => {
   const bashContext = (bash: boolean, hasBashService = true) =>
     createContext({
@@ -287,7 +248,6 @@ describe('registerInternalTools - bash', () => {
         backgroundWake: false,
         bash,
         apiDiscovery: false,
-        dynamicTools: false,
       },
       bashService: hasBashService ? {} : undefined,
     });
@@ -340,7 +300,6 @@ describe('registerInternalTools - skill tools', () => {
         backgroundWake: false,
         bash: false,
         apiDiscovery: false,
-        dynamicTools: false,
       },
     });
 

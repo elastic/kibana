@@ -27,7 +27,8 @@ const kpisOf = async (
   responses: Array<ReturnType<typeof esqlResponse>> = [],
   filters: MobilePanelFilters = { serviceName: 'shop-mobile' },
   environment?: string,
-  summariesFrom: number | null = NOW - 30 * DAY
+  summariesFrom: number | null = NOW - 30 * DAY,
+  scoredFrom: number | null = summariesFrom
 ) => {
   const { client, esClient } = createTracedEsClientMock();
   client.esql.query.mockResolvedValue(esqlResponse([]));
@@ -40,6 +41,7 @@ const kpisOf = async (
     end: NOW,
     environment,
     summariesFrom,
+    scoredFrom,
   });
   return { kpis, requests: client.esql.query.mock.calls.map(([request]) => request) };
 };
@@ -60,7 +62,10 @@ describe('getMobileKpis', () => {
     expect(kpis.crashRate).toEqual({ value: null, previous: null, delta: null });
     expect(kpis.crashFreeSessions).toEqual({ value: null, previous: null, delta: null });
     expect(kpis.crashFreeUsers).toEqual({ value: null, previous: null, delta: null });
+    expect(kpis.experienceScore).toEqual({ value: null, previous: null, delta: null });
     expect(kpis.errorRate.value).toBeNull();
+    expect(kpis.failedHttpRequests).toEqual({ value: null, previous: null, delta: null });
+    expect(kpis.requestLatency).toEqual({ value: null, previous: null, delta: null });
     expect(kpis.coldStart).toEqual({
       value: null,
       previous: null,
@@ -68,6 +73,68 @@ describe('getMobileKpis', () => {
       count: 0,
       previousCount: 0,
     });
+  });
+
+  it('scores 1,000 sessions with 80 frustrated and 100 tolerating as (820 + 50) / 1,000', async () => {
+    const { kpis } = await kpisOf(1, [
+      esqlResponse([
+        {
+          docs: 1000,
+          sessions: 1000,
+          users: 500,
+          exceptions: 0,
+          frustrated_sessions: 80,
+          tolerating_sessions: 100,
+        },
+      ]),
+    ]);
+
+    expect(kpis.experienceScore.value).toBeCloseTo(0.87);
+    expect(kpis.experienceCounts).toEqual({ good: 820, tolerating: 100, frustrated: 80 });
+  });
+
+  it('gives no score for a range starting before the summaries cover it', async () => {
+    const { kpis } = await kpisOf(
+      10,
+      [esqlResponse([{ docs: 10, sessions: 10, users: 5, frustrated_sessions: 1 }])],
+      { serviceName: 'shop-mobile' },
+      undefined,
+      NOW - 5 * DAY
+    );
+
+    expect(kpis.experienceScore.value).toBeNull();
+    // No partial counts under a score that shows none.
+    expect(kpis.experienceCounts).toEqual({ good: 0, tolerating: 0, frustrated: 0 });
+    expect(kpis.sessions.value).toBe(10);
+  });
+
+  it('scores the current period without a comparison, as with remote clusters or a lagging checkpoint', async () => {
+    const { kpis } = await kpisOf(
+      1,
+      [esqlResponse([{ docs: 10, sessions: 10, users: 5, frustrated_sessions: 1 }])],
+      { serviceName: 'shop-mobile' },
+      undefined,
+      null,
+      NOW - 30 * DAY
+    );
+
+    expect(kpis.experienceScore).toEqual({ value: 0.9, previous: null, delta: null });
+  });
+
+  it('gives no score when where the summaries start is unknown', async () => {
+    const { kpis } = await kpisOf(
+      1,
+      [esqlResponse([{ docs: 10, sessions: 10, users: 5, frustrated_sessions: 1 }])],
+      { serviceName: 'shop-mobile' },
+      undefined,
+      null,
+      null
+    );
+
+    expect(kpis.experienceScore.value).toBeNull();
+    // No partial counts under a score that shows none.
+    expect(kpis.experienceCounts).toEqual({ good: 0, tolerating: 0, frustrated: 0 });
+    expect(kpis.sessions.value).toBe(10);
   });
 
   it('reads the session summaries in every query', async () => {
@@ -92,11 +159,14 @@ describe('getMobileKpis', () => {
             users: 2,
             exceptions: 2,
             crashed_sessions: 1,
+            frustrated_sessions: 2,
             crashed_users: 1,
             cold_start: 2000,
             cold_starts: 3,
             warm_start: 400,
             warm_starts: 2,
+            failed_http_requests: 0.25,
+            request_latency: 300,
           },
         ]),
         // No warm start in the previous period: ES|QL drops the columns that are null in every row
@@ -108,6 +178,8 @@ describe('getMobileKpis', () => {
             exceptions: 0,
             cold_start: 1500,
             cold_starts: 2,
+            failed_http_requests: 0.1,
+            request_latency: 200,
           },
         ]),
         esqlResponse([{ platforms: ['ios', 'android'] }]),
@@ -124,7 +196,11 @@ describe('getMobileKpis', () => {
       crashRate: { value: 0.25, previous: 0, delta: 0.25 },
       crashFreeSessions: { value: 0.75, previous: 1, delta: -0.25 },
       crashFreeUsers: { value: 0.5, previous: 1, delta: -0.5 },
+      experienceScore: { value: 0.5, previous: 1, delta: -0.5 },
+      experienceCounts: { good: 2, tolerating: 0, frustrated: 2 },
       errorRate: { value: 0.5, previous: 0, delta: 0.5 },
+      failedHttpRequests: { value: 0.25, previous: 0.1, delta: 0.15 },
+      requestLatency: { value: 300, previous: 200, delta: 100 },
       coldStart: { value: 2000, previous: 1500, delta: 500, count: 3, previousCount: 2 },
       warmStart: { value: 400, previous: null, delta: null, count: 2, previousCount: 0 },
       platforms: ['android', 'ios'],

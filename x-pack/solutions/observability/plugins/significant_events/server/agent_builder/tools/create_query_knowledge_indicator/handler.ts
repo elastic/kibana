@@ -7,7 +7,6 @@
 
 import type { NightshiftSource } from '@kbn/nightshift-shared';
 import {
-  deriveQueryType,
   findNonColumnFullTextArguments,
   findOverBroadMatchPredicates,
   renderNonColumnFullTextArgumentError,
@@ -65,7 +64,6 @@ export async function createQueryKnowledgeIndicatorToolHandler({
 
   const query: StreamQuery = {
     id: queryInput.id ?? uuidv4(),
-    type: deriveQueryType(queryInput.esql.query),
     title: queryInput.title,
     description: queryInput.description,
     esql: queryInput.esql,
