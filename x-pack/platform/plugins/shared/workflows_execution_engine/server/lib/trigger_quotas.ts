@@ -144,98 +144,153 @@ const admit = (run: Execution, bucket: QuotaBucket, used: number) => {
   run.cancellationReason = buildTriggerQuotaSkipReason(bucket);
 };
 
-const withQuotaLock = (
-  { spaceId, workflowId }: Execution,
-  key: string,
-  create: () => Promise<void>
-) =>
-  withConcurrencyGroupLock(
-    getConcurrencyGroupLock(),
-    spaceId,
-    JSON.stringify([workflowId, key]),
-    create,
-    'quota'
-  );
+// A search misses a new run until the next index refresh, so this node counts its own admissions
+// for longer than that.
+const LOCAL_ADMISSION_TTL_MS = 10_000;
 
-/** Only the count and the searchable admission write need the shared quota lock. */
-export const withExecutionAdmission = async <T>(
-  repository: QuotaReader,
-  execution: Execution,
-  create: () => Promise<void>,
-  afterCreate: () => Promise<T>
-): Promise<T> => {
-  const { spaceId, concurrencyGroupKey } = execution;
-  const quota = matchingQuota(execution);
-  return withConcurrencyGroupLock(
-    getConcurrencyGroupLock(),
-    spaceId,
-    concurrencyGroupKey,
-    async () => {
-      if (quota) {
-        await withQuotaLock(execution, quota.key, async () => {
+const bucketId = ({ spaceId, workflowId, workflowUid, key, start }: QuotaBucket) =>
+  JSON.stringify([spaceId, workflowId, workflowUid, key, start]);
+
+/**
+ * Best-effort trigger quotas with no cluster lock. Admissions on one Kibana node are exact; nodes
+ * that admit runs for the same bucket at the same time can each pass the limit.
+ */
+export class TriggerQuotaAdmission {
+  private readonly lines = new Map<string, Promise<void>>();
+  private readonly recent = new Map<string, Map<string, number>>();
+
+  /** Runs `fn` after every earlier call that shares one of `ids`. */
+  private inLine<T>(ids: readonly string[], fn: () => Promise<T>): Promise<T> {
+    const result = Promise.all(ids.map((id) => this.lines.get(id))).then(fn);
+    const tail = result.then(
+      () => undefined,
+      () => undefined
+    );
+    ids.forEach((id) => this.lines.set(id, tail));
+    void tail.then(() =>
+      ids.forEach((id) => {
+        if (this.lines.get(id) === tail) {
+          this.lines.delete(id);
+        }
+      })
+    );
+    return result;
+  }
+
+  private recentIds(id: string) {
+    const now = Date.now();
+    for (const [key, admissions] of this.recent) {
+      for (const [runId, expiresAt] of admissions) {
+        if (expiresAt <= now) {
+          admissions.delete(runId);
+        }
+      }
+      if (!admissions.size) {
+        this.recent.delete(key);
+      }
+    }
+    return [...(this.recent.get(id)?.keys() ?? [])];
+  }
+
+  private remember(id: string, runs: readonly Execution[]) {
+    const expiresAt = Date.now() + LOCAL_ADMISSION_TTL_MS;
+    const admissions = this.recent.get(id) ?? new Map<string, number>();
+    runs.forEach((run) => {
+      if (run.quotaKey) {
+        admissions.set(run.id, expiresAt);
+      }
+    });
+    if (admissions.size) {
+      this.recent.set(id, admissions);
+    }
+  }
+
+  private admitAll(
+    repository: QuotaReader,
+    groups: ReadonlyArray<{ bucket: QuotaBucket; runs: Execution[] }>
+  ): Promise<void> {
+    const ids = groups.map(({ bucket }) => bucketId(bucket));
+    return this.inLine(ids, async () => {
+      const excluded = ids.map((id) => this.recentIds(id));
+      const counts = await repository.countQuotaUsage(
+        groups.map(({ bucket }, index) => ({ ...bucket, excludeIds: excluded[index] }))
+      );
+      groups.forEach(({ bucket, runs }, index) => {
+        const used = counts[index] + excluded[index].length;
+        runs.forEach((run, offset) => admit(run, bucket, used + offset));
+        this.remember(ids[index], runs);
+      });
+    });
+  }
+
+  /** Decides the quota inside the concurrency lock, then writes the run. */
+  public async withExecutionAdmission<T>(
+    repository: QuotaReader,
+    execution: Execution,
+    create: () => Promise<void>,
+    afterCreate: () => Promise<T>
+  ): Promise<T> {
+    const { spaceId, concurrencyGroupKey } = execution;
+    const quota = matchingQuota(execution);
+    return withConcurrencyGroupLock(
+      getConcurrencyGroupLock(),
+      spaceId,
+      concurrencyGroupKey,
+      async () => {
+        if (quota) {
           const now = new Date();
           execution.createdAt = now.toISOString();
-          const bucket = quotaBucket(execution, quota, now);
-          const [used] = await repository.countQuotaUsage([bucket]);
-          admit(execution, bucket, used);
-          if (execution.quotaKey) {
-            await create();
-          }
-        });
-      } else if (concurrencyGroupKey && execution.status === ExecutionStatus.PENDING) {
-        execution.createdAt = new Date().toISOString();
-      }
-      // A skipped execution never reserves a slot, so its write need not block other alerts.
-      if (!quota || !execution.quotaKey) {
+          await this.admitAll(repository, [
+            { bucket: quotaBucket(execution, quota, now), runs: [execution] },
+          ]);
+        } else if (concurrencyGroupKey && execution.status === ExecutionStatus.PENDING) {
+          execution.createdAt = new Date().toISOString();
+        }
         await create();
+        return afterCreate();
       }
-      return afterCreate();
-    }
-  );
-};
+    );
+  }
 
-/** Runs without concurrency checks share one search and one bulk write. */
-export const applyTriggerQuotas = async (
-  repository: QuotaReader,
-  executions: readonly Execution[]
-): Promise<Map<Execution, string>> => {
-  const errors = new Map<Execution, string>();
-  const groups = new Map<string, { bucket: QuotaBucket; runs: Execution[] }>();
-  executions.forEach((execution) => {
-    try {
-      const quota = matchingQuota(execution);
-      if (!quota) {
-        return;
+  /** Runs without concurrency checks share one search and one bulk write. */
+  public async applyTriggerQuotas(
+    repository: QuotaReader,
+    executions: readonly Execution[]
+  ): Promise<Map<Execution, string>> {
+    const errors = new Map<Execution, string>();
+    const groups = new Map<string, { bucket: QuotaBucket; runs: Execution[] }>();
+    executions.forEach((execution) => {
+      try {
+        const quota = matchingQuota(execution);
+        if (!quota) {
+          return;
+        }
+        const bucket = quotaBucket(execution, quota, new Date(execution.createdAt));
+        const id = bucketId(bucket);
+        const group = groups.get(id);
+        if (group) {
+          group.runs.push(execution);
+        } else {
+          groups.set(id, { bucket, runs: [execution] });
+        }
+      } catch (error) {
+        errors.set(execution, error instanceof Error ? error.message : String(error));
       }
-      const { spaceId, workflowId, workflowUid, createdAt } = execution;
-      const groupId = JSON.stringify([spaceId, workflowId, workflowUid, quota.key]);
-      const group = groups.get(groupId);
-      if (group) {
-        group.runs.push(execution);
-      } else {
-        const bucket = quotaBucket(execution, quota, new Date(createdAt));
-        groups.set(groupId, { bucket, runs: [execution] });
-      }
-    } catch (error) {
-      errors.set(execution, error instanceof Error ? error.message : String(error));
+    });
+    if (!groups.size) {
+      return errors;
     }
-  });
-  if (!groups.size) {
+    const entries = Array.from(groups.values());
+    try {
+      await this.admitAll(repository, entries);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      for (const { runs } of entries) {
+        for (const run of runs) {
+          errors.set(run, message);
+        }
+      }
+    }
     return errors;
   }
-  const entries = Array.from(groups.values());
-  try {
-    const counts = await repository.countQuotaUsage(entries.map(({ bucket }) => bucket));
-    entries.forEach(({ bucket, runs }, index) => {
-      runs.forEach((run, offset) => admit(run, bucket, counts[index] + offset));
-    });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    for (const { runs } of entries) {
-      for (const run of runs) {
-        errors.set(run, message);
-      }
-    }
-  }
-  return errors;
-};
+}

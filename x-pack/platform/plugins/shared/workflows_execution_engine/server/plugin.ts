@@ -80,11 +80,7 @@ import {
   resolveInterruptedWorkflowRunTask,
 } from './lib/task_recovery';
 import { WorkflowExecutionTelemetryClient } from './lib/telemetry/workflow_execution_telemetry_client';
-import {
-  applyTriggerQuotas,
-  getTriggerQuotaUsage,
-  withExecutionAdmission,
-} from './lib/trigger_quotas';
+import { getTriggerQuotaUsage, TriggerQuotaAdmission } from './lib/trigger_quotas';
 import { validateWorkflowInputs } from './lib/validate_workflow_inputs';
 import { isWorkflowIdentityTaskError } from './lib/workflow_identity_task_error';
 import {
@@ -232,6 +228,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
   // Task Manager mints a runAs task's request from the workload alone; this names the execution
   // the request is minted for, for the service account audit events.
   private readonly runAsExecutionId = new AsyncLocalStorage<string>();
+  private readonly triggerQuotas = new TriggerQuotaAdmission();
 
   /** Set in start(); used by task runners to pass parent-resume into run/resume without exposing it on the public plugin contract. */
   private internalResumeWorkflowExecutionHandler?: InternalResumeWorkflowExecution;
@@ -1304,7 +1301,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                   };
                 }
 
-                const canProceed = await withExecutionAdmission(
+                const canProceed = await this.triggerQuotas.withExecutionAdmission(
                   workflowExecutionRepository,
                   workflowExecution,
                   async () => {
@@ -1709,7 +1706,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       });
       ensureWorkflowCallerAvailable(originalRequest, workflowExecution);
 
-      const followUp = await withExecutionAdmission(
+      const followUp = await this.triggerQuotas.withExecutionAdmission(
         workflowExecutionRepository,
         workflowExecution,
         async () => {
@@ -1718,7 +1715,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
           await workflowExecutionRepository.createWorkflowExecution(workflowExecution, {
             refresh: workflowExecution.effectiveIdentity
               ? options.refresh || 'wait_for'
-              : workflowExecution.concurrencyGroupKey || workflowExecution.quotaKey
+              : workflowExecution.concurrencyGroupKey
                 ? options.refresh
                 : false,
           });
@@ -2112,7 +2109,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       }
 
       const succeeded: PreparedItem[] = [];
-      const quotaErrors = await applyTriggerQuotas(
+      const quotaErrors = await this.triggerQuotas.applyTriggerQuotas(
         workflowExecutionRepository,
         unkeyedItems.map(({ workflowExecution }) => workflowExecution)
       );
@@ -2199,7 +2196,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
             let persisted = false;
             let decided = false;
             try {
-              const canProceed = await withExecutionAdmission(
+              const canProceed = await this.triggerQuotas.withExecutionAdmission(
                 workflowExecutionRepository,
                 item.workflowExecution,
                 async () => {

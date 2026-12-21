@@ -6,10 +6,9 @@
  */
 
 import { ExecutionStatus } from '@kbn/workflows';
-import { applyTriggerQuotas, getTriggerQuotaUsage, withExecutionAdmission } from './trigger_quotas';
-import { setConcurrencyGroupLock } from '../concurrency/concurrency_group_lock';
+import { getTriggerQuotaUsage, TriggerQuotaAdmission } from './trigger_quotas';
 
-type Run = Parameters<typeof applyTriggerQuotas>[1][number];
+type Run = Parameters<TriggerQuotaAdmission['applyTriggerQuotas']>[1][number];
 const quota = { max: 1, window: '1d' };
 const alerts = { ...quota, key: 'alerts', condition: 'event.alert.status: "active"' };
 const definition = {
@@ -35,7 +34,11 @@ const run = (overrides: Partial<Run> = {}): Run => ({
 describe('trigger quota admission', () => {
   const countQuotaUsage = jest.fn();
   const repository = { countQuotaUsage };
-  beforeEach(() => countQuotaUsage.mockReset());
+  let quotas: TriggerQuotaAdmission;
+  beforeEach(() => {
+    countQuotaUsage.mockReset();
+    quotas = new TriggerQuotaAdmission();
+  });
 
   it('charges only active alerts across both alert sources and lets recoveries through at the limit', async () => {
     const event = (triggeredBy: string, status: string) =>
@@ -48,7 +51,7 @@ describe('trigger quota admission', () => {
     const universal = event('alerting.alertStatusChanged', 'active');
     const recovery = event('alerting.v1.alertStatusChanged', 'recovered');
     countQuotaUsage.mockResolvedValue([0]);
-    await applyTriggerQuotas(repository, [classic, universal, recovery]);
+    await quotas.applyTriggerQuotas(repository, [classic, universal, recovery]);
     expect(countQuotaUsage).toHaveBeenCalledWith([
       expect.objectContaining({
         key: 'alerts',
@@ -66,7 +69,7 @@ describe('trigger quota admission', () => {
     expect(recovery.quotaKey).toBeUndefined();
   });
 
-  it('admits only 20 of 200 simultaneous alerts with distinct concurrency keys', async () => {
+  it('admits only 20 of 200 simultaneous alerts on one node without a lock', async () => {
     const triggeredBy = 'alerting.alertStatusChanged';
     const runs = Array.from({ length: 200 }, (_, index) =>
       run({
@@ -78,38 +81,50 @@ describe('trigger quota admission', () => {
         workflowDefinition: { triggers: [{ type: triggeredBy, quota: { ...alerts, max: 20 } }] },
       })
     );
-    // Queue only calls with the same lock ID, so a missing or per-alert quota lock fails the test.
-    const locks = new Map<string, Promise<void>>();
-    setConcurrencyGroupLock({
-      withLock(id, callback) {
-        const result = (locks.get(id) ?? Promise.resolve()).then(callback);
-        locks.set(
-          id,
-          result.then(() => undefined)
-        );
-        return result;
-      },
-    });
+    // Writes land after admission, so a count can miss them or see them twice.
     const saved: Run[] = [];
-    countQuotaUsage.mockImplementation(async () => [saved.filter((item) => item.quotaKey).length]);
-    try {
-      await Promise.all(
-        runs.map((item) =>
-          withExecutionAdmission(
-            repository,
-            item,
-            async () => {
-              saved.push(item);
-            },
-            async () => item.status
-          )
+    countQuotaUsage.mockImplementation(async ([{ excludeIds = [] }]) => [
+      saved.filter(({ id, quotaKey }) => quotaKey && !excludeIds.includes(id)).length,
+    ]);
+    await Promise.all(
+      runs.map((item) =>
+        quotas.withExecutionAdmission(
+          repository,
+          item,
+          async () => {
+            saved.push(item);
+          },
+          async () => item.status
         )
-      );
-      expect(saved).toHaveLength(200);
-      expect(saved.filter((item) => item.quotaKey === 'alerts')).toHaveLength(20);
-      expect(saved.filter((item) => item.status === ExecutionStatus.SKIPPED)).toHaveLength(180);
+      )
+    );
+    expect(saved).toHaveLength(200);
+    expect(saved.filter((item) => item.quotaKey === 'alerts')).toHaveLength(20);
+    expect(saved.filter((item) => item.status === ExecutionStatus.SKIPPED)).toHaveLength(180);
+  });
+
+  it('stops counting its own admissions locally after 10 seconds', async () => {
+    jest.useFakeTimers({ now: new Date('2026-03-08T07:00:00.000Z') });
+    try {
+      countQuotaUsage.mockResolvedValue([0]);
+      const [first, second] = [run({ id: 'first' }), run({ id: 'second' })];
+      await quotas.applyTriggerQuotas(repository, [first]);
+      await quotas.applyTriggerQuotas(repository, [second]);
+      expect(countQuotaUsage).toHaveBeenLastCalledWith([
+        expect.objectContaining({ excludeIds: ['first'] }),
+      ]);
+      expect(first.quotaKey).toBe('manual');
+      expect(second.status).toBe(ExecutionStatus.SKIPPED);
+
+      jest.advanceTimersByTime(10_000);
+      const third = run({ id: 'third' });
+      await quotas.applyTriggerQuotas(repository, [third]);
+      expect(countQuotaUsage).toHaveBeenLastCalledWith([
+        expect.objectContaining({ excludeIds: [] }),
+      ]);
+      expect(third.quotaKey).toBe('manual');
     } finally {
-      setConcurrencyGroupLock(undefined);
+      jest.useRealTimers();
     }
   });
 
@@ -121,14 +136,14 @@ describe('trigger quota admission', () => {
     });
     const valid = run();
     countQuotaUsage.mockResolvedValue([0]);
-    const errors = await applyTriggerQuotas(repository, [broken, valid]);
+    const errors = await quotas.applyTriggerQuotas(repository, [broken, valid]);
     const message = 'Failed to evaluate the trigger quota condition';
     expect([...errors]).toEqual([[broken, message]]);
     expect(valid.quotaKey).toBe('manual');
     const create = jest.fn();
-    await expect(withExecutionAdmission(repository, broken, create, jest.fn())).rejects.toThrow(
-      message
-    );
+    await expect(
+      quotas.withExecutionAdmission(repository, broken, create, jest.fn())
+    ).rejects.toThrow(message);
     expect(create).not.toHaveBeenCalled();
   });
 
@@ -148,7 +163,7 @@ describe('trigger quota admission', () => {
       })
     );
     countQuotaUsage.mockResolvedValue([0, 0]);
-    await applyTriggerQuotas(repository, runs);
+    await quotas.applyTriggerQuotas(repository, runs);
     expect(runs.map(({ quotaKey }) => quotaKey)).toEqual(['team', triggeredBy]);
   });
 
@@ -157,7 +172,7 @@ describe('trigger quota admission', () => {
     async (triggeredBy) => {
       const execution = run({ triggeredBy });
       countQuotaUsage.mockResolvedValue([0]);
-      await applyTriggerQuotas(repository, [execution]);
+      await quotas.applyTriggerQuotas(repository, [execution]);
       expect(execution.quotaKey).toBe('manual');
     }
   );
@@ -172,7 +187,7 @@ describe('trigger quota admission', () => {
         },
       });
       countQuotaUsage.mockResolvedValue([0]);
-      await applyTriggerQuotas(repository, [execution]);
+      await quotas.applyTriggerQuotas(repository, [execution]);
       expect(execution.quotaKey).toBe(triggeredBy);
     }
   );
@@ -189,7 +204,7 @@ describe('trigger quota admission', () => {
         metadata: { eventTriggerId: 'alerting.alertStatusChanged' },
       }),
     ];
-    await applyTriggerQuotas(repository, runs);
+    await quotas.applyTriggerQuotas(repository, runs);
     expect(countQuotaUsage).not.toHaveBeenCalled();
     expect(runs.every(({ quotaKey }) => !quotaKey)).toBe(true);
   });
@@ -202,7 +217,7 @@ describe('trigger quota admission', () => {
       run({ workflowUid: 'new' }),
     ];
     countQuotaUsage.mockResolvedValue([2, 0, 0, 0]);
-    await applyTriggerQuotas(repository, runs);
+    await quotas.applyTriggerQuotas(repository, runs);
     expect(runs.map(({ quotaKey }) => quotaKey)).toEqual([undefined, 'manual', 'manual', 'manual']);
     expect(runs[0].status).toBe(ExecutionStatus.SKIPPED);
   });

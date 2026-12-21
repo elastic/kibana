@@ -91,18 +91,6 @@ describe('withConcurrencyGroupLock', () => {
     expect(withLock).toHaveBeenCalledTimes(1);
   });
 
-  it('nests a quota lock inside a concurrency lock with the same key', async () => {
-    const lock = new FakeGroupLock();
-    const withLock = jest.spyOn(lock, 'withLock');
-
-    await withConcurrencyGroupLock(lock, 'default', 'group-a', () =>
-      withConcurrencyGroupLock(lock, 'default', 'group-a', async () => undefined, 'quota')
-    );
-
-    const [[concurrencyLockId], [quotaLockId]] = withLock.mock.calls;
-    expect(quotaLockId).toBe(`quota:${concurrencyLockId}`);
-  });
-
   describe('when acquisition fails', () => {
     const failingLock = (failures: number): ConcurrencyGroupLock => {
       let attempts = 0;

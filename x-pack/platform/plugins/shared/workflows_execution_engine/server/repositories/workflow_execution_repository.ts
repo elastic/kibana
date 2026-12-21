@@ -52,6 +52,7 @@ export class WorkflowExecutionRepository {
       key: string;
       start: string;
       resetsAt: string;
+      excludeIds?: readonly string[];
     }>
   ): Promise<number[]> {
     if (!buckets.length) {
@@ -59,17 +60,20 @@ export class WorkflowExecutionRepository {
     }
     const windowStarts = buckets.map(({ start }) => start).sort();
     const windowResets = buckets.map(({ resetsAt }) => resetsAt).sort();
-    const filters = buckets.map(({ spaceId, workflowId, workflowUid, key, start, resetsAt }) => ({
-      bool: {
-        filter: [
-          { term: { spaceId } },
-          { term: { workflowId } },
-          ...(workflowUid ? [{ term: { workflowUid } }] : []),
-          { term: { quotaKey: key } },
-          { range: { createdAt: { gte: start, lt: resetsAt } } },
-        ],
-      },
-    }));
+    const filters = buckets.map(
+      ({ spaceId, workflowId, workflowUid, key, start, resetsAt, excludeIds }) => ({
+        bool: {
+          filter: [
+            { term: { spaceId } },
+            { term: { workflowId } },
+            ...(workflowUid ? [{ term: { workflowUid } }] : []),
+            { term: { quotaKey: key } },
+            { range: { createdAt: { gte: start, lt: resetsAt } } },
+          ],
+          ...(excludeIds?.length && { must_not: [{ terms: { id: [...excludeIds] } }] }),
+        },
+      })
+    );
     const response = await this.workflowExecutionsDataClient.search({
       size: 0,
       track_total_hits: false,

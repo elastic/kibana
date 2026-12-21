@@ -57,27 +57,27 @@ describe('WorkflowExecutionRepository', () => {
         })
       );
       await expect(
-        repository.countQuotaUsage([bucket, { ...bucket, key: 'alerts' }])
+        repository.countQuotaUsage([bucket, { ...bucket, key: 'alerts', excludeIds: ['local'] }])
       ).resolves.toEqual([0, 4]);
       expect(workflowExecutionsDataClient.search).toHaveBeenCalledTimes(1);
+      const filter = (key: string) => [
+        { term: { spaceId: 'space' } },
+        { term: { workflowId: 'report' } },
+        { term: { workflowUid: 'current' } },
+        { term: { quotaKey: key } },
+        { range: { createdAt: { gte: bucket.start, lt: bucket.resetsAt } } },
+      ];
       expect(workflowExecutionsDataClient.search.mock.calls[0][0]).toMatchObject({
         size: 0,
         query: { bool: { must_not: [{ term: { status: ExecutionStatus.SKIPPED } }] } },
-        aggs: {
-          usage: {
-            filters: {
-              filters: ['manual', 'alerts'].map((key) => ({
-                bool: {
-                  filter: [
-                    { term: { spaceId: 'space' } },
-                    { term: { workflowId: 'report' } },
-                    { term: { workflowUid: 'current' } },
-                    { term: { quotaKey: key } },
-                    { range: { createdAt: { gte: bucket.start, lt: bucket.resetsAt } } },
-                  ],
-                },
-              })),
-            },
+      });
+      expect(workflowExecutionsDataClient.search.mock.calls[0][0].aggs).toEqual({
+        usage: {
+          filters: {
+            filters: [
+              { bool: { filter: filter('manual') } },
+              { bool: { filter: filter('alerts'), must_not: [{ terms: { id: ['local'] } }] } },
+            ],
           },
         },
       });

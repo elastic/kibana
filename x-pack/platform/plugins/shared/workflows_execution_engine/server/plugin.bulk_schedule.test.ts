@@ -77,13 +77,8 @@ jest.mock('./concurrency/concurrency_manager', () => ({
   })),
 }));
 const mockWithConcurrencyGroupLock = jest.fn(
-  (
-    _lock: unknown,
-    _spaceId: string,
-    _key: string | null | undefined,
-    fn: () => Promise<unknown>,
-    _scope?: 'concurrency' | 'quota'
-  ) => fn()
+  (_lock: unknown, _spaceId: string, _key: string | null | undefined, fn: () => Promise<unknown>) =>
+    fn()
 );
 jest.mock('./concurrency/concurrency_group_lock', () => ({
   setConcurrencyGroupLock: jest.fn(),
@@ -92,9 +87,8 @@ jest.mock('./concurrency/concurrency_group_lock', () => ({
     lock: unknown,
     spaceId: string,
     key: string | null | undefined,
-    fn: () => Promise<unknown>,
-    scope?: 'concurrency' | 'quota'
-  ) => mockWithConcurrencyGroupLock(lock, spaceId, key, fn, scope),
+    fn: () => Promise<unknown>
+  ) => mockWithConcurrencyGroupLock(lock, spaceId, key, fn),
 }));
 
 import { checkLicense } from './lib/check_license';
@@ -483,7 +477,8 @@ describe('bulkScheduleWorkflow', () => {
         concurrency: { key: 'group', max: 1, strategy: 'drop' },
       });
       mockEvaluateConcurrencyKey.mockReturnValueOnce('busy').mockReturnValueOnce('free');
-      mockCountQuotaUsage.mockResolvedValueOnce([1]).mockResolvedValueOnce([2]);
+      // The second search cannot see the first admission yet, so this node adds it.
+      mockCountQuotaUsage.mockResolvedValueOnce([1]).mockResolvedValueOnce([1]);
       mockConcurrencyCheckConcurrency.mockResolvedValueOnce(false);
       await pluginStart.bulkScheduleWorkflow(
         [
@@ -498,6 +493,9 @@ describe('bulkScheduleWorkflow', () => {
       const busy = runs.find(({ concurrencyGroupKey }) => concurrencyGroupKey === 'busy');
       const free = runs.find(({ concurrencyGroupKey }) => concurrencyGroupKey === 'free');
       expect(busy?.quotaKey).toBe('daily');
+      expect(mockCountQuotaUsage).toHaveBeenLastCalledWith([
+        expect.objectContaining({ excludeIds: [busy?.id] }),
+      ]);
       expect(free?.status).toBe('skipped');
       expect(free?.cancellationReason).toContain('Trigger quota reached');
       expect(mockConcurrencyCheckConcurrency).toHaveBeenCalledTimes(1);
@@ -587,12 +585,12 @@ describe('bulkScheduleWorkflow', () => {
       expect(taskManager.bulkSchedule.mock.calls[0][0]).toHaveLength(3);
     });
 
-    it('releases the quota lock after the refreshed write but before checking concurrency', async () => {
+    it('takes no quota lock and checks the quota before concurrency', async () => {
       const order: string[] = [];
-      mockWithConcurrencyGroupLock.mockImplementation(async (_lock, _spaceId, _key, fn, scope) => {
-        order.push(`enter ${scope ?? 'concurrency'}`);
+      mockWithConcurrencyGroupLock.mockImplementation(async (_lock, _spaceId, _key, fn) => {
+        order.push('enter lock');
         const result = await fn();
-        order.push(`exit ${scope ?? 'concurrency'}`);
+        order.push('exit lock');
         return result;
       });
       mockCountQuotaUsage.mockImplementationOnce(async () => {
@@ -607,15 +605,7 @@ describe('bulkScheduleWorkflow', () => {
         return true;
       });
       await pluginStart.bulkScheduleWorkflow([{ workflow: withConcurrency, context }], request);
-      expect(order).toEqual([
-        'enter concurrency',
-        'enter quota',
-        'count',
-        'create wait_for',
-        'exit quota',
-        'check',
-        'exit concurrency',
-      ]);
+      expect(order).toEqual(['enter lock', 'count', 'create wait_for', 'check', 'exit lock']);
     });
   });
 
