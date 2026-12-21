@@ -21,7 +21,7 @@ export interface Giveaway {
   count: number;
 }
 
-export const FIELDS_NOT_OFFERED = /^(kibana\.|@timestamp|burst\.|agent\.)/;
+export const FIELDS_NOT_OFFERED = /^(kibana\.(?!alert\.context\.)|@timestamp|burst\.|agent\.)/;
 export const MIN_GIVEAWAY_RECORDS = 10;
 export const GIVEAWAY_SHARE = 0.9;
 export const GIVEAWAY_COVERAGE = 0.1;

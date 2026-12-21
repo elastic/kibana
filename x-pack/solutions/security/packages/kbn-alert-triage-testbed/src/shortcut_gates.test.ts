@@ -75,6 +75,31 @@ describe('exact-value and presence gates', () => {
   });
 });
 
+describe('alert context fields', () => {
+  const MANAGED = 'kibana.alert.context.source_ip.managed';
+
+  it('are gated, since a filter is shown them and a flag that names the label would pass unseen', () => {
+    const corpus = [
+      ...many(20, (i) => withAlert(attackRecord(), i, { 'user.name': `u${i}`, [MANAGED]: false })),
+      ...many(20, (i) => withAlert(twinRecord(), i, { 'user.name': `u${i}`, [MANAGED]: true })),
+    ];
+    expect(corpusGiveaways(corpus).map((item) => item.field)).toContain(MANAGED);
+    expect(checkShortcutGates(corpus).find((gate) => gate.id === 'G1')?.pass).toBe(false);
+  });
+
+  it('still leave other kibana fields ungated', () => {
+    const corpus = [
+      ...many(20, (i) =>
+        withAlert(attackRecord(), i, { 'user.name': `u${i}`, 'kibana.alert.severity': 'high' })
+      ),
+      ...many(20, (i) =>
+        withAlert(twinRecord(), i, { 'user.name': `u${i}`, 'kibana.alert.severity': 'low' })
+      ),
+    ];
+    expect(corpusGiveaways(corpus)).toEqual([]);
+  });
+});
+
 describe('kinds with one label', () => {
   it('are not gated, because every value of a single-label kind trivially names that label', () => {
     const corpus = [
