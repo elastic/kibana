@@ -1607,6 +1607,7 @@ x-pack/platform/test/serverless/api_integration/test_suites/platform_security @e
 /packages/kbn-check-saved-objects-cli/src/migrations/__fixtures__/cases @elastic/security-investigations
 /packages/kbn-check-saved-objects-cli/src/migrations/__fixtures__/cases-configure @elastic/security-investigations
 /packages/kbn-check-saved-objects-cli/src/migrations/__fixtures__/cases-field-definition @elastic/security-investigations
+/packages/kbn-check-saved-objects-cli/src/migrations/__fixtures__/cases-observables @elastic/security-investigations
 /packages/kbn-check-saved-objects-cli/src/migrations/__fixtures__/cases-user-actions @elastic/security-investigations
 /packages/kbn-check-saved-objects-cli/src/migrations/__fixtures__/config @elastic/appex-sharedux
 /packages/kbn-check-saved-objects-cli/src/migrations/__fixtures__/connector_ingress_credential @elastic/response-ops
