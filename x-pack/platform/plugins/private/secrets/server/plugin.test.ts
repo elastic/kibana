@@ -10,6 +10,7 @@ import { coreMock, httpServerMock } from '@kbn/core/server/mocks';
 import { encryptedSavedObjectsMock } from '@kbn/encrypted-saved-objects-plugin/server/mocks';
 import { SecretsUnavailableError } from '@kbn/secrets';
 import type { SecretsClient } from './client/types';
+import { config } from './config';
 import { SecretsPlugin } from './plugin';
 import { SECRET_SAVED_OBJECT_TYPE } from './saved_objects/secret_saved_object';
 
@@ -26,7 +27,9 @@ const operations: Array<
 
 describe('SecretsPlugin without an encryption key', () => {
   const setup = () => {
-    const plugin = new SecretsPlugin(coreMock.createPluginInitializerContext());
+    const plugin = new SecretsPlugin(
+      coreMock.createPluginInitializerContext(config.schema.validate({}))
+    );
     const coreSetup = coreMock.createSetup();
     plugin.setup(coreSetup, {
       encryptedSavedObjects: encryptedSavedObjectsMock.createSetup({ canEncrypt: false }),
@@ -55,7 +58,9 @@ describe('SecretsPlugin without an encryption key', () => {
   });
 
   it('fails to resolve a secret the same way, and records the attempt with its workload', async () => {
-    const plugin = new SecretsPlugin(coreMock.createPluginInitializerContext());
+    const plugin = new SecretsPlugin(
+      coreMock.createPluginInitializerContext(config.schema.validate({}))
+    );
     plugin.setup(coreMock.createSetup(), {
       encryptedSavedObjects: encryptedSavedObjectsMock.createSetup({ canEncrypt: false }),
     });

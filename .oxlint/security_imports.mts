@@ -34,6 +34,10 @@ const AXIOS_LEGACY_CONSUMERS = [
   'x-pack/platform/plugins/private/canvas/common/lib/**/*.{js,mjs,ts,tsx}',
   'x-pack/platform/plugins/private/data_usage/server/services/**/*.{js,mjs,ts,tsx}',
   'x-pack/platform/plugins/private/indices_metadata/server/lib/services/**/*.{js,mjs,ts,tsx}',
+  // Secret providers send their requests through the proxy and TLS settings of Kibana, which
+  // are built as Node agents (`@kbn/actions-utils`) that native `fetch` cannot use, and sign them
+  // with the axios interceptors of `@kbn/connector-specs`. To be migrated with the connectors.
+  'x-pack/platform/plugins/private/secrets/server/providers/**/*.{js,mjs,ts,tsx}',
   'x-pack/platform/plugins/shared/actions/server/**/*.{js,mjs,ts,tsx}',
   'x-pack/platform/plugins/shared/cloud_connect/server/routes/**/*.{js,mjs,ts,tsx}',
   'x-pack/platform/plugins/shared/cloud_connect/server/services/**/*.{js,mjs,ts,tsx}',

@@ -15,8 +15,11 @@ export const plugin = async (initializerContext: PluginInitializerContext) => {
 export { config } from './config';
 export {
   createSecretBodySchema,
+  createSecretProviderBodySchema,
   secretNameParamsSchema,
+  secretProviderIdParamsSchema,
   updateSecretBodySchema,
+  updateSecretProviderBodySchema,
 } from './routes/request_schemas';
 export { toSecretsErrorResponse } from './routes/secrets_error_response';
 export type { SecretsConfig } from './config';
@@ -24,6 +27,12 @@ export type { SecretAuditWorkload } from './audit/secret_audit_log';
 export type { SecretsClient } from './client/types';
 export type { ResolvedSecrets, SecretsResolver, UnreadableSecret } from './resolver/types';
 export type {
+  CreateSecretProviderRequest,
+  SecretProvidersClient,
+  UpdateSecretProviderRequest,
+} from './providers/client_types';
+export type {
+  GetSecretProvidersClientParams,
   GetSecretsClientParams,
   GetSecretsResolverParams,
   SecretsPluginSetup,

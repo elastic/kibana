@@ -171,6 +171,9 @@ describe('loadWorkflowSecrets', () => {
     getClient: () => {
       throw new Error('not used');
     },
+    getProvidersClient: () => {
+      throw new Error('not used');
+    },
     getResolver: jest.fn(() => resolver),
   });
 

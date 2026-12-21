@@ -1,0 +1,47 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import axios from 'axios';
+import type { AxiosInstance } from 'axios';
+import { getCustomAgents } from '@kbn/actions-utils';
+import type { Logger } from '@kbn/logging';
+import type { SecretProviderNetworkSettings } from './network_settings';
+
+/** Creates the client a secret provider sends its requests with, which follows the network settings of secret providers. */
+export const createSecretProviderHttpClient = ({
+  networkSettings: { proxySettings, sslSettings, timeoutInMs, maxResponseContentLengthInBytes },
+  logger,
+}: {
+  networkSettings: SecretProviderNetworkSettings;
+  logger: Logger;
+}): AxiosInstance => {
+  const http = axios.create({
+    // The proxy comes from the settings of secret providers only, never from the environment of Kibana.
+    proxy: false,
+    // A redirect would send the request, with its credentials, to a host the provider did not choose.
+    maxRedirects: 0,
+    timeout: timeoutInMs,
+    maxContentLength: maxResponseContentLengthInBytes,
+  });
+
+  // Whether a request goes through the proxy depends on its host, so the agents are chosen for each request.
+  http.interceptors.request.use((request) => {
+    const { httpAgent, httpsAgent } = getCustomAgents({
+      logger,
+      proxySettings,
+      sslSettings,
+      url: http.getUri(request),
+    });
+
+    request.httpAgent = httpAgent;
+    request.httpsAgent = httpsAgent;
+
+    return request;
+  });
+
+  return http;
+};

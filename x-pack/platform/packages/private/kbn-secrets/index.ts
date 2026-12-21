@@ -8,6 +8,8 @@
 export {
   SECRET_DESCRIPTION_MAX_LENGTH,
   SECRET_NAME_MAX_LENGTH,
+  SECRET_PROVIDER_NAME_MAX_LENGTH,
+  SECRET_PROVIDERS_MAX_PER_SPACE,
   SECRET_VALUE_MAX_LENGTH,
   SECRET_VALUE_MIN_LENGTH,
   SECRETS_MAX_PER_RESOLVE,
@@ -17,6 +19,10 @@ export {
   SecretAlreadyExistsError,
   SecretConflictError,
   SecretNotFoundError,
+  SecretProviderAlreadyExistsError,
+  SecretProviderConflictError,
+  SecretProviderNotFoundError,
+  SecretProviderUndecryptableError,
   SecretsUnavailableError,
   SecretUndecryptableError,
   SecretValidationError,
@@ -30,3 +36,30 @@ export type {
   SecretsListResponse,
   UpdateSecretParams,
 } from './src/types';
+export {
+  AWS_SSM_ACCESS_KEY_ID_MAX_LENGTH,
+  AWS_SSM_PROVIDER_TYPE,
+  AWS_SSM_REGION_MAX_LENGTH,
+  AWS_SSM_SECRET_ACCESS_KEY_MAX_LENGTH,
+  isSupportedAwsRegion,
+} from './src/providers/aws_ssm';
+export type { AwsSsmProviderConfig, AwsSsmProviderCredentials } from './src/providers/aws_ssm';
+export type {
+  SecretProviderConfigByType,
+  SecretProviderCredentialsByType,
+  SecretProviderType,
+} from './src/providers/provider_types';
+export type {
+  DeleteSecretProviderParams,
+  SecretProvider,
+  SecretProviderOfType,
+  SecretProvidersListResponse,
+  SecretProviderTestResult,
+  TestSecretProviderParams,
+} from './src/providers/types';
+export {
+  generateSecretProviderId,
+  isValidSecretProviderId,
+  SECRET_PROVIDER_ID_MAX_LENGTH,
+  SECRET_PROVIDER_ID_MIN_LENGTH,
+} from './src/providers/secret_provider_id';
