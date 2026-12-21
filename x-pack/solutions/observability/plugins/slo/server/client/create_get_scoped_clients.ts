@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { CoreSetup } from '@kbn/core/server';
+import type { CoreSetup, CoreStart } from '@kbn/core/server';
 import { SavedObjectsClient } from '@kbn/core/server';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import type { CPSServerSetup } from '@kbn/cps/server';
@@ -46,12 +46,14 @@ export const createGetScopedClients = ({
   isDev,
   telemetryService,
 }: Params): GetScopedClients => {
+  const getInternalSoClient = once(
+    (coreStart: CoreStart) =>
+      new SavedObjectsClient(coreStart.savedObjects.createInternalRepository())
+  );
+
   return async ({ request, logger }) => {
     const [coreStart, pluginsStart] = await core.getStartServices();
-
-    const internalSoClient = new SavedObjectsClient(
-      coreStart.savedObjects.createInternalRepository()
-    );
+    const internalSoClient = getInternalSoClient(coreStart);
 
     const soClient = coreStart.savedObjects.getScopedClient(request, {
       includedHiddenTypes: [
@@ -60,14 +62,13 @@ export const createGetScopedClients = ({
         SO_SLO_GLOBAL_SETTINGS_TYPE,
       ],
     });
-    const scopedClusterClient = await getScopedClusterClientWithInspect({
-      scopedClusterClient: coreStart.elasticsearch.client.asScoped(request),
-      uiSettingsClient: coreStart.uiSettings.asScopedToClient(soClient),
-      request,
-      isDev,
-    });
-
-    const [{ id: spaceId }, isCpsAvailable] = await Promise.all([
+    const [scopedClusterClient, { id: spaceId }, isCpsAvailable] = await Promise.all([
+      getScopedClusterClientWithInspect({
+        scopedClusterClient: coreStart.elasticsearch.client.asScoped(request),
+        uiSettingsClient: coreStart.uiSettings.asScopedToClient(soClient),
+        request,
+        isDev,
+      }),
       pluginsStart.spaces?.spacesService.getActiveSpace(request) ?? { id: DEFAULT_SPACE_ID },
       isCpsEnabled ? (cps?.isTierEligible() ?? false) : false,
     ]);

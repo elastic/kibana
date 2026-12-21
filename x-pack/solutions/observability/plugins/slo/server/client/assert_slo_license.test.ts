@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import { licenseMock } from '@kbn/licensing-plugin/common/licensing.mock';
 import { licensingMock } from '@kbn/licensing-plugin/server/mocks';
 import { SecurityException } from '../errors';
 import { assertSloLicense } from './assert_slo_license';
@@ -13,7 +12,7 @@ import { assertSloLicense } from './assert_slo_license';
 describe('assertSloLicense', () => {
   const createLicensing = (type: 'basic' | 'platinum' | 'enterprise') => {
     const licensing = licensingMock.createStart();
-    licensing.getLicense.mockResolvedValue(licenseMock.createLicense({ license: { type } }));
+    licensing.getLicense.mockResolvedValue(licensingMock.createLicense({ license: { type } }));
     return licensing;
   };
 

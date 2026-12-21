@@ -73,7 +73,7 @@ export type SloClientScopedClients = Pick<
   | 'getRulesClient'
 >;
 
-export interface CreateSloClientParams {
+interface CreateSloClientParams {
   request: KibanaRequest;
   logger: Logger;
   scopedClients: SloClientScopedClients;
@@ -116,25 +116,29 @@ export const createSloClient = ({
     await assertSloPrivilege({ authz, request, spaceId, privilege });
   };
 
-  const prepareWrite = async ({ install }: { install: boolean }) => {
+  const prepareWrite = async () => {
     await assertAccess('slo_write');
-    if (install) {
-      await resourceInstallState.ensureInstalled();
-    }
+    await resourceInstallState.ensureInstalled();
   };
 
   return {
     getSummaryIndices: async () => {
+      await assertAccess('slo_read');
+
       return await getSummaryIndicesOnce();
     },
 
     getGroupedStats: async (params: GetSLOGroupedStatsParams) => {
+      await assertAccess('slo_read');
+
       const settings = await settingsRepository.get();
       const service = new GetSLOGroupedStats(scopedClusterClient, spaceId, settings);
       return await service.execute(params);
     },
 
     findSlos: async (params: FindSLOParams) => {
+      await assertAccess('slo_read');
+
       const settings = await settingsRepository.get();
       const summarySearchClient = new DefaultSummarySearchClient(
         scopedClusterClient,
@@ -165,7 +169,7 @@ export const createSloClient = ({
     },
 
     create: async (params: CreateSLOParams) => {
-      await prepareWrite({ install: true });
+      await prepareWrite();
 
       const createSLO = new CreateSLO(
         scopedClusterClient,
@@ -184,7 +188,7 @@ export const createSloClient = ({
     },
 
     update: async (sloId: string, params: UpdateSLOParams) => {
-      await prepareWrite({ install: true });
+      await prepareWrite();
 
       const updateSLO = new UpdateSLO(
         repository,
@@ -202,7 +206,7 @@ export const createSloClient = ({
     },
 
     delete: async (sloId: string) => {
-      await prepareWrite({ install: false });
+      await assertAccess('slo_write');
 
       const deleteSLO = new DeleteSLO(
         repository,

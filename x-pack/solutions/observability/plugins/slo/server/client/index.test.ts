@@ -5,30 +5,19 @@
  * 2.0.
  */
 
-import {
-  elasticsearchServiceMock,
-  httpServiceMock,
-  httpServerMock,
-  loggingSystemMock,
-  savedObjectsClientMock,
-} from '@kbn/core/server/mocks';
-import { licenseMock } from '@kbn/licensing-plugin/common/licensing.mock';
+import { httpServerMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import { licensingMock } from '@kbn/licensing-plugin/server/mocks';
 import { securityMock } from '@kbn/security-plugin/server/mocks';
-import { SecurityException } from '../errors';
+import { SecurityException, SLOResourcesNotInstalled } from '../errors';
 import { createSLO, createSLOParams } from '../services/fixtures/slo';
-import {
-  createSLORepositoryMock,
-  createSummaryTransformManagerMock,
-  createTransformManagerMock,
-} from '../services/mocks';
+import { createSloClientScopedClientsMock } from './mocks';
+import type { SloClient } from '.';
 import { createSloClient } from '.';
 
 const mockCreateExecute = jest.fn();
 const mockUpdateExecute = jest.fn();
 const mockDeleteExecute = jest.fn();
 const mockFindDefinitionsExecute = jest.fn();
-const mockRepository = createSLORepositoryMock();
 
 jest.mock('../services/create_slo', () => ({
   CreateSLO: jest.fn().mockImplementation(() => ({ execute: mockCreateExecute })),
@@ -46,6 +35,7 @@ jest.mock('../services/find_slo_definitions', () => ({
 }));
 
 const createParams = createSLOParams();
+const emptyFindDefinitionsResponse = { page: 1, perPage: 25, total: 0, results: [] };
 
 describe('SloClient', () => {
   const setup = ({
@@ -62,7 +52,7 @@ describe('SloClient', () => {
     });
     const licensing = licensingMock.createStart();
     licensing.getLicense.mockResolvedValue(
-      licenseMock.createLicense({ license: { type: licenseType } })
+      licensingMock.createLicense({ license: { type: licenseType } })
     );
 
     const { authz } = securityMock.createSetup();
@@ -75,32 +65,27 @@ describe('SloClient', () => {
     });
     authz.checkPrivilegesWithRequest.mockReturnValue({ atSpace });
 
-    const repository = mockRepository;
-    const getRulesClient = jest.fn().mockResolvedValue({});
+    const scopedClients = createSloClientScopedClientsMock();
+    const { repository, settingsRepository, getRulesClient } = scopedClients;
     const resourceInstallState = { ensureInstalled: jest.fn().mockResolvedValue(undefined) };
 
     const client = createSloClient({
       request,
       logger: loggingSystemMock.createLogger(),
-      scopedClients: {
-        scopedClusterClient: elasticsearchServiceMock.createScopedClusterClient(),
-        internalSoClient: savedObjectsClientMock.create(),
-        spaceId: 'my-space',
-        repository,
-        settingsRepository: { get: jest.fn(), save: jest.fn() },
-        transformManager: createTransformManagerMock(),
-        summaryTransformManager: createSummaryTransformManagerMock(),
-        telemetry: { report: jest.fn() },
-        username: 'elastic',
-        basePath: httpServiceMock.createBasePath(),
-        getRulesClient,
-      },
+      scopedClients,
       resourceInstallState,
       licensing,
       authz,
     });
 
-    return { client, atSpace, getRulesClient, repository, resourceInstallState };
+    return {
+      client,
+      atSpace,
+      getRulesClient,
+      repository,
+      settingsRepository,
+      resourceInstallState,
+    };
   };
 
   beforeEach(() => {
@@ -134,6 +119,16 @@ describe('SloClient', () => {
       expect(mockCreateExecute).not.toHaveBeenCalled();
     });
 
+    it('rejects before any mutation when the resources are not installed', async () => {
+      const { client, resourceInstallState } = setup();
+      resourceInstallState.ensureInstalled.mockRejectedValue(
+        new SLOResourcesNotInstalled('not ready')
+      );
+
+      await expect(client.create(createParams)).rejects.toBeInstanceOf(SLOResourcesNotInstalled);
+      expect(mockCreateExecute).not.toHaveBeenCalled();
+    });
+
     it('skips the privilege check when the route already authorized the privilege', async () => {
       const { client, atSpace } = setup({ authzResult: { slo_write: true }, authorized: false });
       mockCreateExecute.mockResolvedValue({ id: 'slo-id' });
@@ -155,6 +150,18 @@ describe('SloClient', () => {
       expect(atSpace).toHaveBeenCalledWith('my-space', { kibana: ['api:slo_write'] });
       expect(resourceInstallState.ensureInstalled).toHaveBeenCalled();
       expect(mockUpdateExecute).toHaveBeenCalledWith('slo-id', { name: 'new name' });
+    });
+
+    it('rejects before any mutation when the resources are not installed', async () => {
+      const { client, resourceInstallState } = setup();
+      resourceInstallState.ensureInstalled.mockRejectedValue(
+        new SLOResourcesNotInstalled('not ready')
+      );
+
+      await expect(client.update('slo-id', { name: 'new name' })).rejects.toBeInstanceOf(
+        SLOResourcesNotInstalled
+      );
+      expect(mockUpdateExecute).not.toHaveBeenCalled();
     });
   });
 
@@ -180,7 +187,7 @@ describe('SloClient', () => {
   describe('findDefinitions', () => {
     it('finds the SLO definitions with the read privilege', async () => {
       const { client, atSpace } = setup();
-      mockFindDefinitionsExecute.mockResolvedValue({ page: 1, perPage: 25, total: 0, results: [] });
+      mockFindDefinitionsExecute.mockResolvedValue(emptyFindDefinitionsResponse);
 
       await expect(client.findDefinitions({ search: 'my' })).resolves.toEqual({
         page: 1,
@@ -194,7 +201,7 @@ describe('SloClient', () => {
 
     it('defaults to an empty query', async () => {
       const { client } = setup();
-      mockFindDefinitionsExecute.mockResolvedValue({ page: 1, perPage: 25, total: 0, results: [] });
+      mockFindDefinitionsExecute.mockResolvedValue(emptyFindDefinitionsResponse);
 
       await client.findDefinitions();
 
@@ -229,10 +236,31 @@ describe('SloClient', () => {
     });
   });
 
+  describe.each([
+    ['findSlos', (client: SloClient) => client.findSlos({})],
+    ['getGroupedStats', (client: SloClient) => client.getGroupedStats({ type: 'apm' })],
+    ['getSummaryIndices', (client: SloClient) => client.getSummaryIndices()],
+  ])('%s', (_, read) => {
+    it('rejects without a platinum license', async () => {
+      const { client, settingsRepository } = setup({ licenseType: 'basic' });
+
+      await expect(read(client)).rejects.toBeInstanceOf(SecurityException);
+      expect(settingsRepository.get).not.toHaveBeenCalled();
+    });
+
+    it('rejects a user without the read privilege', async () => {
+      const { client, atSpace, settingsRepository } = setup({ authorized: false });
+
+      await expect(read(client)).rejects.toBeInstanceOf(SecurityException);
+      expect(atSpace).toHaveBeenCalledWith('my-space', { kibana: ['api:slo_read'] });
+      expect(settingsRepository.get).not.toHaveBeenCalled();
+    });
+  });
+
   it('does not build the rules client for reads and other writes', async () => {
     const { client, getRulesClient, repository } = setup();
     repository.findById.mockResolvedValue(createSLO({ id: 'my-slo-id' }));
-    mockFindDefinitionsExecute.mockResolvedValue({ page: 1, perPage: 25, total: 0, results: [] });
+    mockFindDefinitionsExecute.mockResolvedValue(emptyFindDefinitionsResponse);
     mockCreateExecute.mockResolvedValue({ id: 'slo-id' });
     mockUpdateExecute.mockResolvedValue({ id: 'slo-id' });
 

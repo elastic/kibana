@@ -29,13 +29,13 @@ describe('createGetScopedClients', () => {
       ruleRegistry: { getRacClientWithRequest: jest.fn().mockResolvedValue(racClient) },
       spaces: {
         spacesService: {
-          getSpaceId: jest.fn().mockReturnValue('my-space'),
           getActiveSpace: jest.fn().mockResolvedValue({ id: 'my-space' }),
         },
       },
     };
+    const coreStart = coreMock.createStart();
     const core = coreMock.createSetup();
-    core.getStartServices.mockResolvedValue([coreMock.createStart(), pluginsStart, {}]);
+    core.getStartServices.mockResolvedValue([coreStart, pluginsStart, {}]);
 
     const getScopedClients = createGetScopedClients({
       core,
@@ -48,7 +48,7 @@ describe('createGetScopedClients', () => {
       ),
     });
 
-    return { getScopedClients, pluginsStart, dataViewsService, rulesClient, racClient };
+    return { getScopedClients, coreStart, pluginsStart, dataViewsService, rulesClient, racClient };
   };
 
   const scopedClientsFor = (getScopedClients: ReturnType<typeof setup>['getScopedClients']) =>
@@ -100,6 +100,16 @@ describe('createGetScopedClients', () => {
       expect.anything(),
       expect.objectContaining({ spaceId: 'my-space', dataViewsService })
     );
+  });
+
+  it('shares one internal saved objects client across requests', async () => {
+    const { getScopedClients, coreStart } = setup();
+
+    const first = await scopedClientsFor(getScopedClients);
+    const second = await scopedClientsFor(getScopedClients);
+
+    expect(second.internalSoClient).toBe(first.internalSoClient);
+    expect(coreStart.savedObjects.createInternalRepository).toHaveBeenCalledTimes(1);
   });
 
   it('resolves the space id from the active space', async () => {
