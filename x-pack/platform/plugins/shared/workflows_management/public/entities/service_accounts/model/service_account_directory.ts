@@ -38,10 +38,15 @@ export const serviceAccountQueryOptions = (http: HttpStart, id: string) => ({
       );
       return { status: 'found', account };
     } catch (error) {
-      // Only a 404 proves the account is missing: executors need not have manage_security.
-      return isHttpFetchError(error) && error.response?.status === 404
-        ? { status: 'not_found' }
-        : { status: 'unknown' };
+      // Only a 404 proves the account is missing; 401/403 stays silent because
+      // executors need not have manage_security. Other failures (e.g. 5xx or network)
+      // surface a warning so validation does not silently report no issues.
+      if (isHttpFetchError(error)) {
+        const status = error.response?.status;
+        if (status === 404) return { status: 'not_found' };
+        if (status === 401 || status === 403) return { status: 'unknown' };
+      }
+      return { status: 'error' };
     }
   },
   retry: false,
@@ -54,7 +59,7 @@ export const createServiceAccountDirectory = (
   queryClient: QueryClient,
   isEnabled: () => boolean
 ) => {
-  /** Resolves an ID; `unknown` when the directory is off or unreadable. */
+  /** Resolves an ID; `unknown` when off or unauthorized, `error` on unexpected failures. */
   const lookup = async (id: string): Promise<ServiceAccountLookupResult<WorkflowServiceAccount>> =>
     isEnabled() && id
       ? queryClient.fetchQuery(serviceAccountQueryOptions(http, id))

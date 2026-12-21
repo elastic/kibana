@@ -47,6 +47,7 @@ describe('workflow validation rules registry', () => {
         "parallelFanOutExceedsLimit",
         "runAsModeUnavailable",
         "schemaViolation",
+        "serviceAccountLookupFailed",
         "serviceAccountNotFound",
         "serviceAccountUnavailable",
         "targetWorkflowNotFound",

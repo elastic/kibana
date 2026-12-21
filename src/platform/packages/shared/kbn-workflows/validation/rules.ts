@@ -115,6 +115,12 @@ export interface WorkflowValidationRules {
     defaultSeverity: 'warning';
     values: { name: string };
   };
+  /** The service account directory failed unexpectedly while verifying `settings.run_as`. */
+  serviceAccountLookupFailed: {
+    owner: 'service-account-validation';
+    defaultSeverity: 'warning';
+    values: { id: string };
+  };
   /** `settings.run_as` names a Run as mode (`owner`, `initiator`) that saving refuses. */
   runAsModeUnavailable: {
     owner: 'service-account-validation';
@@ -333,6 +339,7 @@ export const WORKFLOW_VALIDATION_RULES: {
 
   serviceAccountNotFound: { owner: 'service-account-validation', defaultSeverity: 'error' },
   serviceAccountUnavailable: { owner: 'service-account-validation', defaultSeverity: 'warning' },
+  serviceAccountLookupFailed: { owner: 'service-account-validation', defaultSeverity: 'warning' },
   runAsModeUnavailable: { owner: 'service-account-validation', defaultSeverity: 'error' },
 
   invalidStepProperty: { owner: 'step-property-validation', defaultSeverity: 'error' },
