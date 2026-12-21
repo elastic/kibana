@@ -209,7 +209,7 @@ export const ActivityItem: React.FunctionComponent<{
           {nbAgentsCompleted > 0 || action.nbAgentsFailed > 0 ? (
             <FormattedMessage
               id="xpack.fleet.agentActivityFlyout.cancelledPartialTitle"
-              defaultMessage="{cancelledTextCapitalized} cancelled, {nbAgentsAck} of {nbAgents} {nbAgents, plural, one {agent} other {agents}} {completedText}{nbAgentsFailed, plural, =0 {} one {, has # failure} other {, has # failures}}"
+              defaultMessage="{cancelledTextCapitalized} cancelled, {nbAgentsAck} of {nbAgents} {nbAgents, plural, one {agent} other {agents}} {completedText}{nbAgentsFailed, plural, =0 {} other {, # failed}}"
               values={{
                 cancelledTextCapitalized: upperFirst(actionText.cancelledText),
                 nbAgentsAck: nbAgentsCompleted,
