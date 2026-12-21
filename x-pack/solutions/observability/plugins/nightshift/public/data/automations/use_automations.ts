@@ -335,7 +335,7 @@ export const useCreateAutomation = (isClone = false) => {
   const { nightshiftInvestigations, notifications } = useKibana().services;
   const investigationsClient = nightshiftInvestigations?.investigationsClient;
 
-  return useAutomationMutation<CreateAutomationBody, { id: string }>(
+  return useAutomationMutation<CreateAutomationBody, Pick<Automation, 'id' | 'isEnabled'>>(
     (body) => {
       if (!investigationsClient) {
         throw new Error('Nightshift investigations plugin is unavailable');
@@ -346,7 +346,9 @@ export const useCreateAutomation = (isClone = false) => {
       });
     },
     errorToastTitles.create,
-    (body) =>
+    (body, automation) => {
+      // A retry can return a paused automation. Setup reports that state with a management link.
+      if (body.isEnabled && !automation.isEnabled) return;
       notifications.toasts.addSuccess({
         title: isClone
           ? i18n.translate('xpack.nightshift.automations.cloneSuccess', {
@@ -356,7 +358,8 @@ export const useCreateAutomation = (isClone = false) => {
               defaultMessage: 'Automation created',
             }),
         text: body.name,
-      })
+      });
+    }
   );
 };
 

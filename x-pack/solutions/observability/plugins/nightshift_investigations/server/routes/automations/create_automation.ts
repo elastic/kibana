@@ -6,11 +6,15 @@
  */
 
 import { i18n } from '@kbn/i18n';
-import { badRequest, serverUnavailable } from '@hapi/boom';
+import { SavedObjectsErrorHelpers, type SavedObject } from '@kbn/core/server';
+import { badRequest, conflict, serverUnavailable } from '@hapi/boom';
 import { z, lazySchema } from '@kbn/zod/v4';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import { getUserDisplayName } from '@kbn/user-profile-components/server';
-import { getWorkflowsManagementUnavailableMessage } from '../error_messages';
+import {
+  getPendingAutomationCreationMessage,
+  getWorkflowsManagementUnavailableMessage,
+} from '../error_messages';
 import { createNightshiftInvestigationsServerRoute } from '../create_server_route';
 import { NIGHTSHIFT_AUTOMATION_SO_TYPE } from '../../saved_objects/automation_saved_object';
 import {
@@ -62,6 +66,7 @@ export const createAutomationRoute = createNightshiftInvestigationsServerRoute({
   params: lazySchema(() =>
     z.object({
       body: z.object({
+        requestId: z.uuid().optional(),
         name: z.string().min(1).max(500),
         description: z.string().max(5000).optional(),
         tags: z.array(z.string().max(32)).max(50).optional(),
@@ -125,10 +130,31 @@ export const createAutomationRoute = createNightshiftInvestigationsServerRoute({
       checker: getSlackChannelBindingChecker(),
     });
 
-    const created = await soClient.create<NightshiftAutomationAttributes>(
-      NIGHTSHIFT_AUTOMATION_SO_TYPE,
-      attributes
-    );
+    // A retry after a lost response must reuse the originally created workflow.
+    const { requestId } = params.body;
+    const id = requestId && `create-${requestId}`;
+    let created: SavedObject<NightshiftAutomationAttributes>;
+    try {
+      created = await soClient.create<NightshiftAutomationAttributes>(
+        NIGHTSHIFT_AUTOMATION_SO_TYPE,
+        attributes,
+        id ? { id } : {}
+      );
+    } catch (error) {
+      if (!id || !SavedObjectsErrorHelpers.isConflictError(error)) throw error;
+      const existing = await soClient.get<NightshiftAutomationAttributes>(
+        NIGHTSHIFT_AUTOMATION_SO_TYPE,
+        id
+      );
+      if (!existing.attributes.workflowId) {
+        throw conflict(getPendingAutomationCreationMessage());
+      }
+      return {
+        id: existing.id,
+        ...existing.attributes,
+        workflowId: existing.attributes.workflowId,
+      };
+    }
 
     const removeAutomation = () =>
       soClient

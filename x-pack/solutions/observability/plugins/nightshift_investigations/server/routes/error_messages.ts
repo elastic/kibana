@@ -168,6 +168,14 @@ export const getNoAvailableAlertTriggerMessage = () =>
     defaultMessage: 'The selected alert sources have no available trigger. Select another source.',
   });
 
+export const getSignificantEventTriggerUnavailableMessage = () =>
+  i18n.translate(
+    'xpack.nightshiftInvestigations.routes.significantEventTriggerUnavailableErrorMessage',
+    {
+      defaultMessage: 'The Significant event raised trigger is unavailable on this deployment.',
+    }
+  );
+
 export const getSlackFiltersTooLongMessage = () =>
   i18n.translate('xpack.nightshiftInvestigations.routes.slackFiltersTooLong', {
     defaultMessage: 'The Slack filters are too long. Remove some channels, users or apps.',
@@ -176,4 +184,10 @@ export const getSlackFiltersTooLongMessage = () =>
 export const getAlertSourceFiltersTooLongMessage = () =>
   i18n.translate('xpack.nightshiftInvestigations.routes.alertSourceFiltersTooLong', {
     defaultMessage: 'The alert source filters are too long. Remove some sources.',
+  });
+
+export const getPendingAutomationCreationMessage = () =>
+  i18n.translate('xpack.nightshiftInvestigations.automations.creationPending', {
+    defaultMessage:
+      'The automation is waiting for its workflow. Try again, or repair it in Automations if the problem persists.',
   });

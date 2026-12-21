@@ -33,7 +33,7 @@ import {
   type AutomationFilters,
   type FilterOption,
 } from '../utils/filter_automations';
-import { getTriggerIcon } from '../utils/trigger_display';
+import { getTriggerIcon } from '../../../components/entities/automation/trigger_display';
 import { AutomationFilter } from './automation_filter';
 import { AutomationsTimeRangePicker } from './time_range_picker';
 import { listLabels } from './translations';

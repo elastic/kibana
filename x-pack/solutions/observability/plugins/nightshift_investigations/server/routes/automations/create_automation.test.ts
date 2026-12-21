@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { httpServerMock } from '@kbn/core-http-server-mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { parse } from 'yaml';
@@ -14,7 +15,7 @@ import { createRouteContext, createServiceAccountService } from './test_helpers'
 
 const { handler, params } = createAutomationRoute['POST /internal/nightshift/automations'];
 
-const soClient = { create: jest.fn(), update: jest.fn(), delete: jest.fn() };
+const soClient = { get: jest.fn(), create: jest.fn(), update: jest.fn(), delete: jest.fn() };
 const getAutomationsSoClient = jest.fn().mockReturnValue(soClient);
 const createWorkflow = jest.fn();
 const deleteWorkflows = jest.fn();
@@ -35,8 +36,8 @@ const checkChannelBound = jest.fn();
 const notifyAutomationListening = jest.fn();
 let registeredChecker: typeof checkChannelBound | undefined;
 
-const call = (overrides: Record<string, unknown> = {}, user?: Record<string, string>) =>
-  handler({
+const resources = (overrides: Record<string, unknown> = {}, user?: Record<string, string>) =>
+  ({
     request: httpServerMock.createKibanaRequest(),
     params: params.parse({ body: { ...body, ...overrides } }),
     getAutomationsSoClient,
@@ -47,7 +48,9 @@ const call = (overrides: Record<string, unknown> = {}, user?: Record<string, str
     logger: loggingSystemMock.createLogger(),
     getInvestigatorServiceAccountService: () => serviceAccountService,
     context: createRouteContext(user),
-  } as never);
+  }) as never;
+const call = (overrides: Record<string, unknown> = {}, user?: Record<string, string>) =>
+  handler(resources(overrides, user));
 
 let serviceAccountService = createServiceAccountService();
 
@@ -68,7 +71,8 @@ it('creates a disabled automation by default', async () => {
 
   expect(soClient.create).toHaveBeenCalledWith(
     'nightshift-automation',
-    expect.objectContaining({ name: 'Triage', isEnabled: false, automationType: 'custom' })
+    expect.objectContaining({ name: 'Triage', isEnabled: false, automationType: 'custom' }),
+    {}
   );
   expect(soClient.update).toHaveBeenCalledWith('nightshift-automation', 'automation-1', {
     workflowId: 'workflow-1',
@@ -98,7 +102,8 @@ it('stores the current user as the author', async () => {
 
   expect(soClient.create).toHaveBeenCalledWith(
     'nightshift-automation',
-    expect.objectContaining({ author: 'alice' })
+    expect.objectContaining({ author: 'alice' }),
+    {}
   );
 });
 
@@ -107,7 +112,8 @@ it('stores the full name instead of an opaque username as the author', async () 
 
   expect(soClient.create).toHaveBeenCalledWith(
     'nightshift-automation',
-    expect.objectContaining({ author: 'Foo Bar' })
+    expect.objectContaining({ author: 'Foo Bar' }),
+    {}
   );
 });
 
@@ -116,7 +122,8 @@ it('stores tags and the requested enabled state', async () => {
 
   expect(soClient.create).toHaveBeenCalledWith(
     'nightshift-automation',
-    expect.objectContaining({ tags: ['oncall'], isEnabled: true })
+    expect.objectContaining({ tags: ['oncall'], isEnabled: true }),
+    {}
   );
   expect(result).toMatchObject({ tags: ['oncall'], isEnabled: true });
 });
@@ -211,6 +218,13 @@ describe('request validation', () => {
     expect(() =>
       parseRows([{ kind: 'alert', severities: [...ALERT_SEVERITY_VALUES, 'high'] }])
     ).toThrow();
+  });
+
+  it('accepts both trigger types and validates the dedicated trigger severities', () => {
+    const alert = { kind: 'alert', alertSources: ['elastic.significant_events'] };
+    const event = { kind: 'significant_event', severities: ['high'] };
+    expect(parseRows([alert, event]).body.trigger.rows).toEqual([alert, event]);
+    expect(() => parseRows([{ ...event, severities: ['info'] }])).toThrow();
   });
 
   it('accepts Slack trigger rows and keeps their fields', () => {
@@ -386,5 +400,45 @@ describe('Slack destinations', () => {
       call({ completions: [{ action: 'post_to_slack', targetMode: 'thread' }] })
     ).rejects.toThrow('Replying in a thread requires a Slack trigger.');
     expect(soClient.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('retried creation', () => {
+  const requestId = 'c523d49d-8572-4c1a-8070-713986365733';
+  const id = `create-${requestId}`;
+  it.each([true, false])(
+    'returns the current enabled state (%s) of the linked automation on retry',
+    async (isEnabled) => {
+      soClient.create.mockResolvedValueOnce({ id });
+      const result = await call({ requestId, isEnabled: true });
+      expect(soClient.create).toHaveBeenCalledWith(
+        'nightshift-automation',
+        expect.objectContaining({ isEnabled: true }),
+        { id }
+      );
+      soClient.create.mockRejectedValueOnce(
+        SavedObjectsErrorHelpers.createConflictError('nightshift-automation', id)
+      );
+      soClient.get.mockResolvedValueOnce({ id, attributes: { ...result, isEnabled } });
+      expect(await call({ requestId, isEnabled: true })).toMatchObject({
+        id,
+        workflowId: 'workflow-1',
+        isEnabled,
+      });
+      expect(createWorkflow).toHaveBeenCalledTimes(1);
+      expect(notifyAutomationListening).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it('leaves an in-flight workflow creation intact', async () => {
+    soClient.create.mockRejectedValueOnce(
+      SavedObjectsErrorHelpers.createConflictError('nightshift-automation', id)
+    );
+    soClient.get.mockResolvedValueOnce({ id, attributes: {} });
+    await expect(call({ requestId })).rejects.toThrow(
+      'The automation is waiting for its workflow.'
+    );
+    expect(createWorkflow).not.toHaveBeenCalled();
+    expect(soClient.delete).not.toHaveBeenCalled();
   });
 });

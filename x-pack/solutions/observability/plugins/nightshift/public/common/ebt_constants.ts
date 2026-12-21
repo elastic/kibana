@@ -8,6 +8,11 @@
 import { EBT_CLICK_ACTIONS } from '@kbn/ebt-click';
 
 export const NIGHTSHIFT_EBT_ACTIONS = {
+  RETRY_SOURCE_RECOMMENDATIONS: 'retrySourceRecommendations',
+  EDIT_DRAFT_SOURCE: 'editDraftSource',
+  REVIEW_DRAFT_SOURCE: 'reviewDraftSource',
+  REMOVE_DRAFT_SOURCE: 'removeDraftSource',
+  TOGGLE_AUTO_INVESTIGATION: 'toggleAutoInvestigation',
   ADD_AUTOMATION_SLACK_ACTION: 'addAutomationSlackAction',
   ADD_AUTOMATION_TRIGGER: 'addAutomationTrigger',
   ADD_CUSTOM_CONTEXT_SNIPPET: 'addCustomContextSnippet',
@@ -32,6 +37,8 @@ export const NIGHTSHIFT_EBT_ACTIONS = {
   CONFIGURE_DETECTION: 'configureDetection',
   CONFIRM_DELETE_INVESTIGATION: 'confirmDeleteInvestigation',
   CREATE_AUTOMATION: 'createAutomation',
+  OPEN_AUTOMATION_TRIGGER_FILTER: 'openAutomationTriggerFilter',
+  OPEN_AUTOMATION_TRIGGER_SEVERITY: 'openAutomationTriggerSeverity',
   OPEN_NIGHTSHIFT_IN_DEFAULT_SPACE: 'openNightshiftInDefaultSpace',
   CONFIRM_SOURCE_ACTION: 'confirmSourceAction',
   CREATE_DRAFT_SOURCE: 'createDraftSource',
@@ -182,10 +189,12 @@ export const NIGHTSHIFT_EBT_ACTIONS = {
 } as const;
 
 export const NIGHTSHIFT_EBT_ELEMENTS = {
+  DETECTION_SETUP: 'nightshiftDetectionSetup',
   AUTOMATIONS_CREATE_FLYOUT: 'automationsCreateFlyout',
   AUTOMATIONS_DETAIL_FLYOUT: 'automationsDetailFlyout',
   AUTOMATIONS_DETAIL_FLYOUT_TABS: 'automationsDetailFlyoutTabs',
   AUTOMATIONS_FORM: 'automationsForm',
+  AUTOMATION_TRIGGER_SEVERITY_PICKER: 'automationTriggerSeverityPicker',
   AUTOMATIONS_LIST: 'automationsList',
   AUTOMATIONS_RUN_HISTORY: 'automationsRunHistory',
   CUSTOM_CONTEXT_FLYOUT: 'nightshiftCustomContextFlyout',
