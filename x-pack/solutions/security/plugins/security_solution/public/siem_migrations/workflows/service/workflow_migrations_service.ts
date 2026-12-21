@@ -26,6 +26,7 @@ import type { GetMigrationsStatsAllParams, GetMigrationStatsParams } from '../..
 import { START_STOP_POLLING_SLEEP_SECONDS } from '../../common/constants';
 import type { WorkflowMigrationStats } from '../types';
 import { raiseSuccessToast } from './notification/success_notification';
+import { WorkflowsAlreadyMigratedError } from './workflows_already_migrated_error';
 
 export const CREATE_MIGRATION_BODY_BATCH_SIZE = 50;
 
@@ -110,7 +111,22 @@ export class SiemWorkflowMigrationsService extends SiemMigrationsServiceBase<Wor
 
       await this.addWorkflowsToMigration(migrationId, data);
 
-      return migrationId;
+      let stats: Awaited<ReturnType<typeof api.getWorkflowMigrationStats>> | undefined;
+      try {
+        stats = await api.getWorkflowMigrationStats({ migrationId });
+      } catch (error) {
+        const status =
+          (error as { response?: { status?: number }; status?: number }).response?.status ??
+          (error as { status?: number }).status;
+        // 204 means the migration has no workflows. Any other failure leaves the migration in place.
+        if (status !== 204) {
+          return migrationId;
+        }
+      }
+      if (stats != null && stats.items.total > 0) {
+        return migrationId;
+      }
+      throw new WorkflowsAlreadyMigratedError();
     } catch (error) {
       if (migrationId) {
         await api.deleteWorkflowMigration({ migrationId }).catch(() => {});

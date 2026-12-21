@@ -20,6 +20,7 @@ import {
   SiemWorkflowMigrationsService,
 } from './workflow_migrations_service';
 import * as i18n from './translations';
+import { WorkflowsAlreadyMigratedError } from './workflows_already_migrated_error';
 
 jest.mock('../api', () => ({
   createWorkflowMigration: jest.fn(),
@@ -267,11 +268,32 @@ describe('SiemWorkflowMigrationsService', () => {
     it('should create the migration, add the stories and return the migration id', async () => {
       mockApi.createWorkflowMigration.mockResolvedValue({ migration_id: 'migration-1' });
       mockApi.addTinesWorkflowsToMigration.mockResolvedValue([]);
+      mockApi.getWorkflowMigrationStats.mockResolvedValue({
+        id: 'migration-1',
+        name: 'My migration',
+        status: SiemMigrationTaskStatus.READY,
+        items: { total: 2, pending: 2, processing: 0, completed: 0, failed: 0 },
+        created_at: '2026-01-01T00:00:00Z',
+        last_updated_at: '2026-01-01T00:00:00Z',
+      });
 
       const migrationId = await service.createWorkflowMigration(getStories(2), 'My migration');
 
       expect(migrationId).toBe('migration-1');
       expect(mockApi.createWorkflowMigration).toHaveBeenCalledWith({ name: 'My migration' });
+      expect(mockApi.deleteWorkflowMigration).not.toHaveBeenCalled();
+    });
+
+    it('deletes the new migration when every story already belongs to another migration', async () => {
+      mockApi.createWorkflowMigration.mockResolvedValue({ migration_id: 'migration-1' });
+      mockApi.addTinesWorkflowsToMigration.mockResolvedValue([]);
+      mockApi.getWorkflowMigrationStats.mockResolvedValue(undefined as never);
+      mockApi.deleteWorkflowMigration.mockResolvedValue(undefined);
+
+      await expect(
+        service.createWorkflowMigration(getStories(1), 'My migration')
+      ).rejects.toBeInstanceOf(WorkflowsAlreadyMigratedError);
+      expect(mockApi.deleteWorkflowMigration).toHaveBeenCalledWith({ migrationId: 'migration-1' });
     });
 
     it('should delete the created migration when adding the stories fails', async () => {

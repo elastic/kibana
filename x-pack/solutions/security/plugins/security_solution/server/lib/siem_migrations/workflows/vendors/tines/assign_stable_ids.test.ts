@@ -50,13 +50,7 @@ describe('assignStableWorkflowIds', () => {
     const uploaded = story('Renamed triage', 'story-guid');
     const assigned = assignStableWorkflowIds([uploaded], {
       spaceId,
-      existing: [
-        {
-          originalWorkflowId: 'tines-default-triage',
-          title: 'Triage',
-          data: JSON.stringify(story('Triage', 'story-guid')),
-        },
-      ],
+      existing: [{ originalWorkflowId: 'tines-default-triage', guid: 'story-guid' }],
     });
 
     expect(assigned).toEqual([{ story: uploaded, stableId: 'tines-default-triage' }]);
@@ -66,16 +60,45 @@ describe('assignStableWorkflowIds', () => {
     const incoming = story('Triage', 'guid-b');
     const assigned = assignStableWorkflowIds([incoming], {
       spaceId,
-      existing: [
-        {
-          originalWorkflowId: 'tines-default-triage',
-          title: 'Triage',
-          data: JSON.stringify(story('Triage', 'guid-a')),
-        },
-      ],
+      existing: [{ originalWorkflowId: 'tines-default-triage', guid: 'guid-a' }],
     });
 
     expect(assigned).toEqual([{ story: incoming, stableId: 'tines-default-triage-guid-b' }]);
+  });
+
+  it('keeps a renamed story id occupied so a different story cannot take it', () => {
+    const renamed = story('Investigate', 'guid-a');
+    const other = story('Triage', 'guid-b');
+    const assigned = assignStableWorkflowIds([renamed, other], {
+      spaceId,
+      existing: [{ originalWorkflowId: 'tines-default-triage', guid: 'guid-a' }],
+    });
+
+    expect(assigned).toEqual([
+      { story: renamed, stableId: 'tines-default-triage' },
+      { story: other, stableId: 'tines-default-triage-guid-b' },
+    ]);
+  });
+
+  it('rejects a guid suffix that collides with another story id', () => {
+    expect(() =>
+      assignStableWorkflowIds(
+        [story('Triage guid-b', 'guid-c'), story('Triage', 'guid-a'), story('Triage', 'guid-b')],
+        { spaceId, existing: [] }
+      )
+    ).toThrow(StableWorkflowIdError);
+  });
+
+  it('keeps the guid suffix when the story name already fills the id', () => {
+    const storyName = 'a'.repeat(241);
+    const first = story(storyName, 'guid-a');
+    const second = story(storyName, 'guid-b');
+
+    const assigned = assignStableWorkflowIds([first, second], { spaceId, existing: [] });
+
+    expect(assigned).toHaveLength(2);
+    expect(assigned[0]?.stableId).not.toBe(assigned[1]?.stableId);
+    expect(assigned[1]?.stableId.endsWith('-guid-b')).toBe(true);
   });
 
   it('keeps one item when the same guid is uploaded twice and uses the last copy', () => {
@@ -91,13 +114,7 @@ describe('assignStableWorkflowIds', () => {
     expect(() =>
       assignStableWorkflowIds([story('Triage')], {
         spaceId,
-        existing: [
-          {
-            originalWorkflowId: 'tines-default-triage',
-            title: 'Triage',
-            data: JSON.stringify(story('Triage', 'guid-a')),
-          },
-        ],
+        existing: [{ originalWorkflowId: 'tines-default-triage', guid: 'guid-a' }],
       })
     ).toThrow(StableWorkflowIdError);
   });

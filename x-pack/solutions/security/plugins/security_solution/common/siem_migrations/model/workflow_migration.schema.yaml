@@ -69,6 +69,12 @@ components:
           type: string
           maxLength: 10000
           description: The original workflow description.
+        guid:
+          type: string
+          maxLength: 256
+          description: >
+            The source system's guid for this story, when the export includes one. Stored so a
+            re-upload can find the story without reading the export.
         data:
           type: string
           maxLength: 1000000

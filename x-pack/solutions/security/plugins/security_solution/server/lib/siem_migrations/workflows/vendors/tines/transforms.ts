@@ -17,6 +17,7 @@ export const transformTinesStoryToOriginalWorkflow = (
   vendor: 'tines',
   title: story.name,
   ...(typeof story.description === 'string' ? { description: story.description } : {}),
+  ...(typeof story.guid === 'string' && story.guid.length > 0 ? { guid: story.guid } : {}),
   data: JSON.stringify(story),
   format: 'json',
 });

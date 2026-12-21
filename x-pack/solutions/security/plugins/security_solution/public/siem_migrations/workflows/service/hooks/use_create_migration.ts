@@ -10,6 +10,7 @@ import { i18n } from '@kbn/i18n';
 import type { CreateTinesWorkflowMigrationWorkflowsRequestBody } from '../../../../../common/siem_migrations/workflows/types';
 import { useKibana } from '../../../../common/lib/kibana/kibana_react';
 import { reducer, initialState } from '../../../common/service';
+import { WorkflowsAlreadyMigratedError } from '../workflows_already_migrated_error';
 
 export const WORKFLOWS_DATA_INPUT_CREATE_MIGRATION_SUCCESS_TITLE = i18n.translate(
   'xpack.securitySolution.siemMigrations.workflows.service.createWorkflowSuccess.title',
@@ -53,6 +54,11 @@ export const useCreateMigration = (onSuccess?: OnSuccess) => {
           onSuccess?.(migrationId);
           dispatch({ type: 'success' });
         } catch (err) {
+          if (err instanceof WorkflowsAlreadyMigratedError) {
+            notifications.toasts.addWarning({ title: err.message });
+            dispatch({ type: 'success' });
+            return;
+          }
           const apiError = err.body ?? err;
           notifications.toasts.addError(apiError, {
             title: WORKFLOWS_DATA_INPUT_CREATE_MIGRATION_ERROR,

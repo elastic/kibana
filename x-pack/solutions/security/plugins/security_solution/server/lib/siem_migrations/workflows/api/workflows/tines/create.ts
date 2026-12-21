@@ -7,9 +7,13 @@
 
 import type { IKibanaResponse, Logger } from '@kbn/core/server';
 import { buildRouteValidationWithZod } from '@kbn/zod-helpers/v4';
-import type { WorkflowMigrationWorkflow } from '../../../../../../../common/siem_migrations/model/workflow_migration.gen';
+import type {
+  OriginalWorkflow,
+  WorkflowMigrationWorkflow,
+} from '../../../../../../../common/siem_migrations/model/workflow_migration.gen';
 import { SIEM_WORKFLOW_MIGRATION_TINES_WORKFLOWS_PATH } from '../../../../../../../common/siem_migrations/workflows/constants';
 import type { SiemMigrationResourceBase } from '../../../../../../../common/siem_migrations/model/common.gen';
+import type { TinesStoryExport } from '../../../../../../../common/siem_migrations/model/vendor/workflows/tines.gen';
 import {
   CreateTinesWorkflowMigrationWorkflowsRequestBody,
   CreateTinesWorkflowMigrationWorkflowsRequestParams,
@@ -23,10 +27,32 @@ import { withLicense } from '../../../../common/api/util/with_license';
 import { withExistingMigration } from '../../../../common/api/util/with_existing_migration_id';
 import { StableWorkflowIdError } from '../../../util/stable_workflow_id';
 import { transformTinesStoryToOriginalWorkflow } from '../../../vendors/tines/transforms';
-import { assignStableWorkflowIds } from '../../../vendors/tines/assign_stable_ids';
+import {
+  assignStableWorkflowIds,
+  collectStableIdLookupKeys,
+  type AssignedTinesStory,
+  type ExistingSpaceWorkflow,
+} from '../../../vendors/tines/assign_stable_ids';
+import type {
+  SpaceWorkflowStoryRef,
+  WorkflowMigrationsDataWorkflowsClient,
+} from '../../../data/workflow_migrations_data_workflows_client';
 import { authz } from '../../util/authz';
 
 type CreateMigrationWorkflowInput = CreateMigrationItemInput<WorkflowMigrationWorkflow>;
+
+const MAX_STABLE_ID_CREATE_ATTEMPTS = 3;
+
+interface StoryWrite {
+  readonly story: TinesStoryExport;
+  readonly originalWorkflow: OriginalWorkflow;
+}
+
+interface StoryIdentity {
+  readonly documentIdByStableId: Map<string, string>;
+  readonly migrationIdByStableId: Map<string, string>;
+  readonly guidByStableId: Map<string, string>;
+}
 
 const readMissingResources = async (
   resources: SiemMigrationsDataResourcesClient,
@@ -40,6 +66,158 @@ const readMissingResources = async (
     page = await batches.next();
   }
   return missingResources;
+};
+
+const knownExisting = (identity: StoryIdentity): ExistingSpaceWorkflow[] =>
+  [...identity.documentIdByStableId.keys()].map((originalWorkflowId) => {
+    const guid = identity.guidByStableId.get(originalWorkflowId);
+    return {
+      originalWorkflowId,
+      ...(guid != null ? { guid } : {}),
+    };
+  });
+
+const rememberStory = (identity: StoryIdentity, story: SpaceWorkflowStoryRef): void => {
+  identity.documentIdByStableId.set(story.originalWorkflowId, story.documentId);
+  identity.migrationIdByStableId.set(story.originalWorkflowId, story.migrationId);
+  if (story.guid != null) {
+    identity.guidByStableId.set(story.originalWorkflowId, story.guid);
+  }
+};
+
+const rememberCreated = (identity: StoryIdentity, item: StoryWrite, migrationId: string): void => {
+  const stableId = item.originalWorkflow.id;
+  identity.documentIdByStableId.set(stableId, stableId);
+  identity.migrationIdByStableId.set(stableId, migrationId);
+  if (item.originalWorkflow.guid != null) {
+    identity.guidByStableId.set(stableId, item.originalWorkflow.guid);
+  }
+};
+
+const toStoryWrite = (story: TinesStoryExport, stableId: string): StoryWrite => ({
+  story,
+  originalWorkflow: transformTinesStoryToOriginalWorkflow(story, stableId),
+});
+
+const ownerMigrationId = (identity: StoryIdentity, stableId: string, migrationId: string): string =>
+  identity.migrationIdByStableId.get(stableId) ?? migrationId;
+
+const recordResources = async (
+  resources: SiemMigrationsDataResourcesClient,
+  storiesByMigration: ReadonlyMap<string, TinesStoryExport[]>
+): Promise<void> => {
+  for (const [ownerId, stories] of storiesByMigration) {
+    const { resources: referenced } = collectResourceNames(stories);
+    if (referenced.length > 0) {
+      await resources.create(
+        referenced.map((resource) => ({
+          migration_id: ownerId,
+          type: 'resource' as const,
+          name: resource.name,
+        }))
+      );
+    }
+  }
+};
+
+const reassignConflicts = (
+  conflicts: readonly StoryWrite[],
+  identity: StoryIdentity,
+  spaceId: string
+): { updates: StoryWrite[]; creates: StoryWrite[] } => {
+  const assigned = assignStableWorkflowIds(
+    conflicts.map(({ story }) => story),
+    { spaceId, existing: knownExisting(identity) }
+  );
+  const updates: StoryWrite[] = [];
+  const creates: StoryWrite[] = [];
+  for (const item of assigned) {
+    const write = toStoryWrite(item.story, item.stableId);
+    if (identity.documentIdByStableId.has(item.stableId)) {
+      updates.push(write);
+    } else {
+      creates.push(write);
+    }
+  }
+  return { updates, creates };
+};
+
+const storeStories = async (
+  items: WorkflowMigrationsDataWorkflowsClient,
+  assigned: readonly AssignedTinesStory[],
+  identity: StoryIdentity,
+  migrationId: string,
+  spaceId: string
+): Promise<Map<string, TinesStoryExport[]>> => {
+  const storiesByMigration = new Map<string, TinesStoryExport[]>();
+  const addStory = (story: TinesStoryExport, stableId: string) => {
+    const ownerId = ownerMigrationId(identity, stableId, migrationId);
+    const stories = storiesByMigration.get(ownerId) ?? [];
+    stories.push(story);
+    storiesByMigration.set(ownerId, stories);
+  };
+
+  const updates: Array<{ id: string; original_workflow: OriginalWorkflow }> = [];
+  let pending: StoryWrite[] = [];
+  for (const item of assigned) {
+    const write = toStoryWrite(item.story, item.stableId);
+    const documentId = identity.documentIdByStableId.get(item.stableId);
+    if (documentId != null) {
+      updates.push({ id: documentId, original_workflow: write.originalWorkflow });
+      addStory(write.story, item.stableId);
+    } else {
+      pending.push(write);
+    }
+  }
+  if (updates.length > 0) {
+    await items.replaceOriginalWorkflow(updates);
+  }
+
+  for (let attempt = 0; pending.length > 0 && attempt < MAX_STABLE_ID_CREATE_ATTEMPTS; attempt++) {
+    const { conflicts } = await items.createWithStableIds(
+      pending.map((item): CreateMigrationWorkflowInput => ({
+        migration_id: migrationId,
+        original_workflow: item.originalWorkflow,
+      }))
+    );
+    const conflictIds = new Set(conflicts);
+    const conflicted = pending.filter((item) => conflictIds.has(item.originalWorkflow.id));
+    for (const item of pending) {
+      if (!conflictIds.has(item.originalWorkflow.id)) {
+        rememberCreated(identity, item, migrationId);
+        addStory(item.story, item.originalWorkflow.id);
+      }
+    }
+    if (conflicted.length === 0) {
+      pending = [];
+      break;
+    }
+    if (attempt === MAX_STABLE_ID_CREATE_ATTEMPTS - 1) {
+      throw new StableWorkflowIdError(
+        'Cannot store a story because its stable id is already in use'
+      );
+    }
+    const winners = await items.getSpaceStories({ guids: [], ids: conflicts });
+    for (const winner of winners) {
+      rememberStory(identity, winner);
+    }
+    const retried = reassignConflicts(conflicted, identity, spaceId);
+    if (retried.updates.length > 0) {
+      await items.replaceOriginalWorkflow(
+        retried.updates.map((item) => ({
+          id:
+            identity.documentIdByStableId.get(item.originalWorkflow.id) ?? item.originalWorkflow.id,
+          original_workflow: item.originalWorkflow,
+        }))
+      );
+      for (const item of retried.updates) {
+        addStory(item.story, item.originalWorkflow.id);
+      }
+    }
+    pending = retried.creates;
+  }
+
+  return storiesByMigration;
 };
 
 export const registerSiemWorkflowMigrationsCreateTinesWorkflowsRoute = (
@@ -80,14 +258,20 @@ export const registerSiemWorkflowMigrationsCreateTinesWorkflowsRoute = (
             const spaceId = ctx.securitySolution.getSpaceId();
             const workflowsMigrationsClient =
               ctx.securitySolution.siemMigrations.getWorkflowsClient();
-            const existing = await workflowsMigrationsClient.data.items.getSpaceStories();
+            const items = workflowsMigrationsClient.data.items;
+            const lookup = collectStableIdLookupKeys(req.body, spaceId);
+            const existing = await items.getSpaceStories(lookup);
+            const identity: StoryIdentity = {
+              documentIdByStableId: new Map(),
+              migrationIdByStableId: new Map(),
+              guidByStableId: new Map(),
+            };
+            for (const story of existing) {
+              rememberStory(identity, story);
+            }
             const assigned = assignStableWorkflowIds(req.body, {
               spaceId,
-              existing: existing.map(({ originalWorkflowId, title, data }) => ({
-                originalWorkflowId,
-                title,
-                data,
-              })),
+              existing: knownExisting(identity),
             });
             storyCount = assigned.length;
             if (storyCount === 0) {
@@ -99,41 +283,14 @@ export const registerSiemWorkflowMigrationsCreateTinesWorkflowsRoute = (
               count: storyCount,
             });
 
-            const existingDocumentId = new Map(
-              existing.map((item) => [item.originalWorkflowId, item.documentId])
+            const storiesByMigration = await storeStories(
+              items,
+              assigned,
+              identity,
+              migrationId,
+              spaceId
             );
-            const toCreate: CreateMigrationWorkflowInput[] = [];
-            const toUpdate: Array<{
-              id: string;
-              original_workflow: WorkflowMigrationWorkflow['original_workflow'];
-            }> = [];
-            for (const { story, stableId } of assigned) {
-              const originalWorkflow = transformTinesStoryToOriginalWorkflow(story, stableId);
-              const documentId = existingDocumentId.get(stableId);
-              if (documentId != null) {
-                toUpdate.push({ id: documentId, original_workflow: originalWorkflow });
-              } else {
-                toCreate.push({ migration_id: migrationId, original_workflow: originalWorkflow });
-              }
-            }
-
-            if (toCreate.length > 0) {
-              await workflowsMigrationsClient.data.items.create(toCreate);
-            }
-            if (toUpdate.length > 0) {
-              await workflowsMigrationsClient.data.items.update(toUpdate);
-            }
-
-            const { resources } = collectResourceNames(assigned.map(({ story }) => story));
-            if (resources.length > 0) {
-              await workflowsMigrationsClient.data.resources.create(
-                resources.map((resource) => ({
-                  migration_id: migrationId,
-                  type: 'resource' as const,
-                  name: resource.name,
-                }))
-              );
-            }
+            await recordResources(workflowsMigrationsClient.data.resources, storiesByMigration);
 
             const missingResources = await readMissingResources(
               workflowsMigrationsClient.data.resources,

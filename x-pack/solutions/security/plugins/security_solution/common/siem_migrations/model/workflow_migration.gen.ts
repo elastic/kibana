@@ -92,6 +92,17 @@ export const OriginalWorkflow = lazySchema(() =>
      */
     description: z.string().max(10000).optional().describe('The original workflow description.'),
     /**
+      * The source system's guid for this story, when the export includes one. Stored so a re-upload can find the story without reading the export.
+
+      */
+    guid: z
+      .string()
+      .max(256)
+      .optional()
+      .describe(
+        "The source system's guid for this story, when the export includes one. Stored so a re-upload can find the story without reading the export.\n"
+      ),
+    /**
      * Raw workflow export from source system.
      */
     data: z.string().max(1000000).describe('Raw workflow export from source system.'),

@@ -39,8 +39,10 @@ const slug = (value: string): string => toSlugIdentifier(value.slice(0, MAX_SLUG
  * returns `workflow-<uuid>` (kbn-human-readable-id generate_human_readable_id.ts), which changes on
  * every call and breaks overwrite-on-retranslate. Building the slug first (same `toSlugIdentifier`,
  * guid fallback, cut to the id length limit) means that fallback is never reached, and
- * `generateWorkflowId` only adds its reserved-prefix rule. The space id is slugified because Kibana
- * space ids allow `_` and `workflowIdSchema` (`^[a-z0-9]([a-z0-9-]*[a-z0-9])?$`) does not.
+ * `generateWorkflowId` only adds its reserved-prefix rule. When the guid is appended, its slug is
+ * reserved before the story slug is cut, so a long name cannot slice the suffix off. The space id
+ * is slugified because Kibana space ids allow `_` and `workflowIdSchema`
+ * (`^[a-z0-9]([a-z0-9-]*[a-z0-9])?$`) does not.
  */
 export const getStableWorkflowId = ({
   vendor,
@@ -56,13 +58,19 @@ export const getStableWorkflowId = ({
       `Cannot build a stable workflow id for story "${storyName}" without a guid`
     );
   }
-  const parts = [
-    slug(vendor),
-    slug(spaceId),
-    storySlug,
-    ...(withGuid && guidSlug ? [guidSlug] : []),
-  ];
-  return generateWorkflowId(
-    parts.join('-').slice(0, HUMAN_READABLE_ID_MAX_LENGTH).replace(/-+$/, '')
-  );
+  const prefix = `${slug(vendor)}-${slug(spaceId)}`;
+  const guidSuffix = withGuid && guidSlug ? `-${guidSlug}` : '';
+  if (!guidSuffix) {
+    return generateWorkflowId(
+      `${prefix}-${storySlug}`.slice(0, HUMAN_READABLE_ID_MAX_LENGTH).replace(/-+$/, '')
+    );
+  }
+  const room = HUMAN_READABLE_ID_MAX_LENGTH - prefix.length - guidSuffix.length - 1;
+  const trimmedStory = storySlug.slice(0, Math.max(room, 0)).replace(/-+$/, '');
+  if (room < 1 || !trimmedStory) {
+    throw new StableWorkflowIdError(
+      `Cannot build a stable workflow id for story "${storyName}" because the guid suffix does not fit`
+    );
+  }
+  return generateWorkflowId(`${prefix}-${trimmedStory}${guidSuffix}`.replace(/-+$/, ''));
 };

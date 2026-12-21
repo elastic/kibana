@@ -59,6 +59,40 @@ describe('getStableWorkflowId', () => {
     ).toBeLessThanOrEqual(255);
   });
 
+  it('keeps the guid suffix when the story name already fills the id', () => {
+    const storyName = 'a'.repeat(241);
+    const shortId = getStableWorkflowId({
+      vendor: 'tines',
+      spaceId: 'default',
+      storyName,
+      guid: 'abc',
+    });
+    const withGuid = getStableWorkflowId({
+      vendor: 'tines',
+      spaceId: 'default',
+      storyName,
+      guid: 'abc',
+      withGuid: true,
+    });
+
+    expect(shortId).toHaveLength(255);
+    expect(withGuid).toHaveLength(255);
+    expect(withGuid.endsWith('-abc')).toBe(true);
+    expect(withGuid).not.toBe(shortId);
+  });
+
+  it('rejects a guid suffix that does not fit in the id', () => {
+    expect(() =>
+      getStableWorkflowId({
+        vendor: 'tines',
+        spaceId: 'default',
+        storyName: 'Triage',
+        guid: 'g'.repeat(300),
+        withGuid: true,
+      })
+    ).toThrow(StableWorkflowIdError);
+  });
+
   it('should reject a story name that cannot form a slug when no guid is available', () => {
     expect(() =>
       getStableWorkflowId({ vendor: 'tines', spaceId: 'default', storyName: '分析' })

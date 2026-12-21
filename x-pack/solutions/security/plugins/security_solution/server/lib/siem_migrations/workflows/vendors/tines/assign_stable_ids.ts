@@ -13,8 +13,7 @@ const VENDOR = 'tines' as const;
 
 export interface ExistingSpaceWorkflow {
   readonly originalWorkflowId: string;
-  readonly title: string;
-  readonly data: string;
+  readonly guid?: string;
 }
 
 export interface AssignedTinesStory {
@@ -22,14 +21,19 @@ export interface AssignedTinesStory {
   readonly stableId: string;
 }
 
-interface BareSlugOwner {
+export interface StableIdLookupKeys {
+  readonly guids: string[];
+  readonly ids: string[];
+}
+
+interface IdOwner {
   readonly guid?: string;
 }
 
 interface AssignmentState {
   readonly spaceId: string;
   readonly existingByGuid: Map<string, string>;
-  readonly bareOwners: Map<string, BareSlugOwner>;
+  readonly occupied: Map<string, IdOwner>;
   readonly results: AssignedTinesStory[];
   readonly batchIndexByGuid: Map<string, number>;
   readonly batchIndexByStableId: Map<string, number>;
@@ -38,18 +42,6 @@ interface AssignmentState {
 const readGuid = (value: unknown): string | undefined =>
   typeof value === 'string' && value.length > 0 ? value : undefined;
 
-const readStoredGuid = (data: string): string | undefined => {
-  try {
-    const parsed: unknown = JSON.parse(data);
-    if (typeof parsed !== 'object' || parsed == null || Array.isArray(parsed)) {
-      return undefined;
-    }
-    return readGuid((parsed as { guid?: unknown }).guid);
-  } catch {
-    return undefined;
-  }
-};
-
 const sameStory = (ownerGuid: string | undefined, incomingGuid: string | undefined): boolean => {
   if (incomingGuid != null && ownerGuid != null) {
     return incomingGuid === ownerGuid;
@@ -57,39 +49,88 @@ const sameStory = (ownerGuid: string | undefined, incomingGuid: string | undefin
   return incomingGuid == null && ownerGuid == null;
 };
 
-const shortIdFor = (spaceId: string, storyName: string, guid?: string): string | undefined => {
-  try {
-    return getStableWorkflowId({ vendor: VENDOR, spaceId, storyName, guid });
-  } catch (error) {
-    if (error instanceof StableWorkflowIdError) {
-      return undefined;
-    }
-    throw error;
-  }
-};
-
 const collisionError = (storyName: string): StableWorkflowIdError =>
   new StableWorkflowIdError(
     `Cannot build a stable workflow id for story "${storyName}" because another story already uses that name and this story has no guid`
   );
 
+const finalIdError = (storyName: string): StableWorkflowIdError =>
+  new StableWorkflowIdError(
+    `Cannot build a stable workflow id for story "${storyName}" because another story already uses that id`
+  );
+
+const claim = (
+  state: AssignmentState,
+  stableId: string,
+  guid: string | undefined,
+  storyName: string
+): void => {
+  const owner = state.occupied.get(stableId);
+  if (owner != null && !sameStory(owner.guid, guid)) {
+    throw finalIdError(storyName);
+  }
+  state.occupied.set(stableId, { guid });
+};
+
+/** Guids and candidate stable ids to load before assignment. The suffixed id is included when it fits. */
+export const collectStableIdLookupKeys = (
+  stories: readonly TinesStoryExport[],
+  spaceId: string
+): StableIdLookupKeys => {
+  const guids = new Set<string>();
+  const ids = new Set<string>();
+  for (const story of stories.flatMap(collectStories)) {
+    const guid = readGuid(story.guid);
+    if (guid != null) {
+      guids.add(guid);
+    }
+    let shortId: string | undefined;
+    try {
+      shortId = getStableWorkflowId({ vendor: VENDOR, spaceId, storyName: story.name, guid });
+    } catch (error) {
+      if (!(error instanceof StableWorkflowIdError)) {
+        throw error;
+      }
+    }
+    if (shortId != null) {
+      ids.add(shortId);
+    }
+    if (guid != null && shortId != null) {
+      try {
+        ids.add(
+          getStableWorkflowId({
+            vendor: VENDOR,
+            spaceId,
+            storyName: story.name,
+            guid,
+            withGuid: true,
+          })
+        );
+      } catch (error) {
+        if (!(error instanceof StableWorkflowIdError)) {
+          throw error;
+        }
+      }
+    }
+  }
+  return { guids: [...guids], ids: [...ids] };
+};
+
 const indexExistingStories = (
-  spaceId: string,
   existing: readonly ExistingSpaceWorkflow[]
-): Pick<AssignmentState, 'existingByGuid' | 'bareOwners'> => {
+): Pick<AssignmentState, 'existingByGuid' | 'occupied'> => {
   const existingByGuid = new Map<string, string>();
-  const bareOwners = new Map<string, BareSlugOwner>();
+  const occupied = new Map<string, IdOwner>();
   for (const item of existing) {
-    const guid = readStoredGuid(item.data);
+    const guid = readGuid(item.guid);
     if (guid != null && !existingByGuid.has(guid)) {
       existingByGuid.set(guid, item.originalWorkflowId);
     }
-    const shortId = shortIdFor(spaceId, item.title, guid);
-    if (shortId != null && item.originalWorkflowId === shortId && !bareOwners.has(shortId)) {
-      bareOwners.set(shortId, { guid });
+    if (!occupied.has(item.originalWorkflowId)) {
+      occupied.set(item.originalWorkflowId, { guid });
     }
   }
-  return { existingByGuid, bareOwners };
+  return { existingByGuid, occupied };
 };
 
 const replaceResult = (
@@ -104,6 +145,7 @@ const replaceResult = (
 const reuseKnownGuid = (state: AssignmentState, story: TinesStoryExport, guid: string): boolean => {
   const storedId = state.existingByGuid.get(guid);
   if (storedId != null) {
+    claim(state, storedId, guid, story.name);
     const batchIndex = state.batchIndexByGuid.get(guid);
     if (batchIndex != null) {
       replaceResult(state, batchIndex, story, storedId);
@@ -131,8 +173,8 @@ const idForNewStory = (state: AssignmentState, story: TinesStoryExport, guid?: s
     storyName: story.name,
     guid,
   });
-  const bareOwner = state.bareOwners.get(shortId);
-  const taken = bareOwner != null && !sameStory(bareOwner.guid, guid);
+  const shortOwner = state.occupied.get(shortId);
+  const taken = shortOwner != null && !sameStory(shortOwner.guid, guid);
   if (!taken) {
     if (guid == null && state.batchIndexByStableId.has(shortId)) {
       throw collisionError(story.name);
@@ -152,6 +194,15 @@ const idForNewStory = (state: AssignmentState, story: TinesStoryExport, guid?: s
   if (stableId === shortId) {
     throw collisionError(story.name);
   }
+  const suffixOwner = state.occupied.get(stableId);
+  if (suffixOwner != null && !sameStory(suffixOwner.guid, guid)) {
+    throw finalIdError(story.name);
+  }
+  const batchIndex = state.batchIndexByStableId.get(stableId);
+  const current = batchIndex == null ? undefined : state.results[batchIndex];
+  if (current != null && !sameStory(readGuid(current.story.guid), guid)) {
+    throw finalIdError(story.name);
+  }
   return stableId;
 };
 
@@ -163,9 +214,15 @@ const recordNewStory = (
 ): void => {
   const batchIndex = state.batchIndexByStableId.get(stableId);
   const current = batchIndex == null ? undefined : state.results[batchIndex];
-  if (batchIndex != null && current != null && guid != null && current.stableId === stableId) {
+  if (batchIndex != null && current != null) {
+    if (!sameStory(readGuid(current.story.guid), guid)) {
+      throw finalIdError(story.name);
+    }
     replaceResult(state, batchIndex, story, stableId);
-    state.batchIndexByGuid.set(guid, batchIndex);
+    if (guid != null) {
+      state.batchIndexByGuid.set(guid, batchIndex);
+    }
+    claim(state, stableId, guid, story.name);
     return;
   }
 
@@ -174,15 +231,7 @@ const recordNewStory = (
   }
   state.batchIndexByStableId.set(stableId, state.results.length);
   state.results.push({ story, stableId });
-  const shortId = getStableWorkflowId({
-    vendor: VENDOR,
-    spaceId: state.spaceId,
-    storyName: story.name,
-    guid,
-  });
-  if (stableId === shortId) {
-    state.bareOwners.set(shortId, { guid });
-  }
+  claim(state, stableId, guid, story.name);
 };
 
 /** Assigns one stable id per story and embedded sub-story, reusing a stored id for the same guid. */
@@ -193,7 +242,7 @@ export const assignStableWorkflowIds = (
     existing,
   }: { readonly spaceId: string; readonly existing: readonly ExistingSpaceWorkflow[] }
 ): AssignedTinesStory[] => {
-  const indexed = indexExistingStories(spaceId, existing);
+  const indexed = indexExistingStories(existing);
   const state: AssignmentState = {
     spaceId,
     ...indexed,

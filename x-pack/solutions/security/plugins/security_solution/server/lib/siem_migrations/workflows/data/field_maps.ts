@@ -38,6 +38,7 @@ export const workflowMigrationsWorkflowsFieldMap: FieldMap<
     fields: { keyword: { type: 'keyword' } },
   },
   'original_workflow.description': { type: 'text', required: false },
+  'original_workflow.guid': { type: 'keyword', required: false },
   'original_workflow.data': { type: 'text', required: true },
   'original_workflow.format': { type: 'keyword', required: true },
   elastic_workflow: { type: 'object', required: false },

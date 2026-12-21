@@ -1078,7 +1078,7 @@ For detailed information on Kibana actions and alerting, and additional API call
       .catch(catchAxiosErrorFormatAndThrow);
   }
   /**
-    * Parses a Tines story export, stores each story and embedded sub-story as its own workflow, records each referenced Tines resource without content, and returns the resources that still have no content for this migration. Use this when uploading a raw Tines story export. Uploading a story that was already stored updates that story and keeps its translation and migration. An empty list returns 204 and stores nothing. A body that is not a Tines story, or two stories that share a name and have no guid, is rejected and stores nothing. A missing migration id returns 404.
+    * Parses a Tines story export, stores each story and embedded sub-story as its own workflow, records each referenced Tines resource without content, and returns the resources that still have no content for this migration. A resource referenced by a story that already belongs to another migration is recorded on that migration. Use this when uploading a raw Tines story export. Uploading a story that was already stored updates that story and keeps its translation and migration. An empty list returns 204 and stores nothing. A body that is not a Tines story, or two stories that share a name and have no guid, is rejected and stores nothing. A missing migration id returns 404.
 
     */
   async createTinesWorkflowMigrationWorkflows(props: CreateTinesWorkflowMigrationWorkflowsProps) {
