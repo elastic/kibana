@@ -1,7 +1,7 @@
 ---
 navigation_title: "New Relic"
 type: reference
-description: "Use the New Relic connector to acknowledge and resolve AI issues, read issues and incidents, manage muting rules, and run NRQL queries over NerdGraph."
+description: "Use the New Relic connector to acknowledge and resolve AI issues, read issues and incidents, manage muting rules, run NRQL queries over NerdGraph, and start a workflow from an issue webhook."
 applies_to:
   stack: preview 9.6
   serverless: preview
@@ -9,7 +9,7 @@ applies_to:
 
 # New Relic connector [new-relic-action-type]
 
-The New Relic connector connects directly to New Relic's NerdGraph (GraphQL) API. It lets a workflow or agent claim and close New Relic AI issues, read issues and their underlying incidents, suppress notifications during a deploy or maintenance window with muting rules, record deployment markers, and run arbitrary NRQL queries for enrichment.
+The New Relic connector connects directly to New Relic's NerdGraph (GraphQL) API. It lets a workflow or agent claim and close New Relic AI issues, read issues and their underlying incidents, suppress notifications during a deploy or maintenance window with muting rules, record deployment markers, and run arbitrary NRQL queries for enrichment. It can also start a workflow from a New Relic issue webhook.
 
 You can use this connector in **Agent Builder** and **Workflows**.
 
@@ -33,8 +33,12 @@ Region
 :   The data center hosting your New Relic account: `us` (default), `eu`, or `jp`. Determines which NerdGraph endpoint is used.
 
 ## Receive New Relic webhook events [new-relic-inbound-events]
+```{applies_to}
+serverless: preview
+stack: preview 9.7+
+```
 
-The connector can start a workflow from a New Relic workflow notification. A saved connector does not receive events until **Receive events** is turned on for that connector. After you save a new connector, {{kib}} shows the **Webhook URL** and the ingest token once, so copy them then. For an existing connector, save it, then select **Rotate ingest token**. A new token stops the previous one from working. This toggle appears when `xpack.actions.inboundEvents.enabled` is `true`.
+The connector can start a workflow from a New Relic workflow notification. A saved connector does not receive events until **Receive events** is turned on for that connector. After you save a new connector, {{kib}} shows the **Webhook URL** and the ingest token once. Copy them then. For an existing connector, save it, then select **Rotate ingest token**. A new token stops the previous one from working. This toggle appears when `xpack.actions.inboundEvents.enabled` is `true`.
 
 In New Relic, you need permission to create a webhook destination and a workflow. New Relic must be able to reach a {{kib}} URL. New Relic cannot call `localhost`.
 
@@ -46,7 +50,7 @@ The connector supports one event. A workflow subscribes to it by using `new_reli
 | --- | --- | --- |
 | `new_relic.alert` | An issue notification includes `id` and `state` | The raw JSON payload on `event.body` |
 
-New Relic's default webhook payload is not guaranteed to use these keys. Replace the payload of the New Relic workflow notification with this JSON template:
+To make sure the payload includes `id` and `state`, use this JSON template as the payload of the New Relic workflow notification:
 
 ```json
 {
@@ -68,7 +72,12 @@ New Relic's default webhook payload is not guaranteed to use these keys. Replace
 }
 ```
 
-The managed New Relic alert translation workflow creates Elastic alerts with source `new_relic`. It uses the issue `id` as the alert fingerprint. It sets status to `inactive` when `state` is `CLOSED`, and to `active` for other states. A New Relic issue sends several notifications over its life, for example when an incident is added or the priority changes. Each one adds an `active` alert event to the same alert. The workflow uses `updatedAt`, which New Relic sends as epoch milliseconds, as the time of each alert event, so notifications that arrive out of order keep their New Relic order. Without `updatedAt` it uses the time the notification is processed. The New Relic `priority` is kept in the alert data. It does not set the alert severity.
+The managed New Relic alert translation workflow creates Elastic alerts with source `new_relic`.
+
+- The issue `id` is the alert fingerprint.
+- The alert event status is `inactive` when `state` is `CLOSED`, and `active` for other states. A New Relic issue sends several notifications over its life, for example when an incident is added or the priority changes. Each notification that isn't a close adds an `active` alert event to the same alert.
+- The alert event time is `updatedAt`, which New Relic sends as epoch milliseconds. Notifications that arrive out of order keep their New Relic order. Without `updatedAt`, the workflow uses the time the notification is processed.
+- The New Relic `priority` is kept in the alert data. It doesn't set the alert severity.
 
 ### Webhook URL and authentication [new-relic-inbound-url]
 
@@ -83,11 +92,29 @@ https://<kibana-host>/s/<space-id>/api/actions/events/.new_relic/<connector-id>
 
 The ingest token authenticates the webhook request. The workflow runs with the identity of the last user who saved the connector. The token is separate from the connector's User API key.
 
-Then, in a New Relic workflow, add a webhook notification that uses this destination and the payload template above. Send a test notification to confirm the setup.
+Then, in a New Relic workflow, add a webhook notification that uses this destination and the JSON payload template from [Receive New Relic webhook events](#new-relic-inbound-events). Send a test notification to confirm the setup.
 
 - **HTTP 404.** The ingest token does not match the connector, or **Receive events** was not saved before the token was rotated.
 - **HTTP 202 and no workflow run.** The body has no `id` or `state`, or no workflow is enabled and subscribed to `new_relic.alert`.
 - **HTTP 202 and a workflow run.** {{kib}} accepted the issue notification.
+
+### Subscribe a workflow to an event [new-relic-inbound-subscribe]
+
+This workflow runs for `new_relic.alert`. Replace `<connector-id>` with the connector instance id. `"*"` subscribes to every connector of this type.
+
+```yaml
+version: "1"
+name: New Relic issue notification
+enabled: true
+triggers:
+  - type: new_relic.alert
+    connector-id: "<connector-id>"
+steps:
+  - name: log_issue
+    type: console
+    with:
+      message: "Issue {{ event.body.id }} {{ event.body.state }}: {{ event.body.title }}"
+```
 
 ## Available actions [new-relic-available-actions]
 
