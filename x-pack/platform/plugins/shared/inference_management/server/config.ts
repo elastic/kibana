@@ -18,9 +18,9 @@ const configSchema = schema.object({
   }),
 });
 
-export type SearchInferenceEndpointsConfig = TypeOf<typeof configSchema>;
+export type InferenceManagementConfig = TypeOf<typeof configSchema>;
 
-export const config: PluginConfigDescriptor<SearchInferenceEndpointsConfig> = {
+export const config: PluginConfigDescriptor<InferenceManagementConfig> = {
   exposeToBrowser: {
     ui: true,
   },
