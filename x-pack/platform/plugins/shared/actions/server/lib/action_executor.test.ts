@@ -3658,11 +3658,134 @@ describe('execute() - object-level security', () => {
   test('does not check an in-memory connector', async () => {
     const scoped = setup();
     connectorTypeRegistry.get.mockReset();
-    connectorTypeRegistry.get.mockReturnValueOnce(connectorType);
+    connectorTypeRegistry.get.mockReturnValueOnce({
+      ...connectorType,
+      validate: {
+        config: { schema: z.any() },
+        secrets: { schema: z.any() },
+        params: { schema: z.any() },
+      },
+    });
 
-    await actionExecutor.execute({ ...executeParams, actionId: 'preconfigured' });
+    const result = await actionExecutor.execute({ ...executeParams, actionId: 'preconfigured' });
 
+    expect(result.status).toBe('ok');
     expect(readConnectorAcls).not.toHaveBeenCalled();
     expect(scoped.authorizeObjectAccess).not.toHaveBeenCalled();
+  });
+});
+
+describe('executeUnsecured() - object-level security', () => {
+  const aclWithGeneralAccess = (access: string): StoredAcl => ({
+    version: [1],
+    owner: { type: ['user'], id: ['u1'] },
+    general: { access: [access] },
+    entries: [],
+  });
+
+  const setup = ({
+    acl,
+    exists = true,
+    enabled = true,
+  }: { acl?: StoredAcl; exists?: boolean; enabled?: boolean } = {}) => {
+    securityMockStart.authz.ols = enabled ? securityServiceMock.createOls() : null;
+    readConnectorAcls.mockResolvedValue(exists ? new Map([[CONNECTOR_ID, acl]]) : new Map());
+    encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+      connectorSavedObject
+    );
+    connectorTypeRegistry.get.mockReturnValueOnce(connectorType);
+  };
+
+  afterEach(() => {
+    securityMockStart.authz.ols = null;
+  });
+
+  test('does not read ACLs when OLS is off', async () => {
+    setup({ enabled: false });
+
+    const result = await actionExecutor.executeUnsecured(executeUnsecuredParams);
+
+    expect(result.status).toBe('ok');
+    expect(readConnectorAcls).not.toHaveBeenCalled();
+  });
+
+  test('runs a connector without an ACL', async () => {
+    setup({ acl: undefined });
+
+    const result = await actionExecutor.executeUnsecured(executeUnsecuredParams);
+
+    expect(result.status).toBe('ok');
+    expect(readConnectorAcls).toHaveBeenCalledWith({
+      spaceId: 'some-namespace',
+      ids: [CONNECTOR_ID],
+    });
+  });
+
+  test('runs a connector whose general access is use', async () => {
+    setup({ acl: aclWithGeneralAccess('use') });
+
+    const result = await actionExecutor.executeUnsecured(executeUnsecuredParams);
+
+    expect(result.status).toBe('ok');
+    expect(connectorType.executor).toHaveBeenCalled();
+  });
+
+  test('refuses a connector whose general access is none', async () => {
+    setup({ acl: aclWithGeneralAccess('none') });
+
+    const result = await actionExecutor.executeUnsecured(executeUnsecuredParams);
+
+    expect(result).toMatchObject({
+      status: 'error',
+      message: 'Cannot execute unsecured action on a restricted connector',
+      retry: false,
+      errorSource: TaskErrorSource.USER,
+    });
+    expect(connectorType.executor).not.toHaveBeenCalled();
+  });
+
+  test('refuses a connector without a document', async () => {
+    setup({ exists: false });
+
+    const result = await actionExecutor.executeUnsecured(executeUnsecuredParams);
+
+    expect(result).toMatchObject({
+      status: 'error',
+      message: 'Cannot execute unsecured action on a restricted connector',
+      retry: false,
+      errorSource: TaskErrorSource.USER,
+    });
+    expect(connectorType.executor).not.toHaveBeenCalled();
+  });
+
+  test('runs an in-memory connector without a read', async () => {
+    setup();
+    connectorTypeRegistry.get.mockReset();
+    connectorTypeRegistry.get.mockReturnValueOnce({
+      ...connectorType,
+      validate: {
+        config: { schema: z.any() },
+        secrets: { schema: z.any() },
+        params: { schema: z.any() },
+      },
+    });
+
+    const result = await actionExecutor.executeUnsecured({
+      ...executeUnsecuredParams,
+      actionId: 'preconfigured',
+    });
+
+    expect(result.status).toBe('ok');
+    expect(readConnectorAcls).not.toHaveBeenCalled();
+  });
+
+  test('retries when the ACL read fails', async () => {
+    setup();
+    readConnectorAcls.mockRejectedValue(new Error('Service Unavailable'));
+
+    const result = await actionExecutor.executeUnsecured(executeUnsecuredParams);
+
+    expect(result).toMatchObject({ status: 'error', retry: true });
+    expect(connectorType.executor).not.toHaveBeenCalled();
   });
 });

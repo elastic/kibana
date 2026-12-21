@@ -261,7 +261,8 @@ export class ActionExecutor {
     spaceId,
     source,
   }: UnsecuredExecuteOptions): Promise<ActionTypeExecutorResult<unknown>> {
-    const { actionTypeRegistry, getUnsecuredServices } = this.actionExecutorContext!;
+    const { actionTypeRegistry, getUnsecuredServices, readConnectorAcls, security } =
+      this.actionExecutorContext!;
 
     const services = getUnsecuredServices();
     const namespace = spaceId && spaceId !== 'default' ? { namespace: spaceId } : {};
@@ -269,7 +270,7 @@ export class ActionExecutor {
     return await this.executeHelper({
       actionExecutionId,
       actionId,
-      checkCanExecuteFn: async (connectorTypeId: string) => {
+      checkCanExecuteFn: async (connectorTypeId: string, actionInfo: ActionInfo) => {
         let errorMessage: string | null = null;
         if (UNALLOWED_FOR_UNSECURE_EXECUTION_CONNECTOR_TYPE_IDS.includes(connectorTypeId)) {
           errorMessage = `Cannot execute unsecured "${connectorTypeId}" action - execution of this type is not allowed`;
@@ -278,6 +279,21 @@ export class ActionExecutor {
         // We don't allow execute system actions in unsecured manner because they require a request
         if (actionTypeRegistry.isSystemActionType(connectorTypeId)) {
           errorMessage = `Cannot execute unsecured system action`;
+        }
+
+        // There is no request to scope the OLS service to, so only a connector that general access
+        // permits can run.
+        if (!errorMessage && !actionInfo.isInMemory && security?.authz.ols) {
+          const acls = await readConnectorAcls({
+            spaceId: spaceId ?? DEFAULT_SPACE_ID,
+            ids: [actionId],
+          });
+          if (
+            !acls.has(actionId) ||
+            !generalAccessPermits(CONNECTOR_ACCESS_POLICY, acls.get(actionId), 'execute')
+          ) {
+            errorMessage = `Cannot execute unsecured action on a restricted connector`;
+          }
         }
 
         if (errorMessage) {
