@@ -15,10 +15,7 @@ interface EndpointCallOutProps {
   editDisabled: boolean;
 }
 
-const EndpointActionCalloutComponent = ({
-  command: currentCommand,
-  editDisabled,
-}: EndpointCallOutProps) => {
+const EndpointActionCalloutComponent = ({ command, editDisabled }: EndpointCallOutProps) => {
   if (editDisabled) {
     return (
       <>
@@ -46,7 +43,7 @@ const EndpointActionCalloutComponent = ({
     );
   }
 
-  if (currentCommand === 'isolate') {
+  if (command === 'isolate') {
     return (
       <>
         <EuiSpacer size="s" />
@@ -72,7 +69,7 @@ const EndpointActionCalloutComponent = ({
       </>
     );
   }
-  if (currentCommand === 'kill-process' || currentCommand === 'suspend-process') {
+  if (command === 'kill-process' || command === 'suspend-process') {
     return (
       <>
         <EuiSpacer size="s" />

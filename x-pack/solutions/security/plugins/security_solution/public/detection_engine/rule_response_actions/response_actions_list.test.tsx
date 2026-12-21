@@ -75,6 +75,10 @@ const isolateWithComment = {
   actionTypeId: '.endpoint',
   params: { command: 'isolate', comment: 'Keep this isolation comment' },
 };
+const suspendProcess = {
+  actionTypeId: '.endpoint',
+  params: { command: 'suspend-process', config: { overwrite: true, field: '' } },
+};
 const killProcess = {
   actionTypeId: '.endpoint',
   params: {
@@ -151,18 +155,32 @@ describe('ResponseActionsList: removing a card keeps the data of the cards below
 
   describe('saved rule', () => {
     it.each([
-      ['Defend above Osquery', [isolateWithComment, osquery('A')], [osquery('A')]],
-      ['Osquery above Defend', [osquery('A'), isolateWithComment], [isolateWithComment]],
+      ['Defend above Osquery', [isolateWithComment, osquery('A')], [osquery('A')], 0],
+      ['Osquery above Defend', [osquery('A'), isolateWithComment], [isolateWithComment], 0],
       [
         'Defend above two Osquery',
         [isolateWithComment, osquery('A'), osquery('B')],
         [osquery('A'), osquery('B')],
+        0,
       ],
-    ])('%s: removing the first card', async (_, saved, expected) => {
+      ['Isolate above Kill process', [isolate, killProcess], [killProcess], 0],
+      [
+        'Osquery above Isolate and Kill process',
+        [osquery('A'), isolateWithComment, killProcess],
+        [isolateWithComment, killProcess],
+        0,
+      ],
+      [
+        'Suspend process between Isolate and Kill process',
+        [isolate, suspendProcess, killProcess],
+        [isolate, killProcess],
+        1,
+      ],
+    ])('%s: removing a card', async (_, saved, expected, removedIndex) => {
       renderCards(saved);
       await run();
 
-      await removeCard(0);
+      await removeCard(removedIndex);
 
       expect(mockMountedOsqueryBodies).toEqual([]);
       expect(form.getFormData().responseActions).toEqual(expected);

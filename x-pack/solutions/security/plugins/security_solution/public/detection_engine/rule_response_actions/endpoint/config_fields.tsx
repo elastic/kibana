@@ -24,10 +24,11 @@ interface AdditionalConfigFieldProps {
 }
 
 export const ConfigFieldsComponent = ({
-  command: currentCommand,
-  ...props
+  basePath,
+  command,
+  disabled,
+  readDefaultValueOnForm,
 }: AdditionalConfigFieldProps) => {
-  const { basePath, disabled, readDefaultValueOnForm } = props;
   const overWritePath = `${basePath}.config.overwrite`;
   const [data] = useFormData({ watch: [overWritePath] });
   const currentOverwrite = get(data, overWritePath);
@@ -38,7 +39,7 @@ export const ConfigFieldsComponent = ({
     'responseActionsEndpointKillProcessDescendants'
   );
 
-  if (currentCommand === 'kill-process' || currentCommand === 'suspend-process') {
+  if (command === 'kill-process' || command === 'suspend-process') {
     return (
       <>
         <EuiSpacer />
@@ -55,7 +56,7 @@ export const ConfigFieldsComponent = ({
           readDefaultValueOnForm={readDefaultValueOnForm}
           isRequired={!currentOverwrite}
         />
-        {currentCommand === 'kill-process' && isKillProcessDescendantsEnabled && (
+        {command === 'kill-process' && isKillProcessDescendantsEnabled && (
           <>
             <EuiSpacer />
             <KillDescendantsField
@@ -70,8 +71,14 @@ export const ConfigFieldsComponent = ({
     );
   }
 
-  if (currentCommand === 'runscript' && isAutomatedRunScriptEnabled) {
-    return <RunscriptConfig {...props} />;
+  if (command === 'runscript' && isAutomatedRunScriptEnabled) {
+    return (
+      <RunscriptConfig
+        basePath={basePath}
+        disabled={disabled}
+        readDefaultValueOnForm={readDefaultValueOnForm}
+      />
+    );
   }
 
   return null;

@@ -28,11 +28,7 @@ interface ActionTypeFieldProps {
   basePath: string;
   disabled: boolean;
   readDefaultValueOnForm: boolean;
-  /**
-   * Renders content that depends on the selected command. The command comes from this field's own
-   * state rather than from a lookup by path in the form data, which is stale for a moment after a
-   * card above is removed and its path shifts.
-   */
+  /** Renders content for the selected command, taken from the field state since the form data lags path shifts. */
   children?: (command: string) => React.ReactNode;
 }
 

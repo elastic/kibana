@@ -44,8 +44,7 @@ export const ResponseActionsList = React.memo<ResponseActionsListProps>(({ items
         return (
           <div key={actionItem.id} data-test-subj={`response-actions-list-item-${index}`}>
             <EuiSpacer size="m" />
-            {/* The type comes from the field's own state, which stays with the card when a card
-                above it is removed. The form data looked up by the new path is stale for a render. */}
+            {/* Read the type from the field state, which moves with the card when one above is removed. */}
             <UseField<string> path={`${actionItem.path}.actionTypeId`}>
               {({ value: actionTypeId }) => (
                 <ResponseActionTypeForm
