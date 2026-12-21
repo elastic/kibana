@@ -236,6 +236,11 @@ describe('mobileSessionSummaryQuery', () => {
     );
   });
 
+  it('reads the framework that marks React Native apps', () => {
+    expect(query).toContain('resource.attributes.elastic.app.framework.name');
+    expect(query).toContain('attribute_app_framework');
+  });
+
   it('does not read the SDK name, which is the upstream one', () => {
     expect(query).not.toContain('sdk_name');
     expect(query).not.toContain('telemetry.sdk.name');

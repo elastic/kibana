@@ -182,7 +182,7 @@ describe('getMobileKpis', () => {
             request_latency: 200,
           },
         ]),
-        esqlResponse([{ platforms: ['ios', 'android'] }]),
+        esqlResponse([{ platforms: ['ios', 'android'], frameworks: 'react-native' }]),
         esqlResponse([{ docs: 4, 'service.environment': 'production' }]),
       ],
       { serviceName: 'shop-mobile', filters: { os: [{ value: 'iOS', exclude: false }] } },
@@ -204,6 +204,7 @@ describe('getMobileKpis', () => {
       coldStart: { value: 2000, previous: 1500, delta: 500, count: 3, previousCount: 2 },
       warmStart: { value: 400, previous: null, delta: null, count: 2, previousCount: 0 },
       platforms: ['android', 'ios'],
+      framework: 'react-native',
       environments: ['production'],
     });
     const [current, previous, platforms, environments] = requests;

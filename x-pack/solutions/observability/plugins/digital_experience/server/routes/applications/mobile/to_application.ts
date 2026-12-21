@@ -16,7 +16,7 @@ import {
 } from '../../../../common/experience_score';
 import { toComparedValue } from '../../../../common/compared_value';
 import type { MobileApplicationSummary } from '../../../../common/types/applications';
-import { toPlatforms, toRelease } from '../../../lib/mobile/rows';
+import { toFramework, toPlatforms, toRelease } from '../../../lib/mobile/rows';
 import { MAX_ENVIRONMENTS_PER_APPLICATION } from '../constants';
 
 /** A `VALUES` column: a single value when there is one. */
@@ -33,6 +33,7 @@ export interface MobileApplicationRow {
   [RESULT_COLUMNS.frustratedSessions]?: number;
   [RESULT_COLUMNS.toleratingSessions]?: number;
   [RESULT_COLUMNS.platforms]: ValuesColumn;
+  [RESULT_COLUMNS.frameworks]?: ValuesColumn;
   [RESULT_COLUMNS.environments]?: ValuesColumn;
   [RESULT_COLUMNS.lastSeen]: string | null;
 }
@@ -58,6 +59,7 @@ export const toApplication = (
     [RESULT_COLUMNS.frustratedSessions]: frustratedSessions = 0,
     [RESULT_COLUMNS.toleratingSessions]: toleratingSessions = 0,
     [RESULT_COLUMNS.platforms]: platforms,
+    [RESULT_COLUMNS.frameworks]: frameworks,
     [RESULT_COLUMNS.environments]: environments,
     [RESULT_COLUMNS.lastSeen]: lastSeen,
   } = row;
@@ -70,6 +72,7 @@ export const toApplication = (
     source: APPLICATION_SOURCE.otel,
     applicationType: APPLICATION_TYPE.mobile,
     platforms: toPlatforms(platforms),
+    framework: toFramework(frameworks),
     environments: toApplicationEnvironments(environments),
     latestRelease: toRelease(latestRelease),
     sessions: { count: sessions },

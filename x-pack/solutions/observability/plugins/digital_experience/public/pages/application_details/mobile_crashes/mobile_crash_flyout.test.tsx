@@ -39,6 +39,7 @@ const GROUP: MobileCrashGroup = {
   firstSeen: { time: '2021-01-18T06:00:00.000Z', release: '4.2.0' },
   lastSeen: { time: CRASH_TIME, release: '4.2.0' },
   newInRelease: '4.2.0',
+  isJavascript: false,
 };
 
 const event = (fields: Partial<SessionTimelineEvent>): SessionTimelineEvent => ({

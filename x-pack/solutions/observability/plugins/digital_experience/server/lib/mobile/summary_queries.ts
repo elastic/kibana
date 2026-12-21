@@ -401,10 +401,12 @@ export const mobileFilterOptionsQuery = (
   return name === 'release' ? newestVersionFirst(mostCounted) : mostCounted;
 };
 
-/** The platforms of the session summaries, as one `VALUES` column. */
+/** The platforms and frameworks of the session summaries, each as one `VALUES` column. */
 export const mobilePlatformsQuery = (indices: MobileSummaryIndices): ComposerQuery =>
   // Not `platform = VALUES(platform)`: aliasing a field to its own name fails while it's unmapped.
-  mobileSessionSummaries(indices).pipe(`STATS ${col('platforms')} = VALUES(platform)`);
+  mobileSessionSummaries(indices).pipe(
+    `STATS ${col('platforms')} = VALUES(platform), ${col('frameworks')} = VALUES(app.framework)`
+  );
 
 /** The summaries of `source` per environment, aliased as the column `toEnvironments` reads. */
 export const mobileEnvironmentsQuery = (source: ComposerQuery): ComposerQuery =>
@@ -522,6 +524,7 @@ export const mobileCrashGroupsQuery = (
         `${col('firstRelease')} = FIRST(release, first_time)`,
         `${col('lastRelease')} = LAST(release, last_time)`,
         `${col('iosReports')} = COUNT(*) WHERE ios_report`,
+        `${col('javascriptCrashes')} = COUNT(*) WHERE javascript`,
       ].join(', ')} BY ${col('fingerprint')}`
     )
     .pipe(`SORT ${col('users')} DESC, ${col('events')} DESC`)

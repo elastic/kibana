@@ -55,6 +55,7 @@ const row = {
   [attributeColumn('appVersion')]: '2.3.0',
   [attributeColumn('appBuildId')]: '230',
   [attributeColumn('appInstallationId')]: 'Install-1',
+  [attributeColumn('appFramework')]: 'react-native',
   [attributeColumn('deviceModel')]: 'iPhone15,2',
   [attributeColumn('deviceManufacturer')]: 'Apple',
   [attributeColumn('os')]: 'iOS',
@@ -94,7 +95,12 @@ describe('toMobileSessionDocuments', () => {
         platform: 'ios',
         environment: 'production',
         user: { key: 'ana@example.com' },
-        app: { version: '2.3.0', build_id: '230', installation_id: 'Install-1' },
+        app: {
+          version: '2.3.0',
+          build_id: '230',
+          installation_id: 'Install-1',
+          framework: 'react-native',
+        },
         device: { model: 'iPhone15,2', manufacturer: 'Apple' },
         os: { name: 'iOS', version: '18.1' },
         network: { connection_type: 'wifi' },
@@ -188,7 +194,7 @@ describe('toMobileSessionDocuments', () => {
         http_request_duration: { sum_ms: 0, count: 0 },
         platform: null,
         environment: null,
-        app: { version: null, build_id: null, installation_id: null },
+        app: { version: null, build_id: null, installation_id: null, framework: null },
         search: ['s'],
       })
     );

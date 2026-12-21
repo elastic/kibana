@@ -233,6 +233,8 @@ export interface CrashGroupRow {
   [RESULT_COLUMNS.lastRelease]?: string | null;
   /** Sessions with an EDOT iOS report of the group, whose fingerprint changes with every build. */
   [RESULT_COLUMNS.iosReports]?: number | null;
+  /** Sessions with a React Native JavaScript error of the group. */
+  [RESULT_COLUMNS.javascriptCrashes]?: number | null;
 }
 
 /** The row of `mobileCrashGroupHistoryQuery`: one release is a string, several an array. */

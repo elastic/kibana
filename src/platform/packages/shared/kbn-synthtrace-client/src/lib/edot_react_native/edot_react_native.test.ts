@@ -239,6 +239,7 @@ describe('edotReactNative', () => {
         expect.objectContaining({
           'service.name': 'weather-demo-react-native',
           'service.version': '1.4.0',
+          'elastic.app.framework.name': 'react-native',
           'deployment.environment.name': 'production',
           'telemetry.sdk.name': 'opentelemetry',
           'telemetry.sdk.language': 'java',
@@ -253,6 +254,11 @@ describe('edotReactNative', () => {
       );
       expect(doc.resource?.attributes?.['app.build_id']).toMatch(/^[0-9a-f]{64}$/);
       expect(doc.resource?.attributes?.['device.id']).toBeUndefined();
+    });
+
+    it('writes no framework for native apps', () => {
+      const [doc] = android({ native: true }).errorLog('boom').timestamp(TIMESTAMP).serialize();
+      expect(doc.resource?.attributes).not.toHaveProperty(['elastic.app.framework.name']);
     });
 
     it('writes the EDOT iOS resource attributes', () => {

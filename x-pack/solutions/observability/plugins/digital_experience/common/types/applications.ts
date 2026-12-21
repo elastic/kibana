@@ -18,6 +18,11 @@ export const MOBILE_PLATFORMS = ['android', 'ios'] as const;
 
 export type MobilePlatform = (typeof MOBILE_PLATFORMS)[number];
 
+/** The cross-platform frameworks a mobile application can be built with, by `elastic.app.framework.name`. */
+export const MOBILE_FRAMEWORKS = ['react-native'] as const;
+
+export type MobileFramework = (typeof MOBILE_FRAMEWORKS)[number];
+
 /** What an application is: a web one (EDOT Browser or Classic RUM) or a mobile one. */
 export const APPLICATION_TYPES = ['web', 'mobile'] as const;
 
@@ -156,6 +161,8 @@ export interface MobileApplicationSummary {
   applicationType: 'mobile';
   /** The platforms it reported on in the time range, sorted. */
   platforms: MobilePlatform[];
+  /** `null` for a native app, or an SDK that doesn't send its framework. */
+  framework: MobileFramework | null;
   environments: string[];
   /**
    * The newest `service.version` in the last 24 hours, compared as versions (2.10.0 after 2.9.0),

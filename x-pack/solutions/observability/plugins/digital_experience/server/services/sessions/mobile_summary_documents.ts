@@ -147,6 +147,7 @@ export const toMobileSessionDocuments = (rows: EsqlRow[]): MobileSessionDocument
           version: appVersion,
           build_id: attributeOf(row, 'appBuildId'),
           installation_id: appInstallationId,
+          framework: attributeOf(row, 'appFramework'),
         },
         device: { model: deviceModel, manufacturer: attributeOf(row, 'deviceManufacturer') },
         os: { name: os, version: osVersion },

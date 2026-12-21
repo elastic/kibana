@@ -23,7 +23,9 @@
  *   Native runs on
  * - every span and log of a session carries its `session.id`, lowercase on Android and uppercase
  *   on iOS, except the `exception` span events, which only link to their span. Neither SDK writes
- *   a React Native marker, a launch span or Android screen spans.
+ *   a launch span or Android screen spans.
+ * - `elastic.app.framework.name: react-native` on every resource, proposed to the SDK, which doesn't
+ *   send it yet
  * - `feature_flag.evaluation` events, as the OpenFeature OTel hook writes them, at every launch
  *   right after the app start: `feature_flag.key`, `feature_flag.provider.name`,
  *   `feature_flag.result.variant`, `feature_flag.result.value`, `feature_flag.result.reason` and

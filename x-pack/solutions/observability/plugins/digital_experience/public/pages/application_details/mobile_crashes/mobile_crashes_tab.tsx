@@ -136,6 +136,13 @@ export function MobileCrashesTab({
         isLoading={isLoading}
         onSelect={setCrashGroup}
         kind={kind}
+        // A native app only has native crashes, so the source would tell nothing. SDKs that don't
+        // send the framework yet still tell their JavaScript crashes.
+        showSource={
+          kind === 'crashes' &&
+          (kpisState.kpis?.framework === 'react-native' ||
+            response?.crashGroups.some(({ isJavascript }) => isJavascript) === true)
+        }
       />
     );
   };

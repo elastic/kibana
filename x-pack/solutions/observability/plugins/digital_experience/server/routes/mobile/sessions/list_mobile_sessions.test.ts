@@ -194,7 +194,12 @@ describe('toMobileSessionSummary', () => {
         platform: 'ios',
         environment: 'production',
         user: { key: 'ana@example.com' },
-        app: { version: '2.3.0', build_id: '230', installation_id: 'install-1' },
+        app: {
+          version: '2.3.0',
+          build_id: '230',
+          installation_id: 'install-1',
+          framework: null,
+        },
         device: { model: 'iPhone15,2', manufacturer: 'Apple' },
         os: { name: 'iOS', version: '18.1' },
         network: { connection_type: 'wifi' },
