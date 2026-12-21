@@ -222,6 +222,32 @@ describe('EntitySection', () => {
         expect(screen.getByText(ENTITIES_WITH_ALERTS_COUNT_LABEL)).toBeInTheDocument();
       });
 
+      it('shows the count in a danger badge when an entity has alerts', async () => {
+        renderWithCounts(list, counts({ [firstId]: 2 }));
+        expect((await findAlertCountBadge()).className).toContain('euiBadge-danger');
+      });
+
+      it('shows a hollow badge when no listed entity has an alert', async () => {
+        renderWithCounts(list, counts({ [firstId]: 0, [secondId]: 0 }));
+        expect((await findAlertCountBadge()).className).toContain('euiBadge-hollow');
+      });
+
+      it('separates the entity count from the count with alerts', async () => {
+        renderWithCounts(list, counts({ [firstId]: 1 }));
+        await findAlertCountBadge();
+
+        expect(screen.getByTestId('entityInventoryTypeSectionCountDivider')).toBeInTheDocument();
+      });
+
+      it('shows no divider when the count with alerts is left out', async () => {
+        renderWithCounts(list, { ...counts({ [firstId]: 1 }), errors: [countError('failed')] });
+        await screen.findByTestId('entityInventoryTypeSectionCount');
+
+        expect(
+          screen.queryByTestId('entityInventoryTypeSectionCountDivider')
+        ).not.toBeInTheDocument();
+      });
+
       it('marks the count as a lower bound when the list is truncated', async () => {
         renderWithCounts({ ...list, truncated: true }, counts({ [firstId]: 1, [secondId]: 3 }));
 

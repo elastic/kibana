@@ -6,6 +6,7 @@
  */
 
 import React, { useEffect, useState } from 'react';
+import { css } from '@emotion/react';
 import {
   EuiAccordion,
   EuiBadge,
@@ -15,6 +16,7 @@ import {
   EuiPanel,
   EuiText,
   EuiTitle,
+  useEuiTheme,
   useGeneratedHtmlId,
 } from '@elastic/eui';
 import type { InventoryType, UnsupportedMetric } from '@kbn/entity-inventory-plugin/common';
@@ -89,6 +91,13 @@ export const EntitySection = ({
   const isNearViewport = useIsNearViewport(panelElement);
   const listResult = useEntityList(type, { enabled: isNearViewport });
   const { data: list, loading, error } = listResult;
+  const { euiTheme } = useEuiTheme();
+  const countDividerStyle = css({
+    display: 'inline-block',
+    blockSize: euiTheme.size.base,
+    borderInlineStart: euiTheme.border.thin,
+    marginInline: euiTheme.size.s,
+  });
   const { truncated } = list;
   const [detailsSourceProblems, setDetailsSourceProblems] = useState<SourceProblem[]>([]);
   const sourceProblems = [...listSourceProblems(list), ...detailsSourceProblems];
@@ -152,10 +161,20 @@ export const EntitySection = ({
               {entitiesWithAlertsCount && (
                 <>
                   <EuiFlexItem grow={false}>
+                    <span
+                      aria-hidden
+                      css={countDividerStyle}
+                      data-test-subj="entityInventoryTypeSectionCountDivider"
+                    />
+                  </EuiFlexItem>
+                  <EuiFlexItem grow={false}>
                     <EuiText size="s">{ENTITIES_WITH_ALERTS_COUNT_LABEL}</EuiText>
                   </EuiFlexItem>
                   <EuiFlexItem grow={false}>
-                    <EuiBadge color="hollow" data-test-subj="entityInventoryTypeSectionAlertCount">
+                    <EuiBadge
+                      color={entitiesWithAlertsCount.count > 0 ? 'danger' : 'hollow'}
+                      data-test-subj="entityInventoryTypeSectionAlertCount"
+                    >
                       {getEntityCountValue(entitiesWithAlertsCount)}
                     </EuiBadge>
                   </EuiFlexItem>
