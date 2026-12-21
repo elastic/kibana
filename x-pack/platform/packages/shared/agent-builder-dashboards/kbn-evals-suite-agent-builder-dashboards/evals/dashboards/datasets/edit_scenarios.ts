@@ -224,9 +224,17 @@ export const DASHBOARD_EDIT_SCENARIO_EXAMPLES: DashboardDatasetExample[] = [
         panel: { added: 'data_table' },
         decoratedTableColumns: ['CPU used %'],
         config: {
+          rows: [{ column: 'host', visible: true }],
           metrics: [
-            { column: 'Memory used %' },
             {
+              column: 'Memory used %',
+              visible: true,
+              format: { type: 'number', suffix: '%' },
+            },
+            {
+              column: 'CPU used %',
+              visible: true,
+              format: { type: 'number', suffix: '%' },
               apply_color_to: 'progress_bar',
               color: { type: 'auto' },
               value_range: { type: 'custom', min: 0, max: 100 },
