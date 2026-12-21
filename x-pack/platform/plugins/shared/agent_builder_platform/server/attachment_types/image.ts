@@ -13,11 +13,14 @@ import {
   imageAttachmentDataSchema,
 } from '@kbn/agent-builder-common/attachments';
 import type { AttachmentTypeDefinition } from '@kbn/agent-builder-server/attachments';
+import type { KibanaRequest } from '@kbn/core-http-server';
+import type { AuthenticatedUser } from '@kbn/core/server';
 import {
   FileNotFoundError,
   type FileServiceStart,
   type FilesStart,
 } from '@kbn/files-plugin/server';
+import { isFileUploader } from './utils/is_file_uploader';
 
 const streamToBuffer = (stream: Readable): Promise<Buffer> =>
   new Promise((resolve, reject) => {
@@ -40,8 +43,10 @@ const getImageFile = async (fileService: FileServiceStart, fileId: string) => {
 
 export const createImageAttachmentType = ({
   getFilesPlugin,
+  getCurrentUser,
 }: {
   getFilesPlugin: () => Promise<FilesStart>;
+  getCurrentUser: (request: KibanaRequest) => Promise<AuthenticatedUser | null>;
 }): AttachmentTypeDefinition<AttachmentType.image, ImageAttachmentData> => {
   return {
     id: AttachmentType.image,
@@ -54,13 +59,22 @@ export const createImageAttachmentType = ({
 
       const filesPlugin = await getFilesPlugin();
       const fileService = filesPlugin.fileServiceFactory.asScoped(context.request);
+      let file: Awaited<ReturnType<typeof getImageFile>>;
       try {
-        await getImageFile(fileService, parse.data.file_id);
+        file = await getImageFile(fileService, parse.data.file_id);
       } catch (e) {
         if (e instanceof FileNotFoundError) {
           return { valid: false, error: 'image file not found' };
         }
         throw e;
+      }
+
+      // Only the uploader may attach a file. The same error as "not found" hides that it exists.
+      if (!context.inputAlreadyAuthorized) {
+        const user = await getCurrentUser(context.request);
+        if (!isFileUploader({ uploader: file.data.user, user })) {
+          return { valid: false, error: 'image file not found' };
+        }
       }
 
       return { valid: true, data: parse.data };
