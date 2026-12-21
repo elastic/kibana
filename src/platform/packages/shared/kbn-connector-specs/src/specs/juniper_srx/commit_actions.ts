@@ -222,12 +222,14 @@ export const commitActions: ConnectorSpec['actions'] = {
 
       // A nonzero index commits the whole device, so the load must be confirmed first. Without this
       // an unconfirmed load would commit whatever the shared candidate already holds instead of the
-      // configuration that was asked for.
+      // configuration that was asked for. The answer only tells us the load was not confirmed, not
+      // what the candidate now holds, so the error says the state is unknown rather than claiming
+      // the candidate is untouched.
       if (!loaded) {
         throw new Error(
           `Juniper SRX ${action}: the device did not confirm that it loaded configuration ${input.rollbackIndex} (no load-success in its answer), so nothing was committed. The device answered: ${describeAnswer(
             loadAnswer
-          )}. The candidate configuration of the device is unchanged by this action.`
+          )}. Whether any part of that configuration reached the candidate is unknown: read the candidate difference with commitConfig check true, or discard it with rollbackConfig at index 0, before you run the action again.`
         );
       }
 

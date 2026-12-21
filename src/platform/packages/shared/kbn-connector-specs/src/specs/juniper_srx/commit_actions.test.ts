@@ -249,6 +249,20 @@ describe('rollbackConfig', () => {
     expect(sentBodies(ctx)).toEqual(['<rollback-config><index>3</index></rollback-config>']);
   });
 
+  it('reports the candidate state as unknown rather than claiming it is untouched', async () => {
+    // A missing load-success says the load was not confirmed, not that nothing reached the
+    // candidate, so the message must not promise the candidate is unchanged.
+    const request = jest
+      .fn()
+      .mockResolvedValueOnce(xmlReply('<rollback-config-results></rollback-config-results>'));
+    const error = await runAction('rollbackConfig', mockCtx({ request }), {
+      rollbackIndex: 3,
+    }).catch((e: Error) => e);
+    expect((error as Error).message).toContain('is unknown');
+    expect((error as Error).message).toContain('commitConfig check true');
+    expect((error as Error).message).not.toContain('unchanged by this action');
+  });
+
   it('discards the loaded candidate and names both outcomes when the commit is refused', async () => {
     const request = jest
       .fn()
