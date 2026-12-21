@@ -20,7 +20,7 @@ Start with the deterministic checks and report every failure for the connector u
 
 ```bash
 node scripts/jest src/platform/packages/shared/kbn-connector-specs/src/connector_spec_quality_contract.test.ts
-node scripts/jest src/platform/packages/shared/kbn-connector-specs/src/test/vendor_api/connector_spec_vendor_api_contract.test.ts
+node scripts/jest src/platform/packages/shared/kbn-connector-vendor-api-tooling/src/record_connectors/connector_spec_vendor_api_contract.test.ts
 ```
 
 They cover the docs page location, the availability statement and workflow claims on the docs page,
@@ -128,7 +128,7 @@ and whether the vendor API artifacts are trustworthy.
 
 The contract test only checks the connector against what `vendor_api/` says the vendor accepts. Every
 correction in that folder relaxes or reshapes the check, so review each one as you would a code change.
-See "Vendor API artifacts" in [`src/test/vendor_api/README.md`](../../../src/test/vendor_api/README.md) for the formats.
+See "Vendor API artifacts" in the [`@kbn/connector-vendor-api-tooling` README](../../../../kbn-connector-vendor-api-tooling/README.md) for the formats.
 
 - **Source choice** (`manifest.json` `sources`): each URL is the vendor's own spec, from its docs host or
   its own repository, not a community mirror or a copy committed elsewhere; and it describes the API
@@ -149,7 +149,9 @@ See "Vendor API artifacts" in [`src/test/vendor_api/README.md`](../../../src/tes
 - **Unmatched requests** (`manifest.json` `unmatched`): each `reason` links the vendor's docs for the
   endpoint, or a follow-up issue. Check the request isn't a connector bug (a typo in the path, a wrong API
   version prefix): compare it with the vendor's docs. If the docs document the endpoint, an overlay action
-  adding it is better than an `unmatched` entry, as the contract test then checks the request too.
+  adding it is better than an `unmatched` entry, as the contract test then checks the request too. An
+  entry whose `reason` says the vendor removed or retired the endpoint needs `"status": "removed"`, or
+  the drift check shows the broken action as not checked.
 - **Pagination** (`manifest.json` `pagination`): for each descriptor, check the vendor's docs for the page
   selector parameter, the page size parameter, where the next cursor or link sits and what marks the
   last page. The contract test only checks that a descriptor is declared and doesn't page with it, so it
@@ -559,6 +561,10 @@ Report documentation issues alongside code issues.
   Do not read the first row as a reason to make every error a result. An ordinary `GET` that 404s or 500s
   is an error, and should stay one; the row applies to an action whose non-2xx answer is part of what the
   caller asked for.
+- **Workflow visual builder coverage**: A PR that adds `'workflows'` to `supportedFeatureIds` must add a step
+  of the connector to the graph rebuild `connectors` fixture
+  (`x-pack/platform/plugins/shared/workflows_management/test/scout/ui/fixtures/graph_rebuild/`). Flag the PR when
+  the fixture has no step of this connector, or when a `knownGaps` entry was added without a reason.
 
 ### Security
 

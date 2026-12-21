@@ -8,7 +8,7 @@
 import type { estypes } from '@elastic/elasticsearch';
 import React from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { EuiProvider } from '@elastic/eui';
+import { EuiProvider, useResizeObserver } from '@elastic/eui';
 import type { LensAttributes } from '@kbn/lens-embeddable-utils';
 import { useEnvironment } from '../../../../hooks/use_environment';
 import { useKibanaServices } from '../../../../hooks/use_kibana_services';
@@ -21,6 +21,10 @@ import { AudienceMapPanel } from './audience_map_panel';
 import { useIndices } from '../../../../hooks/use_indices';
 import { LOCAL_INDICES } from '../../../../../common/indices';
 
+jest.mock('@elastic/eui', () => ({
+  ...jest.requireActual('@elastic/eui'),
+  useResizeObserver: jest.fn(),
+}));
 jest.mock('../../../../hooks/use_indices');
 jest.mock('../../../../hooks/use_environment');
 jest.mock('../../../../hooks/use_kibana_services');
@@ -101,6 +105,7 @@ const renderPanel = ({
 
 beforeEach(() => {
   jest.clearAllMocks();
+  jest.mocked(useResizeObserver).mockReturnValue({ width: 0, height: 0 });
   jest
     .mocked(useIndices)
     .mockReturnValue({ indices: LOCAL_INDICES, isLoading: false, isCrossProjectSearch: false });
@@ -327,6 +332,99 @@ describe('AudienceMapPanel', () => {
       renderPanel({ hasCountryData: true, countries: [], isUsageLoading: true });
 
       expect(screen.getByTestId('digitalExperienceOverviewAudienceMapLoading')).toBeInTheDocument();
+    });
+  });
+
+  describe('where the panel is wide', () => {
+    beforeEach(() => {
+      jest.mocked(useResizeObserver).mockReturnValue({ width: 1400, height: 600 });
+    });
+
+    it('shows the map and the list side by side, with nothing to toggle', () => {
+      renderPanel({ hasCountryData: true });
+
+      expect(screen.getByTestId('lensEmbeddable')).toBeInTheDocument();
+      expect(screen.getByTestId('digitalExperienceOverviewCountries')).toBeInTheDocument();
+      expect(
+        screen.queryByTestId('digitalExperienceOverviewAudienceMapView-list')
+      ).not.toBeInTheDocument();
+      expect(screen.getByTestId('digitalExperienceOverviewAudienceMap-inp')).toBeInTheDocument();
+    });
+
+    it('shows the map even when the list was the last view picked', () => {
+      window.localStorage.setItem(
+        'xpack.digitalExperience.overview.audienceMapView',
+        JSON.stringify('list')
+      );
+
+      renderPanel({ hasCountryData: true });
+
+      expect(screen.getByTestId('lensEmbeddable')).toBeInTheDocument();
+      expect(screen.getByTestId('digitalExperienceOverviewCountries')).toBeInTheDocument();
+    });
+
+    it('lists ten countries at a time, in one list, as tall as the map', () => {
+      const codes = Array.from({ length: 25 }, (_, index) => `C${index}`);
+      renderPanel({
+        hasCountryData: true,
+        countries: codes.map((name, index) => country(name, 100 - index)),
+      });
+
+      const list = within(screen.getByTestId('digitalExperienceOverviewCountries'));
+      expect(list.getAllByRole('link')).toHaveLength(10);
+      expect(list.getAllByRole('list')).toHaveLength(1);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Page 3 of 3' }));
+
+      expect(
+        within(screen.getByTestId('digitalExperienceOverviewCountries')).getAllByRole('link')
+      ).toHaveLength(5);
+    });
+
+    it('says on its own side that the map has no countries, and still lists the page loads', () => {
+      renderPanel({ hasCountryData: false });
+
+      expect(screen.queryByTestId('lensEmbeddable')).not.toBeInTheDocument();
+      expect(screen.getByTestId('digitalExperienceOverviewAudienceMapEmpty')).toHaveTextContent(
+        'GeoIP'
+      );
+      expect(screen.getByTestId('digitalExperienceOverviewCountries')).toBeInTheDocument();
+    });
+
+    it('says on its own side that no page load has a country, and still draws the map', () => {
+      renderPanel({ hasCountryData: true, countries: [] });
+
+      expect(screen.getByTestId('lensEmbeddable')).toBeInTheDocument();
+      expect(screen.getByTestId('digitalExperienceOverviewCountriesEmpty')).toHaveTextContent(
+        'No page loads with a country'
+      );
+    });
+
+    it('explains where the country comes from, once, when nothing has one', () => {
+      renderPanel({ hasCountryData: false, countries: [] });
+
+      expect(screen.queryByTestId('lensEmbeddable')).not.toBeInTheDocument();
+      expect(screen.getAllByTestId('digitalExperienceOverviewAudienceMapEmpty')).toHaveLength(1);
+    });
+
+    it('keeps the retry of a usage that failed, beside the map', () => {
+      renderPanel({ hasCountryData: true, countries: [], usageError: new Error('boom') });
+
+      expect(screen.getByTestId('lensEmbeddable')).toBeInTheDocument();
+      expect(screen.getByTestId('digitalExperienceOverviewAudienceMapError')).toBeInTheDocument();
+    });
+
+    it('is only the list where Lens is disabled, however wide', () => {
+      jest
+        .mocked(useKibanaServices)
+        .mockReturnValue({ uiSettings: createUiSettingsMock() } as unknown as ReturnType<
+          typeof useKibanaServices
+        >);
+
+      renderPanel({ hasCountryData: true });
+
+      expect(screen.getByTestId('digitalExperienceOverviewCountries')).toBeInTheDocument();
+      expect(screen.queryByTestId('lensEmbeddable')).not.toBeInTheDocument();
     });
   });
 

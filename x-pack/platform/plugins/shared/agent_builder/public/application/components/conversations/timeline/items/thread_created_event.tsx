@@ -39,6 +39,7 @@ import {
 } from '../../../../hooks/use_conversation_link';
 import { useUserMessageAuthor } from '../../../../hooks/use_user_message_author';
 import { AuthorHeader } from '../author_header';
+import { useHoverOrFocus } from '../use_hover_or_focus';
 import { THREAD_ICON } from '../../threads/constants';
 import { eventActorToRoundAuthor } from '../round_author';
 import { UserMessageAvatar } from '../user_message/user_message_avatar';
@@ -349,6 +350,7 @@ const ThreadCreatedEventComponent = ({
     origin: actor.origin,
     isPendingCurrentRound: false,
   });
+  const { isActive, handlers } = useHoverOrFocus();
   const agentId = useAgentId();
   const isSharedConversation = useIsSharedConversation();
   const link = useConversationLink({ agentId, conversationId: threadId });
@@ -363,6 +365,7 @@ const ThreadCreatedEventComponent = ({
       alignItems="flexStart"
       responsive={false}
       data-test-subj="agentBuilderThreadCreatedEvent"
+      {...handlers}
     >
       <EuiFlexItem grow={false}>
         <UserMessageAvatar profile={profile} name={name} />
@@ -370,7 +373,12 @@ const ThreadCreatedEventComponent = ({
       <EuiFlexItem grow={true} css={flexMinInlineSizeStyles}>
         <EuiFlexGroup direction="column" gutterSize="xs">
           <EuiFlexItem grow={false}>
-            <AuthorHeader name={name} origin={actor.origin} startedAt={event.created_at} />
+            <AuthorHeader
+              name={name}
+              origin={actor.origin}
+              startedAt={event.created_at}
+              isActive={isActive}
+            />
           </EuiFlexItem>
           <EuiFlexItem grow={false}>
             <EuiPanel

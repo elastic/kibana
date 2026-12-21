@@ -42,6 +42,7 @@ const router = createRouter(
     sessionDetail: <SessionsState path={SESSION_DETAIL_ROUTE} />,
     applicationsList: emptyElement,
     frustration: emptyElement,
+    versions: emptyElement,
     errors: emptyElement,
     network: emptyElement,
     reportsScorecard: emptyElement,

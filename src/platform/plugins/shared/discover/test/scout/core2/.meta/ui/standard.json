@@ -1,5 +1,5 @@
 {
-  "sha1": "8d6f9e49806f4fedd701eb714f3f600f6a82e591",
+  "sha1": "5706c8d8818d0a2292683e9a4eee26d7456b4b17",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -24,8 +24,21 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/core2/ui/tests/doc_viewer_kbn_data_grid.spec.ts",
-        "line": 62,
+        "line": 91,
         "column": 25
+      }
+    },
+    {
+      "id": "822742ab343a479-6c58977f7b97e9f",
+      "title": "Discover doc viewer - fields table rendered by the Kibana data grid foundation starts at the same field after switching to another Discover tab and back",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/discover/test/scout/core2/ui/tests/doc_viewer_kbn_data_grid.spec.ts",
+        "line": 100,
+        "column": 9
       }
     },
     {
@@ -37,8 +50,47 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/core2/ui/tests/doc_viewer_kbn_data_grid.spec.ts",
-        "line": 71,
-        "column": 7
+        "line": 107,
+        "column": 26
+      }
+    },
+    {
+      "id": "822742ab343a479-c310530c4bb4bc1",
+      "title": "Discover doc viewer - fields table rendered by the Kibana data grid foundation pins a field with the keyboard, which moves it to the first row with focus on its pin cell",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/discover/test/scout/core2/ui/tests/doc_viewer_kbn_data_grid.spec.ts",
+        "line": 121,
+        "column": 13
+      }
+    },
+    {
+      "id": "822742ab343a479-392910acf1cb6dd",
+      "title": "Discover doc viewer - fields table rendered by the Kibana data grid foundation filters for a value from its cell's details with the keyboard",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/discover/test/scout/core2/ui/tests/doc_viewer_kbn_data_grid.spec.ts",
+        "line": 151,
+        "column": 29
+      }
+    },
+    {
+      "id": "822742ab343a479-2d40b6c852e66be",
+      "title": "Discover doc viewer - fields table rendered by the Kibana data grid foundation opens a cell's details over the flyout with Enter and closes them with Escape, back to the cell",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/discover/test/scout/core2/ui/tests/doc_viewer_kbn_data_grid.spec.ts",
+        "line": 171,
+        "column": 26
       }
     },
     {
@@ -50,8 +102,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/core2/ui/tests/doc_viewer_kbn_data_grid.spec.ts",
-        "line": 84,
-        "column": 10
+        "line": 195,
+        "column": 23
       }
     },
     {

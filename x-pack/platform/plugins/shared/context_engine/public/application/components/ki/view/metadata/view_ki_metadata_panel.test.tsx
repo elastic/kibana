@@ -11,7 +11,10 @@ import { I18nProvider } from '@kbn/i18n-react';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import { render, screen, within } from '@testing-library/react';
 import React from 'react';
-import type { KiDocument } from '../../../../../../common/http_api/knowledge_indicators';
+import type {
+  KiDocument,
+  KiReferenceView,
+} from '../../../../../../common/http_api/knowledge_indicators';
 import { useSelectedKi } from '../../../../hooks/use_selected_ki';
 import { ViewKiMetadataPanel } from './view_ki_metadata_panel';
 
@@ -21,12 +24,12 @@ jest.mock('../../../../hooks/use_selected_ki', () => ({
 
 const mockUseSelectedKi = jest.mocked(useSelectedKi);
 
-const renderPanel = (document: KiDocument) =>
+const renderPanel = (document: KiDocument, references?: KiReferenceView[]) =>
   render(
     <I18nProvider>
       <EuiProvider>
         <KibanaContextProvider services={coreMock.createStart()}>
-          <ViewKiMetadataPanel kiId="ki-1" document={document} />
+          <ViewKiMetadataPanel kiId="ki-1" document={document} references={references} />
         </KibanaContextProvider>
       </EuiProvider>
     </I18nProvider>
@@ -36,6 +39,7 @@ beforeEach(() => {
   mockUseSelectedKi.mockReturnValue({
     selectedKi: { kiId: 'ki-1', index: 'idx' },
     selectKi: jest.fn(),
+    getKiLinkProps: jest.fn(() => ({ href: '', onClick: jest.fn() })),
     clearSelectedKi: jest.fn(),
   });
 });
@@ -81,17 +85,23 @@ describe('ViewKiMetadataPanel', () => {
     expect(screen.getByTestId('contextViewKiAttributesSection')).toBeInTheDocument();
   });
 
-  it('renders references section when document has references', () => {
-    renderPanel({
-      references: [{ uri: 'ki://ref-1', relation: 'relates_to' }],
-    });
+  it('renders references section when the KI has references', () => {
+    renderPanel({}, [
+      {
+        uri: 'ki://ref-1',
+        relation: 'relates_to',
+        kind: 'ki',
+        id: 'ref-1',
+        target: { index: 'idx', status: 'active' },
+      },
+    ]);
 
     expect(screen.getByTestId('contextViewKiReferencesSection')).toBeInTheDocument();
     expect(screen.getByTestId('contextViewKiReferenceLink')).toBeInTheDocument();
   });
 
   it('omits references section when references are empty', () => {
-    renderPanel({ references: [] });
+    renderPanel({}, []);
 
     expect(screen.queryByTestId('contextViewKiReferencesSection')).not.toBeInTheDocument();
   });

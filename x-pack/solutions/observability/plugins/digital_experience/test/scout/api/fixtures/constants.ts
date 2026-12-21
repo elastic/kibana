@@ -22,7 +22,7 @@ export const APPLICATIONS_PATH = 'internal/digital_experience/applications';
  */
 export const applicationTabPath = (
   serviceName: string,
-  tabPath: 'usage' | 'errors' | 'network',
+  tabPath: 'usage' | 'errors' | 'network' | 'network/coverage',
   environment?: string,
   /** Params of the route besides the range and the environment, e.g. the usage's `withSegments`. */
   extraQuery: Record<string, string> = {}
@@ -89,6 +89,40 @@ export const mobileAppStartsPath = (
   serviceName: string,
   query: Record<string, string> = {}
 ): string => mobileRoutePath(serviceName, 'app_starts', query);
+
+/** The Network route of a mobile application in `TIME_RANGE`. */
+export const mobileNetworkPath = (
+  serviceName: string,
+  query: Record<string, string> = {}
+): string => mobileRoutePath(serviceName, 'network', query);
+
+/** The Network tab's traces by request host route of a mobile application in `TIME_RANGE`. */
+export const mobileNetworkCoveragePath = (
+  serviceName: string,
+  query: Record<string, string> = {}
+): string => mobileRoutePath(serviceName, 'network/coverage', query);
+
+/** The Network tab's filter options route of a mobile application in `TIME_RANGE`. */
+export const mobileNetworkFilterOptionsPath = (
+  serviceName: string,
+  query: Record<string, string> = {}
+): string => mobileRoutePath(serviceName, 'network/filter_options', query);
+
+/** The Network tab's environments route of a mobile application in `TIME_RANGE`. */
+export const mobileNetworkEnvironmentsPath = (
+  serviceName: string,
+  query: Record<string, string> = {}
+): string => mobileRoutePath(serviceName, 'network/environments', query);
+
+/** The Views section's route of a mobile application in `TIME_RANGE`. */
+export const mobileViewsPath = (serviceName: string, query: Record<string, string> = {}): string =>
+  mobileRoutePath(serviceName, 'views', query);
+
+/** The rendering charts' route of a mobile application in `TIME_RANGE`. */
+export const mobileRenderingPath = (
+  serviceName: string,
+  query: Record<string, string> = {}
+): string => mobileRoutePath(serviceName, 'rendering', query);
 
 /** The freezes route of a mobile application in `TIME_RANGE`. */
 export const mobileFreezesPath = (

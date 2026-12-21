@@ -20,7 +20,6 @@ import {
 
 const {
   UI_COUNTERS_APP_NAME: domainId,
-  UI_METRIC_SAVED_OBJECT_TYPE,
   USAGE_COUNTER_SAVED_OBJECT_TYPE,
   USAGE_COUNTER_STORED_TIMEOUT,
 } = testData;
@@ -34,11 +33,7 @@ apiTest.describe('UI counters API', { tag: ['@local-stateful-classic'] }, () => 
   });
 
   apiTest.afterAll(async ({ apiServices, kbnClient }) => {
-    // The report endpoint also writes a legacy `ui-metric` object per event.
-    const objects = reportedEventNames.map((eventName) => ({
-      type: UI_METRIC_SAVED_OBJECT_TYPE,
-      id: `${domainId}:${eventName}`,
-    }));
+    const objects: Array<{ type: string; id: string }> = [];
     for (const eventName of reportedEventNames) {
       const counters = await apiServices.usageCounters.find({ domainId, counterName: eventName });
       for (const { id } of counters) {
@@ -128,5 +123,25 @@ apiTest.describe('UI counters API', { tag: ['@local-stateful-classic'] }, () => 
         }
       )
       .toStrictEqual([{ counterType: METRIC_TYPE.COUNT, count: 1 }]);
+  });
+
+  apiTest('rejects reports with too many ui counter events', async ({ apiClient }) => {
+    const eventName = uniqueEventName();
+    const { report } = new ReportManager().assignReports(
+      Array.from({ length: 1001 }, (_, index) =>
+        createUiCounterEvent(`${eventName}_${index}`, METRIC_TYPE.COUNT)
+      )
+    );
+
+    const response = await apiClient.post(testData.UI_COUNTERS_REPORT_PATH, {
+      headers: { ...viewerApiCredentials.apiKeyHeader, ...testData.INTERNAL_HEADERS },
+      responseType: 'json',
+      body: { report },
+    });
+
+    expect(response).toHaveStatusCode(400);
+    expect(response.body.message).toBe(
+      '[request body.report.uiCounter]: record size is [1001], but cannot be greater than [1000]'
+    );
   });
 });

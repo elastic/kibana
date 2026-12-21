@@ -14,9 +14,19 @@ import { CoreSetup, CoreStart, PluginInitializer, Request } from '@kbn/core-di-s
 import type { AlertingServerStart } from '@kbn/alerting-v2-plugin/server';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
 import type { DetectionSignal } from '../../common/detection_signal';
-import { NIGHTSHIFT_DETECTION_TIERED_FEATURES } from '../../common/constants';
+import {
+  NIGHTSHIFT_DETECTION_TIERED_FEATURES,
+  NIGHTSHIFT_DETECTION_TRIAGER_AGENT_ID,
+  NIGHTSHIFT_DETECTION_TRIAGER_AGENT_TYPE_ID,
+} from '../../common/constants';
+import { CaseRunRegistry } from '../agents/detection_triager/case_run_registry';
+import { DETECTION_READ_CASE_EVIDENCE_TOOL_ID } from '../tools/detection_read_case_evidence/tool';
+import { LOOKUP_SERVICE_TOPOLOGY_TOOL_ID } from '../tools/lookup_service_topology/tool';
 import { module } from '..';
 import { AvailabilityService } from '../lib/availability/availability_service';
+import { DependencyMapCache } from '../lib/dependency_map/dependency_map_cache';
+import { DependencyMap } from '../lib/dependency_map/tokens';
+import { AccountScope } from '../lib/engine/account_scope';
 import { DetectionEngineSystemClient } from '../lib/engine/tokens';
 import { SpaceRunLock } from '../lib/engine/space_run_lock';
 import { ScopedTickRunner } from '../lib/engine/scoped_tick_runner';
@@ -28,6 +38,7 @@ import { EngineHealthService } from '../lib/health/engine_health_service';
 import { DetectionAccountService } from '../lib/service_account/detection_account';
 import { DetectionSetupService } from '../lib/service_account/setup_service';
 import { SpaceSetupLock } from '../lib/service_account/space_setup_lock';
+import { NightshiftSpaceGate } from '../lib/spaces/nightshift_space_gate';
 import { WorkflowInstaller } from '../lib/workflows/workflow_installer';
 import { DetectionSignalStore } from '../lib/signals/signal_store';
 import { DetectionStateClient, detectionStateSavedObjectType } from '../lib/state';
@@ -37,6 +48,11 @@ import { InMemorySavedObjectsRepository } from '../test_utils/in_memory_saved_ob
 import { DETECTION_ENGINE_WORKLOAD_TYPE } from '../lib/service_account/workload';
 
 function createContainer() {
+  const agentBuilderSetup = {
+    agents: { registerType: jest.fn() },
+    tools: { register: jest.fn() },
+  };
+  const agentBuilderStart = { agents: { ensure: jest.fn().mockResolvedValue(undefined) } };
   const core = coreMock.createStart();
   core.featureFlags.getBooleanValue$.mockReturnValue(of(true));
   const coreSetup = coreMock.createSetup();
@@ -85,6 +101,17 @@ function createContainer() {
       listQueries: async () => [],
       listFeatures: async () => [],
     }),
+    getTopologySnapshotReader: () => ({
+      get: async () => ({
+        built_at: '2026-01-01T00:00:00.000Z',
+        source_ids: [],
+        nodes: [],
+        edges: [],
+        node_count: 0,
+        edge_count: 0,
+        truncated: false,
+      }),
+    }),
   });
   container.bind(PluginStart('workflowsExtensions')).toConstantValue({});
   container.bind(PluginSetup('workflowsExtensions')).toConstantValue({
@@ -92,9 +119,11 @@ function createContainer() {
   });
   container.bind(PluginSetup('nightshiftSources')).toConstantValue({ onSourceChange: jest.fn() });
   container.bind(PluginSetup('workflowsManagement')).toConstantValue({});
+  container.bind(PluginSetup('agentBuilder')).toConstantValue(agentBuilderSetup);
+  container.bind(PluginStart('agentBuilder')).toConstantValue(agentBuilderStart);
   container.load(module);
 
-  return { container, core, coreSetup, alerting };
+  return { container, core, coreSetup, alerting, agentBuilderSetup, agentBuilderStart };
 }
 
 const SIGNAL = {
@@ -115,6 +144,7 @@ describe('module', () => {
     // The rule budget comes from the plugin config, not from a constant in the binding.
     expect(container.get(MaxRunsPerMinute)).toBe(123);
     container.get(AvailabilityService);
+    expect(container.get(DependencyMapCache)).toBe(container.get(DependencyMapCache));
     container.get(StrategyCatalog);
     container.get(DetectionSignalStore);
     container.get(DetectionStateClient);
@@ -127,6 +157,8 @@ describe('module', () => {
     container.get(ScopedReconcileRunner);
     container.get(SpaceReconcileLock);
     container.get(EngineHealthService);
+    container.get(NightshiftSpaceGate);
+    container.get(CaseRunRegistry);
     container.getAll(OnStart);
     container.getAll(OnSetup).forEach((onSetup) => onSetup(container));
 
@@ -141,6 +173,65 @@ describe('module', () => {
     // Engine indices are written as kibana_system, never as the requesting user.
     expect(container.get(DetectionEngineSystemClient)).toBe(
       core.elasticsearch.client.asInternalUser
+    );
+  });
+
+  it('registers the triager type and its tools at setup and installs the agent at start', async () => {
+    const { container, agentBuilderSetup, agentBuilderStart } = createContainer();
+
+    container.getAll(OnSetup).forEach((onSetup) => onSetup(container));
+    container.getAll(OnStart).forEach((onStart) => onStart(container));
+    // `OnStart` does not await the install, which first asks the space gate.
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(agentBuilderSetup.agents.registerType).toHaveBeenCalledWith(
+      expect.objectContaining({ id: NIGHTSHIFT_DETECTION_TRIAGER_AGENT_TYPE_ID })
+    );
+    expect(agentBuilderSetup.tools.register).toHaveBeenCalledTimes(2);
+    expect(agentBuilderSetup.tools.register).toHaveBeenCalledWith(
+      expect.objectContaining({ id: DETECTION_READ_CASE_EVIDENCE_TOOL_ID })
+    );
+    expect(agentBuilderSetup.tools.register).toHaveBeenCalledWith(
+      expect.objectContaining({ id: LOOKUP_SERVICE_TOPOLOGY_TOOL_ID })
+    );
+    expect(agentBuilderStart.agents.ensure).toHaveBeenCalledWith(
+      expect.objectContaining({
+        spaceId: 'default',
+        agent: expect.objectContaining({ id: NIGHTSHIFT_DETECTION_TRIAGER_AGENT_ID }),
+      })
+    );
+  });
+
+  it('gates the triager tools on the engine requirements, resolved from the module container', async () => {
+    const { container, agentBuilderSetup } = createContainer();
+    container.getAll(OnSetup).forEach((onSetup) => onSetup(container));
+    const getUnavailableReason = jest
+      .spyOn(container.get(AvailabilityService), 'getUnavailableReason')
+      .mockResolvedValue('license');
+    const [{ availability }] = agentBuilderSetup.tools.register.mock.calls[0];
+
+    expect(await availability?.handler({ spaceId: 'default' } as never)).toEqual({
+      status: 'unavailable',
+      reason: expect.stringContaining('license'),
+    });
+    expect(getUnavailableReason).toHaveBeenCalledTimes(1);
+  });
+
+  it('resolves the dependency map in a forked scope, over the cache the module shares', async () => {
+    const { container, core } = createContainer();
+    core.dataStreams.initializeClient.mockResolvedValue({ create: jest.fn() } as never);
+
+    const edges = await container.get(AccountScope).run({
+      accountRequest: httpServerMock.createKibanaRequest(),
+      spaceId: 'default',
+      runId: 'map-run',
+      // No source is listed, so the map is unavailable, which reaches the cache and the lister.
+      fn: (scope) => scope.get(DependencyMap).edgesOf({ service: 'web', sourceId: 'src-1' }),
+    });
+
+    expect(edges).toEqual({ edges: [], coverage: 'unavailable' });
+    expect(container.get(DependencyMapCache).get('default', 'src-1')).toEqual(
+      expect.objectContaining({ unlisted: true })
     );
   });
 

@@ -6,7 +6,7 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { EuiFormErrorText, EuiSkeletonRectangle } from '@elastic/eui';
+import { EuiFormErrorText, EuiSkeletonRectangle, useEuiTheme } from '@elastic/eui';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
 import type { Query } from '@kbn/es-query';
 import { i18n } from '@kbn/i18n';
@@ -107,6 +107,7 @@ export function OverviewSearchBar({
   /** The query and its setter, the URL's `kuery` param by default. */
   kueryState?: { kuery: string | undefined; setKuery: (kuery: string) => void };
 }) {
+  const { euiTheme } = useEuiTheme();
   const { indexPattern, timeFieldName, placeholder } = source;
   const overviewKuery = useOverviewKuery();
   const { unifiedSearch, data } = useKibanaServices();
@@ -166,32 +167,47 @@ export function OverviewSearchBar({
   }
 
   return (
+    // The outer box keeps the bar's place while the focused bar floats over the toolbar, so the
+    // page doesn't shift when it loses focus and the click that blurs it lands where it was aimed.
     <div
-      // Unified Search renders the bar lazily, so it is empty for a moment after the skeleton.
-      css={{ minBlockSize: BAR_BLOCK_SIZE }}
+      css={{ minBlockSize: BAR_BLOCK_SIZE, inlineSize: '100%' }}
       data-test-subj="digitalExperienceOverviewSearch"
     >
-      <unifiedSearch.ui.SearchBar
-        appName={DIGITAL_EXPERIENCE_FEATURE_ID}
-        displayStyle="inPage"
-        iconType="search"
-        placeholder={placeholder}
-        indexPatterns={dataViewState.dataView ? [dataViewState.dataView] : undefined}
-        query={query}
-        showQueryInput
-        showQueryMenu={false}
-        showFilterBar={false}
-        showDatePicker={false}
-        showSubmitButton={false}
-        disableQueryLanguageSwitcher
-        onQuerySubmit={onQuerySubmit}
-        dataTestSubj="digitalExperienceOverviewSearchBar"
-      />
-      {kueryError && (
-        <EuiFormErrorText data-test-subj="digitalExperienceOverviewKueryError">
-          {kueryError}
-        </EuiFormErrorText>
-      )}
+      <div
+        css={{
+          '&:focus-within': {
+            position: 'absolute',
+            insetBlockStart: 0,
+            insetInlineStart: 0,
+            inlineSize: '100%',
+            zIndex: Number(euiTheme.levels.content) + 1,
+            backgroundColor: euiTheme.colors.backgroundBasePlain,
+            boxShadow: `0 0 0 ${euiTheme.size.xs} ${euiTheme.colors.backgroundBasePlain}`,
+          },
+        }}
+      >
+        <unifiedSearch.ui.SearchBar
+          appName={DIGITAL_EXPERIENCE_FEATURE_ID}
+          displayStyle="inPage"
+          iconType="magnify"
+          placeholder={placeholder}
+          indexPatterns={dataViewState.dataView ? [dataViewState.dataView] : undefined}
+          query={query}
+          showQueryInput
+          showQueryMenu={false}
+          showFilterBar={false}
+          showDatePicker={false}
+          showSubmitButton={false}
+          disableQueryLanguageSwitcher
+          onQuerySubmit={onQuerySubmit}
+          dataTestSubj="digitalExperienceOverviewSearchBar"
+        />
+        {kueryError && (
+          <EuiFormErrorText data-test-subj="digitalExperienceOverviewKueryError">
+            {kueryError}
+          </EuiFormErrorText>
+        )}
+      </div>
     </div>
   );
 }
