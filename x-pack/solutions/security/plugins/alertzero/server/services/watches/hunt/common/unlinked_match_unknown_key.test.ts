@@ -28,7 +28,7 @@ const [finding] = buildUnconfirmedSseData(run, REPORT_ID, { spaceId: 'default' }
 const [storedBehavior] = finding.data.hunt_result?.tier2?.behaviors ?? [];
 const storedMatch = storedBehavior.unlinked_match;
 
-const matchWithLaterKey = { ...storedMatch, validation: LATER_KEY };
+const matchWithLaterKey = { ...storedMatch, later_detail: LATER_KEY };
 
 const laterFinding = {
   ...finding.data,
@@ -61,7 +61,7 @@ describe('a "Needs review" finding whose match carries a key this build does not
         },
       })
     );
-    expect(firstBehaviorOf(parsed)).not.toHaveProperty('unlinked_match.validation');
+    expect(firstBehaviorOf(parsed)).not.toHaveProperty('unlinked_match.later_detail');
   });
 
   it('keeps the severity the later build stored', () => {
@@ -76,7 +76,7 @@ describe('a "Needs review" finding whose match carries a key this build does not
     expect(firstBehaviorOf(parsed)).toEqual(
       expect.objectContaining({ unlinked_match: storedMatch })
     );
-    expect(firstBehaviorOf(parsed)).not.toHaveProperty('unlinked_match.validation');
+    expect(firstBehaviorOf(parsed)).not.toHaveProperty('unlinked_match.later_detail');
   });
 
   it('is not written by the mapper, which keeps only the keys the match schema names', () => {
@@ -92,7 +92,7 @@ describe('a "Needs review" finding whose match carries a key this build does not
 
     expect(mapped.data.hunt_result?.tier2?.behaviors[0].unlinked_match).toEqual(storedMatch);
     expect(mapped.data.hunt_result?.tier2?.behaviors[0]).not.toHaveProperty(
-      'unlinked_match.validation'
+      'unlinked_match.later_detail'
     );
   });
 });

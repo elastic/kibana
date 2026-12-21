@@ -38,7 +38,7 @@ const suspectedAtCritical = (): VersionedAttachment => {
   const [behavior] = data.hunt_result?.tier2?.behaviors ?? [];
   const unlinkedMatch = {
     ...behavior.unlinked_match,
-    validation: { outcome: 'suspected', severity: 'critical', reason_code: 'attack' },
+    validation: { outcome: 'suspected', severity: 'critical', reason_code: 'attack' } as const,
   };
   return asAttachment({
     ...unconfirmedEntry,

@@ -1910,6 +1910,57 @@ describe('buildUnconfirmedSseData', () => {
 
     expect(unconfirmedOf(withTier2Behaviors(MATCHES_ONLY, behaviors))).toHaveLength(20);
   });
+
+  describe("a match's validation", () => {
+    const rows = matchBehavior().unlinked_match;
+    const validation = {
+      outcome: 'suspected' as const,
+      severity: 'high' as const,
+      reason_code: 'attack' as const,
+      verdict: 'needs_more_work' as const,
+      reason: 'A service unit is written from a temporary path.',
+    };
+    const storedOf = (unlinkedMatch: ReturnType<typeof matchBehavior>['unlinked_match']) => {
+      const [entry] = unconfirmedOf(
+        withTier2Behaviors(MATCHES_ONLY, [matchBehavior({ unlinked_match: unlinkedMatch })])
+      );
+      return {
+        unlinkedMatch: huntResultOf(entry).tier2?.behaviors[0].unlinked_match,
+        entities: entry.data.entities.map(({ value }) => value),
+        events: entry.data.events?.map(({ event_id: id }) => id),
+        issues: writeIssues(entry.data),
+      };
+    };
+
+    it('is stored beside the rows', () => {
+      expect(storedOf({ ...rows, validation })).toEqual({
+        unlinkedMatch: { ...rows, validation },
+        entities: [MATCH_HOST, MATCH_USER],
+        events: ['match-evt-1'],
+        issues: [],
+      });
+    });
+
+    it('is dropped alone when invalid, keeping the hosts, users and rows', () => {
+      expect(storedOf({ ...rows, validation: { ...validation, reason: 'r'.repeat(601) } })).toEqual(
+        {
+          unlinkedMatch: rows,
+          entities: [MATCH_HOST, MATCH_USER],
+          events: ['match-evt-1'],
+          issues: [],
+        }
+      );
+    });
+
+    it('is stored alone when the match kept no rows', () => {
+      expect(storedOf({ validation })).toEqual({
+        unlinkedMatch: { validation },
+        entities: [],
+        events: [],
+        issues: [],
+      });
+    });
+  });
 });
 
 describe('buildSseData on a run with a match', () => {

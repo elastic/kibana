@@ -23,7 +23,7 @@
 
 import { createHash } from 'crypto';
 import dateMath from '@kbn/datemath';
-import { HUNT_MATCHED_IOCS_MAX, HuntIoc, HuntUnlinkedMatch } from '@kbn/alertzero-common';
+import { HUNT_MATCHED_IOCS_MAX, HuntIoc, parseUnlinkedMatch } from '@kbn/alertzero-common';
 import type { SignificantSecurityEventAttachmentData } from '../../../../../common/significant_security_event_schema';
 import type { SeverityLevel } from '../../../../../common/attachment_enums';
 import {
@@ -597,12 +597,6 @@ const mergeTierHitRefs = ({
 const boundedEntityNames = (names: string[]): string[] =>
   names.slice(0, MAX_BEHAVIOR_ENTITIES).map((name) => name.slice(0, MAX_ENTITY_NAME_LENGTH));
 
-/** The match's rows, held to the bounds the finding stores so one stray row cannot cost the attachment. */
-const boundedUnlinkedMatch = (behavior: CoordinatorBehavior): HuntUnlinkedMatch | undefined => {
-  const parsed = HuntUnlinkedMatch.safeParse(behavior.unlinked_match);
-  return parsed.success ? parsed.data : undefined;
-};
-
 const mapBehavior = (behavior: CoordinatorBehavior): SseBehavior => ({
   technique_id: behavior.technique_id,
   ...(behavior.technique_name ? { technique_name: behavior.technique_name } : {}),
@@ -1116,7 +1110,7 @@ const withoutSeverityHeader = (esql: string): string =>
 
 const mapUnconfirmedBehavior = (behavior: CoordinatorBehavior): SseBehavior => {
   const mapped = mapBehavior(behavior);
-  const unlinkedMatch = boundedUnlinkedMatch(behavior);
+  const unlinkedMatch = parseUnlinkedMatch(behavior.unlinked_match);
   return {
     ...mapped,
     ...(unlinkedMatch ? { unlinked_match: unlinkedMatch } : {}),
@@ -1146,7 +1140,7 @@ const buildUnconfirmedEntry = ({
   behavior: CoordinatorBehavior;
   forceNow: Date;
 }): SseEntry => {
-  const unlinkedMatch = boundedUnlinkedMatch(behavior);
+  const unlinkedMatch = parseUnlinkedMatch(behavior.unlinked_match);
   const { events, alerts } = behaviorHitRefs([{ ...behavior, hits: unlinkedMatch?.hits ?? [] }]);
   const entities: SseEntityRef[] = [
     ...(unlinkedMatch?.hosts ?? []).map((value): SseEntityRef => ({ field: 'host.name', value })),

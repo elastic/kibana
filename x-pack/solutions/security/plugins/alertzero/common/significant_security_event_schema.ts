@@ -9,10 +9,10 @@ import { z, lazySchema } from '@kbn/zod/v4';
 import {
   HuntIoc,
   HuntIocType,
-  HuntUnlinkedMatch,
   huntEvidenceFieldsSchema,
   huntResultSchema,
   isoDatetimeSchema,
+  parseUnlinkedMatch,
 } from '@kbn/alertzero-common';
 import { ATTACHMENT_ENTITY_FIELDS } from './attachment_entity';
 import { alertZeroAttachmentDataSchema } from './attachment_data_schema';
@@ -289,9 +289,10 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /**
- * Pre-rename keys for the same two values. An `unlinked_match` that does not parse is dropped,
- * not the finding. An `inconclusive_reason` this build does not name stays on the execution:
- * `huntResultSchema` accepts any bounded string there so a later reason does not skip the card.
+ * Pre-rename keys for the same two values. An `unlinked_match` whose rows and validation both
+ * fail to parse is dropped, not the finding, and either one alone is dropped without the other.
+ * An `inconclusive_reason` this build does not name stays on the execution: `huntResultSchema`
+ * accepts any bounded string there so a later reason does not skip the card.
  */
 const migrateBehavior = (value: unknown): unknown => {
   if (!isRecord(value)) {
@@ -303,15 +304,14 @@ const migrateBehavior = (value: unknown): unknown => {
     unlinked_match: unlinkedMatch,
     ...rest
   } = value;
+  const parsedMatch = parseUnlinkedMatch(unlinkedMatch);
   return {
     ...rest,
     ...(rest.title === undefined && ruleName !== undefined ? { title: ruleName } : {}),
     ...(rest.validated_esql === undefined && proposedEsqlRule !== undefined
       ? { validated_esql: proposedEsqlRule }
       : {}),
-    ...(HuntUnlinkedMatch.safeParse(unlinkedMatch).success
-      ? { unlinked_match: unlinkedMatch }
-      : {}),
+    ...(parsedMatch ? { unlinked_match: parsedMatch } : {}),
   };
 };
 

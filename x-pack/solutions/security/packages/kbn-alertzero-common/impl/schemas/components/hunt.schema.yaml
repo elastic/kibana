@@ -374,6 +374,34 @@ components:
           description: The first matched rows as Discover refs.
           items:
             $ref: '#/components/schemas/HuntForThreatHit'
+        validation:
+          $ref: '#/components/schemas/HuntUnlinkedMatchValidation'
+
+    HuntUnlinkedMatchValidation:
+      type: object
+      required: [outcome, severity, reason_code]
+      description: >-
+        What a model made of a Behavior Hunt match. Readers parse it apart from
+        the rows, so an invalid one is dropped on its own.
+      properties:
+        outcome:
+          type: string
+          enum: [suspected, needs_review]
+        severity:
+          type: string
+          enum: [low, medium, high, critical]
+          description: The model's severity for a suspected match, otherwise low.
+        reason_code:
+          type: string
+          enum: [not_validated, check_failed, row_limit, read_as_routine, inconclusive, attack]
+        verdict:
+          type: string
+          enum: [needs_more_work, not_important, inconclusive]
+          description: The model's verdict, present only when a call returned one.
+        reason:
+          type: string
+          maxLength: 600
+          description: The model's words behind the verdict.
 
     HuntForThreatPerIoc:
       type: object
