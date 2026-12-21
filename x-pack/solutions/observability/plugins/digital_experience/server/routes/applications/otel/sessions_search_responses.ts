@@ -6,6 +6,7 @@
  */
 
 import type { CoreWebVital } from '../../../../common/core_web_vitals';
+import type { ExperienceAggregation } from '../../../lib/helpers/experience_rating';
 import type { PercentilesAggregation, TermsAggregation } from '../../../lib/helpers/aggregations';
 import type { SummedVitalBucket } from '../../../lib/helpers/web_vitals';
 
@@ -18,6 +19,8 @@ interface SumAggregation {
 /** One application in `sessionsSearch`. */
 export type SessionsBucket = Record<CoreWebVital, SummedVitalBucket> & {
   key: string;
+  /** The sessions of each rating at the default Apdex threshold. */
+  experience?: ExperienceAggregation;
   /** The sessions of the application that started in the time range. */
   startedSessions: { doc_count: number };
   environments: TermsAggregation;
@@ -51,3 +54,11 @@ export type SessionsVitalsBucket = Record<CoreWebVital, PercentilesAggregation> 
 export interface SessionsVitalsAggregations {
   applications: { buckets: SessionsVitalsBucket[] };
 }
+
+/** `savedExperienceSearch`: per saved threshold, the session ratings of its applications. */
+export type SavedExperienceAggregations = Partial<
+  Record<
+    `savedExperience_${number}`,
+    { buckets: Array<{ key: string; experience: ExperienceAggregation }> }
+  >
+>;

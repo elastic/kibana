@@ -67,12 +67,3 @@ export interface CustomOptionsComponentProps<State extends DataControlState = Da
   updateState: (newState: Partial<State>) => void;
   setControlEditorValid: (valid: boolean) => void;
 }
-
-interface DataControlField {
-  field: FilterableField;
-  compatibleControlTypes: string[];
-}
-
-export interface DataControlFieldRegistry {
-  [fieldName: string]: DataControlField;
-}

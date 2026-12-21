@@ -7,6 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { isRecord } from '../../lib/is_record';
+
 type SlackRecord = Record<string, unknown>;
 
 /** Bounds the recursion into rich text nodes and into blocks nested in blocks. */
@@ -14,9 +16,6 @@ const MAX_DEPTH = 5;
 
 /** Shorter lines are only treated as already present when `text` has them as a whole line. */
 const MIN_CONTAINED_LINE_LENGTH = 20;
-
-const isRecord = (value: unknown): value is SlackRecord =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const asRecords = (value: unknown): SlackRecord[] =>
   Array.isArray(value) ? value.filter(isRecord) : [];

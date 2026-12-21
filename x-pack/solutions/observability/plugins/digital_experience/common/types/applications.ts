@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import type { ApplicationExperience, ExperienceCounts } from '../experience_score';
+
 /**
  * The data model of an application: `otel` is EDOT data (Browser, Android and iOS), `classic` is
  * the RUM agent's.
@@ -32,6 +34,7 @@ export const APPLICATION_TAB_IDS = [
   'network',
   'reports',
   'crashes',
+  'alerts',
 ] as const;
 
 export type ApplicationTabId = (typeof APPLICATION_TAB_IDS)[number];
@@ -43,6 +46,7 @@ export const WEB_APPLICATION_TAB_IDS = [
   'errors',
   'network',
   'reports',
+  'alerts',
 ] as const satisfies readonly ApplicationTabId[];
 
 export type WebApplicationTabId = (typeof WEB_APPLICATION_TAB_IDS)[number];
@@ -51,6 +55,8 @@ export type WebApplicationTabId = (typeof WEB_APPLICATION_TAB_IDS)[number];
 export const MOBILE_APPLICATION_TAB_IDS = [
   'overview',
   'crashes',
+  'network',
+  'alerts',
 ] as const satisfies readonly ApplicationTabId[];
 
 export type MobileApplicationTabId = (typeof MOBILE_APPLICATION_TAB_IDS)[number];
@@ -117,6 +123,8 @@ export interface WebApplicationSummary {
    */
   sessions: { count: number } | null;
   webVitals: WebVitals;
+  /** The Session Apdex of the sessions; `null` for Classic RUM, which has no session. */
+  experience: ApplicationExperience | null;
   jsErrors: {
     count: number;
     /** Errors per page load, `null` without page loads. */
@@ -158,6 +166,10 @@ export interface MobileApplicationSummary {
   users: { count: number };
   /** Share of sessions without a crash, 0 to 1; `null` without sessions. */
   crashFreeSessions: ComparedValue;
+  /** The Session Apdex of the sessions, 0 to 1; `null` without sessions. */
+  experienceScore: ComparedValue;
+  /** The sessions of each rating in the time range. */
+  experienceCounts: ExperienceCounts;
   /** Exceptions per session, `null` without sessions. */
   errorRate: number | null;
   lastSeen: string | null;

@@ -27,7 +27,7 @@ const renderMainPanel = (props: Partial<DateRangePickerProps> = {}) =>
       {...props}
     >
       <DateRangePickerPanelNavigationProvider defaultPanelId="main" panelDescriptors={[]}>
-        <MainPanel />
+        <MainPanel selectedTabId="presets" onSelectedTabChange={() => {}} />
       </DateRangePickerPanelNavigationProvider>
     </DateRangePickerProvider>
   );

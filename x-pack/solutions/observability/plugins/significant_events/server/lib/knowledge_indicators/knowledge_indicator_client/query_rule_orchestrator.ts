@@ -6,10 +6,11 @@
  */
 
 import pLimit from 'p-limit';
+import { Parser } from '@elastic/esql';
 import type { Logger } from '@kbn/core/server';
 import type { QueryLink, StreamQuery } from '@kbn/significant-events-schema';
-import { deriveQueryType, hasSameEsql } from '@kbn/streams-schema';
-import { isExpirable, isExpired, QUERY_TYPE_STATS } from '@kbn/significant-events-schema';
+import { hasSameEsql, isFilterOnlyQuery } from '@kbn/streams-schema';
+import { isExpirable, isExpired } from '@kbn/significant-events-schema';
 import { computeRuleId } from '../helpers/compute_rule_id';
 import {
   InstallQueriesError,
@@ -25,17 +26,9 @@ import type { IndicatorWriter } from './indicator_writer';
 import type { IndicatorReader } from './indicator_reader';
 import { canQueryBeRuleBacked } from '../../significant_events/alerting/significant_events_alerting_context';
 
-/**
- * Outcome of a promotion request. The two skip counts carry different user
- * remedies, so they stay separate: a STATS KI cannot be promoted at all yet,
- * while an ineligible MATCH becomes promotable once its query is rewritten as
- * filter-only.
- */
 export interface PromoteQueriesResult {
   promoted: number;
-  /** STATS KIs, unbacked until rule-on-rule provisioning (#265778). */
-  skipped_stats: number;
-  /** MATCH KIs that are not filter-only, so no count series can be compiled. */
+  /** Queries that are not filter-only, so no count series can be compiled. */
   skipped_ineligible: number;
 }
 
@@ -43,7 +36,6 @@ const PROMOTE_SOURCE_CONCURRENCY = 3;
 
 const EMPTY_PROMOTE_RESULT: PromoteQueriesResult = {
   promoted: 0,
-  skipped_stats: 0,
   skipped_ineligible: 0,
 };
 
@@ -75,6 +67,8 @@ const formatRuleFailureDetails = ({
   `Created IDs: ${JSON.stringify(createdIds)}. Conflict IDs: ${JSON.stringify(
     conflictIds
   )}. Failed IDs: ${JSON.stringify(failedIds)}. Error: ${cause.message}`;
+
+const parses = (esql: string): boolean => Parser.parse(esql).errors.length === 0;
 
 export class QueryRuleOrchestrator {
   constructor(
@@ -111,44 +105,40 @@ export class QueryRuleOrchestrator {
 
     for (const query of queries) {
       const current = currentByQueryId.get(query.id);
-      const queryType = deriveQueryType(query.esql.query);
-      const typedQuery = { ...query, type: queryType };
       const ruleId = computeRuleId(this.space, sourceId, query.id, query.esql.query);
-      const ruleBacked = canQueryBeRuleBacked({ type: queryType, esql: query.esql });
+      const ruleBacked = canQueryBeRuleBacked(query.esql.query);
       if (!current) {
         const link: QueryLink = {
           source_id: sourceId,
           rule_backed: ruleBacked,
           rule_id: ruleId,
-          query: typedQuery,
+          query,
         };
         if (ruleBacked) toCreate.push(link);
-        allNext.push({ query: typedQuery, rule_backed: ruleBacked, rule_id: ruleId });
+        allNext.push({ query, rule_backed: ruleBacked, rule_id: ruleId });
       } else if (!current.rule_backed) {
         // Preserve intentionally unbacked queries; promotion is explicit via promoteQueries.
         allNext.push({
-          query: typedQuery,
+          query,
           rule_backed: false,
           rule_id: current.rule_id,
         });
       } else if (!ruleBacked) {
-        // Was rule-backed but is no longer installable (STATS, or MATCH that is
-        // not filter-only). Keep the KI stored; uninstall the rule.
         demotedIneligible.push(current);
-        allNext.push({ query: typedQuery, rule_backed: false, rule_id: current.rule_id });
+        allNext.push({ query, rule_backed: false, rule_id: current.rule_id });
       } else if (!hasSameEsql(current.query.esql.query, query.esql.query)) {
         const link: QueryLink = {
           source_id: sourceId,
           rule_backed: true,
           rule_id: ruleId,
-          query: typedQuery,
+          query,
         };
         toCreate.push(link); // breaking change → recreate
-        allNext.push({ query: typedQuery, rule_backed: true, rule_id: ruleId });
+        allNext.push({ query, rule_backed: true, rule_id: ruleId });
       } else {
-        const link: QueryLink = { ...current, query: typedQuery };
+        const link: QueryLink = { ...current, query };
         toUpdate.push(link);
-        allNext.push({ query: typedQuery, rule_backed: true, rule_id: current.rule_id });
+        allNext.push({ query, rule_backed: true, rule_id: current.rule_id });
       }
     }
 
@@ -346,17 +336,14 @@ export class QueryRuleOrchestrator {
     const eligible: QueryLink[] = [];
     const skipped: QueryLink[] = [];
     for (const link of candidates) {
-      const target = canQueryBeRuleBacked({ type: link.query.type, esql: link.query.esql })
-        ? eligible
-        : skipped;
+      const target = canQueryBeRuleBacked(link.query.esql.query) ? eligible : skipped;
       target.push(link);
     }
 
-    const skippedStats = skipped.filter((link) => link.query.type === QUERY_TYPE_STATS).length;
-    const skippedIneligible = skipped.length - skippedStats;
-    if (skipped.length > 0) {
+    const skippedIneligible = skipped.length;
+    if (skippedIneligible > 0) {
       this.logger.info(
-        `Skipping ${skipped.length} ineligible queries from promotion for source "${sourceId}" (${skippedStats} STATS, ${skippedIneligible} MATCH that is not filter-only).`
+        `Skipping ${skippedIneligible} queries that are not filter-only from promotion for source "${sourceId}".`
       );
     }
 
@@ -367,7 +354,7 @@ export class QueryRuleOrchestrator {
     }));
 
     if (toPromote.length === 0) {
-      return { promoted: 0, skipped_stats: skippedStats, skipped_ineligible: skippedIneligible };
+      return { promoted: 0, skipped_ineligible: skippedIneligible };
     }
 
     let createdIds: string[] = [];
@@ -438,7 +425,6 @@ export class QueryRuleOrchestrator {
 
     return {
       promoted: toPromote.length,
-      skipped_stats: skippedStats,
       skipped_ineligible: skippedIneligible,
     };
   }
@@ -503,7 +489,6 @@ export class QueryRuleOrchestrator {
     return results.reduce<PromoteQueriesResult>(
       (totals, result) => ({
         promoted: totals.promoted + result.promoted,
-        skipped_stats: totals.skipped_stats + result.skipped_stats,
         skipped_ineligible: totals.skipped_ineligible + result.skipped_ineligible,
       }),
       { ...EMPTY_PROMOTE_RESULT }
@@ -537,6 +522,10 @@ export class QueryRuleOrchestrator {
     return this.rulesManagementClient.findSourceIdsWithOwnedRules();
   }
 
+  findSourceIdsWithRulesInState(sourceIds: readonly string[], enabled: boolean): Promise<string[]> {
+    return this.rulesManagementClient.findSourceIdsWithRulesInState(sourceIds, enabled);
+  }
+
   findOwnedRuleIds(sourceId: string): Promise<string[]> {
     return this.rulesManagementClient.findOwnedRuleIds(sourceId);
   }
@@ -558,9 +547,24 @@ export class QueryRuleOrchestrator {
       this.rulesManagementClient.findOwnedRuleIds(sourceId),
     ]);
 
+    const unparseableIds = links
+      .filter((link) => !parses(link.query.esql.query))
+      .map((link) => link.query.id);
+    if (unparseableIds.length > 0) {
+      this.logger.warn(
+        `Source "${sourceId}" has queries the ES|QL parser rejects, left untouched: ${JSON.stringify(
+          unparseableIds
+        )}`
+      );
+    }
+
     const liveSlugs = new Set(hits.map((f) => f.id));
     const candidateIds = links
       .filter((link) => {
+        const esql = link.query.esql.query;
+        // Rule-backed and durable ones go too. Unparseable ones stay: the bundled parser can lag
+        // behind the Elasticsearch grammar.
+        if (parses(esql) && !isFilterOnlyQuery(esql)) return true;
         if (!isExpirable(link)) return false;
         if (isExpired(link.expires_at)) return true;
         return link.query.features?.some(({ id }) => !liveSlugs.has(id));

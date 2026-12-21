@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { i18n } from '@kbn/i18n';
 import { lazySchema, z } from '@kbn/zod/v4';
 import { convertLegacyFieldsToJsonSchema } from './lib/field_conversion';
 import { BaseEventSchema } from './schema/common/base_event';
@@ -14,11 +15,11 @@ import { JsonModelSchema } from './schema/common/json_model_schema';
 import { isSchemaValuedAdditionalProperties } from './schema/common/json_model_shape_schema';
 import { TriggerSchema } from './schema/triggers';
 import { AlertEventSchema } from './schema/triggers/alert_trigger_schema';
+import { validateFormTriggers } from './schema/triggers/form_trigger_schema';
 import {
   isManualTrigger,
   LegacyWorkflowInputSchema,
 } from './schema/triggers/manual_trigger_schema';
-import { validatePageTriggers } from './schema/triggers/page_trigger_schema';
 import {
   CONNECTOR_ID_MAX_LENGTH,
   IF_CONDITION_MAX_LENGTH,
@@ -87,6 +88,31 @@ const IfConditionSchema = z
   .describe(
     'KQL condition that controls whether this step runs, e.g. "steps.prev.output.status : \'success\'"'
   );
+
+export const BaseSerializedErrorSchema = lazySchema(() =>
+  z.object({
+    type: z.string(),
+    message: z.string(),
+    details: z.record(z.string(), z.unknown()).optional(),
+    /** `false` when retrying cannot succeed, so `on-failure.retry` without a `condition` skips it. */
+    retryable: z.boolean().optional(),
+  })
+);
+export type SerializedError = z.infer<typeof BaseSerializedErrorSchema>;
+
+export const StepMockSchema = lazySchema(() =>
+  z
+    .union([
+      z.strictObject({
+        output: z.unknown(),
+      }),
+      z.strictObject({
+        error: BaseSerializedErrorSchema,
+      }),
+    ])
+    .describe('Mocked step output or error used only when running the workflow in debug mode.')
+);
+export type StepMock = z.infer<typeof StepMockSchema>;
 
 // Base step schema, with recursive steps property
 export const BaseStepSchema = z.object({
@@ -188,15 +214,29 @@ export const LiquidSettingsSchema = z.object({
 });
 export type LiquidSettings = z.infer<typeof LiquidSettingsSchema>;
 
-export const WorkflowSettingsSchema = z.object({
-  run_as: z.string().min(1).max(1024).optional(),
-  'on-failure': WorkflowOnFailureSchema.optional(),
-  timezone: z.string().optional(), // Should follow IANA TZ format
-  timeout: DurationSchema.optional(), // e.g., '5s', '1m', '2h'
-  concurrency: ConcurrencySettingsSchema.optional(),
-  'max-step-size': ByteSizeSchema.optional(), // e.g., '10mb', '15MB', '1gb'
-  liquid: LiquidSettingsSchema.optional(),
-});
+export const DEPRECATED_SETTINGS_TIMEZONE_MESSAGE =
+  'The "settings.timezone" setting is deprecated and has no effect. Please remove this setting. To schedule in a timezone, set `tzid` on the scheduled trigger\'s `rrule` (for example `tzid: Europe/Rome`). To format a date in a timezone, pass it to the `date` filter: `{{ "now" | date: "%Y-%m-%d %H:%M", "Europe/Rome" }}`.';
+
+/** Keys of the workflow `settings` that still validate but have no effect. */
+export const DEPRECATED_WORKFLOW_SETTINGS_KEYS: ReadonlySet<string> = new Set(['timezone']);
+
+const SETTINGS_TIMEZONE_SCHEMA_DESCRIPTION =
+  'Deprecated and has no effect. Set `tzid` on the scheduled trigger `rrule`, or pass a timezone to the Liquid `date` filter (`{{ "now" | date: "%H:%M", "Europe/Rome" }}`).';
+
+export const WorkflowSettingsSchema = lazySchema(() =>
+  z.object({
+    run_as: z.string().min(1).max(1024).optional(),
+    'on-failure': WorkflowOnFailureSchema.optional(),
+    timezone: z
+      .string()
+      .meta({ deprecated: true, description: SETTINGS_TIMEZONE_SCHEMA_DESCRIPTION })
+      .optional(),
+    timeout: DurationSchema.optional(), // e.g., '5s', '1m', '2h'
+    concurrency: ConcurrencySettingsSchema.optional(),
+    'max-step-size': ByteSizeSchema.optional(), // e.g., '10mb', '15MB', '1gb'
+    liquid: LiquidSettingsSchema.optional(),
+  })
+);
 export type WorkflowSettings = z.infer<typeof WorkflowSettingsSchema>;
 
 export function getWorkflowSettingsSchema(stepSchema: z.ZodType, loose: boolean = false) {
@@ -260,15 +300,27 @@ export const MaxStepSizePropSchema = z.object({
 });
 export type MaxStepSizeProp = z.infer<typeof MaxStepSizePropSchema>;
 
-export const MaxIterationsObjectSchema = z.object({
-  limit: z.number().int().positive(),
-  'on-limit': z.enum(['continue', 'fail']),
-});
+export const MaxIterationsObjectSchema = lazySchema(() =>
+  z
+    .object({
+      limit: z.number().int().positive(),
+      'on-limit': z.enum(['continue', 'fail']),
+    })
+    .meta({
+      workflowForm: {
+        label: i18n.translate('workflows.spec.maxIterations.limitAndBehaviorLabel', {
+          defaultMessage: 'Limit + behavior',
+        }),
+      },
+    })
+);
 
-export const MaxIterationsSchema = z.union([
-  z.number().int().positive(),
-  MaxIterationsObjectSchema,
-]);
+// The engine reads loop caps exactly as typed, so the form must not offer references for them.
+export const MaxIterationsSchema = lazySchema(() =>
+  z
+    .union([z.number().int().positive(), MaxIterationsObjectSchema])
+    .meta({ workflowForm: { templatable: false } })
+);
 export type MaxIterations = z.infer<typeof MaxIterationsSchema>;
 
 export const DEFAULT_LOOP_MAX_ITERATIONS = 2000;
@@ -296,13 +348,16 @@ export const StepWithOnFailureSchema = z.object({
   'on-failure': WorkflowOnFailureSchema.optional(),
 });
 
-export const BaseConnectorStepSchema = BaseStepSchema.extend({
-  type: z.string().min(1),
-  with: z.record(z.string(), z.any()).optional(),
-})
-  .merge(StepWithForEachSchema)
-  .merge(DynamicTimeoutPropSchema)
-  .merge(StepWithOnFailureSchema);
+export const BaseConnectorStepSchema = lazySchema(() =>
+  BaseStepSchema.extend({
+    type: z.string().min(1),
+    with: z.record(z.string(), z.any()).optional(),
+    mock: StepMockSchema.optional(),
+  })
+    .merge(StepWithForEachSchema)
+    .merge(DynamicTimeoutPropSchema)
+    .merge(StepWithOnFailureSchema)
+);
 export type ConnectorStep = z.infer<typeof BaseConnectorStepSchema>;
 
 export const BuiltInStepProperties = [
@@ -310,6 +365,7 @@ export const BuiltInStepProperties = [
   'type',
   'with',
   'if',
+  'mock',
   'foreach',
   'timeout',
   'max-step-size',
@@ -631,15 +687,27 @@ export const WaitForApprovalStepSchema = BaseStepSchema.extend({
   .merge(StepWithOnFailureSchema);
 export type WaitForApprovalStep = z.infer<typeof WaitForApprovalStepSchema>;
 
-export const DataSetStepInputSchema = z
-  .record(z.string(), z.unknown())
-  .describe(
-    'Key-value pairs where keys are variable names and values are the data to store. Values support Liquid expressions. Access via {{ variables.key_name }}'
-  );
-export const DataSetStepSchema = BaseStepSchema.extend({
-  type: z.literal('data.set').describe('Set variables in the workflow context'),
-  with: DataSetStepInputSchema,
-});
+export const DataSetStepInputSchema = lazySchema(() =>
+  z
+    .record(z.string(), z.unknown())
+    .describe(
+      'Key-value pairs where keys are variable names and values are the data to store. Values support Liquid expressions. Access via {{ variables.key_name }}'
+    )
+    .meta({
+      workflowForm: {
+        label: i18n.translate('workflows.spec.dataSet.variablesLabel', {
+          defaultMessage: 'Variables',
+        }),
+      },
+    })
+);
+export const DataSetStepSchema = lazySchema(() =>
+  BaseStepSchema.extend({
+    type: z.literal('data.set').describe('Set variables in the workflow context'),
+    with: DataSetStepInputSchema,
+    mock: StepMockSchema.optional(),
+  })
+);
 export type DataSetStep = z.infer<typeof DataSetStepSchema>;
 
 // Fetcher configuration for HTTP request customization (shared across formats)
@@ -713,13 +781,16 @@ export const ElasticsearchStepInputSchema = z.union([
     .and(z.record(z.string(), z.any())), // Allow additional properties for flexibility
 ]);
 // Generic Elasticsearch step schema for backend validation
-export const ElasticsearchStepSchema = BaseStepSchema.extend({
-  type: z.string().refine((val) => val.startsWith('elasticsearch.'), {
-    message: 'Elasticsearch step type must start with "elasticsearch."',
-  }),
-  with: ElasticsearchStepInputSchema,
-  timeout: DynamicTimeoutSchema.optional(),
-});
+export const ElasticsearchStepSchema = lazySchema(() =>
+  BaseStepSchema.extend({
+    type: z.string().refine((val) => val.startsWith('elasticsearch.'), {
+      message: 'Elasticsearch step type must start with "elasticsearch."',
+    }),
+    with: ElasticsearchStepInputSchema,
+    timeout: DynamicTimeoutSchema.optional(),
+    mock: StepMockSchema.optional(),
+  })
+);
 export type ElasticsearchStep = z.infer<typeof ElasticsearchStepSchema>;
 
 // Kibana step meta options that control routing and debugging (not forwarded as HTTP params)
@@ -783,13 +854,16 @@ export const KibanaStepInputSchema = z.union([
     })
     .and(z.record(z.string(), z.any())), // Allow additional properties for flexibility
 ]);
-export const KibanaStepSchema = BaseStepSchema.extend({
-  type: z.string().refine((val) => val.startsWith('kibana.'), {
-    message: 'Kibana step type must start with "kibana."',
-  }),
-  with: KibanaStepInputSchema,
-  timeout: DynamicTimeoutSchema.optional(),
-});
+export const KibanaStepSchema = lazySchema(() =>
+  BaseStepSchema.extend({
+    type: z.string().refine((val) => val.startsWith('kibana.'), {
+      message: 'Kibana step type must start with "kibana."',
+    }),
+    with: KibanaStepInputSchema,
+    timeout: DynamicTimeoutSchema.optional(),
+    mock: StepMockSchema.optional(),
+  })
+);
 export type KibanaStep = z.infer<typeof KibanaStepSchema>;
 
 export const ForEachStepConfigSchema = z.object({
@@ -1389,6 +1463,7 @@ export const WorkflowAwaitExecutionsStepSchema = lazySchema(() =>
   BaseStepSchema.extend({
     type: z.literal('workflow.awaitExecutions'),
     with: WorkflowAwaitExecutionsStepInputSchema,
+    mock: StepMockSchema.optional(),
     ...TimeoutPropSchema.shape,
   }).merge(StepWithOnFailureSchema)
 );
@@ -1563,7 +1638,7 @@ function normalizeFieldsToJsonSchema(value: unknown): z.infer<typeof JsonModelSc
 
 export const WorkflowSchema = lazySchema(() =>
   WorkflowSchemaBase.extend({
-    triggers: z.array(TriggerSchema).min(1).superRefine(validatePageTriggers),
+    triggers: z.array(TriggerSchema).min(1).superRefine(validateFormTriggers),
   }).transform((data) => {
     const normalizedOutputs = normalizeFieldsToJsonSchema(data.outputs);
 
@@ -1675,15 +1750,50 @@ export const WorkflowStepTokenUsageSchema = WorkflowTokenUsageSchema.extend({
     .describe('Id of the LLM connector the step resolved to, when reported by the model.'),
 });
 
-export const WorkflowEffectiveIdentitySchema = z.object({
-  type: z.literal('service_account'),
-  id: z.string().max(1024),
-  inheritedFrom: z
-    .object({
-      workloadId: z.string().max(1024),
-    })
-    .optional(),
-});
+export const WorkflowServiceAccountIdentitySchema = lazySchema(() =>
+  z.object({
+    type: z.literal('service_account'),
+    id: z.string().max(1024),
+    inheritedFrom: z
+      .object({
+        workloadId: z.string().max(1024),
+      })
+      .optional(),
+  })
+);
+export type WorkflowServiceAccountIdentity = z.infer<typeof WorkflowServiceAccountIdentitySchema>;
+
+/**
+ * A user the run executes as. `mode` tells an Owner run from an Initiator run when the owner
+ * starts their own workflow. `activationId` is the Owner activation the run started under, so its
+ * leftovers can be matched to it.
+ */
+export const WorkflowUserIdentitySchema = lazySchema(() =>
+  z.object({
+    type: z.literal('user'),
+    mode: z.enum(['owner', 'initiator']),
+    username: z.string().max(1024),
+    realm: z.string().max(1024),
+    profileUid: z.string().max(1024).optional(),
+    activationId: z.string().max(1024).optional(),
+  })
+);
+export type WorkflowUserIdentity = z.infer<typeof WorkflowUserIdentitySchema>;
+
+/**
+ * The identity an execution runs as. Absent when the workflow has no `settings.run_as`, which
+ * runs as whoever started it.
+ */
+export const WorkflowEffectiveIdentitySchema = lazySchema(() =>
+  z.discriminatedUnion('type', [WorkflowServiceAccountIdentitySchema, WorkflowUserIdentitySchema])
+);
+export type WorkflowEffectiveIdentity = z.infer<typeof WorkflowEffectiveIdentitySchema>;
+
+/** The service account identity of an execution, or `undefined` when it runs as a user. */
+export const asServiceAccountIdentity = (
+  identity: WorkflowEffectiveIdentity | undefined
+): WorkflowServiceAccountIdentity | undefined =>
+  identity?.type === 'service_account' ? identity : undefined;
 
 export const WorkflowExecutionContextSchema = z.object({
   id: z.string(),
@@ -1773,8 +1883,8 @@ export const WorkflowContextSchema = lazySchema(() =>
      * event.input values at execution time.
      */
     inputs: z.record(z.string(), z.unknown()).optional(),
-    /** A page run's submitted values (`triggers[type=page].inputs`). Untrusted, so apart from `inputs`. */
-    page: z.object({ inputs: z.record(z.string(), z.unknown()).optional() }).optional(),
+    /** A form run's submitted values (`triggers[type=form].inputs`). Untrusted, so apart from `inputs`. */
+    form: z.object({ inputs: z.record(z.string(), z.unknown()).optional() }).optional(),
     event: AlertEventSchema.optional(),
     execution: WorkflowExecutionContextSchema,
     workflow: WorkflowDataContextSchema,
@@ -1804,9 +1914,9 @@ export const WorkflowContextSchema = lazySchema(() =>
 );
 export type WorkflowContext = z.infer<typeof WorkflowContextSchema>;
 
-// `page` exists only for a workflow with a page trigger, so the dynamic schema adds it back then.
+// `form` exists only for a workflow with a form trigger, so the dynamic schema adds it back then.
 export const DynamicWorkflowContextSchema = lazySchema(() =>
-  WorkflowContextSchema.omit({ page: true }).extend({
+  WorkflowContextSchema.omit({ form: true }).extend({
     // overriding record with object to avoid type mismatch when
     // extending with actual inputs, outputs and consts of different types
     inputs: z.object({}),
@@ -1833,17 +1943,6 @@ export const ForEachContextSchema = z.object({
   total: z.number().int(),
 });
 export type ForEachContext = z.infer<typeof ForEachContextSchema>;
-
-export const BaseSerializedErrorSchema = lazySchema(() =>
-  z.object({
-    type: z.string(),
-    message: z.string(),
-    details: z.record(z.string(), z.unknown()).optional(),
-    /** `false` when retrying cannot succeed, so `on-failure.retry` without a `condition` skips it. */
-    retryable: z.boolean().optional(),
-  })
-);
-export type SerializedError = z.infer<typeof BaseSerializedErrorSchema>;
 
 export const WhileContextSchema = z.object({
   iteration: z.number().int(),

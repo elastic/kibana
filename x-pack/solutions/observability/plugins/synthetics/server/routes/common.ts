@@ -21,6 +21,7 @@ import {
 } from '../../common/constants/monitor_management';
 import { getAllLocations } from '../synthetics_service/get_all_locations';
 import {
+  ConfigKey,
   ScheduleUnit,
   type PrivateLocation,
   type ServiceLocation,
@@ -271,20 +272,31 @@ export const parseArrayFilters = (
   return { filtersStr, locationIds: locations };
 };
 
+/** Builds a quoted KQL equality filter for `project_id`, escaping `\` and `"`. */
+export const getProjectIdKqlFilter = (
+  projectId: string,
+  attributes: string = syntheticsMonitorAttributes
+): string => `${attributes}.${ConfigKey.PROJECT_ID}:"${escapeQuotes(projectId)}"`;
+
 export const getSavedObjectKqlFilter = ({
   field,
   values,
   operator = 'OR',
   searchAtRoot = false,
   attributes = syntheticsMonitorAttributes,
+  treatAllAsWildcard = true,
 }: {
   field: string;
   values?: string | string[];
   operator?: string;
   searchAtRoot?: boolean;
   attributes?: string;
+  treatAllAsWildcard?: boolean;
 }) => {
-  if (values === 'All' || (Array.isArray(values) && values?.includes('All'))) {
+  if (
+    treatAllAsWildcard &&
+    (values === 'All' || (Array.isArray(values) && values?.includes('All')))
+  ) {
     return undefined;
   }
 

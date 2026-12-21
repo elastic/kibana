@@ -5,11 +5,18 @@
  * 2.0.
  */
 
+import { LOCAL_INDICES, resolveIndices } from '../../../../common/indices';
 import { ENVIRONMENT_NOT_DEFINED_VALUE } from '@kbn/apm-types';
 import { getHistogramInterval } from '../../../lib/helpers/time_series';
 import { MAX_APPLICATIONS_PER_SOURCE, MAX_ENVIRONMENTS_PER_APPLICATION } from '../constants';
-import { sessionOverlapFilters } from '../../sessions/list_sessions';
-import { sessionsSearch, sessionsVitalsSearch } from './sessions_search_requests';
+import { sessionOverlapFilters } from '../../../lib/helpers/session_overlap';
+import { webExperienceAggregation } from '../../../lib/helpers/experience_rating';
+import {
+  savedExperienceAggregationKey,
+  savedExperienceSearch,
+  sessionsSearch,
+  sessionsVitalsSearch,
+} from './sessions_search_requests';
 
 const START = Date.parse('2021-01-18T12:00:00.000Z');
 const END = Date.parse('2021-01-18T13:00:00.000Z');
@@ -30,17 +37,30 @@ const aggregationsOf = (environment?: string) =>
     start: START,
     end: END,
     environment,
+    indices: LOCAL_INDICES,
     histogram: { interval: INTERVAL, timeZone: TIME_ZONE },
   }).aggs as unknown as Record<string, Aggregation>;
 
 const inEnvironment = (environment?: string) => aggregationsOf(environment).inEnvironment;
 
 describe('sessionsSearch', () => {
+  it('reads the summaries of the remote clusters of the settings too', () => {
+    expect(
+      sessionsSearch({
+        start: START,
+        end: END,
+        indices: resolveIndices(['*']),
+        histogram: { interval: INTERVAL, timeZone: TIME_ZONE },
+      }).index
+    ).toBe('digital-experience-sessions-browser-*,*:digital-experience-sessions-browser-*');
+  });
+
   it('reads the sessions index without hits, failing rather than returning partial results', () => {
     expect(
       sessionsSearch({
         start: START,
         end: END,
+        indices: LOCAL_INDICES,
         histogram: { interval: INTERVAL, timeZone: TIME_ZONE },
       })
     ).toMatchObject({
@@ -59,6 +79,7 @@ describe('sessionsSearch', () => {
       sessionsSearch({
         start: START,
         end: END,
+        indices: LOCAL_INDICES,
         histogram: { interval: INTERVAL, timeZone: TIME_ZONE },
       }).query
     ).toEqual({
@@ -86,6 +107,15 @@ describe('sessionsSearch', () => {
       failedHttpRequests: { sum: { field: 'http_failed_request_count' } },
       lastSeen: { max: { field: 'end_time' } },
     });
+  });
+
+  it('buckets each application at the default T only', () => {
+    const { aggs } = inEnvironment();
+
+    expect(aggs.applications.aggs.experience).toEqual(webExperienceAggregation(3000));
+    expect(Object.keys(aggs).filter((name) => name.toLowerCase().includes('experience'))).toEqual(
+      []
+    );
   });
 
   it('counts the sessions of each application that started in the time range', () => {
@@ -175,7 +205,7 @@ describe('sessionsVitalsSearch', () => {
   const range = { start: new Date(START).toISOString(), end: new Date(END).toISOString() };
 
   it('reads the same sessions as the metrics, failing rather than returning partial results', () => {
-    expect(sessionsVitalsSearch({ start: START, end: END })).toMatchObject({
+    expect(sessionsVitalsSearch({ start: START, end: END, indices: LOCAL_INDICES })).toMatchObject({
       index: 'digital-experience-sessions-browser-*',
       size: 0,
       track_total_hits: false,
@@ -187,7 +217,12 @@ describe('sessionsVitalsSearch', () => {
 
   it('narrows the sessions to the selected environment', () => {
     expect(
-      sessionsVitalsSearch({ start: START, end: END, environment: 'production' }).query
+      sessionsVitalsSearch({
+        start: START,
+        end: END,
+        environment: 'production',
+        indices: LOCAL_INDICES,
+      }).query
     ).toEqual({
       bool: {
         filter: [
@@ -199,8 +234,11 @@ describe('sessionsVitalsSearch', () => {
   });
 
   it('takes the p75 of the sessions p75 of each vital, for the applications the metrics list', () => {
-    const { applications } = sessionsVitalsSearch({ start: START, end: END })
-      .aggs as unknown as Record<string, Aggregation>;
+    const { applications } = sessionsVitalsSearch({
+      start: START,
+      end: END,
+      indices: LOCAL_INDICES,
+    }).aggs as unknown as Record<string, Aggregation>;
 
     expect(applications.terms).toEqual(inEnvironment().aggs.applications.terms);
     expect(applications.aggs).toEqual({
@@ -210,6 +248,46 @@ describe('sessionsVitalsSearch', () => {
       cls: { percentiles: { field: 'web_vitals.cls', percents: [75], keyed: false } },
       fcp: { percentiles: { field: 'web_vitals.fcp', percents: [75], keyed: false } },
       ttfb: { percentiles: { field: 'web_vitals.ttfb', percents: [75], keyed: false } },
+    });
+  });
+});
+
+describe('savedExperienceSearch', () => {
+  const search = savedExperienceSearch(
+    { start: START, end: END, environment: 'production', indices: LOCAL_INDICES },
+    new Map([
+      ['shop-web', 2000],
+      ['docs', 2000],
+      ['blog', 5000],
+    ])
+  );
+
+  it('reads only the applications with a saved threshold, in the environment', () => {
+    expect(search).toMatchObject({
+      index: LOCAL_INDICES.browserSessions,
+      size: 0,
+      allow_partial_search_results: false,
+      query: {
+        bool: {
+          filter: expect.arrayContaining([
+            { terms: { 'service.name': ['shop-web', 'docs', 'blog'] } },
+          ]),
+        },
+      },
+    });
+    expect(JSON.stringify(search.query)).toContain('production');
+  });
+
+  it('buckets each application at its own T, grouped by threshold', () => {
+    expect(search.aggs).toEqual({
+      [savedExperienceAggregationKey(2000)]: {
+        terms: { field: 'service.name', include: ['shop-web', 'docs'], size: 2 },
+        aggs: { experience: webExperienceAggregation(2000) },
+      },
+      [savedExperienceAggregationKey(5000)]: {
+        terms: { field: 'service.name', include: ['blog'], size: 1 },
+        aggs: { experience: webExperienceAggregation(5000) },
+      },
     });
   });
 });

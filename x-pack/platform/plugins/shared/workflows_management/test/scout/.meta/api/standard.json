@@ -1,5 +1,5 @@
 {
-  "sha1": "372a2cb5773767988947659f5e0d927914c9c044",
+  "sha1": "78a5ce70dd24752067ff07b7ea92e81dc557d906",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -318,6 +318,19 @@
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/concurrency_admission_race.spec.ts",
         "line": 366,
         "column": 25
+      }
+    },
+    {
+      "id": "c7f9b4ee47db80d-7db776661f0be77",
+      "title": "data.set accumulation performance accumulates every iteration within the duration budget",
+      "expectedStatus": "passed",
+      "tags": [
+        "@perf"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/data_set_accumulation_perf.spec.ts",
+        "line": 77,
+        "column": 28
       }
     },
     {
@@ -706,8 +719,8 @@
       }
     },
     {
-      "id": "139b76514d3069c-e0a4458f1e424fb",
-      "title": "Workflow composition sync: waits for child workflow and completes with correct step count",
+      "id": "139b76514d3069c-75d6ec6b18279cc",
+      "title": "Workflow composition sync: waits for the child and returns its last step output",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -741,8 +754,48 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/workflow_composition.spec.ts",
-        "line": 290,
-        "column": 12
+        "line": 304,
+        "column": 28
+      }
+    },
+    {
+      "id": "2fc1385445bea4f-5a31998130be840",
+      "title": "Workflow debugger (mocks and breakpoints) executes mocked step outputs and errors with Liquid templating and on-failure fallback when debug is enabled",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/workflow_debugger.spec.ts",
+        "line": 83,
+        "column": 66
+      }
+    },
+    {
+      "id": "2fc1385445bea4f-39339cf870e5e63",
+      "title": "Workflow debugger (mocks and breakpoints) pauses before a breakpointed step and resumes it with edited input",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/workflow_debugger.spec.ts",
+        "line": 121,
+        "column": 11
       }
     },
     {
@@ -1029,7 +1082,7 @@
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_management/access_control.spec.ts",
         "line": 726,
-        "column": 17
+        "column": 11
       }
     },
     {
@@ -1126,7 +1179,7 @@
     {
       "id": "7c045c5a8cfda4d-8909064156ddf1c",
       "title": "Workflow administrator recovery Workflows All cannot read or change another owner's private access",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -1139,14 +1192,14 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_management/admin_access_control.spec.ts",
-        "line": 115,
-        "column": 90
+        "line": 116,
+        "column": 57
       }
     },
     {
       "id": "7c045c5a8cfda4d-5f3500d67fe4760",
       "title": "Workflow administrator recovery a wildcard admin role can manage access",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -1159,14 +1212,14 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_management/admin_access_control.spec.ts",
-        "line": 127,
-        "column": 67
+        "line": 128,
+        "column": 53
       }
     },
     {
       "id": "7c045c5a8cfda4d-fe558398b876389",
       "title": "Workflow administrator recovery an administrator API key does not get an override",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -1180,13 +1233,13 @@
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_management/admin_access_control.spec.ts",
         "line": 149,
-        "column": 7
+        "column": 50
       }
     },
     {
       "id": "7c045c5a8cfda4d-28c6d0bce8b85b7",
       "title": "Workflow administrator recovery a Workflows API key does not get an override",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -1199,14 +1252,14 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_management/admin_access_control.spec.ts",
-        "line": 155,
-        "column": 38
+        "line": 156,
+        "column": 23
       }
     },
     {
       "id": "7c045c5a8cfda4d-2f4bd81f41a99a9",
       "title": "Workflow administrator recovery an administrator can recover an offboarded owner without an execution grant",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -1219,14 +1272,14 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_management/admin_access_control.spec.ts",
-        "line": 161,
-        "column": 51
+        "line": 162,
+        "column": 38
       }
     },
     {
       "id": "7c045c5a8cfda4d-f3b3e0f2389b79a",
       "title": "Workflow administrator recovery an administrator cannot test a saved workflow without an ACL grant",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -1240,13 +1293,13 @@
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_management/admin_access_control.spec.ts",
         "line": 177,
-        "column": 18
+        "column": 7
       }
     },
     {
       "id": "7c045c5a8cfda4d-9cc8182edc139a7",
       "title": "Workflow administrator recovery an administrator cannot test a draft without an ACL grant",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -1260,13 +1313,13 @@
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_management/admin_access_control.spec.ts",
         "line": 185,
-        "column": 25
+        "column": 30
       }
     },
     {
       "id": "7c045c5a8cfda4d-5d0bfab88ee69be",
       "title": "Workflow administrator recovery an administrator cannot test a step without an ACL grant",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -1279,14 +1332,14 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_management/admin_access_control.spec.ts",
-        "line": 195,
-        "column": 5
+        "line": 193,
+        "column": 4
       }
     },
     {
       "id": "7c045c5a8cfda4d-2b742810edc7f43",
       "title": "Workflow administrator recovery an administrator can hard-delete a private workflow without an ACL grant",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -1299,14 +1352,14 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_management/admin_access_control.spec.ts",
-        "line": 207,
-        "column": 68
+        "line": 208,
+        "column": 23
       }
     },
     {
       "id": "7c045c5a8cfda4d-9ae5265b9dc09fa",
       "title": "Workflow administrator recovery an administrator needs an Editor grant to change the workflow",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -1319,14 +1372,14 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_management/admin_access_control.spec.ts",
-        "line": 217,
-        "column": 11
+        "line": 216,
+        "column": 5
       }
     },
     {
       "id": "7c045c5a8cfda4d-c38f99a8e4afccd",
       "title": "Workflow administrator recovery an administrator can grant and revoke execution access without changing the owner",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -1340,13 +1393,13 @@
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_management/admin_access_control.spec.ts",
         "line": 257,
-        "column": 14
+        "column": 11
       }
     },
     {
       "id": "7c045c5a8cfda4d-7c361f8834980a4",
       "title": "Workflow administrator recovery an administrator can restore public access without changing the owner",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -1360,7 +1413,7 @@
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_management/admin_access_control.spec.ts",
         "line": 320,
-        "column": 27
+        "column": 10
       }
     },
     {

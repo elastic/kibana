@@ -16,25 +16,31 @@ import {
   mobilePlatformRt,
 } from './utils/application_source';
 import { MAX_CRASH_FINGERPRINT_LENGTH } from '../common/mobile/crash_fingerprint';
+import { MAX_SCHEDULE_ID_LENGTH } from '../common/types/scheduled_reports';
+import { decodeTabFacets, type FilterTab } from '../common/tab_facets';
+import { mobileFiltersParam } from '../common/mobile/mobile_filters';
+import { filtersParamRt } from './utils/filters_param_rt';
 import { overviewQueryProps } from './utils/overview_filters_query';
+import { sessionDetailFocusRt } from './utils/session_detail_focus';
 import { boundedParamRt, sessionsListQueryRt } from './utils/sessions_list_query';
-import {
-  MAX_ENVIRONMENT_LENGTH,
-  MAX_OS_NAME_LENGTH,
-  MAX_RELEASE_LENGTH,
-} from '../common/filter_lengths';
+import { MAX_ENVIRONMENT_LENGTH } from '../common/filter_lengths';
+
+const tabFacetsParam = (tab: FilterTab) =>
+  t.refinement(t.string, (value) => decodeTabFacets(tab, value) !== undefined);
 
 export interface DigitalExperienceRouteElements {
   layout: ReactElement;
   applicationOutlet: ReactElement;
   sessionDetail: ReactElement;
   frustration: ReactElement;
+  versions: ReactElement;
   sessions: ReactElement;
   errors: ReactElement;
   network: ReactElement;
   reportsScorecard: ReactElement;
   reports: ReactElement;
   crashes: ReactElement;
+  alerts: ReactElement;
   overview: ReactElement;
   applicationsList: ReactElement;
 }
@@ -45,15 +51,20 @@ const emptyElements: DigitalExperienceRouteElements = {
   applicationOutlet: emptyElement,
   sessionDetail: emptyElement,
   frustration: emptyElement,
+  versions: emptyElement,
   sessions: emptyElement,
   errors: emptyElement,
   network: emptyElement,
   reportsScorecard: emptyElement,
   reports: emptyElement,
   crashes: emptyElement,
+  alerts: emptyElement,
   overview: emptyElement,
   applicationsList: emptyElement,
 };
+
+export const SESSIONS_ROUTE = '/{serviceName}/sessions';
+export const SESSION_DETAIL_ROUTE = '/{serviceName}/sessions/{sessionId}';
 
 /**
  * Builds the Digital Experience route tree with caller-supplied page elements.
@@ -90,45 +101,68 @@ export const createDigitalExperienceRoutes = (
             path: t.type({ serviceName: t.string }),
             query: t.intersection([
               t.type({ source: applicationSourceRt }),
-              // The mobile page's OS and release filters, bounded as the KPI route's validation.
               t.partial({
-                osName: boundedParamRt(MAX_OS_NAME_LENGTH),
-                release: boundedParamRt(MAX_RELEASE_LENGTH),
+                // The mobile page's filters, as the mobile routes take them.
+                mobileFilters: filtersParamRt('MobileFiltersParam', mobileFiltersParam),
                 // Its Compare toggle: on when `true`, off when unset, so a reload or Share keeps it.
                 compare: t.literal('true'),
                 // What the Crashes tab groups: freezes, or crashes when unset. Here rather than on
                 // the tab, so the page's Discover link lists what the tab does.
                 crashKind: t.literal('freezes'),
+                // The Crashes tab's KQL query, apart from the Overview's: other fields.
+                crashesKuery: overviewQueryProps.kuery,
+                // The Network tab's KQL query, apart from the Overview's: the request spans' fields.
+                networkKuery: overviewQueryProps.kuery,
               }),
             ]),
           }),
           // Links without a source open the Classic Overview.
           defaults: { query: { source: DEFAULT_APPLICATION_SOURCE } },
           children: {
-            '/{serviceName}/sessions/{sessionId}': {
+            [SESSION_DETAIL_ROUTE]: {
               element: elements.sessionDetail,
               // The list's state too, so the Sessions breadcrumb leads back to the same list.
-              params: t.type({ path: t.type({ sessionId: t.string }), query: sessionsListQueryRt }),
+              params: t.type({
+                path: t.type({ sessionId: t.string }),
+                query: t.intersection([
+                  sessionsListQueryRt,
+                  t.partial({ focus: sessionDetailFocusRt }),
+                ]),
+              }),
             },
             '/{serviceName}/frustration': {
               element: elements.frustration,
             },
-            '/{serviceName}/sessions': {
+            '/{serviceName}/versions': {
+              element: elements.versions,
+            },
+            [SESSIONS_ROUTE]: {
               element: elements.sessions,
               // Kept in the URL by `useSessionsListQuery`, so a link or reload shows the same list.
               params: t.type({ query: sessionsListQueryRt }),
             },
             '/{serviceName}/errors': {
               element: elements.errors,
+              params: t.type({
+                query: t.partial({
+                  errorGroup: boundedParamRt(64),
+                  errorFacets: tabFacetsParam('errors'),
+                }),
+              }),
             },
             '/{serviceName}/network': {
               element: elements.network,
+              params: t.type({ query: t.partial({ networkFacets: tabFacetsParam('network') }) }),
             },
             '/{serviceName}/reports/scorecard': {
               element: elements.reportsScorecard,
             },
             '/{serviceName}/reports': {
               element: elements.reports,
+              // The scheduled report whose flyout is open, so the link of a report opens it.
+              params: t.type({
+                query: t.partial({ schedule: boundedParamRt(MAX_SCHEDULE_ID_LENGTH) }),
+              }),
             },
             '/{serviceName}/crashes': {
               element: elements.crashes,
@@ -136,6 +170,9 @@ export const createDigitalExperienceRoutes = (
               params: t.type({
                 query: t.partial({ crashGroup: boundedParamRt(MAX_CRASH_FINGERPRINT_LENGTH) }),
               }),
+            },
+            '/{serviceName}/alerts': {
+              element: elements.alerts,
             },
             '/{serviceName}': {
               element: elements.overview,

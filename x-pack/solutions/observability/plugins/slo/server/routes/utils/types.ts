@@ -6,7 +6,7 @@
  */
 import type { RulesClientApi } from '@kbn/alerting-plugin/server/types';
 import type {
-  CoreSetup,
+  IBasePath,
   IScopedClusterClient,
   KibanaRequest,
   Logger,
@@ -18,7 +18,7 @@ import type { DefaultRouteHandlerResources } from '@kbn/server-route-repository'
 import type {
   ResourceInstallState,
   SLODefinitionRepository,
-  TransformManager,
+  ITransformManager,
 } from '../../services';
 import type { CompositeSLORepository } from '../../services/composites/composite_slo_repository';
 import type {
@@ -54,9 +54,11 @@ export interface RouteHandlerScopedClients {
   settingsRepository: SLOSettingsRepository;
   globalSettingsRepository: SLOGlobalSettingsRepository;
   templateRepository: SLOTemplateRepository;
-  transformManager: TransformManager;
-  summaryTransformManager: TransformManager;
+  transformManager: ITransformManager;
+  summaryTransformManager: ITransformManager;
   telemetry: SloTelemetryReporter;
+  username: string | undefined;
+  basePath: IBasePath;
 }
 
 export interface SLORoutesDependencies {
@@ -69,7 +71,6 @@ export interface SLORoutesDependencies {
       start: () => Promise<Required<SLOPluginStartDependencies>[key]>;
     };
   };
-  corePlugins: CoreSetup;
   getScopedClients: GetScopedClients;
   getSloClient: (request: KibanaRequest) => Promise<SloClient>;
   resourceInstallState: Pick<ResourceInstallState, 'ensureInstalled'>;

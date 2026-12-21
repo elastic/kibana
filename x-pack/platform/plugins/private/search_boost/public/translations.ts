@@ -8,7 +8,11 @@
 import { i18n } from '@kbn/i18n';
 import type { BoostProfileType } from '../common/types';
 import type { LabeledProfileName } from '../common/profiles';
-import { isLabeledProfileName } from '../common/profiles';
+import {
+  LABELED_PROFILE_NAME,
+  LEGACY_LABELED_PROFILE_NAME,
+  isLabeledProfileName,
+} from '../common/profiles';
 
 export const SEARCH_BOOST_PAGE_DESCRIPTION = i18n.translate('xpack.searchBoost.page.description', {
   defaultMessage:
@@ -124,8 +128,10 @@ interface LabeledProfileMessage {
   description: string;
 }
 
-const LABELED_PROFILE_MESSAGES: Readonly<Record<LabeledProfileName, LabeledProfileMessage>> = {
-  default_indices: {
+const CURRENT_LABELED_PROFILE_MESSAGES: Readonly<
+  Record<(typeof LABELED_PROFILE_NAME)[keyof typeof LABELED_PROFILE_NAME], LabeledProfileMessage>
+> = {
+  _indices_boost_1: {
     label: i18n.translate('xpack.searchBoost.managedProfile.defaultIndices.label', {
       defaultMessage: 'Default',
     }),
@@ -134,7 +140,7 @@ const LABELED_PROFILE_MESSAGES: Readonly<Record<LabeledProfileName, LabeledProfi
         'Consistently low average latency, scaling to high query throughput as load grows.',
     }),
   },
-  data_streams_1d: {
+  _data_streams_boost_1_1d: {
     label: i18n.translate('xpack.searchBoost.managedProfile.last1DayDataStreams.label', {
       defaultMessage: 'Last 1 day',
     }),
@@ -145,7 +151,7 @@ const LABELED_PROFILE_MESSAGES: Readonly<Record<LabeledProfileName, LabeledProfi
       }
     ),
   },
-  data_streams_3d: {
+  _data_streams_boost_1_3d: {
     label: i18n.translate('xpack.searchBoost.managedProfile.last3DaysDataStreams.label', {
       defaultMessage: 'Last 3 days',
     }),
@@ -156,7 +162,7 @@ const LABELED_PROFILE_MESSAGES: Readonly<Record<LabeledProfileName, LabeledProfi
       }
     ),
   },
-  default_data_streams_7d: {
+  _data_streams_boost_1_7d: {
     label: i18n.translate('xpack.searchBoost.managedProfile.last7DaysDataStreams.label', {
       defaultMessage: 'Last 7 days',
     }),
@@ -167,6 +173,20 @@ const LABELED_PROFILE_MESSAGES: Readonly<Record<LabeledProfileName, LabeledProfi
       }
     ),
   },
+};
+
+// TODO: remove together with LEGACY_LABELED_PROFILE_NAME.
+// https://github.com/elastic/kibana/issues/312022
+const LABELED_PROFILE_MESSAGES: Readonly<Record<LabeledProfileName, LabeledProfileMessage>> = {
+  ...CURRENT_LABELED_PROFILE_MESSAGES,
+  [LEGACY_LABELED_PROFILE_NAME.defaultIndices]:
+    CURRENT_LABELED_PROFILE_MESSAGES[LABELED_PROFILE_NAME.defaultIndices],
+  [LEGACY_LABELED_PROFILE_NAME.dataStreams1d]:
+    CURRENT_LABELED_PROFILE_MESSAGES[LABELED_PROFILE_NAME.dataStreams1d],
+  [LEGACY_LABELED_PROFILE_NAME.dataStreams3d]:
+    CURRENT_LABELED_PROFILE_MESSAGES[LABELED_PROFILE_NAME.dataStreams3d],
+  [LEGACY_LABELED_PROFILE_NAME.defaultDataStreams7d]:
+    CURRENT_LABELED_PROFILE_MESSAGES[LABELED_PROFILE_NAME.defaultDataStreams7d],
 };
 
 /** Label and description of a labeled Elastic-managed profile, or `undefined` for any other name. */
@@ -248,6 +268,10 @@ export const NO_ITEMS_FOUND = i18n.translate('xpack.searchBoost.noItemsFound', {
   defaultMessage: 'No items found',
 });
 
+export const EDIT_LABEL = i18n.translate('xpack.searchBoost.actions.edit', {
+  defaultMessage: 'Edit',
+});
+
 export const DUPLICATE_LABEL = i18n.translate('xpack.searchBoost.actions.duplicate', {
   defaultMessage: 'Duplicate',
 });
@@ -299,6 +323,14 @@ export const DEFAULT_RULE_BADGE = i18n.translate('xpack.searchBoost.rules.defaul
   defaultMessage: 'Default',
 });
 
+export const EDIT_RULE_LABEL = i18n.translate('xpack.searchBoost.rules.editRule', {
+  defaultMessage: 'Edit rule',
+});
+
+export const EDIT_PROFILE_LABEL = i18n.translate('xpack.searchBoost.profiles.editProfile', {
+  defaultMessage: 'Edit profile',
+});
+
 export const RULE_COLUMNS = {
   name: i18n.translate('xpack.searchBoost.rules.nameColumn', { defaultMessage: 'Rule name' }),
   targets: i18n.translate('xpack.searchBoost.rules.targetsColumn', { defaultMessage: 'Targets' }),
@@ -338,10 +370,6 @@ export const CREATE_PROFILE_LABEL = i18n.translate('xpack.searchBoost.profiles.c
 
 export const MANAGED_PROFILE_BADGE = i18n.translate('xpack.searchBoost.profiles.managedBadge', {
   defaultMessage: 'Managed',
-});
-
-export const MANAGED_EDIT_REASON = i18n.translate('xpack.searchBoost.profiles.managedEditReason', {
-  defaultMessage: "Elastic manages this profile, so it can't be edited.",
 });
 
 export const USED_BY_DEFAULT_RULE_REASONS: Readonly<Record<BoostProfileType, string>> = {
@@ -856,6 +884,94 @@ export const getDeleteProfileUnconfirmedRulesDescription = (name: string, count:
     values: { name, count },
   });
 
+export const SAVED_TOAST_TEXT = i18n.translate('xpack.searchBoost.save.successToastText', {
+  defaultMessage:
+    'Changes take effect as resources are provisioned, which can take a while for larger projects.',
+});
+
+export const getProfileSavedToast = (name: string): string =>
+  i18n.translate('xpack.searchBoost.saveProfile.successToast', {
+    defaultMessage: 'Saved boost profile "{name}"',
+    values: { name },
+  });
+
+export const getRuleCreatedToast = (name: string): string =>
+  i18n.translate('xpack.searchBoost.createRule.successToast', {
+    defaultMessage: 'Created boost rule "{name}"',
+    values: { name },
+  });
+
+export const getRuleSavedToast = (name: string): string =>
+  i18n.translate('xpack.searchBoost.saveRule.successToast', {
+    defaultMessage: 'Saved boost rule "{name}"',
+    values: { name },
+  });
+
+export const CREATE_PROFILE_ERROR_TOAST = i18n.translate(
+  'xpack.searchBoost.createProfile.errorToast',
+  { defaultMessage: 'Unable to create boost profile' }
+);
+
+export const SAVE_PROFILE_ERROR_TOAST = i18n.translate('xpack.searchBoost.saveProfile.errorToast', {
+  defaultMessage: 'Unable to save boost profile',
+});
+
+export const CREATE_RULE_ERROR_TOAST = i18n.translate('xpack.searchBoost.createRule.errorToast', {
+  defaultMessage: 'Unable to create boost rule',
+});
+
+export const SAVE_RULE_ERROR_TOAST = i18n.translate('xpack.searchBoost.saveRule.errorToast', {
+  defaultMessage: 'Unable to save boost rule',
+});
+
+export const getCreateProfileErrorDescription = (name: string): string =>
+  i18n.translate('xpack.searchBoost.createProfile.errorDescription', {
+    defaultMessage: 'An error prevented the boost profile "{name}" from being created.',
+    values: { name },
+  });
+
+export const getSaveProfileErrorDescription = (name: string): string =>
+  i18n.translate('xpack.searchBoost.saveProfile.errorDescription', {
+    defaultMessage:
+      'An error prevented the changes to the boost profile "{name}" from being saved.',
+    values: { name },
+  });
+
+export const getCreateRuleErrorDescription = (name: string): string =>
+  i18n.translate('xpack.searchBoost.createRule.errorDescription', {
+    defaultMessage: 'An error prevented the boost rule "{name}" from being created.',
+    values: { name },
+  });
+
+export const getSaveRuleErrorDescription = (name: string): string =>
+  i18n.translate('xpack.searchBoost.saveRule.errorDescription', {
+    defaultMessage: 'An error prevented the changes to the boost rule "{name}" from being saved.',
+    values: { name },
+  });
+
+export const PROJECT_DEFAULT_SAVED_TOASTS: Readonly<Record<BoostProfileType, string>> = {
+  indices: i18n.translate('xpack.searchBoost.saveProjectDefault.indicesSuccessToast', {
+    defaultMessage: 'Saved the project default for indices',
+  }),
+  data_streams: i18n.translate('xpack.searchBoost.saveProjectDefault.dataStreamsSuccessToast', {
+    defaultMessage: 'Saved the project default for data streams',
+  }),
+};
+
+export const SAVE_PROJECT_DEFAULT_ERROR_TOAST = i18n.translate(
+  'xpack.searchBoost.saveProjectDefault.errorToast',
+  { defaultMessage: 'Unable to save project default' }
+);
+
+export const SAVE_PROJECT_DEFAULT_ERROR_DESCRIPTIONS: Readonly<Record<BoostProfileType, string>> = {
+  indices: i18n.translate('xpack.searchBoost.saveProjectDefault.indicesErrorDescription', {
+    defaultMessage: 'An error prevented the project default for indices from being saved.',
+  }),
+  data_streams: i18n.translate('xpack.searchBoost.saveProjectDefault.dataStreamsErrorDescription', {
+    defaultMessage: 'An error prevented the project default for data streams from being saved.',
+  }),
+};
+
 export const UNCONFIRMED_RULE_REASON = i18n.translate(
   'xpack.searchBoost.deleteProfile.unconfirmedRuleReason',
   { defaultMessage: 'Started using the profile after the deletion was confirmed.' }
@@ -872,6 +988,22 @@ export const USAGE_TITLE = i18n.translate('xpack.searchBoost.details.usageTitle'
 export const BOOST_TIMELINE_TITLE = i18n.translate('xpack.searchBoost.details.timelineTitle', {
   defaultMessage: 'Boost phase timeline',
 });
+
+export const RULE_PERIOD_SIZES_CAPTION = i18n.translate(
+  'xpack.searchBoost.details.rulePeriodSizesCaption',
+  {
+    defaultMessage:
+      'How much data is in each phase appears once this rule applies to a data stream.',
+  }
+);
+
+export const PROFILE_PERIOD_SIZES_CAPTION = i18n.translate(
+  'xpack.searchBoost.details.profilePeriodSizesCaption',
+  {
+    defaultMessage:
+      'How much data is in each phase appears once a boost rule applies this profile to a data stream.',
+  }
+);
 
 export const NOT_FOUND_BODY = i18n.translate('xpack.searchBoost.details.notFoundBody', {
   defaultMessage: 'It may have been deleted, or the link may be wrong.',

@@ -8,19 +8,20 @@
  */
 
 import React from 'react';
-import { screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { render } from '@elastic/eui/es/test/rtl';
 import { __IntlProvider as IntlProvider } from '@kbn/i18n-react';
 import { buildDataTableRecord, KBN_DATA_GRID_ENABLED_FEATURE_FLAG_KEY } from '@kbn/discover-utils';
 import { EsqlSource } from '@kbn/data-source';
 import { createStubDataView } from '@kbn/data-views-plugin/common/data_view.stub';
-import { Storage } from '@kbn/kibana-utils-plugin/public';
+import { Storage } from '@kbn/kibana-utils-browser';
 import { generateEsHits } from '@kbn/discover-utils/src/__mocks__';
+import { mockDataGridLayout } from '@kbn/discover-data-grid/mocks';
 import { DocViewerTable, SHOW_ONLY_SELECTED_FIELDS, HIDE_NULL_VALUES } from './table';
 import { LOCAL_STORAGE_KEY_SELECTED_FIELD_TYPES } from './table_filters';
 import { mockUnifiedDocViewerServices } from '../../__mocks__';
 import { setUnifiedDocViewerServices } from '../../plugin';
-import { userEvent } from '@testing-library/user-event';
+import { userEvent, type UserEvent } from '@testing-library/user-event';
 
 const storage = new Storage(window.localStorage);
 
@@ -83,6 +84,20 @@ const dataView = createStubDataView({
   },
 });
 const hit = buildDataTableRecord(generateEsHits(dataView, 1)[0], dataView);
+
+const { featureFlags } = mockUnifiedDocViewerServices.core;
+
+const setKbnDataGridEnabled = (isEnabled: boolean) => {
+  jest
+    .mocked(featureFlags.useBooleanValue)
+    .mockImplementation((flagName, fallback) =>
+      flagName === KBN_DATA_GRID_ENABLED_FEATURE_FLAG_KEY ? isEnabled : fallback
+    );
+};
+
+const resetFeatureFlags = () => {
+  jest.mocked(featureFlags.useBooleanValue).mockImplementation((_, fallback) => fallback);
+};
 
 const setupComponent = (props: Partial<React.ComponentProps<typeof DocViewerTable>> = {}) => {
   const user = userEvent.setup();
@@ -523,12 +538,57 @@ describe('DocViewerTable', () => {
     });
   });
 
-  describe('pinning', () => {
+  describe.each([
+    { renderer: 'EuiDataGrid', isKbnDataGridEnabled: false },
+    { renderer: '@kbn/discover-data-grid', isKbnDataGridEnabled: true },
+  ])('pinning with the $renderer renderer', ({ isKbnDataGridEnabled }) => {
+    let restoreLayout = () => {};
+
+    beforeEach(() => {
+      setKbnDataGridEnabled(isKbnDataGridEnabled);
+      // Only the @kbn/discover-data-grid renderer virtualizes its rows from the grid's layout.
+      if (isKbnDataGridEnabled) {
+        restoreLayout = mockDataGridLayout();
+      }
+    });
+
+    afterEach(() => {
+      restoreLayout();
+      resetFeatureFlags();
+    });
+
     it('should render pinning controls', () => {
       setupComponent({ columns: ['bytes'] });
 
       expect(screen.getByTestId('unifiedDocViewer_pinControl_bytes')).toBeInTheDocument();
       expect(screen.getByTestId('unifiedDocViewer_pinControlButton_bytes')).toBeInTheDocument();
+    });
+
+    it('should keep the field order, pinned fields first, when the document changes', () => {
+      storage.set('discover:pinnedFields', { test: ['extension.keyword'] });
+      const [firstHit, secondHit] = generateEsHits(dataView, 2).map((esHit) =>
+        buildDataTableRecord(esHit, dataView)
+      );
+      const getFieldOrder = () =>
+        Array.from(document.querySelectorAll('.kbnDocViewer__fieldName'), (element) =>
+          element.textContent?.trim()
+        );
+      const { rerender } = render(
+        <IntlProvider locale="en">
+          <DocViewerTable dataView={dataView} hit={firstHit} columns={[]} />
+        </IntlProvider>
+      );
+      const fieldOrder = getFieldOrder();
+
+      rerender(
+        <IntlProvider locale="en">
+          <DocViewerTable dataView={dataView} hit={secondHit} columns={[]} />
+        </IntlProvider>
+      );
+
+      expect(fieldOrder[0]).toBe('extension.keyword');
+      expect(getFieldOrder()).toEqual(fieldOrder);
+      expect(screen.getByText('extension.keyword_1')).toBeVisible();
     });
 
     describe.each([
@@ -588,7 +648,7 @@ describe('DocViewerTable', () => {
           const { user } = setupComponent({ columns: ['bytes'] });
           const button = screen.getByTestId('unifiedDocViewer_pinControlButton_bytes');
 
-          button.focus();
+          act(() => button.focus());
           await user.keyboard('{Enter}');
 
           expect(screen.getByTestId('unifiedDocViewer_pinControlButton_bytes')).toHaveAttribute(
@@ -604,21 +664,120 @@ describe('DocViewerTable', () => {
       });
     });
   });
+
+  describe('pin focus with the @kbn/discover-data-grid renderer', () => {
+    // Enough fields that the grid mounts only some of their rows.
+    const manyFieldsHit = buildDataTableRecord(
+      {
+        _index: 'test',
+        _id: 'many-fields',
+        _source: Object.fromEntries(
+          Array.from({ length: 60 }, (_, index) => [
+            `field_${String(index).padStart(2, '0')}`,
+            `value_${index}`,
+          ])
+        ),
+      },
+      dataView
+    );
+    let restoreLayout: () => void;
+
+    beforeEach(() => {
+      setKbnDataGridEnabled(true);
+      restoreLayout = mockDataGridLayout();
+    });
+
+    afterEach(() => {
+      restoreLayout();
+      resetFeatureFlags();
+    });
+
+    const getPinCell = (field: string) => {
+      const cell = screen
+        .getByTestId(`unifiedDocViewer_pinControlButton_${field}`)
+        .closest('[role="gridcell"]');
+      if (!(cell instanceof HTMLElement)) {
+        throw new Error(`Expected the pin cell of ${field}.`);
+      }
+      return cell;
+    };
+
+    const getRowIndex = (cell: HTMLElement) =>
+      cell.closest('[role="row"]')?.getAttribute('aria-rowindex');
+
+    // Focuses the field's pin cell and toggles the field with Enter.
+    const togglePinnedWithKeyboard = async (user: UserEvent, field: string) => {
+      await user.click(getPinCell(field));
+      await user.keyboard('{Enter}');
+    };
+
+    it('focuses the pin cell of a field pinned with the keyboard at the top, above the mounted rows, and announces it', async () => {
+      const { user } = setupComponent({ hit: manyFieldsHit });
+      const grid = screen.getByRole('grid', { name: 'Field values' });
+
+      // user-event cannot scroll.
+      act(() => {
+        grid.scrollTop = 2000;
+        fireEvent.scroll(grid);
+      });
+      expect(screen.queryByRole('rowheader', { name: /field_00/ })).toBeNull();
+      await togglePinnedWithKeyboard(user, 'field_55');
+
+      await waitFor(() => expect(getPinCell('field_55')).toHaveFocus());
+      expect(getRowIndex(getPinCell('field_55'))).toBe('2');
+      expect(screen.getByTestId('unifiedDocViewer_pinControlButton_field_55')).toHaveAttribute(
+        'aria-label',
+        'Unpin field'
+      );
+      expect(await screen.findByText('Pinned field field_55.')).toBeVisible();
+    });
+
+    it('focuses the pin cell of a field unpinned with the keyboard at its place, below the mounted rows, and announces it', async () => {
+      storage.set('discover:pinnedFields', { test: ['field_59'] });
+      const { user } = setupComponent({ hit: manyFieldsHit });
+      const grid = screen.getByRole('grid', { name: 'Field values' });
+
+      await togglePinnedWithKeyboard(user, 'field_59');
+
+      await waitFor(() => expect(getPinCell('field_59')).toHaveFocus());
+      expect(getRowIndex(getPinCell('field_59'))).toBe(grid.getAttribute('aria-rowcount'));
+      expect(screen.getByTestId('unifiedDocViewer_pinControlButton_field_59')).toHaveAttribute(
+        'aria-label',
+        'Pin field'
+      );
+      expect(await screen.findByText('Unpinned field field_59.')).toBeVisible();
+    });
+
+    it('keeps focus at the position of a field unpinned out of the search results', async () => {
+      storage.set('discover:pinnedFields', { test: ['field_05'] });
+      const { user } = setupComponent({ hit: manyFieldsHit });
+      await user.click(screen.getByTestId('unifiedDocViewerFieldsSearchInput'));
+      // Matches the values of field_01 and field_10 to field_19. The search leaves pinned fields.
+      await user.paste('value_1');
+
+      await togglePinnedWithKeyboard(user, 'field_05');
+
+      // The search hides the unpinned field, so the field now first takes focus.
+      await waitFor(() => expect(getPinCell('field_01')).toHaveFocus());
+      expect(getRowIndex(getPinCell('field_01'))).toBe('2');
+      expect(screen.queryByTestId('unifiedDocViewer_pinControlButton_field_05')).toBeNull();
+      expect(screen.queryByText('Could not find the requested grid row.')).toBeNull();
+    });
+
+    it('keeps focus on the pin button of a field pinned with the pointer', async () => {
+      const { user } = setupComponent({ hit: manyFieldsHit });
+
+      await user.click(screen.getByTestId('unifiedDocViewer_pinControlButton_field_03'));
+
+      expect(getRowIndex(getPinCell('field_03'))).toBe('2');
+      expect(screen.getByTestId('unifiedDocViewer_pinControlButton_field_03')).toHaveFocus();
+    });
+  });
 });
 
 describe('DocViewerTable grid renderer selector', () => {
-  const { featureFlags } = mockUnifiedDocViewerServices.core;
-
-  const setKbnDataGridEnabled = (isEnabled: boolean) => {
-    jest
-      .mocked(featureFlags.useBooleanValue)
-      .mockImplementation((flagName, fallback) =>
-        flagName === KBN_DATA_GRID_ENABLED_FEATURE_FLAG_KEY ? isEnabled : fallback
-      );
-  };
-
   afterEach(() => {
-    jest.mocked(featureFlags.useBooleanValue).mockImplementation((_, fallback) => fallback);
+    resetFeatureFlags();
     storage.clear();
   });
 

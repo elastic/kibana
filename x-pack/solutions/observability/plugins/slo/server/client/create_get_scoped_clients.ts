@@ -17,17 +17,13 @@ import {
   SO_SLO_GLOBAL_SETTINGS_TYPE,
   SO_SLO_TEMPLATE_TYPE,
 } from '../saved_objects';
-import {
-  DefaultSLODefinitionRepository,
-  DefaultSummaryTransformManager,
-  DefaultTransformManager,
-} from '../services';
+import { DefaultSLODefinitionRepository, TransformManager } from '../services';
 import { DefaultCompositeSLORepository } from '../services/composites/composite_slo_repository';
 import { DefaultSLOGlobalSettingsRepository } from '../services/global_settings';
 import { DefaultSLOSettingsRepository } from '../services/slo_settings_repository';
 import { DefaultSLOTemplateRepository } from '../services/slo_template_repository';
-import { DefaultSummaryTransformGenerator } from '../services/summary_transform_generator/summary_transform_generator';
-import { createTransformGenerators } from '../services/transform_generators';
+import { generateSummaryTransform } from '../services/summary_transform_generator/summary_transform_generator';
+import { generateRollupTransform } from '../services/transform_generators';
 import { REQUEST_RETRY_OPTIONS } from '../utils/retry';
 import type { SLOPluginStartDependencies } from '../types';
 
@@ -88,17 +84,31 @@ export const createGetScopedClients = ({
     const globalSettingsRepository = new DefaultSLOGlobalSettingsRepository(soClient, logger);
     const templateRepository = new DefaultSLOTemplateRepository(soClient);
 
-    const transformManager = new DefaultTransformManager(
-      createTransformGenerators(spaceId, dataViewsService, isServerless, isCpsAvailable),
+    const transformManager = new TransformManager(
+      {
+        generate: (sloDefinition) =>
+          generateRollupTransform(sloDefinition, {
+            spaceId,
+            dataViewsService,
+            isServerless,
+            isCpsAvailable,
+          }),
+      },
       scopedClusterClient,
       logger,
-      { retryOptions: REQUEST_RETRY_OPTIONS }
+      { transformType: 'rollup', retryOptions: REQUEST_RETRY_OPTIONS }
     );
-    const summaryTransformManager = new DefaultSummaryTransformManager(
-      new DefaultSummaryTransformGenerator(isServerless, isCpsAvailable),
+    const summaryTransformManager = new TransformManager(
+      {
+        generate: (sloDefinition) =>
+          generateSummaryTransform(sloDefinition, {
+            isServerless,
+            isCpsAvailable,
+          }),
+      },
       scopedClusterClient,
       logger,
-      { retryOptions: REQUEST_RETRY_OPTIONS }
+      { transformType: 'summary', retryOptions: REQUEST_RETRY_OPTIONS }
     );
 
     return {
@@ -118,6 +128,8 @@ export const createGetScopedClients = ({
       summaryTransformManager,
       racClient,
       telemetry: telemetryService.getReporter(toEventOrigin(request)),
+      username: coreStart.security.authc.getCurrentUser(request)?.username,
+      basePath: coreStart.http.basePath,
     };
   };
 };

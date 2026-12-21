@@ -1,0 +1,10 @@
+{
+  "callTool": {
+    "input": {
+      "name": "list_migrations",
+      "arguments": {
+        "project_id": "abcdefghijklmnopqrst"
+      }
+    }
+  }
+}

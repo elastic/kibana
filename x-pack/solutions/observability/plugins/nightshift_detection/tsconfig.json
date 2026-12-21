@@ -6,6 +6,7 @@
   "include": ["common/**/*", "public/**/*", "server/**/*", "test/scout*/**/*"],
   "exclude": ["target/**/*"],
   "kbn_references": [
+    "@kbn/agent-builder-server",
     "@kbn/alerting-v2-constants",
     "@kbn/alerting-v2-plugin",
     "@kbn/alerting-v2-schemas",
@@ -40,11 +41,14 @@
     "@kbn/significant-events-plugin",
     "@kbn/significant-events-schema",
     "@kbn/spaces-plugin",
+    "@kbn/core-spaces-common",
     "@kbn/std",
     "@kbn/ui-callout",
     "@kbn/workflows",
     "@kbn/workflows-extensions",
     "@kbn/workflows-management-plugin",
-    "@kbn/zod"
+    "@kbn/zod",
+    "@kbn/core-logging-server-mocks",
+    "@kbn/agent-builder-common"
   ]
 }

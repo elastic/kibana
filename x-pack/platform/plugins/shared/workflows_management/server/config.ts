@@ -9,6 +9,57 @@ import type { TypeOf } from '@kbn/config-schema';
 import { schema } from '@kbn/config-schema';
 import type { PluginConfigDescriptor } from '@kbn/core/server';
 
+const FORMS_LIMIT_MIN = 1;
+const FORMS_PER_WINDOW_MAX = 10_000;
+const FORMS_IN_FLIGHT_MAX = 100;
+
+const formsWindowSchema = (defaultValue: string) =>
+  schema.duration({
+    defaultValue,
+    validate: (value) => {
+      if (value.asSeconds() < 1 || value.asHours() > 1) {
+        return 'must be between 1s and 1h';
+      }
+    },
+  });
+
+/**
+ * Per-process limit on form submits for each form. Only a submit whose secret matches counts.
+ * Kibana sees the proxy, not the visitor, so there is no per-address limit: on Cloud one address
+ * is shared by every visitor.
+ */
+const formsRateLimitSchema = schema.object({
+  enabled: schema.boolean({ defaultValue: true }),
+  submissions: schema.object({
+    limit: schema.number({ defaultValue: 60, min: FORMS_LIMIT_MIN, max: FORMS_PER_WINDOW_MAX }),
+    window: formsWindowSchema('1m'),
+  }),
+});
+
+/** Per-process cap on form requests in flight, for the process and for each form. */
+const formsAdmissionSchema = schema.object(
+  {
+    enabled: schema.boolean({ defaultValue: true }),
+    maxInFlight: schema.number({
+      defaultValue: 50,
+      min: FORMS_LIMIT_MIN,
+      max: FORMS_IN_FLIGHT_MAX,
+    }),
+    maxInFlightPerForm: schema.number({
+      defaultValue: 10,
+      min: FORMS_LIMIT_MIN,
+      max: FORMS_IN_FLIGHT_MAX,
+    }),
+  },
+  {
+    validate: ({ maxInFlight, maxInFlightPerForm }) => {
+      if (maxInFlightPerForm > maxInFlight) {
+        return '[maxInFlightPerForm] must be less than or equal to [maxInFlight]';
+      }
+    },
+  }
+);
+
 const librarySchema = schema.object(
   {
     /**
@@ -71,10 +122,20 @@ const configSchema = schema.object({
    */
   library: librarySchema,
   /**
-   * Workflow pages: the `page` trigger and the hosted form. Off by default while the feature
-   * is in development. Enable with `workflowsManagement.pages.enabled: true` in `kibana.yml`.
+   * Workflow forms: the `form` trigger and the hosted form. Off by default while the feature
+   * is in development. Enable with `workflowsManagement.forms.enabled: true` in `kibana.yml`.
    */
-  pages: schema.object({
+  forms: schema.object({
+    enabled: schema.boolean({ defaultValue: false }),
+    rateLimit: formsRateLimitSchema,
+    admission: formsAdmissionSchema,
+  }),
+  /**
+   * Run as Owner and Initiator, set next to the workflow's access control. Off by default while
+   * the feature is in development. It gates choosing a mode and storing owner keys, never how an
+   * existing workflow runs. Enable with `workflowsManagement.runAsModes.enabled: true`.
+   */
+  runAsModes: schema.object({
     enabled: schema.boolean({ defaultValue: false }),
   }),
   /**
@@ -94,7 +155,7 @@ export type WorkflowsManagementConfig = TypeOf<typeof configSchema>;
 
 export const config: PluginConfigDescriptor<WorkflowsManagementConfig> = {
   schema: configSchema,
-  // The editor builds the YAML schema in the browser, so it needs the pages switch. The import
+  // The editor builds the YAML schema in the browser, so it needs the forms switch. The import
   // flyout needs the payload limit to explain a rejected import.
-  exposeToBrowser: { pages: true, import: true },
+  exposeToBrowser: { forms: { enabled: true }, import: true },
 };

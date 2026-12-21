@@ -93,6 +93,8 @@ export interface DreamingEntities {
 export interface DreamingRelationshipType {
   type: string;
   description?: string;
+  from?: string[];
+  to?: string[];
 }
 
 export const DEFAULT_MAINTENANCE_INTERVAL = '24h';
@@ -100,10 +102,51 @@ export const DEFAULT_MAINTENANCE_NEIGHBORS = 5;
 export const MAX_MAINTENANCE_NEIGHBORS = 20;
 export const DEFAULT_MAINTENANCE_SWEEP_SIZE = 200;
 export const MAX_MAINTENANCE_SWEEP_SIZE = 1000;
+export const DEFAULT_MAINTENANCE_MAX_STALE_REMOVALS_PERCENT = 50;
+export const DEFAULT_MAINTENANCE_MAX_MODEL_REMOVALS_PERCENT = 30;
+/** The stale items one run may remove, at least, whatever the size of the AI index. */
+export const MIN_MAINTENANCE_STALE_REMOVALS = 10;
+/** The removals the model may make in one batch or run, at least, whatever its size. */
+export const MIN_MAINTENANCE_BATCH_REMOVALS = 3;
 
 export const MAINTENANCE_MODES = ['report', 'apply'] as const;
 /** `report` lists the changes maintenance would make; `apply` makes them. */
 export type MaintenanceMode = (typeof MAINTENANCE_MODES)[number];
+
+export const MAINTENANCE_CONFLICT_RESOLUTIONS = [
+  'review_all',
+  'conservative',
+  'balanced',
+  'auto',
+] as const;
+/** Preset positions on the maintenance conflict resolution slider, from manual review to full auto. */
+export type MaintenanceConflictResolution = (typeof MAINTENANCE_CONFLICT_RESOLUTIONS)[number];
+
+export const DEFAULT_MAINTENANCE_CONFLICT_RESOLUTION: MaintenanceConflictResolution = 'auto';
+
+export const MAINTENANCE_CONFLICT_POLICIES = ['none', 'changed_only', 'both'] as const;
+/** Which contradiction labels maintenance may settle without human review. */
+export type MaintenanceConflictPolicy = (typeof MAINTENANCE_CONFLICT_POLICIES)[number];
+
+export const MAINTENANCE_CONFIDENCE_LEVELS = ['low', 'medium', 'high'] as const;
+/** How confident the maintenance model is that two facts contradict each other. */
+export type MaintenanceConfidence = (typeof MAINTENANCE_CONFIDENCE_LEVELS)[number];
+
+export const MAINTENANCE_TIE_POLICIES = ['needs_review', 'auto'] as const;
+/** What maintenance does when two contradicting facts tie on sightings and recency. */
+export type MaintenanceTiePolicy = (typeof MAINTENANCE_TIE_POLICIES)[number];
+
+/** What one maintenance run may override: the preset, or single dimensions of it. */
+export interface MaintenanceConflictOverrides {
+  /** Slider preset from `review_all` (all conflicts go to review) to `auto` (settle all). */
+  conflict_resolution?: MaintenanceConflictResolution;
+  /** Which contradiction labels auto-settle. */
+  conflict_policy?: MaintenanceConflictPolicy;
+  /** The minimum model confidence required to auto-settle. */
+  min_confidence?: MaintenanceConfidence;
+  /** How exact ties are handled. */
+  on_tie?: MaintenanceTiePolicy;
+}
 
 /** How an AI index's memory is kept tidy: duplicates merged, contradictions and stale items fixed. */
 export interface DreamingMaintenanceConfig {
@@ -117,11 +160,27 @@ export interface DreamingMaintenanceConfig {
   neighbors?: number;
   /** How many unchanged items each run also reviews, so every item is reviewed in time. */
   sweep_size?: number;
+  /** Slider preset. Defaults to {@link DEFAULT_MAINTENANCE_CONFLICT_RESOLUTION}. */
+  conflict_resolution?: MaintenanceConflictResolution;
+  /** The percent of the AI index's facts and entities one run may remove for losing all their memories. */
+  max_stale_removals_percent?: number;
+  /** The percent of the reviewed items the model may remove in one run. Over it, the run makes none of the model's changes. */
+  max_model_removals_percent?: number;
 }
 
-export type ResolvedMaintenanceConfig = Required<Omit<DreamingMaintenanceConfig, 'schedule'>> & {
+export type ResolvedMaintenanceConfig = Required<
+  Pick<
+    DreamingMaintenanceConfig,
+    | 'enabled'
+    | 'mode'
+    | 'neighbors'
+    | 'sweep_size'
+    | 'max_stale_removals_percent'
+    | 'max_model_removals_percent'
+  >
+> & {
   schedule: { interval: string };
-};
+} & Pick<DreamingMaintenanceConfig, 'conflict_resolution'>;
 
 /** The maintenance config with its defaults filled in. */
 export const maintenanceConfigOf = (
@@ -132,7 +191,61 @@ export const maintenanceConfigOf = (
   schedule: { interval: maintenance?.schedule?.interval ?? DEFAULT_MAINTENANCE_INTERVAL },
   neighbors: maintenance?.neighbors ?? DEFAULT_MAINTENANCE_NEIGHBORS,
   sweep_size: maintenance?.sweep_size ?? DEFAULT_MAINTENANCE_SWEEP_SIZE,
+  ...(maintenance?.conflict_resolution !== undefined && {
+    conflict_resolution: maintenance.conflict_resolution,
+  }),
+  max_stale_removals_percent:
+    maintenance?.max_stale_removals_percent ?? DEFAULT_MAINTENANCE_MAX_STALE_REMOVALS_PERCENT,
+  max_model_removals_percent:
+    maintenance?.max_model_removals_percent ?? DEFAULT_MAINTENANCE_MAX_MODEL_REMOVALS_PERCENT,
 });
+
+export interface ResolvedMaintenanceConflictSettings {
+  conflict_policy: MaintenanceConflictPolicy;
+  min_confidence: MaintenanceConfidence;
+  on_tie: MaintenanceTiePolicy;
+}
+
+const CONFLICT_PRESETS: Readonly<
+  Record<MaintenanceConflictResolution, ResolvedMaintenanceConflictSettings>
+> = {
+  review_all: {
+    conflict_policy: 'none',
+    min_confidence: 'high',
+    on_tie: 'needs_review',
+  },
+  conservative: {
+    conflict_policy: 'changed_only',
+    min_confidence: 'high',
+    on_tie: 'needs_review',
+  },
+  balanced: {
+    conflict_policy: 'both',
+    min_confidence: 'high',
+    on_tie: 'needs_review',
+  },
+  auto: {
+    conflict_policy: 'both',
+    min_confidence: 'low',
+    on_tie: 'auto',
+  },
+};
+
+/** Expands the saved preset, or the one a run overrides it with, and applies the run's other overrides. */
+export const conflictSettingsOf = (
+  saved?: MaintenanceConflictResolution,
+  overrides: MaintenanceConflictOverrides = {}
+): ResolvedMaintenanceConflictSettings => {
+  const preset =
+    CONFLICT_PRESETS[
+      overrides.conflict_resolution ?? saved ?? DEFAULT_MAINTENANCE_CONFLICT_RESOLUTION
+    ];
+  return {
+    conflict_policy: overrides.conflict_policy ?? preset.conflict_policy,
+    min_confidence: overrides.min_confidence ?? preset.min_confidence,
+    on_tie: overrides.on_tie ?? preset.on_tie,
+  };
+};
 
 /**
  * What an AI index learns from its memories: facts, entities, and the relationships between them.
@@ -147,6 +260,11 @@ export interface AiIndexDreamingConfig {
   instructions?: string;
   /** The AI connector dreaming prompts. Missing: Context Engine's default model. */
   connector_id?: string;
+  /**
+   * How long, in minutes, transcript dreaming leaves events it has just saved for the next run,
+   * so a turn still running is not read half way. 1 to 60. Missing: 5.
+   */
+  settle_minutes?: number;
   /** Fact types to build. Missing or empty: no facts. */
   facts?: DreamingFactType[] | null;
   /** Entity types. Missing: no entities. */
@@ -244,7 +362,7 @@ const findDuplicate = (values: readonly string[]): string | undefined =>
 
 /**
  * What is wrong with a config beyond the shape of its fields, or `undefined` when nothing is: a
- * type named twice, or an attribute listed twice.
+ * type named twice, an attribute listed twice, or a relationship end that is not an entity type.
  */
 export const validateDreamingTypes = ({
   facts,
@@ -273,6 +391,28 @@ export const validateDreamingTypes = ({
   const duplicateRelationship = findDuplicate(relationshipTypes);
   if (duplicateRelationship !== undefined) {
     return `Relationship type '${duplicateRelationship}' is listed twice.`;
+  }
+  const entityTypes = new Set(nodes.map(({ type }) => type));
+  for (const { type, from, to } of relationships ?? []) {
+    for (const [end, endTypes] of [
+      ['from', from],
+      ['to', to],
+    ] as const) {
+      if (endTypes === undefined) {
+        continue;
+      }
+      if (endTypes.length === 0) {
+        return `Relationship type '${type}' lists no entity types to link ${end}.`;
+      }
+      const unknown = endTypes.find((endType) => !entityTypes.has(endType));
+      if (unknown !== undefined) {
+        return `Relationship type '${type}' links ${end} '${unknown}', which is not an entity type.`;
+      }
+      const duplicateEnd = findDuplicate(endTypes);
+      if (duplicateEnd !== undefined) {
+        return `Relationship type '${type}' lists '${duplicateEnd}' twice to link ${end}.`;
+      }
+    }
   }
   return undefined;
 };

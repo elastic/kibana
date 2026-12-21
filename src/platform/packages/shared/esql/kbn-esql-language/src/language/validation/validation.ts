@@ -9,7 +9,7 @@
 import type { LicenseType } from '@kbn/licensing-types';
 import type { ESQLCallbacks } from '@kbn/esql-types';
 import type { ESQLCommand } from '@elastic/esql/types';
-import { EsqlQuery, isList, isSource, Walker, within } from '@elastic/esql';
+import { EsqlQuery, isList, within } from '@elastic/esql';
 import type { ESQLAstAllCommands } from '@elastic/esql/types';
 import { esqlCommandRegistry } from '../../commands/registry';
 import type { ICommandCallbacks } from '../../commands/registry/types';
@@ -20,12 +20,7 @@ import { QueryColumns } from '../../query_columns_service';
 import { retrievePolicies, retrieveSources } from './resources';
 import type { ReferenceMaps, ValidationOptions, ValidationResult } from './types';
 import { getInSubqueries, getSubqueriesToValidate, type InSubqueryReference } from './subqueries';
-import {
-  findNamedSubqueryForSource,
-  getNamedSubqueries,
-  getNamedSubqueriesAvailableTo,
-  type NamedSubquery,
-} from '../../commands/definitions/utils/named_subqueries';
+import { getNamedSubqueries } from '../../commands/definitions/utils/named_subqueries';
 import { getUnmappedFieldsStrategy } from '../../commands/definitions/utils/settings';
 import { isTimeseriesSourceCommand } from '../../commands/definitions/utils/timeseries_check';
 import { areNewUnmappedFieldsAllowed } from '../../query_columns_service/helpers';
@@ -60,46 +55,9 @@ function shouldValidateCallback<K extends keyof ESQLCallbacks>(
   return callbacks?.[name] !== undefined;
 }
 
-/**
- * Returns the LETs the main query reads with FROM, directly or through other LETs,
- * in declaration order.
- */
-const getUsedNamedSubqueries = (
-  rootCommands: ESQLCommand[],
-  namedSubqueries: NamedSubquery[]
-): NamedSubquery[] => {
-  if (namedSubqueries.length === 0) {
-    return [];
-  }
-
-  const used = new Set<NamedSubquery>();
-  const pending: Array<{ commands: ESQLCommand[]; available: readonly NamedSubquery[] }> = [
-    { commands: rootCommands, available: namedSubqueries },
-  ];
-
-  for (let next = pending.pop(); next; next = pending.pop()) {
-    const { commands, available } = next;
-    const fromCommands = Walker.matchAll(commands, {
-      type: 'command',
-      name: 'from',
-    }) as ESQLCommand[];
-
-    for (const source of fromCommands.flatMap(({ args }) => args.filter(isSource))) {
-      const namedSubquery = findNamedSubqueryForSource(source, available);
-
-      if (namedSubquery && !used.has(namedSubquery)) {
-        used.add(namedSubquery);
-        // A LET body can only read the LETs declared before it.
-        pending.push({
-          commands: namedSubquery.query.commands,
-          available: getNamedSubqueriesAvailableTo(namedSubqueries, namedSubquery),
-        });
-      }
-    }
-  }
-
-  return namedSubqueries.filter((namedSubquery) => used.has(namedSubquery));
-};
+const canValidateSources = (callbacks: ESQLCallbacks | undefined): boolean =>
+  shouldValidateCallback(callbacks, 'getSources') ||
+  shouldValidateCallback(callbacks, 'getSourcesByName');
 
 /**
  * This function will perform an high level validation of the
@@ -135,13 +93,12 @@ async function validateAst(
   // The LET bindings of the header; empty when the query has none.
   const namedSubqueries = getNamedSubqueries(headerCommands);
 
-  const usedNamedSubqueries = getUsedNamedSubqueries(rootCommands, namedSubqueries);
-
-  // The main query and the body of every LET it reads, which Elasticsearch analyzes like the main
-  // query. A LET body sees the SET commands and the LETs declared before it.
+  // The main query and the body of every LET, which Elasticsearch analyzes like the main query,
+  // even when nothing reads the LET (it only warns). A LET body sees the SET commands and the LETs
+  // declared before it.
   const pipelines = [
     { commands: rootCommands, header: headerCommands },
-    ...usedNamedSubqueries.map(({ command, query }) => ({
+    ...namedSubqueries.map(({ command, query }) => ({
       commands: query.commands,
       header: headerCommands.slice(0, headerCommands.indexOf(command)),
     })),
@@ -151,7 +108,7 @@ async function validateAst(
   // (FROM a)` only the body of `a` reads an index.
   const [sources, availablePolicies, joinIndices, timeSeriesSources, views, datasets, license] =
     await Promise.all([
-      shouldValidateCallback(callbacks, 'getSources')
+      canValidateSources(callbacks)
         ? retrieveSources(
             pipelines.flatMap(({ commands }) => commands),
             callbacks
@@ -417,7 +374,9 @@ function validateCommand(
 
     const filteredErrors = allErrors.filter((error) => {
       if (error.errorType === 'semantic' && error.requiresCallback) {
-        return shouldValidateCallback(callbacks, error.requiresCallback as keyof ESQLCallbacks);
+        return error.requiresCallback === 'getSources'
+          ? canValidateSources(callbacks)
+          : shouldValidateCallback(callbacks, error.requiresCallback as keyof ESQLCallbacks);
       }
 
       // All other errors pass through (syntax errors, untagged errors, etc.)

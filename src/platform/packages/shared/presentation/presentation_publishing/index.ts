@@ -57,12 +57,13 @@ export {
 export {
   apiPublishesFilters,
   apiPublishesPartialUnifiedSearch,
+  apiPublishesResolvedTimeRange,
   apiPublishesTimeRange,
   apiPublishesTimeslice,
   apiPublishesUnifiedSearch,
-  apiPublishesWritableUnifiedSearch,
   useSearchApi,
   type PublishesFilters,
+  type PublishesResolvedTimeRange,
   type PublishesTimeRange,
   type PublishesTimeslice,
   type PublishesUnifiedSearch,
@@ -174,27 +175,23 @@ export {
 } from './interfaces/publishes_view_mode';
 export {
   apiPublishesDescription,
-  apiPublishesWritableDescription,
   getDescription,
   type PublishesDescription,
   type PublishesWritableDescription,
 } from './interfaces/titles/publishes_description';
 export {
   apiPublishesTitle,
-  apiPublishesWritableTitle,
   getTitle,
   type PublishesTitle,
   type PublishesWritableTitle,
 } from './interfaces/titles/publishes_title';
 export {
   apiPublishesHideBorder,
-  apiPublishesWritableHideBorder,
   type PublishesHideBorder,
   type PublishesWritableHideBorder,
 } from './interfaces/titles/publishes_hide_border';
 export {
   initializeTitleManager,
-  stateHasTitles,
   titleComparators,
   type TitlesApi,
   type SerializedTitles,
@@ -202,7 +199,6 @@ export {
 export { transformTitlesOut } from './interfaces/titles/bwc/titles_transforms';
 export {
   useBatchedPublishingSubjects,
-  usePublishingSubject,
   useStateFromPublishingSubject,
   type PublishingSubject,
 } from './publishing_subject';

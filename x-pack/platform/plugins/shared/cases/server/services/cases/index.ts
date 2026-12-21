@@ -52,7 +52,11 @@ import type {
   SavedObjectsBulkResponseWithErrors,
   SOWithErrors,
 } from '../../common/types';
-import { defaultSortField, flattenCaseSavedObject } from '../../common/utils';
+import {
+  defaultSortField,
+  flattenCaseSavedObject,
+  mergeObservablesPreview,
+} from '../../common/utils';
 import { STATUS_ESMODEL_TO_EXTERNAL } from '../../common/constants';
 import { DEFAULT_PAGE, DEFAULT_PER_PAGE } from '../../routes/api';
 import { buildFilter, combineFilters } from '../../client/utils';
@@ -65,6 +69,7 @@ import {
   transformESModelToCase,
 } from './transform';
 import type { AttachmentService } from '../attachments';
+import type { ObservableService } from '../observables';
 import type {
   CasesActivityV2WriterContract,
   CasesAnalyticsV2WriterContract,
@@ -116,9 +121,11 @@ import type {
 import { bulkDecodeSOAttributes } from '../utils';
 import type { AttachmentSearchField } from './utils';
 import {
+  CASE_OBSERVABLE_VALUE_SEARCH_FIELD,
   constructSearchQuery,
   convertFindQueryParams,
   isAttachmentSearchField,
+  MAX_CASES_BY_OBSERVABLE_VALUE,
   mergeSearchQuery,
 } from './utils';
 
@@ -219,6 +226,7 @@ export class CasesService {
   private readonly log: Logger;
   private readonly unsecuredSavedObjectsClient: SavedObjectsClientContract;
   private readonly attachmentService: AttachmentService;
+  private readonly observableService: ObservableService;
   /**
    * Cases-as-data v2 writer. Fire-and-forget hook fired post-success on case
    * create / patch / delete. When `xpack.cases.analyticsV2.enabled=false` this
@@ -248,6 +256,7 @@ export class CasesService {
     log,
     unsecuredSavedObjectsClient,
     attachmentService,
+    observableService,
     analyticsV2Writer,
     analyticsV2ActivityWriter,
     analyticsV2AttachmentsWriter,
@@ -255,6 +264,7 @@ export class CasesService {
     log: Logger;
     unsecuredSavedObjectsClient: SavedObjectsClientContract;
     attachmentService: AttachmentService;
+    observableService: ObservableService;
     analyticsV2Writer: CasesAnalyticsV2WriterContract;
     analyticsV2ActivityWriter: CasesActivityV2WriterContract;
     analyticsV2AttachmentsWriter: CasesAttachmentsV2WriterContract;
@@ -262,6 +272,7 @@ export class CasesService {
     this.log = log;
     this.unsecuredSavedObjectsClient = unsecuredSavedObjectsClient;
     this.attachmentService = attachmentService;
+    this.observableService = observableService;
     this.analyticsV2Writer = analyticsV2Writer;
     this.analyticsV2ActivityWriter = analyticsV2ActivityWriter;
     this.analyticsV2AttachmentsWriter = analyticsV2AttachmentsWriter;
@@ -425,6 +436,26 @@ export class CasesService {
   }
 
   /**
+   * The cases whose `cases-observables` objects have a value starting with the search, when the
+   * search covers observable values. The case field is matched by the case query itself.
+   */
+  private async getCaseIdsByObservableValue(
+    search?: string,
+    searchFields?: string[],
+    owners?: string[]
+  ): Promise<string[]> {
+    if (!search || !searchFields?.includes(CASE_OBSERVABLE_VALUE_SEARCH_FIELD)) {
+      return [];
+    }
+
+    return this.observableService.getter.findCaseIdsByValuePrefix({
+      prefix: search,
+      owners,
+      size: MAX_CASES_BY_OBSERVABLE_VALUE,
+    });
+  }
+
+  /**
    * Returns a map of all cases.
    */
   public async findCasesGroupedByID({
@@ -439,9 +470,17 @@ export class CasesService {
       return accMap;
     }, new Map<string, SavedObjectsFindResult<CaseTransformedAttributes>>());
 
-    const commentTotals = await this.attachmentService.getter.getCaseAttatchmentStats({
-      caseIds: Array.from(casesMap.keys()),
-    });
+    const [commentTotals, observablesPreviews] = await Promise.all([
+      this.attachmentService.getter.getCaseAttatchmentStats({
+        caseIds: Array.from(casesMap.keys()),
+      }),
+      this.observableService.getter.getPreviews(
+        Array.from(casesMap.values(), ({ id, attributes }) => ({
+          id,
+          observables: attributes.observables,
+        }))
+      ),
+    ]);
 
     const casesWithComments = new Map<string, Case>();
     for (const [id, caseInfo] of casesMap.entries()) {
@@ -453,12 +492,15 @@ export class CasesService {
 
       casesWithComments.set(
         id,
-        flattenCaseSavedObject({
-          savedObject: caseInfo,
-          totalComment: userComments,
-          totalAlerts: alerts,
-          totalEvents: events,
-        })
+        mergeObservablesPreview(
+          flattenCaseSavedObject({
+            savedObject: caseInfo,
+            totalComment: userComments,
+            totalAlerts: alerts,
+            totalEvents: events,
+          }),
+          observablesPreviews.get(id)
+        )
       );
     }
 
@@ -479,6 +521,7 @@ export class CasesService {
     extendedFieldFilters,
     fieldLabelFilters,
     statsOptions,
+    observableValueOwners,
   }: {
     caseOptions: SavedObjectFindOptionsKueryNode;
     namespaces: string[];
@@ -491,16 +534,24 @@ export class CasesService {
      * the status clause stripped so all three status counts are always populated.
      */
     statsOptions?: { filter?: KueryNode };
+    /**
+     * The owners whose `cases-observables` objects a search by observable value reads, so its cap
+     * does not fill with cases the user cannot see. Every owner when not given.
+     */
+    observableValueOwners?: string[];
   }): Promise<CasesMapWithPageInfo & { searchStats?: CasesSearchStats }> {
-    const caseIdsByAttachmentSearch = await this.getCaseIdsByAttachmentSearch(
-      namespaces,
-      caseOptions.search,
-      caseOptions.searchFields
-    );
+    const [caseIdsByAttachmentSearch, caseIdsByObservableValue] = await Promise.all([
+      this.getCaseIdsByAttachmentSearch(namespaces, caseOptions.search, caseOptions.searchFields),
+      this.getCaseIdsByObservableValue(
+        caseOptions.search,
+        caseOptions.searchFields,
+        observableValueOwners
+      ),
+    ]);
     const searchQuery = constructSearchQuery({
       search: caseOptions.search,
       searchFields: caseOptions.searchFields,
-      caseIds: caseIdsByAttachmentSearch,
+      caseIds: [...new Set([...caseIdsByAttachmentSearch, ...caseIdsByObservableValue])],
       extendedFieldFilters,
       fieldLabelFilters,
     });
@@ -563,11 +614,14 @@ export class CasesService {
       return accMap;
     }, new Map<string, Case>());
 
-    // TODO: imported cases do not populate stats when importing
-    // Remove once https://github.com/elastic/kibana/issues/245939 is fixed
-    const commentTotals = await this.attachmentService.getter.getCaseAttatchmentStats({
-      caseIds: Array.from(casesMap.keys()),
-    });
+    const [commentTotals, observablesPreviews] = await Promise.all([
+      // TODO: imported cases do not populate stats when importing
+      // Remove once https://github.com/elastic/kibana/issues/245939 is fixed
+      this.attachmentService.getter.getCaseAttatchmentStats({
+        caseIds: Array.from(casesMap.keys()),
+      }),
+      this.observableService.getter.getPreviews(Array.from(casesMap.values())),
+    ]);
 
     const casesWithComments = new Map<string, Case>();
     for (const [id, caseInfo] of casesMap.entries()) {
@@ -577,12 +631,18 @@ export class CasesService {
         events: 0,
       };
 
-      casesWithComments.set(id, {
-        ...caseInfo,
-        totalComment: userComments,
-        totalAlerts: alerts,
-        totalEvents: events,
-      });
+      casesWithComments.set(
+        id,
+        mergeObservablesPreview(
+          {
+            ...caseInfo,
+            totalComment: userComments,
+            totalAlerts: alerts,
+            totalEvents: events,
+          },
+          observablesPreviews.get(id)
+        )
+      );
     }
     const total =
       typeof cases.hits.total === 'object'
@@ -729,13 +789,14 @@ export class CasesService {
     }
   }
 
+  /** Returns the ids of the cases it deleted; none when the request fails. */
   public async bulkDeleteCaseEntities({
     entities,
     options,
   }: {
     entities: SavedObjectsBulkDeleteObject[];
     options?: SavedObjectsBulkDeleteOptions;
-  }) {
+  }): Promise<string[]> {
     try {
       this.log.debug(() => `Attempting to bulk delete case entities ${JSON.stringify(entities)}`);
       const bulkDeleteResult = await this.unsecuredSavedObjectsClient.bulkDelete(entities, options);
@@ -780,8 +841,11 @@ export class CasesService {
       // and unified attachment SO sources via a single
       // delete-by-`case.id` on the analytics index. No-op when empty.
       this.analyticsV2AttachmentsWriter.bulkDeleteAttachmentsByCaseIds(idsToDelete);
+
+      return idsToDelete;
     } catch (error) {
       this.log.error(`Error bulk deleting case entities ${JSON.stringify(entities)}: ${error}`);
+      return [];
     }
   }
 

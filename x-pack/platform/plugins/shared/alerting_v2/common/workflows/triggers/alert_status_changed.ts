@@ -118,6 +118,16 @@ export const alertStatusChangedEventSchema = lazySchema(() =>
                 defaultMessage: 'Rule name.',
               })
             ),
+          version: z
+            .number()
+            .int()
+            .min(1)
+            .describe(
+              i18n.translate('xpack.alertingV2.triggers.alertStatusChanged.schema.rule.version', {
+                defaultMessage:
+                  'Rule version the run executed. Equals `rule.version` on the `.rule-events` documents the run produced.',
+              })
+            ),
           tags: tagsSchema.describe(
             i18n.translate('xpack.alertingV2.triggers.alertStatusChanged.schema.rule.tags', {
               defaultMessage: 'Rule tags.',
