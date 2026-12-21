@@ -1662,4 +1662,137 @@ describe('bulkExecute()', () => {
       ]
     `);
   });
+
+  describe('ensureConnectorsExecutable', () => {
+    const createExecuteFn = () =>
+      createBulkExecutionEnqueuerFunction({
+        taskManager: mockTaskManager,
+        actionTypeRegistry: actionTypeRegistryMock.create(),
+        isESOCanEncrypt: true,
+        inMemoryConnectors: [
+          createMockInMemoryConnector({
+            id: 'in-memory',
+            actionTypeId: 'mock-action',
+            isPreconfigured: true,
+            name: 'x',
+          }),
+        ],
+        configurationUtilities: mockActionsConfig,
+        logger: mockLogger,
+      });
+
+    const action = (id: string) => ({
+      id,
+      params: { baz: false },
+      spaceId: DEFAULT_SPACE_ID,
+      executionId: '123abc',
+      apiKey: null,
+      source: asHttpRequestExecutionSource(request),
+      actionTypeId: 'mock-action',
+    });
+
+    test('gets only the stored connectors that were found, once each', async () => {
+      const ensureConnectorsExecutable = jest.fn().mockResolvedValue(undefined);
+      savedObjectsClient.bulkGet.mockResolvedValueOnce({
+        saved_objects: [
+          {
+            id: '123',
+            type: 'action',
+            attributes: { actionTypeId: 'mock-action' },
+            references: [],
+          },
+          {
+            id: '456',
+            type: 'action',
+            attributes: {},
+            references: [],
+            error: { error: 'Not Found', message: 'not found', statusCode: 404 },
+          },
+        ],
+      });
+      savedObjectsClient.bulkCreate.mockResolvedValueOnce({
+        saved_objects: [
+          {
+            id: '234',
+            type: 'action_task_params',
+            attributes: { actionId: '123' },
+            references: [],
+          },
+        ],
+      });
+
+      const result = await createExecuteFn()(
+        savedObjectsClient,
+        [action('123'), action('123'), action('456'), action('in-memory')],
+        ensureConnectorsExecutable
+      );
+
+      expect(ensureConnectorsExecutable).toHaveBeenCalledTimes(1);
+      expect(ensureConnectorsExecutable).toHaveBeenCalledWith(['123']);
+      expect(result.items.filter((item) => item.response === 'connectorNotFoundError')).toEqual([
+        expect.objectContaining({ id: '456' }),
+      ]);
+    });
+
+    test('is not called when there are no stored connectors', async () => {
+      const ensureConnectorsExecutable = jest.fn().mockResolvedValue(undefined);
+      savedObjectsClient.bulkCreate.mockResolvedValueOnce({ saved_objects: [] });
+
+      await createExecuteFn()(
+        savedObjectsClient,
+        [action('in-memory')],
+        ensureConnectorsExecutable
+      );
+
+      expect(ensureConnectorsExecutable).not.toHaveBeenCalled();
+    });
+
+    test('stops before anything is queued when it throws', async () => {
+      const error = new Error('denied');
+      const ensureConnectorsExecutable = jest.fn().mockRejectedValue(error);
+      savedObjectsClient.bulkGet.mockResolvedValueOnce({
+        saved_objects: [
+          {
+            id: '123',
+            type: 'action',
+            attributes: { actionTypeId: 'mock-action' },
+            references: [],
+          },
+        ],
+      });
+
+      await expect(
+        createExecuteFn()(savedObjectsClient, [action('123')], ensureConnectorsExecutable)
+      ).rejects.toBe(error);
+      expect(savedObjectsClient.bulkCreate).not.toHaveBeenCalled();
+      expect(mockTaskManager.bulkSchedule).not.toHaveBeenCalled();
+    });
+
+    test('keeps the behavior without a callback', async () => {
+      savedObjectsClient.bulkGet.mockResolvedValueOnce({
+        saved_objects: [
+          {
+            id: '123',
+            type: 'action',
+            attributes: { actionTypeId: 'mock-action' },
+            references: [],
+          },
+        ],
+      });
+      savedObjectsClient.bulkCreate.mockResolvedValueOnce({
+        saved_objects: [
+          {
+            id: '234',
+            type: 'action_task_params',
+            attributes: { actionId: '123' },
+            references: [],
+          },
+        ],
+      });
+
+      await createExecuteFn()(savedObjectsClient, [action('123')]);
+
+      expect(mockTaskManager.bulkSchedule).toHaveBeenCalledTimes(1);
+    });
+  });
 });

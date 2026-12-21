@@ -3599,7 +3599,89 @@ describe('bulkEnqueueExecution()', () => {
       `undefined`
     );
 
-    expect(bulkExecutionEnqueuer).toHaveBeenCalledWith(unsecuredSavedObjectsClient, opts);
+    expect(bulkExecutionEnqueuer).toHaveBeenCalledWith(
+      unsecuredSavedObjectsClient,
+      opts,
+      expect.any(Function)
+    );
+  });
+
+  describe('object-level security', () => {
+    const enqueueAndGetCheck = async () => {
+      await actionsClient.bulkEnqueueExecution([
+        {
+          id: 'action-id',
+          params: {},
+          spaceId: DEFAULT_SPACE_ID,
+          executionId: '123abc',
+          apiKey: null,
+          source: asHttpRequestExecutionSource(request),
+          actionTypeId: 'my-connector-type',
+        },
+      ]);
+      return bulkExecutionEnqueuer.mock.calls[0][2]!;
+    };
+
+    const setupOls = (status: AclObjectDecision['status']) => {
+      const scoped = securityServiceMock.createScopedOls();
+      const ols = securityServiceMock.createOls();
+      ols.asScoped.mockReturnValue(scoped);
+      securityService.authz.ols = ols;
+      const decision: AclObjectDecision =
+        status === 'forbidden' ? { status, operation: 'execute' } : { status };
+      scoped.authorizeObjectAccess.mockImplementation(
+        async ({ objects }) => new Map(objects.map(({ id }) => [id, decision]))
+      );
+      scopedClusterClient.asInternalUser.mget.mockResponse({
+        docs: [
+          {
+            _index: '.kibana_alerting_cases',
+            _id: 'action:action-id',
+            found: true,
+            _source: { type: 'action', namespaces: ['default'] },
+          },
+        ],
+      });
+    };
+
+    afterEach(() => {
+      securityService.authz.ols = null;
+    });
+
+    test('resolves without reading ACLs when OLS is off', async () => {
+      const ensureConnectorsExecutable = await enqueueAndGetCheck();
+
+      await expect(ensureConnectorsExecutable(['action-id'])).resolves.toBeUndefined();
+      expect(scopedClusterClient.asInternalUser.mget).not.toHaveBeenCalled();
+    });
+
+    test('resolves when OLS allows execute', async () => {
+      setupOls('allowed');
+      const ensureConnectorsExecutable = await enqueueAndGetCheck();
+
+      await expect(ensureConnectorsExecutable(['action-id'])).resolves.toBeUndefined();
+      expect(scopedClusterClient.asInternalUser.mget).toHaveBeenCalledWith(
+        expect.objectContaining({ ids: ['action:action-id'] })
+      );
+    });
+
+    test('rejects with 403 when a connector is forbidden', async () => {
+      setupOls('forbidden');
+      const ensureConnectorsExecutable = await enqueueAndGetCheck();
+
+      await expect(ensureConnectorsExecutable(['action-id'])).rejects.toMatchObject({
+        output: { statusCode: 403 },
+      });
+    });
+
+    test('rejects with 404 when a connector is hidden', async () => {
+      setupOls('not_found');
+      const ensureConnectorsExecutable = await enqueueAndGetCheck();
+
+      await expect(ensureConnectorsExecutable(['action-id'])).rejects.toMatchObject({
+        output: { statusCode: 404 },
+      });
+    });
   });
 });
 
