@@ -12,7 +12,8 @@ import { i18n } from '@kbn/i18n';
 type StatsProblem =
   | { problem: 'stale' }
   | { problem: 'error'; reason: string }
-  | { problem: 'partial'; reason: string };
+  | { problem: 'partial'; reason: string }
+  | { problem: 'unitDown' };
 
 type StatsProblemIconProps = { dataTestSubj: string } & StatsProblem;
 
@@ -32,6 +33,10 @@ const getTooltip = (props: StatsProblem): string => {
         defaultMessage: 'Some stats could not be loaded. {reason}',
         values: { reason: props.reason },
       });
+    case 'unitDown':
+      return i18n.translate('xpack.streams.canvas.unitDownSourceTooltip', {
+        defaultMessage: 'Data is being received but not processed',
+      });
   }
 };
 
@@ -39,7 +44,8 @@ const getTooltip = (props: StatsProblem): string => {
  * Marks a node whose stats have a problem, so a gap or an old number is never mistaken for a
  * measurement. `stale`: the last refresh failed, and the numbers are the last known ones. `error`:
  * the stats could not be loaded, so there are none to show. `partial`: part of the stats could not
- * be loaded, such as the failure rates, and the numbers that are shown are real.
+ * be loaded, such as the failure rates, and the numbers that are shown are real. `unitDown`: the
+ * unit that processes the data of a source is down, so the data it accepts is not processed.
  */
 export const StatsProblemIcon = ({ dataTestSubj, ...props }: StatsProblemIconProps) => (
   <EuiIconTip

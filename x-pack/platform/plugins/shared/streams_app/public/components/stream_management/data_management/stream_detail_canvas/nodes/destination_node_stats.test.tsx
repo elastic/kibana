@@ -209,20 +209,23 @@ describe('DestinationNodeStats', () => {
     it.each<[string, StatsEntry<DestinationStatsView> | undefined]>([
       ['no entry yet', undefined],
       ['a request in flight', { status: STATS_STATUS.loading }],
-    ])('keeps its row, and shows Loading only after the delay, for %s', (_description, entry) => {
-      renderFooter(entry);
+    ])(
+      'keeps its row, and shows Waiting for data only after the delay, for %s',
+      (_description, entry) => {
+        renderFooter(entry);
 
-      expect(isShown('streamsCanvasDestinationStats')).toBe(true);
-      expect(isShown('streamsCanvasDestinationStatus')).toBe(false);
-      expect(isShown('streamsCanvasDestinationRate')).toBe(false);
+        expect(isShown('streamsCanvasDestinationStats')).toBe(true);
+        expect(isShown('streamsCanvasDestinationStatus')).toBe(false);
+        expect(isShown('streamsCanvasDestinationRate')).toBe(false);
 
-      act(() => {
-        jest.advanceTimersByTime(STATS_BATCH_DEBOUNCE_MS);
-      });
+        act(() => {
+          jest.advanceTimersByTime(STATS_BATCH_DEBOUNCE_MS);
+        });
 
-      expect(text('streamsCanvasDestinationStatus')).toBe('Loading');
-      expect(isShown('streamsCanvasDestinationRate')).toBe(false);
-    });
+        expect(text('streamsCanvasDestinationStatus')).toBe('Waiting for data');
+        expect(isShown('streamsCanvasDestinationRate')).toBe(false);
+      }
+    );
   });
 
   describe('something went wrong: the stats could not be loaded', () => {

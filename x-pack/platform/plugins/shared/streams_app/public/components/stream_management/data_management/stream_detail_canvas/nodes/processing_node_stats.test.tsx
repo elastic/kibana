@@ -262,7 +262,7 @@ describe('ProcessingNodeStats', () => {
       jest.useRealTimers();
     });
 
-    it('keeps its row, and shows Loading only after the delay', () => {
+    it('keeps its row, and shows Waiting only after the delay', () => {
       renderRow(ROUTE_SLOT, UNKNOWN);
 
       expect(isShown('streamsCanvasProcessingNodeStats')).toBe(true);
@@ -272,7 +272,7 @@ describe('ProcessingNodeStats', () => {
         jest.advanceTimersByTime(STATS_BATCH_DEBOUNCE_MS);
       });
 
-      expect(text('streamsCanvasProcessingNodeStatus')).toBe('Loading');
+      expect(text('streamsCanvasProcessingNodeStatus')).toBe('Waiting');
       expect(isShown('streamsCanvasProcessingNodeRate')).toBe(false);
     });
   });

@@ -252,20 +252,23 @@ describe('SourceNodeStats', () => {
     it.each<[string, StatsEntry<SourceStatsView> | undefined]>([
       ['no entry yet', undefined],
       ['a request in flight', { status: STATS_STATUS.loading }],
-    ])('keeps its row, and shows Loading only after the delay, for %s', (_description, entry) => {
-      renderFooter(entry);
+    ])(
+      'keeps its row, and shows Waiting for data only after the delay, for %s',
+      (_description, entry) => {
+        renderFooter(entry);
 
-      expect(isShown('streamsCanvasSourceStats')).toBe(true);
-      expect(isShown('streamsCanvasSourceStatus')).toBe(false);
-      expect(isShown('streamsCanvasSourceRate')).toBe(false);
+        expect(isShown('streamsCanvasSourceStats')).toBe(true);
+        expect(isShown('streamsCanvasSourceStatus')).toBe(false);
+        expect(isShown('streamsCanvasSourceRate')).toBe(false);
 
-      act(() => {
-        jest.advanceTimersByTime(STATS_BATCH_DEBOUNCE_MS);
-      });
+        act(() => {
+          jest.advanceTimersByTime(STATS_BATCH_DEBOUNCE_MS);
+        });
 
-      expect(text('streamsCanvasSourceStatus')).toBe('Loading');
-      expect(isShown('streamsCanvasSourceRate')).toBe(false);
-    });
+        expect(text('streamsCanvasSourceStatus')).toBe('Waiting for data');
+        expect(isShown('streamsCanvasSourceRate')).toBe(false);
+      }
+    );
   });
 
   describe('something went wrong: the stats could not be loaded', () => {
@@ -290,8 +293,8 @@ describe('SourceNodeStats', () => {
     });
   });
 
-  describe('the health of the unit does not change a source', () => {
-    it('shows the rate of a source with data when the unit is down', () => {
+  describe('the health of the unit does not change the stats of a source', () => {
+    it('shows the rate of a source with data when the unit is down, with a warning icon', () => {
       renderFooter(
         { status: STATS_STATUS.ready, stats: statsWithRate(3700) },
         { health: LIVENESS_STATE.down }
@@ -299,9 +302,21 @@ describe('SourceNodeStats', () => {
 
       expect(text('streamsCanvasSourceRate')).toBe('3.7k/s');
       expect(isShown('streamsCanvasSourceStatus')).toBe(false);
+      expect(isShown('streamsCanvasSourceUnitDown')).toBe(true);
     });
 
-    it('shows 0/s for a source with no data when the unit is down', () => {
+    it('explains the warning icon', async () => {
+      renderFooter(
+        { status: STATS_STATUS.ready, stats: statsWithRate(3700) },
+        { health: LIVENESS_STATE.down }
+      );
+
+      fireEvent.mouseOver(screen.getByTestId('streamsCanvasSourceUnitDown'));
+
+      expect(await screen.findByText('Data is being received but not processed')).toBeTruthy();
+    });
+
+    it('shows 0/s for a source with no data when the unit is down, with no warning icon', () => {
       renderFooter(
         { status: STATS_STATUS.noData, stats: statsWithRate(null) },
         { health: LIVENESS_STATE.down }
@@ -309,6 +324,13 @@ describe('SourceNodeStats', () => {
 
       expect(text('streamsCanvasSourceRate')).toBe('0/s');
       expect(isShown('streamsCanvasSourceStatus')).toBe(false);
+      expect(isShown('streamsCanvasSourceUnitDown')).toBe(false);
+    });
+
+    it('shows no warning icon for a source with data when the unit is up', () => {
+      renderFooter({ status: STATS_STATUS.ready, stats: statsWithRate(3700) });
+
+      expect(isShown('streamsCanvasSourceUnitDown')).toBe(false);
     });
   });
 });

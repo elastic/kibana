@@ -12,7 +12,12 @@ import {
   createFixtureUnitStatsClient,
   type StatsFixtureScenario,
 } from '../../../../../services/unit_stats_client/fixture_unit_stats_client';
+import {
+  createFixtureUnitHealthClient,
+  type HealthFixtureScenario,
+} from '../../../../../services/unit_health_client/fixture_unit_health_client';
 import { StatsManagerProvider } from '../../../../unit_stats/state_management/use_stats_manager';
+import { UnitHealthProvider } from '../../../../unit_stats/unit_health/unit_health_provider';
 import { StoryAwaitingActivityContext } from '../../../../../../.storybook/mock_use_is_awaiting_activity';
 import type { SourceNodeData, SourceNode as SourceNodeType } from '../types';
 import { PendingConnectionProvider } from '../canvas_connection_highlight';
@@ -24,11 +29,13 @@ import { SourceNode } from './source_node';
  */
 function SourceNodeStory({
   scenario,
+  healthScenario = 'up',
   statsDelayMs = 0,
   isAwaitingActivity = false,
   data,
 }: {
   scenario: StatsFixtureScenario;
+  healthScenario?: HealthFixtureScenario;
   statsDelayMs?: number;
   isAwaitingActivity?: boolean;
   data: SourceNodeData;
@@ -37,24 +44,30 @@ function SourceNodeStory({
     () => createFixtureUnitStatsClient({ scenario, delayMs: statsDelayMs }),
     [scenario, statsDelayMs]
   );
+  const healthClient = useMemo(
+    () => createFixtureUnitHealthClient({ scenario: healthScenario }),
+    [healthScenario]
+  );
 
   return (
     <ReactFlowProvider>
       <StatsManagerProvider unitId="default" client={client}>
-        <StoryAwaitingActivityContext.Provider value={isAwaitingActivity}>
-          <PendingConnectionProvider value={null}>
-            <div style={{ position: 'relative', inlineSize: 'fit-content' }}>
-              <SourceNode
-                {...({
-                  id: 'story-source',
-                  data,
-                  selected: false,
-                  dragging: false,
-                } as NodeProps<SourceNodeType>)}
-              />
-            </div>
-          </PendingConnectionProvider>
-        </StoryAwaitingActivityContext.Provider>
+        <UnitHealthProvider unitId="default" client={healthClient}>
+          <StoryAwaitingActivityContext.Provider value={isAwaitingActivity}>
+            <PendingConnectionProvider value={null}>
+              <div style={{ position: 'relative', inlineSize: 'fit-content' }}>
+                <SourceNode
+                  {...({
+                    id: 'story-source',
+                    data,
+                    selected: false,
+                    dragging: false,
+                  } as NodeProps<SourceNodeType>)}
+                />
+              </div>
+            </PendingConnectionProvider>
+          </StoryAwaitingActivityContext.Provider>
+        </UnitHealthProvider>
       </StatsManagerProvider>
     </ReactFlowProvider>
   );
@@ -90,7 +103,7 @@ export const NoData: Story = {
   args: { scenario: 'noData', data: OTLP },
 };
 
-/** The stats have not arrived yet: pulsing "Loading", shown after a short delay. */
+/** The stats have not arrived yet: "Waiting for data" and a pulse, shown after a short delay. */
 export const Loading: Story = {
   args: { scenario: 'data', statsDelayMs: NEVER_ARRIVES_MS, data: OTLP },
 };
@@ -98,6 +111,16 @@ export const Loading: Story = {
 /** Added by a save, with nothing received yet: "Waiting for data" and a pulse. */
 export const Waiting: Story = {
   args: { scenario: 'noData', isAwaitingActivity: true, data: OTLP },
+};
+
+/** The unit is down and the source has data: the rate, and a warning icon with the reason on hover. */
+export const RunningUnitDown: Story = {
+  args: { scenario: 'data', healthScenario: 'down', data: OTLP },
+};
+
+/** The unit is down and nothing has arrived: `0/s`, with no warning icon. */
+export const NoDataUnitDown: Story = {
+  args: { scenario: 'noData', healthScenario: 'down', data: OTLP },
 };
 
 /** The stats query failed: red text, with the code and reason on hover. */

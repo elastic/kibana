@@ -11,6 +11,8 @@ import { EuiText, useEuiTheme } from '@elastic/eui';
 import { formatEventsRate } from '../../../../../services/unit_stats_client/format_stats';
 import { STATS_STATUS } from '../../../../../services/unit_stats_client/types';
 import { useSourceStats } from '../../../../unit_stats/state_management/use_stats_manager';
+import { LIVENESS_STATE } from '../../../../unit_stats/unit_health/unit_health_stream';
+import { useUnitHealth } from '../../../../unit_stats/unit_health/unit_health_provider';
 import {
   getSourceAuthFailure,
   hasSourceAuthFailures,
@@ -35,7 +37,9 @@ interface SourceNodeStatsProps {
  * for the failures, and never Waiting. It is its own component, so a stats update re-renders only
  * this row, and never the node or the graph. It always reserves its row, so the card does not
  * change size when the first result arrives. The status of a source does not depend on the health
- * of the unit: the ingest collector counts it, apart from the unit.
+ * of the unit: the ingest collector counts it, apart from the unit. While the unit is down, a
+ * source that has data adds a warning that the data is not processed. A source with no data adds
+ * nothing.
  */
 export function SourceNodeStats({ sourceId }: SourceNodeStatsProps) {
   const { euiTheme } = useEuiTheme();
@@ -49,6 +53,7 @@ export function SourceNodeStats({ sourceId }: SourceNodeStatsProps) {
     id: sourceId,
     activity,
   });
+  const isUnitDown = useUnitHealth() === LIVENESS_STATE.down;
   const failed = entry?.stats?.requests.failed;
   const hasFailures =
     (isRunning || isNoData) && failed !== undefined && hasSourceAuthFailures(failed);
@@ -81,6 +86,9 @@ export function SourceNodeStats({ sourceId }: SourceNodeStatsProps) {
         error={error}
         dataTestSubj="streamsCanvasSourceStatus"
       />
+      {isRunning && isUnitDown && (
+        <StatsProblemIcon problem="unitDown" dataTestSubj="streamsCanvasSourceUnitDown" />
+      )}
       {hasFailures && (
         <AuthFailuresBadge
           failure={getSourceAuthFailure(failed)}

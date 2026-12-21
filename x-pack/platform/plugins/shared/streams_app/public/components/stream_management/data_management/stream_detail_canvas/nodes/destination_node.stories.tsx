@@ -212,7 +212,7 @@ export const NoData: Story = {
   args: { scenario: 'noData', data: ELASTICSEARCH },
 };
 
-/** The stats have not arrived yet: pulsing "Loading", shown after a short delay. */
+/** The stats have not arrived yet: "Waiting for data" and a pulse, shown after a short delay. */
 export const Loading: Story = {
   args: { scenario: 'data', statsDelayMs: NEVER_ARRIVES_MS, data: ELASTICSEARCH },
 };
@@ -222,7 +222,7 @@ export const Waiting: Story = {
   args: { scenario: 'noData', isAwaitingActivity: true, data: ELASTICSEARCH },
 };
 
-/** The unit is down: red text in place of the stats, even though the window holds rows. No tooltip. */
+/** The unit is down: red text in place of the stats, even though the window holds rows, with the reason on hover. */
 export const SomethingWentWrongUnitDown: Story = {
   args: { scenario: 'data', healthScenario: 'down', data: ELASTICSEARCH },
 };

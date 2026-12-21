@@ -14,8 +14,10 @@ import { ACTIVITY_STATUS, type ActivityStatus } from './activity_status';
 import { useDelayedVisible } from './use_delayed_visible';
 
 /**
- * - `dot`: a source or destination. Loading and Waiting have a subdued dot.
- * - `compact`: a processing node, a small pill. Loading and Waiting are pulsing text with no dot.
+ * - `dot`: a source or destination. Loading and Waiting have a subdued dot and read "Waiting for
+ *   data".
+ * - `compact`: a processing node, a small pill. Loading and Waiting are pulsing text with no dot,
+ *   and read "Waiting".
  */
 export const ACTIVITY_LINE_VARIANT = {
   dot: 'dot',
@@ -31,9 +33,6 @@ const COMPACT_FAILED_TEXT = i18n.translate('xpack.streams.canvas.activity.compac
 });
 
 const LABELS = {
-  loading: i18n.translate('xpack.streams.canvas.activity.loadingText', {
-    defaultMessage: 'Loading',
-  }),
   waiting: i18n.translate('xpack.streams.canvas.activity.waitingForDataText', {
     defaultMessage: 'Waiting for data',
   }),
@@ -114,22 +113,22 @@ export const ActivityStatusLine = ({
     return error ? <EuiToolTip content={getErrorTooltip(error)}>{line}</EuiToolTip> : line;
   }
 
-  const isWaiting = status === ACTIVITY_STATUS.waiting;
-  if (!isWaiting && !showLoading) {
+  // Loading looks the same as Waiting, so every wait has one look.
+  if (status !== ACTIVITY_STATUS.waiting && !showLoading) {
     return null;
   }
 
   if (variant === ACTIVITY_LINE_VARIANT.compact) {
     return (
       <EuiText size="xs" color="subdued" css={pulseCss} data-test-subj={dataTestSubj}>
-        {isWaiting ? LABELS.compactWaiting : LABELS.loading}
+        {LABELS.compactWaiting}
       </EuiText>
     );
   }
 
   return (
     <EuiHealth color="subdued" textSize="xs" css={pulseCss} data-test-subj={dataTestSubj}>
-      {isWaiting ? LABELS.waiting : LABELS.loading}
+      {LABELS.waiting}
     </EuiHealth>
   );
 };

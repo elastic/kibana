@@ -59,9 +59,12 @@ describe('ActivityStatusLine', () => {
   });
 
   describe('loading', () => {
-    it.each([ACTIVITY_LINE_VARIANT.dot, ACTIVITY_LINE_VARIANT.compact])(
-      'shows nothing until the batching delay has passed, then "Loading", for the %s variant',
-      (variant) => {
+    it.each([
+      { variant: ACTIVITY_LINE_VARIANT.dot, expected: 'Waiting for data' },
+      { variant: ACTIVITY_LINE_VARIANT.compact, expected: 'Waiting' },
+    ])(
+      'shows nothing until the batching delay has passed, then the Waiting text, for the $variant variant',
+      ({ variant, expected }) => {
         renderLine(ACTIVITY_STATUS.loading, variant);
 
         expect(lineText()).toBeNull();
@@ -74,7 +77,7 @@ describe('ActivityStatusLine', () => {
         act(() => {
           jest.advanceTimersByTime(1);
         });
-        expect(lineText()).toBe('Loading');
+        expect(lineText()).toBe(expected);
       }
     );
 
@@ -104,7 +107,7 @@ describe('ActivityStatusLine', () => {
       act(() => {
         jest.advanceTimersByTime(STATS_BATCH_DEBOUNCE_MS);
       });
-      expect(lineText()).toBe('Loading');
+      expect(lineText()).toBe('Waiting for data');
 
       rerender(
         <ActivityStatusLine

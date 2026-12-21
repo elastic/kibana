@@ -121,7 +121,7 @@ export const NoData: Story = {
   args: { scenario: 'noData', data: PIPELINE_SLOT },
 };
 
-/** The stats have not arrived yet: pulsing "Loading" text with no dot, shown after a short delay. */
+/** The stats have not arrived yet: pulsing "Waiting" text with no dot, shown after a short delay. */
 export const Loading: Story = {
   args: { scenario: 'data', statsDelayMs: NEVER_ARRIVES_MS, data: PIPELINE_SLOT },
 };
