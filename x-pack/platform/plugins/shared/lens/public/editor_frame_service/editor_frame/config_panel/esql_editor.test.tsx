@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { act, screen, waitFor } from '@testing-library/react';
 import type { AggregateQuery } from '@kbn/es-query';
@@ -675,13 +676,87 @@ describe('ESQLEditor', () => {
       expect(screen.getByTestId('ESQLQueryResultsBadge')).toHaveTextContent('2');
     });
 
-    it('stays, without a count, when the results fail to load', async () => {
+    it('stays, with a failed badge instead of a count, when the results fail to load', async () => {
       getGridAttrsMock.mockRejectedValueOnce(new Error('preview failed'));
       renderEditor({ onLayerQuerySubmit: jest.fn() });
 
       await waitFor(() => expect(screen.queryByLabelText(loadingLabel)).not.toBeInTheDocument());
       expect(screen.getByTestId('ESQLQueryResults')).toBeInTheDocument();
-      expect(screen.getByTestId('ESQLQueryResultsBadge')).toBeEmptyDOMElement();
+      expect(screen.getByTestId('ESQLQueryResultsError')).toBeInTheDocument();
+    });
+
+    it('flags the results as failed when the refresh of the single-layer path fails', async () => {
+      const editor = renderEditor();
+      await waitFor(() => expect(capturedOnSubmit).toBeDefined());
+      await act(() => capturedOnSubmit!({ esql: 'FROM index1 | LIMIT 2' }, new AbortController()));
+      expect(screen.queryByTestId('ESQLQueryResultsError')).not.toBeInTheDocument();
+
+      getSuggestionsMock.mockImplementationOnce(async (...args: unknown[]) => {
+        const [setPreviewErrors] = args.slice(6) as [(errors: Error[]) => void];
+        setPreviewErrors([new Error('refresh failed')]);
+        return undefined;
+      });
+      useFetchContextMock.mockReturnValue(
+        createMockFetchContext({
+          esqlVariables: [{ key: 'field', value: 'cpu', type: ESQLVariableType.FIELDS }],
+        })
+      );
+      editor.rerenderEditor({});
+
+      await waitFor(() => expect(screen.getByTestId('ESQLQueryResultsError')).toBeInTheDocument());
+    });
+
+    it('keeps the failed state when the editor is edited after a failed run', async () => {
+      getGridAttrsMock.mockResolvedValueOnce(gridAttrs as unknown as GridAttrs);
+      const onLayerQuerySubmit = jest.fn().mockRejectedValueOnce(new Error('rejected'));
+      renderEditor({ onLayerQuerySubmit });
+      await waitFor(() =>
+        expect(screen.getByTestId('ESQLQueryResultsBadge')).toHaveTextContent('2')
+      );
+      await waitFor(() => expect(capturedOnSubmit).toBeDefined());
+
+      getGridAttrsMock.mockResolvedValueOnce(gridAttrs as unknown as GridAttrs);
+      await act(() => capturedOnSubmit!({ esql: 'FROM index1 | LIMIT 1' }, new AbortController()));
+      expect(screen.getByTestId('ESQLQueryResultsError')).toBeInTheDocument();
+
+      act(() => capturedOnQueryChange!({ esql: 'FROM index1 | LIMIT 5' }));
+
+      expect(screen.getByTestId('ESQLQueryResultsError')).toBeInTheDocument();
+      expect(screen.getByTestId('ESQLQueryResultsBadge')).not.toHaveTextContent('2');
+    });
+
+    it('flags the results as failed, and recovers, when a refresh fails', async () => {
+      getGridAttrsMock.mockResolvedValueOnce(gridAttrs as unknown as GridAttrs);
+      const onLayerQuerySubmit = jest.fn().mockResolvedValue(undefined);
+      const editor = renderEditor({ onLayerQuerySubmit });
+      await waitFor(() =>
+        expect(screen.getByTestId('ESQLQueryResultsBadge')).toHaveTextContent('2')
+      );
+
+      getGridAttrsMock.mockRejectedValueOnce(new Error('refresh failed'));
+      useFetchContextMock.mockReturnValue(
+        createMockFetchContext({
+          esqlVariables: [{ key: 'field', value: 'memory', type: ESQLVariableType.FIELDS }],
+        })
+      );
+      editor.rerenderEditor({ onLayerQuerySubmit });
+      await waitFor(() => expect(screen.getByTestId('ESQLQueryResultsError')).toBeInTheDocument());
+
+      getGridAttrsMock.mockResolvedValueOnce({
+        ...gridAttrs,
+        rows: [[1], [2], [3]],
+      } as unknown as GridAttrs);
+      useFetchContextMock.mockReturnValue(
+        createMockFetchContext({
+          esqlVariables: [{ key: 'field', value: 'cpu', type: ESQLVariableType.FIELDS }],
+        })
+      );
+      editor.rerenderEditor({ onLayerQuerySubmit });
+
+      await waitFor(() =>
+        expect(screen.getByTestId('ESQLQueryResultsBadge')).toHaveTextContent('3')
+      );
+      expect(screen.queryByTestId('ESQLQueryResultsError')).not.toBeInTheDocument();
     });
 
     it('stops the spinner once the results are delivered, before the submit finishes', async () => {
@@ -709,6 +784,31 @@ describe('ESQLEditor', () => {
         finishSubmit();
         await submission;
       });
+    });
+
+    it('does not show the rows of an older query once a newer one failed and is rerun', async () => {
+      getGridAttrsMock.mockResolvedValueOnce(gridAttrs as unknown as GridAttrs);
+      const onLayerQuerySubmit = jest
+        .fn()
+        .mockRejectedValueOnce(new Error('rejected'))
+        .mockReturnValue(new Promise(() => {}));
+      renderEditor({ onLayerQuerySubmit });
+      await waitFor(() =>
+        expect(screen.getByTestId('ESQLQueryResultsBadge')).toHaveTextContent('2')
+      );
+      await waitFor(() => expect(capturedOnSubmit).toBeDefined());
+
+      getGridAttrsMock.mockResolvedValueOnce(gridAttrs as unknown as GridAttrs);
+      await act(() => capturedOnSubmit!({ esql: 'FROM index1 | LIMIT 1' }, new AbortController()));
+      expect(screen.getByTestId('ESQLQueryResultsError')).toBeInTheDocument();
+
+      getGridAttrsMock.mockResolvedValueOnce(gridAttrs as unknown as GridAttrs);
+      act(() => {
+        capturedOnSubmit!({ esql: 'FROM index1 | LIMIT 2' }, new AbortController());
+      });
+      await userEvent.click(screen.getByRole('button', { name: /ES\|QL Query Results/ }));
+
+      expect(screen.getByTestId('ESQLQueryResultsLoading')).toBeInTheDocument();
     });
 
     it('shows the spinner again while a submitted query is running', async () => {

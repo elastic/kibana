@@ -181,6 +181,23 @@ export function ESQLEditor({
   const [isInitialized, setIsInitialized] = useState(false);
   const { isLoading: isResultsLoading, track: trackPreview } = usePreviewTracking();
 
+  // A failed preview is remembered together with the rows it left behind. Those rows belong to an
+  // older query, so they stay hidden until new rows arrive, whatever happens to the editor meanwhile.
+  const dataGridAttrsRef = useRef(dataGridAttrs);
+  dataGridAttrsRef.current = dataGridAttrs;
+  const [failedPreview, setFailedPreview] = useState<{ staleAttrs?: ESQLDataGridAttrs }>();
+  const markPreviewFailed = useCallback(
+    () => setFailedPreview({ staleAttrs: dataGridAttrsRef.current }),
+    []
+  );
+  const hasPreviewFailed =
+    failedPreview !== undefined && failedPreview.staleAttrs === dataGridAttrs;
+  useEffect(() => {
+    if (errors.length > 0) {
+      markPreviewFailed();
+    }
+  }, [errors, markPreviewFailed]);
+
   useEffect(() => {
     if (!layerQuery || isEqual(layerQuery, prevQuery.current)) {
       return;
@@ -403,8 +420,9 @@ export function ESQLEditor({
           // expected: the effect cleanup aborted the request (unmount/re-run)
           return;
         }
-        // deliberately not surfaced here: the chart itself reports query errors
-        // via its own error handling path
+        // The chart itself reports query errors via its own error handling path,
+        // so only the results accordion is told.
+        markPreviewFailed();
       });
     return () => {
       abortController.abort();
@@ -419,6 +437,7 @@ export function ESQLEditor({
     esqlVariables,
     isApproximate,
     projectRouting,
+    markPreviewFailed,
   ]);
 
   // Track and report query state to parent
@@ -473,7 +492,11 @@ export function ESQLEditor({
           setDataGridAttrs({ ...gridAttrs, columns });
         })
         .catch(() => {
-          // The chart itself will surface query errors via its own error handling path
+          // The chart itself will surface query errors via its own error handling path,
+          // so only the results accordion is told.
+          if (!abortController.signal.aborted) {
+            markPreviewFailed();
+          }
         });
     } else {
       fetchSuggestions(
@@ -483,7 +506,11 @@ export function ESQLEditor({
         uiSettings,
         datasourceMap,
         visualizationMap,
-        undefined,
+        (previewErrors) => {
+          if (previewErrors.length > 0) {
+            markPreviewFailed();
+          }
+        },
         abortController,
         setDataGridAttrs,
         esqlVariables,
@@ -512,6 +539,7 @@ export function ESQLEditor({
     onLayerQuerySubmit,
     fetchGridAttrs,
     fetchSuggestions,
+    markPreviewFailed,
   ]);
 
   if (!isOfAggregateQueryType(query)) {
@@ -541,9 +569,9 @@ export function ESQLEditor({
         parentApi={parentApi}
       />
       <ESQLDataGridAccordion
-        dataGridAttrs={dataGridAttrs}
+        dataGridAttrs={hasPreviewFailed ? undefined : dataGridAttrs}
         isLoading={isResultsLoading}
-        hasError={errors.length > 0}
+        hasError={hasPreviewFailed}
         isAccordionOpen={isESQLResultsAccordionOpen}
         isTableView={visualization.activeId !== 'lnsDatatable'}
         isApproximate={isApproximate}
