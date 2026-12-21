@@ -37,6 +37,8 @@ function isFiniteNumber(value: unknown): value is number {
 export interface TemplateDataset {
   columns: ESQLColumn[];
   rows: unknown[][];
+  /** The query has not returned yet; the template reads it as `queries[n].loading`. */
+  loading?: boolean;
 }
 
 interface TemplateCell {
@@ -44,7 +46,7 @@ interface TemplateCell {
   pct?: number;
 }
 
-const buildTemplateDataset = ({ columns, rows }: TemplateDataset) => {
+const buildTemplateDataset = ({ columns, rows, loading = false }: TemplateDataset) => {
   const maxValues: Record<string, number> = {};
   columns.forEach((col, i) => {
     let max = -Infinity;
@@ -75,8 +77,40 @@ const buildTemplateDataset = ({ columns, rows }: TemplateDataset) => {
     return obj;
   });
 
-  return { rows: rowObjects, max: maxValues };
+  return { rows: rowObjects, max: maxValues, loading };
 };
+
+/** The query position a `queries` index names: Liquid reads `queries["1"]` as `queries[1]`. */
+const toPosition = (index: unknown): number | undefined => {
+  const position =
+    typeof index === 'string' && String(Number(index)) === index ? Number(index) : index;
+  return typeof position === 'number' && Number.isInteger(position) ? position : undefined;
+};
+
+/**
+ * Whether every query after the first that the template reads has a loading state
+ * (`queries[n].loading`), so it can be rendered before those queries return. A template that reads
+ * `queries` in any other way, such as by a computed index, or that does not parse, has none.
+ */
+export async function hasLoadingStates(template: string): Promise<boolean> {
+  const liquid = await getEngine();
+  try {
+    const { globals } = liquid.analyzeSync(liquid.parse(template.trim()), { partials: false });
+    const reads = (globals.queries ?? []).map(({ segments: [, index, field] }) => ({
+      position: toPosition(index),
+      field,
+    }));
+    if (reads.some(({ position }) => position === undefined)) return false;
+
+    const later = reads.filter(({ position = 0 }) => position > 0);
+    const withLoading = new Set(
+      later.filter(({ field }) => field === 'loading').map(({ position }) => position)
+    );
+    return later.length > 0 && later.every(({ position }) => withLoading.has(position));
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Renders a template against one result set per query. `queries[n]` holds the n-th query's `rows`

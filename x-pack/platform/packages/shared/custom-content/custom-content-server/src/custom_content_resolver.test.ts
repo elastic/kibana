@@ -620,6 +620,7 @@ describe('createCustomContentTemplateResolver — several queries', () => {
     expect(system).toContain('MULTIPLE QUERIES');
     expect(system).toContain('queries[1]');
     expect(system).toContain('Keep every existing reference to queries[n]');
+    expect(system).toContain('{% if queries[n].loading %}');
   });
 
   it('gives the guidance to a style-only refinement too, which is what keeps the references', async () => {

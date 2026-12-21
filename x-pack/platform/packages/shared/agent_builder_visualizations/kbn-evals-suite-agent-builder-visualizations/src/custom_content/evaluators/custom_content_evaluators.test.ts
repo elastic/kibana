@@ -14,6 +14,7 @@ import {
 } from './click_to_filter';
 import { createDataExpectationEvaluator } from './data_expectation';
 import { createEditEvaluator } from './edit';
+import { createLoadingStatesEvaluator } from './loading_states';
 import { createQueriesUsedEvaluator } from './queries_used';
 import { createQueryCountEvaluator } from './query_count';
 import { createQueryGroupingEvaluator, readGroupings } from './query_grouping';
@@ -797,6 +798,49 @@ describe('Custom Content Queries Used', () => {
 
   it('skips a panel with no query', async () => {
     expect((await run(evaluator, outputWith({ template: '<p/>' }))).score).toBeNull();
+  });
+});
+
+describe('Custom Content Loading States', () => {
+  const evaluator = createLoadingStatesEvaluator();
+
+  it('passes when every later query the template reads has a loading state', async () => {
+    const result = await run(
+      evaluator,
+      outputWith({
+        esqls: ['FROM a', 'FROM b', 'FROM c'],
+        template:
+          '{{ rows.size }}' +
+          '{% if queries[1].loading %}…{% else %}{% for r in queries[1].rows %}{{ r.x.value }}{% endfor %}{% endif %}' +
+          '{% if queries[2].loading %}…{% else %}{{ queries[2].rows.size }}{% endif %}',
+      })
+    );
+    expect(result).toMatchObject({ score: 1, label: 'all-gated' });
+  });
+
+  it('fails a later query read without a loading state', async () => {
+    const result = await run(
+      evaluator,
+      outputWith({
+        esqls: ['FROM a', 'FROM b', 'FROM c'],
+        template:
+          '{% if queries[1].loading %}…{% else %}{{ queries[1].rows.size }}{% endif %}' +
+          '{{ queries[2].rows.size }}',
+      })
+    );
+    expect(result).toMatchObject({ label: 'no-loading-state', metadata: { missing: [2] } });
+    expect(result.score).toBeCloseTo(1 / 2);
+  });
+
+  it.each([
+    ['one query', { esql: 'FROM a', template: '{{ rows.size }}' }],
+    ['no template', { esqls: ['FROM a', 'FROM b'] }],
+    [
+      'a template that reads only the first query',
+      { esqls: ['FROM a', 'FROM b'], template: '{{ rows.size }}' },
+    ],
+  ])('skips a panel with %s', async (_, panel) => {
+    expect((await run(evaluator, outputWith(panel))).score).toBeNull();
   });
 });
 

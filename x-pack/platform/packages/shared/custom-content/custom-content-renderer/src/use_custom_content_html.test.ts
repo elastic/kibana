@@ -24,12 +24,13 @@ import { ESQLVariableType } from '@kbn/esql-types';
 import { RequestAdapter } from '@kbn/inspector-plugin/common';
 import DOMPurify from 'dompurify';
 import { fetchEsqlData } from './fetch_esql_data';
-import { fillTemplateDatasets } from './fill_template';
+import { fillTemplateDatasets, hasLoadingStates } from './fill_template';
 import { useCustomContentHtml } from './use_custom_content_html';
 import type { CustomContentRendererServices } from './types';
 
 const mockFetchEsqlData = fetchEsqlData as jest.MockedFunction<typeof fetchEsqlData>;
 const mockFillTemplate = fillTemplateDatasets as jest.MockedFunction<typeof fillTemplateDatasets>;
+const mockHasLoadingStates = hasLoadingStates as jest.MockedFunction<typeof hasLoadingStates>;
 
 const mockHttp = { basePath: { get: () => '', serverBasePath: '' } } as unknown as HttpStart;
 const mockSearch = jest.fn();
@@ -63,6 +64,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockFetchEsqlData.mockResolvedValue({ columns: [], values: [], all_columns: [] });
   mockFillTemplate.mockResolvedValue('<div>rendered</div>');
+  mockHasLoadingStates.mockResolvedValue(false);
 });
 
 const mockServices = {
@@ -464,6 +466,91 @@ describe('useCustomContentHtml', () => {
         expect.any(AbortSignal),
         expect.objectContaining({ searchSessionId: 'session-2' })
       );
+    });
+  });
+
+  describe('a panel whose template shows its other queries as loading', () => {
+    type EsqlResponse = Awaited<ReturnType<typeof fetchEsqlData>>;
+    const columns = [{ name: 'n', type: 'long' }];
+    const params = {
+      ...baseParams,
+      esqlQueries: ['FROM a', 'FROM b'],
+      savedTemplate: '{% if queries[1].loading %}…{% endif %}',
+    };
+    let finishSecond: (response: EsqlResponse) => void;
+
+    beforeEach(() => {
+      mockFetchEsqlData.mockImplementation((_search, _http, query) =>
+        query === 'FROM a'
+          ? Promise.resolve({ columns, values: [[1]], all_columns: columns })
+          : new Promise<EsqlResponse>((resolve) => {
+              finishSecond = resolve;
+            })
+      );
+      mockFillTemplate.mockImplementation(async (_template, datasets) =>
+        datasets.some(({ loading }) => loading) ? '<p>partial</p>' : '<p>final</p>'
+      );
+    });
+
+    it('renders the first query while the others load, and stays loading until they return', async () => {
+      mockHasLoadingStates.mockResolvedValue(true);
+      const { result } = renderHook(() => useCustomContentHtml(params));
+
+      await waitFor(() => expect(result.current.html).toContain('partial'));
+      expect(result.current.isLoading).toBe(true);
+      expect(mockFillTemplate).toHaveBeenCalledWith(expect.any(String), [
+        { columns, rows: [[1]] },
+        { columns: [], rows: [], loading: true },
+      ]);
+      expect([...result.current.columns.keys()]).toEqual(['n']);
+
+      act(() => finishSecond({ columns, values: [[2]], all_columns: columns }));
+
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+      expect(result.current.html).toContain('final');
+    });
+
+    it('keeps the final render when the partial one finishes after it', async () => {
+      mockHasLoadingStates.mockResolvedValue(true);
+      let finishPartial!: (html: string) => void;
+      mockFillTemplate.mockImplementation((_template, datasets) =>
+        datasets.some(({ loading }) => loading)
+          ? new Promise<string>((resolve) => {
+              finishPartial = resolve;
+            })
+          : Promise.resolve('<p>final</p>')
+      );
+      const { result } = renderHook(() => useCustomContentHtml(params));
+
+      await waitFor(() => expect(mockFillTemplate).toHaveBeenCalledTimes(1));
+      act(() => finishSecond({ columns, values: [[2]], all_columns: columns }));
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+      await act(async () => finishPartial('<p>partial</p>'));
+
+      expect(result.current.html).toContain('final');
+    });
+
+    it('renders once, with every query, when the template has no loading states', async () => {
+      const { result } = renderHook(() => useCustomContentHtml(params));
+
+      await waitFor(() => expect(mockFetchEsqlData).toHaveBeenCalledTimes(2));
+      expect(mockFillTemplate).not.toHaveBeenCalled();
+
+      act(() => finishSecond({ columns, values: [[2]], all_columns: columns }));
+
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+      expect(mockFillTemplate).toHaveBeenCalledTimes(1);
+      expect(result.current.html).toContain('final');
+    });
+
+    it('does not read the template of a panel with one query', async () => {
+      const { result } = renderHook(() =>
+        useCustomContentHtml({ ...params, esqlQueries: ['FROM a'] })
+      );
+
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+      expect(mockHasLoadingStates).not.toHaveBeenCalled();
     });
   });
 

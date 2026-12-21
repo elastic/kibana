@@ -36,6 +36,7 @@ import {
 import { createDataExpectationEvaluator } from './evaluators/data_expectation';
 import { createEditEvaluator } from './evaluators/edit';
 import { createDataEditAppliedEvaluator } from './evaluators/edit_applied';
+import { createLoadingStatesEvaluator } from './evaluators/loading_states';
 import { createQueriesUsedEvaluator } from './evaluators/queries_used';
 import { createQueryContentsEvaluator } from './evaluators/query_contents';
 import { createQueryGroupingEvaluator } from './evaluators/query_grouping';
@@ -214,6 +215,7 @@ export function createEvaluateCustomContentDataset({
       createRowOrderEvaluator({ runQuery }),
       createTemplateColumnsEvaluator({ runQuery }),
       createQueriesUsedEvaluator(),
+      createLoadingStatesEvaluator(),
       createClickToFilterEvaluator({ runQuery }),
       createFilterButtonLabelEvaluator({ runQuery }),
       createEditEvaluator(),

@@ -129,3 +129,84 @@ describe('fetchEsqlDatasets', () => {
     );
   });
 });
+
+describe('fetchEsqlDatasets with onPartial', () => {
+  let pending: Map<string, (result: EsqlDataResult) => void>;
+  const fetchedQueries = () => mockFetchEsqlData.mock.calls.map(([, , query]) => query);
+  const flush = async () => {
+    for (let tick = 0; tick < 10; tick++) await Promise.resolve();
+  };
+
+  beforeEach(() => {
+    pending = new Map();
+    mockFetchEsqlData.mockImplementation(
+      (_search, _http, query, _range, signal) =>
+        new Promise<EsqlDataResult>((resolve, reject) => {
+          pending.set(query, resolve);
+          signal.addEventListener('abort', () =>
+            reject(Object.assign(new Error('aborted'), { name: 'AbortError' }))
+          );
+        })
+    );
+  });
+
+  it('starts every query at once, and reports the first while the others load', async () => {
+    const onPartial = jest.fn();
+    const fetched = fetchAll(['FROM a', 'FROM b', 'FROM c'], undefined, { onPartial });
+    expect(fetchedQueries()).toEqual(['FROM a', 'FROM b', 'FROM c']);
+
+    pending.get('FROM a')?.(response({ values: [[1]] }));
+    await flush();
+
+    expect(onPartial).toHaveBeenCalledTimes(1);
+    expect(onPartial).toHaveBeenCalledWith([
+      { columns, rows: [[1]] },
+      { columns: [], rows: [], loading: true },
+      { columns: [], rows: [], loading: true },
+    ]);
+
+    pending.get('FROM b')?.(response({ values: [[2]] }));
+    pending.get('FROM c')?.(response({ values: [[3]] }));
+
+    const { datasets } = await fetched;
+    expect(datasets).toEqual([
+      { columns, rows: [[1]] },
+      { columns, rows: [[2]] },
+      { columns, rows: [[3]] },
+    ]);
+    expect(onPartial).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not report the first when the others returned before it', async () => {
+    const onPartial = jest.fn();
+    const fetched = fetchAll(['FROM a', 'FROM b'], undefined, { onPartial });
+
+    pending.get('FROM b')?.(response());
+    await flush();
+    pending.get('FROM a')?.(response());
+
+    await fetched;
+    expect(onPartial).not.toHaveBeenCalled();
+  });
+
+  it('does not report a panel with a single query', async () => {
+    const onPartial = jest.fn();
+    const fetched = fetchAll(['FROM a'], undefined, { onPartial });
+
+    pending.get('FROM a')?.(response());
+
+    await fetched;
+    expect(onPartial).not.toHaveBeenCalled();
+  });
+
+  it('does not report the first when the caller aborts before it returns', async () => {
+    const controller = new AbortController();
+    const onPartial = jest.fn();
+    const fetched = fetchAll(['FROM a', 'FROM b'], controller.signal, { onPartial });
+
+    controller.abort();
+
+    await expect(fetched).rejects.toMatchObject({ name: 'AbortError' });
+    expect(onPartial).not.toHaveBeenCalled();
+  });
+});

@@ -12,6 +12,13 @@ It is deliberately separate from `@kbn/custom-content-common`: that package is `
 imported by server code, while everything here is browser-only React (EUI, Emotion, DOMPurify,
 liquidjs).
 
+## Fetching several queries
+
+`fetchEsqlDatasets` runs a panel's queries in parallel. Given `onPartial`, it calls it with the first
+query's rows when that query returns before the others (their datasets are marked `loading`). `useCustomContentHtml` passes it only for a template that reads `queries[n].loading` for
+every query after the first that it reads (`hasLoadingStates`); any other template is rendered once,
+as before, so a section with no loading state never shows an empty result as if it were real.
+
 ## Interactions
 
 A host can pass `onInteraction` to let a click on the content ask for an action (today, adding a

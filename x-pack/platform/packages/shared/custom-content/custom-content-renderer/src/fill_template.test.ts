@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { fillTemplateDatasets } from './fill_template';
+import { fillTemplateDatasets, hasLoadingStates } from './fill_template';
 
 const columns = [
   { name: 'host', type: 'keyword' },
@@ -180,6 +180,57 @@ describe('fillTemplateDatasets', () => {
       datasets
     );
     expect(result).toBe('none');
+  });
+
+  it('exposes whether each query is still loading', async () => {
+    const result = await fillTemplateDatasets(
+      '{% if queries[0].loading %}a{% else %}A{% endif %}{% if queries[1].loading %}b{% else %}B{% endif %}',
+      [datasets[0], { columns: [], rows: [], loading: true }]
+    );
+    expect(result).toBe('Ab');
+  });
+});
+
+describe('hasLoadingStates', () => {
+  it.each([
+    [
+      'every later query it reads has one',
+      '{{ rows.size }}{% if queries[1].loading %}…{% else %}{{ queries[1].rows.size }}{% endif %}' +
+        '{% if queries[2].loading %}…{% else %}{{ queries[2].max["n"] }}{% endif %}',
+    ],
+    [
+      'the first query, read as queries[0], has none',
+      '{{ queries[0].rows.size }}{% if queries[1].loading %}…{% else %}{{ queries[1].rows.size }}{% endif %}',
+    ],
+    [
+      'the index is quoted',
+      '{% if queries["1"].loading %}…{% else %}{{ queries["1"].rows.size }}{% endif %}',
+    ],
+  ])('is true when %s', async (_, template) => {
+    expect(await hasLoadingStates(template)).toBe(true);
+  });
+
+  it.each([
+    [
+      'the template reads only the first query',
+      '{% for row in rows %}{{ row["n"].value }}{% endfor %}',
+    ],
+    ['a later query is read with no loading state', '{{ queries[1].rows.size }}'],
+    [
+      'only the first query has one',
+      '{% if queries[0].loading %}…{% endif %}{{ queries[1].rows.size }}',
+    ],
+    [
+      'one later query has one and another does not',
+      '{% if queries[1].loading %}…{% else %}{{ queries[1].rows.size }}{% endif %}{{ queries[2].rows.size }}',
+    ],
+    [
+      'a query is read by a computed index',
+      '{% if queries[1].loading %}…{% endif %}{% for i in (1..2) %}{{ queries[i].rows.size }}{% endfor %}',
+    ],
+    ['the template does not parse', '{% if queries[1].loading %}'],
+  ])('is false when %s', async (_, template) => {
+    expect(await hasLoadingStates(template)).toBe(false);
   });
 });
 

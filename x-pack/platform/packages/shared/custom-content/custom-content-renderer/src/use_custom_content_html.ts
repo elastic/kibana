@@ -13,7 +13,7 @@ import type { RequestAdapter } from '@kbn/inspector-plugin/common';
 import { stripMarkdownFences } from '@kbn/custom-content-common';
 import { i18n } from '@kbn/i18n';
 import { fetchEsqlDatasets } from './fetch_esql_datasets';
-import { fillTemplateDatasets, type TemplateDataset } from './fill_template';
+import { fillTemplateDatasets, hasLoadingStates, type TemplateDataset } from './fill_template';
 import { sanitizeHtml, applyHtmlTheme } from './prepare_html';
 import type { CustomContentRendererServices } from './types';
 import { getLinkBasePath } from './internal_link';
@@ -154,20 +154,43 @@ export function useCustomContentHtml({
         interactionNonce
       );
 
+      let hasAllData = false;
+      // Shows the first query's data while the others load. A failure is left to the final render.
+      const showPartial = (datasets: TemplateDataset[]) => {
+        fillTemplateDatasets(template, datasets)
+          .then((rawHtml) => {
+            if (controller.signal.aborted || hasAllData) return;
+            setColumns(getResultColumns(stableEsqlQueries, datasets));
+            setFilledHtml(rawHtml);
+          })
+          .catch(() => {});
+      };
+
+      const fetchDatasets = (onPartial?: (datasets: TemplateDataset[]) => void) =>
+        fetchEsqlDatasets(search, http, stableEsqlQueries, timeRange, controller.signal, {
+          isApproximate,
+          projectRouting,
+          searchSessionId,
+          // A refetch the panel starts itself (a template or query edit) stays in the dashboard's session and its now, like Lens.
+          now: getNow?.(),
+          query,
+          filters,
+          esqlVariables,
+          requestAdapter,
+          onPartial,
+        });
+
       setIsLoading(true);
       setError(undefined);
-      fetchEsqlDatasets(search, http, stableEsqlQueries, timeRange, controller.signal, {
-        isApproximate,
-        projectRouting,
-        searchSessionId,
-        // A refetch the panel starts itself (a template or query edit) stays in the dashboard's session and its now, like Lens.
-        now: getNow?.(),
-        query,
-        filters,
-        esqlVariables,
-        requestAdapter,
-      })
+      // Only a template that shows its pending sections as loading is rendered before every query returns.
+      (stableEsqlQueries.length > 1
+        ? hasLoadingStates(template).then((isProgressive) =>
+            fetchDatasets(isProgressive ? showPartial : undefined)
+          )
+        : fetchDatasets()
+      )
         .then(({ datasets, approximationApplied }) => {
+          hasAllData = true;
           if (!controller.signal.aborted) {
             setApproximationApplied?.(approximationApplied);
             setColumns(getResultColumns(stableEsqlQueries, datasets));

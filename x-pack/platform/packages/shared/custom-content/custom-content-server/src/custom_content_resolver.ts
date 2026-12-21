@@ -152,6 +152,7 @@ const MULTI_QUERY_DATA_MODEL_GUIDANCE = `MULTIPLE QUERIES — this panel has mor
 - The other queries are read by position: queries[1] is the second query, queries[2] the third, and so on. Each one has its own \`rows\` and \`max\`, in the same shape as above, e.g. {% for row in queries[1].rows %}...{% endfor %} and queries[1].max["column name"]. A column's .pct is relative to that query's own max.
 - Every query has its own columns. Use each query for the data it returns and never look for one query's column in another.
 - A query's rows can be empty on their own; give each section its own empty state where it makes sense.
+- The panel can show the first query while the others load. queries[n].loading is true while query n has not returned yet. Wrap every section that reads queries[n] (n ≥ 1) as {% if queries[n].loading %}<placeholder>{% else %}...{% endif %}, where the placeholder takes the section's size and shows muted blocks in var(--cc-color-surface), with no text. Never gate the first query (rows, max, queries[0]) on loading.
 - Keep every existing reference to queries[n] in a template you are refining, unless the user asks to remove it or the request says queries were removed or moved.`;
 
 function colorSection(): string {

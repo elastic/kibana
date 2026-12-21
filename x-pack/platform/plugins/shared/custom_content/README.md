@@ -81,7 +81,9 @@ Templates use [LiquidJS](https://liquidjs.com/) syntax. `fill_template.ts` expos
 
 - `rows` — array of row objects, keyed by exact column name. Each column resolves to an object with `.value` (raw cell value) and `.pct` (the value as 0–100 percent of that column's max across all rows; numeric columns only, useful for bar widths).
 - `max` — object of per-column maximums, keyed by exact column name.
-- `queries` — one entry per query in `esql_query`, in order. `queries[n]` has its own `rows` and `max` (`.pct` is relative to that query's own max). `rows` and `max` are the same as `queries[0]`. All queries run in parallel with the panel's time range and filters, and if one fails the whole panel shows an error that names it.
+- `queries` — one entry per query in `esql_query`, in order. `queries[n]` has its own `rows` and `max` (`.pct` is relative to that query's own max), and `loading`, true while that query has not returned yet. `rows` and `max` are the same as `queries[0]`. The queries run with the panel's time range and filters, and if one fails the whole panel shows an error that names it.
+
+By default all queries run in parallel and the template is rendered once, when every query has returned. A template that reads `queries[n].loading` for every query after the first that it reads is progressive instead: when the first query returns before the others, the template is rendered once with its data and the others loading, then again with every query. The queries still all start at once. The panel reports itself as loading (`dataLoading$`) until the last query returns, so reporting and auto-refresh still wait for all of them. The second render replaces the frame's document, so a CSS tab the viewer picked in between goes back to its default. The generation guidance asks for these loading states on every panel with several queries, so an older panel can become progressive the next time it is refined with chat, if the regenerated template follows it.
 
 ```html
 {% assign totals = queries[0].rows.first %}
