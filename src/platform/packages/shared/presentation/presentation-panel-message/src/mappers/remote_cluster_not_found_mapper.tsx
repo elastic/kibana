@@ -25,7 +25,7 @@ export const mapRemoteClusterNotFound: PanelMessageMapper = (error, context) => 
     body: (
       <FormattedMessage
         id="presentationPanelMessage.remoteClusterNotFound.body"
-        defaultMessage="This panel expects data from the {name} remote cluster. Make sure this remote cluster is set up, or edit the panel to use another one."
+        defaultMessage="This panel expects data from the {name} remote cluster. Make sure this remote cluster is set up, or edit the panel to use another data source."
         values={{ name: error.clusterName }}
       />
     ),

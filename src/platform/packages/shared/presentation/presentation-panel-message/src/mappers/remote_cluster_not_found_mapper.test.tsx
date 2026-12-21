@@ -55,7 +55,7 @@ describe('mapRemoteClusterNotFound', () => {
 
     expect(screen.getByRole('heading', { name: 'Remote cluster not found' })).toBeInTheDocument();
     expect(screen.getByTestId('remoteClusterNotFoundMessage-body')).toHaveTextContent(
-      'This panel expects data from the remote_cluster remote cluster. Make sure this remote cluster is set up, or edit the panel to use another one.'
+      'This panel expects data from the remote_cluster remote cluster. Make sure this remote cluster is set up, or edit the panel to use another data source.'
     );
     expect(screen.getByTestId('remoteClusterNotFoundMessage')).toHaveAttribute(
       'data-severity',
