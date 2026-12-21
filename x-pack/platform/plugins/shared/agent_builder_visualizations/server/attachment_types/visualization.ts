@@ -19,6 +19,7 @@ import type {
   AttachmentResolveContext,
   AttachmentTypeDefinition,
 } from '@kbn/agent-builder-server/attachments';
+import { GENERATE_DASHBOARD_TOOL_ID } from '@kbn/agent-builder-dashboards-common';
 import type { LensAttributes } from '@kbn/lens-embeddable-utils';
 import { isSavedObjectErrorResult } from '@kbn/core/server';
 import {
@@ -151,7 +152,7 @@ export const createVisualizationAttachmentType = (): AttachmentTypeDefinition<
             ...(data.time_range
               ? [`Time range: ${data.time_range.from} to ${data.time_range.to}`]
               : []),
-            ...(data.context ? [`Page query and filters: ${JSON.stringify(data.context)}`] : []),
+            ...(data.context ? [`Context: ${JSON.stringify(data.context)}`] : []),
             ...(panelSearchContext
               ? [`Panel query and filters: ${JSON.stringify(panelSearchContext)}`]
               : []),
@@ -165,7 +166,13 @@ export const createVisualizationAttachmentType = (): AttachmentTypeDefinition<
 
     getAgentDescription: () => {
       return `A visualization attachment contains a shared visualization payload and a renderer discriminator (lens, vega, custom_content, or embeddable). Vega specs live at visualization.spec; custom content HTML templates live at visualization.template; an embeddable is any other Kibana panel, stored as visualization.type and visualization.config. Time range can be controlled by configuring a time_range property directly on the attachment.data with from and to fields. Rendering it inline displays the visualization as a dynamic, interactive chart component in the conversation UI. Visualization attachments can also be added to dashboard compositions through dashboard panel-ingestion operations.
-Only visualizations backed by ES|QL, and custom content, can be edited. You cannot edit the others (a copy of another panel type such as a map or saved search, or a Lens chart built on a data view): answer questions about them, and before recreating one as an ES|QL chart to apply a change, ask the user to confirm.`;
+Only visualizations backed by ES|QL, and custom content, can be edited. You cannot edit the others (a copy of another panel type such as a map or saved search, or a Lens chart built on a data view): answer questions about them, and before recreating one as an ES|QL chart to apply a change, ask the user to confirm.
+A visualization with \`context\` is a copy of a panel as the user saw it: \`time_range\` is the range it showed, and \`context\` holds the page query, filters, controls and ES|QL variables. Use them to read its data, keeping any time window its own query sets. A message with copies attached is about their panels, even when it does not name them. Later messages are about them only if they mention them or continue the same request.
+When \`context.dashboard_attachment_id\` names a dashboard attachment in the conversation that still has the panel \`context.panel_id\`, that panel is the source of truth:
+- Answer questions from the copy, without changing the dashboard.
+- Make changes, including ones involving other panels (merging, layout, sizes, sections), in that dashboard with \`${GENERATE_DASHBOARD_TOOL_ID}\` and \`dashboardId\` set to \`context.dashboard_attachment_id\`, starting from the panel's config there. Never edit the copy or create a new visualization instead. If the panel cannot be edited, ask the user before recreating it as an ES|QL chart.
+- To add it to another dashboard, add a panel with content \`{ type: "attachment", attachment_id: <the copy's attachment id> }\`.
+Otherwise treat the copy like any other visualization. If you change a copy whose \`context.dashboard_attachment_id\` is set, tell the user the change applies to this copy only, not to the dashboard.`;
     },
 
     getTools: () => [],

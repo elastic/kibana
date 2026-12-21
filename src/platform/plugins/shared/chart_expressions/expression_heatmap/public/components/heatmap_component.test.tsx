@@ -448,6 +448,19 @@ describe('HeatmapComponent', function () {
     expect(component.find(Heatmap).prop('yAxisTitle')).toEqual('test2');
   });
 
+  it('does not render the custom y axis title when there is no y axis column', () => {
+    const newProps = {
+      ...wrapperProps,
+      args: {
+        ...wrapperProps.args,
+        yAccessor: undefined,
+        gridConfig: { ...wrapperProps.args.gridConfig, yTitle: 'test2', isYAxisTitleVisible: true },
+      },
+    } as unknown as HeatmapRenderProps;
+    const component = shallowWithIntl(<HeatmapComponent {...newProps} />);
+    expect(component.find(Heatmap).prop('yAxisTitle')).toBeUndefined();
+  });
+
   it('hides the legend if the legend isVisible args is false', async () => {
     const newProps = {
       ...wrapperProps,

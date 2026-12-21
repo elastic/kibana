@@ -23,7 +23,11 @@ import {
   type SpaceArgs,
 } from '../review_harness';
 import { tuningCleanUpSteps } from './cleanup';
-import { RULE_TUNING_REVIEW_WORKFLOW_ID, TUNING_ENTRY_PROPOSAL_TITLE } from './common';
+import {
+  RULE_TUNING_REVIEW_WORKFLOW_ID,
+  RULE_TUNING_SWEEP_WORKFLOW_ID,
+  TUNING_ENTRY_PROPOSAL_TITLE,
+} from './common';
 import type { TuningProposal } from './proposals';
 import { readRule, type RuleState } from './results';
 import { seedRuleWithFalsePositives, type SeededRule } from './seed';
@@ -91,6 +95,7 @@ export const runReviewCase = async (
       spaceId,
       workerId: SYSTEM_SECURITY_WORKER_DETECTION_RULE_TUNING_ID,
       reviewWorkflowId: RULE_TUNING_REVIEW_WORKFLOW_ID,
+      sweepWorkflowId: RULE_TUNING_SWEEP_WORKFLOW_ID,
       entryProposalTitle: TUNING_ENTRY_PROPOSAL_TITLE,
       seed: (space) =>
         seedRuleWithFalsePositives({ ...space, esClient, name: ruleName, query: rest.query }),

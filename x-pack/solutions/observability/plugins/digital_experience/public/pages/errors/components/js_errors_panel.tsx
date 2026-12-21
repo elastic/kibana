@@ -128,6 +128,8 @@ interface JsErrorsPanelProps {
   serviceName?: string;
   environment?: string;
   filters?: OverviewFilters;
+  /** The view's KQL query, which the alert of a group applies. */
+  kuery?: string;
 }
 
 export function JsErrorsPanel(props: JsErrorsPanelProps) {
@@ -167,6 +169,7 @@ const JsErrorsTable = React.memo(function JsErrorsTable({
   serviceName,
   environment,
   filters,
+  kuery,
   setHighlighted,
 }: JsErrorsPanelProps & { setHighlighted: (fingerprint?: string) => void }) {
   const { formatNumber, formatDate, formatKpiPercent } = useFormatters();
@@ -341,6 +344,7 @@ const JsErrorsTable = React.memo(function JsErrorsTable({
                   serviceName,
                   environment,
                   filters,
+                  kuery,
                   templateId: 'error_group_spike',
                   errorType: error.type ?? '',
                   errorGroupId: error.fingerprint,

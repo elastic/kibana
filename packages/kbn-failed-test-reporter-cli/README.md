@@ -23,6 +23,25 @@ A build that declares a run scope (`SCOUT_TEST_RUN_SCOPE`) is only compared with
 that scope: an ES forward compatibility build with those of the same Elasticsearch minor.
 Builds of another repository than `elastic/kibana` get no link to the commits in between.
 
+A `Failing … suite` issue reads top to bottom as a flaky suite issue does (below):
+
+- one bold line with the number of failing tests, the suite and the branch. What sets the builds
+  apart follows the branch when no target says it: "with FIPS", "with Elasticsearch 9.7";
+- the failing tests, a row each: a button to the test's history dashboard and its title;
+- the owners and the issues it replaces ("Previously tracked in #N"), on one line;
+- the failures, in a table with a row per failing build, dated and oldest first, and a column per
+  Scout target ("Serverless Search · MKI"). A cell says what the build's runs did on the target,
+  "🟥 Failed in #N", "🟨 Passed on retry in #N" or "⏳ Retry pending in #N", and links to the job
+  they failed in. A framework that records no target has one column, named after the pipeline.
+  Of more than 5 failing builds, the first and the latest 4 are named;
+- the errors of those failures under "Errors", as in a flaky suite issue: each with its share of
+  the failed runs and its latest job, the most common in full and the rest collapsed, so it shows
+  whether every failure is the same one. An error names the tests that hit it and the targets it
+  was seen on when that is not all of them;
+- a warning that asks the owners to skip the tests, so CI stays stable, and to look into the
+  latest failing build to tell a product bug from a problem with the test: the link opens the job
+  the tests failed in. The changes since the tests last passed follow, when both commits are known.
+
 `REPORT_FAILED_TESTS_PER_TEST_ISSUES=false` keeps it from opening or updating per-test issues: a
 failure that a suite issue tracks still bumps it, and one that none tracks is indexed and written
 to the failure report but touches no issue, not even a per-test issue about the test. Its suite
@@ -104,6 +123,14 @@ it's the consistently failing check's to report. A test whose breakages are over
 thresholds again without their builds: it's dropped if it no longer clears them, and otherwise
 kept, counted and ranked without those builds. Each test dropped this way is logged with the
 breakage that dropped it, or the longest one, and each test kept with how many builds it lost.
+
+Infra failures don't count as flakiness either. A build where every failed attempt of the test
+matches an infra failure rule (`INFRA_FAILURE_RULES` in `@kbn/scout-reporting`, the rules the failed
+test reporter files no issue for: Elastic Cloud login, missing test roles, refused connections,
+bundles the CDN didn't serve) doesn't count as a failed build of the test. It still counts as a
+build, unlike the builds of a past breakage. The test is dropped if it no longer clears the
+thresholds, and otherwise kept, counted and ranked without those failures. A build with one failure
+matching no rule still counts as failed.
 
 Tests that were fixed since are dropped too. On every branch the test qualifies on, its last failure
 was at least 24 hours before the end of the window, and it has passed enough builds since then

@@ -8,8 +8,9 @@
  */
 
 import React from 'react';
-import { screen, waitFor, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import { EuiThemeProvider } from '@elastic/eui';
+import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { renderWithEuiTheme } from '@kbn/test-jest-helpers';
 
 import { DateRangePicker, type DateRangePickerProps } from './date_range_picker';
@@ -20,6 +21,26 @@ const defaultProps: DateRangePickerProps = {
   settings: { roundRelativeTime: false },
   onSettingsChange: () => {},
 };
+
+const openDialog = async (user: UserEvent) => {
+  await user.click(screen.getByTestId('dateRangePickerControlButton'));
+  await screen.findByRole('dialog');
+};
+
+/** Waits for the popover to unmount after dismissal. */
+const waitForDialogToClose = async () => {
+  await waitFor(() => {
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+};
+
+const closeDialog = async (user: UserEvent) => {
+  await user.keyboard('{Escape}');
+  await waitForDialogToClose();
+};
+
+const getNavItemButton = (testSubj: string) =>
+  within(screen.getByTestId(testSubj)).getByRole('button');
 
 describe('DateRangePicker', () => {
   it('renders', () => {
@@ -45,9 +66,149 @@ describe('DateRangePicker', () => {
     await user.tab();
     expect(dialog.contains(document.activeElement)).toBe(true);
 
-    await user.keyboard('{Escape}');
-    await waitFor(() => {
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await closeDialog(user);
+  });
+
+  describe('reopening the dialog', () => {
+    it.each([
+      ['Calendar', 'dateRangePickerCalendarNavItem', 'dateRangePickerCalendarPanel'],
+      ['Custom range', 'dateRangePickerCustomRangeNavItem', 'dateRangePickerCustomRangePanel'],
+    ])(
+      'reopens on the %s panel it was closed on, with Back leading to the main panel',
+      async (_, navItem, panel) => {
+        const user = userEvent.setup();
+        renderWithEuiTheme(<DateRangePicker {...defaultProps} />);
+
+        await openDialog(user);
+        await user.click(getNavItemButton(navItem));
+        await closeDialog(user);
+        await openDialog(user);
+
+        expect(screen.getByTestId(panel)).toBeInTheDocument();
+
+        await user.click(screen.getByTestId('dateRangePickerSubPanelBackButton'));
+
+        expect(screen.getByTestId('dateRangePickerMainPanel')).toBeInTheDocument();
+      }
+    );
+
+    it('reopens on Custom range after applying a range', async () => {
+      const user = userEvent.setup();
+      const onChange = jest.fn();
+      renderWithEuiTheme(<DateRangePicker {...defaultProps} onChange={onChange} />);
+
+      await openDialog(user);
+      await user.click(getNavItemButton('dateRangePickerCustomRangeNavItem'));
+      const startCount = screen.getByTestId('dateRangePickerStartRelativeCount');
+      await user.clear(startCount);
+      await user.type(startCount, '45');
+      await user.click(screen.getByTestId('dateRangePickerCustomRangeApplyButton'));
+
+      expect(onChange).toHaveBeenCalledWith(
+        expect.objectContaining({ start: 'now-45m', end: 'now' })
+      );
+      await waitForDialogToClose();
+      await openDialog(user);
+
+      expect(screen.getByTestId('dateRangePickerCustomRangePanel')).toBeInTheDocument();
+    });
+
+    it('reopens on Calendar after clicking outside the picker', async () => {
+      const user = userEvent.setup();
+      renderWithEuiTheme(
+        <>
+          <button type="button">Outside the picker</button>
+          <DateRangePicker {...defaultProps} />
+        </>
+      );
+      const outsideButton = screen.getByRole('button', { name: 'Outside the picker' });
+
+      await openDialog(user);
+      await user.click(getNavItemButton('dateRangePickerCalendarNavItem'));
+      await user.click(outsideButton);
+      await waitForDialogToClose();
+      await openDialog(user);
+
+      expect(screen.getByTestId('dateRangePickerCalendarPanel')).toBeInTheDocument();
+    });
+
+    it.each<[string, () => HTMLElement, Partial<DateRangePickerProps>]>([
+      ['Settings', () => screen.getByTestId('dateRangePickerSettingsButton'), {}],
+      [
+        'Auto-refresh',
+        () => getNavItemButton('dateRangePickerAutoRefreshNavItem'),
+        {
+          onRefresh: () => {},
+          autoRefresh: { isEnabled: false, isPaused: true, intervalMs: 10_000 },
+        },
+      ],
+    ])('reopens on the main panel after closing on the %s panel', async (_, getTrigger, props) => {
+      const user = userEvent.setup();
+      renderWithEuiTheme(<DateRangePicker {...defaultProps} {...props} />);
+
+      await openDialog(user);
+      await user.click(getTrigger());
+      await closeDialog(user);
+      await openDialog(user);
+
+      expect(screen.getByTestId('dateRangePickerMainPanel')).toBeInTheDocument();
+    });
+
+    it('reopens on the main panel after going back to it from Calendar', async () => {
+      const user = userEvent.setup();
+      renderWithEuiTheme(<DateRangePicker {...defaultProps} />);
+
+      await openDialog(user);
+      await user.click(getNavItemButton('dateRangePickerCalendarNavItem'));
+      await user.click(screen.getByTestId('dateRangePickerSubPanelBackButton'));
+      await closeDialog(user);
+      await openDialog(user);
+
+      expect(screen.getByTestId('dateRangePickerMainPanel')).toBeInTheDocument();
+    });
+
+    it('keeps the Recent tab selected after visiting another panel and after reopening', async () => {
+      const user = userEvent.setup();
+      renderWithEuiTheme(
+        <DateRangePicker {...defaultProps} recent={[{ start: 'now-1h', end: 'now' }]} />
+      );
+
+      await openDialog(user);
+      await user.click(screen.getByTestId('dateRangePickerRecentTab'));
+      await user.click(screen.getByTestId('dateRangePickerSettingsButton'));
+      await user.click(screen.getByTestId('dateRangePickerSubPanelBackButton'));
+
+      expect(screen.getByTestId('dateRangePickerRecentTab')).toHaveAttribute(
+        'aria-selected',
+        'true'
+      );
+
+      await closeDialog(user);
+      await openDialog(user);
+
+      expect(screen.getByTestId('dateRangePickerRecentTab')).toHaveAttribute(
+        'aria-selected',
+        'true'
+      );
+    });
+
+    it('shows presets when the remembered Recent tab has no ranges left', async () => {
+      const user = userEvent.setup();
+      const { rerender } = render(
+        <DateRangePicker {...defaultProps} recent={[{ start: 'now-1h', end: 'now' }]} />,
+        { wrapper: EuiThemeProvider }
+      );
+
+      await openDialog(user);
+      await user.click(screen.getByTestId('dateRangePickerRecentTab'));
+      await closeDialog(user);
+      rerender(<DateRangePicker {...defaultProps} recent={[]} />);
+      await openDialog(user);
+
+      expect(screen.getByTestId('dateRangePickerPresetsTab')).toHaveAttribute(
+        'aria-selected',
+        'true'
+      );
     });
   });
 });

@@ -93,6 +93,8 @@ const KPIS_STATE: MobileKpisState = {
     crashRate: { value: 0, previous: 0, delta: 0 },
     crashFreeSessions: { value: 1, previous: 1, delta: 0 },
     crashFreeUsers: { value: 1, previous: 1, delta: 0 },
+    experienceScore: { value: 1, previous: 1, delta: 0 },
+    experienceCounts: { good: 1, tolerating: 0, frustrated: 0 },
     errorRate: { value: 0.25, previous: null, delta: null },
     failedHttpRequests: { value: null, previous: null, delta: null },
     requestLatency: { value: null, previous: null, delta: null },
@@ -127,6 +129,7 @@ beforeEach(() => {
     reportsHref: '/reports-href',
     frustrationHref: '/frustration-href',
     versionsHref: '/versions-href',
+    pageErrorsHref: () => '/page-errors-href',
     versionErrorsHref: () => '/version-errors-href',
     crashesHref: '/crashes-href',
     alertsHref: '/alerts-href',
@@ -387,14 +390,13 @@ describe('MobileApplicationPage', () => {
   });
 
   it.each(['overview', 'crashes', 'network'] as const)(
-    'prefills the header Create alert with the crash-free sessions of the %s filters',
+    'scopes the Alerts menu to the %s filters',
     (tab) => {
       render(<MobileApplicationPage serviceName="shop-mobile" selectedTab={tab} />);
 
       expect(useCreateAlertMenuItem).toHaveBeenLastCalledWith({
         serviceName: 'shop-mobile',
         isMobile: true,
-        templateId: 'mobile_crash_free_sessions',
         environment: 'production',
         osName: 'Android',
         release: '1.0.0',
@@ -402,6 +404,22 @@ describe('MobileApplicationPage', () => {
       });
     }
   );
+
+  it("scopes the Alerts tab's menu to the application alone, not to the other tabs' filters or KQL", () => {
+    mockFilters({
+      os: [{ value: 'Android', exclude: false }],
+      country: [{ value: 'ES', exclude: false }],
+    });
+    jest.mocked(useMobileKuery).mockReturnValue({ kuery: 'kind : "crash"', setKuery: jest.fn() });
+    render(<MobileApplicationPage serviceName="shop-mobile" selectedTab="alerts" />);
+
+    expect(useCreateAlertMenuItem).toHaveBeenLastCalledWith({
+      serviceName: 'shop-mobile',
+      isMobile: true,
+      environment: 'production',
+      hasUnsupportedFilters: false,
+    });
+  });
 
   it("prefills no OS for several, and says the rule leaves out the filters it can't apply", () => {
     mockFilters({
@@ -444,12 +462,6 @@ describe('MobileApplicationPage', () => {
       );
     }
   );
-
-  it('has no header Create alert on the Alerts tab', () => {
-    render(<MobileApplicationPage serviceName="shop-mobile" selectedTab="alerts" />);
-
-    expect(useCreateAlertMenuItem).toHaveBeenLastCalledWith(undefined);
-  });
 
   it('sets the mobile summaries up once, without a click, when the status says the user can (E5)', async () => {
     const actual = jest.requireActual('../../../application/sessions_status_provider');

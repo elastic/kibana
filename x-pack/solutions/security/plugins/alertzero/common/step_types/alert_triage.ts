@@ -145,6 +145,11 @@ const loadAlertsOutputSchema = lazySchema(() =>
         'Alerts with `_id`, `_index` and the fields Alert Analysis and the pattern keys read, in the shape Alert Analysis takes.'
       ),
     missing_alert_ids: z.array(z.string()).describe('Ids that no longer match an alert.'),
+    esql_omitted: z
+      .boolean()
+      .describe(
+        'True when the batch was too large to load with its ES|QL columns, so the alerts carry none.'
+      ),
   })
 );
 

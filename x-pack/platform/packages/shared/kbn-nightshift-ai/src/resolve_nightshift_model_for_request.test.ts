@@ -11,9 +11,11 @@ import type { InferenceServerStart } from '@kbn/inference-plugin/server';
 import { GEN_AI_SETTINGS_DEFAULT_AI_CONNECTOR_DEFAULT_ONLY } from '@kbn/management-settings-ids';
 import {
   NIGHTSHIFT_DEFAULT_MODELS,
+  NIGHTSHIFT_INVESTIGATION_INFERENCE_FEATURE_ID,
   NightshiftModelNotFoundError,
 } from '@kbn/significant-events-schema';
 import {
+  getNightshiftConfiguredModels,
   getNightshiftModelRestriction,
   resolveNightshiftModelForRequest,
 } from './resolve_nightshift_model_for_request';
@@ -117,4 +119,71 @@ it('returns the canonical platform default when the restriction is on', async ()
     getNightshiftModelRestriction({ request, inference, savedObjects, uiSettings })
   ).resolves.toEqual({ defaultOnly: true, defaultConnectorId: 'canonical-default' });
   expect(getDefaultConnector).toHaveBeenCalledWith(request);
+});
+
+describe('configured models', () => {
+  const getFeature = jest.fn();
+  const getForFeature = jest.fn();
+  const searchInferenceEndpoints = {
+    features: { get: getFeature },
+    endpoints: { getForFeature },
+  };
+
+  beforeEach(() => {
+    getFeature.mockReturnValue({});
+    getForFeature.mockResolvedValue({ endpoints: [{ connectorId: 'configured-model' }] });
+  });
+
+  it('reads the configured models of the investigation feature', async () => {
+    await expect(
+      getNightshiftConfiguredModels({ request, searchInferenceEndpoints, step: 'investigation' })
+    ).resolves.toEqual(['configured-model']);
+    expect(getForFeature).toHaveBeenCalledWith(
+      NIGHTSHIFT_INVESTIGATION_INFERENCE_FEATURE_ID,
+      request,
+      { onlyReturnConfigured: true }
+    );
+  });
+
+  it('returns undefined for a step without an inference feature', async () => {
+    await expect(
+      getNightshiftConfiguredModels({ request, searchInferenceEndpoints, step: 'discovery' })
+    ).resolves.toBeUndefined();
+    expect(getForFeature).not.toHaveBeenCalled();
+  });
+
+  it('returns undefined when the feature is not registered', async () => {
+    getFeature.mockReturnValue(undefined);
+
+    await expect(
+      getNightshiftConfiguredModels({ request, searchInferenceEndpoints, step: 'investigation' })
+    ).resolves.toBeUndefined();
+  });
+
+  it('resolves the investigation step to its configured model', async () => {
+    await expect(
+      resolveNightshiftModelForRequest({
+        request,
+        inference,
+        searchInferenceEndpoints,
+        savedObjects,
+        uiSettings,
+        step: 'investigation',
+      })
+    ).resolves.toBe('configured-model');
+  });
+
+  it('keeps the code default for detection steps', async () => {
+    await expect(
+      resolveNightshiftModelForRequest({
+        request,
+        inference,
+        searchInferenceEndpoints,
+        savedObjects,
+        uiSettings,
+        step: 'kiExtraction',
+      })
+    ).resolves.toBe(NIGHTSHIFT_DEFAULT_MODELS.kiExtraction);
+    expect(getForFeature).not.toHaveBeenCalled();
+  });
 });
