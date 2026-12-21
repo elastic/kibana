@@ -135,9 +135,11 @@ export const prepareConversation = async ({
     request: context.request,
     spaceId: context.spaceId,
     savedObjectsClient: context.savedObjectsClient,
+    inputAlreadyAuthorized: true, // skip the uploader check: the run reloads, it doesn't attach
   };
   const validateContext: AttachmentValidateContext = {
     request: context.request,
+    inputAlreadyAuthorized: true, // skip the uploader check: the run reloads, it doesn't attach
   };
 
   const effectiveRounds = groupTimelineRounds(timeline);

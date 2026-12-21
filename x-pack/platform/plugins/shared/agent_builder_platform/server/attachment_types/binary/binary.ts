@@ -22,12 +22,14 @@ import {
 } from '@kbn/agent-builder-common/attachments';
 import type { AttachmentTypeDefinition } from '@kbn/agent-builder-server/attachments';
 import type { KibanaRequest } from '@kbn/core-http-server';
+import type { AuthenticatedUser } from '@kbn/core/server';
 import {
   FileNotFoundError,
   type FileServiceStart,
   type FilesStart,
 } from '@kbn/files-plugin/server';
 import { StreamTooLargeError, streamToBuffer } from '../utils/stream_to_buffer';
+import { isFileUploader } from '../utils/is_file_uploader';
 import type { BinaryConverters } from './converters';
 import { binaryErrors } from './errors';
 
@@ -84,14 +86,38 @@ const getRequestAbortedSignal = (request: KibanaRequest) => {
 
 export const createBinaryAttachmentType = ({
   getFilesPlugin,
+  getCurrentUser,
   binaryConverters,
   reportDocumentRead,
 }: {
   getFilesPlugin: () => Promise<FilesStart>;
+  getCurrentUser: (request: KibanaRequest) => Promise<AuthenticatedUser | null>;
   binaryConverters: BinaryConverters;
   /** Called once per conversion that reached the reader or found it not available, for success and for read errors. */
   reportDocumentRead: (params: ReportDocumentReadParams) => void;
 }): AttachmentTypeDefinition<AttachmentType.binary, BinaryAttachmentData> => {
+  /** Gets a file the user may attach: only its uploader may. Others get "not found". */
+  const getAttachableFile = async ({
+    request,
+    fileId,
+    inputAlreadyAuthorized,
+  }: {
+    request: KibanaRequest;
+    fileId: string;
+    inputAlreadyAuthorized?: boolean;
+  }) => {
+    const filesPlugin = await getFilesPlugin();
+    const file = await getBinaryFile(filesPlugin.fileServiceFactory.asScoped(request), fileId);
+    if (inputAlreadyAuthorized) {
+      return file;
+    }
+    const user = await getCurrentUser(request);
+    if (!isFileUploader({ uploader: file.data.user, user })) {
+      throw binaryErrors.fileNotFound();
+    }
+    return file;
+  };
+
   return {
     id: AttachmentType.binary,
     isReadonly: true,
@@ -101,10 +127,12 @@ export const createBinaryAttachmentType = ({
 
       if (!context) return { valid: false, error: 'missing request context' };
 
-      const filesPlugin = await getFilesPlugin();
-      const fileService = filesPlugin.fileServiceFactory.asScoped(context.request);
       try {
-        await getBinaryFile(fileService, parse.data.file_id);
+        await getAttachableFile({
+          request: context.request,
+          fileId: parse.data.file_id,
+          inputAlreadyAuthorized: context.inputAlreadyAuthorized,
+        });
       } catch (error) {
         if (isAttachmentInvalidError(error)) {
           return { valid: false, error: error.message };
@@ -114,11 +142,10 @@ export const createBinaryAttachmentType = ({
 
       return { valid: true, data: parse.data };
     },
-    resolve: async (origin, { request }) => {
+    resolve: async (origin, { request, inputAlreadyAuthorized }) => {
       const { signal, stopListening } = getRequestAbortedSignal(request);
       try {
-        const filesPlugin = await getFilesPlugin();
-        const file = await getBinaryFile(filesPlugin.fileServiceFactory.asScoped(request), origin);
+        const file = await getAttachableFile({ request, fileId: origin, inputAlreadyAuthorized });
         const { mimeType } = file.data;
         if (!isSupportedBinaryMimeType(mimeType)) {
           throw binaryErrors.unsupportedType();

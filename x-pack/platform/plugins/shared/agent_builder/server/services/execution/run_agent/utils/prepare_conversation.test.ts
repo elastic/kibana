@@ -261,6 +261,37 @@ describe('prepareConversation', () => {
       expect(result.attachmentTypes.map((t) => t.type)).toEqual(['text']);
     });
 
+    it('tells the attachment type that the input was already authorized', async () => {
+      const validate = jest.fn((input: unknown) => ({ valid: true as const, data: input }));
+      mockContext.attachmentStateManager = createAttachmentStateManager([], {
+        getTypeDefinition: (type: string) => ({
+          id: type,
+          validate,
+          format: () => ({ getRepresentation: () => ({ type: 'text' as const, value: '' }) }),
+        }),
+      });
+      mockAttachmentsService.getTypeDefinition.mockReturnValue({
+        id: 'image',
+        validate: jest.fn(),
+        format: jest.fn(),
+        getAgentDescription: () => 'desc',
+      });
+
+      await prepareConversation({
+        previousRounds: [],
+        nextInput: {
+          message: 'What is in this image?',
+          attachments: [{ id: 'a-1', type: 'image', data: { file_id: 'file-abc' } }],
+        },
+        context: mockContext,
+      });
+
+      expect(validate).toHaveBeenCalledWith(
+        { file_id: 'file-abc' },
+        expect.objectContaining({ inputAlreadyAuthorized: true })
+      );
+    });
+
     it('includes the attachment type in conversation attachmentTypes when promoted from legacy attachments array', async () => {
       mockContext.attachmentStateManager = createAttachmentStateManager([], {
         getTypeDefinition: (type: string) => ({
