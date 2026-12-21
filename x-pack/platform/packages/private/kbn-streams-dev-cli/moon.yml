@@ -24,6 +24,7 @@ dependsOn:
   - '@kbn/std'
   - '@kbn/streams-schema'
   - '@kbn/tooling-log'
+  - '@kbn/zod'
 tags:
   - shared-server
   - package
