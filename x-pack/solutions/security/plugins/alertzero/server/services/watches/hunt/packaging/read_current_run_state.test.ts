@@ -16,7 +16,7 @@ import {
   MATCH_REASON_SENTINEL,
   READ_AS_ROUTINE,
   suspectedAt,
-  withMatchValidation,
+  withValidatedMatches,
 } from '../common/match_validation.fixture';
 import { readCurrentRunState, readUnconfirmedFindings } from './read_current_run_state';
 import type { RehydrateProcessSelectors } from './rehydrate_process_selectors';
@@ -1185,7 +1185,7 @@ describe('readCurrentRunState', () => {
       ['a Suspected hit, with its severity', suspectedAt('high'), { suspectedSeverity: 'high' }],
       ['a match a model read as routine, as one that needs review', READ_AS_ROUTINE, {}],
     ])('reads %s and never the model reason', (_name, validation, outcome) => {
-      const validated = findingAttachments(withMatchValidation(result, validation), reportId);
+      const validated = findingAttachments(withValidatedMatches(result, validation), reportId);
       const findings = hostsOf([...validated.confirmed, ...validated.unconfirmed]);
 
       expect(findings).toEqual({ [MATCH_TECHNIQUE_ID]: { hosts: [MATCH_HOST], ...outcome } });

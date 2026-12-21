@@ -5,8 +5,7 @@
  * 2.0.
  */
 
-import type { HuntUnlinkedMatchValidation } from '@kbn/alertzero-common';
-import { findingMatchValidation } from './match_validation';
+import { findingMatchValidation, type HuntUnlinkedMatchValidation } from '@kbn/alertzero-common';
 
 const unlinked = {
   executed: true,

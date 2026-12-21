@@ -9,6 +9,7 @@ import type { Attachment } from '@kbn/agent-builder-common/attachments';
 import type { ActionButton, HeaderBadge } from '@kbn/agent-builder-browser/attachments';
 import {
   findingMatchStatus,
+  findingMatchValidation,
   isUnconfirmedStatus,
   isUnlinkedExecution,
   type HuntUnlinkedMatchValidation,
@@ -23,7 +24,6 @@ import {
   buildSummary,
   classifyBasis,
   deriveDetections,
-  findingMatchValidation,
   groupEventsByDetection,
   iocOfDetection,
   reconcileIocDetectionFields,

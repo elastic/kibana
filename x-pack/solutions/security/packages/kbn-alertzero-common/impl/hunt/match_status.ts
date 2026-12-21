@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { HuntUnlinkedMatchValidation } from '../schemas/components/hunt.gen';
 import type { HuntResult } from '../schemas/hunt/hunt_result';
 
 export type FindingMatchStatus = 'confirmed' | 'suspected' | 'needs_review';
@@ -14,18 +15,35 @@ export const isUnlinkedExecution = (
   execution: { inconclusive_reason?: string } | undefined
 ): boolean => execution?.inconclusive_reason === 'unlinked_to_report';
 
+interface MatchBehavior {
+  execution?: { inconclusive_reason?: string };
+  unlinked_match?: { validation?: HuntUnlinkedMatchValidation };
+}
+
+/** What a model made of a finding's match: a Suspected hit when any match is one, else the first read. */
+export const findingMatchValidation = ({
+  tier2,
+}: {
+  tier2?: { behaviors: readonly MatchBehavior[] };
+}): HuntUnlinkedMatchValidation | undefined => {
+  const validations = (tier2?.behaviors ?? []).flatMap(({ execution, unlinked_match: match }) =>
+    isUnlinkedExecution(execution) && match?.validation ? [match.validation] : []
+  );
+  return validations.find(({ outcome }) => outcome === 'suspected') ?? validations[0];
+};
+
 /** Whether a finding's hunt confirmed a hit, or only matched rows nothing ties to the report. */
 export const findingMatchStatus = (huntResult: HuntResult): FindingMatchStatus | undefined => {
   if (huntResult.has_confirmed_hit) {
     return 'confirmed';
   }
-  const matches = (huntResult.tier2?.behaviors ?? []).filter(({ execution }) =>
-    isUnlinkedExecution(execution)
-  );
-  if (matches.some(({ unlinked_match: match }) => match?.validation?.outcome === 'suspected')) {
+  if (findingMatchValidation(huntResult)?.outcome === 'suspected') {
     return 'suspected';
   }
-  return matches.length > 0 ? 'needs_review' : undefined;
+  const hasMatch = (huntResult.tier2?.behaviors ?? []).some(({ execution }) =>
+    isUnlinkedExecution(execution)
+  );
+  return hasMatch ? 'needs_review' : undefined;
 };
 
 /** Whether a status names a match that nothing has confirmed, whatever a model made of it. */

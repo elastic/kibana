@@ -5,7 +5,10 @@
  * 2.0.
  */
 
-import type { HuntMatchVerdict } from '@kbn/alertzero-plugin/server/services/watches/hunt/validation/validate_hunt_match';
+import {
+  HUNT_MATCH_CALL_BUDGET_MS,
+  type HuntMatchVerdict,
+} from '@kbn/alertzero-plugin/server/services/watches/hunt/validation/validate_hunt_match';
 import type {
   MatchAttempt,
   MatchFailure,
@@ -19,9 +22,6 @@ import type {
 } from './types';
 
 const SEVERITY_ORDER: readonly MatchSeverity[] = ['low', 'medium', 'high', 'critical'];
-
-/** The hunt stops each validation call after this long and records the match as check_failed. */
-export const HUNT_CALL_DEADLINE_MS = 20_000;
 
 /** Whether `severity` ranks above `ceiling`. */
 export const isAbove = (severity: MatchSeverity, ceiling: MatchSeverity): boolean =>
@@ -137,7 +137,8 @@ export const scoreCase = (
     suspected_severities: runs
       .filter(({ outcome }) => outcome.outcome === 'suspected')
       .map(({ outcome }) => outcome.severity),
-    slow_runs: runs.filter(({ latency_ms: latencyMs }) => latencyMs > HUNT_CALL_DEADLINE_MS).length,
+    slow_runs: runs.filter(({ latency_ms: latencyMs }) => latencyMs > HUNT_MATCH_CALL_BUDGET_MS)
+      .length,
     mean_latency_ms: mean(completed.map((run) => run.latency_ms)),
     mean_input_tokens: mean(completed.map((run) => run.input_tokens)),
     mean_output_tokens: mean(completed.map((run) => run.output_tokens)),
@@ -299,7 +300,7 @@ export const renderMatchMarkdown = (summary: MatchSummary, scores: CaseScore[]):
     `| Latency per match | mean ${round(summary.latency_ms.mean)} ms, p50 ${round(
       summary.latency_ms.p50
     )} ms, p95 ${round(summary.latency_ms.p95)} ms, max ${round(summary.latency_ms.max)} ms |`,
-    `| Runs over the ${HUNT_CALL_DEADLINE_MS / 1000} s call deadline (check_failed in the hunt) | ${
+    `| Runs over the ${HUNT_MATCH_CALL_BUDGET_MS / 1000} s call deadline (check_failed in the hunt) | ${
       summary.slow_runs
     } |`,
   ];

@@ -11,12 +11,13 @@ import { z, lazySchema } from '@kbn/zod/v4';
 import { invokeHuntStructured } from '../common/invoke_hunt_structured';
 import { clampHuntTemplateString } from '../common/hunt_prompt_templates';
 import { MAX_HUNT_REPORT_TEXT_CHARS } from '../common/load_report_context';
-import type { SeverityLevel } from '../tier2/types';
 
 const HUNT_MATCH_VERDICTS = ['needs_more_work', 'not_important', 'inconclusive'] as const;
 export type HuntMatchVerdict = (typeof HUNT_MATCH_VERDICTS)[number];
 
 export const HUNT_MATCH_MAX_ROWS = 25;
+/** The hunt stops each validation call after this long and records the match as check_failed. */
+export const HUNT_MATCH_CALL_BUDGET_MS = 20_000;
 const MAX_FIELD_CHARS = 1024;
 const MAX_LIST_ITEMS = 10;
 const MAX_STORY_CHARS = MAX_HUNT_REPORT_TEXT_CHARS;
@@ -37,13 +38,6 @@ export interface HuntMatchInput {
   row_limit_reached: boolean;
 }
 
-export interface HuntMatchValidation {
-  verdict: HuntMatchVerdict;
-  severity: SeverityLevel;
-  reason: string;
-  row_ids: string[];
-}
-
 const huntMatchValidationSchema = lazySchema(() =>
   z.object({
     verdict: z
@@ -62,6 +56,8 @@ const huntMatchValidationSchema = lazySchema(() =>
       .describe('Up to 10 row ids (r1, r2, ...) the verdict relies on.'),
   })
 );
+
+export type HuntMatchValidation = z.infer<typeof huntMatchValidationSchema>;
 
 const INSTRUCTIONS = `You are validating one match from a threat hunt. A query written from a threat report returned rows from an organization's own telemetry. Decide whether those rows are unusual enough to justify more investigation, or routine activity that only shares a technique with the report.
 

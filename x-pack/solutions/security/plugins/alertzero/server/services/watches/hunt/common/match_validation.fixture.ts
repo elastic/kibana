@@ -39,7 +39,7 @@ const outcomeLabel = ({ outcome, severity }: HuntUnlinkedMatchValidation): strin
  * The run with a model's read on every match, each under the row limit. Each match's gap detail
  * names the outcome, so a surface that printed the detail would differ between outcomes.
  */
-export const withMatchValidation = (
+export const withValidatedMatches = (
   result: HuntCoordinatorCoreResult,
   validation: HuntUnlinkedMatchValidation
 ): HuntCoordinatorCoreResult => {

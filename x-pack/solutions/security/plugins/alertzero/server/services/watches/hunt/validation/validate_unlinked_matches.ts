@@ -14,8 +14,8 @@ import type { HuntCoordinatorTier1 } from '../hunt_coordinator';
 import { isUnlinkedMatch } from '../common/completeness';
 import { isCorroborated } from '../common/sse_mapper';
 import type { HuntBehaviorResult, UnlinkedMatchRows } from '../tier2/types';
-import { decideMatchOutcome } from './decide_match_outcome';
-import { HUNT_MATCH_MAX_ROWS } from './validate_hunt_match';
+import { decideInputOutcome } from './decide_match_outcome';
+import { HUNT_MATCH_CALL_BUDGET_MS } from './validate_hunt_match';
 import type { HuntMatchInput, HuntMatchRow, HuntMatchValidation } from './validate_hunt_match';
 import { unlinkedMatchGapDetail } from './unlinked_match_text';
 
@@ -23,7 +23,6 @@ import { unlinkedMatchGapDetail } from './unlinked_match_text';
 export const MATCH_VALIDATION_FEATURE_FLAG = 'alertzero.hunt.matchValidation.enabled';
 
 const HUNT_BUDGET_MS = 60_000;
-const CALL_BUDGET_MS = 20_000;
 const MIN_CALL_MS = 5_000;
 const MAX_CALLS_IN_FLIGHT = 3;
 const LOGGED_ERROR_MESSAGE_MAX = 200;
@@ -63,22 +62,17 @@ type CallResult =
   | { kind: 'answered'; answer: HuntMatchValidation };
 
 const settle = ({ input, rowsMatched }: MatchToValidate, call: CallResult): CheckedMatch => {
-  const rows = {
-    callFailed: call.kind === 'failed',
-    rowLimitReached: input.row_limit_reached,
-    rowsMatched,
-    rowsShown: Math.min(input.rows.length, HUNT_MATCH_MAX_ROWS),
-  };
   if (call.kind !== 'answered') {
-    return { validation: decideMatchOutcome(rows), citedRowIds: [] };
+    const callFailed = call.kind === 'failed';
+    return { validation: decideInputOutcome({ input, rowsMatched, callFailed }), citedRowIds: [] };
   }
-  const { verdict, severity, reason, row_ids: citedRowIds } = call.answer;
+  const { answer } = call;
   return {
     validation: {
-      ...decideMatchOutcome({ ...rows, verdict, severity }),
-      ...(reason ? { reason } : {}),
+      ...decideInputOutcome({ input, rowsMatched, callFailed: false, answer }),
+      ...(answer.reason ? { reason: answer.reason } : {}),
     },
-    citedRowIds,
+    citedRowIds: answer.row_ids,
   };
 };
 
@@ -112,7 +106,7 @@ export const validateMatchesWithinBudget = async ({
       } else {
         calls += 1;
         const { input, techniqueId } = match;
-        const deadlineMs = Math.min(CALL_BUDGET_MS, left);
+        const deadlineMs = Math.min(HUNT_MATCH_CALL_BUDGET_MS, left);
         let timedOut = false;
         const answer = await runWithinDeadline<HuntMatchValidation | undefined>({
           deadlineMs,

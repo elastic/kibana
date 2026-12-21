@@ -6,6 +6,8 @@
  */
 
 import type { HuntUnlinkedMatchValidation } from '@kbn/alertzero-common';
+import { HUNT_MATCH_MAX_ROWS } from './validate_hunt_match';
+import type { HuntMatchInput, HuntMatchValidation } from './validate_hunt_match';
 
 type MatchVerdict = NonNullable<HuntUnlinkedMatchValidation['verdict']>;
 type MatchSeverity = HuntUnlinkedMatchValidation['severity'];
@@ -55,4 +57,27 @@ export const decideMatchOutcome = (input: MatchOutcomeInput): MatchOutcome => {
     return needsReview('read_as_routine', input.verdict);
   }
   return needsReview('inconclusive', input.verdict);
+};
+
+/** Settles the outcome of a match's input, reading the model's answer when the call returned one. */
+export const decideInputOutcome = ({
+  input,
+  rowsMatched,
+  callFailed,
+  answer,
+}: {
+  input: HuntMatchInput;
+  rowsMatched: number;
+  callFailed: boolean;
+  answer?: Pick<HuntMatchValidation, 'verdict' | 'severity'>;
+}): MatchOutcome => {
+  const rows = {
+    callFailed,
+    rowLimitReached: input.row_limit_reached,
+    rowsMatched,
+    rowsShown: Math.min(input.rows.length, HUNT_MATCH_MAX_ROWS),
+  };
+  return answer
+    ? decideMatchOutcome({ ...rows, verdict: answer.verdict, severity: answer.severity })
+    : decideMatchOutcome(rows);
 };

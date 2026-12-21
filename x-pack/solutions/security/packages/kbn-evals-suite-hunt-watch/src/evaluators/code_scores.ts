@@ -8,10 +8,10 @@
 import {
   MATCH_REVIEW_TITLE,
   findingMatchStatus,
+  findingMatchValidation,
   isUnconfirmedStatus,
   type HuntResult,
 } from '@kbn/alertzero-common';
-import { findingMatchValidation } from '@kbn/alertzero-plugin/common/sse_view/match_validation';
 import type { ProposalWithMetadata } from '@kbn/proposals-common';
 import type { HuntArtifacts, HuntReportArtifacts } from '../collect';
 import type {

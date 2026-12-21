@@ -12,16 +12,11 @@ import type {
   InferenceConnector,
 } from '@kbn/inference-common';
 import { InferenceChatModel } from '@kbn/inference-langchain';
+import { decideInputOutcome } from '@kbn/alertzero-plugin/server/services/watches/hunt/validation/decide_match_outcome';
 import {
-  decideMatchOutcome,
-  type MatchOutcome,
-} from '@kbn/alertzero-plugin/server/services/watches/hunt/validation/decide_match_outcome';
-import {
-  HUNT_MATCH_MAX_ROWS,
+  HUNT_MATCH_CALL_BUDGET_MS,
   validateHuntMatch,
-  type HuntMatchValidation,
 } from '@kbn/alertzero-plugin/server/services/watches/hunt/validation/validate_hunt_match';
-import { HUNT_CALL_DEADLINE_MS } from './score';
 import type {
   MatchAttempt,
   MatchRun,
@@ -93,21 +88,6 @@ const recordingModel = (
   };
 };
 
-const outcomeOf = (
-  { input }: MatchValidationExample,
-  answer?: HuntMatchValidation
-): MatchOutcome => {
-  const rows = {
-    callFailed: answer === undefined,
-    rowLimitReached: input.row_limit_reached,
-    rowsMatched: input.rows.length,
-    rowsShown: Math.min(input.rows.length, HUNT_MATCH_MAX_ROWS),
-  };
-  return answer
-    ? decideMatchOutcome({ ...rows, verdict: answer.verdict, severity: answer.severity })
-    : decideMatchOutcome(rows);
-};
-
 const callOnce = async (
   example: MatchValidationExample,
   connector: InferenceConnector,
@@ -144,10 +124,16 @@ const runOnce = async ({
 }): Promise<MatchRun> => {
   const attempt = await callOnce(example, connector, inferenceClient);
   // The hunt makes one call and drops a verdict that arrives after its call deadline.
-  const inTime = attempt.ok && attempt.latency_ms <= HUNT_CALL_DEADLINE_MS;
+  const inTime = attempt.ok && attempt.latency_ms <= HUNT_MATCH_CALL_BUDGET_MS;
+  const { input } = example;
   const run: MatchRun = {
     ...attempt,
-    outcome: outcomeOf(example, inTime ? attempt : undefined),
+    outcome: decideInputOutcome({
+      input,
+      rowsMatched: input.rows.length,
+      callFailed: !inTime,
+      answer: inTime ? attempt : undefined,
+    }),
   };
   if (attempt.ok || attempt.failure !== 'transport') return run;
 

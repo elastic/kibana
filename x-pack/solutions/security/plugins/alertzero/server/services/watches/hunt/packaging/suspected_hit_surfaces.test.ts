@@ -33,7 +33,7 @@ import {
   MATCH_REASON_SENTINEL,
   READ_AS_ROUTINE,
   suspectedAt,
-  withMatchValidation,
+  withValidatedMatches,
 } from '../common/match_validation.fixture';
 import { buildSseData, buildUnconfirmedSseData } from '../common/sse_mapper';
 import { readCurrentRunState } from './read_current_run_state';
@@ -234,7 +234,7 @@ const CASES = VALIDATIONS.flatMap(([outcome, validation]) =>
     ([where, name]) =>
       [
         `${outcome} ${where}`,
-        withMatchValidation(matchRunResult(name), validation),
+        withValidatedMatches(matchRunResult(name), validation),
         validation,
       ] as const
   )
@@ -288,7 +288,7 @@ describe('what a model made of a match, on every surface a run writes', () => {
     'names a Suspected hit at its severity on the review line, and a Needs review match as one, %s',
     async (_where, name) => {
       const lineOf = async (validation: HuntUnlinkedMatchValidation) =>
-        (await surfacesOf(withMatchValidation(matchRunResult(name), validation))).reviewComment
+        (await surfacesOf(withValidatedMatches(matchRunResult(name), validation))).reviewComment
           .split('\n')
           .filter((line) => line.startsWith('- Create or Modify System Process'));
 
@@ -309,8 +309,8 @@ describe('what a model made of a match, on every surface a run writes', () => {
   it.each(RUN_SHAPES)(
     'writes the same headline and package summary for a critical Suspected hit as for Needs review, %s',
     async (_where, name) => {
-      const suspected = withMatchValidation(matchRunResult(name), suspectedAt('critical'));
-      const needsReview = withMatchValidation(matchRunResult(name), READ_AS_ROUTINE);
+      const suspected = withValidatedMatches(matchRunResult(name), suspectedAt('critical'));
+      const needsReview = withValidatedMatches(matchRunResult(name), READ_AS_ROUTINE);
       const [suspectedRun, needsReviewRun] = await Promise.all([
         packageRun(suspected),
         packageRun(needsReview),
@@ -328,7 +328,7 @@ describe('what a model made of a match, on every surface a run writes', () => {
 
 describe('Defend isolation beside a Suspected hit', () => {
   const beside = (validation: HuntUnlinkedMatchValidation) =>
-    withMatchValidation(matchRunResult(CONFIRMED_PLUS_MATCH), validation);
+    withValidatedMatches(matchRunResult(CONFIRMED_PLUS_MATCH), validation);
 
   const withSeverity =
     (severity: 'medium' | 'critical') =>
@@ -391,9 +391,9 @@ describe('Defend isolation beside a Suspected hit', () => {
     'leaves sse and the impact list as they are for the same run with Needs review, %s',
     (_where, name) => {
       const sseOf = (validation: HuntUnlinkedMatchValidation) =>
-        buildSseData(withMatchValidation(matchRunResult(name), validation), REPORT_ID, SPEC);
+        buildSseData(withValidatedMatches(matchRunResult(name), validation), REPORT_ID, SPEC);
       const [suspectedFinding] = buildUnconfirmedSseData(
-        withMatchValidation(matchRunResult(name), suspectedAt('critical')),
+        withValidatedMatches(matchRunResult(name), suspectedAt('critical')),
         REPORT_ID,
         SPEC
       );
@@ -429,11 +429,11 @@ describe('Defend isolation beside a Suspected hit', () => {
         };
       };
       const suspected = await decisionOf(
-        withMatchValidation(matchRunResult(name), suspectedAt('critical'))
+        withValidatedMatches(matchRunResult(name), suspectedAt('critical'))
       );
 
       expect(suspected).toEqual(
-        await decisionOf(withMatchValidation(matchRunResult(name), READ_AS_ROUTINE))
+        await decisionOf(withValidatedMatches(matchRunResult(name), READ_AS_ROUTINE))
       );
       expect(suspected).toEqual(await decisionOf(matchRunResult(name)));
     }
@@ -441,7 +441,7 @@ describe('Defend isolation beside a Suspected hit', () => {
 
   it('opens no Defend Proposal for a Suspected hit with no confirmed hit', async () => {
     const { output } = await packageRun(
-      withMatchValidation(matchRunResult(MATCHES_ONLY), suspectedAt('critical'))
+      withValidatedMatches(matchRunResult(MATCHES_ONLY), suspectedAt('critical'))
     );
 
     expect(defendProposals(output.proposals)).toEqual([]);

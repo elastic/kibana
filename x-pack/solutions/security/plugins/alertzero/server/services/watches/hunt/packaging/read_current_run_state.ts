@@ -6,10 +6,10 @@
  */
 
 import type { VersionedAttachment } from '@kbn/agent-builder-common';
+import { findingMatchValidation } from '@kbn/alertzero-common';
 import type { significantSecurityEventAttachmentDataSchema } from '../../../../../common/significant_security_event_schema';
 import { significantSecurityEventAttachmentReadSchema } from '../../../../../common/significant_security_event_schema';
 import { splitRemoteCluster } from '../../../../../common/remote_cluster';
-import { findingMatchValidation } from '../../../../../common/sse_view';
 import type { ResolveHostEnrollment } from '../../../fleet/resolve_host_enrollment';
 import { HostOrigins, toEntityOrigin } from '../common/host_origin';
 import { buildMatchesRequired } from '../common/matches_required';

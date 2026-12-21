@@ -34,8 +34,6 @@ export {
   SSE_TIER2_HIT_BULLET_PREFIX,
 } from './evidence_restatement';
 
-export { findingMatchValidation } from './match_validation';
-
 export {
   buildBehaviorDetectionId,
   buildIocDetectionId,

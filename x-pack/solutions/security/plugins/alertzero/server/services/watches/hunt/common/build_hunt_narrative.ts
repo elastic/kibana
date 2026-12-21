@@ -16,6 +16,7 @@ import type {
   HuntCoordinatorCoreResult,
   HuntCoordinatorTier2SkipReason,
 } from '../hunt_coordinator';
+import { SEVERITY_LEVELS } from '../../../../../common/attachment_enums';
 import type { HuntModelTier } from '../types';
 import type { ValidatedBehavior } from '../tier2/types';
 import { isRetryableIncompleteReason, isUnlinkedMatch } from './completeness';
@@ -113,8 +114,6 @@ const describeTier2Skip = (
 const matchesNeedReview = (count: number): string =>
   `${plural(count, 'match', 'matches')} ${count === 1 ? 'needs' : 'need'} review`;
 
-const SEVERITIES_HIGHEST_FIRST = ['critical', 'high', 'medium', 'low'] as const;
-
 const describeSuspectedHits = (result: HuntCoordinatorCoreResult): string => {
   // A run a later sweep retries attaches no finding, and the retry can read the match differently.
   if (result.completeness === 'incomplete_retryable') return '';
@@ -122,7 +121,7 @@ const describeSuspectedHits = (result: HuntCoordinatorCoreResult): string => {
     match?.validation?.outcome === 'suspected' ? [match.validation.severity] : []
   );
   if (severities.length === 0) return '';
-  const highest = SEVERITIES_HIGHEST_FIRST.find((severity) => severities.includes(severity));
+  const highest = [...SEVERITY_LEVELS].reverse().find((severity) => severities.includes(severity));
   return severities.length === 1
     ? ` The model reads 1 match as a Suspected hit, ${highest}.`
     : ` The model reads ${severities.length} matches as Suspected hits, the highest ${highest}.`;

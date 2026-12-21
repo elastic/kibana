@@ -22,7 +22,7 @@ import {
   MATCH_REASON_SENTINEL,
   READ_AS_ROUTINE,
   suspectedAt,
-  withMatchValidation,
+  withValidatedMatches,
 } from '../../services/watches/hunt/common/match_validation.fixture';
 
 const validPayload = {
@@ -500,10 +500,10 @@ describe('createSignificantSecurityEventAttachmentType', () => {
         );
     const validatedFinding = (
       name: string,
-      validation: Parameters<typeof withMatchValidation>[1]
+      validation: Parameters<typeof withValidatedMatches>[1]
     ) => {
       const [{ data }] = buildUnconfirmedSseData(
-        withMatchValidation(matchRunResult(name), validation),
+        withValidatedMatches(matchRunResult(name), validation),
         'tr-1',
         spec
       );
@@ -553,7 +553,7 @@ describe('createSignificantSecurityEventAttachmentType', () => {
     it.each(
       MATCH_RUN_SHAPES.flatMap(({ name, result }) =>
         [suspectedAt('high'), READ_AS_ROUTINE].flatMap((validation) =>
-          buildUnconfirmedSseData(withMatchValidation(result, validation), 'tr-1', spec).map(
+          buildUnconfirmedSseData(withValidatedMatches(result, validation), 'tr-1', spec).map(
             ({ data }) => [`the ${validation.outcome} finding of ${name}`, data] as const
           )
         )
