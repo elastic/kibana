@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { isEqual } from 'lodash';
+import { isEqual, pickBy } from 'lodash';
 import type { CreateExternalSourceData, UpdateExternalSourceData } from '@kbn/alerting-v2-schemas';
 import type { ExternalSourceListItem } from '../../hooks/use_fetch_external_sources';
 import type { ExternalSourceFormState, ExternalSourceFormValues } from './types';
@@ -108,15 +108,8 @@ export const toUpdatePayload = (
   initial: MetadataFields
 ): UpdateExternalSourceData | undefined => {
   const next = toUpdateMetadata(values);
-  const previous = toUpdateMetadata(initial);
-  const metadata: UpdateMetadata = {
-    ...(isEqual(next.name, previous.name) ? {} : { name: next.name }),
-    ...(isEqual(next.description, previous.description) ? {} : { description: next.description }),
-    ...(isEqual(next.tags, previous.tags) ? {} : { tags: next.tags }),
-    ...(isEqual(next.routing_tags, previous.routing_tags)
-      ? {}
-      : { routing_tags: next.routing_tags }),
-  };
+  const previous: Readonly<Record<string, unknown>> = toUpdateMetadata(initial);
+  const metadata: UpdateMetadata = pickBy(next, (value, key) => !isEqual(value, previous[key]));
 
   return Object.keys(metadata).length > 0 ? { metadata } : undefined;
 };
