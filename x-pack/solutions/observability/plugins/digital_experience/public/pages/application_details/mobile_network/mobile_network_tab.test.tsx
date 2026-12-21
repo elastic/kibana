@@ -116,6 +116,7 @@ const FILTER_OPTIONS = {
   device: [],
   network: [],
   country: [],
+  screen: [],
 };
 
 const mockFilters = (filters: MobileFilters) =>

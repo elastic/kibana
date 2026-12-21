@@ -6,11 +6,11 @@
  */
 
 import { getBoundingBoxOrigin } from '../../helpers';
-import type { DiscoveryNode, RenderedNode } from '../../types';
+import type { GroupNode, KiNode, RenderedNode, TypeNode } from '../../types';
 import { LEVELS } from '../levels';
 import { toFlowNode } from './to_flow_node';
 
-const groupNode: DiscoveryNode = {
+const groupNode: GroupNode = {
   id: 'group:fact',
   level: 'group',
   groupId: 'fact',
@@ -22,7 +22,7 @@ const groupNode: DiscoveryNode = {
   r: 120,
 };
 
-const typeNode: DiscoveryNode = {
+const typeNode: TypeNode = {
   id: 'type:fact.query',
   level: 'type',
   groupId: 'fact',
@@ -35,7 +35,7 @@ const typeNode: DiscoveryNode = {
   r: 40,
 };
 
-const kiNode: DiscoveryNode = {
+const kiNode: KiNode = {
   id: 'ki:idx:ki-1',
   level: 'ki',
   groupId: 'fact',
@@ -46,6 +46,7 @@ const kiNode: DiscoveryNode = {
   cy: 90,
   r: 15,
   dotR: 3,
+  ki: { id: 'ki-1', index: 'idx' },
 };
 
 describe('toFlowNode', () => {

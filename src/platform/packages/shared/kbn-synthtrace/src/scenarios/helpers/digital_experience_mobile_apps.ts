@@ -1027,6 +1027,7 @@ export const parseDigitalExperienceNativeScenarioOpts = (
  * minutes, so this leaves more than 30 minutes between the sessions of an installation.
  */
 export const MINUTES_BETWEEN_SESSIONS_OF_AN_INSTALLATION = 90;
+const NEWEST_RELEASE_JANK_FACTOR = 1.5;
 const MIN_SCREEN_VIEWS = 2;
 const MAX_SCREEN_VIEWS = 6;
 // Share of sessions in which the user leaves the app and comes back within 30 minutes
@@ -1504,6 +1505,8 @@ const generateSessions = (
           network,
           freezeFactor: freezeFactors[profile.id],
           ...(location ? { geo: location, geoFieldNames } : {}),
+          // The newest release is the janky one
+          jankFactor: versionIndex === 0 ? NEWEST_RELEASE_JANK_FACTOR : 1,
         });
         // The flags are evaluated for the installation, which gets the same variants every time
         const evaluations = featureFlags

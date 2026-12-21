@@ -93,19 +93,26 @@ export const GRAPH_REBUILD_FIXTURES = defineFixtures({
         // Creating a connector does not call out, so the URL is never reached.
         secrets: { webhookUrl: 'https://hooks.slack.com/services/T000/B000/scout' },
       },
+      {
+        placeholder: '__MIMECAST_CONNECTOR_ID__',
+        name: 'scout-rebuild-mimecast',
+        connectorTypeId: '.mimecast',
+        config: { region: 'global' },
+        // Creating a connector does not call out, so the token URL is never reached.
+        secrets: {
+          authType: 'oauth_client_credentials',
+          tokenUrl: 'https://api.services.mimecast.com/oauth/token',
+          clientId: 'scout',
+          clientSecret: 'scout',
+        },
+      },
     ],
     knownGaps: [],
   },
   data_transforms: {
     file: 'data_transforms.yaml',
     timeoutMs: FIVE_MINUTES,
-    knownGaps: [
-      {
-        key: 'members_by_team | with.fields | different',
-        reason:
-          'Inside a nested `$map`, the saved workflow has `{{ item.members }}` and `{{ member.name }}` where the input has `${{ ... }}`: the references lose their value form (the type). The same references outside the `$map` keep it.',
-      },
-    ],
+    knownGaps: [],
   },
 });
 

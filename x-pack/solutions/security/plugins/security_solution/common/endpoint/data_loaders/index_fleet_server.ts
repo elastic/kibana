@@ -27,6 +27,7 @@ import {
 import type { ToolingLog } from '@kbn/tooling-log';
 import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
+import type { IndexedFleetAgentResponse } from './index_fleet_agent';
 import { indexFleetServerAgent } from './index_fleet_agent';
 import { catchHttpErrorFormatAndThrow } from '../format_http_error';
 import { usageTracker } from './usage_tracker';
@@ -36,6 +37,10 @@ import { createToolingLogger, fetchActiveSpaceId, wrapErrorAndRejectPromise } fr
  * Will ensure that at least one fleet server is present in the `.fleet-agents` index. This will
  * enable the `Agent` section of kibana Fleet to be displayed. We skip on serverless because
  * Fleet Server agents are not checked against there.
+ *
+ * Returns the agent it indexed, or `undefined` when the active space already had one (or on
+ * serverless). Callers that clean up should delete only the agent returned here, never one
+ * that existed before.
  *
  * @param esClient
  * @param kbnClient
@@ -50,7 +55,7 @@ export const enableFleetServerIfNecessary = usageTracker.track(
     kbnClient: KbnClient,
     log: ToolingLog = createToolingLogger(),
     version: string = kibanaPackageJson.version
-  ) => {
+  ): Promise<IndexedFleetAgentResponse | undefined> => {
     const activeSpaceId = await fetchActiveSpaceId(kbnClient);
     const agentPolicy = await getOrCreateFleetServerAgentPolicy(kbnClient, activeSpaceId, log);
 
@@ -74,9 +79,13 @@ export const enableFleetServerIfNecessary = usageTracker.track(
       });
 
       log.verbose(`New fleet server agent indexed:\n${JSON.stringify(indexedAgent, null, 2)}`);
-    } else {
-      log.debug(`Nothing to do. A Fleet Server agent is already registered with Fleet`);
+
+      return indexedAgent;
     }
+
+    log.debug(`Nothing to do. A Fleet Server agent is already registered with Fleet`);
+
+    return undefined;
   }
 );
 
