@@ -47,6 +47,7 @@ node scripts/playwright test --config <plugin-path>/test/scout/ui/playwright.con
 - Use `--project local` to target your locally running Kibana/Elasticsearch processes.
 - Use `--grep` to filter by tag (for example `@local-stateful-classic`). If you omit `--grep`, Playwright will run all suites in the config, including ones that may not be compatible with your target.
 - [Limit tags](./deployment-tags.md#scout-deployment-tags-limit) are not applied when calling Playwright directly. Use `--grep-invert` to skip the suites whose limit tags don't match your environment, for example `--grep-invert @limit/only-<attribute>` for an attribute your environment doesn't have.
+- [Subset tags](./deployment-tags.md#scout-deployment-tags-subset) are not applied either. They are additive, so a plain `--grep` already runs every suite of the target, in or out of any subset.
 
 We recommend checking out Playwright's [**UI mode**](./debugging.md#playwright-ui-mode) (use `--ui`).
 
@@ -64,7 +65,7 @@ node scripts/scout run-tests \
 
 When Scout starts Kibana and Elasticsearch locally, it saves the server configuration to `.scout/servers/local.json` and later reads it when running tests.
 
-### Run a subset with `--testFiles` [scout-run-tests-testFiles]
+### Run specific specs with `--testFiles` [scout-run-tests-testFiles]
 
 Directory:
 
@@ -107,6 +108,24 @@ node scripts/scout run-tests \
 ::::::{note}
 Declaring an attribute doesn't change how Scout starts the servers: it tells Scout what the environment is but doesn't make it so.
 ::::::
+
+### Run a named slice with `--subset` [scout-run-tests-subset]
+
+[Subset tags](./deployment-tags.md#scout-deployment-tags-subset) mark suites as part of a named slice that only some pipelines run. Ask for one with `--subset`:
+
+```bash
+node scripts/scout run-tests \
+  --arch <stateful|serverless> \
+  --domain <domain> \
+  --subset <name> \ <1>
+  --config <plugin-path>/test/scout/ui/playwright.config.ts
+```
+
+1. For example `stagingGate`, the slice run against a build candidate before it is promoted.
+
+Scout composes the subset tag with the deployment tag, so only suites carrying **both** run. Unlike [`--testFiles`](#scout-run-tests-testFiles), which picks specs by path, `--subset` picks them by tag. When omitted, every suite tagged for the target runs, as usual.
+
+`scout discover-playwright-configs` takes the same `--subset` flag, and reports only the configs that hold a suite in the slice, so a pipeline that creates a deployment per config doesn't create one with nothing to run.
 
 ### Custom server configuration [scout-run-tests-server-config-set]
 
