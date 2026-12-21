@@ -8,34 +8,17 @@
 import React from 'react';
 import { EndpointActionCallout } from './callout';
 import { renderWithI18n as render } from '@kbn/test-jest-helpers';
-import { useFormData } from '@kbn/es-ui-shared-plugin/static/forms/hook_form_lib';
-jest.mock('@kbn/es-ui-shared-plugin/static/forms/hook_form_lib');
-
-const useFormDataMock = useFormData as jest.MockedFunction<typeof useFormData>;
-
-const mockFormData = (data: Record<string, string>) => {
-  (useFormDataMock as jest.MockedFunction<typeof useFormData>).mockReturnValue([
-    data,
-    jest.fn(),
-    false,
-  ]);
-};
 
 describe('EndpointActionCallout', () => {
   describe('isolate', () => {
-    beforeAll(() => {
-      mockFormData({
-        'test.command': 'isolate',
-      });
-    });
     it('renders insufficient privileges warning when editDisabled', () => {
-      const { getByText } = render(<EndpointActionCallout basePath="test" editDisabled={true} />);
+      const { getByText } = render(<EndpointActionCallout command="isolate" editDisabled={true} />);
       expect(getByText('Insufficient privileges')).toBeInTheDocument();
     });
 
     it('renders isolation caution for isolate command', () => {
       const { queryByText, getByText } = render(
-        <EndpointActionCallout basePath="test" editDisabled={false} />
+        <EndpointActionCallout command="isolate" editDisabled={false} />
       );
       expect(getByText('Proceed with caution')).toBeInTheDocument();
       expect(
@@ -52,14 +35,9 @@ describe('EndpointActionCallout', () => {
   });
 
   describe('kill-process/suspend-process', () => {
-    beforeAll(() => {
-      mockFormData({
-        'test.command': 'kill-process',
-      });
-    });
     it('renders process caution for kill-process/suspend-process commands', () => {
       const { queryByText, getByText } = render(
-        <EndpointActionCallout basePath="test" editDisabled={false} />
+        <EndpointActionCallout command="kill-process" editDisabled={false} />
       );
       expect(getByText('Proceed with caution')).toBeInTheDocument();
       expect(

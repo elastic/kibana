@@ -24,7 +24,7 @@ export const EndpointResponseAction = React.memo((props: EndpointResponseActionP
   const renderCommandDependentFields = useCallback(
     (command: string) => (
       <>
-        <EndpointActionCallout basePath={paramsPath} editDisabled={props.editDisabled} />
+        <EndpointActionCallout command={command} editDisabled={props.editDisabled} />
 
         <ConfigFields
           basePath={paramsPath}

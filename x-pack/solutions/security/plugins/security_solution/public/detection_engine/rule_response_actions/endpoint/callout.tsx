@@ -8,18 +8,17 @@
 import React from 'react';
 import { EuiCallOut, EuiSpacer, EuiText } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
-import { useFormData } from '@kbn/es-ui-shared-plugin/static/forms/hook_form_lib';
-import { get } from 'lodash';
 
 interface EndpointCallOutProps {
-  basePath: string;
+  /** The selected command. Not read from the form data by path, see `ActionTypeField`. */
+  command: string;
   editDisabled: boolean;
 }
 
-const EndpointActionCalloutComponent = ({ basePath, editDisabled }: EndpointCallOutProps) => {
-  const [data] = useFormData();
-  const currentCommand = get(data, `${basePath}.command`);
-
+const EndpointActionCalloutComponent = ({
+  command: currentCommand,
+  editDisabled,
+}: EndpointCallOutProps) => {
   if (editDisabled) {
     return (
       <>
