@@ -58,6 +58,13 @@ const FILL_BATCH_SIZE = 20;
 
 const SEED_INDEX = '.internal.alerts-security.alerts-default-000001';
 
+const NOTES_READ_CHUNK_SIZE = 100;
+
+const chunk = <T>(items: T[], size: number): T[][] =>
+  Array.from({ length: Math.ceil(items.length / size) }, (_, i) =>
+    items.slice(i * size, (i + 1) * size)
+  );
+
 /** Returns true when it had to create the alerts index, so the caller can remove it. */
 const seedAlerts = async (
   esClient: EsClient,
@@ -105,6 +112,10 @@ apiTest.describe(
       { length: BULK_CREATE_ALERT_NOTES_LIMIT + 1 },
       (_, i) => `over-${runId}-${i}`
     );
+    const multiBatchAlertIds = Array.from(
+      { length: BULK_CREATE_ALERT_NOTES_LIMIT },
+      (_, i) => `multi-${runId}-${i}`
+    );
     const idsQuery = (ids: string[]) => ({ ids: { values: ids } });
     let createdSeedIndex = false;
 
@@ -112,6 +123,7 @@ apiTest.describe(
       createdSeedIndex = await seedAlerts(esClient, alertIds);
       await seedAlerts(esClient, queryAlertIds);
       await seedAlerts(esClient, overLimitAlertIds);
+      await seedAlerts(esClient, multiBatchAlertIds);
       await seedAlerts(esClient, [fullAlertId, spareAlertId, apiKeyAlertId]);
       await seedAlerts(esClient, [otherSpaceAlertId], otherSpaceSeed);
 
@@ -141,6 +153,7 @@ apiTest.describe(
           ...alertIds,
           ...queryAlertIds,
           ...overLimitAlertIds,
+          ...multiBatchAlertIds,
           fullAlertId,
           spareAlertId,
           apiKeyAlertId,
@@ -162,6 +175,7 @@ apiTest.describe(
           `missing-${runId}`,
         ],
         [fullAlertId],
+        ...chunk(multiBatchAlertIds, NOTES_READ_CHUNK_SIZE),
       ];
       for (const documentIds of noteDocumentIdGroups) {
         const { data } = await kbnClient.request<{ notes: Array<{ noteId: string }> }>({
@@ -258,6 +272,38 @@ apiTest.describe(
         });
 
         expect(response.statusCode).toBe(403);
+      }
+    );
+
+    apiTest(
+      'makes notes from every bulk batch searchable as soon as the request returns',
+      async ({ apiClient, kbnClient, samlAuth }) => {
+        const note = `Multi batch note ${runId}`;
+        const response = await apiClient.post(BULK_CREATE_ALERT_NOTES_URL, {
+          headers: await headersFor(samlAuth, notesRole('all')),
+          responseType: 'json',
+          body: { notes: [{ alert_ids: multiBatchAlertIds, note }] },
+        });
+
+        expect(response.statusCode, JSON.stringify(response.body)).toBe(200);
+        const { created, errors } = response.body as BulkCreateResponse;
+        expect(errors).toHaveLength(0);
+        expect(created).toHaveLength(multiBatchAlertIds.length);
+
+        const responses = await Promise.all(
+          chunk(multiBatchAlertIds, NOTES_READ_CHUNK_SIZE).map((documentIds) =>
+            kbnClient.request<{ notes: Array<{ eventId: string; note: string }> }>({
+              method: 'GET',
+              path: `${NOTE_URL}?documentIds=${documentIds.join('&documentIds=')}`,
+              headers: PUBLIC_HEADERS,
+            })
+          )
+        );
+        const notes = responses.flatMap(({ data }) => data.notes);
+        expect(notes.every(({ note: text }) => text === note)).toBe(true);
+        expect(notes.map(({ eventId }) => eventId).sort()).toStrictEqual(
+          [...multiBatchAlertIds].sort()
+        );
       }
     );
 
