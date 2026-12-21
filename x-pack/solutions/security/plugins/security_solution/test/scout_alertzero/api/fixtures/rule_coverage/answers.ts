@@ -74,13 +74,13 @@ export const draftedRule = ({
   tags: [],
 });
 
-/** The `coverage_check` answer: the installed rule `ruleId` covers the gap, enabled or not. */
+/** The `coverage_check` answer that names the rule `ruleId`, with any verdict. */
 export const coveredVerdict = ({
   verdict,
   ruleId,
   ruleName,
 }: {
-  verdict: 'covered_enabled' | 'covered_disabled';
+  verdict: string;
   ruleId: string;
   ruleName: string;
 }): VerdictAnswer => ({

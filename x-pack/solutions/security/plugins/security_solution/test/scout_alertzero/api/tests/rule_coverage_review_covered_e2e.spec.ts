@@ -30,7 +30,7 @@ const FOLLOW_UP_TITLE = 'Coverage check needs follow-up';
 interface CoveredCase {
   title: string;
   name: string;
-  verdict: 'covered_enabled' | 'covered_disabled';
+  verdict: string;
   installedRule?: { enabled: boolean };
   action: 'approve' | 'dismiss';
   beforeDecision?: (space: SpaceArgs, rule: CoveringRule) => Promise<void>;
