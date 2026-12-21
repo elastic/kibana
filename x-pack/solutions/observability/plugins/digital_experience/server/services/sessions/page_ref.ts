@@ -48,3 +48,30 @@ export const routeKeyOfPageRef = (ref: string): string | null => {
   const { route, url } = parsePageRef(ref);
   return route ?? toPagePath(url);
 };
+
+/**
+ * The page as the journey and the entry and exit pages name it: the path of its URL, or its route
+ * for a page known by its route alone, as where a session started without a page load.
+ */
+export const pageNameOfPageRef = (ref: string): string | null => {
+  const { route, url } = parsePageRef(ref);
+  return toPagePath(url) ?? route;
+};
+
+/**
+ * The references without the one for the page a session started on when the first page view with a
+ * URL is that same page: its route alone repeats the page view, which names the page with its URL.
+ * The references are in the order the pages were first seen.
+ */
+export const withoutRepeatedStart = (refs: string[]): string[] => {
+  const parsed = refs.map(parsePageRef);
+  const first = parsed.find(({ url }) => url !== null);
+  if (!first?.route) {
+    return refs;
+  }
+  const firstIndex = parsed.indexOf(first);
+  return refs.filter(
+    (_, index) =>
+      index >= firstIndex || parsed[index].url !== null || parsed[index].route !== first.route
+  );
+};

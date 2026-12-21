@@ -18,7 +18,12 @@ import { DEVICE_DESKTOP_LABEL, DEVICE_MOBILE_LABEL } from '../../../common/otel_
 import type { SessionAttribute } from '../../../common/session_attribute_fields';
 import { numberOr, stringOrNull, stringsOf } from '../../lib/helpers/values';
 import type { SessionDocument, SessionHistogram, WebVitalSamples } from './sessions_index';
-import { pathOfPageRef, routeKeyOfPageRef } from './page_ref';
+import {
+  pageNameOfPageRef,
+  pathOfPageRef,
+  routeKeyOfPageRef,
+  withoutRepeatedStart,
+} from './page_ref';
 import { attributeColumn } from './summary_queries';
 
 const NANOSECONDS_PER_MILLISECOND = 1_000_000;
@@ -51,7 +56,7 @@ const distinctPages = (refs: string[], pageOf: (ref: string) => string | null): 
   }, []);
 
 /** Pages without repeats, from the page references the summary query returns in first-view order. */
-const toJourney = (refs: string[]): string[] => distinctPages(refs, pathOfPageRef);
+const toJourney = (refs: string[]): string[] => distinctPages(refs, pageNameOfPageRef);
 
 /** The journey's pages as Top pages names them: their route, or their path without one. */
 const toJourneyRoutes = (refs: string[]): string[] => distinctPages(refs, routeKeyOfPageRef);
@@ -250,14 +255,14 @@ export const toSessionDocuments = (rows: EsqlRow[]): SessionDocument[] =>
     if (!serviceName || !sessionId || !startTime || !endTime) {
       return [];
     }
-    const pageRefs = stringsOf(row.pages);
+    const pageRefs = withoutRepeatedStart(stringsOf(row.pages));
     const journey = toJourney(pageRefs);
     const journeyRoutes = toJourneyRoutes(pageRefs);
     const rowVisitUrls = urlsOf(row.visit_urls);
     const { urls: visitUrls, starts: visitStarts } = visitStartsOf(row, rowVisitUrls);
     const visitCount = numberOr(row.visit_count, rowVisitUrls.length);
     const [lastUrl] = stringsOf(row.exit);
-    const lastPage = lastUrl ? pathOfPageRef(lastUrl) : null;
+    const lastPage = lastUrl ? pageNameOfPageRef(lastUrl) : null;
     const lastRoute = lastUrl ? routeKeyOfPageRef(lastUrl) : null;
     const pageViewCount = numberOr(row.page_view_count, 0);
     const durationMs = Math.max(0, Date.parse(endTime) - Date.parse(startTime));

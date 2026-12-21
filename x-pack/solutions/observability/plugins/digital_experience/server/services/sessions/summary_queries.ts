@@ -34,6 +34,7 @@ import {
   EVENT_RAGE_CLICK,
   EVENT_REPLAY_EVENT,
   EVENT_REPLAY_START,
+  EVENT_SESSION_START,
   EVENT_WEB_VITAL,
   FRUSTRATION_EVENTS,
   OTEL_SPAN_NAME,
@@ -399,6 +400,13 @@ const MERGED_STATS: Stat[] = [...SESSION_STATS, ...VITAL_STATS, ...LOAD_TIME_STA
 // from applying them. Dynamically mapped numeric values are filtered after `TO_DOUBLE(...)` so a
 // `long`/`float` mapping conflict across backing indices does not fail the query.
 const PAGE_VIEW_FILTER = `${OTEL_EVENT_NAME} IN (${texts(PAGE_VIEW_EVENTS)})`;
+// The pages a session was on also come from where it started, which a single page app that begins
+// a session without reloading has no page view for. It is not a page view: the counts skip it.
+const PAGE_SOURCE_FILTER = `${OTEL_EVENT_NAME} IN (${texts([
+  ...PAGE_VIEW_EVENTS,
+  EVENT_SESSION_START,
+])})`;
+const HAS_PAGE = `(page_url IS NOT NULL OR page_route IS NOT NULL)`;
 const DOCUMENT_LOAD = escapeStringValue(EVENT_DOCUMENT_LOAD);
 const SAME_DOCUMENT = attributeField(BROWSER_NAVIGATION_SAME_DOCUMENT);
 const WEB_VITAL_FILTER = `${OTEL_EVENT_NAME} == ${escapeStringValue(
@@ -487,7 +495,7 @@ ${browserSessionEvents('rebuild_from', 'changed_to')}
        (WHERE ${FRUSTRATION_FILTER} AND ${SOURCE_URL_FIELD} IS NOT NULL
         | STATS url_signals = COUNT(*)
             BY service = ${SOURCE_SERVICE_NAME_FIELD}, session = ${SOURCE_SESSION_ID_FIELD}, frustration_url = ${SOURCE_URL_FIELD})
-       (WHERE ${PAGE_VIEW_FILTER}
+       (WHERE ${PAGE_SOURCE_FILTER}
         | STATS first_view = MIN(@timestamp), last_view = MAX(@timestamp)
             BY service = ${SOURCE_SERVICE_NAME_FIELD}, session = ${SOURCE_SESSION_ID_FIELD}, page_url = ${SOURCE_URL_FIELD}, page_route = ${SOURCE_URL_TEMPLATE_FIELD})
        (WHERE ${PAGE_VIEW_FILTER} OR ${OTEL_SPAN_NAME} == ${DOCUMENT_LOAD}
@@ -514,14 +522,14 @@ ${browserSessionEvents('rebuild_from', 'changed_to')}
 | STATS ${renderStats(MERGED_STATS, '        ')},
         frustration_targets = TOP(target_signals, ${SESSIONS_FRUSTRATION_VALUES}, "desc", target) WHERE target IS NOT NULL,
         frustration_urls = TOP(url_signals, ${SESSIONS_FRUSTRATION_URL_CANDIDATES}, "desc", frustration_url) WHERE frustration_url IS NOT NULL,
-        pages = TOP(first_view, ${SESSIONS_JOURNEY_URL_CANDIDATES}, "asc", page_ref) WHERE page_url IS NOT NULL,
+        pages = TOP(first_view, ${SESSIONS_JOURNEY_URL_CANDIDATES}, "asc", page_ref) WHERE ${HAS_PAGE},
         visit_urls = LAST(visit_urls, visit_count),
         visit_starts = LAST(visit_starts, visit_count),
         load_navigations = LAST(load_navigations, visit_count),
         document_urls = LAST(document_urls, visit_count),
         document_starts = LAST(document_starts, visit_count),
         visit_count = MAX(visit_count),
-        exit = LAST(page_ref, last_view) WHERE page_url IS NOT NULL
+        exit = LAST(page_ref, last_view) WHERE ${HAS_PAGE}
   BY service, session
 | EVAL ${CLEANED_EVALS.join(',\n       ')}
 | EVAL ${ATTRIBUTE_EVALS.join(',\n       ')}

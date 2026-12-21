@@ -123,6 +123,11 @@ export const EVENT_EXCEPTION = 'exception';
 /** EDOT Browser's span of a page load, from its navigation start to its load event. */
 export const EVENT_DOCUMENT_LOAD = 'documentLoad';
 export const EVENT_NAVIGATION = 'browser.navigation';
+/**
+ * EDOT Browser logs it when a session starts, on the page the user is on, which a single page app
+ * does not reload. It carries the page's `url.template` and is not a page view.
+ */
+export const EVENT_SESSION_START = 'session.start';
 export const EVENT_CLICK = 'click';
 export const EVENT_USER_ACTION_CLICK = 'browser.user_action.click';
 export const EVENT_RESOURCE_TIMING = 'browser.resource_timing';

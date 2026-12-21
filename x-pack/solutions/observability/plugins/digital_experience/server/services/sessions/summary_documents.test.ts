@@ -391,6 +391,66 @@ describe('toSessionDocuments', () => {
     });
   });
 
+  it('names a session that started on a page without a page load by its route', () => {
+    const [document] = toSessionDocuments([
+      summaryRow({
+        page_view_count: 0,
+        page_load_count: 0,
+        pages: ['/product/{id}\t'],
+        exit: '/product/{id}\t',
+        visit_count: 0,
+        visit_urls: null,
+        visit_starts: null,
+      }),
+    ]);
+
+    expect(document).toMatchObject({
+      page_view_count: 0,
+      entry_page: '/product/{id}',
+      exit_page: '/product/{id}',
+      journey: ['/product/{id}'],
+      entry_route: '/product/{id}',
+      exit_route: '/product/{id}',
+    });
+  });
+
+  it('enters on the page the session started on, then follows its page views', () => {
+    const [document] = toSessionDocuments([
+      summaryRow({
+        pages: [
+          '/\t',
+          '/cart\thttps://shop.example.com/cart',
+          '/pay\thttps://shop.example.com/pay',
+        ],
+        exit: '/pay\thttps://shop.example.com/pay',
+      }),
+    ]);
+
+    expect(document).toMatchObject({
+      entry_page: '/',
+      exit_page: '/pay',
+      journey: ['/', '/cart', '/pay'],
+      journey_routes: ['/', '/cart', '/pay'],
+    });
+  });
+
+  it('does not repeat the start page its first page view names with its URL', () => {
+    const order = (id: number) => `/orders/{id}\thttps://shop.example.com/orders/${id}`;
+    const [document] = toSessionDocuments([
+      summaryRow({
+        pages: ['/orders/{id}\t', order(1), order(2)],
+        exit: order(2),
+      }),
+    ]);
+
+    expect(document).toMatchObject({
+      entry_page: '/orders/1',
+      journey: ['/orders/1', '/orders/2'],
+      journey_routes: ['/orders/{id}'],
+      entry_route: '/orders/{id}',
+    });
+  });
+
   it('has no routes without page views', () => {
     const [document] = toSessionDocuments([summaryRow({ pages: null, exit: null })]);
 
