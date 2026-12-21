@@ -9,7 +9,6 @@ import { v4 as uuidv4 } from 'uuid';
 import { badRequest } from '@hapi/boom';
 import { i18n } from '@kbn/i18n';
 import type { CoreStart, KibanaRequest, Logger } from '@kbn/core/server';
-import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import { toSlackPlainText } from '@kbn/connector-specs';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
 import type { WorkflowExecutionDto } from '@kbn/workflows';
@@ -24,7 +23,6 @@ import {
   NIGHTSHIFT_INVESTIGATIONS_TRIGGER_SOURCE,
 } from '@kbn/workflows/managed';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
-import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
 import type { AgentBuilderPluginStart, ConversationPublicClient } from '@kbn/agent-builder-server';
 import type { AgentAvailabilityConfig } from '@kbn/agent-builder-server/agents';
 import type { AgenticInvestigationsPluginStart } from '@kbn/agentic-investigations-plugin/server';
@@ -47,7 +45,10 @@ import {
 } from '@kbn/agentic-investigations-plugin/common';
 import { assertNever } from '@kbn/std';
 import { SIGNIFICANT_EVENTS_ALERT_SOURCE } from '@kbn/significant-events-schema';
-import { resolveNightshiftModelForRequest } from '@kbn/nightshift-ai';
+import {
+  resolveNightshiftModelForRequest,
+  type NightshiftInferenceFeatureEndpoints,
+} from '@kbn/nightshift-ai';
 import { UNKNOWN_ALERT_FIELD } from '../lib/alert_snapshot';
 import {
   getDependencyUnavailableMessage,
@@ -423,7 +424,6 @@ type InstalledWorkflow = StoredWorkflow & {
 export interface NightshiftInvestigationsClientDeps {
   request: KibanaRequest;
   workflowsManagement?: WorkflowsServerPluginSetup;
-  spaces?: SpacesPluginStart;
   logger: Logger;
   /**
    * Explicit override for contexts where the request cannot carry space info (e.g. workflow step
@@ -440,6 +440,7 @@ export interface NightshiftInvestigationsClientDeps {
   investigationQuotaCallback?: InvestigationQuotaCallback;
   telemetry?: NightshiftTelemetryClient;
   inference?: InferenceServerStart;
+  searchInferenceEndpoints?: NightshiftInferenceFeatureEndpoints;
   savedObjects?: CoreStart['savedObjects'];
   uiSettings?: CoreStart['uiSettings'];
   isAvailable: (connectorId?: string) => Promise<boolean>;
@@ -452,7 +453,6 @@ export interface NightshiftInvestigationsClientDeps {
 export class NightshiftInvestigationsClient {
   private readonly request: KibanaRequest;
   private readonly workflowsManagement: WorkflowsServerPluginSetup | undefined;
-  private readonly spaces: SpacesPluginStart | undefined;
   private readonly logger: Logger;
   private readonly spaceIdOverride?: string;
   private readonly agentBuilder?: AgentBuilderPluginStart;
@@ -462,6 +462,7 @@ export class NightshiftInvestigationsClient {
   private readonly investigationQuotaCallback?: InvestigationQuotaCallback;
   private readonly telemetry?: NightshiftTelemetryClient;
   private readonly inference?: InferenceServerStart;
+  private readonly searchInferenceEndpoints?: NightshiftInferenceFeatureEndpoints;
   private readonly savedObjects?: CoreStart['savedObjects'];
   private readonly uiSettings?: CoreStart['uiSettings'];
   private readonly ensureFailureSweep?: () => Promise<void>;
@@ -473,7 +474,6 @@ export class NightshiftInvestigationsClient {
     this.request = deps.request;
     this.ensureFailureSweep = deps.ensureFailureSweep;
     this.workflowsManagement = deps.workflowsManagement;
-    this.spaces = deps.spaces;
     this.logger = deps.logger;
     this.spaceIdOverride = deps.spaceIdOverride;
     this.agentBuilder = deps.agentBuilder;
@@ -483,6 +483,7 @@ export class NightshiftInvestigationsClient {
     this.investigationQuotaCallback = deps.investigationQuotaCallback;
     this.telemetry = deps.telemetry;
     this.inference = deps.inference;
+    this.searchInferenceEndpoints = deps.searchInferenceEndpoints;
     this.savedObjects = deps.savedObjects;
     this.uiSettings = deps.uiSettings;
     this.checkAvailability = deps.isAvailable;
@@ -511,11 +512,7 @@ export class NightshiftInvestigationsClient {
   };
 
   private getSpaceId(): string {
-    return (
-      this.spaceIdOverride ??
-      this.spaces?.spacesService.getSpaceId(this.request) ??
-      DEFAULT_SPACE_ID
-    );
+    return this.spaceIdOverride ?? this.request.spaceId;
   }
 
   /**
@@ -584,7 +581,7 @@ export class NightshiftInvestigationsClient {
     // First, before anything is installed: the failure sweep workflow is ensured below, and the
     // agent installers further down would otherwise be what refuses, leaving a sweep workflow
     // behind in a space that cannot run an investigation anyway.
-    assertNightshiftSpace(this.getSpaceId());
+    await assertNightshiftSpace(this.getSpaceId());
     if (instructions !== undefined && instructions.length > MAX_AUTOMATION_INSTRUCTIONS_LENGTH) {
       throw badRequest(
         i18n.translate('xpack.nightshiftInvestigations.automations.instructionsTooLong', {
@@ -610,6 +607,7 @@ export class NightshiftInvestigationsClient {
     const resolvedConnectorId = await resolveNightshiftModelForRequest({
       request: this.request,
       inference: this.inference,
+      searchInferenceEndpoints: this.searchInferenceEndpoints,
       savedObjects: this.savedObjects,
       uiSettings: this.uiSettings,
       step: 'investigation',
@@ -2054,7 +2052,7 @@ export class NightshiftInvestigationsClient {
    * request ever lacks it, matching and claims would happen in another space than the run.
    */
   private warnOnSpaceMismatch(spaceId: string): void {
-    const requestSpaceId = this.spaces?.spacesService.getSpaceId(this.request);
+    const requestSpaceId = this.request.spaceId;
     if (requestSpaceId !== undefined && requestSpaceId !== spaceId) {
       this.logger.warn(
         `Starting an investigation in space "${spaceId}" from a request scoped to space "${requestSpaceId}"; subjects are matched in the request's space`

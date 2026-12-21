@@ -8,6 +8,7 @@
 import { z, lazySchema } from '@kbn/zod';
 import { querySchema } from '@kbn/es-query-server';
 import { LAYER_TYPE } from '../../../../common';
+import { zoomSchema } from '../zoom_schema';
 import {
   EMSFileSourceSchema,
   EMSTMSSourceSchema,
@@ -43,19 +44,19 @@ const layerSchema = lazySchema(() =>
       }),
       attribution: attributionSchema.optional(),
       id: z.string(),
-      includeInFitToBounds: z.boolean().default(false).optional().meta({
+      include_in_fit_to_bounds: z.boolean().default(false).optional().meta({
         description: 'Set to false to exclude layer in fit to bounds computation',
       }),
       label: z.string().optional().meta({
         description: 'Layer name displayed in UI',
       }),
-      maxZoom: z.number().min(0).max(24).optional().meta({
+      max_zoom: zoomSchema.optional().meta({
         description:
-          'Layer visibility max zoom level. Layer displayed when map zoom level is less than or equal to maxZoom. When both maxZoom and minZoom are provided, layer is displayed when map zoom level is between maxZoom and minZoom.',
+          'Layer visibility max zoom level. Layer displayed when map zoom level is less than or equal to max_zoom. When both max_zoom and min_zoom are provided, layer is displayed when map zoom level is between max_zoom and min_zoom.',
       }),
-      minZoom: z.number().min(0).max(24).optional().meta({
+      min_zoom: zoomSchema.optional().meta({
         description:
-          'Layer visibility min zoom level. Layer displayed when map zoom level is greater than or equal to minZoom.  When both maxZoom and minZoom are provided, layer is displayed when map zoom level is between maxZoom and minZoom.',
+          'Layer visibility min zoom level. Layer displayed when map zoom level is greater than or equal to min_zoom.  When both max_zoom and min_zoom are provided, layer is displayed when map zoom level is between max_zoom and min_zoom.',
       }),
       parent: z.string().optional().meta({
         description:
@@ -69,30 +70,30 @@ const layerSchema = lazySchema(() =>
     .strict()
 );
 
-export const EMSVectorTileLayerSchema = lazySchema(() =>
+export const getEMSVectorTileLayerSchema = () =>
   layerSchema
     .extend({
-      areLabelsOnTop: z.boolean().optional().meta({
+      are_labels_on_top: z.boolean().optional().meta({
         description:
           'Set to true to display labels on top of all layers regardless of layer ordering',
       }),
       locale: z.string().optional(),
+      // TODO: rename sourceDescriptor to source once all schema changes are complete
       sourceDescriptor: EMSTMSSourceSchema,
       style: EMSVectorTileStyleSchema.optional(),
       type: z.literal(LAYER_TYPE.EMS_VECTOR_TILE),
     })
-    .strict()
-);
+    .strict();
 
-export const heatmapLayerSchema = lazySchema(() =>
+export const getHeatmapLayerSchema = () =>
   layerSchema
     .extend({
+      // TODO: rename sourceDescriptor to source once all schema changes are complete
       sourceDescriptor: ESGeoGridSourceSchema,
       style: heatmapStyleSchema.optional(),
       type: z.literal(LAYER_TYPE.HEATMAP),
     })
-    .strict()
-);
+    .strict();
 
 export const layerGroupSchema = lazySchema(() =>
   layerSchema
@@ -104,9 +105,10 @@ export const layerGroupSchema = lazySchema(() =>
     .strict()
 );
 
-export const rasterLayerSchema = lazySchema(() =>
+export const getRasterLayerSchema = () =>
   layerSchema
     .extend({
+      // TODO: rename sourceDescriptor to source once all schema changes are complete
       sourceDescriptor: z.union([
         z
           .object({
@@ -119,25 +121,24 @@ export const rasterLayerSchema = lazySchema(() =>
       ]),
       type: z.literal(LAYER_TYPE.RASTER_TILE),
     })
-    .strict()
-);
+    .strict();
 
-export const joinSchema = lazySchema(() =>
+export const getJoinSchema = () =>
   z
     .object({
-      leftField: z.string().optional(),
+      left_field: z.string().optional(),
       right: joinSourceSchema,
     })
-    .strict()
-);
+    .strict();
 
-export const vectorLayerSchema = lazySchema(() =>
+export const getVectorLayerSchema = () =>
   layerSchema
     .extend({
-      disableTooltips: z.boolean().default(false).optional().meta({
+      disable_tooltips: z.boolean().default(false).optional().meta({
         description: 'Set to true to disable tooltip for layer features',
       }),
-      joins: z.array(joinSchema).optional(),
+      joins: z.array(getJoinSchema()).optional(),
+      // TODO: rename sourceDescriptor to source once all schema changes are complete
       sourceDescriptor: z.union([
         z
           .object({
@@ -159,16 +160,14 @@ export const vectorLayerSchema = lazySchema(() =>
         z.literal(LAYER_TYPE.MVT_VECTOR),
       ]),
     })
-    .strict()
-);
+    .strict();
 
-export const layersSchema = lazySchema(() =>
+export const getLayersSchema = () =>
   z.union([
-    EMSVectorTileLayerSchema,
-    heatmapLayerSchema,
+    getEMSVectorTileLayerSchema(),
+    getHeatmapLayerSchema(),
     layerGroupSchema,
-    rasterLayerSchema,
-    vectorLayerSchema,
+    getRasterLayerSchema(),
+    getVectorLayerSchema(),
     z.object({}).loose(),
-  ])
-);
+  ]);

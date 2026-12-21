@@ -23,22 +23,35 @@ import { DiscoverTabType } from '@kbn/discover-session-constants';
 import { buildDataViewMock, deepMockedFields } from '@kbn/discover-utils/src/__mocks__';
 import { SavedObjectNotFound } from '@kbn/kibana-utils-common';
 import {
+  apiHasUniqueId,
+  apiPublishesEsql,
+  apiPublishesTimeRange,
   apiPublishesUnsavedChanges,
+  type PhaseEvent,
   type PresentationContainer,
+  type PublishesUnifiedSearch,
 } from '@kbn/presentation-publishing';
-import type { PhaseEvent, PublishesUnifiedSearch } from '@kbn/presentation-publishing';
 import { VIEW_MODE, type DiscoverSessionTabTypeState } from '@kbn/saved-search-plugin/common';
 import { act, render, waitFor } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 
-import type { AggregateQuery, Filter, Query, TimeRange } from '@kbn/es-query';
+import {
+  FilterStateStore,
+  type AggregateQuery,
+  type Filter,
+  type Query,
+  type TimeRange,
+} from '@kbn/es-query';
 import type { EmbeddableApiRegistration } from '@kbn/embeddable-plugin/public/react_embeddable_system/types';
 import { createProfileStateRegistry, METRICS_STATE_DEF } from '../../common/context_awareness';
 import { fromStoredTabTypeState } from '../../common/session/tab_type_state';
 import { createDataViewDataSource } from '../../common/data_sources';
 import type { SearchEmbeddableState } from '../../common/embeddable/types';
 import { discoverServiceMock } from '../__mocks__/services';
+import { createStartContractMock } from '../__mocks__/start_contract';
+import { ViewSavedSearchAction } from './actions/view_saved_search_action';
 import { discoverSessionInternalDataSchema } from '../../server/api/internal_schema';
+import { getDiscoverSessionEmbeddableSchema } from '../../server/embeddable/schema';
 import { getSearchEmbeddableFactory } from './get_search_embeddable_factory';
 import { deserializeState } from './utils/serialization_utils';
 import type {
@@ -57,6 +70,7 @@ import {
   setStubKibanaServices,
 } from '@kbn/embeddable-plugin/public/mocks';
 import { renderWithI18n } from '@kbn/test-jest-helpers';
+import { mockGetDrilldownsSchema } from '@kbn/embeddable-plugin/server/mocks';
 import { initializeDrilldownsManager } from '@kbn/embeddable-plugin/public/drilldowns/drilldowns_manager';
 
 jest.mock('./utils/serialization_utils', () => ({
@@ -72,7 +86,7 @@ describe('saved search embeddable', () => {
   const classicTab = {
     type: DiscoverTabType.Default,
     column_order: ['message', 'extension'],
-    row_height: 30,
+    row_height: 3,
     header_row_height: 5,
     rows_per_page: 50,
     sample_size: 250,
@@ -412,6 +426,45 @@ describe('saved search embeddable', () => {
       });
     });
 
+    it('should edit in Discover instead of inline editing when there is a blocking error', async () => {
+      const searchError = new Error('Query failed');
+      const { search, rejectSearch } = createSearchErrorFnMock(searchError);
+      runtimeState = getInitialRuntimeState({
+        searchMock: search,
+        partialState: { savedObjectId: 'id' },
+      });
+      const navigateToEditor = jest.fn();
+      discoverServiceMock.embeddable.getStateTransfer = jest
+        .fn()
+        .mockImplementation(() => ({ navigateToEditor }));
+      (discoverServiceMock.locator.getLocation as jest.Mock).mockResolvedValue({
+        app: 'discover',
+        path: '/mock-url',
+        state: {},
+      });
+
+      const { api, Component } = await factory.buildEmbeddable({
+        initializeDrilldownsManager: mockInitializeDrilldownsManager,
+        initialState: { savedObjectId: 'id' },
+        finalizeApi: finalizeEditableApiMock,
+        uuid,
+        parentApi: mockedEditableDashboardApi,
+      });
+      await waitOneTick();
+      renderWithI18n(<Component />);
+
+      rejectSearch();
+      await waitOneTick();
+      expect(api.blockingError$.getValue()).toBe(searchError);
+
+      await act(async () => {
+        await api.onEdit?.();
+      });
+
+      expect(navigateToEditor).toHaveBeenCalledWith('discover', expect.anything());
+      expect(api.overrideHoverActions$?.getValue()).toBe(false);
+    });
+
     it('should keep a query failure non-blocking while inline editing so apply/discard stay reachable', async () => {
       const searchError = new Error('Query failed');
       const { search, rejectSearch } = createSearchErrorFnMock(searchError);
@@ -479,6 +532,75 @@ describe('saved search embeddable', () => {
         expect(queryByTestId('discoverEmbeddableMissingDataViewCallout')).toBeVisible();
         expect(queryByTestId('discoverDocTable')).not.toBeInTheDocument();
       });
+    });
+
+    it('should publish the missing data view as the blocking error when the saved data view is gone', async () => {
+      discoverServiceMock.data.search.searchSource.create = jest
+        .fn()
+        .mockRejectedValueOnce(
+          new SavedObjectNotFound({
+            type: 'index-pattern',
+            typeDisplayName: 'data view',
+            id: 'gone',
+          })
+        )
+        .mockImplementation(async () => createSearchSourceMock({}));
+      runtimeState = {
+        time_range: { from: 'now-15m', to: 'now' },
+        panelTab: { tab: classicTab },
+      };
+
+      const { api } = await factory.buildEmbeddable({
+        initializeDrilldownsManager: mockInitializeDrilldownsManager,
+        initialState: { savedObjectId: 'id' },
+        finalizeApi: finalizeApiMock,
+        uuid,
+        parentApi: mockedDashboardApi,
+      });
+      await waitOneTick();
+
+      const blockingError = api.blockingError$.getValue();
+      expect(blockingError).toBeInstanceOf(SavedObjectNotFound);
+      expect(blockingError).toMatchObject({
+        savedObjectType: 'index-pattern',
+        savedObjectId: 'gone',
+      });
+    });
+
+    it('should clear the blocking error when reinitialized with a tab whose data view exists', async () => {
+      discoverServiceMock.data.search.searchSource.create = jest
+        .fn()
+        .mockRejectedValueOnce(
+          new SavedObjectNotFound({
+            type: 'index-pattern',
+            typeDisplayName: 'data view',
+            id: 'gone',
+          })
+        )
+        .mockImplementation(async () => createSearchSourceMock({}));
+      runtimeState = {
+        time_range: { from: 'now-15m', to: 'now' },
+        panelTab: { tab: classicTab },
+      };
+
+      const { api } = await factory.buildEmbeddable({
+        initializeDrilldownsManager: mockInitializeDrilldownsManager,
+        initialState: { savedObjectId: 'id' },
+        finalizeApi: (apiRegistration) => ({
+          ...finalizeApiMock(apiRegistration),
+          applySerializedState: apiRegistration.applySerializedState,
+        }),
+        uuid,
+        parentApi: mockedDashboardApi,
+      });
+      await waitOneTick();
+      expect(api.blockingError$.getValue()).toBeInstanceOf(SavedObjectNotFound);
+
+      await act(async () => {
+        await api.applySerializedState({ savedObjectId: 'id' });
+      });
+
+      expect(api.blockingError$.getValue()).toBeUndefined();
     });
 
     it('should not fetch data when data view is missing', async () => {
@@ -592,6 +714,34 @@ describe('saved search embeddable', () => {
 
         expect(api.savedSearch$.getValue().tabTypeState).toEqual(tabTypeState);
         await waitOneTick(); // let the refetch triggered above settle before the next test
+      });
+
+      it('publishes the view mode of the new tab in savedSearch$', async () => {
+        runtimeState = getInitialRuntimeState();
+
+        const { api } = await factory.buildEmbeddable({
+          initializeDrilldownsManager: mockInitializeDrilldownsManager,
+          initialState: byValueInitialState,
+          finalizeApi: (apiRegistration) => ({
+            ...finalizeApiMock(apiRegistration),
+            applySerializedState: apiRegistration.applySerializedState,
+          }),
+          uuid,
+          parentApi: mockedDashboardApi,
+        });
+        await waitOneTick();
+
+        expect(api.savedSearch$.getValue().viewMode).toBe(VIEW_MODE.DOCUMENT_LEVEL);
+
+        runtimeState = getInitialRuntimeState({
+          tab: { ...classicTab, view_mode: VIEW_MODE.AGGREGATED_LEVEL },
+        });
+        await act(async () => {
+          await api.applySerializedState(byValueInitialState);
+        });
+
+        expect(api.savedSearch$.getValue().viewMode).toBe(VIEW_MODE.AGGREGATED_LEVEL);
+        await waitOneTick(); // Let the new tab's search settle before the next test.
       });
 
       it('has no unsaved changes when a reset shows the new first tab of the session', async () => {
@@ -728,6 +878,42 @@ describe('saved search embeddable', () => {
       expect(serializedFields).not.toHaveProperty('index');
     });
 
+    it('should neither run nor serialize a Classic query set on an ES|QL panel', async () => {
+      const { search } = createSearchFnMock(1);
+      const esqlQuery = { esql: 'FROM kibana_sample_data_logs | LIMIT 1' };
+      runtimeState = getInitialRuntimeState({
+        searchMock: search,
+        tab: {
+          type: DiscoverTabType.Default,
+          sort: [],
+          data_source: { type: AS_CODE_ESQL_DATA_SOURCE_TYPE, query: esqlQuery.esql },
+        },
+      });
+      const esqlSearchSource = createSearchSourceMock(
+        { index: dataViewMock, query: esqlQuery },
+        undefined,
+        search
+      );
+      discoverServiceMock.data.search.searchSource.create = jest
+        .fn()
+        .mockResolvedValueOnce(esqlSearchSource);
+
+      const { api } = await factory.buildEmbeddable({
+        initializeDrilldownsManager: mockInitializeDrilldownsManager,
+        initialState: { ref_id: 'id', overrides: {} },
+        finalizeApi: finalizeApiMock,
+        uuid,
+        parentApi: mockedDashboardApi,
+      });
+      await waitOneTick();
+      const serializedState = api.serializeState();
+
+      api.setQuery({ language: 'kuery', query: 'extension: png' });
+
+      expect(api.savedSearch$.getValue().searchSource.getField('query')).toEqual(esqlQuery);
+      expect(api.serializeState()).toEqual(serializedState);
+    });
+
     it('should restore the saved data view of a classic panel', async () => {
       const { search } = createSearchFnMock(1);
       runtimeState = getInitialRuntimeState({ searchMock: search });
@@ -862,6 +1048,39 @@ describe('saved search embeddable', () => {
       });
     });
 
+    it('should keep the inline edit actions on a tab in field statistics mode', async () => {
+      runtimeState = getInitialRuntimeState({
+        tab: { ...classicTab, view_mode: VIEW_MODE.AGGREGATED_LEVEL },
+        partialState: { savedObjectId: 'id' },
+      });
+      discoverServiceMock.uiSettings.get = jest.fn().mockImplementation((key: string) => {
+        if (key === SHOW_FIELD_STATISTICS) return true;
+      });
+      discoverServiceMock.embeddable.getStateTransfer = jest
+        .fn()
+        .mockImplementation(() => ({ navigateToEditor: jest.fn() }));
+
+      const { api, Component } = await factory.buildEmbeddable({
+        initializeDrilldownsManager: mockInitializeDrilldownsManager,
+        initialState: { savedObjectId: 'id' },
+        finalizeApi: finalizeEditableApiMock,
+        uuid,
+        parentApi: mockedEditableDashboardApi,
+      });
+      await waitOneTick();
+
+      const discoverComponent = render(<Component />);
+      await act(async () => {
+        await api.onEdit?.();
+      });
+
+      expect(discoverComponent.getByTestId('dscFieldStatsEmbeddedContent')).toBeInTheDocument();
+      const applyButton = await discoverComponent.findByTestId(
+        'discoverEmbeddableInlineEditApplyButton'
+      );
+      expect(applyButton).toBeInTheDocument();
+    });
+
     describe('anyStateChange$', () => {
       let embeddableApi: SearchEmbeddableApi;
       beforeEach((done) => {
@@ -929,6 +1148,85 @@ describe('saved search embeddable', () => {
             ],
           })
         );
+      });
+
+      test('should run and serialize the query set on the panel', () => {
+        const query = { language: 'kuery', query: 'extension: png' };
+
+        embeddableApi.setQuery(query);
+
+        const { searchSource } = embeddableApi.savedSearch$.getValue();
+        const serializedState = embeddableApi.serializeState();
+        expect(searchSource.getField('query')).toEqual(query);
+        expect(serializedState).toHaveProperty('tabs', [
+          expect.objectContaining({ query: { language: 'kql', expression: 'extension: png' } }),
+        ]);
+      });
+
+      test('should run only the filters the tab keeps', () => {
+        const query = { match_phrase: { extension: 'png' } };
+        const appFilter = { meta: { index: dataViewMock.id }, query };
+        const pinnedFilter = {
+          meta: { index: dataViewMock.id },
+          query: { match_phrase: { extension: 'css' } },
+          $state: { store: FilterStateStore.GLOBAL_STATE },
+        };
+
+        embeddableApi.setFilters([appFilter, pinnedFilter]);
+
+        const { searchSource } = embeddableApi.savedSearch$.getValue();
+        const savedFilter = { ...appFilter, meta: { ...appFilter.meta, type: 'custom' } };
+        expect(searchSource.getField('filter')).toEqual([savedFilter]);
+        expect(embeddableApi.filters$.getValue()).toEqual([savedFilter]);
+      });
+    });
+
+    describe('dashboards-as-code schema', () => {
+      const embeddableSchema = getDiscoverSessionEmbeddableSchema(mockGetDrilldownsSchema);
+
+      const buildPanel = async (partialState?: Partial<SearchEmbeddableRuntimeState>) => {
+        const { search } = createSearchFnMock(1);
+        runtimeState = getInitialRuntimeState({ searchMock: search, partialState });
+        const { api } = await factory.buildEmbeddable({
+          initializeDrilldownsManager,
+          initialState: { ref_id: 'id', overrides: {} },
+          finalizeApi: finalizeApiMock,
+          uuid,
+          parentApi: mockedDashboardApi,
+        });
+        await waitOneTick();
+        return api;
+      };
+
+      it('serializes an edited by-value panel without losing any field', async () => {
+        const api = await buildPanel();
+
+        api.setQuery({ language: 'kuery', query: 'extension: png' });
+        api.setFilters([{ meta: { index: dataViewMock.id }, query: { match_all: {} } }]);
+        api.setColumns(['extension']);
+
+        const serializedState = api.serializeState();
+        expect(serializedState).toHaveProperty('tabs');
+        expect(embeddableSchema.parse(serializedState)).toEqual(serializedState);
+      });
+
+      it('serializes the edited column order as a by-reference panel override', async () => {
+        const sessionTab = { id: 'tab-1', label: 'Tab 1', tab: classicTab };
+        const api = await buildPanel({
+          savedObjectId: 'id',
+          selectedTabId: sessionTab.id,
+          tabs: [sessionTab],
+        });
+
+        api.setColumns(['extension']);
+
+        const serializedState = api.serializeState();
+        expect(serializedState).toMatchObject({
+          ref_id: 'id',
+          selected_tab_id: sessionTab.id,
+          overrides: { column_order: ['extension'] },
+        });
+        expect(embeddableSchema.parse(serializedState)).toEqual(serializedState);
       });
     });
   });
@@ -1315,6 +1613,62 @@ describe('saved search embeddable', () => {
       await waitOneTick();
 
       expect(capturedToolkit?.actions.addFilter).toBeUndefined();
+    });
+
+    it('retains per-panel time range, View ES|QL query publication, and Open in Discover for by-value ES|QL change-point table panels', async () => {
+      const { deserializeState: actualDeserializeState } = jest.requireActual<
+        typeof import('./utils/serialization_utils')
+      >('./utils/serialization_utils');
+      jest.mocked(deserializeState).mockImplementationOnce(actualDeserializeState);
+      jest.mocked(discoverServiceMock.locator.navigate).mockClear();
+
+      const esql =
+        'FROM logs-* | STATS `avg_bytes` = AVG(`bytes`) BY bucket = BUCKET(`@timestamp`, 75, ?_tstart, ?_tend) | CHANGE_POINT `avg_bytes` ON bucket';
+      const fixedTimeRange: TimeRange = { from: 'now-7d', to: 'now' };
+      discoverServiceMock.data.search.searchSource.create = jest
+        .fn()
+        .mockImplementation(async () => createSearchSourceMock({ query: { esql } }));
+
+      editableDashboardViewMode$.next('view');
+
+      const { api } = await factory.buildEmbeddable({
+        initializeDrilldownsManager: mockInitializeDrilldownsManager,
+        initialState: {
+          title: 'Change point: avg(bytes)',
+          time_range: fixedTimeRange,
+          tabs: [
+            {
+              type: DiscoverTabType.Default,
+              data_source: { type: 'esql', query: esql },
+              sort: [],
+              column_order: ['type', '_source', 'pvalue'],
+              row_height: 3,
+            },
+          ],
+        },
+        finalizeApi: finalizeEditableApiMock,
+        uuid,
+        parentApi: mockedEditableDashboardApi,
+      });
+
+      expect(apiPublishesTimeRange(api)).toBe(true);
+      expect(api.timeRange$.getValue()).toEqual(fixedTimeRange);
+
+      expect(apiPublishesEsql(api) && apiHasUniqueId(api)).toBe(true);
+      expect(api.esql$.getValue()).toEqual([{ esql }]);
+
+      const viewInDiscoverAction = new ViewSavedSearchAction(
+        createStartContractMock(),
+        discoverServiceMock.locator
+      );
+      expect(await viewInDiscoverAction.isCompatible({ embeddable: api })).toBe(true);
+      await viewInDiscoverAction.execute({ embeddable: api });
+      expect(discoverServiceMock.locator.navigate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          columns: ['type', '_source', 'pvalue'],
+          query: { esql },
+        })
+      );
     });
   });
 });

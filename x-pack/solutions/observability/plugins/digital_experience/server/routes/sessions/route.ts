@@ -12,6 +12,11 @@ import { i18n } from '@kbn/i18n';
 import { isoDateTime, lazySchema, z } from '@kbn/zod/v4';
 import { DIGITAL_EXPERIENCE_API_PRIVILEGES } from '../../../common/feature';
 import {
+  decodeSessionFacets,
+  SESSION_FACETS_PARAM_MAX_LENGTH,
+  sessionFacetsParamIssue,
+} from '../../../common/session_facets';
+import {
   SESSIONS_LIST_DEFAULT_PER_PAGE,
   SESSIONS_LIST_MAX_DURATION_MS,
   SESSIONS_LIST_MAX_FACET_LENGTHS,
@@ -25,6 +30,7 @@ import {
   SESSION_VISITS_MAX_PER_REQUEST,
   type SessionDetailResponse,
   type SessionListResponse,
+  type SessionsHistogramResponse,
   type SessionReplayEventsResponse,
   type SessionsStatus,
   type SessionsStatusResponse,
@@ -39,6 +45,7 @@ import {
   type SessionsEnableStep,
 } from '../../services/sessions/enable_sessions';
 import { disableSessions } from '../../services/sessions/disable_sessions';
+import { runSessionsSoon } from '../../services/sessions/run_sessions_soon';
 import {
   hasPlatformsSourceData,
   hasSessionsSourceData,
@@ -53,6 +60,10 @@ import {
   type SessionsPlatform,
 } from '../../services/sessions/sessions_platforms';
 import { getSessionsStatusResponse } from '../../services/sessions/sessions_status';
+import { comparisonFrom } from '../../services/sessions/summaries_reach';
+import { canRateSessions } from '../overview/otel/summary_filters';
+import { EXPERIENCE_RATINGS } from '../../../common/experience_rating';
+import { getApdexThreshold } from '../../lib/apdex/apdex_thresholds';
 import { MAX_ENVIRONMENT_LENGTH } from '../../lib/constants';
 import { createDigitalExperienceTracedEsClient } from '../../lib/create_digital_experience_traced_es_client';
 import { describeError } from '../../lib/helpers/errors';
@@ -60,16 +71,28 @@ import { getBackendTraceIndices } from '../../lib/otel/backend_spans';
 import { createDigitalExperienceServerRoute } from '../create_digital_experience_server_route';
 import { LOAD_FAILED_MESSAGE, toReadError } from '../read_error';
 import { serviceNameParam } from '../params';
+import {
+  REMOTE_CLUSTER_NAME_MAX_LENGTH,
+  REMOTE_CLUSTER_NAME_PATTERN,
+  indicesOfSession,
+  searchesCluster,
+} from '../../../common/indices';
+import { getIndices } from '../../lib/helpers/get_indices';
+import { getSummariesReachFor } from '../../lib/helpers/get_summaries_reach_for';
 import { getSession, getSessionVisitMatches, getSessionVisits } from './get_session';
-import { listSessions } from './list_sessions';
+import { getSessionsHistogram, listSessions } from './list_sessions';
 import { InvalidReplayCursorError, getSessionReplayEvents } from './session_replay';
 import { withBackendSpans } from './with_backend_spans';
 
 export const SESSIONS_STATUS_ENDPOINT = 'GET /internal/digital_experience/sessions/status';
 export const SESSIONS_ENABLE_ENDPOINT = 'POST /internal/digital_experience/sessions/enable';
 export const SESSIONS_DISABLE_ENDPOINT = 'POST /internal/digital_experience/sessions/disable';
+export const SESSIONS_RUN_ENDPOINT = 'POST /internal/digital_experience/sessions/run';
 export const SESSIONS_LIST_ENDPOINT =
   'GET /internal/digital_experience/applications/{serviceName}/sessions';
+/** Not under `sessions/`, where `{sessionId}` would take its name. */
+export const SESSIONS_HISTOGRAM_ENDPOINT =
+  'GET /internal/digital_experience/applications/{serviceName}/sessions_histogram';
 export const SESSION_DETAIL_ENDPOINT =
   'GET /internal/digital_experience/applications/{serviceName}/sessions/{sessionId}';
 export const SESSION_REPLAY_EVENTS_ENDPOINT =
@@ -424,9 +447,133 @@ const disableRoute = createDigitalExperienceServerRoute({
   },
 });
 
+/**
+ * Runs the browser summaries task now, for a user waiting for the first sessions of an application
+ * to show up. Best effort: it answers whether it started, and never fails, as the task runs on its
+ * interval anyway.
+ */
+const runRoute = createDigitalExperienceServerRoute({
+  endpoint: SESSIONS_RUN_ENDPOINT,
+  options: { access: 'internal' },
+  security: { authz: { requiredPrivileges: [DIGITAL_EXPERIENCE_API_PRIVILEGES.read] } },
+  handler: async ({ getSessionsServices, logger }): Promise<{ started: boolean }> => {
+    const { taskManager } = await getSessionsServices();
+    if (!taskManager) {
+      return { started: false };
+    }
+    try {
+      return { started: await runSessionsSoon({ taskManager, logger }) };
+    } catch (error) {
+      // Every open empty tab asks every few seconds, so a task that can't be read doesn't flood the log.
+      logger.debug(`Could not run the sessions task now: ${describeError(error)}`);
+      return { started: false };
+    }
+  },
+});
+
 const facetValue = (maxLength: number) => z.string().min(1).max(maxLength).optional();
 const durationMs = () =>
   z.coerce.number().int().min(0).max(SESSIONS_LIST_MAX_DURATION_MS).optional();
+
+/** What the list and its chart filter the sessions by. */
+const sessionFilterFields = () => ({
+  start: isoDateTime(),
+  end: isoDateTime(),
+  query: z.string().max(SESSIONS_LIST_MAX_SEARCH_LENGTH).optional(),
+  browser: facetValue(SESSIONS_LIST_MAX_FACET_LENGTHS.browser),
+  os: facetValue(SESSIONS_LIST_MAX_FACET_LENGTHS.os),
+  country: facetValue(SESSIONS_LIST_MAX_FACET_LENGTHS.country),
+  appVersion: facetValue(SESSIONS_LIST_MAX_FACET_LENGTHS.appVersion),
+  entryPage: facetValue(SESSIONS_LIST_MAX_FACET_LENGTHS.entryPage),
+  facets: z.string().max(SESSION_FACETS_PARAM_MAX_LENGTH).optional(),
+  // All environments when left out, as in the applications list.
+  environment: z.string().min(1).max(MAX_ENVIRONMENT_LENGTH).optional(),
+  withJsErrors: z.stringbool().optional(),
+  withFailedRequests: z.stringbool().optional(),
+  withFrustration: z.stringbool().optional(),
+  withReplay: z.stringbool().optional(),
+  withoutUser: z.stringbool().optional(),
+  experience: z.enum(EXPERIENCE_RATINGS).optional(),
+  frustrationTarget: facetValue(SESSIONS_LIST_MAX_FRUSTRATION_FILTER_LENGTH),
+  frustrationPage: facetValue(SESSIONS_LIST_MAX_FRUSTRATION_FILTER_LENGTH),
+  visitedPage: facetValue(SESSIONS_LIST_MAX_FACET_LENGTHS.entryPage),
+  minDurationMs: durationMs(),
+  maxDurationMs: durationMs(),
+});
+
+const refineSessionFilters = <
+  T extends z.ZodType<{
+    start: string;
+    end: string;
+    facets?: string;
+    minDurationMs?: number;
+    maxDurationMs?: number;
+  }>,
+>(
+  schema: T
+) =>
+  schema
+    .refine(({ start, end }) => Date.parse(start) < Date.parse(end), {
+      message: '`start` must be before `end`',
+      path: ['end'],
+    })
+    .refine(
+      (query) => query.facets === undefined || !sessionFacetsParamIssue(query.facets, query),
+      { message: 'Invalid or duplicate session facets', path: ['facets'] }
+    )
+    .refine(
+      ({ minDurationMs, maxDurationMs }) =>
+        minDurationMs === undefined || maxDurationMs === undefined || minDurationMs < maxDurationMs,
+      { message: '`minDurationMs` must be below `maxDurationMs`', path: ['maxDurationMs'] }
+    );
+
+type SessionFilterQuery = z.infer<z.ZodObject<ReturnType<typeof sessionFilterFields>>>;
+
+const filterParamsOf = ({
+  browser,
+  os,
+  country,
+  appVersion,
+  entryPage,
+  facets,
+  withJsErrors,
+  withFailedRequests,
+  withFrustration,
+  withReplay,
+  withoutUser,
+  experience,
+  frustrationTarget,
+  frustrationPage,
+  visitedPage,
+  minDurationMs,
+  maxDurationMs,
+  ...rest
+}: SessionFilterQuery) => {
+  const complex = decodeSessionFacets({ facets });
+  return {
+    ...rest,
+    facets: {
+      browsers: browser ?? complex.browser,
+      os: os ?? complex.os,
+      countries: country ?? complex.country,
+      appVersions: appVersion ?? complex.appVersion,
+      entryPages: entryPage ?? complex.entryPage,
+    },
+    filters: {
+      withJsErrors,
+      withFailedRequests,
+      withFrustration,
+      withReplay,
+      withoutUser,
+      experience,
+      frustrationTarget,
+      frustrationPage,
+      visitedPage,
+      minDurationMs,
+      maxDurationMs,
+    },
+  };
+};
 
 const listRoute = createDigitalExperienceServerRoute({
   endpoint: SESSIONS_LIST_ENDPOINT,
@@ -435,26 +582,10 @@ const listRoute = createDigitalExperienceServerRoute({
   params: lazySchema(() =>
     z.object({
       path: z.object({ serviceName: serviceNameParam() }),
-      query: z
-        .object({
-          start: isoDateTime(),
-          end: isoDateTime(),
-          query: z.string().max(SESSIONS_LIST_MAX_SEARCH_LENGTH).optional(),
-          browser: facetValue(SESSIONS_LIST_MAX_FACET_LENGTHS.browser),
-          os: facetValue(SESSIONS_LIST_MAX_FACET_LENGTHS.os),
-          country: facetValue(SESSIONS_LIST_MAX_FACET_LENGTHS.country),
-          entryPage: facetValue(SESSIONS_LIST_MAX_FACET_LENGTHS.entryPage),
-          // All environments when left out, as in the applications list.
-          environment: z.string().min(1).max(MAX_ENVIRONMENT_LENGTH).optional(),
-          withJsErrors: z.stringbool().optional(),
-          withFailedRequests: z.stringbool().optional(),
-          withFrustration: z.stringbool().optional(),
-          withReplay: z.stringbool().optional(),
-          withoutUser: z.stringbool().optional(),
-          frustrationTarget: facetValue(SESSIONS_LIST_MAX_FRUSTRATION_FILTER_LENGTH),
-          frustrationPage: facetValue(SESSIONS_LIST_MAX_FRUSTRATION_FILTER_LENGTH),
-          minDurationMs: durationMs(),
-          maxDurationMs: durationMs(),
+      query: refineSessionFilters(
+        z.object({
+          ...sessionFilterFields(),
+          preview: z.stringbool().optional(),
           sortField: z.enum(SESSION_SORT_FIELDS).default('start_time'),
           sortDirection: z.enum(['asc', 'desc']).default('desc'),
           page: z.coerce.number().int().min(0).max(SESSIONS_LIST_MAX_PAGE).default(0),
@@ -465,56 +596,75 @@ const listRoute = createDigitalExperienceServerRoute({
             .max(SESSIONS_LIST_MAX_PER_PAGE)
             .default(SESSIONS_LIST_DEFAULT_PER_PAGE),
         })
-        .refine(({ start, end }) => Date.parse(start) < Date.parse(end), {
-          message: '`start` must be before `end`',
-          path: ['end'],
-        })
-        .refine(
-          ({ minDurationMs, maxDurationMs }) =>
-            minDurationMs === undefined ||
-            maxDurationMs === undefined ||
-            minDurationMs < maxDurationMs,
-          { message: '`minDurationMs` must be below `maxDurationMs`', path: ['maxDurationMs'] }
-        ),
+      ),
     })
   ),
-  handler: async ({ context, params, logger }): Promise<SessionListResponse> => {
-    const { elasticsearch } = await context.core;
-    const {
-      browser,
-      os,
-      country,
-      entryPage,
-      withJsErrors,
-      withFailedRequests,
-      withFrustration,
-      withReplay,
-      withoutUser,
-      frustrationTarget,
-      frustrationPage,
-      minDurationMs,
-      maxDurationMs,
-      ...query
-    } = params.query;
+  handler: async ({
+    context,
+    params,
+    logger,
+    getSessionsServices,
+  }): Promise<SessionListResponse> => {
+    const { elasticsearch, savedObjects } = await context.core;
+    const indices = await getIndices(context.core, logger);
+    const { sortField, sortDirection, page, perPage, preview, ...filterQuery } = params.query;
     try {
-      return await listSessions(elasticsearch.client.asCurrentUser, {
-        ...query,
+      // Read on every request, so a changed T applies to past sessions at once.
+      const [reach, apdexThreshold] = await Promise.all([
+        preview ? null : getSummariesReachFor({ indices, getSessionsServices, logger }),
+        getApdexThreshold(savedObjects.client, params.path.serviceName, logger),
+      ]);
+      const end = Date.parse(filterQuery.end);
+      const summariesFrom = canRateSessions(Date.parse(filterQuery.start), reach)
+        ? comparisonFrom(reach, end)
+        : null;
+      const list = await listSessions(elasticsearch.client.asCurrentUser, {
+        ...filterParamsOf(filterQuery),
+        indices,
+        summariesFrom,
+        comparisonLagMs: reach ? Math.max(0, end - reach.until) : 0,
         serviceName: params.path.serviceName,
-        facets: { browsers: browser, os, countries: country, entryPages: entryPage },
-        filters: {
-          withJsErrors,
-          withFailedRequests,
-          withFrustration,
-          withReplay,
-          withoutUser,
-          frustrationTarget,
-          frustrationPage,
-          minDurationMs,
-          maxDurationMs,
-        },
+        apdexThresholdMs: apdexThreshold.thresholdMs,
+        sortField,
+        sortDirection,
+        page: preview ? 0 : page,
+        perPage: preview ? 0 : perPage,
       });
+      return { ...list, apdexThreshold };
     } catch (error) {
       throw toReadError(error, logger, 'the sessions list');
+    }
+  },
+});
+
+/** The sessions over time, which the list's chart draws: the same filters as the list. */
+const histogramRoute = createDigitalExperienceServerRoute({
+  endpoint: SESSIONS_HISTOGRAM_ENDPOINT,
+  options: { access: 'internal' },
+  security: { authz: { requiredPrivileges: [DIGITAL_EXPERIENCE_API_PRIVILEGES.read] } },
+  params: lazySchema(() =>
+    z.object({
+      path: z.object({ serviceName: serviceNameParam() }),
+      query: refineSessionFilters(z.object(sessionFilterFields())),
+    })
+  ),
+  handler: async ({ context, params, logger }): Promise<SessionsHistogramResponse> => {
+    const { elasticsearch, savedObjects } = await context.core;
+    const indices = await getIndices(context.core, logger);
+    try {
+      const apdexThreshold = await getApdexThreshold(
+        savedObjects.client,
+        params.path.serviceName,
+        logger
+      );
+      return await getSessionsHistogram(elasticsearch.client.asCurrentUser, {
+        ...filterParamsOf(params.query),
+        indices,
+        serviceName: params.path.serviceName,
+        apdexThresholdMs: apdexThreshold.thresholdMs,
+      });
+    } catch (error) {
+      throw toReadError(error, logger, 'the sessions chart');
     }
   },
 });
@@ -532,10 +682,20 @@ const detailRoute = createDigitalExperienceServerRoute({
     })
   ),
   handler: async ({ context, params, logger }): Promise<SessionDetailResponse> => {
-    const { elasticsearch } = await context.core;
+    const { elasticsearch, savedObjects } = await context.core;
+    const indices = await getIndices(context.core, logger);
     let session: SessionDetailResponse | null;
     try {
-      session = await getSession(elasticsearch.client.asCurrentUser, params.path);
+      const apdexThreshold = await getApdexThreshold(
+        savedObjects.client,
+        params.path.serviceName,
+        logger
+      );
+      session = await getSession(elasticsearch.client.asCurrentUser, {
+        ...params.path,
+        indices,
+        apdexThresholdMs: apdexThreshold.thresholdMs,
+      });
     } catch (error) {
       throw toReadError(error, logger, `session [${params.path.sessionId}]`);
     }
@@ -565,11 +725,12 @@ const visitsRoute = createDigitalExperienceServerRoute({
   ),
   handler: async ({ context, params, logger, plugins }): Promise<SessionVisitsResponse> => {
     const { elasticsearch } = await context.core;
+    const indices = await getIndices(context.core, logger);
     let visits: SessionVisitsResponse | null;
     try {
       visits = await getSessionVisits(
         elasticsearch.client.asCurrentUser,
-        params.path,
+        { ...params.path, indices },
         params.body.startTimes
       );
     } catch (error) {
@@ -611,11 +772,12 @@ const visitMatchesRoute = createDigitalExperienceServerRoute({
   ),
   handler: async ({ context, params, logger }): Promise<SessionVisitMatchesResponse> => {
     const { elasticsearch } = await context.core;
+    const indices = await getIndices(context.core, logger);
     let matches: SessionVisitMatchesResponse | null;
     try {
       matches = await getSessionVisitMatches(
         elasticsearch.client.asCurrentUser,
-        params.path,
+        { ...params.path, indices },
         params.body
       );
     } catch (error) {
@@ -643,15 +805,39 @@ const replayEventsRoute = createDigitalExperienceServerRoute({
       }),
       // Optional as a request without a query string has none; the first page has no cursor.
       query: z
-        .object({ cursor: z.string().min(1).max(REPLAY_CURSOR_MAX_LENGTH).optional() })
+        .object({
+          cursor: z.string().min(1).max(REPLAY_CURSOR_MAX_LENGTH).optional(),
+          /** The remote cluster the session lives on, whose records the recording is read from. */
+          cluster: z
+            .string()
+            .min(1)
+            .max(REMOTE_CLUSTER_NAME_MAX_LENGTH)
+            .regex(REMOTE_CLUSTER_NAME_PATTERN)
+            .optional(),
+        })
         .optional(),
     })
   ),
   handler: async ({ context, params, logger }): Promise<SessionReplayEventsResponse> => {
     const { elasticsearch } = await context.core;
+    const indices = await getIndices(context.core, logger);
+    const cluster = params.query?.cluster;
+    // A session lives on one cluster, so its recording is read from that one alone: another
+    // cluster being down must not fail it, a session of this cluster included, which names none.
+    // Only a cluster the space searches can be named. Under
+    // cross-project search the name is the prefix of a linked project, which the space's routing
+    // scopes, so there is no list of clusters to hold it against.
+    if (
+      cluster !== undefined &&
+      !indices.isCrossProjectSearch &&
+      !searchesCluster(indices, cluster)
+    ) {
+      throw badRequest(`The space does not search the cluster [${cluster}]`);
+    }
     try {
       return await getSessionReplayEvents(elasticsearch.client.asCurrentUser, {
         ...params.path,
+        indices: indicesOfSession(indices, cluster),
         cursor: params.query?.cursor,
         logger,
       });
@@ -669,7 +855,9 @@ export const sessionsRouteRepository = {
   ...statusRoute,
   ...enableRoute,
   ...disableRoute,
+  ...runRoute,
   ...listRoute,
+  ...histogramRoute,
   ...detailRoute,
   ...replayEventsRoute,
   ...visitsRoute,

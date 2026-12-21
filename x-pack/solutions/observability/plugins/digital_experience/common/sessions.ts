@@ -6,7 +6,9 @@
  */
 
 import type { JsonObject } from '@kbn/utility-types';
+import type { ApdexThreshold } from './apdex';
 import type { CoreWebVital } from './core_web_vitals';
+import type { ExperienceRating } from './experience_rating';
 import type { FrustrationCounts } from './frustration';
 import { OTEL_LOGS_INDEX, OTEL_TRACES_INDEX } from './otel_data';
 
@@ -224,13 +226,21 @@ export const SESSIONS_MAX_ID_LENGTH = 256;
  */
 export const SESSIONS_MAX_SESSION_HOURS = 24;
 export const SESSIONS_MAX_SESSION_MS = SESSIONS_MAX_SESSION_HOURS * 60 * 60 * 1000;
-/** Max page views kept, in order, for the session journey. */
-export const SESSIONS_JOURNEY_SIZE = 10;
+/** Max distinct pages kept, in order, for the session journey. */
+export const SESSIONS_JOURNEY_SIZE = 25;
 /**
- * Page-view URLs collected per session to build the journey. Higher than the journey size, as
- * URLs that differ only in their query or hash collapse into one page.
+ * Page URLs collected per session to build the journey. Higher than the journey size, as URLs
+ * that differ only in their query or hash collapse into one page.
  */
 export const SESSIONS_JOURNEY_URL_CANDIDATES = 3 * SESSIONS_JOURNEY_SIZE;
+/**
+ * The latest page visits kept per session to tell which page an issue happened on. Independent of
+ * the journey size: each of the lists of visits reserves memory for this many values per session in
+ * the summary query, so a longer journey does not make them longer.
+ */
+export const SESSIONS_VISIT_CANDIDATES = 30;
+/** Latest timestamps per issue type retained for attribution to page visits. */
+export const SESSIONS_ISSUE_TIMES = 20;
 /** Frustrated element selectors and page paths kept per session, the ones with the most signals. */
 export const SESSIONS_FRUSTRATION_VALUES = 20;
 /** Frustrated URLs collected per session, as URLs that differ in their query or hash share a page. */
@@ -275,6 +285,7 @@ export const SESSIONS_LIST_MAX_FACET_LENGTHS = {
   browser: 256,
   os: 256,
   country: 16,
+  appVersion: 256,
   entryPage: 1024,
 } as const;
 /** The longest frustrated element selector or page path the list filters by: the summaries' keyword `ignore_above`. */
@@ -348,6 +359,11 @@ export interface SessionsStatus {
   summarizedUntil: string | null;
   lastRunAt: string | null;
   lastSuccessAt: string | null;
+  /**
+   * When a run last wrote a session summary, or `null` before any did. The app lists the sessions
+   * again when it changes, rather than on every run, most of which write none.
+   */
+  lastWriteAt: string | null;
   /** The last run's failure, until a run succeeds. */
   lastError: SessionsRunError | null;
   /**
@@ -472,11 +488,29 @@ export interface SessionSummary {
   entryPage: string | null;
   exitPage: string | null;
   journey: string[];
+  /**
+   * The journey pages where a problem happened, for the markers. Empty for a summary written
+   * before they were kept, which says nothing about whether there were problems.
+   */
+  jsErrorPages: string[];
+  failedRequestPages: string[];
+  frustrationPages: string[];
   environment: string | null;
+  /** The application's version, e.g. its release. */
+  release: string | null;
+  /**
+   * The alias of the remote cluster the session lives on, or null for this cluster's own. Its
+   * events and replay are read from there.
+   */
+  cluster: string | null;
+  /** The public base URL of the Kibana that built the summary, when it has one. */
+  kibanaUrl: string | null;
   user: string | null;
   userAgent: SessionUserAgent;
   geo: SessionGeo;
   webVitals: SessionWebVitals;
+  /** The rating with the application's Apdex threshold, computed when read. */
+  experience: ExperienceRating;
 }
 
 export interface FacetBucket {
@@ -488,29 +522,46 @@ export interface SessionListFacets {
   browsers: FacetBucket[];
   os: FacetBucket[];
   countries: FacetBucket[];
+  appVersions: FacetBucket[];
   entryPages: FacetBucket[];
 }
 
-export interface SessionListKpis {
+/** The sessions the KPI tiles count: all of them, and those with each kind of issue. */
+export interface SessionListKpiCounts {
   totalSessions: number;
-  medianDurationMs: number | null;
-  avgPageViews: number | null;
-  bounceRate: number | null;
   sessionsWithJsErrors: number;
   sessionsWithFailedRequests: number;
   sessionsWithFrustration: number;
-  sessionsWithReplay: number;
-  sessionsWithoutUser: number;
-  webVitals: SessionWebVitals;
+}
+
+export interface SessionListKpis extends SessionListKpiCounts {
+  /** The same counts for the period before the range, as long as it. */
+  previous: SessionListKpiCounts | null;
+}
+
+export interface SessionsHistogramBucket {
+  /** Start of the bucket, in milliseconds since the epoch. */
+  timestamp: number;
+  sessions: number;
+  /** Sessions matching all selected issues, or JS errors or failed requests by default. */
+  withIssues: number;
+}
+
+export interface SessionsHistogramResponse {
+  intervalMs: number;
+  buckets: SessionsHistogramBucket[];
 }
 
 export interface SessionListResponse {
   sessions: SessionSummary[];
+  environments: string[];
   total: number;
   page: number;
   perPage: number;
   facets: SessionListFacets;
   kpis: SessionListKpis;
+  /** The application's Apdex target T, which the sessions' experience is rated with. */
+  apdexThreshold: ApdexThreshold;
 }
 
 /** The kinds of events a mobile session's timeline lists. */
@@ -756,3 +807,10 @@ export const toPagePath = (raw: string | null | undefined): string | null => {
   }
   return path === '' ? '/' : path;
 };
+
+/**
+ * A page of Top pages as the session summaries name it: a route as it is, a URL by its path, as the
+ * summaries name a page without a route.
+ */
+export const summaryPageOf = (page: string): string =>
+  page.includes('://') ? (toPagePath(page) ?? page) : page;

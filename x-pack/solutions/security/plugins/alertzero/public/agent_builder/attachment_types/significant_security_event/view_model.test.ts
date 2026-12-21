@@ -52,6 +52,49 @@ const tier1OnlyHunt = {
   },
 };
 
+const matchBehavior = {
+  technique_id: 'T1543.002',
+  tactic_ids: ['TA0003'],
+  confidence: 0.3,
+  title: 'Systemd service persistence',
+  execution: {
+    executed: true,
+    row_count: 100,
+    hit: false,
+    inconclusive_reason: 'unlinked_to_report' as const,
+    row_limit_reached: true,
+  },
+  unlinked_match: {
+    hosts: ['match-host-1'],
+    users: ['match-user-1'],
+    hits: [],
+  },
+};
+
+/** A "Needs review" finding: IOC Hunt hit elsewhere in the report, and its counts are the report's. */
+const needsReviewPayload = {
+  ...baseParsed,
+  severity: 'low' as const,
+  confidence: 0.3,
+  unconfirmed_technique_id: 'T1543.002',
+  detections: [],
+  entities: [
+    { field: 'host.name' as const, value: 'match-host-1' },
+    { field: 'user.name' as const, value: 'match-user-1' },
+  ],
+  hunt_result: {
+    has_confirmed_hit: false,
+    hit_sources: [],
+    time_range: { from: '2024-01-01T00:00:00Z', to: '2024-01-02T00:00:00Z' },
+    tier1: {
+      status: 'environment_hits_found' as const,
+      counts: { total_hits: 12, returned_hits: 12, affected_hosts: 5, affected_users: 4 },
+      per_index: [],
+    },
+    tier2: { status: 'behaviors_proposed' as const, behaviors: [matchBehavior] },
+  },
+};
+
 const parseOrThrow = (data: unknown): SignificantSecurityEventAttachmentData => {
   const parsed = parseSignificantSecurityEventData(data);
   if (!parsed) {
@@ -59,6 +102,20 @@ const parseOrThrow = (data: unknown): SignificantSecurityEventAttachmentData => 
   }
   return parsed;
 };
+
+/** A confirmed finding whose Behavior Hunt behaviors include a match row. */
+const confirmedWithMatch = (over: Record<string, unknown> = {}) =>
+  parseOrThrow({
+    ...baseParsed,
+    ...over,
+    hunt_result: {
+      ...tier1OnlyHunt,
+      tier2: {
+        status: 'behaviors_proposed',
+        behaviors: [{ ...matchBehavior, confidence: 0.93 }],
+      },
+    },
+  });
 
 describe('toSseViewModel', () => {
   it('keeps stored summary, basis and detections on a new payload', () => {
@@ -329,6 +386,16 @@ describe('toSseViewModel', () => {
     ]);
   });
 
+  it('counts hosts and users from the match rows only on a finding that needs review', () => {
+    const { entityLine } = toSseViewModel(parseOrThrow(needsReviewPayload));
+
+    expect(entityLine).toMatchObject({ hostCount: 1, userCount: 1 });
+  });
+
+  it('keeps the larger IOC Hunt counts on a confirmed finding with a match row', () => {
+    expect(toSseViewModel(confirmedWithMatch()).entityLine.hostCount).toBe(5);
+  });
+
   it('groups events by detection, including an Other events bucket with old-payload M', () => {
     const parsed = parseOrThrow({
       ...baseParsed,
@@ -396,5 +463,24 @@ describe('buildSignificantSecurityEventHeadline', () => {
     const viewModel = toSseViewModel(parsed);
     expect(headline.title).toBe(viewModel.summary);
     expect(headline.basisBadge?.label).toBe('Weak IOC');
+  });
+
+  it('badges a finding that needs review in the header', () => {
+    const headline = buildSignificantSecurityEventHeadline(
+      parseOrThrow(needsReviewPayload),
+      undefined
+    );
+
+    expect(headline.basisBadge).toEqual({ label: 'Needs review', color: 'warning' });
+    expect(headline.title).toBe('Suspicious lateral movement');
+  });
+
+  it('keeps the basis badge on a confirmed finding with a match row', () => {
+    const parsed = confirmedWithMatch({ basis: 'ioc_strong' });
+
+    expect(buildSignificantSecurityEventHeadline(parsed, undefined).basisBadge).toEqual({
+      label: 'Strong IOC',
+      color: 'hollow',
+    });
   });
 });
