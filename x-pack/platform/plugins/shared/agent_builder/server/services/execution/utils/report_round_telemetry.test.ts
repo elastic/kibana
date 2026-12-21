@@ -310,7 +310,7 @@ describe('reportRoundTelemetry', () => {
       event: completeEvent({
         resumed: true,
         resume_execution: { follow_up_round: round() },
-        attachment_events: [produced],
+        notice_events: [produced],
       }),
       conversation: conversation({
         schema_version: CONVERSATION_SCHEMA_VERSION,

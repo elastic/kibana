@@ -19,7 +19,7 @@ import {
   type DataGridCellDensity,
   type DataGridViewport,
 } from './data_grid';
-import type { DataGridColumn } from './data_grid_column';
+import type { DataGridColumn, DataGridControlColumn } from './data_grid_column';
 import { createDataGridColumnHelper } from './data_grid_column';
 
 const ROW_HEIGHT = 40;
@@ -236,6 +236,7 @@ export const getRowId = (row: TestRow): string => row.id;
 export interface TestDataGridProps {
   readonly gridRows?: readonly TestRow[];
   readonly gridColumns?: ReadonlyArray<DataGridColumn<TestRow>>;
+  readonly leadingControlColumns?: ReadonlyArray<DataGridControlColumn<TestRow>>;
   readonly apiRef?: React.RefObject<DataGridApi | null>;
   readonly ariaLabel?: string;
   readonly viewport?: DataGridViewport | null;
@@ -247,6 +248,7 @@ export interface TestDataGridProps {
 export const TestDataGrid = ({
   gridRows = rows,
   gridColumns = columns,
+  leadingControlColumns,
   apiRef,
   ariaLabel = 'Example data',
   viewport = { mode: 'fixed', height: 160 },
@@ -257,6 +259,7 @@ export const TestDataGrid = ({
   <DataGrid
     ariaLabel={ariaLabel}
     columns={gridColumns}
+    leadingControlColumns={leadingControlColumns}
     rows={gridRows}
     getRowId={getRowId}
     viewport={viewport ?? undefined}

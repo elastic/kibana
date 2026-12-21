@@ -15,13 +15,6 @@ jest.mock('../card_utils', () => ({
   mapToCard: (...args: unknown[]) => mockMapToCard(...args),
 }));
 
-jest.mock('../integration_groups', () => ({
-  INTEGRATION_GROUPS: {
-    nginx: { title: 'Nginx', description: 'Nginx description', icons: [] },
-    redis: { title: 'Redis', description: 'Redis description', icons: [] },
-  },
-}));
-
 const makePackage = (overrides: Record<string, unknown> = {}): PackageListItem =>
   ({
     id: 'test-pkg',
@@ -65,6 +58,14 @@ describe('applyGrouping', () => {
     const result = applyGrouping({ items: [customInt], ...baseParams });
     expect(result.collectionCards).toHaveLength(0);
     expect(result.ungroupedItems).toContain(customInt);
+  });
+
+  it('keeps ungroupedItems in input order', () => {
+    const first = makePackage({ id: 'pkg-1', name: 'pkg_1' });
+    const customInt = { type: 'ui_link', id: 'custom-1' } as unknown as PackageListItem;
+    const last = makePackage({ id: 'pkg-2', name: 'pkg_2', group: 'unknown_group' });
+    const result = applyGrouping({ items: [first, customInt, last], ...baseParams });
+    expect(result.ungroupedItems).toEqual([first, customInt, last]);
   });
 
   it('passes EPR packages without a group to ungroupedItems', () => {

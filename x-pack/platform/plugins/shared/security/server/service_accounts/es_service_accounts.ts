@@ -314,7 +314,8 @@ export class EsServiceAccounts implements ServiceAccountsBackend {
         serviceAccountsMetrics.measureTokenExchange({ backend: this.type, trigger }, () =>
           this.exchangeToken(serviceAccountId, boundAt)
         ),
-      requestLifetimeMs
+      requestLifetimeMs,
+      this.type
     );
   }
 

@@ -79,14 +79,18 @@ export {
   replaceAnonymizedValuesWithOriginalValues,
 } from './impl/attack_discovery/anonymization';
 export {
+  aliasAlertIds,
   ATTACK_DISCOVERY_GRAPH_RUN_NAME,
   ATTACK_DISCOVERY_TAG,
   getAnonymizedAlerts,
   getAttackDiscoveriesGenerationSchema,
   getCombinedAttackDiscoveryPrompt,
   getDefaultAttackDiscoveryGraph,
+  restoreAlertIds,
+  restoreAlertIdsInDocuments,
 } from './impl/attack_discovery/graphs';
 export type {
+  AliasedAlerts,
   AttackDiscoveryPrompts,
   AttackDiscoveryTemplateCompletion,
   AttackDiscoveryTemplatePhase,
@@ -95,6 +99,7 @@ export type {
   DefaultAttackDiscoveryGraph,
   GenerationPrompts,
   GetDefaultAttackDiscoveryGraphParams,
+  RestoreAliasesStats,
 } from './impl/attack_discovery/graphs';
 export {
   ATTACK_DISCOVERY_TEMPLATE_ID,

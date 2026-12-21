@@ -27,6 +27,7 @@ export type {
   GetObservablesPreviewsOptions,
   ObservableKey,
   ObservableSortField,
+  ObservableSortValues,
   ObservablesPageItem,
   ObservablesPreview,
   ObservableToCreate,

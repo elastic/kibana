@@ -25,6 +25,7 @@ const RESPONSE: MobileRequestFilterOptionsResponse = {
     device: [],
     network: [{ key: 'wifi', count: 30 }],
     country: [{ key: 'FR', count: 30 }],
+    screen: [],
   },
 };
 

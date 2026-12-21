@@ -21,6 +21,7 @@ import {
   ALERT_GROUP_BY_FIELDS,
   ALERT_WEB_VITALS,
   MOBILE_FREEZE_KINDS,
+  RELEASE_REGRESSION_METRICS,
   getAlertTemplateComparison,
   type AlertGroupByField,
   type AlertTemplateId,
@@ -36,6 +37,7 @@ const unescapeEsqlString = (value: string): string =>
   value.replace(/\\(.)/g, (_, char: string) => ESQL_UNESCAPES[char] ?? char);
 
 const TEMPLATE_MARKERS: ReadonlyArray<[AlertTemplateId, RegExp]> = [
+  ['release_regression', /\brelease_metric\s*=/],
   [
     'web_vital',
     /PERCENTILE\(\s*TO_DOUBLE\(\s*attributes\.browser\.web_vital\.value\s*\)\s*,\s*75\s*\)/,
@@ -193,6 +195,13 @@ export const parseAlertRuleQuery = (
   }
   const { serviceName, params } = viewUrl;
   const threshold = toNumber(THRESHOLD_PATTERN.exec(query)?.[1]);
+  if (templateId === 'release_regression') {
+    const selected = /\brelease_metric\s*=\s*"([^"]+)"/.exec(query)?.[1];
+    const metric = RELEASE_REGRESSION_METRICS.find((candidate) => candidate === selected);
+    return metric
+      ? { templateId, serviceName, metric, threshold, environment: params.environment }
+      : null;
+  }
   // Error group spikes have no sample floor in their query.
   const minSamples =
     templateId === 'error_group_spike'
@@ -211,7 +220,10 @@ export const parseAlertRuleQuery = (
   const recoveryThreshold = readRecoveryThreshold(templateId, recoveryQuery);
   const withRecovery = recoveryThreshold !== undefined ? { recoveryThreshold } : {};
   const filters = params.filters ? readOverviewFilters(params.filters) : {};
-  const withFilters = Object.keys(filters).length > 0 ? { filters } : {};
+  const withFilters = {
+    ...(Object.keys(filters).length > 0 ? { filters } : {}),
+    ...(params.kuery ? { kuery: params.kuery } : {}),
+  };
   // From the query rather than the view link, whose filters a rule grouped by release builds in
   // its ES|QL.
   const mobileScope = readMobileScope(query);

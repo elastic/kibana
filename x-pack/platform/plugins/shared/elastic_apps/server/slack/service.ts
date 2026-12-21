@@ -15,6 +15,7 @@ import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import {
   RelayRequestError,
   type InMemoryConnector,
+  type RelayClaimResponse,
   type RelayClientContract,
 } from '@kbn/actions-plugin/server';
 import { RELAY_AUTH_ID } from '@kbn/connector-specs';
@@ -83,6 +84,38 @@ const toWorkspace = (connection: RelayAppConnectionAttributes): SlackAppWorkspac
 
 const INSTALL_LINK_EXPIRED_MESSAGE = 'The Slack install link expired. Connect Slack to try again.';
 
+type ConnectionObject = SavedObject<RelayAppConnectionAttributes>;
+type CancelResult =
+  | { status: 'cancelled' }
+  | { status: 'expired' }
+  | Extract<RelayClaimResponse, { status: 'complete' }>;
+
+const cancelInstallClaim = async (
+  relayClient: RelayClientContract,
+  claimId: string
+): Promise<CancelResult> => {
+  try {
+    await relayClient.cancelInstall(claimId);
+    return { status: 'cancelled' };
+  } catch (error) {
+    if (!(error instanceof RelayRequestError && error.statusCode === 409)) {
+      throw error;
+    }
+  }
+
+  // OAuth may have registered a workspace before cancellation reached Relay.
+  const claim = await relayClient.fetchClaim(claimId).catch((error) => {
+    if (error instanceof RelayRequestError && error.statusCode === 404) {
+      return { status: 'expired' } as const;
+    }
+    throw error;
+  });
+  if (claim.status === 'pending' || (claim.status === 'complete' && !claim.tenant_key)) {
+    throw new RelayRequestError('/v1/slack/install/claim', 502, 'Unable to resolve Slack install');
+  }
+  return claim;
+};
+
 const toWorkspaceDetails = (
   connection: RelayAppConnectionAttributes
 ): Pick<SlackAppStatusResponse, 'workspace' | 'createdBy' | 'createdAt'> => {
@@ -133,7 +166,7 @@ export class SlackAppService {
     if (!relayClient || !agentBuilder || !provider) {
       return undefined;
     }
-    return (await provider.isEnabled()) ? { relayClient, provider } : undefined;
+    return ((await provider.isEnabled?.()) ?? true) ? { relayClient, provider } : undefined;
   }
 
   private getSoClient(request: KibanaRequest): SavedObjectsClientContract {
@@ -212,7 +245,7 @@ export class SlackAppService {
 
   private async readConnectionObject(
     soClient: SavedObjectsClientContract
-  ): Promise<SavedObject<RelayAppConnectionAttributes> | undefined> {
+  ): Promise<ConnectionObject | undefined> {
     try {
       return await soClient.get<RelayAppConnectionAttributes>(
         RELAY_APP_CONNECTION_SO_TYPE,
@@ -237,8 +270,8 @@ export class SlackAppService {
     soClient: SavedObjectsClientContract,
     attributes: Omit<RelayAppConnectionAttributes, 'updatedAt'>,
     version?: string
-  ): Promise<void> {
-    await soClient.create<RelayAppConnectionAttributes>(
+  ): Promise<ConnectionObject> {
+    return soClient.create<RelayAppConnectionAttributes>(
       RELAY_APP_CONNECTION_SO_TYPE,
       { ...attributes, updatedAt: new Date().toISOString() },
       { id: RELAY_APP_CONNECTION_SO_ID, overwrite: true, ...(version ? { version } : {}) }
@@ -266,9 +299,12 @@ export class SlackAppService {
 
     const soClient = this.getSoClient(request);
     const now = new Date().toISOString();
-    const existingConnection = await this.readConnection(soClient);
-    const credential = await this.credentials.mint(request, available);
     const { relayClient } = available;
+    let existing = await this.readConnectionObject(soClient);
+    if (existing?.attributes.status === RELAY_APP_CONNECTION_STATUS.oauthInProgress) {
+      existing = await this.removeConnection(request, soClient, relayClient, existing);
+    }
+    const credential = await this.credentials.mint(request, available);
 
     const user = this.server.security.authc.getCurrentUser(request);
     const username = user?.username;
@@ -297,20 +333,31 @@ export class SlackAppService {
       throw error;
     }
 
-    // A prior connection may already hold a live credential. Revoke it only after
-    // startInstall succeeds — revoking up front would brick a working connection
-    // if startInstall then failed, since the SO write also only happens on success.
-    await this.revokeStoredCredentials(request, existingConnection, 'after successful reconnect');
-
-    await this.writeConnection(soClient, {
-      status: RELAY_APP_CONNECTION_STATUS.oauthInProgress,
-      ...credential.stored,
-      claimId: installResponse.claim_id,
-      tenantKey: null,
-      surface: 'slack',
-      createdBy,
-      createdAt: now,
-    });
+    try {
+      await this.writeConnection(
+        soClient,
+        {
+          status: RELAY_APP_CONNECTION_STATUS.oauthInProgress,
+          ...credential.stored,
+          claimId: installResponse.claim_id,
+          tenantKey: null,
+          surface: 'slack',
+          createdBy,
+          createdAt: now,
+        },
+        existing?.version
+      );
+    } catch (error) {
+      // The authorization URL hasn't left Kibana, so only this attempt can be discarded.
+      await relayClient.cancelInstall(installResponse.claim_id).catch((cancelError) => {
+        this.logger.warn(
+          `Failed to cancel unpublished Slack install: ${toErrorMessage(cancelError)}`
+        );
+      });
+      await credential.revoke('after failed install write');
+      throw error;
+    }
+    await this.revokeStoredCredentials(request, existing?.attributes, 'after successful reconnect');
 
     // The install may land on a different workspace, so any leftover connector now carries a stale
     // tenant key. Republished once the claim completes.
@@ -319,27 +366,37 @@ export class SlackAppService {
     return { authorizeUrl: installResponse.authorize_url };
   }
 
-  private async failInProgressInstall(
+  private async clearInstall(
     request: KibanaRequest,
     soClient: SavedObjectsClientContract,
-    connection: RelayAppConnectionAttributes,
-    error: RelayRequestError,
-    messageOverride?: string
-  ): Promise<SlackAppStatusResponse> {
-    await this.revokeStoredCredentials(request, connection, 'after install failure');
-
-    const message = messageOverride ?? toErrorMessage(error);
-    this.logger.warn(`Slack app install failed terminally: ${message}`);
-    await this.writeConnection(soClient, {
-      ...connection,
-      status: RELAY_APP_CONNECTION_STATUS.error,
-      apiKeyId: null,
-      serviceAccountId: null,
-      error: message,
-    });
+    saved: ConnectionObject,
+    error?: string
+  ): Promise<ConnectionObject> {
+    const { claimId: _claimId, error: _previousError, ...retained } = saved.attributes;
+    const cleared = await this.writeConnection(
+      soClient,
+      {
+        ...retained,
+        status: error
+          ? RELAY_APP_CONNECTION_STATUS.error
+          : RELAY_APP_CONNECTION_STATUS.notConnected,
+        apiKeyId: null,
+        serviceAccountId: null,
+        tenantKey: null,
+        ...(error ? { error } : {}),
+      },
+      saved.version
+    );
+    if (error) {
+      this.logger.warn(`Slack app install failed terminally: ${error}`);
+    }
     this.withdrawConnector();
-
-    return { available: true, status: RELAY_APP_CONNECTION_STATUS.error, error: message };
+    await this.revokeStoredCredentials(
+      request,
+      saved.attributes,
+      'after clearing the Slack install'
+    );
+    return cleared;
   }
 
   async getStatus(
@@ -347,81 +404,34 @@ export class SlackAppService {
     { canAdvanceInstall }: { canAdvanceInstall: boolean }
   ): Promise<SlackAppStatusResponse> {
     const soClient = this.getSoClient(request);
-    const [relayClient, connection] = await Promise.all([
+    const [relayClient, saved] = await Promise.all([
       this.getRelayClient(),
-      this.readConnection(soClient),
+      this.readConnectionObject(soClient),
     ]);
 
     if (!relayClient) {
       return { available: false, status: RELAY_APP_CONNECTION_STATUS.notConnected };
     }
 
+    let connection = saved?.attributes;
+    if (
+      canAdvanceInstall &&
+      saved?.attributes.status === RELAY_APP_CONNECTION_STATUS.oauthInProgress &&
+      !saved.attributes.tenantKey
+    ) {
+      try {
+        connection = (await this.pollInstall(request, soClient, relayClient, saved)).attributes;
+      } catch (error) {
+        if (!SavedObjectsErrorHelpers.isConflictError(error as Error)) {
+          throw error;
+        }
+        connection = await this.readConnection(soClient);
+      }
+    }
+
     if (!connection) {
       return { available: true, status: RELAY_APP_CONNECTION_STATUS.notConnected };
     }
-
-    // While an install is in progress, poll the Relay for claim fulfillment (the Slack
-    // OAuth callback lands on the Relay, not Kibana). The Relay resolves the pending
-    // claim from the transport-level deployment identity.
-    if (
-      canAdvanceInstall &&
-      connection.status === RELAY_APP_CONNECTION_STATUS.oauthInProgress &&
-      !connection.tenantKey
-    ) {
-      // An in-progress install without a claim id cannot be polled: fail it terminally.
-      if (!connection.claimId) {
-        return this.failInProgressInstall(
-          request,
-          soClient,
-          connection,
-          new RelayRequestError('/v1/slack/install/claim', 400, 'missing claim id')
-        );
-      }
-      try {
-        const claim = await relayClient.fetchClaim(connection.claimId);
-        if (claim.status === 'complete') {
-          if (!claim.tenant_key) {
-            return this.failInProgressInstall(
-              request,
-              soClient,
-              connection,
-              new RelayRequestError(
-                '/v1/slack/install/claim',
-                502,
-                'completed claim has no tenant key'
-              )
-            );
-          }
-          // A forwarded install link can register someone else's workspace, so it stays unusable until
-          // the admin confirms. No claim id makes an older Kibana fail the install, not connect it.
-          const pending: RelayAppConnectionAttributes = {
-            ...connection,
-            claimId: undefined,
-            tenantKey: claim.tenant_key,
-            tenantName: claim.tenant_name,
-            tenantUrl: claim.tenant_url,
-          };
-          await this.writeConnection(soClient, pending);
-          return {
-            available: true,
-            status: RELAY_APP_CONNECTION_STATUS.pendingConfirmation,
-            ...toWorkspaceDetails(pending),
-          };
-        }
-      } catch (error) {
-        if (error instanceof RelayRequestError && error.isTerminal) {
-          return this.failInProgressInstall(
-            request,
-            soClient,
-            connection,
-            error,
-            error.statusCode === 404 ? INSTALL_LINK_EXPIRED_MESSAGE : undefined
-          );
-        }
-        this.logger.warn(`Failed to poll Relay install claim: ${toErrorMessage(error)}`);
-      }
-    }
-
     return {
       available: true,
       status: isAwaitingConfirmation(connection)
@@ -430,6 +440,66 @@ export class SlackAppService {
       ...(connection.error ? { error: connection.error } : {}),
       ...toWorkspaceDetails(connection),
     };
+  }
+
+  private async pollInstall(
+    request: KibanaRequest,
+    soClient: SavedObjectsClientContract,
+    relayClient: RelayClientContract,
+    saved: ConnectionObject
+  ): Promise<ConnectionObject> {
+    const { claimId } = saved.attributes;
+    if (!claimId) {
+      return this.clearInstall(request, soClient, saved, 'missing claim id');
+    }
+
+    let claim: RelayClaimResponse | CancelResult;
+    try {
+      claim = await relayClient.fetchClaim(claimId);
+    } catch (error) {
+      if (error instanceof RelayRequestError && error.statusCode === 404) {
+        // Cancelled and expired claims both poll as 404. Repeating a successful cancel is idempotent.
+        const result = await cancelInstallClaim(relayClient, claimId).catch((cancelError) => {
+          this.logger.warn(`Failed to resolve Slack install: ${toErrorMessage(cancelError)}`);
+        });
+        if (!result) return saved;
+        claim = result;
+      } else if (
+        error instanceof RelayRequestError &&
+        error.isTerminal &&
+        error.statusCode !== 429
+      ) {
+        return this.clearInstall(request, soClient, saved, toErrorMessage(error));
+      } else {
+        this.logger.warn(`Failed to poll Relay install claim: ${toErrorMessage(error)}`);
+        return saved;
+      }
+    }
+
+    switch (claim.status) {
+      case 'pending':
+        return saved;
+      case 'cancelled':
+        return this.clearInstall(request, soClient, saved);
+      case 'expired':
+        return this.clearInstall(request, soClient, saved, INSTALL_LINK_EXPIRED_MESSAGE);
+      case 'complete':
+        if (!claim.tenant_key) {
+          return this.clearInstall(request, soClient, saved, 'completed claim has no tenant key');
+        }
+        // A forwarded link can register someone else's workspace. Wait for admin confirmation.
+        return this.writeConnection(
+          soClient,
+          {
+            ...saved.attributes,
+            claimId: undefined,
+            tenantKey: claim.tenant_key,
+            tenantName: claim.tenant_name,
+            tenantUrl: claim.tenant_url,
+          },
+          saved.version
+        );
+    }
   }
 
   /**
@@ -589,56 +659,105 @@ export class SlackAppService {
     await relayClient.unbindChannel(tenantKey, channelId);
   }
 
-  /** With `tenantKey`, refuses to tear down any workspace other than the one the caller was shown. */
+  /** A stale Cancel or Reject must not disconnect a workspace another admin has confirmed. */
   async disconnect(
     request: KibanaRequest,
-    tenantKey?: string
+    { tenantKey, cancelPendingInstall }: { tenantKey?: string; cancelPendingInstall?: boolean } = {}
   ): Promise<SlackAppDisconnectResponse> {
     const soClient = this.getSoClient(request);
-    const [relayClient, connection] = await Promise.all([
+    const [relayClient, saved] = await Promise.all([
       this.getRelayClient(),
-      this.readConnection(soClient),
+      this.readConnectionObject(soClient),
     ]);
 
-    if (!connection) {
+    if (!saved || saved.attributes.status === RELAY_APP_CONNECTION_STATUS.notConnected) {
       return { status: 'disconnected' };
     }
-    if (tenantKey && connection.tenantKey !== tenantKey) {
-      throw new StatusError('The Slack workspace has changed. Review it and try again.', 409);
+    const changed = new StatusError(
+      'The Slack workspace has changed. Review it and try again.',
+      409
+    );
+    if (
+      (tenantKey && saved.attributes.tenantKey !== tenantKey) ||
+      (cancelPendingInstall &&
+        saved.attributes.status !== RELAY_APP_CONNECTION_STATUS.oauthInProgress)
+    ) {
+      throw changed;
     }
 
-    // Up front, not on the success path: a failed unbind below leaves the connection in `error` for
-    // the user to retry, and rules must not keep posting through a connection being torn down.
-    this.withdrawConnector();
-
-    await this.revokeStoredCredentials(request, connection, 'on disconnect');
-
-    if (relayClient && connection.tenantKey) {
-      try {
-        await relayClient.unbind(connection.tenantKey);
-      } catch (error) {
-        const message = toErrorMessage(error);
-        this.logger.warn(`Failed to unbind from Relay on disconnect: ${message}`);
-        await this.writeConnection(soClient, {
-          ...connection,
-          status: RELAY_APP_CONNECTION_STATUS.error,
-          apiKeyId: null,
-          serviceAccountId: null,
-          error: message,
-        });
-        throw error;
+    try {
+      const result = await this.removeConnection(request, soClient, relayClient, saved);
+      if (result.attributes.status === RELAY_APP_CONNECTION_STATUS.error) {
+        throw new StatusError(INSTALL_LINK_EXPIRED_MESSAGE, 409);
       }
+    } catch (error) {
+      if (!SavedObjectsErrorHelpers.isConflictError(error as Error)) throw error;
+      const current = await this.readConnection(soClient);
+      if (current && current.status !== RELAY_APP_CONNECTION_STATUS.notConnected) throw changed;
+    }
+    return { status: 'disconnected' };
+  }
+
+  private async removeConnection(
+    request: KibanaRequest,
+    soClient: SavedObjectsClientContract,
+    relayClient: RelayClientContract | undefined,
+    saved: ConnectionObject
+  ): Promise<ConnectionObject> {
+    const { attributes: connection } = saved;
+    const pending = connection.status === RELAY_APP_CONNECTION_STATUS.oauthInProgress;
+    let tenantKey = connection.tenantKey;
+    if (pending && !relayClient) {
+      throw new AppUnavailableError('The Elastic Slack App is not available on this deployment');
+    }
+    if (pending && relayClient && connection.claimId && !tenantKey) {
+      const result = await cancelInstallClaim(relayClient, connection.claimId);
+      if (result.status === 'expired') {
+        return this.clearInstall(request, soClient, saved, INSTALL_LINK_EXPIRED_MESSAGE);
+      }
+      if (result.status === 'complete') tenantKey = result.tenant_key;
+    }
+    if (!relayClient || !tenantKey) {
+      return this.clearInstall(request, soClient, saved);
     }
 
-    const { error: _staleError, ...retainedConnection } = connection;
-    await this.writeConnection(soClient, {
-      ...retainedConnection,
-      status: RELAY_APP_CONNECTION_STATUS.notConnected,
-      apiKeyId: null,
-      serviceAccountId: null,
-      tenantKey: null,
-    });
-
-    return { status: 'disconnected' };
+    // Win the race with confirm before uninstalling. Keep the tenant for a retry if unbind fails.
+    const teardown = pending
+      ? await this.writeConnection(
+          soClient,
+          {
+            ...connection,
+            status: RELAY_APP_CONNECTION_STATUS.error,
+            tenantKey,
+            claimId: undefined,
+          },
+          saved.version
+        )
+      : saved;
+    this.withdrawConnector();
+    await this.revokeStoredCredentials(request, connection, 'on disconnect');
+    const { error: _error, ...retained } = teardown.attributes;
+    const revoked = { ...retained, apiKeyId: null, serviceAccountId: null };
+    try {
+      await relayClient.unbind(tenantKey);
+    } catch (error) {
+      const message = toErrorMessage(error);
+      this.logger.warn(`Failed to unbind from Relay on disconnect: ${message}`);
+      await this.writeConnection(
+        soClient,
+        { ...revoked, status: RELAY_APP_CONNECTION_STATUS.error, error: message },
+        teardown.version
+      );
+      throw error;
+    }
+    return this.writeConnection(
+      soClient,
+      {
+        ...revoked,
+        status: RELAY_APP_CONNECTION_STATUS.notConnected,
+        tenantKey: null,
+      },
+      teardown.version
+    );
   }
 }

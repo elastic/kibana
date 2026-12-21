@@ -13,11 +13,18 @@ import type { IconType } from '@elastic/eui';
 import type { ResolvedDataGridColumnSizing } from './data_grid_column_sizing';
 import { resolveDataGridColumnSizing } from './data_grid_column_sizing';
 
-export interface DataGridCellContext<TRow extends object, TValue> {
+/** A control cell's context: the row it acts on. Control columns have no value. */
+export interface DataGridControlCellContext<TRow extends object> {
   row: TRow;
   rowId: string;
   columnId: string;
   displayIndex: number;
+}
+
+export interface DataGridCellContext<
+  TRow extends object,
+  TValue,
+> extends DataGridControlCellContext<TRow> {
   value: TValue;
 }
 
@@ -51,6 +58,11 @@ export interface DataGridColumnOptions<TRow extends object, TValue> {
   header: ReactNode;
   ariaLabel?: string;
   sizing?: DataGridColumnSizing;
+  /**
+   * Renders the column's cells as row headers, which screen readers announce as their row's context,
+   * such as for the row's controls. Set it on the column that identifies the rows, if there is one.
+   */
+  rowHeader?: boolean;
   getValue: (row: TRow) => TValue;
   getTextValue: (context: DataGridCellContext<TRow, TValue>) => string;
   renderCell: (context: DataGridCellContext<TRow, TValue>) => ReactNode;
@@ -60,23 +72,43 @@ export interface DataGridColumnOptions<TRow extends object, TValue> {
   renderDetails?: (context: DataGridCellContext<TRow, TValue>) => ReactNode;
 }
 
-interface InternalDataGridCellContext<TRow extends object> {
-  row: TRow;
-  rowId: string;
-  columnId: string;
-  displayIndex: number;
+/**
+ * A column of row-level controls, such as a pin button, for the grid's `leadingControlColumns`. It
+ * has no value, copies nothing, has no actions or details, and keeps its width.
+ */
+export interface DataGridControlColumn<TRow extends object> {
+  readonly id: string;
+  /** Plain text: the header's accessible name, rendered as visually hidden text. */
+  readonly ariaLabel: string;
+  /** A decorative header, hidden from assistive technology. It must not contain focusable content. */
+  readonly header?: ReactNode;
+  /** In CSS pixels. The column never grows, shrinks, or resizes. */
+  readonly width: number;
+  readonly renderCell: (context: DataGridControlCellContext<TRow>) => ReactNode;
+  /**
+   * Activates a cell, such as by toggling its row's pin. Enter or Space on the focused cell calls it
+   * and keeps focus on the cell, and F2 still moves into the cell's content. Returns plain text that
+   * announces the result, which focus cannot convey.
+   */
+  readonly onActivate?: (context: DataGridControlCellContext<TRow>) => string;
 }
 
+// A cell's context without its value, which the grid passes on its own.
+type InternalDataGridCellContext<TRow extends object> = DataGridControlCellContext<TRow>;
+
 interface InternalDataGridColumn<TRow extends object> {
+  isControl: boolean;
+  isRowHeader: boolean;
   sizing: ResolvedDataGridColumnSizing;
   getValue: (row: TRow) => unknown;
-  getTextValue: (context: InternalDataGridCellContext<TRow>, value: unknown) => string;
+  getTextValue?: (context: InternalDataGridCellContext<TRow>, value: unknown) => string;
   renderCell: (context: InternalDataGridCellContext<TRow>, value: unknown) => ReactNode;
   getActions?: (
     context: InternalDataGridCellContext<TRow>,
     value: unknown
   ) => readonly DataGridCellAction[];
   renderDetails?: (context: InternalDataGridCellContext<TRow>, value: unknown) => ReactNode;
+  activate?: (context: InternalDataGridCellContext<TRow>) => string;
 }
 
 const internalColumnDefinition: unique symbol = Symbol('internalColumnDefinition');
@@ -97,6 +129,7 @@ const createDataGridColumn = <TRow extends object, TValue>({
   header,
   ariaLabel,
   sizing,
+  rowHeader = false,
   getValue,
   getTextValue,
   renderCell,
@@ -117,6 +150,8 @@ const createDataGridColumn = <TRow extends object, TValue>({
     header,
     ariaLabel,
     [internalColumnDefinition]: {
+      isControl: false,
+      isRowHeader: rowHeader,
       sizing: resolveDataGridColumnSizing(id, sizing),
       getValue,
       getTextValue: (context, value) => getTextValue(withValue(context, value)),
@@ -132,6 +167,40 @@ export const createDataGridColumnHelper = <TRow extends object>(): DataGridColum
   accessor: createDataGridColumn,
 });
 
+/** Makes a grid column of a control column */
+export const createDataGridControlColumn = <TRow extends object>({
+  id,
+  ariaLabel,
+  header,
+  width,
+  renderCell,
+  onActivate,
+}: DataGridControlColumn<TRow>): DataGridColumn<TRow> => {
+  if (ariaLabel.trim().length === 0) {
+    throw new Error(`Data grid control column "${id}" requires a non-empty accessible name.`);
+  }
+
+  return {
+    id,
+    header,
+    ariaLabel,
+    [internalColumnDefinition]: {
+      isControl: true,
+      isRowHeader: false,
+      sizing: resolveDataGridColumnSizing(id, {
+        minWidth: width,
+        maxWidth: width,
+        defaultWidth: width,
+        grow: 0,
+        resizable: false,
+      }),
+      getValue: () => undefined,
+      renderCell,
+      activate: onActivate,
+    },
+  };
+};
+
 export const getDataGridColumnSizing = <TRow extends object>(
   column: DataGridColumn<TRow>
 ): ResolvedDataGridColumnSizing => column[internalColumnDefinition].sizing;
@@ -141,11 +210,28 @@ export const getDataGridColumnValue = <TRow extends object>(
   row: TRow
 ): unknown => column[internalColumnDefinition].getValue(row);
 
+/** The text that copying the cell puts on the clipboard. */
 export const getDataGridCellTextValue = <TRow extends object>(
   column: DataGridColumn<TRow>,
   context: InternalDataGridCellContext<TRow>,
   value: unknown
-): string => column[internalColumnDefinition].getTextValue(context, value);
+): string | undefined => column[internalColumnDefinition].getTextValue?.(context, value);
+
+/** Whether the column holds row-level controls, from the grid's `leadingControlColumns`. */
+export const isDataGridControlColumn = <TRow extends object>(
+  column: DataGridColumn<TRow>
+): boolean => column[internalColumnDefinition].isControl;
+
+/** Whether the column's cells are row headers. */
+export const isDataGridRowHeaderColumn = <TRow extends object>(
+  column: DataGridColumn<TRow>
+): boolean => column[internalColumnDefinition].isRowHeader;
+
+/** What Enter and Space do on the column's cells, if anything, in place of entering them. */
+export const getDataGridCellActivation = <TRow extends object>(
+  column: DataGridColumn<TRow>
+): ((context: InternalDataGridCellContext<TRow>) => string) | undefined =>
+  column[internalColumnDefinition].activate;
 
 export const renderDataGridCell = <TRow extends object>(
   column: DataGridColumn<TRow>,

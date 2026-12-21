@@ -19,10 +19,13 @@ import { FilterOptionWithMatchesBadge } from '../../common/filter_option_with_ma
 const getConnectorsTableSearchConfig = ({
   matchesByType,
   matchesByStatus,
+  typeDisplayNames,
   actionTypeRegistry,
 }: {
   matchesByType: Record<string, number>;
   matchesByStatus: Record<string, number>;
+  /** Type display names the connector specs serve, by action type id. */
+  typeDisplayNames: Record<string, string>;
   actionTypeRegistry: {
     has: (id: string) => boolean;
     get: (id: string) => { actionTypeTitle?: string };
@@ -40,9 +43,11 @@ const getConnectorsTableSearchConfig = ({
       name: labels.connectors.typeFilter,
       multiSelect: 'or',
       options: Object.keys(matchesByType).map((actionTypeId) => {
-        const typeName = actionTypeRegistry.has(actionTypeId)
-          ? (actionTypeRegistry.get(actionTypeId).actionTypeTitle ?? actionTypeId)
-          : actionTypeId;
+        const typeName =
+          typeDisplayNames[actionTypeId] ??
+          (actionTypeRegistry.has(actionTypeId)
+            ? (actionTypeRegistry.get(actionTypeId).actionTypeTitle ?? actionTypeId)
+            : actionTypeId);
         return {
           value: actionTypeId,
           name: typeName,
@@ -138,6 +143,16 @@ export const useConnectorsTableSearch = (): ConnectorsTableSearch => {
     return countBy(connectors, (c) => c.actionTypeId);
   }, [connectors]);
 
+  const typeDisplayNames = useMemo(
+    () =>
+      Object.fromEntries(
+        connectors.flatMap(({ actionTypeId, typeDisplayName }) =>
+          typeDisplayName ? [[actionTypeId, typeDisplayName] as const] : []
+        )
+      ),
+    [connectors]
+  );
+
   const matchesByStatus = useMemo(() => {
     return countBy(
       connectors.filter((c) => c.oauthStatus),
@@ -147,10 +162,15 @@ export const useConnectorsTableSearch = (): ConnectorsTableSearch => {
 
   const searchConfig: Search = useMemo(
     () => ({
-      ...getConnectorsTableSearchConfig({ matchesByType, matchesByStatus, actionTypeRegistry }),
+      ...getConnectorsTableSearchConfig({
+        matchesByType,
+        matchesByStatus,
+        typeDisplayNames,
+        actionTypeRegistry,
+      }),
       onChange: handleChange,
     }),
-    [handleChange, matchesByType, matchesByStatus, actionTypeRegistry]
+    [handleChange, matchesByType, matchesByStatus, typeDisplayNames, actionTypeRegistry]
   );
 
   return {
