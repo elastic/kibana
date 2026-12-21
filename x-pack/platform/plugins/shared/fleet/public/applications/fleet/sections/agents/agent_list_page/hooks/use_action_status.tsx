@@ -138,7 +138,7 @@ export function useActionStatus(
         const confirmRes = await overlays.openConfirm(
           i18n.translate('xpack.fleet.currentUninstall.confirmDescription', {
             defaultMessage:
-              'This action will cancel the scheduled uninstall of {nbAgents, plural, one {# agent} other {# agents}}. The agents stay unenrolled and installed, and will not ship data until they are recovered or uninstalled.',
+              "This cancels the scheduled uninstall of {nbAgents, plural, one {# agent} other {# agents}}. The agents stay installed but unenrolled, and don't send data. You can schedule the uninstall again later.",
             values: {
               nbAgents: Math.max(
                 action.nbAgentsActioned - action.nbAgentsAck - action.nbAgentsFailed,

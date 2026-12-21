@@ -172,7 +172,7 @@ describe('useActionStatus', () => {
     expect(mockSendPostCancelAction).toHaveBeenCalledWith('action1');
     expect(mockOnAbortSuccess).toHaveBeenCalled();
     expect(mockOpenConfirm).toHaveBeenCalledWith(
-      expect.stringContaining('cancel the scheduled uninstall of 1 agent'),
+      expect.stringContaining('cancels the scheduled uninstall of 1 agent'),
       { title: 'Cancel uninstall?' }
     );
   });
@@ -185,7 +185,7 @@ describe('useActionStatus', () => {
       await result.current.abortUninstall({ ...mockActionStatuses[0], nbAgentsAck: 0 });
     });
     expect(mockOpenConfirm).toHaveBeenCalledWith(
-      expect.stringContaining('cancel the scheduled uninstall of 2 agents'),
+      expect.stringContaining('cancels the scheduled uninstall of 2 agents'),
       { title: 'Cancel uninstall?' }
     );
   });
@@ -241,7 +241,7 @@ describe('useActionStatus', () => {
       });
     });
     expect(mockOpenConfirm).toHaveBeenCalledWith(
-      expect.stringContaining('cancel the scheduled uninstall of 1 agent.'),
+      expect.stringContaining('cancels the scheduled uninstall of 1 agent.'),
       { title: 'Cancel uninstall?' }
     );
   });

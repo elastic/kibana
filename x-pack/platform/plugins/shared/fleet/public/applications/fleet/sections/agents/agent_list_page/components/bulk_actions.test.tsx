@@ -258,7 +258,7 @@ describe('AgentBulkActions', () => {
 
       expect(results.getByTestId('agentUninstallModal')).toBeInTheDocument();
       expect(results.getByTestId('agentUninstallModalDescription')).toHaveTextContent(
-        'This will affect 2 agents'
+        'This applies to 2 agents'
       );
     });
 

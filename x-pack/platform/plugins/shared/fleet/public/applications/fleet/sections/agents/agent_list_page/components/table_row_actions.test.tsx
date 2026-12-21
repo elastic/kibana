@@ -839,7 +839,9 @@ describe('TableRowActions', () => {
       expect(item).toBeDisabled();
 
       fireEvent.mouseOver(item.parentElement ?? item);
-      await waitFor(() => expect(utils.getByText(/Unenroll first/)).toBeInTheDocument());
+      await waitFor(() =>
+        expect(utils.getByText(/Unenroll this agent before you uninstall it/)).toBeInTheDocument()
+      );
 
       fireEvent.click(item);
       expect(onUninstallActionClick).not.toHaveBeenCalled();

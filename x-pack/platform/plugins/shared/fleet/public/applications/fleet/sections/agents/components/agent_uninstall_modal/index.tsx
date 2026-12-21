@@ -78,15 +78,14 @@ export const AgentUninstallModal: React.FunctionComponent<AgentUninstallModalPro
       notifications.toasts.addSuccess(
         i18n.translate('xpack.fleet.uninstallAgents.successNotificationTitle', {
           defaultMessage:
-            'Scheduled the uninstall of {agentCount, plural, one {agent} other {agents}}',
+            '{agentCount, plural, one {Agent} other {Agents}} scheduled for uninstall',
           values: { agentCount },
         })
       );
     } catch (err) {
       notifications.toasts.addError(err, {
         title: i18n.translate('xpack.fleet.uninstallAgents.errorNotificationTitle', {
-          defaultMessage: 'Failed to uninstall {agentCount, plural, one {agent} other {agents}}',
-          values: { agentCount },
+          defaultMessage: "Couldn't schedule the uninstall",
         }),
       });
     } finally {
@@ -129,7 +128,7 @@ export const AgentUninstallModal: React.FunctionComponent<AgentUninstallModalPro
         {isSingleAgent ? (
           <FormattedMessage
             id="xpack.fleet.uninstallAgents.singleAgentDescription"
-            defaultMessage="This will remove the Elastic Agent running on ''{hostName}'' from the host."
+            defaultMessage="Elastic Agent is removed from ''{hostName}'' after the grace period."
             values={{
               hostName:
                 ((agents[0] as Agent).local_metadata?.host as any)?.hostname ?? agents[0].id,
@@ -138,7 +137,7 @@ export const AgentUninstallModal: React.FunctionComponent<AgentUninstallModalPro
         ) : (
           <FormattedMessage
             id="xpack.fleet.uninstallAgents.multipleAgentsDescription"
-            defaultMessage="This will affect {agentCount, plural, one {# agent} other {# agents}}. Agents that do not support remote uninstall, have not been unenrolled first, or are unprivileged are skipped."
+            defaultMessage="This applies to {agentCount, plural, one {# agent} other {# agents}}. Agents that don't support remote uninstall, aren't unenrolled, or run unprivileged are skipped."
             values={{ agentCount }}
           />
         )}
@@ -155,7 +154,7 @@ export const AgentUninstallModal: React.FunctionComponent<AgentUninstallModalPro
         helpText={
           <FormattedMessage
             id="xpack.fleet.uninstallAgents.delayHelpText"
-            defaultMessage="The uninstall runs after this period and can be cancelled from the agent activity until then. Between {min} and {max} hours."
+            defaultMessage="Enter {min} to {max} hours. Until the grace period ends, you can cancel the uninstall from Agent activity."
             values={{ min: MIN_DELAY_HOURS, max: MAX_DELAY_HOURS }}
           />
         }
@@ -183,8 +182,7 @@ export const AgentUninstallModal: React.FunctionComponent<AgentUninstallModalPro
         iconType="warning"
         data-test-subj="agentUninstallModalWarning"
         title={i18n.translate('xpack.fleet.uninstallAgents.warningTitle', {
-          defaultMessage:
-            'Once the grace period has passed, the uninstall cannot be cancelled or undone.',
+          defaultMessage: "After the grace period ends, you can't cancel or undo the uninstall.",
         })}
       />
     </EuiConfirmModal>

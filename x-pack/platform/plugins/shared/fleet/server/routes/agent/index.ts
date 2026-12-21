@@ -1837,7 +1837,7 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
         },
       },
       summary: `Uninstall an agent`,
-      description: `Schedule the uninstall of an Elastic Agent from its host. The agent must advertise uninstall support and be unenrolled first (pending uninstall). The uninstall runs after a grace period of 1 to 24 hours (default 1 hour) during which it can be cancelled. The request fails when the agent is not eligible, is unprivileged, or is enrolled in a hosted agent policy.`,
+      description: `Schedule the uninstall of Elastic Agent from its host. Unenroll the agent first. The agent must also support remote uninstall. The uninstall runs after a grace period of 1 to 24 hours (default 1 hour). To cancel it during the grace period, pass the returned \`actionId\` to the cancel agent action endpoint. The request fails if the agent doesn't support remote uninstall, isn't unenrolled, runs unprivileged, or is enrolled in a hosted agent policy.`,
       options: {
         tags: ['oas-tag:Elastic Agent actions'],
         availability: {
@@ -1908,7 +1908,7 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
         },
       },
       summary: `Bulk uninstall agents`,
-      description: `Schedule the uninstall of multiple Elastic Agents from their hosts. Agents that do not support uninstall, are unprivileged, have not been unenrolled first, or are enrolled in a hosted policy are excluded from the action and receive individual error results.`,
+      description: `Schedule the uninstall of multiple agents from their hosts. The uninstall runs after a grace period of 1 to 24 hours (default 1 hour). To cancel it during the grace period, pass the returned \`actionId\` to the cancel agent action endpoint. Agents that don't support remote uninstall, aren't unenrolled, run unprivileged, or are enrolled in a hosted agent policy are skipped and get individual error results.`,
       options: {
         tags: ['oas-tag:Elastic Agent actions'],
         availability: {

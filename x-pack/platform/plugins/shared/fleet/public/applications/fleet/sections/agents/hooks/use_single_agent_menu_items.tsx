@@ -495,7 +495,7 @@ export function useSingleAgentMenuItems({
             toolTipContent: ineligibleReason ? (
               <FormattedMessage
                 id="xpack.fleet.agentList.uninstallDisabledTooltip"
-                defaultMessage="{reason, select, not_unenrolled {Unenroll first. An agent must be unenrolled before it can be uninstalled.} unprivileged {Unprivileged agents cannot be uninstalled remotely.} other {This agent cannot be uninstalled remotely.}}"
+                defaultMessage="{reason, select, not_unenrolled {Unenroll this agent before you uninstall it.} unprivileged {Unprivileged agents can't be uninstalled remotely.} other {This agent can't be uninstalled remotely.}}"
                 values={{ reason: ineligibleReason }}
               />
             ) : undefined,

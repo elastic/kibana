@@ -65,7 +65,7 @@ describe('AgentUninstallModal', () => {
     });
 
     expect(result.getByTestId('agentUninstallModalDescription')).toHaveTextContent(
-      'This will affect 2 agents'
+      'This applies to 2 agents'
     );
   });
 
