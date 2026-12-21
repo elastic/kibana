@@ -32,6 +32,10 @@ export {
   isServerlessProjectTier,
   readRolesFromResource,
   readRolesDescriptorsFromResource,
+  buildHeader,
+  COMMON_ROLES_PATH,
+  PROJECT_ROLES_MAPPINGS,
+  type ProjectRolesMapping,
   formatBytes,
   hasIpv6Loopback,
 } from './src/utils';

@@ -26,4 +26,10 @@ export { publishLoopbackPort } from './publish_loopback_port';
 export { hasIpv6Loopback } from './has_ipv6_loopback';
 export * from './serverless_file_realm';
 export * from './read_roles_from_resource';
+export {
+  buildHeader,
+  COMMON_ROLES_PATH,
+  PROJECT_ROLES_MAPPINGS,
+  type ProjectRolesMapping,
+} from './project_roles';
 export * from './extract_and_archive_logs';
