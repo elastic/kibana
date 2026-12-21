@@ -6,7 +6,10 @@
  */
 
 import { AttachmentType, type TextAttachment } from '@kbn/agent-builder-common/attachments';
+import { downloadFileAs } from '@kbn/share-plugin/public';
 import { textAttachmentDefinition } from './text_attachment';
+
+jest.mock('@kbn/share-plugin/public', () => ({ downloadFileAs: jest.fn() }));
 
 const textAttachment = (description?: string, name?: string): TextAttachment => ({
   id: 'a1',
@@ -36,5 +39,45 @@ describe('textAttachmentDefinition.getLabel', () => {
     expect(
       textAttachmentDefinition.getLabel(textAttachment('Investigation context', 'notes.md'))
     ).toBe('notes.md');
+  });
+});
+
+describe('textAttachmentDefinition.getActionButtons', () => {
+  const getButtons = (name?: string) =>
+    textAttachmentDefinition.getActionButtons?.({
+      attachment: textAttachment(undefined, name),
+    } as never) ?? [];
+
+  beforeEach(() => {
+    jest.mocked(downloadFileAs).mockClear();
+  });
+
+  it('has Copy as the main action and Download next to it', () => {
+    expect(getButtons().map(({ label, type }) => [label, type])).toEqual([
+      ['Copy', 'primary'],
+      ['Download', 'secondary'],
+    ]);
+  });
+
+  it('downloads the content with the name of the attachment', async () => {
+    const [, download] = getButtons('report.md');
+
+    await download.handler?.();
+
+    expect(downloadFileAs).toHaveBeenCalledWith('report.md', {
+      content: 'hello',
+      type: 'text/markdown',
+    });
+  });
+
+  it('downloads attachment.txt when the attachment has no name', async () => {
+    const [, download] = getButtons();
+
+    await download.handler?.();
+
+    expect(downloadFileAs).toHaveBeenCalledWith('attachment.txt', {
+      content: 'hello',
+      type: 'text/plain',
+    });
   });
 });
