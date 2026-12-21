@@ -14,11 +14,18 @@ import { getCsvReportParams } from '@kbn/reporting-public/share/integrations/csv
 import type { ReportingAPIClient } from '@kbn/reporting-public';
 import type { ReportTypeId } from '../types';
 
+// The report type is the one of the scheduled report. It is not a job param, and the server rejects it.
+const getCsvReportParamsFor =
+  (useCsvV2: boolean) => (options: Parameters<typeof getCsvReportParams>[0]) => {
+    const { reportType: _reportType, ...jobParams } = getCsvReportParams({ ...options, useCsvV2 });
+    return jobParams;
+  };
+
 const reportParamsProviders = {
   pngV2: getPngReportParams,
   printablePdfV2: getPdfReportParams,
-  csv_searchsource: getCsvReportParams,
-  csv_v2: getCsvReportParams,
+  csv_searchsource: getCsvReportParamsFor(false),
+  csv_v2: getCsvReportParamsFor(true),
 } as const;
 
 export const supportedReportTypes = Object.keys(reportParamsProviders) as ReportTypeId[];

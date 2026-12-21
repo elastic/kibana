@@ -56,7 +56,9 @@ export const putPublicTemplateRoute = createCasesRoute({
       // Structural check only — the authoring-charset check runs inside `updateTemplate` /
       // `validateUpdateTemplate`, which (unlike this route) have the existing template needed to
       // grandfather field names that predate the rule. See `validateTemplateStructure`'s doc.
-      const definitionValidation = validateTemplateStructure(input.definition);
+      const definitionValidation = validateTemplateStructure(input.definition, {
+        rejectUnknownKeys: true,
+      });
       if (!definitionValidation.valid) {
         return response.badRequest({ body: { message: definitionValidation.message } });
       }

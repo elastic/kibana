@@ -24,7 +24,6 @@ const makeQueryLink = (overrides: Partial<QueryLink> & { id?: string } = {}): Qu
   return {
     query: {
       id,
-      type: 'match',
       title: 'Test query',
       description: 'desc',
       esql: { query: 'FROM logs | WHERE body.text:"error"' },

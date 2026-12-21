@@ -1,5 +1,5 @@
 {
-  "sha1": "1316e4d5e713df9da11fb611ffef8f4cde225779",
+  "sha1": "ad27d534983c6d9a8f4183b5657b1219d8fe559e",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -3121,8 +3121,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/api/tests/list_execution_history.spec.ts",
-        "line": 36,
-        "column": 23
+        "line": 60,
+        "column": 31
       }
     },
     {
@@ -3137,8 +3137,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/api/tests/list_execution_history.spec.ts",
-        "line": 40,
-        "column": 79
+        "line": 65,
+        "column": 85
       }
     },
     {
@@ -3153,8 +3153,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/api/tests/list_execution_history.spec.ts",
-        "line": 47,
-        "column": 71
+        "line": 73,
+        "column": 24
       }
     },
     {
@@ -3169,8 +3169,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/api/tests/list_execution_history.spec.ts",
-        "line": 55,
-        "column": 13
+        "line": 80,
+        "column": 68
       }
     },
     {
@@ -3185,8 +3185,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/api/tests/list_execution_history.spec.ts",
-        "line": 61,
-        "column": 14
+        "line": 87,
+        "column": 7
       }
     },
     {
@@ -3201,8 +3201,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/api/tests/list_execution_history.spec.ts",
-        "line": 71,
-        "column": 7
+        "line": 98,
+        "column": 13
       }
     },
     {
@@ -3217,13 +3217,13 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/api/tests/list_execution_history.spec.ts",
-        "line": 77,
-        "column": 42
+        "line": 102,
+        "column": 54
       }
     },
     {
-      "id": "063aaf1e88d5c37-58581c6ab0dbccb",
-      "title": "List action policy execution history API validation: accepts a `to` upper bound",
+      "id": "063aaf1e88d5c37-b2ad9eaffa177be",
+      "title": "List action policy execution history API filter: `to` drops events after the upper bound and keeps the one on it",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -3233,13 +3233,13 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/api/tests/list_execution_history.spec.ts",
-        "line": 86,
-        "column": 67
+        "line": 111,
+        "column": 83
       }
     },
     {
-      "id": "063aaf1e88d5c37-0fb15d391ffcfe7",
-      "title": "List action policy execution history API validation: accepts an outcomes array filter",
+      "id": "063aaf1e88d5c37-05413199277841b",
+      "title": "List action policy execution history API filter: `outcomes` returns only events with the requested outcomes",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -3249,8 +3249,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/api/tests/list_execution_history.spec.ts",
-        "line": 95,
-        "column": 13
+        "line": 141,
+        "column": 25
       }
     },
     {
@@ -3265,8 +3265,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/api/tests/list_execution_history.spec.ts",
-        "line": 105,
-        "column": 13
+        "line": 196,
+        "column": 8
       }
     },
     {
@@ -3281,8 +3281,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/api/tests/list_execution_history.spec.ts",
-        "line": 109,
-        "column": 8
+        "line": 202,
+        "column": 24
       }
     },
     {
@@ -3297,8 +3297,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/api/tests/list_execution_history.spec.ts",
-        "line": 115,
-        "column": 58
+        "line": 210,
+        "column": 62
       }
     },
     {
@@ -3313,8 +3313,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/api/tests/list_execution_history.spec.ts",
-        "line": 121,
-        "column": 70
+        "line": 217,
+        "column": 7
       }
     },
     {
@@ -3329,8 +3329,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/api/tests/list_execution_history.spec.ts",
-        "line": 127,
-        "column": 14
+        "line": 224,
+        "column": 11
       }
     },
     {
@@ -3345,8 +3345,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/api/tests/list_execution_history.spec.ts",
-        "line": 137,
-        "column": 7
+        "line": 236,
+        "column": 25
       }
     },
     {
@@ -4076,6 +4076,358 @@
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/api/tests/series_identity_collision.spec.ts",
         "line": 224,
         "column": 25
+      }
+    },
+    {
+      "id": "937db14b67adb9d-08f7d078e3eff9d",
+      "title": "Update external source API should merge the patch, clear null fields and increment the version",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/api/tests/update_external_source.spec.ts",
+        "line": 43,
+        "column": 9
+      }
+    },
+    {
+      "id": "937db14b67adb9d-5621fd90e8454be",
+      "title": "Update external source API should return 400 when changing the connector id",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/api/tests/update_external_source.spec.ts",
+        "line": 65,
+        "column": 22
+      }
+    },
+    {
+      "id": "937db14b67adb9d-1b6658cb2a0e470",
+      "title": "Update external source API should return 400 when sending a type",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/api/tests/update_external_source.spec.ts",
+        "line": 74,
+        "column": 11
+      }
+    },
+    {
+      "id": "937db14b67adb9d-7cab8ee518b0ecc",
+      "title": "Update external source API should return 400 when sending a kind",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/api/tests/update_external_source.spec.ts",
+        "line": 81,
+        "column": 12
+      }
+    },
+    {
+      "id": "937db14b67adb9d-c78798ecc31c48a",
+      "title": "Update external source API should return 400 when adding routing tags to a signal external source",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/api/tests/update_external_source.spec.ts",
+        "line": 88,
+        "column": 7
+      }
+    },
+    {
+      "id": "937db14b67adb9d-b0b10587fb0123b",
+      "title": "Update external source API should return 404 when no external source has that id",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/api/tests/update_external_source.spec.ts",
+        "line": 109,
+        "column": 15
+      }
+    },
+    {
+      "id": "937db14b67adb9d-59d460165412715",
+      "title": "Update external source API should return 400 for an invalid id",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/api/tests/update_external_source.spec.ts",
+        "line": 119,
+        "column": 57
+      }
+    },
+    {
+      "id": "937db14b67adb9d-a55ee74e211ad7f",
+      "title": "Update external source API space: should update an external source in the non-default space in the URL",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/api/tests/update_external_source.spec.ts",
+        "line": 131,
+        "column": 33
+      }
+    },
+    {
+      "id": "937db14b67adb9d-c3d9400bbdf7d35",
+      "title": "Update external source API authorization: should return 403 for a user with read-only alerts privileges",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/api/tests/update_external_source.spec.ts",
+        "line": 163,
+        "column": 17
+      }
+    },
+    {
+      "id": "937db14b67adb9d-a81a6dfa0981fcc",
+      "title": "Update external source API authorization: should return 403 for a user without alerting_v2 privileges",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/api/tests/update_external_source.spec.ts",
+        "line": 172,
+        "column": 14
+      }
+    },
+    {
+      "id": "f824799b9714a5e-db3c21e0c9a231f",
+      "title": "Upsert external source API should create the external source and its connector at the given id",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/api/tests/upsert_external_source.spec.ts",
+        "line": 41,
+        "column": 5
+      }
+    },
+    {
+      "id": "f824799b9714a5e-fe4a14636552fe1",
+      "title": "Upsert external source API should replace an existing external source and keep its connector",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/api/tests/upsert_external_source.spec.ts",
+        "line": 57,
+        "column": 24
+      }
+    },
+    {
+      "id": "f824799b9714a5e-403a94af47a9122",
+      "title": "Upsert external source API should return 409 when the kind differs from the stored one",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/api/tests/upsert_external_source.spec.ts",
+        "line": 86,
+        "column": 72
+      }
+    },
+    {
+      "id": "f824799b9714a5e-465e3dbd82475c7",
+      "title": "Upsert external source API should return 400 for a connector id in the body",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/api/tests/upsert_external_source.spec.ts",
+        "line": 109,
+        "column": 24
+      }
+    },
+    {
+      "id": "f824799b9714a5e-6e85a0d704ad7ec",
+      "title": "Upsert external source API should return 400 when the type is missing",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/api/tests/upsert_external_source.spec.ts",
+        "line": 115,
+        "column": 14
+      }
+    },
+    {
+      "id": "f824799b9714a5e-e5de7cb205a56f2",
+      "title": "Upsert external source API should return 400 when the body has an id",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/api/tests/upsert_external_source.spec.ts",
+        "line": 122,
+        "column": 16
+      }
+    },
+    {
+      "id": "f824799b9714a5e-7a78e1e782039cd",
+      "title": "Upsert external source API should return 400 for an invalid id",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/api/tests/upsert_external_source.spec.ts",
+        "line": 130,
+        "column": 82
+      }
+    },
+    {
+      "id": "f824799b9714a5e-904bc1ee9ff9b28",
+      "title": "Upsert external source API space: should create the external source and its connector in the non-default space in the URL",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/api/tests/upsert_external_source.spec.ts",
+        "line": 136,
+        "column": 7
+      }
+    },
+    {
+      "id": "f824799b9714a5e-e0948bc41d8a2c9",
+      "title": "Upsert external source API authorization: should return 403 for a user with read-only alerts privileges",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/api/tests/upsert_external_source.spec.ts",
+        "line": 167,
+        "column": 20
+      }
+    },
+    {
+      "id": "f824799b9714a5e-6616a1ff92ed545",
+      "title": "Upsert external source API authorization: should return 403 for a user without alerting_v2 privileges",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/api/tests/upsert_external_source.spec.ts",
+        "line": 176,
+        "column": 11
+      }
+    },
+    {
+      "id": "f824799b9714a5e-bd1899453c569aa",
+      "title": "Upsert external source API authorization: should return 403 and create nothing for a user without connector privileges",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/api/tests/upsert_external_source.spec.ts",
+        "line": 190,
+        "column": 16
+      }
+    },
+    {
+      "id": "f824799b9714a5e-951397836daf425",
+      "title": "Upsert external source API authorization: should replace an existing external source for a user without connector privileges",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/api/tests/upsert_external_source.spec.ts",
+        "line": 206,
+        "column": 18
       }
     },
     {

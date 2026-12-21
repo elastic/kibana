@@ -9,21 +9,21 @@
 
 import { lazySchema, z } from '@kbn/zod/v4';
 import { AlertRuleTriggerSchema } from './alert_trigger_schema';
+import { FormTriggerSchema } from './form_trigger_schema';
 import { ManualTriggerSchema } from './manual_trigger_schema';
-import { PageTriggerSchema } from './page_trigger_schema';
 import { ScheduledTriggerSchema } from './scheduled_trigger_schema';
 import { CONNECTOR_ID_MAX_LENGTH, IF_CONDITION_MAX_LENGTH } from '../../../common/constants';
 
 export { AlertRuleTriggerSchema } from './alert_trigger_schema';
 export { ManualTriggerSchema } from './manual_trigger_schema';
 export {
-  DEFAULT_PAGE_TRIGGER_ID,
-  getPageTriggerId,
-  isPageTrigger,
-  PageTriggerSchema,
-  validatePageTriggers,
-  type PageTrigger,
-} from './page_trigger_schema';
+  DEFAULT_FORM_TRIGGER_ID,
+  getFormTriggerId,
+  isFormTrigger,
+  FormTriggerSchema,
+  validateFormTriggers,
+  type FormTrigger,
+} from './form_trigger_schema';
 export {
   ScheduledTriggerSchema,
   SCHEDULED_INTERVAL_ERROR,
@@ -36,7 +36,7 @@ export const TriggerSchema = lazySchema(() =>
     AlertRuleTriggerSchema,
     ScheduledTriggerSchema,
     ManualTriggerSchema,
-    PageTriggerSchema,
+    FormTriggerSchema,
   ])
 );
 
@@ -141,13 +141,13 @@ export const getCustomTriggerZodSchema = ({
  * Custom triggers allow an `on.condition` clause for KQL filtering.
  * Pass `{ id, requiresConnectorId: true }` to require a non-empty `connector-id`;
  * a plain string id stays `{ type, on? }` (e.g. `getTriggerSchema(['cases.updated'])`).
- * The `page` trigger is included only with `includePageTrigger`.
+ * The `form` trigger is included only with `includeFormTrigger`.
  */
 export function getTriggerSchema(
   customTriggers: CustomTriggerSchemaInput[] = [],
-  { includePageTrigger = false }: TriggerSchemaOptions = {}
+  { includeFormTrigger = false }: TriggerSchemaOptions = {}
 ): z.ZodType {
-  if (customTriggers.length === 0 && includePageTrigger) {
+  if (customTriggers.length === 0 && includeFormTrigger) {
     return TriggerSchema;
   }
   const customSchemas = dedupeCustomTriggerSchemaConfigs(
@@ -157,20 +157,20 @@ export function getTriggerSchema(
     AlertRuleTriggerSchema,
     ScheduledTriggerSchema,
     ManualTriggerSchema,
-    ...(includePageTrigger ? [PageTriggerSchema] : []),
+    ...(includeFormTrigger ? [FormTriggerSchema] : []),
     ...customSchemas,
   ]);
 }
 
 export interface TriggerSchemaOptions {
-  /** Accept the `page` trigger. Mirrors `workflowsManagement.pages.enabled`. */
-  includePageTrigger?: boolean;
+  /** Accept the `form` trigger. Mirrors `workflowsManagement.forms.enabled`. */
+  includeFormTrigger?: boolean;
 }
 
 export const TriggerTypes = [
   AlertRuleTriggerSchema.shape.type.value,
   ScheduledTriggerSchema.shape.type.value,
   ManualTriggerSchema.shape.type.value,
-  PageTriggerSchema.shape.type.value,
+  FormTriggerSchema.shape.type.value,
 ];
 export type TriggerType = (typeof TriggerTypes)[number];

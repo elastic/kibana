@@ -51,6 +51,8 @@ describe('DESCRIBE editor support', () => {
       'interval',
       'time_zone',
       'description',
+      'original_types',
+      'suggested_cast',
     ]);
     expect(columns.every(({ type }) => type === 'keyword')).toBe(true);
 

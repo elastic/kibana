@@ -1,0 +1,113 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Metrics_20240101",
+    "version": "2024-01-01"
+  },
+  "servers": [
+    {
+      "url": "https://metrics.{region}.amazonaws.com",
+      "variables": {
+        "region": {
+          "default": "us-east-1"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/ListMetrics": {
+      "post": {
+        "operationId": "ListMetrics",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ListMetricsRequestContent"
+              }
+            },
+            "application/x-amz-json-1.0": {
+              "schema": {
+                "$ref": "#/components/schemas/ListMetricsRequestContent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "ListMetrics 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListMetricsResponseContent"
+                }
+              },
+              "application/x-amz-json-1.0": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListMetricsResponseContent"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ListMetricsRequestContent": {
+        "type": "object",
+        "required": [
+          "NextToken"
+        ],
+        "properties": {
+          "NextToken": {
+            "type": "string",
+            "description": "Where the last page ended."
+          },
+          "Limit": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "Filter": {
+            "type": "string"
+          }
+        }
+      },
+      "ListMetricsResponseContent": {
+        "type": "object",
+        "required": [
+          "NextToken"
+        ],
+        "properties": {
+          "NextToken": {
+            "type": "string"
+          },
+          "Limit": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "aws.auth.sigv4": {
+        "type": "apiKey",
+        "description": "AWS Signature Version 4 authentication",
+        "name": "Authorization",
+        "in": "header",
+        "x-amazon-apigateway-authtype": "awsSigv4"
+      }
+    }
+  },
+  "security": [
+    {
+      "aws.auth.sigv4": []
+    }
+  ],
+  "x-amz-json": {
+    "version": "1.0",
+    "targetPrefix": "Metrics_20240101",
+    "endpointPrefix": "metrics"
+  }
+}

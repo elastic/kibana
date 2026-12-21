@@ -87,7 +87,7 @@ describe('getCasesTelemetryData', () => {
       },
     };
 
-    const mockResponse = () => {
+    const mockResponse = ({ observablesTimedOut = false } = {}) => {
       const counts = {
         buckets: [
           { doc_count: 1, key: 1 },
@@ -311,32 +311,35 @@ describe('getCasesTelemetryData', () => {
       mockSearch(casesWithAlertsResult); // search[0] cases with alerts
       mockSearch({ participants: { value: 7 } }); // search[1] participants
 
-      mockSearch({
-        scopes: {
-          buckets: {
-            all: {
-              embedded: byType(embedded(70, 5), embedded(15, 3)),
-              standalone: byType(standalone(10_047, 4), standalone(50, 5)),
-              atLimit: { doc_count: 4 },
-            },
-            observability: {
-              embedded: byType(embedded(56, 2), embedded(4, 1)),
-              standalone: byType(standalone(0), standalone(0)),
-              atLimit: { doc_count: 1 },
-            },
-            securitySolution: {
-              embedded: byType(embedded(14, 3), embedded(11, 2)),
-              standalone: byType(standalone(45, 4), standalone(50, 5)),
-              atLimit: { doc_count: 2 },
-            },
-            cases: {
-              embedded: byType(embedded(0), embedded(0)),
-              standalone: byType(standalone(2, 0), standalone(0)),
-              atLimit: { doc_count: 0 },
+      mockSearch(
+        {
+          scopes: {
+            buckets: {
+              all: {
+                embedded: byType(embedded(70, 5), embedded(15, 3)),
+                standalone: byType(standalone(10_047, 4), standalone(50, 5)),
+                atLimit: { doc_count: 4 },
+              },
+              observability: {
+                embedded: byType(embedded(56, 2), embedded(4, 1)),
+                standalone: byType(standalone(0), standalone(0)),
+                atLimit: { doc_count: 1 },
+              },
+              securitySolution: {
+                embedded: byType(embedded(14, 3), embedded(11, 2)),
+                standalone: byType(standalone(45, 4), standalone(50, 5)),
+                atLimit: { doc_count: 2 },
+              },
+              cases: {
+                embedded: byType(embedded(0), embedded(0)),
+                standalone: byType(standalone(2, 0), standalone(0)),
+                atLimit: { doc_count: 0 },
+              },
             },
           },
         },
-      });
+        observablesTimedOut
+      );
     };
 
     beforeEach(() => {
@@ -616,6 +619,18 @@ describe('getCasesTelemetryData', () => {
       mockSearch({ scopes: { buckets: { all: emptyScope } } });
       await expect(getObservablesTelemetry(telemetrySavedObjectsClient)).rejects.toThrow(
         'Incomplete case observable telemetry search'
+      );
+    });
+
+    // collectTelemetryData then reports `{}`, so the failure is not mistaken for a cluster without observables.
+    it('logs and rejects the whole cases section when the observable search is incomplete', async () => {
+      mockResponse({ observablesTimedOut: true });
+
+      await expect(
+        getCasesTelemetryData({ savedObjectsClient: telemetrySavedObjectsClient, logger })
+      ).rejects.toThrow('Incomplete case observable telemetry search');
+      expect(logger.error).toHaveBeenCalledWith(
+        expect.stringContaining('Incomplete case observable telemetry search')
       );
     });
 

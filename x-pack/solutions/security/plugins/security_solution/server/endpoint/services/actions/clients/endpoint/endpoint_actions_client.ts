@@ -17,7 +17,7 @@ import type { MemoryDumpActionRequestBody } from '../../../../../../common/api/e
 import type { CancelActionRequestBody } from '../../../../../../common/api/endpoint/actions/response_actions/cancel';
 import { CustomHttpRequestError } from '../../../../../utils/custom_http_request_error';
 import { getActionRequestExpiration } from '../../utils';
-import { ResponseActionsClientError } from '../errors';
+import { ResponseActionsClientError, ResponseActionsUnsupportedCapabilityError } from '../errors';
 import { stringify } from '../../../../utils/stringify';
 import { getExportPath } from '../../../../../../common/endpoint/service/response_actions/export_providers';
 import { getExportProviders } from '../../../../../../common/endpoint/models/export_providers';
@@ -403,7 +403,7 @@ export class EndpointActionsClient extends ResponseActionsClientImpl {
     });
 
     if (errorMessages.length > 0) {
-      return new ResponseActionsClientError(errorMessages.join('. '), 400);
+      return new ResponseActionsUnsupportedCapabilityError(errorMessages.join('. '));
     }
   }
 
@@ -558,6 +558,10 @@ export class EndpointActionsClient extends ResponseActionsClientImpl {
     }
 
     if (actionError && !this.options.isAutomated) {
+      if (validationError instanceof ResponseActionsUnsupportedCapabilityError) {
+        throw validationError;
+      }
+
       throw new ResponseActionsClientError(actionError, 400);
     }
 
