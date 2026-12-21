@@ -188,7 +188,7 @@ describe('httpRequestsSearch', () => {
           top_hits: {
             size: 1,
             _source: false,
-            fields: ['trace_id', '@timestamp', 'duration'],
+            fields: ['trace_id', '@timestamp', 'duration', 'http.response.status_code'],
             sort: [{ duration: { order: 'desc' } }],
           },
         },

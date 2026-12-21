@@ -32,6 +32,11 @@ export const partialAlertCountsReason = (): string =>
       'partial result: some shards or clusters did not answer, so alert counts may be missing',
   });
 
+export const uncountedAlertsReason = (): string =>
+  i18n.translate('xpack.entityInventory.reasons.uncountedAlerts', {
+    defaultMessage: 'some of the active alerts could not be counted',
+  });
+
 export const alertCountLimitReason = (limit: number): string =>
   i18n.translate('xpack.entityInventory.reasons.alertCountLimit', {
     defaultMessage:

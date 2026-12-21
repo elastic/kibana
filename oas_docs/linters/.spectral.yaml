@@ -28,7 +28,7 @@ rules:
   oas3-schema: warn
   oas2-schema: warn
   array-items: false
-  # Bump.sh handles $ref siblings. Documentation wise it's convenient to have properties like descriptions next to $ref.
+  # $ref siblings are allowed. Documentation wise it's convenient to have properties like descriptions next to $ref.
   no-$ref-siblings: off
   # Tags
   openapi-tags: warn
