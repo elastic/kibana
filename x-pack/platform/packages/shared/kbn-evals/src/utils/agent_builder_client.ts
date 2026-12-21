@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { HttpHandler } from '@kbn/core/public';
+import type { HttpFetchOptions, HttpHandler } from '@kbn/core/public';
 import type { ToolingLog } from '@kbn/tooling-log';
 import type { ChatCompletionTokenCount } from '@kbn/inference-common';
 import pRetry from 'p-retry';
@@ -205,6 +205,19 @@ const readStringField = (value: unknown, field: string): string | undefined => {
   const fieldValue = (value as Record<string, unknown>)[field];
   return typeof fieldValue === 'string' ? fieldValue : undefined;
 };
+
+async function* readBody(body: ReadableStream<Uint8Array>): AsyncGenerator<Uint8Array> {
+  const reader = body.getReader();
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) return;
+      yield value;
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
 
 const TERMINAL_EVENTS = new Set<string>(['round_complete', 'error']);
 const CONVERSATION_ID_EVENTS = new Set<string>(['conversation_id_set', 'conversation_created']);
@@ -407,6 +420,15 @@ export function createAgentBuilderClient({
     });
   };
 
+  // Core's HttpHandler only streams with `asResponse`, handing back the body on the response.
+  const fetchStream = async (path: string, options: HttpFetchOptions) => {
+    const { response } = await fetch(path, { ...options, rawResponse: true, asResponse: true });
+    if (!response?.body) {
+      throw new Error(`${path} returned no response body`);
+    }
+    return readBody(response.body);
+  };
+
   const startTurn = async ({
     agentId,
     input,
@@ -417,10 +439,9 @@ export function createAgentBuilderClient({
     executionMode,
     signal,
   }: AgentBuilderStartTurnParams): Promise<AgentBuilderExecutionStream> => {
-    const stream = await fetch<AsyncIterable<Uint8Array>>('/api/agent_builder/converse/async', {
+    const stream = await fetchStream('/api/agent_builder/converse/async', {
       method: 'POST',
       version: '2023-10-31',
-      rawResponse: true,
       signal,
       body: JSON.stringify({
         agent_id: agentId,
@@ -441,9 +462,9 @@ export function createAgentBuilderClient({
     executionId,
     signal,
   }: AgentBuilderFollowParams): Promise<AgentBuilderExecutionStream> => {
-    const stream = await fetch<AsyncIterable<Uint8Array>>(
+    const stream = await fetchStream(
       `/internal/agent_builder/executions/${encodeURIComponent(executionId)}/follow`,
-      { method: 'GET', rawResponse: true, signal }
+      { method: 'GET', signal }
     );
     return consumeExecutionStream(stream, { signal });
   };

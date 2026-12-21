@@ -79,7 +79,7 @@ describe('TranscriptService', () => {
     const [{ documents, refresh }] = create.mock.calls[0];
     expect(refresh).toBe('wait_for');
     expect(documents[0]).toMatchObject({
-      _id: 'exp-1-suite-1-task-model-dataset-1-example-0-0',
+      _id: expect.stringMatching(/^[0-9a-f]{64}$/),
       experiment_id: 'exp-1',
       space_ids: ['default'],
       example: { id: 'example-0', dataset: { id: 'dataset-1' } },
@@ -95,26 +95,29 @@ describe('TranscriptService', () => {
     });
   });
 
-  it('derives the same id a score of that example and repetition has', () => {
-    expect(
+  describe('computeTranscriptDocumentId', () => {
+    const idFor = ({ datasetId = 'd', exampleId = 'e' } = {}) =>
       computeTranscriptDocumentId({
         experiment_id: 'exp-1',
         metadata: { total_repetitions: 1 },
-        example: { id: 'e', index: 0, dataset: { id: 'd', name: 'D' } },
+        example: { id: exampleId, index: 0, dataset: { id: datasetId, name: 'D' } },
         task: { repetition_index: 2, model: { id: 'm' } },
-      })
-    ).toBe('exp-1-unknown-suite-m-d-e-2');
-  });
+      });
 
-  it('escapes the separator the data stream reserves in id parts', () => {
-    expect(
-      computeTranscriptDocumentId({
-        experiment_id: 'exp::1',
-        metadata: { total_repetitions: 1 },
-        example: { id: 'e', index: 0, dataset: { id: 'd', name: 'D' } },
-        task: { repetition_index: 2, model: { id: 'm' } },
-      })
-    ).toBe('exp%3A%3A1-unknown-suite-m-d-e-2');
+    it('is a stable, fixed-length id', () => {
+      expect(idFor()).toMatch(/^[0-9a-f]{64}$/);
+      expect(idFor()).toBe(idFor());
+    });
+
+    it('gives different examples different ids even when their parts join the same', () => {
+      expect(idFor({ datasetId: 'd-a', exampleId: 'b' })).not.toBe(
+        idFor({ datasetId: 'd', exampleId: 'a-b' })
+      );
+    });
+
+    it('stays within the 512-byte id limit for long example ids', () => {
+      expect(idFor({ exampleId: 'x'.repeat(1024) })).toHaveLength(64);
+    });
   });
 
   it('counts already written transcripts as conflicted', async () => {

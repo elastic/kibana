@@ -195,9 +195,21 @@ describe('createAgentBuilderClient', () => {
   });
 
   describe('turn executions', () => {
-    const sseStream = async function* (body: string) {
-      yield new TextEncoder().encode(body);
-    };
+    // Core's HttpHandler hands back streams as the body of a response.
+    const sseStream = (body: string) => ({ response: new Response(body) });
+    const droppedStream = (body: string) => ({
+      response: new Response(
+        // Delivers the events, then fails the next read like a dropped connection.
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode(body));
+          },
+          pull(controller) {
+            controller.error(new Error('ECONNRESET'));
+          },
+        })
+      ),
+    });
 
     it('starts a turn under its execution id and reads it to the end', async () => {
       http.fetch.mockResolvedValue(
@@ -217,7 +229,7 @@ describe('createAgentBuilderClient', () => {
 
       expect(http.fetch).toHaveBeenCalledWith(
         '/api/agent_builder/converse/async',
-        expect.objectContaining({ method: 'POST', rawResponse: true })
+        expect.objectContaining({ method: 'POST', rawResponse: true, asResponse: true })
       );
       expect(lastRequestBody()).toEqual({
         agent_id: 'my-agent',
@@ -243,11 +255,9 @@ describe('createAgentBuilderClient', () => {
     });
 
     it('reports a stream that ends without a terminal event as dropped', async () => {
-      const dropped = async function* () {
-        yield new TextEncoder().encode('event: round_started\ndata: {"data":{}}\n\n');
-        throw new Error('ECONNRESET');
-      };
-      http.fetch.mockResolvedValue(dropped() as never);
+      http.fetch.mockResolvedValue(
+        droppedStream('event: round_started\ndata: {"data":{}}\n\n') as never
+      );
 
       const result = await client.startTurn({ agentId: 'a', input: 'q', executionId: 'exec-1' });
 
@@ -255,11 +265,9 @@ describe('createAgentBuilderClient', () => {
     });
 
     it('reports a stream that dropped after round_complete as dropped', async () => {
-      const dropped = async function* () {
-        yield new TextEncoder().encode('event: round_complete\ndata: {"data":{}}\n\n');
-        throw new Error('ECONNRESET');
-      };
-      http.fetch.mockResolvedValue(dropped() as never);
+      http.fetch.mockResolvedValue(
+        droppedStream('event: round_complete\ndata: {"data":{}}\n\n') as never
+      );
 
       const result = await client.startTurn({ agentId: 'a', input: 'q', executionId: 'exec-1' });
 
@@ -292,9 +300,18 @@ describe('createAgentBuilderClient', () => {
       expect(http.fetch).toHaveBeenCalledWith('/internal/agent_builder/executions/exec-1/follow', {
         method: 'GET',
         rawResponse: true,
+        asResponse: true,
         signal: undefined,
       });
       expect(result).toEqual({ terminal: 'round_complete', eventCount: 1 });
+    });
+
+    it('fails a turn whose response has no body to read', async () => {
+      http.fetch.mockResolvedValue({ response: new Response(null) } as never);
+
+      await expect(
+        client.startTurn({ agentId: 'a', input: 'q', executionId: 'exec-1' })
+      ).rejects.toThrow('/api/agent_builder/converse/async returned no response body');
     });
 
     it('aborts an execution and waits for the interruption to be recorded', async () => {

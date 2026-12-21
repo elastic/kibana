@@ -28,7 +28,7 @@ import {
   type WriteResult,
 } from '../scores/write_result';
 import { limitTranscriptSize, MAX_TRANSCRIPT_BYTES } from './limit_transcript_size';
-import { composeDocumentId } from '../shared/document_id';
+import { hashDocumentId } from '../shared/document_id';
 
 export interface TranscriptStats {
   conversation_count: number;
@@ -48,16 +48,13 @@ export interface TranscriptDocument extends ScoreRunFields {
 
 type DataStreamSearchResponse = Awaited<ReturnType<AnyIDataStreamClient['search']>>;
 
-/**
- * Identifies the transcript of one example repetition. Score documents of the same example
- * and repetition share every part of it, which is how they point to their transcript.
- */
+/** Identifies the transcript of one example repetition, so a retried ingest writes it once. */
 export const computeTranscriptDocumentId = (
   document: Pick<TranscriptDocument, 'experiment_id' | 'metadata' | 'example'> & {
     task: Pick<TranscriptDocument['task'], 'model' | 'repetition_index'>;
   }
 ): string =>
-  composeDocumentId([
+  hashDocumentId([
     document.experiment_id,
     document.metadata?.suite_id ?? DEFAULT_SUITE_ID,
     document.task.model.id,

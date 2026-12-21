@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import { createHash } from 'node:crypto';
+
 // `@kbn/data-streams` rejects any `_id` containing this separator.
 const RESERVED_ID_SEPARATOR = '::';
 
@@ -21,3 +23,10 @@ const toIdPart = (part: string | number): string => {
 /** Joins the parts of a deterministic document id, escaping any the data stream would reject. */
 export const composeDocumentId = (parts: ReadonlyArray<string | number>): string =>
   parts.map(toIdPart).join('-');
+
+/**
+ * A fixed-length document id from its parts. Unlike `composeDocumentId`, parts containing any
+ * separator can't collide, and long parts can't push the id past the 512-byte limit.
+ */
+export const hashDocumentId = (parts: ReadonlyArray<string | number>): string =>
+  createHash('sha256').update(JSON.stringify(parts), 'utf8').digest('hex');
