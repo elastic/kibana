@@ -129,14 +129,14 @@ describe('ServiceAccountsTable', () => {
     const columnHeaders = () =>
       screen.getAllByRole('columnheader').map((header) => header.textContent);
 
-    it('shows a Full name column before Name on Elasticsearch', () => {
+    it('shows a Name column before an ID column on Elasticsearch', () => {
       renderTable({ serviceAccounts: [named, unnamed] });
 
       expect(columnHeaders().slice(0, 2)).toEqual([
-        expect.stringContaining('Full name'),
         expect.stringContaining('Name'),
+        expect.stringContaining('ID'),
       ]);
-      expect(columnHeaders().filter((header) => header?.startsWith('Name'))).toHaveLength(1);
+      expect(screen.queryByRole('columnheader', { name: /Full name/ })).not.toBeInTheDocument();
     });
 
     it('shows the full name, or a dash when the account has none, and keeps the name', () => {
@@ -155,7 +155,7 @@ describe('ServiceAccountsTable', () => {
       renderTable({
         serviceAccounts: [named, { ...unnamed, fullName: 'Zulu Responder' }],
       });
-      const sortButton = within(screen.getByRole('columnheader', { name: /Full name/ })).getByRole(
+      const sortButton = within(screen.getByRole('columnheader', { name: /Name/ })).getByRole(
         'button'
       );
       const ascending = ['nightshift-relay', 'incident-responder'];
@@ -183,10 +183,10 @@ describe('ServiceAccountsTable', () => {
       expect(screen.queryByText('incident-responder')).not.toBeInTheDocument();
     });
 
-    it('has one Name column and no Full name column on serverless', () => {
+    it('has one Name column and no ID column on serverless', () => {
       renderTable({ isServerless: true, serviceAccounts: [named, unnamed] });
 
-      expect(screen.queryByRole('columnheader', { name: /Full name/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole('columnheader', { name: /^ID/ })).not.toBeInTheDocument();
       expect(columnHeaders().filter((header) => header?.startsWith('Name'))).toHaveLength(1);
     });
 

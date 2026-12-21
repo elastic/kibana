@@ -231,7 +231,7 @@ export const ServiceAccountsTable = ({
               field: 'fullName',
               name: i18n.translate(
                 'xpack.security.management.serviceAccounts.table.fullNameColumn',
-                { defaultMessage: 'Full name' }
+                { defaultMessage: 'Name' }
               ),
               sortable: true,
               render: (fullName?: string) => fullName || unavailableValue(),
@@ -239,9 +239,13 @@ export const ServiceAccountsTable = ({
           ]),
       {
         field: nameField,
-        name: i18n.translate('xpack.security.management.serviceAccounts.table.nameColumn', {
-          defaultMessage: 'Name',
-        }),
+        name: isServerless
+          ? i18n.translate('xpack.security.management.serviceAccounts.table.nameColumn', {
+              defaultMessage: 'Name',
+            })
+          : i18n.translate('xpack.security.management.serviceAccounts.table.idColumn', {
+              defaultMessage: 'ID',
+            }),
         sortable: true,
         render: (_name: string | undefined, serviceAccount: ServiceAccountTableItem) => {
           const label = isServerless

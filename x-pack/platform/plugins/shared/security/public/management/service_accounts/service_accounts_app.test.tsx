@@ -176,7 +176,7 @@ describe('ServiceAccountsApp', () => {
     expect(screen.queryByTestId('createServiceAccountFlyout')).not.toBeInTheDocument();
   });
 
-  it('requires a valid name and at least one selected role', async () => {
+  it('requires a valid ID and at least one selected role', async () => {
     const { create } = await renderApp();
     await waitFor(() => expect(getRoleComboBox()).toBeEnabled());
     fireEvent.change(screen.getByTestId('serviceAccountNameInput'), {
@@ -185,22 +185,22 @@ describe('ServiceAccountsApp', () => {
     expect(screen.getByTestId('createServiceAccountSubmit')).toBeDisabled();
     fireEvent.submit(screen.getByRole('form', { name: 'Create account' }));
 
-    expect(screen.getByText(/Enter a name of up to/)).toBeVisible();
+    expect(screen.getByText(/Enter an ID of up to/)).toBeVisible();
     expect(screen.getByText('Select at least one role.')).toBeVisible();
     expect(getRoleComboBox()).toHaveAccessibleName('Set privileges');
     expect(getRoleComboBox()).toHaveAttribute('aria-invalid', 'true');
     expect(create).not.toHaveBeenCalled();
   });
 
-  it('flags an invalid name once the field is touched, before submitting', async () => {
+  it('flags an invalid ID once the field is touched, before submitting', async () => {
     await renderApp();
     const nameInput = await screen.findByTestId('serviceAccountNameInput');
     fireEvent.change(nameInput, { target: { value: '../invalid' } });
-    expect(screen.queryByText(/Enter a name of up to/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Enter an ID of up to/)).not.toBeInTheDocument();
 
     fireEvent.blur(nameInput);
 
-    expect(screen.getByText(/Enter a name of up to/)).toBeVisible();
+    expect(screen.getByText(/Enter an ID of up to/)).toBeVisible();
   });
 
   it('shows custom and built-in roles without preselecting any role', async () => {

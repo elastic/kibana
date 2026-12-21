@@ -163,14 +163,15 @@ describe('CreateServiceAccountFlyout full name', () => {
   const typeName = (value: string) => type('serviceAccountNameInput', value);
 
   describe('on Elasticsearch', () => {
-    it('shows the full name before the name', async () => {
+    it('shows the Name field before the ID field', async () => {
       await renderForm();
 
       const fullName = screen.getByTestId('serviceAccountFullNameInput');
       const name = screen.getByTestId('serviceAccountNameInput');
       expect(fullName.compareDocumentPosition(name)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-      expect(screen.getByLabelText('Full name')).toBe(fullName);
-      expect(screen.getByLabelText('Name')).toBe(name);
+      expect(screen.getByLabelText('Name')).toBe(fullName);
+      expect(screen.getByLabelText('ID')).toBe(name);
+      expect(screen.queryByLabelText('Full name')).not.toBeInTheDocument();
     });
 
     it('fills the name from the full name until the name is edited', async () => {
@@ -222,18 +223,18 @@ describe('CreateServiceAccountFlyout full name', () => {
 
       expect(screen.getByTestId('createServiceAccountSubmit')).toBeDisabled();
       fireEvent.submit(screen.getByRole('form', { name: 'Create account' }));
-      expect(screen.getByText('Enter a full name of up to 100 characters.')).toBeVisible();
+      expect(screen.getByText('Enter a name of up to 100 characters.')).toBeVisible();
       expect(create).not.toHaveBeenCalled();
     });
 
     it('flags a blank full name once the field is touched, before submitting', async () => {
       await renderForm();
       const fullName = screen.getByTestId('serviceAccountFullNameInput');
-      expect(screen.queryByText(/Enter a full name of up to/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/Enter a name of up to/)).not.toBeInTheDocument();
 
       fireEvent.blur(fullName);
 
-      expect(screen.getByText('Enter a full name of up to 100 characters.')).toBeVisible();
+      expect(screen.getByText('Enter a name of up to 100 characters.')).toBeVisible();
     });
 
     it('creates the account with the trimmed full name and the name', async () => {
@@ -258,6 +259,7 @@ describe('CreateServiceAccountFlyout full name', () => {
 
       expect(screen.getByLabelText('Name')).toBe(screen.getByTestId('serviceAccountFullNameInput'));
       expect(screen.queryByTestId('serviceAccountNameInput')).not.toBeInTheDocument();
+      expect(screen.queryByLabelText('ID')).not.toBeInTheDocument();
       expect(screen.queryByLabelText('Full name')).not.toBeInTheDocument();
     });
 

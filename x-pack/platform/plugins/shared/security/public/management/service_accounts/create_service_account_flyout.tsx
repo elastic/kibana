@@ -137,7 +137,7 @@ export const CreateServiceAccountFlyout = ({
         defaultMessage: 'Name',
       })
     : i18n.translate('xpack.security.management.serviceAccounts.create.fullNameLabel', {
-        defaultMessage: 'Full name',
+        defaultMessage: 'Name',
       });
   const fullNameError = isServerless
     ? i18n.translate(
@@ -148,7 +148,7 @@ export const CreateServiceAccountFlyout = ({
         }
       )
     : i18n.translate('xpack.security.management.serviceAccounts.create.fullNameErrorMessage', {
-        defaultMessage: 'Enter a full name of up to {maxLength} characters.',
+        defaultMessage: 'Enter a name of up to {maxLength} characters.',
         values: { maxLength: SERVICE_ACCOUNT_FULL_NAME_MAX_LENGTH },
       });
 
@@ -274,15 +274,15 @@ export const CreateServiceAccountFlyout = ({
             <EuiFormRow
               id={nameId}
               fullWidth
-              label={i18n.translate('xpack.security.management.serviceAccounts.create.nameLabel', {
-                defaultMessage: 'Name',
+              label={i18n.translate('xpack.security.management.serviceAccounts.create.idLabel', {
+                defaultMessage: 'ID',
               })}
               isInvalid={(hasSubmitted || nameTouched) && isNameInvalid}
               error={i18n.translate(
                 'xpack.security.management.serviceAccounts.create.nameErrorMessage',
                 {
                   defaultMessage:
-                    'Enter a name of up to {maxLength} characters, starting with a letter or digit and containing only letters, digits, hyphens, or underscores.',
+                    'Enter an ID of up to {maxLength} characters, starting with a letter or digit and containing only letters, digits, hyphens, or underscores.',
                   values: { maxLength: SERVICE_ACCOUNT_NAME_MAX_LENGTH },
                 }
               )}
