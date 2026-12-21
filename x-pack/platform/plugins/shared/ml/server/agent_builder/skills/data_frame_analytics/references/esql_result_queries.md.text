@@ -110,6 +110,6 @@ FROM <dest_index>
 | LIMIT 50
 ```
 
-Use `ml.dfa_evaluate` for R-squared, MSE, MSLE, and Huber. Do not recompute those from this row sample.
+Use `ml.dfa_evaluate` for R-squared, MSE, and Huber. Do not recompute those from this row sample.
 
 Total feature importance is not an ES|QL aggregate. Call `ml.dfa_get_job` with `include_model_metadata: true` and copy `chart_attachment.render`. Do not build another feature importance chart from the numbers or from a row sample.

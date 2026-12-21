@@ -19,7 +19,7 @@ A perfect test matrix is a warning. The model is usually reading a field that re
 
 AUC ROC is one-versus-rest, from 0 to 1. Closer to 1 is better. It requires `num_top_classes` of `-1` or at least the class count, and `class_name` on evaluate.
 
-Regression: use `ml.dfa_evaluate` for R-squared, MSE, MSLE, and Huber. R-squared of 1 is a perfect fit. 0 means predicting the training mean. ES|QL is for residual rows, not for recomputing R-squared.
+Regression: use `ml.dfa_evaluate` for R-squared, MSE, and Huber. R-squared of 1 is a perfect fit. 0 means predicting the training mean. ES|QL is for residual rows, not for recomputing R-squared.
 
 ## Feature importance
 
