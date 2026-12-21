@@ -293,6 +293,19 @@ apiTest.describe(
               )
               .toBe(3);
 
+            // The list scores sessions only once the run that wrote them has saved its checkpoint.
+            const newestEventMs = eventsStartMs + 4 * MINUTE_MS;
+            await expect
+              .poll(
+                async () => {
+                  await runSessionsTask(kbnClient);
+                  const { summarizedUntil } = await getStatus(apiClient, adminHeaders);
+                  return summarizedUntil !== null && Date.parse(summarizedUntil) > newestEventMs;
+                },
+                { timeout: SUMMARIZE_TIMEOUT_MS, intervals: [POLL_MS] }
+              )
+              .toBe(true);
+
             const status = await getStatus(apiClient, adminHeaders);
             expect(status).toMatchObject({ installed: true, autoEnable: false });
           }
