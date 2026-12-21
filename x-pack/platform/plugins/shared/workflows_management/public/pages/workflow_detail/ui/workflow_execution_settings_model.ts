@@ -14,6 +14,7 @@ import { detectIndent } from '@kbn/workflows-yaml';
 export interface ExecutionSettingsDraft {
   readonly timeout: string;
   readonly maxStepSize: string;
+  readonly timezone: string;
   readonly concurrencyKey: string;
   readonly concurrencyStrategy: CollisionStrategy | '';
   readonly concurrencyMax: string;
@@ -27,12 +28,14 @@ export type ExecutionSettingsField = keyof ExecutionSettingsDraft;
 export interface ExecutionSettingsPatch {
   readonly timeout?: string | null;
   readonly 'max-step-size'?: string | null;
+  readonly timezone?: string | null;
   readonly concurrency?: Readonly<Record<string, unknown>> | null;
 }
 
 export const EMPTY_EXECUTION_SETTINGS: ExecutionSettingsDraft = {
   timeout: '',
   maxStepSize: '',
+  timezone: '',
   concurrencyKey: '',
   concurrencyStrategy: '',
   concurrencyMax: '',
@@ -59,6 +62,7 @@ export const readExecutionSettings = (settings: unknown): ExecutionSettingsDraft
   return {
     timeout: asText(record.timeout),
     maxStepSize: asText(record['max-step-size']),
+    timezone: asText(record.timezone),
     concurrencyKey: asText(concurrency.key),
     concurrencyStrategy: strategy.success ? strategy.data : '',
     concurrencyMax: asText(concurrency.max),
@@ -99,6 +103,7 @@ export const executionSettingsPatch = (draft: ExecutionSettingsDraft): Execution
   const patch: { -readonly [K in keyof ExecutionSettingsPatch]: ExecutionSettingsPatch[K] } = {};
   if (!invalid.has('timeout')) patch.timeout = draft.timeout.trim() || null;
   if (!invalid.has('maxStepSize')) patch['max-step-size'] = draft.maxStepSize.trim() || null;
+  patch.timezone = draft.timezone || null;
 
   // The queue fields are only in the form for the `queue` strategy: they hold nothing against another.
   const concurrencyFields: readonly ExecutionSettingsField[] =
@@ -122,7 +127,7 @@ export const executionSettingsPatch = (draft: ExecutionSettingsDraft): Execution
 
 /**
  * Writes the patch into the `settings` of the YAML document. The settings the form does not edit
- * (`run_as`, `timezone`, `on-failure`, `liquid`) stay, and `settings` goes away once nothing is left in it.
+ * (`run_as`, `on-failure`, `liquid`) stay, and `settings` goes away once nothing is left in it.
  */
 export const writeExecutionSettings = (
   yamlString: string,
@@ -146,6 +151,24 @@ export const writeExecutionSettings = (
     }
     const settings = doc.get('settings', true);
     if (isMap(settings) && settings.items.length === 0) doc.delete('settings');
+    return doc.toString({ indent: detectIndent(yamlString), lineWidth: 0 });
+  } catch {
+    return yamlString;
+  }
+};
+
+/** Writes the top-level `run-name` of the YAML document; an empty text removes the key. */
+export const writeRunName = (yamlString: string, runName: string): string => {
+  try {
+    const doc = parseDocument(yamlString);
+    const text = runName.trim();
+    if (text) {
+      doc.set('run-name', text);
+    } else if (doc.has('run-name')) {
+      doc.delete('run-name');
+    } else {
+      return yamlString;
+    }
     return doc.toString({ indent: detectIndent(yamlString), lineWidth: 0 });
   } catch {
     return yamlString;

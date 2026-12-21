@@ -38,6 +38,7 @@ export type PatternAnalysisSharedComponent = FC<PatternAnalysisProps>;
 export interface PatternAnalysisProps {
   dataViewId: string;
   timeRange: TimeRange;
+  searchSessionId?: string;
   fieldName: string | undefined;
   minimumTimeRangeOption: MinimumTimeRangeOption;
   randomSamplerMode: RandomSamplerOption;
@@ -72,6 +73,7 @@ const PatternAnalysisWrapper: FC<PatternAnalysisPropsWithDeps> = ({
   // Component props
   dataViewId,
   timeRange,
+  searchSessionId,
   fieldName,
   minimumTimeRangeOption,
   randomSamplerMode,
@@ -121,9 +123,10 @@ const PatternAnalysisWrapper: FC<PatternAnalysisPropsWithDeps> = ({
   const aiopsAppContextValue = useMemo<AiopsAppContextValue>(() => {
     return {
       embeddingOrigin: embeddingOrigin ?? AIOPS_EMBEDDABLE_ORIGIN.DEFAULT,
+      searchSessionId,
       ...deps,
     };
-  }, [deps, embeddingOrigin]);
+  }, [deps, embeddingOrigin, searchSessionId]);
 
   const [manualReload$] = useState<BehaviorSubject<number>>(
     new BehaviorSubject<number>(lastReloadRequestTime ?? Date.now())

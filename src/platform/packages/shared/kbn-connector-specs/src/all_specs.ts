@@ -130,6 +130,7 @@ export * from './specs/microsoft_graph/microsoft_graph';
 export * from './specs/cato/cato';
 export * from './specs/tenable_vm/tenable_vm';
 export * from './specs/netskope/netskope';
+export * from './specs/mimecast/mimecast';
 export * from './specs/supabase/supabase';
 export * from './specs/cortex_xdr/cortex_xdr';
 export * from './specs/cisco_secure_access/cisco_secure_access';

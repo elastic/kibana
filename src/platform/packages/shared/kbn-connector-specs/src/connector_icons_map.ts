@@ -653,6 +653,10 @@ export const ConnectorIconsMap: Map<
     lazy(() => import(/* webpackChunkName: "connectorIconnetskope" */ './specs/netskope/icon')),
   ],
   [
+    '.mimecast',
+    lazy(() => import(/* webpackChunkName: "connectorIconMimecast" */ './specs/mimecast/icon')),
+  ],
+  [
     '.supabase',
     lazy(() => import(/* webpackChunkName: "connectorIconSupabase" */ './specs/supabase/icon')),
   ],

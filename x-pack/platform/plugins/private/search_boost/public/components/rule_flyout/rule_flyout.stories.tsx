@@ -8,6 +8,7 @@
 import React from 'react';
 import type { Meta, StoryObj } from '@storybook/react';
 import { action } from '@storybook/addon-actions';
+import { LABELED_PROFILE_NAME } from '../../../common/profiles';
 
 import type {
   BoostProfile,
@@ -23,7 +24,7 @@ const GIB = 1024 ** 3;
 
 const PROFILES: readonly BoostProfile[] = [
   {
-    name: 'default_indices',
+    name: LABELED_PROFILE_NAME.defaultIndices,
     is_builtin: true,
     type: 'indices',
     min_boost: 1,
@@ -53,7 +54,7 @@ const PROFILES: readonly BoostProfile[] = [
     pinned: false,
   },
   {
-    name: 'default_data_streams_7d',
+    name: LABELED_PROFILE_NAME.defaultDataStreams7d,
     is_builtin: true,
     type: 'data_streams',
     recent: { min_boost: 1, max_boost: 1, max_age: '1d' },

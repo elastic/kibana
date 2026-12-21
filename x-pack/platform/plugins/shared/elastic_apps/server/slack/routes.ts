@@ -119,7 +119,7 @@ export const createSlackRoutes = ({
       access: 'internal',
       summary: 'Disconnect the Elastic Slack App',
       description:
-        'Invalidates the managed API key, asks the Relay to unbind the workspace, and clears the stored connection state. Also rejects a workspace that is awaiting confirmation. With `tenantKey`, returns 409 if a different workspace is stored.',
+        'Cancels an install or disconnects the workspace. With `cancelPendingInstall`, refuses to disconnect a confirmed workspace. With `tenantKey`, returns 409 if a different workspace is stored.',
     },
     security: {
       authz: {
@@ -128,12 +128,17 @@ export const createSlackRoutes = ({
     },
     params: lazySchema(() =>
       z.object({
-        body: z.object({ tenantKey: z.string().min(1).max(64).optional() }).nullish(),
+        body: z
+          .object({
+            tenantKey: z.string().min(1).max(64).optional(),
+            cancelPendingInstall: z.boolean().optional(),
+          })
+          .nullish(),
       })
     ),
     handler: async ({ params, request, server }): Promise<SlackAppDisconnectResponse> => {
       try {
-        return await new SlackAppService(server).disconnect(request, params?.body?.tenantKey);
+        return await new SlackAppService(server).disconnect(request, params?.body ?? {});
       } catch (error) {
         if (error instanceof RelayRequestError) throwRelayError(error);
         throw error;
