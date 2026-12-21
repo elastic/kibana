@@ -1373,6 +1373,59 @@ describe('SessionDetailPage', () => {
       expect(requestFilter).toHaveAttribute('aria-pressed', 'true');
     });
 
+    it('leaves the filters the user sets after a click alone', async () => {
+      mockDetail.mockResolvedValue(
+        detail({
+          requests: [
+            request('https://shop.example.com/app.js', 31_000, 1),
+            failedCall('pay', 33_000, 500),
+          ],
+        })
+      );
+      renderPage();
+
+      const [, cart] = await findVisits();
+      fireEvent.click(within(cart).getByTestId('digitalExperienceVisitFailed'));
+      expectOnlyHighlighted(cart, '/api/pay');
+
+      // The issue was in view, so the badge has nothing to reveal: hiding requests is the user's.
+      const requestFilter = screen.getByTestId('digitalExperienceActivityFilter-request');
+      fireEvent.click(requestFilter);
+      await waitFor(() =>
+        expect(screen.queryAllByTestId('digitalExperienceActivityRequest')).toHaveLength(0)
+      );
+      expect(requestFilter).toHaveAttribute('aria-pressed', 'false');
+    });
+
+    it('clears the filters again for a click after the page was closed and opened', async () => {
+      mockDetail.mockResolvedValue(
+        detail({
+          requests: [
+            request('https://shop.example.com/app.js', 31_000, 1),
+            failedCall('pay', 33_000, 500),
+          ],
+        })
+      );
+      renderPage();
+
+      const [, cart] = await findVisits();
+      const requestFilter = screen.getByTestId('digitalExperienceActivityFilter-request');
+      fireEvent.click(requestFilter);
+      fireEvent.click(within(cart).getByTestId('digitalExperienceVisitFailed'));
+      await waitFor(() => expectOnlyHighlighted(cart, '/api/pay'));
+      expect(requestFilter).toHaveAttribute('aria-pressed', 'true');
+
+      // Close the page, hide requests again, and click the badge of the closed page.
+      const toggle = within(cart).getByTestId('digitalExperienceVisitToggle');
+      fireEvent.click(toggle);
+      fireEvent.click(requestFilter);
+      expect(requestFilter).toHaveAttribute('aria-pressed', 'false');
+      fireEvent.click(within(cart).getByTestId('digitalExperienceVisitFailed'));
+
+      await waitFor(() => expectOnlyHighlighted(cart, '/api/pay'));
+      expect(requestFilter).toHaveAttribute('aria-pressed', 'true');
+    });
+
     it('scrolls to the failed request of a run of repeated ones, not to the head of the run', async () => {
       const scrolled: Array<string | undefined> = [];
       window.HTMLElement.prototype.scrollIntoView = jest.fn(

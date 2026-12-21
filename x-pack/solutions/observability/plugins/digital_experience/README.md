@@ -426,7 +426,8 @@ on serverless and stateful.
   `mobileHostTracesQuery`) counts the traces of the same requests, with every page filter and the
   KQL query, once per host, and how many have a backend span, as the browser's panel does
   (`countHostCoverage`). The traces come in one ES|QL query, which has no cursor to page with: up to
-  `MOBILE_HOST_TRACES_ROWS` (10,000) trace and host pairs in the order of the trace id, the same
+  `MOBILE_HOST_TRACES_ROWS` (9,999: one under ES|QL's cap of 10,000 rows, so that the row after
+  them says there are more) trace and host pairs in the order of the trace id, the same
   traces on every read, and the panel says when there are more. Each cluster's traces are looked
   for in its own backend indices, leaving the app's own spans out of the count. The share is per
   trace: a trace with a backend span counts for every host it called. An app sends the trace context

@@ -273,10 +273,11 @@ const VisitCard = memo(function VisitCard({
     if (!focus || !loaded || !activity || revealedFocusId.current === focus.id) {
       return;
     }
+    // Looked at once, for the click that asked: the filters the user sets after it are theirs.
+    revealedFocusId.current = focus.id;
     if (findIssueTargets(activity.rows, focus.kind).length > 0) {
       return;
     }
-    revealedFocusId.current = focus.id;
     const everything = buildVisitActivity(
       visit,
       loaded.events,
@@ -291,6 +292,8 @@ const VisitCard = memo(function VisitCard({
   useEffect(() => {
     if (!isOpen) {
       setFocus(undefined);
+      // The next click numbers from 1 again.
+      revealedFocusId.current = undefined;
     }
   }, [isOpen]);
   // A card that is open and has nothing loaded asks for it, as it is drawn: a windowed journey

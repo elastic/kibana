@@ -158,15 +158,21 @@ export const countHostCoverage = async ({
         break;
       }
 
-      const isChecked = Boolean(backendIndices) && checkedPages < MAX_BACKEND_CHECKED_PAGES;
+      // Each cluster's traces are looked for in its own backend indices, and a cluster they leave
+      // out has none to look in: a page of such traces costs no search, so it costs no budget.
+      const bucketClusters = [...new Set(buckets.map((bucket) => bucket.cluster ?? ''))];
+      const indicesOf = (bucketCluster: string) =>
+        bucketCluster ? onCluster(backendIndices, bucketCluster) : backendIndices;
+      const isChecked =
+        bucketClusters.some((bucketCluster) => indicesOf(bucketCluster) !== '') &&
+        checkedPages < MAX_BACKEND_CHECKED_PAGES;
       if (isChecked) {
         checkedPages++;
       }
-      // Each cluster's traces are looked for in its own backend indices.
       const backends = new Map<string, BackendTracesResult | undefined>();
       if (isChecked) {
-        for (const bucketCluster of new Set(buckets.map((bucket) => bucket.cluster ?? ''))) {
-          const indices = bucketCluster ? onCluster(backendIndices, bucketCluster) : backendIndices;
+        for (const bucketCluster of bucketClusters) {
+          const indices = indicesOf(bucketCluster);
           const own = buckets.filter((bucket) => (bucket.cluster ?? '') === bucketCluster);
           backends.set(
             bucketCluster,

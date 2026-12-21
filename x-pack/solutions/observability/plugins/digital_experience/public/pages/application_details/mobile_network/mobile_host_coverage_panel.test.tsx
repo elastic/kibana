@@ -67,7 +67,7 @@ describe('MobileHostCoveragePanel', () => {
     renderPanel({ coverage: { ...COVERAGE, isTruncated: true } });
 
     expect(screen.getByTestId('digitalExperienceMobileHostCoverage')).toHaveTextContent(
-      'The counts are of the first 10,000 trace and host pairs'
+      'The counts are of the first 9,999 trace and host pairs'
     );
   });
 

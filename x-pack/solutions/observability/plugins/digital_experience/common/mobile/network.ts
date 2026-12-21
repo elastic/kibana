@@ -324,10 +324,11 @@ export const mobileEndpointsQuery = (
 };
 
 /**
- * The most trace and host pairs the coverage reads: one more is asked for, which tells whether
- * there are more. An ES|QL query has no cursor to page with, and its rows are capped.
+ * The most trace and host pairs the coverage reads. An ES|QL query has no cursor to page with, and
+ * returns 10,000 rows at most, whatever its `LIMIT`: one more than this is asked for, which stays
+ * under that cap and tells whether there are more.
  */
-export const MOBILE_HOST_TRACES_ROWS = 10_000;
+export const MOBILE_HOST_TRACES_ROWS = 9_999;
 
 /** One row of `mobileHostTracesQuery`: a trace, a host it called, and the time of its requests. */
 export interface MobileHostTraceRow {
