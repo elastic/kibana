@@ -107,6 +107,7 @@ export * from './specs/sophos_central/sophos_central';
 export { MicrosoftDefenderXdr } from './specs/microsoft_defender_xdr/microsoft_defender_xdr';
 export * from './specs/microsoft_defender_for_endpoint/microsoft_defender_for_endpoint';
 export * from './specs/redis/redis';
+export * from './specs/recorded_future/recorded_future';
 export * from './specs/sentinelone/sentinelone';
 export * from './specs/microsoft_sql_server/microsoft_sql_server';
 export { GoogleWorkspaceAdmin } from './specs/google_workspace_admin/google_workspace_admin';

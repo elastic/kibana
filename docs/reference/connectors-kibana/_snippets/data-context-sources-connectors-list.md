@@ -134,6 +134,7 @@
 - [Google Threat Intelligence](/reference/connectors-kibana/google-threat-intelligence-action-type.md): Search threat collections and IOC streams, enrich IP, domain, URL, and file indicators, and scan URLs.
 - [GreyNoise](/reference/connectors-kibana/greynoise-action-type.md): Detect and classify Internet scanning noise.
 - [MISP](/reference/connectors-kibana/misp-action-type.md): Search attributes and events, check indicators and warninglists, and write sightings, events, attributes, and tags back to MISP.
+- [Recorded Future](/reference/connectors-kibana/recorded-future-action-type.md): Enrich indicators, triage classic alerts and Playbook Alerts, manage watch and block lists, and search leaked credentials, detection rules, and analyst notes.
 - [Shodan](/reference/connectors-kibana/shodan-action-type.md): Perform Internet-wide asset discovery and vulnerability scanning.
 - [ThreatQ](/reference/connectors-kibana/threatq-action-type.md): Search and enrich intelligence, update indicators, link objects, and run operations.
 - [URLScan.io](/reference/connectors-kibana/urlscan-io-action-type.md): Search historical URL scans, detonate a URL in a sandboxed browser, and retrieve verdicts, screenshots, and page content.

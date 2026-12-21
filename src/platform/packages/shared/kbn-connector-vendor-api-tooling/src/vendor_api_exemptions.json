@@ -95,6 +95,11 @@
     "apiType": "database",
     "reason": "Talks to PostgreSQL through its driver's wire protocol, not an HTTP API"
   },
+  ".recorded_future": {
+    "category": "permanent",
+    "apiType": "no_public_spec",
+    "reason": "Recorded Future publishes one machine-readable spec, https://api.recordedfuture.com/v2/openapi (Connect API v2, OpenAPI 3.1.1), and it covers only the indicator lookups this connector calls (/v2/{type}/{id}). The Alert, Playbook Alert, List, Identity Intelligence, Detection Rule and Analyst Note APIs the other actions call have no standalone spec file: each is documented on its own docs.recordedfuture.com/reference page, and no spec was found in the vendor's GitHub organizations or at common openapi.json paths. Neither the v2 spec nor the docs pages state a licence that allows a snapshot to be committed, so no vendor_api snapshot is recorded; the connector is written against those pages and live calls."
+  },
   ".redis": {
     "category": "permanent",
     "apiType": "database",
