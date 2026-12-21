@@ -68,6 +68,84 @@ describe('serviceAccountsManagementApp', () => {
     unmount();
   });
 
+  describe.each([
+    {
+      buildFlavor: 'serverless' as const,
+      description: 'a UIAM account, which has a full name and no name',
+      account: { id: 'uiam-id', fullName: 'Release Bot' },
+      expectedName: 'Release Bot',
+    },
+    {
+      buildFlavor: 'traditional' as const,
+      description: 'an Elasticsearch account, which has both',
+      account: { id: 'kibana/release-bot', name: 'release-bot', fullName: 'Release Bot' },
+      expectedName: 'Release Bot',
+    },
+    {
+      buildFlavor: 'traditional' as const,
+      description: 'an Elasticsearch account without a full name',
+      account: { id: 'kibana/release-bot', name: 'release-bot' },
+      expectedName: 'release-bot',
+    },
+  ])('toasts for $description', ({ buildFlavor, account, expectedName }) => {
+    const mountApp = async () => {
+      const { getStartServices } = coreMock.createSetup();
+      const coreStartMock = coreMock.createStart();
+      getStartServices.mockResolvedValue([coreStartMock, {}, {}]);
+      let unmount: Unmount = noop;
+      await act(async () => {
+        unmount = await serviceAccountsManagementApp
+          .create({
+            buildFlavor,
+            roleManagementEnabled: true,
+            getStartServices,
+            serviceAccountsAPIClient,
+          })
+          .mount({
+            basePath: '/',
+            element,
+            setBreadcrumbs: jest.fn(),
+            history: scopedHistoryMock.create({ pathname: '/' }),
+            theme: coreStartMock.theme,
+            theme$: themeServiceMock.createTheme$(),
+          });
+      });
+      const props = jest.mocked(ServiceAccountsApp).mock.calls.at(-1)![0];
+      return { coreStartMock, props, unmount };
+    };
+
+    it('names the account in the toast that follows a create', async () => {
+      const { coreStartMock, props, unmount } = await mountApp();
+
+      props.onCreated({ ...account, roles: ['viewer'] });
+
+      expect(coreStartMock.notifications.toasts.addSuccess).toHaveBeenCalledWith(
+        `Created service account "${expectedName}"`
+      );
+      unmount();
+    });
+
+    it('names the account in the toasts that follow a delete', async () => {
+      const { coreStartMock, props, unmount } = await mountApp();
+      const { toasts } = coreStartMock.notifications;
+      const row = { ...account, roles: ['viewer'], enabled: true, assumable: true };
+
+      props.onDeleted(row, { status: 'deleted', warnings: [] });
+      props.onDeleted(row, { status: 'already_deleted' });
+      props.onDeleted(row, { status: 'deleted', warnings: ['A workload stayed bound.'] });
+
+      expect(toasts.addSuccess).toHaveBeenCalledWith(`Deleted service account "${expectedName}"`);
+      expect(toasts.addInfo).toHaveBeenCalledWith(
+        `Service account "${expectedName}" was already deleted`
+      );
+      expect(toasts.addWarning).toHaveBeenCalledWith({
+        title: `Deleted service account "${expectedName}" with warnings`,
+        text: 'A workload stayed bound.',
+      });
+      unmount();
+    });
+  });
+
   it.each([
     { roleManagementEnabled: true, canSave: true },
     { roleManagementEnabled: false, canSave: true },
