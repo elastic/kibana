@@ -1049,6 +1049,20 @@ export function getCoreUsageCollector(
             'How many times this API has been called without the `createNewCopiesEnabled` option.',
         },
       },
+      'apiCalls.savedObjectsResolveImportErrors.compatibilityModeEnabled.yes': {
+        type: 'long',
+        _meta: {
+          description:
+            'How many times this API has been called with the `compatibilityMode` option.',
+        },
+      },
+      'apiCalls.savedObjectsResolveImportErrors.compatibilityModeEnabled.no': {
+        type: 'long',
+        _meta: {
+          description:
+            'How many times this API has been called without the `compatibilityMode` option.',
+        },
+      },
       'apiCalls.savedObjectsExport.total': {
         type: 'long',
         _meta: { description: 'How many times this API has been called.' },
