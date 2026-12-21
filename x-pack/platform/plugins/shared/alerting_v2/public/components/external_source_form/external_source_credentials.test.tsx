@@ -76,6 +76,27 @@ describe('ExternalSourceCredentials', () => {
     expect(screen.queryByTestId('externalSourceTokenMissing')).not.toBeInTheDocument();
   });
 
+  it('labels and describes the webhook URL and ingest token fields', () => {
+    renderCredentials({ ingestToken: 'secret-token' });
+
+    const webhookUrl = screen.getByTestId('externalSourceWebhookUrl');
+    expect(screen.getByLabelText('Webhook URL')).toBe(webhookUrl);
+    expect(webhookUrl).toHaveAccessibleDescription('POST JSON to this URL.');
+
+    const ingestToken = screen.getByTestId('externalSourceIngestToken');
+    expect(screen.getByLabelText('Ingest token')).toBe(ingestToken);
+    expect(ingestToken).toHaveAccessibleDescription(
+      'Authenticate with Authorization: Bearer <token> or the token query parameter.'
+    );
+  });
+
+  it('offers a copy button for each field', () => {
+    renderCredentials({ ingestToken: 'secret-token' });
+
+    expect(screen.getByRole('button', { name: 'Copy webhook URL' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Copy ingest token' })).toBeInTheDocument();
+  });
+
   it('shows progress, and no missing-token warning, while the token is generated', () => {
     renderCredentials({ isGeneratingToken: true });
 

@@ -6,6 +6,7 @@
  */
 
 import {
+  EuiButtonIcon,
   EuiCopy,
   EuiFieldText,
   EuiFlexGroup,
@@ -17,6 +18,7 @@ import {
   EuiSpacer,
   EuiText,
   EuiTitle,
+  useGeneratedHtmlId,
 } from '@elastic/eui';
 import type { ExternalSourceType } from '@kbn/alerting-v2-schemas';
 import { ConnectorIconsMap } from '@kbn/connector-specs/icons';
@@ -43,31 +45,36 @@ const CopyableField = ({
   helpText,
   copyAriaLabel,
   'data-test-subj': dataTestSubj,
-}: CopyableFieldProps) => (
-  <EuiFormRow label={label} helpText={helpText} fullWidth>
-    <EuiCopy
-      textToCopy={value}
-      beforeMessage={copyAriaLabel}
-      tooltipProps={{ disableScreenReaderOutput: true, display: 'block' }}
-    >
-      {(copy) => (
-        <EuiFieldText
-          readOnly
-          fullWidth
-          value={value}
-          data-test-subj={dataTestSubj}
-          icon={{
-            type: 'copy',
-            side: 'right',
-            onClick: copy,
-            'aria-label': copyAriaLabel,
-            'data-test-subj': `${dataTestSubj}Copy`,
-          }}
-        />
-      )}
-    </EuiCopy>
-  </EuiFormRow>
-);
+}: CopyableFieldProps) => {
+  const fieldId = useGeneratedHtmlId({ prefix: dataTestSubj });
+
+  return (
+    <EuiFormRow id={fieldId} label={label} helpText={helpText} fullWidth>
+      <EuiFieldText
+        readOnly
+        fullWidth
+        value={value}
+        data-test-subj={dataTestSubj}
+        append={
+          <EuiCopy
+            textToCopy={value}
+            beforeMessage={copyAriaLabel}
+            tooltipProps={{ disableScreenReaderOutput: true }}
+          >
+            {(copy) => (
+              <EuiButtonIcon
+                iconType="copy"
+                onClick={copy}
+                aria-label={copyAriaLabel}
+                data-test-subj={`${dataTestSubj}Copy`}
+              />
+            )}
+          </EuiCopy>
+        }
+      />
+    </EuiFormRow>
+  );
+};
 
 const SourceTypeIcon = ({ type }: { type: ExternalSourceType }) => {
   const icon = ConnectorIconsMap.get(EXTERNAL_SOURCE_CONNECTOR_TYPE_IDS[type]);
