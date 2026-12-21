@@ -17,6 +17,7 @@ import type {
   MobileSessionsHistogramResponse,
 } from '../../../../common/mobile/sessions';
 import { MOBILE_FILTER_NAMES } from '../../../../common/mobile/mobile_filters';
+import type { ExperienceCounts } from '../../../../common/experience_score';
 import type { ApplicationsResponse } from '../../../../common/types/applications';
 import type {
   MobileAppStartsResponse,
@@ -1135,18 +1136,22 @@ apiTest.describe(
         expect(list.kpis.totalSessions).toBe(SUMMARIES_EXPECTED.sessions);
         expect(list.kpis.totalUsers).toBeGreaterThan(0);
 
-        // Every session has a rating, and the list counts them as the Overview does: with the
-        // background-only sessions in it, which the list hides by default, its counts are the
-        // Overview's.
-        const { good, tolerating, frustrated } = list.kpis.experienceCounts;
-        expect(good + tolerating + frustrated).toBe(list.kpis.totalSessions);
+        // Every session has a rating, whether the background-only sessions the list hides by
+        // default are in it or not. The counts are not compared with the Overview's here: it gives
+        // none for a range the summaries don't reach the start of yet, as these don't.
+        const countsOf = ({ good, tolerating, frustrated }: ExperienceCounts) =>
+          good + tolerating + frustrated;
+        expect(countsOf(list.kpis.experienceCounts)).toBe(list.kpis.totalSessions);
         const withBackgroundRes = await apiClient.get(
           mobileSessionsPath(SUMMARIES_APP, { ...range, includeBackground: 'true' }),
           requestOptions
         );
+        expect(withBackgroundRes).toHaveStatusCode(200);
         const withBackground = withBackgroundRes.body as MobileSessionListResponse;
-        const overview = await getKpis(apiClient, cookieHeader, range);
-        expect(withBackground.kpis.experienceCounts).toStrictEqual(overview.experienceCounts);
+        expect(countsOf(withBackground.kpis.experienceCounts)).toBe(
+          withBackground.kpis.totalSessions
+        );
+        expect(withBackground.kpis.totalSessions).toBeGreaterThanOrEqual(list.kpis.totalSessions);
 
         for (const experience of ['good', 'tolerating', 'frustrated'] as const) {
           const ratedRes = await apiClient.get(
@@ -1159,6 +1164,17 @@ apiTest.describe(
           expect(rated.sessions.every((session) => session.experience === experience)).toBe(true);
           // The counts of the ratings stay those of the scope while one is picked.
           expect(rated.kpis.experienceCounts).toStrictEqual(list.kpis.experienceCounts);
+
+          // The chart counts the sessions of the rating too, as the list does.
+          const ratedHistogramRes = await apiClient.get(
+            mobileSessionsHistogramPath(SUMMARIES_APP, { ...range, experience }),
+            requestOptions
+          );
+          expect(ratedHistogramRes).toHaveStatusCode(200);
+          const ratedHistogram = ratedHistogramRes.body as MobileSessionsHistogramResponse;
+          expect(ratedHistogram.buckets.reduce((sum, { sessions }) => sum + sessions, 0)).toBe(
+            rated.total
+          );
         }
 
         const crashedRes = await apiClient.get(
