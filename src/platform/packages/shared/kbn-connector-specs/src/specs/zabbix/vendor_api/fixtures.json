@@ -1,0 +1,116 @@
+{
+  "_test": {
+    "config": {
+      "baseUrl": "https://zabbix.example.com"
+    }
+  },
+  "acknowledgeProblem": {
+    "config": {
+      "baseUrl": "https://zabbix.example.com"
+    }
+  },
+  "addProblemMessage": {
+    "config": {
+      "baseUrl": "https://zabbix.example.com"
+    }
+  },
+  "changeProblemSeverity": {
+    "config": {
+      "baseUrl": "https://zabbix.example.com"
+    }
+  },
+  "closeProblem": {
+    "config": {
+      "baseUrl": "https://zabbix.example.com"
+    }
+  },
+  "createMaintenance": {
+    "config": {
+      "baseUrl": "https://zabbix.example.com"
+    },
+    "input": {
+      "name": "DB01 patching",
+      "hostIds": [
+        "10084"
+      ],
+      "activeSince": 1767225600,
+      "activeTill": 1767232800
+    }
+  },
+  "deleteMaintenance": {
+    "config": {
+      "baseUrl": "https://zabbix.example.com"
+    }
+  },
+  "disableHost": {
+    "config": {
+      "baseUrl": "https://zabbix.example.com"
+    }
+  },
+  "disableTrigger": {
+    "config": {
+      "baseUrl": "https://zabbix.example.com"
+    }
+  },
+  "enableHost": {
+    "config": {
+      "baseUrl": "https://zabbix.example.com"
+    }
+  },
+  "enableTrigger": {
+    "config": {
+      "baseUrl": "https://zabbix.example.com"
+    }
+  },
+  "getEvent": {
+    "config": {
+      "baseUrl": "https://zabbix.example.com"
+    }
+  },
+  "getHosts": {
+    "config": {
+      "baseUrl": "https://zabbix.example.com"
+    }
+  },
+  "getItemHistory": {
+    "config": {
+      "baseUrl": "https://zabbix.example.com"
+    }
+  },
+  "getMaintenances": {
+    "config": {
+      "baseUrl": "https://zabbix.example.com"
+    }
+  },
+  "getProblems": {
+    "config": {
+      "baseUrl": "https://zabbix.example.com"
+    }
+  },
+  "suppressProblem": {
+    "config": {
+      "baseUrl": "https://zabbix.example.com"
+    }
+  },
+  "unacknowledgeProblem": {
+    "config": {
+      "baseUrl": "https://zabbix.example.com"
+    }
+  },
+  "unsuppressProblem": {
+    "config": {
+      "baseUrl": "https://zabbix.example.com"
+    }
+  },
+  "updateMaintenance": {
+    "config": {
+      "baseUrl": "https://zabbix.example.com"
+    },
+    "input": {
+      "maintenanceId": "3",
+      "name": "Extended maintenance",
+      "activeSince": 1767225600,
+      "activeTill": 1767312000
+    }
+  }
+}

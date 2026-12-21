@@ -14,7 +14,7 @@ import { HOST_TYPE_FIXTURE } from '../../../__fixtures__/inventory_data';
 import { createFixtureEntityInventoryApiClient } from '../../../__fixtures__/inventory_client';
 import { buildScenarioListResponse } from '../../../__fixtures__/inventory_scenarios';
 import type {
-  AlertCounts,
+  CombinedAlertCounts,
   AlertCountsError,
   DetailsResponse,
   InventoryRow,
@@ -659,12 +659,12 @@ describe('EntityDataGrid', () => {
     });
 
     const alertCounts = (
-      byEntityId: AlertCounts['byEntityId'],
+      byEntityId: CombinedAlertCounts['byEntityId'],
       errors: AlertCountsError[] = []
-    ): AlertCounts => ({ byEntityId, inMaintenanceByEntityId: {}, query: null, errors });
+    ): CombinedAlertCounts => ({ byEntityId, inMaintenanceByEntityId: {}, errors });
 
     // gear has 10 alerts, cog 2, and sprocket none, so the server leaves it out.
-    const listWithCounts = (counts?: AlertCounts): ListResponse => ({
+    const listWithCounts = (counts?: CombinedAlertCounts): ListResponse => ({
       ...WIDGET_LIST,
       rows: [
         widgetRow('widget:sprocket', 'sprocket'),
@@ -844,7 +844,7 @@ describe('EntityDataGrid', () => {
 
     describe('default sort', () => {
       // cog and bolt tie on 2 alerts; the server returned cog first.
-      const tiedList = (counts?: AlertCounts): ListResponse => {
+      const tiedList = (counts?: CombinedAlertCounts): ListResponse => {
         const list = listWithCounts(counts);
         return { ...list, rows: [...list.rows, widgetRow('widget:bolt', 'bolt')] };
       };
