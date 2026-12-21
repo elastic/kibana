@@ -26,6 +26,7 @@ import {
 
 const CONFIRM_TITLE = 'Confirm rule coverage';
 const FOLLOW_UP_TITLE = 'Coverage check needs follow-up';
+const ENABLE_ACTION = 'system-alertzero-action-enable-rule';
 
 interface CoveredCase {
   title: string;
@@ -90,7 +91,7 @@ const CASES: readonly CoveredCase[] = [
     installedRule: { enabled: false },
     action: 'approve',
     expected: {
-      proposal: { status: 'succeeded' },
+      proposal: { actionWorkflowId: ENABLE_ACTION, status: 'succeeded' },
       outcome: { ruleEnabled: true },
       ruleEnabled: true,
       gap: 'processed',
@@ -103,7 +104,7 @@ const CASES: readonly CoveredCase[] = [
     installedRule: { enabled: false },
     action: 'dismiss',
     expected: {
-      proposal: {},
+      proposal: { actionWorkflowId: ENABLE_ACTION, decision: 'dismissed' },
       outcome: { ruleEnabled: false },
       ruleEnabled: false,
       gap: 'processed',
@@ -125,7 +126,7 @@ const CASES: readonly CoveredCase[] = [
     action: 'approve',
     beforeDecision: editCoveringRule,
     expected: {
-      proposal: { status: 'failed' },
+      proposal: { actionWorkflowId: ENABLE_ACTION, status: 'failed' },
       outcome: { ruleEnabled: false },
       ruleEnabled: false,
       gap: 'processed',
@@ -138,7 +139,11 @@ const CASES: readonly CoveredCase[] = [
     installedRule: { enabled: false },
     action: 'approve',
     beforeDecision: deleteCoveringRule,
-    expected: { proposal: { status: 'failed' }, outcome: { ruleEnabled: false }, gap: 'pending' },
+    expected: {
+      proposal: { actionWorkflowId: ENABLE_ACTION, status: 'failed' },
+      outcome: { ruleEnabled: false },
+      gap: 'pending',
+    },
   },
 ];
 
