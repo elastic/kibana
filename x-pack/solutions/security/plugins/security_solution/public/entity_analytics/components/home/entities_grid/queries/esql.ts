@@ -56,7 +56,6 @@ export const ESQL_MAX_RESULT_ROWS = 10_000;
 /** Longest ES|QL query Elasticsearch parses, in characters (`EsqlParser.MAX_LENGTH`). */
 export const ESQL_MAX_QUERY_LENGTH = 1_000_000;
 
-
 /** Resolved entities with aliases read apart must fit beside the page and its extra row in one result. */
 export const getMaxAliasGroups = (pageSize: number): number => ESQL_MAX_RESULT_ROWS - pageSize - 1;
 
