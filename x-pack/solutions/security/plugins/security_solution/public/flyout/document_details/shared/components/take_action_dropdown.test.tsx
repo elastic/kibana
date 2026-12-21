@@ -24,6 +24,7 @@ import { initialUserPrivilegesState as mockInitialUserPrivilegesState } from '..
 import { useUserPrivileges } from '../../../../common/components/user_privileges';
 import { getUserPrivilegesMockDefaultValue } from '../../../../common/components/user_privileges/__mocks__';
 import { useEndpointExceptionsCapability } from '../../../../exceptions/hooks/use_endpoint_exceptions_capability';
+import { useRule } from '../../../../detection_engine/rule_management/logic/use_rule';
 import { allCasesPermissions } from '../../../../cases_test_utils';
 import {
   ALERT_ASSIGNEES_CONTEXT_MENU_ITEM_TITLE,
@@ -35,6 +36,8 @@ jest.mock('../../../../common/components/endpoint/host_isolation');
 jest.mock('../../../../common/components/endpoint/responder');
 jest.mock('../../../../common/components/user_privileges');
 jest.mock('../../../../exceptions/hooks/use_endpoint_exceptions_capability');
+jest.mock('../../../../detection_engine/rule_management/logic/use_rule');
+const mockUseRule = useRule as jest.Mock;
 
 jest.mock('../../../../detections/components/user_info', () => ({
   useUserData: jest.fn().mockReturnValue([{ canUserCRUD: true, hasIndexWrite: true }]),
@@ -118,6 +121,7 @@ describe('take action dropdown', () => {
     });
 
     (useHttp as jest.Mock).mockReturnValue(mockStartServicesMock.http);
+    mockUseRule.mockReturnValue({ error: null });
   });
 
   afterEach(() => {
@@ -144,6 +148,21 @@ describe('take action dropdown', () => {
     expect(
       wrapper.find(`[data-test-subj="${FLYOUT_FOOTER_DROPDOWN_BUTTON_TEST_ID}"]`).first().text()
     ).toEqual('Take action');
+  });
+
+  test('should cap the popover panel height and let it scroll so no items are clipped on short viewports (e.g. 400% zoom)', () => {
+    const wrapper = mount(
+      <TestProviders>
+        <TakeActionDropdown {...defaultProps} />
+      </TestProviders>
+    );
+
+    // The menu is taller than a short viewport; without a bounded, scrollable panel the first
+    // items are positioned above the viewport top and cannot be reached (WCAG 1.4.10 Reflow).
+    expect(wrapper.find('EuiPopover').first().prop('panelStyle')).toEqual({
+      maxHeight: 'calc(100vh - 80px)',
+      overflowY: 'auto',
+    });
   });
 
   describe('should render take action items', () => {
@@ -249,6 +268,45 @@ describe('take action dropdown', () => {
         expect(
           wrapper.find('[data-test-subj="alert-assignees-context-menu-item"]').first().text()
         ).toEqual(ALERT_ASSIGNEES_CONTEXT_MENU_ITEM_TITLE);
+      });
+    });
+  });
+
+  describe('alert of a deleted rule', () => {
+    // The exception flyout of a deleted rule has no saved object id to add the exception to, so the
+    // rule lookup has to be keyed on the alert's rule id for "Add rule exception" to be disabled.
+    test('should look up the alert rule and disable "Add rule exception" when it was deleted (404)', async () => {
+      (useUserPrivileges as jest.Mock).mockReturnValue({
+        ...getUserPrivilegesMockDefaultValue(),
+        timelinePrivileges: { read: true },
+        rulesPrivileges: {
+          rules: { read: true, edit: true },
+          exceptions: { read: true, edit: true },
+        },
+      });
+      mockUseRule.mockReturnValue({
+        error: { message: 'not found', body: { message: 'not found', statusCode: 404 } },
+      });
+
+      const wrapper = mount(
+        <TestProviders>
+          <TakeActionDropdown {...defaultProps} />
+        </TestProviders>
+      );
+      wrapper
+        .find(`button[data-test-subj="${FLYOUT_FOOTER_DROPDOWN_BUTTON_TEST_ID}"]`)
+        .simulate('click');
+
+      await waitFor(() => {
+        wrapper.update();
+        expect(mockUseRule).toHaveBeenCalledWith(
+          'b69d086c-325a-4f46-b17b-fb6d227006ba',
+          false,
+          expect.anything()
+        );
+        expect(
+          wrapper.find('[data-test-subj="add-exception-menu-item"]').last().getDOMNode()
+        ).toBeDisabled();
       });
     });
   });

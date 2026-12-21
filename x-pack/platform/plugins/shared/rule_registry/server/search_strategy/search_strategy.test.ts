@@ -373,7 +373,38 @@ describe('ruleRegistrySearchStrategyProvider()', () => {
     expect((data.search.searchAsInternalUser.search as jest.Mock).mock.calls.length).toBe(1);
     expect(
       (data.search.searchAsInternalUser.search as jest.Mock).mock.calls[0][0].params.body.sort
-    ).toStrictEqual([{ test: { order: 'desc' } }]);
+    ).toStrictEqual([{ test: { order: 'desc', unmapped_type: 'keyword' } }]);
+  });
+
+  it('does not fail sorting on fields that are unmapped in the alerts index', async () => {
+    // A column can come from the data view without being mapped in the alerts index. ES rejects
+    // such a sort with "No mapping found for [field]" unless unmapped_type is set.
+    const request: RuleRegistrySearchRequest = {
+      ruleTypeIds: ['.es-query'],
+      sort: [
+        { 'user.added.column': { order: 'asc' } },
+        { 'explicit.type': { order: 'desc', missing: '_last' } },
+        { _score: { order: 'desc' } },
+        'plain_field',
+      ],
+    };
+    getAuthorizedRuleTypesMock.mockResolvedValue([]);
+    getAlertIndicesAliasMock.mockReturnValue(['o11y-logs']);
+
+    const strategy = ruleRegistrySearchStrategyProvider(data, alerting, logger, security, spaces);
+
+    await lastValueFrom(
+      strategy.search(request, {}, { request: {} } as unknown as SearchStrategyDependencies)
+    );
+
+    expect(
+      (data.search.searchAsInternalUser.search as jest.Mock).mock.calls[0][0].params.body.sort
+    ).toStrictEqual([
+      { 'user.added.column': { order: 'asc', unmapped_type: 'keyword' } },
+      { 'explicit.type': { order: 'desc', missing: '_last', unmapped_type: 'keyword' } },
+      { _score: { order: 'desc' } },
+      'plain_field',
+    ]);
   });
 
   it('passes the query ids if provided', async () => {

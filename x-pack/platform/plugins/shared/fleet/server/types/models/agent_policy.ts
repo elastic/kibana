@@ -54,8 +54,9 @@ function validateCPU(s: string) {
 }
 
 /**
- * `overrides` as accepted from requests (REST API and `xpack.fleet.agentPolicies` in kibana.yml):
- * rejects the denied keys, including dotted paths below them.
+ * `overrides` as accepted from REST API requests: rejects the denied keys, including dotted paths
+ * below them. Not used for `xpack.fleet.agentPolicies` in kibana.yml, where rejecting them would
+ * stop Kibana from starting after an upgrade.
  *
  * Not part of `AgentPolicyBaseSchema` on purpose: policies saved before this check may still hold
  * denied keys, and rejecting them there would break reading them. Stored denied keys are stripped
@@ -80,7 +81,7 @@ export const AgentPolicyOverridesRequestSchema = schema.maybe(
         },
         meta: {
           description:
-            'Override settings that are defined in the agent policy. Input, output permissions and OpenTelemetry collector settings (receivers, exporters, processors, connectors, extensions, service) cannot be overridden. The override option should be used only in unusual circumstances and not as a routine procedure.',
+            'Override settings that are defined in the agent policy. Input, output permissions and OpenTelemetry collector settings (receivers, exporters, processors, connectors, extensions, service) cannot be overridden. Including `outputs`, `fleet`, or `agent.download` overrides also requires the Fleet **Settings: All** privilege. The override option should be used only in unusual circumstances and not as a routine procedure.',
         },
       }
     )

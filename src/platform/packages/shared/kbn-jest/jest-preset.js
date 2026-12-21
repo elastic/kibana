@@ -77,6 +77,7 @@ module.exports = {
     '<rootDir>/src/platform/packages/shared/kbn-jest/src/setup/react_testing_library.js',
     '<rootDir>/src/platform/packages/shared/kbn-jest/src/setup/mocks.kbn_i18n_react.js',
     '<rootDir>/src/platform/packages/shared/kbn-jest/src/setup/mocks.vega.js',
+    '<rootDir>/src/platform/packages/shared/kbn-jest/src/setup/mocks.pdfmake.js',
     process.env.CI
       ? '<rootDir>/src/platform/packages/shared/kbn-jest/src/setup/disable_console_logs.js'
       : [],
@@ -86,6 +87,9 @@ module.exports = {
     escapeString: true,
     printBasicPrototype: true,
   },
+
+  // Formats test files with oxfmt when inline snapshots are written
+  prettierPath: '<rootDir>/src/platform/packages/shared/kbn-jest/src/oxfmt_prettier.js',
 
   // A list of paths to snapshot serializer modules Jest should use for snapshot testing
   snapshotSerializers: [
@@ -120,7 +124,7 @@ module.exports = {
   transformIgnorePatterns: [
     // ignore all node_modules except packages that require transforms for ESM syntax such as dynamic import()
     // since ESM modules are not natively supported in Jest yet (https://github.com/facebook/jest/issues/4842)
-    '[/\\\\]node_modules(?![\\/\\\\](@apidevtools/json-schema-ref-parser|byte-size|exit-hook|monaco-editor|monaco-yaml|monaco-languageserver-types|monaco-marker-data-provider|monaco-worker-manager|vscode-languageserver-types|d3-interpolate|d3-color|langchain|langsmith|@cfworker|gpt-tokenizer|flat|@langchain|eventsource-parser|fast-check|@fast-check/jest|@assemblyscript|quickselect|rbush|zod/v4|vega-interpreter|vega-util|vega-tooltip|@modelcontextprotocol|pkce-challenge|ansi-styles|uuid|copy-anything|is-what|@faker-js|query-string|decode-uri-component|split-on-first|filter-obj|cbor2|@cto.af/wtf8))[/\\\\].+\\.m?js$',
+    '[/\\\\]node_modules(?![\\/\\\\](@apidevtools/json-schema-ref-parser|byte-size|exit-hook|monaco-editor|monaco-yaml|monaco-languageserver-types|monaco-marker-data-provider|monaco-worker-manager|vscode-languageserver-types|d3-interpolate|d3-color|langchain|langsmith|@cfworker|gpt-tokenizer|flat|@langchain|eventsource-parser|fast-check|@fast-check/jest|@assemblyscript|quickselect|rbush|zod/v4|vega-interpreter|vega-util|vega-tooltip|@modelcontextprotocol|pkce-challenge|ansi-styles|uuid|copy-anything|is-what|@faker-js|query-string|decode-uri-component|split-on-first|filter-obj|cbor2|@cto.af/wtf8|mocha/))[/\\\\].+\\.m?js$',
     'packages/kbn-pm/dist/index.js',
     '[/\\\\]node_modules(?![\\/\\\\](langchain|langsmith|@langchain|zod/v4))/dist/[/\\\\].+\\.js$',
     '[/\\\\]node_modules(?![\\/\\\\](langchain|langsmith|@langchain|zod/v4))/dist/util/[/\\\\].+\\.js$',

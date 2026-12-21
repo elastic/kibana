@@ -91,3 +91,132 @@ describe('Processor: Common Fields For All Processors', () => {
     });
   });
 });
+
+describe('Processor: Common Fields with a script object condition', () => {
+  const ifScript = {
+    source: "ctx['_dataId'] == params.dataId",
+    lang: 'painless',
+    params: { dataId: 'data-abc-123' },
+  };
+  const storedScript = { id: 'my_stored_condition', params: { dataId: 'data-abc-123' } };
+  const UPDATED_TAG = 'updated_tag';
+
+  let onUpdate: jest.Mock;
+  let testBed: SetupResult;
+
+  beforeAll(() => {
+    jest.useFakeTimers({ legacyFakeTimers: true });
+  });
+
+  afterAll(() => {
+    jest.useRealTimers();
+  });
+
+  const renderAndOpenEditForm = async (condition: Record<string, unknown>) => {
+    const { httpSetup } = setupEnvironment();
+    await act(async () => {
+      testBed = await setup(httpSetup, {
+        value: {
+          processors: [{ [BYTES_TYPE]: { field: 'field_1', if: condition } }],
+        },
+        onFlyoutOpen: jest.fn(),
+        onUpdate,
+      });
+    });
+    const { component, find } = testBed;
+    component.update();
+
+    await act(async () => {
+      find('processors>0.manageItemButton').simulate('click');
+    });
+    component.update();
+  };
+
+  const getConditionEditorValue = () =>
+    testBed
+      .find('editProcessorForm')
+      .find('[data-test-subj="mockCodeEditor"]')
+      .prop('data-currentvalue');
+
+  const setCondition = async (value: string) => {
+    await act(async () => {
+      testBed.find('mockCodeEditor').simulate('change', { jsonContent: value });
+    });
+    testBed.component.update();
+  };
+
+  const setTag = () => {
+    testBed.form.setInputValue('tagField.input', UPDATED_TAG);
+  };
+
+  const submitAndGetBytesProcessor = async () => {
+    const { component, find } = testBed;
+    await act(async () => {
+      find('editProcessorForm.submitButton').simulate('click');
+      jest.advanceTimersByTime(0);
+    });
+    component.update();
+    return getProcessorValue(onUpdate, BYTES_TYPE)[0].bytes;
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    onUpdate = jest.fn();
+  });
+
+  test('renders the script source in the condition editor', async () => {
+    await renderAndOpenEditForm(ifScript);
+
+    expect(getConditionEditorValue()).toBe(ifScript.source);
+  });
+
+  test('preserves the script object when the condition is not edited', async () => {
+    await renderAndOpenEditForm(ifScript);
+
+    setTag();
+    const bytesProcessor = await submitAndGetBytesProcessor();
+
+    expect(bytesProcessor.tag).toBe(UPDATED_TAG);
+    expect(bytesProcessor.if).toEqual(ifScript);
+  });
+
+  test('updates only the script source when the condition is edited', async () => {
+    await renderAndOpenEditForm(ifScript);
+    const updatedSource = "ctx['_dataId'] != params.dataId";
+
+    await setCondition(updatedSource);
+    const bytesProcessor = await submitAndGetBytesProcessor();
+
+    expect(bytesProcessor.if).toEqual({ ...ifScript, source: updatedSource });
+  });
+
+  test('removes the condition when the editor is cleared', async () => {
+    await renderAndOpenEditForm(ifScript);
+
+    await setCondition('');
+    const bytesProcessor = await submitAndGetBytesProcessor();
+
+    expect(bytesProcessor.if).toBeUndefined();
+  });
+
+  test('preserves a stored script reference that has no source', async () => {
+    await renderAndOpenEditForm(storedScript);
+    expect(getConditionEditorValue()).toBe('');
+
+    setTag();
+    const bytesProcessor = await submitAndGetBytesProcessor();
+
+    expect(bytesProcessor.tag).toBe(UPDATED_TAG);
+    expect(bytesProcessor.if).toEqual(storedScript);
+  });
+
+  test('keeps the script params when a stored script reference is replaced by a source', async () => {
+    await renderAndOpenEditForm(storedScript);
+    const inlineSource = "ctx['_dataId'] == params.dataId";
+
+    await setCondition(inlineSource);
+    const bytesProcessor = await submitAndGetBytesProcessor();
+
+    expect(bytesProcessor.if).toEqual({ source: inlineSource, params: storedScript.params });
+  });
+});

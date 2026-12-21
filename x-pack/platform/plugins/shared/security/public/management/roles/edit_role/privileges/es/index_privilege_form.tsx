@@ -328,14 +328,7 @@ export class IndexPrivilegeForm extends Component<Props, State> {
                     }
                     fullWidth
                     className="indexPrivilegeForm__grantedFieldsRow"
-                    helpText={
-                      !isRoleReadOnly && grant.length === 0 ? (
-                        <FormattedMessage
-                          id="xpack.security.management.editRoles.indexPrivilegeForm.grantedFieldsFormRowHelpText"
-                          defaultMessage="If no fields are granted, then users assigned to this role will not be able to see any data for this index."
-                        />
-                      ) : undefined
-                    }
+                    helpText={this.getGrantedFieldsHelpText(grant)}
                   >
                     <EuiComboBox
                       data-test-subj={`fieldInput${this.props.formIndex}`}
@@ -540,15 +533,12 @@ export class IndexPrivilegeForm extends Component<Props, State> {
     // If turning on, then restore the saved field security if available
     const hasConfiguredFieldSecurity = this.isFieldSecurityConfigured(this.props.indexPrivilege);
 
-    const hasSavedFieldSecurity =
-      this.state.exceptedFields.length > 0 || this.state.grantedFields.length > 0;
-
     // If turning on, then request available fields
     if (willToggleOn) {
       this.loadFLSOptions(this.props.indexPrivilege.names);
     }
 
-    if (willToggleOn && !hasConfiguredFieldSecurity && hasSavedFieldSecurity) {
+    if (willToggleOn && !hasConfiguredFieldSecurity) {
       this.props.onChange({
         ...this.props.indexPrivilege,
         field_security: {
@@ -626,6 +616,33 @@ export class IndexPrivilegeForm extends Component<Props, State> {
     });
   };
 
+  private getGrantedFieldsHelpText = (grant: string[]) => {
+    if (this.props.isRoleReadOnly) {
+      return undefined;
+    }
+
+    if (grant.length === 0) {
+      return (
+        <FormattedMessage
+          id="xpack.security.management.editRoles.indexPrivilegeForm.grantedFieldsFormRowHelpText"
+          defaultMessage="If no fields are granted, then users assigned to this role will not be able to see any data for this index."
+        />
+      );
+    }
+
+    if (grant.length > 1 && grant.includes('*')) {
+      return (
+        <FormattedMessage
+          id="xpack.security.management.editRoles.indexPrivilegeForm.grantedFieldsWildcardHelpText"
+          defaultMessage="{wildcard} already grants access to all fields."
+          values={{ wildcard: <code>*</code> }}
+        />
+      );
+    }
+
+    return undefined;
+  };
+
   private onCreateGrantedField = (grant: string) => {
     if (
       !this.props.indexPrivilege.field_security ||
@@ -685,7 +702,7 @@ export class IndexPrivilegeForm extends Component<Props, State> {
   };
 
   private getFieldSecurity = (indexPrivilege: RoleIndexPrivilege | RoleRemoteIndexPrivilege) => {
-    const { grant = [], except = [] } = indexPrivilege.field_security || {};
+    const { grant = ['*'], except = [] } = indexPrivilege.field_security || {};
     return { grant, except };
   };
 
@@ -693,6 +710,6 @@ export class IndexPrivilegeForm extends Component<Props, State> {
     indexPrivilege: RoleIndexPrivilege | RoleRemoteIndexPrivilege
   ) => {
     const { grant, except } = this.getFieldSecurity(indexPrivilege);
-    return except.length > 0 || (grant.length > 0 && !_.isEqual(grant, ['*']));
+    return except.length > 0 || !_.isEqual(grant, ['*']);
   };
 }

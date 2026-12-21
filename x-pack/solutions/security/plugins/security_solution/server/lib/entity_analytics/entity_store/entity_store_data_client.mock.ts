@@ -10,12 +10,14 @@ import type { EntityStoreDataClient } from './entity_store_data_client';
 const createEntityStoreDataClientMock = () =>
   ({
     init: jest.fn(),
+    enable: jest.fn(),
+    getEntityStoreInitPrivileges: jest.fn(),
     start: jest.fn(),
     stop: jest.fn(),
     get: jest.fn(),
     list: jest.fn(),
     delete: jest.fn(),
     searchEntities: jest.fn(),
-  } as unknown as jest.Mocked<EntityStoreDataClient>);
+  }) as unknown as jest.Mocked<EntityStoreDataClient>;
 
 export const entityStoreDataClientMock = { create: createEntityStoreDataClientMock };

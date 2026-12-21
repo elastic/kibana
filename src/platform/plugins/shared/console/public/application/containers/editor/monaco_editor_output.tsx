@@ -38,6 +38,7 @@ import {
 } from './utils';
 import { useEditorReadContext, useRequestReadContext, useServicesContext } from '../../contexts';
 import { copyTextToClipboard } from '../../lib/copy_text_to_clipboard';
+import { EDITOR_LINE_HEIGHT_RATIO } from '../../../services';
 import { MonacoEditorOutputActionsProvider } from './monaco_editor_output_actions_provider';
 import { useResizeCheckerUtils } from './hooks';
 
@@ -201,6 +202,7 @@ export const MonacoEditorOutput: FunctionComponent = () => {
         options={{
           readOnly: true,
           fontSize: readOnlySettings.fontSize,
+          lineHeight: EDITOR_LINE_HEIGHT_RATIO,
           wordWrap: readOnlySettings.wrapMode === true ? 'on' : 'off',
           theme: CONSOLE_THEME_ID,
           automaticLayout: true,

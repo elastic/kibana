@@ -17,8 +17,27 @@ import { IContext } from '../context';
 const {
   META_FIELD_X_OAS_MAX_LENGTH,
   META_FIELD_X_OAS_MIN_LENGTH,
+  META_FIELD_X_OAS_PLANNED_MAX_LENGTH,
+  META_FIELD_X_OAS_PLANNED_MIN_LENGTH,
+  META_FIELD_X_OAS_MAX_PROPERTIES,
+  META_FIELD_X_OAS_MIN_PROPERTIES,
   META_FIELD_X_OAS_GET_ADDITIONAL_PROPERTIES,
+  X_KIBANA_PLANNED_MAX_LENGTH,
+  X_KIBANA_PLANNED_MIN_LENGTH,
 } = metaFields;
+
+// Reporting-mode strings enforce no length bound, so they publish the bounds they plan to
+// enforce as vendor extensions rather than as `minLength` / `maxLength`.
+const renameField = (
+  schema: OpenAPIV3.SchemaObject,
+  metaField: string,
+  extension: string
+): void => {
+  if (metaField in schema) {
+    (schema as Record<string, unknown>)[extension] = (schema as Record<string, unknown>)[metaField];
+    deleteField(schema, metaField);
+  }
+};
 
 export const processString = (schema: OpenAPIV3.SchemaObject): void => {
   if (META_FIELD_X_OAS_MIN_LENGTH in schema) {
@@ -29,6 +48,8 @@ export const processString = (schema: OpenAPIV3.SchemaObject): void => {
     schema.maxLength = schema[META_FIELD_X_OAS_MAX_LENGTH] as number;
     deleteField(schema, META_FIELD_X_OAS_MAX_LENGTH);
   }
+  renameField(schema, META_FIELD_X_OAS_PLANNED_MIN_LENGTH, X_KIBANA_PLANNED_MIN_LENGTH);
+  renameField(schema, META_FIELD_X_OAS_PLANNED_MAX_LENGTH, X_KIBANA_PLANNED_MAX_LENGTH);
 };
 
 export const processStream = (schema: OpenAPIV3.SchemaObject): void => {
@@ -46,14 +67,27 @@ const processAdditionalProperties = (ctx: IContext, schema: OpenAPIV3.SchemaObje
   }
 };
 
+const processPropertiesCount = (schema: OpenAPIV3.SchemaObject) => {
+  if (META_FIELD_X_OAS_MIN_PROPERTIES in schema) {
+    schema.minProperties = schema[META_FIELD_X_OAS_MIN_PROPERTIES] as number;
+    deleteField(schema, META_FIELD_X_OAS_MIN_PROPERTIES);
+  }
+  if (META_FIELD_X_OAS_MAX_PROPERTIES in schema) {
+    schema.maxProperties = schema[META_FIELD_X_OAS_MAX_PROPERTIES] as number;
+    deleteField(schema, META_FIELD_X_OAS_MAX_PROPERTIES);
+  }
+};
+
 export const processRecord = (ctx: IContext, schema: OpenAPIV3.SchemaObject): void => {
   schema.type = 'object';
   processAdditionalProperties(ctx, schema);
+  processPropertiesCount(schema);
 };
 
 export const processMap = (ctx: IContext, schema: OpenAPIV3.SchemaObject): void => {
   schema.type = 'object';
   processAdditionalProperties(ctx, schema);
+  processPropertiesCount(schema);
 };
 
 export const processAllTypes = (schema: OpenAPIV3.SchemaObject): void => {

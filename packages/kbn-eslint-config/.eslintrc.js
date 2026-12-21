@@ -31,7 +31,9 @@ const USES_ELASTIC_APM_AGENT = [
   /kbn-cli-dev-mode[\/\\]/,
   /kbn-docs-utils[\/\\]/,
   /src[\/\\]platform[\/\\]test[\/\\]/,
+  /src[\/\\]platform[\/\\]test_plugins[\/\\]/,
   /x-pack[\/\\]platform[\/\\]test[\/\\]/,
+  /x-pack[\/\\]platform[\/\\]test_plugins[\/\\]/,
 
   // Shared packages with APM tracing
   /kbn-langchain[\/\\]server[\/\\]tracers[\/\\]/,
@@ -70,7 +72,6 @@ module.exports = {
     '@kbn/eslint-plugin-i18n',
     '@kbn/eslint-plugin-css',
     'eslint-plugin-depend',
-    'prettier',
   ],
 
   parserOptions: {
@@ -92,13 +93,6 @@ module.exports = {
           'moment', // https://github.com/es-tooling/module-replacements/blob/main/docs/modules/momentjs.md
           'jquery', // https://github.com/es-tooling/module-replacements/blob/main/docs/modules/jquery.md
         ],
-      },
-    ],
-
-    'prettier/prettier': [
-      'error',
-      {
-        endOfLine: 'auto',
       },
     ],
 

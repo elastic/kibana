@@ -1,5 +1,5 @@
 {
-  "sha1": "8bc0e413682ddf18b58fa18e505affcbdc1a9824",
+  "sha1": "327c4e653280084130ad1e316467397449a49661",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -12,21 +12,21 @@
       "location": {
         "file": "x-pack/platform/plugins/private/discover_enhanced/test/scout/ui/parallel_tests/global.setup.ts",
         "line": 11,
-        "column": 16
+        "column": 1
       }
     },
     {
       "id": "06fc533cda37130-a089b9a7d2f8995",
       "title": "Discover app - errors should render invalid scripted field error",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic"
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/discover_enhanced/test/scout/ui/parallel_tests/error_handling.spec.ts",
-        "line": 31,
-        "column": 12
+        "line": 32,
+        "column": 3
       }
     },
     {
@@ -44,7 +44,7 @@
       "location": {
         "file": "x-pack/platform/plugins/private/discover_enhanced/test/scout/ui/parallel_tests/saved_searches.spec.ts",
         "line": 67,
-        "column": 14
+        "column": 5
       }
     },
     {
@@ -62,7 +62,7 @@
       "location": {
         "file": "x-pack/platform/plugins/private/discover_enhanced/test/scout/ui/parallel_tests/saved_searches.spec.ts",
         "line": 85,
-        "column": 14
+        "column": 5
       }
     },
     {
@@ -80,7 +80,7 @@
       "location": {
         "file": "x-pack/platform/plugins/private/discover_enhanced/test/scout/ui/parallel_tests/value_suggestions_non_time_based.spec.ts",
         "line": 39,
-        "column": 14
+        "column": 5
       }
     },
     {
@@ -106,7 +106,7 @@
       "location": {
         "file": "x-pack/platform/plugins/private/discover_enhanced/test/scout/ui/parallel_tests/value_suggestions_use_time_range_disabled.spec.ts",
         "line": 42,
-        "column": 14
+        "column": 5
       }
     },
     {
@@ -132,7 +132,7 @@
       "location": {
         "file": "x-pack/platform/plugins/private/discover_enhanced/test/scout/ui/parallel_tests/value_suggestions_use_time_range_disabled.spec.ts",
         "line": 55,
-        "column": 14
+        "column": 5
       }
     },
     {
@@ -158,7 +158,7 @@
       "location": {
         "file": "x-pack/platform/plugins/private/discover_enhanced/test/scout/ui/parallel_tests/value_suggestions.spec.ts",
         "line": 40,
-        "column": 14
+        "column": 5
       }
     },
     {
@@ -184,7 +184,7 @@
       "location": {
         "file": "x-pack/platform/plugins/private/discover_enhanced/test/scout/ui/parallel_tests/value_suggestions.spec.ts",
         "line": 46,
-        "column": 14
+        "column": 5
       }
     },
     {
@@ -210,7 +210,7 @@
       "location": {
         "file": "x-pack/platform/plugins/private/discover_enhanced/test/scout/ui/parallel_tests/value_suggestions.spec.ts",
         "line": 59,
-        "column": 14
+        "column": 5
       }
     }
   ]

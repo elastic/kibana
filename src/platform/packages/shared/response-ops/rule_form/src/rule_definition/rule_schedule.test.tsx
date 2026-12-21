@@ -76,7 +76,10 @@ describe('RuleSchedule', () => {
     });
     render(<RuleSchedule />);
 
-    await userEvent.selectOptions(screen.getByTestId('ruleScheduleUnitInput'), 'hours');
+    await userEvent.selectOptions(
+      screen.getByRole('combobox', { name: 'Check interval unit' }),
+      'hours'
+    );
     expect(mockOnChange).toHaveBeenCalledWith({
       type: 'setSchedule',
       payload: {

@@ -20,6 +20,7 @@ import type {
 import { SavedObjectsUtils } from '@kbn/core/server';
 
 import _ from 'lodash';
+import { ALL_SPACES_ID, DEFAULT_SPACE_ID } from '@kbn/spaces-plugin/common/constants';
 
 import pMap from 'p-map';
 
@@ -320,8 +321,6 @@ async function validateTypeChanges(
   defaultDataOutputId: string | null,
   fromPreconfiguration: boolean
 ) {
-  const internalSoClientWithoutSpaceExtension =
-    appContextService.getInternalUserSOClientWithoutSpaceExtension();
   const mergedIsDefault = data.is_default ?? originalOutput.is_default;
   const { policiesWithFleetServer, policiesWithSynthetics } =
     await findPoliciesWithFleetServerOrSynthetics(id, mergedIsDefault);
@@ -343,7 +342,6 @@ async function validateTypeChanges(
   }
 
   await updateAgentPoliciesDataOutputId(
-    internalSoClientWithoutSpaceExtension,
     esClient,
     data,
     mergedIsDefault,
@@ -354,7 +352,6 @@ async function validateTypeChanges(
 }
 
 async function updateAgentPoliciesDataOutputId(
-  soClient: SavedObjectsClientContract,
   esClient: ElasticsearchClient,
   data: Nullable<Partial<OutputSOAttributes>>,
   isDefault: boolean,
@@ -368,6 +365,13 @@ async function updateAgentPoliciesDataOutputId(
   if (data?.type !== outputType.Elasticsearch && isDefault) {
     for (const policy of agentPolicies) {
       if (!policy.data_output_id) {
+        // Reassigning a referencing policy is a Fleet internal side effect, so it runs on the
+        // internal client (the caller may hold only output write, not agent-policy write). Scope
+        // that client to the policy's own space, or a policy in a non-default space is not found.
+        const policySpaceId = policy.space_ids?.[0];
+        const soClient = appContextService.getInternalUserSOClientForSpaceId(
+          policySpaceId && policySpaceId !== ALL_SPACES_ID ? policySpaceId : DEFAULT_SPACE_ID
+        );
         await agentPolicyService.update(
           soClient,
           esClient,
@@ -583,8 +587,10 @@ class OutputService {
     const { policiesWithFleetServer, policiesWithSynthetics } =
       await findPoliciesWithFleetServerOrSynthetics();
     const agentlessPolicies = await findAgentlessPolicies();
+    // Reassigning the data output of Fleet Server, Synthetics and agentless policies is a Fleet
+    // internal side effect, so it must use the internal client: the caller only holds the privilege
+    // to write the output, not the agent policies. Mirrors the update path in `validateTypeChanges`.
     await updateAgentPoliciesDataOutputId(
-      soClient,
       esClient,
       data,
       data.is_default,

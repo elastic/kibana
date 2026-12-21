@@ -19,6 +19,8 @@ export default function ({ getPageObjects, getService }: FtrProviderContext) {
   const elasticChart = getService('elasticChart');
   const aiops = getService('aiops');
   const retry = getService('retry');
+  const esVersion = getService('esVersion');
+  const isEs96OrLater = esVersion.matchRange('>=9.6.0');
 
   // AIOps / Log Rate Analysis lives in the ML UI so we need some related services.
   const ml = getService('ml');
@@ -70,9 +72,11 @@ export default function ({ getPageObjects, getService }: FtrProviderContext) {
       await aiops.logRateAnalysisPage.assertSearchPanelExists();
 
       await ml.testExecution.logTestStep('displays prompt');
-      if (testData.expected.prompt === 'empty') {
+      const { prompt, promptFromEs96 } = testData.expected;
+      const expectedPrompt = isEs96OrLater ? (promptFromEs96 ?? prompt) : prompt;
+      if (expectedPrompt === 'empty') {
         await aiops.logRateAnalysisPage.assertNoWindowParametersEmptyPromptExists();
-      } else if (testData.expected.prompt === 'change-point') {
+      } else if (expectedPrompt === 'change-point') {
         await aiops.logRateAnalysisPage.assertChangePointDetectedPromptExists();
       } else {
         throw new Error('Invalid prompt');
@@ -81,7 +85,9 @@ export default function ({ getPageObjects, getService }: FtrProviderContext) {
       await ml.testExecution.logTestStep('clicks the document count chart to start analysis');
       await aiops.logRateAnalysisPage.clickDocumentCountChart(testData.chartClickCoordinates);
 
-      if (!testData.autoRun) {
+      const { autoRun, autoRunFromEs96 } = testData;
+      const expectedAutoRun = isEs96OrLater ? (autoRunFromEs96 ?? autoRun) : autoRun;
+      if (!expectedAutoRun) {
         await aiops.logRateAnalysisPage.assertNoAutoRunButtonExists();
         await aiops.logRateAnalysisPage.clickNoAutoRunButton();
       }
@@ -96,9 +102,8 @@ export default function ({ getPageObjects, getService }: FtrProviderContext) {
         await aiops.logRateAnalysisPage.assertRerunAnalysisButtonExists(false);
 
         // Get the current width of the deviation brush for later comparison.
-        const brushSelectionWidthBefore = await aiops.logRateAnalysisPage.getBrushSelectionWidth(
-          'aiopsBrushDeviation'
-        );
+        const brushSelectionWidthBefore =
+          await aiops.logRateAnalysisPage.getBrushSelectionWidth('aiopsBrushDeviation');
 
         // Get the px values for the timestamp we want to move the brush to.
         const { targetPx, intervalPx } = await aiops.logRateAnalysisPage.getPxForTimestamp(
@@ -141,9 +146,8 @@ export default function ({ getPageObjects, getService }: FtrProviderContext) {
         }
 
         // Get the new brush selection width for later comparison.
-        const brushSelectionWidthAfter = await aiops.logRateAnalysisPage.getBrushSelectionWidth(
-          'aiopsBrushDeviation'
-        );
+        const brushSelectionWidthAfter =
+          await aiops.logRateAnalysisPage.getBrushSelectionWidth('aiopsBrushDeviation');
 
         // Assert the adjusted brush: The selection width should have changed and
         // we test if the selection is smaller than two bucket intervals.

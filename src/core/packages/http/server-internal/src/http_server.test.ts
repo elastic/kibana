@@ -8,7 +8,7 @@
  */
 
 import { setTlsConfigMock } from './http_server.test.mocks';
-import { Server } from 'http';
+import { request as httpRequest, Server } from 'http';
 import { rm, mkdtemp, readFile, writeFile } from 'fs/promises';
 import supertest from 'supertest';
 import { omit } from 'lodash';
@@ -23,11 +23,17 @@ import type {
   RouteValidationFunction,
   RequestHandlerContextBase,
 } from '@kbn/core-http-server';
-import { Router, type RouterOptions } from '@kbn/core-http-router-server-internal';
+import {
+  CoreKibanaRequest,
+  ensureRawRequest,
+  Router,
+  type RouterOptions,
+} from '@kbn/core-http-router-server-internal';
 import { createServer } from '@kbn/server-http-tools';
 import { HttpConfig } from './http_config';
 import { HttpServer } from './http_server';
-import { Readable } from 'stream';
+import { Readable, Transform } from 'stream';
+import { randomBytes } from 'crypto';
 import { gzipSync } from 'zlib';
 import { KBN_CERT_PATH, KBN_KEY_PATH } from '@kbn/dev-utils';
 import moment from 'moment';
@@ -1353,6 +1359,211 @@ describe('timeout options', () => {
           },
         });
     });
+
+    const sendChunkedPayload = (
+      port: number,
+      {
+        headers,
+        firstChunk,
+        secondChunk,
+        delayMs,
+      }: {
+        headers: Record<string, string>;
+        firstChunk: Buffer | string;
+        secondChunk: Buffer | string;
+        delayMs: number;
+      }
+    ): Promise<{ statusCode?: number; body?: string; errorCode?: string }> =>
+      new Promise((resolve) => {
+        let secondChunkTimer: NodeJS.Timeout | undefined;
+        let settled = false;
+        const done = (result: { statusCode?: number; body?: string; errorCode?: string }) => {
+          if (settled) {
+            return;
+          }
+          settled = true;
+          if (secondChunkTimer) {
+            clearTimeout(secondChunkTimer);
+          }
+          resolve(result);
+        };
+
+        const req = httpRequest(
+          {
+            host: '127.0.0.1',
+            port,
+            path: '/',
+            method: 'POST',
+            headers: {
+              'content-type': 'application/json',
+              'transfer-encoding': 'chunked',
+              ...headers,
+            },
+          },
+          (res) => {
+            let body = '';
+            res.setEncoding('utf8');
+            res.on('data', (chunk) => {
+              body += chunk;
+            });
+            res.on('end', () => done({ statusCode: res.statusCode, body }));
+          }
+        );
+
+        req.on('error', (err: NodeJS.ErrnoException) =>
+          done({ errorCode: err.code ?? err.message })
+        );
+        req.write(firstChunk);
+
+        if (delayMs > 0) {
+          secondChunkTimer = setTimeout(() => {
+            if (!req.destroyed) {
+              req.write(secondChunk);
+              req.end();
+            }
+          }, delayMs);
+        } else {
+          req.write(secondChunk);
+          req.end();
+        }
+      });
+
+    test('returns 408 when a slow chunked payload exceeds maxBytes after payload timeout', async () => {
+      const { registerRouter, server: innerServer } = await server.setup({ config$ });
+      const handler = jest.fn((context, req, res) => res.ok());
+
+      const router = new Router('', logger, enhanceWithContext, routerOptions);
+      router.post(
+        {
+          path: '/',
+          validate: false,
+          options: {
+            body: { maxBytes: 64 },
+            timeout: { payload: 100 },
+          },
+          security: {
+            authz: {
+              requiredPrivileges: ['foo'],
+            },
+          },
+        },
+        handler
+      );
+      registerRouter(router);
+      await server.start();
+
+      const result = await sendChunkedPayload(innerServer.info.port as number, {
+        headers: {},
+        firstChunk: '{"test":"',
+        secondChunk: `${'x'.repeat(256)}"}`,
+        delayMs: 300,
+      });
+
+      expect(result.statusCode).toBe(408);
+      expect(handler).not.toHaveBeenCalled();
+    });
+
+    test('returns 408 and destroys the decoder when a slow gzip chunked payload exceeds maxBytes after payload timeout', async () => {
+      const { registerRouter, server: innerServer } = await server.setup({ config$ });
+      const handler = jest.fn((context, req, res) => res.ok());
+
+      const router = new Router('', logger, enhanceWithContext, routerOptions);
+      router.post(
+        {
+          path: '/',
+          validate: false,
+          options: {
+            body: { maxBytes: 64 },
+            timeout: { payload: 100 },
+          },
+          security: {
+            authz: {
+              requiredPrivileges: ['foo'],
+            },
+          },
+        },
+        handler
+      );
+      registerRouter(router);
+      await server.start();
+
+      let capturedDecoder: Transform | undefined;
+      innerServer.ext('onRequest', (request, h) => {
+        const pipeSpy = jest.spyOn(request.raw.req, 'pipe');
+        pipeSpy.mockImplementation(((
+          destination: NodeJS.WritableStream,
+          pipeOptions?: { end?: boolean }
+        ) => {
+          if (destination instanceof Transform) {
+            capturedDecoder = destination;
+          }
+          pipeSpy.mockRestore();
+          return request.raw.req.pipe(destination, pipeOptions);
+        }) as typeof request.raw.req.pipe);
+        return h.continue;
+      });
+
+      const compressed = gzipSync(randomBytes(1024 * 1024));
+      const result = await sendChunkedPayload(innerServer.info.port as number, {
+        headers: { 'content-encoding': 'gzip' },
+        firstChunk: compressed.subarray(0, 10),
+        secondChunk: compressed.subarray(10),
+        delayMs: 300,
+      });
+
+      expect(result.statusCode).toBe(408);
+      expect(handler).not.toHaveBeenCalled();
+      expect(capturedDecoder).toBeDefined();
+      expect(capturedDecoder!.destroyed).toBe(true);
+      expect(capturedDecoder!.writableLength).toBe(0);
+    });
+
+    test('rejects a fast chunked payload exceeding maxBytes before payload timeout', async () => {
+      const { registerRouter, server: innerServer } = await server.setup({ config$ });
+      const handler = jest.fn((context, req, res) => res.ok());
+
+      const router = new Router('', logger, enhanceWithContext, routerOptions);
+      router.post(
+        {
+          path: '/',
+          validate: false,
+          options: {
+            body: { maxBytes: 64 },
+            timeout: { payload: 5000 },
+          },
+          security: {
+            authz: {
+              requiredPrivileges: ['foo'],
+            },
+          },
+        },
+        handler
+      );
+      registerRouter(router);
+      await server.start();
+
+      const gzipResult = await sendChunkedPayload(innerServer.info.port as number, {
+        headers: { 'content-encoding': 'gzip' },
+        firstChunk: gzipSync(JSON.stringify({ test: 'x'.repeat(512) })),
+        secondChunk: Buffer.alloc(0),
+        delayMs: 0,
+      });
+      expect(gzipResult.statusCode).toBe(413);
+
+      const plainResult = await sendChunkedPayload(innerServer.info.port as number, {
+        headers: {},
+        firstChunk: '{"test":"',
+        secondChunk: `${'x'.repeat(256)}"}`,
+        delayMs: 0,
+      });
+      // On uncompressed chunked uploads exceeding maxBytes, Wreck destroys the raw
+      // request stream, which can reset the client connection before Hapi sends 413.
+      expect(
+        plainResult.statusCode === 413 ||
+          ['ECONNRESET', 'EPIPE'].includes(plainResult.errorCode ?? '')
+      ).toBe(true);
+      expect(handler).not.toHaveBeenCalled();
+    });
   });
 
   describe('idleSocket timeout', () => {
@@ -1758,6 +1969,55 @@ describe('setup contract', () => {
   });
 
   describe('#registerAuth', () => {
+    test('returns the effective auth headers storage only to the authentication registrant', async () => {
+      const {
+        registerAuth,
+        registerRouter,
+        authRequestHeaders,
+        server: innerServer,
+      } = await server.setup({ config$ });
+      const sharedProviderHeaders = { authorization: 'Bearer old' };
+      const snapshots: object[] = [];
+      const authHeadersStorage = registerAuth((_request, _response, toolkit) =>
+        toolkit.authenticated({ requestHeaders: sharedProviderHeaders })
+      );
+      const router = new Router('', logger, enhanceWithContext, routerOptions);
+      router.get(
+        {
+          path: '/credentials',
+          validate: false,
+          security: { authz: { enabled: false, reason: 'Test authentication header publication' } },
+        },
+        (_context, request, response) => {
+          expect(authHeadersStorage.get(request)).toEqual({ authorization: 'Bearer old' });
+          snapshots.push(authHeadersStorage.get(request) ?? {});
+          expect(authHeadersStorage.get(request)).not.toBe(sharedProviderHeaders);
+          const originalHeaders = request.headers;
+          authHeadersStorage.set(request, {
+            authorization: 'Bearer renewed',
+            'x-client-authentication': 'renewed-secret',
+          });
+          expect(authRequestHeaders.get(request)).toEqual({
+            authorization: 'Bearer renewed',
+            'x-client-authentication': 'renewed-secret',
+          });
+          const wrapper = CoreKibanaRequest.from(ensureRawRequest(request));
+          expect(authHeadersStorage.get(wrapper)).toEqual(authHeadersStorage.get(request));
+          expect(request.headers).toBe(originalHeaders);
+          expect(request.headers.authorization).toBe('Bearer old');
+          return response.ok();
+        }
+      );
+      registerRouter(router);
+      expect(() => registerAuth((_request, response) => response.unauthorized())).toThrow(
+        'Auth interceptor was already registered'
+      );
+      await server.start();
+      await supertest(innerServer.listener).get('/credentials').expect(200);
+      await supertest(innerServer.listener).get('/credentials').expect(200);
+      expect(snapshots[0]).not.toBe(snapshots[1]);
+    });
+
     test('does not throw if called after stop', async () => {
       const { registerAuth } = await server.setup({ config$ });
       await server.stop();
