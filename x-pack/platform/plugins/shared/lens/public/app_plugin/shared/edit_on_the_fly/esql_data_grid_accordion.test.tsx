@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { DataView } from '@kbn/data-views-plugin/public';
 import { ESQLDataGridAccordion } from './esql_data_grid_accordion';
@@ -204,10 +204,7 @@ describe('ESQLDataGridAccordion', () => {
       renderAccordion({ isAccordionOpen: true, dataGridAttrs: emptyAttrs });
 
       expect(screen.getByTestId('ESQLQueryResultsNoRows')).toHaveTextContent(
-        'No rows match this query.'
-      );
-      expect(screen.getByTestId('ESQLQueryResultsNoRows')).toHaveTextContent(
-        'Check your filters and time range.'
+        'No rows match this query'
       );
       expect(screen.queryByTestId('mockESQLDataGrid')).not.toBeInTheDocument();
     });
@@ -218,6 +215,61 @@ describe('ESQLDataGridAccordion', () => {
       expect(
         within(screen.getByTestId('ESQLQueryResultsBadge')).getByText('0')
       ).toBeInTheDocument();
+    });
+
+    describe('while a new query runs', () => {
+      const props = {
+        isAccordionOpen: true,
+        query: { esql: 'from index1' },
+        isTableView: true,
+        isApproximate: false,
+        dataGridAttrs: emptyAttrs,
+        setIsAccordionOpen: jest.fn(),
+        onAccordionToggleCb: jest.fn(),
+      };
+
+      beforeEach(() => jest.useFakeTimers());
+      afterEach(() => jest.useRealTimers());
+
+      it('keeps the message for a fast query, without showing the spinner', () => {
+        const { rerender } = render(<ESQLDataGridAccordion {...props} />);
+
+        rerender(<ESQLDataGridAccordion {...props} isLoading />);
+        act(() => jest.advanceTimersByTime(100));
+        expect(screen.getByTestId('ESQLQueryResultsNoRows')).toBeInTheDocument();
+        expect(screen.queryByTestId('ESQLQueryResultsLoading')).not.toBeInTheDocument();
+
+        rerender(<ESQLDataGridAccordion {...props} isLoading={false} />);
+        act(() => jest.advanceTimersByTime(1000));
+        expect(screen.getByTestId('ESQLQueryResultsNoRows')).toBeInTheDocument();
+        expect(screen.queryByTestId('ESQLQueryResultsLoading')).not.toBeInTheDocument();
+      });
+
+      it('replaces the message with an undimmed spinner once the query is slow', () => {
+        const { rerender } = render(<ESQLDataGridAccordion {...props} />);
+
+        rerender(<ESQLDataGridAccordion {...props} isLoading />);
+        act(() => jest.advanceTimersByTime(300));
+
+        expect(screen.getByTestId('ESQLQueryResultsLoading')).toBeInTheDocument();
+        expect(screen.queryByTestId('ESQLQueryResultsNoRows')).not.toBeInTheDocument();
+        expect(screen.getByTestId('ESQLQueryResultsBody')).not.toHaveStyle({ opacity: '0.5' });
+      });
+
+      it('keeps the failed message for a fast query too', () => {
+        const { rerender } = render(<ESQLDataGridAccordion {...props} hasError />);
+
+        rerender(<ESQLDataGridAccordion {...props} hasError={false} isLoading />);
+
+        expect(screen.getByTestId('ESQLQueryResultsFailed')).toBeInTheDocument();
+        expect(screen.queryByTestId('ESQLQueryResultsLoading')).not.toBeInTheDocument();
+      });
+
+      it('shows the spinner right away when there is nothing to keep', () => {
+        render(<ESQLDataGridAccordion {...props} dataGridAttrs={undefined} isLoading />);
+
+        expect(screen.getByTestId('ESQLQueryResultsLoading')).toBeInTheDocument();
+      });
     });
 
     it('prefers the failed message over the empty one', () => {
@@ -245,7 +297,7 @@ describe('ESQLDataGridAccordion', () => {
 
       const badge = screen.getByTestId('ESQLQueryResultsBadge');
       const errorBadge = within(badge).getByTestId('ESQLQueryResultsError');
-      expect(errorBadge).toHaveAttribute('aria-label', "Couldn't load the query results.");
+      expect(errorBadge).toHaveAttribute('aria-label', "Couldn't load the query results");
       expect(errorBadge).not.toHaveTextContent('Failed');
       expect(within(badge).queryByText('3')).not.toBeInTheDocument();
     });
@@ -255,14 +307,14 @@ describe('ESQLDataGridAccordion', () => {
 
       await userEvent.hover(screen.getByTestId('ESQLQueryResultsError'));
 
-      expect(await screen.findByText("Couldn't load the query results.")).toBeInTheDocument();
+      expect(await screen.findByText("Couldn't load the query results")).toBeInTheDocument();
     });
 
     it('shows the message instead of the stale results', () => {
       renderAccordion({ isAccordionOpen: true, dataGridAttrs, hasError: true });
 
       expect(screen.getByTestId('ESQLQueryResultsFailed')).toHaveTextContent(
-        "Couldn't load the query results."
+        "Couldn't load the query results"
       );
       expect(screen.queryByTestId('mockESQLDataGrid')).not.toBeInTheDocument();
       expect(screen.queryByTestId('ESQLQueryResultsEmpty')).not.toBeInTheDocument();

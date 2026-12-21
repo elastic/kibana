@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useCallback, useEffect } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { i18n } from '@kbn/i18n';
 import { useMemoCss } from '@kbn/css-utils/public/use_memo_css';
 import { css } from '@emotion/react';
@@ -41,6 +41,9 @@ interface ESQLDataGridAccordionProps {
   onAccordionToggleCb: (status: boolean) => void;
 }
 
+/** How long a message stays on screen after a new query starts, before the spinner replaces it. */
+const SPINNER_DELAY_MS = 300;
+
 const LoadingSpinner = () => (
   <EuiLoadingSpinner
     size="m"
@@ -51,41 +54,49 @@ const LoadingSpinner = () => (
 );
 
 const failedMessage = i18n.translate('xpack.lens.config.ESQLQueryResultsFailedMessage', {
-  defaultMessage: "Couldn't load the query results.",
+  defaultMessage: "Couldn't load the query results",
 });
 
 interface ResultsMessageProps {
   iconType?: string;
   title: string;
-  hint?: string;
+  isSubdued?: boolean;
   'data-test-subj': string;
 }
 
-/** The single look shared by every body state that has no grid to show. */
+/** Every body state without a grid is centered in the same box, so switching between them doesn't shift the layout. */
+const ResultsState = ({ children }: { children: React.ReactNode }) => {
+  const styles = useMemoCss(esqlDataGridAccordionStyles);
+
+  return <div css={styles.state}>{children}</div>;
+};
+
 const ResultsMessage = ({
   iconType,
   title,
-  hint,
+  isSubdued = false,
   'data-test-subj': dataTestSubj,
 }: ResultsMessageProps) => (
-  <EuiFlexGroup
-    gutterSize="s"
-    alignItems="flexStart"
-    responsive={false}
-    data-test-subj={dataTestSubj}
-  >
-    {iconType ? (
+  <ResultsState>
+    <EuiFlexGroup
+      gutterSize="s"
+      alignItems="center"
+      justifyContent="center"
+      responsive={false}
+      data-test-subj={dataTestSubj}
+    >
+      {iconType ? (
+        <EuiFlexItem grow={false}>
+          <EuiIcon type={iconType} size="m" color="subdued" aria-hidden="true" />
+        </EuiFlexItem>
+      ) : null}
       <EuiFlexItem grow={false}>
-        <EuiIcon type={iconType} color="subdued" aria-hidden="true" />
+        <EuiText size="s" color={isSubdued ? 'subdued' : 'default'}>
+          {title}
+        </EuiText>
       </EuiFlexItem>
-    ) : null}
-    <EuiFlexItem>
-      <EuiText size="s" color="subdued">
-        <p>{title}</p>
-        {hint ? <p>{hint}</p> : null}
-      </EuiText>
-    </EuiFlexItem>
-  </EuiFlexGroup>
+    </EuiFlexGroup>
+  </ResultsState>
 );
 
 const ResultsBadge = ({
@@ -138,21 +149,60 @@ const ResultsBody = ({
   isApproximate,
 }: ResultsBodyProps) => {
   const styles = useMemoCss(esqlDataGridAccordionStyles);
-  const isRefreshing = isLoading && Boolean(dataGridAttrs);
+  const hasRows = Boolean(dataGridAttrs?.rows.length);
+  // Only a grid is worth keeping on screen (dimmed) while it refreshes. A message is replaced by the
+  // spinner, but only once the query turns out to be slow, so fast queries don't flicker or shift the layout.
+  const isRefreshing = isLoading && hasRows;
+
+  const isEmptyResult = Boolean(dataGridAttrs) && !hasRows;
+  const settledRef = useRef({ hasError: false, isEmptyResult: false });
+  if (!isLoading) {
+    settledRef.current = { hasError: Boolean(hasError), isEmptyResult };
+  }
+  const [isSpinnerDue, setIsSpinnerDue] = useState(false);
+  useEffect(() => {
+    if (!isLoading) {
+      setIsSpinnerDue(false);
+      return;
+    }
+    const timeout = setTimeout(() => setIsSpinnerDue(true), SPINNER_DELAY_MS);
+    return () => clearTimeout(timeout);
+  }, [isLoading]);
+
+  const settled = settledRef.current;
+  const keepsMessage =
+    isLoading && !hasRows && !isSpinnerDue && (settled.hasError || settled.isEmptyResult);
+  const showsFailed = keepsMessage ? settled.hasError : hasError && !isLoading;
+  const showsNoRows = keepsMessage ? settled.isEmptyResult : isEmptyResult;
+
+  const showsGrid = hasRows && !showsFailed;
 
   const renderContent = () => {
-    if (hasError && !isLoading) {
-      return <ResultsMessage title={failedMessage} data-test-subj="ESQLQueryResultsFailed" />;
+    if (isLoading && !hasRows && !keepsMessage) {
+      return (
+        <ResultsState>
+          <div data-test-subj="ESQLQueryResultsLoading">
+            <LoadingSpinner />
+          </div>
+        </ResultsState>
+      );
     }
-    if (dataGridAttrs && dataGridAttrs.rows.length === 0) {
+    if (showsFailed) {
       return (
         <ResultsMessage
-          iconType="magnify"
+          iconType="error"
+          title={failedMessage}
+          isSubdued
+          data-test-subj="ESQLQueryResultsFailed"
+        />
+      );
+    }
+    if (showsNoRows) {
+      return (
+        <ResultsMessage
+          iconType="discoverApp"
           title={i18n.translate('xpack.lens.config.ESQLQueryResultsNoRows', {
-            defaultMessage: 'No rows match this query.',
-          })}
-          hint={i18n.translate('xpack.lens.config.ESQLQueryResultsNoRowsHint', {
-            defaultMessage: 'Check your filters and time range.',
+            defaultMessage: 'No rows match this query',
           })}
           data-test-subj="ESQLQueryResultsNoRows"
         />
@@ -173,13 +223,6 @@ const ResultsBody = ({
         />
       );
     }
-    if (isLoading) {
-      return (
-        <div data-test-subj="ESQLQueryResultsLoading">
-          <LoadingSpinner />
-        </div>
-      );
-    }
     return (
       <ResultsMessage
         iconType="iInCircle"
@@ -195,7 +238,7 @@ const ResultsBody = ({
     <div
       aria-busy={isLoading}
       data-test-subj="ESQLQueryResultsBody"
-      css={[styles.body, isRefreshing && styles.bodyRefreshing]}
+      css={[styles.body, !showsGrid && styles.bodyMessage, isRefreshing && styles.bodyRefreshing]}
     >
       {renderContent()}
     </div>
@@ -328,10 +371,22 @@ const esqlDataGridAccordionStyles = {
       justifyContent: 'center',
       minInlineSize: euiTheme.size.l,
     }),
+  state: ({ euiTheme }: UseEuiTheme) =>
+    css({
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+      minBlockSize: euiTheme.size.xl,
+    }),
   body: ({ euiTheme }: UseEuiTheme) =>
     css({
       paddingBlock: `${euiTheme.size.s} ${euiTheme.size.m}`,
       transition: `opacity ${euiTheme.animation.fast}`,
+    }),
+  // The accordion header already leaves space below its title, so a message needs no extra top padding.
+  bodyMessage: ({ euiTheme }: UseEuiTheme) =>
+    css({
+      paddingBlock: `0 ${euiTheme.size.m}`,
     }),
   bodyRefreshing: () =>
     css({
