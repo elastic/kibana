@@ -146,13 +146,13 @@ export const DiscoveryGraphCanvas = ({
     [onEdgeNavigate]
   );
 
-  // KI dots select; other focusable non-containers zoom in; the focused container shape clears the KI selection; non-focusable levels do nothing.
   const handleNodeClick = useCallback(
     (_event: React.MouseEvent, { id, data }: DiscoveryFlowNode) => {
       if (data.level === 'ki') {
         onKiSelect(id);
         return;
       }
+      // The focused container sits behind its children, so clicking it clears the KI selection.
       if (data.isContainer) {
         onKiDeselect();
         return;
