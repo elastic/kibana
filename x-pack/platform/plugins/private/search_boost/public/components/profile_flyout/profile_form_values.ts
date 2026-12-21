@@ -144,6 +144,15 @@ export const withProfileSettings = (
   };
 };
 
+/** The values of a saved profile, as the form reads them. */
+export const toProfileFormValues = (
+  profile: BoostProfile,
+  limits: BoostLimitsByType
+): ProfileFormValues => ({
+  ...withProfileSettings(getDefaultValues(profile.type, limits), profile),
+  name: profile.name,
+});
+
 const toPeriod = ({ minBoost, maxBoost }: BoostRangeValues): BoostPeriod => ({
   min_boost: Number(minBoost),
   max_boost: Number(maxBoost),

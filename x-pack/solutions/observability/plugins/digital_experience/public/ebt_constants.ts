@@ -142,10 +142,20 @@ export const DIGITAL_EXPERIENCE_EBT_ACTIONS = {
   CREATE_SLO: 'createSlo',
   /** The user takes the SLO of a template on to the SLO plugin's editor, before creating it. */
   OPEN_SLO_EDITOR: 'openSloEditor',
+  /** The user picks a step of a funnel, or what it lost, to see the sessions behind it. */
+  SELECT_FUNNEL_STEP: 'selectFunnelStep',
   /** The user picks a place in a journey, e.g. a page, to see the sessions that went through it. */
   SELECT_JOURNEY_NODE: 'selectJourneyNode',
   /** The user zooms a journey in or out, or fits all of it in view. */
   ZOOM_JOURNEY: 'zoomJourney',
+  /** The user opens how a score or a rating is calculated. */
+  VIEW_EXPLANATION: 'viewExplanation',
+  /** The user opens the form to set the application's Apdex target. */
+  EDIT_APDEX_THRESHOLD: 'editApdexThreshold',
+  /** The user saves the application's Apdex target. */
+  SAVE_APDEX_THRESHOLD: 'saveApdexThreshold',
+  /** The user sets the application's Apdex target back to the default. */
+  RESET_APDEX_THRESHOLD: 'resetApdexThreshold',
 } as const;
 
 /*
@@ -157,11 +167,17 @@ export const DIGITAL_EXPERIENCE_EBT_ACTIONS = {
 export const DIGITAL_EXPERIENCE_EBT_ELEMENTS = {
   ENVIRONMENT_FILTER: 'environmentFilter',
   INSTRUMENTATION_DOCS_LINK: 'instrumentationDocsLink',
+  /** The bar of a step of a funnel chart. */
+  FUNNEL_STEP: 'funnelStep',
+  /** What a step of a funnel chart lost since the step before it. */
+  FUNNEL_DROPOFF: 'funnelDropoff',
   /** A card of a journey chart. */
   JOURNEY_NODE: 'journeyNode',
   JOURNEY_ZOOM_IN: 'journeyZoomIn',
   JOURNEY_ZOOM_OUT: 'journeyZoomOut',
   JOURNEY_FIT_VIEW: 'journeyFitView',
+  WEB_RATING_INFO: 'webRatingInfo',
+  EXPERIENCE_SCORE_INFO: 'experienceScoreInfo',
 } as const;
 
 export const MOBILE_APPLICATION_EBT_ELEMENTS = {
@@ -256,6 +272,9 @@ export const APPLICATION_OVERVIEW_EBT_ELEMENTS = {
   ALL_FILTERS_RESET: 'overviewAllFiltersReset',
   CLEAR_FILTERS: 'overviewClearFilters',
   PERCENTILE: 'overviewPercentile',
+  APDEX_THRESHOLD_EDIT: 'overviewApdexThresholdEdit',
+  APDEX_THRESHOLD_SAVE: 'overviewApdexThresholdSave',
+  APDEX_THRESHOLD_RESET: 'overviewApdexThresholdReset',
 } as const;
 
 export const FRUSTRATION_EBT_ELEMENTS = {
@@ -341,6 +360,7 @@ export const SESSIONS_EBT_ELEMENTS = {
   FRUSTRATION_PAGE_FILTER: 'sessionsFrustrationPageFilter',
   VISITED_PAGE_FILTER: 'sessionsVisitedPageFilter',
   DURATION_FILTER: 'sessionsDurationFilter',
+  EXPERIENCE_FILTER: 'sessionsExperienceFilter',
   BROWSER_FILTER: 'sessionsBrowserFilter',
   OS_FILTER: 'sessionsOsFilter',
   COUNTRY_FILTER: 'sessionsCountryFilter',

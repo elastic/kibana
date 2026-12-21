@@ -107,6 +107,7 @@ toc:
           - file: connectors-kibana/buildkite-action-type.md
           - file: connectors-kibana/cato-action-type.md
           - file: connectors-kibana/censys-action-type.md
+          - file: connectors-kibana/cisa-kev-action-type.md
           - file: connectors-kibana/cisco-duo-action-type.md
           - file: connectors-kibana/cisco-fmc-action-type.md
           - file: connectors-kibana/cisco-ftd-action-type.md
@@ -154,6 +155,7 @@ toc:
           - file: connectors-kibana/microsoft-graph-action-type.md
           - file: connectors-kibana/microsoft-sql-server-action-type.md
           - file: connectors-kibana/microsoft-teams-action-type.md
+          - file: connectors-kibana/mimecast-action-type.md
           - file: connectors-kibana/monday-com-action-type.md
           - file: connectors-kibana/misp-action-type.md
           - file: connectors-kibana/mongodb-action-type.md

@@ -1,0 +1,74 @@
+{
+  "decodeUrl": {
+    "queries": [
+      {
+        "source": "cloudgateway",
+        "method": "POST",
+        "path": "/api/ttp/url/decode-url"
+      }
+    ]
+  },
+  "findRemediationIncidents": {
+    "queries": [
+      {
+        "source": "threatmanagement",
+        "method": "POST",
+        "path": "/api/ttp/remediation/find-incidents"
+      }
+    ]
+  },
+  "getMessageInfo": {
+    "queries": [
+      {
+        "source": "cloudgateway",
+        "method": "POST",
+        "path": "/api/message-finder/get-message-info"
+      }
+    ]
+  },
+  "getRemediationIncident": {
+    "queries": [
+      {
+        "source": "threatmanagement",
+        "method": "POST",
+        "path": "/api/ttp/remediation/get-incident"
+      }
+    ]
+  },
+  "getThreatFeed": {
+    "queries": [
+      {
+        "source": "threatmanagement",
+        "method": "POST",
+        "path": "/api/ttp/threat-intel/get-feed"
+      }
+    ]
+  },
+  "listHeldMessages": {
+    "queries": [
+      {
+        "source": "cloudgateway",
+        "method": "POST",
+        "path": "/api/gateway/find-held-messages"
+      }
+    ]
+  },
+  "listManagedUrls": {
+    "queries": [
+      {
+        "source": "policymanagement",
+        "method": "POST",
+        "path": "/api/ttp/url/get-all-managed-urls"
+      }
+    ]
+  },
+  "searchMessages": {
+    "queries": [
+      {
+        "source": "cloudgateway",
+        "method": "POST",
+        "path": "/api/message-finder/search"
+      }
+    ]
+  }
+}
