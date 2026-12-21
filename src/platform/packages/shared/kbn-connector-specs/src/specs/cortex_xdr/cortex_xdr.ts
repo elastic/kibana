@@ -14,6 +14,7 @@ import { UISchemas } from '../../connector_spec';
 import { xdrPost } from './client';
 import { caseActions } from './case_actions';
 import { endpointActions } from './endpoint_actions';
+import { fileActions } from './file_actions';
 import { investigationActions } from './investigation_actions';
 
 /**
@@ -30,7 +31,7 @@ export const CortexXdr: ConnectorSpec = {
     displayName: 'Cortex XDR',
     description: i18n.translate('connectorSpecs.cortexXdr.metadata.description', {
       defaultMessage:
-        'Search endpoints, cases, issues, indicators, audit logs and XQL data in Cortex XDR',
+        'Investigate and respond in Cortex XDR: search endpoints, cases and issues, isolate or scan endpoints and update cases',
     }),
     // New third party connectors default to an enterprise license by policy. The floor
     // the actions plugin enforces is gold; raise this only, never lower it below gold.
@@ -54,7 +55,7 @@ export const CortexXdr: ConnectorSpec = {
             apiKey: {
               helpText: i18n.translate('connectorSpecs.cortexXdr.auth.apiKeyHelpText', {
                 defaultMessage:
-                  'An API key with security level Advanced (a Standard key is rejected). The Viewer role is enough for the connection test, getEndpoints, getScripts, getCases, getCaseDetails, getCaseArtifacts, getIssues, getDeviceControlViolations, getAuditLogs, runXqlQuery and getXqlResults. getIndicators and getQuarantineStatus return HTTP 403 with Viewer and work with Instance Administrator; the exact permission they need is not confirmed. getRiskyUsers needs the Identity Threat Module. The key is never sent: each request is signed with it.',
+                  'An API key with security level Advanced (a Standard key is rejected). Enter its ID, from the ID column of the API Keys page, in API key ID.',
               }),
             },
           },
@@ -85,13 +86,14 @@ export const CortexXdr: ConnectorSpec = {
   validateUrls: { fields: ['apiUrl'] },
   actions: {
     ...endpointActions,
+    ...fileActions,
     ...caseActions,
     ...investigationActions,
   },
   skill: [
     '## Cortex XDR connector',
     '',
-    'Use this connector to investigate in Cortex XDR: find endpoints, read cases, issues, indicators, audit logs and XQL data. It does not change anything in Cortex XDR.',
+    'Use this connector to investigate and respond in Cortex XDR: find endpoints, read cases, issues, indicators, audit logs and XQL data, and run response actions on endpoints, files, cases and issues.',
     '',
     '### Finding ids',
     '- Endpoint ids come from `getEndpoints` (`reply.endpoints[].endpoint_id`); search by hostname or IP when the user names a host.',
@@ -101,7 +103,12 @@ export const CortexXdr: ConnectorSpec = {
     '### Common patterns',
     '- Investigate a host: `getEndpoints` by hostname, then `getPolicy`, `getQuarantineStatus` or `getDeviceControlViolations` with its endpoint_id.',
     '- Hunt: `runXqlQuery`, then `getXqlResults` with the returned `queryId` until `reply.status` is SUCCESS or FAIL.',
-    '- Triage a case: `getCases`, then `getCaseDetails` for its `issue_ids`, `getIssues` with those `ids`, and `getCaseArtifacts` for its file and network artifacts.',
+    '- Triage a case: `getCases`, then `getCaseDetails` for its `issue_ids`, `getIssues` with those `ids`, and `getCaseArtifacts` for its file and network artifacts; `updateCase` and `updateIssue` change status, severity or assignee.',
+    '- Follow a response action: actions such as `scanEndpoint` or `retrieveFile` return `reply.action_id`; poll `getActionStatus` with it, then read `getScriptResults` or `getRetrievedFileDetails`.',
+    '',
+    '### Response actions',
+    '- Response actions are asynchronous: HTTP 200 only means the request was dispatched. Every one needs explicit ids; none targets all endpoints.',
+    '- Agents can call `getActionStatus`, `getScriptResults`, `getRetrievedFileDetails`, `scanEndpoint`, `cancelScan`, `addEndpointTag`, `removeEndpointTag`, `updateCase` and `updateIssue`. Isolation, quarantine and restore, block and allow lists, scripts, file retrieval and indicator inserts are not available to agents.',
     '',
     '### Gotchas',
     '- Times are epoch milliseconds. Case severities are lowercase (`high`), issue severities uppercase (`HIGH`), indicator severities like `SEV_050_CRITICAL`.',
