@@ -53,7 +53,12 @@ const ENTITIES: SeededEntity[] = [
   // A group: the main entity is on watchlist 1 and has the group's level. Its alias is on both
   // watchlists, so the group is a member of watchlist 2 as well, but of watchlist 1 only once.
   { name: 'group-main', watchlists: [WATCHLIST_1], level: 'Low', groupLevel: 'Critical' },
-  { name: 'group-alias', watchlists: [WATCHLIST_1, WATCHLIST_2], level: 'Low', resolvedTo: 'group-main' },
+  {
+    name: 'group-alias',
+    watchlists: [WATCHLIST_1, WATCHLIST_2],
+    level: 'Low',
+    resolvedTo: 'group-main',
+  },
   // An alias whose main entity doc is missing: not a resolved entity, so counted nowhere.
   { name: 'orphan-alias', watchlists: [WATCHLIST_OF_ORPHAN], level: 'High', resolvedTo: 'missing' },
 ];

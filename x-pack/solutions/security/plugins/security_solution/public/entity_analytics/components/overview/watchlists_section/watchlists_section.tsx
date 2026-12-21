@@ -6,11 +6,7 @@
  */
 
 import React from 'react';
-import {
-  EuiButton,
-  EuiSkeletonRectangle,
-  EuiText,
-} from '@elastic/eui';
+import { EuiButton, EuiSkeletonRectangle, EuiText } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { useNavigation } from '@kbn/security-solution-navigation';
@@ -77,7 +73,10 @@ export const WatchlistsSection: React.FC<WatchlistsSectionProps> = ({ timeRange 
   const isEmpty = !isListError && !isListLoading && (watchlistsQuery.data ?? []).length === 0;
 
   const rows = watchlistsQuery.data
-    ? buildWatchlistRows(watchlistsQuery.data, countsQuery.counts ?? {}).slice(0, MAX_WATCHLIST_ROWS)
+    ? buildWatchlistRows(watchlistsQuery.data, countsQuery.counts ?? {}).slice(
+        0,
+        MAX_WATCHLIST_ROWS
+      )
     : [];
   const severeTotal = rows.reduce((sum, { severeCount }) => sum + severeCount, 0);
   const memberTotal = rows.reduce((sum, { total }) => sum + total, 0);
@@ -85,9 +84,14 @@ export const WatchlistsSection: React.FC<WatchlistsSectionProps> = ({ timeRange 
   const getSubtitle = (): React.ReactNode => {
     if (isPending) {
       return (
-        <EuiSkeletonRectangle width={220} height={16} borderRadius="m" contentAriaLabel={SUMMARY_SKELETON_LABEL} />
-      )
-    };
+        <EuiSkeletonRectangle
+          width={220}
+          height={16}
+          borderRadius="m"
+          contentAriaLabel={SUMMARY_SKELETON_LABEL}
+        />
+      );
+    }
     if (isListError) return <StatusMessage>{UNAVAILABLE}</StatusMessage>;
     if (isEmpty) return <StatusMessage>{NO_WATCHLISTS}</StatusMessage>;
     if (hasCountsError) return <StatusMessage>{COUNTS_UNAVAILABLE}</StatusMessage>;
@@ -96,7 +100,7 @@ export const WatchlistsSection: React.FC<WatchlistsSectionProps> = ({ timeRange 
         'xpack.securitySolution.entityAnalytics.overview.watchlists.noMembers',
         { defaultMessage: 'No members on any watchlist yet' }
       );
-    };
+    }
 
     return (
       <FormattedMessage

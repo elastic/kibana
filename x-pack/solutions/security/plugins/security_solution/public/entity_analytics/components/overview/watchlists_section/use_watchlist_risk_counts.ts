@@ -18,8 +18,7 @@ export const useWatchlistRiskCounts = (spaceId: string | undefined) => {
   // A disabled query reports isLoading, so wait on what is actually in flight.
   const isWaitingForIndex = !spaceId || indexQuery.isInitialLoading;
   // The lookup finished without an index to read (it failed, or none is readable).
-  const isIndexUnavailable =
-    !isWaitingForIndex && (indexQuery.isError || !concreteEntityIndexName);
+  const isIndexUnavailable = !isWaitingForIndex && (indexQuery.isError || !concreteEntityIndexName);
 
   const query = useQuery({
     queryKey: ['overview-watchlist-risk-counts', spaceId, concreteEntityIndexName],

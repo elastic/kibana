@@ -113,7 +113,9 @@ describe('WatchlistsSection', () => {
   it('shows the member count next to the name and no bar for a watchlist without members', () => {
     setup({ counts: { a: { Low: 1 } } });
 
-    expect(screen.getByRole('link', { name: 'Alpha' }).closest('li')).toHaveTextContent('Alpha (1)');
+    expect(screen.getByRole('link', { name: 'Alpha' }).closest('li')).toHaveTextContent(
+      'Alpha (1)'
+    );
     const empty = screen.getByRole('link', { name: 'Beta' }).closest('li');
     expect(empty).toHaveTextContent('Beta (0)');
     expect(within(empty as HTMLElement).queryByRole('button')).toBeNull();
@@ -140,7 +142,9 @@ describe('WatchlistsSection', () => {
   it('does not show counts when they could not be loaded', () => {
     setup({ countsError: true });
 
-    const rows = within(screen.getByRole('region', { name: 'Watchlists' })).getAllByRole('listitem');
+    const rows = within(screen.getByRole('region', { name: 'Watchlists' })).getAllByRole(
+      'listitem'
+    );
     expect(rows).toHaveLength(2);
     rows.forEach((row) => {
       expect(row).toHaveTextContent('Members could not be counted');
