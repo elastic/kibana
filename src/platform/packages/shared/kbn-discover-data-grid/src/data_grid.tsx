@@ -360,8 +360,8 @@ export const DataGrid = <TRow extends object>({
     setDetailsCell(null);
   }
 
-  // Details stay inside the grid's body, below its sticky header and clear of its scrollbars, and
-  // an expanded actions toolbar stays inside its inline range.
+  // The grid's body, below its sticky header and clear of its scrollbars. Details open over the part
+  // of their cell inside it and keep inside its inline range, as an expanded actions toolbar does.
   const getDetailsBoundary = useCallback((): DataGridDetailsBoundary | undefined => {
     const gridElement = scrollContainerRef.current;
     if (!gridElement) {
