@@ -48,6 +48,8 @@ import { createAgentGraph } from './graph';
 import { RunNoticeEvents } from './run_notice_events';
 import { registerInternalTools } from './tools/register_internal_tools';
 import { createExecuteDynamicTool } from './tools/execute_dynamic_tool';
+import { createListDynamicTools } from './tools/list_dynamic_tools';
+import { createGetDynamicToolSchema } from './tools/get_dynamic_tool_schema';
 import { visibleNoticeEvents } from './utils/context_coverage';
 import { createPromptFactory } from './prompts';
 import { createImageResolver } from './utils/image_resolver';
@@ -84,6 +86,14 @@ jest.mock('./tools/register_internal_tools', () => ({
 
 jest.mock('./tools/execute_dynamic_tool', () => ({
   createExecuteDynamicTool: jest.fn(() => ({ id: 'execute_dynamic_tool' })),
+}));
+
+jest.mock('./tools/list_dynamic_tools', () => ({
+  createListDynamicTools: jest.fn(() => ({ id: 'list_dynamic_tools' })),
+}));
+
+jest.mock('./tools/get_dynamic_tool_schema', () => ({
+  createGetDynamicToolSchema: jest.fn(() => ({ id: 'get_dynamic_tool_schema' })),
 }));
 
 // the real coverage, with the attachment events' visibility mockable per test
@@ -209,11 +219,18 @@ describe('runDefaultAgentMode', () => {
 
     expect(context.toolManager.addTools).toHaveBeenCalledTimes(3);
 
-    // execute_dynamic_tool is bound first, ahead of a configured tool whose id maps to its name
+    // the dynamic tool system tools are bound first, ahead of a configured tool whose id maps to
+    // one of their names
     expect(createExecuteDynamicTool).toHaveBeenCalledWith({ toolManager: context.toolManager });
+    expect(createListDynamicTools).toHaveBeenCalledWith({ toolManager: context.toolManager });
+    expect(createGetDynamicToolSchema).toHaveBeenCalledWith({ toolManager: context.toolManager });
     expect(context.toolManager.addTools).toHaveBeenNthCalledWith(1, {
       type: ToolManagerToolType.executable,
-      tools: [{ id: 'execute_dynamic_tool' }],
+      tools: [
+        { id: 'execute_dynamic_tool' },
+        { id: 'list_dynamic_tools' },
+        { id: 'get_dynamic_tool_schema' },
+      ],
       logger: context.logger,
     });
     // Then the static tools (executable tools + browser API tools)

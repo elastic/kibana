@@ -23,6 +23,10 @@ const HOSTS = ['web-1', 'web-2', 'web-3'];
 const getHostsIndex = (spaceId: string) => `custom-content-interactions-${spaceId}`;
 const getHostsQuery = (spaceId: string) =>
   `FROM ${getHostsIndex(spaceId)} | STATS requests = COUNT(*) BY host | SORT host`;
+const getRenamedHostsQuery = (spaceId: string) =>
+  `FROM ${getHostsIndex(spaceId)} | STATS requests = COUNT(*) BY name = host | SORT name`;
+const getTiersQuery = (spaceId: string) =>
+  `FROM ${getHostsIndex(spaceId)} | EVAL tier = CASE(host == "web-1", "gold", "silver") | STATS requests = COUNT(*) BY tier | SORT tier`;
 
 const dashboardRole: KibanaRole = {
   elasticsearch: {
@@ -66,6 +70,15 @@ const MIXED_TEMPLATE = `
       Known {{ row.host.value }}
     </button>
   </div>
+{% endfor %}`;
+
+// One button for each value of a column of the query: `name` (the query renames `host`) or `tier`
+// (the query computes it).
+const getColumnTemplate = (column: string) => `
+{% for row in rows %}
+  <button data-cc-action="filter" data-cc-field="${column}" data-cc-value="{{ row.${column}.value }}">
+    {{ row.${column}.value }}
+  </button>
 {% endfor %}`;
 
 spaceTest.describe(
@@ -114,12 +127,12 @@ spaceTest.describe(
         customContentPanel,
       }: Pick<CustomContentTestFixtures['pageObjects'], 'dashboard' | 'customContentPanel'>,
       template: string,
-      spaceId: string
+      query: string
     ) => {
       await dashboard.openAddPanelFlyout();
       await customContentPanel.openFromAddPanelFlyout();
       await customContentPanel.setTemplate(template);
-      await customContentPanel.setEsqlQuery(getHostsQuery(spaceId));
+      await customContentPanel.setEsqlQuery(query);
       await customContentPanel.applyAndClose();
     };
 
@@ -127,7 +140,7 @@ spaceTest.describe(
       'a click adds a filter to the dashboard, and the next click on it flips the same filter',
       async ({ pageObjects, scoutSpace }) => {
         const { customContentPanel, filterBar } = pageObjects;
-        await addHostsPanel(pageObjects, HOST_TEMPLATE, scoutSpace.id);
+        await addHostsPanel(pageObjects, HOST_TEMPLATE, getHostsQuery(scoutSpace.id));
 
         const iframe = customContentPanel.getPanelIframe();
         await expect(iframe.getByRole('button', { name: 'web-1', exact: true })).toBeVisible();
@@ -164,7 +177,7 @@ spaceTest.describe(
       'a click on a field the query did not return adds nothing',
       async ({ pageObjects, scoutSpace }) => {
         const { customContentPanel, filterBar } = pageObjects;
-        await addHostsPanel(pageObjects, MIXED_TEMPLATE, scoutSpace.id);
+        await addHostsPanel(pageObjects, MIXED_TEMPLATE, getHostsQuery(scoutSpace.id));
 
         const iframe = customContentPanel.getPanelIframe();
         await expect(
@@ -179,6 +192,51 @@ spaceTest.describe(
         await expect
           .poll(() => filterBar.hasFilter({ field: 'host', value: 'web-2', negated: false }))
           .toBe(true);
+        expect(await filterBar.getFilterCount()).toBe(1);
+      }
+    );
+
+    spaceTest(
+      'a click on a column that the query renames filters on the field it renames',
+      async ({ pageObjects, scoutSpace }) => {
+        const { customContentPanel, filterBar } = pageObjects;
+        await addHostsPanel(
+          pageObjects,
+          getColumnTemplate('name'),
+          getRenamedHostsQuery(scoutSpace.id)
+        );
+
+        const iframe = customContentPanel.getPanelIframe();
+        await expect(iframe.getByRole('button', { name: 'web-3', exact: true })).toBeVisible();
+
+        await customContentPanel.clickPanelButton('web-1');
+
+        await expect
+          .poll(() => filterBar.hasFilter({ field: 'host', value: 'web-1', negated: false }))
+          .toBe(true);
+        await expect(iframe.getByRole('button', { name: 'web-3', exact: true })).toBeHidden();
+        await expect(iframe.getByRole('button', { name: 'web-1', exact: true })).toBeVisible();
+        expect(await filterBar.getFilterCount()).toBe(1);
+      }
+    );
+
+    spaceTest(
+      'a click on a column that the query computes adds an ES|QL filter, which the panel applies',
+      async ({ pageObjects, scoutSpace }) => {
+        const { customContentPanel, filterBar } = pageObjects;
+        await addHostsPanel(pageObjects, getColumnTemplate('tier'), getTiersQuery(scoutSpace.id));
+
+        const iframe = customContentPanel.getPanelIframe();
+        await expect(iframe.getByRole('button', { name: 'silver', exact: true })).toBeVisible();
+
+        await customContentPanel.clickPanelButton('gold');
+
+        await expect
+          .poll(() => filterBar.hasFilter({ field: 'tier', value: 'gold', negated: false }))
+          .toBe(true);
+        // `tier` is not in the index, so the panel adds the filter to the end of its query.
+        await expect(iframe.getByRole('button', { name: 'silver', exact: true })).toBeHidden();
+        await expect(iframe.getByRole('button', { name: 'gold', exact: true })).toBeVisible();
         expect(await filterBar.getFilterCount()).toBe(1);
       }
     );
