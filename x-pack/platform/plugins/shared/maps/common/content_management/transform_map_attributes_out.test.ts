@@ -31,6 +31,62 @@ describe('transformMapOut', () => {
     `);
   });
 
+  test('filters are converted from stored filters to as code filters', () => {
+    const { filters } = transformMapAttributesOut(
+      {
+        title: 'my map',
+        mapStateJSON: JSON.stringify({
+          filters: [
+            {
+              meta: { key: 'host.name', type: 'phrase', params: { query: 'a' }, disabled: false },
+              query: { match_phrase: { 'host.name': 'a' } },
+            },
+          ],
+        }),
+      },
+      findReference
+    );
+    expect(filters).toEqual([
+      expect.objectContaining({
+        type: 'condition',
+        condition: { field: 'host.name', operator: 'is', value: 'a' },
+      }),
+    ]);
+  });
+
+  // Legacy maps persisted pinned (global) filters in the map state.
+  // The as code format has no notion of pinned filters, so they are kept as regular filters on read.
+  test('pinned filters are kept', () => {
+    const { filters } = transformMapAttributesOut(
+      {
+        title: 'my map',
+        mapStateJSON: JSON.stringify({
+          filters: [
+            {
+              $state: { store: 'appState' },
+              meta: { key: 'host.name', type: 'phrase', params: { query: 'a' }, disabled: false },
+              query: { match_phrase: { 'host.name': 'a' } },
+            },
+            {
+              $state: { store: 'globalState' },
+              meta: { key: 'host.os', type: 'phrase', params: { query: 'b' }, disabled: false },
+              query: { match_phrase: { 'host.os': 'b' } },
+            },
+          ],
+        }),
+      },
+      findReference
+    );
+    expect(filters).toEqual([
+      expect.objectContaining({
+        condition: { field: 'host.name', operator: 'is', value: 'a' },
+      }),
+      expect.objectContaining({
+        condition: { field: 'host.os', operator: 'is', value: 'b' },
+      }),
+    ]);
+  });
+
   test('layerListJSON', () => {
     expect(
       transformMapAttributesOut(

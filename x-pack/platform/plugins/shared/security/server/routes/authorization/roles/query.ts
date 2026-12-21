@@ -30,6 +30,7 @@ export function defineQueryRolesRoutes({
   router.versioned
     .post({
       path: '/api/security/role/_query',
+      spaceIsolated: false,
       access: 'public',
       summary: `Query roles`,
       description: 'Query Kibana roles with optional filters, paging, and sorting.',

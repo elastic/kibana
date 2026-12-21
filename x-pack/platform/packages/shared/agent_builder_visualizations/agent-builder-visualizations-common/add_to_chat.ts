@@ -6,6 +6,7 @@
  */
 
 import { filter, firstValueFrom } from 'rxjs';
+import { isEmpty } from 'lodash';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-browser';
 import { getContentKey, type AttachmentInput } from '@kbn/agent-builder-common/attachments';
 import { getTextBasedLayerQueries } from '@kbn/lens-common';
@@ -29,6 +30,8 @@ export interface LensChartCopyOptions {
   /** What a chart without ES|QL is built on, e.g. its data views. */
   dataSourceDescription: string;
   timeRange?: { from: string; to: string };
+  /** Settings of the dashboard panel kept outside the chart, e.g. `hide_title`. */
+  panelSettings?: Record<string, unknown>;
 }
 
 /**
@@ -40,6 +43,7 @@ export const buildLensChartAttachment = ({
   title,
   dataSourceDescription,
   timeRange,
+  panelSettings,
 }: LensChartCopyOptions): VisualizationAttachmentInput => {
   const { title: configTitle, ...visualization } = new LensConfigBuilder().toAPIFormat(attributes);
   const esql = getTextBasedLayerQueries(attributes)[0]?.esql.slice(0, ESQL_MAX_LENGTH);
@@ -53,6 +57,7 @@ export const buildLensChartAttachment = ({
         title: (title || configTitle || '').slice(0, TITLE_MAX_LENGTH),
       },
       chart_type: visualization.type,
+      ...(!isEmpty(panelSettings) && { panel_settings: panelSettings }),
       ...(esql && { esql }),
       ...(timeRange && { time_range: { from: timeRange.from, to: timeRange.to } }),
     },

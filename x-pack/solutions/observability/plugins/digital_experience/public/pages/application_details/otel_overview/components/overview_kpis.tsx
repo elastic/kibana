@@ -7,30 +7,52 @@
 
 import React from 'react';
 import { css } from '@emotion/react';
-import { useEuiTheme } from '@elastic/eui';
+import { EuiText, useEuiTheme } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import type { OverviewFilters, OverviewPercentile } from '../../../../../common/overview_filters';
+import type { ApdexThreshold } from '../../../../../common/apdex';
+import { formatApdexThreshold } from '../../../../../common/apdex';
+import { NO_EXPERIENCE_COUNTS } from '../../../../../common/experience_score';
+import type { OverviewPercentile } from '../../../../../common/overview_filters';
 import type { ApplicationOverviewKpisResponse } from '../../../../../common/types/overview';
 import type { OverviewDiscoverHrefs } from '../hooks/use_overview_discover_hrefs';
 import {
   ComparedKpiPanel,
   type ComparedKpiPanelProps,
 } from '../../../../components/compared_kpi_panel';
+import { ExperienceScoreInfo } from '../../../../components/experience_info';
+import { ExperienceScore } from '../../../../components/apdex_score';
 import { OpenInDiscoverButton } from '../../../../components/open_in_discover_button';
+import { canSetApdexThreshold } from '../../../../capabilities';
 import { APPLICATION_OVERVIEW_EBT_ELEMENTS } from '../../../../ebt_constants';
 import { useFormatters } from '../../../../hooks/use_formatters';
-import { loadTimeLabel, PAGE_LOADS_LABEL, SESSIONS_LABEL } from '../../../../labels';
+import { useKibanaServices } from '../../../../hooks/use_kibana_services';
+import {
+  experienceCountsLabel,
+  loadTimeLabel,
+  NO_SCORE_LABEL,
+  PAGE_LOADS_LABEL,
+  SESSIONS_LABEL,
+} from '../../../../labels';
 import { formatDurationMs } from '../../../../utils/format_duration';
-import type { CreateAlertPrefill } from '../../../alerts/create_alert_context';
+import type {
+  CreateAlertPrefill,
+  OverviewAlertContext,
+} from '../../../alerts/create_alert_context';
 import { CreateAlertIconButton } from '../../../alerts/create_alert_icon_button';
+import { ApdexThresholdPopover } from './apdex_threshold_popover';
 
-type Kpi = Exclude<keyof ApplicationOverviewKpisResponse, 'percentile' | 'counts' | 'discover'>;
+type Kpi = Exclude<
+  keyof ApplicationOverviewKpisResponse,
+  'percentile' | 'counts' | 'discover' | 'eventsCoverage' | 'apdexThreshold'
+>;
 
 type KpiCounts = ApplicationOverviewKpisResponse['counts'];
 
 const NO_COUNTS: KpiCounts = {
   sessionsWithErrors: 0,
   loadTimeSamples: 0,
+  experience: NO_EXPERIENCE_COUNTS,
+  experienceSamples: null,
   httpRequests: 0,
   failedHttpRequests: 0,
 };
@@ -40,6 +62,44 @@ const ERROR_FREE_DISCOVER_LABEL = i18n.translate(
   'xpack.digitalExperience.overview.kpis.errorFreeSessionsDiscover',
   { defaultMessage: 'Open the errors that lower this share in Discover' }
 );
+
+const SESSION_APDEX_LABEL = i18n.translate(
+  'xpack.digitalExperience.overview.kpis.sessionApdexLabel',
+  { defaultMessage: 'Session Apdex' }
+);
+
+const PAGE_FILTER_NO_SESSION_APDEX_HINT = i18n.translate(
+  'xpack.digitalExperience.overview.kpis.noSessionApdexPageFilter',
+  {
+    defaultMessage:
+      "Session Apdex is per application, so a page filter or a query doesn't apply to it. The Apdex of each page is in Top pages.",
+  }
+);
+
+const NOT_SUMMARIZED_NO_SESSION_APDEX_HINT = i18n.translate(
+  'xpack.digitalExperience.overview.kpis.noSessionApdexNotSummarized',
+  {
+    defaultMessage: "Sessions aren't summarized for the whole time range, so they can't be rated.",
+  }
+);
+
+const NO_SESSIONS_APDEX_HINT = i18n.translate(
+  'xpack.digitalExperience.overview.kpis.noSessionApdexNoSessions',
+  { defaultMessage: 'No sessions in the time range to rate.' }
+);
+
+const apdexTargetLabel = ({ thresholdMs, isDefault }: ApdexThreshold) => {
+  const threshold = formatApdexThreshold(thresholdMs);
+  return isDefault
+    ? i18n.translate('xpack.digitalExperience.overview.kpis.apdexTargetDefault', {
+        defaultMessage: 'T = {threshold} (default)',
+        values: { threshold },
+      })
+    : i18n.translate('xpack.digitalExperience.overview.kpis.apdexTarget', {
+        defaultMessage: 'T = {threshold}',
+        values: { threshold },
+      });
+};
 
 const loadTimeHint = (sampleCount: number) =>
   i18n.translate('xpack.digitalExperience.overview.kpis.loadTimeTooltip', {
@@ -64,21 +124,42 @@ const errorFreeSessionsHint = (sessionsWithErrors: number) =>
 
 type KpiPanel = Pick<
   ComparedKpiPanelProps,
-  'title' | 'tooltip' | 'formatValue' | 'changeUnit' | 'higherIsBetter' | 'data-test-subj'
+  | 'title'
+  | 'tooltip'
+  | 'formatValue'
+  | 'renderValue'
+  | 'changeUnit'
+  | 'higherIsBetter'
+  | 'emptyLabel'
+  | 'data-test-subj'
 > & { kpi: Kpi };
 
-/** The KPI row, in order: the traffic and stability first, then the speed and failures. */
+/** The KPI row, in order: the Session Apdex first, then the traffic and stability, then the speed and failures. */
 const kpiPanels = ({
   percentile,
   counts,
   formatNumber,
+  formatDecimal,
   formatKpiPercent,
 }: {
   percentile: OverviewPercentile;
   counts: KpiCounts;
   formatNumber: (value: number) => string;
+  formatDecimal: (value: number, decimals: number) => string;
   formatKpiPercent: (share: number) => string;
 }): KpiPanel[] => [
+  {
+    kpi: 'experienceScore',
+    'data-test-subj': 'digitalExperienceOverviewExperienceScore',
+    title: SESSION_APDEX_LABEL,
+    formatValue: (score) => formatDecimal(score, 2),
+    renderValue: (score) => (
+      <ExperienceScore score={score} samples={counts.experienceSamples ?? 0} />
+    ),
+    emptyLabel: NO_SCORE_LABEL,
+    changeUnit: 'score',
+    higherIsBetter: true,
+  },
   {
     kpi: 'sessions',
     'data-test-subj': 'digitalExperienceOverviewSessions',
@@ -175,15 +256,15 @@ const kpiGridCss = (gap: string) =>
       gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
       '> :last-child:nth-child(odd)': { gridColumn: 'auto' },
     },
-    // Wide enough for a label word beside the alert, Discover and info icons in each of 7 tiles.
-    '@container (min-width: 1340px)': {
-      gridTemplateColumns: 'repeat(7, minmax(0, 1fr))',
+    // Wide enough for a label word beside the alert, Discover and info icons in each of 8 tiles.
+    '@container (min-width: 1500px)': {
+      gridTemplateColumns: 'repeat(8, minmax(0, 1fr))',
     },
   });
 
 const kpiAlertPrefill = (
   kpi: Kpi,
-  context: { serviceName: string; environment?: string; filters?: OverviewFilters }
+  context: OverviewAlertContext
 ): CreateAlertPrefill | undefined => {
   switch (kpi) {
     case 'sessions':
@@ -197,18 +278,50 @@ const kpiAlertPrefill = (
   }
 };
 
+/** The Session Apdex tile's lines: the sessions by rating, then the T that rates them. */
+const SessionApdexFooter = ({
+  experienceScore,
+  apdexThreshold,
+  counts,
+  hasPageFilterOrQuery,
+}: {
+  experienceScore: number | null;
+  apdexThreshold: ApdexThreshold;
+  counts: KpiCounts;
+  hasPageFilterOrQuery: boolean;
+}) => (
+  <EuiText size="xs" color="subdued">
+    <div data-test-subj="digitalExperienceOverviewExperienceScoreCounts">
+      {experienceScore === null
+        ? hasPageFilterOrQuery
+          ? PAGE_FILTER_NO_SESSION_APDEX_HINT
+          : counts.experienceSamples === 0
+            ? NO_SESSIONS_APDEX_HINT
+            : NOT_SUMMARIZED_NO_SESSION_APDEX_HINT
+        : experienceCountsLabel(counts.experience)}
+    </div>
+    <div data-test-subj="digitalExperienceOverviewApdexThreshold">
+      {apdexTargetLabel(apdexThreshold)}
+    </div>
+  </EuiText>
+);
+
 /**
  * The Overview's headline metrics. With Compare on, each shows its change against the period of
  * equal length before the time range, colored by whether it went the better way.
  */
 export function OverviewKpis({
+  serviceName,
   kpis,
   percentile,
   discoverHrefs,
   isComparing,
   isLoading,
   alertContext,
+  hasPageFilterOrQuery,
+  onApdexThresholdSaved,
 }: {
+  serviceName: string;
   /** `undefined` while loading. */
   kpis: ApplicationOverviewKpisResponse | undefined;
   /** The percentile the load time is at, named in its label before its response arrives. */
@@ -218,14 +331,22 @@ export function OverviewKpis({
   isComparing: boolean;
   isLoading: boolean;
   /** Current application/filter context for creating alerts directly from KPI tiles. */
-  alertContext?: { serviceName: string; environment?: string; filters?: OverviewFilters };
+  alertContext?: OverviewAlertContext;
+  /** A page filter or a KQL query applies, which the Session Apdex of the application ignores. */
+  hasPageFilterOrQuery: boolean;
+  /** Called once the Apdex target is saved, to load the figures that depend on it again. */
+  onApdexThresholdSaved: () => void;
 }) {
   const { euiTheme } = useEuiTheme();
-  const { formatNumber, formatKpiPercent } = useFormatters();
+  const { application } = useKibanaServices();
+  const canEditThreshold = canSetApdexThreshold(application.capabilities);
+  const { formatNumber, formatDecimal, formatKpiPercent } = useFormatters();
+  const counts = kpis?.counts ?? NO_COUNTS;
   const panels = kpiPanels({
     percentile,
-    counts: kpis?.counts ?? NO_COUNTS,
+    counts,
     formatNumber,
+    formatDecimal,
     formatKpiPercent,
   });
 
@@ -233,12 +354,43 @@ export function OverviewKpis({
     <div css={{ containerType: 'inline-size' }}>
       <div css={kpiGridCss(euiTheme.size.m)} data-test-subj="digitalExperienceOverviewKpis">
         {panels.map(({ kpi, ...panel }) => {
+          const apdexThreshold = kpi === 'experienceScore' ? kpis?.apdexThreshold : undefined;
+          const discoverHref = kpi === 'experienceScore' ? undefined : discoverHrefs[kpi];
           const alertPrefill = alertContext ? kpiAlertPrefill(kpi, alertContext) : undefined;
           return (
             <ComparedKpiPanel
               key={kpi}
               {...panel}
               value={kpis?.[kpi]}
+              infoAction={
+                apdexThreshold && (
+                  <ExperienceScoreInfo
+                    applicationType="web"
+                    thresholdMs={apdexThreshold.thresholdMs}
+                  />
+                )
+              }
+              editAction={
+                apdexThreshold &&
+                canEditThreshold && (
+                  <ApdexThresholdPopover
+                    serviceName={serviceName}
+                    threshold={apdexThreshold}
+                    onSaved={onApdexThresholdSaved}
+                  />
+                )
+              }
+              footer={
+                apdexThreshold &&
+                kpis && (
+                  <SessionApdexFooter
+                    experienceScore={kpis.experienceScore.value}
+                    apdexThreshold={apdexThreshold}
+                    counts={counts}
+                    hasPageFilterOrQuery={hasPageFilterOrQuery}
+                  />
+                )
+              }
               alertAction={
                 alertPrefill && (
                   <CreateAlertIconButton
@@ -248,9 +400,9 @@ export function OverviewKpis({
                 )
               }
               discoverAction={
-                discoverHrefs[kpi] && (
+                discoverHref && (
                   <OpenInDiscoverButton
-                    href={discoverHrefs[kpi]}
+                    href={discoverHref}
                     tileLabel={panel.title}
                     tooltip={kpi === 'errorFreeSessions' ? ERROR_FREE_DISCOVER_LABEL : undefined}
                     ebtElement={APPLICATION_OVERVIEW_EBT_ELEMENTS.DISCOVER_LINK}
@@ -258,7 +410,7 @@ export function OverviewKpis({
                   />
                 )
               }
-              isComparing={isComparing}
+              isComparing={isComparing && kpis?.sessions.previous !== null}
               isLoading={isLoading}
             />
           );

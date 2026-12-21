@@ -49,6 +49,7 @@ import type { SerializedVis, Vis } from '../../vis';
 import { getApplication, getExpressions, getUiActions } from '../../services';
 import { VIS_EVENT_TO_TRIGGER } from '../../embeddable/events';
 import { getSavedVisualization } from '../../utils/saved_visualize_utils';
+import { getInitialInspectorAdapters } from '../../embeddable/get_initial_inspector_adapters';
 import type { VisSavedObject } from '../../types';
 import { toExpressionAst } from '../../embeddable/to_ast';
 import type { AttributeService } from './attribute_service';
@@ -136,7 +137,7 @@ export class VisualizeEmbeddable extends Embeddable<VisualizeInput, VisualizeOut
   public readonly type = VISUALIZE_EMBEDDABLE_TYPE;
   private abortController?: AbortController;
   private readonly deps: VisualizeEmbeddableDeps;
-  private readonly inspectorAdapters?: Adapters;
+  private readonly inspectorAdapters: Adapters;
   private attributeService?: AttributeService;
   private expressionVariables: Record<string, unknown> | undefined;
   private readonly expressionVariablesSubject = new ReplaySubject<
@@ -192,12 +193,7 @@ export class VisualizeEmbeddable extends Embeddable<VisualizeInput, VisualizeOut
       })
     );
 
-    const inspectorAdapters = this.vis.type.inspectorAdapters;
-
-    if (inspectorAdapters) {
-      this.inspectorAdapters =
-        typeof inspectorAdapters === 'function' ? inspectorAdapters() : inspectorAdapters;
-    }
+    this.inspectorAdapters = getInitialInspectorAdapters(this.vis.type);
   }
 
   public reportsEmbeddableLoad() {

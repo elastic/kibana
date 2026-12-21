@@ -42,5 +42,6 @@ export {
   isToolResultId,
 } from './utils';
 export { describeSchema, formatSchemaForLlm } from './schema_utils';
+export { getToolRunContext } from './tool_run_context';
 export type { InternalToolDefinition, InternalToolAvailabilityHandler } from './internal';
 export type { ToolRegistry, ToolListParams, ToolCreateParams, ToolUpdateParams } from './registry';

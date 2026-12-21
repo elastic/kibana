@@ -58,6 +58,8 @@ export interface AlertDetailsFrameProps {
   /** Id of the alert the frame currently shows. A change closes the stacked flyout. */
   alertId: string;
   onClose: () => void;
+  /** The EUI history group that the flyout joins. The default is `ALERT_DETAILS_FLYOUT_HISTORY_KEY`. */
+  historyKey?: symbol;
   pagination?: EuiFlyoutMenuPagination;
   'data-test-subj'?: string;
   children: ReactNode;
@@ -70,6 +72,7 @@ export interface AlertDetailsFrameProps {
 export const AlertDetailsFrame = ({
   alertId,
   onClose,
+  historyKey = ALERT_DETAILS_FLYOUT_HISTORY_KEY,
   pagination,
   'data-test-subj': dataTestSubj,
   children,
@@ -103,7 +106,7 @@ export const AlertDetailsFrame = ({
         ownFocus={false}
         resizable
         session="start"
-        historyKey={ALERT_DETAILS_FLYOUT_HISTORY_KEY}
+        historyKey={historyKey}
         flyoutMenuProps={{ title: i18n.FLYOUT_ARIA_LABEL, pagination }}
         size={initialWidth}
         aria-label={i18n.FLYOUT_ARIA_LABEL}
@@ -124,7 +127,7 @@ export const AlertDetailsFrame = ({
           ownFocus={false}
           resizable
           session="start"
-          historyKey={ALERT_DETAILS_FLYOUT_HISTORY_KEY}
+          historyKey={historyKey}
           size={initialWidth}
           aria-label={stackedFlyout['aria-label']}
           data-test-subj={stackedFlyout['data-test-subj']}

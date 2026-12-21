@@ -19,6 +19,10 @@ export const AI_INDEX_DESCRIBE_PATH = `${AI_INDEX_BY_ID_PATH}/_describe`;
 export const AI_INDEX_DREAMING_PATH = `${INTERNAL_API_PATH}/ai_index/{aiIndexId}/dreaming`;
 export const DREAMING_TEMPLATES_PATH = `${INTERNAL_API_PATH}/dreaming_templates`;
 export const AI_INDEX_DREAMING_RUN_PATH = `${AI_INDEX_DREAMING_PATH}/run`;
+export const AI_INDEX_RUN_SETTINGS_PATH = `${INTERNAL_API_PATH}/ai_index/{aiIndexId}/run_settings`;
+export const AI_INDEX_RUN_SETTINGS_PAUSE_PATH = `${AI_INDEX_RUN_SETTINGS_PATH}/_pause`;
+export const AI_INDEX_RUN_SETTINGS_RESUME_PATH = `${AI_INDEX_RUN_SETTINGS_PATH}/_resume`;
+export const AI_INDEX_RUN_SETTINGS_WORKFLOW_PATH = `${AI_INDEX_RUN_SETTINGS_PATH}/workflows/{workflowId}`;
 export const AI_INDEX_KI_SUMMARY_PATH = `${INTERNAL_API_PATH}/ai_index/{aiIndexId}/ki_summary`;
 export const AI_INDEX_FEEDBACK_ANALYSIS_PATH = `${INTERNAL_API_PATH}/ai_index/{aiIndexId}/feedback_analysis`;
 export const AI_INDEX_KI_LIST_PATH = `${INTERNAL_API_PATH}/ai_index/{aiIndexId}/kis`;
@@ -199,9 +203,6 @@ export const MAX_IMPROVEMENT_RATIONALE_LENGTH = 4096;
 
 /** Advanced setting that gates the Context Engine feedback loop. */
 export const CONTEXT_ENGINE_FEEDBACK_LOOP_ENABLED_SETTING_ID = 'contextEngine:feedbackLoopEnabled';
-
-/** Temporary advanced setting that shows the AI index setup wizard while its steps are built. */
-export const CONTEXT_ENGINE_SETUP_WIZARD_ENABLED_SETTING_ID = 'contextEngine:setupWizardEnabled';
 
 /** Task Manager type, id, and schedule for the global signal-generation task. */
 export const SIGNAL_GENERATOR_TASK_TYPE = 'contextEngine:signalGenerator';

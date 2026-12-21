@@ -57,6 +57,13 @@ const SUBTITLE = i18n.translate('xpack.digitalExperience.errors.table.subtitle',
     'Grouped by type and stack trace, whichever build or browser threw them. Open an error to see its latest stack trace.',
 });
 
+const sessionSubtitle = (count: number) =>
+  i18n.translate('xpack.digitalExperience.errors.table.sessionSubtitle', {
+    defaultMessage:
+      '{count, plural, one {# exception} other {# exceptions}} in session summaries, before adjusting for sampling. Groups and stack traces come only from available events.',
+    values: { count },
+  });
+
 const TRUNCATED_SUBTITLE = i18n.translate(
   'xpack.digitalExperience.errors.table.truncatedSubtitle',
   {
@@ -92,12 +99,21 @@ const EMPTY_MESSAGE = i18n.translate('xpack.digitalExperience.errors.table.empty
   defaultMessage: 'No JS errors in this time range.',
 });
 
+const NO_GROUPS_MESSAGE = i18n.translate('xpack.digitalExperience.errors.table.noGroups', {
+  defaultMessage: 'No JS error groups in the available events.',
+});
+
 const VIEW_ALL_LABEL = i18n.translate('xpack.digitalExperience.errors.table.viewAll', {
   defaultMessage: 'View all errors',
 });
 
+const VIEW_GROUPS_LABEL = i18n.translate('xpack.digitalExperience.errors.table.viewGroups', {
+  defaultMessage: 'View error groups',
+});
+
 interface JsErrorsPanelProps {
   errors: JsErrorGroup[];
+  sessionJsErrors?: number;
   isLoading: boolean;
   /** Only the most frequent groups; all of them when left out. */
   maxRows?: number;
@@ -112,6 +128,8 @@ interface JsErrorsPanelProps {
   serviceName?: string;
   environment?: string;
   filters?: OverviewFilters;
+  /** The view's KQL query, which the alert of a group applies. */
+  kuery?: string;
 }
 
 export function JsErrorsPanel(props: JsErrorsPanelProps) {
@@ -140,6 +158,7 @@ export function JsErrorsPanel(props: JsErrorsPanelProps) {
 
 const JsErrorsTable = React.memo(function JsErrorsTable({
   errors,
+  sessionJsErrors,
   isLoading,
   maxRows,
   viewAllHref,
@@ -150,6 +169,7 @@ const JsErrorsTable = React.memo(function JsErrorsTable({
   serviceName,
   environment,
   filters,
+  kuery,
   setHighlighted,
 }: JsErrorsPanelProps & { setHighlighted: (fingerprint?: string) => void }) {
   const { formatNumber, formatDate, formatKpiPercent } = useFormatters();
@@ -172,6 +192,8 @@ const JsErrorsTable = React.memo(function JsErrorsTable({
   }, [localFingerprint, selected, isLoading]);
   const isCompact = maxRows !== undefined;
   const items = isCompact ? errors.slice(0, maxRows) : errors;
+  const showSessionTotal = isCompact && sessionJsErrors !== undefined;
+  const compactSubtitle = showSessionTotal ? sessionSubtitle(sessionJsErrors) : SUBTITLE;
 
   const columns: Array<EuiBasicTableColumn<JsErrorGroup>> = [
     {
@@ -322,6 +344,7 @@ const JsErrorsTable = React.memo(function JsErrorsTable({
                   serviceName,
                   environment,
                   filters,
+                  kuery,
                   templateId: 'error_group_spike',
                   errorType: error.type ?? '',
                   errorGroupId: error.fingerprint,
@@ -362,9 +385,7 @@ const JsErrorsTable = React.memo(function JsErrorsTable({
       )}
       <DataPanel
         title={isCompact ? TOP_TITLE : TITLE}
-        subtitle={
-          !isCompact && hasMoreErrors ? TRUNCATED_SUBTITLE : isCompact ? SUBTITLE : undefined
-        }
+        subtitle={isCompact ? compactSubtitle : hasMoreErrors ? TRUNCATED_SUBTITLE : undefined}
         actions={
           summary ? (
             <EuiText size="xs" color="subdued">
@@ -380,14 +401,14 @@ const JsErrorsTable = React.memo(function JsErrorsTable({
                   element: ERRORS_EBT_ELEMENTS.VIEW_ALL,
                 })}
               >
-                {VIEW_ALL_LABEL}
+                {showSessionTotal ? VIEW_GROUPS_LABEL : VIEW_ALL_LABEL}
               </EuiLink>
             )
           )
         }
         isLoading={isLoading}
         isEmpty={errors.length === 0}
-        emptyMessage={EMPTY_MESSAGE}
+        emptyMessage={showSessionTotal ? NO_GROUPS_MESSAGE : EMPTY_MESSAGE}
         data-test-subj="digitalExperienceErrorsPanel"
       >
         <EuiInMemoryTable<JsErrorGroup>
