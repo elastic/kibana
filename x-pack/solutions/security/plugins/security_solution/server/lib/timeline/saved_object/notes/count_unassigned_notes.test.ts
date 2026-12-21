@@ -55,6 +55,29 @@ describe('findDocumentsAtUnassignedNotesLimit', () => {
     );
   });
 
+  it('splits many documents into queries under the boolean clause limit', async () => {
+    const documentIds = Array.from({ length: 1200 }, (_, index) => `doc-${index}`);
+    const find = jest.fn().mockImplementation(({ aggs }) =>
+      Promise.resolve({
+        total: 0,
+        aggregations: { documents: { buckets: [{ key: aggs.documents.terms.include[0] }] } },
+      })
+    );
+    const savedObjectsClient = { find } as unknown as SavedObjectsClientContract;
+
+    const result = await findDocumentsAtUnassignedNotesLimit(savedObjectsClient, documentIds);
+
+    const calls = find.mock.calls.map(([options]) => options);
+    for (const { filter } of calls) {
+      const clauses = JSON.stringify(filter).split('siem-ui-timeline-note.attributes.eventId');
+      expect(clauses.length - 1).toBeLessThanOrEqual(500);
+    }
+    const included = calls.flatMap(({ aggs }) => aggs.documents.terms.include);
+    expect([...included].sort()).toEqual([...documentIds].sort());
+    expect(result).toEqual(new Set(calls.map(({ aggs }) => aggs.documents.terms.include[0])));
+    expect(result.size).toBeGreaterThan(1);
+  });
+
   it('skips the query without documents', async () => {
     const find = jest.fn();
     const savedObjectsClient = { find } as unknown as SavedObjectsClientContract;
