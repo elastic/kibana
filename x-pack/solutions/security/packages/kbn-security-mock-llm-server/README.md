@@ -23,7 +23,7 @@ node x-pack/solutions/security/packages/kbn-security-mock-llm-server/scripts/sta
 | `--max-concurrent` | unlimited                       | Requests above this many in flight get a 429.                      |
 | `--max-body-mb`    | `50`                            | Request bodies larger than this get a 413.                         |
 | `--api-key`        | `MOCK_LLM_API_KEY`, else no key | Require `Authorization: Bearer <key>` or `api-key: <key>`.         |
-| `--seed`           | current time                    | Seed for repeatable answers and delays.                            |
+| `--seed`           | current time                    | Seed for repeatable answers and delays; see How it answers.        |
 
 Delays follow a log-normal distribution fitted to the p50 and p95, which is the long-tailed shape
 real LLM response times have. A request whose client disconnects stops waiting and frees its slot,
@@ -63,8 +63,9 @@ complete build context. The container is configured through the environment:
 | `MOCK_LLM_MAX_BODY_MB`    | `10`      | Request bodies larger than this get a 413.                   |
 | `MOCK_LLM_SEED`           | time      | Seed for repeatable answers and delays.                      |
 
-To deploy it, with the API key in a Secret Manager secret of the same project and a service
-account of its own that has no roles except reading that secret:
+Perf runs deploy and delete one of these per run (see `@kbn/alertzero-perf`). To deploy one by
+hand, with the API key in a Secret Manager secret of the same project and a service account of its
+own that has no roles except reading that secret:
 
 ```sh
 gcloud run deploy alertzero-mock-llm --project <project> --region us-central1 \
@@ -72,11 +73,11 @@ gcloud run deploy alertzero-mock-llm --project <project> --region us-central1 \
   --service-account <service account> \
   --allow-unauthenticated --min-instances 0 --max-instances 1 --concurrency 1000 \
   --cpu 1 --memory 512Mi --timeout 900 \
-  --set-secrets MOCK_LLM_API_KEY=<secret>:latest \
+  --set-secrets MOCK_LLM_API_KEY=<secret>:<version> \
   --labels division=engineering,org=security,team=alertzero-common-layer,project=alertzero-perf
 ```
 
-- `--allow-unauthenticated` lets Kibana connectors call it with only the API key. Serverless
+- `--allow-unauthenticated` lets Elasticsearch and Kibana call it with only the API key. Serverless
   projects have no static egress IPs, so the key is the access control. Every route except
   `/health` requires it, because `/_mock/requests` returns recent prompts.
 - Without `--service-account`, Cloud Run runs as the Compute Engine default service account,
@@ -90,7 +91,28 @@ gcloud run deploy alertzero-mock-llm --project <project> --region us-central1 \
 
 ## Point Kibana at it
 
-Create an OpenAI connector that uses the `Other` provider:
+Create an Elasticsearch inference endpoint with the `openai` service and the mock's URL. Kibana
+takes a `chat_completion` endpoint id anywhere it takes a connector id, and calls through it go
+via Elasticsearch, as EIS calls do:
+
+```http
+PUT _inference/chat_completion/mock-llm
+{
+  "service": "openai",
+  "service_settings": {
+    "url": "http://127.0.0.1:8090/v1/chat/completions",
+    "api_key": "mock",
+    "model_id": "mock-llm"
+  }
+}
+```
+
+Elasticsearch makes the calls, so the URL has to be reachable from Elasticsearch. A local
+serverless Elasticsearch runs in Docker: start the mock with `--host 0.0.0.0` and use
+`http://host.docker.internal:8090/v1/chat/completions`.
+
+A `.gen-ai` connector with the `Other` provider also works, and keeps Elasticsearch out of the
+path, but that connector type is deprecated:
 
 ```http
 POST kbn:/api/actions/connector
@@ -107,8 +129,29 @@ POST kbn:/api/actions/connector
 }
 ```
 
-Then select the connector where the feature picks its model. For AlertZero, assign it to the
-efficient, balanced and frontier tiers in GenAI Settings > Model Settings.
+Then select the endpoint or connector where the feature picks its model. For AlertZero, assign it in GenAI
+Settings > Model Settings to the efficient, balanced, frontier and template models tiers, and to
+Agent Builder's **Fast models** (`agent_builder_fast`). Agent Builder sends conversation titles
+and skill selection to Fast models, not to the model a workflow step binds, and when nothing is
+assigned there it uses a recommended EIS model, so a run would still call a real model.
+
+Settings are per space. Through the API:
+
+```sh
+curl -X PUT "$KIBANA_URL/s/<space>/internal/search_inference_endpoints/settings" \
+  -H 'elastic-api-version: 1' -H 'kbn-xsrf: true' -H 'x-elastic-internal-origin: kibana' \
+  -H 'content-type: application/json' -d '{
+    "features": [
+      { "feature_id": "alertzero_efficient",       "endpoints": [{ "id": "<endpoint id>" }] },
+      { "feature_id": "alertzero_balanced",        "endpoints": [{ "id": "<endpoint id>" }] },
+      { "feature_id": "alertzero_frontier",        "endpoints": [{ "id": "<endpoint id>" }] },
+      { "feature_id": "alertzero_template_models", "endpoints": [{ "id": "<endpoint id>" }] },
+      { "feature_id": "agent_builder_fast",        "endpoints": [{ "id": "<endpoint id>" }] }
+    ]
+  }'
+```
+
+The request replaces every feature's assignment, so keep the features you did not change.
 
 ## How it answers
 
@@ -119,12 +162,23 @@ The answer depends on the shape of the request, not on the prompt's meaning:
   the final `structured_answer` step of `ai.agent`, and investigation summaries. Enum values are
   picked at random, length and range bounds are kept, and `id` fields and id lists are filled
   with the alert ids found in the prompt. A Triage batch therefore gets one verdict per alert.
+  Optional properties that hold ids are left out, because prompt alert ids are wrong there: FP/TP
+  analysis checks cited `claims` against raw evidence the mock never saw, and the Attack Discovery
+  gate drops every candidate listed in `remove_alert_ids`. Every property of an object without a
+  `required` list counts as optional, except the `response` wrapper `ai.prompt` adds, which is
+  always filled. Optional properties without ids are filled too.
 - **Optional tools** (`tool_choice` is `auto`): plain text, which ends an `ai.agent` research loop
   after one round.
 - **No tools, and the prompt mentions insights** (Attack Discovery): a fenced JSON block of
   insights that group the alert ids from the prompt. The refine step sends only the earlier
   insights, so their `alertIds` are reused.
 - **Anything else**: plain text.
+
+With `--seed`, each request draws its answer and delay from the seed and the request (the forced
+tool and the alert ids it cites, or the prompt when it cites none), so answers don't depend on
+the order requests arrive in. They repeat across runs only when the requests do: Geneve alerts
+get new ids each run, and a Triage batch is keyed as a whole. Injected errors are still random,
+so a retry can succeed.
 
 Every response includes `usage`, at about four characters per token. Streamed responses end with
 a usage chunk with empty `choices`, then `data: [DONE]`.

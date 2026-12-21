@@ -13,7 +13,6 @@ import {
 } from '@kbn/slo-schema';
 import { toGlobalSettingsResponse, updateGlobalSettings } from '../services/global_settings';
 import { createSloServerRoute } from './utils/create_slo_server_route';
-import { assertPlatinumLicense } from './utils/assert_platinum_license';
 import { assertSloGlobalAdmin } from './utils/assert_slo_global_admin';
 
 const GLOBAL_ADMIN_DESCRIPTION =
@@ -40,7 +39,6 @@ export const getSLOGlobalSettingsRoute = createSloServerRoute({
     200: { description: 'Successful request', body: () => getSLOGlobalSettingsResponseSchema },
   },
   handler: async ({ request, logger, plugins, config, getScopedClients }) => {
-    await assertPlatinumLicense(plugins);
     await assertSloGlobalAdmin({ authz: plugins.security.setup.authz, request });
     const { globalSettingsRepository } = await getScopedClients({ request, logger });
 
@@ -69,7 +67,6 @@ export const updateSLOGlobalSettingsRoute = createSloServerRoute({
     200: { description: 'Successful request', body: () => putSLOGlobalSettingsResponseSchema },
   },
   handler: async ({ request, logger, params, plugins, config, getScopedClients }) => {
-    await assertPlatinumLicense(plugins);
     await assertSloGlobalAdmin({
       authz: plugins.security.setup.authz,
       request,
