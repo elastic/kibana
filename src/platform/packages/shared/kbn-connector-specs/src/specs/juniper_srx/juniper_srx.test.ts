@@ -12,8 +12,13 @@ import { jsonReply, mockCtx, RPC_URL, xmlReply, xnmError } from './test_helpers'
 
 const ACTION_NAMES = Object.keys(JuniperSrx.actions);
 
-/** Device-wide in effect, so neither is offered to an agent. */
-const NOT_AGENT_TOOLS = ['rollbackConfig', 'executeRpc'];
+/**
+ * Not offered to an agent: commitConfig and rollbackConfig change the whole device and can publish
+ * or discard edits staged by other sessions, clearSession cuts live connections and cannot be
+ * undone, and executeRpc runs a device request chosen by name. The framework enforces no per-call
+ * confirmation for scope: 'destroy', so these stay callable from workflows and the API only.
+ */
+const NOT_AGENT_TOOLS = ['commitConfig', 'rollbackConfig', 'clearSession', 'executeRpc'];
 
 describe('the Juniper SRX connector', () => {
   it('declares the agreed id, name, licence, preview state and features', () => {
@@ -116,9 +121,16 @@ describe('the Juniper SRX connector', () => {
     }
   });
 
-  it('tells an agent to confirm before committing and before cutting live connections', () => {
-    expect(JuniperSrx.skill).toContain('Confirm with the user before calling `commitConfig`');
-    expect(JuniperSrx.skill).toContain('Confirm with the user before calling `clearSession`');
+  it('tells an agent that what it stages is not live and that it cannot commit', () => {
+    // The agent can stage a change but not publish it, so the skill text has to say both, or a
+    // caller could report a block as though the device were already enforcing it.
+    expect(JuniperSrx.skill).toContain('Nothing you stage takes effect until the candidate is');
+    expect(JuniperSrx.skill).toContain('committing');
+    expect(JuniperSrx.skill).toContain('not available to you');
+  });
+
+  it('warns the agent that the candidate it stages into is shared', () => {
+    expect(JuniperSrx.skill).toContain('The candidate is shared');
   });
 
   it('says in the commit description that the commit publishes everybody else edits too', () => {

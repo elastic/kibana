@@ -120,7 +120,10 @@ export const readActions: ConnectorSpec['actions'] = {
           type: 'application-set',
           protocol: undefined,
           destinationPort: undefined,
-          members: toArray(entry.application)
+          // A Junos application set can hold other application sets as well as applications. Reading
+          // only `application` returns an empty member list for a set built from nested sets, which
+          // understates what blocking that set would affect.
+          members: [...toArray(entry.application), ...toArray(entry['application-set'])]
             .map((member) => junosText(member.name))
             .filter((member): member is string => member !== undefined),
         })),

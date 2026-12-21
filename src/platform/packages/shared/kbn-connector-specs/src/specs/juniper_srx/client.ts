@@ -32,6 +32,13 @@ export const getBaseUrl = (ctx: ActionContext): string => {
       'Juniper SRX device address must not carry a query string or a fragment. Enter only the protocol, the host and the port.'
     );
   }
+  // Only the origin is used, so a path would be dropped silently and the request would go somewhere
+  // other than what the address says. Refuse it instead of ignoring it.
+  if (url.pathname !== '/') {
+    throw new Error(
+      `Juniper SRX device address must not carry a path. The connector posts to ${RPC_PATH} on the device itself, so "${url.pathname}" would be ignored. Enter only the protocol, the host and the port.`
+    );
+  }
   return url.origin;
 };
 

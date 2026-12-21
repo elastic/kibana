@@ -49,6 +49,9 @@ describe('Juniper SRX device address', () => {
     ['https://user:secret@srx.example.com:3443', 'must not carry a user name'],
     ['https://srx.example.com:3443/?a=1', 'must not carry a query string'],
     ['https://srx.example.com:3443/#part', 'must not carry a query string'],
+    // Only the origin is used, so a path would be dropped and the request would go elsewhere.
+    ['https://proxy.example.com:443/srx', 'must not carry a path'],
+    ['https://srx.example.com:3443/rpc', 'must not carry a path'],
   ])('refuses %s', (url, reason) => {
     expect(() => getBaseUrl(ctxWithUrl(url))).toThrow(reason);
   });

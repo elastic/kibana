@@ -198,6 +198,42 @@ describe('commitConfig', () => {
   });
 });
 
+describe('a device answer that confirms nothing', () => {
+  const NO_CONFIRMATION =
+    '<commit-results><routing-engine><name>re0</name></routing-engine></commit-results>';
+
+  it('makes commitConfig throw instead of reporting committed false', async () => {
+    // Every staging action fails when the device does not confirm; a commit that returned
+    // committed false would let a workflow step pass with nothing live.
+    const request = jest
+      .fn()
+      .mockResolvedValueOnce(DIFF_REPLY)
+      .mockResolvedValueOnce(xmlReply(NO_CONFIRMATION));
+    await expect(runAction('commitConfig', mockCtx({ request }), {})).rejects.toThrow(
+      'did not confirm the commit'
+    );
+  });
+
+  it('makes a commitConfig check throw when the device confirms no check', async () => {
+    const request = jest
+      .fn()
+      .mockResolvedValueOnce(DIFF_REPLY)
+      .mockResolvedValueOnce(xmlReply(NO_CONFIRMATION));
+    await expect(runAction('commitConfig', mockCtx({ request }), { check: true })).rejects.toThrow(
+      'did not confirm the check'
+    );
+  });
+
+  it('makes rollbackConfig at index 0 throw instead of reporting loaded false', async () => {
+    const request = jest
+      .fn()
+      .mockResolvedValueOnce(xmlReply('<rollback-config-results></rollback-config-results>'));
+    await expect(
+      runAction('rollbackConfig', mockCtx({ request }), { rollbackIndex: 0 })
+    ).rejects.toThrow('did not confirm the rollback at index 0');
+  });
+});
+
 describe('rollbackConfig', () => {
   it('bounds the index to the configurations the device keeps', () => {
     expectInputs('rollbackConfig', [

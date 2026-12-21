@@ -125,7 +125,9 @@ export const sessionActions: ConnectorSpec['actions'] = {
   },
 
   clearSession: {
-    isTool: true,
+    // Not an agent tool: terminating live sessions cannot be undone and the framework enforces no
+    // per-call confirmation for scope: 'destroy'. Workflows and the API can still call it.
+    isTool: false,
     scope: 'destroy',
     description:
       'Terminate the live firewall sessions of an IP address or prefix. This takes effect immediately and cannot be undone: matching connections are cut and clients have to reconnect. direction source, the default, is one request. direction both clears the source side and then the destination side as TWO SEQUENTIAL requests and is NOT atomic, so one side can succeed while the other fails; a failure on the source side stops the action and a failure on the destination side afterwards is reported as an error naming both outcomes. When the device does not report how many sessions it cleared, the action fails with an error that names what was sent and what the device answered, and never reports the side as cleared. Running the action again is safe. A prefix length of 0 is always refused, and a prefix broader than a /24 (a /120 for IPv6) is refused unless the connector settings allow it.',

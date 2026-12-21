@@ -33,6 +33,13 @@ export const MAX_COMMENT_LENGTH = 512;
  * the answer and reports that it did.
  */
 export const MAX_ITEMS = 1000;
+/**
+ * The default for a list read, well below MAX_ITEMS. At the maximum, a thousand policies or
+ * sessions are far more than the roughly 20,000 tokens an agent tool result holds, so a caller that
+ * sets no limit would have its answer cut by the agent framework instead of by the connector, and
+ * `truncated` would not say so. A caller that wants more raises `limit` deliberately.
+ */
+export const DEFAULT_ITEMS = 50;
 /** The device keeps at most 49 earlier committed configurations. */
 export const MAX_ROLLBACK_INDEX = 49;
 /** Minutes a confirmed commit waits before rolling itself back. */

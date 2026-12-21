@@ -14,7 +14,7 @@ The Juniper SRX Firewall connector connects {{kib}} to the REST service of a Jun
 You can use this connector in **Agent Builder** and **Workflows**.
 
 ::::{note}
-Two actions take effect across the whole device: `rollbackConfig` and `executeRpc`. Agents can't use them, but you can run them in workflows or with the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API. Anyone with the **Actions and Connectors** `Read` privilege in {{kib}} can run them that way.
+Four actions aren't available to agents: `commitConfig` and `rollbackConfig`, because each one changes the whole device and can publish or discard edits staged by other sessions; `clearSession`, because cutting live connections can't be undone; and `executeRpc`, because it runs a device request chosen by name rather than a single fixed operation. You can still run all four in workflows or with the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API. Anyone with the **Actions and Connectors** `Read` privilege in {{kib}} can run them that way.
 ::::
 
 Every change this connector makes is staged in the device's candidate configuration. A change takes effect only when `commitConfig` runs.
@@ -123,7 +123,7 @@ The `commitConfig` result carries `preCommitDiff`, the difference between the ca
 When `rollbackConfig` loads an earlier configuration and the commit then fails, the connector rolls the candidate back to index 0 and reports both outcomes.
 
 `commitConfig`
-:   Commit the candidate configuration of the device. `check` validates the candidate without committing it. `confirmed` commits and lets the device roll the commit back automatically. To keep the commit, call `commitConfig` again before the deadline, without `confirmed` and without `confirmTimeoutMinutes`.
+:   Commit the candidate configuration of the device. Not available to agents. `check` validates the candidate without committing it. `confirmed` commits and lets the device roll the commit back automatically. To keep the commit, call `commitConfig` again before the deadline, without `confirmed` and without `confirmTimeoutMinutes`.
 
     `commitConfig` refuses to commit when the candidate removes or suspends configuration outside the address book and the security policies this connector edits, because another session staged that change. The commit would publish it on the whole device, and the error names the places. To commit it anyway, set `allowForeignChanges` to `true`, but only after you have read the difference with `check` and the removal is meant to go live.
 
@@ -155,7 +155,7 @@ When `rollbackConfig` loads an earlier configuration and the commit then fails, 
 For `clearSession`, the default `direction`, `source`, clears one side. The `both` direction clears the source side and then the destination side as two separate steps that aren't atomic. One side can succeed while the other fails. A failure on the destination side after the source side succeeded is reported as an error naming both outcomes, and running the action again is safe.
 
 `clearSession`
-:   Terminate the live sessions of an address or prefix. Takes effect immediately and can't be undone. Matching connections are cut, and clients have to reconnect. A prefix length of 0, such as `0.0.0.0/0` or `::/0`, is always refused, and no setting can allow it. A prefix broader than a `/24`, or a `/120` for IPv6, is refused unless **Clearing sessions for a broad prefix** is set to allow.
+:   Terminate the live sessions of an address or prefix. Not available to agents. Takes effect immediately and can't be undone. Matching connections are cut, and clients have to reconnect. A prefix length of 0, such as `0.0.0.0/0` or `::/0`, is always refused, and no setting can allow it. A prefix broader than a `/24`, or a `/120` for IPv6, is refused unless **Clearing sessions for a broad prefix** is set to allow.
 
 ### Run a read-only device request [juniper-srx-execute-rpc]
 

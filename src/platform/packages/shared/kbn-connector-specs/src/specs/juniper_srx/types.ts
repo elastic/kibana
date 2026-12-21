@@ -15,6 +15,7 @@ import {
   JunosNameSchema,
   MAX_COMMENT_LENGTH,
   MAX_CONFIRM_TIMEOUT_MINUTES,
+  DEFAULT_ITEMS,
   MAX_ITEMS,
   MAX_NAME_LENGTH,
   MAX_ROLLBACK_INDEX,
@@ -52,9 +53,9 @@ const limitField = (what: string) =>
     .int()
     .min(1)
     .max(MAX_ITEMS)
-    .default(MAX_ITEMS)
+    .default(DEFAULT_ITEMS)
     .describe(
-      `Largest number of ${what} to return, 1 to ${MAX_ITEMS}. This cap is the connector's own: Juniper documents no paging and no response size limit for this read. When the device returns more, the answer is cut and truncated is true.`
+      `Largest number of ${what} to return, 1 to ${MAX_ITEMS}. The default is ${DEFAULT_ITEMS}, because a larger answer does not fit an agent tool result and would be cut outside the connector, where truncated could not report it. This cap is the connector's own: Juniper documents no paging and no response size limit for this read. When the device returns more, the answer is cut and truncated is true.`
     );
 
 const DESTINATION_SET_MESSAGE =

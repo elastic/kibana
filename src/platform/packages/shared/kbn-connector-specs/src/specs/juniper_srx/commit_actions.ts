@@ -118,7 +118,15 @@ const rollbackBody = (index: number): string =>
 /** Discards the candidate the failed commit left behind. Returns false when that too was refused. */
 const discardCandidate = async (ctx: ActionContext, action: string): Promise<boolean> => {
   try {
-    await rpcRequest(ctx, { action, body: rollbackBody(0) });
+    const answer = await rpcRequest(ctx, { action, body: rollbackBody(0) });
+    // rpcRequest only rejects errors the device names. An unconfirmed rollback still resolves, so
+    // without this the caller would be told the candidate was discarded when it may still be staged.
+    if (!hasElement(answer.body, 'load-success')) {
+      ctx.log.warn(
+        `Juniper SRX ${action}: the device did not confirm the rollback that should have discarded the candidate.`
+      );
+      return false;
+    }
     return true;
   } catch {
     ctx.log.warn(
@@ -130,7 +138,10 @@ const discardCandidate = async (ctx: ActionContext, action: string): Promise<boo
 
 export const commitActions: ConnectorSpec['actions'] = {
   commitConfig: {
-    isTool: true,
+    // Not an agent tool: a commit publishes the WHOLE candidate of the device, including edits
+    // staged by other sessions, and the framework enforces no per-call confirmation for
+    // scope: 'destroy'. Workflows and the API can still call it.
+    isTool: false,
     scope: 'destroy',
     description:
       'Commit the candidate configuration of the device. This makes the WHOLE candidate configuration the running configuration, INCLUDING edits staged by any other user or session, not only the edits made through this connector. The device does not record who staged a candidate edit, so no check inside the connector can separate them. Two safety measures are available: a check-only run that validates the candidate without committing it, and a confirmed commit that the device rolls back automatically unless this action is called again, without confirmed and without a timeout, before the deadline. The connector first reads the difference between the candidate and the running configuration and returns it as preCommitDiff, so the caller can see exactly what went live, then sends the commit. That difference is also a safety interlock: when the candidate removes or suspends configuration outside the address book and the security policies this connector edits, the commit is REFUSED and the error names the places, because such a removal was staged by another session. Set allowForeignChanges to commit it anyway, after reading the difference with check.',
@@ -178,6 +189,22 @@ export const commitActions: ConnectorSpec['actions'] = {
       });
 
       const engines = routingEngines(answer);
+      // Every staging action fails when the device does not confirm it, and a commit that reported
+      // success with committed false would let a workflow step pass with nothing live.
+      const confirmed = input.check
+        ? engines.some((engine) => engine.checked)
+        : engines.some((engine) => engine.committed);
+      if (!confirmed) {
+        throw new Error(
+          `Juniper SRX ${action}: the device did not confirm the ${
+            input.check ? 'check' : 'commit'
+          } (no ${
+            input.check ? 'commit-check-success' : 'commit-success'
+          } in its answer), so nothing is reported as committed. The device answered: ${describeAnswer(
+            answer
+          )}. The candidate configuration is unchanged by this action; read it with commitConfig check true.`
+        );
+      }
       return {
         committed: engines.some((engine) => engine.committed),
         checkOnly: input.check,
@@ -211,6 +238,15 @@ export const commitActions: ConnectorSpec['actions'] = {
       // is reported from that element rather than from the HTTP status.
       const loaded = hasElement(loadAnswer.body, 'load-success');
       if (input.rollbackIndex === 0) {
+        // Index 0 discards the candidate. An unconfirmed load means the staged edits may still be
+        // there, so reporting loaded false and succeeding would hide that from the caller.
+        if (!loaded) {
+          throw new Error(
+            `Juniper SRX ${action}: the device did not confirm the rollback at index 0 (no load-success in its answer), so the candidate configuration may still hold the staged edits. The device answered: ${describeAnswer(
+              loadAnswer
+            )}. Read the candidate difference with commitConfig check true before you run the action again.`
+          );
+        }
         return {
           rollbackIndex: 0,
           loaded,

@@ -151,6 +151,34 @@ describe('listApplications', () => {
     expect(sentBodies(ctx)[0]).not.toContain('inherit=');
   });
 
+  it('lists nested application sets as members', async () => {
+    // A Junos application set can hold other sets. Reading only `application` returned members: []
+    // for a set built from nested sets, understating what blocking that set would affect.
+    const nested = jsonReply({
+      configuration: {
+        applications: {
+          'application-set': [
+            {
+              name: 'SOAR-NESTED',
+              'application-set': [{ name: 'SOAR-INNER-A' }, { name: 'SOAR-INNER-B' }],
+            },
+          ],
+        },
+      },
+    });
+    const ctx = mockCtx({ request: jest.fn().mockResolvedValue(nested) });
+    const result = await runAction('listApplications', ctx, {});
+    expect(result.applications).toEqual([
+      {
+        name: 'SOAR-NESTED',
+        type: 'application-set',
+        protocol: undefined,
+        destinationPort: undefined,
+        members: ['SOAR-INNER-A', 'SOAR-INNER-B'],
+      },
+    ]);
+  });
+
   it('returns applications and application sets with their members', async () => {
     const ctx = mockCtx({ request: jest.fn().mockResolvedValue(applicationsReply) });
     const result = await runAction('listApplications', ctx, {});
