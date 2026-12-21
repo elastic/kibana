@@ -7,7 +7,12 @@
 
 import type { EsClient } from '@kbn/scout';
 import { deleteIndicesMatching } from '../../common/fixtures/rollup_api';
-import { MOCK_ROLLUP_INDEX_NAME, SOURCE_INDEX_PREFIX, TARGET_INDEX_NAME } from './constants';
+import {
+  MOCK_ROLLUP_INDEX_NAME,
+  SOURCE_INDEX_PATTERN,
+  SOURCE_INDEX_PREFIX,
+  TARGET_INDEX_NAME,
+} from './constants';
 
 export { createMockRollupIndex, deleteAllRollupJobs } from '../../common/fixtures/rollup_api';
 
@@ -34,7 +39,24 @@ export const seedSourceIndices = async (esClient: EsClient) => {
   }
 };
 
-/** Delete the mock rollup index, the seeded source indices, and the wizard's target index. */
+/**
+ * Create a stopped rollup job over the seeded source indices. The Rollup Jobs app is hidden until
+ * the cluster has a rollup job, and ES only accepts it once `createMockRollupIndex` has run.
+ */
+export const createSeedRollupJob = async (esClient: EsClient, jobName: string) => {
+  await esClient.rollup.putJob({
+    id: jobName,
+    index_pattern: SOURCE_INDEX_PATTERN,
+    rollup_index: `${TARGET_INDEX_NAME}-seed`,
+    cron: '0 0 0 ? * 7',
+    page_size: 1000,
+    groups: {
+      date_histogram: { fixed_interval: '1d', field: '@timestamp', time_zone: 'UTC' },
+    },
+  });
+};
+
+/** Delete the mock rollup index, the seeded source indices, and the wizard's target indices. */
 export const cleanupRollupIndices = async (esClient: EsClient) =>
   deleteIndicesMatching(esClient, [
     MOCK_ROLLUP_INDEX_NAME,

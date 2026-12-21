@@ -37,6 +37,9 @@ export default function (ctx) {
       ? 'ftr-remote:' + indexPatternToUse
       : indexPatternToUse;
     const rollupSourceDataPrepend = 'to-be';
+    const seedJobName = 'rollup-seed-' + Date.now();
+    const seedSourceIndexName = 'rollup-seed-source';
+    const seedTargetIndexName = 'rollup-seed-target';
 
     // make sure all dates have the same concept of "now"
     const now = new Date();
@@ -50,15 +53,35 @@ export default function (ctx) {
       // https://github.com/elastic/kibana/issues/143720
       // await security.testUser.setRoles(['manage_rollups_role', 'global_ccr_role']);
       await security.testUser.setRoles(['superuser']);
-      await PageObjects.common.navigateToApp('rollupJob');
 
       // From 8.15, Es only allows creating a new rollup job when there is existing rollup usage in the cluster
       // We will simulate rollup usage by creating a mock-up rollup index
       await createMockRollupIndex(es);
+
+      // Kibana hides the Rollup Jobs app until the cluster has a rollup job, so seed a stopped one locally
+      await es.index({
+        index: seedSourceIndexName,
+        refresh: 'wait_for',
+        document: { '@timestamp': now.toISOString(), foo_metric: 1 },
+      });
+      await es.rollup.putJob({
+        id: seedJobName,
+        index_pattern: seedSourceIndexName,
+        rollup_index: seedTargetIndexName,
+        cron: '0 0 0 ? * 7',
+        page_size: 1000,
+        groups: {
+          date_histogram: { fixed_interval: '1d', field: '@timestamp', time_zone: 'UTC' },
+        },
+      });
+
+      await PageObjects.common.navigateToApp('rollupJob');
     });
 
-    it('shows deprecation prompt when there are no existing rollup jobs', async () => {
-      await testSubjects.existOrFail('jobListDeprecatedPrompt');
+    it('lists the existing rollup job', async () => {
+      await testSubjects.existOrFail('rollupJobsListTable');
+      const jobList = await rollup.getJobList();
+      expect(jobList.length).to.be(1);
     });
 
     it('create new rollup job', async () => {
@@ -79,10 +102,12 @@ export default function (ctx) {
       );
 
       const jobList = await rollup.getJobList();
-      expect(jobList.length).to.be(1);
+      expect(jobList.length).to.be(2);
     });
 
     after(async () => {
+      await es.rollup.deleteJob({ id: seedJobName }, { ignore: [404] });
+
       // Stop the running rollup job.
       await es.transport.request({
         path: `/_rollup/job/${rollupJobName}/_stop?wait_for_completion=true`,
@@ -95,7 +120,10 @@ export default function (ctx) {
       });
 
       // Delete all data indices that were created.
-      await esDeleteAllIndices([targetIndexName, MOCK_ROLLUP_INDEX_NAME], false);
+      await esDeleteAllIndices(
+        [targetIndexName, MOCK_ROLLUP_INDEX_NAME, seedSourceIndexName, seedTargetIndexName],
+        false
+      );
       if (isRunningCcs) {
         await esDeleteAllIndices([indexPatternToUse], true);
       } else {
