@@ -132,7 +132,7 @@ describe('getSummariesReach', () => {
     });
   });
 
-  it('scores from where the local summaries start with remote clusters, but compares nothing', async () => {
+  it("neither scores nor compares with remote clusters, as this cluster's task says nothing of theirs", async () => {
     withTask({
       version: MOBILE_SESSIONS_VERSION,
       checkpoint: CHECKPOINT,
@@ -142,10 +142,10 @@ describe('getSummariesReach', () => {
 
     expect(
       await getMobileSummariesCoverage(taskManager, logger, end, resolveIndices(['eu-west']))
-    ).toEqual({ comparisonFrom: null, scoredFrom: LOOKBACK_FROM });
+    ).toEqual({ comparisonFrom: null, scoredFrom: null });
     expect(
       await getMobileSummariesCoverage(taskManager, logger, end, CROSS_PROJECT_INDICES)
-    ).toEqual({ comparisonFrom: null, scoredFrom: LOOKBACK_FROM });
+    ).toEqual({ comparisonFrom: null, scoredFrom: null });
   });
 
   it('has no start to score from where the reach is unknown, without a task or during a rebuild', async () => {

@@ -7,10 +7,13 @@
 
 import { parse, stringify } from 'yaml';
 import type { WorkflowYaml } from '@kbn/workflows';
+import { InvalidYamlSchemaError } from '@kbn/workflows-yaml';
 
 import {
   applyFieldUpdates,
   applyYamlUpdate,
+  assertRunAsModeAvailable,
+  getRunAsModeUnavailableMessage,
   getTriggerTypesFromDefinition,
   keepEnabledUnlessDeclared,
   prepareWorkflowDocumentFromYaml,
@@ -75,6 +78,53 @@ describe('workflowYamlDeclaresTopLevelEnabled', () => {
 
   it('returns false for empty string', () => {
     expect(workflowYamlDeclaresTopLevelEnabled('')).toBe(false);
+  });
+});
+
+describe('assertRunAsModeAvailable', () => {
+  it.each([
+    ['owner', 'owner'],
+    ['initiator', 'initiator'],
+    ['Owner', 'owner'],
+    ['" initiator "', 'initiator'],
+  ] as const)('throws for run_as: %s', (runAs, mode) => {
+    expect(() => assertRunAsModeAvailable(`name: w\nsettings:\n  run_as: ${runAs}`)).toThrow(
+      new InvalidYamlSchemaError(getRunAsModeUnavailableMessage(mode))
+    );
+  });
+
+  it.each([
+    ['a service account id', 'name: w\nsettings:\n  run_as: kibana/workflows-sa'],
+    ['no settings', 'name: w'],
+    ['a non-string run_as', 'name: w\nsettings:\n  run_as: 3'],
+    ['malformed YAML', '{{{'],
+    ['an empty string', ''],
+  ])('accepts %s', (_, yaml) => {
+    expect(() => assertRunAsModeAvailable(yaml)).not.toThrow();
+  });
+
+  it('runs before an invalid draft is prepared', async () => {
+    await expect(
+      prepareWorkflowDocumentFromYaml({
+        yaml: 'name: w\nsettings:\n  run_as: owner',
+        zodSchema: getWorkflowZodSchema({}),
+        authenticatedUser: 'alice',
+        now: new Date(),
+        spaceId: 'default',
+        isManaged: false,
+      })
+    ).rejects.toThrow(getRunAsModeUnavailableMessage('owner'));
+  });
+
+  it('is left to the update write, because the read-only save impact check prepares updates too', async () => {
+    await expect(
+      applyYamlUpdate({
+        workflowYaml: 'name: w\nsettings:\n  run_as: initiator',
+        zodSchema: getWorkflowZodSchema({}),
+        triggerDefinitions: [],
+        isManaged: false,
+      })
+    ).resolves.toBeDefined();
   });
 });
 

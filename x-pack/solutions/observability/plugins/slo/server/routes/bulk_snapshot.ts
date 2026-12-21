@@ -10,7 +10,6 @@ import { badRequest } from '@hapi/boom';
 import { bulkSnapshotParamsSchema, snapshotResponseSchema } from '@kbn/slo-schema';
 import { SnapshotService } from '../services/snapshot_service';
 import { createSloServerRoute } from './utils/create_slo_server_route';
-import { assertPlatinumLicense } from './utils/assert_platinum_license';
 
 export const bulkSnapshotRoute = createSloServerRoute({
   endpoint: 'POST /api/observability/slos/_bulk_snapshot 2023-10-31',
@@ -32,7 +31,7 @@ export const bulkSnapshotRoute = createSloServerRoute({
   responses: {
     200: { description: 'Successful response', body: () => snapshotResponseSchema },
   },
-  handler: async ({ request, logger, params, plugins, getScopedClients }) => {
+  handler: async ({ request, logger, params, getScopedClients }) => {
     const { at, requests } = params.body;
 
     if (requests.length > 100) {
@@ -43,10 +42,10 @@ export const bulkSnapshotRoute = createSloServerRoute({
       return { at: at.toISOString(), results: [] };
     }
 
-    const [{ scopedClusterClient, spaceId, repository }] = await Promise.all([
-      getScopedClients({ request, logger }),
-      assertPlatinumLicense(plugins),
-    ]);
+    const { scopedClusterClient, spaceId, repository } = await getScopedClients({
+      request,
+      logger,
+    });
 
     const service = new SnapshotService(scopedClusterClient.asCurrentUser, repository, spaceId);
     return service.bulkCompute(at, requests);
