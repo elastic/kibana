@@ -6,6 +6,7 @@
  */
 
 import { ExecutionStatus } from '@kbn/workflows';
+import { getWorkflowImmediateResumeTaskId } from '../../server/workflow_task_manager/workflow_task_manager';
 import { FakeConnectors } from '../mocks/actions_plugin_mock';
 import { WorkflowCluster } from '../multi_node/workflow_cluster';
 
@@ -38,6 +39,7 @@ describe('ownership of a running execution across Kibana nodes', () => {
   });
 
   afterEach(() => {
+    jest.restoreAllMocks();
     cluster.dispose();
   });
 
@@ -116,19 +118,58 @@ describe('ownership of a running execution across Kibana nodes', () => {
     );
   });
 
+  it('leaves cancellation to the owner even if the task search missed its claim', async () => {
+    cluster.taskManager.freezeSearchView();
+    const { hold, run } = await startRunOnNodeA('live');
+    try {
+      await cluster.cancel(cluster.node('node-b'), 'live');
+      cluster.taskManager.unfreezeSearchView();
+      jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 60_000);
+      const taskId = getWorkflowImmediateResumeTaskId('live');
+      const result = await cluster.runTask(taskId, cluster.node('node-b')).done;
+      expect(result.error).toBeUndefined();
+      expect(cluster.execution('live')?.status).toBe(ExecutionStatus.RUNNING);
+      expect(cluster.finishedEventCount('live')).toBe(0);
+    } finally {
+      hold.release();
+      await run.done;
+    }
+  });
+
   describe('when a running execution has no owner left', () => {
-    it.failing('lets a cancel finish it instead of retrying forever', async () => {
-      cluster.seedOrphanedRunningExecution({ yaml: twoStepWorkflow, executionId: 'exec-orphan' });
+    it.each([false, true])(
+      'lets a cancel finish it instead of retrying forever (interrupted: %s)',
+      async (interrupted) => {
+        const executionId = interrupted ? 'orphan-retry' : 'orphan';
+        cluster.seedOrphanedRunningExecution({ yaml: twoStepWorkflow, executionId });
+        const steps = cluster.env.stepExecutionRepositoryMock;
+        await steps.bulkUpsert([
+          { id: 'first', workflowRunId: executionId, status: ExecutionStatus.COMPLETED },
+          { id: 'second', workflowRunId: executionId, status: ExecutionStatus.RUNNING },
+        ]);
 
-      await cluster.cancel(cluster.node('node-b'), 'exec-orphan');
-      const { reachedGoal, runs } = await cluster.drain({
-        until: () => cluster.isTerminal('exec-orphan'),
-        maxRuns: 20,
-      });
+        await cluster.cancel(cluster.node('node-b'), executionId);
+        const taskId = getWorkflowImmediateResumeTaskId(executionId);
+        const first = await cluster.runTask(taskId, cluster.node('node-b')).done;
+        expect(first.error).toBeUndefined();
+        expect(cluster.execution(executionId)?.status).toBe(ExecutionStatus.RUNNING);
+        if (interrupted) {
+          cluster.taskManager.claim(taskId, 'node-a');
+          cluster.taskManager.expireClaim(taskId);
+        }
+        jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 60_000);
+        const { reachedGoal, runs } = await cluster.drain({
+          until: () => cluster.isTerminal(executionId) && cluster.tasksOf(executionId).length === 0,
+          maxRuns: 20,
+        });
 
-      expect(runs.length).toBeLessThan(20);
-      expect(reachedGoal).toBe(true);
-      expect(cluster.execution('exec-orphan')?.status).toBe(ExecutionStatus.CANCELLED);
-    });
+        expect(runs.length).toBeLessThan(20);
+        expect(reachedGoal).toBe(true);
+        expect(cluster.execution(executionId)?.status).toBe(ExecutionStatus.CANCELLED);
+        expect(steps.stepExecutions.get('first')?.status).toBe(ExecutionStatus.COMPLETED);
+        expect(steps.stepExecutions.get('second')?.status).toBe(ExecutionStatus.CANCELLED);
+        expect(cluster.finishedEventCount(executionId)).toBe(1);
+      }
+    );
   });
 });

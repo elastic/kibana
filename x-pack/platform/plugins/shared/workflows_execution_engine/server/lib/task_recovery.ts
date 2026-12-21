@@ -188,6 +188,7 @@ export async function resolveInterruptedWorkflowResumeTask({
   }
 
   if (
+    (execution.status === ExecutionStatus.RUNNING && execution.cancelRequested) ||
     execution.status === ExecutionStatus.WAITING_FOR_INPUT ||
     execution.status === ExecutionStatus.WAITING_FOR_CHILD
   ) {

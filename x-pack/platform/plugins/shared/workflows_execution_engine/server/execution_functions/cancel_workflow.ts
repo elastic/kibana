@@ -72,7 +72,7 @@ export const cancelWorkflow = async ({
     });
   }
 
-  const cancelledAt = new Date().toISOString();
+  const cancelledAt = workflowExecution.cancelledAt ?? new Date().toISOString();
   await workflowExecutionRepository.updateWorkflowExecution(
     {
       id: workflowExecution.id,

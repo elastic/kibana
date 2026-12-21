@@ -889,6 +889,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
               );
               if (
                 currentExecution?.status === ExecutionStatus.RUNNING &&
+                !currentExecution.cancelRequested &&
                 taskInstance.attempts === 1
               ) {
                 // The initial run can still be executing (including short in-process
@@ -1905,6 +1906,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
         const [, , workflowsExecutionEngine] = await this.coreSetup.getStartServices();
 
         await runWorkflow({
+          inlineExecution: true,
           workflowExecutionRepository,
           stepExecutionRepository,
           workflowRunId: workflowExecution.id,

@@ -46,6 +46,7 @@ export interface RunWorkflowResult {
 }
 
 async function runWorkflowWithRequest({
+  inlineExecution,
   workflowRunId,
   spaceId,
   signal,
@@ -59,6 +60,7 @@ async function runWorkflowWithRequest({
   workflowExecutionRepository,
   stepExecutionRepository,
 }: {
+  inlineExecution?: boolean;
   workflowRunId: string;
   spaceId: string;
   signal: AbortSignal;
@@ -250,6 +252,12 @@ async function runWorkflowWithRequest({
   // Span for runtime initialization (graph building, topsort, etc.)
   const startSpan = apm.startSpan('workflow runtime start', 'workflow', 'initialization');
   try {
+    // Legacy inline runs have no workflow task for another node to check (#293717).
+    if (inlineExecution) {
+      workflowExecutionState.updateWorkflowExecution({
+        context: { ...execution.context, inlineExecution: true },
+      });
+    }
     await workflowRuntime.start();
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : String(error);
