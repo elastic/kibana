@@ -62,9 +62,9 @@ import {
   basisHeaderBadge,
   buildSignificantSecurityEventActionButtons,
   isMatchRow,
-  NEEDS_REVIEW_LABEL,
   parseSignificantSecurityEventData,
   toSseViewModel,
+  unconfirmedLabel,
 } from './view_model';
 import type {
   HuntResult,
@@ -950,9 +950,11 @@ const WhatMatched: React.FC<{
  * table ran or was meant to run, so "no result reported" is itself the outcome. A non-executed
  * run still surfaces its `inconclusive_reason` when the producer gave one.
  */
-const BehaviorExecutionCell: React.FC<{ execution?: HuntResultBehaviorExecution }> = ({
-  execution,
-}) => {
+const BehaviorExecutionCell: React.FC<{
+  execution?: HuntResultBehaviorExecution;
+  /** A model read every one of the match's rows as an attack. */
+  suspected?: boolean;
+}> = ({ execution, suspected = false }) => {
   if (!execution) {
     return (
       <EuiBadge color="hollow">
@@ -1001,6 +1003,26 @@ const BehaviorExecutionCell: React.FC<{ execution?: HuntResultBehaviorExecution 
   }
 
   // The badge gives the rows' count, not a bare reason code.
+  if (isUnlinkedExecution(execution) && suspected) {
+    return (
+      <EuiBadge color="warning">
+        {execution.row_limit_reached
+          ? i18n.translate(
+              'xpack.alertzero.agentBuilder.attachments.sse.behaviorSuspectedHitAtLeast',
+              {
+                defaultMessage:
+                  'Suspected hit: at least {count, plural, one {# row} other {# rows}}',
+                values: { count: execution.row_count },
+              }
+            )
+          : i18n.translate('xpack.alertzero.agentBuilder.attachments.sse.behaviorSuspectedHit', {
+              defaultMessage: 'Suspected hit: {count, plural, one {# row} other {# rows}}',
+              values: { count: execution.row_count },
+            })}
+      </EuiBadge>
+    );
+  }
+
   if (isUnlinkedExecution(execution)) {
     return (
       <EuiBadge color="warning">
@@ -1231,7 +1253,10 @@ const QueriesRun: React.FC<{
       ),
       width: '10em',
       render: ({ behavior }: QueriesRunRow) => (
-        <BehaviorExecutionCell execution={behavior.execution} />
+        <BehaviorExecutionCell
+          execution={behavior.execution}
+          suspected={behavior.unlinked_match?.validation?.outcome === 'suspected'}
+        />
       ),
     },
     {
@@ -1742,10 +1767,10 @@ export const SignificantSecurityEventInlineContent: React.FC<
   const huntResult = parsed.hunt_result;
   const tier2 = huntResult?.tier2;
 
-  const { basis, detections, eventGroups, hypothesisDisplay, entityLine, summary, needsReview } =
+  const { basis, detections, eventGroups, hypothesisDisplay, entityLine, summary, unconfirmed } =
     viewModel;
   const basisBadge = basis ? basisHeaderBadge(basis) : undefined;
-  const iocHuntReportHits = needsReview ? (huntResult?.tier1.counts.total_hits ?? 0) : 0;
+  const iocHuntReportHits = unconfirmed ? (huntResult?.tier1.counts.total_hits ?? 0) : 0;
 
   const hasChromeHeader =
     buildSignificantSecurityEventActionButtons({ parsed, navigation }).length > 0;
@@ -1779,12 +1804,12 @@ export const SignificantSecurityEventInlineContent: React.FC<
               ) : null}
               {huntResult ? (
                 <EuiFlexItem grow={false}>
-                  {needsReview ? (
+                  {unconfirmed ? (
                     <EuiBadge
                       color="warning"
                       data-test-subj="alertzeroSignificantSecurityEventConfirmedHit"
                     >
-                      {NEEDS_REVIEW_LABEL}
+                      {unconfirmedLabel(unconfirmed)}
                     </EuiBadge>
                   ) : (
                     <EuiBadge
@@ -1809,11 +1834,16 @@ export const SignificantSecurityEventInlineContent: React.FC<
                   {parsed.severity}
                   {' · '}
                   {parsed.status}
-                  {' · '}
-                  {i18n.translate('xpack.alertzero.agentBuilder.attachments.sse.confidence', {
-                    defaultMessage: '{confidence} confidence',
-                    values: { confidence: formatPercent(parsed.confidence) },
-                  })}
+                  {/* An unconfirmed finding's confidence is a placeholder, not evidence. */}
+                  {unconfirmed ? null : (
+                    <>
+                      {' · '}
+                      {i18n.translate('xpack.alertzero.agentBuilder.attachments.sse.confidence', {
+                        defaultMessage: '{confidence} confidence',
+                        values: { confidence: formatPercent(parsed.confidence) },
+                      })}
+                    </>
+                  )}
                 </EuiText>
               </EuiFlexItem>
             </EuiFlexGroup>
@@ -1821,6 +1851,34 @@ export const SignificantSecurityEventInlineContent: React.FC<
           {huntResult ? (
             <EuiFlexItem grow={false}>
               <HuntConfirmation huntResult={huntResult} />
+            </EuiFlexItem>
+          ) : null}
+          {unconfirmed?.note ? (
+            <EuiFlexItem grow={false}>
+              <EuiText
+                size="xs"
+                color="subdued"
+                css={cellStyles}
+                data-test-subj="alertzeroSignificantSecurityEventMatchOutcome"
+              >
+                {unconfirmed.note}
+              </EuiText>
+            </EuiFlexItem>
+          ) : null}
+          {unconfirmed?.reason ? (
+            <EuiFlexItem grow={false}>
+              <EuiText
+                size="xs"
+                css={cellStyles}
+                data-test-subj="alertzeroSignificantSecurityEventMatchReason"
+              >
+                <strong>
+                  {i18n.translate('xpack.alertzero.agentBuilder.attachments.sse.matchReasonLabel', {
+                    defaultMessage: 'Why a model suspects a hit:',
+                  })}
+                </strong>{' '}
+                {unconfirmed.reason}
+              </EuiText>
             </EuiFlexItem>
           ) : null}
           {/* IOC Hunt's status and counts are the whole report's, never this match's. */}

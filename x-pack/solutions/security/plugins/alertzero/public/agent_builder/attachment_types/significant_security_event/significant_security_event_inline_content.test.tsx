@@ -2116,7 +2116,11 @@ describe('SignificantSecurityEventInlineContent', () => {
       expect(
         within(statusRow).getByTestId('alertzeroSignificantSecurityEventConfirmedHit')
       ).toHaveTextContent(/^Needs review$/);
-      expect(statusRow).toHaveTextContent('low · open · 30% confidence');
+      expect(statusRow).toHaveTextContent('low · open');
+      expect(statusRow).not.toHaveTextContent(/confidence|30%/);
+      expect(
+        screen.queryByTestId('alertzeroSignificantSecurityEventMatchOutcome')
+      ).not.toBeInTheDocument();
       expect(screen.getByTestId(SSE_ATTACHMENT_TEST_ID)).not.toHaveTextContent(/93%|critical/);
       expect(
         screen.getByTestId('alertzeroSignificantSecurityEventIocHuntWholeReport')
@@ -2181,6 +2185,151 @@ describe('SignificantSecurityEventInlineContent', () => {
       renderCard(reportScoped);
 
       expect(rowFor(await openQueriesRun(2), 'T1021')).toHaveTextContent('75%');
+    });
+
+    describe('with what a model made of the rows', () => {
+      const MODEL_REASON = 'The service unit is written from a temporary path by a shell.';
+      const SUSPECTED_BULLET =
+        'Suspected hit: the Behavior Hunt query for T1543.002 matched 3 row(s), and a model read every one of them as an attack, at high severity. Nothing ties them to this report, so nothing here is confirmed.';
+
+      const validatedData = (
+        validation: NonNullable<Tier2Behavior['unlinked_match']>['validation'],
+        over: Partial<SseData> = {}
+      ): SseData => {
+        const base = needsReviewData();
+        return {
+          ...base,
+          ...over,
+          hunt_result: base.hunt_result && {
+            ...base.hunt_result,
+            tier2: {
+              status: 'behaviors_proposed',
+              behaviors: [
+                {
+                  ...matchRow,
+                  confidence: 0.3,
+                  execution: {
+                    executed: true,
+                    row_count: 3,
+                    hit: false,
+                    inconclusive_reason: 'unlinked_to_report',
+                  },
+                  unlinked_match: { ...matchRow.unlinked_match, validation },
+                },
+              ],
+            },
+          },
+        };
+      };
+
+      const suspectedData = validatedData(
+        {
+          outcome: 'suspected',
+          severity: 'high',
+          reason_code: 'attack',
+          verdict: 'needs_more_work',
+          reason: MODEL_REASON,
+        },
+        { severity: 'high', evidence_for: [SUSPECTED_BULLET] }
+      );
+
+      it('shows a Suspected hit at the model severity, with the model reason and no confidence', async () => {
+        renderCard(suspectedData);
+
+        const statusRow = screen.getByTestId('alertzeroSignificantSecurityEventStatusRow');
+        expect(
+          within(statusRow).getByTestId('alertzeroSignificantSecurityEventConfirmedHit')
+        ).toHaveTextContent(/^Suspected hit$/);
+        expect(statusRow).toHaveTextContent('high · open');
+        expect(statusRow).not.toHaveTextContent(/confidence|%/);
+        expect(
+          screen.getByTestId('alertzeroSignificantSecurityEventMatchOutcome')
+        ).toHaveTextContent(
+          'A model read every matched row as an attack. Nothing ties the rows to this report, so a person still has to confirm it.'
+        );
+        expect(
+          screen.getByTestId('alertzeroSignificantSecurityEventMatchReason')
+        ).toHaveTextContent(`Why a model suspects a hit: ${MODEL_REASON}`);
+        expect(
+          within(screen.getByTestId('alertzeroSignificantSecurityEventEvidence')).getByText(
+            SUSPECTED_BULLET
+          )
+        ).toBeInTheDocument();
+        const row = rowFor(await openQueriesRun(1), 'T1543.002');
+        expect(within(row).getByText('Suspected hit: 3 rows')).toBeInTheDocument();
+        expect(row).not.toHaveTextContent('%');
+        expect(screen.getByTestId(SSE_ATTACHMENT_TEST_ID).textContent).not.toMatch(
+          READS_AS_CLEARED
+        );
+        expect(screen.getByTestId(SSE_ATTACHMENT_TEST_ID)).not.toHaveTextContent(/93%|critical/);
+      });
+
+      it('says a model read the rows as routine, keeps the model reason off the card, and never reads as cleared', async () => {
+        renderCard(
+          validatedData({
+            outcome: 'needs_review',
+            severity: 'low',
+            reason_code: 'read_as_routine',
+            verdict: 'not_important',
+            reason: MODEL_REASON,
+          })
+        );
+        const accordion = await openQueriesRun(1);
+
+        expect(
+          screen.getByTestId('alertzeroSignificantSecurityEventConfirmedHit')
+        ).toHaveTextContent(/^Needs review$/);
+        expect(
+          screen.getByTestId('alertzeroSignificantSecurityEventMatchOutcome')
+        ).toHaveTextContent(
+          'A model read these rows as routine activity. A person still has to look at them.'
+        );
+        expect(
+          screen.queryByTestId('alertzeroSignificantSecurityEventMatchReason')
+        ).not.toBeInTheDocument();
+        const card = screen.getByTestId(SSE_ATTACHMENT_TEST_ID);
+        expect(card).not.toHaveTextContent(MODEL_REASON);
+        expect(card).not.toHaveTextContent(/confidence|30%/);
+        expect(card.textContent).not.toMatch(READS_AS_CLEARED);
+        expect(
+          within(rowFor(accordion, 'T1543.002')).getByText('Needs review: 3 rows')
+        ).toBeInTheDocument();
+      });
+
+      it('shows a stored Suspected hit whose validation does not parse as needing review, with its rows', () => {
+        const unreadable = {
+          ...suspectedData,
+          hunt_result: suspectedData.hunt_result && {
+            ...suspectedData.hunt_result,
+            tier2: {
+              status: 'behaviors_proposed' as const,
+              behaviors: (suspectedData.hunt_result.tier2?.behaviors ?? []).map((behavior) => ({
+                ...behavior,
+                unlinked_match: {
+                  ...behavior.unlinked_match,
+                  validation: {
+                    outcome: 'suspected' as const,
+                    severity: 'high' as const,
+                    reason_code: 'attack' as const,
+                    reason: 'r'.repeat(601),
+                  },
+                },
+              })),
+            },
+          },
+        };
+        renderCard(unreadable);
+
+        expect(
+          screen.getByTestId('alertzeroSignificantSecurityEventConfirmedHit')
+        ).toHaveTextContent(/^Needs review$/);
+        expect(
+          screen.getByTestId('alertzeroSignificantSecurityEventCitedEvidence')
+        ).toHaveTextContent('1 event');
+        expect(screen.getByTestId(SSE_ATTACHMENT_ENTITY_LINE_TEST_ID)).toHaveTextContent(
+          '1 host · 1 user'
+        );
+      });
     });
   });
 });
