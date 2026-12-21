@@ -798,4 +798,41 @@ describe('WorkflowValidationService', () => {
       );
     });
   });
+
+  describe('settings.run_as mode guard', () => {
+    it.each(['owner', 'initiator'] as const)(
+      'marks settings.run_as: %s invalid with runAsModeUnavailable',
+      async (mode) => {
+        const service = new WorkflowValidationService(makeDeps().deps);
+        const yaml = [
+          "version: '1'",
+          'name: Run as test',
+          'settings:',
+          `  run_as: ${mode}`,
+          'triggers:',
+          '  - type: manual',
+          'steps:',
+          '  - name: hello',
+          '    type: console',
+          '    with:',
+          '      message: hi',
+        ].join('\n');
+
+        const result = await service.validateWorkflow(yaml, 'default', {} as any, {
+          isManaged: false,
+          includeVariableRules: false,
+          includeEsqlRules: false,
+        });
+
+        expect(result.valid).toBe(false);
+        expect(result.diagnostics).toContainEqual(
+          expect.objectContaining({
+            severity: 'error',
+            ruleId: 'runAsModeUnavailable',
+            path: ['settings', 'run_as'],
+          })
+        );
+      }
+    );
+  });
 });
