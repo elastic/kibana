@@ -2285,6 +2285,42 @@ xpack.digital_experience.sessions:
   case). A value saved in the app leaves the cost as it is, so one higher
   than kibana.yml's runs over the task's budget. Four is the maximum.
 
+#### Measured capacity
+
+Measured on Elastic Cloud with 2 data nodes and 2 Kibana instances (1.78 GB heap each), the default
+settings, and synthetic EDOT Browser traffic with ongoing sessions (a median of 32 seconds, a p95 of
+190, and about 40 events), sent live from the same region. A run covers one minute of events.
+
+| Sessions with events a minute | Elasticsearch data nodes | Run time p50 | `lagSeconds` p50 / max | Elasticsearch CPU |
+| --- | --- | --- | --- | --- |
+| 6,500 | 2 × 8 GB | 6.9 s | 96 / 168 | 26% and 38% |
+| 13,000 | 2 × 64 GB, 10 vCPU | 11.8 s | 103 / 130 | 34% and 54% |
+| 27,000 | 2 × 64 GB, 10 vCPU | 28 s | 116 / 141 | 59% and 87% |
+
+- **Cost:** about one second of run time per 1,000 changed sessions. A run with a minute of events
+  from 27,000 sessions takes about 28 seconds, so the task ran on its one-minute cadence with its
+  late-event probes partly skipped (`slowRuns`).
+- **Parity:** the summaries matched the events exactly, in sessions and in their event counts, at each
+  of these loads and across every restart of the Kibana instances.
+- **The limit was Elasticsearch ingest, not the task:** at about 50,000 sessions with events a minute
+  the data nodes ingested about 19,000 events a second and their CPU saturated, so events reached
+  Elasticsearch minutes after their `@timestamp`. `lagSeconds` stayed near 100 seconds, as the
+  checkpoint kept moving, but the sessions whose events were behind it were not summarized until the
+  hourly probe rebuilt them, about 19 minutes after the load stopped. The status does not show late
+  events that are waiting for a probe.
+- **Several Kibana instances:** the summaries task is one task, so it runs on one instance at a time and
+  more instances add failover, not throughput. Restarting every instance in turn moved the task to
+  another one at its next run, with the checkpoint stepping a minute at a time and the lag under 125
+  seconds.
+- **Readers:** 100 simulated viewers of the Sessions list while ingesting at 6,500 sessions with events
+  a minute left the list at about the same response time and the task's lag unchanged.
+- **Rebuilding from scratch:** 980,000 sessions and 38.8 million events were rebuilt in about 10
+  minutes, 1,600 sessions a second, after their summary indices were deleted, with Elasticsearch CPU
+  under 35%, so the default `concurrency` limited it. That is slower than the prototype above, which
+  summarized 21 fields. At 3M sessions a day, the 30 days a first run rebuilds are about 90 million
+  sessions, which at this rate is about 15 hours. That figure is an extrapolation from sessions of this
+  shape, not a measurement at that size.
+
 #### Session summaries settings
 
 **Sessions settings** in the ⋮ menu of the Sessions tab opens a flyout that changes both
