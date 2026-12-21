@@ -65,7 +65,7 @@ export type FormatterField = DataViewFieldBase &
 export interface DataSourceBase extends DataViewBase {
   readonly kind: DataSourceKind;
 
-  /** Always present for a constructed `DataSource` (narrowed from `DataViewBase`'s optional id). */
+  /** Narrowed from `DataViewBase`'s optional id. A `DataViewSource` around a data view with no id has `''`. */
   readonly id: string;
 
   /** Human-readable display name. For `EsqlSource`, defaults to `title`. */
