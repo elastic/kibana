@@ -19,6 +19,26 @@ const withDataSource = (config: object): object => {
 };
 
 describe('Lens config examples', () => {
+  it('maps HTTP badges by class with a gray fallback', () => {
+    const severity = (index: number) => ({ type: 'from_palette', palette: 'severity', index });
+    const badge = expect.objectContaining({
+      apply_color_to: 'badge',
+      color: {
+        mode: 'categorical',
+        palette: 'severity',
+        mapping: expect.arrayContaining([
+          { values: expect.arrayContaining(['200', '204']), color: severity(0) },
+          { values: expect.arrayContaining(['101', '302']), color: severity(1) },
+          { values: expect.arrayContaining(['404', '429']), color: severity(3) },
+          { values: expect.arrayContaining(['503', '504']), color: severity(4) },
+        ]),
+        unassigned: severity(5),
+      },
+    });
+    const tables = getConfigExamples(SupportedChartType.Datatable).map(({ config }) => config);
+    expect(tables).toContainEqual(expect.objectContaining({ rows: [badge] }));
+  });
+
   describe.each(Object.values(SupportedChartType))('%s', (chartType) => {
     const examples = getConfigExamples(chartType);
 

@@ -33,8 +33,6 @@ function getPrivateLinkProvider(urls: string[]): string {
 
 import { OutputHealth } from '../edit_output_flyout/output_health';
 
-import { ExperimentalFeaturesService } from '../../../../services';
-
 import { DefaultBadges } from './badges';
 import { IntegrationSyncStatus } from './integration_sync_status';
 
@@ -84,10 +82,8 @@ export const OutputsTable: React.FunctionComponent<OutputsTableProps> = ({
 }) => {
   const authz = useAuthz();
   const { getHref } = useLink();
-  const { enableSyncIntegrationsOnRemote } = ExperimentalFeaturesService.get();
   const { cloud } = useStartServices();
-  const enableSyncIntegrations =
-    enableSyncIntegrationsOnRemote && licenseService.isEnterprise() && !cloud?.isServerlessEnabled;
+  const enableSyncIntegrations = licenseService.isEnterprise() && !cloud?.isServerlessEnabled;
 
   const columns = useMemo((): Array<EuiBasicTableColumn<Output>> => {
     return [

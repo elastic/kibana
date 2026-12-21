@@ -29,6 +29,7 @@ const recordList = (recorder: PerformanceRecorder, browserMs: number) =>
       queries: QUERIES_FIXTURE,
       probes: PROBES_FIXTURE,
       timings: TIMINGS_FIXTURE,
+      alertCountsQuery: null,
       truncated: false,
       unavailableColumns: [
         { column: 'os', indexPattern: 'logs-*', field: 'host.os.name' },
@@ -36,6 +37,18 @@ const recordList = (recorder: PerformanceRecorder, browserMs: number) =>
       ],
       rowCount: 120,
     },
+  });
+
+const recordFilterValues = (recorder: PerformanceRecorder, browserMs: number, errorCount = 0) =>
+  recorder.record({
+    route: 'cloud.provider/_values',
+    startedAt: Date.UTC(2026, 10, 19, 10),
+    browserMs,
+    status: 'ok',
+    serverMs: 12.5,
+    errorMessage: null,
+    errorCount,
+    list: null,
   });
 
 const renderOverlay = (enabled: boolean) => {
@@ -85,6 +98,41 @@ describe('PerformanceOverlay', () => {
     );
   });
 
+  it('keeps the badge on the latest list call after a later filter values call', async () => {
+    const { recorder } = renderOverlay(true);
+
+    act(() => {
+      recordList(recorder, 61.26);
+      recordFilterValues(recorder, 340);
+    });
+
+    expect(await screen.findByTestId('entityInventoryPerformanceBadge')).toHaveTextContent(
+      'Inventory performance · 61.3 ms'
+    );
+  });
+
+  it('keeps the badge on a list call that failed, instead of an older one that worked', async () => {
+    const { recorder } = renderOverlay(true);
+
+    act(() => {
+      recordList(recorder, 61.26);
+      recorder.record({
+        route: 'host/_list',
+        startedAt: Date.UTC(2026, 10, 19, 10, 1),
+        browserMs: 25.5,
+        status: 'error',
+        serverMs: null,
+        errorMessage: 'boom',
+        list: null,
+      });
+      recordFilterValues(recorder, 340);
+    });
+
+    expect(await screen.findByTestId('entityInventoryPerformanceBadge')).toHaveTextContent(
+      'Inventory performance · 25.5 ms'
+    );
+  });
+
   it('appears and disappears as the flag flips', async () => {
     const { setEnabled } = renderOverlay(false);
     expect(screen.queryByTestId('entityInventoryPerformanceBadge')).not.toBeInTheDocument();
@@ -97,6 +145,68 @@ describe('PerformanceOverlay', () => {
 
     setEnabled(false);
     expect(screen.queryByTestId('entityInventoryPerformanceBadge')).not.toBeInTheDocument();
+  });
+
+  it('shows the alert count query of a list call in its own section', async () => {
+    const { recorder } = renderOverlay(true);
+    act(() => {
+      recorder.record({
+        route: 'host/_list',
+        startedAt: Date.UTC(2026, 10, 19, 10),
+        browserMs: 60,
+        status: 'ok',
+        serverMs: TIMINGS_FIXTURE.totalMs,
+        errorMessage: null,
+        list: {
+          queries: QUERIES_FIXTURE,
+          probes: PROBES_FIXTURE,
+          timings: TIMINGS_FIXTURE,
+          truncated: false,
+          unavailableColumns: [],
+          alertCountsQuery: { ...QUERIES_FIXTURE[0], indexPattern: '.alerts-*', rowCount: 7 },
+          rowCount: 120,
+        },
+      });
+    });
+
+    fireEvent.click(await screen.findByTestId('entityInventoryPerformanceBadge'));
+
+    const section = await screen.findByTestId('entityInventoryPerformanceAlertCounts');
+    expect(section).toHaveTextContent('Alert counts');
+    expect(section).toHaveTextContent('.alerts-*');
+    expect(section).toHaveTextContent('7 rows');
+  });
+
+  it('shows the alert count queries of both alert systems in the same section', async () => {
+    const { recorder } = renderOverlay(true);
+    act(() => {
+      recorder.record({
+        route: 'host/_list',
+        startedAt: Date.UTC(2026, 10, 19, 10),
+        browserMs: 60,
+        status: 'ok',
+        serverMs: TIMINGS_FIXTURE.totalMs,
+        errorMessage: null,
+        list: {
+          queries: QUERIES_FIXTURE,
+          probes: PROBES_FIXTURE,
+          timings: TIMINGS_FIXTURE,
+          truncated: false,
+          unavailableColumns: [],
+          alertCountsQuery: { ...QUERIES_FIXTURE[0], indexPattern: '.alerts-*', rowCount: 7 },
+          alertCountsV2Query: { ...QUERIES_FIXTURE[0], indexPattern: '.rule-events', rowCount: 3 },
+          rowCount: 120,
+        },
+      });
+    });
+
+    fireEvent.click(await screen.findByTestId('entityInventoryPerformanceBadge'));
+
+    const section = await screen.findByTestId('entityInventoryPerformanceAlertCounts');
+    expect(section).toHaveTextContent('.alerts-*');
+    expect(section).toHaveTextContent('7 rows');
+    expect(section).toHaveTextContent('.rule-events');
+    expect(section).toHaveTextContent('3 rows');
   });
 
   it('opens a flyout showing the timings and every query and probe of the latest list call', async () => {
@@ -227,6 +337,7 @@ describe('PerformanceOverlay', () => {
           timings: TIMINGS_FIXTURE,
           truncated: false,
           unavailableColumns: [],
+          alertCountsQuery: null,
           rowCount: 0,
         },
       })
@@ -303,6 +414,38 @@ describe('PerformanceOverlay', () => {
     expect(subtitle()).toHaveTextContent('61.3 ms round trip');
   });
 
+  it('lists a filter values call in the history, without a breakdown of its own', async () => {
+    const { recorder } = renderOverlay(true);
+    act(() => {
+      recordList(recorder, 61.26);
+      recordFilterValues(recorder, 340);
+    });
+
+    fireEvent.click(await screen.findByTestId('entityInventoryPerformanceBadge'));
+
+    const historyRows = screen.getAllByTestId('entityInventoryPerformanceHistoryRow');
+    expect(historyRows).toHaveLength(2);
+    expect(historyRows[0]).toHaveTextContent('filter values: cloud.provider');
+    expect(historyRows[0]).toHaveTextContent('340 ms');
+    expect(historyRows[0]).toHaveTextContent('12.5 ms');
+    expect(
+      within(historyRows[0]).queryByTestId('entityInventoryPerformanceHistorySelect')
+    ).not.toBeInTheDocument();
+    expect(await screen.findByTestId('entityInventoryPerformanceDetailSubtitle')).toHaveTextContent(
+      '61.3 ms round trip'
+    );
+  });
+
+  it('shows the error count of a filter values call in the history', async () => {
+    const { recorder } = renderOverlay(true);
+    act(() => recordFilterValues(recorder, 340, 2));
+
+    fireEvent.click(await screen.findByTestId('entityInventoryPerformanceBadge'));
+
+    const [row] = screen.getAllByTestId('entityInventoryPerformanceHistoryRow');
+    expect(within(row).getByText('2')).toBeInTheDocument();
+  });
+
   it('clamps query generation at zero when the probes outlast planning', async () => {
     const { recorder } = renderOverlay(true);
     act(() =>
@@ -319,6 +462,7 @@ describe('PerformanceOverlay', () => {
           timings: { ...TIMINGS_FIXTURE, planningMs: 4.0, probesMs: 4.4 },
           truncated: false,
           unavailableColumns: [],
+          alertCountsQuery: null,
           rowCount: 0,
         },
       })
@@ -348,6 +492,7 @@ describe('PerformanceOverlay', () => {
           timings: TIMINGS_FIXTURE,
           truncated: true,
           unavailableColumns: [],
+          alertCountsQuery: null,
           rowCount: 1,
         },
       })
@@ -376,6 +521,7 @@ describe('PerformanceOverlay', () => {
           timings: TIMINGS_FIXTURE,
           truncated: false,
           unavailableColumns: [],
+          alertCountsQuery: null,
           rowCount: 120,
         },
       })

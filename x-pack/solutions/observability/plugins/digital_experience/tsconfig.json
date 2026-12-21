@@ -12,6 +12,7 @@
     "@kbn/alerting-v2-utils",
     "@kbn/apm-data-access-plugin",
     "@kbn/apm-types",
+    "@kbn/apm-ui-shared",
     "@kbn/apm-types-shared",
     "@kbn/custom-icons",
     "@kbn/apm-utils",

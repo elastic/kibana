@@ -47,6 +47,13 @@ const lyon: DreamedKi = {
   references: [{ uri: 'ki://m-old', relation: 'derived_from' }],
 };
 
+const paris: DreamedKi = {
+  id: 'entity-city--paris',
+  type: 'entity.city',
+  title: 'Paris',
+  references: [{ uri: 'ki://m-2', relation: 'derived_from' }],
+};
+
 const reviews: DreamedKi = {
   id: 'fact-weekly-review',
   type: 'fact.routine',
@@ -195,7 +202,7 @@ describe('resolveRelationships', () => {
     [
       'an AI index without relationship types',
       { ...manages, description: 'D' },
-      { relationshipTypes: new Set<string>() },
+      { relationshipTypes: new Map() },
       'this AI index does not build relationships',
     ],
     [
@@ -276,6 +283,89 @@ describe('resolveRelationships', () => {
     expect(resolveRelationships(changeSet([relationship]), context(overrides))).toEqual({
       operations: [],
       rejected: [{ item: `relationship ${from} ${relation} ${to}`, reason }],
+    });
+  });
+
+  describe('with entity types for the ends', () => {
+    const typedContext = (overrides: Partial<ResolveRelationshipsContext> = {}) =>
+      context({
+        relationshipTypes: relationshipTypesOf({
+          enabled: true,
+          entities: { nodes: [{ type: 'person' }, { type: 'city' }] },
+          relationships: [
+            { type: 'manages', from: ['person'], to: ['person'] },
+            { type: 'lives_in', from: ['person'], to: ['city'] },
+            { type: 'visited', to: ['city'] },
+          ],
+        }),
+        ...overrides,
+      });
+
+    it('maps each end to the KI types it allows, and leaves an unset end open', () => {
+      expect(
+        relationshipTypesOf({
+          enabled: true,
+          entities: { nodes: [{ type: 'person' }, { type: 'city' }] },
+          relationships: [{ type: 'visited', to: ['city'] }],
+        })
+      ).toEqual(new Map([['visited', { from: undefined, to: new Set(['entity.city']) }]]));
+    });
+
+    it('links ends of the configured types', () => {
+      const { operations, rejected } = resolveRelationships(
+        changeSet([
+          { from: priya.id, relation: 'lives_in', to: lyon.id, description: 'In Lyon.' },
+          { from: priya.id, relation: 'visited', to: lyon.id, description: 'Went to Lyon.' },
+        ]),
+        typedContext()
+      );
+
+      expect(rejected).toEqual([]);
+      expect(operations).toHaveLength(2);
+    });
+
+    it.each([
+      [
+        'a from end of another type',
+        { from: lyon.id, relation: 'lives_in', to: paris.id },
+        "'lives_in' goes from entity.person, not entity.city",
+      ],
+      [
+        'a to end of another type',
+        { from: priya.id, relation: 'lives_in', to: alex.id },
+        "'lives_in' goes to entity.city, not entity.person",
+      ],
+      [
+        'a to end of another type when the from end is open',
+        { from: lyon.id, relation: 'visited', to: alex.id },
+        "'visited' goes to entity.city, not entity.person",
+      ],
+    ])('rejects %s', (_, { from, relation, to }, reason) => {
+      expect(
+        resolveRelationships(
+          changeSet([{ from, relation, to, description: 'D' }]),
+          typedContext({ ends: new Map([...context().ends, [paris.id, paris]]) })
+        )
+      ).toEqual({
+        operations: [],
+        rejected: [{ item: `relationship ${from} ${relation} ${to}`, reason }],
+      });
+    });
+
+    it('still deletes an existing relationship whose ends no longer fit', () => {
+      const livesInKey = relationshipKey(priya.id, 'lives_in', alex.id);
+      const stale: DreamedKi = {
+        id: relationshipId(livesInKey),
+        type: 'memory.relationship',
+        title: 'Priya lives in Alex',
+      };
+
+      expect(
+        resolveRelationships(
+          changeSet([{ from: priya.id, relation: 'lives_in', to: alex.id, delete: true }]),
+          typedContext({ existing: new Map([[stale.id, stale]]) })
+        )
+      ).toEqual({ operations: [{ op: 'delete', id: stale.id }], rejected: [] });
     });
   });
 });

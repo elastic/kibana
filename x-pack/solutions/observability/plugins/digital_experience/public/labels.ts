@@ -6,6 +6,7 @@
  */
 
 import { i18n } from '@kbn/i18n';
+import type { ExperienceCounts } from '../common/experience_score';
 import type {
   ApplicationSource,
   ApplicationTabId,
@@ -18,6 +19,11 @@ export const DIGITAL_EXPERIENCE_LABEL = i18n.translate('xpack.digitalExperience.
 
 export const APPLICATIONS_LABEL = i18n.translate('xpack.digitalExperience.applications.label', {
   defaultMessage: 'Applications',
+});
+
+/** In-app navigations to a page that did not reload it (soft navigations). */
+export const ROUTE_CHANGES_LABEL = i18n.translate('xpack.digitalExperience.routeChanges.label', {
+  defaultMessage: 'Route changes',
 });
 
 export const PAGE_LOADS_LABEL = i18n.translate('xpack.digitalExperience.pageLoads.label', {
@@ -67,6 +73,19 @@ export const loadTimeLabel = (percentile: number): string =>
     defaultMessage: 'Load time (p{percentile})',
     values: { percentile },
   });
+
+export const FIRST_SEEN_LABEL = i18n.translate('xpack.digitalExperience.firstSeen.label', {
+  defaultMessage: 'First seen',
+});
+
+export const VERSION_LABEL = i18n.translate('xpack.digitalExperience.version.label', {
+  defaultMessage: 'Version',
+});
+
+export const JS_ERRORS_PER_PAGE_LOAD_LABEL = i18n.translate(
+  'xpack.digitalExperience.jsErrorsPerPageLoad.label',
+  { defaultMessage: 'JS errors per page load' }
+);
 
 export const LAST_SEEN_LABEL = i18n.translate('xpack.digitalExperience.lastSeen.label', {
   defaultMessage: 'Last seen',
@@ -235,6 +254,20 @@ export const percentagePointsLabel = (points: string): string =>
   });
 
 /** A value with its change against the previous period, e.g. "98% (+1.5 pp)". */
+/** Shown in place of a score without one. */
+export const NO_SCORE_LABEL = '—';
+
+/** The sessions of each rating that a Session Apdex is over, the worst first, rounded to integers. */
+export const experienceCountsLabel = ({ frustrated, tolerating, good }: ExperienceCounts): string =>
+  i18n.translate('xpack.digitalExperience.experienceCounts', {
+    defaultMessage: '{frustrated} frustrated · {tolerating} tolerating · {good} good',
+    values: {
+      frustrated: Math.round(frustrated),
+      tolerating: Math.round(tolerating),
+      good: Math.round(good),
+    },
+  });
+
 export const valueWithChangeLabel = (value: string, change: string): string =>
   i18n.translate('xpack.digitalExperience.mobile.valueWithChange', {
     defaultMessage: '{value} ({change})',

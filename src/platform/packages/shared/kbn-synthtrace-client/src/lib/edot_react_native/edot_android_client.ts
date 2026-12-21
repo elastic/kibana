@@ -100,7 +100,7 @@ export class EdotAndroidClient extends EdotReactNativeClientBase {
     return uuid.toLowerCase();
   }
 
-  protected get logAttributes(): Record<string, string> {
+  protected get logAttributes(): Record<string, unknown> {
     const { subtype } = this.network;
     return {
       ...super.logAttributes,

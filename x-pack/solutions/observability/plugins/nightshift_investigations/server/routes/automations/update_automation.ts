@@ -94,6 +94,7 @@ export const updateAutomationRoute = createNightshiftInvestigationsServerRoute({
     isUniversalAlertingAvailable,
     getSlackChannelBindingChecker,
     getInvestigatorServiceAccountService,
+    notifyAutomationListening,
     context,
   }) => {
     const workflowsManagement = getWorkflowsManagement();
@@ -204,6 +205,14 @@ export const updateAutomationRoute = createNightshiftInvestigationsServerRoute({
       merged,
       { mergeAttributes: false, ...(existing.version ? { version: existing.version } : {}) }
     );
+
+    void notifyAutomationListening({
+      request,
+      spaceId,
+      automationId: params.path.id,
+      before: existing.attributes,
+      after: merged,
+    });
 
     return { id: params.path.id, ...merged };
   },

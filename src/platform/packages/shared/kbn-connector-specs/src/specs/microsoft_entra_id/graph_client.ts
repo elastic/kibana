@@ -74,12 +74,17 @@ const normalizeSegment = (segment: string): string =>
     .replace(/^microsoft\.graph\./, '')
     .replace(/\(.*\)$/, '');
 
-/** True when a raw Graph path calls an operation that creates or returns a credential. */
-export const isCredentialPath = (path: string): boolean =>
-  path
-    .split('/')
-    .map(normalizeSegment)
-    .some((segment) => CREDENTIAL_SEGMENTS.has(segment));
+/** Reading or deleting a temporary access pass does not return the pass itself. */
+export const isAllowedGraphOperation = ({
+  method,
+  path,
+}: {
+  method: string;
+  path: string;
+}): boolean =>
+  method === 'GET' ||
+  method === 'DELETE' ||
+  !path.split('/').some((segment) => CREDENTIAL_SEGMENTS.has(normalizeSegment(segment)));
 
 export const PATH_ID_RULE = "Must be an id, not a path: '.', '..', '/' and '\\' are refused";
 

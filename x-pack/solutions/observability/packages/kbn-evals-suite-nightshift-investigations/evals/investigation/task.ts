@@ -15,6 +15,7 @@ import { MAX_TEXT_LENGTH } from '@kbn/significant-events-schema';
 import type { StartInvestigationResponse } from '@kbn/nightshift-investigations-plugin/common';
 import type { Investigation } from '@kbn/agentic-investigations-plugin/common';
 import { extractAccessedDecisionTrees } from './decision_tree_evidence';
+import { releaseEvalSandbox } from './release_sandbox';
 import { extractFinalResponse, extractToolCallTrajectory } from './tool_call_trajectory';
 import { countSandboxEgressDenials, countToolCalls, extractUsage } from './usage';
 import type {
@@ -253,7 +254,10 @@ export const runInvestigation = async (
   fetch: HttpHandler,
   example: InvestigationExample,
   connector: Pick<EvalConnector, 'id'>,
-  { timeoutMs = INVESTIGATION_TIMEOUT_MS }: { timeoutMs?: number } = {}
+  {
+    timeoutMs = INVESTIGATION_TIMEOUT_MS,
+    releaseSandbox = true,
+  }: { timeoutMs?: number; releaseSandbox?: boolean } = {}
 ): Promise<InvestigationTaskOutput> => {
   const started = Date.now();
   const output: InvestigationTaskOutput = {
@@ -341,7 +345,12 @@ export const runInvestigation = async (
   } catch (error) {
     output.execution_error = errorMessage(error);
   }
-  if (!investigation || !output.investigation_id) return boundOutput(output);
+  if (!investigation || !output.investigation_id) {
+    if (releaseSandbox) {
+      await releaseEvalSandbox(fetch, output.conversation_id);
+    }
+    return boundOutput(output);
+  }
 
   // A timeout or failed poll must not discard the conversation accumulated before the failure.
   try {
@@ -398,12 +407,15 @@ export const runInvestigation = async (
     output.usage = extractUsage(conversation.rounds);
     output.tool_call_count = countToolCalls(conversation.rounds);
     output.sandbox_egress_denied_count = countSandboxEgressDenials(conversation.rounds);
-    output.traceId = conversation.rounds
-      .flatMap(({ trace_id: traceId }) =>
-        typeof traceId === 'string' ? [traceId] : (traceId ?? [])
-      )
-      .filter(Boolean)
-      .at(-1);
+    const roundTraceIds = conversation.rounds.map(({ trace_id: traceId }) =>
+      (typeof traceId === 'string' ? [traceId] : (traceId ?? [])).filter(Boolean)
+    );
+    output.traceIds = roundTraceIds.flat();
+    output.traceId = output.traceIds.at(-1);
+    output.missingTraceRounds = roundTraceIds.filter((ids) => ids.length === 0).length;
+    // A run still in progress (a timeout), or a conversation whose last round is not saved yet,
+    // may be missing calls from `traceIds`.
+    output.tracesIncomplete = output.workflow_status === 'running' || !isPersisted(conversation);
     const accessedTrees = extractAccessedDecisionTrees(conversation.rounds);
     if (accessedTrees.length > 0) {
       output.decision_trees_accessed = accessedTrees.map(({ tree_id: treeId, content }) => ({
@@ -420,6 +432,9 @@ export const runInvestigation = async (
     }
   } catch (error) {
     output.execution_error ??= error instanceof Error ? error.message : String(error);
+  }
+  if (releaseSandbox) {
+    await releaseEvalSandbox(fetch, output.conversation_id);
   }
   return boundOutput(output);
 };

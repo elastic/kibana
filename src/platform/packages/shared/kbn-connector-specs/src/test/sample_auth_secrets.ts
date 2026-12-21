@@ -12,7 +12,7 @@ import { z } from '@kbn/zod/v4';
 
 let privateKey: string | undefined;
 
-// A key auth types can sign with, generated once, as the mock accepts any signature.
+// A key auth types can sign with, generated once, as the emulator accepts any signature.
 const samplePrivateKey = (): string => {
   privateKey ??= generateKeyPairSync('rsa', {
     modulusLength: 2048,
@@ -25,11 +25,11 @@ const samplePrivateKey = (): string => {
 const sampleServiceAccountJson = (): string =>
   JSON.stringify({
     type: 'service_account',
-    project_id: 'contract-mock',
-    private_key_id: 'contract-mock',
+    project_id: 'contract-emulator',
+    private_key_id: 'contract-emulator',
     private_key: samplePrivateKey(),
-    client_email: 'contract-mock@contract-mock.iam.gserviceaccount.com',
-    client_id: 'contract-mock',
+    client_email: 'contract-emulator@contract-emulator.iam.gserviceaccount.com',
+    client_id: 'contract-emulator',
     auth_uri: 'https://accounts.google.com/o/oauth2/auth',
     token_uri: 'https://oauth2.googleapis.com/token',
   });
@@ -37,23 +37,24 @@ const sampleServiceAccountJson = (): string =>
 // Secrets whose schema takes any string, but that auth types decode.
 const DECODED_PLACEHOLDERS: Readonly<Record<string, () => string>> = {
   serviceAccountJson: sampleServiceAccountJson,
-  accountKey: () => Buffer.from('contract-mock-accountKey').toString('base64'),
-  roleArn: () => 'arn:aws:iam::123456789012:role/contract-mock',
+  accountKey: () => Buffer.from('contract-emulator-accountKey').toString('base64'),
+  roleArn: () => 'arn:aws:iam::123456789012:role/contract-emulator',
 };
 
 const placeholdersFor = (key: string): readonly string[] => [
   ...(key in DECODED_PLACEHOLDERS ? [DECODED_PLACEHOLDERS[key]()] : []),
-  `contract-mock-${key}`,
-  'https://contract-mock.invalid/',
+  `contract-emulator-${key}`,
+  'https://contract-emulator.invalid/',
   // For schemas that fix the path of a URL, such as ThreatQ's `/api/token`.
-  'https://contract-mock.invalid/api/token',
+  'https://contract-emulator.invalid/api/token',
   // For schemas that fix the host and path of a URL, such as PingOne's token URL.
   'https://auth.pingone.com/00000000-0000-4000-8000-000000000000/as/token',
   // OneLogin's token URL, on the account's own subdomain.
-  'https://contract-mock.onelogin.com/auth/oauth2/v2/token',
+  'https://contract-emulator.onelogin.com/auth/oauth2/v2/token',
   // For schemas that fix the login domain and path of a URL, such as Zscaler's token URL.
-  'https://contract-mock.zslogin.net/oauth2/v1/token',
-  'contract-mock@example.com',
+  'https://contract-emulator.zslogin.net/oauth2/v1/token',
+  'https://login.microsoftonline.com/00000000-0000-4000-8000-000000000000/oauth2/v2.0/token',
+  'contract-emulator@example.com',
   samplePrivateKey(),
 ];
 
