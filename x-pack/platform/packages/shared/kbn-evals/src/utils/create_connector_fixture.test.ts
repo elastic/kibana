@@ -186,7 +186,9 @@ describe('createConnectorFixture', () => {
       const advertising = (levels?: string[]) => ({
         connector: {
           isEis: true,
-          metadata: levels ? { capabilities: { reasoning: { supported_effort_levels: levels } } } : {},
+          metadata: levels
+            ? { capabilities: { reasoning: { supported_effort_levels: levels } } }
+            : {},
         },
       });
 
