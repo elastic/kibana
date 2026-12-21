@@ -384,7 +384,6 @@ describe('validateAndAuthorizeSystemActions', () => {
         isDeprecated: false,
         allowMultipleSystemActions: false,
         source: 'stack',
-        isTestable: false,
       },
     ]);
 
@@ -424,7 +423,6 @@ describe('validateAndAuthorizeSystemActions', () => {
         isDeprecated: false,
         allowMultipleSystemActions: false,
         source: 'stack',
-        isTestable: false,
       },
     ]);
 
